@@ -2,11 +2,15 @@
 
 状态：开发顺序提案，未批准排期，不是已承诺功能清单。
 
+2026-09-22 更新：已按服主要求完成 [免费插件调查](14-free-plugin-survey.md) 和 [按重要性、复杂度排序的实施建议](15-implementation-priorities.md)。**后者为当前推荐顺序**；下文阶段表保留为早期概括，其中“NPC 基地全放复杂协作阶段”已因本地现有实现而调整：先验收已有基地，复仇／RaidMe 仍后置。
+
 ## 已有基础
 
 六个插件已安装并通过编译、加载、配置持久化和权限检查：TruePVE、PreventLooting、ZoneManager、AdminLogger、RemoverTool、BetterChat。原有 LocalLab 保留。
 
 双普通账号的互伤、拆家、队伍与陌生人搜刮、拆除、聊天和管理日志行为仍待游戏内验收。详细事实以 [安装记录](../pve-setup.md) 为准。
+
+当前文件基线还包括 BetterLoot、QuickSort、Economics、GUIShop、ImageLibrary、Backpacks、CopyPaste、修改版 RaidableBases 和 KittyRaidExtensions。StackManager 配置现已启用。以上为本轮只读核对，不表示这些功能都已完成游戏内验收；具体事实与边界见最新调查。
 
 ## 阶段建议
 
