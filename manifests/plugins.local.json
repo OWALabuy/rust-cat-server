@@ -1,5 +1,5 @@
 {
-  "captured_at": "2026-09-22T19:58:49+08:00",
+  "captured_at": "2026-09-22T22:06:27+08:00",
   "purpose": "File inventory only; not a runtime load or permission assertion. Regenerate deliberately after deployments.",
   "plugins": [
     {
@@ -145,6 +145,51 @@
       "sha256": "31e7c04dc05696ef58b16d01175a06f7e0d5b2b84a5025174d60502d33f38a01",
       "tracked_source": null,
       "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/ExtendedRecycler.cs",
+      "tracked_source": "src/third-party/extended-recycler/ExtendedRecycler.cs",
+      "classification": "local-customization",
+      "name": "Extended Recycler",
+      "author": "The Friendly Chap",
+      "version": "1.2.8",
+      "sha256": "cf0b53a721507d99bdb599cdecd71133960ce5183cf5c407ae97e53018e0c674"
+    },
+    {
+      "runtime_path": "carbon/plugins/FarmTools.cs",
+      "tracked_source": "src/third-party/farm-tools/FarmTools.cs",
+      "classification": "local-customization",
+      "name": "Farm Tools",
+      "author": "Clearshot",
+      "version": "1.2.3",
+      "sha256": "2c2d756df5c3646e8ee6d9b470b6c4f17b4b23fc8b6aa5f6720bf78a1fd4765e"
+    },
+    {
+      "runtime_path": "carbon/plugins/NTeleportation.cs",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored",
+      "name": "NTeleportation",
+      "author": "nivex",
+      "version": "1.9.6",
+      "sha256": "a9019a361b5ed7254bf742365d1d769512493583b0332d8928a01abb9e5c6c45"
+    },
+    {
+      "runtime_path": "carbon/plugins/RestoreUponDeath.cs",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored",
+      "name": "Restore Upon Death",
+      "author": "k1lly0u",
+      "version": "0.6.5",
+      "sha256": "cfec1b8d373b564699ef13373ce5328cdf1a5d0b4aa607cfc7472cdff6f050dd"
+    },
+    {
+      "runtime_path": "carbon/plugins/ServerInfo.cs",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored",
+      "name": "Server Info",
+      "author": "FastBurst",
+      "version": "0.5.9",
+      "sha256": "f14a46f382fcfd4140f4a2cbd837e179877dbc687d24cdbd3d4b9cd2f82b2558"
     }
   ]
 }

@@ -1,0 +1,20 @@
+{
+  "Give default items upon respawn if the players is having items restored": false,
+  "Can drop active item on death": false,
+  "Can drop backpack on death": false,
+  "Don't restore items if player commited suicide": false,
+  "Wipe stored data when the map wipes": true,
+  "Purge expired user data after X amount of days": 3650,
+  "Percentage of total items lost (Permission Name | Percentage (0 - 100))": {
+    "restoreupondeath.default": {
+      "Belt": 0,
+      "Wear": 0,
+      "Main": 0
+    }
+  },
+  "Version": {
+    "Major": 0,
+    "Minor": 6,
+    "Patch": 5
+  }
+}

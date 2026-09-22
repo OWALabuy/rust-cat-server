@@ -17,3 +17,10 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 运行文件头引用了此前的 `LICENSE`、`NOTICE.md`、`patches/bridge.cs.txt`；本轮在当前项目、用户代码目录与临时目录中未找到这组原始材料。保留头部原文并在这里记录缺口；当前完整修改版可防止桥接代码丢失，但还没有独立补丁、上游原始文件哈希或可重放的补丁生成流程。
 
 第三方修改的上游参考页：[Raidable Bases](https://umod.org/plugins/raidable-bases)。该地址由插件项目名称对应记录，不声称本轮已验证本地修改版的具体下载版本或上游提交。以后补齐来源时记录确切提交／版本和修改记录。
+
+## 日常基础适配
+
+- [Farm Tools](third-party/farm-tools/NOTICE.md)：MIT 上游，增加本服主人／队友及建造权限检查、手持种苗限制。
+- [Extended Recycler](third-party/extended-recycler/NOTICE.md)：MIT 上游，按服主要求增加队友回收开关。
+
+两者均已按安装记录部署，源码与运行端有哈希核对；不表示多人游戏行为已全部实测。

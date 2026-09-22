@@ -1,0 +1,46 @@
+{
+  "Settings": {
+    "Homes Enabled": true,
+    "TPR Enabled": false,
+    "Use Economics": false,
+    "Use Server Rewards": false,
+    "Auto Generate DeepSea Location": false,
+    "Auto Generate Outpost Location": false,
+    "Auto Generate Bandit Location": false,
+    "Wipe On Upgrade Or Change": true,
+    "Block Teleport (ZoneManager)": true,
+    "Block Map Marker Teleport (RaidableBases)": true,
+    "Block Map Marker Teleport (AbandonedBases)": true,
+    "Chat Steam64ID": 0,
+    "Chat Name": "<color=#65c6c4>传送 / Teleport</color>",
+    "Use Quick Teleport": false
+  },
+  "Home": {
+    "Homes Limit": 2,
+    "Cooldown": 300,
+    "Countdown": 5,
+    "Daily Limit": 0,
+    "VIP Homes Limits": {},
+    "VIP Daily Limits": {},
+    "VIP Cooldowns": {},
+    "VIP Countdowns": {},
+    "Allow Sethome At Specific Monuments": [],
+    "Allow Sethome On Tugboats": false,
+    "Allow Sethome On Player-made Boats": false,
+    "Allow TPB": false,
+    "Check Foundation For Owner": true,
+    "Use Friends": false,
+    "Use Clans": false,
+    "Use Teams": true,
+    "Block For No Cupboard": true,
+    "Pay": 0,
+    "Bypass": 0
+  },
+  "TPR": {
+    "Discord": {
+      "Webhook URL": "",
+      "Log When TPA To Non-Ally Players More Than X Times": 0
+    }
+  },
+  "Dynamic Commands": {}
+}

@@ -1,0 +1,109 @@
+{
+  "settings": {
+    "ShowInfoOnPlayerInit": false,
+    "ShowInfoOnlyOncePerRuntime": true,
+    "TabToOpenByDefault": 0,
+    "UpgradedConfig": true,
+    "HelpButton": {
+      "IsEnabled": false
+    },
+    "BackgroundImage": {
+      "Enabled": false,
+      "Url": ""
+    },
+    "CloseButtonText": "关闭 / Close",
+    "NextPageText": "下一页 / Next",
+    "PrevPageText": "上一页 / Prev",
+    "Tabs": [
+      {
+        "ButtonText": "入门 / Start",
+        "HeaderText": "小猫咪 PVE · 测试 / Test",
+        "TextFontSize": 16,
+        "HeaderFontSize": 24,
+        "TabButtonFontSize": 16,
+        "Pages": [
+          {
+            "TextLines": [
+              "安心建家、生产与合作冒险。/ Build, farm and explore together.",
+              "当前为测试服；价格和规则可能调整。/ Test settings may change.",
+              "输入 /info 查看已开放功能。/ Use /info for commands.",
+              "死亡恢复主背包、快捷栏、穿戴；经验系统尚未上线。",
+              "Main inventory, belt and worn items restore on respawn; XP is not active.",
+              "地下城以后独立开发，当前没有地下城掉落例外。",
+              "Dungeons are a future project and are not active.",
+              "中英提示随插件语言；本说明页并列显示。/ This guide is bilingual."
+            ],
+            "ImageSettings": []
+          }
+        ]
+      },
+      {
+        "ButtonText": "命令 / Help",
+        "HeaderText": "日常命令 / Everyday commands",
+        "TextFontSize": 16,
+        "HeaderFontSize": 24,
+        "TabButtonFontSize": 16,
+        "Pages": [
+          {
+            "TextLines": [
+              "/sethome 名称 / name — 在自家或队友地基设家 / Set home.",
+              "/home 名称 / name — 回家；2 个家，等待 5 秒，冷却 300 秒。",
+              "Two homes; 5-second countdown; 300-second cooldown; no fee.",
+              "/listhomes · /removehome 名称 / name — 列出／删除家。",
+              "/backpack — 大背包 / Backpack; /qs on — 整理面板 / Sorting.",
+              "/remove — 普通拆除 / Normal removal; /balance — 余额 / Balance.",
+              "地图标点传送需独立权限，当前未向普通玩家开放。",
+              "Map-marker teleport requires separate permission; not granted to players."
+            ],
+            "ImageSettings": []
+          }
+        ]
+      },
+      {
+        "ButtonText": "种植 / Farm",
+        "HeaderText": "种植减负 / Farming tools",
+        "TextFontSize": 16,
+        "HeaderFontSize": 24,
+        "TabButtonFontSize": 16,
+        "Pages": [
+          {
+            "TextLines": [
+              "面向自己的或队友的种植盆，且有建造权限；距离 4 米内。",
+              "Look at your/team planter within 4 m; building access required.",
+              "/harvestall — 批量收获（也清理枯萎作物）/ Harvest planter.",
+              "/cloneall — 批量取克隆 / Take clones; /clone — 单株 / Single.",
+              "/plantall — 使用手持种子或克隆体补种 / Plant held seeds/clones.",
+              "/genes — 查看基因 / Inspect genes; /farmtools — 帮助 / Help.",
+              "目前为手动批量命令，自动光环尚未开发。",
+              "These are manual batch commands; the automatic aura is not active."
+            ],
+            "ImageSettings": []
+          }
+        ]
+      },
+      {
+        "ButtonText": "分解机 / Recycler",
+        "HeaderText": "可放置分解机 / Deployable recycler",
+        "TextFontSize": 16,
+        "HeaderFontSize": 24,
+        "TabButtonFontSize": 16,
+        "Pages": [
+          {
+            "TextLines": [
+              "/recycler.craft — 消耗材料制作 / Craft using resources.",
+              "每台：废料 500、金属碎片 5000、高金 50、齿轮 10。",
+              "Cost: 500 scrap, 5000 metal fragments, 50 HQM, 10 gears.",
+              "初始可制作 2 台；/recycler.balance 查看剩余额度。",
+              "Initial allowance: 2 crafts; /recycler.balance shows remaining crafts.",
+              "放置后用普通锤子敲击回收；放置者或其队友，且有建造权限。",
+              "Owner/team can hammer-pickup with building access; empty it first.",
+              "先取走内容物；否则上游插件会将内容物掉在地上。",
+              "回收不消耗制作额度；近期受伤可能需要等待 30 秒。"
+            ],
+            "ImageSettings": []
+          }
+        ]
+      }
+    ]
+  }
+}
