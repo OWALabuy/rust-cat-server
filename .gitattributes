@@ -1,0 +1,10 @@
+* text=auto
+*.md text eol=lf
+*.cs text eol=lf
+*.py text eol=lf
+*.sh text eol=lf
+*.json text eol=lf
+*.example text eol=lf
+# Markdown hard breaks and imported upstream whitespace are intentional.
+*.md whitespace=-blank-at-eol
+src/third-party/** whitespace=-blank-at-eol

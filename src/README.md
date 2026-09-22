@@ -1,0 +1,19 @@
+# 插件源码与来源
+
+## 初始源码快照
+
+- `plugins/LocalLab.cs`：本地 Carbon 热加载验证插件，原文件作者字段为 Codex。
+- `plugins/KittyRaidExtensions.cs`：本服突袭购买、难度池、私有区域扩展；原文件声明 GPL-3.0-or-later，保留原样。
+- `third-party/raidable-bases/RaidableBases.cs`：运行目录中已经修改的 RaidableBases，带 Kitty bridge v1 接口。它不是原版上游文件；单独保留，避免只保存扩展而丢掉所依赖的桥接实现。
+
+快照的来源路径、版本和 SHA-256 见 [本地清单](../manifests/plugins.local.json)。这里记录文件来源，不代表本轮重新编译或实测。
+
+KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` 等接口以及 Economics；普通上游 RaidableBases 不能假定直接替代这份适配版。
+
+## 许可与待补材料
+
+这两份突袭相关源码原本就有 GPL-3.0-or-later 声明；本轮不改许可证。GNU GPL v3 正文保存在 [licenses/GPL-3.0.txt](licenses/GPL-3.0.txt)。其余自研内容暂不额外授予公开许可。
+
+运行文件头引用了此前的 `LICENSE`、`NOTICE.md`、`patches/bridge.cs.txt`；本轮在当前项目、用户代码目录与临时目录中未找到这组原始材料。保留头部原文并在这里记录缺口；当前完整修改版可防止桥接代码丢失，但还没有独立补丁、上游原始文件哈希或可重放的补丁生成流程。
+
+第三方修改的上游参考页：[Raidable Bases](https://umod.org/plugins/raidable-bases)。该地址由插件项目名称对应记录，不声称本轮已验证本地修改版的具体下载版本或上游提交。以后补齐来源时记录确切提交／版本和修改记录。

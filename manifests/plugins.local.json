@@ -1,0 +1,150 @@
+{
+  "captured_at": "2026-09-22T19:58:49+08:00",
+  "purpose": "File inventory only; not a runtime load or permission assertion. Regenerate deliberately after deployments.",
+  "plugins": [
+    {
+      "runtime_path": "carbon/plugins/AdminLogger.cs",
+      "name": "Admin Logger",
+      "author": "AK",
+      "version": "2.4.2",
+      "sha256": "16872f9ce80ea08e7b85f8c1beb0a17667d439497152d8f7b3e28943551284d0",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/Backpacks.cs",
+      "name": "Backpacks",
+      "author": "WhiteThunder",
+      "version": "3.17.7",
+      "sha256": "7514c4a91018c1712e2256658ad408b874a03ed610b1b54c70f56115c3e597db",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/BetterChat.cs",
+      "name": "Better Chat",
+      "author": "LaserHydra",
+      "version": "5.2.15",
+      "sha256": "407cb72a2a5d3d9c995784731ee9523acad2b52d20f3a6a0436ff1c8fec2a6ba",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/BetterLoot.cs",
+      "name": "BetterLoot",
+      "author": "MagicServices.co // TGWA",
+      "version": "4.4.0",
+      "sha256": "9b87383415c1ffcdf2440ccf5b7eaccc5fc005bc28432e9b818cb7a05456dcac",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/CopyPaste.cs",
+      "name": "Copy Paste",
+      "author": "misticos",
+      "version": "4.3.0",
+      "sha256": "760e8644662c2b2f644bed67dd1c4ab0ef4d29801ba61efe2c64b8274d3ae5ed",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/Economics.cs",
+      "name": "Economics",
+      "author": "Wulf",
+      "version": "3.9.2",
+      "sha256": "9caab16cddcf8a93cef5a7a74fe87cd9b13c886e061772baaec13b3937c28a57",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/GUIShop.cs",
+      "name": "GUIShop",
+      "author": "Khan",
+      "version": "2.4.50",
+      "sha256": "13df69b21f9e32da68f660537491d9799d15825161fa84492adad7f178411c42",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/ImageLibrary.cs",
+      "name": "Image Library",
+      "author": "Absolut & K1lly0u",
+      "version": "2.0.67",
+      "sha256": "d9f17c4c1825a1b2b9f48949fc39a470e18f67debf670dd730eab591319af5aa",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/KittyRaidExtensions.cs",
+      "name": "Kitty Raid Extensions",
+      "author": "KittyRaid contributors",
+      "version": "0.1.0",
+      "sha256": "1347bb8b25de65f0300922ea1004c1e1f056d0022e21651e97332da038958eec",
+      "tracked_source": "src/plugins/KittyRaidExtensions.cs",
+      "classification": "local-plugin"
+    },
+    {
+      "runtime_path": "carbon/plugins/LocalLab.cs",
+      "name": "LocalLab",
+      "author": "Codex",
+      "version": "0.1.1",
+      "sha256": "c0db26e4fb23139f6ac3e5f8d746e6af756cd486c480dcf90afc1150f4885595",
+      "tracked_source": "src/plugins/LocalLab.cs",
+      "classification": "local-plugin"
+    },
+    {
+      "runtime_path": "carbon/plugins/PreventLooting.cs",
+      "name": "PreventLooting",
+      "author": "CaseMan",
+      "version": "1.16.1",
+      "sha256": "aeaf496f99aa443667de17ba3c9517b62fa8bfe1f752d9d50ded1d2480da7c56",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/QuickSort.cs",
+      "name": "Quick Sort",
+      "author": "MON@H",
+      "version": "1.8.11",
+      "sha256": "3288a859c8ab0531e4cbdbd7b988c9bbe895001b25da988750ba848076c663c9",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/RaidableBases.cs",
+      "name": "Raidable Bases",
+      "author": "nivex",
+      "version": "3.2.0",
+      "sha256": "115b6b7cbdcb2f650402f1a2f4d9d02516f3292298a1c535a9286b20e6b2b10a",
+      "tracked_source": "src/third-party/raidable-bases/RaidableBases.cs",
+      "classification": "local-customization"
+    },
+    {
+      "runtime_path": "carbon/plugins/RemoverTool.cs",
+      "name": "Remover Tool",
+      "author": "Reneb/Fuji/Arainrr/Tryhard",
+      "version": "4.3.48",
+      "sha256": "de91ecdc5de0cd41c35afa46d27887c17b1d46b8da76e221dead10f8a1a9b3fc",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/TruePVE.cs",
+      "name": "TruePVE",
+      "author": "nivex",
+      "version": "2.4.4",
+      "sha256": "c865254879fc68347dd719bafadd5805b7bfa55fc577076119fc722e0968f3e8",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    },
+    {
+      "runtime_path": "carbon/plugins/ZoneManager.cs",
+      "name": "Zone Manager",
+      "author": "k1lly0u",
+      "version": "3.1.14",
+      "sha256": "31e7c04dc05696ef58b16d01175a06f7e0d5b2b84a5025174d60502d33f38a01",
+      "tracked_source": null,
+      "classification": "runtime-third-party-not-vendored"
+    }
+  ]
+}
