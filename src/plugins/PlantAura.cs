@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Plant Aura", "OWALabuy", "0.1.0")]
+    [Info("Plant Aura", "OWALabuy", "0.1.1")]
     [Description("Nearby harvest, cloning and held-item planting for PVE farms.")]
     public class PlantAura : RustPlugin
     {
@@ -49,7 +49,17 @@ namespace Oxide.Plugins
                 PrintError("GrowableEntity.TakeClones is unavailable; clone mode cannot run on this server build.");
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Help"] = "Usage: /paura [h|c] [p] [1-4], /paura off|status|help. Empty hand starts harvest only.",
+                ["HelpGuide"] = "<size=16><color=#71d97a>Plant Aura /paura</color></size>\n" +
+                    "<size=12>Hold a seed or clone: <color=#71d97a>/paura</color> harvests ripe crops and replants.\n" +
+                    "Empty hand: <color=#71d97a>/paura</color> harvests only.\n" +
+                    "<color=#71d97a>/paura h</color> harvest ripe crops only\n" +
+                    "<color=#71d97a>/paura c</color> take clones only\n" +
+                    "<color=#71d97a>/paura p</color> plant held seeds or clones only\n" +
+                    "<color=#71d97a>/paura h p</color> harvest and replant\n" +
+                    "<color=#71d97a>/paura c p</color> take clones and replant\n" +
+                    "Add a radius from 1 to 4 m, e.g. <color=#71d97a>/paura h p 2</color> (default: 4 m).\n" +
+                    "<color=#71d97a>/paura status</color> check mode; <color=#71d97a>/paura off</color> stop.\n" +
+                    "Stops after 30 seconds without a successful action, or when you switch to a tool.</size>",
                 ["Started"] = "Plant Aura on: {0}, {1} m.",
                 ["Status"] = "Plant Aura: {0}, {1} m, {2} s until idle close.",
                 ["Off"] = "Plant Aura closed: {0}.",
@@ -58,7 +68,7 @@ namespace Oxide.Plugins
                 ["Tool"] = "switched to a non-plantable item",
                 ["Death"] = "player died",
                 ["Reload"] = "plugin reloaded",
-                ["Invalid"] = "Invalid arguments. {0}",
+                ["InvalidArgs"] = "Invalid arguments. Type /paura help for examples.",
                 ["NeedSeed"] = "Hold a seed or clone to use planting mode.",
                 ["NeedEmptyOrSeed"] = "Hold a seed or clone, or use an empty hand for collection only.",
                 ["CloneUnavailable"] = "Clone collection is unavailable on this server build.",
@@ -69,7 +79,17 @@ namespace Oxide.Plugins
             }, this, "en");
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Help"] = "用法：/paura [h|c] [p] [1-4]，或 /paura off|status|help。空手默认只收获。",
+                ["HelpGuide"] = "<size=16><color=#71d97a>种植光环 /paura</color></size>\n" +
+                    "<size=12>手持种子或克隆体：<color=#71d97a>/paura</color> 收成熟作物并补种。\n" +
+                    "空手：<color=#71d97a>/paura</color> 只收成熟作物。\n" +
+                    "<color=#71d97a>/paura h</color> 只收成熟作物\n" +
+                    "<color=#71d97a>/paura c</color> 只取克隆体\n" +
+                    "<color=#71d97a>/paura p</color> 只补种手上的种子或克隆体\n" +
+                    "<color=#71d97a>/paura h p</color> 收获并补种\n" +
+                    "<color=#71d97a>/paura c p</color> 取克隆并补种\n" +
+                    "末尾可加 1–4 米范围，如 <color=#71d97a>/paura h p 2</color>；默认 4 米。\n" +
+                    "<color=#71d97a>/paura status</color> 查看状态；<color=#71d97a>/paura off</color> 关闭。\n" +
+                    "30 秒没有成功种收，或切换到其他工具时自动关闭。</size>",
                 ["Started"] = "种植光环已开启：{0}，范围 {1} 米。",
                 ["Status"] = "种植光环：{0}，范围 {1} 米，闲置关闭还剩 {2} 秒。",
                 ["Off"] = "种植光环已关闭：{0}。",
@@ -78,7 +98,7 @@ namespace Oxide.Plugins
                 ["Tool"] = "切换到了不可种植道具",
                 ["Death"] = "玩家死亡",
                 ["Reload"] = "插件重载",
-                ["Invalid"] = "参数不正确。{0}",
+                ["InvalidArgs"] = "参数不正确。输入 /paura help 查看示例。",
                 ["NeedSeed"] = "补种模式需要手持种子或克隆体。",
                 ["NeedEmptyOrSeed"] = "请手持种子或克隆体；纯收集模式也可以空手。",
                 ["CloneUnavailable"] = "当前服务端版本暂不能使用取克隆模式。",
@@ -89,7 +109,17 @@ namespace Oxide.Plugins
             }, this, "zh");
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Help"] = "用法：/paura [h|c] [p] [1-4]，或 /paura off|status|help。空手默认只收获。",
+                ["HelpGuide"] = "<size=16><color=#71d97a>种植光环 /paura</color></size>\n" +
+                    "<size=12>手持种子或克隆体：<color=#71d97a>/paura</color> 收成熟作物并补种。\n" +
+                    "空手：<color=#71d97a>/paura</color> 只收成熟作物。\n" +
+                    "<color=#71d97a>/paura h</color> 只收成熟作物\n" +
+                    "<color=#71d97a>/paura c</color> 只取克隆体\n" +
+                    "<color=#71d97a>/paura p</color> 只补种手上的种子或克隆体\n" +
+                    "<color=#71d97a>/paura h p</color> 收获并补种\n" +
+                    "<color=#71d97a>/paura c p</color> 取克隆并补种\n" +
+                    "末尾可加 1–4 米范围，如 <color=#71d97a>/paura h p 2</color>；默认 4 米。\n" +
+                    "<color=#71d97a>/paura status</color> 查看状态；<color=#71d97a>/paura off</color> 关闭。\n" +
+                    "30 秒没有成功种收，或切换到其他工具时自动关闭。</size>",
                 ["Started"] = "种植光环已开启：{0}，范围 {1} 米。",
                 ["Status"] = "种植光环：{0}，范围 {1} 米，闲置关闭还剩 {2} 秒。",
                 ["Off"] = "种植光环已关闭：{0}。",
@@ -98,7 +128,7 @@ namespace Oxide.Plugins
                 ["Tool"] = "切换到了不可种植道具",
                 ["Death"] = "玩家死亡",
                 ["Reload"] = "插件重载",
-                ["Invalid"] = "参数不正确。{0}",
+                ["InvalidArgs"] = "参数不正确。输入 /paura help 查看示例。",
                 ["NeedSeed"] = "补种模式需要手持种子或克隆体。",
                 ["NeedEmptyOrSeed"] = "请手持种子或克隆体；纯收集模式也可以空手。",
                 ["CloneUnavailable"] = "当前服务端版本暂不能使用取克隆模式。",
@@ -127,7 +157,7 @@ namespace Oxide.Plugins
             if (args.Length == 1)
             {
                 string sub = args[0].ToLowerInvariant();
-                if (sub == "help") { Say(player, "Help"); return; }
+                if (sub == "help") { Say(player, "HelpGuide"); return; }
                 if (sub == "status")
                 {
                     Session current;
@@ -195,7 +225,7 @@ namespace Oxide.Plugins
             Say(player, "Started", Describe(player, session), radius.ToString("0.#", CultureInfo.InvariantCulture));
         }
 
-        private void Invalid(BasePlayer player) => Say(player, "Invalid", Text(player, "Help"));
+        private void Invalid(BasePlayer player) => Say(player, "InvalidArgs");
 
         private void ScanAll()
         {
