@@ -8,12 +8,18 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("TcBatchUpgrade", "OWALabuy", "0.3.0")]
+    [Info("TcBatchUpgrade", "OWALabuy", "0.4.0")]
     [Description("Upgrade owned or native-team building blocks with resources from their tool cupboard.")]
     public class TcBatchUpgrade : RustPlugin
     {
         private const string UsePermission = "tcbatchupgrade.use";
         private const string Panel = "TcBatchUpgrade.Panel";
+        private const ulong ShippingContainerSkin = 10221;
+        private const int RandomContainerColour = 0;
+        private const int NoContainerColour = -1;
+        private static readonly string[] ColourNamesEn = { "Light blue", "Light green", "Purple", "Dark red", "Orange", "White", "Black", "Brown", "Dark blue", "Dark green", "Red", "Beige", "Yellow", "Dark grey", "Teal", "Light grey" };
+        private static readonly string[] ColourNamesZh = { "浅蓝", "浅绿", "紫色", "暗红", "橙色", "白色", "黑色", "棕色", "深蓝", "深绿", "红色", "米色", "黄色", "深灰", "蓝绿", "浅灰" };
+        private static readonly string[] ColourSwatches = { "0.376 0.557 0.749 1", "0.455 0.718 0.353 1", "0.573 0.290 0.831 1", "0.420 0.173 0.114 1", "0.820 0.455 0.141 1", "0.867 0.867 0.867 1", "0.204 0.188 0.176 1", "0.400 0.329 0.275 1", "0.196 0.224 0.333 1", "0.243 0.345 0.200 1", "0.729 0.294 0.188 1", "0.780 0.529 0.392 1", "0.843 0.663 0.224 1", "0.341 0.325 0.314 1", "0.212 0.341 0.376 1", "0.663 0.608 0.565 1" };
         private readonly Dictionary<ulong, BuildingPrivlidge> openCupboards = new Dictionary<ulong, BuildingPrivlidge>();
         private readonly Dictionary<ulong, Selection> selections = new Dictionary<ulong, Selection>();
         private readonly Dictionary<ulong, int> selectedGrades = new Dictionary<ulong, int>();
@@ -55,6 +61,7 @@ namespace Oxide.Plugins
         {
             public BuildingGrade.Enum Target;
             public ulong Skin;
+            public int Colour = NoContainerColour;
         }
 
         private class Job
@@ -64,6 +71,7 @@ namespace Oxide.Plugins
             public BuildingManager.Building Building;
             public BuildingGrade.Enum Target;
             public ulong Skin;
+            public int Colour;
             public bool ReskinOnly;
             public Queue<BuildingBlock> Blocks;
             public int Upgraded;
@@ -106,6 +114,7 @@ namespace Oxide.Plugins
                 ["Title"] = "TC Base Upgrade · Cupboard Materials",
                 ["Wood"] = "Wood", ["Stone"] = "Stone", ["Metal"] = "Metal", ["Armored"] = "Armored",
                 ["Vanilla"] = "Default", ["Locked"] = "Not owned",
+                ["ContainerColour"] = "Container colour", ["RandomColour"] = "Random per block",
                 ["ChooseGrade"] = "Choose a grade, then choose a skin (or Default).",
                 ["ChooseSkin"] = "Grade selected. Choose a skin or Default before starting.",
                 ["ChooseFirst"] = "Choose a grade and skin in this TC first.",
@@ -128,6 +137,7 @@ namespace Oxide.Plugins
                 ["Title"] = "TC 建筑批量升级 · 使用柜内材料",
                 ["Wood"] = "木", ["Stone"] = "石", ["Metal"] = "金属", ["Armored"] = "装甲",
                 ["Vanilla"] = "原版", ["Locked"] = "未拥有",
+                ["ContainerColour"] = "集装箱颜色", ["RandomColour"] = "逐块随机",
                 ["ChooseGrade"] = "先选择建筑等级，再选择皮肤（可选原版）。",
                 ["ChooseSkin"] = "已选等级。请再选皮肤或原版，然后开始操作。",
                 ["ChooseFirst"] = "请先在当前 TC 面板选择等级和皮肤。",
@@ -157,6 +167,16 @@ namespace Oxide.Plugins
 
         private string SkinName(BasePlayer player, SkinOption option) =>
             IsChinese(player) && !string.IsNullOrEmpty(option.NameZh) ? option.NameZh : option.Name;
+
+        private static bool IsContainerColour(BuildingGrade.Enum grade, ulong skin) =>
+            grade == BuildingGrade.Enum.Metal && skin == ShippingContainerSkin;
+
+        private static bool ValidColour(BuildingGrade.Enum grade, ulong skin, int colour) =>
+            IsContainerColour(grade, skin) ? colour >= RandomContainerColour && colour <= ColourSwatches.Length : colour == NoContainerColour;
+
+        private string ColourName(BasePlayer player, int colour) =>
+            colour == RandomContainerColour ? Message("RandomColour", player) :
+            (IsChinese(player) ? ColourNamesZh : ColourNamesEn)[colour - 1];
 
         private string ResourceName(BasePlayer player, ItemDefinition definition)
         {
@@ -248,11 +268,14 @@ namespace Oxide.Plugins
         }
 
         private bool Eligible(BasePlayer player, BuildingPrivlidge tc, BuildingManager.Building building,
-            BuildingBlock block, BuildingGrade.Enum target, ulong skin, bool reskinOnly)
+            BuildingBlock block, BuildingGrade.Enum target, ulong skin, int colour, bool reskinOnly)
         {
             if (block == null || block.IsDestroyed || block.blockDefinition == null ||
                 block.GetBuilding() != building ||
-                (reskinOnly ? block.grade != target || block.skinID == skin : block.grade >= target) ||
+                (reskinOnly ? block.grade != target ||
+                    (block.skinID == skin && (colour == NoContainerColour ||
+                        (colour != RandomContainerColour && block.customColour == (uint)colour))) :
+                    block.grade >= target) ||
                 !OwnsBlock(player, block) || !SupportsSkin(block, target, skin) ||
                 block.GetBuildingPrivilege() != tc)
                 return false;
@@ -275,10 +298,10 @@ namespace Oxide.Plugins
         }
 
         private List<BuildingBlock> GetBlocks(BasePlayer player, BuildingPrivlidge tc,
-            BuildingManager.Building building, BuildingGrade.Enum target, ulong skin, bool reskinOnly)
+            BuildingManager.Building building, BuildingGrade.Enum target, ulong skin, int colour, bool reskinOnly)
         {
             return building.decayEntities.OfType<BuildingBlock>()
-                .Where(b => Eligible(player, tc, building, b, target, skin, reskinOnly))
+                .Where(b => Eligible(player, tc, building, b, target, skin, colour, reskinOnly))
                 .OrderBy(b => b.transform.position.x).ThenBy(b => b.transform.position.z)
                 .ToList();
         }
@@ -337,10 +360,11 @@ namespace Oxide.Plugins
         {
             CuiHelper.DestroyUi(player, Panel);
             var ui = new CuiElementContainer();
+            bool containerGrade = selectedGrade == (int)BuildingGrade.Enum.Metal;
             string panel = ui.Add(new CuiPanel
             {
                 Image = { Color = "0.08 0.12 0.16 0.94" },
-                RectTransform = { AnchorMin = "0.32 0.50", AnchorMax = "0.68 0.92" },
+                RectTransform = { AnchorMin = containerGrade ? "0.32 0.32" : "0.32 0.50", AnchorMax = "0.68 0.92" },
                 CursorEnabled = true
             }, "Overlay", Panel);
             ui.Add(new CuiLabel
@@ -370,7 +394,7 @@ namespace Oxide.Plugins
                 int column = index % 4;
                 var option = options[index];
                 float left = 0.03f + column * 0.245f;
-                float top = 0.68f - row * 0.16f;
+                float top = (containerGrade ? 0.70f : 0.68f) - row * 0.16f;
                 bool selected = selections.TryGetValue(player.userID, out var choice) &&
                                 choice.Target == (BuildingGrade.Enum)selectedGrade && choice.Skin == option.Id;
                 bool owned = AllowedSkin(player, (BuildingGrade.Enum)selectedGrade, option.Id);
@@ -378,28 +402,58 @@ namespace Oxide.Plugins
                 {
                     Button = { Command = $"tcbatchupgrade.select {selectedGrade} {option.Id}",
                         Color = selected ? "0.52 0.48 0.24 1" : owned ? "0.32 0.38 0.54 1" : "0.25 0.25 0.25 1" },
-                    RectTransform = { AnchorMin = $"{Anchor(left)} {Anchor(top - 0.14f)}", AnchorMax = $"{Anchor(left + 0.23f)} {Anchor(top)}" },
+                    RectTransform = { AnchorMin = $"{Anchor(left)} {Anchor(top - (containerGrade ? 0.08f : 0.14f))}", AnchorMax = $"{Anchor(left + 0.23f)} {Anchor(top)}" },
                     Text = { Text = SkinName(player, option) + (owned ? "" : "\n(" + Message("Locked", player) + ")"),
                         FontSize = 11, Align = TextAnchor.MiddleCenter }
                 }, panel);
+            }
+            if (containerGrade && selections.TryGetValue(player.userID, out var containerChoice) &&
+                IsContainerColour(containerChoice.Target, containerChoice.Skin))
+            {
+                ui.Add(new CuiLabel
+                {
+                    Text = { Text = Message("ContainerColour", player), FontSize = 11, Align = TextAnchor.MiddleCenter },
+                    RectTransform = { AnchorMin = "0.03 0.56", AnchorMax = "0.48 0.60" }
+                }, panel);
+                ui.Add(new CuiButton
+                {
+                    Button = { Command = "tcbatchupgrade.colour 0", Color = containerChoice.Colour == RandomContainerColour ? "0.36 0.55 0.42 1" : "0.30 0.38 0.57 1" },
+                    RectTransform = { AnchorMin = "0.52 0.56", AnchorMax = "0.97 0.60" },
+                    Text = { Text = Message("RandomColour", player), FontSize = 11, Align = TextAnchor.MiddleCenter }
+                }, panel);
+                for (int index = 0; index < ColourSwatches.Length; index++)
+                {
+                    int colour = index + 1;
+                    int row = index / 4;
+                    int column = index % 4;
+                    float left = 0.03f + column * 0.245f;
+                    float top = 0.54f - row * 0.055f;
+                    string label = (containerChoice.Colour == colour ? "✓ " : "") + ColourName(player, colour);
+                    ui.Add(new CuiButton
+                    {
+                        Button = { Command = "tcbatchupgrade.colour " + colour, Color = ColourSwatches[index] },
+                        RectTransform = { AnchorMin = $"{Anchor(left)} {Anchor(top - 0.05f)}", AnchorMax = $"{Anchor(left + 0.23f)} {Anchor(top)}" },
+                        Text = { Text = label, Color = colour == 6 || colour == 12 || colour == 13 || colour == 16 ? "0.08 0.08 0.08 1" : "1 1 1 1", FontSize = 10, Align = TextAnchor.MiddleCenter }
+                    }, panel);
+                }
             }
             string status = notices.TryGetValue(player.userID, out var notice) ? notice :
                 Message(selectedGrades.ContainsKey(player.userID) ? "ChooseSkin" : "ChooseGrade", player);
             ui.Add(new CuiLabel
             {
                 Text = { Text = status, FontSize = 11, Align = TextAnchor.MiddleCenter },
-                RectTransform = { AnchorMin = "0.03 0.24", AnchorMax = "0.97 0.39" }
+                RectTransform = { AnchorMin = containerGrade ? "0.03 0.16" : "0.03 0.24", AnchorMax = containerGrade ? "0.97 0.30" : "0.97 0.39" }
             }, panel);
             ui.Add(new CuiButton
             {
                 Button = { Command = "tcbatchupgrade.run upgrade", Color = "0.20 0.48 0.34 1" },
-                RectTransform = { AnchorMin = "0.03 0.04", AnchorMax = "0.48 0.23" },
+                RectTransform = { AnchorMin = containerGrade ? "0.03 0.02" : "0.03 0.04", AnchorMax = containerGrade ? "0.48 0.15" : "0.48 0.23" },
                 Text = { Text = Message("UpgradeButton", player), FontSize = 12, Align = TextAnchor.MiddleCenter }
             }, panel);
             ui.Add(new CuiButton
             {
                 Button = { Command = "tcbatchupgrade.run skin", Color = "0.30 0.38 0.57 1" },
-                RectTransform = { AnchorMin = "0.52 0.04", AnchorMax = "0.97 0.23" },
+                RectTransform = { AnchorMin = containerGrade ? "0.52 0.02" : "0.52 0.04", AnchorMax = containerGrade ? "0.97 0.15" : "0.97 0.23" },
                 Text = { Text = Message("ReskinButton", player), FontSize = 12, Align = TextAnchor.MiddleCenter }
             }, panel);
             CuiHelper.AddUi(player, ui);
@@ -427,7 +481,20 @@ namespace Oxide.Plugins
             SelectOption(player, tc, number, skin);
         }
 
-        private void SelectOption(BasePlayer player, BuildingPrivlidge tc, int number, ulong skin)
+        [ConsoleCommand("tcbatchupgrade.colour")]
+        private void SelectColour(ConsoleSystem.Arg arg)
+        {
+            var player = arg.Player();
+            if (player == null || !openCupboards.TryGetValue(player.userID, out var tc) ||
+                !HasAccess(player, tc, true) || arg.Args == null || arg.Args.Length != 1 ||
+                !int.TryParse(arg.Args[0], out var colour) ||
+                colour < RandomContainerColour || colour > ColourSwatches.Length ||
+                !selections.TryGetValue(player.userID, out var choice) ||
+                !IsContainerColour(choice.Target, choice.Skin)) return;
+            SelectOption(player, tc, (int)choice.Target, choice.Skin, colour);
+        }
+
+        private void SelectOption(BasePlayer player, BuildingPrivlidge tc, int number, ulong skin, int? containerColour = null)
         {
             if (!TryGetBuilding(tc, out var building))
             {
@@ -440,9 +507,16 @@ namespace Oxide.Plugins
                 ShowNotice(player, tc, "NotOwned");
                 return;
             }
+            int colour = NoContainerColour;
+            if (IsContainerColour(target, skin))
+            {
+                colour = containerColour ?? (selections.TryGetValue(player.userID, out var previous) &&
+                    previous.Target == target && previous.Skin == skin ? previous.Colour : RandomContainerColour);
+            }
+            if (!ValidColour(target, skin, colour)) return;
             selectedGrades[player.userID] = number;
-            selections[player.userID] = new Selection { Target = target, Skin = skin };
-            var blocks = GetBlocks(player, tc, building, target, skin, false);
+            selections[player.userID] = new Selection { Target = target, Skin = skin, Colour = colour };
+            var blocks = GetBlocks(player, tc, building, target, skin, colour, false);
             if (blocks.Count > settings.MaxBlocksPerBuilding)
             {
                 ShowNotice(player, tc, "TooMany", blocks.Count, settings.MaxBlocksPerBuilding);
@@ -454,8 +528,12 @@ namespace Oxide.Plugins
                     total[pair.Key] = total.TryGetValue(pair.Key, out var previous) ? previous + pair.Value : pair.Value;
             string price = total.Count == 0 ? Message("NoCost", player) : string.Join("、", total.Select(p =>
                 $"{ResourceName(player, ItemManager.FindItemDefinition(p.Key))} ×{p.Value}"));
-            int reskinCount = GetBlocks(player, tc, building, target, skin, true).Count;
-            ShowNotice(player, tc, "Preview", blocks.Count, price, reskinCount);
+            int reskinCount = GetBlocks(player, tc, building, target, skin, colour, true).Count;
+            string preview = Message("Preview", player, blocks.Count, price, reskinCount);
+            if (IsContainerColour(target, skin))
+                preview += "\n" + Message("ContainerColour", player) + ": " + ColourName(player, colour);
+            notices[player.userID] = preview;
+            ShowUi(player, tc, number);
         }
 
         [ConsoleCommand("tcbatchupgrade.run")]
@@ -494,19 +572,20 @@ namespace Oxide.Plugins
                 ShowNotice(player, tc, "Busy");
                 return;
             }
-            if (!AllowedSkin(player, choice.Target, choice.Skin))
+            if (!AllowedSkin(player, choice.Target, choice.Skin) ||
+                !ValidColour(choice.Target, choice.Skin, choice.Colour))
             {
                 ShowNotice(player, tc, "SkinUnavailable");
                 return;
             }
-            var blocks = GetBlocks(player, tc, building, choice.Target, choice.Skin, reskinOnly);
+            var blocks = GetBlocks(player, tc, building, choice.Target, choice.Skin, choice.Colour, reskinOnly);
             if (blocks.Count == 0 || blocks.Count > settings.MaxBlocksPerBuilding)
             {
                 ShowNotice(player, tc, "NoBlocks");
                 return;
             }
             var job = new Job { Player = player, Cupboard = tc, Building = building,
-                Target = choice.Target, Skin = choice.Skin, ReskinOnly = reskinOnly,
+                Target = choice.Target, Skin = choice.Skin, Colour = choice.Colour, ReskinOnly = reskinOnly,
                 Blocks = new Queue<BuildingBlock>(blocks) };
             jobs[building.ID] = job;
             Tick(job);
@@ -517,7 +596,8 @@ namespace Oxide.Plugins
             if (!jobs.TryGetValue(job.Building.ID, out var current) || current != job) return;
             if (!HasAccess(job.Player, job.Cupboard, true) ||
                 !TryGetBuilding(job.Cupboard, out var building) || building != job.Building ||
-                !AllowedSkin(job.Player, job.Target, job.Skin))
+                !AllowedSkin(job.Player, job.Target, job.Skin) ||
+                !ValidColour(job.Target, job.Skin, job.Colour))
             {
                 Finish(job, "AccessChanged");
                 return;
@@ -526,7 +606,7 @@ namespace Oxide.Plugins
             while (processed++ < settings.BlocksPerBatch && job.Blocks.Count > 0)
             {
                 var block = job.Blocks.Dequeue();
-                if (!Eligible(job.Player, job.Cupboard, job.Building, block, job.Target, job.Skin, job.ReskinOnly) ||
+                if (!Eligible(job.Player, job.Cupboard, job.Building, block, job.Target, job.Skin, job.Colour, job.ReskinOnly) ||
                     (!job.ReskinOnly && Interface.CallHook("OnStructureUpgrade", block, job.Player, job.Target, job.Skin) != null))
                 {
                     job.Skipped++;
@@ -548,9 +628,27 @@ namespace Oxide.Plugins
                 }
                 var oldGrade = block.grade;
                 var oldSkin = block.skinID;
+                uint oldColour = block.customColour;
                 try
                 {
-                    block.ChangeGradeAndSkin(job.Target, job.Skin, false, true);
+                    if (block.grade != job.Target || block.skinID != job.Skin)
+                        block.ChangeGradeAndSkin(job.Target, job.Skin, false, true);
+                    if (IsContainerColour(job.Target, job.Skin))
+                    {
+                        uint colour = (uint)job.Colour;
+                        if (job.Colour == RandomContainerColour)
+                        {
+                            int rolled = UnityEngine.Random.Range(1, ColourSwatches.Length + 1);
+                            if (job.ReskinOnly && oldSkin == ShippingContainerSkin &&
+                                oldColour >= 1 && oldColour <= ColourSwatches.Length)
+                            {
+                                rolled = UnityEngine.Random.Range(1, ColourSwatches.Length);
+                                if (rolled >= oldColour) rolled++;
+                            }
+                            colour = (uint)rolled;
+                        }
+                        block.SetCustomColour(colour);
+                    }
                     if (!job.ReskinOnly)
                     {
                         block.SetHealthToMax();
