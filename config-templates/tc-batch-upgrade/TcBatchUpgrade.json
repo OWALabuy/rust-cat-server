@@ -1,0 +1,25 @@
+{
+  "MaxBlocksPerBuilding": 500,
+  "BlocksPerBatch": 10,
+  "BatchDelaySeconds": 0.1,
+  "MaxDistanceFromCupboard": 5.0,
+  "AllowNativeTeamBlocks": true,
+  "Skins": {
+    "1": [
+      { "Name": "Legacy Wood", "NameZh": "古代木刻", "Id": 10232 }
+    ],
+    "2": [
+      { "Name": "Adobe", "NameZh": "土坯", "Id": 10220 },
+      { "Name": "Brick", "NameZh": "砖墙", "Id": 10223 },
+      { "Name": "Brutalist", "NameZh": "粗野主义", "Id": 10225 },
+      { "Name": "Jungle", "NameZh": "丛林", "Id": 10326 },
+      { "Name": "Crypt", "NameZh": "墓穴", "Id": 10472 }
+    ],
+    "3": [
+      { "Name": "Shipping Container", "NameZh": "集装箱", "Id": 10221 }
+    ],
+    "4": [
+      { "Name": "Space Station", "NameZh": "空间站", "Id": 10430 }
+    ]
+  }
+}
