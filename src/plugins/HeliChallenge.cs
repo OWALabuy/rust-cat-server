@@ -1,0 +1,613 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Newtonsoft.Json;
+using Oxide.Core;
+using UnityEngine;
+
+namespace Oxide.Plugins
+{
+    [Info("HeliChallenge", "OWALabuy", "0.1.0")]
+    [Description("Player summoned PVE patrol helicopter challenges.")]
+    public class HeliChallenge : RustPlugin
+    {
+        private const string HeliPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
+        private const string UsePermission = "helichallenge.use";
+        private static readonly FieldInfo WeakspotsField = typeof(PatrolHelicopter).GetField("weakspots", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        private sealed class LootEntry
+        {
+            [JsonProperty("Item shortname")] public string Shortname;
+            [JsonProperty("Minimum amount")] public int Minimum = 1;
+            [JsonProperty("Maximum amount")] public int Maximum = 1;
+            [JsonProperty("Weight")] public int Weight = 1;
+        }
+
+        private sealed class TierSettings
+        {
+            [JsonProperty("Name in Chinese")] public string Chinese;
+            [JsonProperty("Name in English")] public string English;
+            [JsonProperty("Signal skin ID (not a Workshop skin)")] public ulong Skin;
+            [JsonProperty("Body health")] public float Health;
+            [JsonProperty("Main rotor health")] public float MainRotor;
+            [JsonProperty("Tail rotor health")] public float TailRotor;
+            [JsonProperty("Helicopter crates")] public int Crates;
+            [JsonProperty("Custom items per crate (0 = vanilla loot)")] public int CustomItemsPerCrate;
+            [JsonProperty("Custom crate loot pool")] public List<LootEntry> Loot = new List<LootEntry>();
+        }
+
+        private sealed class Settings
+        {
+            [JsonProperty("Allow player signals")] public bool Enabled = false;
+            [JsonProperty("Require helichallenge.use permission")] public bool RequirePermission = true;
+            [JsonProperty("Maximum active challenge helicopters")] public int MaxActive = 8;
+            [JsonProperty("Cooldown per player per tier in seconds")] public int CooldownSeconds = 3600;
+            [JsonProperty("Retire unbeaten helicopter after seconds")] public int LifetimeSeconds = 3600;
+            [JsonProperty("Approach distance in meters")] public float ApproachDistance = 280f;
+            [JsonProperty("Approach height in meters")] public float ApproachHeight = 75f;
+            [JsonProperty("Tiers")] public Dictionary<string, TierSettings> Tiers = new Dictionary<string, TierSettings>();
+        }
+
+        private sealed class Flight
+        {
+            public string Id;
+            public string Tier;
+            public ulong Owner;
+            public ulong HeliId;
+            public long Started;
+            public bool Retiring;
+            public bool Downed;
+            public List<ulong> Looters = new List<ulong>();
+        }
+
+        private sealed class LootClaim
+        {
+            public string FlightId;
+            public string Tier;
+            public ulong Owner;
+            public List<ulong> Looters = new List<ulong>();
+        }
+
+        private sealed class StoredState
+        {
+            public string WipeId;
+            public Dictionary<ulong, Dictionary<string, long>> Cooldowns = new Dictionary<ulong, Dictionary<string, long>>();
+            public List<Flight> Flights = new List<Flight>();
+            public Dictionary<ulong, LootClaim> LootEntities = new Dictionary<ulong, LootClaim>();
+        }
+
+        private sealed class CrashWindow
+        {
+            public Flight Flight;
+            public Vector3 Position;
+            public float Expires;
+            public int CratesLeft;
+        }
+
+        private Settings settings;
+        private StoredState state;
+        private readonly Dictionary<ulong, PatrolHelicopter> active = new Dictionary<ulong, PatrolHelicopter>();
+        private readonly List<CrashWindow> crashes = new List<CrashWindow>();
+        private bool ready;
+
+        protected override void LoadDefaultConfig()
+        {
+            settings = new Settings();
+            settings.Tiers["easy"] = Tier("简单", "Easy", 78802410101UL, 10000, 750, 375, 4);
+            settings.Tiers["medium"] = Tier("中等", "Medium", 78802410102UL, 20000, 1500, 750, 8);
+            settings.Tiers["hard"] = Tier("困难", "Hard", 78802410103UL, 30000, 2250, 1125, 12);
+            settings.Tiers["elite"] = Tier("精英", "Elite", 78802410104UL, 40000, 3000, 1500, 16);
+            SaveConfig();
+        }
+
+        private static TierSettings Tier(string chinese, string english, ulong skin, float hp, float main, float tail, int crates)
+        {
+            return new TierSettings { Chinese = chinese, English = english, Skin = skin, Health = hp,
+                MainRotor = main, TailRotor = tail, Crates = crates };
+        }
+
+        protected override void LoadConfig()
+        {
+            base.LoadConfig();
+            try
+            {
+                settings = Config.ReadObject<Settings>();
+                if (settings == null || settings.MaxActive < 1 || settings.MaxActive > 64 ||
+                    settings.CooldownSeconds < 0 || settings.LifetimeSeconds < 60 ||
+                    settings.ApproachDistance < 100 || settings.ApproachHeight < 25 ||
+                    settings.Tiers == null || settings.Tiers.Count != 4 ||
+                    !new[] { "easy", "medium", "hard", "elite" }.All(settings.Tiers.ContainsKey) ||
+                    settings.Tiers.Values.Any(t => t == null || t.Skin == 0 || t.Health < 1 || t.MainRotor < 1 ||
+                        t.TailRotor < 1 || t.Crates < 1 || t.Crates > 32 || t.CustomItemsPerCrate < 0 ||
+                        t.CustomItemsPerCrate > 12 || t.Loot == null) ||
+                    settings.Tiers.Values.Select(t => t.Skin).Distinct().Count() != 4)
+                    throw new Exception("Invalid tier, signal, health, crate, lifetime or concurrency settings.");
+            }
+            catch (Exception ex)
+            {
+                PrintError("HeliChallenge config rejected; player signals disabled: " + ex.Message);
+                settings = new Settings { Enabled = false };
+            }
+        }
+
+        protected override void SaveConfig() => Config.WriteObject(settings, true);
+
+        private void Init()
+        {
+            permission.RegisterPermission(UsePermission, this);
+            try { state = Interface.Oxide.DataFileSystem.ReadObject<StoredState>(Name) ?? new StoredState(); }
+            catch (Exception ex) { PrintError("Challenge state unreadable; signals disabled: " + ex); return; }
+            if (state.Cooldowns == null) state.Cooldowns = new Dictionary<ulong, Dictionary<string, long>>();
+            if (state.Flights == null) state.Flights = new List<Flight>();
+            if (state.LootEntities == null) state.LootEntities = new Dictionary<ulong, LootClaim>();
+        }
+
+        private void OnServerInitialized()
+        {
+            if (state == null) return;
+            if (state.WipeId != SaveRestore.WipeId)
+            {
+                state = new StoredState { WipeId = SaveRestore.WipeId };
+                if (!SaveState()) return;
+            }
+            // A crash or restart must not leave a hostile helicopter running without its owner rules.
+            foreach (var flight in state.Flights.ToArray())
+            {
+                var heli = BaseNetworkable.serverEntities.Find(new NetworkableId(flight.HeliId)) as PatrolHelicopter;
+                if (heli != null && !heli.IsDestroyed)
+                {
+                    heli.maxCratesToSpawn = 0;
+                    if (heli.myAI != null) heli.myAI.Retire();
+                    timer.Once(120f, () => { if (heli != null && !heli.IsDestroyed) heli.Kill(); });
+                }
+            }
+            state.Flights.Clear();
+            PruneLootEntities();
+            if (!SaveState()) return;
+            ready = true;
+            timer.Every(5f, CheckLifetime);
+        }
+
+        private void Unload()
+        {
+            ready = false;
+            if (state == null) return;
+            foreach (var flight in state.Flights.ToArray())
+            {
+                var heli = BaseNetworkable.serverEntities.Find(new NetworkableId(flight.HeliId)) as PatrolHelicopter;
+                if (heli == null || heli.IsDestroyed) continue;
+                heli.maxCratesToSpawn = 0;
+                heli.Kill(); // Hooks and protection disappear on unload, so no challenge heli may remain.
+            }
+            state.Flights.Clear();
+            SaveState();
+        }
+
+        private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        private bool SaveState()
+        {
+            try { Interface.Oxide.DataFileSystem.WriteObject(Name, state); return true; }
+            catch (Exception ex) { PrintError("Cannot save challenge state: " + ex); ready = false; return false; }
+        }
+
+        private void PruneLootEntities()
+        {
+            foreach (var id in state.LootEntities.Keys.ToArray())
+                if (BaseNetworkable.serverEntities.Find(new NetworkableId(id)) == null) state.LootEntities.Remove(id);
+        }
+
+        [ChatCommand("heli")]
+        private void HeliCommand(BasePlayer player, string command, string[] args)
+        {
+            if (player == null) return;
+            if (!ready || !settings.Enabled) { Reply(player, "武直挑战尚未开放。", "Helicopter challenges are not open yet."); return; }
+            var rows = new List<string>();
+            foreach (var key in new[] { "easy", "medium", "hard", "elite" })
+            {
+                var tier = settings.Tiers[key];
+                long until = CooldownUntil(player.userID, key);
+                rows.Add(tier.Chinese + "/" + tier.English + " " + (until > Now ? (until - Now) + "s" : "可用/ready"));
+            }
+            player.ChatMessage("【武直挑战】" + string.Join(" | ", rows) + $" ({state.Flights.Count}/{settings.MaxActive})");
+        }
+
+        [ConsoleCommand("helichallenge.status")]
+        private void Status(ConsoleSystem.Arg arg)
+        {
+            if (!IsAdmin(arg)) return;
+            arg.ReplyWith($"ready={ready} enabled={settings.Enabled} active={state?.Flights.Count ?? 0}/{settings.MaxActive} trackedLoot={state?.LootEntities.Count ?? 0}");
+        }
+
+        [ConsoleCommand("helichallenge.give")]
+        private void Give(ConsoleSystem.Arg arg)
+        {
+            if (!IsAdmin(arg)) return;
+            ulong id;
+            int count;
+            string key = arg.GetString(1, "").ToLowerInvariant();
+            if (!ulong.TryParse(arg.GetString(0, ""), out id) || !settings.Tiers.ContainsKey(key) ||
+                !int.TryParse(arg.GetString(2, "1"), out count) || count < 1 || count > 20)
+            { arg.ReplyWith("Usage: helichallenge.give <online SteamID> <easy|medium|hard|elite> <1-20>"); return; }
+            var player = BasePlayer.FindByID(id);
+            if (player == null || !player.IsConnected) { arg.ReplyWith("Player must be online."); return; }
+            for (int i = 0; i < count; i++) GiveSignal(player, key);
+            arg.ReplyWith("Granted " + count + " " + key + " signals.");
+        }
+
+        private static bool IsAdmin(ConsoleSystem.Arg arg) => arg.Connection == null || arg.Connection.authLevel >= 2;
+
+        // Economics and loot work can call this API; neither price nor drop rate is set here.
+        private Item CreateSignal(string tierKey)
+        {
+            TierSettings tier;
+            if (settings == null || !settings.Tiers.TryGetValue(tierKey, out tier)) return null;
+            var item = ItemManager.CreateByName("supply.signal", 1, tier.Skin);
+            if (item != null) item.name = "武直烟 " + tier.Chinese + " / Heli Signal " + tier.English;
+            return item;
+        }
+
+        private void GiveSignal(BasePlayer player, string tierKey)
+        {
+            var item = CreateSignal(tierKey);
+            if (item == null) return;
+            if (!player.inventory.GiveItem(item)) item.Drop(player.transform.position + Vector3.up, Vector3.zero);
+        }
+
+        private void OnExplosiveThrown(BasePlayer player, BaseEntity entity) => HandleSignal(player, entity);
+        private void OnExplosiveDropped(BasePlayer player, BaseEntity entity) => HandleSignal(player, entity);
+
+        private void HandleSignal(BasePlayer player, BaseEntity entity)
+        {
+            var signal = entity as SupplySignal;
+            if (player == null || signal == null || settings == null) return;
+            var pair = settings.Tiers.FirstOrDefault(t => t.Value.Skin == signal.skinID);
+            if (pair.Key == null) return; // Vanilla supply signals remain vanilla.
+            string key = pair.Key;
+            signal.Kill(); // Suppress the ordinary airdrop associated with this signal.
+            string reason;
+            if (!CanSummon(player, key, out reason))
+            {
+                GiveSignal(player, key);
+                Reply(player, "召唤未成功，武直烟已退回：" + reason, "Summon failed; your signal was returned: " + reason);
+                return;
+            }
+            if (!Summon(player, key))
+            {
+                GiveSignal(player, key);
+                Reply(player, "武直生成失败，武直烟已退回。", "Helicopter spawn failed; your signal was returned.");
+            }
+        }
+
+        private bool CanSummon(BasePlayer player, string key, out string reason)
+        {
+            reason = null;
+            if (!ready || !settings.Enabled) reason = "活动未开放 / event closed";
+            else if (settings.RequirePermission && !permission.UserHasPermission(player.UserIDString, UsePermission)) reason = "没有权限 / no permission";
+            else if (!player.IsConnected || player.IsDead()) reason = "玩家状态不可用 / player unavailable";
+            else if (state.Flights.Count >= settings.MaxActive) reason = "全服武直已达上限 / server limit";
+            else if (state.Flights.Any(f => f.Owner == player.userID && f.Tier == key)) reason = "本档武直仍在场 / tier already active";
+            else if (CooldownUntil(player.userID, key) > Now) reason = "本档冷却中 / tier on cooldown";
+            else if (player.InSafeZone()) reason = "安全区内不可召唤 / safe zone";
+            return reason == null;
+        }
+
+        private long CooldownUntil(ulong owner, string key)
+        {
+            Dictionary<string, long> tiers;
+            long until;
+            return state.Cooldowns.TryGetValue(owner, out tiers) && tiers.TryGetValue(key, out until) ? until : 0;
+        }
+
+        private bool Summon(BasePlayer player, string key)
+        {
+            var tier = settings.Tiers[key];
+            Vector3 origin = player.transform.position;
+            Vector3 direction = new Vector3(1f, 0f, 1f).normalized;
+            Vector3 spawn = origin + direction * settings.ApproachDistance + Vector3.up * settings.ApproachHeight;
+            var heli = GameManager.server.CreateEntity(HeliPrefab, spawn, Quaternion.identity, true) as PatrolHelicopter;
+            if (heli == null) { PrintError("Patrol heli prefab not found."); return false; }
+            try
+            {
+                heli.OwnerID = player.userID;
+                heli.maxCratesToSpawn = tier.Crates;
+                heli.Spawn();
+                if (heli.IsDestroyed || heli.net == null || heli.myAI == null) throw new Exception("Helicopter did not initialize.");
+                heli.InitializeHealth(tier.Health, tier.Health);
+                if (!SetWeakspots(heli, tier)) throw new Exception("Rotor weakspots unavailable.");
+                heli.myAI.SetInitialDestination(origin, 60f);
+                var members = CurrentTeam(player.userID).ToList();
+                var flight = new Flight { Id = Guid.NewGuid().ToString("N"), Owner = player.userID,
+                    Tier = key, HeliId = heli.net.ID.Value, Started = Now, Looters = members };
+                state.Flights.Add(flight);
+                Dictionary<string, long> cooldowns;
+                if (!state.Cooldowns.TryGetValue(player.userID, out cooldowns))
+                    state.Cooldowns[player.userID] = cooldowns = new Dictionary<string, long>();
+                cooldowns[key] = Now + settings.CooldownSeconds;
+                if (!SaveState()) throw new Exception("State could not be saved.");
+                active[flight.HeliId] = heli;
+                Reply(player, "已召唤" + tier.Chinese + "武直。击落可得 " + tier.Crates + " 箱；一小时后未击落将离开。",
+                    tier.English + " helicopter incoming. Defeat it for " + tier.Crates + " crates; it retires after one hour.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                PrintError("Heli summon rolled back: " + ex);
+                heli.maxCratesToSpawn = 0;
+                if (!heli.IsDestroyed) heli.Kill();
+                state.Flights.RemoveAll(f => f.HeliId == (heli.net == null ? 0UL : heli.net.ID.Value));
+                Dictionary<string, long> cooldowns;
+                if (state.Cooldowns.TryGetValue(player.userID, out cooldowns)) cooldowns.Remove(key);
+                SaveState();
+                return false;
+            }
+        }
+
+        private static bool SetWeakspots(PatrolHelicopter heli, TierSettings tier)
+        {
+            if (WeakspotsField == null) return false;
+            var spots = WeakspotsField.GetValue(heli) as Array;
+            if (spots == null || spots.Length < 2) return false;
+            for (int i = 0; i < spots.Length; i++)
+            {
+                var spot = spots.GetValue(i);
+                if (spot == null) continue;
+                var type = spot.GetType();
+                var names = type.GetField("bonenames")?.GetValue(spot) as string[];
+                string bones = names == null ? "" : string.Join(" ", names).ToLowerInvariant();
+                float value = bones.Contains("tail") ? tier.TailRotor : bones.Contains("main") || i == 0 ? tier.MainRotor : tier.TailRotor;
+                type.GetField("maxHealth")?.SetValue(spot, value);
+                type.GetField("health")?.SetValue(spot, value);
+            }
+            return true;
+        }
+
+        private static IEnumerable<ulong> CurrentTeam(ulong owner)
+        {
+            yield return owner;
+            var team = RelationshipManager.ServerInstance.FindPlayersTeam(owner);
+            if (team == null) yield break;
+            foreach (var id in team.members) if (id != owner) yield return id;
+        }
+
+        private static bool IsCurrentMember(Flight flight, ulong userId)
+        {
+            return userId == flight.Owner || CurrentTeam(flight.Owner).Contains(userId);
+        }
+
+        private Flight FlightFor(PatrolHelicopter heli)
+        {
+            if (heli == null || heli.net == null || state == null) return null;
+            ulong id = heli.net.ID.Value;
+            return state.Flights.FirstOrDefault(f => f.HeliId == id);
+        }
+
+        private Flight FlightFor(PatrolHelicopterAI ai) => ai == null ? null : FlightFor(ai.helicopterBase);
+
+        private object CanHelicopterTarget(PatrolHelicopterAI ai, BasePlayer player)
+        {
+            var flight = FlightFor(ai);
+            if (flight == null) return null;
+            return !flight.Retiring && player != null && IsCurrentMember(flight, player.userID) ? null : (object)false;
+        }
+
+        private object CanHelicopterStrafeTarget(PatrolHelicopterAI ai, BasePlayer player) => CanHelicopterTarget(ai, player);
+
+        private object OnHelicopterTarget(HelicopterTurret turret, BasePlayer player)
+        {
+            if (turret == null) return null;
+            var flight = state.Flights.FirstOrDefault(f =>
+            {
+                PatrolHelicopter heli;
+                return active.TryGetValue(f.HeliId, out heli) && heli != null && heli.myAI != null &&
+                    (heli.myAI.leftGun == turret || heli.myAI.rightGun == turret);
+            });
+            if (flight == null) return null;
+            return !flight.Retiring && player != null && IsCurrentMember(flight, player.userID) ? null : (object)true;
+        }
+
+        private object OnEntityTakeDamage(BaseCombatEntity victim, HitInfo hit)
+        {
+            if (victim == null || hit == null || state == null) return null;
+            var heli = victim as PatrolHelicopter;
+            if (heli != null)
+            {
+                var flight = FlightFor(heli);
+                if (flight == null) return null;
+                var attacker = hit.InitiatorPlayer;
+                if (!flight.Retiring && attacker != null && IsCurrentMember(flight, attacker.userID)) return null;
+                return CancelDamage(hit);
+            }
+            var claim = ClaimFor(victim);
+            if (claim != null)
+            {
+                var attacker = hit.InitiatorPlayer;
+                if (attacker == null || !claim.Looters.Contains(attacker.userID)) return CancelDamage(hit);
+            }
+            var source = SourceFlight(hit);
+            if (source == null)
+            {
+                if ((victim is BasePlayer || victim is BuildingBlock || victim is DecayEntity) && IsHeliDamage(hit))
+                    return CancelDamage(hit); // Unknown heli rocket ownership fails closed.
+                return null;
+            }
+            if (source.Retiring) return CancelDamage(hit);
+            var playerVictim = victim as BasePlayer;
+            if (playerVictim != null)
+                return IsCurrentMember(source, playerVictim.userID) ? null : CancelDamage(hit);
+            var block = victim as BuildingBlock;
+            if (block != null)
+                return MayDamageBlock(source, block) ? null : CancelDamage(hit);
+            return CancelDamage(hit); // Doors, storage, vehicles, animals and unrelated property stay protected.
+        }
+
+        private static object CancelDamage(HitInfo hit)
+        {
+            hit.damageTypes.Clear();
+            hit.DidHit = false;
+            hit.DoHitEffects = false;
+            return false;
+        }
+
+        private static bool MayDamageBlock(Flight flight, BuildingBlock block)
+        {
+            if (block.OwnerID == 0 || !IsCurrentMember(flight, block.OwnerID)) return false;
+            var tc = block.GetBuildingPrivilege();
+            if (tc == null) return false;
+            return tc.authorizedPlayers.Contains(block.OwnerID);
+        }
+
+        private Flight SourceFlight(HitInfo hit)
+        {
+            BaseEntity source = hit.Initiator;
+            for (int depth = 0; depth < 5 && source != null; depth++)
+            {
+                var heli = source as PatrolHelicopter;
+                if (heli != null) return FlightFor(heli);
+                if (source.creatorEntity == source) break;
+                source = source.creatorEntity;
+            }
+            return null;
+        }
+
+        private static bool IsHeliDamage(HitInfo hit)
+        {
+            var source = hit.Initiator;
+            string name = source == null ? "" : source.ShortPrefabName;
+            if (hit.WeaponPrefab != null) name += " " + hit.WeaponPrefab.ShortPrefabName;
+            name = name.ToLowerInvariant();
+            return name.Contains("rocket_heli") || name.Contains("napalm") ||
+                   name.Contains("oilfireballsmall") || name.Contains("heli_bullet") || source is PatrolHelicopter;
+        }
+
+        private void CheckLifetime()
+        {
+            if (!ready || state == null) return;
+            bool changed = false;
+            foreach (var flight in state.Flights.ToArray())
+            {
+                if (flight.Retiring || flight.Downed) continue;
+                if (Now - flight.Started < settings.LifetimeSeconds) continue;
+                Retire(flight);
+                changed = true;
+            }
+            crashes.RemoveAll(c => Time.realtimeSinceStartup > c.Expires);
+            if (changed) SaveState();
+        }
+
+        private void Retire(Flight flight)
+        {
+            flight.Retiring = true;
+            PatrolHelicopter heli;
+            if (!active.TryGetValue(flight.HeliId, out heli) || heli == null || heli.IsDestroyed)
+                heli = BaseNetworkable.serverEntities.Find(new NetworkableId(flight.HeliId)) as PatrolHelicopter;
+            if (heli == null || heli.IsDestroyed) { state.Flights.Remove(flight); active.Remove(flight.HeliId); return; }
+            heli.maxCratesToSpawn = 0;
+            if (heli.myAI != null) heli.myAI.Retire();
+            timer.Once(120f, () => { if (heli != null && !heli.IsDestroyed) heli.Kill(); });
+        }
+
+        private void OnPatrolHelicopterKill(PatrolHelicopter heli, HitInfo info)
+        {
+            var flight = FlightFor(heli);
+            if (flight == null || flight.Retiring) return;
+            flight.Downed = true; // The vanilla crash sequence begins before OnEntityDeath.
+            SaveState();
+        }
+
+        private void OnEntityDeath(PatrolHelicopter heli, HitInfo info)
+        {
+            var flight = FlightFor(heli);
+            if (flight == null) return;
+            if (!flight.Retiring)
+                crashes.Add(new CrashWindow { Flight = flight, Position = heli.transform.position,
+                    Expires = Time.realtimeSinceStartup + 30f, CratesLeft = settings.Tiers[flight.Tier].Crates });
+            else heli.maxCratesToSpawn = 0;
+            state.Flights.Remove(flight);
+            active.Remove(flight.HeliId);
+            SaveState();
+        }
+
+        private void OnEntityKill(PatrolHelicopter heli)
+        {
+            var flight = FlightFor(heli);
+            if (flight == null) return;
+            state.Flights.Remove(flight);
+            active.Remove(flight.HeliId);
+            SaveState();
+        }
+
+        private void OnEntitySpawned(BaseEntity entity)
+        {
+            if (entity == null || state == null || crashes.Count == 0 || entity.net == null) return;
+            bool isCrate = entity is LootContainer && entity.ShortPrefabName.Contains("heli_crate");
+            bool isDebris = entity is HelicopterDebris;
+            if (!isCrate && !isDebris) return;
+            var crash = crashes.Where(c => c.Expires >= Time.realtimeSinceStartup && (!isCrate || c.CratesLeft > 0))
+                .OrderBy(c => Vector3.Distance(c.Position, entity.transform.position)).FirstOrDefault();
+            if (crash == null || Vector3.Distance(crash.Position, entity.transform.position) > 110f) return;
+            if (isCrate) crash.CratesLeft--;
+            var claim = new LootClaim { FlightId = crash.Flight.Id, Tier = crash.Flight.Tier,
+                Owner = crash.Flight.Owner, Looters = crash.Flight.Looters.ToList() };
+            entity.OwnerID = claim.Owner;
+            state.LootEntities[entity.net.ID.Value] = claim;
+            SaveState();
+            if (isCrate) timer.Once(0.2f, () => FillCustomLoot(entity as LootContainer, claim.Tier));
+        }
+
+        private void FillCustomLoot(LootContainer crate, string key)
+        {
+            TierSettings tier;
+            if (crate == null || crate.IsDestroyed || !settings.Tiers.TryGetValue(key, out tier) ||
+                tier.CustomItemsPerCrate == 0 || tier.Loot.Count == 0) return;
+            var valid = tier.Loot.Where(x => x != null && x.Weight > 0 && x.Minimum > 0 && x.Maximum >= x.Minimum &&
+                ItemManager.FindItemDefinition(x.Shortname) != null).ToList();
+            if (valid.Count == 0) return;
+            var items = new List<Item>();
+            for (int i = 0; i < tier.CustomItemsPerCrate; i++)
+            {
+                int total = valid.Sum(x => x.Weight);
+                int roll = UnityEngine.Random.Range(0, total);
+                LootEntry picked = valid[0];
+                foreach (var entry in valid) { roll -= entry.Weight; if (roll < 0) { picked = entry; break; } }
+                var item = ItemManager.CreateByName(picked.Shortname, UnityEngine.Random.Range(picked.Minimum, picked.Maximum + 1));
+                if (item != null) items.Add(item);
+            }
+            if (items.Count == 0) return;
+            crate.inventory.Clear();
+            foreach (var item in items) if (!item.MoveToContainer(crate.inventory)) item.Remove();
+            crate.SendNetworkUpdate();
+        }
+
+        private LootClaim ClaimFor(BaseEntity entity)
+        {
+            LootClaim claim;
+            return entity != null && entity.net != null && state.LootEntities.TryGetValue(entity.net.ID.Value, out claim) ? claim : null;
+        }
+
+        private object CanLootEntity(BasePlayer player, StorageContainer container)
+        {
+            var claim = ClaimFor(container);
+            return claim == null || (player != null && claim.Looters.Contains(player.userID)) ? null : (object)false;
+        }
+
+        private void OnEntityKill(LootContainer container)
+        {
+            if (container == null || container.net == null || state == null) return;
+            if (state.LootEntities.Remove(container.net.ID.Value)) SaveState();
+        }
+
+        private void OnEntityKill(HelicopterDebris debris)
+        {
+            if (debris == null || debris.net == null || state == null) return;
+            if (state.LootEntities.Remove(debris.net.ID.Value)) SaveState();
+        }
+
+        private void Reply(BasePlayer player, string chinese, string english)
+        {
+            string language = lang.GetLanguage(player.UserIDString);
+            player.ChatMessage("【武直挑战】" + (language != null && language.StartsWith("zh") ? chinese : english));
+        }
+    }
+}

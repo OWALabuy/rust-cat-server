@@ -1,0 +1,55 @@
+{
+  "Allow player signals": false,
+  "Require helichallenge.use permission": true,
+  "Maximum active challenge helicopters": 8,
+  "Cooldown per player per tier in seconds": 3600,
+  "Retire unbeaten helicopter after seconds": 3600,
+  "Approach distance in meters": 280.0,
+  "Approach height in meters": 75.0,
+  "Tiers": {
+    "easy": {
+      "Name in Chinese": "简单",
+      "Name in English": "Easy",
+      "Signal skin ID (not a Workshop skin)": 78802410101,
+      "Body health": 10000.0,
+      "Main rotor health": 750.0,
+      "Tail rotor health": 375.0,
+      "Helicopter crates": 4,
+      "Custom items per crate (0 = vanilla loot)": 0,
+      "Custom crate loot pool": []
+    },
+    "medium": {
+      "Name in Chinese": "中等",
+      "Name in English": "Medium",
+      "Signal skin ID (not a Workshop skin)": 78802410102,
+      "Body health": 20000.0,
+      "Main rotor health": 1500.0,
+      "Tail rotor health": 750.0,
+      "Helicopter crates": 8,
+      "Custom items per crate (0 = vanilla loot)": 0,
+      "Custom crate loot pool": []
+    },
+    "hard": {
+      "Name in Chinese": "困难",
+      "Name in English": "Hard",
+      "Signal skin ID (not a Workshop skin)": 78802410103,
+      "Body health": 30000.0,
+      "Main rotor health": 2250.0,
+      "Tail rotor health": 1125.0,
+      "Helicopter crates": 12,
+      "Custom items per crate (0 = vanilla loot)": 0,
+      "Custom crate loot pool": []
+    },
+    "elite": {
+      "Name in Chinese": "精英",
+      "Name in English": "Elite",
+      "Signal skin ID (not a Workshop skin)": 78802410104,
+      "Body health": 40000.0,
+      "Main rotor health": 3000.0,
+      "Tail rotor health": 1500.0,
+      "Helicopter crates": 16,
+      "Custom items per crate (0 = vanilla loot)": 0,
+      "Custom crate loot pool": []
+    }
+  }
+}
