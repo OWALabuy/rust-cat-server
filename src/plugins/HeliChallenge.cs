@@ -232,8 +232,27 @@ namespace Oxide.Plugins
             { arg.ReplyWith("Usage: helichallenge.give <online SteamID> <easy|medium|hard|elite> <1-20>"); return; }
             var player = BasePlayer.FindByID(id);
             if (player == null || !player.IsConnected) { arg.ReplyWith("Player must be online."); return; }
-            for (int i = 0; i < count; i++) GiveSignal(player, key);
-            arg.ReplyWith("Granted " + count + " " + key + " signals.");
+            int granted = 0;
+            for (int i = 0; i < count; i++) if (GiveSignal(player, key)) granted++;
+            arg.ReplyWith("Granted " + granted + "/" + count + " " + key + " signals to " + player.displayName + ".");
+        }
+
+        [ChatCommand("heligive")]
+        private void GiveChat(BasePlayer player, string command, string[] args)
+        {
+            if (player == null || !player.IsAdmin) return;
+            int count;
+            string key = args.Length > 0 ? args[0].ToLowerInvariant() : "";
+            if (!settings.Tiers.ContainsKey(key) || args.Length > 1 &&
+                (!int.TryParse(args[1], out count) || count < 1 || count > 20) || args.Length > 2)
+            {
+                player.ChatMessage("用法：/heligive easy|medium|hard|elite [1-20]");
+                return;
+            }
+            count = args.Length > 1 ? int.Parse(args[1]) : 1;
+            int granted = 0;
+            for (int i = 0; i < count; i++) if (GiveSignal(player, key)) granted++;
+            player.ChatMessage("已发放 " + granted + "/" + count + " 枚 " + settings.Tiers[key].Chinese + "武直烟；背包满时会掉在脚边。");
         }
 
         private static bool IsAdmin(ConsoleSystem.Arg arg) => arg.Connection == null || arg.Connection.authLevel >= 2;
@@ -248,11 +267,12 @@ namespace Oxide.Plugins
             return item;
         }
 
-        private void GiveSignal(BasePlayer player, string tierKey)
+        private bool GiveSignal(BasePlayer player, string tierKey)
         {
             var item = CreateSignal(tierKey);
-            if (item == null) return;
+            if (item == null) { PrintError("Cannot create signal for tier " + tierKey); return false; }
             if (!player.inventory.GiveItem(item)) item.Drop(player.transform.position + Vector3.up, Vector3.zero);
+            return true;
         }
 
         private void OnExplosiveThrown(BasePlayer player, BaseEntity entity) => HandleSignal(player, entity);
