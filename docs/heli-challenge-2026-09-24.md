@@ -1,6 +1,10 @@
 # 玩家武直挑战：技术交付记录
 
-日期：2026-09-24。源码 `src/plugins/HeliChallenge.cs` 已复制到运行端并通过 Carbon 编译、热加载。服主请求实机验收后，运行配置已设为 `Allow player signals: true`、`Require helichallenge.use permission: false`；`helichallenge.status` 返回 `ready=True enabled=True active=0/8`。已通过控制台给在线服主发放一枚简单烟，尚未观察到投掷或战斗结果。当前状态是**玩家可持烟召唤、游戏内行为待验收**。
+日期：2026-09-24。源码 `src/plugins/HeliChallenge.cs` 已复制到运行端并通过 Carbon 编译、热加载。服主请求实机验收后，运行配置已设为 `Allow player signals: true`、`Require helichallenge.use permission: false`。已通过控制台给在线服主发放简单烟；服主反馈投掷后武直正常到来，但受到一定伤害并放出 flare 后远离目标盘旋。当前状态是**召唤已由服主部分验收，持续交战与后续战利品仍待验收**。
+
+## Flare 后逃离的处理
+
+此次行为符合[原版巡逻武直短时间承受较高伤害时的逃离机制](https://rust.facepunch.com/news/meta-madness)。为使本服由玩家召唤的武直持续交战，已在运行端即时执行 `patrolhelicopterai.use_danger_zones false`，并写入未跟踪的 `server/public/cfg/server.cfg` 供重启后恢复。执行时仍有一架活动武直；没有热加载主插件，以免其卸载逻辑清理这架武直。需由服主继续确认当前这架是否恢复攻击，并在下一架上验证受伤后不再因 flare 远离。该服务器变量会作用于全服巡逻武直，包括未来其他来源；若以后新增不同模式，须重新评估其范围。原版自动巡逻武直事件仍保持关闭。
 
 ## 已实现的核心规则
 
