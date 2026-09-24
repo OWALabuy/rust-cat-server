@@ -1,0 +1,22 @@
+{
+  "Enabled": true,
+  "Minutes between rounds after a round ends": 60.0,
+  "Seconds without a valid guess before a round ends": 300.0,
+  "Seconds between valid guesses from one player": 5.0,
+  "Prize pool": [
+    { "Item shortname": "cloth", "Amount": 300, "Weight out of 1000": 100, "Chinese name": "布", "English name": "cloth" },
+    { "Item shortname": "lowgradefuel", "Amount": 200, "Weight out of 1000": 100, "Chinese name": "低级燃料", "English name": "low grade fuel" },
+    { "Item shortname": "metal.fragments", "Amount": 1500, "Weight out of 1000": 100, "Chinese name": "金属碎片", "English name": "metal fragments" },
+    { "Item shortname": "ammo.rifle", "Amount": 120, "Weight out of 1000": 80, "Chinese name": "5.56 子弹", "English name": "5.56 ammo" },
+    { "Item shortname": "syringe.medical", "Amount": 20, "Weight out of 1000": 120, "Chinese name": "医疗针", "English name": "medical syringes" },
+    { "Item shortname": "largemedkit", "Amount": 10, "Weight out of 1000": 80, "Chinese name": "大医疗箱", "English name": "large medkits" },
+    { "Item shortname": "scrap", "Amount": 500, "Weight out of 1000": 100, "Chinese name": "废料", "English name": "scrap" },
+    { "Item shortname": "metal.refined", "Amount": 200, "Weight out of 1000": 70, "Chinese name": "高品质金属", "English name": "high quality metal" },
+    { "Item shortname": "ammo.rocket.basic", "Amount": 3, "Weight out of 1000": 50, "Chinese name": "普通火箭弹", "English name": "rockets" },
+    { "Item shortname": "ammo.rocket.hv", "Amount": 7, "Weight out of 1000": 50, "Chinese name": "高速火箭弹", "English name": "high velocity rockets" },
+    { "Item shortname": "explosive.timed", "Amount": 2, "Weight out of 1000": 30, "Chinese name": "C4", "English name": "timed explosives" },
+    { "Item shortname": "rocket.launcher", "Amount": 1, "Weight out of 1000": 40, "Chinese name": "火箭发射器", "English name": "rocket launcher" },
+    { "Item shortname": "rifle.ak", "Amount": 1, "Weight out of 1000": 75, "Chinese name": "AK", "English name": "AK" },
+    { "Item shortname": "largebackpack", "Amount": 1, "Weight out of 1000": 5, "Chinese name": "大背包", "English name": "large backpack" }
+  ]
+}
