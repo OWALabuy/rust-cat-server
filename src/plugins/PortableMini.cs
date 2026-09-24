@@ -300,10 +300,15 @@ namespace Oxide.Plugins
             mini.rigidBody.WakeUp();
             mini.timeSinceLastPush = 0f;
             mini.UpdateNetworkGroup();
-            mini.SendNetworkUpdateImmediate();
-            foreach (var child in mini.children) child.SendNetworkUpdateImmediate();
+            SendNetworkUpdateTree(mini);
             MountDriver(owner, mini);
             Say(owner, "Recalled");
+        }
+
+        private static void SendNetworkUpdateTree(BaseEntity entity)
+        {
+            entity.SendNetworkUpdateImmediate();
+            foreach (var child in entity.children) SendNetworkUpdateTree(child);
         }
 
         private void PollAircraft()
