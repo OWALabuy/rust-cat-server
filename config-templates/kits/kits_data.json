@@ -1,0 +1,84 @@
+{
+  "_kits": {
+    "starter": {
+      "Name": "starter",
+      "Description": "新手起步 / Starter supplies · 每次地图重置限领 1 次 / once per map wipe",
+      "RequiredPermission": "",
+      "MaximumUses": 1,
+      "RequiredAuth": 0,
+      "Cooldown": 0,
+      "Cost": 0,
+      "IsHidden": false,
+      "CopyPasteFile": "",
+      "KitImage": "",
+      "MainItems": [
+        {
+          "Shortname": "wood",
+          "Amount": 500,
+          "Position": 0,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "stones",
+          "Amount": 300,
+          "Position": 1,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "cloth",
+          "Amount": 100,
+          "Position": 2,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "bandage",
+          "Amount": 3,
+          "Position": 3,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "pumpkin",
+          "Amount": 3,
+          "Position": 4,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        }
+      ],
+      "WearItems": [],
+      "BeltItems": [
+        {
+          "Shortname": "stonehatchet",
+          "Amount": 1,
+          "Position": 0,
+          "Condition": 100,
+          "MaxCondition": 100,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "stone.pickaxe",
+          "Amount": 1,
+          "Position": 1,
+          "Condition": 100,
+          "MaxCondition": 100,
+          "Ammo": 0,
+          "Skin": 0
+        }
+      ]
+    }
+  }
+}
