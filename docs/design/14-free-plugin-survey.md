@@ -51,7 +51,7 @@
 | F09 经验技能 | [XPerience](https://umod.org/plugins/xperience)、[ZLevels Remastered](https://umod.org/plugins/zlevels-remastered) | 前者有等级、属性、技能、UI 与 API；后者偏五类采集／制作成长。均不等于本服改良商业技能树，XPerience 页面中的部分能力属于额外依赖／Addon | 用作候选和机制参考；先做本服最小经验与成长能力，不同时运行多套重复成长系统 |
 | R13 永久生命成长药 | XPerience 有提高生命相关属性；[Tea Modifiers](https://umod.org/plugins/tea-modifiers) 调整茶效果 | 未确认能直接满足“可交易／赠送的永久成长药、死亡重启仍保留、极高生命”等组合 | 高优先级专项原型；原生最大生命、额外护盾、客户端显示必须分辨清楚 |
 | F14 特殊材料制药、临时伤害药 | [Tea Modifiers](https://umod.org/plugins/tea-modifiers) 部分覆盖 | 可调整现有茶的效果与时长，作者 2026 年列表已有多种便利效果，不能继续只按旧的几种茶理解。未证明覆盖自定义近远程伤害、独立配方及材料链 | 原版效果尽量复用；自研特殊物品、伤害计算和制作流程 |
-| F06 在线 30／60／120 分钟 | [Absolut Gifts](https://umod.org/plugins/absolut-gifts)、[Playtime Tracker](https://umod.org/plugins/playtime-tracker) | 前者有按分钟解锁礼包、依赖 ImageLibrary；重置以首次连接后的配置时段计算，不能直接当作自然日。后者有在线计时与货币奖励，不等于三级日奖励 | 两者选型比较，先明确时区、分段累计、AFK 与满包；避免多个计时器各发一份 |
+| F06 在线三档（原 30／60／120，最新 30／60／90） | [Absolut Gifts](https://umod.org/plugins/absolut-gifts)、[Playtime Tracker](https://umod.org/plugins/playtime-tracker) | 前者有按分钟解锁礼包、依赖 ImageLibrary；重置以首次连接后的配置时段计算，不能直接当作自然日。后者有在线计时与货币奖励，不等于三级日奖励 | 两者选型比较，最新节点与奖励以[日常细案](20-daily-playtime-and-draw.md)为准；避免多个计时器各发一份 |
 | F06 累计登录、F12 八小时离线维护 | 未确认精确匹配的免费完整组合 | 找到的 [Playtime Rewards](https://game4freak.io/resources/playtime-rewards.262/) 是付费，且离线功能描述为达到阈值的回归奖金，不等于最多八小时累积资源 | 共享领奖账本，独立实现本服累计登录与离线结算；不把矿机离线产出自动纳入 |
 | F13 任务 | [Quests](https://umod.org/plugins/quests) | 有 GUI、搜刮／采集／击杀／制作／运送五类任务；NPC 运送需 HumanNPC。自研光环、品质订单和地下城撤离等事件未确认可直接监听 | 普通引导可配置，特色任务接适配器或做小型任务模块，不先造全能任务编辑器 |
 | F05 上线抽奖与在线得次数 | [Rust Lottery](https://umod.org/plugins/rust-lottery) 是免费同类，但不匹配 | 它主要是押货币／积分抽数字；不是本服上线机会、在线次数、物品池与保底流程 | 不为套现成插件改变需求；奖池确定后自研薄层，与在线奖励共用结算 |

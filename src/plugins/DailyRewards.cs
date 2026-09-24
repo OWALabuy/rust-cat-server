@@ -13,7 +13,7 @@ namespace Oxide.Plugins
     [Description("Daily sign-in, playtime rewards and a free draw in one panel.")]
     public class DailyRewards : RustPlugin
     {
-        [PluginReference] private Plugin Economics;
+        [PluginReference] private Plugin Economics, HeliChallenge;
 
         private const string Panel = "DailyRewards.Panel";
         private const int ShanghaiOffsetHours = 8;
@@ -25,6 +25,7 @@ namespace Oxide.Plugins
             [JsonProperty("Chinese name")] public string NameZh;
             [JsonProperty("English name")] public string NameEn;
             [JsonProperty("Weight out of 1000 (draw only)")] public int Weight;
+            [JsonProperty("HeliChallenge tier (empty for ordinary item)")] public string HeliTier = "";
         }
 
         private sealed class Settings
@@ -35,9 +36,9 @@ namespace Oxide.Plugins
             [JsonProperty("Minutes before inactivity pauses time")] public int IdleMinutes = 10;
             [JsonProperty("Ticket lifetime in daily reset cycles")] public int TicketDays = 7;
             [JsonProperty("Maximum unused tickets")] public int MaxTickets = 21;
-            [JsonProperty("Thirty-minute item")] public Reward Thirty = new Reward { Shortname = "scrap", Amount = 25, NameZh = "废料", NameEn = "scrap" };
-            [JsonProperty("Sixty-minute item")] public Reward Sixty = new Reward { Shortname = "lowgradefuel", Amount = 50, NameZh = "低级燃料", NameEn = "low grade fuel" };
-            [JsonProperty("One-hundred-twenty-minute item")] public Reward OneTwenty = new Reward { Shortname = "syringe.medical", Amount = 2, NameZh = "医疗针", NameEn = "medical syringes" };
+            [JsonProperty("Thirty-minute item")] public Reward Thirty = new Reward { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap" };
+            [JsonProperty("Sixty-minute item")] public Reward Sixty = new Reward { Shortname = "charcoal", Amount = 10000, NameZh = "木炭", NameEn = "charcoal" };
+            [JsonProperty("Ninety-minute item")] public Reward Ninety = new Reward { Shortname = "supply.signal", Amount = 1, NameZh = "简单武直烟", NameEn = "easy heli signal", HeliTier = "easy" };
             [JsonProperty("Draw pool")] public List<Reward> DrawPool = DefaultPool();
         }
 
@@ -71,6 +72,7 @@ namespace Oxide.Plugins
             public int Amount;
             public string NameZh;
             public string NameEn;
+            public string HeliTier;
             // pending -> delivering -> paid. Delivering is never retried automatically.
             public string State;
             public DateTime CreatedUtc;
@@ -127,7 +129,7 @@ namespace Oxide.Plugins
                     throw new Exception("Invalid time, capacity or draw pool.");
                 ValidateReward(settings.Thirty);
                 ValidateReward(settings.Sixty);
-                ValidateReward(settings.OneTwenty);
+                ValidateReward(settings.Ninety);
                 int weight = 0;
                 foreach (var reward in settings.DrawPool)
                 {
@@ -148,7 +150,10 @@ namespace Oxide.Plugins
         {
             if (reward == null || reward.Amount < 1 || reward.Amount > 100000 ||
                 reward.Shortname == null || string.IsNullOrWhiteSpace(reward.NameZh) ||
-                string.IsNullOrWhiteSpace(reward.NameEn))
+                string.IsNullOrWhiteSpace(reward.NameEn) || reward.HeliTier == null ||
+                (reward.Shortname == "supply.signal" && reward.HeliTier != "easy") ||
+                (reward.HeliTier.Length > 0 && (reward.Shortname != "supply.signal" || reward.Amount != 1 ||
+                    reward.HeliTier != "easy")))
                 throw new Exception("Every reward needs an item (or empty currency name), amount and bilingual names.");
         }
 
@@ -183,7 +188,7 @@ namespace Oxide.Plugins
         {
             yield return settings.Thirty;
             yield return settings.Sixty;
-            yield return settings.OneTwenty;
+            yield return settings.Ninety;
             foreach (var reward in settings.DrawPool) yield return reward;
         }
 
@@ -283,8 +288,8 @@ namespace Oxide.Plugins
             bool changed = false;
             if (!record.LoginCounted && record.Seconds >= settings.SignInMinutes * 60)
             { record.LoginCounted = true; record.LifetimeLoginDays++; changed = true; }
-            int[] thresholds = { 30, 60, 120 };
-            Reward[] rewards = { settings.Thirty, settings.Sixty, settings.OneTwenty };
+            int[] thresholds = { 30, 60, 90 };
+            Reward[] rewards = { settings.Thirty, settings.Sixty, settings.Ninety };
             for (int i = 0; i < thresholds.Length; i++)
             {
                 int bit = 1 << i;
@@ -352,7 +357,8 @@ namespace Oxide.Plugins
         {
             var claim = new Claim { Id = data.NextClaimId++, PlayerId = id, Source = source,
                 Shortname = reward.Shortname, Amount = reward.Amount, NameZh = reward.NameZh,
-                NameEn = reward.NameEn, State = "pending", CreatedUtc = now };
+                NameEn = reward.NameEn, HeliTier = reward.HeliTier,
+                State = "pending", CreatedUtc = now };
             data.Claims.Add(claim);
             return claim;
         }
@@ -474,6 +480,10 @@ namespace Oxide.Plugins
 
             var definition = ItemManager.FindItemDefinition(claim.Shortname);
             if (definition == null) { PrintError("Unknown claim item " + claim.Shortname + " for " + claim.Id); return; }
+            if (claim.Shortname == "supply.signal" && claim.HeliTier != "easy")
+            { PrintError("Signal claim " + claim.Id + " has no valid HeliChallenge tier; kept pending."); return; }
+            if (!string.IsNullOrEmpty(claim.HeliTier) && HeliChallenge == null)
+            { notices[player.userID] = Msg("HeliMissing", player); return; }
             var main = player.inventory?.containerMain;
             int stackSize = Math.Max(1, definition.stackable);
             int needed = (claim.Amount + stackSize - 1) / stackSize;
@@ -485,7 +495,16 @@ namespace Oxide.Plugins
             while (left > 0)
             {
                 int amount = Math.Min(left, stackSize);
-                var item = ItemManager.CreateByName(claim.Shortname, amount);
+                Item item = null;
+                if (!string.IsNullOrEmpty(claim.HeliTier))
+                {
+                    try { item = HeliChallenge.Call("CreateSignal", claim.HeliTier) as Item; }
+                    catch (Exception ex) { PrintError("Heli signal claim " + claim.Id + ": " + ex); }
+                }
+                else item = ItemManager.CreateByName(claim.Shortname, amount);
+                if (item != null && (item.info == null || item.info.shortname != claim.Shortname ||
+                    item.amount != amount || (!string.IsNullOrEmpty(claim.HeliTier) && item.skin == 0)))
+                { item.Remove(); item = null; }
                 if (item == null)
                 {
                     foreach (var created in items) created.Remove();
@@ -535,7 +554,7 @@ namespace Oxide.Plugins
             var now = DateTime.UtcNow;
             var record = Record(player.userID, now);
             var reset = NextResetUtc(now).AddHours(ShanghaiOffsetHours);
-            Label(ui, root, string.Format(Msg("Status", player), Math.Min(120, (int)(record.Seconds / 60)),
+            Label(ui, root, string.Format(Msg("Status", player), Math.Min(90, (int)(record.Seconds / 60)),
                 record.LifetimeLoginDays, reset.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)), 12,
                 "0.04 0.85", "0.96 0.91");
             var oldest = OldestTicket(player.userID, now);
@@ -548,8 +567,8 @@ namespace Oxide.Plugins
             Label(ui, root, signState, 13, "0.04 0.77", "0.72 0.84");
             Button(ui, root, Msg("SignButton", player), "dailyrewards.action sign", "0.73 0.77", "0.96 0.84",
                 record.Signed || record.Seconds < settings.SignInMinutes * 60 ? "0.27 0.29 0.31 1" : "0.20 0.48 0.34 1");
-            int[] minutes = { 30, 60, 120 };
-            Reward[] fixedRewards = { settings.Thirty, settings.Sixty, settings.OneTwenty };
+            int[] minutes = { 30, 60, 90 };
+            Reward[] fixedRewards = { settings.Thirty, settings.Sixty, settings.Ninety };
             for (int i = 0; i < 3; i++)
             {
                 float top = 0.74f - i * 0.075f;
@@ -703,7 +722,7 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["Title"] = "Daily rewards & free draw", ["Status"] = "Today: {0}/120 min     Login days: {1}     Reset: {2} CST",
+                ["Title"] = "Daily rewards & free draw", ["Status"] = "Today: {0}/90 min     Login days: {1}     Reset: {2} CST",
                 ["SignedState"] = "Signed in today (+1 draw)", ["CanSign"] = "Sign-in ready (+1 draw)",
                 ["SignProgress"] = "Sign-in unlocks after {0} active minutes", ["SignButton"] = "Sign in",
                 ["Locked"] = "Locked", ["Paid"] = "Received", ["Pending"] = "Ready to collect",
@@ -721,13 +740,14 @@ namespace Oxide.Plugins
                 ["ResultTitle"] = "Draw result", ["Acknowledge"] = "OK",
                 ["NothingToCollect"] = "No pending rewards.", ["Collected"] = "Available rewards processed; see pending count.",
                 ["EconomicsMissing"] = "Cat coin delivery is waiting for Economics.",
+                ["HeliMissing"] = "Easy heli signal delivery is waiting for HeliChallenge.",
                 ["InventoryFull"] = "Main inventory is full. Reward remains pending.",
                 ["NeedsReview"] = "Delivery was interrupted. Staff must check this reward.",
                 ["Reminder"] = "Daily rewards are ready or a draw is expiring. Type /daily to open your panel."
             };
             var zh = new Dictionary<string, string>
             {
-                ["Title"] = "每日奖励与免费抽奖", ["Status"] = "今日有效在线：{0}/120 分钟    累计登录：{1} 天    刷新：{2} 北京时间",
+                ["Title"] = "每日奖励与免费抽奖", ["Status"] = "今日有效在线：{0}/90 分钟    累计登录：{1} 天    刷新：{2} 北京时间",
                 ["SignedState"] = "今日已签到（+1 抽）", ["CanSign"] = "可以签到（+1 抽）",
                 ["SignProgress"] = "有效在线满 {0} 分钟后可签到", ["SignButton"] = "签到",
                 ["Locked"] = "未解锁", ["Paid"] = "已领取", ["Pending"] = "待领取",
@@ -745,6 +765,7 @@ namespace Oxide.Plugins
                 ["ResultTitle"] = "抽奖结果", ["Acknowledge"] = "知道了",
                 ["NothingToCollect"] = "没有待领奖励。", ["Collected"] = "已处理可领奖励，请查看待领数量。",
                 ["EconomicsMissing"] = "猫币奖励正在等待 Economics 恢复。",
+                ["HeliMissing"] = "简单武直烟正在等待 HeliChallenge 恢复。",
                 ["InventoryFull"] = "主物品栏空间不足，奖励保留待领。",
                 ["NeedsReview"] = "发奖中断，须由管理员核对。",
                 ["Reminder"] = "有可领的每日奖励，或抽奖次数即将到期。输入 /daily 查看面板。"
