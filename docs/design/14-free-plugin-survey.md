@@ -40,7 +40,7 @@
 | F11 中英国际化 | 多个候选有 lang 资源；采用各插件语言机制 | 配置正文、商品名和动态面板不一定跟随语言自动切换；需要逐项补译验证 | 从首个交付开始，作为每项完成条件，不单独最后补做 |
 | R02 日夜倍率 | [Gather Control](https://umod.org/plugins/gather-control)；备选 [Day/Night Gather](https://umod.org/plugins/daynight-gather) | 前者支持日夜、权限及多种采集类别；后者依赖 Gather Manager 并会覆盖其部分设置。不能假设依赖可直接替换成 Carbon 同名模块 | 先确定倍率作用域；同一产出只由一套逻辑控制，避免模块、技能、夜间重复乘算 |
 | R17 投票跳夜 | [Skip Night Vote](https://umod.org/plugins/skip-night-vote) | 投票与时间切换可复用；最低夜长、倍率提示和与作物时间的联动需验证 | 低成本候选；白天 1 倍／夜晚 10 倍仍是旧服参考，未批准照搬 |
-| R14 随身飞机 | [Spawn Heli](https://umod.org/plugins/spawn-heli)，官方页面标注 Apache-2.0 | 现行版本支持小型、运输和攻击直升机的召唤、取回、移除、权限、冷却与燃料设置；未确认“最后一人下机后计时自动消失”完整覆盖 | 可复用玩家载具主体，补充回收规则；不要与敌方武直事件混同，也不要未经决定发免费燃料或绕过禁飞区 |
+| R14 随身飞机 | [Spawn Heli](https://umod.org/plugins/spawn-heli)，官方页面标注 Apache-2.0 | 现行版本支持 Minicopter 召唤、自动上机、燃料与无冷却权限等；未确认最后乘客下机 30 秒自动收起、跨次恢复容器内容／皮肤及清档后仅首召赠油 | 可复用玩家载具基础，按[已确认首版需求](18-portable-minicopter.md)补持久化与收起；不要与敌方武直事件混同，也不要让每次召唤重新发油 |
 
 ## 农业、成长、任务与回访
 
