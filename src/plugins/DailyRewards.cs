@@ -31,7 +31,6 @@ namespace Oxide.Plugins
         private sealed class Settings
         {
             [JsonProperty("Enabled")] public bool Enabled = true;
-            [JsonProperty("Allow non-paying test draws")] public bool AllowTestDraws = false;
             [JsonProperty("Shanghai reset hour")] public int ResetHour = 5;
             [JsonProperty("Minutes until sign-in")] public int SignInMinutes = 5;
             [JsonProperty("Minutes before inactivity pauses time")] public int IdleMinutes = 10;
@@ -79,27 +78,13 @@ namespace Oxide.Plugins
             public DateTime CreatedUtc;
         }
 
-        private sealed class TestDrawRecord
-        {
-            public long Id;
-            public ulong PlayerId;
-            public string Shortname;
-            public int Amount;
-            public string NameZh;
-            public string NameEn;
-            public DateTime DrawnUtc;
-        }
-
         private sealed class SavedData
         {
             public long NextTicketId = 1;
             public long NextClaimId = 1;
-            public long NextTestDrawId = 1;
             public Dictionary<ulong, PlayerRecord> Players = new Dictionary<ulong, PlayerRecord>();
             public List<Ticket> Tickets = new List<Ticket>();
             public List<Claim> Claims = new List<Claim>();
-            public Dictionary<ulong, int> TestTickets = new Dictionary<ulong, int>();
-            public List<TestDrawRecord> TestDraws = new List<TestDrawRecord>();
         }
 
         private Settings settings;
@@ -109,7 +94,6 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, DateTime> lastSample = new Dictionary<ulong, DateTime>();
         private readonly HashSet<ulong> openPanels = new HashSet<ulong>();
         private readonly HashSet<ulong> pendingViews = new HashSet<ulong>();
-        private readonly HashSet<ulong> testViews = new HashSet<ulong>();
         private readonly Dictionary<ulong, string> notices = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, string> results = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, DateTime> lastDrawRequest = new Dictionary<ulong, DateTime>();
@@ -182,12 +166,8 @@ namespace Oxide.Plugins
             catch (Exception ex) { PrintError("Daily data unreadable; disabled to protect rewards: " + ex); return; }
             if (data.Players == null || data.Tickets == null || data.Claims == null)
             { PrintError("Daily data is incomplete; disabled to protect rewards."); data = null; return; }
-            if (data.TestTickets == null) data.TestTickets = new Dictionary<ulong, int>();
-            if (data.TestDraws == null) data.TestDraws = new List<TestDrawRecord>();
             if (data.NextTicketId < 1 || data.NextClaimId < 1)
             { PrintError("Daily reward IDs are invalid; disabled to protect rewards."); data = null; }
-            if (data != null && data.NextTestDrawId < 1)
-            { PrintError("Test draw IDs are invalid; disabled to protect the test ledger."); data = null; }
         }
 
         private void OnServerInitialized()
@@ -255,7 +235,6 @@ namespace Oxide.Plugins
             lastSample.Remove(player.userID);
             openPanels.Remove(player.userID);
             pendingViews.Remove(player.userID);
-            testViews.Remove(player.userID);
             notices.Remove(player.userID);
             results.Remove(player.userID);
             lastDrawRequest.Remove(player.userID);
@@ -413,7 +392,6 @@ namespace Oxide.Plugins
             Sample(player, DateTime.UtcNow);
             openPanels.Add(player.userID);
             pendingViews.Remove(player.userID);
-            testViews.Remove(player.userID);
             ShowPanel(player);
         }
 
@@ -425,20 +403,17 @@ namespace Oxide.Plugins
             if (arg.Args == null || arg.Args.Length != 1) return;
             string action = arg.Args[0].ToString();
             if (action == "close")
-            { openPanels.Remove(player.userID); pendingViews.Remove(player.userID); testViews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); return; }
+            { openPanels.Remove(player.userID); pendingViews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); return; }
             if (results.ContainsKey(player.userID) && action != "ack" && action != "refresh") return;
             if (!ready) { notices[player.userID] = Msg("Unavailable", player); ShowPanel(player); return; }
             var now = DateTime.UtcNow;
             Sample(player, now);
             if (action != "refresh") notices.Remove(player.userID);
-            if (action == "claims") { pendingViews.Add(player.userID); testViews.Remove(player.userID); }
-            else if (action == "test" && settings.AllowTestDraws && TestTicketCount(player.userID) > 0)
-            { testViews.Add(player.userID); pendingViews.Remove(player.userID); }
-            else if (action == "main") { pendingViews.Remove(player.userID); testViews.Remove(player.userID); }
+            if (action == "claims") pendingViews.Add(player.userID);
+            else if (action == "main") pendingViews.Remove(player.userID);
             else if (action == "ack") results.Remove(player.userID);
             else if (action == "sign") SignIn(player, now);
             else if (action == "draw") Draw(player, now);
-            else if (action == "testdraw" && testViews.Contains(player.userID)) TestDraw(player, now);
             else if (action == "collect") Collect(player);
             else if (action != "refresh") return;
             ShowPanel(player);
@@ -468,26 +443,6 @@ namespace Oxide.Plugins
             if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
             results[player.userID] = string.Format(Msg("DrawResult", player), claim.Amount, RewardName(claim, player));
             TryDeliver(player, claim);
-        }
-
-        private int TestTicketCount(ulong id) => data.TestTickets.TryGetValue(id, out var count) ? count : 0;
-
-        private void TestDraw(BasePlayer player, DateTime now)
-        {
-            if (!settings.AllowTestDraws) return;
-            if (lastDrawRequest.TryGetValue(player.userID, out var last) && (now - last).TotalSeconds < 2)
-            { notices[player.userID] = Msg("DrawBusy", player); return; }
-            lastDrawRequest[player.userID] = now;
-            int available = TestTicketCount(player.userID);
-            if (available < 1) { notices[player.userID] = Msg("NoTestTickets", player); return; }
-            var prize = DrawReward();
-            var draw = new TestDrawRecord { Id = data.NextTestDrawId++, PlayerId = player.userID,
-                Shortname = prize.Shortname, Amount = prize.Amount, NameZh = prize.NameZh,
-                NameEn = prize.NameEn, DrawnUtc = now };
-            data.TestTickets[player.userID] = available - 1;
-            data.TestDraws.Add(draw);
-            if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
-            results[player.userID] = string.Format(Msg("TestDrawResult", player), draw.Amount, RewardName(draw, player));
         }
 
         private void Collect(BasePlayer player)
@@ -576,7 +531,6 @@ namespace Oxide.Plugins
         private string Msg(string key, BasePlayer player) => lang.GetMessage(key, this, player.UserIDString);
         private string RewardName(Claim claim, BasePlayer player) => English(player) ? claim.NameEn : claim.NameZh;
         private string RewardName(Reward reward, BasePlayer player) => English(player) ? reward.NameEn : reward.NameZh;
-        private string RewardName(TestDrawRecord draw, BasePlayer player) => English(player) ? draw.NameEn : draw.NameZh;
 
         private void ShowPanel(BasePlayer player)
         {
@@ -589,13 +543,8 @@ namespace Oxide.Plugins
                 RectTransform = { AnchorMin = "0.22 0.12", AnchorMax = "0.78 0.88" },
                 CursorEnabled = true
             }, "Overlay", Panel);
-            Label(ui, root, Msg("Title", player), 20, "0.04 0.92", "0.53 0.99");
+            Label(ui, root, Msg("Title", player), 20, "0.04 0.92", "0.80 0.99");
             bool pendingView = pendingViews.Contains(player.userID);
-            bool testView = testViews.Contains(player.userID);
-            if (settings.AllowTestDraws && (TestTicketCount(player.userID) > 0 || testView))
-                Button(ui, root, Msg(testView ? "BackButton" : "TestButton", player),
-                    testView ? "dailyrewards.action main" : "dailyrewards.action test",
-                    "0.54 0.93", "0.65 0.99", "0.44 0.34 0.16 1");
             Button(ui, root, Msg(pendingView ? "BackButton" : "PendingButton", player),
                 pendingView ? "dailyrewards.action main" : "dailyrewards.action claims",
                 "0.66 0.93", "0.84 0.99", "0.20 0.41 0.50 1");
@@ -609,8 +558,7 @@ namespace Oxide.Plugins
                 record.LifetimeLoginDays, reset.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)), 12,
                 "0.04 0.85", "0.96 0.91");
             var oldest = OldestTicket(player.userID, now);
-            if (testView) ShowTest(ui, root, player);
-            else if (pendingView) ShowPending(ui, root, player);
+            if (pendingView) ShowPending(ui, root, player);
             else
             {
             string signState = record.Signed ? Msg("SignedState", player) :
@@ -645,10 +593,7 @@ namespace Oxide.Plugins
                 Label(ui, root, line, 11, F(left) + " " + F(top - 0.05f), F(left + 0.44f) + " " + F(top));
             }
             }
-            if (testView)
-                Button(ui, root, Msg("TestDrawButton", player), "dailyrewards.action testdraw", "0.04 0.10", "0.34 0.18",
-                    TestTicketCount(player.userID) < 1 ? "0.27 0.29 0.31 1" : "0.44 0.34 0.16 1");
-            else if (!pendingView)
+            if (!pendingView)
                 Button(ui, root, Msg("DrawButton", player), "dailyrewards.action draw", "0.04 0.10", "0.34 0.18",
                     oldest == null ? "0.27 0.29 0.31 1" : "0.47 0.34 0.17 1");
             Button(ui, root, Msg("CollectButton", player), "dailyrewards.action collect", "0.36 0.10", "0.76 0.18", "0.20 0.41 0.50 1");
@@ -662,7 +607,7 @@ namespace Oxide.Plugins
             }
             Label(ui, root, string.Format(Msg("Claims", player), pending, review), 11, "0.04 0.03", "0.96 0.09");
             string message = "";
-            if (!pendingView && !testView)
+            if (!pendingView)
             {
                 var latest = LatestDrawClaim(player.userID);
                 if (latest != null && (now - latest.CreatedUtc).TotalMinutes < 30)
@@ -701,24 +646,6 @@ namespace Oxide.Plugins
             }
             if (shown == 0) Label(ui, root, Msg("NothingToCollect", player), 13, "0.04 0.60", "0.96 0.70");
             if (shown == 8) Label(ui, root, Msg("LatestEight", player), 11, "0.04 0.16", "0.96 0.22");
-        }
-
-        private void ShowTest(CuiElementContainer ui, string root, BasePlayer player)
-        {
-            Label(ui, root, Msg("TestTitle", player), 16, "0.04 0.75", "0.96 0.83");
-            Label(ui, root, string.Format(Msg("TestTickets", player), TestTicketCount(player.userID)),
-                14, "0.04 0.66", "0.96 0.74");
-            Label(ui, root, Msg("TestDisclaimer", player), 13, "0.04 0.57", "0.96 0.65");
-            int shown = 0;
-            for (int i = data.TestDraws.Count - 1; i >= 0 && shown < 6; i--)
-            {
-                var draw = data.TestDraws[i];
-                if (draw.PlayerId != player.userID) continue;
-                float top = 0.55f - shown * 0.065f;
-                string line = "#" + draw.Id + "   " + draw.Amount + " × " + RewardName(draw, player);
-                Label(ui, root, line, 12, "0.04 " + F(top - 0.06f), "0.96 " + F(top));
-                shown++;
-            }
         }
 
         private Claim LatestDrawClaim(ulong id)
@@ -764,46 +691,7 @@ namespace Oxide.Plugins
             arg.ReplyWith("enabled=" + settings.Enabled + " ready=" + ready +
                 " players=" + (data?.Players.Count ?? 0) +
                 " tickets=" + (data?.Tickets.Count ?? 0) +
-                " claims=" + (data?.Claims.Count ?? 0) +
-                " test_enabled=" + settings.AllowTestDraws +
-                " test_draws=" + (data?.TestDraws.Count ?? 0));
-        }
-
-        [ConsoleCommand("dailyrewards.testgrant")]
-        private void TestGrantCommand(ConsoleSystem.Arg arg)
-        {
-            if (arg.Connection != null) return;
-            if (!ready || !settings.AllowTestDraws)
-            { arg.ReplyWith("Test draws are disabled or DailyRewards is unavailable."); return; }
-            if (arg.Args == null || arg.Args.Length != 2 || arg.Args[0].ToString() != "online" ||
-                !int.TryParse(arg.Args[1].ToString(), out var count) || count < 1 || count > 20)
-            { arg.ReplyWith("Usage: dailyrewards.testgrant online <1-20>"); return; }
-            int recipients = 0;
-            foreach (var player in BasePlayer.activePlayerList)
-            {
-                if (player == null || player.IsNpc || !player.IsConnected) continue;
-                data.TestTickets[player.userID] = Math.Min(100, TestTicketCount(player.userID) + count);
-                recipients++;
-            }
-            if (recipients == 0) { arg.ReplyWith("No online players; no test tickets added."); return; }
-            if (!SaveData()) { arg.ReplyWith("Save failed; test draws are unavailable."); return; }
-            foreach (var player in BasePlayer.activePlayerList)
-                if (player != null && player.IsConnected && !player.IsNpc && openPanels.Contains(player.userID)) ShowPanel(player);
-            arg.ReplyWith("Granted up to " + count + " non-paying test draws to " + recipients + " online players (100 maximum each).");
-        }
-
-        [ConsoleCommand("dailyrewards.teststats")]
-        private void TestStatsCommand(ConsoleSystem.Arg arg)
-        {
-            if (arg.Connection != null || data == null) return;
-            var counts = new Dictionary<string, int>();
-            foreach (var draw in data.TestDraws)
-            {
-                string key = (draw.Shortname.Length == 0 ? "Economics" : draw.Shortname) + " x" + draw.Amount;
-                counts[key] = counts.TryGetValue(key, out var previous) ? previous + 1 : 1;
-            }
-            arg.ReplyWith("Non-paying test draws=" + data.TestDraws.Count);
-            foreach (var pair in counts) arg.ReplyWith(pair.Key + "=" + pair.Value);
+                " claims=" + (data?.Claims.Count ?? 0));
         }
 
         [ConsoleCommand("dailyrewards.claims")]
@@ -850,11 +738,6 @@ namespace Oxide.Plugins
                 ["Locked"] = "Locked", ["Paid"] = "Received", ["Pending"] = "Ready to collect",
                 ["Review"] = "Staff review", ["Ticket"] = "draw", ["Tickets"] = "Draws: {0}     Earliest expiry: {1} CST",
                 ["DrawButton"] = "Draw once", ["CollectButton"] = "Collect available rewards",
-                ["TestButton"] = "Test", ["TestTitle"] = "Test draws (same prize pool)",
-                ["TestTickets"] = "Test draws left: {0}",
-                ["TestDisclaimer"] = "Results only. No items or cat coins are awarded.",
-                ["TestDrawButton"] = "Test draw", ["NoTestTickets"] = "No test draws left.",
-                ["TestDrawResult"] = "TEST result: {0} × {1}. No reward is issued.",
                 ["PendingButton"] = "Pending", ["BackButton"] = "Back", ["PendingTitle"] = "Rewards waiting for delivery",
                 ["LatestEight"] = "Showing the latest eight; Collect processes all pending rewards.",
                 ["Claims"] = "Pending rewards: {0}     Needs staff review: {1}",
@@ -880,11 +763,6 @@ namespace Oxide.Plugins
                 ["Locked"] = "未解锁", ["Paid"] = "已领取", ["Pending"] = "待领取",
                 ["Review"] = "待管理员核对", ["Ticket"] = "抽", ["Tickets"] = "抽奖次数：{0}    最近到期：{1} 北京时间",
                 ["DrawButton"] = "抽一次", ["CollectButton"] = "领取可领的奖励",
-                ["TestButton"] = "测试", ["TestTitle"] = "测试抽奖（与正式抽奖同奖池）",
-                ["TestTickets"] = "剩余测试次数：{0}",
-                ["TestDisclaimer"] = "仅记录结果，不发放物品或猫币。",
-                ["TestDrawButton"] = "测试抽一次", ["NoTestTickets"] = "测试次数已用完。",
-                ["TestDrawResult"] = "测试结果：{0} × {1}。不会发放奖励。",
                 ["PendingButton"] = "待领", ["BackButton"] = "返回", ["PendingTitle"] = "待发放的奖励",
                 ["LatestEight"] = "仅显示最近八笔；领取按钮会处理全部待领奖励。",
                 ["Claims"] = "待领取：{0}    待管理员核对：{1}",
