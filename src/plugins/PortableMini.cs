@@ -1,0 +1,606 @@
+// Minicopter clearance dimensions and placement geometry are adapted from
+// Spawn Heli 3.2.2 by SpooksAU (Apache-2.0). See PortableMini.NOTICE.md.
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using Oxide.Core;
+using UnityEngine;
+
+namespace Oxide.Plugins
+{
+    [Info("Portable Mini", "OWALabuy", "0.1.0")]
+    [Description("Personal minicopters with owner recall and persistent stowed contents.")]
+    public class PortableMini : RustPlugin
+    {
+        private const string Prefab = "assets/content/vehicles/minicopter/minicopter.entity.prefab";
+        private const float PollSeconds = 1f;
+
+        private sealed class Settings
+        {
+            [JsonProperty("Allow players to use /mini")]
+            public bool Enabled = true;
+
+            [JsonProperty("Fuel granted on first successful summon per map wipe")]
+            public int FirstSummonFuel = 500;
+
+            [JsonProperty("Seconds after the last rider exits before stowing")]
+            public float StowSeconds = 30f;
+        }
+
+        private sealed class ItemState
+        {
+            public int Id;
+            public int Amount;
+            public int Position;
+            public ulong Skin;
+            public float Condition;
+            public float MaxCondition;
+            public float Fuel;
+            public int BlueprintTarget;
+            public string Name;
+            public string Text;
+            public int Flags;
+            public int DataInt;
+            public float DataFloat;
+            public List<ItemState> Contents;
+        }
+
+        private sealed class ContainerState
+        {
+            public string Key;
+            public List<ItemState> Items = new List<ItemState>();
+        }
+
+        private sealed class MiniState
+        {
+            public bool GiftClaimed;
+            public bool InWorld;
+            public ulong LastEntityId;
+            public ulong Skin;
+            public float Health;
+            public List<ContainerState> Containers = new List<ContainerState>();
+        }
+
+        private sealed class SaveData
+        {
+            public string WipeId;
+            public Dictionary<ulong, MiniState> Players = new Dictionary<ulong, MiniState>();
+        }
+
+        private Settings settings;
+        private SaveData data;
+        private readonly Dictionary<ulong, Minicopter> live = new Dictionary<ulong, Minicopter>();
+        private readonly Dictionary<ulong, float> emptySince = new Dictionary<ulong, float>();
+        private readonly HashSet<ulong> intentionalKills = new HashSet<ulong>();
+        private readonly HashSet<ulong> ambiguousOwners = new HashSet<ulong>();
+        private bool serverReady;
+
+        protected override void LoadDefaultConfig()
+        {
+            settings = new Settings();
+            SaveConfig();
+        }
+
+        protected override void LoadConfig()
+        {
+            base.LoadConfig();
+            try
+            {
+                settings = Config.ReadObject<Settings>() ?? new Settings();
+                if (settings.FirstSummonFuel < 0 || settings.StowSeconds < 1f || settings.StowSeconds > 3600f)
+                    throw new Exception("Fuel must be nonnegative and stow delay must be 1-3600 seconds.");
+            }
+            catch (Exception e)
+            {
+                PrintError("Invalid PortableMini config: " + e.Message);
+                settings = new Settings { Enabled = false };
+            }
+        }
+
+        protected override void SaveConfig() => Config.WriteObject(settings, true);
+
+        private void Init()
+        {
+            RegisterMessages();
+            try { data = Interface.Oxide.DataFileSystem.ReadObject<SaveData>(Name) ?? new SaveData(); }
+            catch (Exception e)
+            {
+                PrintError("Unable to read aircraft data; /mini disabled to prevent item loss: " + e);
+                return;
+            }
+            if (data.Players == null) data.Players = new Dictionary<ulong, MiniState>();
+            foreach (var state in data.Players.Values)
+                if (state.Containers == null) state.Containers = new List<ContainerState>();
+        }
+
+        private void OnServerInitialized()
+        {
+            if (data == null) return;
+            if (data.WipeId != SaveRestore.WipeId)
+            {
+                data = new SaveData { WipeId = SaveRestore.WipeId };
+                if (!SaveDataNow()) return;
+            }
+
+            // After a restart the same world entity may still exist. Prefer the world entity
+            // over the last crash-recovery snapshot so it cannot be instantiated twice.
+            var candidates = new Dictionary<ulong, List<Minicopter>>();
+            foreach (var networkable in BaseNetworkable.serverEntities)
+            {
+                var mini = networkable as Minicopter;
+                if (mini == null || mini.IsDestroyed) continue;
+                MiniState state;
+                if (!data.Players.TryGetValue(mini.OwnerID, out state) || state.LastEntityId == 0) continue;
+                List<Minicopter> list;
+                if (!candidates.TryGetValue(mini.OwnerID, out list)) candidates[mini.OwnerID] = list = new List<Minicopter>();
+                list.Add(mini);
+            }
+            bool reconciled = false;
+            foreach (var pair in candidates)
+            {
+                MiniState state = data.Players[pair.Key];
+                Minicopter match = null;
+                foreach (var candidate in pair.Value)
+                    if (candidate.net != null && candidate.net.ID.Value == state.LastEntityId) match = candidate;
+                if (match == null && state.InWorld && pair.Value.Count == 1) match = pair.Value[0];
+                if (match == null)
+                {
+                    if (state.InWorld)
+                    {
+                        ambiguousOwners.Add(pair.Key);
+                        PrintWarning("Multiple candidate minicopters for owner " + pair.Key + "; /mini disabled until resolved.");
+                    }
+                    continue;
+                }
+                live[pair.Key] = match;
+                state.InWorld = true;
+                if (state.LastEntityId != match.net.ID.Value)
+                {
+                    state.LastEntityId = match.net.ID.Value;
+                    reconciled = true;
+                }
+            }
+            if (reconciled && !SaveDataNow()) return;
+            serverReady = true;
+            timer.Every(PollSeconds, PollAircraft);
+        }
+
+        private void OnNewSave(string filename)
+        {
+            if (data == null) return;
+            data = new SaveData { WipeId = SaveRestore.WipeId };
+            live.Clear();
+            emptySince.Clear();
+            SaveDataNow();
+        }
+
+        private void OnServerSave()
+        {
+            if (data == null) return;
+            foreach (var pair in live)
+            {
+                if (pair.Value == null || pair.Value.IsDestroyed) continue;
+                MiniState state;
+                if (!data.Players.TryGetValue(pair.Key, out state)) continue;
+                Capture(pair.Value, state);
+            }
+            SaveDataNow();
+        }
+
+        private void Unload()
+        {
+            // Leave active aircraft in the world on plugin reload. Server saves preserve them.
+            OnServerSave();
+        }
+
+        [ChatCommand("mini")]
+        private void MiniCommand(BasePlayer player, string command, string[] args)
+        {
+            if (player == null || !player.IsConnected || player.IsNpc) return;
+            if (args != null && args.Length != 0) { Say(player, "Usage"); return; }
+            if (!serverReady || data == null || !settings.Enabled) { Say(player, "Unavailable"); return; }
+            if (ambiguousOwners.Contains(player.userID)) { Say(player, "Unavailable"); return; }
+
+            Minicopter current;
+            live.TryGetValue(player.userID, out current);
+            if (current != null && current.IsDestroyed)
+            {
+                live.Remove(player.userID);
+                current = null;
+            }
+
+            Vector3 position;
+            Quaternion rotation;
+            if (!TryPlacement(player, current, out position, out rotation))
+            {
+                Say(player, "NoSpace");
+                return;
+            }
+
+            if (current != null)
+            {
+                Recall(player, current, position, rotation);
+                return;
+            }
+
+            MiniState state;
+            if (!data.Players.TryGetValue(player.userID, out state))
+                data.Players[player.userID] = state = new MiniState();
+            bool previousGift = state.GiftClaimed;
+            bool previousInWorld = state.InWorld;
+            ulong previousId = state.LastEntityId;
+            ulong previousSkin = state.Skin;
+            float previousHealth = state.Health;
+            var previousContainers = state.Containers;
+
+            var mini = GameManager.server.CreateEntity(Prefab, position, rotation) as Minicopter;
+            if (mini == null) { Say(player, "Unavailable"); return; }
+            mini.OwnerID = player.userID;
+            mini.Spawn();
+            if (!Restore(mini, state))
+            {
+                KillIntentionally(mini);
+                Say(player, "RestoreFailed");
+                return;
+            }
+
+            if (!state.GiftClaimed)
+            {
+                var fuel = mini.GetFuelSystem() as EntityFuelSystem;
+                var tank = fuel == null ? null : fuel.GetFuelContainer();
+                if (tank == null || tank.inventory == null || !GrantFuel(tank, settings.FirstSummonFuel))
+                {
+                    KillIntentionally(mini);
+                    Say(player, "FuelFailed");
+                    return;
+                }
+                state.GiftClaimed = true;
+            }
+
+            Capture(mini, state);
+            state.InWorld = true;
+            state.LastEntityId = mini.net.ID.Value;
+            if (!SaveDataNow())
+            {
+                // Do not expose a newly fueled aircraft if its entitlement was not durably saved.
+                KillIntentionally(mini);
+                state.GiftClaimed = previousGift;
+                state.InWorld = previousInWorld;
+                state.LastEntityId = previousId;
+                state.Skin = previousSkin;
+                state.Health = previousHealth;
+                state.Containers = previousContainers;
+                Say(player, "Unavailable");
+                return;
+            }
+            live[player.userID] = mini;
+            MountDriver(player, mini);
+            Say(player, "Ready");
+        }
+
+        private void Recall(BasePlayer owner, Minicopter mini, Vector3 position, Quaternion rotation)
+        {
+            // Take all riders off at the old location, even when another player drives.
+            // Fall damage is intentional and follows normal game rules.
+            var riders = new List<BasePlayer>();
+            mini.GetMountedPlayers(riders);
+            foreach (var rider in riders)
+            {
+                if (rider == null) continue;
+                var seat = rider.GetMounted();
+                if (seat != null) seat.DismountPlayer(rider, true);
+                rider.EnsureDismounted();
+            }
+            if (owner.isMounted) owner.GetMounted()?.DismountPlayer(owner, true);
+
+            emptySince.Remove(owner.userID);
+            mini.rigidBody.linearVelocity = Vector3.zero;
+            mini.rigidBody.angularVelocity = Vector3.zero;
+            mini.transform.SetPositionAndRotation(position, rotation);
+            mini.rigidBody.WakeUp();
+            mini.timeSinceLastPush = 0f;
+            mini.UpdateNetworkGroup();
+            mini.SendNetworkUpdateImmediate();
+            foreach (var child in mini.children) child.SendNetworkUpdateImmediate();
+            MountDriver(owner, mini);
+            Say(owner, "Recalled");
+        }
+
+        private void PollAircraft()
+        {
+            foreach (var pair in new List<KeyValuePair<ulong, Minicopter>>(live))
+            {
+                var mini = pair.Value;
+                if (mini == null || mini.IsDestroyed) { live.Remove(pair.Key); emptySince.Remove(pair.Key); continue; }
+                if (mini.AnyMounted()) { emptySince.Remove(pair.Key); continue; }
+                float since;
+                if (!emptySince.TryGetValue(pair.Key, out since))
+                {
+                    emptySince[pair.Key] = Time.realtimeSinceStartup;
+                    continue;
+                }
+                if (Time.realtimeSinceStartup - since < settings.StowSeconds) continue;
+
+                MiniState state;
+                if (!data.Players.TryGetValue(pair.Key, out state)) continue;
+                Capture(mini, state);
+                state.InWorld = false;
+                // Keep the last network ID in the snapshot until a new aircraft is made.
+                // If the server crashes between this write and Kill(), a world-save copy
+                // can be recognized and adopted instead of duplicating its contents.
+                if (!SaveDataNow()) continue; // Keep loaded aircraft and contents in-world.
+                live.Remove(pair.Key);
+                emptySince.Remove(pair.Key);
+                KillIntentionally(mini);
+            }
+        }
+
+        private void OnEntityKill(PlayerHelicopter heli)
+        {
+            var mini = heli as Minicopter;
+            if (mini == null || mini.net == null || data == null) return;
+            ulong id = mini.net.ID.Value;
+            if (intentionalKills.Remove(id)) return;
+            Minicopter active;
+            if (!live.TryGetValue(mini.OwnerID, out active) || active != mini) return;
+            live.Remove(mini.OwnerID);
+            emptySince.Remove(mini.OwnerID);
+            MiniState state;
+            if (!data.Players.TryGetValue(mini.OwnerID, out state)) return;
+            // A destroyed aircraft loses its inventory; the once-per-wipe gift stays spent.
+            state.Containers.Clear();
+            state.InWorld = false;
+            state.LastEntityId = 0;
+            state.Health = 0f;
+            SaveDataNow();
+        }
+
+        private bool TryPlacement(BasePlayer player, Minicopter existing, out Vector3 position, out Quaternion rotation)
+        {
+            Vector3 forward = player.eyes.BodyForward();
+            forward.y = 0;
+            if (forward.sqrMagnitude < 0.01f) forward = player.transform.forward;
+            position = player.transform.position + forward.normalized * 3f + Vector3.up;
+            rotation = Quaternion.Euler(0, player.eyes.rotation.eulerAngles.y - 90f, 0);
+
+            // Three volumes cover the body, tail and boarding space. Dimensions are from
+            // Spawn Heli 3.2.2; our filtering also allows the owner's existing aircraft.
+            Vector3 center = position + rotation * new Vector3(0, 1.11f, 0.5f);
+            if (Blocked(center, new Vector3(1.3f, 0.85f, 1.7f), rotation, existing)) return false;
+            Vector3 tail = center + rotation * new Vector3(0, 0, -1.7f - 0.75f);
+            tail.y = position.y + 1f;
+            if (Blocked(tail, new Vector3(0.35f, 0.35f, 0.75f), rotation, existing)) return false;
+            if (Blocked(center - new Vector3(0, 1.35f, 0), new Vector3(1.3f, 0.5f, 1.7f), rotation, existing)) return false;
+            foreach (var hit in Physics.OverlapBox(center - new Vector3(0, 1.35f, 0),
+                         new Vector3(1.3f, 0.5f, 1.7f), rotation,
+                         Rust.Layers.Mask.Player_Server, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.ToBaseEntity() != player) return false;
+            }
+            return true;
+        }
+
+        private static bool Blocked(Vector3 center, Vector3 extents, Quaternion rotation, Minicopter existing)
+        {
+            var hits = Physics.OverlapBox(center, extents, rotation, Rust.Layers.Solid, QueryTriggerInteraction.Ignore);
+            foreach (var hit in hits)
+            {
+                var entity = hit.ToBaseEntity();
+                if (existing != null && (entity == existing || entity?.GetParentEntity() == existing)) continue;
+                return true;
+            }
+            return false;
+        }
+
+        private static void MountDriver(BasePlayer player, Minicopter mini)
+        {
+            foreach (var point in mini.mountPoints)
+            {
+                if (!point.isDriver || point.mountable == null) continue;
+                point.mountable.AttemptMount(player, doMountChecks: false);
+                return;
+            }
+        }
+
+        private static bool GrantFuel(StorageContainer tank, int amount)
+        {
+            if (amount <= 0) return true;
+            if (tank.allowedItem == null) return false;
+            int stackSize = Mathf.Max(1, tank.allowedItem.stackable);
+            while (amount > 0)
+            {
+                int batch = Math.Min(amount, stackSize);
+                var item = ItemManager.CreateByItemID(tank.allowedItem.itemid, batch);
+                if (item == null) return false;
+                if (!item.MoveToContainer(tank.inventory))
+                {
+                    item.Remove();
+                    return false;
+                }
+                amount -= batch;
+            }
+            return true;
+        }
+
+        private static List<StorageContainer> GetContainers(Minicopter mini)
+        {
+            var containers = new List<StorageContainer>();
+            var fuel = mini.GetFuelSystem() as EntityFuelSystem;
+            var tank = fuel == null ? null : fuel.GetFuelContainer();
+            if (tank != null) containers.Add(tank);
+            AddChildContainers(mini, tank, containers);
+            return containers;
+        }
+
+        private static void AddChildContainers(BaseEntity parent, StorageContainer tank, List<StorageContainer> containers)
+        {
+            foreach (var child in parent.children)
+            {
+                var storage = child as StorageContainer;
+                if (storage != null && storage != tank && !containers.Contains(storage)) containers.Add(storage);
+                AddChildContainers(child, tank, containers);
+            }
+        }
+
+        private static string ContainerKey(StorageContainer container, StorageContainer fuel, Dictionary<string, int> counts)
+        {
+            if (container == fuel) return "fuel";
+            string name = container.ShortPrefabName ?? "storage";
+            int count;
+            counts.TryGetValue(name, out count);
+            counts[name] = count + 1;
+            return name + ":" + count;
+        }
+
+        private static void Capture(Minicopter mini, MiniState state)
+        {
+            state.Skin = mini.skinID;
+            state.Health = mini.Health();
+            state.Containers = new List<ContainerState>();
+            var fuel = mini.GetFuelSystem() as EntityFuelSystem;
+            var tank = fuel == null ? null : fuel.GetFuelContainer();
+            var counts = new Dictionary<string, int>();
+            foreach (var storage in GetContainers(mini))
+            {
+                if (storage.inventory == null) continue;
+                var saved = new ContainerState { Key = ContainerKey(storage, tank, counts) };
+                foreach (var item in storage.inventory.itemList) saved.Items.Add(CaptureItem(item));
+                if (saved.Items.Count > 0) state.Containers.Add(saved);
+            }
+        }
+
+        private static ItemState CaptureItem(Item item)
+        {
+            var saved = new ItemState
+            {
+                Id = item.info.itemid, Amount = item.amount, Position = item.position,
+                Skin = item.skin, Condition = item.condition, MaxCondition = item.maxCondition,
+                Fuel = item.fuel, BlueprintTarget = item.blueprintTarget,
+                Name = item.name, Text = item.text, Flags = (int)item.flags,
+                DataInt = item.instanceData?.dataInt ?? 0,
+                DataFloat = item.instanceData?.dataFloat ?? 0f
+            };
+            if (item.contents != null)
+            {
+                saved.Contents = new List<ItemState>();
+                foreach (var child in item.contents.itemList) saved.Contents.Add(CaptureItem(child));
+            }
+            return saved;
+        }
+
+        private static bool Restore(Minicopter mini, MiniState state)
+        {
+            mini.skinID = state.Skin;
+            if (state.Health > 0f) mini.SetHealth(state.Health);
+            var fuel = mini.GetFuelSystem() as EntityFuelSystem;
+            var tank = fuel == null ? null : fuel.GetFuelContainer();
+            var counts = new Dictionary<string, int>();
+            var targets = new Dictionary<string, StorageContainer>();
+            foreach (var storage in GetContainers(mini))
+                targets[ContainerKey(storage, tank, counts)] = storage;
+
+            foreach (var saved in state.Containers ?? new List<ContainerState>())
+            {
+                StorageContainer storage;
+                if (!targets.TryGetValue(saved.Key, out storage) || storage.inventory == null) return false;
+                foreach (var itemData in saved.Items ?? new List<ItemState>())
+                {
+                    var item = RestoreItem(itemData);
+                    if (item == null || !item.MoveToContainer(storage.inventory, itemData.Position))
+                    {
+                        item?.Remove();
+                        return false;
+                    }
+                }
+            }
+            mini.SendNetworkUpdateImmediate();
+            return true;
+        }
+
+        private static Item RestoreItem(ItemState saved)
+        {
+            var item = ItemManager.CreateByItemID(saved.Id, saved.Amount, saved.Skin);
+            if (item == null) return null;
+            item.condition = saved.Condition;
+            item.maxCondition = saved.MaxCondition;
+            item.fuel = saved.Fuel;
+            item.blueprintTarget = saved.BlueprintTarget;
+            item.name = saved.Name;
+            item.text = saved.Text;
+            item.flags = (Item.Flag)saved.Flags;
+            if (saved.DataInt != 0 || saved.DataFloat != 0f)
+                item.instanceData = new ProtoBuf.Item.InstanceData { ShouldPool = false, dataInt = saved.DataInt, dataFloat = saved.DataFloat };
+            if (saved.Contents != null && saved.Contents.Count > 0)
+            {
+                int capacity = saved.Contents.Count;
+                foreach (var childData in saved.Contents) capacity = Math.Max(capacity, childData.Position + 1);
+                if (item.contents == null)
+                {
+                    item.contents = new ItemContainer();
+                    item.contents.ServerInitialize(item, capacity);
+                    item.contents.GiveUID();
+                }
+                else item.contents.capacity = Math.Max(item.contents.capacity, capacity);
+                foreach (var childData in saved.Contents)
+                {
+                    var child = RestoreItem(childData);
+                    if (child == null || !child.MoveToContainer(item.contents, childData.Position))
+                    {
+                        child?.Remove();
+                        item.Remove();
+                        return null;
+                    }
+                }
+            }
+            return item;
+        }
+
+        private bool SaveDataNow()
+        {
+            try { Interface.Oxide.DataFileSystem.WriteObject(Name, data); return true; }
+            catch (Exception e) { PrintError("Aircraft data save failed: " + e); return false; }
+        }
+
+        private void KillIntentionally(Minicopter mini)
+        {
+            if (mini == null || mini.IsDestroyed) return;
+            if (mini.net != null) intentionalKills.Add(mini.net.ID.Value);
+            // Suppress ordinary loot drops from a stow or failed restoration. The saved
+            // snapshot remains the only source of these items after the entity is removed.
+            foreach (var storage in GetContainers(mini))
+            {
+                if (storage.inventory == null) continue;
+                foreach (var item in new List<Item>(storage.inventory.itemList)) item.Remove();
+            }
+            mini.Kill();
+        }
+
+        private void Say(BasePlayer player, string key) => SendReply(player, lang.GetMessage(key, this, player.UserIDString));
+
+        private void RegisterMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["Usage"] = "Use /mini without arguments.",
+                ["Unavailable"] = "Your minicopter is temporarily unavailable. Please contact an admin.",
+                ["NoSpace"] = "Not enough space here for your minicopter.",
+                ["RestoreFailed"] = "Your stored minicopter could not be restored safely. Its contents were kept; please contact an admin.",
+                ["FuelFailed"] = "Could not fill the minicopter fuel tank; summon cancelled.",
+                ["Ready"] = "Your minicopter is ready. You can recall it with /mini at any time; riders left behind may fall.",
+                ["Recalled"] = "Your minicopter has returned. Riders were dismounted at its previous location."
+            }, this, "en");
+            var chinese = new Dictionary<string, string>
+            {
+                ["Usage"] = "请输入 /mini，不带参数。",
+                ["Unavailable"] = "随身飞机暂不可用，请联系管理员。",
+                ["NoSpace"] = "这里没有足够空间放下小飞机。",
+                ["RestoreFailed"] = "飞机状态无法安全恢复，已保留存储数据，请联系管理员。",
+                ["FuelFailed"] = "无法向飞机油箱加入燃料，已取消召唤。",
+                ["Ready"] = "小飞机已就位。别人也能驾驶，但你随时可用 /mini 取回；机上人员可能从高空坠落。",
+                ["Recalled"] = "小飞机已取回；原机上人员已在原处离座。"
+            };
+            lang.RegisterMessages(chinese, this, "zh");
+            lang.RegisterMessages(chinese, this, "zh-CN");
+        }
+    }
+}

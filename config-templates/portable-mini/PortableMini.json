@@ -1,0 +1,5 @@
+{
+  "Allow players to use /mini": true,
+  "Fuel granted on first successful summon per map wipe": 500,
+  "Seconds after the last rider exits before stowing": 30.0
+}
