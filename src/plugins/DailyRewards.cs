@@ -39,7 +39,7 @@ namespace Oxide.Plugins
             [JsonProperty("Thirty-minute item")] public Reward Thirty = new Reward { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap" };
             [JsonProperty("Sixty-minute item")] public Reward Sixty = new Reward { Shortname = "charcoal", Amount = 10000, NameZh = "木炭", NameEn = "charcoal" };
             [JsonProperty("Ninety-minute item")] public Reward Ninety = new Reward { Shortname = "supply.signal", Amount = 1, NameZh = "简单武直烟", NameEn = "easy heli signal", HeliTier = "easy" };
-            [JsonProperty("Draw pool")] public List<Reward> DrawPool = DefaultPool();
+            [JsonProperty("Draw pool")] public List<Reward> DrawPool;
         }
 
         private sealed class PlayerRecord
@@ -111,7 +111,7 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
-            settings = new Settings();
+            settings = new Settings { DrawPool = DefaultPool() };
             SaveConfig();
         }
 
@@ -142,7 +142,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 PrintError("Invalid DailyRewards config; disabled: " + ex.Message);
-                settings = new Settings { Enabled = false };
+                settings = new Settings { Enabled = false, DrawPool = DefaultPool() };
             }
         }
 
@@ -682,6 +682,16 @@ namespace Oxide.Plugins
             ui.Add(new CuiButton { Button = { Command = command, Color = color },
                 RectTransform = { AnchorMin = min, AnchorMax = max },
                 Text = { Text = text, FontSize = 12, Align = TextAnchor.MiddleCenter } }, parent);
+        }
+
+        [ConsoleCommand("dailyrewards.status")]
+        private void StatusCommand(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null) return;
+            arg.ReplyWith("enabled=" + settings.Enabled + " ready=" + ready +
+                " players=" + (data?.Players.Count ?? 0) +
+                " tickets=" + (data?.Tickets.Count ?? 0) +
+                " claims=" + (data?.Claims.Count ?? 0));
         }
 
         [ConsoleCommand("dailyrewards.claims")]
