@@ -8,11 +8,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.1.0")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.0")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
         private const string HeliPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
+        private const string HeliCratePrefab = "assets/prefabs/npc/patrol helicopter/heli_crate.prefab";
         private const string UsePermission = "helichallenge.use";
         private static readonly FieldInfo WeakspotsField = typeof(PatrolHelicopter).GetField("weakspots", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
@@ -46,6 +47,7 @@ namespace Oxide.Plugins
             [JsonProperty("Retire unbeaten helicopter after seconds")] public int LifetimeSeconds = 3600;
             [JsonProperty("Approach distance in meters")] public float ApproachDistance = 280f;
             [JsonProperty("Approach height in meters")] public float ApproachHeight = 75f;
+            [JsonProperty("Maximum horizontal distance from summoner in meters")] public float MaxOwnerDistance = 200f;
             [JsonProperty("Tiers")] public Dictionary<string, TierSettings> Tiers = new Dictionary<string, TierSettings>();
         }
 
@@ -58,6 +60,7 @@ namespace Oxide.Plugins
             public long Started;
             public bool Retiring;
             public bool Downed;
+            public long DownedAt;
             public List<ulong> Looters = new List<ulong>();
         }
 
@@ -88,6 +91,10 @@ namespace Oxide.Plugins
         private Settings settings;
         private StoredState state;
         private readonly Dictionary<ulong, PatrolHelicopter> active = new Dictionary<ulong, PatrolHelicopter>();
+        private readonly Dictionary<ulong, Vector3> anchors = new Dictionary<ulong, Vector3>();
+        private readonly Dictionary<ulong, Vector3> returnTargets = new Dictionary<ulong, Vector3>();
+        private readonly Dictionary<ulong, float> lastRedirects = new Dictionary<ulong, float>();
+        private readonly HashSet<ulong> forcedCrashes = new HashSet<ulong>();
         private readonly List<CrashWindow> crashes = new List<CrashWindow>();
         private bool ready;
 
@@ -116,6 +123,7 @@ namespace Oxide.Plugins
                 if (settings == null || settings.MaxActive < 1 || settings.MaxActive > 64 ||
                     settings.CooldownSeconds < 0 || settings.LifetimeSeconds < 60 ||
                     settings.ApproachDistance < 100 || settings.ApproachHeight < 25 ||
+                    settings.MaxOwnerDistance < 100 || settings.MaxOwnerDistance > 1000 ||
                     settings.Tiers == null || settings.Tiers.Count != 4 ||
                     !new[] { "easy", "medium", "hard", "elite" }.All(settings.Tiers.ContainsKey) ||
                     settings.Tiers.Values.Any(t => t == null || t.Skin == 0 || t.Health < 1 || t.MainRotor < 1 ||
@@ -166,7 +174,7 @@ namespace Oxide.Plugins
             PruneLootEntities();
             if (!SaveState()) return;
             ready = true;
-            timer.Every(5f, CheckLifetime);
+            timer.Every(5f, CheckFlights);
         }
 
         private void Unload()
@@ -177,6 +185,7 @@ namespace Oxide.Plugins
             {
                 var heli = BaseNetworkable.serverEntities.Find(new NetworkableId(flight.HeliId)) as PatrolHelicopter;
                 if (heli == null || heli.IsDestroyed) continue;
+                flight.Retiring = true;
                 heli.maxCratesToSpawn = 0;
                 heli.Kill(); // Hooks and protection disappear on unload, so no challenge heli may remain.
             }
@@ -325,7 +334,8 @@ namespace Oxide.Plugins
             var tier = settings.Tiers[key];
             Vector3 origin = player.transform.position;
             Vector3 direction = new Vector3(1f, 0f, 1f).normalized;
-            Vector3 spawn = origin + direction * settings.ApproachDistance + Vector3.up * settings.ApproachHeight;
+            float approach = Mathf.Min(settings.ApproachDistance, settings.MaxOwnerDistance * 0.9f);
+            Vector3 spawn = origin + direction * approach + Vector3.up * settings.ApproachHeight;
             var heli = GameManager.server.CreateEntity(HeliPrefab, spawn, Quaternion.identity, true) as PatrolHelicopter;
             if (heli == null) { PrintError("Patrol heli prefab not found."); return false; }
             try
@@ -347,6 +357,7 @@ namespace Oxide.Plugins
                 cooldowns[key] = Now + settings.CooldownSeconds;
                 if (!SaveState()) throw new Exception("State could not be saved.");
                 active[flight.HeliId] = heli;
+                anchors[flight.HeliId] = origin;
                 Reply(player, "已召唤" + tier.Chinese + "武直。击落可得 " + tier.Crates + " 箱；一小时后未击落将离开。",
                     tier.English + " helicopter incoming. Defeat it for " + tier.Crates + " crates; it retires after one hour.");
                 return true;
@@ -501,19 +512,71 @@ namespace Oxide.Plugins
                    name.Contains("oilfireballsmall") || name.Contains("heli_bullet") || source is PatrolHelicopter;
         }
 
-        private void CheckLifetime()
+        private void CheckFlights()
         {
             if (!ready || state == null) return;
             bool changed = false;
             foreach (var flight in state.Flights.ToArray())
             {
-                if (flight.Retiring || flight.Downed) continue;
-                if (Now - flight.Started < settings.LifetimeSeconds) continue;
-                Retire(flight);
-                changed = true;
+                if (flight.Retiring) continue;
+                if (flight.Downed)
+                {
+                    if (flight.DownedAt > 0 && Now - flight.DownedAt >= 120)
+                    {
+                        PatrolHelicopter downed;
+                        if (active.TryGetValue(flight.HeliId, out downed) && downed != null && !downed.IsDestroyed)
+                        {
+                            forcedCrashes.Add(flight.HeliId);
+                            downed.maxCratesToSpawn = 0;
+                            downed.Kill(); // Complete a crash that remains airborne indefinitely.
+                        }
+                    }
+                    continue;
+                }
+                if (Now - flight.Started >= settings.LifetimeSeconds)
+                {
+                    Retire(flight);
+                    changed = true;
+                }
+                else KeepNearOwner(flight);
             }
             crashes.RemoveAll(c => Time.realtimeSinceStartup > c.Expires);
             if (changed) SaveState();
+        }
+
+        private void KeepNearOwner(Flight flight)
+        {
+            PatrolHelicopter heli;
+            if (!active.TryGetValue(flight.HeliId, out heli) || heli == null || heli.IsDestroyed || heli.myAI == null)
+                return;
+            var owner = BasePlayer.FindByID(flight.Owner);
+            Vector3 anchor;
+            if (owner != null && owner.IsConnected && !owner.IsDead() && !owner.InSafeZone())
+            {
+                anchor = owner.transform.position;
+                anchors[flight.HeliId] = anchor; // A respawn at another home moves the fight there.
+            }
+            else if (!anchors.TryGetValue(flight.HeliId, out anchor)) return;
+
+            Vector3 offset = heli.transform.position - anchor;
+            offset.y = 0f;
+            if (offset.sqrMagnitude <= settings.MaxOwnerDistance * settings.MaxOwnerDistance)
+            {
+                returnTargets.Remove(flight.HeliId);
+                return;
+            }
+            Vector3 target = anchor + offset.normalized * (settings.MaxOwnerDistance * 0.6f);
+            target.y = anchor.y + settings.ApproachHeight;
+            Vector3 previous;
+            float last;
+            if (returnTargets.TryGetValue(flight.HeliId, out previous) &&
+                lastRedirects.TryGetValue(flight.HeliId, out last) &&
+                Time.realtimeSinceStartup - last < 15f && Vector3.Distance(previous, target) < 40f)
+                return;
+            heli.myAI.ExitCurrentState();
+            heli.myAI.State_Move_Enter(target);
+            returnTargets[flight.HeliId] = target;
+            lastRedirects[flight.HeliId] = Time.realtimeSinceStartup;
         }
 
         private void Retire(Flight flight)
@@ -522,7 +585,15 @@ namespace Oxide.Plugins
             PatrolHelicopter heli;
             if (!active.TryGetValue(flight.HeliId, out heli) || heli == null || heli.IsDestroyed)
                 heli = BaseNetworkable.serverEntities.Find(new NetworkableId(flight.HeliId)) as PatrolHelicopter;
-            if (heli == null || heli.IsDestroyed) { state.Flights.Remove(flight); active.Remove(flight.HeliId); return; }
+            if (heli == null || heli.IsDestroyed)
+            {
+                state.Flights.Remove(flight);
+                active.Remove(flight.HeliId);
+                anchors.Remove(flight.HeliId);
+                returnTargets.Remove(flight.HeliId);
+                lastRedirects.Remove(flight.HeliId);
+                return;
+            }
             heli.maxCratesToSpawn = 0;
             if (heli.myAI != null) heli.myAI.Retire();
             timer.Once(120f, () => { if (heli != null && !heli.IsDestroyed) heli.Kill(); });
@@ -533,19 +604,28 @@ namespace Oxide.Plugins
             var flight = FlightFor(heli);
             if (flight == null || flight.Retiring) return;
             flight.Downed = true; // The vanilla crash sequence begins before OnEntityDeath.
+            flight.DownedAt = Now;
             SaveState();
+        }
+
+        private void RegisterCrash(Flight flight, Vector3 position)
+        {
+            if (flight.Retiring || crashes.Any(c => c.Flight.Id == flight.Id)) return;
+            crashes.Add(new CrashWindow { Flight = flight, Position = position,
+                Expires = Time.realtimeSinceStartup + 30f, CratesLeft = settings.Tiers[flight.Tier].Crates });
         }
 
         private void OnEntityDeath(PatrolHelicopter heli, HitInfo info)
         {
             var flight = FlightFor(heli);
             if (flight == null) return;
-            if (!flight.Retiring)
-                crashes.Add(new CrashWindow { Flight = flight, Position = heli.transform.position,
-                    Expires = Time.realtimeSinceStartup + 30f, CratesLeft = settings.Tiers[flight.Tier].Crates });
+            if (!flight.Retiring) RegisterCrash(flight, heli.transform.position);
             else heli.maxCratesToSpawn = 0;
             state.Flights.Remove(flight);
             active.Remove(flight.HeliId);
+            anchors.Remove(flight.HeliId);
+            returnTargets.Remove(flight.HeliId);
+            lastRedirects.Remove(flight.HeliId);
             SaveState();
         }
 
@@ -553,9 +633,34 @@ namespace Oxide.Plugins
         {
             var flight = FlightFor(heli);
             if (flight == null) return;
+            if (flight.Downed && !flight.Retiring) RegisterCrash(flight, heli.transform.position);
+            if (forcedCrashes.Remove(flight.HeliId))
+            {
+                Vector3 position = heli.transform.position;
+                int count = settings.Tiers[flight.Tier].Crates;
+                ulong owner = flight.Owner;
+                NextTick(() => SpawnRecoveryCrates(position, count, owner));
+            }
             state.Flights.Remove(flight);
             active.Remove(flight.HeliId);
+            anchors.Remove(flight.HeliId);
+            returnTargets.Remove(flight.HeliId);
+            lastRedirects.Remove(flight.HeliId);
             SaveState();
+        }
+
+        private void SpawnRecoveryCrates(Vector3 position, int count, ulong owner)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                float angle = 2f * Mathf.PI * i / count;
+                Vector3 point = position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 3f;
+                point.y = Mathf.Max(TerrainMeta.HeightMap.GetHeight(point), TerrainMeta.WaterMap.GetHeight(point)) + 1.5f;
+                var crate = GameManager.server.CreateEntity(HeliCratePrefab, point, Quaternion.identity) as LootContainer;
+                if (crate == null) { PrintError("Could not create recovery helicopter crate."); continue; }
+                crate.OwnerID = owner;
+                crate.Spawn();
+            }
         }
 
         private void OnEntitySpawned(BaseEntity entity)

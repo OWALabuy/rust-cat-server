@@ -6,6 +6,7 @@
   "Retire unbeaten helicopter after seconds": 3600,
   "Approach distance in meters": 280.0,
   "Approach height in meters": 75.0,
+  "Maximum horizontal distance from summoner in meters": 200.0,
   "Tiers": {
     "easy": {
       "Name in Chinese": "简单",
