@@ -1,6 +1,6 @@
 # 随身小飞机首版需求
 
-日期：2026-09-24。状态：服主已确认核心操作、资源规则、载人取回、损毁、高空离座和清档处理；自研首版已完成源码与离线编译，尚未部署或游戏内验收，见[开发记录](../portable-mini-development-2026-09-24.md)。异常中断仍需技术验证。R14 旧服体验见[参考库](02-reference-library.md)。本功能是玩家出行 QoL，不是 R04 敌方武装直升机活动。
+日期：2026-09-24。状态：服主已确认核心操作、资源规则、载人取回、损毁、高空离座和清档处理；自研首版已部署并通过 Carbon 技术加载，尚未游戏内行为验收，见[开发记录](../portable-mini-development-2026-09-24.md)。异常中断仍需技术验证。R14 旧服体验见[参考库](02-reference-library.md)。本功能是玩家出行 QoL，不是 R04 敌方武装直升机活动。
 
 ## 玩家流程（已确认）
 
@@ -32,4 +32,4 @@
 
 ## 现有插件覆盖
 
-[Spawn Heli](https://umod.org/plugins/spawn-heli) 官方文档列出个人 Minicopter 的召唤、自动上机、燃料、无冷却权限以及召唤位置检查配置；没有完整覆盖本需求的收起、状态恢复和清档赠油。首版采用本服自研 `PortableMini`，仅参考其碰撞体尺寸与放置几何，保留[许可说明](../../src/plugins/PortableMini.NOTICE.md)。Spawn Heli 未安装；本服插件未部署、未进行游戏内验收。
+[Spawn Heli](https://umod.org/plugins/spawn-heli) 官方文档列出个人 Minicopter 的召唤、自动上机、燃料、无冷却权限以及召唤位置检查配置；没有完整覆盖本需求的收起、状态恢复和清档赠油。首版采用本服自研 `PortableMini`，仅参考其碰撞体尺寸与放置几何，保留[许可说明](../../src/plugins/PortableMini.NOTICE.md)。Spawn Heli 未安装；本服插件已技术加载，尚未游戏内验收。

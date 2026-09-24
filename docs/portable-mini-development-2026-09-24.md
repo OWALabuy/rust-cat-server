@@ -1,6 +1,6 @@
 # 随身小飞机开发记录
 
-日期：2026-09-24。对应[已确认需求](design/18-portable-minicopter.md)。源码为 `src/plugins/PortableMini.cs`，配置示例为 `config-templates/portable-mini/PortableMini.json`。当前完成源码实现与离线编译；**尚未部署到 `carbon/plugins/`，也尚未进行游戏内验收**。
+日期：2026-09-24。对应[已确认需求](design/18-portable-minicopter.md)。源码为 `src/plugins/PortableMini.cs`，配置示例为 `config-templates/portable-mini/PortableMini.json`。当前已部署并在 Carbon 技术加载；**尚未进行游戏内行为验收**。
 
 ## 玩家问题与行为
 
@@ -18,14 +18,16 @@
 ## 已做验证
 
 - 使用本机 .NET 8 SDK，对 `src/plugins/PortableMini.cs` 与当前 `RustDedicated_Data/Managed`、`carbon/managed` 程序集进行离线编译：**0 个编译错误**。这验证了当前程序集中的 C# API 签名，不代表 Carbon 已加载或玩家交互成功。
+- 部署前确认运行目录无同名源码或配置；没有现有插件注册 `/mini`。先放置 `carbon/configs/PortableMini.json`，再放置 `carbon/plugins/PortableMini.cs`，未覆盖其他任务的运行文件。源码与运行文件 SHA-256 均为 `cf402b13e4579a8dd7a7e5c5d8b5276be420f7aa4359dcd2d3c045bfe5dfd6c2`，配置示例与运行配置 SHA-256 均为 `f3df84d92447a7574e79a39c7a339a1330556541b7bcd92d101c1f07c34ebc07`。
+- Carbon `c.plugins` 显示 `Portable Mini v0.1.0` 已加载，总计 24 个脚本，0 个失败；运行日志出现 `Loaded plugin Portable Mini v0.1.0`，未发现该插件报错。运行数据文件已生成，尚无玩家飞机行为验收证据。
 - `git diff --check` 和提交前仓库检查另行执行；当前工作区还有其他任务未纳入 Git 的文档链接，可能单独影响仓库检查结果。
 
 ## 部署前与游戏内验收
 
-1. 部署前比较源码与同名运行文件／配置；无意外改动才导入。确认 `/mini` 不与其他命令冲突，并检查 Carbon 编译与加载日志。
+1. 已完成部署前同名文件、命令冲突、运行文件哈希与 Carbon 加载检查；后续更新前仍须重新比较运行端与源码，避免覆盖其他任务热更新。
 2. 两位普通玩家在空地与狭窄处分别测试首次召唤，确认只有成功召唤赠油，默认 500 燃料只领一次；使用后油量变化与再次召唤不补油。
 3. 测试乘客与非机主驾驶：机主远程 `/mini` 后原机油量、物品、皮肤、耐久均不变；所有乘坐者在原处离座，不随飞机移动。高空取回按已确认规则测试坠落伤害，并提前告知参与者。
 4. 最后一人下机 30 秒收起，期间重新上机取消计时；下次召唤恢复带不同皮肤的燃料与物品。反复取回、收起和重载不得复制或吞物品。
 5. 测试坠毁后物品与燃料损失、赠油资格不恢复；清档后机内状态归零且重新赠油。测试服务器保存、插件重载、断线及存储文件不可写时是否遵守上述状态边界。
 
-正式开放以这些游戏内行为验证为准。若存储或恢复验证失败，先关闭 `/mini` 入口并保留玩家数据文件与世界实体，再定位原因，不把未完成状态当作已验收。
+完整验收以这些游戏内行为验证为准。若存储或恢复验证失败，将 `carbon/configs/PortableMini.json` 的 `Allow players to use /mini` 设为 `false` 并重载插件；已存在的飞机继续被插件收起和保存。保留 `carbon/data/PortableMini.json` 与世界实体，再定位原因，不把技术加载当作玩家验收通过。
