@@ -101,12 +101,12 @@ namespace Oxide.Plugins
 
         private static List<Reward> DefaultPool() => new List<Reward>
         {
-            new Reward { Shortname = "cloth", Amount = 100, Weight = 350, NameZh = "布", NameEn = "cloth" },
-            new Reward { Shortname = "lowgradefuel", Amount = 60, Weight = 250, NameZh = "低级燃料", NameEn = "low grade fuel" },
-            new Reward { Shortname = "metal.fragments", Amount = 300, Weight = 200, NameZh = "金属碎片", NameEn = "metal fragments" },
-            new Reward { Shortname = "scrap", Amount = 50, Weight = 120, NameZh = "废料", NameEn = "scrap" },
-            new Reward { Shortname = "syringe.medical", Amount = 3, Weight = 70, NameZh = "医疗针", NameEn = "medical syringes" },
-            new Reward { Shortname = "", Amount = 30, Weight = 10, NameZh = "猫币", NameEn = "cat coins" }
+            new Reward { Shortname = "cloth", Amount = 500, Weight = 350, NameZh = "布", NameEn = "cloth" },
+            new Reward { Shortname = "lowgradefuel", Amount = 300, Weight = 250, NameZh = "低级燃料", NameEn = "low grade fuel" },
+            new Reward { Shortname = "metal.fragments", Amount = 1500, Weight = 200, NameZh = "金属碎片", NameEn = "metal fragments" },
+            new Reward { Shortname = "scrap", Amount = 1000, Weight = 120, NameZh = "废料", NameEn = "scrap" },
+            new Reward { Shortname = "syringe.medical", Amount = 10, Weight = 70, NameZh = "医疗针", NameEn = "medical syringes" },
+            new Reward { Shortname = "", Amount = 150, Weight = 10, NameZh = "猫币", NameEn = "cat coins" }
         };
 
         protected override void LoadDefaultConfig()
