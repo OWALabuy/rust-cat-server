@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.2.1")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.3")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
@@ -94,7 +94,6 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, Vector3> anchors = new Dictionary<ulong, Vector3>();
         private readonly Dictionary<ulong, Vector3> returnTargets = new Dictionary<ulong, Vector3>();
         private readonly Dictionary<ulong, float> lastRedirects = new Dictionary<ulong, float>();
-        private readonly HashSet<ulong> forcedCrashes = new HashSet<ulong>();
         private readonly List<CrashWindow> crashes = new List<CrashWindow>();
         private bool ready;
 
@@ -446,6 +445,8 @@ namespace Oxide.Plugins
             {
                 var flight = FlightFor(heli);
                 if (flight == null) return null;
+                // Further hits can restart vanilla's ten-second death spinout forever.
+                if (flight.Downed) return CancelDamage(hit);
                 var attacker = hit.InitiatorPlayer;
                 if (!flight.Retiring && attacker != null && IsCurrentMember(flight, attacker.userID)) return null;
                 return CancelDamage(hit);
@@ -526,9 +527,14 @@ namespace Oxide.Plugins
                         PatrolHelicopter downed;
                         if (active.TryGetValue(flight.HeliId, out downed) && downed != null && !downed.IsDestroyed)
                         {
-                            forcedCrashes.Add(flight.HeliId);
+                            // OnEntityDeath may remove the flight before OnEntityKill, so prepare
+                            // the claim and crates before ending the stalled vanilla crash.
+                            Vector3 position = downed.transform.position;
+                            int count = settings.Tiers[flight.Tier].Crates;
+                            RegisterCrash(flight, position);
                             downed.maxCratesToSpawn = 0;
-                            downed.Kill(); // Complete a crash that remains airborne indefinitely.
+                            downed.Kill();
+                            NextTick(() => SpawnRecoveryCrates(position, count, flight.Owner));
                         }
                     }
                     continue;
@@ -602,7 +608,7 @@ namespace Oxide.Plugins
         private void OnPatrolHelicopterKill(PatrolHelicopter heli, HitInfo info)
         {
             var flight = FlightFor(heli);
-            if (flight == null || flight.Retiring) return;
+            if (flight == null || flight.Retiring || flight.Downed) return;
             flight.Downed = true; // The vanilla crash sequence begins before OnEntityDeath.
             flight.DownedAt = Now;
             SaveState();
@@ -634,13 +640,6 @@ namespace Oxide.Plugins
             var flight = FlightFor(heli);
             if (flight == null) return;
             if (flight.Downed && !flight.Retiring) RegisterCrash(flight, heli.transform.position);
-            if (forcedCrashes.Remove(flight.HeliId))
-            {
-                Vector3 position = heli.transform.position;
-                int count = settings.Tiers[flight.Tier].Crates;
-                ulong owner = flight.Owner;
-                NextTick(() => SpawnRecoveryCrates(position, count, owner));
-            }
             state.Flights.Remove(flight);
             active.Remove(flight.HeliId);
             anchors.Remove(flight.HeliId);
