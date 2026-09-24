@@ -1,0 +1,5 @@
+{
+  "Enabled": true,
+  "Open this many in-game minutes before sunset": 60,
+  "Next morning hour (0-12)": 7.0
+}
