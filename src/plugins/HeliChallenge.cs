@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.2.0")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.1")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
@@ -143,6 +143,7 @@ namespace Oxide.Plugins
 
         private void Init()
         {
+            RegisterMessages();
             permission.RegisterPermission(UsePermission, this);
             try { state = Interface.Oxide.DataFileSystem.ReadObject<StoredState>(Name) ?? new StoredState(); }
             catch (Exception ex) { PrintError("Challenge state unreadable; signals disabled: " + ex); return; }
@@ -211,15 +212,15 @@ namespace Oxide.Plugins
         private void HeliCommand(BasePlayer player, string command, string[] args)
         {
             if (player == null) return;
-            if (!ready || !settings.Enabled) { Reply(player, "武直挑战尚未开放。", "Helicopter challenges are not open yet."); return; }
+            if (!ready || !settings.Enabled) { Say(player, "Unavailable"); return; }
             var rows = new List<string>();
             foreach (var key in new[] { "easy", "medium", "hard", "elite" })
             {
                 var tier = settings.Tiers[key];
                 long until = CooldownUntil(player.userID, key);
-                rows.Add(tier.Chinese + "/" + tier.English + " " + (until > Now ? (until - Now) + "s" : "可用/ready"));
+                rows.Add(TierName(player, tier) + ": " + (until > Now ? string.Format(Text(player, "Cooldown"), until - Now) : Text(player, "Ready")));
             }
-            player.ChatMessage("【武直挑战】" + string.Join(" | ", rows) + $" ({state.Flights.Count}/{settings.MaxActive})");
+            Say(player, "Status", string.Join(" | ", rows), state.Flights.Count, settings.MaxActive);
         }
 
         [ConsoleCommand("helichallenge.status")]
@@ -255,13 +256,13 @@ namespace Oxide.Plugins
             if (!settings.Tiers.ContainsKey(key) || args.Length > 1 &&
                 (!int.TryParse(args[1], out count) || count < 1 || count > 20) || args.Length > 2)
             {
-                player.ChatMessage("用法：/heligive easy|medium|hard|elite [1-20]");
+                Say(player, "GiveUsage");
                 return;
             }
             count = args.Length > 1 ? int.Parse(args[1]) : 1;
             int granted = 0;
             for (int i = 0; i < count; i++) if (GiveSignal(player, key)) granted++;
-            player.ChatMessage("已发放 " + granted + "/" + count + " 枚 " + settings.Tiers[key].Chinese + "武直烟；背包满时会掉在脚边。");
+            Say(player, "Given", granted, count, TierName(player, settings.Tiers[key]));
         }
 
         private static bool IsAdmin(ConsoleSystem.Arg arg) => arg.Connection == null || arg.Connection.authLevel >= 2;
@@ -272,7 +273,7 @@ namespace Oxide.Plugins
             TierSettings tier;
             if (settings == null || !settings.Tiers.TryGetValue(tierKey, out tier)) return null;
             var item = ItemManager.CreateByName("supply.signal", 1, tier.Skin);
-            if (item != null) item.name = "武直烟 " + tier.Chinese + " / Heli Signal " + tier.English;
+            if (item != null) item.name = "Heli Signal - " + tier.English;
             return item;
         }
 
@@ -299,26 +300,26 @@ namespace Oxide.Plugins
             if (!CanSummon(player, key, out reason))
             {
                 GiveSignal(player, key);
-                Reply(player, "召唤未成功，武直烟已退回：" + reason, "Summon failed; your signal was returned: " + reason);
+                Say(player, "SummonRejected", Text(player, reason));
                 return;
             }
             if (!Summon(player, key))
             {
                 GiveSignal(player, key);
-                Reply(player, "武直生成失败，武直烟已退回。", "Helicopter spawn failed; your signal was returned.");
+                Say(player, "SpawnFailed");
             }
         }
 
         private bool CanSummon(BasePlayer player, string key, out string reason)
         {
             reason = null;
-            if (!ready || !settings.Enabled) reason = "活动未开放 / event closed";
-            else if (settings.RequirePermission && !permission.UserHasPermission(player.UserIDString, UsePermission)) reason = "没有权限 / no permission";
-            else if (!player.IsConnected || player.IsDead()) reason = "玩家状态不可用 / player unavailable";
-            else if (state.Flights.Count >= settings.MaxActive) reason = "全服武直已达上限 / server limit";
-            else if (state.Flights.Any(f => f.Owner == player.userID && f.Tier == key)) reason = "本档武直仍在场 / tier already active";
-            else if (CooldownUntil(player.userID, key) > Now) reason = "本档冷却中 / tier on cooldown";
-            else if (player.InSafeZone()) reason = "安全区内不可召唤 / safe zone";
+            if (!ready || !settings.Enabled) reason = "ReasonClosed";
+            else if (settings.RequirePermission && !permission.UserHasPermission(player.UserIDString, UsePermission)) reason = "ReasonPermission";
+            else if (!player.IsConnected || player.IsDead()) reason = "ReasonUnavailable";
+            else if (state.Flights.Count >= settings.MaxActive) reason = "ReasonServerLimit";
+            else if (state.Flights.Any(f => f.Owner == player.userID && f.Tier == key)) reason = "ReasonTierActive";
+            else if (CooldownUntil(player.userID, key) > Now) reason = "ReasonCooldown";
+            else if (player.InSafeZone()) reason = "ReasonSafeZone";
             return reason == null;
         }
 
@@ -358,8 +359,7 @@ namespace Oxide.Plugins
                 if (!SaveState()) throw new Exception("State could not be saved.");
                 active[flight.HeliId] = heli;
                 anchors[flight.HeliId] = origin;
-                Reply(player, "已召唤" + tier.Chinese + "武直。击落可得 " + tier.Crates + " 箱；一小时后未击落将离开。",
-                    tier.English + " helicopter incoming. Defeat it for " + tier.Crates + " crates; it retires after one hour.");
+                Say(player, "Summoned", TierName(player, tier), tier.Crates);
                 return true;
             }
             catch (Exception ex)
@@ -729,10 +729,59 @@ namespace Oxide.Plugins
             if (state.LootEntities.Remove(debris.net.ID.Value)) SaveState();
         }
 
-        private void Reply(BasePlayer player, string chinese, string english)
+        private string Text(BasePlayer player, string key) => lang.GetMessage(key, this, player.UserIDString);
+
+        private string TierName(BasePlayer player, TierSettings tier)
         {
             string language = lang.GetLanguage(player.UserIDString);
-            player.ChatMessage("【武直挑战】" + (language != null && language.StartsWith("zh") ? chinese : english));
+            return language != null && language.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? tier.Chinese : tier.English;
+        }
+
+        private void Say(BasePlayer player, string key, params object[] args) =>
+            SendReply(player, string.Format(Text(player, key), args));
+
+        private void RegisterMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["Unavailable"] = "Helicopter challenges are currently closed.",
+                ["Status"] = "Helicopters: {0}. Active: {1}/{2}.",
+                ["Ready"] = "ready",
+                ["Cooldown"] = "{0}s cooldown",
+                ["GiveUsage"] = "Usage: /heligive easy|medium|hard|elite [1-20]",
+                ["Given"] = "Granted {0}/{1} {2} heli signals. Any that did not fit in your inventory were dropped nearby.",
+                ["SummonRejected"] = "Could not summon a helicopter. Your signal was returned: {0}.",
+                ["SpawnFailed"] = "Helicopter spawn failed. Your signal was returned.",
+                ["Summoned"] = "{0} helicopter incoming. Defeat it for {1} crates. It will leave after one hour.",
+                ["ReasonClosed"] = "the event is closed",
+                ["ReasonPermission"] = "you do not have permission",
+                ["ReasonUnavailable"] = "your player state is unavailable",
+                ["ReasonServerLimit"] = "the server has reached its helicopter limit",
+                ["ReasonTierActive"] = "you already have a helicopter of this tier active",
+                ["ReasonCooldown"] = "this tier is on cooldown",
+                ["ReasonSafeZone"] = "you are in a safe zone"
+            }, this, "en");
+            var chinese = new Dictionary<string, string>
+            {
+                ["Unavailable"] = "武直活动暂未开放。",
+                ["Status"] = "武直状态：{0}。全服进行中：{1}/{2}。",
+                ["Ready"] = "可召唤",
+                ["Cooldown"] = "冷却 {0} 秒",
+                ["GiveUsage"] = "用法：/heligive easy|medium|hard|elite [1-20]",
+                ["Given"] = "已发放 {0}/{1} 枚{2}武直烟；背包放不下的已掉在附近。",
+                ["SummonRejected"] = "未能召唤武直，武直烟已退回：{0}。",
+                ["SpawnFailed"] = "武直生成失败，武直烟已退回。",
+                ["Summoned"] = "{0}武直即将抵达。击落可得 {1} 箱；一小时后未击落将离开。",
+                ["ReasonClosed"] = "活动未开放",
+                ["ReasonPermission"] = "没有参与权限",
+                ["ReasonUnavailable"] = "玩家状态不可用",
+                ["ReasonServerLimit"] = "全服武直已达上限",
+                ["ReasonTierActive"] = "本档武直仍在场",
+                ["ReasonCooldown"] = "本档仍在冷却",
+                ["ReasonSafeZone"] = "当前处于安全区"
+            };
+            lang.RegisterMessages(chinese, this, "zh");
+            lang.RegisterMessages(chinese, this, "zh-CN");
         }
     }
 }
