@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("TcBatchUpgrade", "OWALabuy", "0.4.0")]
+    [Info("TcBatchUpgrade", "OWALabuy", "0.4.1")]
     [Description("Upgrade owned or native-team building blocks with resources from their tool cupboard.")]
     public class TcBatchUpgrade : RustPlugin
     {
@@ -24,6 +24,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, Selection> selections = new Dictionary<ulong, Selection>();
         private readonly Dictionary<ulong, int> selectedGrades = new Dictionary<ulong, int>();
         private readonly Dictionary<ulong, string> notices = new Dictionary<ulong, string>();
+        private readonly HashSet<ulong> collapsedPanels = new HashSet<ulong>();
         private readonly Dictionary<uint, Job> jobs = new Dictionary<uint, Job>();
         private Settings settings;
 
@@ -112,6 +113,7 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["Title"] = "TC Base Upgrade · Cupboard Materials",
+                ["Collapse"] = "Hide ▲", ["Expand"] = "TC upgrade ▼",
                 ["Wood"] = "Wood", ["Stone"] = "Stone", ["Metal"] = "Metal", ["Armored"] = "Armored",
                 ["Vanilla"] = "Default", ["Locked"] = "Not owned",
                 ["ContainerColour"] = "Container colour", ["RandomColour"] = "Random per block",
@@ -135,6 +137,7 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["Title"] = "TC 建筑批量升级 · 使用柜内材料",
+                ["Collapse"] = "收起 ▲", ["Expand"] = "TC 自动升级 ▼",
                 ["Wood"] = "木", ["Stone"] = "石", ["Metal"] = "金属", ["Armored"] = "装甲",
                 ["Vanilla"] = "原版", ["Locked"] = "未拥有",
                 ["ContainerColour"] = "集装箱颜色", ["RandomColour"] = "逐块随机",
@@ -200,6 +203,7 @@ namespace Oxide.Plugins
             selections.Clear();
             selectedGrades.Clear();
             notices.Clear();
+            collapsedPanels.Clear();
         }
 
         private bool HasAccess(BasePlayer player, BuildingPrivlidge tc, bool requireLoot)
@@ -219,6 +223,7 @@ namespace Oxide.Plugins
             var tc = entity as BuildingPrivlidge;
             if (tc == null || !HasAccess(player, tc, false)) return;
             openCupboards[player.userID] = tc;
+            collapsedPanels.Remove(player.userID);
             timer.Once(0.1f, () =>
             {
                 if (HasAccess(player, tc, true)) ShowUi(player, tc);
@@ -233,6 +238,7 @@ namespace Oxide.Plugins
             selections.Remove(player.userID);
             selectedGrades.Remove(player.userID);
             notices.Remove(player.userID);
+            collapsedPanels.Remove(player.userID);
             CuiHelper.DestroyUi(player, Panel);
             CancelPlayerJobs(player);
         }
@@ -243,6 +249,7 @@ namespace Oxide.Plugins
             selections.Remove(player.userID);
             selectedGrades.Remove(player.userID);
             notices.Remove(player.userID);
+            collapsedPanels.Remove(player.userID);
             CancelPlayerJobs(player);
         }
 
@@ -360,6 +367,17 @@ namespace Oxide.Plugins
         {
             CuiHelper.DestroyUi(player, Panel);
             var ui = new CuiElementContainer();
+            if (collapsedPanels.Contains(player.userID))
+            {
+                ui.Add(new CuiButton
+                {
+                    Button = { Command = "tcbatchupgrade.toggle", Color = "0.08 0.12 0.16 0.94" },
+                    RectTransform = { AnchorMin = "0.32 0.86", AnchorMax = "0.51 0.92" },
+                    Text = { Text = Message("Expand", player), FontSize = 14, Align = TextAnchor.MiddleCenter }
+                }, "Overlay", Panel);
+                CuiHelper.AddUi(player, ui);
+                return;
+            }
             bool containerGrade = selectedGrade == (int)BuildingGrade.Enum.Metal;
             string panel = ui.Add(new CuiPanel
             {
@@ -370,7 +388,13 @@ namespace Oxide.Plugins
             ui.Add(new CuiLabel
             {
                 Text = { Text = Message("Title", player), FontSize = 16, Align = TextAnchor.MiddleCenter },
-                RectTransform = { AnchorMin = "0.02 0.86", AnchorMax = "0.98 0.98" }
+                RectTransform = { AnchorMin = "0.02 0.86", AnchorMax = "0.80 0.98" }
+            }, panel);
+            ui.Add(new CuiButton
+            {
+                Button = { Command = "tcbatchupgrade.toggle", Color = "0.24 0.32 0.38 1" },
+                RectTransform = { AnchorMin = "0.82 0.88", AnchorMax = "0.98 0.97" },
+                Text = { Text = Message("Collapse", player), FontSize = 11, Align = TextAnchor.MiddleCenter }
             }, panel);
             string[] names = { Message("Wood", player), Message("Stone", player),
                 Message("Metal", player), Message("Armored", player) };
@@ -457,6 +481,16 @@ namespace Oxide.Plugins
                 Text = { Text = Message("ReskinButton", player), FontSize = 12, Align = TextAnchor.MiddleCenter }
             }, panel);
             CuiHelper.AddUi(player, ui);
+        }
+
+        [ConsoleCommand("tcbatchupgrade.toggle")]
+        private void TogglePanel(ConsoleSystem.Arg arg)
+        {
+            var player = arg.Player();
+            if (player == null || !openCupboards.TryGetValue(player.userID, out var tc) ||
+                !HasAccess(player, tc, true) || arg.Args?.Length > 0) return;
+            if (!collapsedPanels.Add(player.userID)) collapsedPanels.Remove(player.userID);
+            ShowUi(player, tc, selectedGrades.TryGetValue(player.userID, out var grade) ? grade : 2);
         }
 
         [ConsoleCommand("tcbatchupgrade.grade")]
