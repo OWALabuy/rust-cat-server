@@ -297,7 +297,7 @@ namespace Oxide.Plugins
     {
         #region References
 
-        [PluginReference] Plugin Economics, Kits, ImageLibrary, ServerRewards, LangAPI;
+        [PluginReference] Plugin Economics, Kits, ImageLibrary, ServerRewards, LangAPI, HeliChallenge;
 
         #endregion
 
@@ -3968,6 +3968,10 @@ namespace Oxide.Plugins
 
             ShopItem data = _config.ShopItems[item];
 
+            if (data.Shortname == "supply.signal" && data.SkinId >= 78802410101UL && data.SkinId <= 78802410104UL &&
+                (HeliChallenge == null || !HeliChallenge.IsLoaded))
+                return "武直挑战暂不可用，没有扣除猫币。";
+
             var purchase = data.GetBuyPrice(player.UserIDString) * amount;
 
             if (!TakeCurrency(_config.ShopCategories[shopKey], player, purchase))
@@ -4352,6 +4356,41 @@ namespace Oxide.Plugins
             if (amount <= 0)
             {
                 return Lang("NotNothingShopFail", player.UserIDString);
+            }
+
+            if (data.Shortname == "supply.signal" && data.SkinId >= 78802410101UL && data.SkinId <= 78802410104UL)
+            {
+                string[] tiers = { "easy", "medium", "hard", "elite" };
+                string tier = tiers[(int)(data.SkinId - 78802410101UL)];
+                var created = new List<Item>();
+                for (int i = 0; i < amount; i++)
+                {
+                    Item signal = null;
+                    try { signal = HeliChallenge?.Call("CreateSignal", tier) as Item; }
+                    catch (Exception ex) { PrintError("Heli signal creation failed: " + ex); }
+                    if (signal == null || signal.info?.shortname != "supply.signal" || signal.skin != data.SkinId || signal.amount != 1)
+                    {
+                        signal?.Remove();
+                        foreach (var unused in created) unused.Remove();
+                        AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * amount, "economics");
+                        return "武直烟生成失败，已退回猫币。";
+                    }
+                    created.Add(signal);
+                }
+                int moved = 0;
+                foreach (var signal in created)
+                {
+                    if (!signal.MoveToContainer(player.inventory.containerMain) &&
+                        !signal.MoveToContainer(player.inventory.containerBelt)) break;
+                    moved++;
+                }
+                for (int i = moved; i < created.Count; i++) created[i].Remove();
+                if (moved < amount)
+                {
+                    AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * (amount - moved), "economics");
+                    return "背包空间不足，未交付的武直烟已退回猫币。";
+                }
+                return null;
             }
 
             ItemDefinition definition = ItemManager.FindItemDefinition(data.Shortname);

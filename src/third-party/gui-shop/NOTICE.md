@@ -2,7 +2,7 @@
 
 - Upstream: [GUI Shop on uMod](https://umod.org/plugins/gui-shop), installed runtime file `carbon/plugins/GUIShop.cs` v2.4.50 by Khan / OfficeEgg, copied on 2026-09-25 before modification.
 - License: MIT. Copyright (c) 2020 Nogrod. The copyright and license notice below is retained with this local copy.
-- Local changes: reject nonpositive buy/sell quantities; reject a transaction whose full quantity exceeds the remaining per-player item quota; enforce active quota cooldown after the counter resets; start the 24-hour cooldown when a successful transaction fills the quota; ignore a late ImageLibrary callback from an unloaded instance, and permit `/shop` transactions while image downloads finish. These changes keep the existing data files and config schema.
+- Local changes: reject nonpositive buy/sell quantities; reject a transaction whose full quantity exceeds the remaining per-player item quota; enforce active quota cooldown after the counter resets; start the 24-hour cooldown when a successful transaction fills the quota; ignore a late ImageLibrary callback from an unloaded instance, and permit `/shop` transactions while image downloads finish. Four challenge signal purchases call `HeliChallenge.CreateSignal`, verify the tier skin, deliver to inventory, and refund undelivered quantities; sales match the tier skin. These changes keep the existing data files and config schema.
 - Deployment target: `carbon/plugins/GUIShop.cs`. Compare the runtime file against this copy before replacing it; upstream updates must be reapplied and verified rather than silently overwritten.
 
 MIT License

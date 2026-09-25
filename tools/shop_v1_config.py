@@ -39,7 +39,8 @@ def prepare(config: dict, overlay: dict) -> dict:
             raise RuntimeError(f"GUIShop requires category key = DisplayName: {row['key']}")
     if initial == planned:
         for row in overlay["categories"]:
-            if categories[row["key"]]["Items"] != row["items"]:
+            existing_items = categories[row["key"]]["Items"]
+            if existing_items != row["items"] and existing_items != [key for key in row["items"] if key not in {signal["key"] for signal in overlay.get("heli_signals", [])}]:
                 raise RuntimeError(f"Active category changed: {row['key']}")
     if initial == legacy:
         for old_key, row in zip(legacy_keys, overlay["categories"]):
@@ -51,6 +52,16 @@ def prepare(config: dict, overlay: dict) -> dict:
         "Cloth", "Leather", "Animal Fat",
     }:
         raise RuntimeError("Active Resources catalog changed; review before deploy")
+
+    for row in overlay.get("heli_signals", []):
+        item = catalog.get(row["key"])
+        if item is None:
+            item = copy.deepcopy(catalog["Supply Signal"])
+            catalog[row["key"]] = item
+        if item["Shortname"] != "supply.signal" or item["SkinId"] not in (0, row["skin"]):
+            raise RuntimeError(f"Signal baseline changed: {row['key']}")
+        item.update({"DisplayName": row["key"], "Shortname": "supply.signal", "SkinId": row["skin"],
+                     "Command": [], "RunCommandAndCustomShopItem": False, "CraftAsDisplayName": False})
 
     buys = {row["key"]: row for row in overlay["buy"]}
     sells = {row["key"]: row for row in overlay["sell"]}
@@ -91,6 +102,17 @@ def prepare(config: dict, overlay: dict) -> dict:
         item["SellLimitResetCoolDown"] = overlay["quota_refill_seconds"]
         item["SwapLimitToQuantitySoldLimit"] = True
         item["AllowSellOfUsedItems"] = False
+
+    for row in overlay.get("heli_signals", []):
+        item = catalog[row["key"]]
+        item.update({"EnableBuy": True, "EnableSell": True,
+                     "BuyPrice": row["buy_price"], "SellPrice": row["sell_price"],
+                     "BuyQuantity": [1], "SellQuantity": [1],
+                     "BuyLimit": row["quota"], "SellLimit": row["quota"],
+                     "BuyLimitResetCoolDown": overlay["quota_refill_seconds"],
+                     "SellLimitResetCoolDown": overlay["quota_refill_seconds"],
+                     "SwapLimitToQuantityBuyLimit": True, "SwapLimitToQuantitySoldLimit": True,
+                     "AllowSellOfUsedItems": False})
 
     for category in categories.values():
         category["EnabledCategory"] = False
