@@ -1,13 +1,13 @@
 {
   "version": "2026-09-25-v1-trial",
   "quota_refill_seconds": 86400,
-  "default_category": "AgricultureBuyback",
+  "default_category": "农业收购",
   "categories": [
-    {"key": "AgricultureBuyback", "name": "农业收购", "description": "余额：{0} 猫币。出售作物，额度用尽后 24 小时重置。", "items": ["Corn", "Potato", "Pumpkin", "Wheat"]},
-    {"key": "CombatBuyback", "name": "战利品收购", "description": "余额：{0} 猫币。军火可自用或回收；额度用尽后 24 小时重置。", "items": ["Timed Explosive Charge", "Rocket", "MLRS Rocket"]},
-    {"key": "BasicTopups", "name": "基础补缺", "description": "余额：{0} 猫币。基础资源仅购买，不回收。", "items": ["Wood", "Stones", "Metal Ore", "Sulfur Ore", "High Quality Metal Ore", "Cloth", "Leather", "Animal Fat"]},
-    {"key": "FarmSupplies", "name": "经营补给", "description": "余额：{0} 猫币。普通种子用于开田与断种补救。", "items": ["Corn Seed", "Potato Seed", "Pumpkin Seed", "Wheat Seed"]},
-    {"key": "ChallengeSupplies", "name": "挑战补给", "description": "余额：{0} 猫币。简单基地使用 /buyraid easy；武直烟购买入口仍待技术验收。", "items": ["Medical Syringe", "5.56 Rifle Ammo"]}
+    {"key": "农业收购", "name": "农业收购", "description": "余额：{0} 猫币。出售作物，额度用尽后 24 小时重置。", "items": ["Corn", "Potato", "Pumpkin", "Wheat"]},
+    {"key": "战利品收购", "name": "战利品收购", "description": "余额：{0} 猫币。军火可自用或回收；额度用尽后 24 小时重置。", "items": ["Timed Explosive Charge", "Rocket", "MLRS Rocket"]},
+    {"key": "基础补缺", "name": "基础补缺", "description": "余额：{0} 猫币。基础资源仅购买，不回收。", "items": ["Wood", "Stones", "Metal Ore", "Sulfur Ore", "High Quality Metal Ore", "Cloth", "Leather", "Animal Fat"]},
+    {"key": "经营补给", "name": "经营补给", "description": "余额：{0} 猫币。普通种子用于开田与断种补救。", "items": ["Corn Seed", "Potato Seed", "Pumpkin Seed", "Wheat Seed"]},
+    {"key": "挑战补给", "name": "挑战补给", "description": "余额：{0} 猫币。简单基地使用 /buyraid easy；武直烟购买入口仍待技术验收。", "items": ["Medical Syringe", "5.56 Rifle Ammo"]}
   ],
   "sell": [
     {"key": "Corn", "shortname": "corn", "price": 0.25, "quota": 500},

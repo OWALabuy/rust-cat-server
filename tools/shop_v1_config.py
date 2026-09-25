@@ -30,12 +30,22 @@ def prepare(config: dict, overlay: dict) -> dict:
     catalog = result["Shop - Shop List"]
     initial = {key for key, data in categories.items() if data["EnabledCategory"]}
     planned = {row["key"] for row in overlay["categories"]}
-    if initial not in ({"Resources"}, planned):
+    legacy_keys = ["AgricultureBuyback", "CombatBuyback", "BasicTopups", "FarmSupplies", "ChallengeSupplies"]
+    legacy = set(legacy_keys)
+    if initial not in ({"Resources"}, planned, legacy):
         raise RuntimeError(f"Active category baseline changed: {sorted(initial)}")
+    for row in overlay["categories"]:
+        if row["key"] != row["name"]:
+            raise RuntimeError(f"GUIShop requires category key = DisplayName: {row['key']}")
     if initial == planned:
         for row in overlay["categories"]:
             if categories[row["key"]]["Items"] != row["items"]:
                 raise RuntimeError(f"Active category changed: {row['key']}")
+    if initial == legacy:
+        for old_key, row in zip(legacy_keys, overlay["categories"]):
+            if categories[old_key]["DisplayName"] != row["name"] or categories[old_key]["Items"] != row["items"]:
+                raise RuntimeError(f"Legacy category changed: {old_key}")
+            del categories[old_key]
     if set(categories["Resources"]["Items"]) != {
         "Wood", "Stones", "Metal Ore", "Sulfur Ore", "High Quality Metal Ore",
         "Cloth", "Leather", "Animal Fat",
