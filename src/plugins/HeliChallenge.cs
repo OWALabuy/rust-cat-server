@@ -8,12 +8,11 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.2.3")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.4")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
         private const string HeliPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
-        private const string HeliCratePrefab = "assets/prefabs/npc/patrol helicopter/heli_crate.prefab";
         private const string UsePermission = "helichallenge.use";
         private static readonly FieldInfo WeakspotsField = typeof(PatrolHelicopter).GetField("weakspots", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
@@ -95,6 +94,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, Vector3> returnTargets = new Dictionary<ulong, Vector3>();
         private readonly Dictionary<ulong, float> lastRedirects = new Dictionary<ulong, float>();
         private readonly List<CrashWindow> crashes = new List<CrashWindow>();
+        private CrashWindow settlingCrash;
         private bool ready;
 
         protected override void LoadDefaultConfig()
@@ -445,7 +445,7 @@ namespace Oxide.Plugins
             {
                 var flight = FlightFor(heli);
                 if (flight == null) return null;
-                // Further hits can restart vanilla's ten-second death spinout forever.
+                // Once settlement starts, further hits must not produce another death.
                 if (flight.Downed) return CancelDamage(hit);
                 var attacker = hit.InitiatorPlayer;
                 if (!flight.Retiring && attacker != null && IsCurrentMember(flight, attacker.userID)) return null;
@@ -520,25 +520,7 @@ namespace Oxide.Plugins
             foreach (var flight in state.Flights.ToArray())
             {
                 if (flight.Retiring) continue;
-                if (flight.Downed)
-                {
-                    if (flight.DownedAt > 0 && Now - flight.DownedAt >= 120)
-                    {
-                        PatrolHelicopter downed;
-                        if (active.TryGetValue(flight.HeliId, out downed) && downed != null && !downed.IsDestroyed)
-                        {
-                            // OnEntityDeath may remove the flight before OnEntityKill, so prepare
-                            // the claim and crates before ending the stalled vanilla crash.
-                            Vector3 position = downed.transform.position;
-                            int count = settings.Tiers[flight.Tier].Crates;
-                            RegisterCrash(flight, position);
-                            downed.maxCratesToSpawn = 0;
-                            downed.Kill();
-                            NextTick(() => SpawnRecoveryCrates(position, count, flight.Owner));
-                        }
-                    }
-                    continue;
-                }
+                if (flight.Downed) continue;
                 if (Now - flight.Started >= settings.LifetimeSeconds)
                 {
                     Retire(flight);
@@ -605,13 +587,34 @@ namespace Oxide.Plugins
             timer.Once(120f, () => { if (heli != null && !heli.IsDestroyed) heli.Kill(); });
         }
 
-        private void OnPatrolHelicopterKill(PatrolHelicopter heli, HitInfo info)
+        private object OnPatrolHelicopterKill(PatrolHelicopter heli, HitInfo info)
         {
             var flight = FlightFor(heli);
-            if (flight == null || flight.Retiring || flight.Downed) return;
-            flight.Downed = true; // The vanilla crash sequence begins before OnEntityDeath.
+            if (flight == null) return null;
+            // This hook runs before vanilla Hurt reaches the usual damage hooks.
+            var attacker = info == null ? null : info.InitiatorPlayer;
+            if (flight.Retiring || flight.Downed || attacker == null || !IsCurrentMember(flight, attacker.userID))
+                return true;
+
+            flight.Downed = true;
             flight.DownedAt = Now;
+            RegisterCrash(flight, heli.transform.position);
             SaveState();
+            // Die bypasses Hurt/CriticalDamage and runs vanilla OnDied exactly once:
+            // explosion, harvestable gibs, physical crates, then removal of the helicopter.
+            // Return non-null so vanilla cannot resume Hurt on the removed entity.
+            var crash = crashes.First(c => c.Flight.Id == flight.Id);
+            var previous = settlingCrash;
+            settlingCrash = crash;
+            try
+            {
+                heli.Die(info);
+                int expected = settings.Tiers[flight.Tier].Crates;
+                Puts($"Settled {flight.Tier} helicopter challenge: tracked {expected - crash.CratesLeft}/{expected} crates.");
+                if (crash.CratesLeft != 0) PrintError("Helicopter crate count mismatch; inspect before issuing compensation.");
+            }
+            finally { settlingCrash = previous; }
+            return true;
         }
 
         private void RegisterCrash(Flight flight, Vector3 position)
@@ -648,36 +651,39 @@ namespace Oxide.Plugins
             SaveState();
         }
 
-        private void SpawnRecoveryCrates(Vector3 position, int count, ulong owner)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                float angle = 2f * Mathf.PI * i / count;
-                Vector3 point = position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 3f;
-                point.y = Mathf.Max(TerrainMeta.HeightMap.GetHeight(point), TerrainMeta.WaterMap.GetHeight(point)) + 1.5f;
-                var crate = GameManager.server.CreateEntity(HeliCratePrefab, point, Quaternion.identity) as LootContainer;
-                if (crate == null) { PrintError("Could not create recovery helicopter crate."); continue; }
-                crate.OwnerID = owner;
-                crate.Spawn();
-            }
-        }
-
         private void OnEntitySpawned(BaseEntity entity)
         {
             if (entity == null || state == null || crashes.Count == 0 || entity.net == null) return;
             bool isCrate = entity is LootContainer && entity.ShortPrefabName.Contains("heli_crate");
             bool isDebris = entity is HelicopterDebris;
             if (!isCrate && !isDebris) return;
-            var crash = crashes.Where(c => c.Expires >= Time.realtimeSinceStartup && (!isCrate || c.CratesLeft > 0))
+            var crash = settlingCrash ?? crashes.Where(c => c.Expires >= Time.realtimeSinceStartup && (!isCrate || c.CratesLeft > 0))
                 .OrderBy(c => Vector3.Distance(c.Position, entity.transform.position)).FirstOrDefault();
             if (crash == null || Vector3.Distance(crash.Position, entity.transform.position) > 110f) return;
+            if (isCrate && crash.CratesLeft <= 0) return;
             if (isCrate) crash.CratesLeft--;
             var claim = new LootClaim { FlightId = crash.Flight.Id, Tier = crash.Flight.Tier,
                 Owner = crash.Flight.Owner, Looters = crash.Flight.Looters.ToList() };
             entity.OwnerID = claim.Owner;
             state.LootEntities[entity.net.ID.Value] = claim;
             SaveState();
-            if (isCrate) timer.Once(0.2f, () => FillCustomLoot(entity as LootContainer, claim.Tier));
+            if (isCrate)
+            {
+                // Vanilla attaches the locking fire AFTER Spawn returns.
+                NextTick(() => ExtinguishChallengeCrate(entity));
+                timer.Once(0.2f, () => FillCustomLoot(entity as LootContainer, claim.Tier));
+            }
+        }
+
+        private static void ExtinguishChallengeCrate(BaseEntity entity)
+        {
+            if (entity == null || entity.IsDestroyed) return;
+            var crate = entity as LockedByEntCrate;
+            if (crate == null) return;
+            crate.SetLockingEnt(null);
+            foreach (var fire in crate.GetComponentsInChildren<FireBall>())
+                if (fire != null && !fire.IsDestroyed) fire.Kill();
+            crate.SendNetworkUpdateImmediate();
         }
 
         private void FillCustomLoot(LootContainer crate, string key)
