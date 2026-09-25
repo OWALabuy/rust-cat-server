@@ -79,6 +79,122 @@
           "Skin": 0
         }
       ]
+    },
+    "home": {
+      "Name": "home",
+      "Description": "建家礼包 / Home building kit · 每次地图重置限领 1 次 / once per map wipe",
+      "RequiredPermission": "",
+      "MaximumUses": 1,
+      "RequiredAuth": 0,
+      "Cooldown": 0,
+      "Cost": 0,
+      "IsHidden": false,
+      "CopyPasteFile": "",
+      "KitImage": "",
+      "MainItems": [
+        {
+          "Shortname": "wood",
+          "Amount": 3000,
+          "Position": 0,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "stones",
+          "Amount": 5500,
+          "Position": 1,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "metal.fragments",
+          "Amount": 500,
+          "Position": 2,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "cupboard.tool",
+          "Amount": 1,
+          "Position": 3,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "bed",
+          "Amount": 1,
+          "Position": 4,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "bed",
+          "Amount": 1,
+          "Position": 5,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "box.wooden.large",
+          "Amount": 1,
+          "Position": 6,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "box.wooden.large",
+          "Amount": 1,
+          "Position": 7,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "box.wooden.large",
+          "Amount": 1,
+          "Position": 8,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        }
+      ],
+      "WearItems": [],
+      "BeltItems": [
+        {
+          "Shortname": "building.planner",
+          "Amount": 1,
+          "Position": 0,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "hammer",
+          "Amount": 1,
+          "Position": 1,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        }
+      ]
     }
   }
 }
