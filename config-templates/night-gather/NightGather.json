@@ -1,0 +1,10 @@
+{
+  "Enabled": true,
+  "Night multiplier": 2,
+  "Affected item shortnames": [
+    "wood",
+    "stones",
+    "metal.ore",
+    "sulfur.ore"
+  ]
+}
