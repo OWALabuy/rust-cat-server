@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("TcBatchUpgrade", "OWALabuy", "0.4.1")]
+    [Info("TcBatchUpgrade", "OWALabuy", "0.4.2")]
     [Description("Upgrade owned or native-team building blocks with resources from their tool cupboard.")]
     public class TcBatchUpgrade : RustPlugin
     {
@@ -372,7 +372,7 @@ namespace Oxide.Plugins
                 ui.Add(new CuiButton
                 {
                     Button = { Command = "tcbatchupgrade.toggle", Color = "0.08 0.12 0.16 0.94" },
-                    RectTransform = { AnchorMin = "0.32 0.86", AnchorMax = "0.51 0.92" },
+                    RectTransform = { AnchorMin = "0.02 0.86", AnchorMax = "0.20 0.92" },
                     Text = { Text = Message("Expand", player), FontSize = 14, Align = TextAnchor.MiddleCenter }
                 }, "Overlay", Panel);
                 CuiHelper.AddUi(player, ui);
@@ -382,7 +382,7 @@ namespace Oxide.Plugins
             string panel = ui.Add(new CuiPanel
             {
                 Image = { Color = "0.08 0.12 0.16 0.94" },
-                RectTransform = { AnchorMin = containerGrade ? "0.32 0.32" : "0.32 0.50", AnchorMax = "0.68 0.92" },
+                RectTransform = { AnchorMin = containerGrade ? "0.02 0.32" : "0.02 0.50", AnchorMax = "0.315 0.92" },
                 CursorEnabled = true
             }, "Overlay", Panel);
             ui.Add(new CuiLabel
