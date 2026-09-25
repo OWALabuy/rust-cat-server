@@ -1,0 +1,28 @@
+# GUI Shop local quota fix
+
+- Upstream: [GUI Shop on uMod](https://umod.org/plugins/gui-shop), installed runtime file `carbon/plugins/GUIShop.cs` v2.4.50 by Khan / OfficeEgg, copied on 2026-09-25 before modification.
+- License: MIT. Copyright (c) 2020 Nogrod. The copyright and license notice below is retained with this local copy.
+- Local changes: reject nonpositive buy/sell quantities; reject a transaction whose full quantity exceeds the remaining per-player item quota; enforce active quota cooldown after the counter resets; start the 24-hour cooldown when a successful transaction fills the quota; ignore a late ImageLibrary callback from an unloaded instance, and permit `/shop` transactions while image downloads finish. These changes keep the existing data files and config schema.
+- Deployment target: `carbon/plugins/GUIShop.cs`. Compare the runtime file against this copy before replacing it; upstream updates must be reapplied and verified rather than silently overwritten.
+
+MIT License
+
+Copyright (c) 2020 Nogrod
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

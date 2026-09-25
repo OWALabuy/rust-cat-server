@@ -1,0 +1,43 @@
+{
+  "version": "2026-09-25-v1-trial",
+  "quota_refill_seconds": 86400,
+  "default_category": "AgricultureBuyback",
+  "categories": [
+    {"key": "AgricultureBuyback", "name": "农业收购", "description": "余额：{0} 猫币。出售作物，额度用尽后 24 小时重置。", "items": ["Corn", "Potato", "Pumpkin", "Wheat"]},
+    {"key": "CombatBuyback", "name": "战利品收购", "description": "余额：{0} 猫币。军火可自用或回收；额度用尽后 24 小时重置。", "items": ["Timed Explosive Charge", "Rocket", "MLRS Rocket"]},
+    {"key": "BasicTopups", "name": "基础补缺", "description": "余额：{0} 猫币。基础资源仅购买，不回收。", "items": ["Wood", "Stones", "Metal Ore", "Sulfur Ore", "High Quality Metal Ore", "Cloth", "Leather", "Animal Fat"]},
+    {"key": "FarmSupplies", "name": "经营补给", "description": "余额：{0} 猫币。普通种子用于开田与断种补救。", "items": ["Corn Seed", "Potato Seed", "Pumpkin Seed", "Wheat Seed"]},
+    {"key": "ChallengeSupplies", "name": "挑战补给", "description": "余额：{0} 猫币。简单基地使用 /buyraid easy；武直烟购买入口仍待技术验收。", "items": ["Medical Syringe", "5.56 Rifle Ammo"]}
+  ],
+  "sell": [
+    {"key": "Corn", "shortname": "corn", "price": 0.25, "quota": 500},
+    {"key": "Potato", "shortname": "potato", "price": 0.18, "quota": 700},
+    {"key": "Pumpkin", "shortname": "pumpkin", "price": 0.5, "quota": 250},
+    {"key": "Wheat", "shortname": "wheat", "price": 0.25, "quota": 500},
+    {"key": "Timed Explosive Charge", "shortname": "explosive.timed", "price": 6, "quota": 20},
+    {"key": "Rocket", "shortname": "ammo.rocket.basic", "price": 4, "quota": 30},
+    {"key": "MLRS Rocket", "shortname": "ammo.rocket.mlrs", "price": 3, "quota": 30}
+  ],
+  "buy": [
+    {"key": "Wood", "shortname": "wood", "price": 0.02, "quota": 2000},
+    {"key": "Stones", "shortname": "stones", "price": 0.04, "quota": 2000},
+    {"key": "Metal Ore", "shortname": "metal.ore", "price": 0.08, "quota": 1000},
+    {"key": "Sulfur Ore", "shortname": "sulfur.ore", "price": 0.12, "quota": 500},
+    {"key": "High Quality Metal Ore", "shortname": "hq.metal.ore", "price": 1, "quota": 50},
+    {"key": "Cloth", "shortname": "cloth", "price": 0.1, "quota": 300},
+    {"key": "Leather", "shortname": "leather", "price": 0.2, "quota": 100},
+    {"key": "Animal Fat", "shortname": "fat.animal", "price": 0.1, "quota": 100},
+    {"key": "Corn Seed", "shortname": "seed.corn", "price": 1, "quota": 18},
+    {"key": "Potato Seed", "shortname": "seed.potato", "price": 1, "quota": 18},
+    {"key": "Pumpkin Seed", "shortname": "seed.pumpkin", "price": 1, "quota": 18},
+    {"key": "Wheat Seed", "shortname": "seed.wheat", "price": 1, "quota": 18},
+    {"key": "Medical Syringe", "shortname": "syringe.medical", "price": 4, "quota": 10},
+    {"key": "5.56 Rifle Ammo", "shortname": "ammo.rifle", "price": 0.12, "quota": 256}
+  ],
+  "deferred_sell": [
+    {"key": "M249", "shortname": "lmg.m249", "price": 30, "quota": 3},
+    {"key": "L96 Rifle", "shortname": "rifle.l96", "price": 25, "quota": 2},
+    {"key": "M39 Rifle", "shortname": "rifle.m39", "price": 18, "quota": 2},
+    {"key": "LR-300 Assault Rifle", "shortname": "rifle.lr300", "price": 22, "quota": 2}
+  ]
+}
