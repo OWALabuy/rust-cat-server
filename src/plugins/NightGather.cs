@@ -4,7 +4,7 @@ using Newtonsoft.Json;
 
 namespace Oxide.Plugins
 {
-    [Info("Night Gather", "OWALabuy", "0.1.0")]
+    [Info("Night Gather", "OWALabuy", "0.2.0")]
     [Description("Doubles selected resources gathered by players during the night.")]
     public class NightGather : RustPlugin
     {
@@ -25,6 +25,35 @@ namespace Oxide.Plugins
 
         private GatherConfig settings;
         private HashSet<string> affectedItems;
+        private bool? lastNight;
+
+        private void OnServerInitialized()
+        {
+            if (TOD_Sky.Instance != null) lastNight = TOD_Sky.Instance.IsNight;
+            timer.Every(1f, CheckDayNight);
+        }
+
+        private void CheckDayNight()
+        {
+            var sky = TOD_Sky.Instance;
+            if (!settings.Enabled || sky == null) return;
+            bool night = sky.IsNight;
+            if (lastNight == night) return;
+            bool announce = lastNight.HasValue;
+            lastNight = night;
+            if (!announce) return;
+            foreach (var player in BasePlayer.activePlayerList)
+            {
+                if (player == null || !player.IsConnected || player.IsNpc) continue;
+                bool zh = lang.GetLanguage(player.UserIDString).StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+                string resources = string.Join(", ", settings.Shortnames);
+                SendReply(player, night
+                    ? (zh ? $"夜晚到来：指定资源手动采集现为 {settings.NightMultiplier} 倍（{resources}）。"
+                          : $"Night has begun: manual gathering is now {settings.NightMultiplier}x for {resources}.")
+                    : (zh ? "白天到来：夜间采集加成已结束，手动采集恢复原倍。"
+                          : "Day has begun: night gathering bonuses ended; manual gathering is back to normal."));
+            }
+        }
 
         protected override void LoadDefaultConfig()
         {

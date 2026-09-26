@@ -4,8 +4,8 @@ using Newtonsoft.Json;
 
 namespace Oxide.Plugins
 {
-    [Info("Night Vote", "OWALabuy", "0.1.0")]
-    [Description("Vote before sunset to advance to the following morning at sunset.")]
+    [Info("Night Vote", "OWALabuy", "0.2.0")]
+    [Description("Vote before sunset to immediately advance to the following morning.")]
     public class NightVote : RustPlugin
     {
         private sealed class VoteConfig
@@ -14,17 +14,16 @@ namespace Oxide.Plugins
             public bool Enabled = true;
 
             [JsonProperty("Open this many in-game minutes before sunset")]
-            public int LeadGameMinutes = 60;
+            public int LeadGameMinutes = 180;
 
             [JsonProperty("Next morning hour (0-12)")]
-            public float MorningHour = 7f;
+            public float MorningHour = 9f;
         }
 
         private VoteConfig settings;
         private readonly HashSet<ulong> yesVotes = new HashSet<ulong>();
         private DateTime voteDate = DateTime.MinValue;
         private bool voteOpen;
-        private bool approved;
         private bool skySubscribed;
 
         protected override void LoadDefaultConfig()
@@ -78,7 +77,6 @@ namespace Oxide.Plugins
                 TOD_Sky.Instance.Components.Time.OnSunset -= AtSunset;
             yesVotes.Clear();
             voteOpen = false;
-            approved = false;
         }
 
         private void CheckTime()
@@ -105,10 +103,12 @@ namespace Oxide.Plugins
 
             voteDate = day;
             voteOpen = true;
-            approved = false;
             yesVotes.Clear();
-            Announce("Open", RequiredVotes());
+            Announce("OpenV2", RequiredVotes());
         }
+
+        [ChatCommand("vt")]
+        private void VoteShort(BasePlayer player, string command, string[] args) => VoteDay(player, command, args);
 
         [ChatCommand("voteday")]
         private void VoteDay(BasePlayer player, string command, string[] args)
@@ -116,13 +116,12 @@ namespace Oxide.Plugins
             if (player == null || !player.IsConnected || player.IsNpc) return;
             if (args != null && args.Length == 1 && args[0].Equals("status", StringComparison.OrdinalIgnoreCase))
             {
-                Say(player, voteOpen ? (approved ? "ApprovedStatus" : "Status") : "NoVote",
+                Say(player, voteOpen ? "StatusV2" : "NoVote",
                     yesVotes.Count, RequiredVotes());
                 return;
             }
-            if (args != null && args.Length > 0) { Say(player, "Usage"); return; }
+            if (args != null && args.Length > 0) { Say(player, "UsageV2"); return; }
             if (!voteOpen) { Say(player, "NoVote"); return; }
-            if (approved) { Say(player, "AlreadyApproved"); return; }
             if (!yesVotes.Add(player.userID)) { Say(player, "AlreadyVoted"); return; }
 
             int needed = RequiredVotes();
@@ -132,12 +131,12 @@ namespace Oxide.Plugins
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
-            if (player == null || !voteOpen || approved) return;
+            if (player == null || !voteOpen) return;
             yesVotes.Remove(player.userID);
             // Recount after the disconnect is removed from activePlayerList.
             timer.Once(0.1f, () =>
             {
-                if (!voteOpen || approved) return;
+                if (!voteOpen) return;
                 Announce("Count", yesVotes.Count, RequiredVotes());
                 CheckMajority();
             });
@@ -149,16 +148,21 @@ namespace Oxide.Plugins
             timer.Once(2f, () =>
             {
                 if (player == null || !player.IsConnected || !voteOpen) return;
-                if (approved) Say(player, "AlreadyApproved");
-                else Say(player, "Open", RequiredVotes());
+                Say(player, "OpenV2", RequiredVotes());
             });
         }
 
         private void CheckMajority()
         {
-            if (!voteOpen || approved || yesVotes.Count < RequiredVotes()) return;
-            approved = true;
-            Announce("Approved");
+            if (!voteOpen || yesVotes.Count < RequiredVotes()) return;
+            var sky = TOD_Sky.Instance;
+            if (sky == null || sky.Cycle == null) return;
+            // Close before changing time: a synchronous sunset callback must not fail this vote.
+            voteOpen = false;
+            yesVotes.Clear();
+            sky.Cycle.DateTime = sky.Cycle.DateTime.Date.AddDays(1).AddHours(settings.MorningHour);
+            Announce("SkippedV2", settings.MorningHour);
+            Puts("Vote passed; immediately advanced game date to next morning.");
         }
 
         private void AtSunset()
@@ -166,19 +170,7 @@ namespace Oxide.Plugins
             if (!voteOpen) return;
             voteOpen = false;
             yesVotes.Clear();
-            if (!approved)
-            {
-                Announce("Failed");
-                return;
-            }
-
-            approved = false;
-            var sky = TOD_Sky.Instance;
-            if (sky == null || sky.Cycle == null) return;
-            DateTime nextMorning = sky.Cycle.DateTime.Date.AddDays(1).AddHours(settings.MorningHour);
-            sky.Cycle.DateTime = nextMorning;
-            Announce("Skipped");
-            Puts("Vote passed; advanced game date to next morning at sunset.");
+            Announce("Failed");
         }
 
         [ConsoleCommand("nightvote.status")]
@@ -187,8 +179,8 @@ namespace Oxide.Plugins
             // Server console/RCON only; no player information is returned.
             if (arg.Connection != null) return;
             var sky = TOD_Sky.Instance;
-            arg.ReplyWith($"enabled={settings.Enabled} open={voteOpen} approved={approved} votes={yesVotes.Count} required={RequiredVotes()} " +
-                $"hour={(sky == null ? -1f : sky.Cycle.Hour):0.00} sunset={(sky == null ? -1f : sky.SunsetTime):0.00}");
+            arg.ReplyWith($"enabled={settings.Enabled} open={voteOpen} votes={yesVotes.Count} required={RequiredVotes()} " +
+                $"leadMinutes={settings.LeadGameMinutes} morning={settings.MorningHour:0.00} hour={(sky == null ? -1f : sky.Cycle.Hour):0.00} sunset={(sky == null ? -1f : sky.SunsetTime):0.00}");
         }
 
         private int OnlineCount()
@@ -199,7 +191,7 @@ namespace Oxide.Plugins
             return count;
         }
 
-        private int RequiredVotes() => OnlineCount() / 2 + 1;
+        private int RequiredVotes() => Math.Max(1, (OnlineCount() + 1) / 2);
 
         private string Message(string key, BasePlayer player) => lang.GetMessage(key, this, player.UserIDString);
 
@@ -216,31 +208,25 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["Open"] = "Night is approaching. Type /voteday to vote for skipping it. More than half of online players must agree ({0} votes now). If it passes, time will advance to the next morning at sunset.",
+                ["OpenV2"] = "Evening is approaching. Type /vt to skip night. At least half of online players must agree ({0} votes now); passing immediately advances to the next morning and skips night gathering bonuses.",
                 ["Count"] = "Skip night votes: {0}/{1} required.",
-                ["Approved"] = "Skip night vote passed. Time will advance to the next morning when night begins.",
                 ["Failed"] = "Skip night vote did not pass. Night will continue normally.",
-                ["Skipped"] = "Night has arrived. The vote passed; it is now the next morning.",
+                ["SkippedV2"] = "Vote passed; advanced immediately to {0:00}:00 the next morning.",
                 ["NoVote"] = "There is no active night vote.",
                 ["AlreadyVoted"] = "You have already voted yes.",
-                ["AlreadyApproved"] = "The vote has passed; waiting for sunset.",
-                ["Status"] = "Skip night votes: {0}/{1} required. Type /voteday to vote yes.",
-                ["ApprovedStatus"] = "The vote passed with {0} yes votes; waiting for sunset.",
-                ["Usage"] = "Use /voteday to vote yes, or /voteday status to check."
+                ["StatusV2"] = "Skip night votes: {0}/{1} required. Type /vt to vote yes.",
+                ["UsageV2"] = "Use /vt to vote yes, or /vt status to check."
             };
             var zh = new Dictionary<string, string>
             {
-                ["Open"] = "夜晚快到了。输入 /voteday 投赞成票；须超过当前在线玩家的一半（目前需 {0} 票）。通过后会在夜晚到来时跳到次日早晨。",
+                ["OpenV2"] = "傍晚将至，输入 /vt 投票跳夜；在线玩家至少一半赞成即通过（目前需 {0} 票）。通过后立即到次日早晨，也会跳过今晚的夜采加成时段。",
                 ["Count"] = "跳夜赞成票：{0}/{1}。",
-                ["Approved"] = "跳夜投票已通过；夜晚到来时才会切到次日早晨。",
                 ["Failed"] = "跳夜投票未通过，今晚照常进行。",
-                ["Skipped"] = "夜晚已到，按投票结果切到了次日早晨。",
+                ["SkippedV2"] = "投票已通过，立即切到次日 {0:00}:00。",
                 ["NoVote"] = "当前没有进行中的跳夜投票。",
                 ["AlreadyVoted"] = "你已经投过赞成票。",
-                ["AlreadyApproved"] = "投票已通过，正在等待夜晚到来。",
-                ["Status"] = "跳夜赞成票：{0}/{1}。输入 /voteday 投赞成票。",
-                ["ApprovedStatus"] = "已有 {0} 票通过跳夜，正在等待夜晚到来。",
-                ["Usage"] = "输入 /voteday 投赞成票，或 /voteday status 查看进度。"
+                ["StatusV2"] = "跳夜赞成票：{0}/{1}。输入 /vt 投赞成票。",
+                ["UsageV2"] = "输入 /vt 投赞成票，或 /vt status 查看进度。"
             };
             lang.RegisterMessages(en, this, "en");
             lang.RegisterMessages(zh, this, "zh");
