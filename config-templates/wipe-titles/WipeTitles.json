@@ -1,0 +1,51 @@
+{
+  "Enabled": true,
+  "ExcludeAdmins": true,
+  "SaveSeconds": 60,
+  "HistoryLimit": 12,
+  "TitleColor": "#E5BD68",
+  "OrdinaryLabels": [
+    "[玩家]",
+    "[Player]"
+  ],
+  "Minimums": {
+    "boar": 10,
+    "bear": 10,
+    "wolf": 10,
+    "scientist": 25,
+    "barrel": 50,
+    "wood": 10000,
+    "stones": 10000,
+    "metal": 5000,
+    "sulfur": 5000,
+    "hemp": 1000,
+    "berry": 500,
+    "pumpkin": 100
+  },
+  "KillPrefabs": {
+    "boar": "boar",
+    "bear": "bear",
+    "polarbear": "bear",
+    "wolf": "wolf",
+    "scientistnpc_roam": "scientist",
+    "scientistnpc_roamtethered": "scientist",
+    "scientistnpc_cargo": "scientist",
+    "scientistnpc_cargo_turret_any": "scientist",
+    "scientistnpc_cargo_turret_lr300": "scientist",
+    "scientistnpc_ch47_gunner": "scientist",
+    "scientistnpc_full_any": "scientist",
+    "scientistnpc_full_lr300": "scientist",
+    "scientistnpc_full_mp5": "scientist",
+    "scientistnpc_full_pistol": "scientist",
+    "scientistnpc_full_shotgun": "scientist",
+    "scientistnpc_heavy": "scientist",
+    "scientistnpc_oilrig": "scientist",
+    "scientistnpc_patrol": "scientist",
+    "loot-barrel-1": "barrel",
+    "loot-barrel-2": "barrel",
+    "loot_barrel_1": "barrel",
+    "loot_barrel_2": "barrel",
+    "oil_barrel": "barrel",
+    "wolf2": "wolf"
+  }
+}
