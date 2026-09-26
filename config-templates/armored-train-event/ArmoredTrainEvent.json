@@ -1,0 +1,17 @@
+{
+  "AutomaticScheduling": false,
+  "DeckLayoutValidated": false,
+  "SpeedMetresPerSecond": 6.0,
+  "EnginePrefab": "assets/content/vehicles/trains/locomotive/locomotive.entity.prefab",
+  "WagonPrefab": "assets/content/vehicles/trains/wagons/trainwagona.entity.prefab",
+  "ScientistPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab",
+  "TurretPrefab": "assets/prefabs/npc/autoturret/autoturret_deployed.prefab",
+  "CratePrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
+  "ScientistLocalPositions": [
+    { "x": -1.0, "y": 1.8, "z": -3.0 },
+    { "x": 1.0, "y": 1.8, "z": 0.0 },
+    { "x": -1.0, "y": 1.8, "z": 3.0 }
+  ],
+  "TurretLocalPosition": { "x": 0.0, "y": 1.8, "z": 4.5 },
+  "CrateLocalPosition": { "x": 0.0, "y": 1.8, "z": -4.5 }
+}

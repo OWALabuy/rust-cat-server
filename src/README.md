@@ -24,3 +24,9 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 - [Extended Recycler](third-party/extended-recycler/NOTICE.md)：MIT 上游，按服主要求增加队友回收开关。
 
 两者均已按安装记录部署，源码与运行端有哈希核对；不表示多人游戏行为已全部实测。
+
+## 移动遭遇活动
+
+`plugins/ConvoyEvent.cs` 与 `plugins/ArmoredTrainEvent.cs` 为本服独立实现的道路车队和地表列车。玩法参考 Adem 的商业插件公开介绍；未使用其商业源码或付费素材。地图标记参考本服抄家活动使用的原生 API，具体代码复用情况见各插件的 `.NOTICE.md`。
+
+两项分别调度，可同时存在；细则见[已确认策划](../docs/design/32-armored-train-and-convoy.md)，交叉验证与游戏内验收边界见[集成记录](../docs/mobile-events-development-2026-09-26.md)。首版源码离线编译及规则验证已完成，已按服主要求部署进行实机排障，自动活动保持关闭；这不等于真实移动、甲板与战斗行为已验收。当前结果见[部署记录](../docs/mobile-events-deployment-2026-09-26.md)。
