@@ -118,3 +118,13 @@
 - 验证：扩展通过本服程序集编译；提取实际方法的 33 项调度／归属／到期断言、6 项标记断言通过。包括 45 分钟前存活、到期关闭与跟踪奖励清理、私人名字、无主标记、实际较早期限、时间不为负和原有显示开关。真实游戏 45 分钟自然到期及地图客户端显示仍需验收。
 - 部署备份 `/tmp/kitty-marker-deadline-xfujfphp`；部署前六座公共基地均无人认领，已说明重载后按名额冷却补位。未更改玩家可见的聊天难度名称、奖励数量或私人归属规则。
 - 12:33:25 核心修复版已由 Carbon 成功编译加载；扩展同样加载成功。等待地图初始化与公共名额补位，运行配置保持无人认领 45 分钟。
+
+### NPC 原版奖池关闭与自定义补给（2026-09-26）
+
+- 服主报告守卫掉 AK，授权关闭原版奖池并自行配置 NPC 补给。源码表明守卫从 heavy scientist prefab 克隆；`AlternateScientistLoot.Enabled=false` 仅不替换原表，`None=false` 仍保留 prefab 的 LootSpawnSlots。手持武器直接掉落已被 ShouldDropActiveItem 禁止，不能把“禁手持武器掉落”当作“禁原版尸体奖池”。
+- 三档运行 profile 与示例设 `Disable All Prefab Loot Spawns=true`、备用表 Enabled=false、Call OnCorpsePopulate=false、Despawn Inventory On Death=true。自定义 Scientist/Murderer 死亡表改为废料保底与按概率抽取的弹药、医疗、少量零件，具体数值见配置 README。三档箱子奖池、NPC 持枪／血量／人数保持不变；没有枪、甲、爆炸物、茶或高价值整件设备。
+- 额外经济产出：每座按全部击杀守卫计算，保底废料简单 6–12、中等 24–40、困难 60–96，其余为独立概率补给；不计入 30–38／62–78／92–108 箱子等容器格数。主要回报仍在基地内，避免仅打外围守卫就稳定搬走高级枪械。
+- 部署时有一场已认领中等基地，因此仅 `rb.reloadprofiles`，未重载活动插件或清理基地。用一次性、仅服务器控制台可执行的迁移插件，将对应模板的现存守卫 Settings 死亡表同步到新配置，清空 LootSpawnSlots，并设置 keepInventory=false；匹配当前三个 profile 中声明的模板，不处理普通世界科学家。
+- 服务器执行验证：更新 20 名存活守卫，简单 4、中等 4、困难 12；每名原版 loot slots=0、keepInventory=false。执行时另有 202 名世界科学家未修改。20 名以外的已死亡 NPC／尸体及玩家已获得物品不追溯修改。
+- 一次性迁移插件已卸载并从源码及运行插件目录移除，源码留在部署备份 `/tmp/kitty-npc-loot-1hzx2_lp/KittyRaidNpcLootPatch.cs`，无常驻依赖。备份目录同时保存修改前三个运行 profile。
+- 验证：迁移插件通过本服程序集及 Carbon 编译；JSON、原版禁用开关、自定义物品短名存在、数量／概率范围、唯一条目与废料必出检查通过；运行 profile 和三份示例一致，`kittyraid.check` 全 OK，公共基地仍每档 2 active。死亡后游戏实物抽样仍待验收，不将配置／现场实例验证写成完整掉落体验验收。

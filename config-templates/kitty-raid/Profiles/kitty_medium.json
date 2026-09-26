@@ -166,25 +166,105 @@
     },
     "Murderer Items Dropped On Death": [
       {
+        "shortname": "scrap",
+        "name": null,
+        "text": null,
+        "amount": 10,
+        "skin": 0,
+        "amountMin": 6,
+        "probability": 1,
+        "stacksize": -1
+      },
+      {
         "shortname": "ammo.pistol",
         "name": null,
         "text": null,
-        "amount": 30,
+        "amount": 24,
+        "skin": 0,
+        "amountMin": 12,
+        "probability": 0.85,
+        "stacksize": -1
+      },
+      {
+        "shortname": "syringe.medical",
+        "name": null,
+        "text": null,
+        "amount": 1,
         "skin": 0,
         "amountMin": 1,
-        "probability": 0.0,
+        "probability": 0.35,
+        "stacksize": -1
+      },
+      {
+        "shortname": "metalpipe",
+        "name": null,
+        "text": null,
+        "amount": 2,
+        "skin": 0,
+        "amountMin": 1,
+        "probability": 0.35,
+        "stacksize": -1
+      },
+      {
+        "shortname": "metalspring",
+        "name": null,
+        "text": null,
+        "amount": 1,
+        "skin": 0,
+        "amountMin": 1,
+        "probability": 0.2,
         "stacksize": -1
       }
     ],
     "Scientist Items Dropped On Death": [
       {
+        "shortname": "scrap",
+        "name": null,
+        "text": null,
+        "amount": 10,
+        "skin": 0,
+        "amountMin": 6,
+        "probability": 1,
+        "stacksize": -1
+      },
+      {
         "shortname": "ammo.rifle",
         "name": null,
         "text": null,
-        "amount": 30,
+        "amount": 24,
+        "skin": 0,
+        "amountMin": 12,
+        "probability": 0.85,
+        "stacksize": -1
+      },
+      {
+        "shortname": "syringe.medical",
+        "name": null,
+        "text": null,
+        "amount": 1,
         "skin": 0,
         "amountMin": 1,
-        "probability": 0.0,
+        "probability": 0.35,
+        "stacksize": -1
+      },
+      {
+        "shortname": "metalpipe",
+        "name": null,
+        "text": null,
+        "amount": 2,
+        "skin": 0,
+        "amountMin": 1,
+        "probability": 0.35,
+        "stacksize": -1
+      },
+      {
+        "shortname": "metalspring",
+        "name": null,
+        "text": null,
+        "amount": 1,
+        "skin": 0,
+        "amountMin": 1,
+        "probability": 0.2,
         "stacksize": -1
       }
     ],
@@ -253,7 +333,7 @@
         "roamtethered"
       ],
       "Enabled": false,
-      "Disable All Prefab Loot Spawns": false,
+      "Disable All Prefab Loot Spawns": true,
       "Call OnCorpsePopulate Hook (some plugins require this)": false
     },
     "Amount Of Murderers To Spawn": 0,

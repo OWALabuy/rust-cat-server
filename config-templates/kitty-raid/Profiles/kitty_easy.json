@@ -166,25 +166,105 @@
     },
     "Murderer Items Dropped On Death": [
       {
+        "shortname": "scrap",
+        "name": null,
+        "text": null,
+        "amount": 6,
+        "skin": 0,
+        "amountMin": 3,
+        "probability": 1,
+        "stacksize": -1
+      },
+      {
         "shortname": "ammo.pistol",
         "name": null,
         "text": null,
-        "amount": 30,
+        "amount": 16,
+        "skin": 0,
+        "amountMin": 8,
+        "probability": 0.7,
+        "stacksize": -1
+      },
+      {
+        "shortname": "bandage",
+        "name": null,
+        "text": null,
+        "amount": 2,
         "skin": 0,
         "amountMin": 1,
-        "probability": 0.0,
+        "probability": 0.5,
+        "stacksize": -1
+      },
+      {
+        "shortname": "metalpipe",
+        "name": null,
+        "text": null,
+        "amount": 1,
+        "skin": 0,
+        "amountMin": 1,
+        "probability": 0.2,
+        "stacksize": -1
+      },
+      {
+        "shortname": "gears",
+        "name": null,
+        "text": null,
+        "amount": 1,
+        "skin": 0,
+        "amountMin": 1,
+        "probability": 0.15,
         "stacksize": -1
       }
     ],
     "Scientist Items Dropped On Death": [
       {
+        "shortname": "scrap",
+        "name": null,
+        "text": null,
+        "amount": 6,
+        "skin": 0,
+        "amountMin": 3,
+        "probability": 1,
+        "stacksize": -1
+      },
+      {
         "shortname": "ammo.rifle",
         "name": null,
         "text": null,
-        "amount": 30,
+        "amount": 16,
+        "skin": 0,
+        "amountMin": 8,
+        "probability": 0.7,
+        "stacksize": -1
+      },
+      {
+        "shortname": "bandage",
+        "name": null,
+        "text": null,
+        "amount": 2,
         "skin": 0,
         "amountMin": 1,
-        "probability": 0.0,
+        "probability": 0.5,
+        "stacksize": -1
+      },
+      {
+        "shortname": "metalpipe",
+        "name": null,
+        "text": null,
+        "amount": 1,
+        "skin": 0,
+        "amountMin": 1,
+        "probability": 0.2,
+        "stacksize": -1
+      },
+      {
+        "shortname": "gears",
+        "name": null,
+        "text": null,
+        "amount": 1,
+        "skin": 0,
+        "amountMin": 1,
+        "probability": 0.15,
         "stacksize": -1
       }
     ],
@@ -253,7 +333,7 @@
         "roamtethered"
       ],
       "Enabled": false,
-      "Disable All Prefab Loot Spawns": false,
+      "Disable All Prefab Loot Spawns": true,
       "Call OnCorpsePopulate Hook (some plugins require this)": false
     },
     "Amount Of Murderers To Spawn": 0,
