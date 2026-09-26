@@ -1,5 +1,5 @@
-// Modified 2026-09-22: Kitty bridge v1. Original author: nivex.
-// GPL-3.0-or-later; see LICENSE, NOTICE.md and patches/bridge.cs.txt.
+// Modified 2026-09-26: Kitty bridge v5. Original author: nivex.
+// GPL-3.0-or-later; see NOTICE.md and src/licenses/GPL-3.0.txt.
 using Facepunch;
 using Network;
 using Newtonsoft.Json;
@@ -36,11 +36,83 @@ namespace Oxide.Plugins
         AbandonedBases, DangerousTreasures, ZoneManager, BankSystem, IQEconomic, Economics, ServerRewards, GUIAnnouncements, AdvancedAlerts, Archery, Space, PocketDimensions, FauxAdmin, PreventLooting,
         IQDronePatrol, Friends, Clans, Kits, TruePVE, AegisPVE, RealPVE, SimplePVE, NightLantern, Wizardry, NextGenPVE, Imperium, Backpacks, BaseRepair, Notify, SkillTree, ShoppyStock, XPerience, XLevels;
 
-        // Kitty bridge v1, independently written for the GPL free version (2026-09-22).
+        // Kitty bridge v5, independently written for the GPL free version (2026-09-26).
         private readonly Dictionary<string, RandomBase> KittyRequests = new();
 
         [HookMethod("KittyApiVersion")]
-        private int KittyApiVersion() => 1;
+        private int KittyApiVersion() => 6;
+
+        public class KittyLootPlan
+        {
+            public int TotalSlotsMin;
+            public int TotalSlotsMax;
+            public int CupboardSlots = 3;
+            public int FurnaceSlots = 2;
+            public int FridgeSlots = 2;
+            public int LockerSlots = 2;
+            public int GuaranteedBoxSlots = 3;
+            public int ExplosiveSlots = 3;
+            public List<LootItem> Box = new();
+            public List<LootItem> GuaranteedBox = new();
+            public List<LootItem> Cupboard = new();
+            public List<LootItem> Furnace = new();
+            public List<LootItem> Fridge = new();
+            public List<LootItem> Locker = new();
+            public List<LootItem> Explosives = new();
+            // One weighted entry per raid, placed only if a fridge exists. Never per fridge.
+            public List<LootItem> Tea = new();
+        }
+
+        private static string ValidateKittyGroup(string name, int slots, List<LootItem> items)
+        {
+            var names = new HashSet<string>();
+            if (items != null) foreach (var item in items) names.Add(item?.shortname);
+            if (slots < 0 || slots > 12 || items == null || slots > 0 && names.Count < slots)
+                return name + " 的格数或候选物品不足";
+            foreach (var item in items)
+                if (item == null || string.IsNullOrWhiteSpace(item.shortname) || item.definition == null ||
+                    item.amount <= 0 || item.amountMin <= 0 || item.amountMin > item.amount ||
+                    item.probability <= 0 || item.probability > 1 || float.IsNaN(item.probability))
+                    return name + " 有无效物品、数量或权重";
+            return null;
+        }
+
+        private static string ValidateKittyPlan(KittyLootPlan plan)
+        {
+            if (plan == null || plan.TotalSlotsMin < 1 || plan.TotalSlotsMax < plan.TotalSlotsMin ||
+                plan.TotalSlotsMax > 512 || plan.CupboardSlots < 1) return "奖池总格数区间或领地柜格数无效";
+            if (plan.GuaranteedBoxSlots < 3 || plan.GuaranteedBoxSlots > 12 ||
+                plan.GuaranteedBox == null || plan.GuaranteedBoxSlots != plan.GuaranteedBox.Count || plan.ExplosiveSlots < 3 || plan.ExplosiveSlots > 12 ||
+                plan.Explosives == null || plan.ExplosiveSlots != plan.Explosives.Count)
+                return "每场必须有枪、零件、矿石和至少三格固定爆炸物";
+            foreach (var group in new[] { plan.Box, plan.GuaranteedBox, plan.Cupboard, plan.Furnace, plan.Fridge, plan.Locker, plan.Explosives })
+                if (group != null) foreach (var item in group)
+                    if (IsKittyTea(item)) return "茶只能放入每场限量的 Tea 组";
+            if (plan.Tea == null || plan.Tea.Count == 0) return "Tea 组必须配置每场 1–2 瓶茶";
+            foreach (var item in plan.Tea)
+                if (!IsKittyTea(item) || item.amountMin < 1 || item.amount > 2)
+                    return "Tea 组每场总量只能是 1–2 瓶";
+            return ValidateKittyGroup("Box", 2, plan.Box) ??
+                ValidateKittyGroup("GuaranteedBox", plan.GuaranteedBoxSlots, plan.GuaranteedBox) ??
+                ValidateKittyGroup("Cupboard", plan.CupboardSlots, plan.Cupboard) ??
+                ValidateKittyGroup("Furnace", plan.FurnaceSlots, plan.Furnace) ??
+                ValidateKittyGroup("Fridge", plan.FridgeSlots, plan.Fridge) ??
+                ValidateKittyGroup("Locker", plan.LockerSlots, plan.Locker) ??
+                ValidateKittyGroup("Explosives", 0, plan.Explosives) ??
+                ValidateKittyGroup("Tea", 1, plan.Tea);
+        }
+
+        private static bool IsKittyTea(LootItem item) => item?.shortname != null && item.shortname.Contains("tea");
+
+        [HookMethod("KittyValidateLoot")]
+        private string KittyValidateLoot(string lootTable)
+        {
+            if (string.IsNullOrEmpty(lootTable) || !Regex.IsMatch(lootTable, @"^[a-zA-Z0-9_-]+$")) return "无效的战利品表名称";
+            var path = Path.Combine("KittyRaidExtensions", "Loot", lootTable);
+            if (!DataFileExists(path)) return "找不到 " + path + ".json";
+            try { return ValidateKittyPlan(Interface.Oxide.DataFileSystem.ReadObject<KittyLootPlan>(path)); }
+            catch (Exception ex) { return "读取战利品失败：" + ex.Message; }
+        }
 
         [HookMethod("KittyValidate")]
         private string KittyValidate(string template, string lootTable)
@@ -51,45 +123,96 @@ namespace Oxide.Plugins
             if (!FileExists(template)) return "找不到 copypaste/" + template + ".json";
             var (key, profile) = GetBuilding(RaidableType.Manual, "Normal", template);
             if (key != template || profile == null || !profile.Options.Enabled) return "模板没有注册到启用的 RaidableBases profile";
-            if (profile.Options.MaxTreasure <= 0) return "profile 的 Amount Of Items To Spawn 必须大于零";
-            if (!string.IsNullOrEmpty(lootTable))
+            if (string.IsNullOrEmpty(lootTable)) return null;
+            var invalid = KittyValidateLoot(lootTable);
+            if (invalid != null) return invalid;
+            try
             {
-                if (!Regex.IsMatch(lootTable, @"^[a-zA-Z0-9_-]+$")) return "无效的战利品表名称";
-                var path = Path.Combine("KittyRaidExtensions", "Loot", lootTable);
-                if (!DataFileExists(path)) return "找不到 " + path + ".json";
-                try
+                var plan = Interface.Oxide.DataFileSystem.ReadObject<KittyLootPlan>(Path.Combine("KittyRaidExtensions", "Loot", lootTable));
+                var saved = Interface.Oxide.DataFileSystem.ReadObject<Newtonsoft.Json.Linq.JObject>(Path.Combine("copypaste", template));
+                var boxes = new List<int>(); var furnaces = new List<int>(); var fridges = new List<int>(); var lockers = new List<int>();
+                int cupboardCapacity = 0;
+                void Visit(Newtonsoft.Json.Linq.JToken entity)
                 {
-                    var loot = Interface.Oxide.DataFileSystem.ReadObject<List<LootItem>>(path);
-                    if (loot == null || loot.Count == 0) return "战利品表为空";
-                    foreach (var item in loot)
-                        if (item == null || string.IsNullOrEmpty(item.shortname) || item.definition == null || item.amount <= 0 ||
-                            item.amountMin < 0 || item.amountMin > item.amount || item.probability <= 0 || item.probability > 1 || float.IsNaN(item.probability))
-                            return "战利品表包含无效物品或数量/概率";
+                    string prefabName = (string)entity["prefabname"] ?? "";
+                    var prefab = GameManager.server.FindPrefab(prefabName);
+                    var container = prefab == null ? null : prefab.GetComponent<StorageContainer>();
+                    var fridge = prefab == null ? null : prefab.GetComponent<Fridge>();
+                    if (fridge != null) fridges.Add(fridge.numSlots);
+                    else if (container != null)
+                    {
+                        if (container is BuildingPrivlidge) cupboardCapacity = container.inventorySlots;
+                        else if (container is Locker) lockers.Add(container.inventorySlots);
+                        else if (container is BaseOven && prefabName.Contains("furnace")) furnaces.Add(container.inventorySlots);
+                        else if (IsKittyBox(container, Path.GetFileNameWithoutExtension(prefabName))) boxes.Add(container.inventorySlots);
+                    }
+                    if (entity["children"] is Newtonsoft.Json.Linq.JArray children) foreach (var child in children) Visit(child);
                 }
-                catch (Exception ex) { return "读取战利品失败：" + ex.Message; }
+                if (saved["entities"] is not Newtonsoft.Json.Linq.JArray entities) return "模板缺少 entities";
+                foreach (var entity in entities) Visit(entity);
+                return ValidateKittyLayout(plan, boxes, cupboardCapacity, furnaces, fridges, lockers);
             }
+            catch (Exception ex) { return "检查模板容器失败：" + ex.Message; }
+        }
+
+        private bool IsKittyBox(StorageContainer container, string shortPrefabName = null) => container is not BuildingPrivlidge &&
+            container is not BaseOven && container is not Locker &&
+            container is not WeaponRack && (container is DisplayingBoxStorage || IsBox(shortPrefabName ?? container.ShortPrefabName, true));
+
+        private static string ValidateKittyLayout(KittyLootPlan plan, List<int> boxes, int cupboard,
+            List<int> furnaces, List<int> fridges, List<int> lockers)
+        {
+            if (boxes.Count == 0 || cupboard < plan.CupboardSlots) return "至少需要一个箱子及能容纳维护物资的领地柜";
+            int boxCapacity = 0;
+            foreach (int capacity in boxes)
+            {
+                if (capacity < 2) return "普通箱子至少需要两格空间";
+                boxCapacity += capacity;
+            }
+            foreach (int capacity in furnaces) if (capacity < plan.FurnaceSlots) return "熔炉容量不足";
+            foreach (int capacity in fridges) if (capacity < plan.FridgeSlots + 1) return "冰箱需为整场限量茶预留一格";
+            foreach (int capacity in lockers) if (capacity < plan.LockerSlots) return "衣柜容量不足";
+            int nonBoxSlots = plan.CupboardSlots + furnaces.Count * plan.FurnaceSlots +
+                fridges.Count * plan.FridgeSlots + lockers.Count * plan.LockerSlots + (fridges.Count > 0 ? 1 : 0);
+            int minimum = nonBoxSlots + plan.GuaranteedBox.Count + plan.Explosives.Count + boxes.Count * 2;
+            if (minimum > plan.TotalSlotsMin) return $"容器保底需 {minimum} 格，超过总量下限 {plan.TotalSlotsMin}；减少容器或调整总量";
+            int supported = boxCapacity + nonBoxSlots;
+            if (supported < plan.TotalSlotsMax) return $"模板最多容纳 {supported} 格计划战利品，低于总量上限 {plan.TotalSlotsMax}；请增加箱子";
             return null;
         }
 
         [HookMethod("KittySpawn")]
-        private string KittySpawn(string requestId, string template, BasePlayer owner, float radius, string lootTable, List<ulong> members)
+        private string KittySpawn(string requestId, string template, BasePlayer owner, float radius, string lootTable,
+            List<ulong> members, string markerName, string markerColor)
+            => KittySpawnInternal(requestId, template, owner, radius, lootTable, members, markerName, markerColor, false);
+
+        [HookMethod("KittySpawnPublic")]
+        private string KittySpawnPublic(string requestId, string template, float radius, string lootTable, string markerName, string markerColor)
+            => KittySpawnInternal(requestId, template, null, radius, lootTable, null, markerName, markerColor, true);
+
+        private string KittySpawnInternal(string requestId, string template, BasePlayer owner, float radius, string lootTable,
+            List<ulong> members, string markerName, string markerColor, bool publicRaid)
         {
             if (KittyRequests.ContainsKey(requestId)) return "重复请求";
             var error = KittyValidate(template, lootTable);
             if (error != null) return error;
-            if (owner == null || !owner.IsConnected) return "购买者已离线";
+            if (!publicRaid && (owner == null || !owner.IsConnected)) return "购买者已离线";
+            if (string.IsNullOrWhiteSpace(markerName) || markerName.Length > 64 ||
+                !Regex.IsMatch(markerColor ?? string.Empty, "^#?[0-9a-fA-F]{6}$")) return "无效的地图标记";
             var (key, source) = GetBuilding(RaidableType.Manual, "Normal", template);
             // A deep copy keeps concurrent pools independent; no shared config mutation.
             var options = JsonConvert.DeserializeObject<BuildingOptions>(JsonConvert.SerializeObject(source.Options));
             options.AllowPVP = false;
             // Per-request options do not mutate another difficulty's live profile.
             options.ProtectionRadii.Set(Mathf.Clamp(radius, 25f, 150f));
-            List<LootItem> customLoot = null;
+            KittyLootPlan customLoot = null;
             if (!string.IsNullOrEmpty(lootTable))
             {
-                customLoot = Interface.Oxide.DataFileSystem.ReadObject<List<LootItem>>(Path.Combine("KittyRaidExtensions", "Loot", lootTable));
-                foreach (var item in customLoot) item.InitializeArmorSlots();
-                options.SkipTreasureLoot = false;
+                customLoot = Interface.Oxide.DataFileSystem.ReadObject<KittyLootPlan>(Path.Combine("KittyRaidExtensions", "Loot", lootTable));
+                var invalid = ValidateKittyPlan(customLoot);
+                if (invalid != null) return invalid;
+                options.EmptyAll = true;
+                options.SkipTreasureLoot = true;
             }
             var profile = new BaseProfile(this, options, source.ProfileName);
             var spawns = GetSpawns(RaidableType.Manual, profile, out var terrain);
@@ -99,7 +222,10 @@ namespace Oxide.Plugins
             foreach (var queued in Queues.queue) request = queued;
             if (request == null) return "入队失败";
             request.KittyRequestId = requestId;
-            request.KittyLoot = customLoot;
+            request.KittyPublic = publicRaid;
+            request.KittyPlan = customLoot;
+            request.KittyMarkerName = markerName;
+            request.KittyMarkerColor = markerColor;
             if (members != null) request.members.UnionWith(members);
             KittyRequests.Add(requestId, request);
             return null;
@@ -267,7 +393,9 @@ namespace Oxide.Plugins
         {
             public string KittyRequestId;
             public List<LootItem> KittyLoot;
-            public bool KittyCancelled, KittyOpened, KittyReady;
+            public KittyLootPlan KittyPlan;
+            public string KittyMarkerName, KittyMarkerColor;
+            public bool KittyCancelled, KittyOpened, KittyReady, KittyPublic;
             public float heightAdj, typeDistance, protectionRadius, safeRadius, ignoreRadius, buildRadius, baseHeight;
             public bool autoHeight, stability, checkTerrain, Sorted, Save, IsPasting, inventories = true;
             public string BaseName, username, id;
@@ -4193,6 +4321,7 @@ namespace Oxide.Plugins
             private MapMarkerExplosion explosionMarker;
             private MapMarkerGenericRadius genericMarker;
             private VendingMachineMapMarker vendingMarker;
+            public string kittyMarkerColor;
             public Coroutine setupRoutine = null;
             public Coroutine turretsCoroutine = null;
             public GameObject go;
@@ -6330,6 +6459,18 @@ namespace Oxide.Plugins
 
             public void TrySetOwner(BasePlayer attacker, BaseEntity entity, HitInfo info)
             {
+                if (rb?.KittyPublic == true)
+                {
+                    if (ownerId.IsSteamId()) return;
+                    if (!rb.KittyReady || attacker == null || !attacker.userID.IsSteamId() || info == null || info.damageTypes.Total() <= 0f) return;
+                    if (!(entity is HumanoidNPC or BuildingBlock or Door or SimpleBuildingBlock or AutoTurret)) return;
+                    var members = Interface.CallHook("OnKittyRaidClaim", rb.KittyRequestId, attacker) as List<ulong>;
+                    if (members == null) { NullifyDamage(info); return; }
+                    rb.members.Clear();
+                    rb.members.UnionWith(members);
+                    SetOwner(attacker);
+                    return;
+                }
                 if (!config.Settings.Management.UseOwners)
                 {
                     return;
@@ -6545,6 +6686,7 @@ namespace Oxide.Plugins
 
             public object CanLootEntityInternal(BasePlayer player, BaseEntity entity)
             {
+                if (rb?.KittyPublic == true && (player == null || !ownerId.IsSteamId() || !rb.members.Contains(player.userID))) return false;
                 if (player == null || entity.OwnerID == player.userID || !entity.OwnerID.IsSteamId() && !Has(entity))
                 {
                     return null;
@@ -7339,7 +7481,7 @@ namespace Oxide.Plugins
                     TryInvokeMethod(SetupContainers);
                     TryInvokeMethod(MakeAnnouncements);
                     InvokeRepeating(Protector, 1f, 1f);
-                    if (rb.KittyRequestId != null) SetOwner(rb.owner);
+                    if (rb.KittyRequestId != null && !rb.KittyPublic) SetOwner(rb.owner);
                     rb.KittyReady = true;
                     Interface.CallHook("OnRaidableBaseStarted", hookObjects);
                     Interface.CallHook("OnRaidableBaseStarted", rb);
@@ -7984,6 +8126,8 @@ namespace Oxide.Plugins
 
                     if (IsRockFaceUpwards(position))
                     {
+                        if (rb?.KittyRequestId != null)
+                            Puts("Kitty raid {0}: turret removed because it clips terrain at {1}", BaseName, position);
                         RemoveTurret(turret);
                         return;
                     }
@@ -9077,6 +9221,7 @@ namespace Oxide.Plugins
 
             public void ResetPublicOwner()
             {
+                if (rb?.KittyPublic == true) return; // Public ownership lasts until this event ends.
                 double remainingTime = ownerId.IsSteamId() ? PlayerActivityTimeLeft(ownerId) : 0d;
                 if (!IsOpened || remainingTime > 0f)
                 {
@@ -9095,6 +9240,7 @@ namespace Oxide.Plugins
 
             public void ResetEventLock()
             {
+                if (rb?.KittyPublic == true) return;
                 if (IsInvoking(ResetPublicOwner))
                 {
                     CancelInvoke(ResetPublicOwner);
@@ -9155,6 +9301,8 @@ namespace Oxide.Plugins
 
                 int removed = _containers.RemoveWhere(IsContainerKilled);
 
+                if (rb?.KittyPlan != null) return SetupKittyLoot(rb.KittyPlan);
+
                 int amount = Options.GetLootAmount(Type);
 
                 if (Options.SkipTreasureLoot || amount <= 0)
@@ -9195,6 +9343,162 @@ namespace Oxide.Plugins
 
                 numLootRequired = GetLootAmountRemaining();
 
+                return true;
+            }
+
+            // Kitty raids use per-container groups. Missing optional container types simply have no loot.
+            // Failure after a partial placement despawns the entire raid before KittyReady is set.
+            private bool SetupKittyLoot(KittyLootPlan plan)
+            {
+                var boxes = _containers.Where(c => c != null && !IsContainerKilled(c) && Instance.IsKittyBox(c)).ToList();
+                if (boxes.Count == 0 || priv == null || IsContainerKilled(priv))
+                {
+                    Puts("Kitty raid {0}: at least one box and one tool cupboard are required", BaseName);
+                    return false;
+                }
+
+                var furnaceTargets = ovens.Where(o => !IsContainerKilled(o) && o.ShortPrefabName.Contains("furnace")).Select(o => o.inventory).ToList();
+                var fridgeTargets = fridges.Where(f => !IsContainerKilled(f)).Select(f => f.inventory).ToList();
+                var lockerTargets = lockers.Where(l => !IsContainerKilled(l)).Select(l => l.inventory).ToList();
+                var layoutError = ValidateKittyLayout(plan, boxes.Select(b => b.inventory.capacity).ToList(), priv.inventory.capacity,
+                    furnaceTargets.Select(i => i.capacity).ToList(), fridgeTargets.Select(i => i.capacity).ToList(), lockerTargets.Select(i => i.capacity).ToList());
+                if (layoutError != null) { Puts("Kitty raid {0}: {1}", BaseName, layoutError); return false; }
+
+                int targetSlots = Core.Random.Range(plan.TotalSlotsMin, plan.TotalSlotsMax + 1);
+                var targets = new HashSet<ItemContainer> { priv.inventory };
+                foreach (var box in boxes) targets.Add(box.inventory);
+                foreach (var inventory in furnaceTargets) targets.Add(inventory);
+                foreach (var inventory in fridgeTargets) targets.Add(inventory);
+                foreach (var inventory in lockerTargets) targets.Add(inventory);
+
+                if (!KittyFill(new List<ItemContainer> { priv.inventory }, plan.Cupboard, plan.CupboardSlots) ||
+                    !KittyFill(furnaceTargets, plan.Furnace, plan.FurnaceSlots) ||
+                    !KittyFill(fridgeTargets, plan.Fridge, plan.FridgeSlots) ||
+                    !KittyFill(lockerTargets, plan.Locker, plan.LockerSlots, true) || !KittyFillTea(plan)) return false;
+
+                var guaranteed = plan.GuaranteedBox.ToList();
+                Shuffle(guaranteed);
+                foreach (var entry in guaranteed)
+                {
+                    if (!KittyPlaceBundleItem(boxes, priv.inventory, entry)) return false;
+                }
+
+                foreach (var entry in plan.Explosives)
+                    if (!KittyPlaceBundleItem(boxes, priv.inventory, entry)) return false;
+
+                // Reserve two random material draws for every box. Remaining draws balance occupancy.
+                foreach (var box in boxes)
+                    if (!KittyFill(new List<ItemContainer> { box.inventory }, plan.Box, 2, false, false)) return false;
+                int filled = KittyOccupiedSlots(targets);
+                if (filled > targetSlots) return KittyLootFailure("initial slot count exceeds budget", filled, targetSlots);
+                while (filled < targetSlots)
+                {
+                    var box = KittyLeastFullBox(boxes);
+                    if (box == null || !KittyFill(new List<ItemContainer> { box.inventory }, plan.Box, 1, false, false)) return false;
+                    int after = KittyOccupiedSlots(targets);
+                    if (after != filled + 1) return KittyLootFailure("draw did not add exactly one slot", after, filled + 1);
+                    filled = after;
+                }
+
+                SetupSellOrders();
+                if (KittyOccupiedSlots(targets) != targetSlots) return KittyLootFailure("final slot count differs", KittyOccupiedSlots(targets), targetSlots);
+                Puts("Kitty raid {0}: loot budget {1}, occupied slots {2}", BaseName, targetSlots, filled);
+                numLootRequired = GetLootAmountRemaining();
+                return true;
+            }
+
+            private bool KittyLootFailure(string reason, int actual, int expected)
+            {
+                Puts("Kitty raid {0}: loot failed: {1}; actual={2}, expected={3}", BaseName, reason, actual, expected);
+                return false;
+            }
+
+            private static int KittyOccupiedSlots(HashSet<ItemContainer> targets)
+            {
+                int count = 0;
+                foreach (var target in targets) count += target.itemList.Count;
+                return count;
+            }
+
+            private bool KittyFillTea(KittyLootPlan plan)
+            {
+                // Select exactly one fridge for the whole raid, regardless of fridge count.
+                Fridge target = null;
+                foreach (var fridge in fridges)
+                    if (!IsContainerKilled(fridge) && !fridge.inventory.IsFull() &&
+                        (target == null || fridge.inventory.itemList.Count < target.inventory.itemList.Count))
+                        target = fridge;
+                if (target != null)
+                    return KittyFill(new List<ItemContainer> { target.inventory }, plan.Tea, 1);
+                foreach (var fridge in fridges)
+                    if (!IsContainerKilled(fridge)) return false;
+                return true; // No fridge in this template: no tea loot.
+            }
+
+            private static StorageContainer KittyLeastFullBox(List<StorageContainer> boxes, int reserved = 0)
+            {
+                StorageContainer selected = null;
+                foreach (var box in boxes)
+                    if (box.inventory.capacity - box.inventory.itemList.Count > reserved &&
+                        (selected == null || box.inventory.itemList.Count < selected.inventory.itemList.Count))
+                        selected = box;
+                return selected;
+            }
+
+            private bool KittyPlaceBundleItem(List<StorageContainer> boxes, ItemContainer cupboard, LootItem entry)
+            {
+                var single = new List<LootItem> { entry };
+                var box = KittyLeastFullBox(boxes, 2);
+                if (box != null && KittyFill(new List<ItemContainer> { box.inventory }, single, 1)) return true;
+                return !cupboard.IsFull() && KittyFill(new List<ItemContainer> { cupboard }, single, 1);
+            }
+
+            private bool KittyFill(List<ItemContainer> targets, List<LootItem> entries, int slots, bool lockerGroup = false, bool allowStack = true)
+            {
+                if (targets.Count == 0 || slots == 0) return true;
+                foreach (var target in targets)
+                {
+                    var available = entries.ToList();
+                    if (!allowStack)
+                        available.RemoveAll(entry => target.itemList.Exists(item => item.info.shortname == entry.shortname));
+                    for (int n = 0; n < slots; n++)
+                    {
+                        bool placed = false;
+                        while (available.Count > 0)
+                        {
+                            float total = 0f;
+                            foreach (var candidate in available) total += candidate.probability;
+                            float roll = UnityEngine.Random.value * total;
+                            LootItem selected = available[available.Count - 1];
+                            foreach (var candidate in available)
+                            {
+                                roll -= candidate.probability;
+                                if (roll <= 0f) { selected = candidate; break; }
+                            }
+                            available.RemoveAll(x => x.shortname == selected.shortname);
+                            int amount = selected.amountMin < selected.amount ? Core.Random.Range(selected.amountMin, selected.amount + 1) : selected.amount;
+                            Item item = CreateItem(selected, amount);
+                            if (item == null)
+                            {
+                                Puts("Kitty raid {0}: cannot create loot {1} x{2}", BaseName, selected.shortname, amount);
+                                continue;
+                            }
+                            var locker = lockerGroup ? lockers.FirstOrDefault(l => l.inventory == target) : null;
+                            bool moved = locker != null ? MoveToLocker(item, locker) : item.MoveToContainer(target, -1, allowStack);
+                            if (moved) { itemAmountSpawned++; placed = true; break; }
+                            Puts("Kitty raid {0}: container {1} rejected {2} x{3}; occupied={4}/{5}, allowStack={6}",
+                                BaseName, target.entityOwner?.ShortPrefabName ?? "unknown", selected.shortname, amount,
+                                target.itemList.Count, target.capacity, allowStack);
+                            item.Remove();
+                        }
+                        if (!placed)
+                        {
+                            Puts("Kitty raid {0}: loot draw failed in {1}; draw={2}/{3}, occupied={4}/{5}",
+                                BaseName, target.entityOwner?.ShortPrefabName ?? "unknown", n + 1, slots, target.itemList.Count, target.capacity);
+                            return false;
+                        }
+                    }
+                }
                 return true;
             }
 
@@ -10278,7 +10582,8 @@ namespace Oxide.Plugins
                 return false;
             }
 
-            public bool IsAlly(ulong playerId, ulong targetId, AlliedType type = AlliedType.All, string arg = "IsMemberOrAlly") => type switch
+            public bool IsAlly(ulong playerId, ulong targetId, AlliedType type = AlliedType.All, string arg = "IsMemberOrAlly") =>
+                rb?.KittyPublic == true ? (playerId == targetId || rb.members.Contains(playerId) && rb.members.Contains(targetId)) : type switch
             {
                 AlliedType.All or AlliedType.Team when RelationshipManager.ServerInstance.playerToTeam.TryGetValue(playerId, out var team) && team.members.Contains(targetId) => true,
                 AlliedType.All or AlliedType.Clan when Instance.Clans != null && Convert.ToBoolean(Instance.Clans?.Call(arg, playerId.ToString(), targetId.ToString())) => true,
@@ -11816,7 +12121,8 @@ namespace Oxide.Plugins
 
             private Color GetMarkerColor1() => Type == RaidableType.None ? Color.clear : TryParseHtmlString(config.Settings.Management.Colors1.Get(), out var colorDefault) ? colorDefault : Color.cyan;
 
-            private Color GetMarkerColor2() => Type == RaidableType.None ? NoneColor : TryParseHtmlString(config.Settings.Management.Colors2.Get(), out var color) ? color : Color.cyan;
+            private Color GetMarkerColor2() => Type == RaidableType.None ? NoneColor :
+                TryParseHtmlString(kittyMarkerColor ?? config.Settings.Management.Colors2.Get(), out var color) ? color : Color.cyan;
 
             private bool IsMarkerAllowed() => !Options.Silent && Type switch
             {
@@ -14498,6 +14804,18 @@ namespace Oxide.Plugins
                 }
             }
 
+            // Enforce public ownership before native damage paths, independent of hook ordering.
+            if (Get(entity.transform.position, out var publicRaid) && publicRaid.rb?.KittyPublic == true && publicRaid.Owns(entity))
+            {
+                var claimant = info.InitiatorPlayer;
+                ulong actor = claimant != null ? claimant.userID : info.Initiator?.OwnerID ?? 0;
+                if (actor.IsSteamId())
+                {
+                    if (!publicRaid.rb.KittyReady) return NullifyDamage(info);
+                    if (!publicRaid.ownerId.IsSteamId()) publicRaid.TrySetOwner(claimant, entity, info);
+                    if (!publicRaid.ownerId.IsSteamId() || !publicRaid.rb.members.Contains(actor)) return NullifyDamage(info);
+                }
+            }
             DamageType damageType = info.damageTypes.GetMajorityDamageType();
             DamageResult success = entity is BasePlayer player ?
                 HandlePlayerDamage(player, info, damageType, out var raid, out var attacker, out var isHuman) :
@@ -15395,7 +15713,8 @@ namespace Oxide.Plugins
             raid.Options = rb.options;
             raid.ProtectionRadius = rb.options.ProtectionRadius(rb.type);
             raid.SqrProtectionRadius = raid.ProtectionRadiusSqr(0);
-            raid.markerName = raid.MarkerName;
+            raid.markerName = rb.KittyMarkerName ?? raid.MarkerName;
+            raid.kittyMarkerColor = rb.KittyMarkerColor;
             raid.spawnDateTime = DateTime.Now;
             raid.stability = rb.stability;
             raid.name = Name;

@@ -1,0 +1,54 @@
+{
+  "Enabled": true,
+  "IncludeTeamAtPurchase": true,
+  "MaxConcurrent": 3,
+  "CooldownSeconds": 300,
+  "SpawnTimeoutSeconds": 300,
+  "MaxRaidMinutes": 60,
+  "ZoneCheckSeconds": 0.25,
+  "Pools": {
+    "easy": {
+      "DisplayName": "简单",
+      "Price": 100,
+      "Radius": 50,
+      "LootTable": "easy",
+      "MarkerColor": "00AA00",
+      "Templates": [
+        "kitty_easy_01"
+      ]
+    },
+    "normal": {
+      "DisplayName": "普通",
+      "Price": 300,
+      "Radius": 60,
+      "LootTable": "normal",
+      "MarkerColor": "FFD700",
+      "Templates": [
+        "kitty_medium_01"
+      ]
+    },
+    "hard": {
+      "DisplayName": "困难",
+      "Price": 800,
+      "Radius": 75,
+      "LootTable": "hard",
+      "MarkerColor": "D62828",
+      "Templates": [
+        "kitty_hard_01"
+      ]
+    }
+  },
+  "Public": {
+    "Enabled": true,
+    "Counts": {
+      "easy": 2,
+      "normal": 2,
+      "hard": 2
+    },
+    "RefillMinSeconds": 300,
+    "RefillMaxSeconds": 600,
+    "UnclaimedMinutes": 45,
+    "ClaimedMinutes": 60,
+    "PauseWhenEmpty": true
+  }
+}
