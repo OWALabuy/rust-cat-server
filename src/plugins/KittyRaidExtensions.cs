@@ -299,7 +299,7 @@ namespace Oxide.Plugins
             purchase.State = "queued";
             SaveLedger();
             var error = RaidableBases.Call("KittySpawn", purchase.Id, template, player, pool.Radius, pool.LootTable,
-                members, pool.DisplayName + "基地 · 私人 PVE", pool.MarkerColor) as string;
+                members, "Private PVE | " + EnglishDifficulty(poolKey), pool.MarkerColor) as string;
             if (error != null) { CancelAndRefund(purchase, error); Tell(player, "生成失败：" + error); return; }
             Tell(player, $"已提交 {pool.DisplayName} 突袭，费用 {price:0.##} 猫币。正在寻找位置；失败或超时将退款。");
         }
@@ -323,6 +323,7 @@ namespace Oxide.Plugins
                     {
                         purchase.State = "active";
                         purchase.Delivered = Now;
+                        RaidableBases.Call("KittySetDeadline", purchase.Id, purchase.Delivered + settings.MaxRaidMinutes * 60L);
                         ledger.Cooldowns[purchase.Owner] = Now + settings.CooldownSeconds;
                         SaveLedger();
                         Notify(purchase, $"基地已就绪！{purchase.Pool} / {purchase.Template}，坐标 X={status.X:0} Z={status.Z:0}。地图上可查看基地标记。仅购买时的队友可进入。");
@@ -343,6 +344,8 @@ namespace Oxide.Plugins
             catch (Exception ex) { PrintError("Raid tick: " + ex); }
         }
 
+        private static string EnglishDifficulty(string pool) => pool == "normal" ? "Medium" : pool == "easy" ? "Easy" : pool == "hard" ? "Hard" : pool;
+
         private void TickPublic()
         {
             if (!BridgeReady()) return;
@@ -354,6 +357,7 @@ namespace Oxide.Plugins
                 if (status.Delivered && raid.State == "queued")
                 {
                     raid.State = "active"; raid.Delivered = Now; SaveLedger();
+                    RaidableBases.Call("KittySetDeadline", raid.Id, raid.Delivered + settings.Public.UnclaimedMinutes * 60L);
                     Puts("Public raid ready: " + raid.Pool + "/" + raid.Slot + " " + raid.Template);
                 }
                 bool gone = status.State == "missing" || status.State == "ended" || status.State == "cancelled";
@@ -379,7 +383,7 @@ namespace Oxide.Plugins
                         Template = template, State = "queued", Created = Now };
                     ledger.Purchases.Add(raid); SaveLedger();
                     var error = RaidableBases.Call("KittySpawnPublic", raid.Id, template, pool.Radius, pool.LootTable,
-                        "公共突袭 · " + pool.DisplayName, pool.MarkerColor) as string;
+                        "Public PVE | " + EnglishDifficulty(quota.Key), pool.MarkerColor) as string;
                     if (error != null) { PrintWarning("Public spawn: " + error); Close(raid); }
                     return;
                 }
@@ -399,6 +403,8 @@ namespace Oxide.Plugins
             { Tell(player, "你或队友已有进行中的突袭，完成后再开打下一座。"); return false; }
             raid.Owner = player.userID; raid.Members = members; raid.Claimed = Now;
             SaveLedger();
+            // Core SetOwner follows this callback; refresh on the next tick after ownership is installed.
+            NextTick(() => RaidableBases?.Call("KittySetDeadline", raid.Id, raid.Claimed + settings.Public.ClaimedMinutes * 60L));
             Tell(player, "已取得本场公共突袭归属，仅你和此刻的队友可进入和领取奖励。");
             NextTick(EnforceZones);
             return members;
@@ -415,6 +421,12 @@ namespace Oxide.Plugins
 
         private void Close(Purchase purchase)
         {
+            if (purchase.Public && purchase.Owner == 0)
+                foreach (var entry in protectedDrops.Where(x => x.Value.Id == purchase.Id).ToArray())
+                {
+                    protectedDrops.Remove(entry.Key);
+                    if (entry.Key != null && !entry.Key.IsDestroyed) entry.Key.Kill();
+                }
             if (purchase.Public && purchase.State != "closed")
                 ledger.PublicNext[purchase.Pool + "/" + purchase.Slot] = Now + UnityEngine.Random.Range(settings.Public.RefillMinSeconds, settings.Public.RefillMaxSeconds + 1);
             purchase.State = "closed";

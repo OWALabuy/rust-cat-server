@@ -245,6 +245,17 @@ namespace Oxide.Plugins
             });
         }
 
+        [HookMethod("KittySetDeadline")]
+        private void KittySetDeadline(string requestId, long deadline)
+        {
+            if (!KittyRequests.TryGetValue(requestId, out var rb)) return;
+            rb.KittyDeadline = deadline;
+            if (rb.raid == null || rb.raid.IsDespawning) return;
+            if (rb.KittyPublic && !rb.raid.ownerId.IsSteamId())
+                rb.raid.despawnDateTime = DateTimeOffset.FromUnixTimeSeconds(deadline).LocalDateTime;
+            rb.raid.UpdateMarker();
+        }
+
         [HookMethod("KittyCancel")]
         private bool KittyCancel(string requestId)
         {
@@ -395,6 +406,7 @@ namespace Oxide.Plugins
             public List<LootItem> KittyLoot;
             public KittyLootPlan KittyPlan;
             public string KittyMarkerName, KittyMarkerColor;
+            public long KittyDeadline;
             public bool KittyCancelled, KittyOpened, KittyReady, KittyPublic;
             public float heightAdj, typeDistance, protectionRadius, safeRadius, ignoreRadius, buildRadius, baseHeight;
             public bool autoHeight, stability, checkTerrain, Sorted, Save, IsPasting, inventories = true;
@@ -6525,6 +6537,8 @@ namespace Oxide.Plugins
 
             public void CheckDespawn()
             {
+                // The public unclaimed timer starts at delivery and must not reset on incidental activity.
+                if (rb?.KittyPublic == true && !ownerId.IsSteamId() && rb.KittyDeadline > 0) return;
                 if (!IsOpened)
                 {
                     if (DespawnMinutesReset)
@@ -6782,13 +6796,20 @@ namespace Oxide.Plugins
 
             public void SetNoDrops()
             {
+                // Fridges are ContainerIOEntity in current Rust, not part of _allcontainers.
+                foreach (var entity in Entities)
+                    if (entity is ContainerIOEntity io && !io.IsDestroyed)
+                    {
+                        io.dropsLoot = false;
+                        ClearInventory(io.inventory);
+                    }
                 foreach (var container in _allcontainers)
                 {
                     if (IsContainerKilled(container))
                     {
                         continue;
                     }
-                    if (!IsShuttingDown && IsCompleted && Options != null && Options.DropPrivilegeLoot && container is BuildingPrivlidge)
+                    if (!(rb?.KittyPublic == true && !ownerId.IsSteamId()) && !IsShuttingDown && IsCompleted && Options != null && Options.DropPrivilegeLoot && container is BuildingPrivlidge)
                     {
                         Instance.DropOrRemoveItems(container, this, true, true);
                     }
@@ -7483,6 +7504,7 @@ namespace Oxide.Plugins
                     InvokeRepeating(Protector, 1f, 1f);
                     if (rb.KittyRequestId != null && !rb.KittyPublic) SetOwner(rb.owner);
                     rb.KittyReady = true;
+                    if (rb.KittyRequestId != null) InvokeRepeating(UpdateMarker, 5f, 5f);
                     Interface.CallHook("OnRaidableBaseStarted", hookObjects);
                     Interface.CallHook("OnRaidableBaseStarted", rb);
                 }
@@ -12000,6 +12022,21 @@ namespace Oxide.Plugins
                 CreateSpheres();
             }
 
+            public string KittyMarkerText()
+            {
+                string label = rb.KittyMarkerName;
+                if (config.Settings.Markers.ShowOwnersName && ownerId.IsSteamId())
+                    label += " | " + Regex.Replace(Regex.Replace(ownerName ?? "Unknown", "<[^>]*>", ""), @"\s+", " ").Trim();
+                else if (rb.KittyPublic) label += " | Unclaimed";
+                if (!(AllowPVP ? Options.HideDespawnTimePVP : Options.HideDespawnTimePVE))
+                {
+                    double seconds = despawnDateTime == DateTime.MaxValue ? double.PositiveInfinity : (despawnDateTime - DateTime.Now).TotalSeconds;
+                    if (rb.KittyDeadline > 0) seconds = Math.Min(seconds, rb.KittyDeadline - DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                    if (!double.IsPositiveInfinity(seconds)) label += " | " + Math.Max(0, Math.Ceiling(seconds / 60d)) + "m left";
+                }
+                return label;
+            }
+
             public void UpdateMarker()
             {
                 if (IsDespawning)
@@ -12029,7 +12066,7 @@ namespace Oxide.Plugins
                     bool showDespawnTime = AllowPVP ? !Options.HideDespawnTimePVP : !Options.HideDespawnTimePVE;
                     string despawnText = showDespawnTime && DespawnTime > 0 ? string.Format(" [{0}]", mx("UIFormatLockoutMinutes", null, DespawnTime)) : null;
                     vendingMarker.transform.position = Location;
-                    vendingMarker.markerShopName = (markerName == MarkerName ? mx("MapMarkerOrderWithMode", null, mx(GetAllowKey()), Mode(), markerName, despawnText) : string.Format("{0} {1}", mx(GetAllowKey()), markerName)).Replace("{basename}", BaseName).Trim();
+                    vendingMarker.markerShopName = rb?.KittyRequestId != null ? KittyMarkerText() : (markerName == MarkerName ? mx("MapMarkerOrderWithMode", null, mx(GetAllowKey()), Mode(), markerName, despawnText) : string.Format("{0} {1}", mx(GetAllowKey()), markerName)).Replace("{basename}", BaseName).Trim();
                     vendingMarker.SendNetworkUpdate();
                 }
 
@@ -12047,7 +12084,8 @@ namespace Oxide.Plugins
                         string flag = mx(GetAllowKey());
                         string despawnText = DespawnMinutesInactive > 0 ? string.Format(" [{0}m]", DespawnMinutesInactive.ToString()) : null;
 
-                        if (markerName == MarkerName)
+                        if (rb?.KittyRequestId != null) vendingMarker.markerShopName = KittyMarkerText();
+                        else if (markerName == MarkerName)
                         {
                             vendingMarker.markerShopName = mx("MapMarkerOrderWithMode", null, flag, Mode(), markerName, despawnText).Replace("{basename}", BaseName);
                         }

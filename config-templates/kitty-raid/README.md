@@ -30,3 +30,5 @@
 控制台 `kittyraid.public` 查看每档 active／queued 数量；`kittyraid.check` 检查奖池和模板。公共基地无需猫币，当前奖励是试运行数值，需要结合活动频率观察资源产出。
 
 2026-09-26：简单 `kitty_easy` 与中等 `kitty_medium` profile 的 `Arena Walls.Enabled=false`，新生成基地不再额外围一圈石墙；困难保留。此项不移除模板本身的墙，也不回溯删除已经生成的墙。
+
+地图标记固定采用 `Public PVE / Private PVE` 与 `Easy / Medium / Hard` 英文文字；有主时显示原名，无主公共基地显示 `Unclaimed`，剩余时间显示 `Xm left`。沿用原生 `Show Owners Name on Map Marker` 和 profile 的 `Hide Despawn Time On Map Marker (PVE/PVP)` 开关。公共未认领 45 分钟到期无掉落清理，冰箱等 IO 容器也清空；倒计时取实际最早清理期限，每 5 秒刷新。
