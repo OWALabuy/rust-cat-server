@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using HarmonyLib;
 using Newtonsoft.Json;
 using Oxide.Core;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.2.4")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.6")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
@@ -95,6 +96,9 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, float> lastRedirects = new Dictionary<ulong, float>();
         private readonly List<CrashWindow> crashes = new List<CrashWindow>();
         private CrashWindow settlingCrash;
+        private Harmony rocketHarmony;
+        private const string RocketPatchId = "OWALabuy.HeliChallenge.RocketOwnership";
+        private static PatrolHelicopter firingRocketOwner;
         private bool ready;
 
         protected override void LoadDefaultConfig()
@@ -172,7 +176,10 @@ namespace Oxide.Plugins
             }
             state.Flights.Clear();
             PruneLootEntities();
+            foreach (var id in state.LootEntities.Keys)
+                CoolChallengeDebris(BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as HelicopterDebris);
             if (!SaveState()) return;
+            if (!InstallRocketOwnershipPatch()) return;
             ready = true;
             timer.Every(5f, CheckFlights);
         }
@@ -180,6 +187,9 @@ namespace Oxide.Plugins
         private void Unload()
         {
             ready = false;
+            rocketHarmony?.UnpatchAll(RocketPatchId);
+            rocketHarmony = null;
+            firingRocketOwner = null;
             if (state == null) return;
             foreach (var flight in state.Flights.ToArray())
             {
@@ -490,6 +500,50 @@ namespace Oxide.Plugins
             return tc.authorizedPlayers.Contains(block.OwnerID);
         }
 
+        private bool InstallRocketOwnershipPatch()
+        {
+            try
+            {
+                var target = AccessTools.Method(typeof(PatrolHelicopterAI), "FireRocket", new[] { typeof(Vector3) });
+                if (target == null) throw new MissingMethodException("PatrolHelicopterAI.FireRocket(Vector3)");
+                rocketHarmony = new Harmony(RocketPatchId);
+                rocketHarmony.Patch(target,
+                    prefix: new HarmonyMethod(typeof(HeliChallenge), nameof(BeginRocketOwnership)),
+                    finalizer: new HarmonyMethod(typeof(HeliChallenge), nameof(EndRocketOwnership)));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                rocketHarmony?.UnpatchAll(RocketPatchId);
+                rocketHarmony = null;
+                PrintError("Rocket ownership patch failed; challenges disabled: " + ex);
+                return false;
+            }
+        }
+
+        // FireRocket spawns its projectile synchronously without a creator. Capture
+        // the exact emitter, including nested calls; never infer it from proximity.
+        private static void BeginRocketOwnership(PatrolHelicopterAI __instance, out PatrolHelicopter __state)
+        {
+            __state = firingRocketOwner;
+            firingRocketOwner = __instance == null ? null : __instance.helicopterBase;
+        }
+
+        private static void EndRocketOwnership(PatrolHelicopter __state)
+        {
+            firingRocketOwner = __state; // Harmony finalizer also runs on exceptions.
+        }
+
+        private void AssignRocketOwner(BaseEntity entity)
+        {
+            if (!(entity is TimedExplosive) || firingRocketOwner == null) return;
+            if (entity.ShortPrefabName != "rocket_heli" && entity.ShortPrefabName != "rocket_heli_napalm") return;
+            var flight = FlightFor(firingRocketOwner);
+            if (flight == null) return;
+            // TimedExplosive uses creatorEntity as the explosion's HitInfo.Initiator.
+            entity.creatorEntity = firingRocketOwner;
+        }
+
         private Flight SourceFlight(HitInfo hit)
         {
             BaseEntity source = hit.Initiator;
@@ -653,7 +707,9 @@ namespace Oxide.Plugins
 
         private void OnEntitySpawned(BaseEntity entity)
         {
-            if (entity == null || state == null || crashes.Count == 0 || entity.net == null) return;
+            if (entity == null || state == null) return;
+            AssignRocketOwner(entity);
+            if (crashes.Count == 0 || entity.net == null) return;
             bool isCrate = entity is LootContainer && entity.ShortPrefabName.Contains("heli_crate");
             bool isDebris = entity is HelicopterDebris;
             if (!isCrate && !isDebris) return;
@@ -667,12 +723,21 @@ namespace Oxide.Plugins
             entity.OwnerID = claim.Owner;
             state.LootEntities[entity.net.ID.Value] = claim;
             SaveState();
+            if (isDebris) NextTick(() => CoolChallengeDebris(entity as HelicopterDebris));
             if (isCrate)
             {
                 // Vanilla attaches the locking fire AFTER Spawn returns.
                 NextTick(() => ExtinguishChallengeCrate(entity));
                 timer.Once(0.2f, () => FillCustomLoot(entity as LootContainer, claim.Tier));
             }
+        }
+
+        private static void CoolChallengeDebris(HelicopterDebris debris)
+        {
+            if (debris == null || debris.IsDestroyed) return;
+            // Vanilla ServerInit sets the hot flag for 480 seconds independently
+            // of crate fires. Clear only that flag; keep the original dispenser.
+            debris.OnCooledDown();
         }
 
         private static void ExtinguishChallengeCrate(BaseEntity entity)
