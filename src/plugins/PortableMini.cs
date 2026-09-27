@@ -2,13 +2,14 @@
 // Spawn Heli 3.2.2 by SpooksAU (Apache-2.0). See PortableMini.NOTICE.md.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Newtonsoft.Json;
 using Oxide.Core;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Portable Mini", "OWALabuy", "0.1.0")]
+    [Info("Portable Mini", "OWALabuy", "0.2.0")]
     [Description("Personal minicopters with owner recall and persistent stowed contents.")]
     public class PortableMini : RustPlugin
     {
@@ -64,6 +65,7 @@ namespace Oxide.Plugins
         private sealed class SaveData
         {
             public string WipeId;
+            public Dictionary<ulong, int> StowPreferences = new Dictionary<ulong, int>();
             public Dictionary<ulong, MiniState> Players = new Dictionary<ulong, MiniState>();
         }
 
@@ -87,7 +89,7 @@ namespace Oxide.Plugins
             try
             {
                 settings = Config.ReadObject<Settings>() ?? new Settings();
-                if (settings.FirstSummonFuel < 0 || settings.StowSeconds < 1f || settings.StowSeconds > 3600f)
+                if (settings.FirstSummonFuel < 0 || !ValidStowSeconds(settings.StowSeconds))
                     throw new Exception("Fuel must be nonnegative and stow delay must be 1-3600 seconds.");
             }
             catch (Exception e)
@@ -108,6 +110,7 @@ namespace Oxide.Plugins
                 PrintError("Unable to read aircraft data; /mini disabled to prevent item loss: " + e);
                 return;
             }
+            if (data.StowPreferences == null) data.StowPreferences = new Dictionary<ulong, int>();
             if (data.Players == null) data.Players = new Dictionary<ulong, MiniState>();
             foreach (var state in data.Players.Values)
                 if (state.Containers == null) state.Containers = new List<ContainerState>();
@@ -118,7 +121,7 @@ namespace Oxide.Plugins
             if (data == null) return;
             if (data.WipeId != SaveRestore.WipeId)
             {
-                data = new SaveData { WipeId = SaveRestore.WipeId };
+                data = new SaveData { WipeId = SaveRestore.WipeId, StowPreferences = data.StowPreferences };
                 if (!SaveDataNow()) return;
             }
 
@@ -168,7 +171,7 @@ namespace Oxide.Plugins
         private void OnNewSave(string filename)
         {
             if (data == null) return;
-            data = new SaveData { WipeId = SaveRestore.WipeId };
+            data = new SaveData { WipeId = SaveRestore.WipeId, StowPreferences = data.StowPreferences };
             live.Clear();
             emptySince.Clear();
             SaveDataNow();
@@ -197,8 +200,12 @@ namespace Oxide.Plugins
         private void MiniCommand(BasePlayer player, string command, string[] args)
         {
             if (player == null || !player.IsConnected || player.IsNpc) return;
-            if (args != null && args.Length != 0) { Say(player, "Usage"); return; }
             if (!serverReady || data == null || !settings.Enabled) { Say(player, "Unavailable"); return; }
+            if (args != null && args.Length != 0)
+            {
+                StowTimeCommand(player, args);
+                return;
+            }
             if (ambiguousOwners.Contains(player.userID)) { Say(player, "Unavailable"); return; }
 
             Minicopter current;
@@ -276,6 +283,55 @@ namespace Oxide.Plugins
             live[player.userID] = mini;
             MountDriver(player, mini);
             Say(player, "Ready");
+            Say(player, "StowTime", StowSecondsFor(player.userID));
+        }
+
+        private static bool ValidStowSeconds(float seconds) =>
+            !float.IsNaN(seconds) && !float.IsInfinity(seconds) && seconds >= 1f && seconds <= 3600f;
+
+        private float StowSecondsFor(ulong ownerId)
+        {
+            int seconds;
+            return data.StowPreferences.TryGetValue(ownerId, out seconds) && ValidStowSeconds(seconds)
+                ? seconds : settings.StowSeconds;
+        }
+
+        private void StowTimeCommand(BasePlayer player, string[] args)
+        {
+            if (!string.Equals(args[0], "time", StringComparison.OrdinalIgnoreCase) || args.Length > 2)
+            {
+                Say(player, "TimeUsage");
+                return;
+            }
+            if (args.Length == 1)
+            {
+                Say(player, "StowTime", StowSecondsFor(player.userID));
+                return;
+            }
+            bool reset = string.Equals(args[1], "reset", StringComparison.OrdinalIgnoreCase);
+            int seconds = 0;
+            if (!reset && (!int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out seconds)
+                           || !ValidStowSeconds(seconds)))
+            {
+                Say(player, "TimeUsage");
+                return;
+            }
+            int previous;
+            bool hadPrevious = data.StowPreferences.TryGetValue(player.userID, out previous);
+            if (reset) data.StowPreferences.Remove(player.userID);
+            else data.StowPreferences[player.userID] = seconds;
+            if (!SaveDataNow())
+            {
+                if (hadPrevious) data.StowPreferences[player.userID] = previous;
+                else data.StowPreferences.Remove(player.userID);
+                Say(player, "TimeSaveFailed");
+                return;
+            }
+            Minicopter mini;
+            if (live.TryGetValue(player.userID, out mini) && mini != null && !mini.IsDestroyed && !mini.AnyMounted())
+                emptySince[player.userID] = Time.realtimeSinceStartup;
+            else emptySince.Remove(player.userID);
+            Say(player, "TimeSaved", StowSecondsFor(player.userID));
         }
 
         private void Recall(BasePlayer owner, Minicopter mini, Vector3 position, Quaternion rotation)
@@ -303,6 +359,7 @@ namespace Oxide.Plugins
             SendNetworkUpdateTree(mini);
             MountDriver(owner, mini);
             Say(owner, "Recalled");
+            Say(owner, "StowTime", StowSecondsFor(owner.userID));
         }
 
         private static void SendNetworkUpdateTree(BaseEntity entity)
@@ -324,7 +381,7 @@ namespace Oxide.Plugins
                     emptySince[pair.Key] = Time.realtimeSinceStartup;
                     continue;
                 }
-                if (Time.realtimeSinceStartup - since < settings.StowSeconds) continue;
+                if (Time.realtimeSinceStartup - since < StowSecondsFor(pair.Key)) continue;
 
                 MiniState state;
                 if (!data.Players.TryGetValue(pair.Key, out state)) continue;
@@ -582,11 +639,17 @@ namespace Oxide.Plugins
 
         private void Say(BasePlayer player, string key) => SendReply(player, lang.GetMessage(key, this, player.UserIDString));
 
+        private void Say(BasePlayer player, string key, params object[] args) =>
+            SendReply(player, string.Format(CultureInfo.InvariantCulture, lang.GetMessage(key, this, player.UserIDString), args));
+
         private void RegisterMessages()
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Usage"] = "Use /mini without arguments.",
+                ["TimeUsage"] = "Use /mini to summon, /mini time to check, /mini time <1-3600 whole seconds> to set, or /mini time reset for the server default.",
+                ["StowTime"] = "Your minicopter stows {0} seconds after the last rider exits; boarding cancels the countdown. Change with /mini time <seconds> (1-3600).",
+                ["TimeSaved"] = "Saved: stow after {0} seconds without riders. An empty aircraft starts a fresh countdown now. Use /mini time reset for the server default.",
+                ["TimeSaveFailed"] = "Could not save the delay. Your previous setting and countdown were kept; please try again later.",
                 ["Unavailable"] = "Your minicopter is temporarily unavailable. Please contact an admin.",
                 ["NoSpace"] = "Not enough space here for your minicopter.",
                 ["RestoreFailed"] = "Your stored minicopter could not be restored safely. Its contents were kept; please contact an admin.",
@@ -596,7 +659,10 @@ namespace Oxide.Plugins
             }, this, "en");
             var chinese = new Dictionary<string, string>
             {
-                ["Usage"] = "请输入 /mini，不带参数。",
+                ["TimeUsage"] = "召唤：/mini；查询收起时间：/mini time；设置：/mini time 秒数（1～3600 的整数）；恢复服务器默认：/mini time reset。",
+                ["StowTime"] = "本机最后一人下机 {0} 秒后自动收起，重新上机取消计时。可用 /mini time 秒数 修改（1～3600）。",
+                ["TimeSaved"] = "已保存：最后一人下机 {0} 秒后收起；若当前飞机无人乘坐，从现在重新计时。用 /mini time reset 恢复服务器默认。",
+                ["TimeSaveFailed"] = "收起时间保存失败，原设置及计时未变，请稍后重试。",
                 ["Unavailable"] = "随身飞机暂不可用，请联系管理员。",
                 ["NoSpace"] = "这里没有足够空间放下小飞机。",
                 ["RestoreFailed"] = "飞机状态无法安全恢复，已保留存储数据，请联系管理员。",
