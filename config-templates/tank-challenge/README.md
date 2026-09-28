@@ -1,4 +1,4 @@
-# TankChallenge 1.0.0
+# TankChallenge 1.0.1
 
 完整四档召唤坦克挑战。2026-09-28 已部署，正式服已开启并接入 `/shop` 的「挑战补给」。本目录模板保留关闭默认值，避免新环境未经核验直接开放。
 
@@ -23,11 +23,12 @@
 
 服务端／管理员控制台：
 
+- `tankchallenge.maintenance true|false`：暂停／恢复新烟投掷与商店购买入口，不中断已有活动；运行配置同步保存。
 - `tankchallenge.status`：就绪、开放、活动数和待退烟数。
 - `tankchallenge.test auto easy|medium|hard|elite`：远离玩家的隔离实例，无战斗伤害，无正式经济产出。
-- `tankchallenge.test all`：测试实例位置、血量、转向、阻挡与重寻路状态。
+- `tankchallenge.test all`：测试实例位置、血量、转向、阻挡、重寻路、停滞时长与脱困状态。
 - `tankchallenge.test kill`、`killnpc`、`bag`：分别走原生坦克死亡、单个科学家死亡、尸体转背包链。
-- `tankchallenge.test status`：箱数、科学家数量／配装／导航、尸体奖池与配装 UID 检查。
+- `tankchallenge.test status [easy|medium|hard|elite]`：箱数、科学家数量／配装／导航、尸体奖池与配装 UID 检查。
 - `tankchallenge.test cleanupall`、`tankloot.test cleanup`：清理隔离测试敌人与测试奖励。
 - `tankloot.test status`：独立战利品保护及测试奖励数量。
 - `tankloot.test loot`：通过未联网测试对象核验真实领取／搬运判定函数，不冒充客户端搜刮操作。

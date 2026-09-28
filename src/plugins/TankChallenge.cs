@@ -13,7 +13,7 @@ using Rust.Ai.Gen2;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallenge", "OWALabuy", "1.0.0")]
+    [Info("TankChallenge", "OWALabuy", "1.0.1")]
     [Description("Four-tier smoke summoned PVE tank challenges with scientists, owned loot and durable refunds.")]
     public class TankChallenge : RustPlugin
     {
@@ -29,7 +29,7 @@ namespace Oxide.Plugins
         private bool healthy, patched, cleaning, initialized;
         private Settings settings;
         private Ledger data;
-        private int groundMask, obstacleMask, geometryBudget;
+        private int groundMask, obstacleMask, navigationObstacleMask, geometryBudget;
         private readonly Collider[] overlaps = new Collider[64];
         private readonly RaycastHit[] groundHits = new RaycastHit[64];
         private string groundFailure;
@@ -78,6 +78,13 @@ namespace Oxide.Plugins
             [JsonIgnore] public float LastProgress, NextProbe, NextPlan;
             [JsonIgnore] public int Replans;
             [JsonIgnore] public bool Blocked;
+            [JsonIgnore] public string MotionFailure;
+            [JsonIgnore] public List<Vector3> Trail = new List<Vector3>();
+            [JsonIgnore] public List<Vector3> Patrol = new List<Vector3>();
+            [JsonIgnore] public Vector3 RecoveryTarget, RecoveryOrigin, PreferredHeading;
+            [JsonIgnore] public bool RecoveryReverse;
+            [JsonIgnore] public float RecoveryUntil;
+            [JsonIgnore] public int Recoveries;
         }
         private sealed class Refund { public ulong Owner, ItemUid, OriginalItem; public int OriginalAmount; public string Tier; public bool Delivered, ConsumptionCommitted; }
         private sealed class Preparation { public ulong Owner, ItemUid, SignalId; public int Amount; public string Tier; }
@@ -128,6 +135,9 @@ namespace Oxide.Plugins
         {
             groundMask=LayerMask.GetMask("Terrain","World","Construction");
             obstacleMask=LayerMask.GetMask("World","Construction","Deployed","Vehicle World","Player (Server)","AI","Tree");
+            // Moving actors are not permanent terrain. Keep native collisions and
+            // scoped damage protection; NPC placement still uses the full mask.
+            navigationObstacleMask=obstacleMask & ~LayerMask.GetMask("Player (Server)","AI");
             try
             {
                 data=File.Exists(DataPath)?JsonConvert.DeserializeObject<Ledger>(File.ReadAllText(DataPath)):new Ledger();
@@ -268,9 +278,70 @@ namespace Oxide.Plugins
             {
                 float a=UnityEngine.Random.Range(0f,Mathf.PI*2);
                 var pos=center+new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*UnityEngine.Random.Range(40f,60f);
-                if(Ground(pos,center,null,out start)&&(path=Plan(center,start,null))!=null)return true;
+                if(Ground(pos,center,null,out start)&&SpawnClear(start,center)&&(path=Plan(center,start,null))!=null&&PatrolClear(path,center))
+                {
+                    // A complete return is validated before the tank is created.
+                    // Prefer a small triangle when room permits; otherwise retrace
+                    // the connected route rather than exploring a new dead end.
+                    var end=path[path.Count-1];var forward=(end-path[path.Count-2]).normalized;
+                    bool loop=false;
+                    foreach(float side in new[]{90f,-90f})
+                    {
+                        var requested=end+Quaternion.AngleAxis(side,Vector3.up)*forward*12f;
+                        if(!Ground(requested,center,null,out var corner))continue;
+                        var candidate=new List<Vector3>(path);candidate.Add(corner);candidate.Add(start);
+                        if(!PatrolClear(candidate,center))continue;
+                        path=candidate;loop=true;break;
+                    }
+                    if(!loop)for(int j=path.Count-2;j>=0;j--)path.Add(path[j]);
+                    return true;
+                }
             }
             return false;
+        }
+        private bool PatrolClear(List<Vector3> path,Vector3 center)
+        {
+            if(path==null||path.Count<2)return false;
+            foreach(var node in path)if(!SpawnClear(node,center))return false;
+            for(int edge=1;edge<path.Count;edge++)
+            {
+                var from=path[edge-1];var to=path[edge];var direction=(to-from).normalized;
+                var side=new Vector3(-direction.z,0,direction.x)*1.5f;
+                // Room for minor wheel drift along both sides, not only a valid
+                // mathematical center line whose next sample becomes impassable.
+                if(!Segment(from,to,center,null)||!Segment(from+side,to+side,center,null)||
+                    !Segment(from-side,to-side,center,null))return false;
+            }
+            return true;
+        }
+        private List<Vector3> ResumePatrol(Battle b)
+        {
+            int count=b.Patrol.Count-1;if(count<2)return null;
+            var start=b.Tank.transform.position;
+            int nearest=Enumerable.Range(0,count).OrderBy(i=>FlatDistance(start,b.Patrol[i])).First();
+            IEnumerable<int> candidates=Enumerable.Range(1,count).Select(n=>(nearest+n)%count);
+            if(b.PreferredHeading.sqrMagnitude>0.01f)
+                candidates=candidates.OrderBy(i=>Vector3.Angle(b.PreferredHeading,b.Patrol[i]-start));
+            foreach(int index in candidates)
+            {
+                if(FlatDistance(start,b.Patrol[index])<4f||!Segment(start,b.Patrol[index],b.Center,b.Tank,true))continue;
+                var path=new List<Vector3>{start,b.Patrol[index]};
+                for(int n=1;n<=count;n++)path.Add(b.Patrol[(index+n)%count]);
+                return path;
+            }
+            return null;
+        }
+        private bool SpawnClear(Vector3 start,Vector3 center)
+        {
+            // Wheels settle and the rigidbody may shift slightly after Spawn.
+            // Reject knife-edge valid positions before consuming a challenge slot.
+            for(int i=0;i<8;i++)
+            {
+                float angle=i*Mathf.PI/4;
+                var sample=start+new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*2f;
+                if(!Ground(sample,center,null,out _))return false;
+            }
+            return true;
         }
         private void SpawnTank(Battle b,Vector3 start,List<Vector3> path)
         {
@@ -282,8 +353,8 @@ namespace Oxide.Plugins
             DisableTriggers(tank);tank.Spawn();tank.CancelInvoke(tank.BuildingCheck);tank.CancelInvoke(tank.UpdateTargetList);tank.CancelInvoke(tank.UpdateTargetVisibilities);
             tank.StopAllCoroutines();tank.targetList.Clear();DisableTriggers(tank);
             b.TankId=tank.net.ID.Value;entities[tank].Id=b.TankId;
-            tank.InitializeHealth(Tiers[b.Tier].Health,Tiers[b.Tier].Health);tank.myRigidBody.isKinematic=false;tank.stoppingDist=4f;
-            b.LastProgress=Time.realtimeSinceStartup;b.LastProgressPosition=start;SetPath(b,path);
+            tank.InitializeHealth(Tiers[b.Tier].Health,Tiers[b.Tier].Health);tank.myRigidBody.isKinematic=false;tank.stoppingDist=2f;
+            b.LastProgress=Time.realtimeSinceStartup;b.LastProgressPosition=start;b.Trail.Add(start);b.Patrol=new List<Vector3>(path);SetPath(b,path);
         }
         private void End(Battle b,bool systemFailure,string reason)
         {
@@ -401,50 +472,142 @@ namespace Oxide.Plugins
             }
             return found;
         }
-        private bool Ground(Vector3 requested, Vector3 center, BradleyAPC ignore, out Vector3 point)
+        private bool Ground(Vector3 requested, Vector3 center, BradleyAPC ignore, out Vector3 point, bool recovery = false, HashSet<Collider> leaving = null)
         {
             point = default(Vector3);
             // Bound expensive physics queries across all candidates in one command/tick.
-            if (geometryBudget < 6) return false;
+            if (geometryBudget < 6) { groundFailure="query budget exhausted"; return false; }
             requested.y=TerrainMeta.HeightMap.GetHeight(requested);
             geometryBudget -= 6;
-            if (FlatDistance(requested, center) > Radius - Clearance - 3f) return false;
-            if (!GroundRay(requested + Vector3.up * 12f,30f,ignore,out var hit)) return false;
-            if (hit.collider.ToBaseEntity() != null || Vector3.Angle(hit.normal, Vector3.up) > 16f) return false;
+            if (FlatDistance(requested, center) > Radius - Clearance - 3f) { groundFailure="boundary"; return false; }
+            if (!GroundRay(requested + Vector3.up * 12f,30f,ignore,out var hit)) { groundFailure="ground ray"; return false; }
+            if (hit.collider.ToBaseEntity() != null || Vector3.Angle(hit.normal, Vector3.up) > (recovery ? 20f : 16f)) { groundFailure="ground entity/slope"; return false; }
             point = hit.point;
-            if (TerrainMeta.WaterMap.GetHeight(point) > point.y - 0.3f) return false;
+            if (TerrainMeta.WaterMap.GetHeight(point) > point.y - 0.3f) { groundFailure="water"; return false; }
             // Four support samples reject cliffs/ledges even if the center is flat.
             for (int i = 0; i < 4; i++)
             {
                 float a = i * Mathf.PI / 2;
-                Vector3 sample = point + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * Clearance;
+                Vector3 sample = point + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (recovery ? 2.5f : Clearance);
                 if (!GroundRay(sample + Vector3.up * 3f,6f,ignore,out var support) ||
                     support.collider.ToBaseEntity() != null || Mathf.Abs(support.point.y - point.y) > 1.2f ||
-                    Vector3.Angle(support.normal, Vector3.up) > 16f) return false;
+                    Vector3.Angle(support.normal, Vector3.up) > (recovery ? 20f : 16f)) { groundFailure="support ledge/slope"; return false; }
             }
             // Conservative square clearance permits turning at each route node.
-            int count = Physics.OverlapBoxNonAlloc(point + Vector3.up * 2.2f, new Vector3(Clearance, 1.5f, Clearance),
-                overlaps, Quaternion.identity, obstacleMask, QueryTriggerInteraction.Ignore);
-            if (count >= overlaps.Length) return false;
+            int count = Physics.OverlapBoxNonAlloc(point + Vector3.up * 2.2f, recovery ? new Vector3(2.2f,1.5f,3.8f) : new Vector3(Clearance, 1.5f, Clearance),
+                overlaps, recovery && ignore != null ? Quaternion.Euler(0,ignore.transform.eulerAngles.y,0) : Quaternion.identity, navigationObstacleMask, QueryTriggerInteraction.Ignore);
+            if (count >= overlaps.Length) { groundFailure="overlap capacity"; return false; }
             for (int i = 0; i < count; i++)
             {
                 var col = overlaps[i];
                 if (col == null) continue;
                 if (ignore != null && (col.transform.IsChildOf(ignore.transform) || col.ToBaseEntity() == ignore)) continue;
-                return false;
+                if(leaving!=null&&leaving.Contains(col))continue;
+                groundFailure="clearance: "+col.name+" layer="+LayerMask.LayerToName(col.gameObject.layer); return false;
             }
             return true;
         }
-        private bool Segment(Vector3 from, Vector3 to, Vector3 center, BradleyAPC ignore)
+        private bool Segment(Vector3 from, Vector3 to, Vector3 center, BradleyAPC ignore, bool departure = false)
         {
             int samples = Math.Max(1, Mathf.CeilToInt(FlatDistance(from, to) / 2f));
             for (int i = 0; i <= samples; i++)
-                if (!Ground(Vector3.Lerp(from, to, (float)i / samples), center, ignore, out var ground) ||
+                if (!Ground(Vector3.Lerp(from, to, (float)i / samples), center, ignore, out var ground, departure && FlatDistance(from,Vector3.Lerp(from,to,(float)i/samples)) < 6f) ||
                     Mathf.Abs(ground.y - Mathf.Lerp(from.y, to.y, (float)i / samples)) > 1.2f) return false;
             return true;
         }
-        private List<Vector3> Plan(Vector3 center, Vector3 start, BradleyAPC ignore)
+        // Recovery follows our own recently traversed track using the chassis footprint,
+        // not the larger square reserved for free pivoting in the normal planner.
+        private bool RecoveryClear(Battle b,Vector3 target)
         {
+            var tank=b.Tank;Vector3 from=tank.transform.position;
+            float distance=FlatDistance(from,target);
+            if(distance>12f||FlatDistance(target,b.Center)>Radius-Clearance-3f)return false;
+            // An inflated hull may already touch a tree/rock after a pivot. Allow
+            // leaving only that initial overlap, only while moving away from it;
+            // new overlaps and an obstructed destination remain forbidden.
+            var leaving=new HashSet<Collider>();
+            Vector3 probe=from+Vector3.up*2.2f;
+            int count=Physics.OverlapBoxNonAlloc(probe,new Vector3(2.2f,1.5f,3.8f),overlaps,
+                Quaternion.Euler(0,tank.transform.eulerAngles.y,0),navigationObstacleMask,QueryTriggerInteraction.Ignore);
+            if(count>=overlaps.Length)return false;
+            Vector3 travel=target-from;travel.y=0;
+            for(int n=0;n<count;n++)
+            {
+                var col=overlaps[n];if(col==null||col.transform.IsChildOf(tank.transform)||col.ToBaseEntity()==tank)continue;
+                Vector3 away=probe-col.ClosestPoint(probe);away.y=0;
+                if(Vector3.Dot(travel,away)<=0.1f)return false;
+                leaving.Add(col);
+            }
+            int samples=Math.Max(1,Mathf.CeilToInt(distance));
+            for(int i=0;i<=samples;i++)
+            {
+                var p=Vector3.Lerp(from,target,(float)i/samples);
+                if(!Ground(p,b.Center,tank,out var ground,true,i<samples?leaving:null)||Mathf.Abs(ground.y-p.y)>1.2f)return false;
+            }
+            return true;
+        }
+        private bool BeginRecovery(Battle b)
+        {
+            if(b.Trail.Count<2||b.Recoveries>=3)return false;
+            var tank=b.Tank;geometryBudget=1200;
+            for(int i=b.Trail.Count-1;i>=0;i--)
+            {
+                var target=b.Trail[i];float distance=FlatDistance(tank.transform.position,target);
+                if(distance<4f||distance>10f)continue;
+                Vector3 toward=target-tank.transform.position;toward.y=0;
+                bool reverse=Vector3.Angle(tank.transform.forward,toward)>90f;
+                if(Vector3.Angle(tank.transform.forward,reverse?-toward:toward)>25f)continue;
+                if(geometryBudget<120)break;
+                if(!RecoveryClear(b,target))continue;
+                SetPath(b,new List<Vector3>{tank.transform.position,target});
+                b.RecoveryReverse=reverse;b.PreferredHeading=toward.normalized;
+                b.RecoveryOrigin=tank.transform.position;b.RecoveryTarget=target;b.RecoveryUntil=Time.realtimeSinceStartup+8f;b.Recoveries++;
+                b.NextProbe=0;b.Trail.RemoveRange(i+1,b.Trail.Count-i-1);
+                Puts($"Motion recovery tier={b.Tier} from={tank.transform.position} to={target} cause={b.MotionFailure}");
+                return true;
+            }
+            return false;
+        }
+        private void DriveRecovery(Battle b)
+        {
+            var tank=b.Tank;float now=Time.realtimeSinceStartup;
+            if(now>=b.RecoveryUntil||FlatDistance(tank.transform.position,b.RecoveryTarget)<1.5f)
+            {b.RecoveryUntil=0;b.NextPlan=0;b.Blocked=true;Brake(tank);return;}
+            if(now>=b.NextProbe)
+            {
+                b.NextProbe=now+0.2f;geometryBudget=600;
+                if(!RecoveryClear(b,b.RecoveryTarget))
+                {b.MotionFailure="recovery: "+groundFailure;b.RecoveryUntil=0;Brake(tank);return;}
+            }
+            Vector3 forward=b.RecoveryReverse?tank.transform.position-b.RecoveryTarget:b.RecoveryTarget-tank.transform.position;forward.y=0;
+            float angle=Vector3.SignedAngle(tank.transform.forward,forward,Vector3.up);
+            // No pivot in the smaller recovery corridor: stop if the hull deviates.
+            if(Mathf.Abs(angle)>30f){b.RecoveryUntil=0;Brake(tank);return;}
+            tank.turning=Mathf.Clamp(angle/90f,-0.25f,0.25f);
+            tank.throttle=b.RecoveryReverse?-0.3f:0.3f;
+            tank.stoppingDist=1.5f;
+            try{tank.DoPhysicsMove();}finally{tank.stoppingDist=2f;}
+            if(tank.myRigidBody.linearVelocity.magnitude>2f)tank.ApplyBrakes(1f);
+            if(tank.impactDamager!=null)tank.impactDamager.damageEnabled=false;
+            tank.SendNetworkUpdate();
+        }
+        private List<Vector3> Plan(Vector3 center, Vector3 start, BradleyAPC ignore, Vector3 preferred = default(Vector3))
+        {
+            // Connect from the actual hull position first. A valid vehicle position
+            // must not depend on a single rounded 8 m grid node being traversable.
+            Vector3 heading=preferred.sqrMagnitude>0.01f?preferred:(ignore!=null?ignore.transform.forward:(center-start).normalized);
+            heading.y=0;if(heading.sqrMagnitude<0.01f)heading=Vector3.forward;
+            foreach(float offset in new[]{0f,30f,-30f,60f,-60f,90f,-90f,120f,-120f,150f,-150f,180f})
+            {
+                Vector3 direction=Quaternion.AngleAxis(offset,Vector3.up)*heading.normalized;
+                foreach(float length in new[]{20f,12f})
+                {
+                    if(Ground(start+direction*length,center,ignore,out var goalPoint)&&Segment(start,goalPoint,center,ignore,true))
+                        return new List<Vector3>{start,goalPoint};
+                    if(geometryBudget<120)break;
+                }
+                if(geometryBudget<120)break;
+            }
             var positions = new Dictionary<int, Vector3>();
             var invalid = new HashSet<int>();
             var edges = new Dictionary<long, bool>();
@@ -467,7 +630,7 @@ namespace Oxide.Plugins
             int sx = Mathf.Clamp(Mathf.RoundToInt((start.x - center.x) / Step) + Width / 2, 0, Width - 1);
             int sz = Mathf.Clamp(Mathf.RoundToInt((start.z - center.z) / Step) + Width / 2, 0, Width - 1);
             int first = sz * Width + sx;
-            if (!Open(first) || !Segment(start, positions[first], center, ignore)) return null;
+            if (!Open(first) || !Segment(start, positions[first], center, ignore,true)) return null;
             for (int attempt = 0; attempt < 8 && probes <= 240; attempt++)
             {
                 // Short connected legs keep each physics-query budget predictable;
@@ -485,7 +648,7 @@ namespace Oxide.Plugins
                 if (found == null) continue;
                 var result = new List<Vector3> { start };
                 result.AddRange(found.Select(i => positions[i]));
-                while(result.Count>2&&FlatDistance(start,result[1])<6f&&Segment(start,result[2],center,ignore))result.RemoveAt(1);
+                while(result.Count>2&&FlatDistance(start,result[1])<6f&&Segment(start,result[2],center,ignore,true))result.RemoveAt(1);
                 return result;
             }
             return null;
@@ -504,24 +667,28 @@ namespace Oxide.Plugins
             if (FlatDistance(tank.transform.position, t.Center) > Radius - Clearance ||
                 Vector3.Angle(tank.transform.up, Vector3.up) > 40f)
             { End(t,true,"坦克越界或倾覆"); return; }
+            if(t.RecoveryUntil>0){DriveRecovery(t);return;}
             while (tank.currentPathIndex < tank.currentPath.Count &&
-                FlatDistance(tank.transform.position, tank.currentPath[tank.currentPathIndex]) < 4f) tank.currentPathIndex++;
+                FlatDistance(tank.transform.position, tank.currentPath[tank.currentPathIndex]) < 2f) tank.currentPathIndex++;
             if (tank.currentPathIndex >= tank.currentPath.Count || t.Blocked) { Brake(tank); return; }
             Vector3 destination = tank.currentPath[tank.currentPathIndex];
             if (Time.realtimeSinceStartup >= t.NextProbe)
             {
                 t.NextProbe = Time.realtimeSinceStartup + 0.25f;
-                geometryBudget = 120;
-                t.Blocked = !Segment(tank.transform.position, destination, t.Center, tank);
+                geometryBudget = 240;
+                groundFailure=null;
+                t.Blocked = !Segment(tank.transform.position, destination, t.Center, tank,true);
+                if(t.Blocked)t.MotionFailure="drive: "+groundFailure;
                 if (t.Blocked) { Brake(tank); return; }
             }
             tank.destination = destination;
             Vector3 direction = destination - tank.transform.position; direction.y = 0;
             float angle = Vector3.SignedAngle(tank.transform.forward, direction, Vector3.up);
             tank.turning = Mathf.Abs(angle) < 5f ? 0f : Mathf.Clamp(angle / 45f, -1f, 1f);
-            tank.throttle = Mathf.Abs(angle) > 35f || tank.myRigidBody.linearVelocity.magnitude > 4f ? 0f : 0.35f;
+            float speedLimit=FlatDistance(tank.transform.position,destination)<6f?1.2f:4f;
+            tank.throttle = Mathf.Abs(angle) > 35f || tank.myRigidBody.linearVelocity.magnitude > speedLimit ? 0f : (speedLimit<2f?0.2f:0.35f);
             tank.DoPhysicsMove(); // Wheels and rigidbody move the tank; never write its transform.
-            if (tank.myRigidBody.linearVelocity.magnitude > 4f) tank.ApplyBrakes(1f);
+            if (tank.myRigidBody.linearVelocity.magnitude > (Mathf.Abs(angle)>35f?1.2f:speedLimit)) tank.ApplyBrakes(1f);
             // DoPhysicsMove reenables this flag: clear it before the next physics simulation.
             if (tank.impactDamager != null) tank.impactDamager.damageEnabled = false;
             tank.SendNetworkUpdate();
@@ -538,21 +705,27 @@ namespace Oxide.Plugins
         {
             if (trial == null) return;
             var t = trial; var tank = t.Tank; float now = Time.realtimeSinceStartup;
-            var owner = BasePlayer.FindByID(t.Owner);
-            if (tank == null || tank.IsDestroyed || false)
+            if (tank == null || tank.IsDestroyed)
             { End(t,true,"坦克丢失"); return; }
             if (FlatDistance(tank.transform.position, t.LastProgressPosition) > 2f)
-            { t.LastProgressPosition = tank.transform.position; t.LastProgress = now; }
-            if (now - t.LastProgress > 45f) { End(t,true,"坦克持续卡住"); return; }
+            {
+                t.LastProgressPosition = tank.transform.position; t.LastProgress = now;
+                if(t.RecoveryUntil<=0)
+                {if(t.Recoveries>0&&FlatDistance(tank.transform.position,t.RecoveryOrigin)>16f)t.Recoveries=0;t.Trail.Add(tank.transform.position);if(t.Trail.Count>40)t.Trail.RemoveAt(0);}
+            }
+            if(t.RecoveryUntil>0)return;
+            if (now - t.LastProgress > 45f) { Puts($"Motion stopped position={tank.transform.position} yaw={tank.transform.eulerAngles.y:F1} blocked={t.Blocked} path={tank.currentPathIndex}/{tank.currentPath.Count} velocity={tank.myRigidBody.linearVelocity} probes={t.MotionFailure}"); End(t,true,"坦克持续卡住"); return; }
             if (now < t.NextPlan) return;
             if (t.Blocked || tank.currentPathIndex >= tank.currentPath.Count || now - t.LastProgress > 10f)
             {
                 t.NextPlan = now + 5f; t.Replans++;
                 geometryBudget = 3000;
                 Brake(tank);
-                var path = Plan(t.Center, tank.transform.position, tank);
-                if (path != null) SetPath(t,path);
-                else t.Blocked = true;
+                if(now-t.LastProgress>10f&&BeginRecovery(t))return;
+                geometryBudget=3000;
+                var path = ResumePatrol(t);
+                if (path != null) {SetPath(t,path);t.PreferredHeading=Vector3.zero;}
+                else {t.Blocked = true;t.MotionFailure="plan: "+groundFailure;BeginRecovery(t);}
             }
         }
         private bool? Damage(BaseEntity victim,HitInfo hit)
@@ -821,8 +994,8 @@ namespace Oxide.Plugins
             if(arg.Connection!=null&&arg.Connection.authLevel<2)return;
             string mode=arg.GetString(0,"status");
             if(mode=="cleanupall"){foreach(var test in data.Battles.Where(x=>x.Test).ToArray())End(test,false,"并发测试结束");arg.ReplyWith("All test battles cleared");return;}
-            if(mode=="all"){arg.ReplyWith(JsonConvert.SerializeObject(data.Battles.Where(x=>x.Test).Select(x=>new{tier=x.Tier,phase=x.Phase,position=x.Tank!=null&&!x.Tank.IsDestroyed?x.Tank.transform.position.ToString():"dead",replans=x.Replans,blocked=x.Blocked,yaw=x.Tank!=null&&!x.Tank.IsDestroyed?x.Tank.transform.eulerAngles.y:0,groundFailure=groundFailure,hp=x.Tank!=null&&!x.Tank.IsDestroyed?x.Tank.Health():0})));return;}
-            var b=data?.Battles.FirstOrDefault(x=>x.Test);
+            if(mode=="all"){arg.ReplyWith(JsonConvert.SerializeObject(data.Battles.Where(x=>x.Test).Select(x=>new{tier=x.Tier,phase=x.Phase,position=x.Tank!=null&&!x.Tank.IsDestroyed?x.Tank.transform.position.ToString():"dead",replans=x.Replans,blocked=x.Blocked,yaw=x.Tank!=null&&!x.Tank.IsDestroyed?x.Tank.transform.eulerAngles.y:0,groundFailure=x.MotionFailure,recoveries=x.Recoveries,recovering=x.RecoveryUntil>0,speed=x.Tank!=null&&!x.Tank.IsDestroyed?x.Tank.myRigidBody.linearVelocity.magnitude:0,throttle=x.Tank!=null&&!x.Tank.IsDestroyed?x.Tank.throttle:0,turning=x.Tank!=null&&!x.Tank.IsDestroyed?x.Tank.turning:0,idle=Time.realtimeSinceStartup-x.LastProgress,hp=x.Tank!=null&&!x.Tank.IsDestroyed?x.Tank.Health():0})));return;}
+            var b=data?.Battles.FirstOrDefault(x=>x.Test&&(mode!="status"||arg.GetString(1,"")==""||x.Tier==arg.GetString(1)));
             if(mode=="auto")
             {
                 string tier=arg.GetString(1,"easy");
@@ -852,8 +1025,8 @@ namespace Oxide.Plugins
             var npcs=entities.Where(x=>x.Value.Battle==b&&x.Value.Kind=="npc"&&x.Key!=null&&!x.Key.IsDestroyed).Select(x=>(ScientistNPC)x.Key).ToArray();
             var rewards=b.Rewards.Select(id=>BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as BaseEntity).Where(e=>e!=null).ToArray();
             arg.ReplyWith(JsonConvert.SerializeObject(new {phase=b.Phase,tier=b.Tier,tankHP=b.Tank!=null&&!b.Tank.IsDestroyed?b.Tank.Health():0,
-                groundFailure=groundFailure,position=b.Tank!=null&&!b.Tank.IsDestroyed?b.Tank.transform.position.ToString():"dead",replans=b.Replans,npcs=npcs.Length,
-                motion=b.Tank!=null&&!b.Tank.IsDestroyed? new {blocked=b.Blocked,throttle=b.Tank.throttle,turning=b.Tank.turning,brake=b.Tank.brake,index=b.Tank.currentPathIndex,path=b.Tank.currentPath.Select(p=>p.ToString()).ToArray(),velocity=b.Tank.myRigidBody.linearVelocity.ToString(),wheels=b.Tank.GetComponentsInChildren<WheelCollider>().Select(w=>new {enabled=w.enabled,grounded=w.isGrounded,torque=w.motorTorque,brake=w.brakeTorque}).ToArray()}:null,
+                groundFailure=b.MotionFailure,position=b.Tank!=null&&!b.Tank.IsDestroyed?b.Tank.transform.position.ToString():"dead",replans=b.Replans,npcs=npcs.Length,
+                motion=b.Tank!=null&&!b.Tank.IsDestroyed? new {blocked=b.Blocked,throttle=b.Tank.throttle,turning=b.Tank.turning,brake=b.Tank.brake,index=b.Tank.currentPathIndex,recoveries=b.Recoveries,reversing=b.RecoveryUntil>0,path=b.Tank.currentPath.Select(p=>p.ToString()).ToArray(),velocity=b.Tank.myRigidBody.linearVelocity.ToString(),wheels=b.Tank.GetComponentsInChildren<WheelCollider>().Select(w=>new {enabled=w.enabled,grounded=w.isGrounded,torque=w.motorTorque,brake=w.brakeTorque}).ToArray()}:null,
                 normal=npcs.Count(n=>n.MaxHealth()==150),heavy=npcs.Count(n=>n.MaxHealth()==300),
                 weapons=npcs.Select(n=>n.inventory.containerBelt.itemList.FirstOrDefault()?.info.shortname).ToArray(),
                 navigatorReady=npcs.Count(n=>n.Brain?.Navigator?.Agent!=null),
@@ -862,9 +1035,18 @@ namespace Oxide.Plugins
                 crates=rewards.OfType<LootContainer>().Count(),locked=rewards.OfType<LockedByEntCrate>().Count(c=>c.lockingEnt!=null),
                 items=rewards.OfType<LootContainer>().Sum(c=>c.inventory?.itemList.Count??0),debris=rewards.OfType<HelicopterDebris>().Count()}));
         }
+        [ConsoleCommand("tankchallenge.maintenance")]
+        private void Maintenance(ConsoleSystem.Arg arg)
+        {
+            if(arg.Connection!=null&&arg.Connection.authLevel<2)return;
+            if(arg.Args==null||arg.Args.Length!=1){arg.ReplyWith("Use tankchallenge.maintenance true|false");return;}
+            if(!bool.TryParse(arg.GetString(0),out bool paused)){arg.ReplyWith("Expected true or false");return;}
+            settings.Enabled=!paused;Config.WriteObject(settings,true);
+            arg.ReplyWith("Player tank signals enabled="+settings.Enabled);
+        }
         [ConsoleCommand("tankchallenge.status")]
         private void Status(ConsoleSystem.Arg arg)
-        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.0.0 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0}");}
+        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.0.1 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0}");}
 
     }
 }
