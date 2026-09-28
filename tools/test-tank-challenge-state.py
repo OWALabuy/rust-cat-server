@@ -39,6 +39,7 @@ class Program {
   Check(p.data.Refunds.Count==1&&!p.data.Cooldowns[1].ContainsKey("easy")&&p.data.Cooldowns[1]["hard"]==7000,"refund clears only this tier");
   Check(e.IsDestroyed&&p.data.Battles.Count==0,"failure removes enemy and releases slot");
   p.End(b,true,"duplicate");Check(p.data.Refunds.Count==1,"end callback idempotency");
+  foreach(var phase in new[]{"delivery","descending"}){p=Scenario(phase);p.End(p.data.Battles[0],true,"air interruption");Check(p.data.Refunds.Count==1&&!p.data.Cooldowns[1].ContainsKey("easy"),"air interruption refunds own tier once");}
   foreach(var phase in new[]{"settling","scientists"}){p=Scenario(phase);p.End(p.data.Battles[0],true,"failure");Check(p.data.Refunds.Count==0&&p.data.Cooldowns[1]["easy"]==4600,"no refund after settlement begins");}
   p=Scenario();p.End(p.data.Battles[0],false,"timeout");Check(p.data.Refunds.Count==0&&p.data.Cooldowns[1].ContainsKey("easy"),"voluntary or timeout keeps cost");
   p=Scenario(test:true);p.End(p.data.Battles[0],true,"failure");Check(p.data.Refunds.Count==0,"test never enters formal economy");
@@ -67,6 +68,7 @@ class Program {
   Check(p.Damage(new BaseEntity{OwnerID=1},new HitInfo{Initiator=tank})==false,"owned non-building remains protected");
   Check(p.Damage(tank,new HitInfo{Initiator=outsider})==false,"outsider cannot steal tank kill");
   Check(p.Damage(tank,new HitInfo{Initiator=owner})==true,"owner can damage tank");
+  foreach(var phase in new[]{"delivery","descending"}){b.Phase=phase;Check(p.Damage(tank,new HitInfo{Initiator=owner})==false,"airborne tank invulnerable");Check(p.Damage(owner,new HitInfo{Initiator=tank})==false,"airborne tank cannot attack");}b.Phase="tank";
   var turret=new AutoTurret{OwnerID=2};Check(p.Damage(npc,new HitInfo{Initiator=turret})==true,"team turret can hit scientist");
   Check(p.Damage(tank,new HitInfo{Initiator=turret})==false,"turret cannot hit tank");
   p.members.Remove(2);Check(p.Damage(npc,new HitInfo{Initiator=turret})==false,"departed member turret loses access");

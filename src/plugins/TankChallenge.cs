@@ -13,7 +13,7 @@ using Rust.Ai.Gen2;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallenge", "OWALabuy", "1.0.1")]
+    [Info("TankChallenge", "OWALabuy", "1.1.0")]
     [Description("Four-tier smoke summoned PVE tank challenges with scientists, owned loot and durable refunds.")]
     public class TankChallenge : RustPlugin
     {
@@ -21,6 +21,8 @@ namespace Oxide.Plugins
         private const string Prefab = "assets/prefabs/npc/m2bradley/bradleyapc.prefab";
         private const string NormalNpc = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley.prefab";
         private const string HeavyNpc = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley_heavy.prefab";
+        private const string PlanePrefab="assets/prefabs/npc/cargo plane/cargo_plane.prefab";
+        private const string ChutePrefab="assets/prefabs/misc/parachute/parachute.prefab";
         private const string PatchId = "owalabuy.tankchallenge";
         private const float Radius = 100f, Step = 8f, Clearance = 5f;
         private const int Width = 23;
@@ -74,6 +76,12 @@ namespace Oxide.Plugins
             public bool Test, ConsumptionCommitted;
             [JsonIgnore] public Vector3 Center { get => new Vector3(X,Y,Z); set {X=value.x;Y=value.y;Z=value.z;} }
             [JsonIgnore] public BradleyAPC Tank;
+            [JsonIgnore] public CargoPlane Plane;
+            [JsonIgnore] public Vector3 Landing;
+            [JsonIgnore] public double AirStarted;
+            [JsonIgnore] public float LandingStable;
+            [JsonIgnore] public RigidbodyConstraints GroundConstraints;
+            [JsonIgnore] public WheelCollider[] Wheels;
             [JsonIgnore] public Vector3 LastProgressPosition;
             [JsonIgnore] public float LastProgress, NextProbe, NextPlan;
             [JsonIgnore] public int Replans;
@@ -100,7 +108,7 @@ namespace Oxide.Plugins
         private sealed class Record { public Battle Battle; public string Kind; public ulong Id; public double Expires; public bool Dead; public Vector3 Home; }
         public static class Rules
         {
-            public static bool Refundable(string phase, bool systemFailure, bool test) => systemFailure && !test && (phase == "preparing" || phase == "tank");
+            public static bool Refundable(string phase, bool systemFailure, bool test) => systemFailure && !test && (phase == "preparing" || phase == "delivery" || phase == "descending" || phase == "tank");
             public static bool CanDamage(bool active, bool player, bool member, bool block, bool tankSource, bool authorizedTC)
                 => active && (player ? member : block && tankSource && authorizedTC);
             public static bool CooldownActive(double until, double now) => until > now;
@@ -156,7 +164,7 @@ namespace Oxide.Plugins
                     // Recover identities before cleanup; never replay deaths or scientist waves.
                     foreach(var e in BaseNetworkable.serverEntities.OfType<BaseEntity>().Where(e=>e.OwnerID==b.Token).ToArray())
                         entities[e]=new Record{Battle=b,Kind=e is BradleyAPC?"tank":"npc",Id=e.net.ID.Value};
-                    if(b.Phase=="preparing"||b.Phase=="tank")
+                    if(Rules.Refundable(b.Phase,true,false))
                         if(!b.ConsumptionCommitted&&OriginalRestored(b.Owner,b.OriginalItem,b.OriginalAmount))
                         {if(data.Cooldowns.TryGetValue(b.Owner,out var cd)&&cd.TryGetValue(b.Tier,out var until)&&until==b.CooldownUntil)cd.Remove(b.Tier);b.Phase="rolledback";}
                     End(b,true,"服务器／插件重载");
@@ -253,11 +261,11 @@ namespace Oxide.Plugins
             if(!Save()){End(b,true,"保存开场失败");return;}
             try
             {
-                SpawnTank(b,start,route);
-                b.Phase="tank";SetCooldown(b);
+                StartDelivery(b,start,route);
+                SetCooldown(b);
                 if(!Save()||!SaveRestore.Save(true))throw new Exception("Cannot checkpoint consumed signal and spawned tank");
                 b.ConsumptionCommitted=true;if(!Save())throw new Exception("Cannot record native checkpoint");
-                player.ChatMessage($"{Tiers[key].Name}坦克已召唤：{Tiers[key].Health:F0} 血，{Tiers[key].Crates} 箱；击毁后出现 {Tiers[key].Normal+Tiers[key].Heavy} 名科学家。");
+                player.ChatMessage($"{Tiers[key].Name}坦克运输机已出发，约 20 秒后投放；坦克落地后开战：{Tiers[key].Health:F0} 血，{Tiers[key].Crates} 箱；击毁后出现 {Tiers[key].Normal+Tiers[key].Heavy} 名科学家。");
             }
             catch(Exception ex){PrintError(ex.ToString());End(b,true,"坦克生成故障");}
         }
@@ -271,14 +279,14 @@ namespace Oxide.Plugins
             if(data.Battles.Any(b=>FlatDistance(b.Center,p.transform.position)<200f))return "距其他挑战中心不足 200 米";
             return null;
         }
-        private bool TryLocation(Vector3 center,out Vector3 start,out List<Vector3> path)
+        private bool TryLocation(Vector3 center,out Vector3 start,out List<Vector3> path,bool slopeTest=false)
         {
             start=default(Vector3);path=null;geometryBudget=6000;
             for(int i=0;i<32&&geometryBudget>0;i++)
             {
                 float a=UnityEngine.Random.Range(0f,Mathf.PI*2);
                 var pos=center+new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*UnityEngine.Random.Range(40f,60f);
-                if(Ground(pos,center,null,out start)&&SpawnClear(start,center)&&(path=Plan(center,start,null))!=null&&PatrolClear(path,center))
+                if(Ground(pos,center,null,out start)&&(!slopeTest||Vector3.Angle(TerrainMeta.HeightMap.GetNormal(start),Vector3.up)>=8f)&&SpawnClear(start,center)&&(path=Plan(center,start,null))!=null&&PatrolClear(path,center))
                 {
                     // A complete return is validated before the tank is created.
                     // Prefer a small triangle when room permits; otherwise retrace
@@ -343,6 +351,78 @@ namespace Oxide.Plugins
             }
             return true;
         }
+        private void StartDelivery(Battle b,Vector3 landing,List<Vector3> route)
+        {
+            b.Landing=landing;b.Patrol=new List<Vector3>(route);b.Phase="delivery";b.AirStarted=Now;
+            var heading=(route[1]-route[0]);heading.y=0;heading.Normalize();
+            float altitude=landing.y+120f;
+            for(int n=-20;n<=20;n++)altitude=Mathf.Max(altitude,TerrainMeta.HeightMap.GetHeight(landing+heading*n*50f)+80f);
+            var drop=new Vector3(landing.x,altitude,landing.z);
+            var plane=GameManager.server.CreateEntity(PlanePrefab,drop-heading*1000f,Quaternion.LookRotation(heading)) as CargoPlane;
+            if(plane==null)throw new Exception("Cargo plane unavailable");
+            b.Plane=plane;entities[plane]=new Record{Battle=b,Kind="delivery"};plane.OwnerID=b.Token;plane.enableSaving=false;
+            plane.InitDropPosition(landing);plane.Spawn();entities[plane].Id=plane.net.ID.Value;
+            AccessTools.Field(typeof(CargoPlane),"dropped").SetValue(plane,true); // Never emit a free native supply crate.
+            AccessTools.Field(typeof(CargoPlane),"startPos").SetValue(plane,drop-heading*1000f);
+            AccessTools.Field(typeof(CargoPlane),"endPos").SetValue(plane,drop+heading*1000f);
+            AccessTools.Field(typeof(CargoPlane),"secondsToTake").SetValue(plane,40f);
+            AccessTools.Field(typeof(CargoPlane),"secondsTaken").SetValue(plane,0f);
+            plane.transform.SetPositionAndRotation(drop-heading*1000f,Quaternion.LookRotation(heading));plane.SendNetworkUpdateImmediate();
+        }
+        private static bool PlanePrefix(CargoPlane __instance)
+        {
+            var r=instance?.Find(__instance);if(r==null||r.Battle.Phase!="delivery")return true;
+            if((float)AccessTools.Field(typeof(CargoPlane),"secondsTaken").GetValue(__instance)+Time.deltaTime<20f)return true;
+            try {instance.ReleaseTank(r.Battle);}
+            catch(Exception ex){instance.PrintError("Tank airdrop: "+ex);instance.End(r.Battle,true,"空投异常");return false;}
+            return true;
+        }
+        private void ReleaseTank(Battle b)
+        {
+            b.Phase="descending";b.AirStarted=Now;
+            var aerial=new Vector3(b.Landing.x,b.Plane.transform.position.y-8f,b.Landing.z);
+            SpawnTank(b,aerial,b.Patrol);
+            var body=b.Tank.myRigidBody;b.GroundConstraints=body.constraints;
+            body.constraints=RigidbodyConstraints.FreezePositionX|RigidbodyConstraints.FreezePositionZ|RigidbodyConstraints.FreezeRotation;
+            body.linearVelocity=Vector3.down*5f;
+            // Four native deployed canopies, visual-only: no mounted player, collision or item payout.
+            foreach(float x in new[]{-1.8f,1.8f})foreach(float z in new[]{-2.8f,2.8f})
+            {
+                var chute=GameManager.server.CreateEntity(ChutePrefab,aerial+Vector3.up*3f) as Parachute;
+                if(chute==null)throw new Exception("Parachute unavailable");
+                entities[chute]=new Record{Battle=b,Kind="canopy"};chute.OwnerID=b.Token;chute.enableSaving=false;
+                chute.Spawn();entities[chute].Id=chute.net.ID.Value;
+                foreach(var collider in chute.GetComponentsInChildren<Collider>())collider.enabled=false;
+                foreach(var rb in chute.GetComponentsInChildren<Rigidbody>()){rb.isKinematic=true;rb.detectCollisions=false;}
+                chute.SetParent(b.Tank,false,false);chute.transform.localPosition=new Vector3(x,2.5f,z);chute.transform.localRotation=Quaternion.identity;
+                chute.SendNetworkUpdateImmediate();
+            }
+            Save();
+        }
+        private void Descend(Battle b)
+        {
+            var tank=b.Tank;var body=tank.myRigidBody;Brake(tank);tank.SendNetworkUpdate();
+            if(Now-b.AirStarted>180){End(b,true,"空投落地超时");return;}
+            float height=tank.transform.position.y-b.Landing.y;
+            if(height>6f){body.linearVelocity=Vector3.down*5f;return;}
+            body.constraints=RigidbodyConstraints.FreezePositionX|RigidbodyConstraints.FreezePositionZ;
+            if(body.linearVelocity.y < -2f)body.linearVelocity=new Vector3(0,-2f,0);
+            bool stable=b.Wheels.Count(w=>w.isGrounded)>=4&&
+                Vector3.Angle(tank.transform.up,Vector3.up)<30f&&Mathf.Abs(body.linearVelocity.y)<0.5f;
+            b.LandingStable=stable?b.LandingStable+Time.fixedDeltaTime:0f;
+            if(b.LandingStable<0.6f)return;
+            foreach(var pair in entities.Where(x=>x.Value.Battle==b&&x.Value.Kind=="canopy").ToArray())if(pair.Key!=null&&!pair.Key.IsDestroyed)pair.Key.Kill();
+            body.constraints=b.GroundConstraints;
+            b.Phase="tank";b.LastProgress=Time.realtimeSinceStartup;b.LastProgressPosition=tank.transform.position;
+            b.Trail.Clear();b.Trail.Add(tank.transform.position);b.NextProbe=0;b.NextPlan=0;SetPath(b,b.Patrol);Save();
+            BasePlayer.FindByID(b.Owner)?.ChatMessage("坦克已落地，挑战开始！");
+            Puts("Airdrop landed: "+b.Id+" slope="+Vector3.Angle(tank.transform.up,Vector3.up).ToString("F1"));
+        }
+        private static bool CanopyPrefix(Parachute __instance)=>instance?.Find(__instance)?.Kind!="canopy";
+        private static bool CanopySamPrefix(Parachute __instance,ref bool __result)
+        {if(instance?.Find(__instance)?.Kind!="canopy")return true;__result=false;return false;}
+        private object CanMountEntity(BasePlayer player,BaseMountable mount)
+        {return Find(mount)?.Kind=="canopy"||Find(mount?.GetParentEntity())?.Kind=="canopy"?(object)false:null;}
         private void SpawnTank(Battle b,Vector3 start,List<Vector3> path)
         {
             var tank=GameManager.server.CreateEntity(Prefab,start+Vector3.up*0.2f,Quaternion.LookRotation((path.First(p=>FlatDistance(p,path[0])>0.5f)-path[0]).normalized)) as BradleyAPC;
@@ -352,6 +432,7 @@ namespace Oxide.Plugins
             tank.ScientistSpawnCount=0;tank.ScientistSpawns=new List<BradleyAPC.ScientistSpawnGroup>();tank.maxCratesToSpawn=Tiers[b.Tier].Crates;
             DisableTriggers(tank);tank.Spawn();tank.CancelInvoke(tank.BuildingCheck);tank.CancelInvoke(tank.UpdateTargetList);tank.CancelInvoke(tank.UpdateTargetVisibilities);
             tank.StopAllCoroutines();tank.targetList.Clear();DisableTriggers(tank);
+            b.Wheels=tank.GetComponentsInChildren<WheelCollider>();
             b.TankId=tank.net.ID.Value;entities[tank].Id=b.TankId;
             tank.InitializeHealth(Tiers[b.Tier].Health,Tiers[b.Tier].Health);tank.myRigidBody.isKinematic=false;tank.stoppingDist=2f;
             b.LastProgress=Time.realtimeSinceStartup;b.LastProgressPosition=start;b.Trail.Add(start);b.Patrol=new List<Vector3>(path);SetPath(b,path);
@@ -481,7 +562,7 @@ namespace Oxide.Plugins
             geometryBudget -= 6;
             if (FlatDistance(requested, center) > Radius - Clearance - 3f) { groundFailure="boundary"; return false; }
             if (!GroundRay(requested + Vector3.up * 12f,30f,ignore,out var hit)) { groundFailure="ground ray"; return false; }
-            if (hit.collider.ToBaseEntity() != null || Vector3.Angle(hit.normal, Vector3.up) > (recovery ? 20f : 16f)) { groundFailure="ground entity/slope"; return false; }
+            if (hit.collider.ToBaseEntity() != null || Vector3.Angle(hit.normal, Vector3.up) > (recovery ? 28f : 25f)) { groundFailure="ground entity/slope"; return false; }
             point = hit.point;
             if (TerrainMeta.WaterMap.GetHeight(point) > point.y - 0.3f) { groundFailure="water"; return false; }
             // Four support samples reject cliffs/ledges even if the center is flat.
@@ -490,12 +571,11 @@ namespace Oxide.Plugins
                 float a = i * Mathf.PI / 2;
                 Vector3 sample = point + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (recovery ? 2.5f : Clearance);
                 if (!GroundRay(sample + Vector3.up * 3f,6f,ignore,out var support) ||
-                    support.collider.ToBaseEntity() != null || Mathf.Abs(support.point.y - point.y) > 1.2f ||
-                    Vector3.Angle(support.normal, Vector3.up) > (recovery ? 20f : 16f)) { groundFailure="support ledge/slope"; return false; }
+                    support.collider.ToBaseEntity() != null || !SupportValid(point,hit.normal,support.point,support.normal,recovery)) { groundFailure="support ledge/slope"; return false; }
             }
             // Conservative square clearance permits turning at each route node.
-            int count = Physics.OverlapBoxNonAlloc(point + Vector3.up * 2.2f, recovery ? new Vector3(2.2f,1.5f,3.8f) : new Vector3(Clearance, 1.5f, Clearance),
-                overlaps, recovery && ignore != null ? Quaternion.Euler(0,ignore.transform.eulerAngles.y,0) : Quaternion.identity, navigationObstacleMask, QueryTriggerInteraction.Ignore);
+            int count = Physics.OverlapBoxNonAlloc(point + hit.normal * 2.2f, recovery ? new Vector3(2.2f,1.5f,3.8f) : new Vector3(Clearance, 1.5f, Clearance),
+                overlaps, Quaternion.FromToRotation(Vector3.up,hit.normal) * (recovery && ignore != null ? Quaternion.Euler(0,ignore.transform.eulerAngles.y,0) : Quaternion.identity), navigationObstacleMask, QueryTriggerInteraction.Ignore);
             if (count >= overlaps.Length) { groundFailure="overlap capacity"; return false; }
             for (int i = 0; i < count; i++)
             {
@@ -507,12 +587,19 @@ namespace Oxide.Plugins
             }
             return true;
         }
+        private static bool SupportValid(Vector3 origin,Vector3 normal,Vector3 point,Vector3 supportNormal,bool recovery)
+        { return Mathf.Abs(Vector3.Dot(point-origin,normal))<=0.8f&&Vector3.Angle(supportNormal,Vector3.up)<=(recovery?28f:25f); }
         private bool Segment(Vector3 from, Vector3 to, Vector3 center, BradleyAPC ignore, bool departure = false)
         {
             int samples = Math.Max(1, Mathf.CeilToInt(FlatDistance(from, to) / 2f));
+            var previous=from;
             for (int i = 0; i <= samples; i++)
-                if (!Ground(Vector3.Lerp(from, to, (float)i / samples), center, ignore, out var ground, departure && FlatDistance(from,Vector3.Lerp(from,to,(float)i/samples)) < 6f) ||
-                    Mathf.Abs(ground.y - Mathf.Lerp(from.y, to.y, (float)i / samples)) > 1.2f) return false;
+            {
+                var requested=Vector3.Lerp(from,to,(float)i/samples);
+                if(!Ground(requested,center,ignore,out var ground,departure&&FlatDistance(from,requested)<6f))return false;
+                if(i==0 ? Mathf.Abs(ground.y-from.y)>1.2f : Mathf.Abs(ground.y-previous.y)>FlatDistance(ground,previous)*0.55f+0.25f)return false;
+                previous=ground;
+            }
             return true;
         }
         // Recovery follows our own recently traversed track using the chassis footprint,
@@ -736,7 +823,7 @@ namespace Oxide.Plugins
             {
                 if(r.Kind=="tank"||r.Kind=="npc")
                 {
-                    if(r.Dead||!Ready())return false;
+                    if(r.Dead||!Ready()||(r.Kind=="tank"&&r.Battle.Phase!="tank"))return false;
                     if(Fighter(r.Battle,hit.InitiatorPlayer)&&hit.Initiator==hit.InitiatorPlayer)return true;
                     return r.Kind=="npc"&&hit.Initiator is AutoTurret turret&&Member(r.Battle,turret.OwnerID)&&data.Battles.Contains(r.Battle);
                 }
@@ -855,21 +942,51 @@ namespace Oxide.Plugins
         private void InitializeScientist(Battle b,ScientistNPC npc,Vector3 point,int attempt)
         {
             if(npc==null||npc.IsDestroyed||!data.Battles.Contains(b))return;
-            if(npc.Brain?.Navigator==null)
+            if(npc.Brain?.Navigator==null||npc.Brain.Events?.Memory==null||npc.Brain.Senses?.Memory==null)
             {
                 if(attempt<20){timer.Once(0.1f,()=>InitializeScientist(b,npc,point,attempt+1));return;}
-                PrintError("Scientist brain failed to initialize: "+b.Id);End(b,false,"增援 AI 初始化失败");return;
+                PrintError("Scientist brain failed to initialize: "+b.Id+" npc="+npc.net.ID);return;
             }
             try
             {
-                npc.Brain.LoadAIDesignAtIndex(1);
+                // Index 1 is the native stationary after-Bradley-death design; it has no Chase.
+                if(npc.Brain.InstanceSpecificDesign==null)
+                {
+                    if(!npc.Brain.LoadAIDesignAtIndex(0))throw new Exception("Scientist AI design unavailable");
+                    // ToProto creates an instance copy; never mutate the shared native design cache.
+                    var design=npc.Brain.AIDesign.ToProto(0);
+                    PrepareScientistDesign(design);
+                    npc.Brain.InstanceSpecificDesign=design;
+                }
+                if(!npc.Brain.LoadAIDesignAtIndex(0))throw new Exception("Scientist instance design unavailable");
                 if(!npc.Brain.Navigator.PlaceOnNavMesh(2f))throw new Exception("Scientist navigation placement failed");
                 npc.Brain.Navigator.CanPathFindToChaseTargetIfNoMovePoint=true;
                 npc.Brain.Events.Memory.Position.Set(point,4);npc.Brain.Events.Memory.Position.Set(point,7);
                 var target=BasePlayer.activePlayerList.FirstOrDefault(p=>Fighter(b,p));
-                if(target!=null){npc.Brain.Senses.Memory.SetKnown(target,npc,null);npc.Brain.Events.Memory.Entity.Set(target,0);npc.Brain.SwitchToState(AIState.Chase,6);}
+                if(target!=null){npc.Brain.Senses.Memory.SetKnown(target,npc,null);npc.Brain.Events.Memory.Entity.Set(target,0);SwitchScientistState(npc,AIState.Chase);}
             }
-            catch(Exception ex){PrintError("Scientist setup: "+ex);End(b,false,"增援 AI 故障");}
+            catch(Exception ex)
+            {
+                if(attempt<5){timer.Once(0.5f,()=>InitializeScientist(b,npc,point,attempt+1));return;}
+                // One NPC failure must not delete an otherwise healthy wave or replay rewards.
+                PrintError("Scientist setup exhausted retries: "+b.Id+" npc="+npc.net.ID+" "+ex);
+            }
+        }
+        private static void PrepareScientistDesign(ProtoBuf.AIDesign design)
+        {
+            var idle=design.stateContainers.FirstOrDefault(c=>(AIState)c.state==AIState.Idle);
+            if(idle==null)throw new Exception("Scientist design has no safe idle state");
+            var retired=new HashSet<int>(design.stateContainers.Where(c=>(AIState)c.state==AIState.KillSelf||(AIState)c.state==AIState.MountAPC).Select(c=>c.id));
+            foreach(var c in design.stateContainers)
+                if(c.events!=null)foreach(var e in c.events)if(retired.Contains(e.triggerStateContainer))e.triggerStateContainer=idle.id;
+            if(retired.Contains(design.defaultStateContainer))design.defaultStateContainer=idle.id;
+            design.stateContainers.RemoveAll(c=>retired.Contains(c.id));
+        }
+        private static void SwitchScientistState(ScientistNPC npc,AIState state)
+        {
+            var container=npc.Brain.AIDesign?.GetFirstStateContainerOfType(state);
+            if(container==null)throw new Exception("Scientist design has no "+state+" state");
+            npc.Brain.SwitchToState(state,container.ID);
         }
         private void Tick()
         {
@@ -881,6 +998,8 @@ namespace Oxide.Plugins
                 bool present=BasePlayer.activePlayerList.Any(p=>Real(p)&&Member(b,p.userID)&&FlatDistance(p.transform.position,b.Center)<=Radius);
                 if(present)b.Absent=0;else if(b.Absent==0)b.Absent=Now;
                 if(!b.Test&&b.Absent>0&&Now-b.Absent>=settings.Absence){End(b,false,"全队离场超过五分钟");continue;}
+                if(b.Phase=="delivery"&&(b.Plane==null||b.Plane.IsDestroyed||Now-b.AirStarted>60)){End(b,true,"运输机未完成投放");continue;}
+                if(b.Phase=="descending"&&(b.Tank==null||b.Tank.IsDestroyed)){End(b,true,"空投坦克丢失");continue;}
                 if(b.Phase=="tank")
                 {
                     if(b.Tank==null||b.Tank.IsDestroyed){End(b,true,"坦克丢失");continue;}
@@ -893,7 +1012,7 @@ namespace Oxide.Plugins
                 {
                     var npc=pair.Key as ScientistNPC;if(npc==null||npc.IsDestroyed)continue;
                     if(npc.Brain?.Navigator!=null&&FlatDistance(npc.transform.position,b.Center)>Radius-5)
-                    {npc.Brain.Events.Memory.Position.Set(pair.Value.Home,4);npc.Brain.SwitchToState(AIState.MoveToVector3,8);npc.Brain.Navigator.SetDestination(pair.Value.Home,BaseNavigator.NavigationSpeed.Normal);}
+                    {npc.Brain.Events.Memory.Position.Set(pair.Value.Home,4);npc.Brain.Events.Memory.Position.Set(pair.Value.Home,7);SwitchScientistState(npc,AIState.MoveToVector3);npc.Brain.Navigator.SetDestination(pair.Value.Home,BaseNavigator.NavigationSpeed.Normal);}
                 }
             }
             foreach(var pair in entities.Where(x=>x.Value.Expires>0&&x.Value.Expires<=Now).ToArray())if(pair.Key!=null&&!pair.Key.IsDestroyed)pair.Key.Kill();
@@ -905,6 +1024,12 @@ namespace Oxide.Plugins
             {
                 patched=false;harmony?.UnpatchAll(PatchId);harmony=new Harmony(PatchId);
                 if(FinalDestination==null||TankTarget==null)throw new Exception("Tank fields missing");
+                foreach(string field in new[]{"startPos","endPos","secondsToTake","secondsTaken","dropped"})
+                    if(AccessTools.Field(typeof(CargoPlane),field)==null)throw new Exception("Cargo plane field missing: "+field);
+                Patch(AccessTools.Method(typeof(CargoPlane),"Update"),nameof(PlanePrefix));
+                Patch(AccessTools.Method(typeof(Parachute),"VehicleFixedUpdate"),nameof(CanopyPrefix));
+                Patch(AccessTools.Method(typeof(Parachute),"OnCollision"),nameof(CanopyPrefix));
+                Patch(AccessTools.Method(typeof(Parachute),"IsValidSAMTarget"),nameof(CanopySamPrefix));
                 Patch(AccessTools.Method(typeof(BradleyAPC),"FixedUpdate"),nameof(DrivePrefix));
                 Patch(AccessTools.Method(typeof(BradleyAPC),"BuildingCheck"),nameof(SuppressPrefix));
                 Patch(AccessTools.Method(typeof(BradleyAPC),"OnSplinePathTrigger"),nameof(SuppressPrefix));
@@ -933,6 +1058,8 @@ namespace Oxide.Plugins
         private static bool DrivePrefix(BradleyAPC __instance)
         {
             var r=instance?.Find(__instance);if(r==null)return true;
+            if(!r.Dead&&r.Battle.Phase=="descending"&&instance.Ready())
+            {try{instance.Descend(r.Battle);}catch(Exception ex){instance.PrintError(ex.ToString());instance.End(r.Battle,true,"降落控制异常");}return false;}
             if(r.Dead||r.Battle.Phase!="tank"||!instance.Ready()){Brake(__instance);return false;}
             try
             {
@@ -950,6 +1077,7 @@ namespace Oxide.Plugins
             __state=new DeathState{Previous=deathScope};deathScope=null;
             var r=instance?.Find(__instance);if(r==null)return true;
             if(r.Dead||instance.cleaning)return false;
+            if(r.Battle.Phase!="tank"){instance.End(r.Battle,true,"落地前坦克异常死亡");return false;}
             r.Dead=true;r.Battle.LastProgressPosition=__instance.transform.position;r.Battle.Phase="settling";
             if(!instance.Save()){r.Battle.Phase="tank";instance.End(r.Battle,true,"死亡结算写入失败");return false;}
             deathScope=r;__state.Current=r;return true;
@@ -988,6 +1116,14 @@ namespace Oxide.Plugins
         {if(data!=null)foreach(var b in data.Battles.ToArray())End(b,true,"插件卸载");harmony?.UnpatchAll(PatchId);instance=null;}
         private void CleanupTestRewards(Battle b)
         {foreach(var id in b.Rewards){var e=BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as BaseEntity;if(e!=null&&(e.OwnerID>>48)==0x7A11)e.Kill();}TankChallengeLoot?.Call("CleanupTestRewards");}
+        [ConsoleCommand("tankchallenge.assets")]
+        private void Assets(ConsoleSystem.Arg arg)
+        {
+            if(arg.Connection!=null&&arg.Connection.authLevel<2)return;
+            if(arg.GetString(0)=="ai")
+            {foreach(var name in new[]{"scientist.bradleyapc","scientist.stationary.bradleyapc","scientist.roam"})arg.ReplyWith(name+": "+JsonConvert.SerializeObject(AIDesigns.GetByNameOrInstance(name,null).stateContainers.Select(c=>new{id=c.id,state=((AIState)c.state).ToString(),input=c.inputMemorySlot,events=c.events.Select(e=>new{type=((AIEventType)e.eventType).ToString(),to=e.triggerStateContainer}).ToArray()})));return;}
+            arg.ReplyWith(string.Join("\n",GameManifest.Current.entities.Where(p=>p.Contains("parachute")||p.Contains("cargo_plane"))));
+        }
         [ConsoleCommand("tankchallenge.test")]
         private void Test(ConsoleSystem.Arg arg)
         {
@@ -1007,17 +1143,31 @@ namespace Oxide.Plugins
                 {
                     if(BasePlayer.activePlayerList.Any(p=>!p.IsNpc&&FlatDistance(p.transform.position,center)<350)||
                        data.Battles.Any(x=>FlatDistance(x.Center,center)<300))continue;
-                    if(!TryLocation(center,out var start,out var route))continue;
+                    if(!TryLocation(center,out var start,out var route,arg.GetString(3)=="slope"))continue;
                     b=new Battle{Id=Guid.NewGuid().ToString("N"),Tier=tier,Test=true,Owner=1,Looters=new List<ulong>{1},Center=center,Started=Now,
                         Token=0x7A12000000000000UL|(BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(),0)&0x0000FFFFFFFFFFFFUL)};
                     data.Battles.Add(b);
-                    try{SpawnTank(b,start,route);b.Phase="tank";Save();arg.ReplyWith("Isolated test spawned: "+tier+" at "+start);return;}
+                    try{StartDelivery(b,start,route);Save();arg.ReplyWith("Isolated airdrop started: "+tier+" at "+start);return;}
                     catch(Exception ex){End(b,false,"测试生成失败");arg.ReplyWith(ex.ToString());return;}
                 }
                 arg.ReplyWith("No isolated traversable location found");return;
             }
             if(b==null){arg.ReplyWith("No isolated test");return;}
-            if(mode=="kill") {if(b.Tank!=null&&!b.Tank.IsDestroyed)b.Tank.Die(new HitInfo());arg.ReplyWith("Native tank death invoked");return;}
+            if(mode=="target")
+            {
+                var target=BasePlayer.activePlayerList.FirstOrDefault(p=>Real(p));
+                if(target==null){arg.ReplyWith("A connected player is required for the AI target branch test");return;}
+                int tested=0;
+                foreach(var npc in entities.Where(x=>x.Value.Battle==b&&x.Value.Kind=="npc"&&x.Key!=null&&!x.Key.IsDestroyed).Select(x=>(ScientistNPC)x.Key).ToArray())
+                {
+                    npc.Brain.Senses.Memory.SetKnown(target,npc,null);npc.Brain.Events.Memory.Entity.Set(target,0);
+                    SwitchScientistState(npc,AIState.Chase);tested++;
+                    npc.Brain.Events.Memory.Entity.Set(null,0);npc.Brain.Events.Memory.Position.Set(npc.transform.position,4);npc.Brain.Events.Memory.Position.Set(npc.transform.position,7);
+                    SwitchScientistState(npc,AIState.MoveToVector3);
+                }
+                arg.ReplyWith("Actual player memory + dynamic Chase and return states passed: "+tested);return;
+            }
+            if(mode=="kill") {if(b.Phase!="tank"){arg.ReplyWith("Wait until landing and combat phase");return;}if(b.Tank!=null&&!b.Tank.IsDestroyed)b.Tank.Die(new HitInfo());arg.ReplyWith("Native tank death invoked");return;}
             if(mode=="park") {b.Test=false;End(b,false,"隔离测试战斗结束，保留测试奖励验证持久化");arg.ReplyWith("Battle released; use tankloot.test cleanup after retention tests");return;}
             if(mode=="bag") {foreach(var id in b.Rewards.ToArray()){var c=BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as NPCPlayerCorpse;if(c!=null){c.DropItems();c.Kill();}}arg.ReplyWith("Native corpse-to-bag path invoked");return;}
             if(mode=="killnpc") {var npc=entities.FirstOrDefault(x=>x.Value.Battle==b&&x.Value.Kind=="npc"&&!x.Value.Dead).Key as ScientistNPC;if(npc!=null)npc.Die(new HitInfo());arg.ReplyWith("One native scientist death invoked");return;}
@@ -1027,8 +1177,8 @@ namespace Oxide.Plugins
             arg.ReplyWith(JsonConvert.SerializeObject(new {phase=b.Phase,tier=b.Tier,tankHP=b.Tank!=null&&!b.Tank.IsDestroyed?b.Tank.Health():0,
                 groundFailure=b.MotionFailure,position=b.Tank!=null&&!b.Tank.IsDestroyed?b.Tank.transform.position.ToString():"dead",replans=b.Replans,npcs=npcs.Length,
                 motion=b.Tank!=null&&!b.Tank.IsDestroyed? new {blocked=b.Blocked,throttle=b.Tank.throttle,turning=b.Tank.turning,brake=b.Tank.brake,index=b.Tank.currentPathIndex,recoveries=b.Recoveries,reversing=b.RecoveryUntil>0,path=b.Tank.currentPath.Select(p=>p.ToString()).ToArray(),velocity=b.Tank.myRigidBody.linearVelocity.ToString(),wheels=b.Tank.GetComponentsInChildren<WheelCollider>().Select(w=>new {enabled=w.enabled,grounded=w.isGrounded,torque=w.motorTorque,brake=w.brakeTorque}).ToArray()}:null,
-                normal=npcs.Count(n=>n.MaxHealth()==150),heavy=npcs.Count(n=>n.MaxHealth()==300),
-                weapons=npcs.Select(n=>n.inventory.containerBelt.itemList.FirstOrDefault()?.info.shortname).ToArray(),
+                canopies=entities.Count(x=>x.Value.Battle==b&&x.Value.Kind=="canopy"&&x.Key!=null&&!x.Key.IsDestroyed),normal=npcs.Count(n=>n.MaxHealth()==150),heavy=npcs.Count(n=>n.MaxHealth()==300),
+                ai=npcs.Select(n=>new{state=n.Brain?.CurrentState?.StateType.ToString(),design=n.Brain?.AIDesign?.Description}).ToArray(),weapons=npcs.Select(n=>n.inventory.containerBelt.itemList.FirstOrDefault()?.info.shortname).ToArray(),
                 navigatorReady=npcs.Count(n=>n.Brain?.Navigator?.Agent!=null),
                 corpses=rewards.OfType<NPCPlayerCorpse>().Count(),corpseItems=rewards.OfType<NPCPlayerCorpse>().SelectMany(c=>c.containers??new ItemContainer[0]).SelectMany(c=>c.itemList).Select(item=>item.info.shortname).ToArray(),
                 issuedLeaks=rewards.OfType<NPCPlayerCorpse>().SelectMany(c=>c.containers??new ItemContainer[0]).SelectMany(c=>c.itemList).Count(item=>b.Issued.Contains(item.uid.Value)),
@@ -1046,7 +1196,7 @@ namespace Oxide.Plugins
         }
         [ConsoleCommand("tankchallenge.status")]
         private void Status(ConsoleSystem.Arg arg)
-        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.0.1 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0}");}
+        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.0 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
 
     }
 }

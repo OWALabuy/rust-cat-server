@@ -32,9 +32,9 @@ class Program {
  Collider[] overlaps=new Collider[64];int navigationObstacleMask;
  const int Width=23;const float Step=8,Radius=100,Clearance=5;
  class Battle {public BradleyAPC Tank=new();public Vector3 Center=new(0,0,0),PreferredHeading;public List<Vector3> Patrol=new(){new(3,0,3),new(3,0,23),new(3,0,3)};}
- int geometryBudget=3000,calls;bool allowDeparture;Func<Vector3,bool> open=_=>true;
+ int geometryBudget=3000,calls;bool allowDeparture;Func<Vector3,bool> open=_=>true;Func<Vector3,float> elevation=_=>0;
  static float FlatDistance(Vector3 a,Vector3 b)=>(float)Math.Sqrt((a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z));
- bool Ground(Vector3 p,Vector3 center,BradleyAPC tank,out Vector3 result,bool recovery=false,HashSet<Collider> leaving=null){calls++;geometryBudget-=6;result=p;result.y=0;return geometryBudget>=0&&FlatDistance(p,center)<92&&(open(p)||(allowDeparture&&recovery&&FlatDistance(p,new Vector3(3,0,3))<5));}
+ bool Ground(Vector3 p,Vector3 center,BradleyAPC tank,out Vector3 result,bool recovery=false,HashSet<Collider> leaving=null){calls++;geometryBudget-=6;result=p;result.y=elevation(p);return geometryBudget>=0&&FlatDistance(p,center)<92&&(open(p)||(allowDeparture&&recovery&&FlatDistance(p,new Vector3(3,0,3))<5));}
  static int cases;
  static void Check(bool ok,string why){cases++;if(!ok)throw new Exception(why);}
 '''
@@ -78,6 +78,16 @@ HARNESS=r'''
   Check(path!=null&&path.Skip(1).All(v=>battle.Patrol.Any(w=>FlatDistance(v,w)<0.01f)),"patrol never invents unchecked remote destination");
   Check(FlatDistance(path[1],path.Last())<0.01f,"patrol includes checked return leg");
   p=new Program{open=v=>v.z<10};Check(p.ResumePatrol(battle)==null,"new static blocker prevents unsafe patrol resume");
+  p=new Program{elevation=v=>2f*(float)Math.Sin(v.z*Math.PI/20)};
+  Check(p.Segment(new(0,0,0),new(0,0,20),center,null),"smooth hill may rise above endpoint chord");
+  p=new Program{elevation=v=>v.z>8?3:0};
+  Check(!p.Segment(new(0,0,0),new(0,3,20),center,null),"abrupt three metre ledge rejected");
+  foreach(float degrees in new[]{8f,16f,22f,25f}){
+   float angle=degrees*Mathf.PI/180;var normal=new Vector3(-Mathf.Sin(angle),Mathf.Cos(angle),0);
+   Check(SupportValid(new(0,0,0),normal,new(5,5*(float)Math.Tan(angle),0),normal,false),"uniform slope support accepted");
+   Check(!SupportValid(new(0,0,0),normal,new(5,5*(float)Math.Tan(angle)+2,0),normal,false),"ledge on slope rejected");
+  }
+  Check(!SupportValid(new(0,0,0),Vector3.up,new(0,0,0),new(0.7f,0.7f,0),false),"steep support rejected");
   Console.WriteLine($"PASS: {cases} production planner regressions (terrain doubles, no physics).");
  }
 }
@@ -85,7 +95,7 @@ HARNESS=r'''
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dotnet',default='dotnet');args=parser.parse_args()
  source=(ROOT/'src/plugins/TankChallenge.cs').read_text()
- code=STUBS+member(source,'Routes')+'\n'+member(source,'Plan')+'\n'+member(source,'Segment')+'\n'+member(source,'RecoveryClear')+'\n'+member(source,'SpawnClear')+'\n'+member(source,'PatrolClear')+'\n'+member(source,'ResumePatrol')+HARNESS
+ code=STUBS+member(source,'Routes')+'\n'+member(source,'Plan')+'\n'+member(source,'SupportValid')+'\n'+member(source,'Segment')+'\n'+member(source,'RecoveryClear')+'\n'+member(source,'SpawnClear')+'\n'+member(source,'PatrolClear')+'\n'+member(source,'ResumePatrol')+HARNESS
  with tempfile.TemporaryDirectory(prefix='tank-motion-') as d:
   p=Path(d);(p/'Program.cs').write_text(code)
   (p/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
