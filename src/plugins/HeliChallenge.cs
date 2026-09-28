@@ -5,6 +5,7 @@ using System.Reflection;
 using HarmonyLib;
 using Newtonsoft.Json;
 using Oxide.Core;
+using Oxide.Core.Plugins;
 using UnityEngine;
 
 namespace Oxide.Plugins
@@ -13,6 +14,7 @@ namespace Oxide.Plugins
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
+        [PluginReference] private Plugin TankChallenge;
         private const string HeliPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
         private const string UsePermission = "helichallenge.use";
         private static readonly FieldInfo WeakspotsField = typeof(PatrolHelicopter).GetField("weakspots", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -470,6 +472,7 @@ namespace Oxide.Plugins
             var source = SourceFlight(hit);
             if (source == null)
             {
+                if (TankChallengeFlag("OwnsDamage", hit)) return null;
                 if ((victim is BasePlayer || victim is BuildingBlock || victim is DecayEntity) && IsHeliDamage(hit))
                     return CancelDamage(hit); // Unknown heli rocket ownership fails closed.
                 return null;
@@ -490,6 +493,13 @@ namespace Oxide.Plugins
             hit.DidHit = false;
             hit.DoHitEffects = false;
             return false;
+        }
+
+        private bool TankChallengeFlag(string method, params object[] args)
+        {
+            if (TankChallenge == null || !TankChallenge.IsLoaded) return false;
+            try { return TankChallenge.Call(method, args) is bool result && result; }
+            catch { return false; }
         }
 
         private static bool MayDamageBlock(Flight flight, BuildingBlock block)
@@ -713,6 +723,7 @@ namespace Oxide.Plugins
             bool isCrate = entity is LootContainer && entity.ShortPrefabName.Contains("heli_crate");
             bool isDebris = entity is HelicopterDebris;
             if (!isCrate && !isDebris) return;
+            if (TankChallengeFlag("IsSpawningRewards") || TankChallengeFlag("OwnsEntity", entity)) return;
             var crash = settlingCrash ?? crashes.Where(c => c.Expires >= Time.realtimeSinceStartup && (!isCrate || c.CratesLeft > 0))
                 .OrderBy(c => Vector3.Distance(c.Position, entity.transform.position)).FirstOrDefault();
             if (crash == null || Vector3.Distance(crash.Position, entity.transform.position) > 110f) return;

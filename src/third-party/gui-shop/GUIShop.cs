@@ -297,7 +297,7 @@ namespace Oxide.Plugins
     {
         #region References
 
-        [PluginReference] Plugin Economics, Kits, ImageLibrary, ServerRewards, LangAPI, HeliChallenge;
+        [PluginReference] Plugin Economics, Kits, ImageLibrary, ServerRewards, LangAPI, HeliChallenge, TankChallenge;
 
         #endregion
 
@@ -3972,6 +3972,10 @@ namespace Oxide.Plugins
                 (HeliChallenge == null || !HeliChallenge.IsLoaded))
                 return "武直挑战暂不可用，没有扣除猫币。";
 
+            if (data.Shortname == "supply.signal" && data.SkinId >= 78802410201UL && data.SkinId <= 78802410204UL &&
+                !(TankChallenge?.Call("IsRewardReady") is bool ready && ready))
+                return "坦克挑战暂不可用，没有扣除猫币。";
+
             var purchase = data.GetBuyPrice(player.UserIDString) * amount;
 
             if (!TakeCurrency(_config.ShopCategories[shopKey], player, purchase))
@@ -4358,22 +4362,25 @@ namespace Oxide.Plugins
                 return Lang("NotNothingShopFail", player.UserIDString);
             }
 
-            if (data.Shortname == "supply.signal" && data.SkinId >= 78802410101UL && data.SkinId <= 78802410104UL)
+            if (data.Shortname == "supply.signal" && ((data.SkinId >= 78802410101UL && data.SkinId <= 78802410104UL) ||
+                (data.SkinId >= 78802410201UL && data.SkinId <= 78802410204UL)))
             {
+                bool tankSignal = data.SkinId >= 78802410201UL;
+                Plugin signalPlugin = tankSignal ? TankChallenge : HeliChallenge;
                 string[] tiers = { "easy", "medium", "hard", "elite" };
-                string tier = tiers[(int)(data.SkinId - 78802410101UL)];
+                string tier = tiers[(int)(data.SkinId - (tankSignal ? 78802410201UL : 78802410101UL))];
                 var created = new List<Item>();
                 for (int i = 0; i < amount; i++)
                 {
                     Item signal = null;
-                    try { signal = HeliChallenge?.Call("CreateSignal", tier) as Item; }
-                    catch (Exception ex) { PrintError("Heli signal creation failed: " + ex); }
+                    try { signal = signalPlugin?.Call("CreateSignal", tier) as Item; }
+                    catch (Exception ex) { PrintError("Challenge signal creation failed: " + ex); }
                     if (signal == null || signal.info?.shortname != "supply.signal" || signal.skin != data.SkinId || signal.amount != 1)
                     {
                         signal?.Remove();
                         foreach (var unused in created) unused.Remove();
                         AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * amount, "economics");
-                        return "武直烟生成失败，已退回猫币。";
+                        return "挑战烟生成失败，已退回猫币。";
                     }
                     created.Add(signal);
                 }
@@ -4388,7 +4395,7 @@ namespace Oxide.Plugins
                 if (moved < amount)
                 {
                     AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * (amount - moved), "economics");
-                    return "背包空间不足，未交付的武直烟已退回猫币。";
+                    return "背包空间不足，未交付的挑战烟已退回猫币。";
                 }
                 return null;
             }

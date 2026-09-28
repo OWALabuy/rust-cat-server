@@ -100,12 +100,17 @@ class Program
 def check_patch_signatures(dotnet):
     """Read actual method metadata without loading Unity or executing game code."""
     source = (ROOT / 'src/plugins/TankChallenge.cs').read_text()
-    calls = re.findall(r'Patch\("([^"\n]+)", nameof\(\w+\), (.*?)\);', source)
+    calls = re.findall(r'Patch\(AccessTools.Method\(typeof\((\w+)\),\s*"([^"\n]+)"(.*?)\),nameof', source)
+    getters = re.findall(r'Patch\(AccessTools.PropertyGetter\(typeof\((\w+)\),"([^"\n]+)"', source)
     checks = []
-    for name, parameters in calls:
-        types = re.findall(r'typeof\((\w+)\)', parameters)
-        checks.append('Check("' + name + '", new string[]{' + ','.join('"' + t + '"' for t in types) + '});')
-    assert len(checks) == 6, 'Review newly added or missing patches'
+    for owner, name, parameters in calls:
+        types = [{'float':'Single','bool':'Boolean','int':'Int32'}.get(t,t) for t in re.findall(r'typeof\((\w+)\)', parameters)]
+        # Explicit signatures are checked exactly; named unique methods are checked for ambiguity.
+        args = 'new string[]{' + ','.join('"' + t + '"' for t in types) + '}' if 'new[' in parameters else 'null'
+        checks.append('Check("' + owner + '","' + name + '",' + args + ');')
+    for owner, name in getters:
+        checks.append('Check("' + owner + '","get_' + name + '",new string[]{});')
+    assert len(checks) >= 14, 'Review missing patches'
     with tempfile.TemporaryDirectory(prefix='tank-patch-api-') as folder:
         work = Path(folder)
         (work / 'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
@@ -118,14 +123,15 @@ var paths = Directory.GetFiles(Path.Combine(args[0],"RustDedicated_Data/Managed"
 using var context=new MetadataLoadContext(new PathAssemblyResolver(paths),"mscorlib");
 var assembly=context.LoadFromAssemblyPath(Path.Combine(args[0],"RustDedicated_Data/Managed/Assembly-CSharp.dll"));
 var tank=assembly.GetType("BradleyAPC",true);
-void Check(string name,string[] types) {
- var matches=tank.GetMethods(BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.DeclaredOnly)
- .Where(m=>m.Name==name && m.GetParameters().Select(p=>p.ParameterType.Name).SequenceEqual(types)).ToArray();
+void Check(string owner,string name,string[] types) {
+ var target=assembly.GetType(owner,true);
+ var matches=target.GetMethods(BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.DeclaredOnly)
+ .Where(m=>m.Name==name && (types==null || m.GetParameters().Select(p=>p.ParameterType.Name).SequenceEqual(types))).ToArray();
  if(matches.Length!=1) throw new Exception("Missing or ambiguous BradleyAPC patch: "+name);
 }
 CHECKS
 if(tank.GetField("finalDestination",BindingFlags.Instance|BindingFlags.NonPublic)?.FieldType.FullName!="UnityEngine.Vector3") throw new Exception("Final destination field changed");
-Console.WriteLine("PASS: all 6 Harmony target signatures and destination field match installed assembly metadata; no game code executed.");
+Console.WriteLine("PASS: combat Harmony target signatures and destination field match installed assembly metadata; no game code executed.");
 }}'''
         (work / 'Program.cs').write_text(program.replace('CHECKS', '\n'.join(checks)))
         subprocess.run([dotnet, 'run', '--project', str(work / 'API.csproj'), '--verbosity', 'quiet', '--', str(ROOT)], check=True)
@@ -148,8 +154,8 @@ def main():
         spec = importlib.util.spec_from_file_location('event_compiler', ROOT / 'tools/compile-monument-events.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        module.PLUGINS += ('TankChallenge',)
-        sys.argv = ['compile', '--dotnet', args.dotnet, 'TankChallenge']
+        module.PLUGINS += ('TankChallenge','TankChallengeLoot')
+        sys.argv = ['compile', '--dotnet', args.dotnet, 'TankChallenge','TankChallengeLoot']
         module.main()
 
 

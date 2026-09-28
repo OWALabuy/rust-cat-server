@@ -1,3 +1,7 @@
 {
-  "Enable isolated administrator movement tests": false
+  "Allow player tank signals": false,
+  "Maximum simultaneous challenges": 4,
+  "Cooldown seconds per player per tier": 3600,
+  "Challenge lifetime seconds": 3600,
+  "Seconds without team in area": 300
 }
