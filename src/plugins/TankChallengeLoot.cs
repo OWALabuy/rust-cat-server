@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallengeLoot", "OWALabuy", "1.0.0")]
+    [Info("TankChallengeLoot", "OWALabuy", "1.0.1")]
     [Description("Persistent snapshot ownership for summoned tank rewards, independent of active battles.")]
     public class TankChallengeLoot : RustPlugin
     {
@@ -40,6 +40,7 @@ namespace Oxide.Plugins
                 if (claims == null || claims.Values.Any(c => c.Members == null || c.Prefab == null)) throw new Exception("Invalid reward ledger");
                 healthy = true; Install();
                 timer.Every(60, Sweep);
+                NextTick(()=>{foreach(var corpse in claims.Values.Select(Resolve).OfType<NPCPlayerCorpse>().ToArray())ConvertCorpseToBag(corpse);});
             }
             catch (Exception ex) { healthy = false; PrintError("Reward protection closed: " + ex.Message); }
         }
@@ -86,6 +87,25 @@ namespace Oxide.Plugins
         {
             creating.Remove(e);
             var c = Find(e); if (c != null) { c.Filled = true; Save(); }
+            if(e is NPCPlayerCorpse corpse)NextTick(()=>ConvertCorpseToBag(corpse));
+        }
+        private void ConvertCorpseToBag(NPCPlayerCorpse corpse)
+        {
+            if(!IsReady()||corpse==null||corpse.IsDestroyed||corpse.containers==null)return;
+            var claim=Find(corpse);if(claim==null||!claim.Filled)return;
+            if(corpse.IsOpen()){timer.Once(1f,()=>ConvertCorpseToBag(corpse));return;}
+            var items=corpse.containers.SelectMany(c=>c.itemList).ToArray();
+            if(items.Length==0)return;
+            var amounts=items.Select(i=>i.amount).ToArray();
+            // Move the already rolled loot through Rust's existing corpse-to-bag chain.
+            // The scoped transfer hook registers the bag with the exact same members.
+            corpse.DropItems();
+            bool complete=items.Select((item,index)=>new{item,index}).All(x=>
+                x.item.amount==amounts[x.index]&&ContainerEntity(x.item.parent) is DroppedItemContainer bag&&
+                Find(bag) is Claim target&&target.Filled&&target.Members.SequenceEqual(claim.Members));
+            if(!complete){PrintError("Corpse bag transfer incomplete; preserving source, no loot reroll: "+corpse.net.ID);return;}
+            corpse.blockBagDrop=true;corpse.Kill();
+            Puts("Scientist loot moved to visible bag: "+items.Length+" original item stacks; ownership preserved.");
         }
         private bool OwnsEntity(BaseEntity e) => Find(e) != null || Tagged(e);
         private object LootDecision(BasePlayer player, BaseEntity entity)
@@ -194,11 +214,14 @@ namespace Oxide.Plugins
         private void Test(ConsoleSystem.Arg arg)
         {
             if(arg.Connection!=null&&arg.Connection.authLevel<2)return;
+            if(arg.GetString(0)=="audit")
+            {arg.ReplyWith(JsonConvert.SerializeObject(claims.Values.Select(Resolve).Where(e=>e is NPCPlayerCorpse||e is DroppedItemContainer).Select(e=>new{kind=e.ShortPrefabName,items=(e as DroppedItemContainer)?.inventory?.itemList.Select(i=>new{uid=i.uid.Value,item=i.info.shortname,amount=i.amount}).ToArray(),test=Find(e).Members.SequenceEqual(new ulong[]{1}),filled=Find(e).Filled}).ToArray()));return;}
             if(arg.GetString(0)=="cleanup"){CleanupTestRewards();arg.ReplyWith("Exact isolated-test rewards removed");return;}
             var test=claims.Values.Where(c=>c.Members.SequenceEqual(new ulong[]{1})).Select(Resolve).Where(e=>e!=null).ToArray();
             if(arg.GetString(0)=="loot")
             {
-                var box=test.OfType<LootContainer>().FirstOrDefault(c=>c.inventory?.itemList.Count>0);
+                BaseEntity box=arg.GetString(1)=="bag"?test.OfType<DroppedItemContainer>().FirstOrDefault(c=>c.inventory?.itemList.Count>0):(BaseEntity)test.OfType<LootContainer>().FirstOrDefault(c=>c.inventory?.itemList.Count>0);
+                var inventory=(box as LootContainer)?.inventory??(box as DroppedItemContainer)?.inventory;
                 if(box==null){arg.ReplyWith("No isolated test crate");return;}
                 var actor=GameManager.server.CreateEntity("assets/prefabs/player/player.prefab") as BasePlayer;
                 if(actor==null){arg.ReplyWith("Cannot create nonspawned test actor");return;}
@@ -206,7 +229,7 @@ namespace Oxide.Plugins
                 try
                 {
                     actor.userID=2;bool denied=LootDecision(actor,box) is bool no&&!no;
-                    var item=box.inventory.itemList[0];bool strangerMove=Transfer(item,destination,actor);
+                    var item=inventory.itemList[0];bool strangerMove=Transfer(item,destination,actor);
                     actor.userID=1;bool allowed=LootDecision(actor,box)==null;
                     bool ownerMove=Transfer(item,destination,actor);
                     arg.ReplyWith($"snapshot: outsiderDenied={denied} outsiderTransferAllowed={strangerMove} ownerAllowed={allowed} ownerTransferAllowed={ownerMove}");

@@ -1,4 +1,4 @@
-# TankChallenge 1.1.0
+# TankChallenge 1.1.1 / TankChallengeLoot 1.0.1
 
 完整四档召唤坦克挑战。2026-09-28 已部署，正式服已开启并接入 `/shop` 的「挑战补给」。本目录模板保留关闭默认值，避免新环境未经核验直接开放。
 
@@ -17,6 +17,8 @@
 - `/tank refund`：领取离线或满包时保留的退烟。
 - `/tank leave`：放弃自己的挑战，不退款。
 
+科学家死亡后直接留下原生战利品背包；里面是原生死亡奖池，不能获得其战斗配装。已有本活动的隐藏尸体在保护插件加载后搬出原物品，领取名单保持原样。
+
 额外烟掉落尚未启用。商店增量配置工具为 `tools/tank_shop_config.py`，默认只预览，`--apply` 才写运行配置并备份；不覆盖其他商品，不添加买卖额度。现有全量商店工具遇到新增目录项会要求复核，后续修改价格请沿用本增量工具。
 
 ## 管理与验收
@@ -33,6 +35,8 @@
 - `tankchallenge.test status [easy|medium|hard|elite]`：箱数、科学家数量／配装／导航、尸体奖池与配装 UID 检查。
 - `tankchallenge.test cleanupall`、`tankloot.test cleanup`：清理隔离测试敌人与测试奖励。
 - `tankloot.test status`：独立战利品保护及测试奖励数量。
+- `tankloot.test loot bag`：检查隔离背包的队伍领取与物品转移判定。
+- `tankloot.test audit`：只读列出本活动尸体／背包物品身份与数量，用于排查漏物和重复迁移。
 - `tankloot.test loot`：通过未联网测试对象核验真实领取／搬运判定函数，不冒充客户端搜刮操作。
 
 原型 `/tanktest` 已由上述隔离测试命令取代，正式玩家只用 `/tank` 和商店烟。

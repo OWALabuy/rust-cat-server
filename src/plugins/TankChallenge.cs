@@ -13,7 +13,7 @@ using Rust.Ai.Gen2;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallenge", "OWALabuy", "1.1.0")]
+    [Info("TankChallenge", "OWALabuy", "1.1.1")]
     [Description("Four-tier smoke summoned PVE tank challenges with scientists, owned loot and durable refunds.")]
     public class TankChallenge : RustPlugin
     {
@@ -1120,6 +1120,10 @@ namespace Oxide.Plugins
         private void Assets(ConsoleSystem.Arg arg)
         {
             if(arg.Connection!=null&&arg.Connection.authLevel<2)return;
+            if(arg.GetString(0)=="loot")
+            {
+                arg.ReplyWith(JsonConvert.SerializeObject(BaseNetworkable.serverEntities.OfType<BaseEntity>().Where(e=>(e.OwnerID>>48)==0x7A11&&(e is NPCPlayerCorpse||e is DroppedItemContainer)).Select(e=>new{kind=e.ShortPrefabName,position=e.transform.position.ToString(),items=e is NPCPlayerCorpse corpse?corpse.containers?.Select(c=>new{capacity=c.capacity,count=c.itemList.Count,items=c.itemList.Select(i=>i.info.shortname).ToArray()}).ToArray():null,bagItems=(e as DroppedItemContainer)?.inventory?.itemList.Count}).ToArray()));return;
+            }
             if(arg.GetString(0)=="ai")
             {foreach(var name in new[]{"scientist.bradleyapc","scientist.stationary.bradleyapc","scientist.roam"})arg.ReplyWith(name+": "+JsonConvert.SerializeObject(AIDesigns.GetByNameOrInstance(name,null).stateContainers.Select(c=>new{id=c.id,state=((AIState)c.state).ToString(),input=c.inputMemorySlot,events=c.events.Select(e=>new{type=((AIEventType)e.eventType).ToString(),to=e.triggerStateContainer}).ToArray()})));return;}
             arg.ReplyWith(string.Join("\n",GameManifest.Current.entities.Where(p=>p.Contains("parachute")||p.Contains("cargo_plane"))));
@@ -1170,7 +1174,11 @@ namespace Oxide.Plugins
             if(mode=="kill") {if(b.Phase!="tank"){arg.ReplyWith("Wait until landing and combat phase");return;}if(b.Tank!=null&&!b.Tank.IsDestroyed)b.Tank.Die(new HitInfo());arg.ReplyWith("Native tank death invoked");return;}
             if(mode=="park") {b.Test=false;End(b,false,"隔离测试战斗结束，保留测试奖励验证持久化");arg.ReplyWith("Battle released; use tankloot.test cleanup after retention tests");return;}
             if(mode=="bag") {foreach(var id in b.Rewards.ToArray()){var c=BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as NPCPlayerCorpse;if(c!=null){c.DropItems();c.Kill();}}arg.ReplyWith("Native corpse-to-bag path invoked");return;}
-            if(mode=="killnpc") {var npc=entities.FirstOrDefault(x=>x.Value.Battle==b&&x.Value.Kind=="npc"&&!x.Value.Dead).Key as ScientistNPC;if(npc!=null)npc.Die(new HitInfo());arg.ReplyWith("One native scientist death invoked");return;}
+            if(mode=="npcloot")
+            {
+                arg.ReplyWith(JsonConvert.SerializeObject(entities.Where(x=>x.Value.Battle==b&&x.Value.Kind=="npc"&&x.Key!=null&&!x.Key.IsDestroyed).Select(x=>(ScientistNPC)x.Key).Select(n=>new{hp=n.MaxHealth(),loadout=n.GetLoadoutName(),slots=n.LootSpawnSlots.Select(slot=>new{count=slot.numberToSpawn,chance=slot.probability,loadout=slot.onlyWithLoadoutNamed,definition=slot.definition.name}).ToArray()}).ToArray()));return;
+            }
+            if(mode=="killnpc") {var npc=entities.FirstOrDefault(x=>x.Value.Battle==b&&x.Value.Kind=="npc"&&!x.Value.Dead&&(arg.GetString(1)==""||((ScientistNPC)x.Key).MaxHealth()==(arg.GetString(1)=="heavy"?300:150))).Key as ScientistNPC;if(npc!=null)npc.Die(new HitInfo());arg.ReplyWith("One native scientist death invoked");return;}
             if(mode=="cleanup"){End(b,false,"隔离测试结束");arg.ReplyWith("Test enemies and exact test rewards removed");return;}
             var npcs=entities.Where(x=>x.Value.Battle==b&&x.Value.Kind=="npc"&&x.Key!=null&&!x.Key.IsDestroyed).Select(x=>(ScientistNPC)x.Key).ToArray();
             var rewards=b.Rewards.Select(id=>BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as BaseEntity).Where(e=>e!=null).ToArray();
@@ -1196,7 +1204,7 @@ namespace Oxide.Plugins
         }
         [ConsoleCommand("tankchallenge.status")]
         private void Status(ConsoleSystem.Arg arg)
-        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.0 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
+        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.1 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
 
     }
 }
