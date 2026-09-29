@@ -1,0 +1,334 @@
+{
+  "Enabled": true,
+  "Shanghai reset hour": 5,
+  "Minutes until sign-in": 5,
+  "Minutes before inactivity pauses time": 10,
+  "Ticket lifetime in daily reset cycles": 7,
+  "Maximum unused tickets": 21,
+  "Thirty-minute item": {
+    "Item shortname (empty for Economics)": "scrap",
+    "Amount": 500,
+    "Chinese name": "废料",
+    "English name": "scrap",
+    "Weight out of 1000 (draw only)": 0,
+    "HeliChallenge tier (empty for ordinary item)": ""
+  },
+  "Sixty-minute item": {
+    "Item shortname (empty for Economics)": "charcoal",
+    "Amount": 10000,
+    "Chinese name": "木炭",
+    "English name": "charcoal",
+    "Weight out of 1000 (draw only)": 0,
+    "HeliChallenge tier (empty for ordinary item)": ""
+  },
+  "Ninety-minute item": {
+    "Item shortname (empty for Economics)": "supply.signal",
+    "Amount": 1,
+    "Chinese name": "简单武直烟",
+    "English name": "easy heli signal",
+    "Weight out of 1000 (draw only)": 0,
+    "HeliChallenge tier (empty for ordinary item)": "easy"
+  },
+  "Draw pool": [
+    {
+      "Item shortname (empty for Economics)": "cloth",
+      "Amount": 500,
+      "Chinese name": "布",
+      "English name": "cloth",
+      "Weight out of 1000 (draw only)": 350,
+      "HeliChallenge tier (empty for ordinary item)": ""
+    },
+    {
+      "Item shortname (empty for Economics)": "lowgradefuel",
+      "Amount": 300,
+      "Chinese name": "低级燃料",
+      "English name": "low grade fuel",
+      "Weight out of 1000 (draw only)": 250,
+      "HeliChallenge tier (empty for ordinary item)": ""
+    },
+    {
+      "Item shortname (empty for Economics)": "metal.fragments",
+      "Amount": 1500,
+      "Chinese name": "金属碎片",
+      "English name": "metal fragments",
+      "Weight out of 1000 (draw only)": 200,
+      "HeliChallenge tier (empty for ordinary item)": ""
+    },
+    {
+      "Item shortname (empty for Economics)": "scrap",
+      "Amount": 1000,
+      "Chinese name": "废料",
+      "English name": "scrap",
+      "Weight out of 1000 (draw only)": 120,
+      "HeliChallenge tier (empty for ordinary item)": ""
+    },
+    {
+      "Item shortname (empty for Economics)": "syringe.medical",
+      "Amount": 10,
+      "Chinese name": "医疗针",
+      "English name": "medical syringes",
+      "Weight out of 1000 (draw only)": 70,
+      "HeliChallenge tier (empty for ordinary item)": ""
+    },
+    {
+      "Item shortname (empty for Economics)": "",
+      "Amount": 150,
+      "Chinese name": "猫币",
+      "English name": "cat coins",
+      "Weight out of 1000 (draw only)": 10,
+      "HeliChallenge tier (empty for ordinary item)": ""
+    }
+  ],
+  "Eight-day base items": [
+    {
+      "Item shortname (empty for Economics)": "wood",
+      "Amount": 5000,
+      "Chinese name": "木头",
+      "English name": "wood",
+      "Weight out of 1000 (draw only)": 0,
+      "HeliChallenge tier (empty for ordinary item)": ""
+    },
+    {
+      "Item shortname (empty for Economics)": "stones",
+      "Amount": 5000,
+      "Chinese name": "石头",
+      "English name": "stones",
+      "Weight out of 1000 (draw only)": 0,
+      "HeliChallenge tier (empty for ordinary item)": ""
+    },
+    {
+      "Item shortname (empty for Economics)": "metal.fragments",
+      "Amount": 3000,
+      "Chinese name": "金属碎片",
+      "English name": "metal fragments",
+      "Weight out of 1000 (draw only)": 0,
+      "HeliChallenge tier (empty for ordinary item)": ""
+    }
+  ],
+  "Eight-day sign-in rewards": [
+    {
+      "Cat coins": 20,
+      "Extra items": [
+        {
+          "Item shortname (empty for Economics)": "scrap",
+          "Amount": 300,
+          "Chinese name": "废料",
+          "English name": "scrap",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "cloth",
+          "Amount": 500,
+          "Chinese name": "布",
+          "English name": "cloth",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        }
+      ]
+    },
+    {
+      "Cat coins": 25,
+      "Extra items": [
+        {
+          "Item shortname (empty for Economics)": "lowgradefuel",
+          "Amount": 300,
+          "Chinese name": "低级燃料",
+          "English name": "low grade fuel",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "syringe.medical",
+          "Amount": 5,
+          "Chinese name": "医疗针",
+          "English name": "medical syringes",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "metal.refined",
+          "Amount": 50,
+          "Chinese name": "高品质金属",
+          "English name": "high quality metal",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        }
+      ]
+    },
+    {
+      "Cat coins": 30,
+      "Extra items": [
+        {
+          "Item shortname (empty for Economics)": "explosive.satchel",
+          "Amount": 15,
+          "Chinese name": "炸药包",
+          "English name": "satchel charges",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "sulfur",
+          "Amount": 1000,
+          "Chinese name": "硫磺",
+          "English name": "sulfur",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        }
+      ]
+    },
+    {
+      "Cat coins": 35,
+      "Extra items": [
+        {
+          "Item shortname (empty for Economics)": "rocket.launcher",
+          "Amount": 1,
+          "Chinese name": "火箭发射器",
+          "English name": "rocket launcher",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "ammo.rocket.basic",
+          "Amount": 4,
+          "Chinese name": "普通火箭弹",
+          "English name": "rockets",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "scrap",
+          "Amount": 400,
+          "Chinese name": "废料",
+          "English name": "scrap",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        }
+      ]
+    },
+    {
+      "Cat coins": 40,
+      "Extra items": [
+        {
+          "Item shortname (empty for Economics)": "charcoal",
+          "Amount": 5000,
+          "Chinese name": "木炭",
+          "English name": "charcoal",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "ammo.rifle",
+          "Amount": 240,
+          "Chinese name": "5.56 弹药",
+          "English name": "5.56 ammo",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "syringe.medical",
+          "Amount": 10,
+          "Chinese name": "医疗针",
+          "English name": "medical syringes",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "metal.refined",
+          "Amount": 100,
+          "Chinese name": "高品质金属",
+          "English name": "high quality metal",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        }
+      ]
+    },
+    {
+      "Cat coins": 45,
+      "Extra items": [
+        {
+          "Item shortname (empty for Economics)": "ammo.rocket.hv",
+          "Amount": 10,
+          "Chinese name": "高速火箭弹",
+          "English name": "high velocity rockets",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "ammo.rocket.basic",
+          "Amount": 4,
+          "Chinese name": "普通火箭弹",
+          "English name": "rockets",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "lowgradefuel",
+          "Amount": 300,
+          "Chinese name": "低级燃料",
+          "English name": "low grade fuel",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        }
+      ]
+    },
+    {
+      "Cat coins": 50,
+      "Extra items": [
+        {
+          "Item shortname (empty for Economics)": "ammo.rifle.explosive",
+          "Amount": 128,
+          "Chinese name": "爆炸 5.56 弹",
+          "English name": "explosive 5.56 ammo",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "sulfur",
+          "Amount": 1500,
+          "Chinese name": "硫磺",
+          "English name": "sulfur",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "scrap",
+          "Amount": 500,
+          "Chinese name": "废料",
+          "English name": "scrap",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        }
+      ]
+    },
+    {
+      "Cat coins": 75,
+      "Extra items": [
+        {
+          "Item shortname (empty for Economics)": "explosive.timed",
+          "Amount": 4,
+          "Chinese name": "C4",
+          "English name": "C4",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "ammo.rocket.basic",
+          "Amount": 4,
+          "Chinese name": "普通火箭弹",
+          "English name": "rockets",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "metal.refined",
+          "Amount": 150,
+          "Chinese name": "高品质金属",
+          "English name": "high quality metal",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        }
+      ]
+    }
+  ]
+}

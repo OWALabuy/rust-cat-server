@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Daily Rewards", "OWALabuy", "0.1.0")]
+    [Info("Daily Rewards", "OWALabuy", "0.2.0")]
     [Description("Daily sign-in, playtime rewards and a free draw in one panel.")]
     public class DailyRewards : RustPlugin
     {
@@ -40,6 +40,14 @@ namespace Oxide.Plugins
             [JsonProperty("Sixty-minute item")] public Reward Sixty = new Reward { Shortname = "charcoal", Amount = 10000, NameZh = "木炭", NameEn = "charcoal" };
             [JsonProperty("Ninety-minute item")] public Reward Ninety = new Reward { Shortname = "supply.signal", Amount = 1, NameZh = "简单武直烟", NameEn = "easy heli signal", HeliTier = "easy" };
             [JsonProperty("Draw pool")] public List<Reward> DrawPool;
+            [JsonProperty("Eight-day base items")] public List<Reward> CycleBase;
+            [JsonProperty("Eight-day sign-in rewards")] public List<SignInDay> CycleDays;
+        }
+
+        private sealed class SignInDay
+        {
+            [JsonProperty("Cat coins")] public int CatCoins;
+            [JsonProperty("Extra items")] public List<Reward> Extra;
         }
 
         private sealed class PlayerRecord
@@ -51,6 +59,9 @@ namespace Oxide.Plugins
             public int LifetimeLoginDays;
             public int Milestones;
             public string ReminderDay = "";
+            public int CycleNumber = 1;
+            public int CycleProgress;
+            public int LastCycleDay;
         }
 
         private sealed class Ticket
@@ -94,6 +105,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, DateTime> lastSample = new Dictionary<ulong, DateTime>();
         private readonly HashSet<ulong> openPanels = new HashSet<ulong>();
         private readonly HashSet<ulong> pendingViews = new HashSet<ulong>();
+        private readonly HashSet<ulong> cycleViews = new HashSet<ulong>();
         private readonly Dictionary<ulong, string> notices = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, string> results = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, DateTime> lastDrawRequest = new Dictionary<ulong, DateTime>();
@@ -109,9 +121,31 @@ namespace Oxide.Plugins
             new Reward { Shortname = "", Amount = 150, Weight = 10, NameZh = "猫币", NameEn = "cat coins" }
         };
 
+        private static Reward ItemReward(string shortname, int amount, string zh, string en) =>
+            new Reward { Shortname = shortname, Amount = amount, NameZh = zh, NameEn = en };
+
+        private static List<Reward> DefaultCycleBase() => new List<Reward>
+        {
+            ItemReward("wood", 5000, "木头", "wood"),
+            ItemReward("stones", 5000, "石头", "stones"),
+            ItemReward("metal.fragments", 3000, "金属碎片", "metal fragments")
+        };
+
+        private static List<SignInDay> DefaultCycleDays() => new List<SignInDay>
+        {
+            new SignInDay { CatCoins = 20, Extra = new List<Reward> { ItemReward("scrap", 300, "废料", "scrap"), ItemReward("cloth", 500, "布", "cloth") } },
+            new SignInDay { CatCoins = 25, Extra = new List<Reward> { ItemReward("lowgradefuel", 300, "低级燃料", "low grade fuel"), ItemReward("syringe.medical", 5, "医疗针", "medical syringes"), ItemReward("metal.refined", 50, "高品质金属", "high quality metal") } },
+            new SignInDay { CatCoins = 30, Extra = new List<Reward> { ItemReward("explosive.satchel", 15, "炸药包", "satchel charges"), ItemReward("sulfur", 1000, "硫磺", "sulfur") } },
+            new SignInDay { CatCoins = 35, Extra = new List<Reward> { ItemReward("rocket.launcher", 1, "火箭发射器", "rocket launcher"), ItemReward("ammo.rocket.basic", 4, "普通火箭弹", "rockets"), ItemReward("scrap", 400, "废料", "scrap") } },
+            new SignInDay { CatCoins = 40, Extra = new List<Reward> { ItemReward("charcoal", 5000, "木炭", "charcoal"), ItemReward("ammo.rifle", 240, "5.56 弹药", "5.56 ammo"), ItemReward("syringe.medical", 10, "医疗针", "medical syringes"), ItemReward("metal.refined", 100, "高品质金属", "high quality metal") } },
+            new SignInDay { CatCoins = 45, Extra = new List<Reward> { ItemReward("ammo.rocket.hv", 10, "高速火箭弹", "high velocity rockets"), ItemReward("ammo.rocket.basic", 4, "普通火箭弹", "rockets"), ItemReward("lowgradefuel", 300, "低级燃料", "low grade fuel") } },
+            new SignInDay { CatCoins = 50, Extra = new List<Reward> { ItemReward("ammo.rifle.explosive", 128, "爆炸 5.56 弹", "explosive 5.56 ammo"), ItemReward("sulfur", 1500, "硫磺", "sulfur"), ItemReward("scrap", 500, "废料", "scrap") } },
+            new SignInDay { CatCoins = 75, Extra = new List<Reward> { ItemReward("explosive.timed", 4, "C4", "C4"), ItemReward("ammo.rocket.basic", 4, "普通火箭弹", "rockets"), ItemReward("metal.refined", 150, "高品质金属", "high quality metal") } }
+        };
+
         protected override void LoadDefaultConfig()
         {
-            settings = new Settings { DrawPool = DefaultPool() };
+            settings = new Settings { DrawPool = DefaultPool(), CycleBase = DefaultCycleBase(), CycleDays = DefaultCycleDays() };
             SaveConfig();
         }
 
@@ -121,6 +155,9 @@ namespace Oxide.Plugins
             try
             {
                 settings = Config.ReadObject<Settings>() ?? new Settings();
+                bool migrated = false;
+                if (settings.CycleBase == null) { settings.CycleBase = DefaultCycleBase(); migrated = true; }
+                if (settings.CycleDays == null) { settings.CycleDays = DefaultCycleDays(); migrated = true; }
                 if (settings.ResetHour < 0 || settings.ResetHour > 23 || settings.SignInMinutes < 1 ||
                     settings.SignInMinutes > 30 || settings.IdleMinutes < 1 || settings.IdleMinutes > 60 ||
                     settings.TicketDays < 1 || settings.TicketDays > 30 || settings.MaxTickets < 1 ||
@@ -138,6 +175,17 @@ namespace Oxide.Plugins
                     weight += reward.Weight;
                 }
                 if (weight != 1000) throw new Exception("Draw weights must total 1000.");
+                if (settings.CycleBase.Count != 3 || settings.CycleDays.Count != 8)
+                    throw new Exception("Eight-day rewards need three base items and eight days.");
+                foreach (var reward in settings.CycleBase) ValidateCycleItem(reward);
+                foreach (var day in settings.CycleDays)
+                {
+                    if (day == null || day.CatCoins < 1 || day.CatCoins > 1000 ||
+                        day.Extra == null || day.Extra.Count < 1 || day.Extra.Count > 6)
+                        throw new Exception("Invalid eight-day reward entry.");
+                    foreach (var reward in day.Extra) ValidateCycleItem(reward);
+                }
+                if (migrated) SaveConfig();
             }
             catch (Exception ex)
             {
@@ -157,6 +205,13 @@ namespace Oxide.Plugins
                 throw new Exception("Every reward needs an item (or empty currency name), amount and bilingual names.");
         }
 
+        private static void ValidateCycleItem(Reward reward)
+        {
+            ValidateReward(reward);
+            if (reward.Shortname.Length == 0 || reward.HeliTier.Length > 0)
+                throw new Exception("Eight-day items must be ordinary inventory items.");
+        }
+
         protected override void SaveConfig() => Config.WriteObject(settings, true);
 
         private void Init()
@@ -168,6 +223,11 @@ namespace Oxide.Plugins
             { PrintError("Daily data is incomplete; disabled to protect rewards."); data = null; return; }
             if (data.NextTicketId < 1 || data.NextClaimId < 1)
             { PrintError("Daily reward IDs are invalid; disabled to protect rewards."); data = null; }
+            if (data != null)
+                foreach (var record in data.Players.Values)
+                    if (record == null || record.CycleNumber < 1 || record.CycleProgress < 0 ||
+                        record.CycleProgress > 7 || record.LastCycleDay < 0 || record.LastCycleDay > 8)
+                    { PrintError("Eight-day progress is invalid; disabled to protect rewards."); data = null; break; }
         }
 
         private void OnServerInitialized()
@@ -190,6 +250,9 @@ namespace Oxide.Plugins
             yield return settings.Sixty;
             yield return settings.Ninety;
             foreach (var reward in settings.DrawPool) yield return reward;
+            foreach (var reward in settings.CycleBase) yield return reward;
+            foreach (var day in settings.CycleDays)
+                foreach (var reward in day.Extra) yield return reward;
         }
 
         private void Unload()
@@ -235,6 +298,7 @@ namespace Oxide.Plugins
             lastSample.Remove(player.userID);
             openPanels.Remove(player.userID);
             pendingViews.Remove(player.userID);
+            cycleViews.Remove(player.userID);
             notices.Remove(player.userID);
             results.Remove(player.userID);
             lastDrawRequest.Remove(player.userID);
@@ -392,6 +456,7 @@ namespace Oxide.Plugins
             Sample(player, DateTime.UtcNow);
             openPanels.Add(player.userID);
             pendingViews.Remove(player.userID);
+            cycleViews.Remove(player.userID);
             ShowPanel(player);
         }
 
@@ -403,14 +468,15 @@ namespace Oxide.Plugins
             if (arg.Args == null || arg.Args.Length != 1) return;
             string action = arg.Args[0].ToString();
             if (action == "close")
-            { openPanels.Remove(player.userID); pendingViews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); return; }
+            { openPanels.Remove(player.userID); pendingViews.Remove(player.userID); cycleViews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); return; }
             if (results.ContainsKey(player.userID) && action != "ack" && action != "refresh") return;
             if (!ready) { notices[player.userID] = Msg("Unavailable", player); ShowPanel(player); return; }
             var now = DateTime.UtcNow;
             Sample(player, now);
             if (action != "refresh") notices.Remove(player.userID);
-            if (action == "claims") pendingViews.Add(player.userID);
-            else if (action == "main") pendingViews.Remove(player.userID);
+            if (action == "claims") { pendingViews.Add(player.userID); cycleViews.Remove(player.userID); }
+            else if (action == "cycle") { cycleViews.Add(player.userID); pendingViews.Remove(player.userID); }
+            else if (action == "main") { pendingViews.Remove(player.userID); cycleViews.Remove(player.userID); }
             else if (action == "ack") results.Remove(player.userID);
             else if (action == "sign") SignIn(player, now);
             else if (action == "draw") Draw(player, now);
@@ -425,9 +491,25 @@ namespace Oxide.Plugins
             if (record.Signed) { notices[player.userID] = Msg("AlreadySigned", player); return; }
             if (record.Seconds < settings.SignInMinutes * 60)
             { notices[player.userID] = Msg("NotYet", player); return; }
+            int cycleDay = record.CycleProgress + 1;
+            string source = "cycle-" + record.CycleNumber + "-day-" + cycleDay + "-" + record.Day;
+            var claims = new List<Claim>();
+            var day = settings.CycleDays[cycleDay - 1];
+            claims.Add(CreateClaim(player.userID, source + "-coins", new Reward {
+                Shortname = "", Amount = day.CatCoins, NameZh = "猫币", NameEn = "cat coins" }, now));
+            for (int i = 0; i < settings.CycleBase.Count; i++)
+                claims.Add(CreateClaim(player.userID, source + "-base-" + i, settings.CycleBase[i], now));
+            for (int i = 0; i < day.Extra.Count; i++)
+                claims.Add(CreateClaim(player.userID, source + "-extra-" + i, day.Extra[i], now));
             record.Signed = true;
             AddTicket(player.userID, "sign-" + record.Day, now);
-            if (SaveData()) notices[player.userID] = Msg("Signed", player);
+            record.LastCycleDay = cycleDay;
+            if (cycleDay == 8) { record.CycleProgress = 0; record.CycleNumber++; }
+            else record.CycleProgress = cycleDay;
+            if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
+            foreach (var claim in claims) { TryDeliver(player, claim); if (!ready) break; }
+            if (ready && !notices.ContainsKey(player.userID))
+                notices[player.userID] = string.Format(Msg("CycleSigned", player), cycleDay);
         }
 
         private void Draw(BasePlayer player, DateTime now)
@@ -543,8 +625,12 @@ namespace Oxide.Plugins
                 RectTransform = { AnchorMin = "0.22 0.12", AnchorMax = "0.78 0.88" },
                 CursorEnabled = true
             }, "Overlay", Panel);
-            Label(ui, root, Msg("Title", player), 20, "0.04 0.92", "0.80 0.99");
+            Label(ui, root, Msg("Title", player), 19, "0.04 0.92", "0.51 0.99");
             bool pendingView = pendingViews.Contains(player.userID);
+            bool cycleView = cycleViews.Contains(player.userID);
+            Button(ui, root, Msg(cycleView ? "BackButton" : "CycleButton", player),
+                cycleView ? "dailyrewards.action main" : "dailyrewards.action cycle",
+                "0.52 0.93", "0.65 0.99", "0.38 0.31 0.18 1");
             Button(ui, root, Msg(pendingView ? "BackButton" : "PendingButton", player),
                 pendingView ? "dailyrewards.action main" : "dailyrewards.action claims",
                 "0.66 0.93", "0.84 0.99", "0.20 0.41 0.50 1");
@@ -559,12 +645,15 @@ namespace Oxide.Plugins
                 "0.04 0.85", "0.96 0.91");
             var oldest = OldestTicket(player.userID, now);
             if (pendingView) ShowPending(ui, root, player);
+            else if (cycleView) ShowCycle(ui, root, player, record);
             else
             {
             string signState = record.Signed ? Msg("SignedState", player) :
                 record.Seconds >= settings.SignInMinutes * 60 ? Msg("CanSign", player) :
                 string.Format(Msg("SignProgress", player), settings.SignInMinutes);
-            Label(ui, root, signState, 13, "0.04 0.77", "0.72 0.84");
+            string badge = record.Signed && record.LastCycleDay == 0 ? Msg("CycleLegacy", player) :
+                string.Format(Msg("CycleBadge", player), record.Signed ? record.LastCycleDay : record.CycleProgress + 1);
+            Label(ui, root, badge + "  " + signState, 12, "0.04 0.77", "0.72 0.84");
             Button(ui, root, Msg("SignButton", player), "dailyrewards.action sign", "0.73 0.77", "0.96 0.84",
                 record.Signed || record.Seconds < settings.SignInMinutes * 60 ? "0.27 0.29 0.31 1" : "0.20 0.48 0.34 1");
             int[] minutes = { 30, 60, 90 };
@@ -593,7 +682,10 @@ namespace Oxide.Plugins
                 Label(ui, root, line, 11, F(left) + " " + F(top - 0.05f), F(left + 0.44f) + " " + F(top));
             }
             }
-            if (!pendingView)
+            if (cycleView)
+                Button(ui, root, Msg("SignButton", player), "dailyrewards.action sign", "0.04 0.10", "0.34 0.18",
+                    record.Signed || record.Seconds < settings.SignInMinutes * 60 ? "0.27 0.29 0.31 1" : "0.20 0.48 0.34 1");
+            else if (!pendingView)
                 Button(ui, root, Msg("DrawButton", player), "dailyrewards.action draw", "0.04 0.10", "0.34 0.18",
                     oldest == null ? "0.27 0.29 0.31 1" : "0.47 0.34 0.17 1");
             Button(ui, root, Msg("CollectButton", player), "dailyrewards.action collect", "0.36 0.10", "0.76 0.18", "0.20 0.41 0.50 1");
@@ -607,7 +699,7 @@ namespace Oxide.Plugins
             }
             Label(ui, root, string.Format(Msg("Claims", player), pending, review), 11, "0.04 0.03", "0.96 0.09");
             string message = "";
-            if (!pendingView)
+            if (!pendingView && !cycleView)
             {
                 var latest = LatestDrawClaim(player.userID);
                 if (latest != null && (now - latest.CreatedUtc).TotalMinutes < 30)
@@ -646,6 +738,32 @@ namespace Oxide.Plugins
             }
             if (shown == 0) Label(ui, root, Msg("NothingToCollect", player), 13, "0.04 0.60", "0.96 0.70");
             if (shown == 8) Label(ui, root, Msg("LatestEight", player), 11, "0.04 0.16", "0.96 0.22");
+        }
+
+        private void ShowCycle(CuiElementContainer ui, string root, BasePlayer player, PlayerRecord record)
+        {
+            string stage = record.Signed && record.LastCycleDay == 0 ? Msg("CycleLegacy", player) :
+                string.Format(Msg("CycleStage", player), record.Signed ? record.LastCycleDay : record.CycleProgress + 1);
+            Label(ui, root, stage, 15, "0.04 0.77", "0.96 0.84");
+            string baseItems = Msg("CycleBase", player);
+            foreach (var reward in settings.CycleBase)
+                baseItems += "  " + reward.Amount + " " + RewardName(reward, player);
+            Label(ui, root, baseItems, 12, "0.04 0.69", "0.96 0.76");
+            for (int i = 0; i < settings.CycleDays.Count; i++)
+            {
+                var day = settings.CycleDays[i];
+                int column = i / 4;
+                int row = i % 4;
+                float left = column == 0 ? 0.04f : 0.51f;
+                float top = 0.68f - row * 0.12f;
+                string line = string.Format(Msg("CycleDayLine", player), i + 1, day.CatCoins);
+                for (int j = 0; j < day.Extra.Count; j++)
+                {
+                    if (j > 0) line += " · ";
+                    line += day.Extra[j].Amount + " " + RewardName(day.Extra[j], player);
+                }
+                Label(ui, root, line, 11, F(left) + " " + F(top - 0.11f), F(left + 0.45f) + " " + F(top));
+            }
         }
 
         private Claim LatestDrawClaim(ulong id)
@@ -733,8 +851,12 @@ namespace Oxide.Plugins
             var en = new Dictionary<string, string>
             {
                 ["Title"] = "Daily rewards & free draw", ["Status"] = "Today's active total: {0}/90 min     Login days: {1}     Reset: {2} CST",
-                ["SignedState"] = "Signed in today (+1 draw)", ["CanSign"] = "Sign-in ready (+1 draw)",
+                ["SignedState"] = "Signed in today", ["CanSign"] = "Sign-in ready (+1 draw and rewards)",
                 ["SignProgress"] = "Sign-in unlocks after {0} active minutes", ["SignButton"] = "Sign in",
+                ["CycleButton"] = "8 days", ["CycleBadge"] = "Day {0}/8", ["CycleStage"] = "Day {0}/8 · missed days do not reset",
+                ["CycleLegacy"] = "Signed in before the new cycle; Day 1 starts tomorrow",
+                ["CycleBase"] = "Every sign-in: +1 draw and", ["CycleDayLine"] = "Day {0} · {1} cat coins\n",
+                ["CycleSigned"] = "Day {0}/8 signed in. Rewards delivered or saved under Pending.",
                 ["Locked"] = "Locked", ["Paid"] = "Received", ["Pending"] = "Ready to collect",
                 ["Review"] = "Staff review", ["Ticket"] = "draw", ["Tickets"] = "Draws: {0}     Earliest expiry: {1} CST",
                 ["DrawButton"] = "Draw once", ["CollectButton"] = "Collect available rewards",
@@ -758,8 +880,12 @@ namespace Oxide.Plugins
             var zh = new Dictionary<string, string>
             {
                 ["Title"] = "每日奖励与免费抽奖", ["Status"] = "今日累计有效在线：{0}/90 分钟    累计登录：{1} 天    刷新：{2} 北京时间",
-                ["SignedState"] = "今日已签到（+1 抽）", ["CanSign"] = "可以签到（+1 抽）",
+                ["SignedState"] = "今日已签到", ["CanSign"] = "可以签到（+1 抽及奖励）",
                 ["SignProgress"] = "有效在线满 {0} 分钟后可签到", ["SignButton"] = "签到",
+                ["CycleButton"] = "八日奖励", ["CycleBadge"] = "第 {0}/8 日", ["CycleStage"] = "第 {0}/8 日 · 中断不回退",
+                ["CycleLegacy"] = "今天已按旧规则签到，明天开始第 1 日",
+                ["CycleBase"] = "每日签到：+1 抽，并领取", ["CycleDayLine"] = "第 {0} 日 · {1} 猫币\n",
+                ["CycleSigned"] = "第 {0}/8 日签到成功；奖励已发放或保存在待领页。",
                 ["Locked"] = "未解锁", ["Paid"] = "已领取", ["Pending"] = "待领取",
                 ["Review"] = "待管理员核对", ["Ticket"] = "抽", ["Tickets"] = "抽奖次数：{0}    最近到期：{1} 北京时间",
                 ["DrawButton"] = "抽一次", ["CollectButton"] = "领取可领的奖励",
