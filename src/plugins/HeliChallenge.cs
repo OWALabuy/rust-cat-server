@@ -14,7 +14,7 @@ namespace Oxide.Plugins
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
-        [PluginReference] private Plugin MobileEventCombat, TankChallenge;
+        [PluginReference] private Plugin DomeEvent, MobileEventCombat, TankChallenge;
         private const string HeliPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
         private const string UsePermission = "helichallenge.use";
         private static readonly FieldInfo WeakspotsField = typeof(PatrolHelicopter).GetField("weakspots", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -472,9 +472,9 @@ namespace Oxide.Plugins
             var source = SourceFlight(hit);
             if (source == null)
             {
-                // Only a registered external event may claim its own damage.
+                // Only the registered monument event may claim its own damage.
                 // It remains responsible for the fixed roster, zone and property rules.
-                if (MobileEventCombatFlag("OwnsDamage", hit) || TankChallengeFlag("OwnsDamage", hit)) return null;
+                if (DomeEventFlag("OwnsDamage", hit) || MobileEventCombatFlag("OwnsDamage", hit) || TankChallengeFlag("OwnsDamage", hit)) return null;
                 if ((victim is BasePlayer || victim is BuildingBlock || victim is DecayEntity) && IsHeliDamage(hit))
                     return CancelDamage(hit); // Unknown heli rocket ownership fails closed.
                 return null;
@@ -502,6 +502,13 @@ namespace Oxide.Plugins
             if (TankChallenge == null || !TankChallenge.IsLoaded) return false;
             try { return TankChallenge.Call(method, args) is bool result && result; }
             catch { return false; }
+        }
+
+        private bool DomeEventFlag(string method, params object[] args)
+        {
+            if (DomeEvent == null || !DomeEvent.IsLoaded) return false;
+            try { return DomeEvent.Call(method, args) is bool result && result; }
+            catch { return false; } // An unavailable adapter must not allow unknown damage.
         }
 
         private bool MobileEventCombatFlag(string method, params object[] args)
@@ -735,8 +742,9 @@ namespace Oxide.Plugins
             bool isCrate = entity is LootContainer && entity.ShortPrefabName.Contains("heli_crate");
             bool isDebris = entity is HelicopterDebris;
             if (!isCrate && !isDebris) return;
-            // Registered external death scopes retain ownership of their boxes and debris.
-            if (TankChallengeFlag("IsSpawningRewards") || TankChallengeFlag("OwnsEntity", entity) || MobileEventCombatFlag("IsSpawningRewards") || MobileEventCombatFlag("OwnsEntity", entity)) return;
+            // DomeEvent brackets its synchronous Die/drop creation. Never assign
+            // its boxes or gibs to a nearby player-summoned helicopter crash.
+            if (TankChallengeFlag("IsSpawningRewards") || TankChallengeFlag("OwnsEntity", entity) || DomeEventFlag("IsSpawningRewards") || MobileEventCombatFlag("IsSpawningRewards") || MobileEventCombatFlag("OwnsEntity", entity)) return;
             var crash = settlingCrash ?? crashes.Where(c => c.Expires >= Time.realtimeSinceStartup && (!isCrate || c.CratesLeft > 0))
                 .OrderBy(c => Vector3.Distance(c.Position, entity.transform.position)).FirstOrDefault();
             if (crash == null || Vector3.Distance(crash.Position, entity.transform.position) > 110f) return;
@@ -773,6 +781,16 @@ namespace Oxide.Plugins
             foreach (var fire in crate.GetComponentsInChildren<FireBall>())
                 if (fire != null && !fire.IsDestroyed) fire.Kill();
             crate.SendNetworkUpdateImmediate();
+        }
+
+        // Read-only event integration: the native death flow fills its own crates once.
+        private int EventIntegrationVersion() => 1;
+
+        private bool EventLootUsesVanilla(string key)
+        {
+            TierSettings tier;
+            return key != null && settings != null && settings.Tiers != null &&
+                settings.Tiers.TryGetValue(key, out tier) && tier != null && tier.CustomItemsPerCrate == 0;
         }
 
         private void FillCustomLoot(LootContainer crate, string key)

@@ -1,0 +1,46 @@
+{
+  "Enabled": false,
+  "Layout": {
+    "Verified": false,
+    "MonumentName": "",
+    "MonumentWorldPosition": {
+      "X": 0,
+      "Y": 0,
+      "Z": 0
+    },
+    "MapSeed": 0,
+    "MapSize": 0,
+    "CenterOffset": {
+      "X": 0,
+      "Y": 0,
+      "Z": 0
+    },
+    "Radius": 0,
+    "InsideBox": {
+      "X": 0,
+      "Y": 0,
+      "Z": 0
+    },
+    "TopBox": {
+      "X": 0,
+      "Y": 0,
+      "Z": 0
+    },
+    "Helicopter": {
+      "X": 0,
+      "Y": 0,
+      "Z": 0
+    },
+    "GroundNormal": [],
+    "GroundHeavy": [],
+    "TopNormal": [],
+    "TopHeavy": []
+  },
+  "CratePrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
+  "NormalScientistPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab",
+  "HeavyScientistPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab",
+  "MarkerPrefab": "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab",
+  "MarkerName": "大铁球活动",
+  "HelicopterLootTier": "easy",
+  "AllowUnverifiedTesting": false
+}

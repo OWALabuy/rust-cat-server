@@ -1,0 +1,10 @@
+{
+  "Enabled": false,
+  "MaxConcurrent": 2,
+  "MaxLivingNpcs": 140,
+  "DeliveryTimeoutSeconds": 300,
+  "LootWarningSeconds": 60,
+  "ProtectionAndLootIntegrationVerified": false,
+  "AllowUnverifiedTesting": false,
+  "Layouts": []
+}

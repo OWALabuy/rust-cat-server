@@ -1,0 +1,11 @@
+{
+  "Enabled": false,
+  "EnableNativeAdapter": false,
+  "EnableTestCommand": false,
+  "Skins": {
+    "easy": 910260901,
+    "medium": 910260902,
+    "hard": 910260903,
+    "elite": 910260904
+  }
+}
