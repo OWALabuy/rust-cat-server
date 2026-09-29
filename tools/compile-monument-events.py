@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PLUGINS = ('OilRigCards', 'OilRigWaves', 'DomeEvent', 'HeliChallenge')
-PLUGINS = DEFAULT_PLUGINS + ('ConvoyEvent', 'ArmoredTrainEvent')
+PLUGINS = DEFAULT_PLUGINS + ('ConvoyEvent', 'ArmoredTrainEvent', 'MobileEventCombat', 'MobileEventRewards')
 
 
 def main():

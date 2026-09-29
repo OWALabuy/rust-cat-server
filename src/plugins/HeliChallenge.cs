@@ -10,11 +10,11 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.2.6")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.7")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
-        [PluginReference] private Plugin TankChallenge;
+        [PluginReference] private Plugin MobileEventCombat, TankChallenge;
         private const string HeliPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
         private const string UsePermission = "helichallenge.use";
         private static readonly FieldInfo WeakspotsField = typeof(PatrolHelicopter).GetField("weakspots", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -172,7 +172,7 @@ namespace Oxide.Plugins
                 if (heli != null && !heli.IsDestroyed)
                 {
                     heli.maxCratesToSpawn = 0;
-                    if (heli.myAI != null) heli.myAI.Retire();
+                    if (heli.GetComponent<PatrolHelicopterAI>() != null) heli.GetComponent<PatrolHelicopterAI>().Retire();
                     timer.Once(120f, () => { if (heli != null && !heli.IsDestroyed) heli.Kill(); });
                 }
             }
@@ -355,10 +355,10 @@ namespace Oxide.Plugins
                 heli.OwnerID = player.userID;
                 heli.maxCratesToSpawn = tier.Crates;
                 heli.Spawn();
-                if (heli.IsDestroyed || heli.net == null || heli.myAI == null) throw new Exception("Helicopter did not initialize.");
+                if (heli.IsDestroyed || heli.net == null || heli.GetComponent<PatrolHelicopterAI>() == null) throw new Exception("Helicopter did not initialize.");
                 heli.InitializeHealth(tier.Health, tier.Health);
                 if (!SetWeakspots(heli, tier)) throw new Exception("Rotor weakspots unavailable.");
-                heli.myAI.SetInitialDestination(origin, 60f);
+                heli.GetComponent<PatrolHelicopterAI>().SetInitialDestination(origin, 60f);
                 var members = CurrentTeam(player.userID).ToList();
                 var flight = new Flight { Id = Guid.NewGuid().ToString("N"), Owner = player.userID,
                     Tier = key, HeliId = heli.net.ID.Value, Started = Now, Looters = members };
@@ -442,8 +442,8 @@ namespace Oxide.Plugins
             var flight = state.Flights.FirstOrDefault(f =>
             {
                 PatrolHelicopter heli;
-                return active.TryGetValue(f.HeliId, out heli) && heli != null && heli.myAI != null &&
-                    (heli.myAI.leftGun == turret || heli.myAI.rightGun == turret);
+                return active.TryGetValue(f.HeliId, out heli) && heli != null && heli.GetComponent<PatrolHelicopterAI>() != null &&
+                    (heli.GetComponent<PatrolHelicopterAI>().leftGun == turret || heli.GetComponent<PatrolHelicopterAI>().rightGun == turret);
             });
             if (flight == null) return null;
             return !flight.Retiring && player != null && IsCurrentMember(flight, player.userID) ? null : (object)true;
@@ -472,7 +472,9 @@ namespace Oxide.Plugins
             var source = SourceFlight(hit);
             if (source == null)
             {
-                if (TankChallengeFlag("OwnsDamage", hit)) return null;
+                // Only a registered external event may claim its own damage.
+                // It remains responsible for the fixed roster, zone and property rules.
+                if (MobileEventCombatFlag("OwnsDamage", hit) || TankChallengeFlag("OwnsDamage", hit)) return null;
                 if ((victim is BasePlayer || victim is BuildingBlock || victim is DecayEntity) && IsHeliDamage(hit))
                     return CancelDamage(hit); // Unknown heli rocket ownership fails closed.
                 return null;
@@ -501,6 +503,16 @@ namespace Oxide.Plugins
             try { return TankChallenge.Call(method, args) is bool result && result; }
             catch { return false; }
         }
+
+        private bool MobileEventCombatFlag(string method, params object[] args)
+        {
+            if (MobileEventCombat == null || !MobileEventCombat.IsLoaded) return false;
+            try { return MobileEventCombat.Call(method, args) is bool result && result; }
+            catch { return false; }
+        }
+
+        private bool IsRewardReady() => ready && settings != null && settings.Enabled && state != null && settings.Tiers != null &&
+            new[] { "easy", "medium", "hard", "elite" }.All(key => settings.Tiers.TryGetValue(key, out var tier) && tier != null && tier.Skin != 0);
 
         private static bool MayDamageBlock(Flight flight, BuildingBlock block)
         {
@@ -599,7 +611,7 @@ namespace Oxide.Plugins
         private void KeepNearOwner(Flight flight)
         {
             PatrolHelicopter heli;
-            if (!active.TryGetValue(flight.HeliId, out heli) || heli == null || heli.IsDestroyed || heli.myAI == null)
+            if (!active.TryGetValue(flight.HeliId, out heli) || heli == null || heli.IsDestroyed || heli.GetComponent<PatrolHelicopterAI>() == null)
                 return;
             var owner = BasePlayer.FindByID(flight.Owner);
             Vector3 anchor;
@@ -625,8 +637,8 @@ namespace Oxide.Plugins
                 lastRedirects.TryGetValue(flight.HeliId, out last) &&
                 Time.realtimeSinceStartup - last < 15f && Vector3.Distance(previous, target) < 40f)
                 return;
-            heli.myAI.ExitCurrentState();
-            heli.myAI.State_Move_Enter(target);
+            heli.GetComponent<PatrolHelicopterAI>().ExitCurrentState();
+            heli.GetComponent<PatrolHelicopterAI>().State_Move_Enter(target);
             returnTargets[flight.HeliId] = target;
             lastRedirects[flight.HeliId] = Time.realtimeSinceStartup;
         }
@@ -647,7 +659,7 @@ namespace Oxide.Plugins
                 return;
             }
             heli.maxCratesToSpawn = 0;
-            if (heli.myAI != null) heli.myAI.Retire();
+            if (heli.GetComponent<PatrolHelicopterAI>() != null) heli.GetComponent<PatrolHelicopterAI>().Retire();
             timer.Once(120f, () => { if (heli != null && !heli.IsDestroyed) heli.Kill(); });
         }
 
@@ -723,7 +735,8 @@ namespace Oxide.Plugins
             bool isCrate = entity is LootContainer && entity.ShortPrefabName.Contains("heli_crate");
             bool isDebris = entity is HelicopterDebris;
             if (!isCrate && !isDebris) return;
-            if (TankChallengeFlag("IsSpawningRewards") || TankChallengeFlag("OwnsEntity", entity)) return;
+            // Registered external death scopes retain ownership of their boxes and debris.
+            if (TankChallengeFlag("IsSpawningRewards") || TankChallengeFlag("OwnsEntity", entity) || MobileEventCombatFlag("IsSpawningRewards") || MobileEventCombatFlag("OwnsEntity", entity)) return;
             var crash = settlingCrash ?? crashes.Where(c => c.Expires >= Time.realtimeSinceStartup && (!isCrate || c.CratesLeft > 0))
                 .OrderBy(c => Vector3.Distance(c.Position, entity.transform.position)).FirstOrDefault();
             if (crash == null || Vector3.Distance(crash.Position, entity.transform.position) > 110f) return;

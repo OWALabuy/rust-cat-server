@@ -9,8 +9,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = (ROOT / 'src/plugins/ConvoyEvent.cs', ROOT / 'src/plugins/ArmoredTrainEvent.cs')
-TEMPLATES = (ROOT / 'config-templates/convoy-event', ROOT / 'config-templates/armored-train-event')
+SOURCES = tuple(ROOT / 'src/plugins' / (name + '.cs') for name in ('ConvoyEvent', 'ArmoredTrainEvent', 'MobileEventCombat'))
+TEMPLATES = tuple(ROOT / 'config-templates' / name for name in ('convoy-event', 'armored-train-event', 'mobile-event-combat'))
 
 
 def strings(value):

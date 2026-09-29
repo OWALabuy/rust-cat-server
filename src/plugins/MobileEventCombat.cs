@@ -1,0 +1,698 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+using Newtonsoft.Json;
+using Oxide.Core;
+using Oxide.Core.Plugins;
+using UnityEngine;
+
+namespace Oxide.Plugins
+{
+    [Info("MobileEventCombat", "OWALabuy", "0.1.5")]
+    [Description("Owned mobile-event bosses, fire sources and independently expiring boss rewards.")]
+    public class MobileEventCombat : RustPlugin
+    {
+        [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot;
+        private const string TankPrefab = "assets/prefabs/npc/m2bradley/bradleyapc.prefab";
+        private const string HeliPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
+        private const string PatchId = "owalabuy.mobileeventcombat";
+        private static MobileEventCombat instance;
+        private Harmony harmony;
+        private bool healthy, cleaning, initialized, patched;
+        private Settings settings;
+        private Ledger ledger;
+        private readonly Dictionary<string, Event> events = new Dictionary<string, Event>();
+        private readonly Dictionary<BaseEntity, Record> pending = new Dictionary<BaseEntity, Record>();
+        private readonly Dictionary<BaseEntity, Record> history = new Dictionary<BaseEntity, Record>();
+        private readonly Dictionary<BaseEntity, NpcSource> npcs = new Dictionary<BaseEntity, NpcSource>();
+        private readonly Dictionary<ulong, Escort> escorts = new Dictionary<ulong, Escort>();
+        private static Record fireScope, rocketScope, deathScope;
+        private static PatrolHelicopter hurtHeli;
+        private static BasePlayer hurtPlayer;
+        private static readonly FieldInfo TankTarget = AccessTools.Field(typeof(BradleyAPC), "mainGunTarget");
+        private static readonly FieldInfo HeliSpawnTime = AccessTools.Field(typeof(PatrolHelicopterAI), "spawnTime");
+        private static readonly FieldInfo HeliLastPosition = AccessTools.Field(typeof(PatrolHelicopterAI), "_lastPos");
+        private static readonly FieldInfo HeliLastMoveDirection = AccessTools.Field(typeof(PatrolHelicopterAI), "_lastMoveDir");
+        private static readonly FieldInfo HeliPush = AccessTools.Field(typeof(PatrolHelicopterAI), "pushVec");
+        private static readonly MethodInfo HeliRemoveTarget = AccessTools.Method(typeof(PatrolHelicopterAI), "RemoveTargetAt");
+        private static readonly MethodInfo HeliClearTargets = AccessTools.Method(typeof(PatrolHelicopterAI), "ClearTargets");
+
+        private sealed class Settings
+        {
+            [JsonProperty("Enabled (events still require their own explicit enable)")] public bool Enabled = false;
+            [JsonProperty("Combat fire lifetime seconds")] public float FireLifetime = 12f;
+            [JsonProperty("Escort height metres")] public float EscortHeight = 55f;
+        }
+        private sealed class Event
+        {
+            public string Id, Tier;
+            public Plugin Owner;
+            public Vector3 Center;
+            public bool Combat, Failed, Complete;
+            public HashSet<ulong> Members = new HashSet<ulong>();
+            public HashSet<ulong> Bosses = new HashSet<ulong>();
+        }
+        private sealed class NpcSource { public string EventId; public ulong Id; }
+        private sealed class Escort
+        {
+            public Vector3 Center, Target;
+            public float Angle, LastTick, Speed, Rotation, Course, Wind;
+            public int Slot;
+            public bool Controlled;
+        }
+        private static void AdvanceEscort(Escort escort, Vector3 center, float height, float now)
+        {
+            float delta = Mathf.Clamp(now - escort.LastTick, 0f, 1f);
+            escort.LastTick = now;
+            escort.Center = Vector3.MoveTowards(escort.Center, center, 12f * delta);
+            escort.Angle = (escort.Angle + 0.2f * delta) % (2f * Mathf.PI);
+            escort.Target = escort.Center + new Vector3(Mathf.Sin(escort.Angle) * 45f, height, Mathf.Cos(escort.Angle) * 45f);
+        }
+        private static void RestoreEscort(PatrolHelicopterAI ai, Escort escort)
+        {
+            if (!escort.Controlled) return;
+            ai.maxSpeed = escort.Speed; ai.maxRotationSpeed = escort.Rotation;
+            ai.courseAdjustLerpTime = escort.Course; ai.windForce = escort.Wind;
+            escort.Controlled = false;
+        }
+        private void TickEscort(Event ev, Record record, PatrolHelicopter heli, PatrolHelicopterAI ai)
+        {
+            if (ai.IsDead || record.Downed || record.Dead) return;
+            if (!escorts.TryGetValue(record.Id, out var escort))
+            {
+                int index = ev.Bosses.Count(id => ledger.Entities.TryGetValue(id, out var r) && r.Kind == "heli" && id < record.Id);
+                escort = new Escort { Center = ev.Center, Angle = index * Mathf.PI, Slot = index, LastTick = Time.realtimeSinceStartup,
+                    Speed = ai.maxSpeed, Rotation = ai.maxRotationSpeed, Course = ai.courseAdjustLerpTime, Wind = ai.windForce };
+                escorts[record.Id] = escort;
+            }
+            if (ev.Combat)
+            {
+                RestoreEscort(ai, escort);
+                var horizontal = heli.transform.position - ev.Center; horizontal.y = 0;
+                if (horizontal.sqrMagnitude > 200f * 200f)
+                {
+                    HeliClearTargets.Invoke(ai, null);
+                    if (ai._currentState != PatrolHelicopterAI.aiState.MOVE) { ai.ExitCurrentState(); ai.State_Move_Enter(ev.Center + Vector3.up * settings.EscortHeight); }
+                    else ai.SetTargetDestination(ev.Center + Vector3.up * settings.EscortHeight);
+                }
+                return;
+            }
+            if (!escort.Controlled)
+            {
+                escort.Center = ev.Center; escort.LastTick = Time.realtimeSinceStartup;
+                escort.Controlled = true;
+                ai.maxSpeed = Mathf.Min(escort.Speed, 18f); ai.maxRotationSpeed = Mathf.Min(escort.Rotation, 1.5f); // Native rotation uses this as a Lerp rate, not degrees/sec.
+                ai.rotationSpeed = Mathf.Min(ai.rotationSpeed, ai.maxRotationSpeed);
+                ai.courseAdjustLerpTime = Mathf.Max(escort.Course, 3f); ai.windForce = 0f;
+            }
+            AdvanceEscort(escort, ev.Center, settings.EscortHeight + (escort.Slot % 2) * 8f, Time.realtimeSinceStartup);
+            HeliClearTargets.Invoke(ai, null); ai.ClearAimTarget(); ai.interestZoneOrigin = escort.Center;
+            if (ai._currentState != PatrolHelicopterAI.aiState.ORBIT)
+            { ai.ExitCurrentState(); ai.State_Orbit_Enter(45f); }
+            ai.SetTargetDestination(escort.Target, 2f, 1f);
+            ai.targetThrottleSpeed = Mathf.Clamp(Vector3.Distance(heli.transform.position, escort.Target) / 25f, 0.45f, 1f);
+        }
+        private object GetEscortStatus(string id)
+        {
+            var ev = Get(id); if (ev == null) return new object[0];
+            return ev.Bosses.Where(key => ledger.Entities.TryGetValue(key, out var r) && r.Kind == "heli").Select(key =>
+            {
+                var entity = Resolve(ledger.Entities[key]); var ai = entity?.GetComponent<PatrolHelicopterAI>(); escorts.TryGetValue(key, out var escort);
+                return new Dictionary<string, object> { ["entityId"] = key, ["combat"] = ev.Combat, ["center"] = ev.Center.ToString(),
+                    ["orbitCenter"] = escort?.Center.ToString(), ["target"] = escort?.Target.ToString(), ["position"] = entity?.transform.position.ToString(),
+                    ["phaseRadians"] = escort?.Angle, ["slot"] = escort?.Slot, ["controlled"] = escort?.Controlled,
+                    ["nativeState"] = ai?._currentState.ToString(), ["maxSpeed"] = ai?.maxSpeed, ["nativeSpeed"] = ai?.moveSpeed };
+            }).ToArray();
+        }
+        private sealed class Record
+        {
+            public ulong Id, Token, SourceId;
+            public string EventId, Kind, Prefab;
+            public List<ulong> Members = new List<ulong>();
+            public double Expires, DownedAt;
+            public bool Dead, Downed, Filled;
+            [JsonIgnore] public double LastSeen;
+        }
+        private sealed class Ledger { public Dictionary<ulong, Record> Entities = new Dictionary<ulong, Record>(); }
+        private static double Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
+        private static bool Reward(Record r) => r != null && (r.Kind == "box" || r.Kind == "debris");
+        private static bool Boss(Record r) => r != null && (r.Kind == "tank" || r.Kind == "heli");
+        private static bool Transient(Record r) => r != null && (r.Kind == "fire" || r.Kind == "projectile" || r.Kind == "marker");
+        private static bool Real(BasePlayer p) => p != null && !p.IsNpc && p.userID.IsSteamId() && p.IsConnected && !p.IsDead() && !p.IsSleeping();
+        private static bool Within(Vector3 p, Vector3 center, float distance) => Vector3.Distance(p, center) <= distance;
+        public static class Rules
+        {
+            public static bool Member(bool active, bool real, bool listed, float distance) => active && real && listed && distance <= 150f;
+            public static bool Claim(bool real, float centerDistance, float targetDistance) => real && centerDistance <= 150f && targetDistance <= 100f;
+            public static double ExtendedExpiry(double previous, double now, bool present, bool nonempty) => present && nonempty ? Math.Max(previous, now + 1200d) : previous;
+            public static bool KeepOnEnd(bool maintenance, bool reward, double expires, double now) => !maintenance && reward && expires > now;
+            public static bool CrashTimedOut(bool downed, bool dead, double downedAt, double now) => downed && !dead && downedAt > 0 && now - downedAt > 60d;
+        }
+        protected override void LoadDefaultConfig() { settings = new Settings(); SaveConfig(); }
+        protected override void LoadConfig()
+        {
+            base.LoadConfig();
+            try { settings = Config.ReadObject<Settings>() ?? new Settings(); }
+            catch { settings = new Settings(); }
+            settings.FireLifetime = Mathf.Clamp(settings.FireLifetime, 1f, 20f);
+            settings.EscortHeight = Mathf.Clamp(settings.EscortHeight, 35f, 80f);
+        }
+        protected override void SaveConfig() => Config.WriteObject(settings, true);
+        private void Init() { instance = this; }
+        private void OnServerInitialized()
+        {
+            try
+            {
+                ledger = Interface.Oxide.DataFileSystem.ReadObject<Ledger>(Name) ?? new Ledger();
+                if (ledger.Entities == null) throw new Exception("Invalid entity ledger");
+                // A reload is maintenance, never a chance to resurrect bosses or reroll loot.
+                cleaning = true;
+                foreach (var r in ledger.Entities.Values.ToArray()) { var e = Resolve(r); if (e != null) e.Kill(); }
+                ledger.Entities.Clear(); cleaning = false;
+                healthy = Save();
+                initialized = true;
+                RestoreProtection();
+                timer.Every(0.5f, Tick);
+            }
+            catch (Exception ex) { cleaning = false; healthy = false; PrintError("Initialization closed: " + ex); }
+        }
+        private bool Save()
+        {
+            try { Interface.Oxide.DataFileSystem.WriteObject(Name, new Ledger { Entities = ledger.Entities.Where(x => !Transient(x.Value)).ToDictionary(x => x.Key, x => x.Value) }); return true; }
+            catch (Exception ex) { healthy = false; PrintError("Combat ledger cannot be saved: " + ex.Message); return false; }
+        }
+        private bool IsReady() => healthy && initialized && patched && settings != null && settings.Enabled && harmony != null &&
+            TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded && BetterLootingReady();
+        private bool BetterLootingReady()
+        { try { return BetterLoot != null && BetterLoot.IsLoaded && AccessTools.Field(BetterLoot.GetType(), "Initialized")?.GetValue(null) is bool b && b; } catch { return false; } }
+        private Event Get(string id) => id != null && events.TryGetValue(id, out var e) ? e : null;
+        private BaseEntity Resolve(Record r)
+        {
+            var e = BaseNetworkable.serverEntities.Find(new NetworkableId(r.Id)) as BaseEntity;
+            return e != null && e.OwnerID == r.Token && e.PrefabName == r.Prefab ? e : null;
+        }
+        private Record Find(BaseEntity e)
+        {
+            if (ReferenceEquals(e, null)) return null;
+            if (history.TryGetValue(e, out var h) && (e == null || (e.OwnerID == h.Token && e.PrefabName == h.Prefab))) return h;
+            if (e == null) return null;
+            if (pending.TryGetValue(e, out var p)) return p;
+            if (e.net != null && ledger != null && ledger.Entities.TryGetValue(e.net.ID.Value, out var r) && e.OwnerID == r.Token && e.PrefabName == r.Prefab) return r;
+            return null;
+        }
+        private Record Source(BaseEntity e)
+        {
+            for (int i = 0; !ReferenceEquals(e, null) && i < 8; i++)
+            {
+                var r = Find(e); if (r != null) return r;
+                if (npcs.TryGetValue(e, out var n)) return new Record { EventId = n.EventId, Kind = "npc", SourceId = n.Id, Id = n.Id };
+                if (e == null || ReferenceEquals(e.creatorEntity, e)) break;
+                e = e.creatorEntity;
+            }
+            return null;
+        }
+        private Record NewRecord(BaseEntity e, string id, string kind, Record source = null)
+        {
+            var ev = Get(id);
+            var r = new Record { EventId = id, Kind = kind, Prefab = e.PrefabName,
+                Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63),
+                SourceId = source == null ? 0 : (source.SourceId != 0 ? source.SourceId : source.Id),
+                Members = source != null && source.Members.Count > 0 ? source.Members.ToList() : ev?.Members.ToList() ?? new List<ulong>() };
+            e.OwnerID = r.Token; e.enableSaving = !Transient(r); pending[e] = r;
+            return r;
+        }
+        private void Attach(BaseEntity e, Record r)
+        {
+            if (e.net == null) throw new Exception("Entity has no network identity");
+            r.Id = e.net.ID.Value; e.OwnerID = r.Token; ledger.Entities[r.Id] = r;
+            history[e] = r; pending.Remove(e); if (!Transient(r) && !Save()) throw new Exception("Entity ledger write failed");
+        }
+        private bool RegisterEvent(string id, Plugin owner, string tier, Vector3 center)
+        {
+            if (!IsReady() || string.IsNullOrEmpty(id) || owner == null || !owner.IsLoaded || events.ContainsKey(id)) return false;
+            if (owner.Name != "ConvoyEvent" && owner.Name != "ArmoredTrainEvent") return false;
+            events[id] = new Event { Id = id, Owner = owner, Tier = tier, Center = center }; return true;
+        }
+        private bool UpdateEvent(string id, Vector3 center, bool combat, ulong[] members)
+        {
+            var ev = Get(id); if (!IsReady() || ev == null || ev.Failed) return false;
+            if (ev.Complete) return true;
+            var nextMembers = new HashSet<ulong>((members ?? new ulong[0]).Where(x => x.IsSteamId()));
+            bool changed = !ev.Members.SetEquals(nextMembers);
+            if (ev.Combat && !combat) ClearFire(id);
+            if (!ev.Combat || !combat) ev.Center = center;
+            ev.Combat = combat; ev.Members = nextMembers;
+            if (combat) foreach (var bossId in ev.Bosses)
+            {
+                if (escorts.TryGetValue(bossId, out var escort) && ledger.Entities.TryGetValue(bossId, out var boss))
+                { var ai = Resolve(boss)?.GetComponent<PatrolHelicopterAI>(); if (ai != null && !ai.IsDead) RestoreEscort(ai, escort); }
+            }
+            if (changed) foreach (var r in ledger.Entities.Values.Where(x => x.EventId == id && Boss(x) && !x.Dead && !x.Downed)) r.Members = ev.Members.ToList();
+            return !changed || Save();
+        }
+        private bool RegisterNpc(string id, BaseEntity npc)
+        {
+            if (!IsReady() || Get(id) == null || !(npc is ScientistNPC) || npc.net == null || npc.IsDestroyed) return false;
+            npcs[npc] = new NpcSource { EventId = id, Id = npc.net.ID.Value }; return true;
+        }
+        private BaseEntity SpawnTank(string id, Vector3 pos, Quaternion rot, BaseEntity parent)
+        {
+            var ev = Get(id); if (!IsReady() || ev == null || ev.Failed || ev.Complete) return null;
+            var tank = GameManager.server.CreateEntity(TankPrefab, pos, rot) as BradleyAPC;
+            if (tank == null) return null;
+            var r = NewRecord(tank, id, "tank");
+            try
+            {
+                tank.ScientistSpawnCount = 0; tank.ScientistSpawns = new List<BradleyAPC.ScientistSpawnGroup>();
+                tank.DoAI = false; tank.maxCratesToSpawn = 3;
+                tank.Spawn(); if (r.Id == 0) Attach(tank, r);
+                tank.InitializeHealth(1000, 1000); tank.CancelInvoke(tank.BuildingCheck); tank.CancelInvoke(tank.UpdateTargetList);
+                tank.CancelInvoke(tank.UpdateTargetVisibilities); tank.StopAllCoroutines();
+                tank.myRigidBody.isKinematic = true;
+                foreach (var wheel in tank.GetComponentsInChildren<WheelCollider>()) wheel.enabled = false;
+                foreach (var trigger in tank.GetComponentsInChildren<TriggerHurtEx>())
+                { trigger.damageEnabled = false; trigger.enabled = false; trigger.CancelInvoke(); foreach (var collider in trigger.GetComponents<Collider>()) if (collider.isTrigger) collider.enabled = false; }
+                foreach (var trigger in tank.GetComponentsInChildren<TriggerHurtNotChild>())
+                { trigger.enabled = false; trigger.CancelInvoke(); if (trigger.triggerCollider != null) trigger.triggerCollider.enabled = false; }
+                if (parent != null) tank.SetParent(parent, true, true);
+                ev.Bosses.Add(r.Id); Save(); return tank;
+            }
+            catch (Exception ex) { if (tank != null && !tank.IsDestroyed) tank.Kill(); Fail(id, "Tank creation: " + ex.Message); return null; }
+        }
+        private BaseEntity SpawnHeli(string id, Vector3 pos)
+        {
+            var ev = Get(id); if (!IsReady() || ev == null || ev.Failed || ev.Complete) return null;
+            var heli = GameManager.server.CreateEntity(HeliPrefab, pos) as PatrolHelicopter;
+            if (heli == null) return null;
+            var r = NewRecord(heli, id, "heli");
+            try
+            {
+                var ai = heli.GetComponent<PatrolHelicopterAI>();
+                if (ai == null) throw new Exception("Helicopter AI missing");
+                // ServerInit otherwise ignores CreateEntity(pos) and selects a random offshore spawn.
+                ai.hasInterestZone = true; ai.interestZoneOrigin = ev.Center;
+                heli.maxCratesToSpawn = 4; heli.Spawn(); if (r.Id == 0) Attach(heli, r);
+                InitializeEscortPosition(ev, r, heli, ai, pos);
+                heli.InitializeHealth(10000, 10000);
+                if (heli.weakspots == null || heli.weakspots.Length != 2) throw new Exception("Unexpected weakspot layout");
+                for (int i = 0; i < heli.weakspots.Length; i++) heli.weakspots[i].health = heli.weakspots[i].maxHealth = i == 0 ? 750 : 375;
+                ev.Bosses.Add(r.Id); TickEscort(ev, r, heli, ai); heli.SendNetworkUpdateImmediate(); Save(); return heli;
+            }
+            catch (Exception ex) { if (heli != null && !heli.IsDestroyed) heli.Kill(); Fail(id, "Helicopter creation: " + ex.Message); return null; }
+        }
+        private void InitializeEscortPosition(Event ev, Record record, PatrolHelicopter heli, PatrolHelicopterAI ai, Vector3 position)
+        {
+            // Called only during SpawnHeli, before the first escort tick. Never correct an existing flight.
+            if (record.Kind != "heli" || record.EventId != ev.Id || escorts.ContainsKey(record.Id) || ai.IsDead)
+                throw new InvalidOperationException("Only a newly registered escort may initialize its position");
+            int slot = ev.Bosses.Count(id => ledger.Entities.TryGetValue(id, out var r) && r.Kind == "heli");
+            position.y = Mathf.Max(position.y, ev.Center.y + settings.EscortHeight + (slot % 2) * 8f);
+            heli.transform.position = position;
+            HeliLastPosition.SetValue(ai, position);
+            HeliLastMoveDirection.SetValue(ai, Vector3.zero); HeliPush.SetValue(ai, Vector3.zero);
+            ai.moveSpeed = ai.throttleSpeed = ai.targetThrottleSpeed = 0f;
+            ai.anim?.UpdateLastPosition();
+        }
+        private bool CanComplete(string id) { var e = Get(id); return IsReady() && e != null && !e.Failed && e.Bosses.Count == 0; }
+        private bool HasPendingBossDeath(string id) => ledger != null && ledger.Entities.Values.Any(x => x.EventId == id && x.Downed && !x.Dead);
+        private bool CheckCrashTimeout(Record r)
+        {
+            if (r.Kind != "heli" || !Rules.CrashTimedOut(r.Downed, r.Dead, r.DownedAt, Now)) return false;
+            Fail(r.EventId, "Helicopter native crash did not settle within 60 seconds"); return true;
+        }
+        private bool CompleteEvent(string id)
+        {
+            var e = Get(id); if (!CanComplete(id)) return false;
+            if (e.Complete) return true;
+            e.Complete = true; e.Combat = false; ClearFire(id);
+            foreach (var r in ledger.Entities.Values.Where(x => x.EventId == id && Reward(x)))
+            {
+                var entity = Resolve(r); var box = entity as LootContainer;
+                r.Expires = Rules.ExtendedExpiry(r.Expires, Now, entity != null, box == null || (box.inventory != null && box.inventory.itemList.Count > 0));
+            }
+            return Save();
+        }
+        private bool EndEvent(string id, bool maintenance)
+        {
+            events.Remove(id);
+            bool wasCleaning = cleaning; cleaning = true;
+            try
+            {
+                foreach (var r in ledger.Entities.Values.Where(x => x.EventId == id).ToArray())
+                {
+                    if (Rules.KeepOnEnd(maintenance, Reward(r), r.Expires, Now)) continue;
+                    var entity = Resolve(r); if (entity != null) entity.Kill(); r.LastSeen = Now; ledger.Entities.Remove(r.Id); escorts.Remove(r.Id);
+                }
+                foreach (var n in npcs.Where(x => x.Value.EventId == id).Select(x => x.Key).ToArray()) npcs.Remove(n);
+                return Save();
+            }
+            finally { cleaning = wasCleaning; }
+        }
+        private bool OwnsEntity(BaseEntity entity) => Find(entity) != null;
+        private bool IsSpawningRewards() => deathScope != null;
+        private bool OwnsDamage(HitInfo info)
+        { var r = Source(info?.Initiator); return r != null && (r.Kind != "npc" || fireScope?.EventId == r.EventId); }
+        private bool Fighter(Event ev, BasePlayer p) => ev != null && Rules.Member(IsReady() && ev.Combat && !ev.Failed && !ev.Complete, Real(p), p != null && ev.Members.Contains(p.userID), p == null ? float.MaxValue : Vector3.Distance(p.transform.position, ev.Center));
+        private void Fail(string id, string reason)
+        {
+            var e = Get(id); if (e == null || e.Failed) return;
+            e.Failed = true; PrintError(id + ": " + reason);
+            e.Owner?.Call("OnMobileCombatFailure", id, reason); EndEvent(id, false);
+        }
+        private void ClearFire(string id, ulong sourceId = 0)
+        {
+            foreach (var r in ledger.Entities.Values.Where(x => x.EventId == id && (x.Kind == "fire" || x.Kind == "projectile") && (sourceId == 0 || x.SourceId == sourceId)).ToArray())
+            { var entity = Resolve(r); if (entity != null) entity.Kill(); }
+        }
+        private bool LiveEmitter(Record source)
+        {
+            ulong id = source.SourceId != 0 ? source.SourceId : source.Id;
+            if (ledger.Entities.TryGetValue(id, out var boss) && Boss(boss)) return !boss.Dead && !boss.Downed && Resolve(boss) != null;
+            var ev = Get(source.EventId);
+            return ev != null && npcs.Any(x => x.Value.EventId == source.EventId && x.Value.Id == id && x.Key is ScientistNPC npc && !npc.IsDestroyed && !npc.IsDead() && Within(npc.transform.position, ev.Center, 150));
+        }
+        private void Tick()
+        {
+            if (ledger == null) return;
+            foreach (var ev in events.Values.ToArray())
+            {
+                if (!IsReady() || ev.Owner == null || !ev.Owner.IsLoaded) { Fail(ev.Id, "Combat dependency unavailable"); continue; }
+                foreach (var id in ev.Bosses.ToArray())
+                {
+                    if (!ledger.Entities.TryGetValue(id, out var r)) { Fail(ev.Id, "Boss identity absent"); break; }
+                    if (CheckCrashTimeout(r)) break;
+                    var entity = Resolve(r); if (entity == null) { Fail(ev.Id, "Boss disappeared without defeat"); break; }
+                    if (entity is BradleyAPC tank)
+                    {
+                        tank.targetList.Clear();
+                        foreach (var p in BasePlayer.activePlayerList.Where(x => Fighter(ev, x) && tank.VisibilityTest(x)).OrderBy(x => Vector3.Distance(x.transform.position, tank.transform.position)))
+                        { var target = new BradleyAPC.TargetInfo(); target.Setup(p, Time.time); tank.targetList.Add(target); }
+                    }
+                    else if (entity is PatrolHelicopter heli)
+                    {
+                        var ai = heli.GetComponent<PatrolHelicopterAI>(); if (ai == null || ai.IsDead) continue;
+                        HeliSpawnTime.SetValue(ai, Time.realtimeSinceStartup);
+                        for (int i = ai._targetList.Count - 1; i >= 0; i--) if (!Fighter(ev, ai._targetList[i].ply)) HeliRemoveTarget.Invoke(ai, new object[] { i });
+                        TickEscort(ev, r, heli, ai);
+                    }
+                }
+            }
+            foreach (var r in ledger.Entities.Values.Where(x => x.Expires > 0 && x.Expires <= Now).ToArray())
+            { var entity = Resolve(r); if (entity != null) entity.Kill(); ledger.Entities.Remove(r.Id); }
+            foreach (var pair in history.Where(x => x.Value.LastSeen != 0 && Now - x.Value.LastSeen > 90).ToArray()) history.Remove(pair.Key);
+        }
+        private object Damage(BaseEntity victim, HitInfo hit)
+        {
+            if (victim == null || hit == null) return null;
+            var target = Find(victim);
+            if (target != null)
+            {
+                if (Boss(target))
+                {
+                    var ev = Get(target.EventId);
+                    if (target.Dead || ev == null || ev.Failed) return false;
+                    var p = hit.InitiatorPlayer ?? (ReferenceEquals(victim, hurtHeli) ? hurtPlayer : null);
+                    if (victim is PatrolHelicopter h && h.GetComponent<PatrolHelicopterAI>() != null && h.GetComponent<PatrolHelicopterAI>().IsDead && ReferenceEquals(victim, hurtHeli)) return true;
+                    if (ev != null && !ev.Combat && Rules.Claim(Real(p), p == null ? float.MaxValue : Vector3.Distance(p.transform.position, ev.Center), p == null ? float.MaxValue : Vector3.Distance(p.transform.position, victim.transform.position)) && ReferenceEquals(hit.Initiator, p))
+                        ev.Owner.Call("TryClaimMobileEvent", ev.Id, p, victim, hit);
+                    return Fighter(ev, p) && (ReferenceEquals(hit.Initiator, p) || ReferenceEquals(victim, hurtHeli));
+                }
+                if (target.Kind == "debris") return IsReady() && target.Expires > Now && Real(hit.InitiatorPlayer) && ReferenceEquals(hit.Initiator, hit.InitiatorPlayer) && hit.WeaponPrefab is BaseMelee && target.Members.Contains(hit.InitiatorPlayer.userID);
+                return false;
+            }
+            var source = Source(hit.Initiator); if (source == null || (source.Kind == "npc" && fireScope?.EventId != source.EventId)) return null;
+            if (Reward(source) || source.Kind == "marker") return false;
+            if (source.Kind == "npc" && !LiveEmitter(source)) return false;
+            if ((source.Kind == "fire" || source.Kind == "projectile") && !LiveEmitter(source)) return false;
+            var e = Get(source.EventId);
+            if (victim is BasePlayer player) return Fighter(e, player);
+            return e != null && IsReady() && e.Combat && !e.Failed && victim is BaseVehicle && victim.OwnerID != 0 && e.Members.Contains(victim.OwnerID) && Within(victim.transform.position, e.Center, 150);
+        }
+        private object CanEntityTakeDamage(BaseEntity victim, HitInfo hit) => Damage(victim, hit);
+        private object OnEntityTakeDamage(BaseCombatEntity victim, HitInfo hit)
+        {
+            if (!(Damage(victim, hit) is bool result) || result) return null;
+            hit.damageTypes.Clear(); hit.DidHit = false; hit.DoHitEffects = false; return true;
+        }
+        private object CanHelicopterTarget(PatrolHelicopterAI ai, BasePlayer player) => Find(ai?.helicopterBase) is Record r && r.Kind == "heli" && !Fighter(Get(r.EventId), player) ? (object)false : null;
+        private object CanHelicopterStrafeTarget(PatrolHelicopterAI ai, BasePlayer player) => CanHelicopterTarget(ai, player);
+        private object OnHelicopterTarget(HelicopterTurret turret, BasePlayer player)
+        {
+            if (turret == null || ledger == null) return null;
+            foreach (var r in ledger.Entities.Values.Where(x => x.Kind == "heli"))
+            {
+                var ai = Resolve(r)?.GetComponent<PatrolHelicopterAI>();
+                if (ai != null && (ReferenceEquals(ai.leftGun, turret) || ReferenceEquals(ai.rightGun, turret)) && !Fighter(Get(r.EventId), player)) return true;
+            }
+            return null;
+        }
+        private void OnEntityDeath(ScientistNPC npc, HitInfo hit)
+        { if (npcs.TryGetValue(npc, out var n)) ClearFire(n.EventId, n.Id); }
+        private void OnEntityKill(BaseNetworkable n)
+        {
+            var e = n as BaseEntity; if (e == null) return;
+            if (npcs.TryGetValue(e, out var npc)) { ClearFire(npc.EventId, npc.Id); npcs.Remove(e); }
+            var r = Find(e); if (r == null) return;
+            r.LastSeen = Now; pending.Remove(e); ledger.Entities.Remove(r.Id); escorts.Remove(r.Id);
+            if (!cleaning && Boss(r) && !r.Dead) NextTick(() => Fail(r.EventId, "Boss removed without native death"));
+            if (!Transient(r)) Save();
+        }
+        private void OnEntitySpawned(BaseEntity entity)
+        {
+            if (entity == null || ledger == null) return;
+            try
+            {
+                if (pending.TryGetValue(entity, out var p)) { Attach(entity, p); return; }
+                if (deathScope != null)
+                {
+                    string kind = entity is LootContainer ? "box" : entity is HelicopterDebris ? "debris" : entity is FireBall ? "fire" : entity is MapMarker ? "marker" : null;
+                    if (kind != null)
+                    {
+                        var r = NewRecord(entity, deathScope.EventId, kind, deathScope); r.Expires = Now + (kind == "fire" ? 1 : 1200);
+                        if (entity is FireBall) entity.creatorEntity = entity;
+                        Attach(entity, r);
+                        if (entity is LootContainer crate)
+                        { crate.minSecondsBetweenRefresh = 0; crate.maxSecondsBetweenRefresh = 0; crate.CancelInvoke(crate.SpawnLoot); r.Filled = crate.inventory != null && crate.inventory.itemList.Count > 0; }
+                        return;
+                    }
+                }
+                Record source = entity is FireBall && fireScope != null ? fireScope : entity is TimedExplosive && rocketScope != null ? rocketScope : Source(entity.creatorEntity);
+                if (source == null || (!(entity is FireBall) && !(entity is TimedExplosive))) return;
+                var generated = NewRecord(entity, source.EventId, entity is FireBall ? "fire" : "projectile", source);
+                generated.Expires = Now + (entity is FireBall ? settings.FireLifetime : 30f);
+                Attach(entity, generated); entity.creatorEntity = entity;
+                if (entity is FireBall fire) { fire.canMerge = false; fire.ignoreNPC = true; }
+                if (!LiveEmitter(generated)) NextTick(() => { if (entity != null && !entity.IsDestroyed) entity.Kill(); });
+            }
+            catch (Exception ex)
+            { string id = deathScope?.EventId ?? fireScope?.EventId ?? rocketScope?.EventId ?? Source(entity.creatorEntity)?.EventId; if (id != null) NextTick(() => Fail(id, "Spawn registration: " + ex.Message)); }
+        }
+        private void FinalizeDeath(Record r)
+        {
+            var ev = Get(r.EventId); if (ev == null || ev.Failed) return;
+            ClearFire(r.EventId, r.Id);
+            var rewards = ledger.Entities.Values.Where(x => x.EventId == r.EventId && x.SourceId == r.Id && Reward(x)).ToArray();
+            var boxes = rewards.Where(x => x.Kind == "box").ToArray();
+            if (boxes.Length != (r.Kind == "tank" ? 3 : 4) || boxes.Any(x => !x.Filled)) { Fail(r.EventId, "Native boss reward count/fill failed"); return; }
+            foreach (var reward in rewards)
+            {
+                var entity = Resolve(reward);
+                if (entity is LockedByEntCrate box) { var fire = box.lockingEnt; box.SetLockingEnt(null); if (fire != null && Find(fire) != null) fire.Kill(); }
+                if (entity is HelicopterDebris debris) { debris.CancelInvoke(debris.RemoveMe); debris.OnCooledDown(); }
+            }
+            ev.Bosses.Remove(r.Id); Save();
+            ev.Owner.Call("OnMobileBossDefeated", ev.Id, r.Id);
+        }
+        private object LootDecision(BasePlayer p, BaseEntity e)
+        {
+            var r = Find(e); if (r == null) return null;
+            return r.Kind == "box" && r.Filled && r.Expires > Now && IsReady() && Real(p) && r.Members.Contains(p.userID) ? null : (object)false;
+        }
+        private object CanLootEntity(BasePlayer p, StorageContainer box) => Find(box) == null ? null : LootDecision(p, box);
+        private object CanPickupEntity(BasePlayer p, BaseEntity e) => Find(e) != null ? (object)false : null;
+        private object CanMountEntity(BasePlayer p, BaseMountable m) => Find(m?.GetParentEntity()) != null ? (object)false : null;
+        private object CanLootSpawn(LootContainer box) => Find(box)?.Filled == true ? (object)false : null;
+        private object ShouldBLPopulate_Container(ulong id) => ledger != null && ledger.Entities.TryGetValue(id, out var r) && r.Kind == "box" && r.Filled ? (object)false : null;
+        private Record Container(ItemContainer container)
+        {
+            if (container == null || ledger == null) return null;
+            foreach (var r in ledger.Entities.Values.Where(x => x.Kind == "box")) if (Resolve(r) is LootContainer box && ReferenceEquals(box.inventory, container)) return r;
+            return null;
+        }
+        private bool Transfer(Item item, ItemContainer destination)
+        {
+            var source = Container(item?.parent); var target = Container(destination);
+            if (source == null && target == null) return true;
+            if (target != null) return ReferenceEquals(item?.parent, destination); // Native initial fill precedes registration; no later deposits.
+            var player = destination?.playerOwner;
+            return source != null && IsReady() && Real(player) && source.Expires > Now && source.Members.Contains(player.userID);
+        }
+        private bool InstallPatches()
+        {
+            try
+            {
+                if (PreventLooting == null || TankTarget == null || HeliSpawnTime == null || HeliLastPosition == null || HeliLastMoveDirection == null || HeliPush == null || HeliRemoveTarget == null || HeliClearTargets == null) throw new Exception("Required integration missing");
+                harmony = new Harmony(PatchId);
+                Patch(AccessTools.Method(PreventLooting.GetType(), "xCanLootEntity", new[] { typeof(BasePlayer), typeof(BaseEntity) }), nameof(LootPrefix));
+                Patch(AccessTools.Method(typeof(BradleyAPC), "OnAttacked", new[] { typeof(HitInfo) }), nameof(TankAttackPrefix));
+                Patch(AccessTools.Method(typeof(BradleyAPC), "Hurt", new[] { typeof(HitInfo) }), nameof(TankAttackPrefix));
+                Patch(AccessTools.Method(typeof(BradleyAPC), "FixedUpdate"), nameof(TankTickPrefix));
+                Patch(AccessTools.Method(typeof(BradleyAPC), "TrySpawnScientists"), nameof(TankNoSpawn));
+                Patch(AccessTools.Method(typeof(BradleyAPC), "BuildingCheck"), nameof(TankNoSpawn));
+                Patch(AccessTools.Method(typeof(BradleyAPC), "OnDied", new[] { typeof(HitInfo) }), nameof(DeathPrefix), nameof(DeathFinalizer));
+                Patch(AccessTools.Method(typeof(PatrolHelicopter), "OnDied", new[] { typeof(HitInfo) }), nameof(DeathPrefix), nameof(DeathFinalizer));
+                Patch(AccessTools.Method(typeof(PatrolHelicopter), "Hurt", new[] { typeof(HitInfo) }), nameof(HeliHurtPrefix), nameof(HeliHurtFinalizer));
+                Patch(AccessTools.Method(typeof(PatrolHelicopterAI), "FireRocket", new[] { typeof(Vector3) }), nameof(RocketPrefix), nameof(RocketFinalizer));
+                Patch(AccessTools.Method(typeof(PatrolHelicopterAI), "SetTargetDestination", new[] { typeof(Vector3), typeof(float), typeof(float) }), nameof(DestinationPrefix));
+                Patch(AccessTools.Method(typeof(PatrolHelicopterAI), "State_Orbit_Think", new[] { typeof(float) }), nameof(EscortOrbitPrefix));
+                Patch(AccessTools.Method(typeof(PatrolHelicopterAI), "GetCloseMonument", new[] { typeof(float) }), nameof(CrashMonumentPrefix));
+                Patch(AccessTools.Method(typeof(FlameExplosive), "FlameExplode", new[] { typeof(Vector3) }), nameof(FirePrefix), nameof(FireFinalizer));
+                Patch(AccessTools.Method(typeof(FireBall), "TryToSpread", Type.EmptyTypes), nameof(FirePrefix), nameof(FireFinalizer));
+                Patch(AccessTools.Method(typeof(HumanNPC), "Hurt", new[] { typeof(HitInfo) }), nameof(NpcHurtPrefix));
+                Patch(AccessTools.Method(typeof(HelicopterDebris), "OnAttacked", new[] { typeof(HitInfo) }), nameof(DebrisPrefix));
+                Patch(AccessTools.Method(typeof(FlameThrower), "FlameTick", Type.EmptyTypes), nameof(FlameTickPrefix), nameof(FireFinalizer));
+                Patch(AccessTools.Method(typeof(LootContainer), "SpawnLoot", Type.EmptyTypes), nameof(LootSpawnPrefix));
+                var moves = typeof(Item).GetMethods().Where(x => x.Name == "MoveToContainer").ToArray();
+                if (moves.Length != 1) throw new Exception("Ambiguous item transfer");
+                Patch(moves[0], nameof(MovePrefix)); return true;
+            }
+            catch (Exception ex) { PrintError("Protection patches unavailable: " + ex); harmony?.UnpatchAll(PatchId); harmony = null; return false; }
+        }
+        private void Patch(MethodInfo method, string prefix, string finalizer = null)
+        {
+            if (method == null) throw new MissingMethodException(prefix);
+            harmony.Patch(method, new HarmonyMethod(typeof(MobileEventCombat), prefix), finalizer: finalizer == null ? null : new HarmonyMethod(typeof(MobileEventCombat), finalizer));
+        }
+        private static bool LootPrefix(BasePlayer __0, BaseEntity __1, ref object __result)
+        { if (instance?.Find(__1) == null) return true; __result = instance.LootDecision(__0, __1); return false; }
+        private static bool MovePrefix(Item __instance, ItemContainer __0, ref bool __result)
+        { if (instance == null || instance.Transfer(__instance, __0)) return true; __result = false; return false; }
+        private static bool LootSpawnPrefix(LootContainer __instance) => instance?.Find(__instance)?.Filled != true;
+        private static bool DebrisPrefix(HelicopterDebris __instance, HitInfo __0)
+        { return instance?.Find(__instance) == null || instance.Damage(__instance, __0) is bool allowed && allowed; }
+        private static bool TankAttackPrefix(BradleyAPC __instance, HitInfo __0)
+        {
+            if (instance?.Find(__instance)?.Kind != "tank") return true;
+            // Claim before native armour scaling / downstream PVE hooks. A failed owner deployment
+            // leaves Combat false, so neither native health loss nor retaliatory target registration runs.
+            return instance.IsReady() && instance.Damage(__instance, __0) is bool allowed && allowed;
+        }
+        private static bool TankNoSpawn(BradleyAPC __instance) => instance?.Find(__instance) == null;
+        private static bool TankTickPrefix(BradleyAPC __instance)
+        {
+            var r = instance?.Find(__instance); if (r == null) return true;
+            var ev = instance.Get(r.EventId);
+            __instance.targetList.RemoveAll(x => !(x.entity is BasePlayer p) || !instance.Fighter(ev, p));
+            TankTarget.SetValue(__instance, __instance.targetList.Count > 0 ? __instance.targetList[0].entity as BaseCombatEntity : null);
+            __instance.DoWeaponAiming();
+            if (ev != null && ev.Combat && !r.Dead && instance.IsReady()) __instance.DoWeapons();
+            return false; // Suppress native pathing, healing, wheel forces and deployment; LateUpdate still aims turrets.
+        }
+        private sealed class DeathState { public Record Previous, Current; }
+        private static bool DeathPrefix(BaseEntity __instance, out DeathState __state)
+        {
+            __state = new DeathState { Previous = deathScope };
+            var r = instance?.Find(__instance); if (!Boss(r)) { deathScope = null; return true; }
+            if (r.Dead || instance.cleaning) return false;
+            r.Dead = true; __state.Current = r; deathScope = r; instance.Save(); return true;
+        }
+        private static void DeathFinalizer(DeathState __state, Exception __exception)
+        {
+            if (__state == null) return; deathScope = __state.Previous;
+            if (__state.Current == null || instance == null) return;
+            if (__exception != null) instance.Fail(__state.Current.EventId, "Native boss settlement exception");
+            else instance.FinalizeDeath(__state.Current);
+        }
+        private sealed class HurtState { public PatrolHelicopter Heli; public BasePlayer Player; }
+        private static bool HeliHurtPrefix(PatrolHelicopter __instance, HitInfo __0, out HurtState __state)
+        {
+            __state = new HurtState { Heli = hurtHeli, Player = hurtPlayer };
+            if (instance?.Find(__instance)?.Kind != "heli") return true;
+            var p = __0?.InitiatorPlayer ?? (ReferenceEquals(hurtHeli, __instance) ? hurtPlayer : null);
+            hurtHeli = __instance; hurtPlayer = p;
+            return !(instance.Damage(__instance, __0) is bool allowed) || allowed;
+        }
+        private static void HeliHurtFinalizer(HurtState __state)
+        {
+            if (instance != null && hurtHeli != null && hurtHeli.GetComponent<PatrolHelicopterAI>()?.IsDead == true)
+            {
+                var r = instance.Find(hurtHeli);
+                if (r != null && !r.Downed) { r.Downed = true; r.DownedAt = Now; instance.ClearFire(r.EventId, r.Id); instance.Save(); }
+            }
+            if (__state != null) { hurtHeli = __state.Heli; hurtPlayer = __state.Player; }
+        }
+        private static void RocketPrefix(PatrolHelicopterAI __instance, out Record __state)
+        { __state = rocketScope; rocketScope = instance?.Find(__instance.helicopterBase); }
+        private static void RocketFinalizer(Record __state) { rocketScope = __state; }
+        private static void FirePrefix(BaseEntity __instance, out Record __state)
+        { __state = fireScope; fireScope = instance?.Source(__instance); }
+        private static void FireFinalizer(Record __state) { fireScope = __state; }
+        private static void DestinationPrefix(PatrolHelicopterAI __instance, ref Vector3 __0)
+        {
+            var r = instance?.Find(__instance.helicopterBase); var e = r == null ? null : instance.Get(r.EventId); if (e == null) return;
+            if (__instance.IsDead || r.Downed) return;
+            if (!e.Combat && instance.escorts.TryGetValue(r.Id, out var escort) && escort.Controlled) { __0 = escort.Target; return; }
+            var offset = __0 - e.Center; offset.y = 0;
+            if (offset.sqrMagnitude > 200 * 200) __0 = e.Center + Vector3.up * instance.settings.EscortHeight;
+        }
+        private static bool EscortOrbitPrefix(PatrolHelicopterAI __instance)
+        {
+            var r = instance?.Find(__instance.helicopterBase); var e = r == null ? null : instance.Get(r.EventId);
+            return e == null || e.Combat || __instance.IsDead || r.Downed || !instance.escorts.TryGetValue(r.Id, out var escort) || !escort.Controlled;
+        }
+        private static bool CrashMonumentPrefix(PatrolHelicopterAI __instance, ref MonumentInfo __result)
+        {
+            if (instance?.Find(__instance.helicopterBase)?.Kind != "heli") return true;
+            __result = null; return false; // Only this escort crashes locally; never mutate the global monument_crash setting.
+        }
+        private static void NpcHurtPrefix(HumanNPC __instance, HitInfo __0)
+        { if (instance != null && instance.npcs.ContainsKey(__instance) && __instance.isMounted && __0 != null) __0.damageTypes.ScaleAll(10f); }
+        private static bool FlameTickPrefix(FlameThrower __instance, out Record __state)
+        {
+            __state = fireScope; fireScope = null;
+            var npc = __instance.GetOwnerPlayer();
+            if (instance == null || npc == null || !instance.npcs.TryGetValue(npc, out var n)) return true;
+            var e = instance.Get(n.EventId);
+            if (instance.IsReady() && e != null && e.Combat && !e.Failed && !npc.IsDead() && Within(npc.transform.position, e.Center, 150)) { fireScope = instance.Source(npc); return true; }
+            __instance.SetFlameState(false); return false;
+        }
+        // A missing/reloaded dependency may recover; a storage fault must remain closed.
+        private void RestoreProtection()
+        {
+            if (!initialized || !healthy || TruePVE == null || !TruePVE.IsLoaded ||
+                PreventLooting == null || !PreventLooting.IsLoaded || BetterLoot == null || !BetterLoot.IsLoaded) return;
+            patched = false;
+            harmony?.UnpatchAll(PatchId);
+            patched = InstallPatches();
+        }
+        private void OnPluginLoaded(Plugin plugin)
+        {
+            if (plugin?.Name != "TruePVE" && plugin?.Name != "PreventLooting" && plugin?.Name != "BetterLoot") return;
+            NextTick(RestoreProtection);
+        }
+        private void OnPluginUnloaded(Plugin plugin)
+        {
+            foreach (var e in events.Values.ToArray()) if (plugin == e.Owner) EndEvent(e.Id, true);
+            if (plugin == TruePVE || plugin == PreventLooting || plugin == BetterLoot)
+            {
+                patched = false;
+                foreach (var e in events.Values.ToArray()) { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat protection dependency unloaded"); EndEvent(e.Id, true); }
+                if (ledger != null)
+                {
+                    foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); }
+                    ledger.Entities.Clear();
+                    if (healthy) Save();
+                }
+            }
+        }
+        private void Unload()
+        {
+            healthy = false; cleaning = true;
+            foreach (var e in events.Values.ToArray()) { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat component unloaded"); EndEvent(e.Id, true); }
+            if (ledger != null) { foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); } ledger.Entities.Clear(); Save(); }
+            harmony?.UnpatchAll(PatchId); npcs.Clear(); history.Clear(); pending.Clear(); escorts.Clear(); instance = null;
+        }
+    }
+}

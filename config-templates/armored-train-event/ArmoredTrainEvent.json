@@ -7,11 +7,101 @@
   "ScientistPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab",
   "TurretPrefab": "assets/prefabs/npc/autoturret/autoturret_deployed.prefab",
   "CratePrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
-  "ScientistLocalPositions": [
-    { "x": -1.0, "y": 1.8, "z": -3.0 },
-    { "x": 1.0, "y": 1.8, "z": 0.0 },
-    { "x": -1.0, "y": 1.8, "z": 3.0 }
+  "TurretLocalPosition": {
+    "x": 0,
+    "y": 1.8,
+    "z": 5.2
+  },
+  "ValidatedTiers": [],
+  "HeavyScientistPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab",
+  "TankWagonPrefab": "assets/content/vehicles/trains/wagons/trainwagona.entity.prefab",
+  "TankLocalPosition": {
+    "x": 0,
+    "y": 1.8,
+    "z": 0
+  },
+  "DeckMovementSpeed": 0.8,
+  "DeckHalfWidth": 1.9,
+  "DeckHalfLength": 6,
+  "GuardNpcPositions": [
+    {
+      "x": -1.45,
+      "y": 1.8,
+      "z": -4
+    },
+    {
+      "x": 1.45,
+      "y": 1.8,
+      "z": -4
+    },
+    {
+      "x": -1.45,
+      "y": 1.8,
+      "z": -1
+    },
+    {
+      "x": 1.45,
+      "y": 1.8,
+      "z": -1
+    },
+    {
+      "x": -1.45,
+      "y": 1.8,
+      "z": 2
+    },
+    {
+      "x": 1.45,
+      "y": 1.8,
+      "z": 2
+    }
   ],
-  "TurretLocalPosition": { "x": 0.0, "y": 1.8, "z": 4.5 },
-  "CrateLocalPosition": { "x": 0.0, "y": 1.8, "z": -4.5 }
+  "CargoNpcPositions": [
+    {
+      "x": -1.55,
+      "y": 1.8,
+      "z": -4
+    },
+    {
+      "x": 1.55,
+      "y": 1.8,
+      "z": -4
+    },
+    {
+      "x": -1.55,
+      "y": 1.8,
+      "z": -1
+    },
+    {
+      "x": 1.55,
+      "y": 1.8,
+      "z": -1
+    },
+    {
+      "x": -1.55,
+      "y": 1.8,
+      "z": 2
+    },
+    {
+      "x": 1.55,
+      "y": 1.8,
+      "z": 2
+    }
+  ],
+  "CargoCratePositions": [
+    {
+      "x": 0,
+      "y": 1.8,
+      "z": -3
+    },
+    {
+      "x": 0,
+      "y": 1.8,
+      "z": 0
+    },
+    {
+      "x": 0,
+      "y": 1.8,
+      "z": 3
+    }
+  ]
 }

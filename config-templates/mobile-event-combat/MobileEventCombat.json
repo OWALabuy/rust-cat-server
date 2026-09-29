@@ -1,0 +1,5 @@
+{
+  "Enabled (events still require their own explicit enable)": false,
+  "Combat fire lifetime seconds": 12.0,
+  "Escort height metres": 55.0
+}

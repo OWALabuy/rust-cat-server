@@ -10,37 +10,99 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("ConvoyEvent", "PVE Server", "0.1.1")]
+    [Info("ConvoyEvent", "PVE Server", "0.2.21")]
     [Description("Independent road convoy prototype; automatic scheduling defaults off; requires in-game acceptance.")]
     public class ConvoyEvent : RustPlugin
     {
-        [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot;
+        [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot, MobileEventCombat, MobileEventRewards;
         private const string DataFile = "ConvoyEvent/ledger", PatchId = "pve.convoyevent";
         private const string CratePrefab = "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab";
+        private const string MilitaryPrefab = "assets/bundled/prefabs/radtown/crate_normal.prefab";
+        private const string HeavyNpcPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab";
         private const string NpcPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab";
         private static ConvoyEvent instance;
         private static Record corpseDrop, npcDeathScope;
+        private sealed class NpcCorpseContext
+        {
+            public Record Record;
+            public NPCPlayer Npc;
+            public ItemContainer Main,Wear,Belt;
+            public NPCPlayerCorpse Corpse;
+        }
+        private static NpcCorpseContext npcCorpseContext;
+        private static NPCPlayerCorpse npcTransferCorpse;
+
         private Settings settings;
         private Ledger ledger;
         private Harmony harmony;
         private bool healthy, patched, cleaning, spawning;
         private readonly Dictionary<BaseEntity, Record> pending = new Dictionary<BaseEntity, Record>();
         private readonly Dictionary<ulong, BaseEntity> live = new Dictionary<ulong, BaseEntity>();
+        private readonly Dictionary<ItemContainer, BaseEntity> containerOwners = new Dictionary<ItemContainer, BaseEntity>();
+        private readonly Dictionary<BaseEntity, HashSet<ItemContainer>> entityContainers = new Dictionary<BaseEntity, HashSet<ItemContainer>>();
         private PathInterpolator road;
-        private double lastTick;
+        private double lastTick, nextDismountAttempt, nextReturnAttempt;
+        private bool boardingRecovery;
+        private static readonly FieldInfo FailedCoverStatus = AccessTools.Field(typeof(ScientistBrain.TakeCoverState), "status");
+        private readonly Dictionary<ulong, double> nextCoverRecovery = new Dictionary<ulong, double>();
+        private double nextCoverScan, nextCoverRecoveryLog;
+        private int coverRecoveryCount;
+        private string coverRecoveryStatus;
+        private GameObject combatZoneRoot;
+        private AIInformationZone combatZone;
+        private readonly Dictionary<ScientistNPC, float> previousRoamLimits = new Dictionary<ScientistNPC, float>();
+        private readonly Dictionary<ScientistNPC, AIInformationZone> previousInfoZones = new Dictionary<ScientistNPC, AIInformationZone>();
+        private sealed class GuardPost
+        {
+            public Vector3 Home, Landing, LastSeenPosition;
+            public BasePlayer Target;
+            public double SeenAt, NextCorrection, ReturnSince, NextReturnAttempt, NextRecovery;
+            public bool Returning, Recovered, SafeHomeException, Visible;
+            public float OldListen, OldCachedListen;
+        }
+        private readonly Dictionary<ScientistNPC, GuardPost> guardPosts = new Dictionary<ScientistNPC, GuardPost>();
+        private static readonly FieldInfo DesignContainers = AccessTools.Field(typeof(AIDesign), "stateContainers");
+        private static readonly FieldInfo CurrentContainer = AccessTools.Field(typeof(BaseAIBrain), "currentStateContainerID");
+        private static readonly FieldInfo CachedListen = AccessTools.Field(typeof(AIBrainSenses), "listenRange");
+        private string boardingEvent, boardingStatus;
+        private double nextBoardingWarning;
+        private string dismountStatus = "not checked";
+        private double nextDismountReport;
         private float distance, startDistance;
         private int travelDirection = 1;
         private BaseEntity blockingEntity;
+        private Collider blockingCollider;
         private readonly Dictionary<BaseEntity, PushState> pushes = new Dictionary<BaseEntity, PushState>();
         private sealed class PushState { public Vector3 Origin, LastPosition, PulsePosition; public double NextPulse, ProtectedUntil; public int Attempts; public float ObservedTravel; public bool SafetyRejected; }
         private const float SideClearance = 3f;
         private BaseEntity waitingPassTarget;
         private double waitingPassSince;
+        private sealed class ObstacleWait { public double Since,LastSeen; public bool Connected; }
+        private readonly Dictionary<BaseEntity,ObstacleWait> obstacleWaits=new Dictionary<BaseEntity,ObstacleWait>();
+        private void PruneObstacleWaits()
+        {
+            foreach(var pair in obstacleWaits.ToArray())
+                if(pair.Key==null || pair.Key.IsDestroyed || pair.Key is BasePlayer player && (player.IsDead() || player.IsConnected!=pair.Value.Connected) ||
+                    Now-pair.Value.LastSeen>2 || Vector3.Distance(pair.Key.transform.position,center)>Math.Max(100,(Current?.Cars.Count??3)*12+30))obstacleWaits.Remove(pair.Key);
+        }
+        private double ObserveObstacleWait(BaseEntity target)
+        {
+            PruneObstacleWaits();
+            if(!obstacleWaits.TryGetValue(target,out var wait))
+            {
+                if(obstacleWaits.Count>=16)return 0;
+                wait=new ObstacleWait{Since=Now,LastSeen=Now,Connected=target is BasePlayer player && player.IsConnected};obstacleWaits.Add(target,wait);
+            }
+            wait.LastSeen=Now;return Now-wait.Since;
+        }
         private readonly List<PassState> passes = new List<PassState>();
         private readonly Dictionary<string, CollisionPair> collisionPairs = new Dictionary<string, CollisionPair>();
         private sealed class PassState
         {
             public BaseEntity Target;
+            public Collider FixedCollider;
+            public bool Fixed,Immediate;
+            public int RefreshedFrame = -1;
             public float StartDistance;
             public readonly HashSet<BaseEntity> Members = new HashSet<BaseEntity>();
             public readonly HashSet<string> Pairs = new HashSet<string>();
@@ -53,18 +115,26 @@ namespace Oxide.Plugins
             public readonly HashSet<PassState> Users = new HashSet<PassState>();
         }
         private Vector3 center;
-        private double blockedSince, nextMarkerUpdate;
+        private double blockedSince, nextMarkerUpdate, nextCombatSync;
         private readonly Dictionary<ulong, Vector3> carOrigins = new Dictionary<ulong, Vector3>();
         private readonly Dictionary<ulong, Vector3> carObservedPositions = new Dictionary<ulong, Vector3>();
         private readonly Dictionary<ulong, float> carTravelled = new Dictionary<ulong, float>();
         private readonly Dictionary<BaseEntity, Record> npcHistory = new Dictionary<BaseEntity, Record>();
-        public enum Phase { Preparing, Patrol, Battle, Returning, Looting }
+        public enum Phase { Preparing, Patrol, Battle, Returning, Settling, Looting }
         public sealed class Run
         {
             public string Id = Guid.NewGuid().ToString("N");
+            public string Tier = "normal";
+            public int ExpectedNpcs = 8;
+            public List<ulong> Bosses = new List<ulong>();
+            public HashSet<ulong> DefeatedBosses = new HashSet<ulong>();
+            public Dictionary<ulong, ulong> NpcCar = new Dictionary<ulong, ulong>();
+            public Dictionary<ulong, int> NpcSlot = new Dictionary<ulong, int>();
+            public bool RareGranted;
             public Phase Phase = Phase.Preparing;
             public HashSet<ulong> Members = new HashSet<ulong>();
             public HashSet<ulong> Defeated = new HashSet<ulong>();
+            public List<ulong> MilitaryBoxes = new List<ulong>();
             public List<ulong> Npcs = new List<ulong>(), Cars = new List<ulong>(), Boxes = new List<ulong>();
             public double PatrolSeconds, AbsentSince, LootUntil, ReturnUntil, PrepareUntil;
         }
@@ -74,54 +144,97 @@ namespace Oxide.Plugins
             public const int VehicleObstacleMask = Rust.Layers.Server.VehicleCollision;
             public const int DynamicObstacleMask = VehicleObstacleMask | Rust.Layers.Mask.Player_Server | Rust.Layers.Mask.AI | Rust.Layers.Mask.Vehicle_Detailed;
             public static T PreferExisting<T>(IEnumerable<T> candidates, T preferred) where T : class => candidates.FirstOrDefault(x => ReferenceEquals(x, preferred)) ?? candidates.FirstOrDefault();
+            public static string DrawTier(int roll) => roll < 50 ? "normal" : roll < 80 ? "elite" : roll < 95 ? "heavy" : "hell";
             public static bool MayPass(Phase phase, bool sameTarget, double elapsed) => phase == Phase.Patrol && sameTarget && elapsed >= 8;
             public static bool MayPush(int attempts, double now, double nextPulse, float displacement) => attempts < 4 && now >= nextPulse && displacement < 3;
             public static float MotionDelta(float delta) => Math.Max(0, Math.Min(0.25f, delta));
             // 0 waits, 1 may board, -1 aborts; the controller never enters Patrol before all eight navigators exist.
             public static float CarDistance(float head, int direction, int index) => head - direction * index * 12;
             public static float Advance(float head, int direction, float speed, float delta) => head + direction * speed * delta;
-            public static bool CorridorFits(float length, float head, int direction) => (direction == 1 || direction == -1) &&
-                Math.Min(head - direction * 24, head + direction * 600) >= 10 && Math.Max(head - direction * 24, head + direction * 600) <= length - 10;
-            public static IEnumerable<float> CorridorSamples(float head, int direction)
-            { for (int offset = -24; offset <= 600; offset += 8) yield return head + direction * offset; }
+            public static bool CorridorFits(float length, float head, int direction, int cars = 3) => (direction == 1 || direction == -1) &&
+                Math.Min(head - direction * ((cars - 1) * 12), head + direction * 600) >= 10 && Math.Max(head - direction * ((cars - 1) * 12), head + direction * 600) <= length - 10;
+            public static IEnumerable<float> CorridorSamples(float head, int direction, int cars = 3)
+            { for (int offset = -(cars - 1) * 12; offset <= 600; offset += 8) yield return head + direction * offset; }
             public static bool RoadEnd(float head, int direction, float length) => direction > 0 ? head >= length - 10 : head <= 10;
-            public static int Preparation(int living, int navigators, double now, double deadline) => living != 8 || now >= deadline ? -1 : navigators == 8 ? 1 : 0;
+            public static int Preparation(int living, int navigators, double now, double deadline, int expected = 8) => living != expected || now >= deadline ? -1 : navigators == expected ? 1 : 0;
+            public static string HeavyWeapon(int index) => index % 4 < 2 ? "lmg.m249" : index % 4 == 2 ? "flamethrower" : "shotgun.spas12";
+            public static IEnumerable<int> DismountOffsets() { foreach (int x in new[] { 4, 6, 8 }) foreach (int sign in new[] { -1, 1 }) foreach (int z in new[] { 0, -3, 3 }) yield return x * sign * 100 + z; }
+            public static IEnumerable<int> TeleportOffsets() { foreach (int x in new[] { 12, 18, 24 }) foreach (int sign in new[] { -1, 1 }) foreach (int z in new[] { 0, -6, 6, -12, 12 }) yield return x * sign * 100 + z; }
+            public static bool SafeDismount(float zoneDistance, float carDistance, float heightDelta, float groundNormal, bool teleport = false) => zoneDistance <= 140 && carDistance <= (teleport ? 30 : 12) && Math.Abs(heightDelta) <= 1 && groundNormal >= 0.8f;
+            public static IEnumerable<int> TacticalOffsets()
+            { for (int x = -120; x <= 120; x += 20) for (int z = -120; z <= 120; z += 20) if (x * x + z * z <= 130 * 130) yield return x * 1000 + z; }
+            public static bool TacticalPointAllowed(float distance, float slope, float groundDelta, bool water, bool occupied)
+                => distance <= 138 && slope >= 0.8f && Math.Abs(groundDelta) <= 1 && !water && !occupied;
+            public static bool GuardInZone(float distance) => distance <= 150;
+            public static bool SameEvent(string captured, string current, bool cleaning) => !cleaning && captured != null && captured == current;
+            public static bool DeploymentComplete(int expected, int planned, int applied) => expected == planned && expected == applied;
             public static bool AllowDeposit(bool sameContainer, bool playerActor, bool nativeCreation) => sameContainer || !playerActor && nativeCreation;
             public static double AnnounceAt(double scheduled, double now) => Math.Max(scheduled, now + 300);
             public static bool CanNavigate(Phase phase) => phase == Phase.Battle || phase == Phase.Returning;
             public static bool Claim(Run r, IEnumerable<ulong> members)
             {
-                if (r == null || r.Phase != Phase.Patrol || r.Npcs.Count != 8 || r.Defeated.Count >= 8) return false;
+                if (r == null || r.Phase != Phase.Patrol || r.Npcs.Count != r.ExpectedNpcs || r.Defeated.Count >= r.ExpectedNpcs && r.Bosses.All(x => r.DefeatedBosses.Contains(x))) return false;
                 r.Members = new HashSet<ulong>(members); if (r.Members.Count == 0) return false;
                 r.Phase = Phase.Battle; r.AbsentSince = 0; return true;
             }
             public static bool Defeat(Run r, ulong id, double now)
             {
                 if (r == null || r.Phase != Phase.Battle || !r.Npcs.Contains(id) || !r.Defeated.Add(id)) return false;
-                if (r.Defeated.Count == 8) { r.Phase = Phase.Looting; r.LootUntil = now + 1200; }
+
                 return true;
             }
-            public static bool Release(Run r, double now, bool present)
+            public static bool BeginSettlement(Run r, bool bossComplete)
+            {
+                if (r == null || r.Phase != Phase.Battle || r.Npcs.Count != r.ExpectedNpcs || r.Defeated.Count != r.ExpectedNpcs || !bossComplete) return false;
+                r.Phase = Phase.Settling; return true;
+            }
+            public static bool OpenRewards(Run r, double now)
+            {
+                if (r == null || r.Phase != Phase.Settling || !r.RareGranted) return false;
+                r.Phase = Phase.Looting; r.LootUntil = now + 1200; return true;
+            }
+            public static bool Release(Run r, double now, bool present, bool pendingBossDeath = false)
             {
                 if (r == null || r.Phase != Phase.Battle) return false;
                 if (present) { r.AbsentSince = 0; return false; }
                 if (r.AbsentSince == 0) r.AbsentSince = now;
-                if (now - r.AbsentSince < 300) return false;
+                if (now - r.AbsentSince < 300 || pendingBossDeath) return false;
                 r.Members.Clear(); r.Phase = Phase.Returning; r.ReturnUntil = now + 60; r.AbsentSince = 0; return true;
             }
         }
+        public sealed class TierSpec
+        {
+            public string Key, Name;
+            public string[] Vehicles;
+            public int[] Regular, Heavy;
+            public int Boxes, Tanks, Helis;
+            public int Npcs => Regular.Sum() + Heavy.Sum();
+        }
+        public static readonly TierSpec[] Tiers = {
+            new TierSpec { Key="normal", Name="普通", Vehicles=new[]{"bike","bike","transport","escort"}, Regular=new[]{1,1,2,4}, Heavy=new[]{0,0,0,0}, Boxes=2 },
+            new TierSpec { Key="elite", Name="精英", Vehicles=new[]{"sidecar","sidecar","vendor","escort","escort"}, Regular=new[]{2,2,2,1,1}, Heavy=new[]{0,0,0,2,2}, Boxes=3 },
+            new TierSpec { Key="heavy", Name="重装", Vehicles=new[]{"sidecar","sidecar","transport","tank","vendor","escort","escort"}, Regular=new[]{2,2,2,0,2,1,1}, Heavy=new[]{0,0,2,0,0,3,3}, Boxes=4, Tanks=1, Helis=1 },
+            new TierSpec { Key="hell", Name="地狱", Vehicles=new[]{"sidecar","sidecar","transport","tank","vendor","escort","tank","escort","escort"}, Regular=new[]{2,2,3,0,2,1,0,1,1}, Heavy=new[]{0,0,3,0,0,3,0,3,3}, Boxes=6, Tanks=2, Helis=2 }
+        };
+        private TierSpec CurrentTier => Tiers.First(t => t.Key == Current.Tier);
         public sealed class Record
         {
             public ulong Id, Token;
             public string Event, Prefab, Kind;
             public bool Dead, Populated, Filled;
+            public bool HasCargoMount;
+            public ulong CargoParent;
+            public Vector3 CargoLocalPosition;
+            public Quaternion CargoLocalRotation;
             public List<ulong> Members = new List<ulong>();
         }
         public sealed class Ledger
         {
             public Run Current;
+            public Dictionary<string, double> CombatEvents = new Dictionary<string, double>();
             public Dictionary<ulong, Record> Entities = new Dictionary<ulong, Record>();
             public double NextStart;
+            public string NextTier = "normal";
             public bool Announced;
             public string LastEndReason, LastEndMovement, LastBlockReason;
             public double LastEndTime;
@@ -155,18 +268,22 @@ namespace Oxide.Plugins
             foreach (var pair in ledger.Entities.ToArray())
             {
                 var entity = BaseNetworkable.serverEntities.Find(new NetworkableId(pair.Key)) as BaseEntity;
-                if (entity != null && entity.OwnerID == pair.Value.Token && entity.PrefabName == pair.Value.Prefab) live[pair.Key] = entity;
+                if (entity != null && entity.OwnerID == pair.Value.Token && entity.PrefabName == pair.Value.Prefab) { live[pair.Key] = entity; IndexContainers(entity); }
                 else ledger.Entities.Remove(pair.Key);
             }
             // Interrupted runs abort without replacing guards or rerolling cargo. Historical NPC corpses remain protected.
-            if (Current != null) Finish("重载后本场安全撤离，不补发奖励");
+            if (Current != null) Finish("重载后本场安全撤离，不补发奖励", true);
+            foreach (var eventId in ledger.CombatEvents.Keys.ToArray()) MobileEventCombat?.Call("EndEvent", eventId, true);
+            ledger.CombatEvents.Clear(); Save();
             patched = InstallPatches();
             if (ledger.NextStart <= 0) Schedule();
-            lastTick = Now; timer.Every(0.25f, Tick);
+            StartPhysicsDriver(); lastTick = Now; timer.Every(0.25f, Tick);
         }
-        private bool Ready() => healthy && patched && TruePVE != null && PreventLooting != null && BetterLoot != null &&
+        private bool CoreReady() => healthy && patched && TruePVE != null && PreventLooting != null && BetterLoot != null && MobileEventCombat != null && MobileEventCombat.Call("IsReady") is bool combatReady && combatReady &&
             AccessTools.Field(BetterLoot.GetType(), "Initialized")?.GetValue(BetterLoot) is bool initialized && initialized;
-        private void Schedule() { ledger.NextStart = Now + UnityEngine.Random.Range(3600f, 5400f); ledger.Announced = false; Save(); }
+        private bool RewardsReady() => MobileEventRewards?.Call("IsReady") is bool b && b;
+        private bool Ready() => CoreReady() && RewardsReady();
+        private void Schedule() { ledger.NextTier = Rules.DrawTier(UnityEngine.Random.Range(0,100)); ledger.NextStart = Now + UnityEngine.Random.Range(3600f, 5400f); ledger.Announced = false; Save(); }
         private void Tick()
         {
             double now = Now, delta = Math.Min(1, Math.Max(0, now - lastTick)); lastTick = now;
@@ -175,12 +292,25 @@ namespace Oxide.Plugins
                 if (Current == null)
                 {
                     if (!settings.AutomaticScheduling || !Ready()) return;
-                    if (!ledger.Announced && now >= ledger.NextStart - 300) { PrintToChat("装甲车队将在5分钟后出发。"); ledger.NextStart = Rules.AnnounceAt(ledger.NextStart, now); ledger.Announced = true; Save(); }
+                    if (!ledger.Announced && now >= ledger.NextStart - 300) { PrintToChat(Tiers.First(t => t.Key == ledger.NextTier).Name + "装甲车队将在5分钟后出发。"); ledger.NextStart = Rules.AnnounceAt(ledger.NextStart, now); ledger.Announced = true; Save(); }
                     if (now >= ledger.NextStart) StartRun();
                     return;
                 }
-                if (!Ready()) { Finish("保护、存储或奖励依赖失效"); return; }
-                SampleMotion(); UpdatePasses();
+                if (!CoreReady()) { Finish("保护、存储或战斗依赖失效"); return; }
+                if (boardingRecovery)
+                {
+                    if (boardingEvent != Current.Id) { ResetBoarding(); }
+                    else
+                    {
+                        if (now < nextReturnAttempt) return;
+                        nextReturnAttempt = now + 2;
+                        if (!TryBoard("恢复归车")) return;
+                        Current.Phase = Phase.Patrol; Save(); UpdateMarkers();
+                        Puts("Boarding recovery completed; same surviving guards resume patrol");
+                    }
+                }
+                if(driveFault!=null){var fault=driveFault;driveFault=null;Finish(fault);return;}
+                SampleMotion();
                 if (now >= nextMarkerUpdate) { UpdateMarkers(); nextMarkerUpdate = now + 5; }
                 if (Current.Phase == Phase.Preparing)
                 {
@@ -192,23 +322,24 @@ namespace Oxide.Plugins
                         living++;
                         if (npc.Brain?.Navigator?.Agent != null) navigators++;
                     }
-                    int preparation = Rules.Preparation(living, navigators, now, Current.PrepareUntil);
-                    if (preparation < 0) { Finish("守军导航初始化超时或实体缺失（" + navigators + "/8）"); return; }
+                    int preparation = Rules.Preparation(living, navigators, now, Current.PrepareUntil, Current.ExpectedNpcs);
+                    if (preparation < 0) { Finish("守军导航初始化超时或实体缺失（" + navigators + "/" + Current.ExpectedNpcs + "）"); return; }
                     if (preparation == 0) return;
-                    Board(); Current.Phase = Phase.Patrol; Save(); Move(0); UpdateMarkers();
-                    if (Current != null) PrintToChat("装甲车队已出发：100米内亲自命中可认领，清完8名守军立即开箱。");
+                    if (!TryBoard("出发登车")) return; Current.Phase = Phase.Patrol; Save(); Move(0); UpdateMarkers();
+                    if (Current != null) PrintToChat(CurrentTier.Name + "装甲车队已出发：100米内亲自命中且本人在编队150米内可认领，清完守军与Boss开主箱。");
                 }
                 else if (Current.Phase == Phase.Patrol)
                 {
                     Current.PatrolSeconds += delta;
-                    if (Current.PatrolSeconds >= 1800) { Finish("无人认领巡逻累计30分钟"); return; }
+                    if (Current.PatrolSeconds >= 3600) { Finish("无人认领巡逻累计1小时"); return; }
                     Move((float)delta);
                 }
                 else if (Current.Phase == Phase.Battle)
                 {
-                    if (Rules.Release(Current, now, BasePlayer.activePlayerList.Any(Fighter)))
+                    ScanFailedCoverStates();
+                    if (Rules.Release(Current, now, BasePlayer.activePlayerList.Any(Fighter), MobileEventCombat.Call("HasPendingBossDeath", Current.Id) is bool pendingDeath && pendingDeath))
                     {
-                        Save(); UpdateMarkers(); PrintToChat("装甲车队解除归属，存活守军正在回车；重新巡逻后可认领。");
+                        if (!Save() || !SyncCombat(true)) { Finish("无法同步解除归属"); return; } UpdateMarkers(); PrintToChat("装甲车队解除归属，存活守军正在回车；重新巡逻后可认领。");
                     }
                     else foreach (var id in Current.Npcs.Where(x => !Current.Defeated.Contains(x)))
                     {
@@ -220,113 +351,411 @@ namespace Oxide.Plugins
                 }
                 else if (Current.Phase == Phase.Returning)
                 {
-                    if (now >= Current.ReturnUntil) { Finish("守军无法按时安全回车"); return; }
-                    bool assembled = true;
-                    for (int i = 0; i < Current.Npcs.Count; i++)
+                    if (now >= Current.ReturnUntil)
                     {
-                        if (Current.Defeated.Contains(Current.Npcs[i])) continue;
-                        var npc = Entity(Current.Npcs[i]) as ScientistNPC; var car = Entity(Current.Cars[i % 3]);
-                        if (npc?.Brain?.Navigator == null || car == null) throw new Exception("Missing returning guard or car");
-                        Vector3 point = car.transform.TransformPoint(new Vector3(i % 2 == 0 ? -4 : 4, 0, -i / 3));
-                        if (!NavMesh.SamplePosition(point, out var nav, 6, NavMesh.AllAreas)) throw new Exception("No return NavMesh");
-                        if (Vector3.Distance(npc.transform.position, nav.position) > 6)
+                        if (TryBoard("回车60秒超时归原车"))
+                        {
+                            Current.Phase = Phase.Patrol; Save(); UpdateMarkers();
+                            PrintToChat("装甲车队守军已返回原车，保留伤势与战斗进度，重新巡逻。");
+                        }
+                        return;
+                    }
+                    if (now < nextReturnAttempt) return;
+                    nextReturnAttempt = now + 2;
+                    bool assembled = true;
+                    foreach (var id in Current.Npcs.Where(x => !Current.Defeated.Contains(x)))
+                    {
+                        var npc = Entity(id) as ScientistNPC; var car = Entity(Current.NpcCar[id]);
+                        if (!TryLanding(npc, car, new List<Vector3>(), out var point)) { assembled = false; continue; }
+                        if (Vector3.Distance(npc.transform.position, point) > 6)
                         {
                             assembled = false;
-                            if (!npc.Brain.Navigator.SetDestination(nav.position, BaseNavigator.NavigationSpeed.Fast)) throw new Exception("Guard cannot return");
+                            npc.Brain.Navigator.SetDestination(point, BaseNavigator.NavigationSpeed.Fast);
                         }
                     }
-                    if (assembled) { Board(); Current.Phase = Phase.Patrol; Save(); UpdateMarkers(); PrintToChat("装甲车队重新巡逻，剩余守军与血量保留，可重新认领。"); }
+                    if (assembled) { if (!TryBoard("步行回车")) return; Current.Phase = Phase.Patrol; Save(); UpdateMarkers(); PrintToChat("装甲车队重新巡逻，剩余守军与血量保留，可重新认领。"); }
                 }
+                else if (Current.Phase == Phase.Settling) CompleteMainRewards();
                 else if (now >= Current.LootUntil) Finish("搜刮20分钟结束");
+                if (Current != null && !SyncCombat()) Finish("战斗组件状态同步失败");
             }
             catch (Exception ex) { PrintError(ex.ToString()); Finish("技术异常撤离，不判胜"); }
         }
-        private bool SelectStart()
+        private bool SelectStart(int cars,bool seamTest=false)
         {
             var main = AccessTools.Field(typeof(TerrainPath), "MainRoads")?.GetValue(TerrainMeta.Path) as List<PathList>;
             var all = AccessTools.Field(typeof(TerrainPath), "Roads")?.GetValue(TerrainMeta.Path) as List<PathList>;
-            var preferred = main?.Where(x => x.Path != null && x.Path.Length >= 700).ToList() ?? new List<PathList>();
-            var alternatives = all?.Where(x => x.Path != null && x.Path.Length >= 700 && !preferred.Contains(x)).ToList() ?? new List<PathList>();
-            if (preferred.Count == 0 && alternatives.Count == 0) { ledger.LastBlockReason = "no road of at least 700m"; return false; }
+            var preferred = main?.Where(x => x.Path != null && x.Path.Length >= Math.Max(200, (cars - 1) * 12 + 80)).ToList() ?? new List<PathList>();
+            var alternatives = all?.Where(x => x.Path != null && x.Path.Length >= Math.Max(200, (cars - 1) * 12 + 80) && !preferred.Contains(x)).ToList() ?? new List<PathList>();
+            if (preferred.Count == 0 && alternatives.Count == 0) { ledger.LastBlockReason = "no native road long enough for formation"; return false; }
             int firstDirection = UnityEngine.Random.Range(0, 2) == 0 ? -1 : 1;
-            // At most eight candidates and 79 samples each. Main roads get the first four attempts.
+            // At most eight candidates; inspect only actual initial vehicle footprints. No forward obstacle scan.
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 var options = preferred.Count > 0 && (attempt < 4 || alternatives.Count == 0) ? preferred : alternatives;
                 if (options.Count == 0) options = preferred;
+                if(seamTest)options=options.Where(x=>IsLoopRoad(x.Path)).ToList();
+                if(options.Count==0){ledger.LastBlockReason="no complete native Circular road for seam test";continue;}
                 var candidate = options[UnityEngine.Random.Range(0, options.Count)].Path;
-                int direction = attempt % 2 == 0 ? firstDirection : -firstDirection;
-                float head = direction > 0 ? UnityEngine.Random.Range(40f, candidate.Length - 610f) : UnityEngine.Random.Range(610f, candidate.Length - 40f);
-                if (!Rules.CorridorFits(candidate.Length, head, direction)) continue;
+                int direction = seamTest ? -1 : attempt % 2 == 0 ? firstDirection : -firstDirection;
+                float head = seamTest ? 25f : direction > 0 ? UnityEngine.Random.Range((cars - 1) * 12 + 16f, candidate.Length - 40f) : UnityEngine.Random.Range(40f, candidate.Length - (cars - 1) * 12 - 16f);
+                if(!IsLoopRoad(candidate) && (Math.Min(head,head-direction*(cars-1)*12)<10 || Math.Max(head,head-direction*(cars-1)*12)>candidate.Length-10))continue;
                 bool safe = true;
-                foreach (float point in Rules.CorridorSamples(head, direction))
+                for(int slot=0;slot<cars;slot++)
                 {
-                    Vector3 pos = candidate.GetPoint(point), tangent = candidate.GetTangent(point).normalized * direction;
-                    if (tangent.sqrMagnitude < 0.9f || Mathf.Abs(tangent.y) > 0.35f)
-                    { ledger.LastBlockReason = "route slope/degenerate tangent at=" + FormatPosition(pos); safe = false; break; }
-                    if (Blocked(pos, tangent, null) || SolidObstacle(null, pos, tangent)) { safe = false; break; }
+                    float point=Rules.CarDistance(head,direction,slot);
+                    Vector3 pos=RoadPoint(candidate,point),tangent=RoadTangent(candidate,point);
+                    if(tangent.sqrMagnitude<.9f || float.IsNaN(pos.x) || float.IsNaN(pos.y) || float.IsNaN(pos.z))
+                    {ledger.LastBlockReason="invalid native road spawn geometry";safe=false;break;}
+                    // Spawn safety only: do not materialize an assembly on a real player. World obstacles do not veto this road.
+                    if(BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList).Any(p=>p!=null && !p.IsNpc && Vector3.Distance(p.transform.position,pos)<8))
+                    {ledger.LastBlockReason="real player occupies initial vehicle footprint";safe=false;break;}
                 }
                 if (!safe) continue;
                 road = candidate; distance = head; startDistance = head; travelDirection = direction;
-                Puts("Selected safe convoy corridor: start=" + head.ToString("F1") + " roadLength=" + candidate.Length.ToString("F1") + " direction=" + direction + " checkedAhead=600m candidate=" + (attempt + 1));
+                Puts("Selected convoy road spawn: start=" + head.ToString("F1") + " roadLength=" + candidate.Length.ToString("F1") + " direction=" + direction + " spawnFootprintsOnly=true candidate=" + (attempt + 1));
                 return true;
             }
             return false;
         }
-        private void StartRun()
+        private void StartRun(string requestedTier = null,bool seamTest=false)
         {
             if (!Ready() || Current != null) return;
-            if (!SelectStart()) { PrintWarning("No safe 600m convoy corridor in bounded candidate search; lastBlock=" + (ledger.LastBlockReason ?? "none")); Schedule(); return; }
-            blockedSince = 0; waitingPassTarget = null; waitingPassSince = 0; pushes.Clear(); ledger.LastBlockReason = null; carOrigins.Clear(); carObservedPositions.Clear(); carTravelled.Clear();
-            ledger.Current = new Run { PrepareUntil = Now + 30 }; if (!Save()) return;
+            var tier = Tiers.FirstOrDefault(t => t.Key == (requestedTier ?? ledger.NextTier));
+            if (tier == null) throw new ArgumentException("Unknown convoy tier");
+            if (!SelectStart(tier.Vehicles.Length,seamTest)) { PrintWarning("No valid unoccupied convoy road spawn in bounded candidate search; lastBlock=" + (ledger.LastBlockReason ?? "none")); Schedule(); return; }
+            ValidateProjectileContacts(); driveFault=null; StopPatrolDriver();
+            ResetBoarding(); ResetCoverRecovery(); nextDismountAttempt = nextReturnAttempt = 0; localDetour=null; nextDetourAttempt=0; blockedSince = 0; waitingPassTarget = null; waitingPassSince = 0; obstacleWaits.Clear(); pushes.Clear(); ledger.LastBlockReason = null; carOrigins.Clear(); carObservedPositions.Clear(); carTravelled.Clear();
+            ledger.Current = new Run { Tier = tier.Key, ExpectedNpcs = tier.Npcs, PrepareUntil = Now + 30 }; if (!Save()) return;
+            center = RoadPoint(road,distance - travelDirection * (tier.Vehicles.Length - 1) * 6);
+            if (!(MobileEventCombat.Call("RegisterEvent", Current.Id, this, tier.Key, center) is bool registered && registered)) { Finish("战斗组件拒绝登记"); return; }
+            ledger.CombatEvents[Current.Id] = Now; Save();
             spawning = true;
             try
             {
-                for (int i = 0; i < 3; i++)
+                for (int i = 0; i < tier.Vehicles.Length; i++)
                 {
-                    var pos = road.GetPoint(Rules.CarDistance(distance, travelDirection, i)) + Vector3.up * 0.4f;
-                    string prefab = i == 1 ? "assets/content/vehicles/modularcar/4module_car_spawned.entity.prefab" : "assets/content/vehicles/modularcar/3module_car_spawned.entity.prefab";
-                    var car = Spawn(prefab, pos, "car", Quaternion.LookRotation(road.GetTangent(Rules.CarDistance(distance, travelDirection, i)) * travelDirection)) as ModularCar;
-                    if (car == null) throw new Exception("Modular vehicle prefab unavailable");
-                    PrepareEmptyCar(car);
-                    Current.Cars.Add(car.net.ID.Value);
-                    carOrigins[car.net.ID.Value] = car.transform.position; carObservedPositions[car.net.ID.Value] = car.transform.position; carTravelled[car.net.ID.Value] = 0;
-                    AddModule(car, "vehicle.1mod.cockpit.armored", 0);
-                    AddModule(car, i == 1 ? "vehicle.2mod.flatbed" : "vehicle.2mod.passengers", 1);
-                    foreach (var body in car.GetComponentsInChildren<Rigidbody>()) body.isKinematic = true;
+                    var pos = RoadPoint(road,Rules.CarDistance(distance, travelDirection, i)) + Vector3.up * 0.4f;
+                    var rotation = Quaternion.LookRotation(RoadTangent(road,Rules.CarDistance(distance, travelDirection, i)) * travelDirection);
+                    string kind = tier.Vehicles[i]; BaseEntity vehicle;
+                    if (kind == "tank")
+                    {
+                        vehicle = MobileEventCombat.Call("SpawnTank", Current.Id, pos, rotation, null) as BaseEntity;
+                        if (vehicle == null || vehicle.net == null) throw new Exception("Combat component did not spawn tank");
+                        Current.Bosses.Add(vehicle.net.ID.Value);
+                    }
+                    else
+                    {
+                        string prefab = kind == "bike" ? "assets/content/vehicles/bikes/motorbike.prefab" : kind == "sidecar" ? "assets/content/vehicles/bikes/motorbike_sidecar.prefab" :
+                            kind == "vendor" ? TravellingVendor.PREFAB_PATH : kind == "transport" ? "assets/content/vehicles/modularcar/4module_car_spawned.entity.prefab" : "assets/content/vehicles/modularcar/3module_car_spawned.entity.prefab";
+                        vehicle = Spawn(prefab, pos, "car", rotation);
+                        if (kind == "bike" || kind == "sidecar") { if (!(vehicle is Bike)) throw new Exception("Bike prefab mismatch"); }
+                        else if (kind == "vendor") { if (!(vehicle is TravellingVendor)) throw new Exception("Vendor prefab mismatch"); DisableVendor((TravellingVendor)vehicle); }
+                        else
+                        {
+                            var car = vehicle as ModularCar; if (car == null) throw new Exception("Car prefab mismatch");
+                            PrepareEmptyCar(car); AddModule(car, "vehicle.1mod.cockpit.armored", 0);
+                            AddModule(car, kind == "transport" ? "vehicle.2mod.flatbed" : "vehicle.2mod.passengers", 1);
+                        }
+                    }
+                    Current.Cars.Add(vehicle.net.ID.Value);
+                    carOrigins[vehicle.net.ID.Value] = vehicle.transform.position; carObservedPositions[vehicle.net.ID.Value] = vehicle.transform.position; carTravelled[vehicle.net.ID.Value] = 0;
+                    foreach (var body in vehicle.GetComponentsInChildren<Rigidbody>()) body.isKinematic = true;
                 }
-                center = Current.Cars.Select(id => Entity(id).transform.position).Aggregate(Vector3.zero, (a, b) => a + b) / 3f;
-                for (int i = 0; i < 8; i++)
+                int heavyIndex = 0;
+                for (int i = 0; i < tier.Vehicles.Length; i++)
+                for (int slot = 0; slot < tier.Regular[i] + tier.Heavy[i]; slot++)
                 {
-                    var npc = Spawn(NpcPrefab, center + Vector3.up, "npc") as ScientistNPC;
+                    bool heavy = slot >= tier.Regular[i];
+                    var npc = Spawn(heavy ? HeavyNpcPrefab : NpcPrefab, Entity(Current.Cars[i]).transform.position + Vector3.up, "npc") as ScientistNPC;
                     if (npc == null) throw new Exception("Scientist prefab invalid");
-                    npc.startHealth = 150; npc.InitializeHealth(150, 150);
-                    foreach (var oldItem in npc.inventory.containerBelt.itemList.ToArray()) oldItem.Remove();
-                    var gun = ItemManager.CreateByName("rifle.ak");
-                    if (gun == null || !gun.MoveToContainer(npc.inventory.containerBelt)) throw new Exception("NPC rifle unavailable");
+                    npc.startHealth = heavy ? 300 : 150; npc.InitializeHealth(npc.startHealth, npc.startHealth);
+                    foreach (var oldItem in npc.inventory.containerBelt.itemList.ToArray()) { oldItem.RemoveFromContainer(); oldItem.Remove(); }
+                    string weapon = heavy ? Rules.HeavyWeapon(heavyIndex++) : "rifle.ak";
+                    var gun = ItemManager.CreateByName(weapon);
+                    if (gun == null || !gun.MoveToContainer(npc.inventory.containerBelt)) throw new Exception("NPC weapon unavailable: " + weapon);
                     npc.UpdateActiveItem(gun.uid);
-                    var projectile = gun.GetHeldEntity() as BaseProjectile;
-                    if (projectile == null) throw new Exception("NPC rifle is not a projectile weapon");
-                    projectile.primaryMagazine.contents = projectile.primaryMagazine.capacity; projectile.SendNetworkUpdate();
-                    Current.Npcs.Add(npc.net.ID.Value);
+                    if (gun.GetHeldEntity() is BaseProjectile projectile) { projectile.primaryMagazine.contents = projectile.primaryMagazine.capacity; projectile.SendNetworkUpdate(); }
+                    else if (!(gun.GetHeldEntity() is FlameThrower)) throw new Exception("NPC weapon class mismatch");
+                    Current.Npcs.Add(npc.net.ID.Value); Current.NpcCar[npc.net.ID.Value] = Current.Cars[i]; Current.NpcSlot[npc.net.ID.Value] = slot;
+                    if (!(MobileEventCombat.Call("RegisterNpc", Current.Id, npc) is bool ok && ok)) throw new Exception("NPC combat registration failed");
                 }
-                for (int i = 0; i < 2; i++)
+                var cargoCars = Enumerable.Range(0, tier.Vehicles.Length).Where(i => tier.Vehicles[i] == "transport" || tier.Vehicles[i] == "vendor").Select(i => Current.Cars[i]).ToArray();
+                for (int i = 0; i < tier.Boxes; i++)
                 {
                     var box = Spawn(CratePrefab, center + Vector3.up * 2, "box") as HackableLockedCrate;
                     if (box == null) throw new Exception("Cargo prefab invalid");
-                    Current.Boxes.Add(box.net.ID.Value); box.SetParent(Entity(Current.Cars[1]), true);
-                    box.transform.localPosition = new Vector3(i == 0 ? -0.7f : 0.7f, 1.5f, -1.5f);
+                    Current.Boxes.Add(box.net.ID.Value);
+                    int slot = i / cargoCars.Length;
+                    BindCargo(box,Entity(cargoCars[i % cargoCars.Length]),new Vector3(slot % 2 == 0 ? -0.7f : 0.7f,1.5f,-1.4f-slot/2*1.5f));
                     SetCrate(box, false);
                 }
+                SpawnMilitaryCargo(tier);
+                int free = Current.Boxes.Select(Entity).OfType<LootContainer>().Sum(b => b.inventory.capacity - b.inventory.itemList.Count);
+                if (free < 2) { var first = (LootContainer)Entity(Current.Boxes[0]); first.inventory.capacity += 2 - free; first.inventory.MarkDirty(); }
+                for (int i = 0; i < tier.Helis; i++)
+                {
+                    var heli = MobileEventCombat.Call("SpawnHeli", Current.Id, center + new Vector3(i * 40 - 20, 45, 30)) as BaseEntity;
+                    if (heli?.net == null) throw new Exception("Combat component did not spawn helicopter");
+                    Current.Bosses.Add(heli.net.ID.Value);
+                }
+                if (!SyncCombat(true)) throw new Exception("Initial combat sync failed");
                 RegisterChildren();
-                Spawn("assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab", center, "marker");
-                Spawn("assets/prefabs/tools/map/genericradiusmarker.prefab", center, "marker");
                 UpdateMarkers(); Save();
                 // NPC brains/navigators initialize asynchronously. Tick waits at most 30 seconds for this same run.
                 // No detached callback can accidentally board a later event after cancellation/reload.
             }
             catch (Exception ex) { PrintError(ex.ToString()); Finish("生成失败"); }
             finally { spawning = false; }
+        }
+        private void BindCargo(LootContainer box,BaseEntity vehicle,Vector3 local)
+        {
+            var record=FindExact(box);
+            if(Current==null || box==null || box.IsDestroyed || vehicle==null || vehicle.IsDestroyed || vehicle.net==null ||
+                record?.Kind!="box" || record.Event!=Current.Id || !Current.Cars.Contains(vehicle.net.ID.Value) ||
+                record.HasCargoMount && (record.CargoParent!=vehicle.net.ID.Value || !(Vector3.Distance(record.CargoLocalPosition,local)<=.01f)))
+                throw new Exception("Cargo attachment identity mismatch");
+            // SetParent alone does not stop the crate's independent dynamic physics from retaining its old world position.
+            // Freeze only this cargo entity's own body; never its carrier or any nested player/vehicle body.
+            var body=box.GetComponent<Rigidbody>();
+            if(body!=null)
+            {
+                if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
+                body.useGravity=false;body.isKinematic=true;
+            }
+            box.SetParent(vehicle,true,true);box.transform.localPosition=local;box.transform.localRotation=Quaternion.identity;
+            if(body!=null){body.position=box.transform.position;body.rotation=box.transform.rotation;}
+            box.syncPosition=true;box.SendNetworkUpdateImmediate();
+            if(box.GetParentEntity()!=vehicle || Vector3.Distance(box.transform.localPosition,local)>.01f)
+                throw new Exception("Cargo parent/local attachment refused");
+            if (!record.HasCargoMount)
+            {
+                record.HasCargoMount=true; record.CargoParent=vehicle.net.ID.Value;
+                record.CargoLocalPosition=local; record.CargoLocalRotation=Quaternion.identity;
+                if (!Save()) throw new Exception("Cargo mount could not be persisted");
+            }
+        }
+        private sealed class CarrierMotion
+        {
+            public BaseEntity Entity;
+            public Rigidbody Body;
+            public int Slot;
+            public Vector3 Position;
+            public Quaternion Rotation;
+        }
+        private sealed class CargoMotion
+        {
+            public LootContainer Box;
+            public CarrierMotion Carrier;
+            public Rigidbody Body;
+            public Vector3 Position, LocalPosition;
+            public Quaternion Rotation, LocalRotation;
+        }
+        private List<CargoMotion> PlanCargoMotion(Dictionary<ulong,CarrierMotion> carriers)
+        {
+            var result=new List<CargoMotion>();
+            foreach (var id in Current.Boxes.Concat(Current.MilitaryBoxes))
+            {
+                var box=Entity(id) as LootContainer; var record=FindExact(box);
+                if (box==null || box.IsDestroyed || record?.Kind!="box" || record.Event!=Current.Id || !record.HasCargoMount ||
+                    !carriers.TryGetValue(record.CargoParent,out var carrier) || box.GetParentEntity()!=carrier.Entity)
+                    throw new Exception("Cargo motion mount identity unavailable; no replacement permitted");
+                var body=box.GetComponent<Rigidbody>();
+                if (body!=null && (!body.isKinematic || body.useGravity)) throw new Exception("Cargo motion body became dynamic");
+                result.Add(new CargoMotion { Box=box,Body=body,LocalPosition=record.CargoLocalPosition,LocalRotation=record.CargoLocalRotation,
+                    Position=carrier.Position+carrier.Rotation*record.CargoLocalPosition,Rotation=carrier.Rotation*record.CargoLocalRotation });
+            }
+            return result;
+        }
+        private static void ApplyCargoMotion(CargoMotion[] motion)
+        {
+            foreach (var plan in motion)
+            {
+                // Each independent body receives the SAME physics-step target as its carrier.
+                // Reading parent.transform here would still read the previous MovePosition pose.
+                if (plan.Body!=null) { plan.Body.MovePosition(plan.Position); plan.Body.MoveRotation(plan.Rotation); }
+                else { plan.Box.transform.localPosition=plan.LocalPosition; plan.Box.transform.localRotation=plan.LocalRotation; }
+            }
+        }
+        private static readonly string[] MilitaryComponents = { "gears", "metalpipe", "metalspring", "metalblade", "sewingkit", "rope", "roadsigns", "techparts" };
+        private static int[] MilitarySelection(Func<int, int, int> draw)
+        {
+            var pool = Enumerable.Range(0, MilitaryComponents.Length).ToArray();
+            for (int i = 0; i < 4; i++) { int selected = draw(i, pool.Length); int old = pool[i]; pool[i] = pool[selected]; pool[selected] = old; }
+            return pool.Take(4).ToArray();
+        }
+        private void FillMilitaryBonus(LootContainer box)
+        {
+            // Called once during initial spawn only. No timer or completion retry re-enters this augmentation.
+            box.inventory.capacity = Math.Max(box.inventory.capacity, box.inventory.itemList.Count + 5);
+            foreach (int component in MilitarySelection((min, max) => UnityEngine.Random.Range(min, max)))
+            {
+                string name = MilitaryComponents[component];
+                InsertMilitaryItem(box, name, UnityEngine.Random.Range(name == "techparts" ? 1 : 3, name == "techparts" ? 3 : 7));
+            }
+            InsertMilitaryItem(box, "lowgradefuel", UnityEngine.Random.Range(60, 101));
+            box.inventory.MarkDirty();
+        }
+        private void InsertMilitaryItem(LootContainer box, string shortname, int amount)
+        {
+            var item = ItemManager.CreateByName(shortname, amount);
+            if (item == null) throw new Exception("Military cargo component unavailable: " + shortname);
+            if (item.MoveToContainer(box.inventory)) return;
+            item.Remove(); throw new Exception("Military cargo capacity/insert refused: " + shortname);
+        }
+        private bool MilitaryClearLocal(BaseEntity car, LootContainer box, Vector3 local)
+        {
+            var candidate = new Bounds(local + box.bounds.center, box.bounds.size + Vector3.one * .16f);
+            foreach (ulong id in Current.Boxes.Concat(Current.MilitaryBoxes))
+            {
+                var existing = Entity(id) as LootContainer;
+                if (existing == null || existing == box || existing.GetParentEntity() != car) continue;
+                if (candidate.Intersects(new Bounds(existing.transform.localPosition + existing.bounds.center, existing.bounds.size))) return false;
+            }
+            foreach (var pair in Current.NpcCar)
+            {
+                if (pair.Value != car.net.ID.Value || Current.Defeated.Contains(pair.Key)) continue;
+                int slot = Current.NpcSlot[pair.Key];
+                // Reserve the full standing capsule envelope at the exact non-bike Board() seat position before boarding occurs.
+                var feet = new Vector3(slot % 2 == 0 ? -.65f : .65f, 1.5f, -1 - slot / 2 * .65f);
+                if (candidate.Intersects(new Bounds(feet + Vector3.up * .9f, new Vector3(1, 1.8f, 1)))) return false;
+            }
+            return true;
+        }
+        private Vector3 MilitaryRoof(BaseEntity car, LootContainer box)
+        {
+            var colliders = car.GetComponentsInChildren<Collider>().Where(c => c != null && c.enabled && c.gameObject.activeInHierarchy && !c.isTrigger &&
+                c.GetComponentInParent<BasePlayer>() == null && c.GetComponentInParent<LootContainer>() == null &&
+                (c.GetComponentInParent<BaseEntity>() == car || c.GetComponentInParent<BaseEntity>()?.GetParentEntity() == car)).ToArray();
+            var candidates = new List<Vector3>();
+            float halfX = box.bounds.extents.x, halfZ = box.bounds.extents.z;
+            // Ray against the actual carrier's colliders, along its up axis, never another crate/NPC or a world AABB roof guess.
+            for (float z = -3; z <= 3; z += .5f)
+            {
+                var heights = new List<float>();
+                foreach (var offset in new[] { Vector3.zero, new Vector3(-halfX,0,-halfZ), new Vector3(-halfX,0,halfZ), new Vector3(halfX,0,-halfZ), new Vector3(halfX,0,halfZ) })
+                {
+                    var ray = new Ray(car.transform.TransformPoint(new Vector3(offset.x, 7, z + offset.z)), -car.transform.up);
+                    float top = float.NegativeInfinity;
+                    foreach (var collider in colliders)
+                        if (collider.Raycast(ray, out var hit, 9) && Vector3.Dot(hit.normal, car.transform.up) >= .94f)
+                            top = Math.Max(top, car.transform.InverseTransformPoint(hit.point).y);
+                    heights.Add(top);
+                }
+                if (heights.Any(float.IsNegativeInfinity) || heights.Min() < .7f || heights.Max() > 6 || heights.Max() - heights.Min() > .22f) continue;
+                var local = new Vector3(-box.bounds.center.x, heights.Max() - (box.bounds.center.y - box.bounds.extents.y) + .12f, z - box.bounds.center.z);
+                if (!MilitaryClearLocal(car, box, local)) continue;
+                var worldCenter = car.transform.TransformPoint(local + box.bounds.center);
+                bool occupied = Physics.OverlapBox(worldCenter, box.bounds.extents + Vector3.one * .08f, car.transform.rotation,
+                    Rules.VehicleObstacleMask | Rules.DynamicObstacleMask, QueryTriggerInteraction.Ignore).Any(c =>
+                    c != null && c.GetComponentInParent<LootContainer>() != box && !colliders.Contains(c) &&
+                    !(c.GetComponentInParent<ScientistNPC>() is ScientistNPC npc && Find(npc)?.Event == Current.Id));
+                if (!occupied) candidates.Add(local);
+            }
+            if (candidates.Count == 0) throw new Exception("no clear supported roof for " + car.ShortPrefabName);
+            return candidates.OrderByDescending(p => p.y).ThenBy(p => Math.Abs(p.z)).First();
+        }
+        private void SpawnMilitaryCargo(TierSpec tier)
+        {
+            var cars = Enumerable.Range(0, tier.Vehicles.Length).Where(i => tier.Vehicles[i] == "transport" || tier.Vehicles[i] == "vendor" || tier.Vehicles[i] == "escort")
+                .OrderBy(i => tier.Vehicles[i] == "escort" ? 0 : tier.Vehicles[i] == "vendor" ? 1 : 2).Select(i => Current.Cars[i]).ToArray();
+            if (cars.Length == 0 || tier.Boxes > cars.Length * 2) throw new Exception("Military roof allocation unavailable");
+            for (int i = 0; i < tier.Boxes; i++)
+            {
+                var box = Spawn(MilitaryPrefab, center + Vector3.up * 3, "box") as LootContainer;
+                if (box == null) throw new Exception("Military crate prefab invalid");
+                Current.MilitaryBoxes.Add(box.net.ID.Value);
+                bool bound = false; var reasons = new List<string>();
+                for (int attempt = 0; attempt < cars.Length; attempt++)
+                {
+                    int index = (i + attempt) % cars.Length; var car = Entity(cars[index]);
+                    try { BindCargo(box, car, MilitaryRoof(car, box)); bound = true; break; }
+                    catch (Exception ex) { reasons.Add("carSlot=" + Current.Cars.IndexOf(cars[index]) + ":" + ex.Message); }
+                }
+                if (!bound) throw new Exception("Military crate " + (i + 1) + "/" + tier.Boxes + " cannot attach: " + string.Join("; ", reasons));
+                box.isLootable = false; FillMilitaryBonus(box); box.SendNetworkUpdate();
+            }
+        }
+        private void DisableVendor(TravellingVendor vendor)
+        {
+            vendor.DoAI = false;
+            foreach (string name in new[] { "UpdateObstacles", "UpdateMarker", "BuildingCheck", "NightCheck", "CheckForSplineStart" })
+            {
+                var method = AccessTools.Method(typeof(TravellingVendor), name, Type.EmptyTypes);
+                if (method != null) vendor.CancelInvoke((Action)Delegate.CreateDelegate(typeof(Action), vendor, method));
+            }
+            foreach (string name in new[] { "mapMarkerInstance", "preventBuildingInstance" })
+            {
+                var field = AccessTools.Field(typeof(TravellingVendor), name); var entity = field?.GetValue(vendor) as BaseEntity;
+                if (entity != null && !entity.IsDestroyed) entity.Kill(); field?.SetValue(vendor, null);
+            }
+            foreach (var machine in vendor.GetComponentsInChildren<NPCVendingMachine>()) { machine.inventory?.Clear(); machine.Kill(); }
+            foreach (var force in vendor.GetComponentsInChildren<TriggerPlayerForce>()) if (force.gameObject != vendor.gameObject) force.gameObject.SetActive(false);
+            foreach (var force in vendor.GetComponentsInChildren<TriggerVehiclePush>()) if (force.gameObject != vendor.gameObject) force.gameObject.SetActive(false);
+        }
+        private bool SyncCombat(bool force = false)
+        {
+            if (Current == null) return false;
+            if (Current.Phase == Phase.Looting || !force && Now < nextCombatSync) return true;
+            nextCombatSync = Now + 1;
+            return MobileEventCombat?.Call("UpdateEvent", Current.Id, center, Current.Phase == Phase.Battle, Current.Members.ToArray()) is bool ok && ok;
+        }
+        private bool ClaimActor(BasePlayer player, BaseEntity target, HitInfo hit)
+        {
+            if (Current == null || boardingRecovery || Now < nextDismountAttempt || Current.Phase != Phase.Patrol || Current.PatrolSeconds >= 3600 || target == null || !Direct(player, hit) ||
+                Vector3.Distance(player.transform.position, target.transform.position) > 100 || Vector3.Distance(player.transform.position, center) > 150) return false;
+            nextDismountAttempt = Now + 2;
+            if (!PlanDeployment(out var landings)) { if (Now >= nextDismountReport) { nextDismountReport = Now + 30; PrintWarning("Dismount preflight deferred; " + dismountStatus); } player.ChatMessage("当前路段无法让全部守军安全下车，车队继续巡逻；请稍后再攻击认领。"); return false; }
+            var members = new HashSet<ulong> { player.userID }; if (player.Team != null) foreach (var id in player.Team.members) members.Add(id);
+            if (!Rules.Claim(Current, members)) return false;
+            StopPatrolDriver();
+            if (!ApplyDeployment(landings)) { player.ChatMessage("守军本次下车未成功，活动保留，请稍后重试。"); return false; }
+            ResetPatrolWaits();
+            foreach (var record in ledger.Entities.Values.Where(x => x.Event == Current.Id && x.Kind != "corpse")) record.Members = members.ToList();
+            if (!Save() || !SyncCombat(true)) { Finish("无法保存或同步认领"); return false; }
+            UpdateMarkers(); PrintToChat(CurrentTier.Name + "装甲车队已被队伍认领，战区150米；守军和Boss全清后开主箱。"); return true;
+        }
+        private object TryClaimMobileEvent(string eventId, BasePlayer attacker, BaseEntity target, HitInfo hit)
+        {
+            if (Current?.Id != eventId) return false;
+            if (Current.Phase == Phase.Patrol) ClaimActor(attacker, target, hit);
+            return Fighter(attacker);
+        }
+        private void OnMobileBossDefeated(string eventId, ulong entityId)
+        {
+            if (Current?.Id != eventId || !Current.Bosses.Contains(entityId) || !Current.DefeatedBosses.Add(entityId)) return;
+            Save(); TryComplete();
+        }
+        private void OnMobileCombatFailure(string eventId, string reason)
+        { if (Current?.Id == eventId && !cleaning) Finish("战斗组件失败：" + reason); }
+        private void TryComplete()
+        {
+            if (Current == null || !Rules.BeginSettlement(Current, MobileEventCombat?.Call("CanComplete", Current.Id) is bool done && done)) return;
+            Save(); if (!SyncCombat(true)) { Finish("无法同步结算状态"); return; } CompleteMainRewards();
+        }
+        private double nextSettlementAttempt;
+        private string settlementStatus;
+        private void CompleteMainRewards()
+        {
+            if (Current?.Phase != Phase.Settling || Now < nextSettlementAttempt) return;
+            nextSettlementAttempt = Now + 5;
+            if (!RewardsReady()) { settlementStatus = "奖励接口暂不可用，货箱保留锁定"; return; }
+            var boxes = Current.Boxes.Select(Entity).OfType<LootContainer>().ToArray();
+            if (boxes.Length != CurrentTier.Boxes) { settlementStatus = "主箱丢失，需要维护核对，禁止重建"; return; }
+            var military = Current.MilitaryBoxes.Select(Entity).OfType<LootContainer>().ToArray();
+            if (military.Length != CurrentTier.Boxes) { settlementStatus = "军事箱丢失，需要维护核对，禁止重建"; return; }
+            if (!Current.RareGranted)
+            {
+                if (!(MobileEventRewards.Call("GrantCompletion", Current.Id, Current.Tier, boxes) is bool granted && granted))
+                { settlementStatus = "奖励接口未完成，请检查其receipt日志，保留锁箱且不重抽"; return; }
+                Current.RareGranted = true; if (!Save()) return;
+            }
+            if (!(MobileEventCombat.Call("CompleteEvent", Current.Id) is bool completed && completed))
+            { settlementStatus = "战斗掉落延长接口未完成，保留主箱"; return; }
+            if (!Rules.OpenRewards(Current, Now) || !Save()) return;
+            foreach (var box in boxes.OfType<HackableLockedCrate>()) SetCrate(box, true);
+            foreach (var box in military) { box.isLootable = true; box.SendNetworkUpdate(); }
+            settlementStatus = null; UpdateMarkers(); PrintToChat(CurrentTier.Name + "装甲车队已全清，主箱与车顶军事箱已解锁，搜刮20分钟。");
         }
         private void PrepareEmptyCar(ModularCar car)
         {
@@ -353,6 +782,7 @@ namespace Oxide.Plugins
             e.OwnerID = record.Token; e.enableSaving = true; pending[e] = record;
             try
             {
+                if (e is TravellingVendor vendor) vendor.DoAI = false;
                 if (kind == "car" && e is ModularCar car)
                 {
                     // Replace the instance field, never mutate the prefab's shared settings object.
@@ -368,7 +798,7 @@ namespace Oxide.Plugins
                 if (e is LootContainer box)
                 {
                     box.CancelInvoke(box.SpawnLoot);
-                    if (box.inventory == null || box.inventory.itemList.Count == 0) throw new Exception("Reward pool produced empty cargo");
+                    if (box.inventory == null || box.inventory.itemList.Count == 0) throw new Exception("Reward pool produced empty cargo; attempted=" + record.Populated + "; inventory=" + (box.inventory != null) + "; capacity=" + (box.inventory?.capacity ?? -1) + "; initialLoot=" + box.initialLootSpawn);
                     record.Filled = true; Save();
                 }
                 return e;
@@ -380,20 +810,24 @@ namespace Oxide.Plugins
         {
             if (e.net == null) throw new Exception("Missing entity ID");
             record.Id = e.net.ID.Value; e.OwnerID = record.Token;
-            ledger.Entities[record.Id] = record; live[record.Id] = e;
+            ledger.Entities[record.Id] = record; live[record.Id] = e; IndexContainers(e);
             if (record.Kind == "npc") npcHistory[e] = record;
+            if (record.Kind == "npc" || record.Kind == "car" || record.Kind == "part" || record.Kind == "box") nextContactRefresh = 0;
             if (!Save()) throw new Exception("Entity registration not durable");
         }
         private void RegisterChildren()
         {
             foreach (var id in Current.Cars)
-            foreach (var e in Entity(id).GetComponentsInChildren<BaseEntity>())
+            foreach (var e in (IsOurBoss(Entity(id)) ? new BaseEntity[0] : Entity(id).GetComponentsInChildren<BaseEntity>()))
             {
                 if (e == null || e.net == null || FindExact(e) != null) continue;
+                var playerParent=e.GetComponentInParent<BasePlayer>();
+                if(playerParent!=null && !playerParent.IsNpc || e is HeldEntity held && held.GetOwnerPlayer()!=null && !held.GetOwnerPlayer().IsNpc)continue;
                 Attach(e, new Record { Event = Current.Id, Kind = "part", Prefab = e.PrefabName, Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63) });
             }
         }
-        private BaseEntity Entity(ulong id) { live.TryGetValue(id, out var e); return e; }
+        private BaseEntity Entity(ulong id) { if (live.TryGetValue(id, out var e)) return e; return Current?.Bosses.Contains(id) == true ? BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as BaseEntity : null; }
+        private bool IsOurBoss(BaseEntity e) => e?.net != null && Current?.Bosses.Contains(e.net.ID.Value) == true;
         private Record FindExact(BaseEntity e)
         {
             if (ReferenceEquals(e, null)) return null;
@@ -411,18 +845,20 @@ namespace Oxide.Plugins
         {
             var e = collider.GetComponentInParent<BaseEntity>();
             for (var parent = e; parent != null; parent = parent.GetParentEntity())
-                if (parent is BuildingBlock || parent is BasePlayer || parent is BaseVehicle) return parent;
+                if (parent is BuildingBlock || parent is BasePlayer || parent is BaseVehicle || parent is HotAirBalloon || parent is BradleyAPC) return parent;
             return e;
         }
-        private bool Blocked(Vector3 pos, Vector3 tangent, BaseEntity own)
+        private bool Blocked(Vector3 pos, Vector3 tangent, BaseEntity own,bool allowImmediate=false)
         {
             blockingEntity = null;
             var candidates = new List<BaseEntity>();
             // Same 3.4m width / 9m length as the conservative chassis hull; lower vertically to notice crouched/sleeping people.
             foreach (var collider in Physics.OverlapBox(pos + Vector3.up * 1.25f, new Vector3(1.7f, 1.2f, 4.5f), Quaternion.LookRotation(tangent), Rules.DynamicObstacleMask, QueryTriggerInteraction.Ignore))
             {
+                if(TransitCollider(collider))continue;
                 var e = ObstacleEntity(collider);
-                if (e == null || Find(e) != null || IsPassing(e) || !(e is BasePlayer || e is BaseVehicle || e is BuildingBlock || e is StorageContainer)) continue;
+                if (e == null || (Find(e) != null || IsOurBoss(e)) || IsPassing(e) || !(e is BasePlayer || e is BaseVehicle || e is HotAirBalloon || e is BuildingBlock || e is StorageContainer || ImmediatePassTarget(e))) continue;
+                if(allowImmediate && TryImmediatePass(e))continue;
                 candidates.Add(SupportedPassTarget(e) ?? e);
             }
             blockingEntity = Rules.PreferExisting(candidates, waitingPassTarget);
@@ -436,15 +872,51 @@ namespace Oxide.Plugins
             return "entity=" + (entity == null ? "none/static-world" : entity.GetType().Name + ":" + entity.ShortPrefabName) +
                 " at=" + FormatPosition(position) + " probeCar=" + (car?.net == null || Current == null ? "spawn" : Current.Cars.IndexOf(car.net.ID.Value).ToString()) + " relative=" + (car == null ? "spawn-probe" : FormatPosition(car.transform.InverseTransformPoint(position)));
         }
-        private bool SolidObstacle(BaseEntity car, Vector3 pos, Vector3 tangent)
+        // Per-probe classification of a native generated road mesh, not a global collider exception.
+        // Integrate the measured normals between adjacent road samples; smooth curves need not match the spline pitch.
+        private static bool RoadSurfaceLink(Vector3 a,Vector3 aNormal,Vector3 b,Vector3 bNormal)
+        {
+            float slopeX=-(aNormal.x/aNormal.y+bNormal.x/bNormal.y)*.5f;
+            float slopeZ=-(aNormal.z/aNormal.y+bNormal.z/bNormal.y)*.5f;
+            float expectedRise=slopeX*(b.x-a.x)+slopeZ*(b.z-a.z);
+            return Math.Abs((b.y-a.y)-expectedRise)<=.2f;
+        }
+        private static bool NativeRoadSurface(Collider collider)
+        {
+            return collider is MeshCollider && collider.gameObject.name=="Road Mesh" && collider.transform.parent!=null &&
+                collider.transform.parent.name.StartsWith("Road ",StringComparison.Ordinal) && collider.GetComponentInParent<BaseEntity>()==null;
+        }
+        private static bool SupportedRoadSurface(Collider collider,Vector3 point,Vector3 tangent,Vector3 extents)
+        {
+            if(!NativeRoadSurface(collider))return false;
+            if(tangent.sqrMagnitude<.9f || Mathf.Abs(tangent.normalized.y)>.25f)return false;
+            Vector3 forward=tangent.normalized,side=Vector3.Cross(Vector3.up,forward).normalized;
+            var hits=new Vector3[3,5];var normals=new Vector3[3,5];
+            for(int x=0;x<3;x++)
+            for(int z=0;z<5;z++)
+            {
+                Vector3 nominal=point+side*((x-1)*extents.x)+forward*((z-2)*extents.z*.5f);
+                if(!collider.Raycast(new Ray(nominal+Vector3.up*2,Vector3.down),out var hit,4) || hit.normal.y<.94f ||
+                    WaterLevel.Test(hit.point+Vector3.up*.15f,true,true,null))return false;
+                // A remote elevated deck cannot qualify. All other samples must form a supported smooth surface linked to this anchor.
+                if(x==1 && z==2 && Math.Abs(hit.point.y-point.y)>.5f)return false;
+                hits[x,z]=hit.point;normals[x,z]=hit.normal;
+                if(z>0 && !RoadSurfaceLink(hits[x,z-1],normals[x,z-1],hit.point,hit.normal))return false;
+                if(x>0 && !RoadSurfaceLink(hits[x-1,z],normals[x-1,z],hit.point,hit.normal))return false;
+            }
+            return true;
+        }
+
+        private bool SolidObstacle(BaseEntity car, Vector3 pos, Vector3 tangent,bool allowImmediate=false)
         {
             // Broad hull overlap includes the proposed motion endpoint. At <=6m/s and .25s ticks the hull overlaps the previous hull.
             foreach (var collider in Physics.OverlapBox(pos + Vector3.up * 1.7f, new Vector3(1.7f, 0.85f, 4.5f), Quaternion.LookRotation(tangent), Rules.VehicleObstacleMask, QueryTriggerInteraction.Ignore))
             {
-                if (collider is TerrainCollider) continue;
+                if (collider is TerrainCollider || TransitCollider(collider) || SupportedRoadSurface(collider,pos,tangent,new Vector3(1.7f,.85f,4.5f))) continue;
                 var entity = ObstacleEntity(collider);
-                if (entity != null && (Find(entity) != null || IsPassing(entity))) continue;
-                blockingEntity = entity;
+                if (entity != null && (Find(entity) != null || IsOurBoss(entity) || IsPassing(entity))) continue;
+                if(allowImmediate && TryImmediatePass(entity))continue;
+                blockingEntity = entity; blockingCollider=collider;
                 ledger.LastBlockReason = "solid collider=" + collider.GetType().Name + " layer=" + LayerMask.LayerToName(collider.gameObject.layer) +
                     " mesh=" + (collider is MeshCollider mesh && mesh.sharedMesh != null ? mesh.sharedMesh.name : "n/a") + " " +
                     DescribeBlocker(entity, collider.bounds.center, car) + " probe=" + FormatPosition(pos);
@@ -452,35 +924,100 @@ namespace Oxide.Plugins
             }
             return false;
         }
+        private static HotAirBalloon BalloonParent(BaseEntity entity)
+        {
+            for(int i=0;entity!=null && i<12;i++,entity=entity.GetParentEntity())
+                if(entity is HotAirBalloon balloon)return balloon;
+            return null;
+        }
+        private IEnumerable<BasePlayer> BalloonPassengers(HotAirBalloon balloon)
+        {
+            // Native balloon riders stand in TriggerParentEnclosed; they have no mount/seat.
+            return balloon.GetComponentsInChildren<BasePlayer>(true)
+                .Where(p=>p!=null && !p.IsNpc && ReferenceEquals(BalloonParent(p),balloon));
+        }
+        private IEnumerable<TriggerHurtNotChild> BalloonCrushTriggers(HotAirBalloon balloon)
+        {
+            return (balloon.crushTriggers ?? new GameObject[0]).Where(g=>g!=null)
+                .SelectMany(g=>g.GetComponentsInChildren<TriggerHurtNotChild>(true))
+                .Where(t=>t!=null && ReferenceEquals(BalloonParent(t.SourceEntity),balloon));
+        }
         private BaseEntity SupportedPassTarget(BaseEntity target)
         {
             if (target is BasePlayer player)
             {
                 if (player.IsNpc) return null;
+                var balloon = BalloonParent(player); if(balloon!=null)return balloon;
                 var mounted = player.GetMountedVehicle();
                 if (mounted != null) return mounted is ModularCar || mounted is TrainCar ? mounted : null;
                 return player;
             }
-            return target is ModularCar || target is TrainCar ? target : null;
+            return target is ModularCar || target is TrainCar || target is HotAirBalloon ? target : null;
         }
         private bool IsPassing(BaseEntity entity) => entity != null && !(entity is BuildingBlock) && passes.Any(p => p.Members.Any(member => IsPartOf(entity, member)));
         private void TryPassObstacle(BaseEntity obstacle)
         {
+            if(ImmediatePassTarget(obstacle)){TryImmediatePass(obstacle);return;}
             if (Current?.Phase != Phase.Patrol || !healthy || !patched) return;
             var target = SupportedPassTarget(obstacle);
+            PruneObstacleWaits();
             if (target == null || Find(target) != null) { waitingPassTarget = null; waitingPassSince = 0; return; }
             var existing = passes.FirstOrDefault(p => ReferenceEquals(p.Target, target));
             if (existing != null) { RefreshPassPairs(existing); return; }
-            bool same = ReferenceEquals(waitingPassTarget, target);
-            if (!same) { waitingPassTarget = target; waitingPassSince = Now; }
-            if (!Rules.MayPass(Current.Phase, same, Now - waitingPassSince) || passes.Count >= 8) return;
+            double observed=ObserveObstacleWait(target);
+            waitingPassTarget=target;waitingPassSince=Now-observed;
+            if (!Rules.MayPass(Current.Phase, true, observed) || !PassCapacity(false)) return;
             var state = new PassState { Target = target, StartDistance = distance };
             state.Members.Add(target); passes.Add(state); RefreshPassPairs(state);
             if (state.Pairs.Count == 0) { ReleasePass(state); return; }
             Puts("Temporary precise collision pass enabled after 8s for " + target.GetType().Name + " at=" + FormatPosition(target.transform.position) + "; pairCount=" + state.Pairs.Count);
         }
+        // Frame-scoped only: a newly rebuilt collider is rediscovered on the next simulation frame.
+        private int passColliderFrame = -1;
+        private string passColliderEvent;
+        private Collider[] passOwnColliders = Array.Empty<Collider>();
+        private static bool RelevantPassCollider(Collider collider)
+        {
+            if(collider==null || !collider.enabled || !collider.gameObject.activeInHierarchy)return false;
+            if(!collider.isTrigger)return true;
+            // These native volumes only convey logical zone membership, never contact force.
+            // Unknown triggers remain covered: do not silently drop force/parent/hurt/rail semantics.
+            var trigger=collider.GetComponent<TriggerBase>();
+            if(trigger==null)return true;
+            for(var type=trigger.GetType();type!=null;type=type.BaseType)
+                if(type.Name=="TriggerRadiation" || type.Name=="TriggerSafeZone" || type.Name=="TriggerSafeZoneOverride" ||
+                    type.Name=="TriggerBanditZone" || type.Name=="TriggerHostileWarningZone" || type.Name=="TriggerNoRespawnZone")return false;
+            return true;
+        }
+        private Collider[] PassOwnColliders()
+        {
+            if(Current==null)return Array.Empty<Collider>();
+            if(passColliderFrame==Time.frameCount && passColliderEvent==Current.Id)return passOwnColliders;
+            passColliderFrame=Time.frameCount;passColliderEvent=Current.Id;
+            return passOwnColliders=Current.Cars.Where(id=>!Current.DefeatedBosses.Contains(id)).Select(Entity)
+                .Where(e=>e!=null && !e.IsDestroyed).SelectMany(e=>e.GetComponentsInChildren<Collider>(true))
+                .Where(c=>RelevantPassCollider(c) && (!(ObstacleEntity(c) is BasePlayer player) ||
+                    player.IsNpc && Find(player)?.Kind=="npc" && Find(player)?.Event==Current.Id)).Distinct().ToArray();
+        }
+        private static void EnsurePassIgnored(CollisionPair pair, bool newlyRegistered = false)
+        {
+            if(pair.Own==null || pair.Other==null || !pair.Own.enabled || !pair.Other.enabled ||
+                !pair.Own.gameObject.activeInHierarchy || !pair.Other.gameObject.activeInHierarchy)return;
+            // Unity can reset per-collider ignore state on disable/re-enable. Repair only that transition.
+            bool ignored=Physics.GetIgnoreCollision(pair.Own,pair.Other);
+            if(ignored && !newlyRegistered)return;
+            if(!ignored)Physics.IgnoreCollision(pair.Own,pair.Other,true);
+            pair.TargetTrigger?.OnTriggerExit(pair.Own);
+        }
+        private static bool BeginPassRefresh(PassState state, int frame)
+        {
+            if(state.RefreshedFrame==frame)return false;
+            state.RefreshedFrame=frame;return true;
+        }
         private void RefreshPassPairs(PassState state)
         {
+            if(!BeginPassRefresh(state,Time.frameCount))return;
+            if(state.Fixed){RefreshFixedPassPairs(state);return;}
             if (Current == null || state.Target == null || state.Target.IsDestroyed) return;
             // Only Patrol can expand an exception to newly added colliders/passengers. A parked battle keeps existing overlapping pairs only.
             if (Current.Phase != Phase.Patrol) { MaintainPassPairs(state); return; }
@@ -489,19 +1026,21 @@ namespace Oxide.Plugins
                 var passengers = new List<BasePlayer>(); car.GetMountedPlayers(passengers);
                 foreach (var passenger in passengers.Where(p => p != null && !p.IsNpc)) state.Members.Add(passenger);
             }
-            var ownColliders = Current.Cars.Select(Entity).Where(e => e != null && !e.IsDestroyed)
-                .SelectMany(e => e.GetComponentsInChildren<Collider>(true))
-                .Where(c => c != null && (!(ObstacleEntity(c) is BasePlayer player) || player.IsNpc && Find(player)?.Kind == "npc" && Find(player)?.Event == Current.Id)).Distinct().ToArray();
+            if(state.Target is HotAirBalloon balloon)
+                foreach(var passenger in BalloonPassengers(balloon))state.Members.Add(passenger);
+            var ownColliders = PassOwnColliders();
             var triggers = new List<TriggerBase>();
             foreach (var hurt in state.Target.GetComponentsInChildren<TriggerHurtNotChild>(true))
                 if (IsPartOf(hurt.SourceEntity, state.Target)) triggers.Add(hurt);
+            if(state.Target is HotAirBalloon airBalloon)
+                triggers.AddRange(BalloonCrushTriggers(airBalloon));
             if (state.Target is TrainCar train)
             {
                 if (train.FrontCollisionTrigger != null) triggers.Add(train.FrontCollisionTrigger);
                 if (train.RearCollisionTrigger != null) triggers.Add(train.RearCollisionTrigger);
             }
             var otherColliders = state.Members.Where(e => e != null && !e.IsDestroyed)
-                .SelectMany(e => e.GetComponentsInChildren<Collider>(true)).Concat(triggers.Select(TriggerCollider)).Where(c => c != null && c.GetComponentInParent<BuildingBlock>() == null).Distinct().ToArray();
+                .SelectMany(e => e.GetComponentsInChildren<Collider>(true)).Concat(triggers.Select(TriggerCollider)).Where(RelevantPassCollider).Distinct().ToArray();
             foreach (var own in ownColliders)
             foreach (var other in otherColliders)
             {
@@ -511,24 +1050,90 @@ namespace Oxide.Plugins
                 {
                     pair = new CollisionPair { Own = own, Other = other, OriginalIgnored = Physics.GetIgnoreCollision(own, other), TargetTrigger = triggers.FirstOrDefault(t => ReferenceEquals(TriggerCollider(t), other)) };
                     collisionPairs[key] = pair;
+                    EnsurePassIgnored(pair,true);
                 }
                 pair.Users.Add(state); state.Pairs.Add(key);
-                Physics.IgnoreCollision(own, other, true); // Includes exact trigger pairs, never a layer/global collider toggle.
-                pair.TargetTrigger?.OnTriggerExit(own); // Clear only this convoy collider from proven collision/hurt caches, never an entire trigger.
+                EnsurePassIgnored(pair);
             }
         }
         private static Collider TriggerCollider(TriggerBase trigger) => trigger is TriggerTrainCollisions train ? train.triggerCollider : trigger is TriggerHurtNotChild hurt ? hurt.triggerCollider : null;
         private void MaintainPassPairs(PassState state)
         {
             foreach (var key in state.Pairs)
-                if (collisionPairs.TryGetValue(key, out var pair) && pair.Own != null && pair.Other != null)
-                { Physics.IgnoreCollision(pair.Own, pair.Other, true); pair.TargetTrigger?.OnTriggerExit(pair.Own); }
+                if (collisionPairs.TryGetValue(key, out var pair) && pair.Own != null && pair.Other != null && pair.Own.enabled && pair.Other.enabled && pair.Own.gameObject.activeInHierarchy && pair.Other.gameObject.activeInHierarchy)
+                { EnsurePassIgnored(pair); }
         }
         private bool PassOverlaps(PassState state)
         {
             foreach (var key in state.Pairs)
-                if (collisionPairs.TryGetValue(key, out var pair) && pair.Own != null && pair.Other != null && pair.Own.enabled && pair.Other.enabled && pair.Own.bounds.Intersects(pair.Other.bounds)) return true;
+                if (collisionPairs.TryGetValue(key, out var pair) && pair.Own != null && pair.Other != null && pair.Own.enabled && pair.Other.enabled && pair.Own.gameObject.activeInHierarchy && pair.Other.gameObject.activeInHierarchy && pair.Own.bounds.Intersects(pair.Other.bounds)) return true;
             return false;
+        }
+        private bool PassCapacity(bool fixedPass) { return passes.Count(p=>!p.Immediate && p.Fixed==fixedPass)<(fixedPass ? 64 : 8); }
+        private double nextImmediateCapacityWarning;
+        private bool ImmediatePassTarget(BaseEntity entity)
+        {
+            if(entity==null || entity.IsDestroyed || Find(entity)!=null || IsOurBoss(entity))return false;
+            if(entity is BasePlayer player)
+            {
+                if(player.IsDead() || player.GetMounted()!=null || BalloonParent(player)!=null)return false;
+                if(!player.IsNpc)return true;
+                // Exact native roadside scientist only; owned/event guards and other NPC prefabs remain excluded.
+                return player is ScientistNPC && player.OwnerID==0 && player.ShortPrefabName=="scientistnpc_junkpile_pistol";
+            }
+            // Native, unowned wild animals only; named event NPC/Boss prefabs and all vehicles are excluded.
+            return (entity is BaseNpc || entity is Rust.Ai.Gen2.BaseNPC2) && entity.OwnerID==0 &&
+                new[]{"boar","bear","polarbear","wolf","stag","chicken"}.Contains(entity.ShortPrefabName);
+        }
+        private bool TryImmediatePass(BaseEntity entity)
+        {
+            if(Current?.Phase!=Phase.Patrol || !healthy || !patched || !ImmediatePassTarget(entity))return false;
+            var existing=passes.FirstOrDefault(p=>ReferenceEquals(p.Target,entity));
+            if(existing!=null){RefreshPassPairs(existing);return existing.Pairs.Count>0;}
+            if(passes.Count(p=>p.Immediate)>=256)
+            {ledger.LastBlockReason="immediate-pass safety capacity reached (256 distinct actors)";
+                if(Now>=nextImmediateCapacityWarning){nextImmediateCapacityWarning=Now+30;Puts(ledger.LastBlockReason+"; exact collision pairs remain bounded, patrol waits for separation");}
+                return false;}
+            var state=new PassState{Target=entity,Immediate=true,StartDistance=distance};state.Members.Add(entity);
+            passes.Add(state);RefreshPassPairs(state);
+            if(state.Pairs.Count==0){ReleasePass(state);return false;}
+            return true;
+        }
+        private bool FixedPassActive => passes.Any(p=>p.Fixed);
+        private bool FixedColliderPassing(Collider collider) => collider!=null && passes.Any(p=>p.Fixed && ReferenceEquals(p.FixedCollider,collider));
+        private bool TryPassFixedObstacle(Collider collider)
+        {
+            if(Current?.Phase!=Phase.Patrol || !healthy || !patched || !CanTransitCollider(collider))return false;
+            var existing=passes.FirstOrDefault(p=>p.Fixed && ReferenceEquals(p.FixedCollider,collider));
+            if(existing!=null){RefreshPassPairs(existing);return true;}
+            if(!PassCapacity(true))return false;
+            // Every car must have real terrain/road beneath it before any fixed exception is installed.
+            var extents=DetourExtents();
+            for(int i=0;i<Current.Cars.Count;i++)
+            {
+                if(Current.DefeatedBosses.Contains(Current.Cars[i]))continue;
+                float p=Rules.CarDistance(distance,travelDirection,i);
+                if(!DetourSupport(RoutePoint(p),RouteTangent(p),extents))return false;
+            }
+            var state=new PassState{Fixed=true,FixedCollider=collider,StartDistance=distance};
+            passes.Add(state);RefreshFixedPassPairs(state);
+            if(state.Pairs.Count==0){ReleasePass(state);return false;}
+            UpdateMarkers();Puts("Convoy fixed obstacle pass: "+DetourColliderLabel(collider)+"; exact pairs="+state.Pairs.Count);
+            return true;
+        }
+        private void RefreshFixedPassPairs(PassState state)
+        {
+            if(Current==null || !RelevantPassCollider(state.FixedCollider))return;
+            if(Current.Phase!=Phase.Patrol){MaintainPassPairs(state);return;}
+            var other=state.FixedCollider;
+            foreach(var own in PassOwnColliders())
+            {
+                if(ReferenceEquals(own,other))continue;
+                string key=own.GetInstanceID()+":"+other.GetInstanceID();
+                if(!collisionPairs.TryGetValue(key,out var pair))
+                {pair=new CollisionPair{Own=own,Other=other,OriginalIgnored=Physics.GetIgnoreCollision(own,other),TargetTrigger=other.GetComponent<TriggerHurtNotChild>() ?? (TriggerBase)other.GetComponent<TriggerTrainCollisions>()};collisionPairs[key]=pair;EnsurePassIgnored(pair,true);}
+                pair.Users.Add(state);state.Pairs.Add(key);EnsurePassIgnored(pair);
+            }
         }
         private void ReleasePass(PassState state)
         {
@@ -544,11 +1149,19 @@ namespace Oxide.Plugins
         }
         private void UpdatePasses()
         {
+            PruneObstacleWaits();
             foreach (var state in passes.ToArray())
             {
+                if(state.Fixed)
+                {
+                    RefreshPassPairs(state);
+                    if((state.FixedCollider==null || Current==null || DetourRules.FixedPassCleared(distance,state.StartDistance,travelDirection,Current.Cars.Count)) && !PassOverlaps(state))
+                    {ReleasePass(state);UpdateMarkers();}
+                    continue;
+                }
                 if (state.Target == null || state.Target.IsDestroyed) { if (!PassOverlaps(state)) ReleasePass(state); continue; }
                 RefreshPassPairs(state);
-                bool passed = Current == null || travelDirection * (distance - state.StartDistance) >= 50 || Vector3.Distance(state.Target.transform.position, center) > 80;
+                bool passed = Current == null || travelDirection * (distance - state.StartDistance) >= (Current?.Cars.Count ?? 3) * 12 + 14 || Vector3.Distance(state.Target.transform.position, center) > Math.Max(80, (Current?.Cars.Count ?? 3) * 12);
                 bool stopped = Current == null || Current.Phase != Phase.Patrol;
                 if ((passed || stopped) && !PassOverlaps(state))
                 { ReleasePass(state); Puts("Restored original collision pairs after full separation for " + state.Target.GetType().Name); }
@@ -558,7 +1171,7 @@ namespace Oxide.Plugins
         {
             // Finish destroys only registered convoy cars before releasing pairs. Their removed colliders cannot fling a still-overlapping target.
             foreach (var state in passes.ToArray()) ReleasePass(state);
-            waitingPassTarget = null; waitingPassSince = 0;
+            waitingPassTarget = null; waitingPassSince = 0; obstacleWaits.Clear();
         }
         private bool IsPartOf(BaseEntity entity, BaseEntity root)
         {
@@ -615,6 +1228,7 @@ namespace Oxide.Plugins
         }
         private void TryYieldObstacle(BaseEntity target, Vector3 tangent)
         {
+            if(ImmediatePassTarget(target))return; // Walking/sleeping players and native animals are never nudged.
             if (Current?.Phase != Phase.Patrol || !healthy || !patched || target == null || Find(target) != null) return;
             var player = target as BasePlayer; var car = target as ModularCar;
             if (player != null && (player.IsNpc || !player.IsConnected || player.IsDead() || player.IsSleeping() || !player.IsOnGround() || player.IsWounded() || player.isMounted || player.IsSwimming() || player.GetParentEntity() != null)) return;
@@ -660,97 +1274,1200 @@ namespace Oxide.Plugins
                 attempts += pair.Value.Attempts;
                 observed += pair.Value.ObservedTravel + (pair.Key == null || pair.Key.IsDestroyed ? 0 : Vector3.Distance(pair.Value.LastPosition, pair.Key.transform.position));
             }
-            return "activePassTargets=" + passes.Count + " collisionPairs=" + collisionPairs.Count + " nudgeRequests=" + attempts + " observedTargetTravel=" + observed.ToString("F2") + "m (includes voluntary movement)";
+            return "activePassTargets=" + passes.Count + " fixedPassCount="+passes.Count(p=>p.Fixed)+" dynamicPassCount="+passes.Count(p=>!p.Fixed && !p.Immediate)+" immediatePassCount="+passes.Count(p=>p.Immediate)+" fixedRemaining=["+string.Join(" | ",passes.Where(p=>p.Fixed).Take(3).Select(p=>DetourColliderLabel(p.FixedCollider)+" overlap="+PassOverlaps(p)))+"] collisionPairs=" + collisionPairs.Count + " nudgeRequests=" + attempts + " observedTargetTravel=" + observed.ToString("F2") + "m (includes voluntary movement)";
+        }
+        // BEGIN CONVOY DETOUR RULES
+        private static class DetourRules
+        {
+            public static float Lateral(float progress,float length,float offset)
+            { if(progress<=0 || progress>=length)return 0; double sine=Math.Sin(Math.PI*progress/length); return offset*(float)(sine*sine); }
+            public static bool EndFits(float start,int direction,float length,float roadLength) => (direction==1 || direction==-1) && start>=10 && start<=roadLength-10 && start+direction*length>=10 && start+direction*length<=roadLength-10;
+            public static float BlendedHeight(float original,float sampled,float progress,float length)
+            {
+                float edge=Math.Max(0,Math.Min(progress,length-progress));
+                float t=Math.Min(1,edge/8);t=t*t*(3-2*t);
+                return original+(sampled-original)*t;
+            }
+            public static float LimitStep(float step,float longestMovement,float allowed) => longestMovement<=allowed || longestMovement<=0 ? step : step*allowed/longestMovement;
+            public static bool TailPassed(float head,float start,int direction,int count,float length) => (head-start)*direction-(count-1)*12>length+12;
+            public static bool FixedPassCleared(float head,float start,int direction,int count) => (head-start)*direction>=count*12+14;
+            public static bool Ground(float heightDifference,float normalY,bool wet) => Math.Abs(heightDifference)<=.65f && normalY>=.94f && !wet;
+        }
+        // END CONVOY DETOUR RULES
+        private sealed class LocalDetour
+        {
+            public float Start,Length; public int Direction;
+            public Vector3[] Points; public bool Transit,CollectStatic;
+            public HashSet<Collider> StaticColliders=new HashSet<Collider>();
+        }
+        private LocalDetour localDetour;
+        private double nextDetourAttempt,nextDetourDiagnostic;
+        private string lastDetourFailure,lastDetourDiagnostic;
+        private bool DetourFailed(string reason) {lastDetourFailure=reason;return false;}
+        private string DetourColliderLabel(Collider c)
+        {
+            if(c==null)return "none";
+            var e=ObstacleEntity(c);
+            return c.GetType().Name+"/"+c.name+" layer="+LayerMask.LayerToName(c.gameObject.layer)+" center="+FormatPosition(c.bounds.center)+" ext="+FormatPosition(c.bounds.extents)+" entity="+(e==null ? "static" : e.ShortPrefabName);
+        }
+        private void ReportDetourFailures(List<string> failures)
+        {
+            lastDetourDiagnostic=string.Join(" | ",failures.Take(7));
+            if(Now<nextDetourDiagnostic)return;
+            nextDetourDiagnostic=Now+30;
+            Puts("Convoy detour rejected: head="+distance.ToString("F1")+" direction="+travelDirection+" "+lastDetourDiagnostic);
+        }
+        private const float DetourLength=64;
+        private Vector3 DetourExtents()
+        {
+            // The root vehicle bounds are native physical dimensions. Minimum includes body overhang/margin.
+            Vector3 extents=new Vector3(2.2f,1.6f,5.5f);
+            foreach(var id in Current.Cars)
+            {
+                if(Current.DefeatedBosses.Contains(id))continue;
+                var car=Entity(id); if(car==null)continue;
+                var b=car.bounds;
+                extents.x=Math.Max(extents.x,Math.Abs(b.center.x)+b.extents.x+.25f);
+                extents.z=Math.Max(extents.z,Math.Abs(b.center.z)+b.extents.z+.25f);
+                extents.y=Math.Max(extents.y,(b.center.y+b.extents.y+.4f)/2);
+            }
+            return extents;
+        }
+        private static bool IsLoopRoad(PathInterpolator path) { return path!=null && path.Circular && path.Length>0 && path.MinIndex==path.DefaultMinIndex && path.MaxIndex==path.DefaultMaxIndex; }
+        private static float RoadSampleProgress(PathInterpolator path,float progress)
+        {
+            if(!IsLoopRoad(path))return progress;
+            float wrapped=progress%path.Length;return wrapped<0 ? wrapped+path.Length : wrapped;
+        }
+        private static Vector3 RoadPoint(PathInterpolator path,float progress) { return path.GetPoint(RoadSampleProgress(path,progress)); }
+        private static Vector3 RoadTangent(PathInterpolator path,float progress) { return path.GetTangent(RoadSampleProgress(path,progress)); }
+        private static bool RoadSegmentFits(PathInterpolator path,float start,int direction,float length)
+        {
+            return IsLoopRoad(path) ? (direction==1 || direction==-1) && length>=0 && length<path.Length : DetourRules.EndFits(start,direction,length,path.Length);
+        }
+        private Vector3 RoutePoint(float progress,LocalDetour candidate=null)
+        {
+            var path=candidate ?? localDetour;
+            if(path==null)return RoadPoint(road,progress);
+            float offset=(progress-path.Start)*path.Direction;
+            if(offset<=0 || offset>=path.Length)return RoadPoint(road,progress);
+            int index=Math.Min(path.Points.Length-2,(int)Math.Floor(offset));
+            return Vector3.Lerp(path.Points[index],path.Points[index+1],offset-index);
+        }
+        private Vector3 RouteTangent(float progress,LocalDetour candidate=null)
+        { return (RoutePoint(progress+travelDirection*.25f,candidate)-RoutePoint(progress-travelDirection*.25f,candidate)).normalized; }
+        private bool DetourColliderIgnored(Collider collider,bool allowPassing)
+        {
+            if(collider==null || collider.isTrigger || collider is TerrainCollider)return true;
+            var entity=ObstacleEntity(collider);
+            return entity!=null && (Current!=null && Find(entity)?.Event==Current.Id || IsOurBoss(entity) || allowPassing && IsPassing(entity));
+        }
+        private bool DetourSweep(Vector3 from,Vector3 to,Vector3 fromForward,Vector3 toForward,Vector3 extents,bool allowPassing=false,LocalDetour plan=null)
+        {
+            if(fromForward.sqrMagnitude<.9f || toForward.sqrMagnitude<.9f || Mathf.Abs(toForward.y)>.25f)return DetourFailed("sweep slope/tangent at="+FormatPosition(to)+" tangent="+FormatPosition(toForward));
+            float angle=Vector3.Angle(fromForward,toForward);
+            if(angle>12)return DetourFailed("sweep turn="+angle.ToString("F1")+" at="+FormatPosition(to));
+            // Inflate by maximum corner travel during rotation; casting only the unrotated box leaves corner gaps.
+            float rotationalMargin=Mathf.Sin(angle*Mathf.Deg2Rad)*new Vector2(extents.x,extents.z).magnitude;
+            var inflated=extents+new Vector3(rotationalMargin,0,rotationalMargin);
+            Quaternion rotation=Quaternion.LookRotation(fromForward);
+            Vector3 lift=Vector3.up*(extents.y+.25f), delta=to-from;
+            int mask=Rules.DynamicObstacleMask;
+            if(Physics.OverlapBox(from+lift,inflated,rotation,mask,QueryTriggerInteraction.Ignore).Any(c=>RejectDetourCollider(c,allowPassing,plan,from,fromForward,extents)) ||
+               Physics.OverlapBox(to+lift,inflated,Quaternion.LookRotation(toForward),mask,QueryTriggerInteraction.Ignore).Any(c=>RejectDetourCollider(c,allowPassing,plan,to,toForward,extents)))return false;
+            return delta.sqrMagnitude<.00001f || !Physics.BoxCastAll(from+lift,inflated,delta.normalized,rotation,delta.magnitude,mask,QueryTriggerInteraction.Ignore).Any(h=>RejectDetourCollider(h.collider,allowPassing,plan,Vector3.Lerp(from,to,.5f),(fromForward+toForward).normalized,extents));
+        }
+        private bool DetourGround(Vector3 nominal,out Vector3 grounded)
+        { return DetourGroundSample(nominal,out grounded,out _); }
+        private bool DetourGroundSample(Vector3 nominal,out Vector3 grounded,out Vector3 normal)
+        {
+            normal=Vector3.up;grounded=nominal; string firstRejected="no ray hits"; bool recorded=false;
+            foreach(var hit in Physics.RaycastAll(nominal+Vector3.up*2,Vector3.down,4,Rules.VehicleObstacleMask,QueryTriggerInteraction.Ignore)
+                .OrderBy(h=>NativeRoadSurface(h.collider)?0:h.collider is TerrainCollider?1:2).ThenBy(h=>h.distance))
+            {
+                var entity=ObstacleEntity(hit.collider);
+                // Fixed props (including rubble with upward normals) remain sweep obstacles, never supporting ground.
+                // Prefer the generated road deck to terrain underneath; both still require slope, height and water checks.
+                bool forbidden=!(hit.collider is TerrainCollider) && !NativeRoadSurface(hit.collider) ||
+                    entity!=null && (entity is BasePlayer || entity is BaseVehicle || entity is BradleyAPC || entity is StorageContainer || entity is BuildingBlock);
+                bool wet=WaterLevel.Test(hit.point+Vector3.up*.15f,true,true,null);
+                if(forbidden || !DetourRules.Ground(hit.point.y-nominal.y,hit.normal.y,wet))
+                {
+                    if(!recorded){recorded=true;firstRejected="hit="+FormatPosition(hit.point)+" dy="+(hit.point.y-nominal.y).ToString("F2")+" normalY="+hit.normal.y.ToString("F3")+" wet="+wet+" forbiddenSurface="+forbidden+" "+DetourColliderLabel(hit.collider);}
+                    continue;
+                }
+                grounded=hit.point;normal=hit.normal; return true;
+            }
+            return DetourFailed("ground at="+FormatPosition(nominal)+" "+firstRejected);
+        }
+        private bool SupportSurfaceLink(Vector3 a,Vector3 normalA,Vector3 nominalA,Vector3 b,Vector3 normalB,Vector3 nominalB,int depth,ref int budget)
+        {
+            if(RoadSurfaceLink(a,normalA,b,normalB))return true;
+            if(depth>=4 || Vector3.Distance(nominalA,nominalB)<=.25f || budget<=0)
+                return DetourFailed("surface link discontinuity depth="+depth+" budget="+budget+" from="+FormatPosition(a)+" to="+FormatPosition(b));
+            budget--;
+            Vector3 middleNominal=(nominalA+nominalB)*.5f;
+            if(!DetourGroundSample(middleNominal,out var middle,out var middleNormal))return false;
+            return SupportSurfaceLink(a,normalA,nominalA,middle,middleNormal,middleNominal,depth+1,ref budget) &&
+                SupportSurfaceLink(middle,middleNormal,middleNominal,b,normalB,nominalB,depth+1,ref budget);
+        }
+        private bool DetourSupport(Vector3 point,Vector3 tangent,Vector3 extents)
+        {
+            // Generated road smoothing may differ from the nominal spline's pitch; reuse the verified road-only footprint test.
+            foreach(var hit in Physics.RaycastAll(point+Vector3.up*2,Vector3.down,4,Rules.VehicleObstacleMask,QueryTriggerInteraction.Ignore))
+                if(SupportedRoadSurface(hit.collider,point,tangent,extents))return true;
+            Vector3 side=Vector3.Cross(Vector3.up,tangent).normalized,forward=tangent.normalized;
+            var points=new Vector3[3,5];var normals=new Vector3[3,5];var nominals=new Vector3[3,5];int extraSamples=64;
+            for(int x=0;x<3;x++)
+            for(int z=0;z<5;z++)
+            {
+                Vector3 nominal=point+side*((x-1)*extents.x)+forward*((z-2)*extents.z*.5f);
+                if(!DetourGroundSample(nominal,out var ground,out var normal))return DetourFailed("support sample="+x+","+z+" "+lastDetourFailure);
+                points[x,z]=ground;normals[x,z]=normal;nominals[x,z]=nominal;
+                // Road chunks and terrain shoulders may meet inside one vehicle footprint. Compare real adjacent surface slopes, not spline height alone.
+                if(z>0 && !SupportSurfaceLink(points[x,z-1],normals[x,z-1],nominals[x,z-1],ground,normal,nominal,0,ref extraSamples) ||
+                    x>0 && !SupportSurfaceLink(points[x-1,z],normals[x-1,z],nominals[x-1,z],ground,normal,nominal,0,ref extraSamples))
+                    return DetourFailed("support surface discontinuity sample="+x+","+z+" at="+FormatPosition(nominal)+" ground="+FormatPosition(ground)+" normal="+FormatPosition(normal)+" detail="+lastDetourFailure);
+            }
+            return true;
+        }
+        private bool TryPlanDetour(bool force=false)
+        {
+            if(Current?.Phase!=Phase.Patrol || localDetour!=null || FixedPassActive || Now<nextDetourAttempt)return false;
+            if(!RoadSegmentFits(road,distance,travelDirection,DetourLength))
+            {nextDetourAttempt=Now+5;ReportDetourFailures(new List<string>{"road end: insufficient 64m ahead"});return false;}
+            var extents=DetourExtents();
+            if(!force)
+            {
+                // Plan while space to steer still exists, before the bumper reaches an obstacle.
+                bool blocked=false;
+                for(float ahead=4;ahead<=20;ahead+=4)
+                {
+                    float p=distance+travelDirection*ahead;
+                    if(!DetourSweep(RoadPoint(road,p),RoadPoint(road,p),RoadTangent(road,p)*travelDirection,RoadTangent(road,p)*travelDirection,extents)){blocked=true;break;}
+                }
+                if(!blocked)return false;
+            }
+            // Do not throttle on a clear FRONT probe: a rear car may force planning later in this same tick.
+            nextDetourAttempt=Now+5;
+            var failures=new List<string>();
+            foreach(float offset in new[]{3f,-3f,5f,-5f,8f,-8f})
+            {
+                var candidate=new LocalDetour{Start=distance,Direction=travelDirection,Length=DetourLength,Points=new Vector3[(int)DetourLength+1]};
+                bool valid=true; lastDetourFailure=null;
+                for(int i=0;i<candidate.Points.Length;i++)
+                {
+                    float p=distance+travelDirection*i;
+                    Vector3 tangent=RoadTangent(road,p).normalized*travelDirection;
+                    Vector3 nominal=RoadPoint(road,p)+Vector3.Cross(Vector3.up,tangent).normalized*DetourRules.Lateral(i,DetourLength,offset);
+                    if(!DetourGround(nominal,out candidate.Points[i])){valid=false;break;}
+                    // Blend the legitimate sampled road elevation over 8m at both joins, rather than teleporting or rejecting normal mesh/spline offsets.
+                    var sampled=candidate.Points[i];sampled.y=DetourRules.BlendedHeight(RoadPoint(road,p).y,sampled.y,i,DetourLength);candidate.Points[i]=sampled;
+                }
+                if(!valid){failures.Add("side="+offset+" "+lastDetourFailure);continue;}
+                // Anchor both joins to the original trajectory, never teleport onto a sampled surface.
+                candidate.Points[0]=RoadPoint(road,distance);
+                candidate.Points[candidate.Points.Length-1]=RoadPoint(road,distance+travelDirection*DetourLength);
+                for(int i=0;i<candidate.Points.Length && valid;i++)
+                {
+                    float p=distance+travelDirection*i;
+                    var tangent=RouteTangent(p,candidate);
+                    if(!DetourSupport(candidate.Points[i],tangent,extents)){valid=false;break;}
+                    if(i>0 && !DetourSweep(candidate.Points[i-1],candidate.Points[i],RouteTangent(p-travelDirection,candidate),tangent,extents))valid=false;
+                }
+                if(!valid){failures.Add("side="+offset+" "+lastDetourFailure);continue;}
+                localDetour=candidate;
+                Puts("Convoy validated local detour: side="+offset+"m length="+DetourLength+"m; whole formation follows same path");return true;
+            }
+            ReportDetourFailures(failures);return false;
+        }
+        private float DetourStep(float requested)
+        {
+            if(localDetour==null)return requested;
+            float allowed=Math.Abs(requested), longest=allowed;
+            for(int i=0;i<Current.Cars.Count;i++)
+            {
+                float p=Rules.CarDistance(distance,travelDirection,i);
+                longest=Math.Max(longest,Vector3.Distance(RoutePoint(p),RoutePoint(p+requested)));
+            }
+            if(longest<=allowed)return requested;
+            // A single chord ratio can still overshoot on changing curvature. Keep only tested-safe progress.
+            float low=0,high=Math.Abs(DetourRules.LimitStep(requested,longest,allowed)/requested);
+            for(int attempt=0;attempt<12;attempt++)
+            {
+                float scale=(low+high)*.5f; longest=0;
+                for(int i=0;i<Current.Cars.Count;i++)
+                {
+                    float p=Rules.CarDistance(distance,travelDirection,i);
+                    longest=Math.Max(longest,Vector3.Distance(RoutePoint(p),RoutePoint(p+requested*scale)));
+                }
+                if(longest<=allowed)low=scale;else high=scale;
+            }
+            return requested*low;
+        }
+        private bool TryMotionTurnStep(float requested,out float accepted)
+        {
+            accepted=requested;
+            if(localDetour==null && !FixedPassActive)return true;
+            string failure=null;
+            // Retry a smaller real step, rather than repeating a forever-invalid full-speed corner.
+            for(int attempt=0;attempt<8;attempt++,accepted*=.5f)
+            {
+                bool valid=true;
+                for(int i=0;i<Current.Cars.Count;i++)
+                {
+                    if(Current.DefeatedBosses.Contains(Current.Cars[i]))continue;
+                    float p=Rules.CarDistance(distance,travelDirection,i);
+                    Vector3 before=RouteTangent(p),after=RouteTangent(p+accepted);
+                    float angle=Vector3.Angle(before,after);
+                    if(before.sqrMagnitude<.9f || after.sqrMagnitude<.9f || Mathf.Abs(after.y)>.25f || angle>12)
+                    {valid=false;failure="motion tangent/turn car="+i+" road="+p.ToString("F2")+" step="+accepted.ToString("F4")+" angle="+angle.ToString("F3")+" tangent="+FormatPosition(after);break;}
+                }
+                if(valid)return true;
+            }
+            accepted=0;blockingEntity=null;blockingCollider=null;lastDetourFailure=failure;ledger.LastBlockReason=failure;
+            return false;
+        }
+
+        private bool ValidateDetourMotion(float next)
+        {
+            // A failed geometric probe must never inherit a previous player's identity or diagnostic.
+            blockingEntity=null;blockingCollider=null;lastDetourFailure=null;
+            if(localDetour==null && !FixedPassActive)return true;
+            var extents=DetourExtents();
+            for(int i=0;i<Current.Cars.Count;i++)
+            {
+                if(Current.DefeatedBosses.Contains(Current.Cars[i]))continue;
+                float current=Rules.CarDistance(distance,travelDirection,i), proposed=Rules.CarDistance(next,travelDirection,i);
+                if(!DetourSupport(RoutePoint(proposed),RouteTangent(proposed),extents))
+                {
+                    blockingEntity=null;blockingCollider=null;
+                    ledger.LastBlockReason="motion support car="+i+" road="+proposed.ToString("F2")+" at="+FormatPosition(RoutePoint(proposed))+" "+lastDetourFailure;
+                    return false;
+                }
+                if(!DetourSweep(RoutePoint(current),RoutePoint(proposed),RouteTangent(current),RouteTangent(proposed),extents,true))
+                {
+                    ledger.LastBlockReason="motion sweep car="+i+" road="+proposed.ToString("F2")+" at="+FormatPosition(RoutePoint(proposed))+" "+(lastDetourFailure??"unknown geometric rejection");
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private double nextTransitNotice;
+        private bool TransitActive => ClaimBlockingReason()!=null;
+        private bool TransitCollider(Collider c) => FixedColliderPassing(c);
+        private bool CanTransitCollider(Collider collider)
+        {
+            if(collider==null || collider.isTrigger || collider is TerrainCollider)return false;
+            var entity=ObstacleEntity(collider);
+            // Only fixed world geometry and player buildings/deployables. Never waive people or live vehicles/Bosses.
+            if(entity is BasePlayer || entity is BaseVehicle || entity is HotAirBalloon || entity is BradleyAPC)return false;
+            var body=collider.attachedRigidbody;
+            if(body!=null && !body.isKinematic)return false;
+            return entity==null || entity is BuildingBlock || entity is DecayEntity;
+        }
+        private bool RejectDetourCollider(Collider c,bool allowPassing,LocalDetour plan,Vector3 point,Vector3 tangent,Vector3 extents)
+        {
+            if(DetourColliderIgnored(c,allowPassing) || SupportedRoadSurface(c,point,tangent,extents))return false;
+            if(allowPassing && (TransitCollider(c) || TryImmediatePass(ObstacleEntity(c))))return false;
+            if(plan!=null && plan.Transit && plan.CollectStatic && CanTransitCollider(c)) {plan.StaticColliders.Add(c);return false;}
+            DetourFailed("sweep "+DetourColliderLabel(c));
+            if(allowPassing)
+            {
+                blockingEntity=ObstacleEntity(c);blockingCollider=c;
+                ledger.LastBlockReason="detour sweep collider="+(c==null ? "null" : c.name)+" "+DescribeBlocker(blockingEntity,c==null ? center : c.bounds.center,null);
+            }
+            return true;
+        }
+        private bool TryBuildTransitGeometry(PathInterpolator road,float distance,int travelDirection,int carCount,Vector3 extents,float span,out LocalDetour plan)
+        {
+            plan=null;
+            float spacing=(carCount-1)*12;
+            float start=distance-travelDirection*spacing, obstacleEnd=spacing+span, length=obstacleEnd+spacing+12;
+            if(!RoadSegmentFits(road,start,travelDirection,length))return DetourFailed("exit road insufficient length="+length+" start="+start);
+            var candidate=new LocalDetour{Transit=true,Start=start,Direction=travelDirection,Length=length,Points=new Vector3[(int)length+1]};
+            for(int i=0;i<candidate.Points.Length;i++)candidate.Points[i]=RoadPoint(road,start+travelDirection*i);
+            for(int i=0;i<candidate.Points.Length;i++)
+            {
+                float p=start+travelDirection*i;
+                Vector3 tangent=RoadTangent(road,p).normalized*travelDirection;
+                if(!DetourSupport(candidate.Points[i],tangent,extents))return DetourFailed("progress="+i+" support "+lastDetourFailure);
+                candidate.CollectStatic=i<=obstacleEnd;
+                if(!DetourSweep(candidate.Points[Math.Max(0,i-1)],candidate.Points[i],RoadTangent(road,p-travelDirection).normalized*travelDirection,tangent,extents,false,candidate))return DetourFailed("progress="+i+(candidate.CollectStatic ? " obstacle " : " exit-buffer ")+lastDetourFailure);
+            }
+            if(candidate.StaticColliders.Count==0)return DetourFailed("no eligible static collider within bounded span");
+            candidate.CollectStatic=false;plan=candidate;return true;
+        }
+        private string claimBlockCache,claimBlockEvent;
+        private Phase claimBlockPhase;
+        private double claimBlockChecked=-1;
+        private float claimBlockDistance;
+        private static string RoadContactClaimBlock(Collider own,Collider roadCollider)
+        {
+            if(own==null || roadCollider==null || !own.enabled || !roadCollider.enabled || !own.gameObject.activeInHierarchy || !roadCollider.gameObject.activeInHierarchy || own.isTrigger || own is WheelCollider ||
+                own.GetComponentInParent<BasePlayer>()!=null || !own.bounds.Intersects(roadCollider.bounds))return null;
+            if(!(own is BoxCollider || own is SphereCollider || own is CapsuleCollider || own is MeshCollider mesh && mesh.convex))
+                return "unsupported body collider "+own.GetType().Name+"/"+own.name;
+            if(!Physics.ComputePenetration(own,own.transform.position,own.transform.rotation,roadCollider,roadCollider.transform.position,roadCollider.transform.rotation,out var direction,out float depth))return null;
+            // Actual shallow upward support is normal road contact. Side walls, ceilings and deeply embedded bodies still block parking.
+            return direction.y>=.94f && depth<=.65f ? null : "fixed body penetration normalY="+direction.y.ToString("F3")+" depth="+depth.ToString("F3")+" collider="+own.name;
+        }
+        private string ClaimBlockingReason(bool force=false) => null; // Patrol collision exceptions do not prohibit claiming; safe deployment still does.
+        private void RestoreGuardCollisionPairs()
+        {
+            // After transactional dismount succeeds, guards must collide with roads/buildings normally even while their vehicles retain exceptions.
+            foreach(var entry in collisionPairs.ToArray())
+            {
+                var pair=entry.Value;var guard=pair.Own==null ? null : pair.Own.GetComponentInParent<ScientistNPC>();
+                if(guard==null || Find(guard)?.Kind!="npc")continue;
+                if(pair.Other!=null)Physics.IgnoreCollision(pair.Own,pair.Other,pair.OriginalIgnored);
+                foreach(var state in pair.Users)state.Pairs.Remove(entry.Key);
+                collisionPairs.Remove(entry.Key);
+            }
+            claimBlockChecked=-1;
+        }
+        private bool RejectTransitClaim(BasePlayer player)
+        {
+            if(ClaimBlockingReason(true)==null)return false;
+            if(player!=null && !player.IsNpc && Now>=nextTransitNotice)
+            {nextTransitNotice=Now+3;player.ChatMessage("车队正在穿越障碍脱困，回到主路安全位置后可攻击认领。");}
+            return true;
+        }
+
+        private sealed class OwnedContact
+        {
+            public Collider Collider;
+            public BaseEntity Owner;
+            public int Exclude, Priority;
+        }
+        private readonly Dictionary<Collider,OwnedContact> ownedContacts = new Dictionary<Collider,OwnedContact>();
+        private int projectileContactMask;
+        private string contactEvent, driveEvent, driveFault;
+        private bool driveArmed;
+        private double nextContactRefresh;
+        private long contactRefreshes, motionPlanBuilds;
+        private GameObject driveObject;
+        private CarrierMotion[] driveCars = Array.Empty<CarrierMotion>();
+        private CargoMotion[] driveCargo = Array.Empty<CargoMotion>();
+        public sealed class ConvoyPhysicsDriver : MonoBehaviour
+        {
+            public ConvoyEvent Owner;
+            private void FixedUpdate() { Owner?.DrivePatrol(Time.fixedDeltaTime); }
+        }
+        private void StartPhysicsDriver()
+        {
+            if(driveObject!=null)return;
+            driveObject=new GameObject("ConvoyEvent physics driver");
+            driveObject.AddComponent<ConvoyPhysicsDriver>().Owner=this;
+        }
+        private void StopPatrolDriver()
+        { driveArmed=false;driveEvent=null;driveCars=Array.Empty<CarrierMotion>();driveCargo=Array.Empty<CargoMotion>();nextContactRefresh=0; }
+        private static readonly string[] ContactProjectilePrefabs = {
+            "assets/prefabs/tools/c4/explosive.timed.deployed.prefab", "assets/prefabs/weapons/satchelcharge/explosive.satchel.deployed.prefab",
+            "assets/prefabs/weapons/f1 grenade/grenade.f1.deployed.prefab", "assets/prefabs/weapons/beancan grenade/grenade.beancan.deployed.prefab"
+        };
+        private void ValidateProjectileContacts()
+        {
+            if(projectileContactMask!=0)return;
+            int keep=Rust.Layers.Mask.Physics_Projectile;
+            foreach(var path in ContactProjectilePrefabs)
+            {
+                var prefab=GameManager.server.FindPrefab(path);
+                if(prefab==null)throw new Exception("Projectile contact prefab missing: "+path);
+                foreach(var collider in prefab.GetComponentsInChildren<Collider>(true))
+                {
+                    if(collider.isTrigger)continue; // Logical sensor layers are not evidence of required collision/attachment contact.
+                    int layer=1<<collider.gameObject.layer;
+                    if((layer & ~keep)!=0)PrintWarning("Preserving additional native projectile contact layer "+collider.gameObject.layer+" from "+path+"; other entities sharing it may retain contact, but do not stop route movement");
+                    keep|=layer;
+                }
+            }
+            projectileContactMask=keep;
+        }
+        private bool OwnContactEntity(BaseEntity owner)
+        {
+            if(owner==null || owner.IsDestroyed || Current==null)return false;
+            if(owner is BasePlayer player)return player.IsNpc && IsAssignedBoardedGuard(player as NPCPlayer);
+            if(IsOurBoss(owner))return Current.Cars.Contains(owner.net.ID.Value);
+            var record=FindExact(owner);
+            return record!=null && record.Event==Current.Id && (record.Kind=="car" || record.Kind=="part" || record.Kind=="box");
+        }
+        private void RefreshOwnedContacts()
+        {
+            if(Current==null)return;
+            ValidateProjectileContacts();contactEvent=Current.Id;
+            foreach(var id in Current.Cars)
+            {
+                var car=Entity(id);if(car==null || car.IsDestroyed)continue;
+                foreach(var collider in car.GetComponentsInChildren<Collider>(true))
+                {
+                    if(collider==null)continue;
+                    // The nearest entity must itself be registered: do not inherit permission from a player's parent car.
+                    var playerParent=collider.GetComponentInParent<BasePlayer>();
+                    if(playerParent!=null && !playerParent.IsNpc)continue;
+                    BaseEntity owner=playerParent ?? collider.GetComponentInParent<BaseEntity>();
+                    if(owner is HeldEntity held && held.GetOwnerPlayer() is NPCPlayer guard && IsAssignedBoardedGuard(guard))owner=guard;
+                    if(!OwnContactEntity(owner))continue;
+                    if(!ownedContacts.TryGetValue(collider,out var saved))
+                    {
+                        saved=new OwnedContact{Collider=collider,Owner=owner,Exclude=collider.excludeLayers,Priority=collider.layerOverridePriority};
+                        ownedContacts.Add(collider,saved);
+                    }
+                    int exclusion=saved.Exclude | ~projectileContactMask;
+                    if((int)collider.excludeLayers!=exclusion)collider.excludeLayers=exclusion;
+                    if(collider.layerOverridePriority!=int.MaxValue)collider.layerOverridePriority=int.MaxValue;
+                }
+            }
+            foreach(var entry in ownedContacts.ToArray())
+                if(entry.Key==null || !OwnContactEntity(entry.Value.Owner))RestoreOwnedContact(entry.Key,entry.Value);
+        }
+        private void RestoreOwnedContact(Collider key,OwnedContact saved)
+        {
+            if(saved.Collider!=null){saved.Collider.excludeLayers=saved.Exclude;saved.Collider.layerOverridePriority=saved.Priority;}
+            ownedContacts.Remove(key);
+        }
+        private void RestoreGuardContacts(ScientistNPC npc)
+        {
+            foreach(var entry in ownedContacts.Where(p=>ReferenceEquals(p.Value.Owner,npc)).ToArray())RestoreOwnedContact(entry.Key,entry.Value);
+        }
+        private void RestoreOwnedContacts()
+        {
+            foreach(var entry in ownedContacts.ToArray())RestoreOwnedContact(entry.Key,entry.Value);
+            contactEvent=null;
         }
         private void Move(float delta)
         {
-            float next = Rules.Advance(distance, travelDirection, settings.SpeedMetresPerSecond, Rules.MotionDelta(delta));
-            if (Rules.RoadEnd(next, travelDirection, road.Length)) { Finish("道路终点安全撤离"); return; }
-            for (int i = 0; i < 3; i++)
+            if(!EnsurePatrolBoarding()){StopPatrolDriver();return;}
+            if(road==null || road.Length<=0)throw new Exception("Patrol road geometry missing");
+            // Stable convoy hierarchy: audit contacts at 5s intervals, not four full scans/sec.
+            // Phase transitions and owned entity attachment invalidate this deadline immediately.
+            if (contactEvent != Current.Id || Now >= nextContactRefresh)
             {
-                Vector3 pos = road.GetPoint(Rules.CarDistance(next, travelDirection, i));
-                if (Blocked(pos, road.GetTangent(Rules.CarDistance(next, travelDirection, i)).normalized * travelDirection, Entity(Current.Cars[i])) || SolidObstacle(Entity(Current.Cars[i]), pos, road.GetTangent(Rules.CarDistance(next, travelDirection, i)) * travelDirection))
+                RefreshOwnedContacts(); contactRefreshes++; nextContactRefresh = Now + 5;
+            }
+            // Physics-step checks still reject destroyed bodies and detached cargo immediately.
+            // Reuse the same motion objects until parking/reboarding invalidates the driver.
+            if (driveArmed && driveEvent == Current.Id) return;
+            var carriers=new Dictionary<ulong,CarrierMotion>();
+            for(int i=0;i<Current.Cars.Count;i++)
+            {
+                if(Current.DefeatedBosses.Contains(Current.Cars[i]))continue;
+                var car=Entity(Current.Cars[i]);var body=car==null?null:car.GetComponent<Rigidbody>();
+                if(car==null || car.IsDestroyed || body==null || !body.isKinematic)throw new Exception("Patrol carrier identity/body unavailable");
+                carriers.Add(Current.Cars[i],new CarrierMotion{Entity=car,Body=body,Slot=i,Position=body.position,Rotation=body.rotation});
+            }
+            var cargo=PlanCargoMotion(carriers);
+            foreach(var plan in cargo)
+            {
+                var record=FindExact(plan.Box);plan.Carrier=carriers[record.CargoParent];
+            }
+            driveCars=carriers.Values.ToArray();driveCargo=cargo.ToArray();driveEvent=Current.Id;driveArmed=true;motionPlanBuilds++;
+            blockedSince=0;waitingPassTarget=null;waitingPassSince=0;obstacleWaits.Clear();localDetour=null;
+        }
+        private void DrivePatrol(float fixedDelta)
+        {
+            if(!driveArmed || !healthy || !patched || boardingRecovery || Current?.Phase!=Phase.Patrol || Current.Id!=driveEvent)return;
+            try
+            {
+                float next=distance+travelDirection*settings.SpeedMetresPerSecond*Math.Min(.25f,Math.Max(0,fixedDelta));
+                if(road==null || road.Length<=0)throw new Exception("Patrol road geometry missing");
+                if(!IsLoopRoad(road) && Rules.RoadEnd(next,travelDirection,road.Length))throw new Exception("非闭环道路终点安全撤离");
+                Vector3 sum=Vector3.zero;
+                foreach(var plan in driveCars)
                 {
-                    if (blockedSince == 0) { blockedSince = Now; Puts("Convoy stopped: " + ledger.LastBlockReason); }
-                    TryYieldObstacle(blockingEntity, road.GetTangent(Rules.CarDistance(next, travelDirection, i)).normalized * travelDirection);
-                    TryPassObstacle(blockingEntity);
-                    if (Now - blockedSince >= 180) Finish("道路连续阻塞180秒，安全撤离");
-                    return;
+                    if(plan.Entity==null || plan.Entity.IsDestroyed || plan.Body==null || !plan.Body.isKinematic)throw new Exception("Cached patrol carrier unavailable");
+                    float along=Rules.CarDistance(next,travelDirection,plan.Slot);
+                    var tangent=RouteTangent(along);
+                    if(tangent.sqrMagnitude<.9f || float.IsNaN(tangent.x) || float.IsNaN(tangent.y) || float.IsNaN(tangent.z))throw new Exception("Road tangent unavailable");
+                    plan.Position=RoutePoint(along)+Vector3.up*.4f;plan.Rotation=Quaternion.LookRotation(tangent);sum+=plan.Position;
                 }
+                foreach(var plan in driveCargo)
+                {
+                    if(plan.Box==null || plan.Box.IsDestroyed || plan.Carrier.Entity==null || plan.Box.GetParentEntity()!=plan.Carrier.Entity ||
+                        plan.Body!=null && (!plan.Body.isKinematic || plan.Body.useGravity))throw new Exception("Cached cargo binding unavailable");
+                    plan.Position=plan.Carrier.Position+plan.Carrier.Rotation*plan.LocalPosition;
+                    plan.Rotation=plan.Carrier.Rotation*plan.LocalRotation;
+                }
+                foreach(var plan in driveCars){plan.Body.MovePosition(plan.Position);plan.Body.MoveRotation(plan.Rotation);}
+                ApplyCargoMotion(driveCargo);
+                distance=next;center=sum/driveCars.Length; // Commit route progress only with this complete, same-step carrier/cargo submission.
             }
-            if (blockedSince > 0) Puts("Convoy corridor clear after " + (Now - blockedSince).ToString("F1") + "s; proceeding only after fresh collision check. " + PushSummary());
-            blockedSince = 0; waitingPassTarget = null; waitingPassSince = 0; distance = next;
-            for (int i = 0; i < 3; i++)
+            catch(Exception ex){driveFault=ex.Message;StopPatrolDriver();}
+        }
+        private void PrepareContinuousPatrolPass(Dictionary<ulong,CarrierMotion> carriers)
+        {
+            if (Current?.Phase != Phase.Patrol || !healthy || !patched) throw new Exception("Patrol protection unavailable");
+            var obstacles = new HashSet<Collider>();
+            foreach (var plan in carriers.Values)
             {
-                var car = Entity(Current.Cars[i]); if (car == null || car.IsDestroyed) throw new Exception("Missing convoy car");
-                var body = car.GetComponent<Rigidbody>(); if (body == null) throw new Exception("Car rigidbody missing");
-                Vector3 tangent = road.GetTangent(Rules.CarDistance(distance, travelDirection, i)).normalized * travelDirection;
-                if (Mathf.Abs(tangent.y) > 0.35f) throw new Exception("Road slope outside prototype limit");
-                body.MovePosition(road.GetPoint(Rules.CarDistance(distance, travelDirection, i)) + Vector3.up * 0.4f);
-                body.MoveRotation(Quaternion.LookRotation(tangent));
-                car.SendNetworkUpdate();
+                // A swept bounding sphere encloses every intermediate translation AND rotation of the actual assembly.
+                // Querying its AABB is conservative; every exemption remains a concrete own/other collider pair.
+                float radius = 1;
+                foreach (var own in plan.Entity.GetComponentsInChildren<Collider>(true))
+                {
+                    if (own == null || !own.enabled || !own.gameObject.activeInHierarchy || own.isTrigger ||
+                        own.GetComponentInParent<BasePlayer>() is BasePlayer player && (!player.IsNpc || Find(player)?.Event != Current.Id)) continue;
+                    radius = Math.Max(radius, Vector3.Distance(plan.Entity.transform.position, own.bounds.center) + own.bounds.extents.magnitude);
+                }
+                var delta = plan.Position - plan.Entity.transform.position;
+                var extents = Vector3.one * (radius + .25f) + new Vector3(Math.Abs(delta.x), Math.Abs(delta.y), Math.Abs(delta.z)) * .5f;
+                foreach (var collider in Physics.OverlapBox((plan.Position + plan.Entity.transform.position) * .5f, extents, Quaternion.identity,
+                    Rules.DynamicObstacleMask, QueryTriggerInteraction.Collide))
+                    if (RelevantPassCollider(collider) && !(collider is TerrainCollider) &&
+                        Find(collider.GetComponentInParent<BaseEntity>()) == null && !IsOurBoss(collider.GetComponentInParent<BaseEntity>())) obstacles.Add(collider);
             }
-            center = Current.Cars.Select(id => Entity(id).transform.position).Aggregate(Vector3.zero, (a, b) => a + b) / 3f;
+            foreach (var collider in obstacles) AuthorizePatrolCollider(collider);
+        }
+        private void AuthorizePatrolCollider(Collider collider)
+        {
+            if (Current?.Phase != Phase.Patrol || !healthy || !patched || !RelevantPassCollider(collider) || collider is TerrainCollider) return;
+            var entity = ObstacleEntity(collider);
+            BaseEntity target = entity;
+            if (entity is BasePlayer player) target = (BaseEntity)BalloonParent(player) ?? (BaseEntity)player.GetMountedVehicle() ?? player;
+            if (target != null && (Find(target) != null || IsOurBoss(target))) return;
+            bool dynamicAssembly = target is BaseVehicle || target is HotAirBalloon || target is BasePlayer;
+            var state = dynamicAssembly ? passes.FirstOrDefault(p => !p.Fixed && ReferenceEquals(p.Target,target)) :
+                passes.FirstOrDefault(p => p.Fixed && ReferenceEquals(p.FixedCollider,collider));
+            if (state == null)
+            {
+                state = new PassState { Target = dynamicAssembly ? target : null, Fixed = !dynamicAssembly,
+                    FixedCollider = dynamicAssembly ? null : collider, Immediate = true, StartDistance = distance };
+                if (dynamicAssembly) state.Members.Add(target);
+                passes.Add(state);
+            }
+            RefreshPassPairs(state);
+        }
+        private static readonly FieldInfo BrainDisabledField = AccessTools.Field(typeof(BaseAIBrain), "disabled");
+        private static Vector3 BoardLocal(int slot) => new Vector3(slot % 2 == 0 ? -0.65f : 0.65f, 1.5f, -1 - slot / 2 * 0.65f);
+        private bool PatrolBoardingValid(out string reason)
+        {
+            reason = null;
+            if (Current?.Phase != Phase.Patrol) { reason = "not patrol"; return false; }
+            foreach (var id in Current.Npcs.Where(x => !Current.Defeated.Contains(x)))
+            {
+                var npc = Entity(id) as ScientistNPC; var record = FindExact(npc);
+                if (npc == null || npc.IsDestroyed || npc.IsDead() || record?.Kind != "npc" || record.Event != Current.Id ||
+                    !Current.NpcCar.TryGetValue(id,out var carId) || !Current.NpcSlot.TryGetValue(id,out var slot))
+                { reason = "living guard identity/assignment missing"; return false; }
+                var car = Entity(carId);
+                if (car == null || car.IsDestroyed || !Current.Cars.Contains(carId)) { reason = "assigned vehicle missing"; return false; }
+                var navigator = npc.Brain?.Navigator;
+                if (navigator?.Agent == null || npc.Brain.enabled || navigator.Agent.enabled ||
+                    !(BrainDisabledField?.GetValue(npc.Brain) is bool disabled) || !disabled ||
+                    navigator.CurrentNavigationType != BaseNavigator.NavigationType.None)
+                { reason = "boarded guard native AI/navigation still active"; return false; }
+                if (car is Bike)
+                {
+                    var seat = npc.GetMounted();
+                    if (seat == null || seat.IsDestroyed || seat.GetMounted() != npc ||
+                        !car.GetComponentsInChildren<BaseMountable>().Contains(seat) ||
+                        !(Vector3.Distance(npc.transform.position,seat.transform.position)<=3))
+                    { reason = "guard lost assigned bike seat"; return false; }
+                }
+                else if (npc.GetMounted()!=null || npc.GetParentEntity()!=car ||
+                    !(Vector3.Distance(npc.transform.localPosition,BoardLocal(slot))<=.75f))
+                { reason = "guard lost assigned parent/local slot"; return false; }
+            }
+            return true;
+        }
+        private bool EnsurePatrolBoarding()
+        {
+            if (Current?.Phase != Phase.Patrol || boardingRecovery) return false;
+            if (PatrolBoardingValid(out var reason)) return true;
+            // An exceptional repair reuses the complete original roster and Board's transaction.
+            // Do not advance any vehicle until the same living guards have passed a second check.
+            if (!TryBoard("巡逻登乘校验: " + reason)) return false;
+            if (PatrolBoardingValid(out reason)) return true;
+            boardingRecovery = true; boardingEvent = Current.Id; boardingStatus = "登乘修复后仍未满足: " + reason;
+            nextReturnAttempt = Now + 2; return false;
+        }
+        private bool IsAssignedBoardedGuard(NPCPlayer npc)
+        {
+            if(Current==null || npc==null || npc.IsDestroyed || npc.IsDead() || npc.net==null) return false;
+            var id=npc.net.ID.Value; var record=FindExact(npc);
+            if(record?.Kind!="npc" || record.Event!=Current.Id || !Current.Npcs.Contains(id) || Current.Defeated.Contains(id) ||
+                !Current.NpcCar.TryGetValue(id,out var carId) || !Current.Cars.Contains(carId)) return false;
+            var car=Entity(carId);
+            return car!=null && !car.IsDestroyed && ReferenceEquals(npc.GetParentEntity(),car);
+        }
+        private static bool BoardedInheritedVelocityPrefix(NPCPlayer __instance)
+        {
+            // TriggerPlayerForce invokes this even with Brain/Agent stopped, including its leave-zero call.
+            // Native GetNewNavPosWithVelocity raycasts ServerPosition (local when parented) as world-space;
+            // a failed raycast's finite zero result moves the rider to the vehicle origin. Boarded guards
+            // are carried by their assigned parent; only unparented guards use native ground push movement.
+            return instance==null || !instance.IsAssignedBoardedGuard(__instance);
+        }
+        private sealed class BoardingFault : Exception
+        {
+            public readonly bool Critical;
+            public BoardingFault(string reason, bool critical = false) : base(reason) { Critical = critical; }
+        }
+        private sealed class BoardingPlan
+        {
+            public ScientistNPC Npc;
+            public BaseEntity Vehicle, PreviousParent;
+            public BaseMountable Seat, PreviousSeat;
+            public Vector3 PreviousPosition;
+            public Quaternion PreviousRotation;
+            public bool AgentEnabled, BrainEnabled, BrainDisabled;
+            public int Slot;
+        }
+        private void ResetBoarding()
+        { boardingRecovery = false; boardingEvent = boardingStatus = null; nextBoardingWarning = 0; }
+        private bool TryBoard(string context)
+        {
+            try { Board(); ClearCombatZone(); ResetBoarding(); return true; }
+            catch (BoardingFault ex) when (ex.Critical) { Finish("归车关键实体失效：" + ex.Message); return false; }
+            catch (Exception ex)
+            {
+                boardingRecovery = true; boardingEvent = Current.Id; boardingStatus = context + ": " + ex.Message;
+                nextReturnAttempt = Now + 2;
+                if (Now >= nextBoardingWarning) { PrintWarning("Convoy stopped for boarding recovery: " + boardingStatus); nextBoardingWarning = Now + 15; }
+                UpdateMarkers(); return false;
+            }
         }
         private void Board()
         {
-            for (int i = 0; i < Current.Npcs.Count; i++)
+            StopPatrolDriver();
+            // Preflight the entire surviving roster before disabling any brain or changing a parent.
+            var plans = new List<BoardingPlan>(); var reserved = new HashSet<BaseMountable>();
+            foreach (var id in Current.Npcs.Where(x => !Current.Defeated.Contains(x)))
             {
-                if (Current.Defeated.Contains(Current.Npcs[i])) continue;
-                var npc = Entity(Current.Npcs[i]) as ScientistNPC;
-                if (npc?.Brain?.Navigator?.Agent == null) throw new Exception("NPC navigator missing");
-                npc.Brain.Navigator.Agent.enabled = false; npc.Brain.enabled = false;
-                npc.SetParent(Entity(Current.Cars[i % 3]), true);
-                npc.transform.localPosition = new Vector3(i % 2 == 0 ? -0.65f : 0.65f, 1.5f, -1 - i / 3 * 0.6f);
-                npc.SendNetworkUpdate();
+                var npc = Entity(id) as ScientistNPC;
+                if (npc == null || npc.IsDestroyed || npc.IsDead() || npc.Brain?.Navigator?.Agent == null || BrainDisabledField == null || FindExact(npc)?.Kind != "npc" || FindExact(npc)?.Event != Current.Id)
+                    throw new BoardingFault("Living guard or navigator missing", true);
+                if (!Current.NpcCar.TryGetValue(id, out var carId) || !Current.NpcSlot.TryGetValue(id, out var slot))
+                    throw new BoardingFault("Guard original vehicle assignment missing", true);
+                var vehicle = Entity(carId);
+                if (vehicle == null || vehicle.IsDestroyed) throw new BoardingFault("Original guard vehicle missing", true);
+                BaseMountable seat = null;
+                if (vehicle is Bike bike)
+                {
+                    var seats = bike.GetComponentsInChildren<BaseMountable>();
+                    seat = seats.FirstOrDefault(m => m != null && !m.IsDestroyed && !reserved.Contains(m) && m.GetMounted() == npc)
+                        ?? seats.FirstOrDefault(m => m != null && !m.IsDestroyed && !reserved.Contains(m) && m.GetMounted() == null);
+                    if (seat == null) throw new BoardingFault("Native bike seats temporarily unavailable");
+                    reserved.Add(seat);
+                }
+                var oldSeat = npc.GetMounted();
+                if (oldSeat != null && oldSeat != seat) throw new BoardingFault("Guard still mounted on a different seat");
+                plans.Add(new BoardingPlan { Npc = npc, Vehicle = vehicle, Seat = seat, Slot = slot,
+                    PreviousSeat = oldSeat, PreviousParent = npc.GetParentEntity(), PreviousPosition = npc.transform.position,
+                    PreviousRotation = npc.transform.rotation, AgentEnabled = npc.Brain.Navigator.Agent.enabled, BrainEnabled = npc.Brain.enabled, BrainDisabled = (bool)BrainDisabledField.GetValue(npc.Brain) });
+            }
+            var touched = new List<BoardingPlan>();
+            try
+            {
+                foreach (var plan in plans)
+                {
+                    var npc = plan.Npc; touched.Add(plan);
+                    npc.Brain.SetEnabled(false); npc.Brain.Navigator.Stop(); npc.Brain.Navigator.ClearFacingDirectionOverride();
+                    npc.Brain.enabled = false; npc.Brain.Navigator.Agent.enabled = false;
+                    if (plan.Seat != null)
+                    {
+                        if (plan.Seat.GetMounted() != npc) plan.Seat.MountPlayer(npc);
+                        if (npc.GetMounted() != plan.Seat) throw new BoardingFault("Native bike mounting refused");
+                    }
+                    else
+                    {
+                        npc.SetParent(plan.Vehicle, true);
+                        npc.transform.localPosition = BoardLocal(plan.Slot);
+                        if (npc.GetParentEntity() != plan.Vehicle) throw new BoardingFault("Guard parenting refused");
+                    }
+                    npc.SendNetworkUpdate();
+                }
+            }
+            catch
+            {
+                foreach (var plan in touched.AsEnumerable().Reverse())
+                {
+                    try
+                    {
+                        var npc = plan.Npc;
+                        if (npc.GetMounted() != plan.PreviousSeat) npc.EnsureDismounted();
+                        npc.SetParent(plan.PreviousParent, true); npc.transform.position = plan.PreviousPosition; npc.transform.rotation = plan.PreviousRotation;
+                        if (plan.PreviousSeat != null && npc.GetMounted() == null) plan.PreviousSeat.MountPlayer(npc);
+                        var agent = npc.Brain.Navigator.Agent; agent.enabled = plan.AgentEnabled;
+                        bool restored = !plan.AgentEnabled || agent.Warp(plan.PreviousPosition) && agent.isOnNavMesh;
+                        npc.Brain.enabled = plan.BrainEnabled && restored; npc.Brain.SetEnabled(!plan.BrainDisabled && restored);
+                        npc.SendNetworkUpdate();
+                    }
+                    catch (Exception restore) { PrintWarning("Boarding rollback needs retry: " + restore.Message); }
+                }
+                throw;
             }
         }
-        private void Deploy()
+        private bool TacticalPoint(ScientistNPC sampler, Vector3 candidate, out Vector3 point)
         {
-            for (int i = 0; i < Current.Npcs.Count; i++)
+            point = Vector3.zero;
+            if (!sampler.Brain.Navigator.Agent.SamplePosition(candidate, out var nav, 3f, false)) return false;
+            if (!Physics.Raycast(nav.position + Vector3.up * 0.5f, Vector3.down, out var ground, 1.5f, Rules.VehicleObstacleMask, QueryTriggerInteraction.Ignore)) return false;
+            bool occupied = Physics.OverlapCapsule(nav.position + Vector3.up * 0.55f, nav.position + Vector3.up * 1.45f, 0.45f,
+                Rules.VehicleObstacleMask | Rules.DynamicObstacleMask, QueryTriggerInteraction.Ignore).Any(c =>
+                c != null && !(c is TerrainCollider) && !(c.GetComponentInParent<ScientistNPC>() is ScientistNPC n && Find(n)?.Event == Current.Id));
+            if (!Rules.TacticalPointAllowed(Vector3.Distance(nav.position, center), ground.normal.y, ground.point.y - nav.position.y,
+                WaterLevel.Test(nav.position + Vector3.up * 0.1f, true, true, sampler), occupied)) return false;
+            point = nav.position; return true;
+        }
+        private bool TacticalPath(ScientistNPC npc, Vector3 start, Vector3 end, Rust.Ai.Gen2.RustNavMeshPath path)
+        {
+            var agent = npc?.Brain?.Navigator?.Agent;
+            if (agent == null || Vector3.Distance(start, center) > 150 || Vector3.Distance(end, center) > 150) return false;
+            // Starts are planned landings, not the disabled agent's stale position on its moving vehicle.
+            if (Vector3.Distance(start, end) < 0.01f) return true;
+            if (!agent.CalculatePath(agent.WorldToNavSpace(start), agent.WorldToNavSpace(end), path) ||
+                path.status != NavMeshPathStatus.PathComplete || path.corners.Count == 0) return false;
+            return path.corners.All(corner => Vector3.Distance(agent.NavToWorldSpace(corner), center) <= 150);
+        }
+        private bool TacticalConnection(ScientistNPC npc, Vector3 anchor, Vector3 point, Rust.Ai.Gen2.RustNavMeshPath path)
+            => TacticalPath(npc, anchor, point, path) && TacticalPath(npc, point, anchor, path);
+        private bool CommonTacticalAnchor(Dictionary<ScientistNPC, Vector3> landings, ScientistNPC sampler, Vector3 anchor, Rust.Ai.Gen2.RustNavMeshPath path)
+        {
+            var reference = sampler.Brain.Navigator.Agent;
+            foreach (var landing in landings)
             {
-                if (Current.Defeated.Contains(Current.Npcs[i])) continue;
-                var npc = Entity(Current.Npcs[i]) as ScientistNPC;
-                var car = Entity(Current.Cars[i % 3]);
-                Vector3 pos = car.transform.TransformPoint(new Vector3(i % 2 == 0 ? -4 : 4, 0, -i / 3));
-                if (!NavMesh.SamplePosition(pos, out var nav, 6, NavMesh.AllAreas)) throw new Exception("No safe NPC dismount NavMesh");
-                npc.SetParent(null, true); npc.transform.position = nav.position;
-                npc.Brain.Navigator.Agent.enabled = true; npc.Brain.Navigator.Agent.Warp(nav.position); npc.Brain.enabled = true;
-                if (!npc.Brain.Navigator.SetDestination(nav.position, BaseNavigator.NavigationSpeed.Normal)) throw new Exception("NPC navigation refused");
-                npc.SendNetworkUpdate();
+                var agent = landing.Key?.Brain?.Navigator?.Agent;
+                if (agent == null || agent.agentTypeID != reference.agentTypeID || agent.areaMask != reference.areaMask ||
+                    !ReferenceEquals(agent.independantNavmesh, reference.independantNavmesh) ||
+                    !TacticalConnection(landing.Key, anchor, landing.Value, path)) return false;
             }
+            return true;
+        }
+        private void CreateCombatZone(Dictionary<ScientistNPC, Vector3> landings)
+        {
+            ClearCombatZone();
+            if (landings.Count == 0) return; // Boss-only takeover needs no guard movement graph.
+            var sampler = landings.Keys.First(); var anchor = landings[sampler]; var path = new Rust.Ai.Gen2.RustNavMeshPath();
+            if (!CommonTacticalAnchor(landings, sampler, anchor, path))
+                throw new Exception("Guard landings have no shared bidirectional tactical route inside the battle zone");
+            var points = new List<Vector3>();
+            foreach (var landing in landings.Values)
+            foreach (var delta in new[] { Vector3.zero, Vector3.right * 6, Vector3.left * 6, Vector3.forward * 6, Vector3.back * 6 })
+                if (TacticalPoint(sampler, landing + delta, out var point) && points.All(p => Vector3.Distance(p, point) >= 3) && TacticalConnection(sampler, anchor, point, path)) points.Add(point);
+            foreach (int encoded in Rules.TacticalOffsets())
+            {
+                int x = (int)Math.Round(encoded / 1000.0), z = encoded - x * 1000;
+                if (TacticalPoint(sampler, center + new Vector3(x, 0, z), out var point) && points.All(p => Vector3.Distance(p, point) >= 3) && TacticalConnection(sampler, anchor, point, path)) points.Add(point);
+            }
+            if (points.Count < 4 || landings.Values.Any(p => !points.Any(q => Vector3.Distance(p, q) >= 3 && Vector3.Distance(p, q) <= 18)))
+                throw new Exception("Insufficient local tactical navigation points for all guards");
+            combatZoneRoot = new GameObject("ConvoyEvent tactical zone"); combatZoneRoot.SetActive(false);
+            combatZoneRoot.transform.position = center;
+            combatZone = combatZoneRoot.AddComponent<AIInformationZone>();
+            combatZone.Virtual = true; combatZone.ShouldSleepAI = false; combatZone.UseCalculatedCoverDistances = false;
+            combatZone.bounds = new Bounds(Vector3.zero, new Vector3(280, 280, 280));
+            int covers = 0;
+            foreach (var point in points)
+            {
+                var moveObject = new GameObject("Convoy move point"); moveObject.transform.SetParent(combatZoneRoot.transform, true); moveObject.transform.position = point;
+                moveObject.AddComponent<AIMovePoint>().radius = 0.5f;
+                if (covers >= 64) continue;
+                for (int direction = 0; direction < 8; direction++)
+                {
+                    Vector3 forward = Quaternion.Euler(0, direction * 45, 0) * Vector3.forward;
+                    if (!Physics.Raycast(point + Vector3.up, forward, out var obstruction, 2.5f, Rules.VehicleObstacleMask, QueryTriggerInteraction.Ignore)) continue;
+                    if (obstruction.collider == null || obstruction.collider.GetComponentInParent<BasePlayer>() != null || obstruction.collider is TerrainCollider) continue;
+                    var coverObject = new GameObject("Convoy verified cover point"); coverObject.transform.SetParent(combatZoneRoot.transform, true);
+                    coverObject.transform.position = point; coverObject.transform.rotation = Quaternion.LookRotation(forward);
+                    coverObject.AddComponent<AICoverPoint>().coverDot = 0.35f; covers++; break;
+                }
+            }
+            combatZoneRoot.SetActive(true); combatZone.Init();
+            combatZone.GetMovePointsInRange(center, 150, out int actualPoints);
+            if (actualPoints != points.Count) throw new Exception("Native tactical point cache initialization failed");
+            Puts("Created private convoy AI zone: moves=" + actualPoints + ", physicalCover=" + covers);
+        }
+        private void InitializeGuardPost(ScientistNPC npc, Vector3 landing)
+        {
+            var car = Entity(Current.NpcCar[npc.net.ID.Value]);
+            if (car == null || CachedListen == null || DesignContainers == null || CurrentContainer == null) throw new Exception("Guard home/AI policy unavailable");
+            guardPosts[npc] = new GuardPost { Home = car.transform.position, Landing = landing,
+                OldListen = npc.Brain.ListenRange, OldCachedListen = (float)CachedListen.GetValue(npc.Brain.Senses) };
+            var post = guardPosts[npc];
+            if (Vector3.Distance(post.Landing, post.Home) > 20)
+            {
+                var points = combatZone.GetMovePointsInRange(post.Home, 20, out int count);
+                var path = new Rust.Ai.Gen2.RustNavMeshPath();
+                bool found = false;
+                foreach (var point in points.Take(count).Where(p => p != null && Vector3.Distance(p.transform.position, post.Home) <= 18)
+                    .OrderBy(p => Vector3.Distance(p.transform.position, post.Home)).Take(8))
+                    if (TacticalPoint(npc, point.transform.position, out var safe) && Vector3.Distance(safe, post.Home) <= 20 && TacticalPath(npc, landing, safe, path))
+                    { post.Landing = safe; found = true; break; }
+                if (!found)
+                {
+                    post.SafeHomeException = true;
+                    PrintWarning("Guard has no validated home within 20m; retaining its original safe dismount point as this deployment's fixed guard post");
+                }
+            }
+            npc.Brain.ListenRange = Math.Max(10, npc.Brain.ListenRange);
+            CachedListen.SetValue(npc.Brain.Senses, npc.Brain.ListenRange); // Senses caches this value at native initialization.
+            npc.Brain.Navigator.MaxRoamDistanceFromHome = 20;
+            npc.Brain.Events.Memory.Position.Set(car.transform.position, 4);
+        }
+        private void AssignCombatZone(Dictionary<ScientistNPC, Vector3> landings)
+        {
+            foreach (var landing in landings)
+            {
+                var npc = landing.Key;
+                previousInfoZones[npc] = npc.VirtualInfoZone;
+                previousRoamLimits[npc] = npc.Brain.Navigator.MaxRoamDistanceFromHome;
+                npc.VirtualInfoZone = combatZone;
+                InitializeGuardPost(npc, landing.Value);
+                // These guards belong to this moving activity, never to a monument sleep controller left at their spawn.
+                foreach (var zone in AIInformationZone.zones.ToArray()) if (zone != null && zone != combatZone) zone.UnregisterSleepableEntity(npc.Brain);
+                combatZone.RegisterSleepableEntity(npc.Brain);
+                ((IAISleepable)npc.Brain).WakeAI();
+            }
+        }
+        private void ClearGuardPosts()
+        {
+            foreach (var post in guardPosts)
+                if (post.Key != null && !post.Key.IsDestroyed && post.Key.Brain != null)
+                {
+                    post.Key.Brain.ListenRange = post.Value.OldListen;
+                    if (post.Key.Brain.Senses != null) CachedListen?.SetValue(post.Key.Brain.Senses, post.Value.OldCachedListen);
+                }
+            guardPosts.Clear();
+        }
+        private void ClearCombatZone()
+        {
+            foreach (var pair in previousInfoZones)
+                if (pair.Key != null && !pair.Key.IsDestroyed && ReferenceEquals(pair.Key.VirtualInfoZone, combatZone))
+                {
+                    combatZone?.UnregisterSleepableEntity(pair.Key.Brain);
+                    pair.Key.VirtualInfoZone = pair.Value;
+                    if (previousRoamLimits.TryGetValue(pair.Key, out var previous) && pair.Key.Brain?.Navigator != null) pair.Key.Brain.Navigator.MaxRoamDistanceFromHome = previous;
+                }
+            ClearGuardPosts();
+            previousInfoZones.Clear(); previousRoamLimits.Clear();
+            if (combatZoneRoot != null) UnityEngine.Object.Destroy(combatZoneRoot);
+            combatZoneRoot = null; combatZone = null;
+        }
+        private bool ApplyDeployment(Dictionary<ScientistNPC, Vector3> landings)
+        {
+            try { CreateCombatZone(landings); Deploy(landings); AssignCombatZone(landings); return true; }
+            catch (Exception ex)
+            {
+                ClearCombatZone();
+                Current.Phase = Phase.Patrol; Current.Members.Clear(); Current.AbsentSince = 0;
+                if (!TryBoard("下车事务回滚") && Current == null) return false;
+                Save(); UpdateMarkers(); PrintWarning("Dismount rolled back; activity retained: " + ex.Message);
+                return false;
+            }
+        }
+        // RustNavMeshAgent selects Unity or Rust/Recast and transforms independent-navmesh coordinates.
+        // Direct Unity NavMesh queries cannot see the Rust backend's road navigation mesh.
+        private bool SampleLanding(ScientistNPC npc, Vector3 candidate, out NavMeshHit hit)
+            => npc.Brain.Navigator.Agent.SamplePosition(candidate, out hit, 3f, false);
+        private bool TryLanding(ScientistNPC npc, BaseEntity car, List<Vector3> reserved, out Vector3 point, bool allowTeleport = false)
+        {
+            point = Vector3.zero;
+            var agent = npc?.Brain?.Navigator?.Agent;
+            if (agent == null || car == null || npc.IsDestroyed || npc.IsDead()) return false;
+            // Only the initial deployment may widen its search; returning guards still walk to nearby points.
+            foreach (bool teleport in allowTeleport ? new[] { false, true } : new[] { false })
+            foreach (int encoded in teleport ? Rules.TeleportOffsets() : Rules.DismountOffsets())
+            {
+                int x = (int)Math.Round(encoded / 100.0); int z = encoded - x * 100;
+                var candidate = car.transform.TransformPoint(new Vector3(x, 0, z));
+                if (!SampleLanding(npc, candidate, out var nav)) continue;
+                if (!Physics.Raycast(nav.position + Vector3.up * 0.5f, Vector3.down, out var ground, 1.5f, Rules.VehicleObstacleMask, QueryTriggerInteraction.Ignore)) continue;
+                if (!Rules.SafeDismount(Vector3.Distance(nav.position, center), Vector3.Distance(nav.position, car.transform.position), ground.point.y - nav.position.y, ground.normal.y, teleport) ||
+                    WaterLevel.Test(nav.position + Vector3.up * 0.1f, true, true, npc) || reserved.Any(v => Vector3.Distance(v, nav.position) < 1.3f)) continue;
+                // Do not use the wider fallback to drop a guard on top of a player.
+                if (teleport && BasePlayer.activePlayerList.Any(p => p != null && !p.IsNpc && Vector3.Distance(p.transform.position, nav.position) < 8)) continue;
+                var overlaps = Physics.OverlapCapsule(nav.position + Vector3.up * 0.55f, nav.position + Vector3.up * 1.45f, 0.45f,
+                    Rules.VehicleObstacleMask | Rules.DynamicObstacleMask, QueryTriggerInteraction.Ignore);
+                if (overlaps.Any(c => c != null && c.GetComponentInParent<ScientistNPC>() != npc && !(c is TerrainCollider))) continue;
+                point = nav.position; return true;
+            }
+            return false;
+        }
+        private bool PlanDeployment(out Dictionary<ScientistNPC, Vector3> landings)
+        {
+            landings = new Dictionary<ScientistNPC, Vector3>(); var reserved = new List<Vector3>();
+            foreach (var id in Current.Npcs.Where(x => !Current.Defeated.Contains(x)))
+            {
+                var npc = Entity(id) as ScientistNPC;
+                if (!TryLanding(npc, Entity(Current.NpcCar[id]), reserved, out var point, true))
+                {
+                    var car = Entity(Current.NpcCar[id]);
+                    dismountStatus = "no safe landing after " + landings.Count + " guards; agentType=" + (npc?.Brain?.Navigator?.Agent?.agentTypeID.ToString() ?? "missing") + "; car=" + (car == null ? "missing" : FormatPosition(car.transform.position));
+                    return false;
+                }
+                landings.Add(npc, point); reserved.Add(point);
+            }
+            dismountStatus = "planned=" + landings.Count + "/" + (Current.ExpectedNpcs - Current.Defeated.Count);
+            return Rules.DeploymentComplete(Current.ExpectedNpcs - Current.Defeated.Count, landings.Count, landings.Count);
+        }
+        private void Deploy(Dictionary<ScientistNPC, Vector3> landings)
+        {
+            int applied = 0;
+            foreach (var pair in landings)
+            {
+                var npc = pair.Key; var agent = npc.Brain.Navigator.Agent;
+                npc.EnsureDismounted(); npc.SetParent(null, true); RestoreGuardContacts(npc); NormalizeWalkingGuard(npc); npc.Teleport(pair.Value);
+                agent.enabled = true;
+                if (!agent.Warp(pair.Value) || !agent.isOnNavMesh) throw new Exception("NPC Warp refused");
+                npc.Brain.enabled = true; npc.Brain.SetEnabled(true);
+                if (!npc.Brain.Navigator.SetDestination(pair.Value, BaseNavigator.NavigationSpeed.Normal)) throw new Exception("NPC navigation refused");
+                npc.SendNetworkUpdate(); applied++;
+            }
+            if (!Rules.DeploymentComplete(Current.ExpectedNpcs - Current.Defeated.Count, landings.Count, applied)) throw new Exception("Incomplete guard deployment");
+        }
+        private void ResetPatrolWaits()
+        {
+            blockedSince = 0; waitingPassTarget = null; waitingPassSince = 0; obstacleWaits.Clear(); nextDetourAttempt = 0;
+            foreach (var state in pushes.Values) state.NextPulse = Now + 2;
+            // Existing exact collision pairs and short push protections survive until safe separation/expiry.
+        }
+        private void ResetCoverRecovery()
+        { nextCoverRecovery.Clear(); nextCoverScan = nextCoverRecoveryLog = 0; coverRecoveryCount = 0; coverRecoveryStatus = null; }
+        private void ScanFailedCoverStates()
+        {
+            if (Now < nextCoverScan || Current?.Phase != Phase.Battle) return;
+            nextCoverScan = Now + 1;
+            foreach (var id in Current.Npcs.Where(id => !Current.Defeated.Contains(id)))
+            {
+                var npc = Entity(id) as ScientistNPC;
+                if (PolicyGuard(npc, out var post)) UpdateGuardPolicy(npc, post);
+                else RecoverFailedCover(npc);
+            }
+        }
+        // Scoped API for explicit diagnostics. It cannot alter foreign NPCs, patrols, or a successful cover state.
+        private bool RecoverFailedCover(BaseEntity entity)
+        {
+            var npc = entity as ScientistNPC; var record = Find(npc);
+            if (Current?.Phase != Phase.Battle || npc == null || npc.IsDestroyed || npc.IsDead() || npc.isMounted ||
+                record?.Kind != "npc" || record.Event != Current.Id || !Current.Npcs.Contains(record.Id) || Current.Defeated.Contains(record.Id) ||
+                !(npc.Brain?.CurrentState is ScientistBrain.TakeCoverState cover) ||
+                !(FailedCoverStatus?.GetValue(cover) is StateStatus stateStatus) || stateStatus != StateStatus.Error || cover.TimeInState < 3 ||
+                npc.Brain.Events == null || npc.Brain.AIDesign == null || npc.Brain.Navigator == null) return false;
+            if (nextCoverRecovery.TryGetValue(record.Id, out var next) && Now < next) return false;
+            nextCoverRecovery[record.Id] = Now + 10;
+            var brain = npc.Brain; int oldSlot = brain.Events.CurrentInputMemorySlot;
+            var oldTarget = oldSlot >= 0 ? brain.Events.Memory.Entity.Get(oldSlot) as BasePlayer : null;
+            if (oldSlot >= 0 && !Fighter(oldTarget))
+            {
+                brain.Events.Memory.Entity.Set(null, oldSlot);
+                brain.Navigator.ClearFacingDirectionOverride();
+            }
+            BasePlayer target = null;
+            if (Rules.GuardInZone(Vector3.Distance(npc.transform.position, center)) && brain.Senses != null)
+                target = brain.Senses.Players.OfType<BasePlayer>().Where(p => Fighter(p) && Vector3.Distance(p.transform.position, npc.transform.position) <= brain.SenseRange)
+                    .OrderBy(p => ReferenceEquals(p, oldTarget) ? 0 : 1).ThenBy(p => Vector3.Distance(p.transform.position, npc.transform.position)).FirstOrDefault();
+            var container = target != null ? PolicyContainer(brain, AIState.Chase) : null;
+            if (container == null)
+            {
+                target = null;
+                container = brain.AIDesign.GetFirstStateContainerOfType(AIState.Roam) ?? brain.AIDesign.GetFirstStateContainerOfType(AIState.Idle);
+            }
+            if (container == null || !brain.HasState(container.State)) { coverRecoveryStatus = "failed cover has no valid native fallback container"; return false; }
+            int newSlot = container.InputMemorySlot;
+            if (newSlot >= 0) brain.Events.Memory.Entity.Set(target, newSlot);
+            float age = cover.TimeInState;
+            if (!brain.SwitchToState(container.State, container.ID)) { coverRecoveryStatus = "native fallback transition refused"; return false; }
+            // AIEvents.Init reserves slot 4 for the owner; reapply this container's explicit target slot after its native initialization.
+            if (newSlot >= 0) brain.Events.Memory.Entity.Set(target, newSlot);
+            brain.Events.Memory.AIPoint.Set(null, 4);
+            coverRecoveryCount++; coverRecoveryStatus = container.State + "; authorizedTarget=" + (target != null) + "; failedAge=" + age.ToString("F1");
+            if (Now >= nextCoverRecoveryLog) { Puts("Recovered failed convoy cover state: " + coverRecoveryStatus + "; count=" + coverRecoveryCount); nextCoverRecoveryLog = Now + 10; }
+            return true;
+        }
+        private bool NormalizeWalkingGuard(HumanNPC npc)
+        {
+            // Standing LOS eyes use world-up, while native bounds follow the root rotation. A carried roll must not survive dismount.
+            if (Current == null || (Current.Phase != Phase.Battle && Current.Phase != Phase.Returning) || npc == null || npc.IsDestroyed || npc.IsDead() ||
+                npc.isMounted || npc.GetParentEntity() != null || npc.net == null || !Current.Npcs.Contains(npc.net.ID.Value) || Current.Defeated.Contains(npc.net.ID.Value)) return false;
+            var record = FindExact(npc);
+            if (record?.Kind != "npc" || record.Event != Current.Id) return false;
+            var angles = npc.transform.eulerAngles;
+            if (Math.Abs(Mathf.DeltaAngle(0, angles.x)) < .01f && Math.Abs(Mathf.DeltaAngle(0, angles.z)) < .01f) return false;
+            npc.transform.rotation = Quaternion.Euler(0, angles.y, 0);
+            // PlayerEyes.bodyRotation remains unchanged: the gun may still aim up/down while the standing body stays upright.
+            npc.SendNetworkUpdate(); return true;
+        }
+        private static void WalkingAimPostfix(HumanNPC __instance) => instance?.NormalizeWalkingGuard(__instance);
+        private bool PolicyGuard(ScientistNPC npc, out GuardPost post)
+        {
+            post = null;
+            return healthy && patched && Current?.Phase == Phase.Battle && npc != null && !npc.IsDestroyed && !npc.IsDead() &&
+                !npc.isMounted && ReferenceEquals(npc.VirtualInfoZone, combatZone) && guardPosts.TryGetValue(npc, out post);
+        }
+        private AIStateContainer PolicyContainer(BaseAIBrain brain, AIState state)
+        {
+            var containers = DesignContainers?.GetValue(brain.AIDesign) as Dictionary<int, AIStateContainer>;
+            return containers?.Values.Where(c => c.State == state && c.Events != null && c.Events.Count > 0 &&
+                (state != AIState.Combat || c.Events.Any(e => e is AttackTickAIEvent))).OrderBy(c => c.ID).FirstOrDefault();
+        }
+        private bool PolicySwitch(ScientistNPC npc, AIState state, BasePlayer target)
+        {
+            var brain = npc.Brain; var container = PolicyContainer(brain, state);
+            if (container == null || !brain.HasState(state)) return false;
+            int oldSlot = brain.Events.CurrentInputMemorySlot;
+            if (oldSlot >= 0) brain.Events.Memory.Entity.Set(null, oldSlot);
+            if (container.InputMemorySlot >= 0) brain.Events.Memory.Entity.Set(target, container.InputMemorySlot);
+            if (!brain.SwitchToState(state, container.ID)) return false;
+            if (container.InputMemorySlot >= 0) brain.Events.Memory.Entity.Set(target, container.InputMemorySlot);
+            return true;
+        }
+        private bool PolicyTarget(ScientistNPC npc, GuardPost post)
+            => Vector3.Distance(npc.transform.position, center) <= 150 && Fighter(post.Target) && Now - post.SeenAt <= 4 && Vector3.Distance(npc.transform.position, post.LastSeenPosition) <= npc.Brain.TargetLostRange;
+        private bool PolicyPoint(ScientistNPC npc, GuardPost post, Vector3 point, float localRange, bool chasing)
+            => Vector3.Distance(point, center) <= 145 && Vector3.Distance(point, npc.transform.position) <= localRange &&
+                (chasing || Vector3.Distance(point, post.Home) <= 20 || post.SafeHomeException && Vector3.Distance(point, post.Landing) <= 3);
+        private AIMovePoint GuardMovePoint(ScientistNPC npc, GuardPost post, BasePlayer target)
+        {
+            bool chasing = target != null && Fighter(target) && PolicyTarget(npc, post);
+            var points = combatZone.GetMovePointsInRange(chasing ? post.LastSeenPosition : post.Home, 20, out int count);
+            var desired = chasing ? post.LastSeenPosition : post.Landing;
+            var candidates = points.Take(count).OfType<AIMovePoint>().Where(p => p != null && p.gameObject.activeInHierarchy && p.CanBeUsedBy(npc) &&
+                PolicyPoint(npc, post, p.transform.position, chasing ? 20 : float.MaxValue, chasing))
+                .OrderBy(p => Vector3.Distance(p.transform.position, desired)).Take(8);
+            var path = new Rust.Ai.Gen2.RustNavMeshPath();
+            foreach (var point in candidates)
+                if (TacticalPath(npc, npc.transform.position, point.transform.position, path)) return point;
+            return null;
+        }
+        private void UpdateGuardPolicy(ScientistNPC npc, GuardPost post)
+        {
+            NormalizeWalkingGuard(npc);
+            var brain = npc.Brain;
+            if (brain.Events == null || brain.Senses == null || brain.AIDesign == null) return;
+            // Nearby real visibility wins over a stale monument target or a far-away cover order.
+            var target = brain.Senses.Players.OfType<BasePlayer>().Where(p => Vector3.Distance(npc.transform.position, center) <= 150 && Fighter(p) &&
+                Vector3.Distance(p.transform.position, npc.transform.position) <= brain.SenseRange && npc.CanSeeTarget(p))
+                .OrderBy(p => Vector3.Distance(p.transform.position, npc.transform.position)).FirstOrDefault();
+            bool visible = target != null; post.Visible = visible;
+            if (visible)
+            {
+                post.Target = target; post.SeenAt = Now; post.LastSeenPosition = target.transform.position;
+                brain.Senses.Memory.SetKnown(target, npc, brain.Senses);
+                brain.Senses.Memory.SetLOS(target, true); // Only after the native visibility ray above succeeded.
+            }
+            else
+            {
+                if (post.Target != null) brain.Senses.Memory.SetLOS(post.Target, false);
+                if (!PolicyTarget(npc, post)) post.Target = null;
+            }
+            if (post.Target != null)
+            {
+                post.Returning = false; post.ReturnSince = 0;
+                if (Now < post.NextCorrection) return;
+                bool inRange = visible && npc.IsTargetInRange(post.Target, out float ignored);
+                var wanted = inRange ? AIState.Combat : AIState.Chase;
+                var current = brain.CurrentState;
+                var expected = PolicyContainer(brain, wanted);
+                bool already = expected != null && CurrentContainer.GetValue(brain) is int containerId && containerId == expected.ID &&
+                    (inRange ? current is ScientistBrain.CombatState : current is ScientistBrain.ChaseState);
+                var old = brain.Events.CurrentInputMemorySlot >= 0 ? brain.Events.Memory.Entity.Get(brain.Events.CurrentInputMemorySlot) : null;
+                // Native Combat retains its own short crouch/strafe cadence; do not reset healthy combat every scan.
+                if (!already || !ReferenceEquals(old, post.Target))
+                {
+                    post.NextCorrection = Now + 3;
+                    PolicySwitch(npc, wanted, post.Target);
+                }
+                return;
+            }
+            if (!post.Returning)
+            {
+                post.Returning = true; post.ReturnSince = Now; post.NextReturnAttempt = 0; post.Recovered = false;
+                int slot = brain.Events.CurrentInputMemorySlot;
+                if (slot >= 0) brain.Events.Memory.Entity.Set(null, slot);
+                brain.Navigator.ClearFacingDirectionOverride();
+                PolicySwitch(npc, AIState.Idle, null);
+            }
+            float away = Vector3.Distance(npc.transform.position, post.Landing);
+            if (away <= 3)
+            {
+                brain.Navigator.Stop();
+                if (!(brain.CurrentState is BaseAIBrain.BaseIdleState) && Now >= post.NextCorrection)
+                { post.NextCorrection = Now + 3; PolicySwitch(npc, AIState.Idle, null); }
+                return;
+            }
+            if (Now < post.NextReturnAttempt) return;
+            post.NextReturnAttempt = Now + 5;
+            // Idle can be left by design events; correct only while there is genuinely no authorized threat.
+            PolicySwitch(npc, AIState.Idle, null);
+            var pathHome = new Rust.Ai.Gen2.RustNavMeshPath();
+            if (TacticalPath(npc, npc.transform.position, post.Landing, pathHome))
+                brain.Navigator.SetDestination(post.Landing, BaseNavigator.NavigationSpeed.Normal);
+            if (Now - post.ReturnSince < 30 || post.Recovered || Now < post.NextRecovery) return;
+            // At most one same-entity recovery per return cycle, with a separate 60-second cooldown; preserve inventory, health and all defeated guards.
+            if (!TacticalPoint(npc, post.Landing, out var safe) || Vector3.Distance(safe, post.Landing) > 1 ||
+                BasePlayer.activePlayerList.Any(p => p != null && !p.IsNpc && Vector3.Distance(p.transform.position, safe) < 8)) return;
+            post.Recovered = true; post.NextRecovery = Now + 60;
+            var agent = brain.Navigator.Agent; agent.enabled = true;
+            if (agent.Warp(safe)) { NormalizeWalkingGuard(npc); npc.Teleport(safe); brain.enabled = true; npc.SendNetworkUpdate(); }
+            else PrintWarning("Guard home recovery Warp refused; guard remains alive for another walking attempt");
+        }
+        private static bool GuardRoamPrefix(HumanPathFinder __instance, BaseEntity ___npc, ref AIMovePoint __result)
+        {
+            var npc = ___npc as ScientistNPC;
+            if (instance == null || !instance.PolicyGuard(npc, out var post)) return true;
+            __result = instance.GuardMovePoint(npc, post, null); return false;
+        }
+        private static bool GuardChasePointPrefix(AIInformationZone __instance, BaseEntity __0, BaseEntity __1, ref AIMovePoint __result)
+        {
+            var npc = __1 as ScientistNPC;
+            if (instance == null || __instance != instance.combatZone || !instance.PolicyGuard(npc, out var post)) return true;
+            __result = instance.GuardMovePoint(npc, post, __0 as BasePlayer); return false;
+        }
+        private static bool GuardCoverPrefix(AIInformationZone __instance, Vector3 __0, Vector3 __1, float __2, float __3, BaseEntity __4, ref AICoverPoint __result)
+        {
+            var npc = __4 as ScientistNPC;
+            if (instance == null || __instance != instance.combatZone || !instance.PolicyGuard(npc, out var post)) return true;
+            __result = null;
+            if (!instance.PolicyTarget(npc, post)) return false;
+            var candidates = __instance.GetComponentsInChildren<AICoverPoint>().Where(p => p.CanBeUsedBy(npc) &&
+                instance.PolicyPoint(npc, post, p.transform.position, Math.Min(8, __3), true) &&
+                Vector3.Distance(__0, p.transform.position) >= __2 &&
+                Vector3.Dot(p.transform.forward, (__1 - p.transform.position).normalized) >= 1 - p.coverDot)
+                .OrderBy(p => Vector3.Distance(__0, p.transform.position)).Take(4);
+            var path = new Rust.Ai.Gen2.RustNavMeshPath();
+            foreach (var point in candidates)
+                if (instance.TacticalPath(npc, __0, point.transform.position, path)) { __result = point; break; }
+            return false;
         }
         private bool Fighter(BasePlayer p) => healthy && Current != null && Current.Phase == Phase.Battle && p != null && !p.IsNpc && p.IsConnected && !p.IsDead() && Current.Members.Contains(p.userID) && Vector3.Distance(p.transform.position, center) <= 150;
         // Native ThrownWeapon/BaseLauncher set creatorEntity=player; TimedExplosive passes that player as HitInfo.Initiator.
         // Thus this includes native player rockets/grenades/C4, while rejecting automated/unknown sources without OwnerID guessing.
-        private bool Direct(BasePlayer p, HitInfo hit) => p != null && !p.IsNpc && p.IsConnected && !p.IsDead() && ReferenceEquals(hit.Initiator, p) && !(hit.WeaponPrefab is BaseVehicle) && hit.damageTypes.Total() > 0;
+        private bool Direct(BasePlayer p, HitInfo hit) => p != null && !p.IsNpc && p.IsConnected && !p.IsDead() && ReferenceEquals(hit.Initiator, p) && !(hit.WeaponPrefab is BaseVehicle) && !(hit.WeaponPrefab is HotAirBalloon) && hit.damageTypes.Total() > 0;
+        private bool TeamTurret(AutoTurret turret)
+        {
+            // Native turret bullets carry the actual turret as Initiator. Never infer its owner from creatorEntity.
+            return healthy && patched && Current?.Phase==Phase.Battle && turret!=null && !turret.IsDestroyed &&
+                !(turret is NPCAutoTurret) && turret.OwnerID!=0 && Current.Members.Contains(turret.OwnerID) && Find(turret)==null;
+        }
+        private bool GuardAttack(BaseEntity victim,Record record,HitInfo hit)
+        {
+            if(hit==null || victim==null || record?.Kind!="npc" || record.Dead || !healthy || !patched || Current==null ||
+                Current.Id!=record.Event || Current.Phase!=Phase.Battle || Vector3.Distance(victim.transform.position,center)>150)return false;
+            // Owner may be offline; the unchanged presence timer still requires a real living teammate in-zone.
+            return Fighter(hit.InitiatorPlayer) && Direct(hit.InitiatorPlayer,hit) || TeamTurret(hit.Initiator as AutoTurret);
+        }
+        private object CanEntityBeTargeted(BaseEntity target,BaseEntity attacker)
+        {
+            var record=Find(target);if(record?.Kind!="npc" || !(attacker is AutoTurret turret))return null;
+            return Current?.Id==record.Event && !record.Dead && Vector3.Distance(target.transform.position,center)<=150 && TeamTurret(turret);
+        }
+        private object OnTurretTarget(AutoTurret turret,BaseCombatEntity target)
+        { return CanEntityBeTargeted(target,turret) is bool allowed && !allowed ? (object)false : null; }
         private bool? Damage(BaseEntity victim, HitInfo hit)
         {
             if (hit == null || victim == null) return null;
-            var pushedVictim = ProtectedPushedCar(victim); var pushedSource = ProtectedPushedCar(hit.Initiator);
-            if ((pushedVictim != null || pushedSource != null) && hit.damageTypes.Has(Rust.DamageType.Collision))
-                hit.damageTypes.Set(Rust.DamageType.Collision, 0); // Preserve any bullet/explosion components and all ordinary PVE hooks.
             var r = Find(victim);
             if (r != null)
             {
                 var p = hit.InitiatorPlayer;
-                if (healthy && Current?.Id == r.Event && Current.Phase == Phase.Patrol && Current.PatrolSeconds < 1800 && (r.Kind == "car" || r.Kind == "part" || r.Kind == "npc") && Direct(p, hit) && Vector3.Distance(p.transform.position, victim.transform.position) <= 100)
-                {
-                    var members = new HashSet<ulong> { p.userID }; var team = p.Team;
-                    if (team != null) foreach (var id in team.members) members.Add(id);
-                    if (Rules.Claim(Current, members))
-                    {
-                        foreach (var record in ledger.Entities.Values.Where(x => x.Event == Current.Id && x.Kind != "corpse")) record.Members = members.ToList();
-                        if (!Save()) return false;
-                        try { Deploy(); UpdateMarkers(); PrintToChat("装甲车队已被队伍认领，战区半径150米。清场即开箱，离场5分钟后释放。"); }
-                        catch (Exception ex) { PrintError(ex.Message); Finish("无法安全下车"); return false; }
-                    }
-                }
-                return r.Kind == "npc" && !r.Dead && Fighter(p) && Direct(p, hit) && Vector3.Distance(victim.transform.position, center) <= 150;
+                if (p != null && !p.IsNpc && healthy && Current?.Id == r.Event && (r.Kind == "car" || r.Kind == "part" || r.Kind == "npc")) ClaimActor(p, victim, hit);
+                return GuardAttack(victim,r,hit);
             }
             var source = Find(hit.Initiator) ?? Find(hit.Initiator?.creatorEntity);
             if (source == null) return null;
-            if (source.Kind != "npc" || Current?.Id != source.Event || Current.Phase != Phase.Battle) return false;
+            if (source.Kind != "npc" || Current?.Id != source.Event || Current.Phase != Phase.Battle || !(Entity(source.Id) is ScientistNPC sourceNpc) || !Rules.GuardInZone(Vector3.Distance(sourceNpc.transform.position, center))) return false;
             if (victim is BasePlayer player) return Fighter(player);
             return victim is BaseVehicle && victim.OwnerID != 0 && Current.Members.Contains(victim.OwnerID) && Vector3.Distance(victim.transform.position, center) <= 150;
         }
@@ -760,25 +2477,20 @@ namespace Oxide.Plugins
             if (Damage(e, hit) != false) return null;
             hit.damageTypes.Clear(); hit.DidHit = false; hit.DoHitEffects = false; return true;
         }
-        private object OnNpcTarget(BaseEntity npc, BaseEntity target) => Find(npc)?.Kind == "npc" && !Fighter(target as BasePlayer) ? (object)true : null;
+        private object OnNpcTarget(BaseEntity npc, BaseEntity target) => Find(npc)?.Kind == "npc" && (!Fighter(target as BasePlayer) || !Rules.GuardInZone(Vector3.Distance(npc.transform.position, center)) || npc is ScientistNPC scientist && !scientist.CanSeeTarget(target)) ? (object)true : null;
         private void OnEntityDeath(ScientistNPC npc, HitInfo hit)
         {
             var r = FindExact(npc); if (r?.Kind != "npc" || cleaning) return;
-            if (!Fighter(hit?.InitiatorPlayer)) { Finish("守军异常死亡"); return; }
+            if (!GuardAttack(npc,r,hit)) { Finish("守军异常死亡"); return; }
             r.Dead = true; r.Members = Current.Members.ToList();
             if (!Rules.Defeat(Current, r.Id, Now) || !Save()) return;
-            if (Current.Phase == Phase.Looting)
-            {
-                foreach (var id in Current.Boxes) { var box = Entity(id) as HackableLockedCrate; if (box == null) { Finish("货箱丢失"); return; } SetCrate(box, true); }
-                UpdateMarkers();
-                PrintToChat("装甲车队已清场，归属队伍有20分钟搜刮2个货箱。");
-            }
+            TryComplete();
         }
         private object OnCorpsePopulate(NPCPlayer npc, NPCPlayerCorpse corpse)
         {
             var r = FindExact(npc); if (r?.Kind != "npc" || corpse == null || cleaning) return null;
             var copy = new Record { Event = r.Event, Kind = "corpse", Prefab = corpse.PrefabName, Members = r.Members.ToList(), Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63) };
-            pending[corpse] = copy; corpse.OwnerID = copy.Token;
+            pending[corpse] = copy; corpse.OwnerID = copy.Token; IndexContainers(corpse);
             if (corpse.net != null) { Attach(corpse, copy); pending.Remove(corpse); }
             NextTick(() => { copy.Filled = true; Save(); });
             return null;
@@ -795,13 +2507,13 @@ namespace Oxide.Plugins
         private void OnEntityKill(BaseNetworkable e)
         {
             var entity = e as BaseEntity; var r = FindExact(entity); if (r == null) return;
-            live.Remove(r.Id);
+            ForgetContainers(entity); live.Remove(r.Id);
             bool emptyCargo = r.Kind == "box" && Current?.Phase == Phase.Looting && entity is LootContainer cargo && cargo.inventory != null && cargo.inventory.itemList.Count == 0;
             if (!cleaning && !spawning && Current?.Id == r.Event && !r.Dead && !emptyCargo && (r.Kind == "npc" || r.Kind == "car" || r.Kind == "box"))
-                NextTick(() => Finish("活动实体异常消失"));
+                { string eventId = r.Event; NextTick(() => { if (Rules.SameEvent(eventId, Current?.Id, cleaning)) Finish("活动实体异常消失"); }); }
             // Dead NPC record remains until corpse creation completes.
             if (r.Kind != "npc") ledger.Entities.Remove(r.Id);
-            Save();
+            if (!cleaning) Save();
         }
         private void SetCrate(HackableLockedCrate box, bool unlocked)
         {
@@ -826,38 +2538,111 @@ namespace Oxide.Plugins
         private object CanLootEntity(BasePlayer p, DroppedItemContainer e) => Loot(p, e);
         private object ShouldBLPopulate_Container(ulong id)
         { return ledger != null && ledger.Entities.TryGetValue(id, out var r) && r.Kind == "box" && r.Filled ? (object)false : null; }
+        private double nextMarkerRecovery, nextMarkerWarning;
+        private const string NameMarkerPrefab = "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab";
+        private const string RadiusMarkerPrefab = "assets/prefabs/tools/map/genericradiusmarker.prefab";
+        private bool ValidMarker(ulong id, Record r, BaseEntity e)
+        {
+            return r != null && r.Event == Current?.Id && r.Kind == "marker" && e != null && !e.IsDestroyed &&
+                e.net != null && e.net.ID.Value == id && e.OwnerID == r.Token && e.PrefabName == r.Prefab &&
+                (r.Prefab == NameMarkerPrefab && e is VendingMachineMapMarker || r.Prefab == RadiusMarkerPrefab && e is MapMarkerGenericRadius);
+        }
+        private void MarkerWarning(string message)
+        {
+            if (Now < nextMarkerWarning) return;
+            nextMarkerWarning = Now + 30;
+            PrintWarning("Map marker retry; combat and cargo retained: " + message);
+        }
         private void UpdateMarkers()
         {
-            if (Current == null) return;
-            string state = Current.Phase == Phase.Preparing ? "准备出发" : Current.Phase == Phase.Patrol ? "巡逻 · 首击认领" : Current.Phase == Phase.Returning ? "守军回车" : Current.Phase == Phase.Battle ? "队伍交战 · 剩余" + (8 - Current.Defeated.Count) + "人" : "搜刮 · 剩余" + Math.Ceiling(Math.Max(0, Current.LootUntil - Now) / 60) + "分钟";
-            foreach (var pair in ledger.Entities.Where(x => x.Value.Event == Current.Id && x.Value.Kind == "marker"))
+            if (Current == null || !healthy) return;
+            bool changed = false;
+            foreach (var pair in ledger.Entities.Where(x => x.Value.Event == Current.Id && x.Value.Kind == "marker").ToArray())
             {
-                var e = Entity(pair.Key); if (e == null || e.IsDestroyed) throw new Exception("Map marker lost");
-                e.transform.position = center;
-                if (e is VendingMachineMapMarker name) name.markerShopName = "装甲车队 | " + state + " | 战区150米";
-                if (e is MapMarkerGenericRadius radius) { radius.radius = 0.25f; radius.alpha = 0.65f; radius.color1 = Color.yellow; radius.color2 = Color.black; radius.SendUpdate(); }
-                e.SendNetworkUpdate();
+                if (ValidMarker(pair.Key, pair.Value, Entity(pair.Key))) continue;
+                // A reused ID or changed owner is not ours to destroy.
+                ledger.Entities.Remove(pair.Key); live.Remove(pair.Key); changed = true;
+            }
+            if (changed && !Save()) return;
+            if (Now >= nextMarkerRecovery)
+            {
+                nextMarkerRecovery = Now + 5;
+                foreach (string prefab in new[] { NameMarkerPrefab, RadiusMarkerPrefab })
+                {
+                    if (!healthy || Current == null) return;
+                    if (ledger.Entities.Any(x => x.Value.Event == Current.Id && x.Value.Kind == "marker" && x.Value.Prefab == prefab && ValidMarker(x.Key, x.Value, Entity(x.Key)))) continue;
+                    try { Spawn(prefab, center, "marker"); }
+                    catch (Exception ex) { MarkerWarning(prefab + ": " + ex.Message); }
+                }
+            }
+            if (!healthy || Current == null) return;
+            string state = boardingRecovery ? "停车恢复归车" : Current.Phase == Phase.Settling ? "奖励结算中" : Current.Phase == Phase.Preparing ? "准备出发" : Current.Phase == Phase.Patrol ? "巡逻 · 首击认领" : Current.Phase == Phase.Returning ? "守军回车" : Current.Phase == Phase.Battle ? "队伍交战 · 剩余" + (Current.ExpectedNpcs - Current.Defeated.Count) + "人" : "搜刮 · 剩余" + Math.Ceiling(Math.Max(0, Current.LootUntil - Now) / 60) + "分钟";
+            foreach (var pair in ledger.Entities.Where(x => x.Value.Event == Current.Id && x.Value.Kind == "marker").ToArray())
+            {
+                var e = Entity(pair.Key); if (!ValidMarker(pair.Key, pair.Value, e)) continue;
+                try
+                {
+                    e.transform.position = center;
+                    if (e is VendingMachineMapMarker name) name.markerShopName = CurrentTier.Name + "装甲车队 | " + state + " | 战区150米";
+                    if (e is MapMarkerGenericRadius radius) { radius.radius = 0.25f; radius.alpha = 0.65f; radius.color1 = Color.yellow; radius.color2 = Color.black; radius.SendUpdate(); }
+                    e.SendNetworkUpdate();
+                }
+                catch (Exception ex) { MarkerWarning("update: " + ex.Message); }
             }
         }
         private object CanHackCrate(BasePlayer p, HackableLockedCrate e) => Find(e) != null ? (object)false : null;
-        private object CanMountEntity(BasePlayer p, BaseMountable e) => Find(e) != null ? (object)false : null;
+        private object CanMountEntity(BasePlayer p, BaseMountable e) => Find(e) != null && !(p != null && p.IsNpc && Find(p)?.Event == Current?.Id) ? (object)false : null;
         private object CanPickupEntity(BasePlayer p, BaseCombatEntity e) => Find(e) != null ? (object)false : null;
+        private static bool OwnsIndexedContainer(BaseEntity owner, ItemContainer container)
+        {
+            if (owner == null || owner.IsDestroyed || container == null) return false;
+            if (owner is LootableCorpse corpse) return corpse.containers != null && corpse.containers.Any(c => ReferenceEquals(c, container));
+            return owner is ModularCar car && car.Inventory != null &&
+                (ReferenceEquals(car.Inventory.ModuleContainer, container) || ReferenceEquals(car.Inventory.ChassisContainer, container));
+        }
+        private void ForgetContainers(BaseEntity owner)
+        {
+            if (ReferenceEquals(owner, null) || !entityContainers.TryGetValue(owner, out var containers)) return;
+            foreach (var container in containers)
+                if (containerOwners.TryGetValue(container, out var registered) && ReferenceEquals(registered, owner)) containerOwners.Remove(container);
+            entityContainers.Remove(owner);
+        }
+        private void IndexContainers(BaseEntity owner)
+        {
+            ForgetContainers(owner);
+            if (owner == null || owner.IsDestroyed) return;
+            var containers = new HashSet<ItemContainer>();
+            if (owner is LootableCorpse corpse && corpse.containers != null)
+                foreach (var container in corpse.containers) if (container != null) containers.Add(container);
+            if (owner is ModularCar car && car.Inventory != null)
+            {
+                if (car.Inventory.ModuleContainer != null) containers.Add(car.Inventory.ModuleContainer);
+                if (car.Inventory.ChassisContainer != null) containers.Add(car.Inventory.ChassisContainer);
+            }
+            if (containers.Count == 0) return;
+            entityContainers[owner] = containers;
+            foreach (var container in containers) containerOwners[container] = owner;
+        }
         private BaseEntity ContainerEntity(ItemContainer container)
         {
             if (container == null) return null;
             if (container.entityOwner != null) return container.entityOwner;
-            return live.Values.FirstOrDefault(e => e is LootableCorpse c && c.containers != null && c.containers.Contains(container) ||
-                e is ModularCar car && (ReferenceEquals(car.Inventory.ModuleContainer, container) || ReferenceEquals(car.Inventory.ChassisContainer, container)));
+            // Ordinary player inventories are not indexed; never search every activity entity on item movement.
+            if (!containerOwners.TryGetValue(container, out var owner)) return null;
+            if (OwnsIndexedContainer(owner, container)) return owner;
+            IndexContainers(owner); // Retire obsolete slots and rebuild only this exact known owner.
+            return containerOwners.TryGetValue(container, out owner) && OwnsIndexedContainer(owner, container) ? owner : null;
         }
         private bool Transfer(Item item, ItemContainer dest, BasePlayer actor)
         {
+            if(NativeNpcCorpseTransfer(item,dest,actor))return true;
             var destination = Find(ContainerEntity(dest));
             if (destination != null && !ReferenceEquals(item?.parent, dest))
             {
                 // Only precise synchronous native creation scopes may insert; an actor-less split/automation is not proof of native loot.
-                bool populating = destination.Kind == "corpse" && ((npcDeathScope != null && npcDeathScope.Event == destination.Event) ||
+                bool populating = destination.Kind == "corpse" && ((npcDeathScope != null && ReferenceEquals(ContainerEntity(dest),npcCorpseContext?.Corpse)) ||
                     (corpseDrop != null && corpseDrop.Event == destination.Event && corpseDrop.Members.SequenceEqual(destination.Members)));
-                if (!Rules.AllowDeposit(false, actor != null, spawning || populating)) return false;
+                if (!Rules.AllowDeposit(false, actor != null, spawning || populating || MobileEventRewards?.Call("CanInsertReward", item, dest) is bool rewardInsertion && rewardInsertion)) return false;
             }
             BaseEntity source = ContainerEntity(item?.parent);
             var r = Find(source); if (r == null) return true;
@@ -877,19 +2662,31 @@ namespace Oxide.Plugins
             try
             {
                 if (PreventLooting == null) throw new Exception("PreventLooting required");
-                harmony = new Harmony(PatchId);
+                harmony = harmony ?? new Harmony(PatchId);
+                harmony.UnpatchAll(PatchId); // Every cold-start and dependency-load path installs exactly one owner patch set.
                 Patch(AccessTools.Method(PreventLooting.GetType(), "xCanLootEntity", new[] { typeof(BasePlayer), typeof(BaseEntity) }), nameof(LootPrefix));
                 Patch(AccessTools.Method(PreventLooting.GetType(), "CanLootEntity", new[] { typeof(BasePlayer), typeof(LootableCorpse) }), nameof(LootPrefix));
                 Patch(typeof(Item).GetMethods().Single(m => m.Name == "MoveToContainer"), nameof(MovePrefix));
                 Patch(AccessTools.Method(typeof(LootContainer), "SpawnLoot", Type.EmptyTypes), nameof(SpawnLootPrefix));
-                Patch(AccessTools.Method(typeof(TriggerHurtNotChild), "OnTick", Type.EmptyTypes), nameof(PushedHurtTriggerPrefix));
+                Patch(AccessTools.Method(typeof(TravellingVendor), "OnAttacked", new[] { typeof(HitInfo) }), nameof(VendorAttackedPrefix));
+                Patch(AccessTools.Method(typeof(TravellingVendor), "SV_OpenMenu"), nameof(VendorMenuPrefix));
+                Patch(AccessTools.Method(typeof(NPCPlayer),"ApplyInheritedVelocity",new[]{typeof(Vector3)}),nameof(BoardedInheritedVelocityPrefix));
                 var npcCorpse = AccessTools.Method(typeof(NPCPlayer), "CreateCorpse");
                 if (npcCorpse == null) throw new MissingMethodException("NPCPlayer.CreateCorpse");
                 harmony.Patch(npcCorpse, new HarmonyMethod(typeof(ConvoyEvent), nameof(NpcCorpsePrefix)), finalizer: new HarmonyMethod(typeof(ConvoyEvent), nameof(NpcCorpseFinalizer)));
+                var takeFrom=AccessTools.Method(typeof(LootableCorpse),"TakeFrom",new[]{typeof(BaseEntity),typeof(ItemContainer),typeof(ItemContainer),typeof(ItemContainer)});
+                if(takeFrom==null)throw new MissingMethodException("LootableCorpse.TakeFrom fixed three-container overload");
+                harmony.Patch(takeFrom,new HarmonyMethod(typeof(ConvoyEvent),nameof(NpcTakeFromPrefix)),finalizer:new HarmonyMethod(typeof(ConvoyEvent),nameof(NpcTakeFromFinalizer)));
                 var drop = AccessTools.Method(typeof(LootableCorpse), "DropItems", Type.EmptyTypes);
                 if (drop == null) throw new MissingMethodException("LootableCorpse.DropItems");
                 harmony.Patch(drop, new HarmonyMethod(typeof(ConvoyEvent), nameof(CorpseDropPrefix)), finalizer: new HarmonyMethod(typeof(ConvoyEvent), nameof(CorpseDropFinalizer)));
                 Patch(AccessTools.Method(typeof(BaseNavigator), "SetDestination", new[] { typeof(Vector3), typeof(float), typeof(float), typeof(float) }), nameof(DestinationPrefix));
+                var aim = AccessTools.Method(typeof(HumanNPC), "SetAimDirection", new[] { typeof(Vector3) });
+                if (aim == null) throw new MissingMethodException("HumanNPC.SetAimDirection");
+                harmony.Patch(aim, postfix: new HarmonyMethod(typeof(ConvoyEvent), nameof(WalkingAimPostfix)));
+                Patch(AccessTools.Method(typeof(HumanPathFinder), "GetBestRoamPoint", new[] { typeof(Vector3), typeof(Vector3), typeof(Vector3), typeof(float), typeof(float) }), nameof(GuardRoamPrefix));
+                Patch(AccessTools.Method(typeof(AIInformationZone), "GetBestMovePointNear"), nameof(GuardChasePointPrefix));
+                Patch(AccessTools.Method(typeof(AIInformationZone), "GetBestCoverPoint"), nameof(GuardCoverPrefix));
                 return true;
             }
             catch (Exception ex) { PrintError("Patch failure: " + ex.Message); harmony?.UnpatchAll(PatchId); return false; }
@@ -899,12 +2696,41 @@ namespace Oxide.Plugins
         { if (instance?.Find(__1) == null) return true; __result = instance.Loot(__0, __1); return false; }
         private static bool MovePrefix(Item __instance, ItemContainer __0, BasePlayer __4, ref bool __result)
         { if (instance == null || instance.Transfer(__instance, __0, __4)) return true; __result = false; return false; }
-        private static void NpcCorpsePrefix(NPCPlayer __instance, out Record __state)
-        { __state = npcDeathScope; npcDeathScope = instance?.FindExact(__instance); }
-        private static void NpcCorpseFinalizer(Record __state) { npcDeathScope = __state; }
+        private static void NpcCorpsePrefix(NPCPlayer __instance,out NpcCorpseContext __state)
+        {
+            __state=npcCorpseContext;
+            var r=instance?.FindExact(__instance);
+            npcCorpseContext=r?.Kind == "npc" && __instance.inventory!=null ? new NpcCorpseContext{Record=r,Npc=__instance,Main=__instance.inventory.containerMain,Wear=__instance.inventory.containerWear,Belt=__instance.inventory.containerBelt} : null;
+            npcDeathScope=npcCorpseContext?.Record;
+        }
+        private static void NpcCorpseFinalizer(NpcCorpseContext __state)
+        { npcCorpseContext=__state;npcDeathScope=__state?.Record; }
+        private static void NpcTakeFromPrefix(LootableCorpse __instance,BaseEntity __0,ItemContainer __1,ItemContainer __2,ItemContainer __3,out NPCPlayerCorpse __state)
+        {
+            __state=npcTransferCorpse;npcTransferCorpse=null;
+            var context=npcCorpseContext;
+            if(context==null || !ReferenceEquals(__0,context.Npc) || !(__instance is NPCPlayerCorpse corpse) || corpse.containers!=null ||
+                !ReferenceEquals(__1,context.Main) || !ReferenceEquals(__2,context.Wear) || !ReferenceEquals(__3,context.Belt) ||
+                context.Corpse!=null && !ReferenceEquals(context.Corpse,corpse))return;
+            context.Corpse=corpse;npcTransferCorpse=corpse;
+        }
+        private static void NpcTakeFromFinalizer(NPCPlayerCorpse __state) { npcTransferCorpse=__state; }
+        private static bool NativeNpcCorpseTransfer(Item item,ItemContainer destination,BasePlayer actor)
+        {
+            var context=npcCorpseContext;
+            return actor==null && item?.parent!=null && destination!=null && context!=null && npcTransferCorpse!=null &&
+                ReferenceEquals(context.Corpse,npcTransferCorpse) && ReferenceEquals(destination.entityOwner,npcTransferCorpse) &&
+                (ReferenceEquals(item.parent,context.Main) || ReferenceEquals(item.parent,context.Wear) || ReferenceEquals(item.parent,context.Belt));
+        }
+
         private static void CorpseDropPrefix(LootableCorpse __instance, out Record __state)
         { __state = corpseDrop; corpseDrop = instance?.Find(__instance); }
         private static void CorpseDropFinalizer(Record __state) { corpseDrop = __state; }
+        private static bool VendorAttackedPrefix(TravellingVendor __instance, HitInfo __0)
+        { if (instance?.Find(__instance) == null) return true; instance.ClaimActor(__0?.InitiatorPlayer, __instance, __0); return false; }
+        private static bool VendorMenuPrefix(TravellingVendor __instance) => instance?.Find(__instance) == null;
+        private object OnPlayerAttack(BasePlayer player, HitInfo hit)
+        { if (hit?.HitEntity is TravellingVendor vendor && Find(vendor) != null) ClaimActor(player, vendor, hit); return null; }
         private static bool PushedHurtTriggerPrefix(TriggerHurtNotChild __instance)
         { return instance == null || instance.ProtectedPushedCar(__instance.SourceEntity) == null; }
         private static bool SpawnLootPrefix(LootContainer __instance)
@@ -914,25 +2740,38 @@ namespace Oxide.Plugins
             if (instance?.Find(__instance.BaseEntity)?.Kind != "npc") return;
             if (instance.Current == null || !Rules.CanNavigate(instance.Current.Phase)) { __0 = __instance.BaseEntity.transform.position; return; }
             Vector3 offset = __0 - instance.center; if (offset.magnitude > 140) __0 = instance.center + offset.normalized * 140;
+            if (instance.PolicyGuard(__instance.BaseEntity as ScientistNPC, out var post))
+            {
+                var npc = (ScientistNPC)__instance.BaseEntity;
+                if (instance.PolicyTarget(npc, post) && !post.Visible) __0 = post.LastSeenPosition;
+                if (!instance.PolicyTarget(npc, post) && !instance.PolicyPoint(npc, post, __0, float.MaxValue, false)) __0 = post.Landing;
+                var path = new Rust.Ai.Gen2.RustNavMeshPath();
+                if (!instance.TacticalPath(npc, npc.transform.position, __0, path)) __0 = npc.transform.position;
+            }
         }
-        private void Finish(string reason)
+        private void Finish(string reason, bool maintenance = false)
         {
-            if (Current == null) return;
+            if (Current == null || cleaning) return;
+            StopPatrolDriver();
             SampleMotion();
             ledger.LastEndReason = reason; ledger.LastEndTime = Now; ledger.LastEndMovement = MovementSummary();
             Save(); Puts("Finished convoy: " + reason + "; " + ledger.LastEndMovement);
             string id = Current.Id; cleaning = true;
-            // Player entities may become children while standing on moving vehicles. Never kill them with a parent.
-            foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList).Where(p => p != null && !p.IsNpc).ToArray())
-            {
-                if (Find(player.GetParentEntity())?.Event != id) continue;
-                Vector3 pos = player.transform.position;
-                player.SetParent(null, true);
-                if (NavMesh.SamplePosition(pos + Vector3.right * 5, out var safe, 8, NavMesh.AllAreas)) player.Teleport(safe.position + Vector3.up * 0.2f);
-                else player.Teleport(pos + Vector3.up);
-            }
             try
             {
+                ClearCombatZone(); ResetBoarding(); ResetCoverRecovery();
+                MobileEventCombat?.Call("EndEvent", id, maintenance);
+                ledger.CombatEvents[id] = Now;
+                foreach (var old in ledger.CombatEvents.Where(p => Now - p.Value > 86400).Select(p => p.Key).ToArray()) ledger.CombatEvents.Remove(old);
+                // Player entities may become children while standing on moving vehicles. Never kill them with a parent.
+                foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList).Where(p => p != null && !p.IsNpc).ToArray())
+                {
+                    if (Find(player.GetParentEntity())?.Event != id) continue;
+                    Vector3 pos = player.transform.position;
+                    player.SetParent(null, true);
+                    if (NavMesh.SamplePosition(pos + Vector3.right * 5, out var safe, 8, NavMesh.AllAreas)) player.Teleport(safe.position + Vector3.up * 0.2f);
+                    else player.Teleport(pos + Vector3.up);
+                }
                 foreach (var pair in ledger.Entities.Where(x => x.Value.Event == id && x.Value.Kind != "corpse").ToArray())
                 {
                     var e = Entity(pair.Key);
@@ -944,24 +2783,35 @@ namespace Oxide.Plugins
                         if (e is DroppedItemContainer bag) bag.inventory?.Clear();
                         e.Kill();
                     }
-                    live.Remove(pair.Key); ledger.Entities.Remove(pair.Key);
+                    ForgetContainers(e); live.Remove(pair.Key); ledger.Entities.Remove(pair.Key);
                 }
-                ReleasePassesAfterOwnedCarsDestroyed();
-                ledger.Current = null; road = null; npcHistory.Clear();
+                RestoreOwnedContacts();
+                ledger.Current = null; road = null; localDetour=null; npcHistory.Clear();
                 var oldPushes = pushes.ToArray();
                 timer.Once(2.1f, () => { foreach (var pair in oldPushes) if (pushes.TryGetValue(pair.Key, out var current) && ReferenceEquals(current, pair.Value)) pushes.Remove(pair.Key); });
                 Schedule(); PrintToChat("装甲车队结束：" + reason + "。已取得物品与NPC尸体保留。");
             }
-            finally { cleaning = false; }
+            finally { cleaning = false; Save(); }
         }
         private void OnServerSave() => Save();
-        private void OnPluginUnloaded(Plugin p) { if (p == PreventLooting || p == TruePVE || p == BetterLoot) { patched = false; Finish("依赖卸载"); } }
+        private void OnPluginUnloaded(Plugin p) { if (p == PreventLooting || p == TruePVE || p == BetterLoot || p == MobileEventCombat) { patched = false; Finish("依赖卸载"); } }
+        // Read-only native scene validation. Explicit dimensions must match the intended whole-formation hull.
+        [ConsoleCommand("convoyevent.plantransit")]
+        private void PlanTransitCommand(ConsoleSystem.Arg arg)
+        {
+            if(arg.Connection!=null && !arg.IsAdmin)return;
+            arg.ReplyWith("Retired: convoy follows the native road with owned contact isolation; no obstacle/detour scanning is performed.");
+        }
         [ConsoleCommand("convoyevent.start")]
         private void StartCommand(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && !arg.IsAdmin) return;
             if (!Ready() || Current != null) { arg.ReplyWith("Protection/reward dependencies unavailable or event already active."); return; }
-            StartRun(); arg.ReplyWith(Current == null ? "Convoy not started: no safe corridor or spawn failed; lastBlock=" + (ledger.LastBlockReason ?? "none") + "; lastEnd=" + (ledger.LastEndReason ?? "none") : "Convoy initializing navigators (up to 30 seconds) with real normal rewards; inspect status before acceptance.");
+            string key = arg.GetString(0, ledger.NextTier);
+            if (!Tiers.Any(t => t.Key == key)) { arg.ReplyWith("Tier must be normal/elite/heavy/hell."); return; }
+            string mode=arg.GetString(1,"");
+            if(mode!="" && mode!="seam"){arg.ReplyWith("Optional mode is seam: admin Circular road seam validation with normal real event rewards.");return;}
+            StartRun(key,mode=="seam"); arg.ReplyWith(Current == null ? "Convoy not started: no valid unoccupied road spawn or initialization failed; lastBlock=" + (ledger.LastBlockReason ?? "none") + "; lastEnd=" + (ledger.LastEndReason ?? "none") : "Convoy initializing navigators (up to 30 seconds) with real normal rewards; inspect status before acceptance.");
         }
         [ConsoleCommand("convoyevent.stop")]
         private void StopCommand(ConsoleSystem.Arg arg)
@@ -981,10 +2831,10 @@ namespace Oxide.Plugins
         private string MovementSummary()
         {
             if (Current == null) return "No active movement";
-            string summary = Current.Phase + " guards=" + (8 - Current.Defeated.Count) +
-                " direction=" + travelDirection + " routeStart=" + startDistance.ToString("F1") + " remainingRoad=" + (road == null ? "unavailable" : Math.Max(0, travelDirection > 0 ? road.Length - 10 - distance : distance - 10).ToString("F1")) + "m distance=" + distance.ToString("F1") + "/" + (road == null ? "unavailable" : road.Length.ToString("F1")) +
+            string summary = Current.Tier + " " + Current.Phase + " mainCrates=" + Current.Boxes.Count + " militaryCrates=" + Current.MilitaryBoxes.Count + " guards=" + (Current.ExpectedNpcs - Current.Defeated.Count) +
+                " direction=" + travelDirection + " routeStart=" + startDistance.ToString("F1") + " remainingRoad=" + (road == null ? "unavailable" : IsLoopRoad(road) ? "loop" : Math.Max(0, travelDirection > 0 ? road.Length - 10 - distance : distance - 10).ToString("F1")+"m") + " roadCircular="+IsLoopRoad(road)+" distance=" + distance.ToString("F1") + "/" + (road == null ? "unavailable" : road.Length.ToString("F1")) +
                 "m blockedSeconds=" + (blockedSince <= 0 ? "0" : Math.Max(0, Now - blockedSince).ToString("F1")) +
-                " patrolSeconds=" + Current.PatrolSeconds.ToString("F1") + " lastBlock=" + (ledger.LastBlockReason ?? "none") + " " + PushSummary();
+                " coverRecoveries=" + coverRecoveryCount + " coverRecovery=" + (coverRecoveryStatus ?? "none") + " aiZoneMoves=" + (combatZone?.movePoints.Count ?? 0) + " aiZoneCover=" + (combatZone?.coverPoints.Count ?? 0) + " boardingRecovery=" + boardingRecovery + " boardingStatus=" + (boardingStatus ?? "none") + " patrolSeconds=" + Current.PatrolSeconds.ToString("F1") + " lastBlock=" + (ledger.LastBlockReason ?? "none") + " drive="+(driveArmed?"fixed-step":"parked")+" ownedContacts="+ownedContacts.Count+" contactAudits="+contactRefreshes+" planBuilds="+motionPlanBuilds+" settlement=" + (settlementStatus ?? "none") + " bossesAlive=" + (Current.Bosses.Count - Current.DefeatedBosses.Count);
             for (int i = 0; i < Current.Cars.Count; i++)
             {
                 ulong id = Current.Cars[i]; var car = Entity(id);
@@ -1010,35 +2860,52 @@ namespace Oxide.Plugins
         { if (arg.Connection != null && !arg.IsAdmin) return; arg.ReplyWith(DiagnosticStatus()); }
         [ConsoleCommand("convoyevent.inspect")]
         private void Inspect(ConsoleSystem.Arg arg)
-        { if (arg.Connection != null && !arg.IsAdmin) return; arg.ReplyWith(DiagnosticStatus()); }
+        {
+            if (arg.Connection != null && !arg.IsAdmin) return;
+            bool ready = Current?.Phase == Phase.Patrol && !boardingRecovery && PlanDeployment(out _);
+            arg.ReplyWith(DiagnosticStatus() + "; boardingRecovery=" + boardingRecovery + "; DismountReady=" + ready + "; " + dismountStatus);
+        }
         private void OnPluginLoaded(Plugin p)
         {
-            if (p?.Name != "PreventLooting" && p?.Name != "TruePVE" && p?.Name != "BetterLoot") return;
-            NextTick(() => { harmony?.UnpatchAll(PatchId); patched = InstallPatches(); });
+            if (p?.Name != "PreventLooting" && p?.Name != "TruePVE" && p?.Name != "BetterLoot" && p?.Name != "MobileEventCombat") return;
+            NextTick(() => { patched = InstallPatches(); });
         }
         private void Unload()
         {
-            if (ledger != null)
+            try
             {
-                Finish("插件卸载");
-                // Confirmed maintenance rule: clear registered NPC corpses and derived bags before their protection disappears.
-                cleaning = true;
-                foreach (var pair in ledger.Entities.Where(x => x.Value.Kind == "corpse").ToArray())
+                StopPatrolDriver();
+                if(driveObject!=null)UnityEngine.Object.Destroy(driveObject);
+                ClearCombatZone();
+                if (ledger != null)
                 {
-                    var e = Entity(pair.Key);
-                    if (e != null && !e.IsDestroyed && e.OwnerID == pair.Value.Token && e.PrefabName == pair.Value.Prefab)
+                    Finish("插件卸载", true);
+                    foreach (var eventId in ledger.CombatEvents.Keys.ToArray()) MobileEventCombat?.Call("EndEvent", eventId, true);
+                    ledger.CombatEvents.Clear();
+                    // Confirmed maintenance rule: clear registered NPC corpses and derived bags before their protection disappears.
+                    cleaning = true;
+                    foreach (var pair in ledger.Entities.Where(x => x.Value.Kind == "corpse").ToArray())
                     {
-                        if (e is StorageContainer storage) storage.inventory?.Clear();
-                        if (e is ModularCar car) { car.Inventory.ModuleContainer.Clear(); car.Inventory.ChassisContainer.Clear(); }
-                        if (e is LootableCorpse corpse) corpse.blockBagDrop = true;
-                        if (e is DroppedItemContainer bag) bag.inventory?.Clear();
-                        e.Kill();
+                        var e = Entity(pair.Key);
+                        if (e != null && !e.IsDestroyed && e.OwnerID == pair.Value.Token && e.PrefabName == pair.Value.Prefab)
+                        {
+                            if (e is StorageContainer storage) storage.inventory?.Clear();
+                            if (e is ModularCar car) { car.Inventory.ModuleContainer.Clear(); car.Inventory.ChassisContainer.Clear(); }
+                            if (e is LootableCorpse corpse) corpse.blockBagDrop = true;
+                            if (e is DroppedItemContainer bag) bag.inventory?.Clear();
+                            e.Kill();
+                        }
+                        ledger.Entities.Remove(pair.Key);
                     }
-                    ledger.Entities.Remove(pair.Key);
+                    cleaning = false; Save();
                 }
-                cleaning = false; Save();
             }
-            pushes.Clear(); harmony?.UnpatchAll(PatchId); instance = null;
+            finally
+            {
+                StopPatrolDriver();
+                try { RestoreOwnedContacts(); }
+                finally { pushes.Clear(); try { harmony?.UnpatchAll(PatchId); } finally { instance=null; } }
+            }
         }
     }
 }

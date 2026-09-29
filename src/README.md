@@ -29,4 +29,6 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 `plugins/ConvoyEvent.cs` 与 `plugins/ArmoredTrainEvent.cs` 为本服独立实现的道路车队和地表列车。玩法参考 Adem 的商业插件公开介绍；未使用其商业源码或付费素材。地图标记参考本服抄家活动使用的原生 API，具体代码复用情况见各插件的 `.NOTICE.md`。
 
-两项分别调度，可同时存在；细则见[已确认策划](../docs/design/32-armored-train-and-convoy.md)，交叉验证与游戏内验收边界见[集成记录](../docs/mobile-events-development-2026-09-26.md)。首版源码离线编译及规则验证已完成，已按服主要求部署进行实机排障，自动活动保持关闭；这不等于真实移动、甲板与战斗行为已验收。当前结果见[部署记录](../docs/mobile-events-deployment-2026-09-26.md)。
+四档扩展使用共用 `plugins/MobileEventCombat.cs` 处理本场坦克、武直、火焰和分段掉落，使用 `plugins/MobileEventRewards.cs` 按场次结算油井卡／武直烟，复用OilRigCards及HeliChallenge的既有物品身份。源码、配置示例及验证状态以[集成记录](../docs/mobile-events-development-2026-09-26.md)为准；四档已按服主后续要求于22:48部署加载，22:54已按服主授权开启四档自动刷新，尚未通过四档实机验收。
+
+两项分别调度，可同时存在；细则见[已确认策划](../docs/design/32-armored-train-and-convoy.md)，交叉验证与游戏内验收边界见[集成记录](../docs/mobile-events-development-2026-09-26.md)。首版源码离线编译及规则验证已完成，已按服主要求部署进行实机排障，后续已按服主要求开启四档自动刷新；这不等于真实移动、甲板与战斗行为已验收。当前结果见[部署记录](../docs/mobile-events-deployment-2026-09-26.md)。

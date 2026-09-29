@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Execute production combat/settlement handler bodies with deterministic native-entity doubles.
+
+The real Unity HP/physics/death chain still requires game acceptance; this harness
+injects native spawn results and verifies ownership, callbacks, expiry and failures.
+"""
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def member(source, name):
+    match = re.search(r'^        (?:private|public).*\b' + re.escape(name) + r'(?:\s*\(|\s*$|\s*\{)', source, re.M)
+    if not match:
+        raise AssertionError(name)
+    start = match.start()
+    body = source.index('{', match.start())
+    arrow = source.find('=>', match.start(), body)
+    if arrow >= 0:
+        return source[start:source.index(';', arrow) + 1]
+    depth = 0
+    for end in range(body, len(source)):
+        depth += (source[end] == '{') - (source[end] == '}')
+        if depth == 0:
+            return source[start:end + 1]
+    raise AssertionError(name)
+
+
+STUBS = r'''
+using System;using System.Collections.Generic;using System.Linq;
+class JsonIgnoreAttribute:Attribute{}
+class Plugin { public string Name="ConvoyEvent";public bool IsLoaded=true;public List<string> Calls=new();public Action<string,object[]> Action;public object Call(string n,params object[] a){Calls.Add(n);Action?.Invoke(n,a);return true;} }
+struct Vector3 {public float x,y,z;public Vector3(float x,float y=0,float z=0){this.x=x;this.y=y;this.z=z;}public float sqrMagnitude=>x*x+y*y+z*z; public static Vector3 zero=>new(); public static Vector3 up=>new(0,1,0); public static Vector3 operator +(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z); public static Vector3 operator -(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z); public static Vector3 operator *(Vector3 a,float f)=>new(a.x*f,a.y*f,a.z*f); public static Vector3 MoveTowards(Vector3 a,Vector3 b,float d){var v=b-a;var m=MathF.Sqrt(v.sqrMagnitude);return m<=d?b:a+v*(d/m);} public static float Distance(Vector3 a,Vector3 b)=>MathF.Sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z));}
+class Transform {public Vector3 position;}
+class NetId {public ulong Value;}
+class Net {public NetId ID=new();}
+class BaseEntity {
+ static ulong sequence; public Net net=new(){ID=new(){Value=++sequence}};public ulong OwnerID;public string PrefabName="test";public bool enableSaving,IsDestroyed;public BaseEntity creatorEntity;public Transform transform=new();
+ public object Component;public virtual void Kill(){IsDestroyed=true;} public T GetComponent<T>() where T:new()=>Component is T value?value:new T();
+}
+class BasePlayer:BaseEntity {public ulong userID;public bool dead;}
+class ScientistNPC:BasePlayer {public bool IsDead()=>dead;}
+class BaseVehicle:BaseEntity{}
+class BradleyAPC:BaseEntity{}
+class BaseMelee:BaseEntity{}
+class PatrolHelicopter:BaseEntity{}
+static class Time {public static float realtimeSinceStartup;}
+static class Mathf {public const float PI=MathF.PI;public static float Min(float a,float b)=>MathF.Min(a,b);public static float Max(float a,float b)=>MathF.Max(a,b);public static float Clamp(float v,float a,float b)=>Math.Clamp(v,a,b);public static float Sin(float v)=>MathF.Sin(v);public static float Cos(float v)=>MathF.Cos(v);}
+class Animation {public int updates;public void UpdateLastPosition(){updates++;}}
+class PatrolHelicopterAI {public bool hasInterestZone;public float throttleSpeed;public Vector3 _lastPos,_lastMoveDir,pushVec;public Animation anim=new();public bool IsDead;public PatrolHelicopter helicopterBase; public enum aiState {IDLE,MOVE,ORBIT,STRAFE,DEATH} public aiState _currentState;public float maxSpeed=25,maxRotationSpeed=90,rotationSpeed=90,courseAdjustLerpTime=2,windForce=5,targetThrottleSpeed,moveSpeed;public Vector3 interestZoneOrigin,destination;public int exits,enters,clears; public void ExitCurrentState(){exits++;}public void State_Orbit_Enter(float radius){enters++;_currentState=aiState.ORBIT;}public void State_Move_Enter(Vector3 v){enters++;_currentState=aiState.MOVE;destination=v;}public void SetTargetDestination(Vector3 v,float a=5,float b=30){destination=v;}public void ClearAimTarget(){} }
+class ClearTargets {public void Invoke(PatrolHelicopterAI ai,object unused){ai.clears++;}}
+class MapMarker:BaseEntity{}
+class TimedExplosive:BaseEntity{}
+class FlameThrower {public ScientistNPC Owner;public bool Burning=true;public ScientistNPC GetOwnerPlayer()=>Owner;public void SetFlameState(bool state){Burning=state;}}
+class FireBall:BaseEntity {public bool canMerge,ignoreNPC;}
+class Item {public ItemContainer parent;}
+class ItemContainer {public List<Item> itemList=new();public BasePlayer playerOwner;}
+class LootContainer:BaseEntity {public ItemContainer inventory=new();public float minSecondsBetweenRefresh,maxSecondsBetweenRefresh;public void SpawnLoot(){}public void CancelInvoke(Action a){} }
+class LockedByEntCrate:LootContainer {public BaseEntity lockingEnt;public void SetLockingEnt(BaseEntity e){lockingEnt=e;} }
+class HelicopterDebris:BaseEntity {public bool Cooled;public void OnCooledDown(){Cooled=true;}public void RemoveMe(){}public void CancelInvoke(Action a){} }
+class HitInfo {public float Amount=20;public BaseEntity Initiator,WeaponPrefab;public BasePlayer InitiatorPlayer=>Initiator as BasePlayer;}
+static class Identity {public static bool IsSteamId(this ulong id)=>id>0;}
+class Program {
+ static Program instance;static Record fireScope,rocketScope,deathScope;static PatrolHelicopter hurtHeli;static BasePlayer hurtPlayer;
+ Dictionary<string,Event> events=new();Dictionary<BaseEntity,NpcSource> npcs=new();Dictionary<BaseEntity,Record> pending=new(),history=new();Dictionary<ulong,BaseEntity> world=new();Ledger ledger=new();bool healthy=true,cleaning;int writes;Settings settings=new();
+ class Settings{public float FireLifetime=12,EscortHeight=55;}
+ Dictionary<ulong,Escort> escorts=new();static ClearTargets HeliClearTargets=new();
+ static System.Reflection.FieldInfo HeliLastPosition=typeof(PatrolHelicopterAI).GetField("_lastPos"),HeliLastMoveDirection=typeof(PatrolHelicopterAI).GetField("_lastMoveDir"),HeliPush=typeof(PatrolHelicopterAI).GetField("pushVec");
+ static double clock=1000;static double Now=>clock;
+ bool Save(){writes++;return healthy;}
+ bool IsReady()=>healthy;
+ static bool Real(BasePlayer p)=>p!=null&&p is not ScientistNPC&&!p.dead;
+ static bool Within(Vector3 p,Vector3 c,float d)=>Vector3.Distance(p,c)<=d;
+ bool Fighter(Event e,BasePlayer p)=>e!=null&&Rules.Member(healthy&&e.Combat&&!e.Failed&&!e.Complete,Real(p),p!=null&&e.Members.Contains(p.userID),p==null?999:Vector3.Distance(p.transform.position,e.Center));
+ Event Get(string id)=>events.TryGetValue(id,out var e)?e:null;
+ BaseEntity Resolve(Record r)=>world.TryGetValue(r.Id,out var e)&&!e.IsDestroyed?e:null;
+ Record Find(BaseEntity e)=>e!=null&&history.TryGetValue(e,out var r)?r:e!=null&&pending.TryGetValue(e,out var p)?p:null;
+
+ void Attach(BaseEntity e,Record r){r.Id=e.net.ID.Value;ledger.Entities[r.Id]=r;history[e]=r;world[r.Id]=e;pending.Remove(e);}
+ Record NewRecord(BaseEntity e,string id,string kind,Record source=null){var r=new Record{EventId=id,Kind=kind,SourceId=source==null?0:source.SourceId!=0?source.SourceId:source.Id,Members=source?.Members.ToList()??Get(id).Members.ToList(),Prefab=e.PrefabName};pending[e]=r;return r;}
+ void PrintError(string s){}
+ void NextTick(Action a)=>a();
+ void Fail(string id,string reason){var e=Get(id);if(e==null)return;e.Failed=true;e.Owner.Call("OnMobileCombatFailure",id,reason);EndEvent(id,false);}
+ static int checks;static void Check(bool b,string msg){checks++;if(!b)throw new Exception(msg);}
+ Program(){instance=this;events["e"]=new Event{Id="e",Owner=new Plugin(),Combat=true,Members=new(){1}};}
+ Record Add(BaseEntity entity,string kind,ulong source=0){var r=NewRecord(entity,"e",kind);r.SourceId=source;Attach(entity,r);return r;}
+ static void NativeDeath(Program p,BaseEntity boss,int boxes){
+  bool go=DeathPrefix(boss,out var scope);
+  if(go){for(int n=0;n<boxes;n++){var c=new LockedByEntCrate();c.inventory.itemList.Add(new Item());p.OnEntitySpawned(c);}p.OnEntitySpawned(new HelicopterDebris());p.OnEntitySpawned(new FireBall());}
+  DeathFinalizer(scope,null);
+ }
+ public static void Main(){
+  foreach(var kind in new[]{"tank","heli"}){
+   var p=new Program();var boss=new BaseEntity();var r=p.Add(boss,kind);p.Get("e").Bosses.Add(r.Id);int expected=kind=="tank"?3:4;
+   p.Get("e").Owner.Action=(n,a)=>{if(n=="OnMobileBossDefeated")Check(p.CanComplete("e"),"defeat callback only after boss removed");};
+   NativeDeath(p,boss,expected);Check(p.ledger.Entities.Values.Count(x=>x.Kind=="box")==expected,"exact native reward count");
+   Check(p.ledger.Entities.Values.Where(Reward).All(x=>x.Members.SequenceEqual(new ulong[]{1})&&x.Expires==2200),"death snapshot and independent expiry");
+   NativeDeath(p,boss,expected);Check(p.Get("e").Owner.Calls.Count(x=>x=="OnMobileBossDefeated")==1,"duplicate death cannot duplicate callback or boxes");
+   Check(p.ledger.Entities.Values.Where(x=>x.Kind=="fire").All(x=>p.Resolve(x)==null),"death fire immediately cleared");
+   var box=p.ledger.Entities.Values.First(x=>x.Kind=="box");var entity=(LootContainer)p.Resolve(box);var oldMember=new BasePlayer{userID=1};var stranger=new BasePlayer{userID=2};
+   Check(p.Transfer(new Item{parent=entity.inventory},new ItemContainer{playerOwner=oldMember}),"old member can withdraw");
+   Check(!p.Transfer(new Item{parent=entity.inventory},new ItemContainer{playerOwner=stranger}),"new team cannot take old boxes");
+   Check(!p.Transfer(new Item(),entity.inventory),"split or newly detached private item cannot deposit");
+   clock=1100;p.UpdateEvent("e",new Vector3(),true,new ulong[]{2});Check(box.Members.SequenceEqual(new ulong[]{1}),"claim update preserves old loot snapshot");
+   var empty=p.ledger.Entities.Values.Last(x=>x.Kind=="box");((LootContainer)p.Resolve(empty)).inventory.itemList.Clear();
+   Check(p.CompleteEvent("e"),"completion succeeds");Check(box.Expires==2300&&empty.Expires==2200,"extend existing nonempty only");
+   clock=1200;Check(p.CompleteEvent("e")&&box.Expires==2300,"repeat complete does not extend forever");
+   Check(p.UpdateEvent("e",new Vector3(100),true,new ulong[]{3})&&p.Get("e").Members.Contains(2),"looting sync harmless no roster overwrite");
+   p.EndEvent("e",false);Check(!entity.IsDestroyed,"ordinary end keeps unexpired rewards");
+   p.EndEvent("e",true);Check(entity.IsDestroyed,"maintenance cleans historical rewards even absent active event");clock=1000;
+  }
+  {var p=new Program();var boss=new BaseEntity();var r=p.Add(boss,"heli");p.Get("e").Bosses.Add(r.Id);r.Downed=true;r.DownedAt=1000;var owner=p.Get("e").Owner;
+   clock=1010;Check(!p.CheckCrashTimeout(r)&&p.Get("e")!=null,"normal native ten second crash not interrupted");
+   clock=1060;Check(!p.CheckCrashTimeout(r),"60 second crash grace boundary inclusive");clock=1060.001;
+   Check(p.CheckCrashTimeout(r)&&p.Get("e")==null&&boss.IsDestroyed,"overlong crash safely removes event");
+   Check(owner.Calls.Count(x=>x=="OnMobileCombatFailure")==1&&owner.Calls.All(x=>x!="OnMobileBossDefeated")&&!p.ledger.Entities.Values.Any(Reward),"timeout never grants loot or victory");
+   p.CheckCrashTimeout(r);Check(owner.Calls.Count(x=>x=="OnMobileCombatFailure")==1,"timeout retry cannot emit duplicate callback");
+   r.Dead=true;Check(!p.CheckCrashTimeout(r),"already settled death cannot time out");clock=1000;
+  }
+  {var p=new Program();var boss=new BaseEntity();var r=p.Add(boss,"tank");p.Get("e").Bosses.Add(r.Id);NativeDeath(p,boss,2);Check(p.Get("e")==null,"wrong native count aborts completion");}
+  {var p=new Program();var boss=new BaseEntity();var r=p.Add(boss,"heli");p.Get("e").Bosses.Add(r.Id);DeathPrefix(boss,out var scope);for(int n=0;n<4;n++)p.OnEntitySpawned(new LootContainer());DeathFinalizer(scope,null);Check(p.Get("e")==null,"empty native rewards fail closed");}
+  {var p=new Program();var boss=new BaseEntity();var r=p.Add(boss,"tank");p.Get("e").Bosses.Add(r.Id);var member=new BasePlayer{userID=1};var outsider=new BasePlayer{userID=2};
+   Check(p.Damage(boss,new HitInfo{Initiator=member}) is true,"member damages boss");Check(p.Damage(boss,new HitInfo{Initiator=outsider}) is false,"outsider cannot damage boss");member.transform.position=new Vector3(151);Check(p.Damage(boss,new HitInfo{Initiator=member}) is false,"outside fighter denied");
+   member.transform.position=new Vector3();Check(p.Damage(outsider,new HitInfo{Initiator=boss}) is false,"boss cannot hurt spectator");Check(p.Damage(new BaseEntity(),new HitInfo{Initiator=boss}) is false,"boss cannot hurt buildings");Check(p.Damage(new BaseVehicle{OwnerID=1},new HitInfo{Initiator=boss}) is true,"participant vehicle admitted");
+   var debris=new HelicopterDebris();var dr=p.Add(debris,"debris");dr.Expires=2200;Check(p.Damage(debris,new HitInfo{Initiator=member}) is false,"explosive or gun damage cannot harvest");Check(p.Damage(debris,new HitInfo{Initiator=member,WeaponPrefab=new BaseMelee()}) is true,"owned native melee harvest admitted");
+   r.Downed=true;Check(p.HasPendingBossDeath("e"),"native falling helicopter gate exposed");p.UpdateEvent("e",new Vector3(),true,new ulong[]{2});Check(r.Members.SequenceEqual(new ulong[]{1}),"downed credit cannot transfer before impact");p.UpdateEvent("e",new Vector3(),true,new ulong[]{1});
+   var npc=new ScientistNPC();p.npcs[npc]=new NpcSource{EventId="e",Id=npc.net.ID.Value};var fire=new FireBall();var fr=p.Add(fire,"fire",npc.net.ID.Value);fr.Expires=1012;
+   Check(p.Damage(member,new HitInfo{Initiator=fire}) is true,"live NPC owned flame hurts participant");
+   var flamethrower=new FlameThrower{Owner=npc};instance=p;
+   npc.transform.position=new Vector3(151);Check(p.Damage(member,new HitInfo{Initiator=fire}) is false,"out-of-zone NPC cannot hurt players with existing fire");
+   Check(!FlameTickPrefix(flamethrower,out _)&&!flamethrower.Burning&&fireScope==null,"out-of-zone flamethrower stops native emission");
+   fireScope=new Record{EventId="e"};Check(p.Damage(member,new HitInfo{Initiator=npc}) is false,"out-of-zone direct NPC flame is blocked within source scope");
+   npc.transform.position=new Vector3(150);Check(p.Damage(member,new HitInfo{Initiator=fire}) is true,"NPC at inclusive boundary can emit owned fire");
+   Check(FlameTickPrefix(flamethrower,out _)&&fireScope?.EventId=="e","in-zone native flame scope restored");fireScope=null;
+   npc.dead=true;Check(p.Damage(member,new HitInfo{Initiator=fire}) is false,"late flame after emitter death cannot hurt");p.ClearFire("e",npc.net.ID.Value);Check(fire.IsDestroyed,"source death clears exactly own fire");
+   int before=p.writes;p.UpdateEvent("e",new Vector3(2),true,new ulong[]{1});Check(p.writes==before,"unchanged roster movement no write");
+  }
+  {
+   var p=new Program();var ev=p.Get("e");ev.Combat=false;Time.realtimeSinceStartup=100;
+   var heli=new PatrolHelicopter();var r=p.Add(heli,"heli");ev.Bosses.Add(r.Id);var ai=new PatrolHelicopterAI{helicopterBase=heli};heli.Component=ai;
+   ev.Bosses.Remove(r.Id);heli.transform.position=new Vector3(3000,0,3000);ai._lastPos=heli.transform.position;ai._lastMoveDir=ai.pushVec=new Vector3(1);ai.throttleSpeed=ai.moveSpeed=20;
+   p.InitializeEscortPosition(ev,r,heli,ai,new Vector3(20,45,30));
+   Check(heli.transform.position.x==20&&heli.transform.position.y==55&&heli.transform.position.z==30,"new escort initialized near requested formation rather than offshore");
+   Check(Vector3.Distance(ai._lastPos,heli.transform.position)==0&&ai._lastMoveDir.sqrMagnitude==0&&ai.pushVec.sqrMagnitude==0&&ai.moveSpeed==0&&ai.throttleSpeed==0&&ai.anim.updates==1,"spawn rebases movement and animation caches once");
+   ev.Bosses.Add(r.Id);p.TickEscort(ev,r,heli,ai);var orbit=p.escorts[r.Id];
+   bool rejected=false;try{p.InitializeEscortPosition(ev,r,heli,ai,new Vector3(999));}catch(InvalidOperationException){rejected=true;}Check(rejected&&heli.transform.position.x==20,"existing flight cannot be reinitialized");
+   Check(ai._currentState==PatrolHelicopterAI.aiState.ORBIT&&ai.exits==1&&orbit.Controlled,"patrol enters native orbit once");
+   Check(ai.maxSpeed==18&&ai.maxRotationSpeed==1.5f&&ai.courseAdjustLerpTime==3&&ai.windForce==0,"bounded native flight parameters");
+   var first=orbit.Target;Time.realtimeSinceStartup=100.5f;p.TickEscort(ev,r,heli,ai);
+   Check(Vector3.Distance(first,orbit.Target)>4&&ai.exits==1,"stationary convoy gets advancing orbit without repeated resets");
+   Check(MathF.Abs(MathF.Sqrt(orbit.Target.x*orbit.Target.x+orbit.Target.z*orbit.Target.z)-45)<.001f,"45m patrol radius");
+   ev.Center=new Vector3(100,0,0);Time.realtimeSinceStartup=101;p.TickEscort(ev,r,heli,ai);Check(MathF.Abs(orbit.Center.x-6)<.001f,"moving center limited to 12m per second");
+   Time.realtimeSinceStartup=201;p.TickEscort(ev,r,heli,ai);Check(MathF.Abs(orbit.Center.x-18)<.001f,"stalled tick cannot teleport center");
+   var h2=new PatrolHelicopter();var r2=p.Add(h2,"heli");var ai2=new PatrolHelicopterAI{helicopterBase=h2};p.InitializeEscortPosition(ev,r2,h2,ai2,new Vector3(-20,45,30));Check(h2.transform.position.y==63,"second new escort begins eight metres higher");ev.Bosses.Add(r2.Id);p.TickEscort(ev,r2,h2,ai2);var o2=p.escorts[r2.Id];
+   Check(o2.Slot==1&&MathF.Abs(o2.Angle-MathF.PI)<.001f&&o2.Target.y-orbit.Target.y==8,"second escort starts opposite phase and eight metres higher");
+   var destination=new Vector3(999);DestinationPrefix(ai,ref destination);Check(Vector3.Distance(destination,orbit.Target)<.001f&&!EscortOrbitPrefix(ai),"own patrol replaces native destination and orbit auto-break");
+   var foreign=new PatrolHelicopterAI{helicopterBase=new PatrolHelicopter()};destination=new Vector3(999);DestinationPrefix(foreign,ref destination);Check(destination.x==999&&EscortOrbitPrefix(foreign),"unrelated helicopter untouched");
+   p.UpdateEvent("e",ev.Center,true,new ulong[]{1});Check(!orbit.Controlled&&ai.maxSpeed==25,"first claim synchronously restores native flight before damage");ai._currentState=PatrolHelicopterAI.aiState.STRAFE;int exits=ai.exits;p.TickEscort(ev,r,heli,ai);
+   Check(!orbit.Controlled&&ai.maxSpeed==25&&ai.maxRotationSpeed==90&&ai.courseAdjustLerpTime==2&&ai.windForce==5&&ai.exits==exits,"battle restores original flight without resetting native combat");
+   ai.maxRotationSpeed=120;p.TickEscort(ev,r,heli,ai);Check(ai.maxRotationSpeed==120&&EscortOrbitPrefix(ai),"repeated battle tick does not overwrite native modifiers");
+   heli.transform.position=ev.Center+new Vector3(201);p.TickEscort(ev,r,heli,ai);exits=ai.exits;p.TickEscort(ev,r,heli,ai);Check(ai._currentState==PatrolHelicopterAI.aiState.MOVE&&ai.exits==exits,"200m boundary returns without repeated state resets");
+   r.Downed=true;ai._currentState=PatrolHelicopterAI.aiState.DEATH;destination=new Vector3(999);DestinationPrefix(ai,ref destination);p.TickEscort(ev,r,heli,ai);Check(destination.x==999&&ai.exits==exits&&EscortOrbitPrefix(ai),"downed native crash never overridden");
+  }
+  {
+   var p=new Program();var ev=p.Get("e");ev.Combat=false;ev.Members.Clear();var tank=new BradleyAPC();p.Add(tank,"tank");var player=new BasePlayer{userID=1};var hit=new HitInfo{Initiator=player};
+   Check(!TankAttackPrefix(tank,hit)&&!ev.Combat,"failed safe dismount blocks native tank hurt and retaliation");
+   int calls=ev.Owner.Calls.Count;player.transform.position=new Vector3(101);Check(!TankAttackPrefix(tank,hit)&&ev.Owner.Calls.Count==calls,"tank first hit beyond 100m cannot claim");
+   tank.transform.position=new Vector3(100);player.transform.position=new Vector3(151);Check(!TankAttackPrefix(tank,hit)&&ev.Owner.Calls.Count==calls,"tank within reach but fighter beyond 150m cannot claim");
+   player.transform.position=tank.transform.position=new Vector3();p.healthy=false;Check(!TankAttackPrefix(tank,hit)&&ev.Owner.Calls.Count==calls,"unready integration rejects before owner mutation");p.healthy=true;
+   ev.Owner.Action=(n,a)=>{if(n=="TryClaimMobileEvent"&&((HitInfo)a[3]).Amount>0)p.UpdateEvent("e",ev.Center,true,new ulong[]{1});};
+   hit.Amount=0;Check(p.Damage(tank,hit) is false&&!ev.Combat,"late post-armour hook cannot satisfy owner positive-hit contract");hit.Amount=20;
+   Check(TankAttackPrefix(tank,hit)&&ev.Combat,"native OnAttacked entry claims before armour and PVE hooks");calls=ev.Owner.Calls.Count;hit.Amount=0; // Native Bradley armour may erase bullet damage after the early prefix.
+   Check(TankAttackPrefix(tank,hit)&&p.Damage(tank,hit) is true&&ev.Owner.Calls.Count==calls,"nested Hurt and downstream damage hooks cannot claim twice");
+   Check(!TankAttackPrefix(tank,new HitInfo{Initiator=new BasePlayer{userID=2}}),"claimed tank denies outsider native hit");
+   Check(!TankAttackPrefix(tank,new HitInfo{Initiator=new ScientistNPC{userID=1}}),"NPC cannot impersonate claimant");
+   Check(TankAttackPrefix(new BradleyAPC(),hit),"native non-event Bradley remains untouched");
+   ev.Combat=false;ev.Members.Clear();hit.Amount=20;Check(TankAttackPrefix(tank,hit)&&ev.Combat,"direct native Hurt entry also claims without OnAttacked");
+  }
+  LifecycleHarness.Run();
+  Console.WriteLine("PASS: "+checks+" production combat/settlement handler checks; Unity physics and native HP/death remain game acceptance.");
+ }
+'''
+
+
+LIFECYCLE = r"""
+class LifecycleHarness {
+ const string PatchId="test";
+ bool healthy=true,initialized,patched;
+ class Settings {public bool Enabled=true;}
+ Settings settings=new();
+ Plugin TruePVE=new(),PreventLooting,BetterLoot=new();
+ class Harmony {public int removals;public void UnpatchAll(string id){removals++;}}
+ Harmony harmony;
+ class Event {public string Id;public Plugin Owner;}
+ class Ledger {public Dictionary<ulong,BaseEntity> Entities=new();}
+ Ledger ledger=new();Dictionary<string,Event> events=new();
+ Queue<Action> callbacks=new();int installs;Plugin lastPatched;bool failInstall;
+ void NextTick(Action a)=>callbacks.Enqueue(a);
+ void Drain(){while(callbacks.Count>0)callbacks.Dequeue()();}
+ bool BetterLootingReady()=>true;
+ bool InstallPatches(){installs++;lastPatched=PreventLooting;harmony??=new();return !failInstall;}
+ bool Save()=>healthy;
+ BaseEntity Resolve(BaseEntity e)=>e;
+ void EndEvent(string id,bool maintenance)=>events.Remove(id);
+ static void Check(bool condition,string label){if(!condition)throw new Exception(label);Console.WriteLine("PASS lifecycle "+label);}
+ public static void Run(){
+  var p=new LifecycleHarness();p.RestoreProtection();Check(!p.IsReady()&&p.installs==0,"no patches before initialization");
+  p.initialized=true;p.RestoreProtection();Check(!p.IsReady()&&p.installs==0,"missing dependency remains closed without poisoning storage health");
+  p.PreventLooting=new Plugin{Name="PreventLooting"};p.OnPluginLoaded(p.PreventLooting);Check(p.installs==0,"dependency repair waits until next tick");p.Drain();Check(p.IsReady()&&p.installs==1,"late dependency restores healthy startup");
+  var old=p.PreventLooting;var entity=new BaseEntity();p.ledger.Entities[1]=entity;var owner=new Plugin();p.events["old"]=new Event{Id="old",Owner=owner};
+  p.OnPluginUnloaded(old);Check(!p.IsReady()&&p.healthy&&p.events.Count==0&&entity.IsDestroyed&&p.ledger.Entities.Count==0,"dependency unload tears down events but retains storage health");
+  Check(owner.Calls.Contains("OnMobileCombatFailure"),"event owner notified of lost protection");
+  p.PreventLooting=new Plugin{Name="PreventLooting"};p.OnPluginLoaded(p.PreventLooting);p.Drain();Check(p.IsReady()&&ReferenceEquals(p.lastPatched,p.PreventLooting)&&!ReferenceEquals(p.lastPatched,old)&&p.harmony.removals==1,"reload patches replacement dependency after removing old patches");
+  p.OnPluginLoaded(p.PreventLooting);p.Drain();Check(p.harmony.removals==2,"repeated dependency callback removes previous patch set");
+  int before=p.installs;p.healthy=false;p.OnPluginLoaded(p.PreventLooting);p.Drain();Check(!p.IsReady()&&p.installs==before&&!p.healthy,"storage failure never revived by dependency load");
+  p=new LifecycleHarness{initialized=true,PreventLooting=new Plugin{Name="PreventLooting"},failInstall=true};p.RestoreProtection();Check(!p.IsReady()&&p.healthy,"patch failure distinct from storage health");p.failInstall=false;p.RestoreProtection();Check(p.IsReady(),"retry repairs transient patch failure");
+  p=new LifecycleHarness{ledger=null};p.OnPluginUnloaded(p.BetterLoot);Check(!p.IsReady(),"dependency unload before ledger initialization does not throw");
+ }
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dotnet', default='dotnet')
+    args = parser.parse_args()
+    source = (ROOT / 'src/plugins/MobileEventCombat.cs').read_text()
+    spawn = member(source, 'SpawnHeli')
+    assert spawn.index('ai.hasInterestZone = true') < spawn.index('heli.Spawn()') < spawn.index('InitializeEscortPosition(') < spawn.index('TickEscort(')
+    assert 'InitializeEscortPosition(' not in member(source, 'TickEscort')
+    names = ['TankAttackPrefix', 'InitializeEscortPosition', 'Escort', 'AdvanceEscort', 'RestoreEscort', 'TickEscort', 'DestinationPrefix', 'EscortOrbitPrefix', 'Event', 'NpcSource', 'Record', 'Ledger', 'Rules', 'DeathState', 'Reward', 'Boss',
+             'CompleteEvent', 'EndEvent', 'ClearFire', 'LiveEmitter', 'Damage', 'OnEntitySpawned',
+             'FinalizeDeath', 'DeathPrefix', 'DeathFinalizer', 'UpdateEvent', 'CanComplete', 'HasPendingBossDeath', 'CheckCrashTimeout', 'Transfer', 'Container', 'Source', 'FlameTickPrefix']
+    code = STUBS + '\n'.join(member(source, name) for name in names) + '\n}'
+    code += LIFECYCLE + '\n'.join(member(source, name) for name in ['RestoreProtection', 'OnPluginLoaded', 'OnPluginUnloaded', 'IsReady']) + '\n}'
+    with tempfile.TemporaryDirectory(prefix='mobile-combat-test-') as directory:
+        work = Path(directory)
+        (work / 'Program.cs').write_text(code)
+        (work / 'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
+        (work / 'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><NoWarn>0649</NoWarn></PropertyGroup></Project>')
+        subprocess.run([args.dotnet, 'run', '--project', str(work / 'Test.csproj'), '--verbosity', 'quiet'], check=True)
+
+
+if __name__ == '__main__':
+    main()

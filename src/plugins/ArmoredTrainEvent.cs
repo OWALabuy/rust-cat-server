@@ -11,11 +11,11 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.1.0")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.8")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
-        [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot;
+        [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot, MobileEventCombat, MobileEventRewards;
         private const string PatchId = "rustpve.armoredtrain";
         private const string DataFile = "ArmoredTrainEvent/state";
         private static ArmoredTrainEvent instance;
@@ -23,14 +23,29 @@ namespace Oxide.Plugins
         private Settings settings;
         private Ledger ledger;
         private bool healthy, patched, cleaning, spawning;
-        private double lastTick, lastMarker, lastSnapshot;
+        private double lastTick, lastMarker, lastSnapshot, nextMarkerWarning;
         private MapMarkerGenericRadius radiusMarker;
         private VendingMachineMapMarker nameMarker;
         private readonly Dictionary<ulong, BaseEntity> live = new Dictionary<ulong, BaseEntity>();
         private readonly Dictionary<BaseEntity, Claim> pending = new Dictionary<BaseEntity, Claim>();
         private static Claim corpseScope, npcDeathScope;
+        private sealed class NpcCorpseContext
+        {
+            public Claim Record;
+            public NPCPlayer Npc;
+            public ItemContainer Main,Wear,Belt;
+            public NPCPlayerCorpse Corpse;
+        }
+        private static NpcCorpseContext npcCorpseContext;
+        private static NPCPlayerCorpse npcTransferCorpse;
+
         private BaseEntity spawningEntity;
         private TrainCar spawnCouplingPartner;
+        private static readonly FieldInfo SenseListenRange = AccessTools.Field(typeof(AIBrainSenses), "listenRange");
+        private readonly Dictionary<ulong, double> nextDeckCombatState = new Dictionary<ulong, double>();
+        private readonly Dictionary<ulong, BasePlayer> deckCombatTargets = new Dictionary<ulong, BasePlayer>();
+        private readonly Dictionary<ulong, Vector3> deckTargets = new Dictionary<ulong, Vector3>();
+        private readonly Dictionary<ulong, double> deckNextMove = new Dictionary<ulong, double>();
         private readonly HashSet<ItemContainer> supplyContainers = new HashSet<ItemContainer>();
         private Session Current => ledger?.Current;
         private static double Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
@@ -45,16 +60,34 @@ namespace Oxide.Plugins
             public string ScientistPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab";
             public string TurretPrefab = "assets/prefabs/npc/autoturret/autoturret_deployed.prefab";
             public string CratePrefab = "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab";
-            // Actual wagon deck coordinates require staging inspection on the installed build.
-            public Vector3[] ScientistLocalPositions = { new Vector3(-1,1.8f,-3), new Vector3(1,1.8f,0), new Vector3(-1,1.8f,3) };
-            public Vector3 TurretLocalPosition = new Vector3(0,1.8f,4.5f);
-            public Vector3 CrateLocalPosition = new Vector3(0,1.8f,-4.5f);
+            public List<string> ValidatedTiers = new List<string>();
+            public string HeavyScientistPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab";
+            public string TankWagonPrefab = "assets/content/vehicles/trains/wagons/trainwagona.entity.prefab";
+            public Vector3 TankLocalPosition = new Vector3(0,1.8f,0);
+            public float DeckMovementSpeed = .8f;
+            public float DeckHalfWidth = 1.9f;
+            public float DeckHalfLength = 6;
+            // Candidate layouts. Each role remains gated until boarding, floor and fire arcs are checked in game.
+            public Vector3[] GuardNpcPositions = {
+                new Vector3(-1.45f,1.8f,-4),new Vector3(1.45f,1.8f,-4),
+                new Vector3(-1.45f,1.8f,-1),new Vector3(1.45f,1.8f,-1),
+                new Vector3(-1.45f,1.8f,2),new Vector3(1.45f,1.8f,2) };
+            public Vector3[] CargoNpcPositions = {
+                new Vector3(-1.55f,1.8f,-4),new Vector3(1.55f,1.8f,-4),
+                new Vector3(-1.55f,1.8f,-1),new Vector3(1.55f,1.8f,-1),
+                new Vector3(-1.55f,1.8f,2),new Vector3(1.55f,1.8f,2) };
+            public Vector3 TurretLocalPosition = new Vector3(0,1.8f,5.2f);
+            public Vector3[] CargoCratePositions = { new Vector3(0,1.8f,-3),new Vector3(0,1.8f,0),new Vector3(0,1.8f,3) };
         }
         // BEGIN TRAIN PURE RULES
-        private enum Phase { Forming, Patrol, Combat, Looting, Closed }
+        private enum Phase { Forming, Patrol, Combat, Looting, Closed, Settling }
         private sealed class Session
         {
             public string Id = Guid.NewGuid().ToString("N");
+            public string Tier = "normal";
+            public bool RewardGranted, BossLootExtended;
+            public List<ulong> Bosses = new List<ulong>();
+            public HashSet<ulong> DefeatedBosses = new HashSet<ulong>();
             public Phase Phase = Phase.Forming;
             public List<ulong> Members = new List<ulong>();
             public List<ulong> Cars = new List<ulong>();
@@ -65,28 +98,66 @@ namespace Oxide.Plugins
             public double PatrolSeconds, AbsentSince, LootUntil, BlockedSince;
             public float X, Y, Z;
         }
+        private sealed class TierSpec
+        {
+            public string Key, Name;
+            public string[] Roles;
+            public int[] Normal, Heavy, Turrets, Crates;
+            public int Tanks, Helis;
+            public int NpcCount => Normal.Sum()+Heavy.Sum();
+            public int EnemyCount => NpcCount+Turrets.Sum();
+            public int BossCount => Tanks+Helis;
+            public int BoxCount => Crates.Sum();
+        }
         private static class Rules
         {
+            public static TierSpec Spec(string key)
+            {
+                switch (key)
+                {
+                    case "normal": return new TierSpec { Key=key,Name="普通",Roles=new[]{"guard","cargo"},Normal=new[]{4,2},Heavy=new[]{0,0},Turrets=new[]{1,1},Crates=new[]{0,2} };
+                    case "elite": return new TierSpec { Key=key,Name="精英",Roles=new[]{"guard","cargo","cargo"},Normal=new[]{2,3,3},Heavy=new[]{4,0,0},Turrets=new[]{1,0,1},Crates=new[]{0,2,1} };
+                    case "heavy": return new TierSpec { Key=key,Name="重装",Roles=new[]{"tank","guard","cargo","cargo"},Normal=new[]{0,2,4,4},Heavy=new[]{0,4,2,2},Turrets=new[]{0,1,0,1},Crates=new[]{0,0,2,2},Tanks=1,Helis=1 };
+                    case "hell": return new TierSpec { Key=key,Name="地狱",Roles=new[]{"tank","guard","cargo","tank","guard","cargo"},Normal=new[]{0,2,4,0,2,4},Heavy=new[]{0,4,2,0,4,2},Turrets=new[]{0,1,1,0,1,1},Crates=new[]{0,0,3,0,0,3},Tanks=2,Helis=2 };
+                    default: return null;
+                }
+            }
+            public static bool Dependencies(bool core, bool rewards, bool opening) => core && (!opening || rewards);
+            public static string SelectTier(float roll) => roll < 50 ? "normal" : roll < 80 ? "elite" : roll < 95 ? "heavy" : "hell";
+            public static float DeckCoordinate(float desired,float anchor,float roam,float limit) => Math.Max(-limit,Math.Min(limit,Math.Max(anchor-roam,Math.Min(anchor+roam,desired))));
+            public static string HeavyWeapon(int index) => index%4 < 2 ? "lmg.m249" : index%4 == 2 ? "flamethrower" : "shotgun.spas12";
+            public static bool CombatRoster(Session s)
+            {
+                var t=Spec(s?.Tier); return t!=null && s.Enemies.Count==t.EnemyCount && s.Enemies.Distinct().Count()==t.EnemyCount &&
+                    s.Bosses.Count==t.BossCount && s.Bosses.Distinct().Count()==t.BossCount;
+            }
+            public static bool AllDefeated(Session s) => CombatRoster(s) && s.Enemies.All(s.Defeated.Contains) && s.Bosses.All(s.DefeatedBosses.Contains);
             public static bool Claim(Session s, IEnumerable<ulong> members)
             {
-                if (s == null || s.Phase != Phase.Patrol || s.PatrolSeconds >= 1800 || s.Enemies.Count != 8 || s.Enemies.All(s.Defeated.Contains)) return false;
+                if (s == null || s.Phase != Phase.Patrol || s.PatrolSeconds >= 3600 || !CombatRoster(s) || AllDefeated(s)) return false;
                 var copy = members.Where(x => x != 0).Distinct().ToList();
                 if (copy.Count == 0) return false;
                 s.Members = copy; s.Phase = Phase.Combat; s.AbsentSince = 0; return true;
             }
-            public static bool ReturnToPatrol(Session s, double now, bool present)
+            public static bool ReturnToPatrol(Session s, double now, bool present, bool pendingBossDeath = false)
             {
-                if (s == null || s.Phase != Phase.Combat || s.Enemies.All(s.Defeated.Contains)) return false;
+                if (s == null || s.Phase != Phase.Combat || AllDefeated(s) || pendingBossDeath) return false;
                 if (present) { s.AbsentSince = 0; return false; }
                 if (s.AbsentSince == 0) { s.AbsentSince = now; return false; }
                 if (now - s.AbsentSince < 300) return false;
                 s.Members.Clear(); s.AbsentSince = 0; s.Phase = Phase.Patrol; return true;
             }
+            public static bool BeginSettlement(Session s, bool bossesComplete)
+            {
+                var t=Spec(s?.Tier);
+                if (s==null || s.Phase!=Phase.Combat || !bossesComplete || !AllDefeated(s) ||
+                    s.Crates.Count!=t.BoxCount || s.Crates.Distinct().Count()!=t.BoxCount) return false;
+                s.Phase=Phase.Settling; return true;
+            }
             public static bool Win(Session s, double now)
             {
-                if (s == null || s.Phase != Phase.Combat || s.Enemies.Count != 8 || s.Enemies.Distinct().Count() != 8 ||
-                    !s.Enemies.All(x => s.Defeated.Contains(x)) || s.Crates.Count != 2 || s.Crates.Distinct().Count() != 2) return false;
-                s.Phase = Phase.Looting; s.LootUntil = now + 1200; return true;
+                if (s==null || s.Phase!=Phase.Settling || !s.RewardGranted || !s.BossLootExtended) return false;
+                s.Phase=Phase.Looting; s.LootUntil=now+1200; return true;
             }
             public static bool Transfer(bool sourceEvent, bool destinationEvent, bool same, bool corpseTransfer, bool serverCreation, bool authorizedPlayerDestination)
             {
@@ -101,6 +172,8 @@ namespace Oxide.Plugins
                 ulong expectedPrevious, ulong actualPrevious, bool blockersOnlyPartner, float gap, float angle, bool playerNearby)
                 => phase == Phase.Forming && spawnScope && !string.IsNullOrEmpty(eventId) && eventId == partnerEventId &&
                     expectedPrevious != 0 && expectedPrevious == actualPrevious && blockersOnlyPartner && gap*gap <= .5f && angle <= 25 && !playerNearby;
+            public static bool PlayerBlocksFormation(float x, float y, float z, float ex, float ey, float ez)
+                => Math.Abs(x) <= ex + .6f && Math.Abs(y) <= ey + 1.8f && Math.Abs(z) <= ez + .6f;
             public static bool SurfacePath(bool knownPathName, bool identityTransform, int vertexCount, bool allVerticesMatch)
                 => knownPathName && identityTransform && vertexCount >= 2 && allVerticesMatch;
             public static double Announce(double now, double planned) => Math.Max(planned, now + 300);
@@ -124,6 +197,8 @@ namespace Oxide.Plugins
         {
             public string Save;
             public string LastEndReason;
+            public string NextTier;
+            public HashSet<string> EventIds = new HashSet<string>();
             public Session Current;
             public double NextSpawn;
             public bool Announced;
@@ -133,7 +208,7 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig(); settings = Config.ReadObject<Settings>() ?? new Settings();
-            if (settings.SpeedMetresPerSecond <= 0 || settings.SpeedMetresPerSecond > 8 || settings.ScientistLocalPositions?.Length != 3)
+            if (settings.SpeedMetresPerSecond <= 0 || settings.SpeedMetresPerSecond > 8 || (settings.GuardNpcPositions?.Length ?? 0) < 6 || (settings.CargoNpcPositions?.Length ?? 0) < 6 || (settings.CargoCratePositions?.Length ?? 0) < 3 || settings.ValidatedTiers==null || settings.DeckMovementSpeed <= 0 || settings.DeckMovementSpeed > 2 || settings.DeckHalfWidth <= 0 || settings.DeckHalfLength <= 0)
                 throw new Exception("Invalid train configuration");
         }
         protected override void SaveConfig() => Config.WriteObject(settings, true);
@@ -153,30 +228,34 @@ namespace Oxide.Plugins
                     if (e != null && Rules.Identity(ledger.Save, SaveIdentity(), c.Prefab, e.PrefabName, c.Token, e.OwnerID)) live[c.Id] = e;
                 }
                 patched = InstallPatches();
+                if(Current!=null) ledger.EventIds.Add(Current.Id);
                 if (Current != null && Current.Phase != Phase.Closed)
                 {
-                    if (!Ready() || Current.Phase == Phase.Forming || !ValidateEntities()) Finish("恢复校验失败，活动安全结束");
-                    else { StopTrain(); UpdateDefences(); UnlockCrates(); UpdateMarkers(); }
+                    // Combat companion deliberately does not resurrect old Bosses. Never recreate a partial four-tier run.
+                    Finish("插件启动发现中断场次，安全撤离；不补敌人与奖励");
                 }
                 if (Current?.Phase == Phase.Closed) CleanupOwned(Current.Id);
                 if (ledger.NextSpawn == 0) Schedule();
-                Save(); lastTick = Now; timer.Every(1, Tick);
+                if(Rules.Spec(ledger.NextTier)==null) ledger.NextTier=Rules.SelectTier(UnityEngine.Random.Range(0f,100f));
+                Save(); lastTick = Now; timer.Every(1, Tick); timer.Every(.2f, DeckTick);
             }
             catch (Exception ex) { healthy = false; PrintError("Fail closed: " + ex); }
         }
-        private bool Ready() => healthy && patched && TruePVE != null && PreventLooting != null && BetterLoot != null &&
+        private bool Ready() => Rules.Dependencies(CoreReady(), MobileEventRewards != null && MobileEventRewards.Call("IsReady") is bool rewardsReady && rewardsReady, true);
+        private bool CoreReady() => healthy && patched && MobileEventCombat != null && MobileEventCombat.Call("IsReady") is bool combatReady && combatReady &&
+            TruePVE != null && PreventLooting != null && BetterLoot != null &&
             AccessTools.Field(BetterLoot.GetType(), "Initialized")?.GetValue(null) is bool initialized && initialized;
         private bool Save()
         {
             try { Interface.Oxide.DataFileSystem.WriteObject(DataFile, ledger); return true; }
             catch (Exception ex) { healthy = false; StopTrain(); PrintError("State write failed: " + ex.Message); return false; }
         }
-        private void Schedule() { ledger.NextSpawn = Now + UnityEngine.Random.Range(3600f, 5400f); ledger.Announced = false; }
+        private void Schedule() { ledger.NextSpawn = Now + UnityEngine.Random.Range(3600f, 5400f); ledger.Announced = false; ledger.NextTier = Rules.SelectTier(UnityEngine.Random.Range(0f,100f)); }
         [ConsoleCommand("armoredtrain.status")]
         private void Status(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && !arg.IsAdmin) return;
-            arg.ReplyWith($"Ready={Ready()} Auto={settings.AutomaticScheduling} Phase={Current?.Phase.ToString() ?? "none"} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
+            arg.ReplyWith($"Ready={Ready()} Auto={settings.AutomaticScheduling} Tier={Current?.Tier ?? ledger?.NextTier} Phase={Current?.Phase.ToString() ?? "none"} Bosses={Current?.Bosses.Count(x => !Current.DefeatedBosses.Contains(x)) ?? 0} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
         }
         [ConsoleCommand("armoredtrain.inspect")]
         private void Inspect(ConsoleSystem.Arg arg)
@@ -198,9 +277,11 @@ namespace Oxide.Plugins
         {
             if (arg.Connection != null && !arg.IsAdmin) return;
             if (!Ready() || Current != null && Current.Phase != Phase.Closed) { arg.ReplyWith("Protection unavailable or event already active."); return; }
-            bool staging = arg.Args != null && arg.Args.Length == 1 && arg.Args[0] == "staging";
-            if (!settings.DeckLayoutValidated && !staging) { arg.ReplyWith("Deck layout not validated. On an isolated staging server only, use armoredtrain.start staging to inspect and validate boarding, six NPC positions and two turret arcs."); return; }
-            StartEvent(); arg.ReplyWith("Train spawn attempted; inspect status. This is a real event with normal loot; use staging for testing.");
+            var words=arg.Args?.Select(x=>x.ToString()).ToArray() ?? new string[0];
+            bool staging = words.Contains("staging");
+            string tier = words.FirstOrDefault(x => Rules.Spec(x)!=null) ?? ledger.NextTier ?? "normal";
+            if ((!settings.DeckLayoutValidated || !settings.ValidatedTiers.Contains(tier)) && !staging) { arg.ReplyWith("Deck layout not validated. On an isolated staging server only, use armoredtrain.start staging to inspect and validate boarding, the selected tier deck positions, Boss loads and fire arcs."); return; }
+            StartEvent(tier); arg.ReplyWith("Train spawn attempted; inspect status. This is a real event with normal loot; use staging for testing.");
         }
         [ConsoleCommand("armoredtrain.stop")]
         private void StopCommand(ConsoleSystem.Arg arg)
@@ -216,9 +297,10 @@ namespace Oxide.Plugins
             if (e.net == null || ledger == null || !ledger.Entities.TryGetValue(e.net.ID.Value, out var c)) return null;
             return e.OwnerID == c.Token && e.PrefabName == c.Prefab ? c : null;
         }
+        private bool SharedEntity(BaseEntity e) => e!=null && MobileEventCombat?.Call("OwnsEntity",e) is bool owned && owned;
         private Claim Source(BaseEntity e)
         {
-            for (int n = 0; e != null && n < 6; n++, e = e.GetParentEntity()) { var c = Find(e); if (c != null) return c; }
+            for (int n = 0; e != null && n < 6; n++, e = e.GetParentEntity()) { if(SharedEntity(e)) return null; var c = Find(e); if (c != null) return c; }
             return null;
         }
         private Claim Prepare(BaseEntity e, Kind kind)
@@ -249,12 +331,30 @@ namespace Oxide.Plugins
                     Puts("Formation spawned " + kind + " pos=" + debugCar.transform.position + " frontWheel=" + debugCar.FrontWheelSplineDist +
                         " frontToFrontCoupling=" + debugCar.DistFrontWheelToFrontCoupling + " frontToRearCoupling=" + debugCar.DistFrontWheelToBackCoupling +
                         " pendingNativeKill=" + debugCar.IsInvoking(debugCar.KillMessage));
-                if (parent != null) { e.SetParent(parent, true, true); e.transform.localPosition = local; c.Parent = parent.net.ID.Value; c.Local = local; e.SendNetworkUpdateImmediate(); }
+                if (parent != null)
+                {
+                    if(kind==Kind.Crate && e is HackableLockedCrate cargo) BindTrainCargo(cargo,parent,local);
+                    else { e.SetParent(parent,true,true); e.transform.localPosition=local; e.SendNetworkUpdateImmediate(); }
+                    c.Parent=parent.net.ID.Value;c.Local=local;
+                }
                 if (e is LootContainer loot) loot.CancelInvoke(loot.SpawnLoot);
-                if (e is HackableLockedCrate h) { if (h.inventory == null || h.inventory.itemList.Count == 0) throw new Exception("Crate initial loot empty; refusing reward refill"); c.Filled = true; LockCrate(h, false); }
+                if (e is HackableLockedCrate h) { if (h.inventory == null || h.inventory.itemList.Count == 0) throw new Exception("Crate initial loot empty; refusing reward refill"); h.inventory.capacity = Math.Max(h.inventory.capacity,h.inventory.itemList.Count+2); c.Filled = true; LockCrate(h, false); }
                 Save(); return e;
             }
             catch { pending.Remove(e); if (e != null && !e.IsDestroyed) e.Kill(); throw; }
+        }
+        private void BindTrainCargo(HackableLockedCrate box,TrainCar parent,Vector3 local)
+        {
+            if(box==null || parent==null || Find(box)?.Kind!=Kind.Crate)throw new InvalidOperationException("Only registered train cargo may be attached");
+            var body=box.GetComponent<Rigidbody>();
+            if(body!=null)
+            {
+                if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
+                body.useGravity=false;body.isKinematic=true;
+            }
+            box.SetParent(parent,true,true);box.transform.localPosition=local;box.transform.localRotation=Quaternion.identity;
+            if(body!=null){body.position=box.transform.position;body.rotation=box.transform.rotation;}
+            box.syncPosition=true;box.SendNetworkUpdateImmediate();
         }
         private void OnEntitySpawned(BaseNetworkable n)
         {
@@ -288,7 +388,7 @@ namespace Oxide.Plugins
             }
             return result;
         }
-        private bool TryRailStart(TrainTrackSpline seed, HashSet<TrainTrackSpline> surfaceTracks, TrainCar[] obstacles, out RailStart start, out string reason)
+        private bool TryRailStart(TrainTrackSpline seed, HashSet<TrainTrackSpline> surfaceTracks, TrainCar[] obstacles, int rearClearance, out RailStart start, out string reason)
         {
             start = null; reason = "not-surface";
             if (seed == null || !surfaceTracks.Contains(seed) || seed.GetLength() <= 1) return false;
@@ -300,7 +400,7 @@ namespace Oxide.Plugins
             {
                 var forward = direction == 0 ? tangent : -tangent;
                 bool surface = true, occupied = false, reached = true, nearPlayer = false;
-                for (int offset = -60; offset <= 30; offset += 5)
+                for (int offset = -rearClearance; offset <= 30; offset += 5)
                 {
                     var point = seed.MoveAlongSpline(along,forward,offset,default(TrainTrackSpline.TrackRequest),
                         (result,request,part,length) => { surface &= surfaceTracks.Contains(part); return result; });
@@ -330,14 +430,15 @@ namespace Oxide.Plugins
             var counts = new Dictionary<string,int>();
             foreach (var candidate in surface.Take(128))
             {
-                TryRailStart(candidate,confirmed,obstacles,out var unused,out var reason);
+                TryRailStart(candidate,confirmed,obstacles,20*(Rules.Spec(ledger?.NextTier ?? "normal").Roles.Length+1)+10,out var unused,out var reason);
                 counts[reason] = counts.TryGetValue(reason,out var count) ? count+1 : 1;
             }
-            arg.ReplyWith(summary + "\nConnected corridor diagnostics (up to128 seed splines, both directions, rear60m/front30m): " + string.Join(", ",counts.Select(x => x.Key+"="+x.Value)));
+            arg.ReplyWith(summary + "\nConnected corridor diagnostics (up to128 seed splines, both directions, tier-sized rear/front30m): " + string.Join(", ",counts.Select(x => x.Key+"="+x.Value)));
         }
-        private void StartEvent()
+        private void StartEvent(string tier = null)
         {
             if (!Ready() || Current != null && Current.Phase != Phase.Closed) return;
+            var spec=Rules.Spec(tier ?? ledger.NextTier ?? "normal"); if(spec==null) return;
             spawning = true;
             try
             {
@@ -348,19 +449,20 @@ namespace Oxide.Plugins
                 var rejected = new Dictionary<string,int>();
                 foreach (var candidate in candidates)
                 {
-                    if (TryRailStart(candidate, surfaceTracks, obstacles, out rail, out var reason)) break;
+                    if (TryRailStart(candidate, surfaceTracks, obstacles,20*(spec.Roles.Length+1)+10, out rail, out var reason)) break;
                     rejected[reason] = rejected.TryGetValue(reason,out var count) ? count+1 : 1;
                 }
                 if (rail == null) throw new Exception("No clear connected surface corridor among " + candidates.Length + " sampled spawn splines: " + string.Join(", ",rejected.Select(x => x.Key+"="+x.Value)) + ". Use armoredtrain.tracks for diagnostics.");
-                ledger.Current = new Session(); if (!Save()) throw new Exception("Cannot begin event journal");
+                ledger.Current = new Session { Tier=spec.Key }; ledger.EventIds.Add(Current.Id); if (!Save()) throw new Exception("Cannot begin event journal");
                 var pos = rail.Position; var tangent = rail.Tangent;
                 var engine = Spawn(settings.EnginePrefab, pos, Quaternion.LookRotation(tangent), Kind.Engine) as TrainEngine;
                 if (engine == null || engine.FrontTrackSection == null) throw new Exception("Engine failed track placement");
                 Current.Cars.Add(engine.net.ID.Value);
                 TrainCar previous = engine;
-                for (int i = 0; i < 2; i++)
+                for (int i = 0; i < spec.Roles.Length; i++)
                 {
-                    var prefab = GameManager.server.FindPrefab(settings.WagonPrefab)?.GetComponent<TrainCar>();
+                    string wagonPrefab=spec.Roles[i]=="tank" ? settings.TankWagonPrefab : settings.WagonPrefab;
+                    var prefab = GameManager.server.FindPrefab(wagonPrefab)?.GetComponent<TrainCar>();
                     var offsetField = AccessTools.Field(typeof(TrainCar),"frontBogieLocalOffset");
                     if (prefab == null || offsetField == null || !(offsetField.GetValue(prefab) is Vector3 frontOffset))
                         throw new Exception("Wagon wheel/coupling geometry unavailable");
@@ -375,21 +477,67 @@ namespace Oxide.Plugins
                     var wagonPos = wheelPos - wagonRotation * frontOffset;
                     TrainCar wagon;
                     spawnCouplingPartner = previous;
-                    try { wagon = Spawn(settings.WagonPrefab,wagonPos,wagonRotation,Kind.Wagon) as TrainCar; }
+                    try { wagon = Spawn(wagonPrefab,wagonPos,wagonRotation,Kind.Wagon) as TrainCar; }
                     finally { spawnCouplingPartner = null; }
                     if (wagon == null || wagon.FrontTrackSection == null) throw new Exception("Wagon failed track placement");
                     Current.Cars.Add(wagon.net.ID.Value);
+                    AlignFormationCoupling(previous, wagon, surfaceTracks);
                     Puts("Formation wagon geometry: frontOffset=" + frontOffset + "; requestedWheelSeparation=" + wheelSeparation +
                         "; actualCouplingGap=" + Vector3.Distance(previous.rearCoupling.position,wagon.frontCoupling.position) +
                         "; headingDifference=" + Vector3.Angle(previous.transform.forward,wagon.transform.forward));
                     previous = wagon;
                 }
                 StopTrain(); Save();
+                if (!(MobileEventCombat.Call("RegisterEvent",Current.Id,this,Current.Tier,TrainCenter()) is bool registered) || !registered)
+                    throw new Exception("Combat companion registration failed");
                 string id = Current.Id;
-                timer.Once(2, () => { if (Current?.Id != id || Current.Phase != Phase.Forming) return; try { FormTrain(); } catch (Exception ex) { PrintError(ex.ToString()); Finish("编组或守军创建失败，活动取消"); } });
+                timer.Once(2, () => PrepareFormation(id, 8));
             }
             catch (Exception ex) { PrintError(ex.ToString()); Finish("装甲列车无法生成，本轮取消"); }
             finally { spawning = false; }
+        }
+        private void AlignFormationCoupling(TrainCar previous, TrainCar wagon, HashSet<TrainTrackSpline> surfaceTracks)
+        {
+            // Native Spawn rotates the body using BOTH bogies; its final coupler can differ
+            // from the tangent-based estimate. Correct only this empty, same-event wagon.
+            for (int step = 0; step < 12; step++)
+            {
+                if (previous.coupling.IsCoupledTo(wagon)) return;
+                var delta = previous.rearCoupling.position - wagon.frontCoupling.position;
+                if (delta.sqrMagnitude <= .25f) return;
+                if (delta.sqrMagnitude > 4f || Vector3.Angle(previous.transform.forward,wagon.transform.forward) > 25f)
+                    throw new Exception("Coupling geometry outside bounded correction");
+                float shift = Mathf.Clamp(Vector3.Dot(delta,wagon.transform.forward),-.15f,.15f);
+                if (Mathf.Abs(shift) < .005f) throw new Exception("Coupling lateral/vertical mismatch cannot be corrected along rail");
+                var next = wagon.FrontTrackSection.MoveAlongSpline(wagon.FrontWheelSplineDist,wagon.transform.forward,shift);
+                if (next.atEndOfLine || next.spline == null || !surfaceTracks.Contains(next.spline))
+                    throw new Exception("Coupling correction left validated surface rail");
+                wagon.OtherTrainCarTick(wagon.FrontTrackSection,wagon.FrontWheelSplineDist,shift);
+                if (!surfaceTracks.Contains(wagon.FrontTrackSection) || !surfaceTracks.Contains(wagon.RearTrackSection))
+                    throw new Exception("Coupling correction bogie left surface rail");
+            }
+            if (Vector3.SqrMagnitude(previous.rearCoupling.position-wagon.frontCoupling.position) > .25f)
+                throw new Exception("Coupling correction exhausted");
+        }
+        private void PrepareFormation(string eventId, int attempts)
+        {
+            if (Current?.Id != eventId || Current.Phase != Phase.Forming) return;
+            try
+            {
+                StopTrain();
+                for (int i=1;i<Current.Cars.Count;i++)
+                {
+                    var a=Entity(Current.Cars[i-1]) as TrainCar; var b=Entity(Current.Cars[i]) as TrainCar;
+                    if(a==null || b==null) throw new Exception("Formation car missing");
+                    if(a.coupling.IsCoupledTo(b) || a.coupling.TryCouple(b,TriggerTrainCollisions.Location.Rear)) continue;
+                    if(attempts<=0) throw new Exception("Native coupling rejected after bounded retry: pair="+i+
+                        " gap="+Vector3.Distance(a.rearCoupling.position,b.frontCoupling.position)+
+                        " angle="+Vector3.Angle(a.transform.forward,b.transform.forward));
+                    timer.Once(.25f,()=>PrepareFormation(eventId,attempts-1)); return;
+                }
+                FormTrain(); // Spawn combatants/rewards only after every connection succeeded.
+            }
+            catch(Exception ex) { PrintError(ex.ToString()); Finish("编组或守军创建失败，活动取消"); }
         }
         private void FormTrain()
         {
@@ -398,55 +546,282 @@ namespace Oxide.Plugins
                 var a = Entity(Current.Cars[i-1]) as TrainCar; var b = Entity(Current.Cars[i]) as TrainCar;
                 if (a == null || b == null || (!a.coupling.IsCoupledTo(b) && !a.coupling.TryCouple(b, TriggerTrainCollisions.Location.Rear))) throw new Exception("Native coupling rejected");
             }
-            foreach (var id in Current.Cars.Skip(1))
+            var spec=Rules.Spec(Current.Tier); string formingId=Current.Id; int heavyIndex=0;
+            for(int wagonIndex=0;wagonIndex<spec.Roles.Length;wagonIndex++)
             {
-                var wagon = (TrainCar)Entity(id);
-                foreach (var local in settings.ScientistLocalPositions)
+                if(Current?.Id!=formingId || Current.Phase!=Phase.Forming) throw new Exception("Formation cancelled by companion");
+                var wagon=(TrainCar)Entity(Current.Cars[wagonIndex+1]); string role=spec.Roles[wagonIndex];
+                if(role=="tank")
                 {
-                    var npc = Spawn(settings.ScientistPrefab, wagon.transform.TransformPoint(local), wagon.transform.rotation, Kind.Npc, wagon, local) as ScientistNPC;
-                    if (npc == null) throw new Exception("Invalid scientist prefab");
-                    npc.startHealth = 150; npc.InitializeHealth(150,150); npc.inventory.containerBelt.Clear();
-                    var gun = Supply(npc.inventory.containerBelt,"rifle.ak",1); if (gun == null) throw new Exception("NPC weapon failed");
-                    npc.UpdateActiveItem(gun.uid); npc.EquipWeapon(); Current.Enemies.Add(npc.net.ID.Value);
-                    if (npc.Brain?.Navigator?.Agent != null) npc.Brain.Navigator.Agent.enabled = false;
+                    var tank=MobileEventCombat.Call("SpawnTank",Current.Id,wagon.transform.TransformPoint(settings.TankLocalPosition),wagon.transform.rotation,(BaseEntity)wagon) as BaseEntity;
+                    if(tank?.net==null) throw new Exception("Tank cargo creation failed");
+                    Current.Bosses.Add(tank.net.ID.Value); Save(); continue;
                 }
-                var turret = Spawn(settings.TurretPrefab, wagon.transform.TransformPoint(settings.TurretLocalPosition), wagon.transform.rotation, Kind.Turret, wagon, settings.TurretLocalPosition) as AutoTurret;
-                if (turret == null) throw new Exception("Invalid turret prefab");
-                turret.InitializeHealth(1000,1000); turret.inventory.Clear();
-                if (Supply(turret.inventory,"rifle.ak",1) == null) throw new Exception("Turret AK insertion failed");
-                // Native inventory callback defers attachment .5 seconds. Ammunition requires an attached weapon now.
-                turret.UpdateAttachedWeapon();
-                if (turret.GetAttachedWeapon() == null) throw new Exception("Turret AK entity attachment failed");
-                if (Supply(turret.inventory,"ammo.rifle",128) == null) throw new Exception("Turret ammunition insertion failed after attachment");
-                turret.EnsureReloaded(); turret.SetIsOnline(false); Current.Enemies.Add(turret.net.ID.Value);
-                var box = Spawn(settings.CratePrefab, wagon.transform.TransformPoint(settings.CrateLocalPosition), wagon.transform.rotation, Kind.Crate, wagon, settings.CrateLocalPosition) as HackableLockedCrate;
-                if (box == null) throw new Exception("Invalid crate prefab"); Current.Crates.Add(box.net.ID.Value);
+                var slots=role=="guard" ? settings.GuardNpcPositions : settings.CargoNpcPositions;
+                int count=spec.Normal[wagonIndex]+spec.Heavy[wagonIndex];
+                for(int slot=0;slot<count;slot++)
+                {
+                    bool heavy=slot>=spec.Normal[wagonIndex]; string weapon=heavy ? Rules.HeavyWeapon(heavyIndex++) : "rifle.ak";
+                    var local=slots[slot];
+                    var npc=Spawn(heavy ? settings.HeavyScientistPrefab : settings.ScientistPrefab,wagon.transform.TransformPoint(local),wagon.transform.rotation,Kind.Npc,wagon,local) as ScientistNPC;
+                    if(npc==null) throw new Exception("Invalid scientist prefab");
+                    npc.startHealth=heavy ? 300 : 150; npc.InitializeHealth(npc.startHealth,npc.startHealth); npc.inventory.containerBelt.Clear();
+                    var gun=Supply(npc.inventory.containerBelt,weapon,1); if(gun==null) throw new Exception("NPC weapon failed: "+weapon);
+                    npc.UpdateActiveItem(gun.uid); npc.EquipWeapon(); Current.Enemies.Add(npc.net.ID.Value);
+                    if(!(MobileEventCombat.Call("RegisterNpc",Current.Id,npc) is bool npcRegistered) || !npcRegistered) throw new Exception("NPC fire/mounted compatibility registration failed");
+                    if(npc.Brain?.Navigator?.Agent!=null) npc.Brain.Navigator.Agent.enabled=false;
+                }
+                for(int turretIndex=0;turretIndex<spec.Turrets[wagonIndex];turretIndex++)
+                {
+                    var turret=Spawn(settings.TurretPrefab,wagon.transform.TransformPoint(settings.TurretLocalPosition),wagon.transform.rotation,Kind.Turret,wagon,settings.TurretLocalPosition) as AutoTurret;
+                    if(turret==null) throw new Exception("Invalid turret prefab");
+                    turret.InitializeHealth(1000,1000); turret.inventory.Clear();
+                    if(Supply(turret.inventory,"rifle.ak",1)==null) throw new Exception("Turret AK insertion failed");
+                    turret.UpdateAttachedWeapon();
+                    if(turret.GetAttachedWeapon()==null) throw new Exception("Turret AK entity attachment failed");
+                    if(Supply(turret.inventory,"ammo.rifle",128)==null) throw new Exception("Turret ammunition insertion failed after attachment");
+                    turret.EnsureReloaded(); turret.SetIsOnline(false); Current.Enemies.Add(turret.net.ID.Value);
+                }
+                for(int boxIndex=0;boxIndex<spec.Crates[wagonIndex];boxIndex++)
+                {
+                    var local=settings.CargoCratePositions[boxIndex];
+                    var box=Spawn(settings.CratePrefab,wagon.transform.TransformPoint(local),wagon.transform.rotation,Kind.Crate,wagon,local) as HackableLockedCrate;
+                    if(box==null) throw new Exception("Invalid crate prefab"); Current.Crates.Add(box.net.ID.Value);
+                }
             }
-            if (!ValidateEntities()) throw new Exception("Incomplete train");
-            Current.Phase = Phase.Patrol; Save(); UpdateMarkers(); PrintToChat("装甲列车已开始地表巡逻：100米内亲自命中可认领。清除6名守军及2座炮塔后开放2箱。");
+            for(int h=0;h<spec.Helis;h++)
+            {
+                var heli=MobileEventCombat.Call("SpawnHeli",Current.Id,TrainCenter()+new Vector3(h==0 ? -45 : 45,45,0)) as BaseEntity;
+                if(heli?.net==null) throw new Exception("Escort helicopter creation failed"); Current.Bosses.Add(heli.net.ID.Value); Save();
+            }
+            if(Current?.Id!=formingId || Current.Phase!=Phase.Forming || !ValidateEntities()) throw new Exception("Incomplete or cancelled train");
+            // Spawn/ServerInit assigns Brain, but Unity Start initializes its design later.
+            // Do not call Start/InitializeAI manually: Unity must initialize each brain exactly once.
+            timer.Once(.25f, () => CompleteFormation(formingId, Now + 10, 40));
+        }
+        private void CompleteFormation(string eventId, double deadline, int attempts)
+        {
+            if (Current?.Id != eventId || Current.Phase != Phase.Forming) return;
+            try
+            {
+                if (!CoreReady() || !ValidateEntities()) throw new InvalidOperationException("Formation entities or dependencies lost while waiting for AI");
+                var npcs = Current.Enemies.Select(Entity).OfType<ScientistNPC>().ToArray();
+                var waiting = npcs.FirstOrDefault(n => n.Brain?.Senses == null || n.Brain.Events == null ||
+                    n.Brain.Navigator == null || DeckAttackContainer(n.Brain) == null);
+                if (waiting != null)
+                {
+                    if (Now >= deadline || attempts <= 0)
+                        throw new InvalidOperationException("Deck AI initialization timeout: " + waiting.ShortPrefabName +
+                            " brain=" + (waiting.Brain != null) + " design=" + (waiting.Brain?.AIDesign != null) +
+                            " senses=" + (waiting.Brain?.Senses != null) + " attack=" + (DeckAttackContainer(waiting.Brain) != null));
+                    timer.Once(.25f, () => CompleteFormation(eventId, deadline, attempts - 1));
+                    return;
+                }
+                foreach (var npc in npcs)
+                {
+                    ConfigureDeckSenses(npc);
+                    if (npc.Brain.Navigator.Agent != null) npc.Brain.Navigator.Agent.enabled = false;
+                }
+                var spec = Rules.Spec(Current.Tier);
+                Current.Phase = Phase.Patrol; lastTick = Now;
+                if (!Save() || !SyncCombat()) return;
+                UpdateMarkers();
+                Puts("Formation AI ready: " + npcs.Length + " guards; event=" + eventId);
+                PrintToChat("["+spec.Name+"]装甲列车开始地表巡逻：清除全部守军、炮塔与陆空护卫后开放"+spec.BoxCount+"个主箱。");
+            }
+            catch (Exception ex)
+            {
+                PrintError(ex.ToString());
+                if (Current?.Id == eventId && Current.Phase != Phase.Closed) Finish("列车守军初始化失败，活动取消");
+            }
         }
         private bool ValidateEntities()
         {
-            if (Current.Cars.Count != 3 || Current.Enemies.Count != 8 || Current.Crates.Count != 2) return false;
-            if (Current.Cars.Any(id => !(Entity(id) is TrainCar)) || Current.Crates.Any(id => !Current.EmptyCrates.Contains(id) && !(Entity(id) is HackableLockedCrate))) return false;
-            if (Current.Enemies.Any(id => !Current.Defeated.Contains(id) && Entity(id) == null)) return false;
-            var head = Entity(Current.Cars[0]) as TrainCar;
-            return head?.completeTrain != null && head.completeTrain.NumTrainCars == 3 && Current.Cars.Skip(1).All(id => ((TrainCar)Entity(id)).completeTrain == head.completeTrain);
+            var spec=Rules.Spec(Current?.Tier);
+            if(spec==null || Current.Cars.Count!=spec.Roles.Length+1 || !Rules.CombatRoster(Current) || Current.Crates.Count!=spec.BoxCount) return false;
+            if(Current.Cars.Any(id=>!(Entity(id) is TrainCar)) || Current.Crates.Any(id=>!Current.EmptyCrates.Contains(id) && !(Entity(id) is HackableLockedCrate))) return false;
+            if(Current.Enemies.Any(id=>!Current.Defeated.Contains(id) && Entity(id)==null)) return false;
+            if(Current.Bosses.Any(id=>!Current.DefeatedBosses.Contains(id) && !(BaseNetworkable.serverEntities.Find(new NetworkableId(id)) is BaseEntity boss && SharedEntity(boss)))) return false;
+            var head=Entity(Current.Cars[0]) as TrainCar;
+            return head?.completeTrain!=null && head.completeTrain.NumTrainCars==spec.Roles.Length+1 && Current.Cars.Skip(1).All(id=>((TrainCar)Entity(id)).completeTrain==head.completeTrain);
         }
         private Vector3 Center => Current == null ? Vector3.zero : new Vector3(Current.X, Current.Y, Current.Z);
         private Vector3 TrainCenter() => Current.Cars.Select(Entity).Where(e => e != null).Select(e => e.transform.position).Aggregate(Vector3.zero, (a,b) => a+b) / Current.Cars.Count;
         private bool Fighter(BasePlayer p) => p != null && !p.IsNpc && Current != null && Rules.Fighter(Current.Members.Contains(p.userID), p.IsConnected, !p.IsDead(), p.IsSleeping(), Vector3.Distance(p.transform.position, Center));
         private bool ClaimAttack(BasePlayer p, BaseEntity target, HitInfo hit)
         {
-            if (Current?.Phase == Phase.Patrol && Current.PatrolSeconds + Math.Max(0,Now-lastTick) >= 1800) return false;
-            if (!Ready() || p == null || p.IsNpc || p.IsDead() || !p.IsConnected || p.IsSleeping() || hit.Initiator != p || hit.damageTypes.Total() <= 0 || Vector3.Distance(p.transform.position, target.transform.position) > 100) return false;
+            if (Current?.Phase == Phase.Patrol && Current.PatrolSeconds + Math.Max(0,Now-lastTick) >= 3600) return false;
+            if (!CoreReady() || p == null || p.IsNpc || p.IsDead() || !p.IsConnected || p.IsSleeping() || hit == null || hit.Initiator != p || target == null || hit.damageTypes.Total() <= 0 || Vector3.Distance(p.transform.position, target.transform.position) > 100 || Vector3.Distance(p.transform.position,TrainCenter())>150) return false;
             var team = p.currentTeam == 0 ? null : RelationshipManager.ServerInstance.FindTeam(p.currentTeam);
             if (!Rules.Claim(Current, team == null ? new ulong[] { p.userID } : team.members.Concat(new ulong[] { p.userID }))) return false;
             Current.PatrolSeconds += Math.Max(0,Now-lastTick); lastTick = Now;
             StopTrain(); var center = TrainCenter(); Current.X = center.x; Current.Y = center.y; Current.Z = center.z;
             foreach (var c in ledger.Entities.Values.Where(c => c.EventId == Current.Id && c.Kind != Kind.Corpse && c.Kind != Kind.Bag && !c.Dead)) c.Members = Current.Members.ToList();
             if (!Save()) { Finish("归属保存失败，活动结束"); return false; }
-            UpdateDefences(); UpdateMarkers(); PrintToChat("装甲列车已被队伍认领；其他玩家可围观。离场5分钟后将保留战斗进度重新巡逻。"); return true;
+            if(!SyncCombat()) return false; UpdateDefences(); UpdateMarkers(); PrintToChat("装甲列车已被队伍认领；其他玩家可围观。离场5分钟后将保留战斗进度重新巡逻。"); return true;
+        }
+        private bool SyncCombat()
+        {
+            if(Current==null || Current.Phase==Phase.Closed) return false;
+            if(Current.Phase==Phase.Looting && Current.BossLootExtended) return true;
+            bool fighting=Current.Phase==Phase.Combat;
+            var center=fighting || Current.Phase==Phase.Settling || Current.Phase==Phase.Looting ? Center : TrainCenter();
+            if(MobileEventCombat?.Call("UpdateEvent",Current.Id,center,fighting,Current.Members.ToArray()) is bool ok && ok) return true;
+            Finish("陆空火力归属同步失败，安全撤离"); return false;
+        }
+        private bool TryClaimMobileEvent(string eventId, BasePlayer attacker, BaseEntity target, HitInfo hit)
+        {
+            if(Current?.Id!=eventId) return false;
+            if(Current.Phase==Phase.Combat) return Fighter(attacker);
+            return ClaimAttack(attacker,target,hit);
+        }
+        private void OnMobileBossDefeated(string eventId, ulong entityId)
+        {
+            if(Current?.Id!=eventId || Current.Phase!=Phase.Combat || !Current.Bosses.Contains(entityId) || !Current.DefeatedBosses.Add(entityId)) return;
+            if(!Save()) { Finish("Boss战斗进度保存失败"); return; }
+            TrySettlement();
+        }
+        private void OnMobileCombatFailure(string eventId, string reason)
+        {
+            if(Current?.Id==eventId && Current.Phase!=Phase.Closed) Finish("陆空火力组件异常："+reason);
+        }
+        private void TrySettlement()
+        {
+            if(Current==null || Current.Phase!=Phase.Combat && Current.Phase!=Phase.Settling) return;
+            if(Current.Phase==Phase.Combat)
+            {
+                bool bossesDone=MobileEventCombat?.Call("CanComplete",Current.Id) is bool done && done;
+                if(!Rules.BeginSettlement(Current,bossesDone)) return;
+                if(!Save()) { Finish("无法保存结算预约"); return; }
+                StopTrain(); UpdateDefences(); if(!SyncCombat()) return;
+            }
+            if(!Current.RewardGranted)
+            {
+                var boxes=Current.Crates.Select(id=>Entity(id) as LootContainer).ToArray();
+                if(boxes.Length!=Rules.Spec(Current.Tier).BoxCount || boxes.Any(x=>x==null || x.IsDestroyed)) { Finish("主箱缺失，结算中断"); return; }
+                // Companion is idempotent by event ID. False keeps all main crates locked; no replacement rolls/items.
+                if(!(MobileEventRewards?.Call("GrantCompletion",Current.Id,Current.Tier,boxes) is bool granted) || !granted) return;
+                Current.RewardGranted=true; if(!Save()) { Finish("无法保存稀有奖励结算状态"); return; }
+            }
+            if(!Current.BossLootExtended)
+            {
+                if(!(MobileEventCombat?.Call("CompleteEvent",Current.Id) is bool extended) || !extended) return;
+                Current.BossLootExtended=true; if(!Save()) { Finish("无法保存提前掉落延长状态"); return; }
+            }
+            if(!Rules.Win(Current,Now)) return;
+            if(!Save()) { Finish("胜利保存失败"); return; }
+            StopTrain(); UnlockCrates(); UpdateMarkers();
+            PrintToChat("["+Rules.Spec(Current.Tier).Name+"]装甲列车全部敌人已清除！归属队伍可立即搜刮"+Current.Crates.Count+"个主箱，20分钟后撤离。");
+        }
+        private bool DeckFloor(TrainCar wagon, Vector3 local, out Vector3 grounded)
+        {
+            grounded=local;
+            if(Math.Abs(local.x)>settings.DeckHalfWidth || Math.Abs(local.z)>settings.DeckHalfLength) return false;
+            var origin=wagon.transform.TransformPoint(local)+wagon.transform.up*2;
+            foreach(var hit in Physics.RaycastAll(origin,-wagon.transform.up,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore).OrderBy(h=>h.distance))
+            {
+                var entity=hit.collider.ToBaseEntity();
+                if(entity!=wagon || Vector3.Dot(hit.normal,wagon.transform.up)<.65f) continue;
+                grounded=wagon.transform.InverseTransformPoint(hit.point)+Vector3.up*.05f; return true;
+            }
+            return false;
+        }
+        private static AIStateContainer DeckAttackContainer(BaseAIBrain brain)
+        {
+            var container=brain?.AIDesign?.GetFirstStateContainerOfType(AIState.Combat);
+            return container?.Events != null && container.Events.Any(e=>e.EventType==AIEventType.AttackTick) ? container : null;
+        }
+        private static void ConfigureDeckSenses(ScientistNPC npc)
+        {
+            if(npc?.Brain?.Senses==null || SenseListenRange==null || DeckAttackContainer(npc.Brain)==null)
+                throw new InvalidOperationException("Deck NPC native attack design/senses unavailable");
+            // Per-instance only: Senses cached this value during initialization.
+            npc.Brain.ListenRange=10f;
+            SenseListenRange.SetValue(npc.Brain.Senses,10f);
+        }
+        private static void DeckTargetMemory(BaseAIBrain brain,AIStateContainer container,BasePlayer target)
+        {
+            if(brain?.Events?.Memory==null || container==null) return;
+            if(brain.Events.CurrentInputMemorySlot>=0 && brain.Events.CurrentInputMemorySlot!=4) brain.Events.Memory.Entity.Set(target,brain.Events.CurrentInputMemorySlot);
+            if(container.InputMemorySlot>=0) brain.Events.Memory.Entity.Set(target,container.InputMemorySlot);
+            foreach(var attack in container.Events.Where(e=>e.EventType==AIEventType.AttackTick && e.InputEntityMemorySlot>=0))
+                brain.Events.Memory.Entity.Set(target,attack.InputEntityMemorySlot);
+        }
+        private BasePlayer UpdateDeckCombat(ScientistNPC npc,Claim claim)
+        {
+            var brain=npc.Brain; var container=DeckAttackContainer(brain);
+            if(brain?.Senses==null || brain.Events==null || brain.Navigator==null || container==null) return null;
+            // Native detection/LOS remains authoritative; never grant sight through the deck or walls.
+            var target=Current?.Phase==Phase.Combat && EnemyInZone(claim)
+                ? brain.Senses.Players.OfType<BasePlayer>().Where(Fighter)
+                    .Where(p=>Vector3.Distance(p.transform.position,npc.transform.position)<=brain.SenseRange && npc.CanSeeTarget(p))
+                    .OrderBy(p=>(p.transform.position-npc.transform.position).sqrMagnitude).FirstOrDefault() : null;
+            if(deckCombatTargets.TryGetValue(claim.Id,out var previous) && previous!=target)
+                brain.Senses.Memory.SetLOS(previous,false);
+            if(target==null)
+            {
+                deckCombatTargets.Remove(claim.Id); DeckTargetMemory(brain,container,null);
+                brain.Navigator.ClearFacingDirectionOverride(); return null;
+            }
+            deckCombatTargets[claim.Id]=target;
+            brain.Senses.Memory.SetKnown(target,npc,brain.Senses);
+            brain.Senses.Memory.SetLOS(target,true); // Fresh CanSeeTarget above, not guessed visibility.
+            DeckTargetMemory(brain,container,target);
+            brain.Navigator.SetFacingDirectionEntity(target);
+            brain.Navigator.ApplyFacingDirectionOverride(); // Native eye aim, independent of disabled Agent.
+            // Failed cover has no StateError edge in either actual prefab design. Re-enter a real
+            // attack-bearing container, at most once every two seconds; do not enable ground NavMesh.
+            if(brain.CurrentState?.StateType!=container.State &&
+                (!nextDeckCombatState.TryGetValue(claim.Id,out var next) || Now>=next))
+            {
+                nextDeckCombatState[claim.Id]=Now+2;
+                if(brain.SwitchToState(container.State,container.ID)) DeckTargetMemory(brain,container,target);
+            }
+            return target;
+        }
+        private void DeckTick()
+        {
+            if(!healthy || !patched || Current==null || Current.Phase!=Phase.Patrol && Current.Phase!=Phase.Combat) return;
+            try
+            {
+                foreach(var id in Current.Enemies.Where(id=>!Current.Defeated.Contains(id)))
+                {
+                    var npc=Entity(id) as ScientistNPC; if(npc==null) continue;
+                    var claim=Find(npc); var wagon=Entity(claim.Parent) as TrainCar;
+                    if(wagon==null) { Finish("驻车守军失去所属车厢"); return; }
+                    if(npc.GetParentEntity()!=wagon) npc.SetParent(wagon,true,true);
+                    if(npc.Brain?.Navigator?.Agent!=null) npc.Brain.Navigator.Agent.enabled=false;
+                    var visibleEnemy=UpdateDeckCombat(npc,claim);
+                    Vector3 target=claim.Local;
+                    if(Current.Phase==Phase.Combat)
+                    {
+                        if(!deckTargets.TryGetValue(id,out target) || !deckNextMove.TryGetValue(id,out var next) || Now>=next)
+                        {
+                            var enemy=visibleEnemy;
+                            var desired=enemy==null ? claim.Local : wagon.transform.InverseTransformPoint(enemy.transform.position);
+                            target=new Vector3(Rules.DeckCoordinate(desired.x,claim.Local.x,.4f,settings.DeckHalfWidth),claim.Local.y,
+                                Rules.DeckCoordinate(desired.z,claim.Local.z,.7f,settings.DeckHalfLength));
+                            target.x=Mathf.Clamp(target.x,-settings.DeckHalfWidth,settings.DeckHalfWidth);
+                            target.z=Mathf.Clamp(target.z,-settings.DeckHalfLength,settings.DeckHalfLength);
+                            deckTargets[id]=target; deckNextMove[id]=Now+UnityEngine.Random.Range(2f,4f);
+                        }
+                    }
+                    else { deckTargets.Remove(id); deckNextMove.Remove(id); }
+                    var local=npc.transform.localPosition;
+                    var step=Vector3.MoveTowards(local,target,settings.DeckMovementSpeed*.2f);
+                    if(!DeckFloor(wagon,step,out var grounded)) continue; // Never move off an unverified deck or onto track navmesh.
+                    var delta=wagon.transform.TransformPoint(grounded)-npc.transform.position;
+                    bool blocked=delta.sqrMagnitude>.0001f && Physics.CapsuleCastAll(npc.transform.position+wagon.transform.up*.35f,
+                        npc.transform.position+wagon.transform.up*1.5f,.28f,delta.normalized,delta.magnitude,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore).Any(h=>
+                        {
+                            var e=h.collider.ToBaseEntity(); return e!=null && e!=npc && e!=wagon && e.GetParentEntity()!=npc;
+                        });
+                    if(blocked) continue;
+                    npc.transform.localPosition=grounded; npc.SendNetworkUpdate();
+                }
+            }
+            catch(Exception ex) { PrintError(ex.ToString()); Finish("甲板移动控制异常，活动结束"); }
         }
         private void StopTrain()
         {
@@ -461,11 +836,11 @@ namespace Oxide.Plugins
             {
                 if (Current == null || Current.Phase == Phase.Closed)
                 {
-                    if (!settings.AutomaticScheduling || !settings.DeckLayoutValidated || !Ready()) return;
-                    if (!ledger.Announced && now >= ledger.NextSpawn-300) { ledger.NextSpawn = Rules.Announce(now,ledger.NextSpawn); ledger.Announced = true; Save(); PrintToChat("装甲列车将在5分钟后开始巡逻。"); }
+                    if (!settings.AutomaticScheduling || !settings.DeckLayoutValidated || !settings.ValidatedTiers.Contains(ledger.NextTier ?? "normal") || !Ready()) return;
+                    if (!ledger.Announced && now >= ledger.NextSpawn-300) { ledger.NextSpawn = Rules.Announce(now,ledger.NextSpawn); ledger.Announced = true; Save(); PrintToChat("["+Rules.Spec(ledger.NextTier).Name+"]装甲列车将在5分钟后开始巡逻。"); }
                     if (now >= ledger.NextSpawn) StartEvent(); return;
                 }
-                if (!Ready()) { Finish("保护依赖不可用，列车活动结束"); return; }
+                if (!Rules.Dependencies(CoreReady(), false, false)) { Finish("保护依赖不可用，列车活动结束"); return; }
                 if (Current.Phase == Phase.Forming) return;
                 if (now-lastMarker >= 5) UpdateMarkers();
                 if (!ValidateEntities()) { Finish("列车实体或编组丢失，活动结束"); return; }
@@ -473,8 +848,7 @@ namespace Oxide.Plugins
                 {
                     if (Entity(id) is ScientistNPC npc)
                     {
-                        var c = Find(npc); if (npc.Brain?.Navigator?.Agent != null) npc.Brain.Navigator.Agent.enabled = false;
-                        npc.transform.localPosition = c.Local; npc.SendNetworkUpdate();
+                        if (npc.Brain?.Navigator?.Agent != null) npc.Brain.Navigator.Agent.enabled = false;
                     }
                     if (Entity(id) is AutoTurret t && Current.Phase == Phase.Combat && t.GetTotalAmmo() < 30)
                         Supply(t.inventory,"ammo.rifle",128);
@@ -482,7 +856,7 @@ namespace Oxide.Plugins
                 if (Current.Phase == Phase.Patrol)
                 {
                     Current.PatrolSeconds += elapsed;
-                    if (Current.PatrolSeconds >= 1800) { Finish("列车无人认领巡逻累计30分钟，撤离"); return; }
+                    if (Current.PatrolSeconds >= 3600) { Finish("列车无人认领巡逻累计1小时，撤离"); return; }
                     var engine = (TrainCar)Entity(Current.Cars[0]);
                     bool hazard = engine.FrontTrackSection.HasValidHazardWithin(engine, engine.FrontWheelSplineDist, 0, 60, TrainTrackSpline.TrackSelection.Default, Math.Max(1, engine.GetTrackSpeed()), engine.RearTrackSection, null);
                     hazard |= BasePlayer.activePlayerList.Any(p => !p.IsNpc && Vector3.Distance(p.transform.position, engine.GetFrontOfTrainPos()) < 15 && Vector3.Dot(p.transform.position-engine.transform.position,engine.transform.forward) > 0);
@@ -502,14 +876,16 @@ namespace Oxide.Plugins
                 }
                 else if (Current.Phase == Phase.Combat)
                 {
-                    StopTrain();
-                    if (Rules.ReturnToPatrol(Current, now, BasePlayer.activePlayerList.Any(Fighter)))
+                    StopTrain(); TrySettlement();
+                    if (Rules.ReturnToPatrol(Current, now, BasePlayer.activePlayerList.Any(Fighter), MobileEventCombat?.Call("HasPendingBossDeath",Current.Id) is bool pendingDeath && pendingDeath))
                     {
                         foreach (var c in ledger.Entities.Values.Where(c => c.EventId == Current.Id && c.Kind != Kind.Corpse && c.Kind != Kind.Bag && !c.Dead)) c.Members.Clear();
-                        Save(); UpdateDefences(); UpdateMarkers(); PrintToChat("装甲列车解除归属并重新巡逻，剩余守军与炮塔不重生、不回血。");
+                        Save(); if(!SyncCombat()) return; UpdateDefences(); UpdateMarkers(); PrintToChat("装甲列车解除归属并重新巡逻，剩余守军与炮塔不重生、不回血。");
                     }
                 }
+                else if(Current.Phase==Phase.Settling) { StopTrain(); TrySettlement(); }
                 else if (Current.Phase == Phase.Looting && now >= Current.LootUntil) { Finish("装甲列车20分钟搜刮结束"); return; }
+                if(Current!=null && Current.Phase!=Phase.Closed && !SyncCombat()) return;
                 if (now-lastSnapshot >= 5) { Save(); lastSnapshot = now; }
             }
             catch (Exception ex) { PrintError(ex.ToString()); Finish("列车控制异常，活动安全结束"); }
@@ -532,15 +908,11 @@ namespace Oxide.Plugins
         private void OnEntityDeath(BaseCombatEntity entity, HitInfo hit)
         {
             var c = Find(entity); if (c == null || c.Dead || cleaning || (c.Kind != Kind.Npc && c.Kind != Kind.Turret)) return;
-            if (Current?.Id != c.EventId || Current.Phase != Phase.Combat || !Fighter(hit?.InitiatorPlayer)) { Finish("守军异常死亡，活动取消"); return; }
+            if (!DefenderAttack(entity,c,hit)) { Finish("守军异常死亡，活动取消"); return; }
             c.Dead = true; c.Members = Current.Members.ToList(); Current.Defeated.Add(c.Id);
             if (entity is AutoTurret turret) turret.inventory.Clear();
             if (!Save()) { Finish("战斗进度保存失败"); return; }
-            if (Rules.Win(Current,Now))
-            {
-                if (!Save()) { Finish("胜利保存失败"); return; }
-                StopTrain(); UnlockCrates(); UpdateMarkers(); PrintToChat("装甲列车守军已清除！归属队伍可立即搜刮2箱，20分钟后撤离。");
-            }
+            TrySettlement();
         }
         private void OnEntityKill(BaseNetworkable n)
         {
@@ -562,19 +934,38 @@ namespace Oxide.Plugins
             var copy = Prepare(corpse,Kind.Corpse); copy.EventId = c.EventId; copy.Members = c.Members.ToList();
             if (corpse.net != null) Attach(corpse,copy); return null;
         }
+        private bool EnemyInZone(Claim claim)
+        {
+            var entity=claim==null ? null : Entity(claim.Id);
+            return entity!=null && !entity.IsDestroyed && Vector3.Distance(entity.transform.position,Center)<=150;
+        }
+        private bool TeamTurret(AutoTurret turret)
+        {
+            return CoreReady() && Current?.Phase==Phase.Combat && turret!=null && !turret.IsDestroyed &&
+                !(turret is NPCAutoTurret) && turret.OwnerID!=0 && Current.Members.Contains(turret.OwnerID) && Find(turret)==null;
+        }
+        private bool DefenderAttack(BaseEntity victim,Claim record,HitInfo hit)
+        {
+            if(hit==null || victim==null || record==null || (record.Kind!=Kind.Npc && record.Kind!=Kind.Turret) || record.Dead ||
+                !CoreReady() || Current==null || Current.Id!=record.EventId || Current.Phase!=Phase.Combat || !EnemyInZone(record))return false;
+            // Only scientists accept team-owned automatic turrets. Activity turrets and Bosses still require a real participant.
+            return Fighter(hit.InitiatorPlayer) && ReferenceEquals(hit.Initiator,hit.InitiatorPlayer) ||
+                record.Kind==Kind.Npc && TeamTurret(hit.Initiator as AutoTurret);
+        }
         private bool? DamageDecision(BaseEntity victim, HitInfo hit)
         {
             if (victim == null || hit == null) return null;
+            if(SharedEntity(victim) || MobileEventCombat?.Call("OwnsDamage",hit) is bool sharedDamage && sharedDamage) return null;
             var target = Source(victim);
             if (target != null)
             {
-                if (Current?.Id == target.EventId && Current.Phase == Phase.Patrol && (target.Kind == Kind.Engine || target.Kind == Kind.Wagon || target.Kind == Kind.Npc || target.Kind == Kind.Turret)) ClaimAttack(hit.InitiatorPlayer,victim,hit);
-                if (target.Kind == Kind.Npc || target.Kind == Kind.Turret) return Ready() && Current?.Id == target.EventId && Current.Phase == Phase.Combat && !target.Dead && Fighter(hit.InitiatorPlayer) && hit.Initiator == hit.InitiatorPlayer;
+                if (hit.InitiatorPlayer != null && !hit.InitiatorPlayer.IsNpc && Current?.Id == target.EventId && Current.Phase == Phase.Patrol && (target.Kind == Kind.Engine || target.Kind == Kind.Wagon || target.Kind == Kind.Npc || target.Kind == Kind.Turret)) ClaimAttack(hit.InitiatorPlayer,victim,hit);
+                if (target.Kind == Kind.Npc || target.Kind == Kind.Turret) return DefenderAttack(victim,target,hit);
                 return false;
             }
             var source = Source(hit.Initiator) ?? Source(hit.WeaponPrefab) ?? Source(hit.Weapon);
             if (source == null) return null;
-            if (!Ready() || Current?.Id != source.EventId || Current.Phase != Phase.Combat || (source.Kind != Kind.Npc && source.Kind != Kind.Turret)) return false;
+            if (!CoreReady() || Current?.Id != source.EventId || Current.Phase != Phase.Combat || (source.Kind != Kind.Npc && source.Kind != Kind.Turret) || !EnemyInZone(source)) return false;
             if (victim is BasePlayer player) return Fighter(player);
             return victim is BaseVehicle && victim.OwnerID != 0 && Current.Members.Contains(victim.OwnerID) && Vector3.Distance(victim.transform.position,Center) <= 150;
         }
@@ -584,9 +975,16 @@ namespace Oxide.Plugins
             if (DamageDecision(victim,hit) != false) return null;
             hit.damageTypes.Clear(); hit.DidHit = false; hit.DoHitEffects = false; return true;
         }
-        private object OnNpcTarget(BaseEntity npc, BaseEntity target) => Find(npc)?.Kind == Kind.Npc && (Current?.Phase != Phase.Combat || !Fighter(target as BasePlayer)) ? (object)true : null;
-        private object CanEntityBeTargeted(BaseEntity target, BaseEntity attacker) => Find(attacker)?.Kind == Kind.Turret ? (object)(Current?.Phase == Phase.Combat && Fighter(target as BasePlayer)) : null;
-        private object OnTurretTarget(AutoTurret turret, BaseCombatEntity target) => Find(turret)?.Kind == Kind.Turret && (Current?.Phase != Phase.Combat || !Fighter(target as BasePlayer)) ? (object)false : null;
+        private object OnNpcTarget(BaseEntity npc, BaseEntity target) => Find(npc)?.Kind == Kind.Npc && (Current?.Phase != Phase.Combat || !EnemyInZone(Find(npc)) || !Fighter(target as BasePlayer)) ? (object)true : null;
+        private object CanEntityBeTargeted(BaseEntity target,BaseEntity attacker)
+        {
+            var record=Find(target);
+            if(record?.Kind==Kind.Npc && attacker is AutoTurret turret)
+                return Current?.Id==record.EventId && !record.Dead && EnemyInZone(record) && TeamTurret(turret);
+            return Find(attacker)?.Kind==Kind.Turret ? (object)(Current?.Phase==Phase.Combat && EnemyInZone(Find(attacker)) && Fighter(target as BasePlayer)) : null;
+        }
+        private object OnTurretTarget(AutoTurret turret,BaseCombatEntity target)
+        { return CanEntityBeTargeted(target,turret) is bool allowed && !allowed ? (object)false : null; }
         private object CanMountEntity(BasePlayer player, BaseMountable mount) => Source(mount) != null ? (object)false : null;
         private object CanPickupEntity(BasePlayer player, BaseEntity entity) => Source(entity) != null ? (object)false : null;
         private object OnTurretAuthorize(AutoTurret turret, BasePlayer player) => Find(turret) != null ? (object)false : null;
@@ -612,12 +1010,13 @@ namespace Oxide.Plugins
         }
         private bool CanTransfer(Item item, ItemContainer dest, BasePlayer sourcePlayer)
         {
+            if(NativeNpcCorpseTransfer(item,dest,sourcePlayer))return true;
             var e = ContainerEntity(item?.parent); var c = Source(e);
             var destination = ContainerEntity(dest); var d = Source(destination);
             bool same = item != null && ReferenceEquals(item.parent,dest);
             bool corpseTransfer = c != null && corpseScope == c && d?.Kind == Kind.Bag && d.EventId == c.EventId && d.Members.SequenceEqual(c.Members);
-            bool serverCreation = sourcePlayer == null && (supplyContainers.Contains(dest) || destination != null && ReferenceEquals(destination,spawningEntity) ||
-                d?.Kind == Kind.Corpse && npcDeathScope != null && d.EventId == npcDeathScope.EventId ||
+            bool serverCreation = sourcePlayer == null && ((MobileEventRewards?.Call("CanInsertReward",item,dest) is bool rewardInsert && rewardInsert) || supplyContainers.Contains(dest) || destination != null && ReferenceEquals(destination,spawningEntity) ||
+                d?.Kind == Kind.Corpse && npcDeathScope != null && ReferenceEquals(destination,npcCorpseContext?.Corpse) ||
                 d?.Kind == Kind.Bag && corpseScope != null && d.EventId == corpseScope.EventId);
             if (d != null && sourcePlayer != null) return false;
             return Rules.Transfer(c != null, d != null, same, corpseTransfer, serverCreation,
@@ -634,6 +1033,7 @@ namespace Oxide.Plugins
         {
             try
             {
+                harmony?.UnpatchAll(PatchId);
                 if (PreventLooting == null) throw new Exception("PreventLooting missing");
                 harmony = new Harmony(PatchId);
                 Patch(AccessTools.Method(PreventLooting.GetType(),"xCanLootEntity",new[] {typeof(BasePlayer),typeof(BaseEntity)}),nameof(PreventLootPrefix));
@@ -642,6 +1042,8 @@ namespace Oxide.Plugins
                 Patch(AccessTools.Method(typeof(LootContainer),"SpawnLoot",Type.EmptyTypes),nameof(LootPrefix));
                 Patch(AccessTools.Method(typeof(LootableCorpse),"DropItems",Type.EmptyTypes),nameof(CorpsePrefix),nameof(CorpseFinalizer));
                 Patch(AccessTools.Method(typeof(NPCPlayer),"CreateCorpse"),nameof(NpcCorpsePrefix),nameof(NpcCorpseFinalizer));
+                Patch(AccessTools.Method(typeof(LootableCorpse),"TakeFrom",new[]{typeof(BaseEntity),typeof(ItemContainer),typeof(ItemContainer),typeof(ItemContainer)}),nameof(NpcTakeFromPrefix),nameof(NpcTakeFromFinalizer));
+                Patch(AccessTools.Method(typeof(TrainCar),"DecayTick",Type.EmptyTypes),nameof(TrainDecayPrefix));
                 Patch(AccessTools.Method(typeof(TrainCar),"RPC_WantsUncouple"),nameof(TrainRpcPrefix));
                 var clear = AccessTools.Method(typeof(TrainCar),"SpaceIsClear",Type.EmptyTypes);
                 if (clear == null) throw new MissingMethodException("TrainCar.SpaceIsClear");
@@ -667,8 +1069,33 @@ namespace Oxide.Plugins
             var c = instance?.Find(__instance); if (c?.Kind != Kind.Crate) return true;
             if (c.LootAttempted || c.Filled) return false; c.LootAttempted = true; return true;
         }
-        private static void NpcCorpsePrefix(NPCPlayer __instance, out Claim __state) { __state = npcDeathScope; npcDeathScope = instance?.Find(__instance); }
-        private static void NpcCorpseFinalizer(Claim __state) { npcDeathScope = __state; }
+        private static void NpcCorpsePrefix(NPCPlayer __instance,out NpcCorpseContext __state)
+        {
+            __state=npcCorpseContext;
+            var r=instance?.Find(__instance);
+            npcCorpseContext=r?.Kind == Kind.Npc && __instance.inventory!=null ? new NpcCorpseContext{Record=r,Npc=__instance,Main=__instance.inventory.containerMain,Wear=__instance.inventory.containerWear,Belt=__instance.inventory.containerBelt} : null;
+            npcDeathScope=npcCorpseContext?.Record;
+        }
+        private static void NpcCorpseFinalizer(NpcCorpseContext __state)
+        { npcCorpseContext=__state;npcDeathScope=__state?.Record; }
+        private static void NpcTakeFromPrefix(LootableCorpse __instance,BaseEntity __0,ItemContainer __1,ItemContainer __2,ItemContainer __3,out NPCPlayerCorpse __state)
+        {
+            __state=npcTransferCorpse;npcTransferCorpse=null;
+            var context=npcCorpseContext;
+            if(context==null || !ReferenceEquals(__0,context.Npc) || !(__instance is NPCPlayerCorpse corpse) || corpse.containers!=null ||
+                !ReferenceEquals(__1,context.Main) || !ReferenceEquals(__2,context.Wear) || !ReferenceEquals(__3,context.Belt) ||
+                context.Corpse!=null && !ReferenceEquals(context.Corpse,corpse))return;
+            context.Corpse=corpse;npcTransferCorpse=corpse;
+        }
+        private static void NpcTakeFromFinalizer(NPCPlayerCorpse __state) { npcTransferCorpse=__state; }
+        private static bool NativeNpcCorpseTransfer(Item item,ItemContainer destination,BasePlayer actor)
+        {
+            var context=npcCorpseContext;
+            return actor==null && item?.parent!=null && destination!=null && context!=null && npcTransferCorpse!=null &&
+                ReferenceEquals(context.Corpse,npcTransferCorpse) && ReferenceEquals(destination.entityOwner,npcTransferCorpse) &&
+                (ReferenceEquals(item.parent,context.Main) || ReferenceEquals(item.parent,context.Wear) || ReferenceEquals(item.parent,context.Belt));
+        }
+
         private static void CorpsePrefix(LootableCorpse __instance, out Claim __state) { __state = corpseScope; corpseScope = instance?.Find(__instance); }
         private static void CorpseFinalizer(Claim __state) { corpseScope = __state; }
         private static void SpawnClearPostfix(TrainCar __instance, ref bool __result)
@@ -687,7 +1114,15 @@ namespace Oxide.Plugins
             {
                 var entity = c.ToBaseEntity(); return entity == partner || entity != null && entity.GetParentEntity() == partner;
             });
-            bool playerNearby = BasePlayer.activePlayerList.Any(p => !p.IsNpc && Vector3.Distance(p.transform.position,__instance.transform.position) < 25);
+            // A spectator near the train is not occupying the spawn volume. Keep a
+            // conservative player-sized margin around the oriented local wagon bounds.
+            bool playerNearby = BasePlayer.activePlayerList.Any(p =>
+            {
+                if (p.IsNpc) return false;
+                var delta = __instance.transform.InverseTransformPoint(p.transform.position) - __instance.bounds.center;
+                var ext = __instance.bounds.extents;
+                return Rules.PlayerBlocksFormation(delta.x,delta.y,delta.z,ext.x,ext.y,ext.z);
+            });
             if (Rules.ExpectedCouplingOverlap(instance.Current.Phase,expectedPartner,own?.EventId,partnerClaim?.EventId,
                 instance.Current.Cars.LastOrDefault(),partnerClaim?.Id ?? 0,onlyPartner,gap,angle,playerNearby))
             {
@@ -702,7 +1137,7 @@ namespace Oxide.Plugins
                     " registered=" + (claim == null ? "no" : claim.Kind.ToString());
             });
             instance.Puts("Formation SpaceIsClear=false car=" + __instance.ShortPrefabName + " pos=" + __instance.transform.position +
-                " bounds=" + __instance.bounds + "; blockers=" + string.Join(" | ",details));
+                " bounds=" + __instance.bounds + "; expectedPartner="+expectedPartner+"; onlyPartner="+onlyPartner+"; gap="+gap+"; angle="+angle+"; playerInSpawnVolume="+playerNearby+"; blockers=" + string.Join(" | ",details));
         }
         private static bool CouplingPrefix(TrainCouplingController __instance, TrainCar __0, ref bool __result)
         {
@@ -711,28 +1146,48 @@ namespace Oxide.Plugins
             if (a == null && b == null || a != null && b != null && a.EventId == b.EventId) return true;
             __result = false; return false;
         }
+        private static bool TrainDecayPrefix(TrainCar __instance)
+        {
+            var claim=instance?.Find(__instance);
+            return claim == null || (claim.Kind != Kind.Engine && claim.Kind != Kind.Wagon) ||
+                instance.Current == null || instance.Current.Phase == Phase.Closed || claim.EventId != instance.Current.Id;
+        }
         private static bool TrainRpcPrefix(TrainCar __instance) => instance?.Find(__instance) == null;
         private static bool TurretControlPrefix(AutoTurret __instance, ref bool __result) { if (instance?.Find(__instance) == null) return true; __result = false; return false; }
         private static bool NavigationPrefix(BaseNavigator __instance, ref bool __result) { if (instance?.Find(__instance.BaseEntity)?.Kind != Kind.Npc) return true; __result = false; return false; }
         private void UpdateMarkers()
         {
+            // UI failure must not cancel a valid battle or erase its cargo. Retry on the next map interval.
+            lastMarker = Now;
+            try { UpdateMarkerEntities(); }
+            catch (Exception ex)
+            {
+                if(Now >= nextMarkerWarning) { nextMarkerWarning=Now+30; PrintWarning("列车地图标记暂不可用，将重试："+ex.Message); }
+            }
+        }
+        private void UpdateMarkerEntities()
+        {
             if (Current == null || Current.Phase == Phase.Closed || Current.Cars.Count == 0) return;
             var pos = Current.Phase == Phase.Patrol || Current.Phase == Phase.Forming ? TrainCenter() : Center;
-            if (radiusMarker == null || radiusMarker.IsDestroyed)
+            if (radiusMarker == null || radiusMarker.IsDestroyed || radiusMarker.net == null)
             {
+                if(radiusMarker!=null && !radiusMarker.IsDestroyed) radiusMarker.Kill();
                 radiusMarker = GameManager.server.CreateEntity("assets/prefabs/tools/map/genericradiusmarker.prefab",pos) as MapMarkerGenericRadius;
                 if (radiusMarker == null) throw new Exception("Map radius prefab missing");
                 radiusMarker.enableSaving = false; radiusMarker.alpha = .65f; radiusMarker.radius = .25f;
                 radiusMarker.color1 = new Color(.9f,.45f,.05f); radiusMarker.color2 = Color.black; radiusMarker.Spawn();
+                if(radiusMarker.net==null || radiusMarker.IsDestroyed) throw new Exception("Map radius spawn failed");
             }
-            if (nameMarker == null || nameMarker.IsDestroyed)
+            if (nameMarker == null || nameMarker.IsDestroyed || nameMarker.net == null)
             {
+                if(nameMarker!=null && !nameMarker.IsDestroyed) nameMarker.Kill();
                 nameMarker = GameManager.server.CreateEntity("assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab",pos) as VendingMachineMapMarker;
                 if (nameMarker == null) throw new Exception("Map name prefab missing");
                 nameMarker.enableSaving = false; nameMarker.enabled = false; nameMarker.Spawn();
+                if(nameMarker.net==null || nameMarker.IsDestroyed) throw new Exception("Map name spawn failed");
             }
-            string label = Current.Phase == Phase.Patrol ? "巡逻·可认领" : Current.Phase == Phase.Looting ? "搜刮 " + Math.Ceiling(Math.Max(0,Current.LootUntil-Now)/60) + "分钟" : "已认领交战";
-            nameMarker.markerShopName = "装甲列车 | " + label + " | 战区150米";
+            string label = Current.Phase == Phase.Patrol ? "巡逻·可认领" : Current.Phase == Phase.Looting ? "搜刮 " + Math.Ceiling(Math.Max(0,Current.LootUntil-Now)/60) + "分钟" : Current.Phase==Phase.Settling ? "结算中·主箱锁定" : "已认领交战";
+            nameMarker.markerShopName = "["+Rules.Spec(Current.Tier).Name+"]装甲列车 | " + label + " | 战区150米";
             radiusMarker.transform.position = pos; radiusMarker.SendUpdate(); radiusMarker.SendNetworkUpdate();
             nameMarker.transform.position = pos; nameMarker.SendNetworkUpdate(); lastMarker = Now;
         }
@@ -748,22 +1203,23 @@ namespace Oxide.Plugins
             NextTick(() =>
             {
                 if (instance != this || ledger == null) return;
-                harmony?.UnpatchAll(PatchId); patched = InstallPatches();
+                patched = InstallPatches();
             });
         }
         private void OnPluginUnloaded(Plugin plugin)
         {
-            if (plugin == TruePVE || plugin == PreventLooting || plugin == BetterLoot) Finish("保护或奖池依赖卸载，活动结束");
+            if (plugin == TruePVE || plugin == PreventLooting || plugin == BetterLoot || plugin == MobileEventCombat) Finish("保护或奖池依赖卸载，活动结束");
             if (plugin == PreventLooting) patched = false;
         }
-        private void Finish(string reason)
+        private void Finish(string reason, bool maintenance = false)
         {
-            if (ledger == null) return;
+            if (ledger == null || Current?.Phase == Phase.Closed) return;
+            nextDeckCombatState.Clear(); deckCombatTargets.Clear();
             ledger.LastEndReason = reason;
             if (Current != null && Current.Phase != Phase.Closed)
             {
                 Puts("Finished train: " + reason + "; phase=" + Current.Phase + "; cars=" + Current.Cars.Count + "; enemies=" + Current.Enemies.Count + "; crates=" + Current.Crates.Count);
-                StopTrain(); RemoveMarkers(); Current.Phase = Phase.Closed; Save(); cleaning = true;
+                StopTrain(); Current.Phase = Phase.Closed; Save(); MobileEventCombat?.Call("EndEvent",Current.Id,maintenance); RemoveMarkers(); cleaning = true;
                 CleanupOwned(Current.Id);
                 PrintToChat(reason);
             }
@@ -796,10 +1252,11 @@ namespace Oxide.Plugins
         private void Unload()
         {
             // Owner-approved maintenance policy: abort, delete unclaimed event loot, never delete player belongings.
-            Finish("装甲列车插件维护：本场撤离，未取活动物资清除"); RemoveMarkers();
+            Finish("装甲列车插件维护：本场撤离，未取活动物资清除",true); RemoveMarkers();
             cleaning = true;
             try
             {
+                if(ledger!=null) foreach(var eventId in ledger.EventIds.Concat(ledger.Entities.Values.Select(c=>c.EventId)).Distinct()) MobileEventCombat?.Call("EndEvent",eventId,true);
                 if (ledger != null) foreach (var c in ledger.Entities.Values.Where(c => c.Kind == Kind.Corpse || c.Kind == Kind.Bag).ToArray())
                 {
                     var e = Entity(c.Id); if (e == null || Find(e) != c) continue;

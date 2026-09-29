@@ -6,4 +6,4 @@
 
 地图展示参考本服 RaidableBases 的圆圈加名称表现与 5 秒更新节奏，通过 Rust 原生 MapMarkerGenericRadius、VendingMachineMapMarker API 独立编写；未复制其 GPL 源码。圆圈是视觉定位提示，并非经校准的 150 米比例范围；名称标注实际交战半径。
 
-运行依赖：TruePVE、PreventLooting、BetterLoot。普通密码箱沿用现服原生／BetterLoot 填充，不新增奖池或主动调用 OilRigCards 注册。现有基础插件的许可不因此改变。
+运行依赖：TruePVE、PreventLooting、BetterLoot、MobileEventCombat、MobileEventRewards。主箱沿用现服原生／BetterLoot普通密码箱填充，共享奖励组件按已确认四档规则额外结算活动卡及直升机烟雾弹；车队不直接调用OilRigCards注册箱。坦克／武直战斗和提前掉落由自研MobileEventCombat登记管理。现有基础插件的许可不因此改变。
