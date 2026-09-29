@@ -13,7 +13,7 @@ using Rust.Ai.Gen2;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallenge", "OWALabuy", "1.1.1")]
+    [Info("TankChallenge", "OWALabuy", "1.1.2")]
     [Description("Four-tier smoke summoned PVE tank challenges with scientists, owned loot and durable refunds.")]
     public class TankChallenge : RustPlugin
     {
@@ -50,10 +50,10 @@ namespace Oxide.Plugins
         }
         private static readonly Dictionary<string, Tier> Tiers = new Dictionary<string, Tier>
         {
-            ["easy"] = new Tier { Name="简单", Skin=78802410201, Health=1000, Normal=6, Heavy=2, Crates=3 },
-            ["medium"] = new Tier { Name="中等", Skin=78802410202, Health=2000, Normal=7, Heavy=3, Crates=5 },
-            ["hard"] = new Tier { Name="困难", Skin=78802410203, Health=3000, Normal=8, Heavy=4, Crates=7 },
-            ["elite"] = new Tier { Name="精英", Skin=78802410204, Health=4000, Normal=10, Heavy=6, Crates=9 }
+            ["easy"] = new Tier { Name="简单", Skin=78802410201, Health=1000, Normal=6, Heavy=2, Crates=9 },
+            ["medium"] = new Tier { Name="中等", Skin=78802410202, Health=2000, Normal=7, Heavy=3, Crates=15 },
+            ["hard"] = new Tier { Name="困难", Skin=78802410203, Health=3000, Normal=8, Heavy=4, Crates=21 },
+            ["elite"] = new Tier { Name="精英", Skin=78802410204, Health=4000, Normal=10, Heavy=6, Crates=27 }
         };
         private sealed class Settings
         {
@@ -62,6 +62,8 @@ namespace Oxide.Plugins
             [JsonProperty("Cooldown seconds per player per tier")] public int Cooldown = 900;
             [JsonProperty("Challenge lifetime seconds")] public int Lifetime = 3600;
             [JsonProperty("Seconds without team in area")] public int Absence = 300;
+            [JsonProperty("Tank crates per difficulty")] public Dictionary<string,int> CrateCounts = new Dictionary<string,int>
+                { ["easy"]=9, ["medium"]=15, ["hard"]=21, ["elite"]=27 };
         }
         private sealed class Battle
         {
@@ -123,6 +125,15 @@ namespace Oxide.Plugins
             catch { settings = new Settings(); PrintError("Invalid configuration; player signals closed."); }
             settings.MaxActive = Mathf.Clamp(settings.MaxActive, 1, 16);
             settings.Cooldown = Math.Max(1, settings.Cooldown); settings.Lifetime = Math.Max(60, settings.Lifetime); settings.Absence = Math.Max(30, settings.Absence);
+            var defaultCrates=new Settings().CrateCounts;
+            if(settings.CrateCounts==null)settings.CrateCounts=new Dictionary<string,int>();
+            foreach(var pair in defaultCrates)
+            {
+                if(!settings.CrateCounts.TryGetValue(pair.Key,out int count)||count<1||count>64)
+                    settings.CrateCounts[pair.Key]=count=pair.Value;
+                Tiers[pair.Key].Crates=count;
+            }
+            SaveConfig();
         }
         protected override void SaveConfig() => Config.WriteObject(settings,true);
         private void Init() { instance = this; }
@@ -1213,7 +1224,7 @@ namespace Oxide.Plugins
         }
         [ConsoleCommand("tankchallenge.status")]
         private void Status(ConsoleSystem.Arg arg)
-        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.1 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
+        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.2 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
 
     }
 }
