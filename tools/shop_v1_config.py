@@ -28,6 +28,7 @@ def prepare(config: dict, overlay: dict) -> dict:
     result = copy.deepcopy(config)
     categories = result["Shop - Shop Categories"]
     catalog = result["Shop - Shop List"]
+    preserved = set(overlay.get("preserve_live_items", [])) & set(catalog)
     initial = {key for key, data in categories.items() if data["EnabledCategory"]}
     planned = {row["key"] for row in overlay["categories"]}
     legacy_keys = ["AgricultureBuyback", "CombatBuyback", "BasicTopups", "FarmSupplies", "ChallengeSupplies"]
@@ -40,7 +41,10 @@ def prepare(config: dict, overlay: dict) -> dict:
     if initial == planned:
         for row in overlay["categories"]:
             existing_items = categories[row["key"]]["Items"]
-            if existing_items != row["items"] and existing_items != [key for key in row["items"] if key not in {signal["key"] for signal in overlay.get("heli_signals", [])}]:
+            extra = [key for key in existing_items if key in preserved]
+            expected = row["items"] + extra
+            legacy_expected = [key for key in row["items"] if key not in {signal["key"] for signal in overlay.get("heli_signals", [])}] + extra
+            if existing_items != expected and existing_items != legacy_expected:
                 raise RuntimeError(f"Active category changed: {row['key']}")
     if initial == legacy:
         for old_key, row in zip(legacy_keys, overlay["categories"]):
@@ -74,9 +78,15 @@ def prepare(config: dict, overlay: dict) -> dict:
         if item is None or item["Shortname"] != row["shortname"]:
             raise RuntimeError(f"Item baseline changed: {row['key']}")
 
-    for item in catalog.values():
+    for key, item in catalog.items():
+        if key in preserved:
+            item["SellLimit"] = 0
+            item["SellLimitResetCoolDown"] = 0
+            continue
         item["EnableBuy"] = False
         item["EnableSell"] = False
+        item["SellLimit"] = 0
+        item["SellLimitResetCoolDown"] = 0
         item["Image"] = ""  # One legacy Imgur URL is unreachable and blocks image imports.
     for key, row in buys.items():
         item = catalog[key]
@@ -90,17 +100,11 @@ def prepare(config: dict, overlay: dict) -> dict:
         item = catalog[key]
         item["EnableSell"] = True
         item["SellPrice"] = row["price"]
-        item["SellLimit"] = row["quota"]
-        item["SellLimitResetCoolDown"] = overlay["quota_refill_seconds"]
-        item["SwapLimitToQuantitySoldLimit"] = True
-        item["SellQuantity"] = [1, 10, 100] if row["quota"] >= 100 else [1, 3, 10]
+        item["SellQuantity"] = row["quantity_buttons"]
         item["AllowSellOfUsedItems"] = False
     for key, row in deferred.items():
         item = catalog[key]
         item["SellPrice"] = row["price"]
-        item["SellLimit"] = row["quota"]
-        item["SellLimitResetCoolDown"] = overlay["quota_refill_seconds"]
-        item["SwapLimitToQuantitySoldLimit"] = True
         item["AllowSellOfUsedItems"] = False
 
     for row in overlay.get("heli_signals", []):
@@ -108,10 +112,10 @@ def prepare(config: dict, overlay: dict) -> dict:
         item.update({"EnableBuy": True, "EnableSell": True,
                      "BuyPrice": row["buy_price"], "SellPrice": row["sell_price"],
                      "BuyQuantity": [1], "SellQuantity": [1],
-                     "BuyLimit": row["quota"], "SellLimit": row["quota"],
+                     "BuyLimit": row["buy_quota"], "SellLimit": 0,
                      "BuyLimitResetCoolDown": overlay["quota_refill_seconds"],
-                     "SellLimitResetCoolDown": overlay["quota_refill_seconds"],
-                     "SwapLimitToQuantityBuyLimit": True, "SwapLimitToQuantitySoldLimit": True,
+                     "SellLimitResetCoolDown": 0,
+                     "SwapLimitToQuantityBuyLimit": True,
                      "AllowSellOfUsedItems": False})
 
     for category in categories.values():
@@ -123,10 +127,11 @@ def prepare(config: dict, overlay: dict) -> dict:
         if any(key not in catalog for key in row["items"]):
             raise RuntimeError(f"Unknown item in category {row['key']}")
         category = copy.deepcopy(template)
+        extra = [key for key in categories[row["key"]]["Items"] if key in preserved] if row["key"] in categories and initial == planned else []
         category.update({
             "DisplayName": row["name"], "Description": row["description"],
             "Permission": "", "Currency": "", "EnabledCategory": True,
-            "EnableNPC": False, "NPCId": "", "NpcIds": [], "Items": row["items"],
+            "EnableNPC": False, "NPCId": "", "NpcIds": [], "Items": row["items"] + extra,
         })
         categories[row["key"]] = category
     result["Set Default Global Shop to open"] = overlay["default_category"]

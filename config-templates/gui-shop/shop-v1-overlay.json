@@ -6,7 +6,7 @@
     {
       "key": "农业收购",
       "name": "农业收购",
-      "description": "余额：{0} 猫币。出售作物，额度用尽后 24 小时重置。",
+      "description": "余额：{0} 猫币。出售作物，无回收额度限制。",
       "items": [
         "Corn",
         "Potato",
@@ -17,7 +17,7 @@
     {
       "key": "战利品收购",
       "name": "战利品收购",
-      "description": "余额：{0} 猫币。军火可自用或回收；额度用尽后 24 小时重置。",
+      "description": "余额：{0} 猫币。军火可自用或回收，无回收额度限制。",
       "items": [
         "Timed Explosive Charge",
         "Rocket",
@@ -69,43 +69,71 @@
       "key": "Corn",
       "shortname": "corn",
       "price": 0.25,
-      "quota": 500
+      "quantity_buttons": [
+        1,
+        10,
+        100
+      ]
     },
     {
       "key": "Potato",
       "shortname": "potato",
       "price": 0.18,
-      "quota": 700
+      "quantity_buttons": [
+        1,
+        10,
+        100
+      ]
     },
     {
       "key": "Pumpkin",
       "shortname": "pumpkin",
       "price": 0.5,
-      "quota": 250
+      "quantity_buttons": [
+        1,
+        10,
+        100
+      ]
     },
     {
       "key": "Wheat",
       "shortname": "wheat",
       "price": 0.25,
-      "quota": 500
+      "quantity_buttons": [
+        1,
+        10,
+        100
+      ]
     },
     {
       "key": "Timed Explosive Charge",
       "shortname": "explosive.timed",
       "price": 6,
-      "quota": 20
+      "quantity_buttons": [
+        1,
+        3,
+        10
+      ]
     },
     {
       "key": "Rocket",
       "shortname": "ammo.rocket.basic",
       "price": 4,
-      "quota": 30
+      "quantity_buttons": [
+        1,
+        3,
+        10
+      ]
     },
     {
       "key": "MLRS Rocket",
       "shortname": "ammo.rocket.mlrs",
       "price": 3,
-      "quota": 30
+      "quantity_buttons": [
+        1,
+        3,
+        10
+      ]
     }
   ],
   "buy": [
@@ -198,26 +226,22 @@
     {
       "key": "M249",
       "shortname": "lmg.m249",
-      "price": 30,
-      "quota": 3
+      "price": 30
     },
     {
       "key": "L96 Rifle",
       "shortname": "rifle.l96",
-      "price": 25,
-      "quota": 2
+      "price": 25
     },
     {
       "key": "M39 Rifle",
       "shortname": "rifle.m39",
-      "price": 18,
-      "quota": 2
+      "price": 18
     },
     {
       "key": "LR-300 Assault Rifle",
       "shortname": "rifle.lr300",
-      "price": 22,
-      "quota": 2
+      "price": 22
     }
   ],
   "heli_signals": [
@@ -227,7 +251,7 @@
       "skin": 78802410101,
       "buy_price": 50,
       "sell_price": 25,
-      "quota": 4
+      "buy_quota": 4
     },
     {
       "key": "Heli Signal - Medium",
@@ -235,7 +259,7 @@
       "skin": 78802410102,
       "buy_price": 110,
       "sell_price": 55,
-      "quota": 4
+      "buy_quota": 4
     },
     {
       "key": "Heli Signal - Hard",
@@ -243,7 +267,7 @@
       "skin": 78802410103,
       "buy_price": 180,
       "sell_price": 90,
-      "quota": 4
+      "buy_quota": 4
     },
     {
       "key": "Heli Signal - Elite",
@@ -251,7 +275,13 @@
       "skin": 78802410104,
       "buy_price": 250,
       "sell_price": 125,
-      "quota": 4
+      "buy_quota": 4
     }
+  ],
+  "preserve_live_items": [
+    "坦克烟 - 简单",
+    "坦克烟 - 中等",
+    "坦克烟 - 困难",
+    "坦克烟 - 精英"
   ]
 }
