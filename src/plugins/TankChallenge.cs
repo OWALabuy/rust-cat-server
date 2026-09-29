@@ -59,7 +59,7 @@ namespace Oxide.Plugins
         {
             [JsonProperty("Allow player tank signals")] public bool Enabled = false;
             [JsonProperty("Maximum simultaneous challenges")] public int MaxActive = 4;
-            [JsonProperty("Cooldown seconds per player per tier")] public int Cooldown = 3600;
+            [JsonProperty("Cooldown seconds per player per tier")] public int Cooldown = 900;
             [JsonProperty("Challenge lifetime seconds")] public int Lifetime = 3600;
             [JsonProperty("Seconds without team in area")] public int Absence = 300;
         }
@@ -99,6 +99,7 @@ namespace Oxide.Plugins
         private sealed class Ledger
         {
             public string Wipe;
+            public bool CooldownReduced20260929;
             public List<Battle> Battles = new List<Battle>();
             public Dictionary<string, Refund> Refunds = new Dictionary<string, Refund>();
             public Dictionary<ulong, Dictionary<string,double>> Cooldowns = new Dictionary<ulong, Dictionary<string,double>>();
@@ -153,6 +154,14 @@ namespace Oxide.Plugins
                 string wipe=SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("O");
                 if(data.Wipe!=null&&data.Wipe!=wipe) data=new Ledger();
                 data.Wipe=wipe;healthy=true;initialized=true;
+                if(!data.CooldownReduced20260929 && settings.Cooldown==900)
+                {
+                    foreach(var tiers in data.Cooldowns.Values)
+                        foreach(var key in tiers.Keys.ToArray()) tiers[key]-=2700;
+                    foreach(var battle in data.Battles) battle.CooldownUntil-=2700;
+                    data.CooldownReduced20260929=true;
+                    if(!Save())return;
+                }
                 RestorePatches();
                 foreach(var ticket in data.Preparations.Values.ToArray())
                     if(!OriginalRestored(ticket.Owner,ticket.ItemUid,ticket.Amount))data.Refunds["prepare-"+ticket.Owner+"-"+ticket.ItemUid]=new Refund{Owner=ticket.Owner,Tier=ticket.Tier,OriginalItem=ticket.ItemUid,OriginalAmount=ticket.Amount};
