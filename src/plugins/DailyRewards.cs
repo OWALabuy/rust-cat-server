@@ -732,7 +732,7 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["Title"] = "Daily rewards & free draw", ["Status"] = "Today: {0}/90 min     Login days: {1}     Reset: {2} CST",
+                ["Title"] = "Daily rewards & free draw", ["Status"] = "Today's active total: {0}/90 min     Login days: {1}     Reset: {2} CST",
                 ["SignedState"] = "Signed in today (+1 draw)", ["CanSign"] = "Sign-in ready (+1 draw)",
                 ["SignProgress"] = "Sign-in unlocks after {0} active minutes", ["SignButton"] = "Sign in",
                 ["Locked"] = "Locked", ["Paid"] = "Received", ["Pending"] = "Ready to collect",
@@ -757,7 +757,7 @@ namespace Oxide.Plugins
             };
             var zh = new Dictionary<string, string>
             {
-                ["Title"] = "每日奖励与免费抽奖", ["Status"] = "今日有效在线：{0}/90 分钟    累计登录：{1} 天    刷新：{2} 北京时间",
+                ["Title"] = "每日奖励与免费抽奖", ["Status"] = "今日累计有效在线：{0}/90 分钟    累计登录：{1} 天    刷新：{2} 北京时间",
                 ["SignedState"] = "今日已签到（+1 抽）", ["CanSign"] = "可以签到（+1 抽）",
                 ["SignProgress"] = "有效在线满 {0} 分钟后可签到", ["SignButton"] = "签到",
                 ["Locked"] = "未解锁", ["Paid"] = "已领取", ["Pending"] = "待领取",
