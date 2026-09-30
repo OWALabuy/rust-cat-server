@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Portable Mini", "OWALabuy", "0.2.0")]
+    [Info("Portable Mini", "OWALabuy", "0.2.1")]
     [Description("Personal minicopters with owner recall and persistent stowed contents.")]
     public class PortableMini : RustPlugin
     {
@@ -296,6 +296,28 @@ namespace Oxide.Plugins
                 ? seconds : settings.StowSeconds;
         }
 
+        // Menu adapters always use the connected player's identity and the same storage path.
+        private object GetServerMenuState(BasePlayer player)
+        {
+            if (player == null || !player.IsConnected || player.IsNpc || !serverReady ||
+                data == null || !settings.Enabled || ambiguousOwners.Contains(player.userID)) return null;
+            return new Dictionary<string, object>
+            {
+                ["Seconds"] = StowSecondsFor(player.userID),
+                ["UsesDefault"] = !data.StowPreferences.ContainsKey(player.userID)
+            };
+        }
+
+        private bool SetServerMenuStowTime(BasePlayer player, string value)
+        {
+            if (GetServerMenuState(player) == null) return false;
+            int seconds = 0;
+            bool reset = value == "reset";
+            if (!reset && (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out seconds) ||
+                !ValidStowSeconds(seconds))) return false;
+            return SetStowPreference(player, reset, seconds);
+        }
+
         private void StowTimeCommand(BasePlayer player, string[] args)
         {
             if (!string.Equals(args[0], "time", StringComparison.OrdinalIgnoreCase) || args.Length > 2)
@@ -316,6 +338,11 @@ namespace Oxide.Plugins
                 Say(player, "TimeUsage");
                 return;
             }
+            SetStowPreference(player, reset, seconds);
+        }
+
+        private bool SetStowPreference(BasePlayer player, bool reset, int seconds)
+        {
             int previous;
             bool hadPrevious = data.StowPreferences.TryGetValue(player.userID, out previous);
             if (reset) data.StowPreferences.Remove(player.userID);
@@ -325,13 +352,14 @@ namespace Oxide.Plugins
                 if (hadPrevious) data.StowPreferences[player.userID] = previous;
                 else data.StowPreferences.Remove(player.userID);
                 Say(player, "TimeSaveFailed");
-                return;
+                return false;
             }
             Minicopter mini;
             if (live.TryGetValue(player.userID, out mini) && mini != null && !mini.IsDestroyed && !mini.AnyMounted())
                 emptySince[player.userID] = Time.realtimeSinceStartup;
             else emptySince.Remove(player.userID);
             Say(player, "TimeSaved", StowSecondsFor(player.userID));
+            return true;
         }
 
         private void Recall(BasePlayer owner, Minicopter mini, Vector3 position, Quaternion rotation)

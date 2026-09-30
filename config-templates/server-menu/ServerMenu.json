@@ -1,0 +1,13 @@
+{
+  "Enabled": true,
+  "ShowEntryButton": true,
+  "EntryAnchor": "1 1",
+  "EntryOffsetMin": "-170 -65",
+  "EntryOffsetMax": "-20 -30",
+  "Shop": true,
+  "Mini": true,
+  "Daily": true,
+  "Kits": true,
+  "Guide": true,
+  "Balance": true
+}

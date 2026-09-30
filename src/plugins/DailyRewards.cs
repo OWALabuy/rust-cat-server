@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Daily Rewards", "OWALabuy", "0.2.0")]
+    [Info("Daily Rewards", "OWALabuy", "0.2.1")]
     [Description("Daily sign-in, playtime rewards and a free draw in one panel.")]
     public class DailyRewards : RustPlugin
     {
@@ -446,6 +446,8 @@ namespace Oxide.Plugins
                 return false;
             }
         }
+
+        private bool IsServerMenuAvailable() => ready && settings != null && settings.Enabled;
 
         [ChatCommand("daily")]
         private void DailyCommand(BasePlayer player, string command, string[] args)

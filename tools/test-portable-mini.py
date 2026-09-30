@@ -30,7 +30,7 @@ CODE = '''using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
-class BasePlayer { public ulong userID; }
+class BasePlayer { public ulong userID; public bool IsConnected = true, IsNpc; }
 class Minicopter { public bool IsDestroyed, Mounted; public bool AnyMounted() => Mounted; }
 static class Time { public static float realtimeSinceStartup; }
 static class SaveRestore { public static string WipeId = "new"; }
@@ -40,10 +40,12 @@ class SaveData {
     public Dictionary<ulong,int> StowPreferences = new Dictionary<ulong,int>();
     public Dictionary<ulong,MiniState> Players = new Dictionary<ulong,MiniState>();
 }
-class Settings { public float StowSeconds = 30f; }
+class Settings { public float StowSeconds = 30f; public bool Enabled = true; }
 class Test {
     SaveData data = new SaveData();
     Settings settings = new Settings();
+    bool serverReady = true;
+    HashSet<ulong> ambiguousOwners = new HashSet<ulong>();
     Dictionary<ulong,Minicopter> live = new Dictionary<ulong,Minicopter>();
     Dictionary<ulong,float> emptySince = new Dictionary<ulong,float>();
     bool saveOk = true;
@@ -54,7 +56,7 @@ class Test {
     void Say(BasePlayer player,string key,params object[] args) { message=key; }
     void Capture(Minicopter mini,MiniState state) { captures++; }
     void KillIntentionally(Minicopter mini) { kills++; mini.IsDestroyed=true; }
-''' + '\n'.join(method(n) for n in ['ValidStowSeconds', 'StowSecondsFor', 'StowTimeCommand', 'PollAircraft', 'OnNewSave']) + '''
+''' + '\n'.join(method(n) for n in ['ValidStowSeconds', 'StowSecondsFor', 'GetServerMenuState', 'SetServerMenuStowTime', 'StowTimeCommand', 'SetStowPreference', 'PollAircraft', 'OnNewSave']) + '''
     static int checks;
     static void Check(bool value,string label) { if(!value) throw new Exception(label); checks++; }
     static void Main() {
@@ -91,6 +93,17 @@ class Test {
         Check(t.StowSecondsFor(1)==90 && t.data.Players.Count==0,"wipe retains preferences but clears aircraft");
         t.data.StowPreferences[2]=0; Check(t.StowSecondsFor(2)==45,"invalid stored preference falls back");
         Check(!ValidStowSeconds(float.NaN) && !ValidStowSeconds(float.PositiveInfinity),"nonfinite config rejected");
+        int before=t.saves;
+        var menu=(Dictionary<string,object>)t.GetServerMenuState(a);
+        Check((float)menu["Seconds"]==90 && !(bool)menu["UsesDefault"] && t.saves==before,"menu read only state");
+        Check(!t.SetServerMenuStowTime(a,"3601") && !t.SetServerMenuStowTime(a,"reset other") && t.saves==before,"menu rejects malformed values");
+        t.saveOk=false; Check(!t.SetServerMenuStowTime(a,"12") && t.StowSecondsFor(1)==90,"menu returns failed persistence and rollback");
+        t.saveOk=true;Check(t.SetServerMenuStowTime(b,"12") && t.StowSecondsFor(2)==12 && t.StowSecondsFor(1)==90,"menu owner isolation");
+        Check(t.SetServerMenuStowTime(b,"reset") && (bool)((Dictionary<string,object>)t.GetServerMenuState(b))["UsesDefault"],"menu reset uses existing persistence");
+        t.settings.Enabled=false;Check(t.GetServerMenuState(a)==null&&!t.SetServerMenuStowTime(a,"12"),"menu disabled feature");
+        t.settings.Enabled=true;t.serverReady=false;Check(t.GetServerMenuState(a)==null,"menu not ready");
+        t.serverReady=true;t.ambiguousOwners.Add(1);Check(t.GetServerMenuState(a)==null,"menu ambiguous owner");
+        b.IsConnected=false;Check(t.GetServerMenuState(b)==null&&!t.SetServerMenuStowTime(b,"12"),"menu disconnected player");
         Console.WriteLine(checks+" PortableMini behavior checks passed (stand-in entities/storage).");
     }
 }
