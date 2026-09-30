@@ -297,7 +297,7 @@ namespace Oxide.Plugins
     {
         #region References
 
-        [PluginReference] Plugin Economics, Kits, ImageLibrary, ServerRewards, LangAPI, HeliChallenge, TankChallenge;
+        [PluginReference] Plugin Economics, Kits, ImageLibrary, ServerRewards, LangAPI, HeliChallenge, TankChallenge, ShopRecycling, OilRigCards;
 
         #endregion
 
@@ -333,7 +333,7 @@ namespace Oxide.Plugins
         private Dictionary<string, ulong> _soldData;
         private Dictionary<ulong, ItemLimit> _limitsData;
         readonly Dictionary<string, string> _headers = new Dictionary<string, string> {{"Content-Type", "application/json"}};
-        private List<MonumentInfo> _monuments => TerrainMeta.Path.Monuments;
+        private List<MonumentInfo> _monuments = new List<MonumentInfo>();
         private bool _configChanged;
         private int playersMask = LayerMask.GetMask("Player (Server)");
 
@@ -388,6 +388,9 @@ namespace Oxide.Plugins
 
         internal class PluginConfig : SerializableConfiguration
         {
+            [JsonProperty("Safe recycling item keys")]
+            public List<string> SafeRecyclingItems = new List<string>();
+
             [JsonProperty("Carefully Edit This")]
             public CarefullyEdit Time = new CarefullyEdit();
             
@@ -2193,6 +2196,7 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
+            _monuments = UnityEngine.Object.FindObjectsOfType<MonumentInfo>().ToList();
             CheckConfig();
 
             /*if (_config.ShopCategories.ContainsKey(_config.DefaultShop) && _config.ShopCategories[_config.DefaultShop].EnabledCategory == false)
@@ -2765,6 +2769,13 @@ namespace Oxide.Plugins
                 },
                 GUIShopOverlayName);
 
+            if (ShopRecycling != null && ShopRecycling.IsLoaded)
+                container.Add(new CuiButton
+                {
+                    Button = { Command = "shop.recycle", Color = "0.18 0.45 0.26 0.95" },
+                    RectTransform = { AnchorMin = "0.59 0.14", AnchorMax = "0.73 0.19" },
+                    Text = { Text = "战后一键清包", FontSize = 16, Align = TextAnchor.MiddleCenter }
+                }, GUIShopOverlayName);
             return container;
         }
 
@@ -4464,8 +4475,8 @@ namespace Oxide.Plugins
                 if (!GiveItem(player, item))
                 {
                     item.Remove();
-                    item.DoRemove();
-                    AddCurrency(shopCategory, player, (data.GetSellPrice(player.UserIDString) * value), "economics");
+                    // Remove() handles scheduled item cleanup on this Rust build.
+                    AddCurrency(shopCategory, player, (data.GetBuyPrice(player.UserIDString) * value), "economics");
                 }
             }
 
@@ -4611,10 +4622,109 @@ namespace Oxide.Plugins
 
         #endregion
 
+        // Local recycling adapter: authorization and live price are shared with /shop.
+        private Dictionary<string, object> GetRecyclingOffer(BasePlayer player, Item actual, string requestedKey = null, string requestedCategory = null)
+        {
+            if (player == null || actual == null || actual.info == null || !_wipeReady || !_config.Economics || Economics == null
+                || !permission.UserHasPermission(player.UserIDString, Use)
+                || actual.blueprintTarget != 0 || actual.instanceData != null) return null;
+            foreach (string key in _config.SafeRecyclingItems)
+            {
+                if (requestedKey != null && key != requestedKey) continue;
+                ShopItem product;
+                if (!_config.ShopItems.TryGetValue(key, out product) || !product.EnableSell
+                    || product.Shortname != actual.info.shortname || product.SkinId != actual.skin
+                    || product.MakeBlueprint || !string.IsNullOrEmpty(product.KitName)
+                    || !product.Command.IsNullOrEmpty() || product.SellLimit > 0 || product.SellCooldown > 0
+                    || product.SellLimitResetCoolDown > 0 || actual.hasCondition && !product.AllowSellOfUsedItems && actual.condition < actual.info.condition.max) continue;
+                bool dedicatedCard = product.Shortname == "keycard_red" && product.SkinId != 0 && product.CraftAsDisplayName
+                    && actual.name == product.DisplayName && OilRigCards?.Call("IdentifyCard", actual) is string;
+                if (!dedicatedCard && (!string.IsNullOrEmpty(actual.name) || product.CraftAsDisplayName)) continue;
+                foreach (var category in _config.ShopCategories)
+                {
+                    if (requestedCategory != null && category.Key != requestedCategory) continue;
+                    if (!category.Value.EnabledCategory || !string.IsNullOrEmpty(category.Value.Currency)
+                        || IsShop(player, category.Key) != null || CheckAction(player, category.Key, key, "Sell") != null) continue;
+                    double price = product.GetSellPrice(player.UserIDString);
+                    if (double.IsNaN(price) || double.IsInfinity(price) || price <= 0) return null;
+                    return new Dictionary<string, object> { ["key"] = key, ["category"] = category.Key,
+                        ["shortname"] = product.Shortname, ["price"] = price, ["name"] = GetItemDisplayName(product.Shortname, product.DisplayName, player.UserIDString) };
+                }
+            }
+            return null;
+        }
+
+        private List<ItemContainer> GetRecyclingContainers(BasePlayer player)
+        {
+            var result = new List<ItemContainer>();
+            var type = _config.AllowedSellContainers;
+            if (type == InventoryTypes.ContainerMain || type == InventoryTypes.ContainerAll) result.Add(player.inventory.containerMain);
+            if (type == InventoryTypes.ContainerBelt || type == InventoryTypes.ContainerAll) result.Add(player.inventory.containerBelt);
+            if (type == InventoryTypes.ContainerWear || type == InventoryTypes.ContainerAll) result.Add(player.inventory.containerWear);
+            return result.Where(x => x != null).ToList();
+        }
+
+        private string CheckRecyclingAccess(BasePlayer player)
+        {
+            if (player == null || !_wipeReady || !_config.Economics || Economics == null || !permission.UserHasPermission(player.UserIDString, Use)) return "商店回收暂时不可用。";
+            if (_config.BlockMonuments && IsNearMonument(player)) return "此区域暂时不能使用商店。";
+            object veto = Interface.Oxide.CallHook("canShop", player);
+            return veto == null ? null : veto as string ?? "当前状态暂时不能使用商店。";
+        }
+
+        private string CheckRecyclingCatalog()
+        {
+            int count = 0; var errors = new List<string>();
+            foreach (var key in _config.SafeRecyclingItems)
+            {
+                ShopItem row;
+                if (!_config.ShopItems.TryGetValue(key, out row)) { errors.Add("Missing " + key); continue; }
+                var definition = ItemManager.FindItemDefinition(row.Shortname);
+                if (definition == null || definition.itemid != row.ItemId) errors.Add("Definition " + key);
+                if (!row.EnableSell || row.SellPrice <= 0 || double.IsNaN(row.SellPrice) || double.IsInfinity(row.SellPrice)) errors.Add("Price " + key);
+                if (!_config.ShopCategories.Values.Any(x => x.EnabledCategory && x.Items.Contains(key))) errors.Add("Invisible " + key);
+                if (row.SellLimit != 0 || row.SellLimitResetCoolDown != 0) errors.Add("Quota " + key);
+                if (row.Shortname == "keycard_red" && row.SkinId != 0)
+                {
+                    if (row.EnableBuy) errors.Add("Oil card buy enabled " + key);
+                    var probe = ItemManager.CreateByName(row.Shortname, 1, row.SkinId);
+                    if (probe == null) errors.Add("Oil card create " + key);
+                    else
+                    {
+                        try { if (!(OilRigCards?.Call("IdentifyCard", probe) is string)) errors.Add("Oil card identity " + key); }
+                        finally { probe.Remove(); }
+                    }
+                }
+                count++;
+            }
+            return "shop_ready=" + _wipeReady + " catalog=" + count + " errors=" + errors.Count + " " + string.Join("; ", errors);
+        }
+
+        private bool CanRecyclingCredit(BasePlayer player, double amount)
+        {
+            if (Economics == null || player == null || amount <= 0) return false;
+            if (!_isEconomicsLimits) return true;
+            return Economics.Call<double>("Balance", player.UserIDString) + amount <= _balanceLimits.Value;
+        }
+
+        private void RecordRecyclingSale(BasePlayer player, string shortname, double unitPrice, int amount)
+        {
+            ulong count;
+            _soldData.TryGetValue(shortname, out count);
+            _soldData[shortname] = count + (ulong)amount;
+            Interface.CallHook("OnGUIShopSell", player.UserIDString, unitPrice, amount, shortname);
+        }
+
         #region Sell
 
         private string TryShopSell(BasePlayer player, string shopKey, string item, int amount)
         {
+            if (_config.SafeRecyclingItems.Contains(item))
+            {
+                if (ShopRecycling == null || !ShopRecycling.IsLoaded) return "回收模块暂时不可用，请稍后再试。";
+                return ShopRecycling.Call<string>("SellSingle", player, shopKey, item, amount);
+            }
+
             string success = IsShop(player, shopKey);
             if (success != null)
             {
@@ -4785,7 +4895,7 @@ namespace Oxide.Plugins
                     return Lang("CustomCurrencyFail", player.UserIDString, shopCategory.DisplayName, shopCategory.CustomCurrencyIDs);
                 }
                 currency.Remove();
-                currency.DoRemove();
+                // Remove() schedules normal cleanup; DoRemove is internal in this server build.
             }
 
             //Puts($"{data.CraftAsDisplayName} {data.DisplayName.IsNullOrEmpty()} hmm?");

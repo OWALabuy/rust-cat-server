@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Run actual recycling source with isolated inventory/currency/storage doubles.
+No server, real accounts, permissions or runtime data are contacted.
+"""
+import argparse,tempfile,subprocess,shutil
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+STUBS=r'''
+using System;using System.Collections.Generic;using System.Linq;using System.Reflection;using Newtonsoft.Json;using System.IO;
+namespace UnityEngine {public enum TextAnchor{UpperLeft,MiddleCenter}}
+namespace Oxide.Core {public static class Interface{public static Host Oxide=new Host();}public class Host{public string DataDirectory;}}
+namespace Oxide.Core.Plugins {[AttributeUsage(AttributeTargets.Field)]public class PluginReferenceAttribute:Attribute{} public class Plugin{public bool IsLoaded=true; public Func<string,object[],object> Api;public object Call(string name,params object[] args)=>Api(name,args);public T Call<T>(string n,params object[] a){var v=Call(n,a);return v==null?default(T):(T)v;}}}
+namespace Oxide.Game.Rust.Cui {public class Image{public string Color;}public class Rect{public string AnchorMin,AnchorMax;}public class TextComponent{public string Text;public int FontSize;public UnityEngine.TextAnchor Align;}public class Button{public string Command,Color,Close;}public class CuiPanel{public Image Image=new Image();public Rect RectTransform=new Rect();public bool CursorEnabled;}public class CuiLabel{public TextComponent Text=new TextComponent();public Rect RectTransform=new Rect();}public class CuiButton{public Button Button=new Button();public TextComponent Text=new TextComponent();public Rect RectTransform=new Rect();}public class CuiElementContainer{public void Add(object a,string b,string c=null){}}public static class CuiHelper{public static void DestroyUi(BasePlayer p,string x){}public static void AddUi(BasePlayer p,object u){}}}
+namespace Oxide.Plugins{
+ [AttributeUsage(AttributeTargets.Class)]public class InfoAttribute:Attribute{public InfoAttribute(string a,string b,string c){}}[AttributeUsage(AttributeTargets.Class)]public class DescriptionAttribute:Attribute{public DescriptionAttribute(string a){}}[AttributeUsage(AttributeTargets.Method)]public class ConsoleCommandAttribute:Attribute{public ConsoleCommandAttribute(string a){}}
+ public class ConfigFile{public T ReadObject<T>()=>default(T);public void WriteObject(object x,bool p){}}public class Perms{public bool Allow=true;public bool UserHasPermission(string a,string b)=>Allow;public bool GroupHasPermission(string a,string b)=>Allow;}public class Commands{public void AddChatCommand(string a,object b,string c){}}public class Timers{public List<Action> Tasks=new List<Action>();public void Once(float s,Action a)=>Tasks.Add(a);}
+ public class RustPlugin{public string Name="ShopRecycling";public ConfigFile Config=new ConfigFile();public Perms permission=new Perms();public Commands cmd=new Commands();public Timers timer=new Timers();public List<string> Messages=new List<string>();protected virtual void LoadDefaultConfig(){}protected virtual void LoadConfig(){}protected virtual void SaveConfig(){}public void NextTick(Action a)=>a();public void SendReply(BasePlayer p,string x)=>Messages.Add(x);public void PrintError(string s)=>Messages.Add(s);public void PrintWarning(string s)=>Messages.Add(s);}
+}
+public struct ItemId{public ulong Value;public ItemId(ulong v){Value=v;}}public struct ItemContainerId{}
+public class ItemDefinition{public string shortname;public int stackable=128;public Cond condition=new Cond();public class Cond{public float max=100;}}
+public class BaseEntity{}
+public class BaseProjectile:BaseEntity{public Magazine primaryMagazine=new Magazine();public void SendNetworkUpdateImmediate(){}public class Magazine{public int contents;public ItemDefinition ammoType;}}
+public class ItemContainer{public List<Item> itemList=new List<Item>();public int capacity=24;public void MarkDirty(){}}
+public class Item{public ItemId uid;public ulong skin;public string name;public int blueprintTarget;public object instanceData;public int amount=1,position;public float condition=100;public bool hasCondition;public bool Destroyed;public ItemDefinition info;public ItemContainer parent,contents;public BaseEntity Held;public BaseEntity GetHeldEntity()=>Held;public void MarkDirty(){}public void RemoveFromContainer(){parent?.itemList.Remove(this);parent=null;}public void Remove(){RemoveFromContainer();Destroyed=true;}public bool MoveToContainer(ItemContainer c,int slot=-1,bool stack=true){if(c==null||c.itemList.Count>=c.capacity||ItemManager.FailMove==this)return false;RemoveFromContainer();parent=c;position=slot<0?c.itemList.Count:slot;c.itemList.Add(this);return true;}}
+public static class ItemManager{static ulong next=1;public static List<Item> All=new List<Item>();public static Item FailMove;public static Item Create(ItemDefinition d,int n){var i=new Item{uid=new ItemId(next++),info=d,amount=n};All.Add(i);return i;}public static IEnumerable<Item> GetAllItems()=>All.Where(x=>!x.Destroyed&&x.parent!=null);}
+public class PlayerInventory{public ItemContainer containerMain=new ItemContainer(),containerBelt=new ItemContainer(),containerWear=new ItemContainer();}
+public class BasePlayer{public ulong userID=1;public string UserIDString=>userID.ToString();public bool IsConnected=true,IsAdmin;public bool Dead;public bool IsDead()=>Dead;public PlayerInventory inventory=new PlayerInventory();public static List<BasePlayer> activePlayerList=new List<BasePlayer>(),sleepingPlayerList=new List<BasePlayer>();public static BasePlayer FindByID(ulong id)=>activePlayerList.FirstOrDefault(x=>x.userID==id);public static BasePlayer FindSleeping(ulong id)=>sleepingPlayerList.FirstOrDefault(x=>x.userID==id);}
+public static class SaveRestore{public static DateTime SaveCreatedTime=new DateTime(2026,9,30,0,0,0,DateTimeKind.Utc);public static bool IsSaving;}
+public static class ConsoleSystem{public class Arg{public BasePlayer Who;public string[] Args=Array.Empty<string>();public BasePlayer Player()=>Who;public string GetString(int n)=>Args.Length>n?Args[n]:"";public void ReplyWith(string x){}}}
+'''
+TESTS=r'''
+using System;using System.Collections.Generic;using System.Linq;using System.Reflection;using Newtonsoft.Json;using System.IO;
+class Program{
+ static int passed;static double balance;static int deposits;static bool depositFails,diskFails,creditAllowed=true;static Dictionary<string,double> prices=new Dictionary<string,double>();
+ static BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+ static object Call(object obj,string n,params object[] args)=>obj.GetType().GetMethod(n,flags).Invoke(obj,args);
+ static void Set(object obj,string n,object value)=>obj.GetType().GetField(n,flags).SetValue(obj,value);
+ static object Get(object obj,string n)=>obj.GetType().GetField(n,flags).GetValue(obj);
+ static void Assert(bool ok,string n){if(!ok)throw new Exception("FAIL: "+n);passed++;Console.WriteLine("PASS: "+n);}
+ static object NewNested(string n)=>Activator.CreateInstance(typeof(Oxide.Plugins.ShopRecycling).GetNestedType(n,BindingFlags.NonPublic),true);
+ static BasePlayer player;
+ static Oxide.Plugins.ShopRecycling Setup(){balance=0;deposits=0;depositFails=diskFails=false;creditAllowed=true;prices.Clear();ItemManager.All.Clear();ItemManager.FailMove=null;BasePlayer.activePlayerList.Clear();player=new BasePlayer();BasePlayer.activePlayerList.Add(player);
+  string dir=Path.Combine(Path.GetTempPath(),"recycling-test-"+Guid.NewGuid());Directory.CreateDirectory(dir);Oxide.Core.Interface.Oxide.DataDirectory=dir;
+  var p=new Oxide.Plugins.ShopRecycling();var config=NewNested("Settings");Set(config,"Enabled",true);Set(config,"DefaultSellShortnames",new List<string>{"flamethrower","ammo.rocket.mlrs","rifle.ak","weapon.mod.flashlight"});Set(p,"settings",config);
+  var gui=new Oxide.Core.Plugins.Plugin{Api=(name,args)=>{if(name=="CheckRecyclingAccess")return null;if(name=="CanRecyclingCredit")return creditAllowed;if(name=="GetRecyclingContainers")return new List<ItemContainer>{player.inventory.containerMain,player.inventory.containerBelt,player.inventory.containerWear};if(name=="RecordRecyclingSale")return null;
+   var i=(Item)args[1];if(i.skin!=0||!string.IsNullOrEmpty(i.name)||i.instanceData!=null||!prices.ContainsKey(i.info.shortname))return null; if(args.Length>2&&args[2]!=null&&(string)args[2]!=i.info.shortname)return null;
+   return new Dictionary<string,object>{{"key",i.info.shortname},{"category","test"},{"name",i.info.shortname},{"price",prices[i.info.shortname]}};}};
+  var eco=new Oxide.Core.Plugins.Plugin{Api=(name,args)=>{if(name=="Balance")return balance;if(name=="Deposit"){deposits++;if(depositFails)return false;balance=Math.Round(balance+(double)args[1],2);return true;}if(name=="SaveData"){if(diskFails)throw new IOException("disk failed");File.WriteAllText(Path.Combine(dir,"Economics.json"),JsonConvert.SerializeObject(new{Balances=new Dictionary<string,double>{{player.UserIDString,balance}}}));return null;}return null;}};
+  Set(p,"GUIShop",gui);Set(p,"Economics",eco);Call(p,"Init");Call(p,"OnServerInitialized");return p;}
+ static Item Add(string sn,ItemContainer c,int q=1,bool cond=false,float health=100){var i=ItemManager.Create(new ItemDefinition{shortname=sn},q);i.hasCondition=cond;i.condition=health;if(c!=null)i.MoveToContainer(c);return i;}
+ static object Preview(Oxide.Plugins.ShopRecycling p)=>Call(p,"BuildPreview",player);
+ static string Sell(Oxide.Plugins.ShopRecycling p,string sn,int count)=> (string)Call(p,"SellSingle",player,"test",sn,count);
+ static void Confirm(Oxide.Plugins.ShopRecycling p,object preview){var map=(System.Collections.IDictionary)Get(p,"previews");map[player.userID]=preview;Call(p,"Confirm",new ConsoleSystem.Arg{Who=player,Args=new[]{(string)Get(preview,"Token")}});}
+ static void Main(){
+  var p=Setup();prices["ammo.rocket.mlrs"]=3;var main=Add("ammo.rocket.mlrs",player.inventory.containerMain,4);var belt=Add("ammo.rocket.mlrs",player.inventory.containerBelt,2);var wear=Add("ammo.rocket.mlrs",player.inventory.containerWear,2);var scrap=Add("scrap",player.inventory.containerMain,500);prices["scrap"]=.02;var med=Add("syringe.medical",player.inventory.containerMain);prices["syringe.medical"]=.15;
+  var pre=Preview(p);Assert((double)Get(pre,"Total")==12,"main-only quote; scrap/medical excluded");Confirm(p,pre);Assert(balance==12&&main.Destroyed&&!belt.Destroyed&&!wear.Destroyed&&!scrap.Destroyed&&!med.Destroyed,"batch paid once and protected inventories intact");Confirm(p,pre);Assert(deposits==1,"duplicate confirm cannot credit twice");
+  p=Setup();prices["rifle.ak"]=6;var gun=Add("rifle.ak",player.inventory.containerMain,1,true,50);Assert((double)Get(Preview(p),"Total")==3,"condition scales against factory maximum");Confirm(p,Preview(p));Assert(balance==3&&gun.Destroyed,"damaged gun exact payout");
+  p=Setup();prices["flamethrower"]=3;var ordinary=Add("flamethrower",player.inventory.containerMain);var named=Add("flamethrower",player.inventory.containerMain);named.name="Boss drug";var skinned=Add("flamethrower",player.inventory.containerMain);skinned.skin=10;Confirm(p,Preview(p));Assert(ordinary.Destroyed&&!named.Destroyed&&!skinned.Destroyed,"custom identities retained");
+  p=Setup();prices["flamethrower"]=3;var original=Add("flamethrower",player.inventory.containerMain);pre=Preview(p);prices["flamethrower"]=4;Confirm(p,pre);Assert(balance==0&&!original.Destroyed,"price changed after preview causes no sale");
+  p=Setup();prices["flamethrower"]=3;original=Add("flamethrower",player.inventory.containerMain);depositFails=true;Assert(Sell(p,"flamethrower",1)!=null&&balance==0&&!original.Destroyed,"failed deposit leaves original item");depositFails=false;Assert(Sell(p,"flamethrower",1)==null&&balance==3,"unchanged rejected deposit can retry normally");
+  p=Setup();prices["flamethrower"]=3;original=Add("flamethrower",player.inventory.containerMain);creditAllowed=false;Assert(Sell(p,"flamethrower",1)!=null&&deposits==0&&!original.Destroyed,"balance cap rejects before deposit");
+  p=Setup();prices["wood"]=.0005;original=Add("wood",player.inventory.containerMain,100);Assert(Sell(p,"wood",1)!=null&&original.amount==100&&deposits==0,"sub-cent sale retains items");Assert(Sell(p,"wood",40)==null&&original.amount==60&&balance==.02,"single-product partial stack exact deduction");
+  p=Setup();prices["rifle.ak"]=6;gun=Add("rifle.ak",player.inventory.containerMain);gun.contents=new ItemContainer();var part=Add("scope",gun.contents);gun.Held=new BaseProjectile{primaryMagazine=new BaseProjectile.Magazine{contents=30,ammoType=new ItemDefinition{shortname="ammo.rifle"}}};Confirm(p,Preview(p));Assert(gun.Destroyed&&part.parent==player.inventory.containerMain&&ItemManager.All.Any(x=>!x.Destroyed&&x.info.shortname=="ammo.rifle"&&x.amount==30),"gun ammo and attachments preserved");
+  p=Setup();prices["rifle.ak"]=6;gun=Add("rifle.ak",player.inventory.containerMain);gun.Held=new BaseProjectile{primaryMagazine=new BaseProjectile.Magazine{contents=1000,ammoType=new ItemDefinition{shortname="ammo.rifle",stackable=128}}};Confirm(p,Preview(p));Assert(gun.Destroyed&&ItemManager.All.Where(x=>!x.Destroyed&&x.info.shortname=="ammo.rifle").Sum(x=>x.amount)==1000&&ItemManager.All.Where(x=>!x.Destroyed&&x.info.shortname=="ammo.rifle").All(x=>x.amount<=128),"large magazine split into preserved legal ammo stacks");
+  p=Setup();prices["rifle.ak"]=6;player.inventory.containerMain.capacity=1;gun=Add("rifle.ak",player.inventory.containerMain);gun.Held=new BaseProjectile();gun.contents=new ItemContainer();Add("scope",gun.contents);Add("laser",gun.contents);pre=Preview(p);Assert((int)Get(pre,"Skipped")==1&&(double)Get(pre,"Total")==0&&!gun.Destroyed,"insufficient space skips equipped gun");
+  p=Setup();prices["rifle.ak"]=6;gun=Add("rifle.ak",player.inventory.containerMain);gun.Held=new BaseProjectile();gun.contents=new ItemContainer();part=Add("scope",gun.contents);ItemManager.FailMove=part;Assert(Sell(p,"rifle.ak",1)!=null&&!gun.Destroyed&&gun.parent==player.inventory.containerMain&&part.parent==gun.contents,"transfer failure restores full gun and keeps paid receipt");ItemManager.FailMove=null;Call(p,"Recover",player);Assert(gun.Destroyed&&balance==6&&deposits==1&&part.parent==player.inventory.containerMain,"paid recovery consumes remaining original once");
+  p=Setup();prices["flamethrower"]=3;original=Add("flamethrower",player.inventory.containerMain);diskFails=true;Assert(Sell(p,"flamethrower",1)!=null&&!original.Destroyed&&balance==3,"uncertain durable credit preserves item and pauses transaction");Assert(Sell(p,"flamethrower",1)!=null&&deposits==1,"uncertain credit never automatically retries");
+  p=Setup();prices["ammo.rocket.mlrs"]=3;main=Add("ammo.rocket.mlrs",player.inventory.containerMain,4);Confirm(p,Preview(p));var ledger=Get(p,"ledger");var transactions=(System.Collections.IList)Get(ledger,"Transactions");var tx=transactions[0];main.Destroyed=false;main.amount=4;main.MoveToContainer(new ItemContainer());Set(tx,"Phase","Paid");Call(p,"Recover",player);Assert(main.Destroyed&&balance==12&&deposits==1,"restart rollback in another saved container consumed by original UID without re-credit");
+  p=Setup();prices["wood"]=.02;original=Add("wood",player.inventory.containerMain,100);Assert(Sell(p,"wood",40)==null,"partial sale before hot reload");original.amount=100;Call(p,"OnServerInitialized");Assert(original.amount==100&&deposits==1,"hot reload does not replay completed sale after later stack merging");
+  p.permission.Allow=false;Assert(Sell(p,"wood",1)!=null,"ordinary permission enforced");
+  Console.WriteLine("ALL "+passed+" behavior checks passed.");
+ }
+}
+'''
+def main():
+ p=argparse.ArgumentParser();p.add_argument('--dotnet',default='/tmp/dotnet-portablemini/dotnet');args=p.parse_args()
+ with tempfile.TemporaryDirectory(prefix='recycling-behavior-')as d:
+  w=Path(d);(w/'Source.cs').write_text((ROOT/'src/plugins/ShopRecycling.cs').read_text());(w/'Stubs.cs').write_text(STUBS);(w/'Tests.cs').write_text(TESTS)
+  (w/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
+  ref=ROOT/'RustDedicated_Data/Managed/Newtonsoft.Json.dll'
+  (w/'Tests.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><WarningLevel>0</WarningLevel></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>{ref}</HintPath></Reference></ItemGroup></Project>')
+  subprocess.run([args.dotnet,'run','--project',str(w/'Tests.csproj'),'--verbosity','quiet'],check=True)
+if __name__=='__main__':main()

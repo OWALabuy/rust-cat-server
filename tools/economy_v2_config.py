@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Incrementally apply approved shop prices/cleanup settings; preserve other purchases.
+Runtime accounts/configs remain ignored. --apply backs up and atomically replaces configs.
+"""
+import argparse,copy,json,datetime,os,tempfile,shutil
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+CATALOG=ROOT/'config-templates/gui-shop/economy-v2-catalog.json'
+GROUPS={'基础资源':'基础补缺','武器':'枪械回收','弹药与爆炸物':'战利品收购','组件':'组件回收','枪配':'枪配回收','装备与设施':'装备设施回收','农业沿用试价':'农业收购','普通卡':'门卡买卖','油井活动卡':'油井卡回收'}
+def prepare(current,catalog):
+ result=copy.deepcopy(current);items=result['Shop - Shop List'];categories=result['Shop - Shop Categories'];safe=[];groups={}
+ template=copy.deepcopy(items['Wood']);cat_template=copy.deepcopy(categories['农业收购'])
+ for row in catalog['items']:
+  matches=[key for key,data in items.items() if data.get('Shortname')==row['shortname'] and data.get('SkinId',0)==row.get('skin',0) and not data.get('Command') and not data.get('MakeBlueprint')]
+  if len(matches)>1:raise ValueError('Ambiguous catalog identity: '+row['shortname'])
+  key=matches[0] if matches else row['name']
+  if key in items and (items[key]['Shortname']!=row['shortname'] or items[key].get('SkinId',0)!=row.get('skin',0)):raise ValueError('Catalog key collision: '+key)
+  product=items.setdefault(key,copy.deepcopy(template))
+  if not matches:
+   product.update({'EnableBuy':False,'BuyLimit':0,'BuyLimitResetCoolDown':0,'BuyPrice':0,'Image':''})
+  product.update({'DisplayName':key,'Shortname':row['shortname'],'ItemId':row['itemid'],'SkinId':row.get('skin',0),'CraftAsDisplayName':bool(row.get('named',False)),
+   'MakeBlueprint':False,'KitName':'','Command':[],'RunCommandAndCustomShopItem':False,'EnableSell':True,'SellPrice':row['sell'],
+   'SellLimit':0,'SellLimitResetCoolDown':0,'SellCooldown':0,'AllowSellOfUsedItems':True,
+   'SellQuantity':[100,1000,10000] if row['group']=='基础资源' else [1,10,100] if row['shortname'].startswith('ammo.') else [1,3,10]})
+  if 'buy'in row:product.update({'EnableBuy':True,'BuyPrice':row['buy'],'BuyLimit':0,'BuyLimitResetCoolDown':0,'BuyQuantity':[1,3,10]})
+  if row.get('disable_buy'):product['EnableBuy']=False
+  safe.append(key);groups.setdefault(GROUPS[row['group']],[]).append(key)
+ for name,keys in groups.items():
+  existing=categories.get(name)
+  extras=[k for k in existing['Items']if k not in safe]if existing else []
+  cat=categories.setdefault(name,copy.deepcopy(cat_template))
+  cat.update({'DisplayName':name,'EnabledCategory':True,'Permission':'','Currency':'','EnableNPC':False,'NPCId':'','NpcIds':[],
+   'Items':keys+extras,'Description':'余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。'})
+ result['Safe recycling item keys']=safe
+ result['Enable Shop Sell All Button']=True
+ # Legacy or deferred rows must not silently restore quotas.
+ for product in items.values():product['SellLimit']=0;product['SellLimitResetCoolDown']=0
+ result['Set Default Global Shop to open']='战利品收购'
+ cleanup={'Enabled':True,'Permission':'guishop.use','ChatCommand':'clearbag','ScalePriceByCondition':True,'AllowNamedOrSkinnedCleanup':False,'PreviewSeconds':60,
+  'DefaultSellShortnames':[r['shortname']for r in catalog['items']if r['cleanup']]}
+ return result,cleanup
+
+def atomic_write(path,data):
+ fd,tmp=tempfile.mkstemp(prefix='.'+path.stem+'-',suffix='.json',dir=path.parent)
+ try:
+  with os.fdopen(fd,'w')as f:json.dump(data,f,ensure_ascii=False,indent=2);f.write('\n');f.flush();os.fsync(f.fileno())
+  os.replace(tmp,path)
+ finally:
+  if os.path.exists(tmp):os.unlink(tmp)
+def main():
+ parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--apply',action='store_true');args=parser.parse_args()
+ target=ROOT/'carbon/configs/GUIShop.json';raw=target.read_bytes();current=json.loads(raw);catalog=json.loads(CATALOG.read_text())
+ result,cleanup=prepare(current,catalog);print(f"Catalog: {len(catalog['items'])}; cleanup: {len(cleanup['DefaultSellShortnames'])}; active categories: {sum(c['EnabledCategory']for c in result['Shop - Shop Categories'].values())}")
+ if not args.apply:print('Dry run only');return
+ if target.read_bytes()!=raw:raise RuntimeError('Live config changed; rerun review')
+ backup=ROOT/'backups'/('economy-v2-'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ'));backup.mkdir(parents=True,exist_ok=False)
+ shutil.copy2(target,backup/'GUIShop.json')
+ other=ROOT/'carbon/configs/ShopRecycling.json'
+ if other.exists():shutil.copy2(other,backup/'ShopRecycling.json')
+ atomic_write(target,result);atomic_write(other,cleanup)
+ print('Applied; backup: '+str(backup.relative_to(ROOT)))
+if __name__=='__main__':main()

@@ -1,0 +1,473 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Text;
+using System.Globalization;
+using System.Security.Cryptography;
+using Newtonsoft.Json;
+using Oxide.Core;
+using Oxide.Core.Plugins;
+using Oxide.Game.Rust.Cui;
+using UnityEngine;
+
+namespace Oxide.Plugins
+{
+    [Info("Shop Recycling", "OWALabuy", "0.1.0")]
+    [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
+    public class ShopRecycling : RustPlugin
+    {
+        [PluginReference] private Plugin GUIShop, Economics;
+        private Settings settings;
+        private Ledger ledger;
+        private bool healthy, ready;
+        private string ledgerPath;
+        private readonly HashSet<ulong> busy = new HashSet<ulong>();
+        private readonly Dictionary<ulong, Preview> previews = new Dictionary<ulong, Preview>();
+        private const string Panel = "ShopRecycling.Preview";
+        private class Settings
+        {
+            public bool Enabled = false;
+            public string Permission = "guishop.use";
+            public string ChatCommand = "clearbag";
+            public bool ScalePriceByCondition = true;
+            public bool AllowNamedOrSkinnedCleanup = false;
+            public int PreviewSeconds = 60;
+            public List<string> DefaultSellShortnames = new List<string>();
+        }
+        private class Ledger
+        {
+            public string Map, Process;
+            public List<Transaction> Transactions = new List<Transaction>();
+        }
+        private class Transaction
+        {
+            public string Id, Player, Phase;
+            public double Amount, Before, After;
+            public List<Line> Lines = new List<Line>();
+        }
+        private class Line
+        {
+            public ulong Uid, Skin;
+            public string Shortname, Name, Category, Key, CustomName;
+            public int OriginalAmount, Amount;
+            public float Condition;
+            public double Unit;
+            [JsonIgnore] public Item Item;
+        }
+        private class Preview
+        {
+            public string Token, Fingerprint;
+            public DateTime Expires;
+            public List<Line> Lines;
+            public int Skipped;
+            public double Total;
+        }
+        protected override void LoadDefaultConfig() { settings = new Settings(); }
+        protected override void LoadConfig()
+        {
+            base.LoadConfig();
+            try
+            {
+                settings = Config.ReadObject<Settings>();
+                if (settings == null || settings.DefaultSellShortnames == null || settings.PreviewSeconds < 1
+                    || string.IsNullOrWhiteSpace(settings.Permission) || string.IsNullOrWhiteSpace(settings.ChatCommand))
+                    throw new Exception("Invalid recycling configuration");
+            }
+            catch (Exception e) { settings = new Settings(); PrintError("Recycling disabled: " + e.Message); }
+        }
+        protected override void SaveConfig() { Config.WriteObject(settings, true); }
+        private void Init()
+        {
+            cmd.AddChatCommand(settings.ChatCommand, this, nameof(OpenChat));
+            ledgerPath = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
+        }
+        private void OnServerInitialized()
+        {
+            try
+            {
+                string map = SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);
+                if (SaveRestore.SaveCreatedTime == default(DateTime)) throw new Exception("World identity unavailable");
+                ledger = File.Exists(ledgerPath) ? JsonConvert.DeserializeObject<Ledger>(File.ReadAllText(ledgerPath)) : new Ledger();
+                if (ledger == null || ledger.Transactions == null) throw new Exception("Invalid transaction ledger");
+                if (ledger.Map != null && ledger.Map != map && ledger.Transactions.Any(x => x.Phase == "Crediting"))
+                    throw new Exception("Unresolved previous-world credit; operator review required");
+                if (ledger.Map != map) ledger = new Ledger { Map = map };
+                bool restarted = ledger.Process != System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime().ToString("o");
+                if (!restarted) foreach (var tx in ledger.Transactions.Where(x => x.Phase == "Done")) tx.Phase = "SavedInProcess";
+                else foreach (var tx in ledger.Transactions.Where(x => x.Phase == "Done")) tx.Phase = "Paid";
+                ledger.Process = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime().ToString("o");
+                healthy = true;
+                // Prepared is durable before the credit-attempt state. No money or items changed yet.
+                ledger.Transactions.RemoveAll(x => x.Phase == "Prepared");
+                SaveLedger(); ready = true;
+                foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList).ToArray()) Recover(player);
+            }
+            catch (Exception e) { healthy = false; PrintError("Recycling closed: " + e.Message); }
+        }
+        private void SaveLedger()
+        {
+            try
+            {
+                string temporary = ledgerPath + ".tmp";
+                using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    var bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(ledger, Formatting.Indented));
+                    file.Write(bytes, 0, bytes.Length); file.Flush(true);
+                }
+                if (File.Exists(ledgerPath)) File.Replace(temporary, ledgerPath, ledgerPath + ".bak");
+                else File.Move(temporary, ledgerPath);
+            }
+            catch { healthy = false; throw; }
+        }
+        private void OnPlayerConnected(BasePlayer player) { NextTick(() => Recover(player)); }
+        private void OnServerSave()
+        {
+            if (!ready || !healthy) return;
+            // Retain completed receipts until a later world save has captured item removal.
+            var captured = ledger.Transactions.Where(x => (x.Phase == "Done" || x.Phase == "SavedInProcess")).Select(x => x.Id).ToHashSet();
+            timer.Once(2f, () => RetireSaved(captured));
+        }
+        private void RetireSaved(HashSet<string> captured)
+        {
+            if (!ready || !healthy) return;
+            if (SaveRestore.IsSaving) { timer.Once(2f, () => RetireSaved(captured)); return; }
+            ledger.Transactions.RemoveAll(x => captured.Contains(x.Id) && (x.Phase == "Done" || x.Phase == "SavedInProcess"));
+            try { SaveLedger(); } catch (Exception e) { PrintError(e.Message); }
+        }
+        private void Unload()
+        {
+            ready = false;
+            foreach (var player in BasePlayer.activePlayerList) CuiHelper.DestroyUi(player, Panel);
+            // Paid/Done receipts survive hot reload. Never re-credit during recovery.
+        }
+        private string CheckPlayer(BasePlayer player)
+        {
+            if (player == null || !player.IsConnected || player.IsDead() || player.inventory?.containerMain == null) return "主背包暂时不可用。";
+            if (!settings.Enabled || !ready || !healthy || GUIShop == null || !GUIShop.IsLoaded || Economics == null || !Economics.IsLoaded)
+                return "回收暂时不可用，请稍后再试。";
+            if (!permission.UserHasPermission(player.UserIDString, settings.Permission)) return "你没有商店回收权限。";
+            if (SaveRestore.IsSaving || busy.Contains(player.userID)) return "正在处理，请稍后再试。";
+            if (ledger.Transactions.Any(x => x.Player == player.UserIDString && x.Phase != "Done" && x.Phase != "SavedInProcess")) return "上一笔回收待核，请联系管理员；物品不会再次出售。";
+            return GUIShop.Call<string>("CheckRecyclingAccess", player);
+        }
+        private static double Payable(double value) { return Math.Floor(value * 100d + 0.00000001d) / 100d; }
+        private static double ConditionFactor(Item item)
+        {
+            if (!item.hasCondition) return 1;
+            float maximum = item.info.condition.max;
+            return maximum > 0 ? Math.Max(0d, Math.Min(1d, item.condition / maximum)) : 0;
+        }
+        private Line QuoteItem(BasePlayer player, Item item, int amount, string key = null, string category = null)
+        {
+            if (item == null || amount <= 0 || amount > item.amount) return null;
+            var offer = GUIShop.Call("GetRecyclingOffer", player, item, key, category) as Dictionary<string, object>;
+            if (offer == null) return null;
+            if (item.contents != null && item.contents.itemList.Count > 0 && !(item.GetHeldEntity() is BaseProjectile)) return null;
+            double price = Convert.ToDouble(offer["price"]);
+            double unit = price * (settings.ScalePriceByCondition ? ConditionFactor(item) : 1d);
+            if (double.IsNaN(unit) || double.IsInfinity(unit) || unit <= 0) return null;
+            return new Line { Uid = item.uid.Value, Skin = item.skin, Shortname = item.info.shortname, Name = (string)offer["name"],
+                Category = (string)offer["category"], Key = (string)offer["key"], OriginalAmount = item.amount,
+                Amount = amount, Condition = item.condition, CustomName = item.name, Unit = unit, Item = item };
+        }
+        private int PreservationSlots(Line line) { return PreservationSlotsForItem(line.Item); }
+        private int PreservationSlotsForItem(Item item)
+        {
+            var magazine = (item.GetHeldEntity() as BaseProjectile)?.primaryMagazine;
+            int ammoSlots = magazine?.contents > 0 ? (int)(((long)magazine.contents + Math.Max(1, magazine.ammoType?.stackable ?? 1) - 1) / Math.Max(1, magazine.ammoType?.stackable ?? 1)) : 0;
+            return (item.contents?.itemList.Count ?? 0) + ammoSlots;
+        }
+        private void FitPreservation(BasePlayer player, List<Line> lines, out int skipped)
+        {
+            skipped = 0;
+            var main = player.inventory.containerMain;
+            // Conservative: reserve one fresh main slot per attachment and ammo stack; never drop overflow.
+            while (lines.Sum(PreservationSlots) > main.capacity - main.itemList.Count
+                + lines.Count(x => x.Item.parent == main && x.Amount == x.OriginalAmount))
+            {
+                var last = lines.LastOrDefault(x => PreservationSlots(x) > 0);
+                if (last == null) break;
+                lines.Remove(last); skipped++;
+            }
+        }
+        private Preview BuildPreview(BasePlayer player)
+        {
+            var allow = new HashSet<string>(settings.DefaultSellShortnames, StringComparer.Ordinal);
+            var lines = new List<Line>();
+            foreach (var item in player.inventory.containerMain.itemList.ToArray())
+            {
+                if (!allow.Contains(item.info.shortname) || !settings.AllowNamedOrSkinnedCleanup && (item.skin != 0 || !string.IsNullOrEmpty(item.name))) continue;
+                var line = QuoteItem(player, item, item.amount);
+                if (line != null) lines.Add(line);
+            }
+            int skipped; FitPreservation(player, lines, out skipped);
+            return new Preview { Lines = lines, Skipped = skipped, Total = Payable(lines.Sum(x => x.Amount * x.Unit)),
+                Token = Guid.NewGuid().ToString("N"), Expires = DateTime.UtcNow.AddSeconds(settings.PreviewSeconds),
+                Fingerprint = Fingerprint(player, lines) };
+        }
+        private string Fingerprint(BasePlayer player, List<Line> lines)
+        {
+            var data = new StringBuilder();
+            data.Append(player.inventory.containerMain.capacity);
+            foreach (var item in player.inventory.containerMain.itemList.OrderBy(x => x.uid.Value))
+                data.Append('|').Append(item.uid.Value).Append(':').Append(item.amount).Append(':').Append(item.position);
+            foreach (var line in lines)
+            {
+                var item = line.Item; var gun = item.GetHeldEntity() as BaseProjectile;
+                data.Append('|').Append(line.Uid).Append(':').Append(line.Amount).Append(':').Append(line.Unit.ToString("R", CultureInfo.InvariantCulture))
+                    .Append(':').Append(item.skin).Append(':').Append(item.condition).Append(':').Append(item.name)
+                    .Append(':').Append(gun?.primaryMagazine?.contents ?? 0).Append(':').Append(gun?.primaryMagazine?.ammoType?.shortname);
+                if (item.contents != null) foreach (var child in item.contents.itemList.OrderBy(x => x.uid.Value))
+                    data.Append('/').Append(child.uid.Value).Append(':').Append(child.amount).Append(':').Append(child.info.shortname);
+            }
+            using (var hash = SHA256.Create()) return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(data.ToString())));
+        }
+        private void OpenChat(BasePlayer player, string command, string[] args) { ShowPreview(player); }
+        [ConsoleCommand("shop.recycle")]
+        private void OpenConsole(ConsoleSystem.Arg arg) { if (arg.Player() != null) ShowPreview(arg.Player()); }
+        private void ShowPreview(BasePlayer player)
+        {
+            string error = CheckPlayer(player); if (error != null) { SendReply(player, error); return; }
+            try
+            {
+                var quote = BuildPreview(player); previews[player.userID] = quote;
+                if (quote.Lines.Count == 0 || quote.Total <= 0)
+                { SendReply(player, "没有可回收物，或合计不足0.01猫币。" + (quote.Skipped > 0 ? "带配件的枪因主背包空间不足已保留。" : "")); return; }
+                CuiHelper.DestroyUi(player, Panel);
+                var ui = new CuiElementContainer();
+                ui.Add(new CuiPanel { Image = { Color = "0.08 0.10 0.13 0.98" }, RectTransform = { AnchorMin = "0.22 0.16", AnchorMax = "0.78 0.87" }, CursorEnabled = true }, "Overlay", Panel);
+                string list = string.Join("\n", quote.Lines.Select(x => x.Name + " ×" + x.Amount + "   " + (x.Amount * x.Unit).ToString("0.####") + " 猫币").ToArray());
+                ui.Add(new CuiLabel { Text = { Text = "战后一键清包：仅主背包\n\n" + list + "\n\n合计 " + quote.Total.ToString("0.00") + " 猫币" + (quote.Skipped > 0 ? "\n" + quote.Skipped + "把带配件的枪因空间不足保留" : ""), FontSize = quote.Lines.Count > 18 ? 12 : 15, Align = TextAnchor.UpperLeft }, RectTransform = { AnchorMin = "0.04 0.15", AnchorMax = "0.96 0.96" } }, Panel);
+                ui.Add(new CuiButton { Button = { Command = "shop.recycle.confirm " + quote.Token, Color = "0.18 0.5 0.25 1" }, Text = { Text = "确认回收 " + quote.Total.ToString("0.00") + " 猫币", FontSize = 16, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.1 0.03", AnchorMax = "0.63 0.11" } }, Panel);
+                ui.Add(new CuiButton { Button = { Command = "shop.recycle.cancel", Close = Panel, Color = "0.4 0.2 0.2 1" }, Text = { Text = "取消", FontSize = 16, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.68 0.03", AnchorMax = "0.9 0.11" } }, Panel);
+                CuiHelper.AddUi(player, ui);
+            }
+            catch (Exception e) { PrintError("Quote failed: " + e.Message); SendReply(player, "回收预览失败，物品未处理。" ); }
+        }
+        [ConsoleCommand("shop.recycle.cancel")]
+        private void Cancel(ConsoleSystem.Arg arg)
+        {
+            var player = arg.Player(); if (player == null) return;
+            previews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel);
+        }
+        private void OnPlayerDisconnected(BasePlayer player, string reason)
+        {
+            if (player != null) { previews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); }
+        }
+        [ConsoleCommand("shop.recycle.confirm")]
+        private void Confirm(ConsoleSystem.Arg arg)
+        {
+            var player = arg.Player(); if (player == null) return;
+            string error = CheckPlayer(player); if (error != null) { SendReply(player, error); return; }
+            Preview old;
+            if (!previews.TryGetValue(player.userID, out old) || old.Token != arg.GetString(0) || old.Expires < DateTime.UtcNow)
+            { SendReply(player, "预览已失效，请重新打开清包。" ); return; }
+            var current = BuildPreview(player);
+            if (old.Fingerprint != current.Fingerprint || old.Total != current.Total)
+            { SendReply(player, "物品或价格发生变化，请核对新的清包预览。" ); ShowPreview(player); return; }
+            previews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel);
+            error = Execute(player, current.Lines);
+            SendReply(player, error ?? "回收成功，到账 " + current.Total.ToString("0.00") + " 猫币。" );
+        }
+        // GUIShop routes ordinary approved single-product sales through the same safe engine.
+        private string SellSingle(BasePlayer player, string category, string key, int amount)
+        {
+            string error = CheckPlayer(player); if (error != null) return error;
+            if (amount <= 0) return "出售数量必须为正数。";
+            var containers = GUIShop.Call("GetRecyclingContainers", player) as List<ItemContainer>;
+            if (containers == null) return "商店库存规则不可用。";
+            var lines = new List<Line>(); int remaining = amount;
+            foreach (var container in containers) foreach (var item in container.itemList.ToArray())
+            {
+                if (remaining <= 0) break;
+                var line = QuoteItem(player, item, Math.Min(item.amount, remaining), key, category);
+                if (line == null) continue;
+                lines.Add(line); remaining -= line.Amount;
+            }
+            if (remaining != 0) return "可出售数量不足；特殊物品不会作为普通物品出售。";
+            int skipped; FitPreservation(player, lines, out skipped);
+            if (skipped != 0) return "主背包没有足够空间保留枪内配件和弹药，请腾出空间或使用清包。";
+            error = Execute(player, lines);
+            if (error == null) SendReply(player, "回收到账 " + Payable(lines.Sum(x => x.Amount * x.Unit)).ToString("0.00") + " 猫币。" );
+            return error;
+        }
+        private string Execute(BasePlayer player, List<Line> lines)
+        {
+            double amount = Payable(lines.Sum(x => x.Amount * x.Unit));
+            if (double.IsNaN(amount) || double.IsInfinity(amount)) return "回收金额配置无效，物品未处理。";
+            if (lines.Count == 0 || amount <= 0) return "合计不足0.01猫币，请增加出售数量。";
+            busy.Add(player.userID);
+            Transaction tx = null;
+            try
+            {
+                object raw = Economics.Call("Balance", player.UserIDString);
+                if (!(raw is double) || double.IsNaN((double)raw) || double.IsInfinity((double)raw)) return "余额服务不可用，物品未处理。";
+                double before = (double)raw;
+                if (double.IsInfinity(before + amount)) return "余额无法容纳本次金额，物品未处理。";
+                if (!GUIShop.Call<bool>("CanRecyclingCredit", player, amount)) return "余额达到上限，物品未处理。";
+                tx = new Transaction { Id = Guid.NewGuid().ToString("N"), Player = player.UserIDString, Phase = "Prepared", Amount = amount,
+                    Before = before, After = Math.Round(before + amount, 2), Lines = lines };
+                ledger.Transactions.Add(tx); SaveLedger();
+                tx.Phase = "Crediting"; SaveLedger();
+                object deposited = Economics.Call("Deposit", player.UserIDString, amount);
+                double after = Economics.Call<double>("Balance", player.UserIDString);
+                if (!(deposited is bool && (bool)deposited) || Math.Abs(after - tx.After) > 0.000001d)
+                {
+                    if (Math.Abs(after - before) < 0.000001d) { ledger.Transactions.Remove(tx); SaveLedger(); return "入账失败，物品完整保留。"; }
+                    PrintError("Recycling credit needs review: " + tx.Id); return "入账结果待核，物品保留，请联系管理员。";
+                }
+                Economics.Call("SaveData");
+                // Verify the authoritative balance reached disk before destroying anything.
+                var disk = JsonConvert.DeserializeObject<Dictionary<string, Dictionary<string, double>>>(File.ReadAllText(Path.Combine(Interface.Oxide.DataDirectory, "Economics.json")));
+                double saved;
+                if (disk == null || !disk.ContainsKey("Balances") || !disk["Balances"].TryGetValue(tx.Player, out saved) || Math.Abs(saved - tx.After) > 0.000001d)
+                    throw new Exception("Economics durable credit could not be verified");
+                tx.Phase = "Paid"; SaveLedger();
+                Finish(player, tx); tx.Phase = "Done"; SaveLedger();
+                foreach (var line in lines) GUIShop.Call("RecordRecyclingSale", player, line.Shortname, line.Unit, line.Amount);
+                return null;
+            }
+            catch (Exception e)
+            {
+                PrintError("Recycling transaction paused " + (tx?.Id ?? "before preparation") + ": " + e.Message);
+                return "回收未完成，交易已记录待核，请联系管理员；请勿重复出售。";
+            }
+            finally { busy.Remove(player.userID); }
+        }
+        private void Finish(BasePlayer player, Transaction tx, Dictionary<ulong, Item> restored = null)
+        {
+            var main = player.inventory.containerMain;
+            var found = new List<KeyValuePair<Line, Item>>();
+            foreach (var line in tx.Lines)
+            {
+                var item = new[] { main, player.inventory.containerBelt, player.inventory.containerWear }
+                    .Where(x => x != null).SelectMany(x => x.itemList).FirstOrDefault(x => x.uid.Value == line.Uid);
+                if (item == null && restored != null) restored.TryGetValue(line.Uid, out item);
+                if (item == null) continue; // Already consumed. Never recreate or re-credit.
+                if (item.info.shortname != line.Shortname || item.skin != line.Skin || (item.name ?? "") != (line.CustomName ?? "")) throw new Exception("Recovery identity mismatch");
+                if (item.amount == line.OriginalAmount - line.Amount && line.Amount < line.OriginalAmount) continue;
+                if (item.amount != line.OriginalAmount) throw new Exception("Recovery quantity changed");
+                found.Add(new KeyValuePair<Line, Item>(line, item));
+            }
+            int required = found.Sum(x => PreservationSlotsForItem(x.Value));
+            if (required > main.capacity - main.itemList.Count + found.Count(x => x.Value.parent == main && x.Key.Amount == x.Key.OriginalAmount))
+                throw new Exception("Recovery needs free main inventory space");
+            var detached = new List<Tuple<Item, ItemContainer, int>>();
+            var moved = new List<Tuple<Item, ItemContainer>>();
+            var ammunition = new List<Tuple<BaseProjectile, int, Item>>();
+            try
+            {
+                foreach (var pair in found) if (pair.Key.Amount == pair.Key.OriginalAmount)
+                {
+                    detached.Add(Tuple.Create(pair.Value, pair.Value.parent, pair.Value.position));
+                    pair.Value.RemoveFromContainer();
+                }
+                // Nothing is destroyed until every attachment/ammo transfer succeeds.
+                foreach (var pair in found)
+                {
+                    var item = pair.Value;
+                    if (pair.Key.Amount != pair.Key.OriginalAmount) continue;
+                    if (item.contents != null) foreach (var child in item.contents.itemList.ToArray())
+                    {
+                        var source = child.parent;
+                        if (!child.MoveToContainer(main, -1, false)) throw new Exception("Attachment preservation failed");
+                        moved.Add(Tuple.Create(child, source));
+                    }
+                    var gun = item.GetHeldEntity() as BaseProjectile;
+                    if (gun?.primaryMagazine?.contents > 0)
+                    {
+                        int count = gun.primaryMagazine.contents;
+                        if (gun.primaryMagazine.ammoType == null) throw new Exception("Unknown magazine ammunition");
+                        int remaining = count, maximum = Math.Max(1, gun.primaryMagazine.ammoType.stackable);
+                        while (remaining > 0)
+                        {
+                            int chunk = Math.Min(remaining, maximum);
+                            var ammo = ItemManager.Create(gun.primaryMagazine.ammoType, chunk);
+                            if (ammo == null) throw new Exception("Ammo preservation failed");
+                            if (!ammo.MoveToContainer(main, -1, false)) { ammo.Remove(); throw new Exception("Ammo space changed"); }
+                            ammunition.Add(Tuple.Create(gun, count, ammo)); remaining -= chunk;
+                        }
+                        gun.primaryMagazine.contents = 0; gun.SendNetworkUpdateImmediate();
+                    }
+                }
+            }
+            catch
+            {
+                foreach (var ammo in ammunition) { ammo.Item3.Remove(); ammo.Item1.primaryMagazine.contents = ammo.Item2; ammo.Item1.SendNetworkUpdateImmediate(); }
+                foreach (var child in moved.AsEnumerable().Reverse())
+                    if (!child.Item1.MoveToContainer(child.Item2, -1, false)) { healthy = false; PrintError("Attachment rollback requires operator recovery"); }
+                foreach (var root in detached)
+                    if (root.Item2 == null || !root.Item1.MoveToContainer(root.Item2, root.Item3, false)) { healthy = false; PrintError("Inventory rollback requires operator recovery"); }
+                throw;
+            }
+            foreach (var pair in found)
+            {
+                if (pair.Key.Amount < pair.Key.OriginalAmount) { pair.Value.amount -= pair.Key.Amount; pair.Value.MarkDirty(); }
+                else pair.Value.Remove();
+            }
+            main.MarkDirty();
+        }
+        private void Recover(BasePlayer player)
+        {
+            if (!ready || !healthy || player?.inventory?.containerMain == null) return;
+            var pending = ledger.Transactions.Where(x => x.Player == player.UserIDString && x.Phase == "Paid").ToArray();
+            if (pending.Length == 0) return;
+            var ids = new HashSet<ulong>(pending.SelectMany(x => x.Lines).Select(x => x.Uid));
+            var restored = ItemManager.GetAllItems().Where(x => x != null && ids.Contains(x.uid.Value)).GroupBy(x => x.uid.Value).ToDictionary(x => x.Key, x => x.First());
+            busy.Add(player.userID);
+            foreach (var tx in pending)
+            {
+                try { Finish(player, tx, restored); tx.Phase = "Done"; SaveLedger(); }
+                catch (Exception e) { tx.Phase = "Review"; try { SaveLedger(); } catch { } PrintError("Recovery paused " + tx.Id + ": " + e.Message); }
+            }
+            busy.Remove(player.userID);
+        }
+        private object CanMoveItem(Item item, PlayerInventory inventory, ItemContainerId target, int slot, int amount)
+        {
+            if (!ready || item == null || inventory == null || busy.Count > 0) return null;
+            if (ledger.Transactions.Any(x => x.Phase != "Done" && x.Phase != "SavedInProcess" && x.Lines.Any(y => y.Uid == item.uid.Value))) return false;
+            return null;
+        }
+        [ConsoleCommand("recycling.catalogcheck")]
+        private void CatalogCheck(ConsoleSystem.Arg arg)
+        {
+            if (arg.Player() != null && !arg.Player().IsAdmin) return;
+            arg.ReplyWith(GUIShop?.Call<string>("CheckRecyclingCatalog") ?? "GUIShop unavailable");
+        }
+
+        [ConsoleCommand("recycling.resolve")]
+        private void Resolve(ConsoleSystem.Arg arg)
+        {
+            if (arg.Player() != null && !arg.Player().IsAdmin) return;
+            if (!healthy || ledger == null) { arg.ReplyWith("Ledger unhealthy; restore storage first."); return; }
+            var tx = ledger.Transactions.FirstOrDefault(x => x.Id == arg.GetString(0));
+            if (tx == null || (tx.Phase != "Crediting" && tx.Phase != "Review")) { arg.ReplyWith("No reviewable transaction."); return; }
+            string action = arg.GetString(1);
+            var player = BasePlayer.FindByID(ulong.Parse(tx.Player)) ?? BasePlayer.FindSleeping(ulong.Parse(tx.Player));
+            if (action == "paid")
+            {
+                tx.Phase = "Paid"; SaveLedger(); if (player != null) Recover(player);
+                arg.ReplyWith("Recorded operator-confirmed paid credit. No currency added.");
+            }
+            else if (action == "cancel" && Math.Abs(Economics.Call<double>("Balance", tx.Player) - tx.Before) < .000001d)
+            {
+                if (player == null || tx.Lines.Any(x => !new[] { player.inventory.containerMain, player.inventory.containerBelt, player.inventory.containerWear }
+                    .Where(y => y != null).SelectMany(y => y.itemList).Any(y => y.uid.Value == x.Uid && y.amount == x.OriginalAmount && y.info.shortname == x.Shortname)))
+                { arg.ReplyWith("Cannot cancel: original inventory not intact."); return; }
+                ledger.Transactions.Remove(tx); SaveLedger(); arg.ReplyWith("Cancelled operator-reviewed unchanged credit/inventory.");
+            }
+            else { arg.ReplyWith("Use recycling.resolve <transaction> paid|cancel after checking Economics logs."); return; }
+            PrintWarning("Operator reconciled recycling transaction " + tx.Id + " as " + action);
+        }
+
+        [ConsoleCommand("recycling.status")]
+        private void Status(ConsoleSystem.Arg arg)
+        {
+            if (arg.Player() != null && !arg.Player().IsAdmin) return;
+            arg.ReplyWith("Recycling enabled=" + settings.Enabled + " ready=" + ready + " healthy=" + healthy
+                + " default_access=" + permission.GroupHasPermission("default", settings.Permission)
+                + " defaults=" + settings.DefaultSellShortnames.Count + " pending=" + (ledger?.Transactions.Count(x => x.Phase != "Done" && x.Phase != "SavedInProcess") ?? 0));
+        }
+    }
+}

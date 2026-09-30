@@ -1,0 +1,1370 @@
+{
+  "version": 2,
+  "items": [
+    {
+      "shortname": "scrap",
+      "name": "Scrap",
+      "group": "基础资源",
+      "sell": 0.02,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -932201673
+    },
+    {
+      "shortname": "wood",
+      "name": "Wood",
+      "group": "基础资源",
+      "sell": 0.0005,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -151838493
+    },
+    {
+      "shortname": "stones",
+      "name": "Stones",
+      "group": "基础资源",
+      "sell": 0.001,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -2099697608
+    },
+    {
+      "shortname": "metal.ore",
+      "name": "Metal Ore",
+      "group": "基础资源",
+      "sell": 0.0015,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -4031221
+    },
+    {
+      "shortname": "metal.fragments",
+      "name": "Metal Fragments",
+      "group": "基础资源",
+      "sell": 0.002,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 69511070
+    },
+    {
+      "shortname": "sulfur.ore",
+      "name": "Sulfur Ore",
+      "group": "基础资源",
+      "sell": 0.001,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1157596551
+    },
+    {
+      "shortname": "sulfur",
+      "name": "Sulfur",
+      "group": "基础资源",
+      "sell": 0.0015,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1581843485
+    },
+    {
+      "shortname": "hq.metal.ore",
+      "name": "High Quality Metal Ore",
+      "group": "基础资源",
+      "sell": 0.08,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1982036270
+    },
+    {
+      "shortname": "metal.refined",
+      "name": "High Quality Metal",
+      "group": "基础资源",
+      "sell": 0.1,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 317398316
+    },
+    {
+      "shortname": "cloth",
+      "name": "Cloth",
+      "group": "基础资源",
+      "sell": 0.01,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -858312878
+    },
+    {
+      "shortname": "leather",
+      "name": "Leather",
+      "group": "基础资源",
+      "sell": 0.02,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1381010055
+    },
+    {
+      "shortname": "fat.animal",
+      "name": "Animal Fat",
+      "group": "基础资源",
+      "sell": 0.01,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1018587433
+    },
+    {
+      "shortname": "charcoal",
+      "name": "Charcoal",
+      "group": "基础资源",
+      "sell": 0.0005,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1938052175
+    },
+    {
+      "shortname": "lowgradefuel",
+      "name": "Low Grade Fuel",
+      "group": "基础资源",
+      "sell": 0.008,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -946369541
+    },
+    {
+      "shortname": "gunpowder",
+      "name": "Gun Powder",
+      "group": "基础资源",
+      "sell": 0.0045,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -265876753
+    },
+    {
+      "shortname": "explosives",
+      "name": "Explosives",
+      "group": "基础资源",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -592016202
+    },
+    {
+      "shortname": "lmg.m249",
+      "name": "M249",
+      "group": "武器",
+      "sell": 40.0,
+      "cleanup": false,
+      "durability": true,
+      "itemid": -2069578888
+    },
+    {
+      "shortname": "rifle.l96",
+      "name": "L96 Rifle",
+      "group": "武器",
+      "sell": 30.0,
+      "cleanup": false,
+      "durability": true,
+      "itemid": -778367295
+    },
+    {
+      "shortname": "rifle.lr300",
+      "name": "LR-300 Assault Rifle",
+      "group": "武器",
+      "sell": 24.0,
+      "cleanup": false,
+      "durability": true,
+      "itemid": -1812555177
+    },
+    {
+      "shortname": "rifle.m39",
+      "name": "M39 Rifle",
+      "group": "武器",
+      "sell": 20.0,
+      "cleanup": false,
+      "durability": true,
+      "itemid": 28201841
+    },
+    {
+      "shortname": "pistol.m92",
+      "name": "M92 Pistol",
+      "group": "武器",
+      "sell": 12.0,
+      "cleanup": false,
+      "durability": true,
+      "itemid": -852563019
+    },
+    {
+      "shortname": "pistol.prototype17",
+      "name": "Prototype 17",
+      "group": "武器",
+      "sell": 15.0,
+      "cleanup": false,
+      "durability": true,
+      "itemid": 1914691295
+    },
+    {
+      "shortname": "shotgun.m4",
+      "name": "M4 Shotgun",
+      "group": "武器",
+      "sell": 25.0,
+      "cleanup": false,
+      "durability": true,
+      "itemid": 678698219
+    },
+    {
+      "shortname": "shotgun.spas12",
+      "name": "Spas-12 Shotgun",
+      "group": "武器",
+      "sell": 18.0,
+      "cleanup": false,
+      "durability": true,
+      "itemid": -41440462
+    },
+    {
+      "shortname": "minigun",
+      "name": "Minigun",
+      "group": "武器",
+      "sell": 30.0,
+      "cleanup": false,
+      "durability": true,
+      "itemid": 935606207
+    },
+    {
+      "shortname": "multiplegrenadelauncher",
+      "name": "Multiple Grenade Launcher",
+      "group": "武器",
+      "sell": 20.0,
+      "cleanup": false,
+      "durability": true,
+      "itemid": -1123473824
+    },
+    {
+      "shortname": "flamethrower",
+      "name": "Flame Thrower",
+      "group": "武器",
+      "sell": 3.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1215753368
+    },
+    {
+      "shortname": "military flamethrower",
+      "name": "Military Flame Thrower",
+      "group": "武器",
+      "sell": 8.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 703057617
+    },
+    {
+      "shortname": "rifle.ak",
+      "name": "Assault Rifle",
+      "group": "武器",
+      "sell": 6.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1545779598
+    },
+    {
+      "shortname": "rifle.bolt",
+      "name": "Bolt Action Rifle",
+      "group": "武器",
+      "sell": 4.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1588298435
+    },
+    {
+      "shortname": "rifle.sks",
+      "name": "SKS",
+      "group": "武器",
+      "sell": 2.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -348232115
+    },
+    {
+      "shortname": "hmlmg",
+      "name": "HMLMG",
+      "group": "武器",
+      "sell": 6.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1214542497
+    },
+    {
+      "shortname": "smg.mp5",
+      "name": "MP5A4",
+      "group": "武器",
+      "sell": 2.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1318558775
+    },
+    {
+      "shortname": "smg.thompson",
+      "name": "Thompson",
+      "group": "武器",
+      "sell": 2.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1758372725
+    },
+    {
+      "shortname": "smg.2",
+      "name": "Custom SMG",
+      "group": "武器",
+      "sell": 2.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1796682209
+    },
+    {
+      "shortname": "rifle.semiauto",
+      "name": "Semi-Automatic Rifle",
+      "group": "武器",
+      "sell": 2.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -904863145
+    },
+    {
+      "shortname": "pistol.python",
+      "name": "Python Revolver",
+      "group": "武器",
+      "sell": 2.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1373971859
+    },
+    {
+      "shortname": "pistol.semiauto",
+      "name": "Semi-Automatic Pistol",
+      "group": "武器",
+      "sell": 1.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 818877484
+    },
+    {
+      "shortname": "pistol.revolver",
+      "name": "Revolver",
+      "group": "武器",
+      "sell": 0.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 649912614
+    },
+    {
+      "shortname": "revolver.hc",
+      "name": "High Caliber Revolver",
+      "group": "武器",
+      "sell": 2.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -92315244
+    },
+    {
+      "shortname": "shotgun.pump",
+      "name": "Pump Shotgun",
+      "group": "武器",
+      "sell": 2.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 795371088
+    },
+    {
+      "shortname": "shotgun.double",
+      "name": "Double Barrel Shotgun",
+      "group": "武器",
+      "sell": 0.8,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -765183617
+    },
+    {
+      "shortname": "shotgun.waterpipe",
+      "name": "Waterpipe Shotgun",
+      "group": "武器",
+      "sell": 0.18,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1367281941
+    },
+    {
+      "shortname": "rocket.launcher",
+      "name": "Rocket Launcher",
+      "group": "武器",
+      "sell": 3.2,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 442886268
+    },
+    {
+      "shortname": "homingmissile.launcher",
+      "name": "Homing Missile Launcher",
+      "group": "武器",
+      "sell": 4.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -218009552
+    },
+    {
+      "shortname": "explosive.timed",
+      "name": "Timed Explosive Charge",
+      "group": "弹药与爆炸物",
+      "sell": 6.0,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1248356124
+    },
+    {
+      "shortname": "ammo.rocket.basic",
+      "name": "Rocket",
+      "group": "弹药与爆炸物",
+      "sell": 4.0,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -742865266
+    },
+    {
+      "shortname": "ammo.rocket.hv",
+      "name": "High Velocity Rocket",
+      "group": "弹药与爆炸物",
+      "sell": 0.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1841918730
+    },
+    {
+      "shortname": "ammo.rocket.fire",
+      "name": "Incendiary Rocket",
+      "group": "弹药与爆炸物",
+      "sell": 1.5,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1638322904
+    },
+    {
+      "shortname": "ammo.rocket.mlrs",
+      "name": "MLRS Rocket",
+      "group": "弹药与爆炸物",
+      "sell": 3.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1843426638
+    },
+    {
+      "shortname": "aiming.module.mlrs",
+      "name": "MLRS Aiming Module",
+      "group": "弹药与爆炸物",
+      "sell": 4.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 343045591
+    },
+    {
+      "shortname": "ammo.rocket.seeker",
+      "name": "Homing Missile",
+      "group": "弹药与爆炸物",
+      "sell": 1.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1296788329
+    },
+    {
+      "shortname": "ammo.grenadelauncher.he",
+      "name": "40mm HE Grenade",
+      "group": "弹药与爆炸物",
+      "sell": 0.5,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 349762871
+    },
+    {
+      "shortname": "ammo.grenadelauncher.buckshot",
+      "name": "40mm Shotgun Round",
+      "group": "弹药与爆炸物",
+      "sell": 0.15,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1055319033
+    },
+    {
+      "shortname": "ammo.grenadelauncher.smoke",
+      "name": "40mm Smoke Grenade",
+      "group": "弹药与爆炸物",
+      "sell": 0.14,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 915408809
+    },
+    {
+      "shortname": "ammo.pistol",
+      "name": "Pistol Bullet",
+      "group": "弹药与爆炸物",
+      "sell": 0.008,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 785728077
+    },
+    {
+      "shortname": "ammo.pistol.hv",
+      "name": "HV Pistol Ammo",
+      "group": "弹药与爆炸物",
+      "sell": 0.012,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1691396643
+    },
+    {
+      "shortname": "ammo.pistol.fire",
+      "name": "Incendiary Pistol Bullet",
+      "group": "弹药与爆炸物",
+      "sell": 0.015,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 51984655
+    },
+    {
+      "shortname": "ammo.rifle",
+      "name": "5.56 Rifle Ammo",
+      "group": "弹药与爆炸物",
+      "sell": 0.01,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1211166256
+    },
+    {
+      "shortname": "ammo.rifle.hv",
+      "name": "HV 5.56 Rifle Ammo",
+      "group": "弹药与爆炸物",
+      "sell": 0.015,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1712070256
+    },
+    {
+      "shortname": "ammo.rifle.explosive",
+      "name": "Explosive 5.56 Rifle Ammo",
+      "group": "弹药与爆炸物",
+      "sell": 0.04,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1321651331
+    },
+    {
+      "shortname": "ammo.rifle.incendiary",
+      "name": "Incendiary 5.56 Rifle Ammo",
+      "group": "弹药与爆炸物",
+      "sell": 0.025,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 605467368
+    },
+    {
+      "shortname": "ammo.shotgun",
+      "name": "12 Gauge Buckshot",
+      "group": "弹药与爆炸物",
+      "sell": 0.02,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1685290200
+    },
+    {
+      "shortname": "ammo.shotgun.slug",
+      "name": "12 Gauge Slug",
+      "group": "弹药与爆炸物",
+      "sell": 0.02,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -727717969
+    },
+    {
+      "shortname": "ammo.shotgun.fire",
+      "name": "12 Gauge Incendiary Shell",
+      "group": "弹药与爆炸物",
+      "sell": 0.04,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1036635990
+    },
+    {
+      "shortname": "grenade.f1",
+      "name": "F1 Grenade",
+      "group": "弹药与爆炸物",
+      "sell": 0.15,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 143803535
+    },
+    {
+      "shortname": "grenade.beancan",
+      "name": "Beancan Grenade",
+      "group": "弹药与爆炸物",
+      "sell": 0.2,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1840822026
+    },
+    {
+      "shortname": "grenade.flashbang",
+      "name": "Flashbang",
+      "group": "弹药与爆炸物",
+      "sell": 0.15,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -936921910
+    },
+    {
+      "shortname": "grenade.molotov",
+      "name": "Molotov Cocktail",
+      "group": "弹药与爆炸物",
+      "sell": 0.35,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1556365900
+    },
+    {
+      "shortname": "grenade.smoke",
+      "name": "Smoke Grenade",
+      "group": "弹药与爆炸物",
+      "sell": 0.16,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1263920163
+    },
+    {
+      "shortname": "explosive.satchel",
+      "name": "Satchel Charge",
+      "group": "弹药与爆炸物",
+      "sell": 0.85,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1878475007
+    },
+    {
+      "shortname": "techparts",
+      "name": "Tech Trash",
+      "group": "组件",
+      "sell": 1.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 73681876
+    },
+    {
+      "shortname": "targeting.computer",
+      "name": "Targeting Computer",
+      "group": "组件",
+      "sell": 3.3,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1523195708
+    },
+    {
+      "shortname": "cctv.camera",
+      "name": "CCTV Camera",
+      "group": "组件",
+      "sell": 2.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 634478325
+    },
+    {
+      "shortname": "riflebody",
+      "name": "Rifle Body",
+      "group": "组件",
+      "sell": 1.5,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 176787552
+    },
+    {
+      "shortname": "smgbody",
+      "name": "SMG Body",
+      "group": "组件",
+      "sell": 1.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1230323789
+    },
+    {
+      "shortname": "semibody",
+      "name": "Semi Automatic Body",
+      "group": "组件",
+      "sell": 0.75,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 573926264
+    },
+    {
+      "shortname": "metalpipe",
+      "name": "Metal Pipe",
+      "group": "组件",
+      "sell": 0.3,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 95950017
+    },
+    {
+      "shortname": "metalspring",
+      "name": "Metal Spring",
+      "group": "组件",
+      "sell": 0.4,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1021495308
+    },
+    {
+      "shortname": "gears",
+      "name": "Gears",
+      "group": "组件",
+      "sell": 0.3,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 479143914
+    },
+    {
+      "shortname": "sheetmetal",
+      "name": "Sheet Metal",
+      "group": "组件",
+      "sell": 0.56,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1994909036
+    },
+    {
+      "shortname": "roadsigns",
+      "name": "Road Signs",
+      "group": "组件",
+      "sell": 0.25,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1199391518
+    },
+    {
+      "shortname": "fuse",
+      "name": "Electric Fuse",
+      "group": "组件",
+      "sell": 0.48,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -629028935
+    },
+    {
+      "shortname": "sewingkit",
+      "name": "Sewing Kit",
+      "group": "组件",
+      "sell": 0.45,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1234880403
+    },
+    {
+      "shortname": "rope",
+      "name": "Rope",
+      "group": "组件",
+      "sell": 0.18,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1414245522
+    },
+    {
+      "shortname": "tarp",
+      "name": "Tarp",
+      "group": "组件",
+      "sell": 0.6,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 2019042823
+    },
+    {
+      "shortname": "metalblade",
+      "name": "Metal Blade",
+      "group": "组件",
+      "sell": 0.1,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1882709339
+    },
+    {
+      "shortname": "weapon.mod.8x.scope",
+      "name": "Variable Zoom Scope",
+      "group": "枪配",
+      "sell": 8.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 174866732
+    },
+    {
+      "shortname": "weapon.mod.small.scope",
+      "name": "8x Zoom Scope",
+      "group": "枪配",
+      "sell": 3.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 567235583
+    },
+    {
+      "shortname": "weapon.mod.burstmodule",
+      "name": "Burst Module",
+      "group": "枪配",
+      "sell": 3.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 838308300
+    },
+    {
+      "shortname": "weapon.mod.silencer",
+      "name": "Military Silencer",
+      "group": "枪配",
+      "sell": 5.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1850571427
+    },
+    {
+      "shortname": "weapon.mod.extendedmags",
+      "name": "Extended Magazine",
+      "group": "枪配",
+      "sell": 0.8,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 2005491391
+    },
+    {
+      "shortname": "weapon.mod.lasersight",
+      "name": "Weapon Lasersight",
+      "group": "枪配",
+      "sell": 1.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -132516482
+    },
+    {
+      "shortname": "weapon.mod.holosight",
+      "name": "Holosight",
+      "group": "枪配",
+      "sell": 1.5,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 442289265
+    },
+    {
+      "shortname": "weapon.mod.flashlight",
+      "name": "Weapon flashlight",
+      "group": "枪配",
+      "sell": 0.2,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 952603248
+    },
+    {
+      "shortname": "weapon.mod.muzzleboost",
+      "name": "Muzzle Boost",
+      "group": "枪配",
+      "sell": 0.65,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1405508498
+    },
+    {
+      "shortname": "weapon.mod.muzzlebrake",
+      "name": "Muzzle Brake",
+      "group": "枪配",
+      "sell": 0.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1478091698
+    },
+    {
+      "shortname": "weapon.mod.simplesight",
+      "name": "Simple Handmade Sight",
+      "group": "枪配",
+      "sell": 0.4,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -855748505
+    },
+    {
+      "shortname": "weapon.mod.oilfiltersilencer",
+      "name": "Oil Filter Silencer",
+      "group": "枪配",
+      "sell": 0.65,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -781866273
+    },
+    {
+      "shortname": "weapon.mod.sodacansilencer",
+      "name": "Soda Can Silencer",
+      "group": "枪配",
+      "sell": 0.06,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1659598760
+    },
+    {
+      "shortname": "weapon.mod.gascompressionovedrive",
+      "name": "Gas Compression Overdrive",
+      "group": "枪配",
+      "sell": 0.8,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1767794021
+    },
+    {
+      "shortname": "weapon.mod.targetingattachment",
+      "name": "Targeting Attachment",
+      "group": "枪配",
+      "sell": 1.25,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1719587208
+    },
+    {
+      "shortname": "metal.facemask",
+      "name": "Metal Facemask",
+      "group": "装备与设施",
+      "sell": 3.2,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -194953424
+    },
+    {
+      "shortname": "metal.plate.torso",
+      "name": "Metal Chest Plate",
+      "group": "装备与设施",
+      "sell": 4.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1110385766
+    },
+    {
+      "shortname": "heavy.plate.helmet",
+      "name": "Heavy Plate Helmet",
+      "group": "装备与设施",
+      "sell": 1.2,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1181207482
+    },
+    {
+      "shortname": "heavy.plate.jacket",
+      "name": "Heavy Plate Jacket",
+      "group": "装备与设施",
+      "sell": 1.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1102429027
+    },
+    {
+      "shortname": "heavy.plate.pants",
+      "name": "Heavy Plate Pants",
+      "group": "装备与设施",
+      "sell": 0.75,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1778159885
+    },
+    {
+      "shortname": "hazmatsuit",
+      "name": "Hazmat Suit",
+      "group": "装备与设施",
+      "sell": 2.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1266491000
+    },
+    {
+      "shortname": "nightvisiongoggles",
+      "name": "Night Vision Goggles",
+      "group": "装备与设施",
+      "sell": 2.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1518883088
+    },
+    {
+      "shortname": "parachute",
+      "name": "Parachute",
+      "group": "装备与设施",
+      "sell": 1.6,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 602628465
+    },
+    {
+      "shortname": "bdu.shirt",
+      "name": "Shirt",
+      "group": "装备与设施",
+      "sell": 3.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -2127311451
+    },
+    {
+      "shortname": "bdu.pants",
+      "name": "Hide Pants",
+      "group": "装备与设施",
+      "sell": 3.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1468749025
+    },
+    {
+      "shortname": "roadsign.jacket",
+      "name": "Road Sign Jacket",
+      "group": "装备与设施",
+      "sell": 1.1,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -2002277461
+    },
+    {
+      "shortname": "roadsign.kilt",
+      "name": "Road Sign Kilt",
+      "group": "装备与设施",
+      "sell": 1.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1850456855
+    },
+    {
+      "shortname": "roadsign.gloves",
+      "name": "Road Sign Gloves",
+      "group": "装备与设施",
+      "sell": 1.0,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -699558439
+    },
+    {
+      "shortname": "hoodie",
+      "name": "Hoodie",
+      "group": "装备与设施",
+      "sell": 0.55,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1751045826
+    },
+    {
+      "shortname": "pants",
+      "name": "Pants",
+      "group": "装备与设施",
+      "sell": 0.55,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 237239288
+    },
+    {
+      "shortname": "shoes.boots",
+      "name": "Boots",
+      "group": "装备与设施",
+      "sell": 0.55,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1549739227
+    },
+    {
+      "shortname": "coffeecan.helmet",
+      "name": "Coffee Can Helmet",
+      "group": "装备与设施",
+      "sell": 0.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -803263829
+    },
+    {
+      "shortname": "bucket.helmet",
+      "name": "Bucket Helmet",
+      "group": "装备与设施",
+      "sell": 0.03,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 850280505
+    },
+    {
+      "shortname": "door.hinged.toptier",
+      "name": "Armored Door",
+      "group": "装备与设施",
+      "sell": 3.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1353298668
+    },
+    {
+      "shortname": "door.double.hinged.toptier",
+      "name": "Armored Double Door",
+      "group": "装备与设施",
+      "sell": 4.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1221063409
+    },
+    {
+      "shortname": "floor.ladder.hatch",
+      "name": "Ladder Hatch",
+      "group": "装备与设施",
+      "sell": 1.2,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1948067030
+    },
+    {
+      "shortname": "floor.ladder.hatch.toptier",
+      "name": "Ladder Hatch",
+      "group": "装备与设施",
+      "sell": 3.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 607785075
+    },
+    {
+      "shortname": "floor.triangle.ladder.hatch",
+      "name": "Triangle Ladder Hatch",
+      "group": "装备与设施",
+      "sell": 1.2,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 2041899972
+    },
+    {
+      "shortname": "floor.triangle.ladder.hatch.toptier",
+      "name": "Triangle Ladder Hatch",
+      "group": "装备与设施",
+      "sell": 3.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -478923685
+    },
+    {
+      "shortname": "wall.frame.garagedoor",
+      "name": "Garage Door",
+      "group": "装备与设施",
+      "sell": 1.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -148794216
+    },
+    {
+      "shortname": "autoturret",
+      "name": "Auto Turret",
+      "group": "装备与设施",
+      "sell": 4.8,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -2139580305
+    },
+    {
+      "shortname": "flameturret",
+      "name": "Flame Turret",
+      "group": "装备与设施",
+      "sell": 1.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 528668503
+    },
+    {
+      "shortname": "guntrap",
+      "name": "Shotgun Trap",
+      "group": "装备与设施",
+      "sell": 1.1,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 352499047
+    },
+    {
+      "shortname": "chainsaw",
+      "name": "Chainsaw",
+      "group": "装备与设施",
+      "sell": 1.3,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1104520648
+    },
+    {
+      "shortname": "jackhammer",
+      "name": "Jackhammer",
+      "group": "装备与设施",
+      "sell": 5.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1488979457
+    },
+    {
+      "shortname": "pickaxe",
+      "name": "Pickaxe",
+      "group": "装备与设施",
+      "sell": 0.2,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1302129395
+    },
+    {
+      "shortname": "hatchet",
+      "name": "Hatchet",
+      "group": "装备与设施",
+      "sell": 0.2,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1252059217
+    },
+    {
+      "shortname": "icepick.salvaged",
+      "name": "Salvaged Icepick",
+      "group": "装备与设施",
+      "sell": 0.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -1780802565
+    },
+    {
+      "shortname": "axe.salvaged",
+      "name": "Salvaged Axe",
+      "group": "装备与设施",
+      "sell": 0.5,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -262590403
+    },
+    {
+      "shortname": "syringe.medical",
+      "name": "Medical Syringe",
+      "group": "装备与设施",
+      "sell": 0.15,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1079279582
+    },
+    {
+      "shortname": "largemedkit",
+      "name": "Large Medkit",
+      "group": "装备与设施",
+      "sell": 0.3,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 254522515
+    },
+    {
+      "shortname": "bandage",
+      "name": "Bandage",
+      "group": "装备与设施",
+      "sell": 0.03,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -2072273936
+    },
+    {
+      "shortname": "corn",
+      "name": "Corn",
+      "group": "农业沿用试价",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1367190888
+    },
+    {
+      "shortname": "potato",
+      "name": "Potato",
+      "group": "农业沿用试价",
+      "sell": 0.18,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -2086926071
+    },
+    {
+      "shortname": "pumpkin",
+      "name": "Pumpkin",
+      "group": "农业沿用试价",
+      "sell": 0.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -567909622
+    },
+    {
+      "shortname": "wheat",
+      "name": "Wheat",
+      "group": "农业沿用试价",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1178325727
+    },
+    {
+      "shortname": "keycard_green",
+      "name": "Green Keycard",
+      "group": "普通卡",
+      "sell": 1.0,
+      "cleanup": false,
+      "durability": true,
+      "buy": 5,
+      "itemid": 37122747
+    },
+    {
+      "shortname": "keycard_blue",
+      "name": "Blue Keycard",
+      "group": "普通卡",
+      "sell": 3.0,
+      "cleanup": false,
+      "durability": true,
+      "buy": 12,
+      "itemid": -484206264
+    },
+    {
+      "shortname": "keycard_red",
+      "name": "Red Keycard",
+      "group": "普通卡",
+      "sell": 6.0,
+      "cleanup": false,
+      "durability": true,
+      "buy": 25,
+      "itemid": -1880870149
+    },
+    {
+      "shortname": "keycard_red",
+      "name": "油井活动卡 · 简单",
+      "group": "油井活动卡",
+      "skin": 910260901,
+      "itemid": -1880870149,
+      "sell": 10,
+      "cleanup": false,
+      "durability": true,
+      "named": true,
+      "disable_buy": true
+    },
+    {
+      "shortname": "keycard_red",
+      "name": "油井活动卡 · 中等",
+      "group": "油井活动卡",
+      "skin": 910260902,
+      "itemid": -1880870149,
+      "sell": 20,
+      "cleanup": false,
+      "durability": true,
+      "named": true,
+      "disable_buy": true
+    },
+    {
+      "shortname": "keycard_red",
+      "name": "油井活动卡 · 困难",
+      "group": "油井活动卡",
+      "skin": 910260903,
+      "itemid": -1880870149,
+      "sell": 30,
+      "cleanup": false,
+      "durability": true,
+      "named": true,
+      "disable_buy": true
+    },
+    {
+      "shortname": "keycard_red",
+      "name": "油井活动卡 · 精英",
+      "group": "油井活动卡",
+      "skin": 910260904,
+      "itemid": -1880870149,
+      "sell": 50,
+      "cleanup": false,
+      "durability": true,
+      "named": true,
+      "disable_buy": true
+    }
+  ]
+}
