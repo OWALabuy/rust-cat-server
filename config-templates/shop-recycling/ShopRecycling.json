@@ -109,5 +109,15 @@
     "icepick.salvaged",
     "axe.salvaged"
   ],
-  "AllowNamedOrSkinnedCleanup": false
+  "AllowNamedOrSkinnedCleanup": false,
+  "InventoryButton": {
+    "Enabled": true,
+    "RefreshSeconds": 1.0,
+    "AnchorMin": "1 1",
+    "AnchorMax": "1 1",
+    "OffsetMin": "-190 -100",
+    "OffsetMax": "-30 -65",
+    "Color": "0.18 0.45 0.26 0.95",
+    "FontSize": 16
+  }
 }

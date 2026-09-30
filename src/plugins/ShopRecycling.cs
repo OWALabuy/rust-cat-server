@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.1.0")]
+    [Info("Shop Recycling", "OWALabuy", "0.2.0")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -25,8 +25,21 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> busy = new HashSet<ulong>();
         private readonly Dictionary<ulong, Preview> previews = new Dictionary<ulong, Preview>();
         private const string Panel = "ShopRecycling.Preview";
+        private const string InventoryPanel = "ShopRecycling.InventoryButton";
+        private readonly Dictionary<ulong, string> inventoryButtons = new Dictionary<ulong, string>();
+        private readonly HashSet<ulong> queuedInventoryRefresh = new HashSet<ulong>();
+        private class InventoryButtonSettings
+        {
+            public bool Enabled = true;
+            public float RefreshSeconds = 1f;
+            public string AnchorMin = "1 1", AnchorMax = "1 1";
+            public string OffsetMin = "-190 -100", OffsetMax = "-30 -65";
+            public string Color = "0.18 0.45 0.26 0.95";
+            public int FontSize = 16;
+        }
         private class Settings
         {
+            public InventoryButtonSettings InventoryButton = new InventoryButtonSettings();
             public bool Enabled = false;
             public string Permission = "guishop.use";
             public string ChatCommand = "clearbag";
@@ -71,12 +84,91 @@ namespace Oxide.Plugins
             {
                 settings = Config.ReadObject<Settings>();
                 if (settings == null || settings.DefaultSellShortnames == null || settings.PreviewSeconds < 1
+                    || settings.InventoryButton == null || float.IsNaN(settings.InventoryButton.RefreshSeconds)
+                    || float.IsInfinity(settings.InventoryButton.RefreshSeconds) || settings.InventoryButton.RefreshSeconds < 0.25f
+                    || settings.InventoryButton.FontSize < 1
                     || string.IsNullOrWhiteSpace(settings.Permission) || string.IsNullOrWhiteSpace(settings.ChatCommand))
                     throw new Exception("Invalid recycling configuration");
             }
             catch (Exception e) { settings = new Settings(); PrintError("Recycling disabled: " + e.Message); }
         }
         protected override void SaveConfig() { Config.WriteObject(settings, true); }
+        private string Msg(string key, BasePlayer player, params object[] args)
+        {
+            string format = lang.GetMessage(key, this, player?.UserIDString);
+            return args.Length == 0 ? format : string.Format(CultureInfo.InvariantCulture, format, args);
+        }
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["InventoryButton"] = "Clear loot",
+                ["Unavailable"] = "Your main inventory is unavailable.",
+                ["ServiceUnavailable"] = "Recycling is unavailable. Please try again later.",
+                ["NoPermission"] = "You do not have permission to recycle items.",
+                ["Busy"] = "Processing. Please try again shortly.",
+                ["Pending"] = "Your previous recycling transaction needs review. Contact an admin; items will not be sold again.",
+                ["Empty"] = "No recyclable items, or the total is below 0.01 Cat Coins.",
+                ["SpaceSkipped"] = "Equipped guns were kept because your main inventory has insufficient space.",
+                ["PreviewTitle"] = "Combat loot recycling: main inventory only",
+                ["PreviewLine"] = "{0} ×{1}   {2} Cat Coins",
+                ["PreviewTotal"] = "Total: {0} Cat Coins",
+                ["PreviewSkipped"] = "{0} equipped guns kept due to insufficient space",
+                ["Confirm"] = "Recycle for {0} Cat Coins",
+                ["Cancel"] = "Cancel",
+                ["QuoteFailed"] = "Could not preview recycling. Your items were not changed.",
+                ["Expired"] = "The preview expired. Open recycling again.",
+                ["Changed"] = "Items or prices changed. Review the updated preview.",
+                ["Success"] = "Recycling complete: received {0} Cat Coins.",
+                ["PositiveQuantity"] = "The sale quantity must be positive.",
+                ["InventoryRules"] = "Shop inventory rules are unavailable.",
+                ["NotEnough"] = "Not enough eligible items. Special items are not sold as ordinary items.",
+                ["SpaceRequired"] = "Your main inventory needs space to keep attachments and loaded ammunition. Free space or use loot recycling.",
+                ["CreditSuccess"] = "Received {0} Cat Coins from recycling.",
+                ["InvalidAmount"] = "Invalid recycling price. Your items were not changed.",
+                ["BelowCent"] = "The total is below 0.01 Cat Coins. Increase the sale quantity.",
+                ["BalanceUnavailable"] = "Balance service unavailable. Your items were not changed.",
+                ["BalanceOverflow"] = "Your balance cannot accept this amount. Your items were not changed.",
+                ["BalanceCap"] = "Your balance limit would be exceeded. Your items were not changed.",
+                ["DepositFailed"] = "Payment failed. All your items were kept.",
+                ["CreditReview"] = "Payment needs review. Your items were kept. Contact an admin.",
+                ["TransactionReview"] = "Recycling paused and recorded for review. Contact an admin; do not repeat the sale.",
+            }, this, "en");
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["InventoryButton"] = "一键清包",
+                ["Unavailable"] = "主背包暂时不可用。",
+                ["ServiceUnavailable"] = "回收暂时不可用，请稍后再试。",
+                ["NoPermission"] = "你没有商店回收权限。",
+                ["Busy"] = "正在处理，请稍后再试。",
+                ["Pending"] = "上一笔回收待核，请联系管理员；物品不会再次出售。",
+                ["Empty"] = "没有可回收物，或合计不足0.01猫币。",
+                ["SpaceSkipped"] = "带配件的枪因主背包空间不足已保留。",
+                ["PreviewTitle"] = "战后一键清包：仅主背包",
+                ["PreviewLine"] = "{0} ×{1}   {2} 猫币",
+                ["PreviewTotal"] = "合计 {0} 猫币",
+                ["PreviewSkipped"] = "{0}把带配件的枪因空间不足保留",
+                ["Confirm"] = "确认回收 {0} 猫币",
+                ["Cancel"] = "取消",
+                ["QuoteFailed"] = "回收预览失败，物品未处理。",
+                ["Expired"] = "预览已失效，请重新打开清包。",
+                ["Changed"] = "物品或价格发生变化，请核对新的清包预览。",
+                ["Success"] = "回收成功，到账 {0} 猫币。",
+                ["PositiveQuantity"] = "出售数量必须为正数。",
+                ["InventoryRules"] = "商店库存规则不可用。",
+                ["NotEnough"] = "可出售数量不足；特殊物品不会作为普通物品出售。",
+                ["SpaceRequired"] = "主背包没有足够空间保留枪内配件和弹药，请腾出空间或使用清包。",
+                ["CreditSuccess"] = "回收到账 {0} 猫币。",
+                ["InvalidAmount"] = "回收金额配置无效，物品未处理。",
+                ["BelowCent"] = "合计不足0.01猫币，请增加出售数量。",
+                ["BalanceUnavailable"] = "余额服务不可用，物品未处理。",
+                ["BalanceOverflow"] = "余额无法容纳本次金额，物品未处理。",
+                ["BalanceCap"] = "余额达到上限，物品未处理。",
+                ["DepositFailed"] = "入账失败，物品完整保留。",
+                ["CreditReview"] = "入账结果待核，物品保留，请联系管理员。",
+                ["TransactionReview"] = "回收未完成，交易已记录待核，请联系管理员；请勿重复出售。",
+            }, this, "zh-CN");
+        }
         private void Init()
         {
             cmd.AddChatCommand(settings.ChatCommand, this, nameof(OpenChat));
@@ -102,6 +194,8 @@ namespace Oxide.Plugins
                 ledger.Transactions.RemoveAll(x => x.Phase == "Prepared");
                 SaveLedger(); ready = true;
                 foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList).ToArray()) Recover(player);
+                foreach (var player in BasePlayer.activePlayerList) RefreshInventoryButton(player);
+                if (settings.InventoryButton.Enabled) timer.Every(settings.InventoryButton.RefreshSeconds, RefreshInventoryButtons);
             }
             catch (Exception e) { healthy = false; PrintError("Recycling closed: " + e.Message); }
         }
@@ -120,7 +214,49 @@ namespace Oxide.Plugins
             }
             catch { healthy = false; throw; }
         }
-        private void OnPlayerConnected(BasePlayer player) { NextTick(() => Recover(player)); }
+        private void OnPlayerConnected(BasePlayer player) { NextTick(() => { Recover(player); RefreshInventoryButton(player); }); }
+        private void OnItemAddedToContainer(ItemContainer container, Item item) { QueueInventoryRefresh(container); }
+        private void OnItemRemovedFromContainer(ItemContainer container, Item item) { QueueInventoryRefresh(container); }
+        private void QueueInventoryRefresh(ItemContainer container)
+        {
+            var player = container?.playerOwner;
+            if (player == null || container != player.inventory?.containerMain || !queuedInventoryRefresh.Add(player.userID)) return;
+            NextTick(() => { queuedInventoryRefresh.Remove(player.userID); RefreshInventoryButton(player); });
+        }
+        private void RefreshInventoryButtons()
+        {
+            if (!ready) return;
+            foreach (var player in BasePlayer.activePlayerList) RefreshInventoryButton(player);
+        }
+        private void HideInventoryButton(BasePlayer player)
+        {
+            if (player != null && inventoryButtons.Remove(player.userID)) CuiHelper.DestroyUi(player, InventoryPanel);
+        }
+        private void RefreshInventoryButton(BasePlayer player)
+        {
+            if (player == null) return;
+            try
+            {
+                if (!settings.InventoryButton.Enabled || CheckPlayer(player) != null) { HideInventoryButton(player); return; }
+                int skipped;
+                var lines = FindCleanupLines(player, out skipped);
+                if (lines.Count == 0 || Payable(lines.Sum(x => x.Amount * x.Unit)) <= 0) { HideInventoryButton(player); return; }
+                string text = Msg("InventoryButton", player), old;
+                if (inventoryButtons.TryGetValue(player.userID, out old) && old == text) return;
+                HideInventoryButton(player);
+                var ui = new CuiElementContainer(); var options = settings.InventoryButton;
+                // Client Inventory layer supplies visibility and cursor; never add a gameplay overlay or trap input.
+                ui.Add(new CuiButton
+                {
+                    Button = { Command = "shop.recycle", Color = options.Color },
+                    Text = { Text = text, FontSize = options.FontSize, Align = TextAnchor.MiddleCenter },
+                    RectTransform = { AnchorMin = options.AnchorMin, AnchorMax = options.AnchorMax,
+                        OffsetMin = options.OffsetMin, OffsetMax = options.OffsetMax }
+                }, "Inventory", InventoryPanel);
+                CuiHelper.AddUi(player, ui); inventoryButtons[player.userID] = text;
+            }
+            catch (Exception e) { HideInventoryButton(player); PrintError("Inventory button refresh failed: " + e.Message); }
+        }
         private void OnServerSave()
         {
             if (!ready || !healthy) return;
@@ -138,17 +274,19 @@ namespace Oxide.Plugins
         private void Unload()
         {
             ready = false;
-            foreach (var player in BasePlayer.activePlayerList) CuiHelper.DestroyUi(player, Panel);
+            foreach (var player in BasePlayer.activePlayerList)
+            { CuiHelper.DestroyUi(player, Panel); HideInventoryButton(player); }
+            queuedInventoryRefresh.Clear();
             // Paid/Done receipts survive hot reload. Never re-credit during recovery.
         }
         private string CheckPlayer(BasePlayer player)
         {
-            if (player == null || !player.IsConnected || player.IsDead() || player.inventory?.containerMain == null) return "主背包暂时不可用。";
+            if (player == null || !player.IsConnected || player.IsDead() || player.inventory?.containerMain == null) return Msg("Unavailable", player);
             if (!settings.Enabled || !ready || !healthy || GUIShop == null || !GUIShop.IsLoaded || Economics == null || !Economics.IsLoaded)
-                return "回收暂时不可用，请稍后再试。";
-            if (!permission.UserHasPermission(player.UserIDString, settings.Permission)) return "你没有商店回收权限。";
-            if (SaveRestore.IsSaving || busy.Contains(player.userID)) return "正在处理，请稍后再试。";
-            if (ledger.Transactions.Any(x => x.Player == player.UserIDString && x.Phase != "Done" && x.Phase != "SavedInProcess")) return "上一笔回收待核，请联系管理员；物品不会再次出售。";
+                return Msg("ServiceUnavailable", player);
+            if (!permission.UserHasPermission(player.UserIDString, settings.Permission)) return Msg("NoPermission", player);
+            if (SaveRestore.IsSaving || busy.Contains(player.userID)) return Msg("Busy", player);
+            if (ledger.Transactions.Any(x => x.Player == player.UserIDString && x.Phase != "Done" && x.Phase != "SavedInProcess")) return Msg("Pending", player);
             return GUIShop.Call<string>("CheckRecyclingAccess", player);
         }
         private static double Payable(double value) { return Math.Floor(value * 100d + 0.00000001d) / 100d; }
@@ -191,7 +329,7 @@ namespace Oxide.Plugins
                 lines.Remove(last); skipped++;
             }
         }
-        private Preview BuildPreview(BasePlayer player)
+        private List<Line> FindCleanupLines(BasePlayer player, out int skipped)
         {
             var allow = new HashSet<string>(settings.DefaultSellShortnames, StringComparer.Ordinal);
             var lines = new List<Line>();
@@ -201,7 +339,12 @@ namespace Oxide.Plugins
                 var line = QuoteItem(player, item, item.amount);
                 if (line != null) lines.Add(line);
             }
-            int skipped; FitPreservation(player, lines, out skipped);
+            FitPreservation(player, lines, out skipped);
+            return lines;
+        }
+        private Preview BuildPreview(BasePlayer player)
+        {
+            int skipped; var lines = FindCleanupLines(player, out skipped);
             return new Preview { Lines = lines, Skipped = skipped, Total = Payable(lines.Sum(x => x.Amount * x.Unit)),
                 Token = Guid.NewGuid().ToString("N"), Expires = DateTime.UtcNow.AddSeconds(settings.PreviewSeconds),
                 Fingerprint = Fingerprint(player, lines) };
@@ -233,17 +376,17 @@ namespace Oxide.Plugins
             {
                 var quote = BuildPreview(player); previews[player.userID] = quote;
                 if (quote.Lines.Count == 0 || quote.Total <= 0)
-                { SendReply(player, "没有可回收物，或合计不足0.01猫币。" + (quote.Skipped > 0 ? "带配件的枪因主背包空间不足已保留。" : "")); return; }
+                { SendReply(player, Msg("Empty", player) + (quote.Skipped > 0 ? "\n" + Msg("SpaceSkipped", player) : "")); return; }
                 CuiHelper.DestroyUi(player, Panel);
                 var ui = new CuiElementContainer();
                 ui.Add(new CuiPanel { Image = { Color = "0.08 0.10 0.13 0.98" }, RectTransform = { AnchorMin = "0.22 0.16", AnchorMax = "0.78 0.87" }, CursorEnabled = true }, "Overlay", Panel);
-                string list = string.Join("\n", quote.Lines.Select(x => x.Name + " ×" + x.Amount + "   " + (x.Amount * x.Unit).ToString("0.####") + " 猫币").ToArray());
-                ui.Add(new CuiLabel { Text = { Text = "战后一键清包：仅主背包\n\n" + list + "\n\n合计 " + quote.Total.ToString("0.00") + " 猫币" + (quote.Skipped > 0 ? "\n" + quote.Skipped + "把带配件的枪因空间不足保留" : ""), FontSize = quote.Lines.Count > 18 ? 12 : 15, Align = TextAnchor.UpperLeft }, RectTransform = { AnchorMin = "0.04 0.15", AnchorMax = "0.96 0.96" } }, Panel);
-                ui.Add(new CuiButton { Button = { Command = "shop.recycle.confirm " + quote.Token, Color = "0.18 0.5 0.25 1" }, Text = { Text = "确认回收 " + quote.Total.ToString("0.00") + " 猫币", FontSize = 16, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.1 0.03", AnchorMax = "0.63 0.11" } }, Panel);
-                ui.Add(new CuiButton { Button = { Command = "shop.recycle.cancel", Close = Panel, Color = "0.4 0.2 0.2 1" }, Text = { Text = "取消", FontSize = 16, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.68 0.03", AnchorMax = "0.9 0.11" } }, Panel);
+                string list = string.Join("\n", quote.Lines.Select(x => Msg("PreviewLine", player, x.Name, x.Amount, (x.Amount * x.Unit).ToString("0.####"))).ToArray());
+                ui.Add(new CuiLabel { Text = { Text = Msg("PreviewTitle", player) + "\n\n" + list + "\n\n" + Msg("PreviewTotal", player, quote.Total.ToString("0.00")) + (quote.Skipped > 0 ? "\n" + Msg("PreviewSkipped", player, quote.Skipped) : ""), FontSize = quote.Lines.Count > 18 ? 12 : 15, Align = TextAnchor.UpperLeft }, RectTransform = { AnchorMin = "0.04 0.15", AnchorMax = "0.96 0.96" } }, Panel);
+                ui.Add(new CuiButton { Button = { Command = "shop.recycle.confirm " + quote.Token, Color = "0.18 0.5 0.25 1" }, Text = { Text = Msg("Confirm", player, quote.Total.ToString("0.00")), FontSize = 16, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.1 0.03", AnchorMax = "0.63 0.11" } }, Panel);
+                ui.Add(new CuiButton { Button = { Command = "shop.recycle.cancel", Close = Panel, Color = "0.4 0.2 0.2 1" }, Text = { Text = Msg("Cancel", player), FontSize = 16, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.68 0.03", AnchorMax = "0.9 0.11" } }, Panel);
                 CuiHelper.AddUi(player, ui);
             }
-            catch (Exception e) { PrintError("Quote failed: " + e.Message); SendReply(player, "回收预览失败，物品未处理。" ); }
+            catch (Exception e) { PrintError("Quote failed: " + e.Message); SendReply(player, Msg("QuoteFailed", player) ); }
         }
         [ConsoleCommand("shop.recycle.cancel")]
         private void Cancel(ConsoleSystem.Arg arg)
@@ -253,7 +396,7 @@ namespace Oxide.Plugins
         }
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
-            if (player != null) { previews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); }
+            if (player != null) { previews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); HideInventoryButton(player); queuedInventoryRefresh.Remove(player.userID); }
         }
         [ConsoleCommand("shop.recycle.confirm")]
         private void Confirm(ConsoleSystem.Arg arg)
@@ -262,21 +405,21 @@ namespace Oxide.Plugins
             string error = CheckPlayer(player); if (error != null) { SendReply(player, error); return; }
             Preview old;
             if (!previews.TryGetValue(player.userID, out old) || old.Token != arg.GetString(0) || old.Expires < DateTime.UtcNow)
-            { SendReply(player, "预览已失效，请重新打开清包。" ); return; }
+            { SendReply(player, Msg("Expired", player) ); return; }
             var current = BuildPreview(player);
             if (old.Fingerprint != current.Fingerprint || old.Total != current.Total)
-            { SendReply(player, "物品或价格发生变化，请核对新的清包预览。" ); ShowPreview(player); return; }
+            { SendReply(player, Msg("Changed", player) ); ShowPreview(player); return; }
             previews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel);
             error = Execute(player, current.Lines);
-            SendReply(player, error ?? "回收成功，到账 " + current.Total.ToString("0.00") + " 猫币。" );
+            SendReply(player, error ?? Msg("Success", player, current.Total.ToString("0.00")) );
         }
         // GUIShop routes ordinary approved single-product sales through the same safe engine.
         private string SellSingle(BasePlayer player, string category, string key, int amount)
         {
             string error = CheckPlayer(player); if (error != null) return error;
-            if (amount <= 0) return "出售数量必须为正数。";
+            if (amount <= 0) return Msg("PositiveQuantity", player);
             var containers = GUIShop.Call("GetRecyclingContainers", player) as List<ItemContainer>;
-            if (containers == null) return "商店库存规则不可用。";
+            if (containers == null) return Msg("InventoryRules", player);
             var lines = new List<Line>(); int remaining = amount;
             foreach (var container in containers) foreach (var item in container.itemList.ToArray())
             {
@@ -285,27 +428,27 @@ namespace Oxide.Plugins
                 if (line == null) continue;
                 lines.Add(line); remaining -= line.Amount;
             }
-            if (remaining != 0) return "可出售数量不足；特殊物品不会作为普通物品出售。";
+            if (remaining != 0) return Msg("NotEnough", player);
             int skipped; FitPreservation(player, lines, out skipped);
-            if (skipped != 0) return "主背包没有足够空间保留枪内配件和弹药，请腾出空间或使用清包。";
+            if (skipped != 0) return Msg("SpaceRequired", player);
             error = Execute(player, lines);
-            if (error == null) SendReply(player, "回收到账 " + Payable(lines.Sum(x => x.Amount * x.Unit)).ToString("0.00") + " 猫币。" );
+            if (error == null) SendReply(player, Msg("CreditSuccess", player, Payable(lines.Sum(x => x.Amount * x.Unit)).ToString("0.00")) );
             return error;
         }
         private string Execute(BasePlayer player, List<Line> lines)
         {
             double amount = Payable(lines.Sum(x => x.Amount * x.Unit));
-            if (double.IsNaN(amount) || double.IsInfinity(amount)) return "回收金额配置无效，物品未处理。";
-            if (lines.Count == 0 || amount <= 0) return "合计不足0.01猫币，请增加出售数量。";
+            if (double.IsNaN(amount) || double.IsInfinity(amount)) return Msg("InvalidAmount", player);
+            if (lines.Count == 0 || amount <= 0) return Msg("BelowCent", player);
             busy.Add(player.userID);
             Transaction tx = null;
             try
             {
                 object raw = Economics.Call("Balance", player.UserIDString);
-                if (!(raw is double) || double.IsNaN((double)raw) || double.IsInfinity((double)raw)) return "余额服务不可用，物品未处理。";
+                if (!(raw is double) || double.IsNaN((double)raw) || double.IsInfinity((double)raw)) return Msg("BalanceUnavailable", player);
                 double before = (double)raw;
-                if (double.IsInfinity(before + amount)) return "余额无法容纳本次金额，物品未处理。";
-                if (!GUIShop.Call<bool>("CanRecyclingCredit", player, amount)) return "余额达到上限，物品未处理。";
+                if (double.IsInfinity(before + amount)) return Msg("BalanceOverflow", player);
+                if (!GUIShop.Call<bool>("CanRecyclingCredit", player, amount)) return Msg("BalanceCap", player);
                 tx = new Transaction { Id = Guid.NewGuid().ToString("N"), Player = player.UserIDString, Phase = "Prepared", Amount = amount,
                     Before = before, After = Math.Round(before + amount, 2), Lines = lines };
                 ledger.Transactions.Add(tx); SaveLedger();
@@ -314,8 +457,8 @@ namespace Oxide.Plugins
                 double after = Economics.Call<double>("Balance", player.UserIDString);
                 if (!(deposited is bool && (bool)deposited) || Math.Abs(after - tx.After) > 0.000001d)
                 {
-                    if (Math.Abs(after - before) < 0.000001d) { ledger.Transactions.Remove(tx); SaveLedger(); return "入账失败，物品完整保留。"; }
-                    PrintError("Recycling credit needs review: " + tx.Id); return "入账结果待核，物品保留，请联系管理员。";
+                    if (Math.Abs(after - before) < 0.000001d) { ledger.Transactions.Remove(tx); SaveLedger(); return Msg("DepositFailed", player); }
+                    PrintError("Recycling credit needs review: " + tx.Id); return Msg("CreditReview", player);
                 }
                 Economics.Call("SaveData");
                 // Verify the authoritative balance reached disk before destroying anything.
@@ -331,9 +474,9 @@ namespace Oxide.Plugins
             catch (Exception e)
             {
                 PrintError("Recycling transaction paused " + (tx?.Id ?? "before preparation") + ": " + e.Message);
-                return "回收未完成，交易已记录待核，请联系管理员；请勿重复出售。";
+                return Msg("TransactionReview", player);
             }
-            finally { busy.Remove(player.userID); }
+            finally { busy.Remove(player.userID); RefreshInventoryButton(player); }
         }
         private void Finish(BasePlayer player, Transaction tx, Dictionary<ulong, Item> restored = null)
         {
@@ -467,6 +610,7 @@ namespace Oxide.Plugins
             if (arg.Player() != null && !arg.Player().IsAdmin) return;
             arg.ReplyWith("Recycling enabled=" + settings.Enabled + " ready=" + ready + " healthy=" + healthy
                 + " default_access=" + permission.GroupHasPermission("default", settings.Permission)
+                + " inventory_button=" + settings.InventoryButton.Enabled + " button_viewers=" + inventoryButtons.Count
                 + " defaults=" + settings.DefaultSellShortnames.Count + " pending=" + (ledger?.Transactions.Count(x => x.Phase != "Done" && x.Phase != "SavedInProcess") ?? 0));
         }
     }

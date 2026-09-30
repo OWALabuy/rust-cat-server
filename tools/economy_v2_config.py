@@ -38,6 +38,7 @@ def prepare(current,catalog):
  result['Set Default Global Shop to open']='战利品收购'
  cleanup={'Enabled':True,'Permission':'guishop.use','ChatCommand':'clearbag','ScalePriceByCondition':True,'AllowNamedOrSkinnedCleanup':False,'PreviewSeconds':60,
   'DefaultSellShortnames':[r['shortname']for r in catalog['items']if r['cleanup']]}
+ cleanup['InventoryButton']={'Enabled': True, 'RefreshSeconds': 1.0, 'AnchorMin': '1 1', 'AnchorMax': '1 1', 'OffsetMin': '-190 -100', 'OffsetMax': '-30 -65', 'Color': '0.18 0.45 0.26 0.95', 'FontSize': 16}
  return result,cleanup
 
 def atomic_write(path,data):

@@ -1148,6 +1148,11 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
+                {"RecyclingButton", "Recycle combat loot"},
+                {"RecyclingShopUnavailable", "Shop recycling is unavailable."},
+                {"RecyclingUnavailable", "Recycling is unavailable. Please try again later."},
+                {"RecyclingVeto", "You cannot use the shop right now."},
+
                 {"ShopInvalid", "This is not a shop <color=#32CD32>{0}</color> update default shop setting!\nAvailable Shops are:\n{1}"},
                 {"Economics", "GUIShop did not recieve a response from the Economics plugin. Please ensure the Economics plugin is installed correctly."},
                 {"EconomicsMaxDebt", "Transaction declined you are already at max economics debt"},
@@ -1557,6 +1562,11 @@ namespace Oxide.Plugins
 
             lang.RegisterMessages(new Dictionary<string, string>
             {
+                {"RecyclingButton", "战后一键清包"},
+                {"RecyclingShopUnavailable", "商店回收暂时不可用。"},
+                {"RecyclingUnavailable", "回收模块暂时不可用，请稍后再试。"},
+                {"RecyclingVeto", "当前状态暂时不能使用商店。"},
+
                 {"Economics", "GUIShop没有收到来自Economics插件的响应。请确保经济学插件已正确安装。"},
                 {"EconomicsMaxDebt", "交易被拒绝 您已经处于最大经济债务状态"},
                 {"EconomicsExceedsDebt", "交易被拒绝，这将超过经济债务上限 {0}"},
@@ -2774,7 +2784,7 @@ namespace Oxide.Plugins
                 {
                     Button = { Command = "shop.recycle", Color = "0.18 0.45 0.26 0.95" },
                     RectTransform = { AnchorMin = "0.59 0.14", AnchorMax = "0.73 0.19" },
-                    Text = { Text = "战后一键清包", FontSize = 16, Align = TextAnchor.MiddleCenter }
+                    Text = { Text = Lang("RecyclingButton", player.UserIDString), FontSize = 16, Align = TextAnchor.MiddleCenter }
                 }, GUIShopOverlayName);
             return container;
         }
@@ -4666,10 +4676,10 @@ namespace Oxide.Plugins
 
         private string CheckRecyclingAccess(BasePlayer player)
         {
-            if (player == null || !_wipeReady || !_config.Economics || Economics == null || !permission.UserHasPermission(player.UserIDString, Use)) return "商店回收暂时不可用。";
-            if (_config.BlockMonuments && IsNearMonument(player)) return "此区域暂时不能使用商店。";
+            if (player == null || !_wipeReady || !_config.Economics || Economics == null || !permission.UserHasPermission(player.UserIDString, Use)) return Lang("RecyclingShopUnavailable", player?.UserIDString);
+            if (_config.BlockMonuments && IsNearMonument(player)) return Lang("BlockedMonuments", player.UserIDString);
             object veto = Interface.Oxide.CallHook("canShop", player);
-            return veto == null ? null : veto as string ?? "当前状态暂时不能使用商店。";
+            return veto == null ? null : veto as string ?? Lang("RecyclingVeto", player.UserIDString);
         }
 
         private string CheckRecyclingCatalog()
@@ -4721,7 +4731,7 @@ namespace Oxide.Plugins
         {
             if (_config.SafeRecyclingItems.Contains(item))
             {
-                if (ShopRecycling == null || !ShopRecycling.IsLoaded) return "回收模块暂时不可用，请稍后再试。";
+                if (ShopRecycling == null || !ShopRecycling.IsLoaded) return Lang("RecyclingUnavailable", player.UserIDString);
                 return ShopRecycling.Call<string>("SellSingle", player, shopKey, item, amount);
             }
 

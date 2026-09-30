@@ -18,7 +18,9 @@
 
 ## 玩家流程与保护
 
-打开 `/shop`，点击“战后一键清包”，或聊天输入 `/clearbag`。弹窗列出将出售的物品与到账金额，确认后批量出售；取消不扣物。预览有效期60秒，物品、价格、耐久、弹药或配件变化后需核对新预览，重复点击不会重复交易。
+打开物品栏，主背包中有实际可清包物品且合计至少0.01猫币时，显示“一键清包”按钮；只有医疗、废料、卡、特殊身份等保留物时不显示。也可打开 `/shop` 点击“战后一键清包”，或聊天输入 `/clearbag`。三个入口共用预览与确认流程，不直接扣物或入账。弹窗列出将出售的物品与到账金额，确认后批量出售；取消不扣物。预览有效期60秒，物品、价格、耐久、弹药或配件变化后需核对新预览，重复点击不会重复交易。
+
+物品栏按钮使用客户端 `Inventory` 专用界面层，关闭物品栏、切到地图等其它界面时随该层隐藏，不添加常驻游戏HUD或强制鼠标。主背包增删物品合并到下一帧刷新；低频校验处理数量、耐久、权限、语言、价格和依赖变化，默认每秒一次。按钮状态未变不重复发送UI；清空、断线与卸载清理按钮。没有实际可成交物、权限或健康结算状态时隐藏，背包空间不足无法保留枪内物品的枪不作为显示依据。层的显示范围依据[Oxide官方CUI文档](https://docs.oxidemod.com/guides/developers/basic-cui/basic-cui)；客户端位置与开关行为仍需实机确认。
 
 清包只扫描主背包，不扫描快捷栏、穿戴、额外背包或附近箱子。商店原有手动出售仍按GUIShop库存设置扫描，和清包范围分别管理。同一种普通商品的单件、批量及清包出售共用安全结算与实时商店报价。
 
@@ -35,13 +37,21 @@
 | 文件 | 可调整内容 |
 | --- | --- |
 | `carbon/configs/GUIShop.json` | 每种商品的买卖开关、`SellPrice`／`BuyPrice`、身份与分区；`Safe recycling item keys`决定哪些商品通过本模块安全出售 |
-| `carbon/configs/ShopRecycling.json` | `Enabled`、`Permission`、`ChatCommand`、`PreviewSeconds`、`ScalePriceByCondition`、`AllowNamedOrSkinnedCleanup`、`DefaultSellShortnames` |
+| `carbon/configs/ShopRecycling.json` | `Enabled`、`Permission`、`ChatCommand`、`PreviewSeconds`、`ScalePriceByCondition`、`AllowNamedOrSkinnedCleanup`、`DefaultSellShortnames`、`InventoryButton` |
 
 `DefaultSellShortnames`为默认清包白名单，不是所有可售品的自动集合。增删短名即可改清包范围；商品须先在商店启用回收、纳入安全商品键并加入可用分区。价格只读GUIShop，不在清包代码或配置另存一份。`AllowNamedOrSkinnedCleanup`只放开预筛选，仍须通过商店精确身份校验，不能仅靠此开关卖任意特殊物。
 
 改价后执行 `c.reload GUIShop`；改清包设置后执行 `c.reload ShopRecycling`。配置模板见[清包模板](../config-templates/shop-recycling/ShopRecycling.json)，模板默认关闭，运行配置已启用。
 
+`InventoryButton`可配置启用、刷新秒数（至少0.25）、锚点、像素偏移、颜色和字号。默认右上角160×35；客户端具体位置仍待实机验收，如与其它插件UI重叠，调整 `AnchorMin`／`AnchorMax`、`OffsetMin`／`OffsetMax` 后重载。仅禁用该按钮不关闭商店入口和 `/clearbag`。
+
 [增量配置工具](../tools/economy_v2_config.py)从商品快照生成配置，保留既有购买设置和其它商店商品。`python3 tools/economy_v2_config.py`仅预览；加 `--apply`先备份再写入，并重新生成清包名单。**服主若已手动调价或改清包名单，重新应用前须同步快照／工具或审阅差异，不能把它当作只补缺项的无损操作。** 同一快照重复生成结果一致。价格和清包名单均不写死在C#源码。
+
+## 多语言
+
+首版0.1.0新增清包文案直接使用中文，未接入i18n；本次0.2.0补齐31个玩家文案键，包括物品栏按钮、预览、货币单位、确认／取消、成功和失败提示。按Oxide玩家语言选择，未设语言时使用服务器默认语言；提供 `en`、`zh-CN` 默认翻译。不存在的语言文件先回退服务器语言，再回退英文；已有其它语言文件的缺失键以英文补齐。语言选择与回退遵循[Oxide Lang API](https://github.com/OxideMod/Oxide.Core/blob/develop/src/Libraries/Lang.cs)。GUIShop新增按钮和适配错误的4个键同样提供中英文，已有上游多语言保持不变。
+
+可编辑运行语言文件 `carbon/lang/zh-CN/ShopRecycling.json`、`carbon/lang/en/ShopRecycling.json`，新增其它语言可复制相应目录下的语言文件后翻译并重载。GUIShop入口对应 `carbon/lang/<语言>/GUIShop.json` 中 `Recycling*` 键。语言文件不入Git。物品名称继续使用GUIShop已有的LangAPI／商品显示名，不把自定义卡身份名称翻译成另一种物品身份；商店分区与商品配置名不因此自动全部翻译。
 
 ## 结算、中断与恢复
 
@@ -55,10 +65,14 @@
 
 2026-09-30 12:13（Asia/Shanghai）应用配置并原子替换运行源码，Carbon热加载，无服务重启或清档。替换前运行GUIShop与仓库原版一致，未覆盖运行端独立修改。备份目录为 `backups/economy-v2-20260930T041320Z/`，含原GUIShop配置与源码；此前不存在ShopRecycling配置／插件。没有修改玩家余额、权限、奖池或活动规则。
 
-部署源码SHA256：
+首次部署源码SHA256（0.1.0历史版本）：
 
 - ShopRecycling：`c320adb59e9e4b126a8cf46b6f907c4872d730ec9b89cd8384da0992e1422424`
 - GUIShop本服适配：`0e9a4f30f64cebf6092a8a21cfa1bc18383cafff9aa1cf09b6ea8ac9ac00136b`
+
+2026-09-30 12:53（Asia/Shanghai）按服主新需求部署0.2.0物品栏按钮和i18n。替换前两份运行源码均与上一提交一致，备份为 `backups/economy-ui-20260930T045330Z/`。运行配置只新增 `InventoryButton` 设置，价格、名单、开关和权限不变。最新源码SHA256：ShopRecycling `3cb7cfff55839970ab152b023fe7c33d4ea45813c3c186b22a01ab4f59af172f`；GUIShop `16a7ff529cbe405ea3fa4c8119c555efacc8f639e2467d0ad7ac7669b44e7ebd`。
+
+本次两个完整插件再次编译通过，行为验证扩展至45项并通过：在原23项基础上覆盖无物品、仅快捷栏／保留物、增删物品、物品栏专用父层、点击仅预览、重复刷新不重复发送、观察不成交、中英文切换、翻译键齐全、未知语言及服务器默认语言回退、权限丢失、分币不足、特殊皮肤／零耐久、成功清空、入账待核、断线及卸载清理。RCON确认 `inventory_button=True`、`ready=True`、`healthy=True`、默认权限可用、清包103种、待核0；商品核查仍为150项且错误0。31个清包键和4个GUIShop适配键已生成到中英文运行语言文件。以下为首次部署验证记录，不能混同真实客户端验收。
 
 技术验证：
 
@@ -69,6 +83,6 @@
 - RCON：`recycling.catalogcheck`返回 `shop_ready=True catalog=150 errors=0`，包含商品定义、可见分区、价格、零回收额度和油井卡身份／购买关闭核查。检查所用临时卡创建后立即销毁，不交给玩家。
 - `c.plugins`显示ShopRecycling、GUIShop及依赖已加载，失败插件0；本次插件未出现钩子异常。
 
-以上不等于游戏内验收。仍须以普通玩家身份实际检查界面、预览与确认、单项／整组出售、带配件枪和弹药，以及四档油井卡主动回收；还需覆盖真实断线／崩溃恢复。经济目标继续按实际成功与失败场记录清包现金、主动出售、留用补给、稀有收益、票价和耗材，不能用目录核查宣称全服无套利或各档收益已经达标。便利带来的单位时间收益提高已纳入后续观察，不靠恢复逐件点击抵消。
+以上不等于游戏内验收。仍须以普通玩家身份实际检查物品栏开关及地图／制作页切换、不同分辨率和UI缩放、与Quick Sort／Sort Button是否重叠、中英文界面、预览与确认、单项／整组出售、带配件枪和弹药，以及四档油井卡主动回收；还需覆盖真实断线／崩溃恢复。经济目标继续按实际成功与失败场记录清包现金、主动出售、留用补给、稀有收益、票价和耗材，不能用目录核查宣称全服无套利或各档收益已经达标。便利带来的单位时间收益提高已纳入后续观察，不靠恢复逐件点击抵消。
 
 回退前先核对待结交易：停止新回收、完成或人工核对已付款／不明记录，再恢复备份GUIShop配置及源码并卸载ShopRecycling。保留账本与Economics数据，不恢复旧余额、不清除玩家物品，也不把代码回退当成账务回滚。
