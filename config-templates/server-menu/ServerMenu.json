@@ -9,5 +9,6 @@
   "Daily": true,
   "Kits": true,
   "Guide": true,
-  "Balance": true
+  "Balance": true,
+  "Transfer": true
 }

@@ -1,20 +1,24 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Oxide.Core;
 using Oxide.Core.Plugins;
 using Oxide.Game.Rust.Cui;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Server Menu", "OWALabuy", "0.1.0")]
+    [Info("Server Menu", "OWALabuy", "0.2.0")]
     [Description("A bilingual player menu connecting existing server features.")]
     public class ServerMenu : RustPlugin
     {
         [PluginReference] private Plugin Economics, GUIShop, PortableMini, DailyRewards, Kits, ServerInfo;
         private const string Root = "ServerMenu.Panel", Entry = "ServerMenu.Entry";
         private const string Gold = "0.65 0.47 0.25 1", ButtonColor = "0.20 0.25 0.29 1";
+        private const decimal MaxCurrency = 9999999999.99m;
         private sealed class Settings
         {
             public bool Enabled = true;
@@ -23,18 +27,81 @@ namespace Oxide.Plugins
             public string EntryOffsetMin = "-170 -65";
             public string EntryOffsetMax = "-20 -30";
             public bool Shop = true, Mini = true, Daily = true, Kits = true, Guide = true, Balance = true;
+            public bool Transfer = true;
         }
         private sealed class Session
         {
             public string Token = Guid.NewGuid().ToString("N");
             public string Page = "home", Draft = "", Notice = "";
             public bool Chinese;
+            public List<ulong> Recipients = new List<ulong>();
+            public int RecipientPage;
+            public ulong Recipient;
+            public string AmountDraft = "", TransferId = "";
+            public decimal TransferAmount;
             public float LastAction = -100;
         }
         private Settings settings;
         private readonly Dictionary<ulong, Session> sessions = new Dictionary<ulong, Session>();
         private readonly Dictionary<ulong, bool> languages = new Dictionary<ulong, bool>();
-        private readonly HashSet<ulong> hiddenEntry = new HashSet<ulong>();
+        private sealed class TransferRecord
+        {
+            public string Id, State;
+            public ulong Sender, Recipient;
+            public decimal Amount, SenderBefore, RecipientBefore;
+            public DateTime CreatedUtc;
+        }
+        private sealed class MenuData
+        {
+            public HashSet<ulong> HiddenEntries = new HashSet<ulong>();
+            public List<TransferRecord> Transfers = new List<TransferRecord>();
+        }
+        private MenuData saved = new MenuData();
+        private bool dataReady;
+        private HashSet<ulong> hiddenEntry => saved.HiddenEntries;
+        private string DataPath => Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
+        private void Init()
+        {
+            permission.RegisterPermission("servermenu.transfer", this);
+            try
+            {
+                saved = File.Exists(DataPath) ? JsonConvert.DeserializeObject<MenuData>(File.ReadAllText(DataPath)) : new MenuData();
+                if (saved == null || saved.HiddenEntries == null || saved.Transfers == null) throw new Exception("Invalid menu data.");
+                foreach (var r in saved.Transfers)
+                {
+                    Guid id;
+                    if (r == null || !Guid.TryParseExact(r.Id, "N", out id) || r.Sender == 0 || r.Recipient == 0 || r.Sender == r.Recipient ||
+                        r.Amount <= 0 || r.Amount > MaxCurrency || (r.State != "processing" && r.State != "review" && r.State != "complete" && r.State != "cancelled" && r.State != "settled"))
+                        throw new Exception("Invalid transfer record; data retained for review.");
+                }
+                dataReady = true;
+            }
+            catch (Exception e) { PrintError("Menu data unavailable; preferences and transfers disabled: " + e.Message); }
+        }
+        private bool SaveMenuData()
+        {
+            if (!dataReady) return false;
+            string temporary = DataPath + ".tmp";
+            try
+            {
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(saved, Formatting.Indented));
+                using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+                if (File.Exists(DataPath)) File.Replace(temporary, DataPath, null);
+                else File.Move(temporary, DataPath);
+                return true;
+            }
+            catch (Exception e) { PrintError("Unable to save menu data: " + e.Message); return false; }
+        }
+        private bool ToggleEntry(ulong id)
+        {
+            if (!dataReady) return false;
+            bool wasHidden = hiddenEntry.Contains(id);
+            if (wasHidden) hiddenEntry.Remove(id); else hiddenEntry.Add(id);
+            if (SaveMenuData()) return true;
+            if (wasHidden) hiddenEntry.Add(id); else hiddenEntry.Remove(id);
+            return false;
+        }
         private readonly Dictionary<ulong, float> lastOpen = new Dictionary<ulong, float>();
         protected override void LoadDefaultConfig() { settings = new Settings(); SaveConfig(); }
         protected override void SaveConfig() => Config.WriteObject(settings, true);
@@ -76,6 +143,7 @@ namespace Oxide.Plugins
                 case "daily": return settings.Daily && Loaded(DailyRewards) && Equals(DailyRewards.Call("IsServerMenuAvailable"), true);
                 case "kits": return settings.Kits && Loaded(Kits);
                 case "guide": return settings.Guide && Loaded(ServerInfo);
+                case "transfer": return settings.Transfer && dataReady && Loaded(Economics) && permission.UserHasPermission(p.UserIDString, "servermenu.transfer");
                 default: return false;
             }
         }
@@ -94,12 +162,12 @@ namespace Oxide.Plugins
         private void OnPlayerDisconnected(BasePlayer p, string reason)
         {
             Close(p, false); CuiHelper.DestroyUi(p, Entry);
-            languages.Remove(p.userID); hiddenEntry.Remove(p.userID); lastOpen.Remove(p.userID);
+            languages.Remove(p.userID); lastOpen.Remove(p.userID);
         }
         private void Unload()
         {
             foreach (var p in BasePlayer.activePlayerList) { Close(p, false); CuiHelper.DestroyUi(p, Entry); }
-            sessions.Clear(); languages.Clear(); hiddenEntry.Clear(); lastOpen.Clear();
+            sessions.Clear(); languages.Clear(); lastOpen.Clear();
         }
         private void OnPluginUnloaded(Plugin plugin)
         {
@@ -114,7 +182,8 @@ namespace Oxide.Plugins
             if (p == null || !p.IsConnected) return;
             if (args != null && args.Length == 1 && args[0] == "button")
             {
-                if (!hiddenEntry.Add(p.userID)) hiddenEntry.Remove(p.userID);
+                bool success = ToggleEntry(p.userID);
+                SendReply(p, Chinese(p) ? (success ? (hiddenEntry.Contains(p.userID) ? "菜单按钮已隐藏，重进服仍保留。" : "菜单按钮已显示，重进服仍保留。") : "偏好保存失败，原设置保留。") : (success ? "Menu shortcut preference saved." : "Preference save failed; previous setting retained."));
                 ShowEntry(p); return;
             }
             if (args != null && args.Length != 0) { SendReply(p, " /menu | /menu button"); return; }
@@ -142,7 +211,7 @@ namespace Oxide.Plugins
         {
             if (p == null) return;
             CuiHelper.DestroyUi(p, Entry);
-            if (!settings.Enabled || !settings.ShowEntryButton || !Eligible(p) || hiddenEntry.Contains(p.userID) || sessions.ContainsKey(p.userID)) return;
+            if (!dataReady || !settings.Enabled || !settings.ShowEntryButton || !Eligible(p) || hiddenEntry.Contains(p.userID) || sessions.ContainsKey(p.userID)) return;
             var ui = new CuiElementContainer();
             ui.Add(new CuiButton
             {
@@ -157,9 +226,12 @@ namespace Oxide.Plugins
         private static bool AllowedOnPage(string page, string action)
         {
             if (action == "close" || action == "language" || action == "home") return true;
+            if (page == "transferList") return action == "choose" || action == "previous" || action == "next" || action == "transferRefresh";
+            if (page == "transferAmount") return action == "amount" || action == "review" || action == "transfer";
+            if (page == "transferConfirm") return action == "pay" || action == "edit";
             if (page == "confirm") return action == "confirm";
             if (page == "settings") return action == "input" || action == "save" || action == "reset";
-            return page == "home" && (action == "refresh" || action == "shop" || action == "mini" || action == "settings" || action == "daily" || action == "kits" || action == "guide");
+            return page == "home" && (action == "refresh" || action == "shop" || action == "mini" || action == "settings" || action == "daily" || action == "kits" || action == "guide" || action == "transfer");
         }
         [ConsoleCommand("servermenu.action")]
         private void Action(ConsoleSystem.Arg arg)
@@ -170,6 +242,20 @@ namespace Oxide.Plugins
             if (token != s.Token || !AllowedOnPage(s.Page, action)) return;
             if (action == "close") { Close(p); return; }
             if (!settings.Enabled || !Eligible(p)) { Close(p, false); return; }
+            if (action == "choose")
+            {
+                int index;
+                if (arg.Args.Length != 3 || !int.TryParse(arg.Args[2].ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out index) || index < 0 || index >= s.Recipients.Count) return;
+                var target = OnlineRecipient(p, s.Recipients[index]);
+                if (!Available(p, "transfer") || target == null) s.Notice = T(s, "对方已离线或转账暂不可用。", "Recipient offline or transfers unavailable.");
+                else { s.Recipient = target.userID; s.Page = "transferAmount"; s.AmountDraft = ""; }
+                Draw(p, s); return;
+            }
+            if (action == "amount")
+            {
+                s.AmountDraft = arg.Args.Length == 3 && arg.Args[2].Length <= 15 ? arg.Args[2].ToString() : "";
+                return;
+            }
             if (action == "input")
             {
                 // Empty or malformed input replaces the draft so Save cannot reuse an old value.
@@ -181,6 +267,27 @@ namespace Oxide.Plugins
             if (action == "language") { s.Chinese = !s.Chinese; languages[p.userID] = s.Chinese; }
             else if (action == "home") { s.Page = "home"; s.Draft = ""; }
             else if (action == "refresh") { }
+            else if (action == "transfer" || action == "transferRefresh")
+            {
+                if (!Available(p, "transfer")) s.Notice = T(s, "转账暂不可用或没有权限。", "Transfers unavailable or permission denied.");
+                else { s.Page = "transferList"; s.RecipientPage = 0; RefreshRecipients(p, s); }
+            }
+            else if (action == "previous" || action == "next")
+                s.RecipientPage = Math.Max(0, Math.Min((s.Recipients.Count - 1) / 6, s.RecipientPage + (action == "next" ? 1 : -1)));
+            else if (action == "edit") { s.Page = "transferAmount"; s.TransferId = ""; }
+            else if (action == "review")
+            {
+                decimal amount;
+                if (!Available(p, "transfer") || OnlineRecipient(p, s.Recipient) == null) s.Notice = T(s, "对方已离线或转账暂不可用。", "Recipient offline or transfers unavailable.");
+                else if (!ValidAmount(s.AmountDraft, out amount)) s.Notice = T(s, "请输入大于零、最多两位小数的金额。", "Enter a positive amount with at most two decimals.");
+                else { s.TransferAmount = amount; s.TransferId = Guid.NewGuid().ToString("N"); s.Page = "transferConfirm"; }
+            }
+            else if (action == "pay")
+            {
+                // Consume confirmation BEFORE invoking the economy, including reentrant hooks.
+                s.Token = Guid.NewGuid().ToString("N"); s.Page = "transferResult";
+                s.Notice = ExecuteTransfer(p, s);
+            }
             else if (action == "mini" || action == "settings")
             {
                 if (!Available(p, action)) s.Notice = T(s, "功能暂不可用。", "This feature is unavailable.");
@@ -229,6 +336,7 @@ namespace Oxide.Plugins
         private static string Cmd(Session s, string action) => "servermenu.action " + s.Token + " " + action;
         private void Draw(BasePlayer p, Session s)
         {
+            if (!sessions.ContainsKey(p.userID)) return;
             s.Token = Guid.NewGuid().ToString("N");
             CuiHelper.DestroyUi(p, Root);
             var ui = new CuiElementContainer();
@@ -245,8 +353,9 @@ namespace Oxide.Plugins
                 Button(ui, s, T(s, "继续", "Continue"), "confirm", "0.20 0.16", "0.48 0.27", Gold);
                 Button(ui, s, T(s, "取消", "Cancel"), "home", "0.52 0.16", "0.80 0.27");
             }
+            else if (s.Page.StartsWith("transfer", StringComparison.Ordinal)) DrawTransfer(ui, p, s);
             else DrawSettings(ui, p, s);
-            Label(ui, s.Notice.Length == 0 ? T(s, "输入 /menu 打开或关闭 · /menu button 隐藏／显示小入口", " /menu opens or closes · /menu button toggles the shortcut") : s.Notice, 13, "0.04 0.025", "0.96 0.095", "0.88 0.80 0.65 1");
+            Label(ui, s.Page == "transferResult" ? T(s, "返回首页继续操作", "Return home to continue") : s.Notice.Length == 0 ? T(s, "输入 /menu 打开或关闭 · /menu button 隐藏／显示小入口", " /menu opens or closes · /menu button toggles the shortcut") : s.Notice, 13, "0.04 0.025", "0.96 0.095", "0.88 0.80 0.65 1");
             CuiHelper.AddUi(p, ui);
         }
         private void DrawHome(CuiElementContainer ui, BasePlayer p, Session s)
@@ -261,8 +370,11 @@ namespace Oxide.Plugins
                 }
                 catch { balance = T(s, "暂不可查询", "Unavailable"); }
             }
-            if (settings.Balance) Label(ui, T(s, "猫币：", "Coins: ") + balance, 17, "0.04 0.755", "0.62 0.84");
-            Button(ui, s, T(s, "刷新", "Refresh"), "refresh", "0.80 0.77", "0.96 0.83");
+            if (settings.Balance) Label(ui, T(s, "猫币：", "Coins: ") + balance, 17, "0.04 0.785", "0.60 0.85");
+            if (Available(p, "transfer")) Button(ui, s, T(s, "转账", "Transfer"), "transfer", "0.62 0.79", "0.78 0.85");
+            Button(ui, s, T(s, "刷新", "Refresh"), "refresh", "0.80 0.79", "0.96 0.85");
+            int online, sleeping; PlayerCounts(out online, out sleeping);
+            Label(ui, T(s, "在线：", "Online: ") + online + T(s, "   离线（睡眠）：", "   Offline sleepers: ") + sleeping, 14, "0.04 0.735", "0.96 0.785");
             Panel(ui, "0.035 0.32", "0.48 0.73"); Panel(ui, "0.50 0.32", "0.965 0.73");
             Label(ui, T(s, "商店与奖励", "Shop & rewards"), 18, "0.055 0.63", "0.46 0.71", "0.94 0.86 0.70 1");
             Label(ui, T(s, "个人出行", "Personal travel"), 18, "0.52 0.63", "0.945 0.71", "0.94 0.86 0.70 1");
@@ -294,6 +406,226 @@ namespace Oxide.Plugins
             Button(ui, s, T(s, "恢复服务器默认", "Use server default"), "reset", "0.06 0.18", "0.60 0.28");
             Button(ui, s, T(s, "返回", "Back"), "home", "0.65 0.18", "0.94 0.28");
         }
+        private static void PlayerCounts(out int online, out int sleeping)
+        {
+            var connected = new HashSet<ulong>(); var offline = new HashSet<ulong>();
+            foreach (var p in BasePlayer.activePlayerList)
+                if (p != null && !p.IsNpc && p.IsConnected) connected.Add(p.userID);
+            foreach (var p in BasePlayer.sleepingPlayerList)
+                if (p != null && !p.IsNpc && !p.IsConnected && p.IsSleeping() && !connected.Contains(p.userID)) offline.Add(p.userID);
+            online = connected.Count; sleeping = offline.Count;
+        }
+        private static BasePlayer OnlineRecipient(BasePlayer sender, ulong id)
+        {
+            var target = BasePlayer.FindByID(id);
+            return target != null && target.IsConnected && !target.IsNpc && target.userID != sender.userID ? target : null;
+        }
+        private void RefreshRecipients(BasePlayer p, Session s)
+        {
+            s.Recipients.Clear(); s.Recipient = 0; s.AmountDraft = ""; s.TransferId = "";
+            var players = new List<BasePlayer>();
+            foreach (var target in BasePlayer.activePlayerList)
+                if (target != null && target.IsConnected && !target.IsNpc && target.userID != p.userID) players.Add(target);
+            players.Sort((a, b) => { int order = string.Compare(a.displayName, b.displayName, StringComparison.OrdinalIgnoreCase); return order != 0 ? order : ((ulong)a.userID).CompareTo((ulong)b.userID); });
+            foreach (var target in players) if (!s.Recipients.Contains(target.userID)) s.Recipients.Add(target.userID);
+        }
+        private static bool ValidAmount(string value, out decimal amount)
+        {
+            amount = 0;
+            if (string.IsNullOrEmpty(value) || value.Length > 15 || value[0] == '.' || value[value.Length - 1] == '.') return false;
+            int point = -1;
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (value[i] == '.' && point == -1) point = i;
+                else if (value[i] < '0' || value[i] > '9') return false;
+            }
+            if ((point == -1 ? value.Length : point) > 12 || (point != -1 && value.Length - point - 1 > 2)) return false;
+            return decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out amount) && amount > 0 && amount <= MaxCurrency;
+        }
+        private bool CurrencyBalance(ulong id, out decimal balance)
+        {
+            balance = 0;
+            try
+            {
+                if (!Loaded(Economics)) return false;
+                object value = Economics.Call("Balance", id.ToString(CultureInfo.InvariantCulture));
+                if (value == null) return false;
+                double number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                if (double.IsNaN(number) || double.IsInfinity(number) || number < 0 || number > (double)MaxCurrency) return false;
+                balance = decimal.Round((decimal)number, 2); return true;
+            }
+            catch { return false; }
+        }
+        private bool PendingAccount(ulong id)
+        {
+            foreach (var r in saved.Transfers)
+                if ((r.State == "processing" || r.State == "review") && (r.Sender == id || r.Recipient == id)) return true;
+            return false;
+        }
+        private bool RecipientLimit(decimal after)
+        {
+            if (after > MaxCurrency) return false;
+            try
+            {
+                var config = JObject.Parse(File.ReadAllText(Path.Combine(Interface.Oxide.ConfigDirectory, "Economics.json")));
+                if (!(JObject.Parse(File.ReadAllText(Path.Combine(Interface.Oxide.DataDirectory, "Economics.json")))["Balances"] is JObject)) return false;
+                var token = config["Balance limit for accounts (0 to disable)"];
+                if (token == null) return false;
+                decimal limit = token.Value<decimal>();
+                return limit == 0 || (limit > 0 && after <= limit);
+            }
+            catch { return false; }
+        }
+        private bool DurableTransfer(TransferRecord r)
+        {
+            // Read the economy's persisted snapshot, never mutate or version its account file.
+            try
+            {
+                var balances = JObject.Parse(File.ReadAllText(Path.Combine(Interface.Oxide.DataDirectory, "Economics.json")))["Balances"] as JObject;
+                if (balances == null) return false;
+                var a = balances[r.Sender.ToString(CultureInfo.InvariantCulture)];
+                var b = balances[r.Recipient.ToString(CultureInfo.InvariantCulture)];
+                return a != null && b != null && a.Value<decimal>() == r.SenderBefore - r.Amount && b.Value<decimal>() == r.RecipientBefore + r.Amount;
+            }
+            catch { return false; }
+        }
+        private string ExecuteTransfer(BasePlayer p, Session s)
+        {
+            if (!Available(p, "transfer") || !Eligible(p)) return T(s, "转账暂不可用或没有权限。", "Transfers unavailable or permission denied.");
+            var target = OnlineRecipient(p, s.Recipient);
+            if (target == null) return T(s, "对方已离线，未扣款。", "Recipient is offline; nothing charged.");
+            if (s.TransferAmount <= 0 || s.TransferAmount > MaxCurrency || decimal.Round(s.TransferAmount, 2) != s.TransferAmount || string.IsNullOrEmpty(s.TransferId)) return T(s, "无效的转账确认。", "Invalid transfer confirmation.");
+            foreach (var existing in saved.Transfers)
+                if (existing.Id == s.TransferId) return T(s, "该转账已处理或待核对，未重复执行。", "Transfer already handled or under review; not repeated.");
+            if (PendingAccount(p.userID) || PendingAccount(target.userID)) return T(s, "账户有待核对的转账，请联系管理员。", "An account has a transfer under review. Contact an admin.");
+            decimal before, targetBefore;
+            if (!CurrencyBalance(p.userID, out before) || !CurrencyBalance(target.userID, out targetBefore)) return T(s, "余额暂不可查询，未扣款。", "Balance unavailable; nothing charged.");
+            if (before < s.TransferAmount) return T(s, "猫币余额不足，未扣款。", "Insufficient coins; nothing charged.");
+            if (!RecipientLimit(targetBefore + s.TransferAmount)) return T(s, "对方余额上限或经济配置不允许本次转账，未扣款。", "Recipient balance limit or economy config prevents transfer; nothing charged.");
+            var record = new TransferRecord { Id = s.TransferId, State = "processing", Sender = p.userID, Recipient = target.userID,
+                Amount = s.TransferAmount, SenderBefore = before, RecipientBefore = targetBefore, CreatedUtc = DateTime.UtcNow };
+            saved.Transfers.Add(record);
+            if (!SaveMenuData()) { saved.Transfers.Remove(record); return T(s, "转账记录保存失败，未扣款。", "Cannot save transfer record; nothing charged."); }
+            try
+            {
+                object result = Economics.Call("Transfer", p.UserIDString, target.UserIDString, (double)record.Amount);
+                if (Equals(result, true))
+                {
+                    // Economics normally defers saving. Flush BOTH balances before reporting success.
+                    if (Loaded(Economics)) Economics.Call("OnServerSave");
+                    if (DurableTransfer(record))
+                    {
+                        record.State = "complete";
+                        if (SaveMenuData())
+                        {
+                            TrimTransfers();
+                            return T(s, "转账成功：", "Transferred ") + record.Amount.ToString("0.00", CultureInfo.InvariantCulture) + T(s, " 猫币给 ", " coins to ") + SafeName(target.displayName) + ".";
+                        }
+                        record.State = "review";
+                        return T(s, "猫币已到账，但记录保存失败；请联系管理员核对，勿重复转账。", "Coins delivered, but receipt save failed. Contact an admin; do not repeat.");
+                    }
+                }
+                else if (Equals(result, false))
+                {
+                    decimal now, targetNow;
+                    if (CurrencyBalance(p.userID, out now) && CurrencyBalance(target.userID, out targetNow) && now == before && targetNow == targetBefore)
+                    {
+                        record.State = "cancelled";
+                        if (SaveMenuData()) return T(s, "转账被拒绝，双方余额未变。", "Transfer rejected; balances unchanged.");
+                    }
+                }
+            }
+            catch (Exception e) { PrintError("Transfer " + record.Id + " needs review: " + e.Message); }
+            record.State = "review"; SaveMenuData();
+            PrintWarning("Transfer " + record.Id + " requires manual review; no automatic retry or refund.");
+            return T(s, "转账结果待管理员核对，请勿重复操作。编号：", "Transfer needs admin review; do not repeat. ID: ") + record.Id.Substring(0, 8);
+        }
+        private void TrimTransfers()
+        {
+            // Retain all unresolved intents; bound completed history without holding account balances.
+            if (saved.Transfers.Count <= 500) return;
+            var old = saved.Transfers;
+            var next = new List<TransferRecord>(old);
+            for (int i = 0; i < next.Count && next.Count > 500;)
+                if (next[i].State == "complete" || next[i].State == "cancelled" || next[i].State == "settled") next.RemoveAt(i); else i++;
+            saved.Transfers = next;
+            if (!SaveMenuData()) saved.Transfers = old;
+        }
+        private static string SafeName(string value)
+        {
+            string result = (value ?? "Player").Replace('<', '‹').Replace('>', '›').Replace('\n', ' ').Replace('\r', ' ');
+            return result.Length > 32 ? result.Substring(0, 32) + "…" : result;
+        }
+        private void DrawTransfer(CuiElementContainer ui, BasePlayer p, Session s)
+        {
+            decimal balance;
+            string current = CurrencyBalance(p.userID, out balance) ? balance.ToString("0.00", CultureInfo.InvariantCulture) : T(s, "暂不可查询", "Unavailable");
+            Label(ui, T(s, "猫币转账 · 本人余额：", "Coin transfer · Your balance: ") + current, 20, "0.06 0.72", "0.94 0.83");
+            if (s.Page == "transferList")
+            {
+                Label(ui, T(s, "选择在线玩家 · 不收手续费", "Choose an online player · no fee"), 15, "0.06 0.65", "0.94 0.73");
+                if (s.Recipients.Count == 0) Label(ui, T(s, "没有其他在线玩家。", "No other players online."), 16, "0.06 0.40", "0.94 0.60");
+                for (int i = s.RecipientPage * 6; i < Math.Min(s.Recipients.Count, s.RecipientPage * 6 + 6); i++)
+                {
+                    int row = (i - s.RecipientPage * 6) / 2, column = (i - s.RecipientPage * 6) % 2;
+                    float left = column == 0 ? 0.06f : 0.52f, top = 0.62f - row * 0.11f;
+                    var target = OnlineRecipient(p, s.Recipients[i]);
+                    string name = target == null ? T(s, "已离线（刷新列表）", "Offline (refresh list)") : SafeName(target.displayName);
+                    Button(ui, s, (i + 1) + ". " + name, "choose " + i, F(left) + " " + F(top - 0.085f), F(left + 0.42f) + " " + F(top));
+                }
+                Button(ui, s, T(s, "上一页", "Previous"), "previous", "0.06 0.22", "0.28 0.31");
+                Button(ui, s, T(s, "下一页", "Next"), "next", "0.31 0.22", "0.53 0.31");
+                Button(ui, s, T(s, "刷新玩家", "Refresh players"), "transferRefresh", "0.56 0.22", "0.94 0.31");
+            }
+            else if (s.Page == "transferResult")
+                Label(ui, s.Notice, 16, "0.06 0.29", "0.94 0.68");
+            else
+            {
+                var target = OnlineRecipient(p, s.Recipient);
+                Label(ui, T(s, "收款人：", "Recipient: ") + (target == null ? T(s, "已离线", "Offline") : SafeName(target.displayName)), 17, "0.06 0.58", "0.94 0.70");
+                if (s.Page == "transferAmount")
+                {
+                    Label(ui, T(s, "输入金额（最多两位小数）后确认", "Enter an amount (up to 2 decimals), then review"), 15, "0.06 0.46", "0.94 0.57");
+                    Panel(ui, "0.06 0.33", "0.48 0.43");
+                    ui.Add(new CuiElement { Parent = Root, Name = "ServerMenu.Amount", Components = {
+                        new CuiInputFieldComponent { Text = s.AmountDraft, FontSize = 18, Align = TextAnchor.MiddleLeft, Color = "1 1 1 1", CharsLimit = 15,
+                            Command = Cmd(s, "amount") + " ", NeedsKeyboard = true },
+                        new CuiRectTransformComponent { AnchorMin = "0.08 0.34", AnchorMax = "0.46 0.42" } } });
+                    Button(ui, s, T(s, "核对转账", "Review transfer"), "review", "0.52 0.33", "0.94 0.43", Gold);
+                    Button(ui, s, T(s, "重新选人", "Choose another"), "transfer", "0.06 0.22", "0.94 0.31");
+                }
+                else
+                {
+                    Label(ui, T(s, "金额：", "Amount: ") + s.TransferAmount.ToString("0.00", CultureInfo.InvariantCulture) + T(s, " 猫币\n手续费：0 · 确认后从本人余额扣除", " coins\nFee: 0 · deducted from your own balance"), 18, "0.06 0.37", "0.94 0.57");
+                    Button(ui, s, T(s, "确认转账", "Confirm transfer"), "pay", "0.06 0.22", "0.48 0.33", Gold);
+                    Button(ui, s, T(s, "修改金额", "Edit amount"), "edit", "0.52 0.22", "0.94 0.33");
+                }
+            }
+            Button(ui, s, T(s, "返回首页", "Home"), "home", "0.06 0.115", "0.94 0.195");
+        }
+        private static string F(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+        [ConsoleCommand("servermenu.transfers")]
+        private void TransferReviews(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null) return;
+            if (!dataReady) { arg.ReplyWith("Menu data unavailable; inspect original runtime data before resolving."); return; }
+            foreach (var r in saved.Transfers)
+                if (r.State == "processing" || r.State == "review") arg.ReplyWith(r.Id + " " + r.State + " sender=" + r.Sender + " recipient=" + r.Recipient + " amount=" + r.Amount);
+        }
+        [ConsoleCommand("servermenu.transferresolve")]
+        private void ResolveTransfer(ConsoleSystem.Arg arg)
+        {
+            if (!dataReady || arg.Connection != null || arg.Args == null || arg.Args.Length != 2) return;
+            string id = arg.Args[0].ToString(), result = arg.Args[1].ToString();
+            if (result != "settled" && result != "cancelled") return;
+            foreach (var r in saved.Transfers)
+                if (r.Id == id && (r.State == "processing" || r.State == "review"))
+                {
+                    string old = r.State; r.State = result;
+                    if (!SaveMenuData()) { r.State = old; arg.ReplyWith("Save failed; review retained."); return; }
+                    arg.ReplyWith("Review closed; no balances modified. Confirm actual Economics outcome before resolving."); return;
+                }
+        }
         private static void Panel(CuiElementContainer ui, string min, string max) => ui.Add(new CuiPanel
         { Image = { Color = "0.12 0.16 0.20 1" }, RectTransform = { AnchorMin = min, AnchorMax = max } }, Root);
         private static void Label(CuiElementContainer ui, string text, int size, string min, string max, string color = "0.88 0.90 0.92 1") => ui.Add(new CuiLabel
@@ -305,8 +637,9 @@ namespace Oxide.Plugins
         private void Status(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null) return;
+            int online, sleeping; PlayerCounts(out online, out sleeping);
             arg.ReplyWith("enabled=" + settings.Enabled + " open=" + sessions.Count + " economy=" + Loaded(Economics) +
-                " shop=" + Loaded(GUIShop) + " mini=" + Loaded(PortableMini) + " daily=" + Loaded(DailyRewards) + " kits=" + Loaded(Kits) + " guide=" + Loaded(ServerInfo));
+                " transfer=" + settings.Transfer + " dataReady=" + dataReady + " online=" + online + " offlineSleepers=" + sleeping + " shop=" + Loaded(GUIShop) + " mini=" + Loaded(PortableMini) + " daily=" + Loaded(DailyRewards) + " kits=" + Loaded(Kits) + " guide=" + Loaded(ServerInfo));
         }
     }
 }

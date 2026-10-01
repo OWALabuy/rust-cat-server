@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run production menu dispatch/policy with player and plugin stand-ins; no live UI or rewards."""
 import argparse
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -23,13 +24,32 @@ def method(name):
         end += 1
     return SOURCE[start:end]
 
-CODE = '''using System;
+CODE = r'''using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+static class Interface { public static Paths Oxide=new Paths(); public class Paths {public string DataDirectory,ConfigDirectory;} }
 class Plugin {
  public bool IsLoaded=true; public object State, Saved=true, DailyReady=true;
  public int Writes; public ulong LastOwner;
+ public Dictionary<string,double> Balances=new Dictionary<string,double>();
+ public string Behavior="ok"; public int Transfers, Flushes; public bool FlushFail; public Action Callback;
+ public double Balance(string id)=>Balances.ContainsKey(id)?Balances[id]:0;
  public object Call(string name,params object[] args) {
+  if(name=="Balance") return Balance((string)args[0]);
+  if(name=="Transfer") {
+   Transfers++; string sender=(string)args[0],target=(string)args[1];double amount=(double)args[2];
+   if(Behavior=="reject") return false;
+   if(Behavior=="throw") throw new Exception("simulated API failure");
+   Balances[sender]=Balance(sender)-amount;Callback?.Invoke();
+   if(Behavior=="partial") return false;
+   Balances[target]=Balance(target)+amount;
+   return Behavior=="unknown"?null:(object)true;
+  }
+  if(name=="OnServerSave") {Flushes++;if(FlushFail)throw new Exception("simulated economy write failure");
+   File.WriteAllText(Path.Combine(Interface.Oxide.DataDirectory,"Economics.json"),JsonConvert.SerializeObject(new {Balances}));return null;}
   if(name=="GetServerMenuState") return State;
   if(name=="IsServerMenuAvailable") return DailyReady;
   if(name=="SetServerMenuStowTime") { Writes++; LastOwner=((BasePlayer)args[0]).userID; return Saved; }
@@ -38,26 +58,46 @@ class Plugin {
 }
 class BasePlayer {
  public ulong userID; public string UserIDString => userID.ToString();
- public bool IsConnected=true, IsNpc, Dead, Sleeping;
+ public bool IsConnected=true, IsNpc, Dead, Sleeping; public string displayName="Player";
+ public static List<BasePlayer> activePlayerList=new List<BasePlayer>(), sleepingPlayerList=new List<BasePlayer>();
+ public static BasePlayer FindByID(ulong id)=>activePlayerList.Find(x=>x.userID==id);
  public bool IsDead()=>Dead; public bool IsSleeping()=>Sleeping;
  public List<string> Sent=new List<string>();
  public void SendConsoleCommand(string command,string value) { Sent.Add(command+" "+value); }
 }
 static class ConsoleSystem { public class Arg {
- public string[] Args; public BasePlayer P; public BasePlayer Player()=>P;
+ public object Connection;public string[] Args; public BasePlayer P; public BasePlayer Player()=>P;public void ReplyWith(string message){}
 }}
 static class Time { public static float realtimeSinceStartup; }
-class Permission { public bool Allowed=true; public bool UserHasPermission(string id,string perm)=>Allowed; }
+static class CuiHelper { public static void DestroyUi(BasePlayer p,string name){} }
+class Permission { public void RegisterPermission(string value,object plugin){} public bool Allowed=true; public bool UserHasPermission(string id,string perm)=>Allowed; }
 class Test {
- class Settings { public bool Enabled=true, Shop=true, Mini=true, Daily=true, Kits=true, Guide=true; }
- class Session { public string Token="fresh", Page="home", Draft="", Notice=""; public bool Chinese=true; public float LastAction=-100; }
+ class Settings { public bool Enabled=true, Shop=true, Mini=true, Daily=true, Kits=true, Guide=true, Transfer=true; }
+ class Session { public string Token="fresh", Page="home", Draft="", Notice=""; public bool Chinese=true; public float LastAction=-100; public List<ulong> Recipients=new List<ulong>();public int RecipientPage;
+ public ulong Recipient;public string AmountDraft="",TransferId="";public decimal TransferAmount; }
  Settings settings=new Settings(); Permission permission=new Permission();
- Plugin GUIShop=new Plugin(), PortableMini=new Plugin{State=new Dictionary<string,object>{{"Seconds",30f},{"UsesDefault",true}}}, DailyRewards=new Plugin(), Kits=new Plugin(), ServerInfo=new Plugin();
+ Plugin Economics=new Plugin(), GUIShop=new Plugin(), PortableMini=new Plugin{State=new Dictionary<string,object>{{"Seconds",30f},{"UsesDefault",true}}}, DailyRewards=new Plugin(), Kits=new Plugin(), ServerInfo=new Plugin();
  Dictionary<ulong,Session> sessions=new Dictionary<ulong,Session>(); Dictionary<ulong,bool> languages=new Dictionary<ulong,bool>();
+ const string Name="ServerMenu", Entry="ServerMenu.Entry";
+ Dictionary<ulong,float> lastOpen=new Dictionary<ulong,float>();
+ const decimal MaxCurrency=9999999999.99m;
+ class TransferRecord {public string Id,State; public ulong Sender,Recipient;public decimal Amount,SenderBefore,RecipientBefore;public DateTime CreatedUtc;}
+ class MenuData {public HashSet<ulong> HiddenEntries=new HashSet<ulong>();public List<TransferRecord> Transfers=new List<TransferRecord>();}
+ MenuData saved=new MenuData();bool dataReady=true;HashSet<ulong> hiddenEntry=>saved.HiddenEntries;
+ string DataPath; int saveCalls, failSaveAt; string lastWarning;
+ Test() {string directory=Path.Combine(Environment.GetEnvironmentVariable("SERVER_MENU_TEST_ROOT")??Path.GetTempPath(),"server-menu-fixture-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
+  Interface.Oxide.DataDirectory=directory;Interface.Oxide.ConfigDirectory=directory;DataPath=Path.Combine(directory,"ServerMenu.json");
+  File.WriteAllText(Path.Combine(directory,"Economics.json"),"{\"Balances\":{}}");
+ }
+ // ConfigDirectory must differ from DataDirectory, as on the actual server.
+ void ConfigLimit(int limit) {string dir=Path.Combine(Interface.Oxide.DataDirectory,"config");Directory.CreateDirectory(dir);Interface.Oxide.ConfigDirectory=dir;
+  File.WriteAllText(Path.Combine(dir,"Economics.json"),"{\"Balance limit for accounts (0 to disable)\":"+limit+"}");}
+ bool SaveMenuData(){saveCalls++;return saveCalls==failSaveAt?false:WriteMenuData();}
+ void PrintError(string message){lastWarning=message;}void PrintWarning(string message){lastWarning=message;}
  int draws, closes;
  void Close(BasePlayer p,bool entry=true) {sessions.Remove(p.userID);closes++;}
  void Draw(BasePlayer p,Session s) {draws++;s.Token=Guid.NewGuid().ToString("N");}
-''' + '\n'.join(method(n) for n in ['Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand']) + '''
+''' + '\n'.join(method(n) for n in ['Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand','ToggleEntry','PlayerCounts','OnlineRecipient','RefreshRecipients','ValidAmount','CurrencyBalance','PendingAccount','RecipientLimit','DurableTransfer','ExecuteTransfer','TrimTransfers','SafeName','Init','OnPlayerDisconnected','Unload','ResolveTransfer']) + '\n' + method('SaveMenuData').replace('bool SaveMenuData()', 'bool WriteMenuData()') + '''
  static int checks;
  static void Check(bool ok,string label) {if(!ok) throw new Exception(label);checks++;}
  Session New(BasePlayer p,string page="home") {var s=new Session{Page=page};sessions[p.userID]=s;return s;}
@@ -97,6 +137,61 @@ class Test {
   s=t.New(a);t.Click(a,"refresh");int draws=t.draws; t.Action(new ConsoleSystem.Arg{P=a,Args=new[]{s.Token,"refresh"}});Check(t.draws==draws,"fast clicks throttled");
   foreach(var action in new[]{"kits","guide"}) {t.New(a);t.Click(a,action);}
   Check(a.Sent[3]=="chat.say /kit"&&a.Sent[4]=="chat.say /info","existing panels only");
+  var u=new Test();u.ConfigLimit(0);u.Economics.Balances["1"]=100;u.Economics.Balances["2"]=20;
+  BasePlayer.activePlayerList=new List<BasePlayer>{a,b};BasePlayer.sleepingPlayerList.Clear();
+  Check(u.ToggleEntry(1)&&u.hiddenEntry.Contains(1),"hidden preference saved");
+  u.OnPlayerDisconnected(a,"test");Check(u.hiddenEntry.Contains(1),"disconnect preserves hidden preference");
+  u.Unload();Check(u.hiddenEntry.Contains(1),"unload does not clear preference");
+  u.Init();Check(u.dataReady&&u.hiddenEntry.Contains(1),"real Init reloads preference");
+  var reloaded=JsonConvert.DeserializeObject<MenuData>(File.ReadAllText(u.DataPath));
+  Check(reloaded.HiddenEntries.Contains(1),"preference survives disk reload");
+  u.saved=reloaded;Check(u.ToggleEntry(1)&&!u.hiddenEntry.Contains(1),"show preference persisted");
+  u.failSaveAt=u.saveCalls+1;Check(!u.ToggleEntry(1)&&!u.hiddenEntry.Contains(1),"preference save failure rolls back");u.failSaveAt=0;
+  string goodPath=u.DataPath;u.DataPath=Interface.Oxide.DataDirectory;Check(!u.ToggleEntry(1)&&!u.hiddenEntry.Contains(1),"actual filesystem failure rolls back");u.DataPath=goodPath;
+  u.dataReady=false;Check(!u.ToggleEntry(1)&&!u.Available(a,"transfer"),"data failure prevents overwriting preferences or money");u.dataReady=true;
+  int online,sleeping;var c=new BasePlayer{userID=3,IsConnected=false,Sleeping=true};var npc=new BasePlayer{userID=4,IsNpc=true};
+  BasePlayer.activePlayerList.Add(a);BasePlayer.activePlayerList.Add(npc);b.Sleeping=true;
+  BasePlayer.sleepingPlayerList=new List<BasePlayer>{b,c,c,npc};PlayerCounts(out online,out sleeping);
+  Check(online==2&&sleeping==1,"deduplicated counts exclude NPC and online sleeping players");b.Sleeping=false;
+  decimal money;
+  foreach(var v in new[]{"0","-1","+1","NaN","Infinity","1e2","1,25"," 1","1.001",".1","1.","999999999999.99"}) Check(!ValidAmount(v,out money),"bad coin amount "+v);
+  Check(ValidAmount("0.01",out money)&&money==0.01m&&ValidAmount("12.34",out money),"valid cents");
+  Check(SafeName("<color=red>fake</color>\\n").Contains("‹")&&!SafeName("<b>x</b>").Contains("<"),"player names cannot inject UI tags");
+  var transferView=u.New(a);u.Click(a,"transfer");Check(transferView.Page=="transferList"&&transferView.Recipients.Count==1,"only other connected human recipients");
+  u.Click(a,"choose","0");Check(transferView.Page=="transferAmount"&&transferView.Recipient==2,"choose server-held recipient index");
+  u.Click(a,"amount","12.34");u.Click(a,"review");Check(transferView.Page=="transferConfirm"&&u.Economics.Transfers==0,"review doesn't move money");
+  string confirmation=transferView.Token;u.Click(a,"pay");
+  Check(u.Economics.Balance("1")==87.66&&u.Economics.Balance("2")==32.34&&u.Economics.Flushes==1,"native transfer and save");
+  Check(u.saved.Transfers[0].State=="complete"&&u.DurableTransfer(u.saved.Transfers[0]),"success only after durable two-account verification");
+  u.Action(new ConsoleSystem.Arg{P=a,Args=new[]{confirmation,"pay"}});Check(u.Economics.Transfers==1,"confirmation replay not paid twice");
+  // Restore test identities and use new persisted intent for each case.
+  Func<Test> fixture=()=>{var x=new Test();x.ConfigLimit(0);x.Economics.Balances["1"]=100;x.Economics.Balances["2"]=20;BasePlayer.activePlayerList=new List<BasePlayer>{a,b};b.IsConnected=true;return x;};
+  Func<Test,Session> intent=x=>{var y=x.New(a,"transferConfirm");y.Recipient=2;y.TransferAmount=25;y.TransferId=Guid.NewGuid().ToString("N");return y;};
+  var q=fixture();var qs=intent(q);b.IsConnected=false;q.Click(a,"pay");Check(q.Economics.Transfers==0&&q.saved.Transfers.Count==0,"disconnect before confirmation no debit");b.IsConnected=true;
+  q=fixture();qs=intent(q);q.permission.Allowed=false;q.Click(a,"pay");Check(q.Economics.Transfers==0,"permission revoked no debit");
+  q=fixture();qs=intent(q);qs.Recipient=1;q.Click(a,"pay");Check(q.Economics.Transfers==0,"self transfer rejected");
+  q=fixture();qs=intent(q);qs.TransferAmount=101;q.Click(a,"pay");Check(q.Economics.Transfers==0,"insufficient funds no debit");
+  q=fixture();q.ConfigLimit(30);qs=intent(q);q.Click(a,"pay");Check(q.Economics.Transfers==0,"recipient cap no truncation or debit");
+  q=fixture();qs=intent(q);File.WriteAllText(Path.Combine(Interface.Oxide.DataDirectory,"Economics.json"),"{}");q.Click(a,"pay");Check(q.Economics.Transfers==0,"unknown economic snapshot schema blocks debit");
+  q=fixture();qs=intent(q);q.failSaveAt=1;q.Click(a,"pay");Check(q.Economics.Transfers==0&&q.saved.Transfers.Count==0,"intent write failure no debit");
+  q=fixture();qs=intent(q);q.Economics.Behavior="reject";q.Click(a,"pay");Check(q.saved.Transfers[0].State=="cancelled"&&!q.PendingAccount(1),"confirmed rejection no account block");
+  q=fixture();qs=intent(q);q.Economics.Behavior="partial";q.Click(a,"pay");
+  Check(q.saved.Transfers[0].State=="review"&&q.Economics.Balance("1")==75&&q.Economics.Balance("2")==20,"partial native failure preserved for review without refund or repeat");
+  int paid=q.Economics.Transfers;qs=intent(q);q.Click(a,"pay");Check(q.Economics.Transfers==paid,"unresolved sender or recipient blocks another transfer");
+  var restart=JsonConvert.DeserializeObject<MenuData>(File.ReadAllText(q.DataPath));Check(restart.Transfers[0].State=="review","pending review survives restart");
+  q=fixture();qs=intent(q);q.Economics.FlushFail=true;q.Click(a,"pay");Check(q.saved.Transfers[0].State=="review"&&q.Economics.Transfers==1,"economy persistence failure not retried");
+  q=fixture();qs=intent(q);q.failSaveAt=2;q.Click(a,"pay");
+  Check(q.saved.Transfers[0].State=="review"&&q.Economics.Transfers==1&&q.DurableTransfer(q.saved.Transfers[0]),"receipt write failure keeps delivered funds and blocks retry");
+  restart=JsonConvert.DeserializeObject<MenuData>(File.ReadAllText(q.DataPath));Check(restart.Transfers[0].State=="processing","durable pre-call intent retained on failed receipt write");
+  q=fixture();qs=intent(q);q.Economics.Behavior="throw";q.Click(a,"pay");Check(q.saved.Transfers[0].State=="review","API exception preserves pending review");
+  q=fixture();qs=intent(q);q.Economics.Behavior="unknown";q.Click(a,"pay");Check(q.saved.Transfers[0].State=="review","unknown API result freezes review");
+  q=fixture();qs=intent(q);string nonce=qs.Token;var held=q;
+  q.Economics.Callback=()=>held.Action(new ConsoleSystem.Arg{P=a,Args=new[]{nonce,"pay"}});q.Click(a,"pay");Check(q.Economics.Transfers==1,"economy callback cannot reenter confirmation");
+  q=fixture();qs=intent(q);q.saved.Transfers.Add(new TransferRecord{Id=qs.TransferId,State="complete",Sender=1,Recipient=2});q.Click(a,"pay");Check(q.Economics.Transfers==0,"persisted operation id prevents duplicate");
+  q=fixture();File.WriteAllText(q.DataPath,"bad JSON");q.dataReady=false;q.Init();Check(!q.dataReady&&!q.ToggleEntry(1)&&File.ReadAllText(q.DataPath)=="bad JSON","invalid data not overwritten");
+  q=fixture();qs=intent(q);q.Economics.Behavior="partial";q.Click(a,"pay");string reviewId=q.saved.Transfers[0].Id;
+  q.ResolveTransfer(new ConsoleSystem.Arg{Connection=new object(),Args=new[]{reviewId,"cancelled"}});Check(q.PendingAccount(1),"players cannot resolve transfers");
+  q.ResolveTransfer(new ConsoleSystem.Arg{Args=new[]{reviewId,"cancelled"}});Check(!q.PendingAccount(1)&&q.Economics.Balance("1")==75&&q.Economics.Balance("2")==20,"admin resolution changes journal only");
   Console.WriteLine(checks+" ServerMenu behavior checks passed (player/plugin stand-ins).");
  }
 }
@@ -111,6 +206,6 @@ def main():
         (work/'Program.cs').write_text(CODE)
         (work/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
         project=work/'Test.csproj'
-        project.write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><WarningLevel>0</WarningLevel></PropertyGroup></Project>')
-        subprocess.run([args.dotnet,'run','--project',str(project),'--verbosity','quiet'],check=True)
+        project.write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><WarningLevel>0</WarningLevel></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>__NEWTONSOFT__</HintPath></Reference></ItemGroup></Project>'.replace('__NEWTONSOFT__', str(ROOT / 'RustDedicated_Data/Managed/Newtonsoft.Json.dll')))
+        subprocess.run([args.dotnet,'run','--project',str(project),'--verbosity','quiet'],check=True,env={**os.environ, 'SERVER_MENU_TEST_ROOT': str(work)})
 if __name__=='__main__': main()
