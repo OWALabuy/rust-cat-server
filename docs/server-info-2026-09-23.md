@@ -121,3 +121,14 @@ Oil Rig|Bradley|Heli|Farming Aura|Daily Check-in & Reward Draws|Personal Mini|Da
 
 
 提交检查：已审阅本轮隔离 staged diff，`git diff --check` 通过。`python3 tools/check-repo.py` 在原工作区索引中剩余四处已有 33／34 号文档未跟踪链接；隔离提交索引另显示一处已有 `pve-setup.md` 指向尚在其它任务暂存区的 `planter-protection-2026-09-25.md` 链接。本轮新增列表模板、GPL 文件与两项检查工具均已纳入提交，未引入新的未收录链接。保留其它任务原有 staged／工作区内容，不为通过检查而把这些其它任务文件一并提交。
+
+
+## 2026-10-01 列表服名、简介和标签已生效并持久化
+
+服主要求重启并确认配置自动加载，随后明确所指为服务器名、描述与标签。此前这三项只存在于配置示例，本次已应用到运行端；不是将 `/info` 插件配置当作列表配置处理。
+
+已将服主确认的名称 `[CatServer小猫咪]PVE|Events|Linux|1~5x|日常活动`、上下排列且以 `|` 分隔的中英短简介，以及 `pve,biweekly` 写入 `server/public/cfg/server.cfg` 和 `serverauto.cfg`。仅更新／补充 `server.hostname`、`server.description`、`server.tags` 三项，其余配置逐行保留；两份旧配置备份于 `backups/server-list-20261001-115157/`，真实配置与备份不入 Git。
+
+启动脚本及当前进程参数未提供覆盖这三项的值，正常启动会读取已保存的配置。RCON 已分别设置并回读确认：名称与示例一致，简介与精简中英稿一致，标签回报 `biweekly,pve`（顺序由服务器整理）。两份运行配置的三项值均与模板一致，不需要等重启才生效；后续仍需核实列表客户端缓存与显示。
+
+已执行 `server.save`。实际重启未能执行：`sudo -n systemctl restart rust-public.service` 要求管理员密码，当前用户直接调用 systemd 也被拒绝，错误为 `Interactive authentication required`。服务仍为 `active/running`，PID 未变。没有用杀进程或正常退出代替服务重启；该服务为 `Restart=on-failure`，正常退出不能保证自动拉起。需要具备系统权限的用户执行 `sudo systemctl restart rust-public.service`，重启后再读回三项确认。本次只完成热更新与持久化，不记录为已重启。
