@@ -29,3 +29,11 @@
 4. 操作完成后由服主执行 `sudo systemctl start rust-public.service rust-public-daily-restart.timer`。确认服务器日志、加载插件、蓝图重置、猫币继承、礼包／背包／飞机／每日奖励的行为，并从公网验证连接。记录客户端实测与仍待验收项目。
 
 官方更新未发布、最终备份未完成或服务未停止时，不执行第 3、4 步。
+
+## 2026-10-02 02:05 起的执行记录
+
+- 服主执行停服操作后，`rust-public.service` 与 `rust-public-daily-restart.timer` 均为 `inactive`，没有残留 RustDedicated 进程。停服时的最新地图存档时间为 02:01:45。
+- 停服状态下的最终备份位于 `backups/prewipe-final-20261002-0205/`，约 1.1 GiB，包含 `server/public/`、`carbon/data/`、`carbon/configs/` 及更新前的关键服务端文件。地图存档和 Economics 数据的原件与备份 SHA-256 相同。此备份仍在同一物理磁盘。
+- SteamCMD 已成功完成 App 258550 更新和校验；本地 build ID 从 `25353106` 更新到 `25653776`。Carbon 的自更新配置已开启，但只能在新服务启动时检查其实际更新及插件加载情况。
+- 已将运行目录中 12 个旧 `proceduralmap.*` 文件和 1 个 `player.blueprints.17.db` 移入最终备份的 `archived-world/`，运行目录现在没有旧地图存档和蓝图数据库。配置、权限、Economics、DailyRewards 等其他持久化数据未移动。
+- 下一步：服主启动服务及定时器，随后核对新地图存档、蓝图重置、Economics 余额、Carbon／插件加载和公网连接。上述项目在启动前均不能标为已验收。
