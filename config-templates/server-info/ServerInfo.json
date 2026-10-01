@@ -1,0 +1,1479 @@
+{
+  "settings": {
+    "Tabs": [
+      {
+        "ButtonText": "中文",
+        "HeaderText": "猫服  /  小猫咪 PVE 测试服",
+        "Pages": [
+          {
+            "TextLines": [
+              "<color=#F5C97A>01  欢迎来到猫服</color>",
+              "安心建家、种植与合作冒险。",
+              "当前为测试服，价格、功能与规则可能调整。",
+              "",
+              "<color=#F5C97A>02  保护与规则</color>",
+              "玩家之间无法造成伤害；其他队伍的物资受保护。",
+              "普通建筑受到 PVE 规则保护；路障和陷阱有伤害例外。",
+              "发现保护异常，请及时向管理反馈。",
+              "",
+              "<color=#F5C97A>下一页：常用命令  →</color>"
+            ],
+            "ImageSettings": []
+          },
+          {
+            "TextLines": [
+              "<color=#F5C97A>01  建家与移动</color>",
+              "/sethome 名称   在自己或队友的地基设置家",
+              "/home 名称   回家；最多 2 个家，等待 5 秒，冷却 300 秒",
+              "/listhomes   查看家     /removehome 名称   删除家",
+              "",
+              "<color=#F5C97A>02  随身工具</color>",
+              "/backpack   打开大背包     /qs on   开启整理面板",
+              "/remove   普通拆除     /balance   查看余额",
+              "/kit   查看礼包     /kit starter   领取新手礼包（每次地图重置限 1 次）",
+              "地图标点传送暂未向普通玩家开放。"
+            ],
+            "ImageSettings": []
+          },
+          {
+            "TextLines": [
+              "<color=#F5C97A>01  种植减负</color>",
+              "面向自己或队友的种植盆，且需建造权限；距离 4 米内。",
+              "/harvestall   批量收获     /cloneall   批量取克隆",
+              "/plantall   使用手持种子或克隆体补种",
+              "/genes   查看基因     /farmtools   查看帮助",
+              "",
+              "<color=#F5C97A>02  可放置分解机</color>",
+              "/recycler.craft   制作     /recycler.balance   查看额度",
+              "每台消耗：废料 500、金属碎片 5000、高金 50、齿轮 10。",
+              "初始可制作 2 台；回收前先取走内部物品。"
+            ],
+            "ImageSettings": []
+          },
+          {
+            "TextLines": [
+              "<color=#F5C97A>本档统计与称号  /stats</color>",
+              "查看个人统计、我的称号、本档排行与历届荣誉，可切换中英文。",
+              "打猎、刨桶、采矿、伐木和种田，共 12 项冠军称号。",
+              "例如：野猪之王、刨桶之王、大麻大亨。",
+              "达到起榜门槛后，单项第一持有称号；同分先达到者优先。",
+              "可持有多个称号，在“我的称号”中选择佩戴一个或隐藏。",
+              "被超越后称号转交新冠军；称号仅作展示，没有属性加成。",
+              "清档自动重置统计与佩戴，保留最近 12 档冠军记录。",
+              "统计从本系统上线后开始；管理员与测试身份默认不计分。",
+              "<color=#F5C97A>聊天输入 /stats 即可打开面板。</color>"
+            ],
+            "ImageSettings": []
+          },
+          {
+            "TextLines": [
+              "<color=#F5C97A>01  当前开放</color>",
+              "死亡后恢复主背包、快捷栏和穿戴物品。",
+              "基地突袭仍在准备模板，目前暂未开放购买。",
+              "",
+              "<color=#F5C97A>02  后续计划</color>",
+              "经验系统和地下城尚未上线。",
+              "",
+              "<color=#F5C97A>03  反馈与联系</color>",
+              "遇到物资保护、伤害或其他异常，请联系管理。",
+              "QQ 群：957294766"
+            ],
+            "ImageSettings": []
+          }
+        ],
+        "TabButtonAnchor": 4,
+        "TabButtonFontSize": 18,
+        "HeaderAnchor": 3,
+        "HeaderFontSize": 28,
+        "TextFontSize": 18,
+        "TextAnchor": 3,
+        "OxideGroup": ""
+      },
+      {
+        "ButtonText": "English",
+        "HeaderText": "CatServer  /  PVE Test Server",
+        "Pages": [
+          {
+            "TextLines": [
+              "<color=#F5C97A>01  Welcome to CatServer</color>",
+              "Build a home, farm, and explore together.",
+              "This is a test server. Prices, features and rules may change.",
+              "",
+              "<color=#F5C97A>02  Protection and rules</color>",
+              "Players cannot damage each other. Other teams' items are protected.",
+              "Normal buildings are protected by PVE rules.",
+              "Barricades and traps have damage exceptions.",
+              "Please report any protection issue to an admin.",
+              "<color=#F5C97A>Next: everyday commands  →</color>"
+            ],
+            "ImageSettings": []
+          },
+          {
+            "TextLines": [
+              "<color=#F5C97A>01  Homes and travel</color>",
+              "/sethome name   Set a home on your or a teammate's foundation",
+              "/home name   Teleport home; 2 homes, 5-second wait, 300-second cooldown",
+              "/listhomes   List homes     /removehome name   Remove a home",
+              "",
+              "<color=#F5C97A>02  Tools</color>",
+              "/backpack   Open backpack     /qs on   Enable sorting panel",
+              "/remove   Remove your buildables     /balance   Check balance",
+              "/kit   View kits     /kit starter   Claim starter kit (once per map wipe)",
+              "Map-marker teleport is not available to regular players."
+            ],
+            "ImageSettings": []
+          },
+          {
+            "TextLines": [
+              "<color=#F5C97A>01  Farming tools</color>",
+              "Look at your or a teammate's planter within 4 m; building access required.",
+              "/harvestall   Harvest all     /cloneall   Take all clones",
+              "/plantall   Plant held seeds or clones",
+              "/genes   Inspect genes     /farmtools   Show help",
+              "",
+              "<color=#F5C97A>02  Deployable recycler</color>",
+              "/recycler.craft   Craft     /recycler.balance   Check allowance",
+              "Cost: 500 scrap, 5000 metal fragments, 50 HQM and 10 gears.",
+              "Initial allowance: 2. Empty the recycler before picking it up."
+            ],
+            "ImageSettings": []
+          },
+          {
+            "TextLines": [
+              "<color=#F5C97A>Wipe statistics and titles  /stats</color>",
+              "View your stats, titles, rankings and past champions. Chinese / EN supported.",
+              "Hunt, break barrels, gather and farm to compete for 12 champion titles.",
+              "Examples: Boar King, Barrel King and Hemp Baron.",
+              "Reach the minimum and lead a category. First to reach a tied score wins.",
+              "Own multiple titles; equip one or hide it in My titles.",
+              "Overtaken champions lose the title. Titles are cosmetic only.",
+              "A new map wipe resets stats and equipment; 12 past wipes are kept.",
+              "Counting starts at launch. Admins and excluded test accounts do not score.",
+              "<color=#F5C97A>Type /stats in chat to open the panel.</color>"
+            ],
+            "ImageSettings": []
+          },
+          {
+            "TextLines": [
+              "<color=#F5C97A>01  Available now</color>",
+              "Main inventory, belt and worn items restore after death.",
+              "Raidable base templates are being prepared; purchases are not open yet.",
+              "",
+              "<color=#F5C97A>02  Planned</color>",
+              "XP and dungeons are not available yet.",
+              "",
+              "<color=#F5C97A>03  Feedback</color>",
+              "Contact an admin if damage or loot protection behaves unexpectedly.",
+              "QQ group: 957294766"
+            ],
+            "ImageSettings": []
+          }
+        ],
+        "TabButtonAnchor": 4,
+        "TabButtonFontSize": 18,
+        "HeaderAnchor": 3,
+        "HeaderFontSize": 28,
+        "TextFontSize": 18,
+        "TextAnchor": 3,
+        "OxideGroup": ""
+      }
+    ],
+    "ShowInfoOnPlayerInit": false,
+    "ShowInfoOnlyOncePerRuntime": true,
+    "TabToOpenByDefault": 0,
+    "Position": {
+      "MinX": 0.1,
+      "MaxX": 0.9,
+      "MinY": 0.1,
+      "MaxY": 0.9
+    },
+    "BackgroundImage": {
+      "Enabled": false,
+      "Position": {
+        "MinX": 0.0,
+        "MaxX": 1.0,
+        "MinY": 0.0,
+        "MaxY": 1.0
+      },
+      "Url": "",
+      "TransparencyInPercent": 100
+    },
+    "ActiveButtonColor": "#8E643FFF",
+    "InactiveButtonColor": "#303A42FF",
+    "CloseButtonColor": "#70413DFF",
+    "CloseButtonText": "×",
+    "NextPageButtonColor": "#8E643FFF",
+    "NextPageText": "→",
+    "PrevPageButtonColor": "#303A42FF",
+    "PrevPageText": "←",
+    "BackgroundColor": "#172027F2",
+    "HelpButton": {
+      "IsEnabled": false,
+      "Text": "Help",
+      "Position": {
+        "MinX": 0.0,
+        "MaxX": 0.05,
+        "MinY": 0.1,
+        "MaxY": 0.14
+      },
+      "Color": "#128128128255",
+      "FontSize": 18
+    },
+    "UpgradedConfig": true,
+    "GuideSections": [
+      {
+        "Id": "home",
+        "Title": {
+          "Zh": "首页",
+          "En": "Welcome"
+        },
+        "Visible": true,
+        "OxideGroup": "",
+        "Pages": [
+          {
+            "Id": "welcome",
+            "Title": {
+              "Zh": "欢迎来到小猫咪",
+              "En": "Welcome to CatServer"
+            },
+            "Summary": {
+              "Zh": "安心建家，种田经营，合作挑战。",
+              "En": "Build a home, grow your farm and take on PvE challenges."
+            },
+            "RequiredPlugin": "",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "开始游戏",
+                  "En": "Getting started"
+                },
+                "Body": {
+                  "Zh": "输入 /menu 打开操作菜单。\n/kit 查看礼包，/info 随时查指南。",
+                  "En": "Use /menu for the server menu, /kit for kits and /info for this guide."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "挑战岛上的危险",
+                  "En": "PvE challenges"
+                },
+                "Body": {
+                  "Zh": "油井、坦克、武直、装甲列车、装甲车队、大铁球和 NPC 基地突袭；在左侧“挑战活动”查看参与方法。",
+                  "En": "Oil Rig, Bradley, Heli, Armored Train, Convoy, Dome and NPC bases. Select Events for how to join."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "经营与便利",
+                  "En": "Farming & conveniences"
+                },
+                "Body": {
+                  "Zh": "种植光环、建筑批量升级、战利品回收、每日奖励、随身飞机；玩法说明按栏目查看。",
+                  "En": "Farming aura, bulk building upgrades, loot buyback, daily rewards and a personal mini. Browse the categories for details."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "规则与清档",
+                  "En": "Rules & wipes"
+                },
+                "Body": {
+                  "Zh": "半月清档清蓝图。\n中文 / English，Linux 友好。\n玩家家园受 PVE 规则保护；活动例外请先看说明。",
+                  "En": "Biweekly map & BP wipes.\nChinese / English. Linux friendly.\nPlayer homes follow PvE rules; read each event's exceptions first."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Id": "events",
+        "Title": {
+          "Zh": "挑战活动",
+          "En": "Events"
+        },
+        "Visible": true,
+        "OxideGroup": "",
+        "Pages": [
+          {
+            "Id": "oilrig",
+            "Title": {
+              "Zh": "油井",
+              "En": "Oil Rig"
+            },
+            "Summary": {
+              "Zh": "使用活动卡，迎战分波重装增援。",
+              "En": "Use an event card and fight waves of heavy scientists."
+            },
+            "RequiredPlugin": "OilRigWaves",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "如何开始",
+                  "En": "How to start"
+                },
+                "Body": {
+                  "Zh": "带本服专用油井活动卡到对应油井红卡房刷卡，再由本场成员开始破解主箱。/oilrig 查看活动状态。",
+                  "En": "Swipe an event card at the oil rig red-card room, then have a registered member start hacking the main crate. /oilrig shows your event status."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "参与准备",
+                  "En": "Preparation"
+                },
+                "Body": {
+                  "Zh": "分简单、中等、困难、精英四档。先备武器、弹药、医疗和返程工具；普通红卡不等于活动卡。",
+                  "En": "Four tiers: Easy, Medium, Hard and Elite. Bring weapons, ammo, medicine and return transport. A normal red card is not an event card."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "奖励与归属",
+                  "En": "Loot & ownership"
+                },
+                "Body": {
+                  "Zh": "开场时固定队伍名单。清完全部波次后解锁本场箱子，进入 20 分钟搜刮；之后入队不追加领取资格。",
+                  "En": "The team roster is fixed at the start. Clear all waves to unlock the event crates, then loot within 20 minutes. Joining later does not grant loot rights."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "退出与中断",
+                  "En": "Leaving & interruptions"
+                },
+                "Body": {
+                  "Zh": "无人参战 20 分钟或战斗达到 120 分钟会结束。正常失败不退卡；技术中断的待退卡可用 /oilrig claim 领取。",
+                  "En": "Ends after 20 minutes without an active member or 120 minutes of combat. Normal failure does not refund the card. Use /oilrig claim for pending technical refunds."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "tank",
+            "Title": {
+              "Zh": "坦克",
+              "En": "Bradley"
+            },
+            "Summary": {
+              "Zh": "投出坦克烟，击毁坦克后继续清理科学家。",
+              "En": "Throw a Bradley signal, destroy the APC, then clear the scientists."
+            },
+            "RequiredPlugin": "TankChallenge",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "如何开始",
+                  "En": "How to start"
+                },
+                "Body": {
+                  "Zh": "/shop 的挑战补给购买对应档坦克烟，在有足够空间的合规地点投出。/tank 查看说明和各档冷却。",
+                  "En": "Buy a tiered Bradley signal in /shop and throw it in a valid area with enough space. /tank shows instructions and tier cooldowns."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "战斗流程",
+                  "En": "Combat flow"
+                },
+                "Body": {
+                  "Zh": "简单、中等、困难、精英四档。坦克空投落地后附近游走；击毁后仍须应对普通与重甲科学家。",
+                  "En": "Easy, Medium, Hard and Elite. The APC arrives by airdrop and patrols nearby. After destroying it, fight normal and heavy scientists."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "保护与奖励",
+                  "En": "Protection & loot"
+                },
+                "Body": {
+                  "Zh": "领取名单在开场固定，战斗资格按当前队伍。坦克能伤害队伍玩家及其有 TC 授权的建筑块；科学家不伤建筑。",
+                  "En": "Loot uses the starting roster; combat follows the current team. The APC can damage team players and TC-authorized building blocks. Scientists do not damage buildings."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "放弃与退烟",
+                  "En": "Leaving & refunds"
+                },
+                "Body": {
+                  "Zh": "/tank leave 主动放弃，不退款。技术中断待退烟用 /tank refund 领取；空间不足可先清包再领取。",
+                  "En": "/tank leave abandons your event without refund. /tank refund claims pending technical refunds; make inventory space first."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "heli",
+            "Title": {
+              "Zh": "武直",
+              "En": "Heli"
+            },
+            "Summary": {
+              "Zh": "在准备好的炮楼附近使用武直烟迎战。",
+              "En": "Use a Heli signal near your prepared combat tower."
+            },
+            "RequiredPlugin": "HeliChallenge",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "如何开始",
+                  "En": "How to start"
+                },
+                "Body": {
+                  "Zh": "从 /shop 获取对应档武直烟并投出。/heli 查看各档冷却和活动容量；先准备弹药、医疗与掩体。",
+                  "En": "Get a tiered Heli signal from /shop and throw it. /heli shows tier cooldowns and capacity. Prepare ammo, medicine and cover first."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "四档挑战",
+                  "En": "Four tiers"
+                },
+                "Body": {
+                  "Zh": "简单、中等、困难、精英；击落分别产生 4／8／12／16 个武直箱。同一人各档冷却独立。",
+                  "En": "Easy, Medium, Hard and Elite yield 4 / 8 / 12 / 16 Heli crates. Each tier has its own cooldown."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "战斗与归属",
+                  "En": "Combat & ownership"
+                },
+                "Body": {
+                  "Zh": "战斗资格按当前原生队伍；战利品按召唤时队伍固定。武直能伤害参与者及符合建造／TC 授权条件的建筑。",
+                  "En": "Combat access follows the current team; loot rights use the team at summon time. The Heli can damage participants and qualifying team-built, TC-authorized structures."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "结束与注意",
+                  "En": "Ending & notes"
+                },
+                "Body": {
+                  "Zh": "击落后箱子不等燃烧锁定即可领取。成功召唤满 1 小时仍未击落会退场，不退烟、不掉箱；不要牵连邻居。",
+                  "En": "Crates are lootable without a fire-lock wait. After one hour without a kill, the Heli leaves with no signal refund or crates. Keep the fight away from neighbors."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "train",
+            "Title": {
+              "Zh": "装甲列车",
+              "En": "Armored Train"
+            },
+            "Summary": {
+              "Zh": "沿铁路巡逻的世界活动，选择时机开战。",
+              "En": "A world event patrolling the railway. Choose when to engage."
+            },
+            "RequiredPlugin": "ArmoredTrainEvent",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "寻找活动",
+                  "En": "Find the event"
+                },
+                "Body": {
+                  "Zh": "在地图查看装甲列车标记和难度，备好交通工具与远近程火力，前往铁路附近迎战。",
+                  "En": "Check the map marker and difficulty, prepare transport and close- and long-range weapons, then engage near the railway."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "认领与参战",
+                  "En": "Claim & participate"
+                },
+                "Body": {
+                  "Zh": "首次有效攻击认领，固定当时队伍名单。非归属玩家不能抢打或取本场奖励；之后入队不扩权。",
+                  "En": "The first valid attack claims the event and fixes the team roster. Other players cannot fight or loot the claimed event; joining later adds no rights."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "通关与奖励",
+                  "En": "Completion & loot"
+                },
+                "Body": {
+                  "Zh": "按场次难度清除敌人和战斗目标，通关后主奖励箱立即可取。载具战利品与分段奖励按本场规则结算。",
+                  "En": "Clear the enemies and combat targets for the tier. Main reward crates unlock on completion; vehicle and stage loot follow the event rules."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "离场与搜刮",
+                  "En": "Leaving & looting"
+                },
+                "Body": {
+                  "Zh": "无人参战会进入交接流程；原队有 5 分钟返回窗口。通关后 20 分钟搜刮，及时搬走所需物资。",
+                  "En": "When no members remain, a handover begins with a 5-minute return window for the original team. After completion, loot within 20 minutes."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "convoy",
+            "Title": {
+              "Zh": "装甲车队",
+              "En": "Armored Convoy"
+            },
+            "Summary": {
+              "Zh": "公路上的混合车队，分段清理获得战利品。",
+              "En": "A mixed convoy on the roads, with staged combat and loot."
+            },
+            "RequiredPlugin": "ConvoyEvent",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "寻找活动",
+                  "En": "Find the event"
+                },
+                "Body": {
+                  "Zh": "查看地图车队标记与难度，前往路线附近布置战斗。编组随档位变化，先观察敌人再开火。",
+                  "En": "Check the convoy map marker and tier, then prepare along its route. Vehicle composition varies by difficulty; observe before firing."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "认领与保护",
+                  "En": "Claim & protection"
+                },
+                "Body": {
+                  "Zh": "首次有效攻击认领并固定队伍。只有归属成员可参战和领取；玩家之间仍保持 PVE 保护。",
+                  "En": "The first valid attack claims the event and fixes the team roster. Only registered members fight and loot. Player-versus-player damage stays protected."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "战斗与奖励",
+                  "En": "Combat & rewards"
+                },
+                "Body": {
+                  "Zh": "按本场目标击毁战斗载具、清理敌人。清场后主箱立即开放；分段掉落与主箱分别按场次归属领取。",
+                  "En": "Destroy the combat vehicles and clear the enemies. Main crates unlock after completion; stage loot and main crates keep the event ownership rules."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "离场与注意",
+                  "En": "Leaving & notes"
+                },
+                "Body": {
+                  "Zh": "无人参战后原队有 5 分钟返回窗口；通关后 20 分钟搜刮。不要堵路或把陌生人建筑当作战场。",
+                  "En": "If no members remain, the original team gets a 5-minute return window. Completion gives 20 minutes to loot. Do not block roads or use strangers' bases as cover."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "dome",
+            "Title": {
+              "Zh": "大铁球",
+              "En": "Dome"
+            },
+            "Summary": {
+              "Zh": "开启球内活动箱，先战武直，再清球顶科学家。",
+              "En": "Start at the inside crate, fight the Heli, then clear the rooftop scientists."
+            },
+            "RequiredPlugin": "DomeEvent",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "如何开始",
+                  "En": "How to start"
+                },
+                "Body": {
+                  "Zh": "地图出现开放标记后，前往球内活动箱交互开启。开场固定队伍名单，不是普通箱子就能启动。",
+                  "En": "Wait for the open map marker, then interact with the event crate inside the Dome. The team roster is fixed at the start; ordinary crates do not start it."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "战斗流程",
+                  "En": "Combat flow"
+                },
+                "Body": {
+                  "Zh": "击落活动武直后生成球顶科学家，清完后解锁球内和球顶最终箱。活动敌人限定在本场战区。",
+                  "En": "Destroy the event Heli, then clear the rooftop scientists to unlock the final inside and rooftop crates. Enemies stay within the event area."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "奖励与归属",
+                  "En": "Loot & ownership"
+                },
+                "Body": {
+                  "Zh": "武直箱可先领取；最终两箱须通关。箱子与残骸均有本场归属保护，路人不能抢取。",
+                  "En": "Heli crates can be looted early; both final crates require completion. Event crates and wreckage retain ownership protection against outsiders."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "离场与结束",
+                  "En": "Leaving & ending"
+                },
+                "Body": {
+                  "Zh": "全员离场后有 50 分钟返回时间；通关后有 20 分钟搜刮，到期未取箱内物资会清理。返场不重刷奖励。",
+                  "En": "After everyone leaves, the team has 50 minutes to return. Completion gives 20 minutes to loot; unclaimed crate items are removed at expiry. Returning does not reroll rewards."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "bases",
+            "Title": {
+              "Zh": "基地突袭",
+              "En": "Raidable Bases"
+            },
+            "Summary": {
+              "Zh": "攻克 NPC 基地，保留玩家家园的 PVE 边界。",
+              "En": "Raid NPC bases while keeping player homes under PvE protection."
+            },
+            "RequiredPlugin": "KittyRaidExtensions",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "寻找基地",
+                  "En": "Find a base"
+                },
+                "Body": {
+                  "Zh": "查看地图 Public PVE 基地标记与难度。公共基地自动补位；玩家自己的家不是可突袭目标。",
+                  "En": "Look for Public PVE base markers and tiers on the map. Public bases replenish automatically. Other players' homes are not raid targets."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "如何认领",
+                  "En": "How to claim"
+                },
+                "Body": {
+                  "Zh": "首次有效攻击建筑、门、防御或守卫认领，固定当时队伍。认领后非队友不能进入、伤害或领取。",
+                  "En": "Claim by the first valid attack on a structure, door, defense or guard. The starting team is fixed; outsiders cannot enter, damage or loot the claimed base."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "准备与收获",
+                  "En": "Preparation & loot"
+                },
+                "Body": {
+                  "Zh": "简单、中等、困难三档。准备爆破、枪械和医疗，突破防御并搬出箱内物资；守卫手持装备不等于必掉物品。",
+                  "En": "Easy, Medium and Hard. Bring explosives, weapons and medicine, breach the defenses and loot containers. A guard's equipped gear is not guaranteed loot."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "时限与注意",
+                  "En": "Timers & notes"
+                },
+                "Body": {
+                  "Zh": "无人认领基地 45 分钟后更换。认领与搜刮剩余时间看地图标记；到期会清理，别把重要物品寄存在活动基地。",
+                  "En": "Unclaimed bases expire after 45 minutes. Check map markers for claim and cleanup time. Do not store valuables in event bases; they are removed at expiry."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Id": "farming",
+        "Title": {
+          "Zh": "建家与种植",
+          "En": "Build & Farm"
+        },
+        "Visible": true,
+        "OxideGroup": "",
+        "Pages": [
+          {
+            "Id": "building",
+            "Title": {
+              "Zh": "建筑升级",
+              "En": "Building"
+            },
+            "Summary": {
+              "Zh": "使用工具柜批量升级，保留材料与建筑权限。",
+              "En": "Upgrade through the tool cupboard, with normal costs and access rules."
+            },
+            "RequiredPlugin": "TcBatchUpgrade",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "批量升级",
+                  "En": "Bulk upgrades"
+                },
+                "Body": {
+                  "Zh": "打开已授权工具柜，选择等级，查看块数和材料预览，再使用 TC 材料升级。材料不足的块会跳过。",
+                  "En": "Open an authorized TC, choose a grade and review block and material counts, then upgrade using TC materials. Blocks with insufficient materials are skipped."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "建筑范围",
+                  "En": "Building scope"
+                },
+                "Body": {
+                  "Zh": "只处理当前 TC 主导的相连建筑中本人或原生队友放置的块；仍需工具柜授权、建造权限和功能权限。",
+                  "En": "Only connected blocks controlled by the TC and placed by you or your native teammates qualify. TC authorization, building access and feature permission still apply."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "皮肤与颜色",
+                  "En": "Skins & colors"
+                },
+                "Body": {
+                  "Zh": "可给当前等级换肤；只使用本人已拥有的建筑皮肤。集装箱皮肤可选颜色或逐块随机。",
+                  "En": "Reskin blocks at their current grade using building skins you own. Shipping-container skins support selected or randomized colors."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "停止与拆除",
+                  "En": "Stopping & removal"
+                },
+                "Body": {
+                  "Zh": "关闭 TC 或失去条件会停止尚未完成的操作。/remove 用于普通拆除，按自身权限和物资规则执行。",
+                  "En": "Closing the TC or losing access stops unfinished operations. /remove performs normal removal under its own permission and resource rules."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "aura",
+            "Title": {
+              "Zh": "种植光环",
+              "En": "Farming Aura"
+            },
+            "Summary": {
+              "Zh": "自动收获与补种，基因、品种和种苗仍由你选择。",
+              "En": "Harvest and replant while keeping your choice of genes, crops and planting stock."
+            },
+            "RequiredPlugin": "PlantAura",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "开启光环",
+                  "En": "Start the aura"
+                },
+                "Body": {
+                  "Zh": "手持种子或克隆体输入 /paura，收获成熟作物并补种；空手开启则只收获。/paura off 关闭。",
+                  "En": "Hold seeds or clones and use /paura to harvest ripe crops and replant. With empty hands it harvests only. /paura off stops it."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "权限与范围",
+                  "En": "Access & range"
+                },
+                "Body": {
+                  "Zh": "默认 4 米内，需本人／队友种植盆及建造权限。补种实际消耗种苗，续手按同种道具和基因匹配。",
+                  "En": "Default range is 4 m. Use your or your team's planters with building access. Replanting consumes stock; automatic refills match the item and genes."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "取克隆与手动工具",
+                  "En": "Clones & manual tools"
+                },
+                "Body": {
+                  "Zh": "/paura c p 取克隆并补种。/harvestall、/cloneall、/plantall 是手动批量工具；/genes 查看基因。",
+                  "En": "/paura c p collects clones and replants. /harvestall, /cloneall and /plantall are manual bulk tools. /genes inspects genes."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "停止与空间",
+                  "En": "Stopping & inventory"
+                },
+                "Body": {
+                  "Zh": "背包空间不足会跳过作物；切换工具或 30 秒无成功操作后自动关闭。/paura help 查看完整用法。",
+                  "En": "Plants are skipped when inventory space is insufficient. Switching tools or 30 seconds without a successful action stops the aura. /paura help lists full usage."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "recycler",
+            "Title": {
+              "Zh": "可放置分解机",
+              "En": "Recycler"
+            },
+            "Summary": {
+              "Zh": "在家布置分解机，制作仍需支付资源。",
+              "En": "Place a recycler at home; crafting still costs resources."
+            },
+            "RequiredPlugin": "ExtendedRecycler",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "制作入口",
+                  "En": "Crafting"
+                },
+                "Body": {
+                  "Zh": "/recycler.craft 制作。\n/recycler.balance 查看剩余额度。具体配方和额度以当前功能提示为准。",
+                  "En": "Use /recycler.craft to craft and /recycler.balance to check your allowance. Follow the current recipe and allowance shown by the feature."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "放置与使用",
+                  "En": "Placement & use"
+                },
+                "Body": {
+                  "Zh": "取得分解机后在合规空间放置，作为生产与战后整理设施使用。遵守建筑与物资保护规则。",
+                  "En": "Place it in a valid space and use it for production and post-combat sorting. Building and loot protection rules still apply."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "回收设备",
+                  "En": "Pick up the machine"
+                },
+                "Body": {
+                  "Zh": "由放置者或队友用锤子回收。先取走内部物品，避免回收时遗漏生产物资。",
+                  "En": "The placer or a teammate can pick it up with a hammer. Empty the contents first so production items are not left behind."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "与经济连接",
+                  "En": "Use in your economy"
+                },
+                "Body": {
+                  "Zh": "分解战后物资、积累制造材料；商店回收与分解机是不同去向，按自己需要选择。",
+                  "En": "Recycle loot into crafting materials. Shop buyback and recycling are different uses for the same items; choose what you need."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Id": "economy",
+        "Title": {
+          "Zh": "商店与回收",
+          "En": "Shop & Trade"
+        },
+        "Visible": true,
+        "OxideGroup": "",
+        "Pages": [
+          {
+            "Id": "shop",
+            "Title": {
+              "Zh": "猫币商店",
+              "En": "Currency Shop"
+            },
+            "Summary": {
+              "Zh": "出售物资、购买补给，再准备下一场挑战。",
+              "En": "Sell supplies, buy what you need and prepare for the next challenge."
+            },
+            "RequiredPlugin": "GUIShop",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "打开商店",
+                  "En": "Open the shop"
+                },
+                "Body": {
+                  "Zh": "/menu → 商店，或 /shop 打开；/balance 查看猫币余额。菜单余额只显示本人的账户。",
+                  "En": "Open Shop through /menu or use /shop. /balance shows your coins. The menu only shows your own account."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "购买与出售",
+                  "En": "Buy & sell"
+                },
+                "Body": {
+                  "Zh": "各分类查看商品、买卖价格与数量。可合成物、稀有战利品和门票分别定价，以当前商店展示为准。",
+                  "En": "Browse categories for items, buy/sell prices and quantities. Craftable items, rare loot and event tickets are priced separately; use the current shop listings."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "挑战准备",
+                  "En": "Prepare for events"
+                },
+                "Body": {
+                  "Zh": "购买武直烟、坦克烟等已上架门票和补给。钱不是唯一准备：炮楼、弹药、医疗和路线也影响通关。",
+                  "En": "Buy listed Heli/Bradley signals and supplies. Coins alone are not enough: your cover, ammo, medicine and route also affect success."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "经营选择",
+                  "En": "Trading choices"
+                },
+                "Body": {
+                  "Zh": "出售前考虑自用、制造、分解和下一场消耗。交易失败按原提示处理，余额或扣物异常请及时反馈。",
+                  "En": "Consider personal use, crafting, recycling and your next event before selling. Follow failure messages and report unexpected balances or item deductions."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "buyback",
+            "Title": {
+              "Zh": "战后一键清包",
+              "En": "Loot Buyback"
+            },
+            "Summary": {
+              "Zh": "先预览，再确认出售主背包中的指定杂物。",
+              "En": "Preview first, then confirm the sale of eligible main-inventory loot."
+            },
+            "RequiredPlugin": "ShopRecycling",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "打开清包",
+                  "En": "Open buyback"
+                },
+                "Body": {
+                  "Zh": "打开物品栏点击“一键清包”，或 /shop 的清包入口，也可输入 /clearbag。没有可出售物品时按钮隐藏。",
+                  "En": "Click the inventory buyback button, use the /shop entry or type /clearbag. The inventory button hides when nothing eligible can be sold."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "预览与确认",
+                  "En": "Preview & confirm"
+                },
+                "Body": {
+                  "Zh": "查看将出售的物品和金额；确认才成交，取消不扣物。库存、价格或物品状态变化后需重新预览。",
+                  "En": "Review the items and amount. Only confirmation completes the sale; cancel keeps your items. Changes to inventory, prices or item state require a new preview."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "保留哪些物资",
+                  "En": "What stays"
+                },
+                "Body": {
+                  "Zh": "只处理主背包，不动快捷栏或穿戴。医疗、废料、普通步枪／手枪弹、C4 和普通／高速火箭等不在默认清包范围。",
+                  "En": "Main inventory only; belt and worn items stay. Medicine, scrap, normal rifle/pistol ammo, C4 and normal/HV rockets are excluded from default buyback."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "主动出售",
+                  "En": "Manual sales"
+                },
+                "Body": {
+                  "Zh": "清包范围不等于商店全部可售物品。废料等可在商店主动出售；保留物资按下一场需要安排。",
+                  "En": "Buyback covers fewer items than the shop can purchase. Sell scrap and other excluded goods manually in the shop when you choose."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Id": "daily",
+        "Title": {
+          "Zh": "日常与称号",
+          "En": "Daily & Titles"
+        },
+        "Visible": true,
+        "OxideGroup": "",
+        "Pages": [
+          {
+            "Id": "daily",
+            "Title": {
+              "Zh": "签到与抽奖",
+              "En": "Daily Rewards"
+            },
+            "Summary": {
+              "Zh": "登录、有效在线与累计签到，分别获得日常奖励。",
+              "En": "Login, active playtime and cumulative check-ins each contribute to daily rewards."
+            },
+            "RequiredPlugin": "DailyRewards",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "打开面板",
+                  "En": "Open the panel"
+                },
+                "Body": {
+                  "Zh": "/daily，或 /menu → 每日奖励。面板查看签到、在线档位、抽奖机会和待领奖励。",
+                  "En": "Use /daily or /menu > Daily Rewards. The panel shows check-ins, playtime tiers, draw chances and pending rewards."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "有效在线",
+                  "En": "Active playtime"
+                },
+                "Body": {
+                  "Zh": "只有在线、非睡眠且未达到 AFK 条件的时间计入；到达面板所示档位后主动领取。挂着不动不保证计时。",
+                  "En": "Time counts while connected, awake and not AFK. Claim rewards at the shown milestones. Being connected without activity does not guarantee progress."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "累计签到与抽奖",
+                  "En": "Check-ins & draws"
+                },
+                "Body": {
+                  "Zh": "累计登录奖励与在线奖励分别领取；抽奖需要可用次数。当前可领状态、奖池和奖励以日常面板为准。",
+                  "En": "Cumulative login and playtime rewards are claimed separately. Draws require available chances. Check the panel for eligibility, rewards and the current pool."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "清档与待领",
+                  "En": "Wipes & pending rewards"
+                },
+                "Body": {
+                  "Zh": "累计登录、未用抽奖机会与待领奖励保留。满包未领物资先整理，再回面板领取；在线档位以面板当前状态为准。",
+                  "En": "Cumulative logins, unused draw chances and pending rewards survive map wipes. Make room before claiming pending items. Follow the panel for current playtime milestones."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "titles",
+            "Title": {
+              "Zh": "统计与称号",
+              "En": "Stats & Titles"
+            },
+            "Summary": {
+              "Zh": "记录本档游玩，争取属于你的展示称号。",
+              "En": "Track this wipe and earn a cosmetic champion title."
+            },
+            "RequiredPlugin": "WipeTitles",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "查看统计",
+                  "En": "View your statistics"
+                },
+                "Body": {
+                  "Zh": "/stats 查看个人统计、我的称号、本档排行和历届荣誉；可切换中文／英文。",
+                  "En": "Use /stats for personal statistics, your titles, current rankings and past champions. Chinese / English supported."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "获得称号",
+                  "En": "Earn a title"
+                },
+                "Body": {
+                  "Zh": "打猎、刨桶、采矿、伐木和种田，共 12 项冠军称号。达到起榜门槛后单项第一持有，同分先达者优先。",
+                  "En": "Twelve champion categories cover hunting, barrels, gathering and farming. Reach the minimum and lead a category; ties go to the first to reach that score."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "佩戴与交接",
+                  "En": "Equip & transfer"
+                },
+                "Body": {
+                  "Zh": "可同时持有多个称号，但只能佩戴一个或隐藏。被超越后称号转交；仅展示，没有属性加成。",
+                  "En": "Hold multiple titles but equip only one, or hide it. Titles transfer when overtaken. They are cosmetic and grant no stat bonuses."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "清档与历史",
+                  "En": "Wipes & history"
+                },
+                "Body": {
+                  "Zh": "清档重置本档统计与佩戴，保留最近 12 档冠军。统计从系统上线后开始，管理员和排除的测试身份不计分。",
+                  "En": "Map wipes reset current scores and equipped titles, keeping champions from the last 12 wipes. Counting starts at system launch; admins and excluded test accounts do not score."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Id": "travel",
+        "Title": {
+          "Zh": "出行与工具",
+          "En": "Travel & Tools"
+        },
+        "Visible": true,
+        "OxideGroup": "",
+        "Pages": [
+          {
+            "Id": "mini",
+            "Title": {
+              "Zh": "随身飞机",
+              "En": "Personal Mini"
+            },
+            "Summary": {
+              "Zh": "随时召唤或取回个人飞机，正常消耗燃料。",
+              "En": "Summon or retrieve your personal mini with normal fuel use."
+            },
+            "RequiredPlugin": "PortableMini",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "召唤与取回",
+                  "En": "Summon & retrieve"
+                },
+                "Body": {
+                  "Zh": "/mini，或 /menu → 个人飞机。需有足够空间；已有飞机时取回原机，机主自动坐上驾驶位。",
+                  "En": "Use /mini or the personal mini entry in /menu. Enough space is required. If your mini is already out, the same aircraft is retrieved and you take the pilot seat."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "燃料与收起",
+                  "En": "Fuel & stowing"
+                },
+                "Body": {
+                  "Zh": "每档首次成功召唤赠送配置燃料，之后正常耗油。最后乘客下机后按设置收起；重新上机取消收起倒计时。",
+                  "En": "The first successful summon each wipe grants the configured fuel; later flight uses normal fuel. It stows after the last passenger leaves; remounting cancels the timer."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "保存与损毁",
+                  "En": "Storage & destruction"
+                },
+                "Body": {
+                  "Zh": "正常收起保留机内燃料、物品与皮肤；击毁／坠毁会损失机内物资。清档清飞机存储，新档首召重新赠油。",
+                  "En": "Normal stowing keeps fuel, cargo and skins. Destruction or crashing loses onboard items. Map wipes clear aircraft storage and renew the first-summon fuel grant."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "乘客与时间设置",
+                  "En": "Passengers & timing"
+                },
+                "Body": {
+                  "Zh": "取回时乘客在原处离座，高空可能摔死。/mini time 查询，/mini time 120 设置秒数，/mini time reset 恢复默认。",
+                  "En": "Retrieval dismounts passengers at the old location; at altitude they may fall and die. /mini time checks the timer, /mini time 120 sets seconds, and /mini time reset restores default."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "homes",
+            "Title": {
+              "Zh": "设置与返回家",
+              "En": "Homes"
+            },
+            "Summary": {
+              "Zh": "在自己的家设置地点，按规则返回。",
+              "En": "Set locations at home and return under the teleport rules."
+            },
+            "RequiredPlugin": "NTeleportation",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "设置与返回",
+                  "En": "Set & return"
+                },
+                "Body": {
+                  "Zh": "/sethome 名称 设置家。\n/home 名称 返回家。\n使用本人或队友的地基，地点需满足传送规则。",
+                  "En": "/sethome name sets a home.\n/home name returns there.\nUse your or a teammate's foundation and follow the teleport restrictions."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "管理地点",
+                  "En": "Manage locations"
+                },
+                "Body": {
+                  "Zh": "/listhomes 查看家。\n/removehome 名称 删除家。\n名称建议使用英文字母和数字，便于中英客户端输入。",
+                  "En": "/listhomes lists homes.\n/removehome name deletes one.\nLetters and numbers make names easy to type on either language client."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "等待与限制",
+                  "En": "Waits & restrictions"
+                },
+                "Body": {
+                  "Zh": "家数量、等待和冷却以当前传送提示为准；受伤、地点危险或活动限制可能拒绝传送。",
+                  "En": "Home limits, waits and cooldowns follow the current teleport messages. Damage, unsafe locations or event restrictions may block teleportation."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "标点传送",
+                  "En": "Map-marker teleport"
+                },
+                "Body": {
+                  "Zh": "普通玩家未开放地图标点传送；设置家与标点传送是不同能力，不要把地图标记当作回家地点。",
+                  "En": "Map-marker teleport is not available to regular players. Homes and map-marker teleport are different features; a marker is not a saved home."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "tools",
+            "Title": {
+              "Zh": "背包与整理",
+              "En": "Inventory Tools"
+            },
+            "Summary": {
+              "Zh": "减少搬运与排列，保留物资和领取权限。",
+              "En": "Reduce item handling while keeping inventory and loot permissions."
+            },
+            "RequiredPlugin": "",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "背包与搬运",
+                  "En": "Backpack & transfers"
+                },
+                "Body": {
+                  "Zh": "/backpack 打开大背包。\n/qs on 开启 Quick Sort 搬运面板，负责背包与当前容器之间的放入／取出。",
+                  "En": "/backpack opens your backpack.\n/qs on enables Quick Sort transfers between your inventory and the current container."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "箱内与主包整理",
+                  "En": "Container & inventory sort"
+                },
+                "Body": {
+                  "Zh": "普通箱内使用整理按钮。/sortinv 排列本人主背包；不移动到快捷栏、穿戴或其它容器。",
+                  "En": "Use the sort button inside supported containers. /sortinv rearranges your main inventory only, without moving items into the belt, wear slots or other containers."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "权限与归属",
+                  "En": "Access & ownership"
+                },
+                "Body": {
+                  "Zh": "整理与搬运不绕过箱主、队友和活动领取限制；没有搜刮权的活动箱不能通过快捷按钮取物。",
+                  "En": "Sorting and transfers do not bypass owner, team or event loot access. Quick buttons cannot retrieve loot from event crates you cannot access."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "礼包与帮助",
+                  "En": "Kits & help"
+                },
+                "Body": {
+                  "Zh": "/kit 查看礼包。\n/kit starter 领取新手礼包，每次地图重置限一次。\n更多操作从 /menu 进入。",
+                  "En": "/kit lists kits.\n/kit starter claims the starter kit once per map wipe.\nUse /menu for other server features."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Id": "rules",
+        "Title": {
+          "Zh": "规则与清档",
+          "En": "Rules & Wipes"
+        },
+        "Visible": true,
+        "OxideGroup": "",
+        "Pages": [
+          {
+            "Id": "protection",
+            "Title": {
+              "Zh": "PVE 保护",
+              "En": "PvE Protection"
+            },
+            "Summary": {
+              "Zh": "玩家互相友好，活动危险有明确范围。",
+              "En": "Keep player interactions friendly; event danger has defined boundaries."
+            },
+            "RequiredPlugin": "",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "玩家与家园",
+                  "En": "Players & homes"
+                },
+                "Body": {
+                  "Zh": "玩家之间不能互伤；他队物资受保护。普通建筑受 PVE 规则保护，路障和陷阱仍有伤害例外。",
+                  "En": "Players cannot damage each other; other teams' loot is protected. Normal buildings follow PvE rules; barricades and traps have damage exceptions."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "活动例外",
+                  "En": "Event exceptions"
+                },
+                "Body": {
+                  "Zh": "召唤武直／坦克可伤害本场参与者及符合条件的队伍建筑。活动载具与敌人不是全图无害，请先看对应介绍。",
+                  "En": "Summoned Heli/Bradley events can damage participants and qualifying team structures. Event enemies and vehicles are not harmless; read the relevant event page first."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "死亡与归属",
+                  "En": "Death & ownership"
+                },
+                "Body": {
+                  "Zh": "当前死亡恢复主背包、快捷栏与穿戴。环境、摔落和活动伤害仍可致死；活动领取资格按各场名单，不因后来入队获得。",
+                  "En": "The current death policy restores main inventory, belt and worn items. Environment, falls and events can still kill. Loot access follows each event roster, not later team joins."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "异常反馈",
+                  "En": "Report an issue"
+                },
+                "Body": {
+                  "Zh": "发现伤害、物资保护或交易异常，请联系管理并说明时间、地点和操作；不要利用异常重复获利。",
+                  "En": "Report unexpected damage, loot access or transactions to an admin with the time, location and actions. Do not exploit problems for repeated gains."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "wipe",
+            "Title": {
+              "Zh": "清档与日夜",
+              "En": "Wipes & Day/Night"
+            },
+            "Summary": {
+              "Zh": "半月清档清蓝图；夜采与跳夜按公开规则选择。",
+              "En": "Biweekly map & BP wipes; choose night gathering or a night vote."
+            },
+            "RequiredPlugin": "",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "清档范围",
+                  "En": "Wipe scope"
+                },
+                "Body": {
+                  "Zh": "半月清档，地图与蓝图重置。具体开服日期和时间以公告为准；不要把清蓝图理解为所有系统数据都清空。",
+                  "En": "Biweekly map and blueprint resets. Follow announcements for exact dates and times; a blueprint wipe does not mean every plugin data set is deleted."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "夜间采集",
+                  "En": "Night gathering"
+                },
+                "Body": {
+                  "Zh": "白天 1 倍，夜晚 5 倍。仅木材、石头、铁矿和硫磺的手动采集、地面拾取与采完奖励；昼夜提示显示当前倍率。",
+                  "En": "Day 1x, night 5x for manual wood, stone, metal ore and sulfur ore, including ground pickups and finishing bonuses. Day/night notices show the current rate."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "不加成的来源",
+                  "En": "Excluded sources"
+                },
+                "Body": {
+                  "Zh": "高金矿、作物、机器、动物、箱子、NPC、活动奖励、货币和经验不享受这项夜采加成。",
+                  "En": "HQM ore, crops, machines, animals, crates, NPCs, event rewards, currency and XP do not receive this night-gathering bonus."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "跳夜与继承",
+                  "En": "Night votes & persistence"
+                },
+                "Body": {
+                  "Zh": "/vt 参与跳夜投票；通过后到次日早晨，夜采加成结束。签到和称号的清档规则见对应栏目；猫币继承细则另看公告。",
+                  "En": "Use /vt for a night vote. Passing moves to morning and ends the gathering boost. Check Daily & Titles for their wipe rules and announcements for currency carryover."
+                }
+              }
+            ]
+          },
+          {
+            "Id": "linux",
+            "Title": {
+              "Zh": "语言与联系",
+              "En": "Language & Help"
+            },
+            "Summary": {
+              "Zh": "中文与英文界面，欢迎 Linux 玩家。",
+              "En": "Chinese and English interfaces; Linux players welcome."
+            },
+            "RequiredPlugin": "",
+            "Visible": true,
+            "OxideGroup": "",
+            "Blocks": [
+              {
+                "Heading": {
+                  "Zh": "切换语言",
+                  "En": "Switch language"
+                },
+                "Body": {
+                  "Zh": "右上角中文 / EN 切换本指南语言，保留当前栏目和玩法。重连默认跟随玩家语言；各功能自己的语言设置按原规则。",
+                  "En": "Switch this guide with Chinese / EN at the top right; your current topic stays. Reconnecting follows your player language. Other features keep their own language rules."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "Linux 与 EAC",
+                  "En": "Linux & EAC"
+                },
+                "Body": {
+                  "Zh": "本服关闭 EAC，Linux 友好。通过已公布的服务器地址连接；客户端启动与兼容性请按对应连接说明操作。",
+                  "En": "EAC is disabled and Linux players are welcome. Connect using the published server address and follow the client setup/compatibility instructions."
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "反馈与联系",
+                  "En": "Contact & feedback"
+                },
+                "Body": {
+                  "Zh": "遇到玩法、连接或保护问题请联系管理。\nQQ 群：957294766",
+                  "En": "Contact an admin for gameplay, connection or protection issues.\nQQ group: 957294766"
+                }
+              },
+              {
+                "Heading": {
+                  "Zh": "常用入口",
+                  "En": "Useful commands"
+                },
+                "Body": {
+                  "Zh": "/info 玩家指南\n/menu 操作菜单\n/daily 日常奖励\n/stats 统计与称号",
+                  "En": "/info Player guide\n/menu Server menu\n/daily Daily rewards\n/stats Statistics and titles"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

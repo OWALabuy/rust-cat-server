@@ -4,8 +4,8 @@ using Newtonsoft.Json;
 
 namespace Oxide.Plugins
 {
-    [Info("Night Gather", "OWALabuy", "0.2.0")]
-    [Description("Doubles selected resources gathered by players during the night.")]
+    [Info("Night Gather", "OWALabuy", "0.2.1")]
+    [Description("Boosts selected resources gathered by players during the night.")]
     public class NightGather : RustPlugin
     {
         private sealed class GatherConfig
@@ -14,7 +14,7 @@ namespace Oxide.Plugins
             public bool Enabled = true;
 
             [JsonProperty("Night multiplier")]
-            public int NightMultiplier = 2;
+            public int NightMultiplier = 5;
 
             [JsonProperty("Affected item shortnames")]
             public List<string> Shortnames = new List<string>

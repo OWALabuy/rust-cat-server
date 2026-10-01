@@ -1,6 +1,6 @@
 {
   "Enabled": true,
-  "Night multiplier": 2,
+  "Night multiplier": 5,
   "Affected item shortnames": [
     "wood",
     "stones",
