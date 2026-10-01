@@ -31,6 +31,8 @@ using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 static class Interface { public static Paths Oxide=new Paths(); public class Paths {public string DataDirectory,ConfigDirectory;} }
+class KnownPlayer {public string Id;}
+class Covalence {public Manager Players=new Manager();public class Manager {public List<KnownPlayer> All=new List<KnownPlayer>();}}
 class Plugin {
  public bool IsLoaded=true; public object State, Saved=true, DailyReady=true;
  public int Writes; public ulong LastOwner;
@@ -75,6 +77,7 @@ class Test {
  class Settings { public bool Enabled=true, Shop=true, Mini=true, Daily=true, Kits=true, Guide=true, Transfer=true; }
  class Session { public string Token="fresh", Page="home", Draft="", Notice=""; public bool Chinese=true; public float LastAction=-100; public List<ulong> Recipients=new List<ulong>();public int RecipientPage;
  public ulong Recipient;public string AmountDraft="",TransferId="";public decimal TransferAmount; }
+ Covalence covalence=new Covalence();
  Settings settings=new Settings(); Permission permission=new Permission();
  Plugin Economics=new Plugin(), GUIShop=new Plugin(), PortableMini=new Plugin{State=new Dictionary<string,object>{{"Seconds",30f},{"UsesDefault",true}}}, DailyRewards=new Plugin(), Kits=new Plugin(), ServerInfo=new Plugin();
  Dictionary<ulong,Session> sessions=new Dictionary<ulong,Session>(); Dictionary<ulong,bool> languages=new Dictionary<ulong,bool>();
@@ -97,7 +100,7 @@ class Test {
  int draws, closes;
  void Close(BasePlayer p,bool entry=true) {sessions.Remove(p.userID);closes++;}
  void Draw(BasePlayer p,Session s) {draws++;s.Token=Guid.NewGuid().ToString("N");}
-''' + '\n'.join(method(n) for n in ['Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand','ToggleEntry','PlayerCounts','OnlineRecipient','RefreshRecipients','ValidAmount','CurrencyBalance','PendingAccount','RecipientLimit','DurableTransfer','ExecuteTransfer','TrimTransfers','SafeName','Init','OnPlayerDisconnected','Unload','ResolveTransfer']) + '\n' + method('SaveMenuData').replace('bool SaveMenuData()', 'bool WriteMenuData()') + '''
+''' + '\n'.join(method(n) for n in ['Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand','ToggleEntry','PlayerCounts','HumanAccount','OnlineRecipient','RefreshRecipients','ValidAmount','CurrencyBalance','PendingAccount','RecipientLimit','DurableTransfer','ExecuteTransfer','TrimTransfers','SafeName','Init','OnPlayerDisconnected','Unload','ResolveTransfer']) + '\n' + method('SaveMenuData').replace('bool SaveMenuData()', 'bool WriteMenuData()') + '''
  static int checks;
  static void Check(bool ok,string label) {if(!ok) throw new Exception(label);checks++;}
  Session New(BasePlayer p,string page="home") {var s=new Session{Page=page};sessions[p.userID]=s;return s;}
@@ -151,8 +154,16 @@ class Test {
   u.dataReady=false;Check(!u.ToggleEntry(1)&&!u.Available(a,"transfer"),"data failure prevents overwriting preferences or money");u.dataReady=true;
   int online,sleeping;var c=new BasePlayer{userID=3,IsConnected=false,Sleeping=true};var npc=new BasePlayer{userID=4,IsNpc=true};
   BasePlayer.activePlayerList.Add(a);BasePlayer.activePlayerList.Add(npc);b.Sleeping=true;
-  BasePlayer.sleepingPlayerList=new List<BasePlayer>{b,c,c,npc};PlayerCounts(out online,out sleeping);
+  BasePlayer.sleepingPlayerList=new List<BasePlayer>{b,c,c,npc};u.PlayerCounts(out online,out sleeping);
   Check(online==2&&sleeping==1,"deduplicated counts exclude NPC and online sleeping players");b.Sleeping=false;
+  const ulong historical=76561198000000001UL;
+  u.covalence.Players.All.AddRange(new[]{new KnownPlayer{Id=historical.ToString()},new KnownPlayer{Id=historical.ToString()},new KnownPlayer{Id="123"},new KnownPlayer{Id="server_console"}});
+  u.PlayerCounts(out online,out sleeping);Check(online==2&&sleeping==2,"bodyless historical account included once, NPC and invalid IDs excluded");
+  var deadOnline=new BasePlayer{userID=historical,Dead=true};BasePlayer.activePlayerList.Add(deadOnline);
+  u.PlayerCounts(out online,out sleeping);Check(online==3&&sleeping==1,"connected dead player counted online, not offline");
+  deadOnline.IsConnected=false;BasePlayer.activePlayerList.Remove(deadOnline);BasePlayer.sleepingPlayerList.Clear();
+  u.PlayerCounts(out online,out sleeping);Check(online==2&&sleeping==1,"bodyless disconnected player remains offline through registry");
+  u.covalence.Players.All=null;u.PlayerCounts(out online,out sleeping);Check(online==2&&sleeping==0,"null historical registry still counts current connections");
   decimal money;
   foreach(var v in new[]{"0","-1","+1","NaN","Infinity","1e2","1,25"," 1","1.001",".1","1.","999999999999.99"}) Check(!ValidAmount(v,out money),"bad coin amount "+v);
   Check(ValidAmount("0.01",out money)&&money==0.01m&&ValidAmount("12.34",out money),"valid cents");

@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Server Menu", "OWALabuy", "0.2.0")]
+    [Info("Server Menu", "OWALabuy", "0.2.1")]
     [Description("A bilingual player menu connecting existing server features.")]
     public class ServerMenu : RustPlugin
     {
@@ -373,8 +373,8 @@ namespace Oxide.Plugins
             if (settings.Balance) Label(ui, T(s, "猫币：", "Coins: ") + balance, 17, "0.04 0.785", "0.60 0.85");
             if (Available(p, "transfer")) Button(ui, s, T(s, "转账", "Transfer"), "transfer", "0.62 0.79", "0.78 0.85");
             Button(ui, s, T(s, "刷新", "Refresh"), "refresh", "0.80 0.79", "0.96 0.85");
-            int online, sleeping; PlayerCounts(out online, out sleeping);
-            Label(ui, T(s, "在线：", "Online: ") + online + T(s, "   离线（睡眠）：", "   Offline sleepers: ") + sleeping, 14, "0.04 0.735", "0.96 0.785");
+            int online, offline; PlayerCounts(out online, out offline);
+            Label(ui, T(s, "在线：", "Online: ") + online + T(s, "   离线：", "   Offline: ") + offline, 14, "0.04 0.735", "0.96 0.785");
             Panel(ui, "0.035 0.32", "0.48 0.73"); Panel(ui, "0.50 0.32", "0.965 0.73");
             Label(ui, T(s, "商店与奖励", "Shop & rewards"), 18, "0.055 0.63", "0.46 0.71", "0.94 0.86 0.70 1");
             Label(ui, T(s, "个人出行", "Personal travel"), 18, "0.52 0.63", "0.945 0.71", "0.94 0.86 0.70 1");
@@ -406,15 +406,25 @@ namespace Oxide.Plugins
             Button(ui, s, T(s, "恢复服务器默认", "Use server default"), "reset", "0.06 0.18", "0.60 0.28");
             Button(ui, s, T(s, "返回", "Back"), "home", "0.65 0.18", "0.94 0.28");
         }
-        private static void PlayerCounts(out int online, out int sleeping)
+        private void PlayerCounts(out int online, out int offline)
         {
-            var connected = new HashSet<ulong>(); var offline = new HashSet<ulong>();
+            var connected = new HashSet<ulong>(); var known = new HashSet<ulong>();
+            // Carbon's account registry survives loss of a body; permission-only accounts may also exist.
+            if (covalence.Players.All != null)
+                foreach (var p in covalence.Players.All)
+                {
+                    ulong id;
+                    if (p != null && ulong.TryParse(p.Id, out id) && HumanAccount(id)) known.Add(id);
+                }
             foreach (var p in BasePlayer.activePlayerList)
-                if (p != null && !p.IsNpc && p.IsConnected) connected.Add(p.userID);
+                if (p != null && !p.IsNpc && p.IsConnected)
+                { connected.Add(p.userID); known.Add(p.userID); }
             foreach (var p in BasePlayer.sleepingPlayerList)
-                if (p != null && !p.IsNpc && !p.IsConnected && p.IsSleeping() && !connected.Contains(p.userID)) offline.Add(p.userID);
-            online = connected.Count; sleeping = offline.Count;
+                if (p != null && !p.IsNpc) known.Add(p.userID);
+            known.ExceptWith(connected);
+            online = connected.Count; offline = known.Count;
         }
+        private static bool HumanAccount(ulong id) => id >= 76561197960265728UL && id <= 76561202255233023UL;
         private static BasePlayer OnlineRecipient(BasePlayer sender, ulong id)
         {
             var target = BasePlayer.FindByID(id);
@@ -637,9 +647,9 @@ namespace Oxide.Plugins
         private void Status(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null) return;
-            int online, sleeping; PlayerCounts(out online, out sleeping);
+            int online, offline; PlayerCounts(out online, out offline);
             arg.ReplyWith("enabled=" + settings.Enabled + " open=" + sessions.Count + " economy=" + Loaded(Economics) +
-                " transfer=" + settings.Transfer + " dataReady=" + dataReady + " online=" + online + " offlineSleepers=" + sleeping + " shop=" + Loaded(GUIShop) + " mini=" + Loaded(PortableMini) + " daily=" + Loaded(DailyRewards) + " kits=" + Loaded(Kits) + " guide=" + Loaded(ServerInfo));
+                " transfer=" + settings.Transfer + " dataReady=" + dataReady + " online=" + online + " offline=" + offline + " knownPlayers=" + (online + offline) + " shop=" + Loaded(GUIShop) + " mini=" + Loaded(PortableMini) + " daily=" + Loaded(DailyRewards) + " kits=" + Loaded(Kits) + " guide=" + Loaded(ServerInfo));
         }
     }
 }
