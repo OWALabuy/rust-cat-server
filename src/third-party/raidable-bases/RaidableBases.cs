@@ -5980,7 +5980,7 @@ namespace Oxide.Plugins
                 return false;
             }
 
-            private void OnWeaponItemPreRemove(Item item)
+            private void OnWeaponItemPreRemove(Item item, BasePlayer player)
             {
                 if (isAuthorized || IsUnloading || IsDespawning)
                 {
@@ -8199,7 +8199,7 @@ namespace Oxide.Plugins
 
                 if (config.Weapons.InfiniteAmmo.AutoTurret)
                 {
-                    turret.inventory.onPreItemRemove += new Action<Item>(OnWeaponItemPreRemove);
+                    turret.inventory.onPreItemRemove += new Action<Item, BasePlayer>(OnWeaponItemPreRemove);
                 }
             }
 
@@ -8480,7 +8480,7 @@ namespace Oxide.Plugins
 
                 if (config.Weapons.InfiniteAmmo.GunTrap)
                 {
-                    gt.inventory.onPreItemRemove += new Action<Item>(OnWeaponItemPreRemove);
+                    gt.inventory.onPreItemRemove += new Action<Item, BasePlayer>(OnWeaponItemPreRemove);
                 }
 
                 triggers[gt.trigger] = gt;
@@ -8603,7 +8603,7 @@ namespace Oxide.Plugins
 
                 if (config.Weapons.InfiniteAmmo.SamSite)
                 {
-                    ss.inventory.onPreItemRemove += new Action<Item>(OnWeaponItemPreRemove);
+                    ss.inventory.onPreItemRemove += new Action<Item, BasePlayer>(OnWeaponItemPreRemove);
                 }
 
                 ss.SendNetworkUpdate();
