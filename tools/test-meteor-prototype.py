@@ -120,6 +120,8 @@ class ItemAmount {}
 class ResourceDispenser {public List<ItemAmount> containedItems=new List<ItemAmount>{new ItemAmount()},finishBonus=new List<ItemAmount>{new ItemAmount()};}
 class OreResourceEntity : StagedResourceEntity {
  public bool useHotspotMinigame=true,ThrowSpawn,DestroyOnSpawn;
+ public int FinishCalls;public bool FailFinish;
+ public void FinishBonusAssigned(){FinishCalls++;MeteorShowerPrototype.Events.Add("finish:"+Name);if(FailFinish)throw new Exception("finish effect failed");}
  public ResourceDispenser Dispenser=new ResourceDispenser();public Collider[] Colliders=new[]{new Collider()};
  public void OnAttacked(HitInfo h) {} public void CleanupBonus() {}
  public T GetComponent<T>() where T:class => Dispenser as T;
@@ -317,6 +319,29 @@ TESTS = r'''
   t=Boot();n=NewNode(t,"hqm",10);n.Ore.FailWear=true;var miner=new BasePlayer();OreAttackPrefix(n.Ore,Pick(miner));int left=n.Stock.Remaining;OreAttackPrefix(n.Ore,Pick(miner));
   Check(n.Faulted&&n.Stock.Remaining==left,"native stage failure closes node without a second payout");t.Unload();
  }
+ static void FinishChecks(){
+  foreach(string mineral in new[]{"stone","metal","sulfur","hqm"})foreach(float width in new[]{10f,20f,30f}){
+   var t=Boot();var n=NewNode(t,mineral,width);var p=new BasePlayer();var bombs=new List<TimedExplosive>();
+   for(int i=0;i<Rules.RequiredC4(width);i++)bombs.Add(Attach(t,n,p));
+   for(int i=0;i<bombs.Count-1;i++)ExplodePrefix(bombs[i],Vector3.zero);
+   Check(n.Ore.FinishCalls==0,"no finish flash while reserved stock remains "+mineral+width);
+   Events.Clear();ExplodePrefix(bombs.Last(),Vector3.zero);t.CompleteNode(n);ExplodePrefix(bombs.Last(),Vector3.zero);
+   Check(n.Ore.FinishCalls==1&&n.Ore.IsDestroyed&&Events.IndexOf("finish:"+n.Ore.Name)<Events.IndexOf("kill:"+n.Ore.Name),"one native finish before destruction, no replay "+mineral+width);t.Unload();
+  }
+  foreach(string tool in new[]{"pickaxe","stone.pickaxe","icepick.salvaged","jackhammer"}){
+   var t=Boot();var n=NewNode(t,"stone",10);var p=new BasePlayer();n.Stock.Remaining=1;OreAttackPrefix(n.Ore,Pick(p,tool));
+   Check(n.Ore.FinishCalls==1&&n.Ore.IsDestroyed,"final tool hit plays native finish "+tool);t.Unload();
+  }
+  var x=Boot(true);var node=NewNode(x,"hqm",20);node.Stock.Remaining=1;node.Ore.FailFinish=true;var box=new LootContainer();GameManager.server.Next=box;
+  var player=new BasePlayer();OreAttackPrefix(node.Ore,Pick(player));x.CompleteNode(node);
+  Check(node.Ore.FinishCalls==1&&node.Ore.IsDestroyed&&x.crates.Count==1&&!node.Faulted&&player.inventory.Delivered.Sum(i=>i.amount)==1,"presentation failure never blocks final payout, cleanup or single reward box");x.Unload();
+  x=Boot(true);node=NewNode(x,"hqm",10);node.Stock.Remaining=1;player=new BasePlayer();player.inventory.Full=true;ItemManager.FailDrop=true;OreAttackPrefix(node.Ore,Pick(player));
+  Check(node.Ore.FinishCalls==0&&node.Stock.Remaining==1&&!node.Ore.IsDestroyed,"failed final payout does not play completion");x.Unload();
+  Check(node.Ore.FinishCalls==0,"unload never plays completion");
+  x=Boot();node=NewNode(x,"stone",10);Time.realtimeSinceStartup=node.ExpireAt;x.Sweep();Check(node.Ore.FinishCalls==0,"expiration never plays completion");x.Unload();
+  x=Boot();node=NewNode(x,"stone",10);x.RemoveNode(node);Check(node.Ore.FinishCalls==0,"manual clear never plays completion");x.Unload();
+  x=Boot();node=NewNode(x,"stone",10);node.Stock.Remaining=0;node.Faulted=true;x.CompleteNode(node);Check(node.Ore.FinishCalls==0,"quarantined node never plays completion");x.Unload();
+ }
  static void Main(){
   foreach(float w in new[]{10f,20f,30f}) {
    Check(Rules.ValidWidth(w)&&Near(Rules.Scale(w)*Rules.FullMeshWidth,w),"absolute target width "+w);
@@ -414,6 +439,7 @@ TESTS = r'''
   foreach(int required in new[]{5,10,15}) {int b=0;for(int i=0;i<required+2;i++){bool used=false;bool accepted=Rules.AcceptBlast(ref used,true,true,ref b,required);Check(accepted==(i<required),"tier blast cap "+required);Check(!Rules.AcceptBlast(ref used,true,true,ref b,required),"same receipt cannot replay");}Check(b==required,"fixed tier blast count");}
   SettlementChecks();
   WearChecks();
+  FinishChecks();
   Console.WriteLine(checks+" production meteor prototype checks passed (stand-ins; not game acceptance).");
  }
 }

@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShowerPrototype", "OWALabuy", "0.2.1")]
+    [Info("MeteorShowerPrototype", "OWALabuy", "0.2.2")]
     [Description("Controlled giant ore bench with optional finite settlement; automatic waves remain disabled.")]
     public sealed class MeteorShowerPrototype : RustPlugin
     {
@@ -579,6 +579,11 @@ namespace Oxide.Plugins
             if (node.Completing || node.Faulted || node.Stock.Remaining != 0 || node.Stock.Reserved != 0) return;
             node.Completing = true;
             Vector3 point = node.Ore.transform.position;
+            // Vanilla's dispenser sends FinishBonusAssigned when the last gathered share is paid.
+            // Call only the ore's presentation method: never invoke AssignFinishBonus or native gathering.
+            // Keep the ore alive until the effect is broadcast, and never replay on cleanup/reload.
+            try { node.Ore.FinishBonusAssigned(); }
+            catch (Exception ex) { PrintWarning("Node #" + node.Id + " finish effect failed: " + ex.Message); }
             RemoveNode(node);
             if (!node.ContainsCrate) return;
             if (!settings.Rewards)
