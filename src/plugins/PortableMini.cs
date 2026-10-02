@@ -1,5 +1,5 @@
-// Minicopter clearance dimensions and placement geometry are adapted from
-// Spawn Heli 3.2.2 by SpooksAU (Apache-2.0). See PortableMini.NOTICE.md.
+// The original spawn placement offset was adapted from Spawn Heli 3.2.2
+// by SpooksAU (Apache-2.0). See PortableMini.NOTICE.md.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Portable Mini", "OWALabuy", "0.2.1")]
+    [Info("Portable Mini", "OWALabuy", "0.2.2")]
     [Description("Personal minicopters with owner recall and persistent stowed contents.")]
     public class PortableMini : RustPlugin
     {
@@ -218,11 +218,7 @@ namespace Oxide.Plugins
 
             Vector3 position;
             Quaternion rotation;
-            if (!TryPlacement(player, current, out position, out rotation))
-            {
-                Say(player, "NoSpace");
-                return;
-            }
+            GetPlacement(player, out position, out rotation);
 
             if (current != null)
             {
@@ -445,41 +441,13 @@ namespace Oxide.Plugins
             SaveDataNow();
         }
 
-        private bool TryPlacement(BasePlayer player, Minicopter existing, out Vector3 position, out Quaternion rotation)
+        private static void GetPlacement(BasePlayer player, out Vector3 position, out Quaternion rotation)
         {
             Vector3 forward = player.eyes.BodyForward();
             forward.y = 0;
             if (forward.sqrMagnitude < 0.01f) forward = player.transform.forward;
             position = player.transform.position + forward.normalized * 3f + Vector3.up;
             rotation = Quaternion.Euler(0, player.eyes.rotation.eulerAngles.y - 90f, 0);
-
-            // Three volumes cover the body, tail and boarding space. Dimensions are from
-            // Spawn Heli 3.2.2; our filtering also allows the owner's existing aircraft.
-            Vector3 center = position + rotation * new Vector3(0, 1.11f, 0.5f);
-            if (Blocked(center, new Vector3(1.3f, 0.85f, 1.7f), rotation, existing)) return false;
-            Vector3 tail = center + rotation * new Vector3(0, 0, -1.7f - 0.75f);
-            tail.y = position.y + 1f;
-            if (Blocked(tail, new Vector3(0.35f, 0.35f, 0.75f), rotation, existing)) return false;
-            if (Blocked(center - new Vector3(0, 1.35f, 0), new Vector3(1.3f, 0.5f, 1.7f), rotation, existing)) return false;
-            foreach (var hit in Physics.OverlapBox(center - new Vector3(0, 1.35f, 0),
-                         new Vector3(1.3f, 0.5f, 1.7f), rotation,
-                         Rust.Layers.Mask.Player_Server, QueryTriggerInteraction.Ignore))
-            {
-                if (hit.ToBaseEntity() != player) return false;
-            }
-            return true;
-        }
-
-        private static bool Blocked(Vector3 center, Vector3 extents, Quaternion rotation, Minicopter existing)
-        {
-            var hits = Physics.OverlapBox(center, extents, rotation, Rust.Layers.Solid, QueryTriggerInteraction.Ignore);
-            foreach (var hit in hits)
-            {
-                var entity = hit.ToBaseEntity();
-                if (existing != null && (entity == existing || entity?.GetParentEntity() == existing)) continue;
-                return true;
-            }
-            return false;
         }
 
         private static void MountDriver(BasePlayer player, Minicopter mini)
@@ -679,7 +647,6 @@ namespace Oxide.Plugins
                 ["TimeSaved"] = "Saved: stow after {0} seconds without riders. An empty aircraft starts a fresh countdown now. Use /mini time reset for the server default.",
                 ["TimeSaveFailed"] = "Could not save the delay. Your previous setting and countdown were kept; please try again later.",
                 ["Unavailable"] = "Your minicopter is temporarily unavailable. Please contact an admin.",
-                ["NoSpace"] = "Not enough space here for your minicopter.",
                 ["RestoreFailed"] = "Your stored minicopter could not be restored safely. Its contents were kept; please contact an admin.",
                 ["FuelFailed"] = "Could not fill the minicopter fuel tank; summon cancelled.",
                 ["Ready"] = "Your minicopter is ready. You can recall it with /mini at any time; riders left behind may fall.",
@@ -692,7 +659,6 @@ namespace Oxide.Plugins
                 ["TimeSaved"] = "已保存：最后一人下机 {0} 秒后收起；若当前飞机无人乘坐，从现在重新计时。用 /mini time reset 恢复服务器默认。",
                 ["TimeSaveFailed"] = "收起时间保存失败，原设置及计时未变，请稍后重试。",
                 ["Unavailable"] = "随身飞机暂不可用，请联系管理员。",
-                ["NoSpace"] = "这里没有足够空间放下小飞机。",
                 ["RestoreFailed"] = "飞机状态无法安全恢复，已保留存储数据，请联系管理员。",
                 ["FuelFailed"] = "无法向飞机油箱加入燃料，已取消召唤。",
                 ["Ready"] = "小飞机已就位。别人也能驾驶，但你随时可用 /mini 取回；机上人员可能从高空坠落。",

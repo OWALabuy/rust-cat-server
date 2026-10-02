@@ -1,6 +1,6 @@
 # PortableMini third-party notice
 
-`PortableMini.cs` adapts the Minicopter bounding dimensions and spawn placement geometry from **Spawn Heli 3.2.2**, by SpooksAU, distributed under Apache License 2.0:
+`PortableMini.cs` retains the spawn placement geometry; its former bounding-box clearance checks were removed on 2026-10-02 from **Spawn Heli 3.2.2**, by SpooksAU, distributed under Apache License 2.0:
 
 - Source: https://umod.org/plugins/spawn-heli
 - License: [Apache-2.0](../licenses/Apache-2.0.txt)

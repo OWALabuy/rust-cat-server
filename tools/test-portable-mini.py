@@ -111,6 +111,10 @@ class Test {
 
 
 def main():
+    command = method('MiniCommand')
+    assert 'GetPlacement(player, out position, out rotation);' in command
+    assert 'TryPlacement' not in SOURCE and 'Physics.OverlapBox' not in SOURCE
+    assert 'NoSpace' not in SOURCE
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dotnet', default='dotnet')
     args = parser.parse_args()
