@@ -8,11 +8,53 @@ using Rust;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShowerTestView", "OWALabuy", "0.1.1")]
-    [Description("Server-only viewing teleport for a single connected tester and a single owned prototype ore.")]
+    [Info("MeteorShowerTestView", "OWALabuy", "0.1.2")]
+    [Description("Server-only viewing teleport and read-only diagnostics for the controlled meteor bench.")]
     public sealed class MeteorShowerTestView : RustPlugin
     {
         [PluginReference] private Plugin MeteorShowerPrototype, NTeleportation;
+        [ConsoleCommand("meteorview.inspect")]
+        private void Inspect(ConsoleSystem.Arg arg)
+        {
+            if (arg.Player() != null || MeteorShowerPrototype == null || !MeteorShowerPrototype.IsLoaded)
+            { arg.ReplyWith("Requires server console and loaded meteor prototype."); return; }
+            try
+            {
+                var type = MeteorShowerPrototype.GetType();
+                var charges = type.GetField("charges", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(MeteorShowerPrototype) as IDictionary;
+                var crates = type.GetField("crates", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(MeteorShowerPrototype) as IDictionary;
+                if (charges == null || crates == null) { arg.ReplyWith("Prototype diagnostic fields unavailable."); return; }
+                var lines = new System.Collections.Generic.List<string>();
+                foreach (DictionaryEntry pair in charges)
+                {
+                    var explosive = pair.Key as TimedExplosive;
+                    if (explosive == null || explosive.IsDestroyed) continue;
+                    var record = pair.Value; var chargeType = record.GetType();
+                    if ((bool)chargeType.GetField("Consumed").GetValue(record)) continue;
+                    object node = chargeType.GetField("Node").GetValue(record);
+                    var ore = node.GetType().GetField("Ore").GetValue(node) as OreResourceEntity;
+                    lines.Add("pending C4: node=" + node.GetType().GetField("Id").GetValue(node) +
+                        "; parentMatches=" + ReferenceEquals(explosive.GetParentEntity(), ore) +
+                        "; reserved=" + chargeType.GetField("ReservedAmount").GetValue(record) +
+                        "; damageEntries=" + (explosive.damageTypes?.Count ?? -1) + "/" + (explosive.playerDamage?.Count ?? -1));
+                }
+                foreach (DictionaryEntry pair in crates)
+                {
+                    var crate = pair.Key as LootContainer;
+                    if (crate == null || crate.IsDestroyed) continue;
+                    var hack = crate as HackableLockedCrate;
+                    var marker = hack == null ? null : typeof(HackableLockedCrate).GetField("mapMarkerInstance", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(hack) as BaseEntity;
+                    lines.Add("crate=" + crate.ShortPrefabName + "; point=" + crate.transform.position.ToString("F2") +
+                        "; public=" + (crate.OwnerID == 0) + "; lootable=" + crate.isLootable +
+                        "; stacks=" + (crate.inventory?.itemList.Count ?? -1) +
+                        "; lifetimeLeft=" + Math.Max(0f, Convert.ToSingle(pair.Value) - Time.realtimeSinceStartup).ToString("F0") + "s" +
+                        (hack == null ? "" : "; fullyHacked=" + hack.IsFullyHacked() + "; hacking=" + hack.IsBeingHacked() +
+                            "; mapMarker=" + (marker != null && !marker.IsDestroyed)));
+                }
+                arg.ReplyWith(lines.Count == 0 ? "No live pending C4 or owned reward crates." : string.Join("\n", lines));
+            }
+            catch (Exception ex) { arg.ReplyWith("Read-only diagnostic failed: " + ex.Message); }
+        }
         [ConsoleCommand("meteorview.teleport")]
         private void View(ConsoleSystem.Arg arg)
         {
