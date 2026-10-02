@@ -33,7 +33,7 @@ exec ./RustDedicated \
     +server.queryport 28016 \
     +server.identity public \
     +server.level "Procedural Map" \
-    +server.seed 20260921 \
+    +server.seed 1799863567 \
     +server.worldsize 3000 \
     +rcon.ip 127.0.0.1 \
     +rcon.port 28017 \
