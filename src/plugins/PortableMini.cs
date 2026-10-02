@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Portable Mini", "OWALabuy", "0.2.2")]
+    [Info("Portable Mini", "OWALabuy", "0.2.3")]
     [Description("Personal minicopters with owner recall and persistent stowed contents.")]
     public class PortableMini : RustPlugin
     {
@@ -419,6 +419,40 @@ namespace Oxide.Plugins
                 emptySince.Remove(pair.Key);
                 KillIntentionally(mini);
             }
+        }
+
+        // The fuel tank is a child StorageContainer. Its own OwnerID is not a
+        // reliable indication of who owns the aircraft, so use the exact fuel
+        // container and the personal aircraft's persisted network identity.
+        private Minicopter ManagedFuelAircraft(StorageContainer container)
+        {
+            if (container == null || container.IsDestroyed || data == null) return null;
+            BaseEntity parent = container.GetParentEntity();
+            while (parent != null && !(parent is Minicopter)) parent = parent.GetParentEntity();
+            var mini = parent as Minicopter;
+            if (mini == null || mini.IsDestroyed || mini.net == null || mini.OwnerID == 0) return null;
+            var fuel = mini.GetFuelSystem() as EntityFuelSystem;
+            if (fuel == null || !ReferenceEquals(fuel.GetFuelContainer(), container)) return null;
+            MiniState state;
+            if (!data.Players.TryGetValue(mini.OwnerID, out state) || state == null) return null;
+            Minicopter tracked;
+            if (live.TryGetValue(mini.OwnerID, out tracked) && ReferenceEquals(tracked, mini)) return mini;
+            return state.InWorld && state.LastEntityId == mini.net.ID.Value ? mini : null;
+        }
+
+        private object CanLootEntity(BasePlayer player, StorageContainer container)
+        {
+            var mini = ManagedFuelAircraft(container);
+            return mini != null && (player == null || player.userID != mini.OwnerID) ? (object)false : null;
+        }
+
+        // Also reject moves from an already-open fuel panel during a hot reload.
+        private object CanMoveItem(Item item, PlayerInventory inventory, ItemContainerId target, int slot, int amount)
+        {
+            var mini = ManagedFuelAircraft(item?.parent?.entityOwner as StorageContainer);
+            if (mini == null) return null;
+            var player = inventory?.GetCastedEntity();
+            return player == null || player.userID != mini.OwnerID ? (object)false : null;
         }
 
         private void OnEntityKill(PlayerHelicopter heli)
