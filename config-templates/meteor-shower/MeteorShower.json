@@ -1,0 +1,62 @@
+{
+  "Enabled": false,
+  "MaxActiveNodes": 32,
+  "TestLifetimeMinutes": 15.0,
+  "EnableDepletion": true,
+  "EnableRewards": true,
+  "SmallPickSeconds": 90.0,
+  "MediumPickSeconds": 240.0,
+  "JackhammerEfficiency": 2.0,
+  "Automatic": false,
+  "MinimumMeteors": 7,
+  "MaximumMeteors": 10,
+  "MinimumIntervalMinutes": 90.0,
+  "MaximumIntervalMinutes": 120.0,
+  "WarningSeconds": 300.0,
+  "LaunchSpacingSeconds": 3.0,
+  "FlightSeconds": 8.0,
+  "FlightHeight": 250.0,
+  "FlightTravel": 300.0,
+  "BuildingGap": 100.0,
+  "MonumentGap": 200.0,
+  "RoadGap": 15.0,
+  "NodeGap": 30.0,
+  "SearchAttempts": 12000,
+  "CandidatesPerTick": 64,
+  "RetryMinutes": 10.0,
+  "AvoidNaturalResources": true,
+  "C4Counts": [
+    5,
+    10,
+    15
+  ],
+  "MineralWeights": {
+    "stone": 25,
+    "metal": 35,
+    "sulfur": 30,
+    "hqm": 10
+  },
+  "ResourceBudgets": {
+    "stone": [
+      200000,
+      400000,
+      600000
+    ],
+    "metal": [
+      135000,
+      270000,
+      400000
+    ],
+    "sulfur": [
+      200000,
+      400000,
+      600000
+    ],
+    "hqm": [
+      2500,
+      5000,
+      7500
+    ]
+  },
+  "Points": []
+}

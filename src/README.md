@@ -36,3 +36,10 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 ## 流星雨巨矿原型
 
 [MeteorShowerPrototype.cs](plugins/MeteorShowerPrototype.cs) 为默认关闭的受控测试原型，使用四类原生矿体和 10／20／30 米尺寸。0.2.2 包含按剩余矿量切换的原生磨损阶段、待爆 C4 表面迁移及采尽时原生闪光／音效，另包含单矿有限库存、按工具间隔计算的镐采、C4 预留与逐枚结算、公开溢出掉落、单次奖励箱及发奖审计；不自动刷新。当前源码通过本机 DLL 编译和 338 项替身行为检查，已从有限库存模拟切换为服主授权的手动真实结算，逐项验收中；30 米大档视觉已获确认，10 米小档命中、矿量提示与逐阶段缩小已确认，小档 C4 与超额返还获反馈，中／大档资源及箱子状态已在服务端验证；满包掉落、精英箱和立即可开密码箱已获服主实机确认，工具时长、多人及中断恢复仍待验，整波未实现。缩放桥接的 MIT 局部复用及本服箱子 API 复用见[来源声明](plugins/MeteorShowerPrototype.NOTICE.md)，命令、故障限制及待验步骤见[开发记录](../docs/meteor-shower-prototype-development-2026-10-03.md)。正式玩法以[专项策划](../docs/design/41-meteor-shower-event.md)为准。
+
+
+## 流星雨完整首版
+
+[MeteorShower.cs](plugins/MeteorShower.cs) 1.0.0 沿用上面的已部分实机验收单矿后端，接入 7～10 颗预告、安全选点、巨大矿体斜向坠落、90～120 分钟随机刷新、逐枚 C4 耐久返还票据及独立奖励箱期限。正式配置启用有限库存和正式奖励，睡前自动刷新关闭；完整波次仍待次日游戏内验收。原型及查看工具运行端卸载并归档，历史源码与审计保留；旧管理员命令迁移为 `meteor.node.*`，整波用 `meteor.start`、`meteor.status`、`meteor.auto` 和 `meteor.stop`。
+
+实现、恢复边界、技术验证与待验清单见[交付记录](../docs/meteor-shower-development-2026-10-03.md)，配置与故障核对命令见[模板说明](../config-templates/meteor-shower/README.md)，本服后端复用和 MIT 缩放桥接许可见[来源声明](plugins/MeteorShower.NOTICE.md)。
