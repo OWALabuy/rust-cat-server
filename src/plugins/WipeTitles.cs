@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Wipe Titles", "OWALabuy", "0.1.0")]
+    [Info("Wipe Titles", "OWALabuy", "0.1.1")]
     [Description("Per-wipe PVE statistics, localized champion titles and a personal panel.")]
     public class WipeTitles : RustPlugin
     {
@@ -175,15 +175,26 @@ namespace Oxide.Plugins
                 return true;
             }
 
+            private static bool SameWipe(string previous, string next)
+            {
+                if (previous == next) return true;
+                DateTimeOffset previousDate, nextDate;
+                // SaveCreatedTime loses fractional seconds when restored from a Rust save.
+                // Preserve the stored identifier and all progress for the same UTC second.
+                return DateTimeOffset.TryParse(previous, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out previousDate) &&
+                    DateTimeOffset.TryParse(next, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out nextDate) &&
+                    previousDate.UtcDateTime.Ticks / TimeSpan.TicksPerSecond == nextDate.UtcDateTime.Ticks / TimeSpan.TicksPerSecond;
+            }
+
             public bool Rotate(string wipe, string endedUtc, int keep)
             {
                 if (string.IsNullOrEmpty(wipe)) throw new InvalidDataException("Missing wipe identity.");
-                if (Data.Wipe == wipe) return false;
+                if (SameWipe(Data.Wipe, wipe)) return false;
                 // Loading an old server save is not a new season. Require an operator to investigate.
                 DateTime previousDate, nextDate;
                 if (DateTime.TryParse(Data.Wipe, out previousDate) && DateTime.TryParse(wipe, out nextDate) && nextDate < previousDate)
                     throw new InvalidDataException("Older server save restored.");
-                if (Data.History.Any(h => h.Wipe == wipe)) throw new InvalidDataException("Previously archived save restored.");
+                if (Data.History.Any(h => SameWipe(h.Wipe, wipe))) throw new InvalidDataException("Previously archived save restored.");
                 if (Data.Wipe != "")
                 {
                     var archive = new Archive { Wipe = Data.Wipe, EndedUtc = endedUtc };
@@ -824,7 +835,8 @@ namespace Oxide.Plugins
         {
             if (arg.Connection != null) return;
             arg.ReplyWith("ready=" + ready + " players=" + (ledger?.Data.Players.Count ?? 0) +
-                " archives=" + (ledger?.Data.History.Count ?? 0) + " betterchat=" + (BetterChat != null));
+                " archives=" + (ledger?.Data.History.Count ?? 0) + " betterchat=" + (BetterChat != null) +
+                " storedWipe=" + (ledger?.Data.Wipe ?? "unavailable") + " serverWipe=" + CurrentWipe());
         }
     }
 }

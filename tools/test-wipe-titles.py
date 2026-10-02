@@ -122,6 +122,15 @@ TESTS = r'''
   Check(restored.Owns(2,"boar")&&restored.Player(2).Wearing=="boar","roundtrip retains ties and wearing");
   Check(restored.Player(2).Language=="zh-CN","language persistence");
   Check(!restored.Rotate(restored.Data.Wipe,"now",12),"restart isn't wipe");
+  var precision=new Ledger(new SavedData { Wipe="2026-10-02T02:38:42.0628760Z" },new Settings().Minimums);
+  precision.Add(1,"A","boar",10);precision.Wear(1,"boar");precision.Data.ExcludedEntities.Add(42);
+  Check(!precision.Rotate("2026-10-02T02:38:42.0000000Z","now",12),"save reload truncates fractional seconds without rotating");
+  Check(precision.Value(1,"boar")==10&&precision.Player(1).Wearing=="boar"&&precision.Data.Sequence==1&&precision.Data.History.Count==0&&precision.Data.ExcludedEntities.Contains(42),"precision-only reload preserves scores wear order history and exclusions");
+  Check(precision.Data.Wipe=="2026-10-02T02:38:42.0628760Z","preserve original stored identity");
+  Check(!precision.Rotate("2026-10-02T10:38:42+08:00","now",12),"equivalent UTC instant is same wipe");
+  Reject(()=>precision.Rotate("2026-10-02T02:38:41Z","now",12),"previous second remains rejected");
+  precision.Rotate("2026-10-02T02:38:43Z","now",12);
+  Check(precision.Data.History.Count==1&&precision.Data.History[0].Champions["boar"].PlayerId==1&&precision.Value(1,"boar")==0,"next second still creates new wipe");
   restored.Rotate("2026-09-15T00:00:00Z","2026-09-15T00:00:00Z",12);
   Check(restored.Data.History.Count==1&&restored.Data.History[0].Champions["boar"].PlayerId==2,"archive champion");
   Check(restored.Value(2,"boar")==0&&restored.Player(2).Wearing==""&&restored.Leaders.Count==0,"new wipe resets scores/wear/leaders");
