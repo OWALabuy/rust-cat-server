@@ -15,14 +15,13 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShower", "OWALabuy", "1.0.0")]
+    [Info("MeteorShower", "OWALabuy", "1.0.1")]
     [Description("PVE meteor showers with giant finite ore, diagonal flight and public reward crates.")]
     public sealed partial class MeteorShower : RustPlugin
     {
         private const string PatchId = "local.rustserver.meteorshower.v1";
         private const string C4Prefab = "assets/prefabs/tools/c4/explosive.timed.deployed.prefab";
         private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        private static readonly FieldInfo MonumentsField = typeof(TerrainPath).GetField("Monuments", Members);
         private static readonly FieldInfo HealthField = typeof(ResourceEntity).GetField("health", Members);
         private static readonly FieldInfo CreatorField = typeof(TimedExplosive).GetField("creatorPlayer", Members);
         private static readonly MethodInfo UpdateStageMethod = AccessTools.Method(typeof(StagedResourceEntity), "UpdateNetworkStage", Type.EmptyTypes);
@@ -49,6 +48,9 @@ namespace Oxide.Plugins
             public static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
             public static bool DryGround(float ground, float mapWater, float ocean)
                 => Finite(ground) && Finite(mapWater) && Finite(ocean) && ground > Math.Max(mapWater, ocean) + .5f;
+            public static bool WaterAllowed(float ground, float mapWater, float ocean, bool allowRivers, bool river, bool oceanArea)
+                => Finite(ground) && Finite(mapWater) && Finite(ocean) &&
+                    (allowRivers && river && !oceanArea || DryGround(ground, mapWater, ocean));
             public static bool ValidWidth(float width) => width == 10f || width == 20f || width == 30f;
             public static bool MayManage(bool admin, bool connected, bool enabled, bool ready) => admin && connected && enabled && ready;
             public static bool MaySpawn(bool admin, bool connected, bool alive, bool enabled, bool ready, int count, int limit)
@@ -191,7 +193,7 @@ namespace Oxide.Plugins
             instance = this;
             try
             {
-                if (MonumentsField == null || HealthField == null || UpdateStageMethod == null || CreatorField == null)
+                if (HealthField == null || UpdateStageMethod == null || CreatorField == null)
                     throw new MissingMemberException("Native diagnostic members unavailable.");
                 LoadAudit();
                 ValidateEventConfig(); LoadEventState();
@@ -717,11 +719,11 @@ namespace Oxide.Plugins
             { arg.ReplyWith("Usage: meteor.node.spawn stone|metal|sulfur|hqm 10|20|30 <world X> <world Z>"); return; }
             SpawnAt(arg, a[0], width, new Vector3(x, 0f, z));
         }
-        private void SpawnAt(ConsoleSystem.Arg arg, string mineral, float width, Vector3 point, bool avoidNaturalResources = true)
+        private void SpawnAt(ConsoleSystem.Arg arg, string mineral, float width, Vector3 point, bool? avoidNaturalResources = null)
         {
             try
             {
-                string problem = ValidateSite(ref point, width, avoidNaturalResources);
+                string problem = ValidateSite(ref point, width, avoidNaturalResources ?? settings.AvoidNaturalResources);
                 if (problem != null) { arg.ReplyWith("Rejected: " + problem); return; }
                 var created = GameManager.server.CreateEntity(Prefab(mineral), point, Quaternion.identity);
                 var ore = created as OreResourceEntity;
@@ -776,7 +778,7 @@ namespace Oxide.Plugins
                 !Number(a[1], out float width) || !Rules.ValidWidth(width) || !Number(a[2], out float x) || !Number(a[3], out float z) ||
                 (a.Length == 5 && a[4] != "allow-natural"))
             { arg.ReplyWith("Usage: meteor.node.testpoint stone|metal|sulfur|hqm 10|20|30 <X> <Z> [allow-natural]"); return; }
-            SpawnAt(arg, a[0], width, new Vector3(x, 0f, z), a.Length != 5);
+            SpawnAt(arg, a[0], width, new Vector3(x, 0f, z), a.Length == 5 ? false : settings.AvoidNaturalResources);
         }
         [ConsoleCommand("meteor.node.testnear")]
         private void NearCommand(ConsoleSystem.Arg arg)
@@ -793,7 +795,7 @@ namespace Oxide.Plugins
             if (a == null || (a.Length < 2 || a.Length > 4) || Prefab(a[0]) == null || !Number(a[1], out float width) || !Rules.ValidWidth(width) ||
                 (a.Length >= 3 && (!Number(a[2], out searchLimit) || searchLimit < 160f || searchLimit > 1000f)) || (a.Length == 4 && a[3] != "allow-natural"))
             { arg.ReplyWith("Usage: meteor.node.testnear stone|metal|sulfur|hqm 10|20|30 [search radius 160..1000m] [allow-natural]"); return; }
-            bool avoidNatural = a.Length != 4; // visual test exception: existing natural resources stay untouched.
+            bool avoidNatural = a.Length == 4 ? false : settings.AvoidNaturalResources; // Explicit override retained for older diagnostic workflows.
             Vector3 origin = players[0].transform.position;
             string reason = "No nearby candidate.";
             var rejections = new Dictionary<string, int>();
@@ -828,7 +830,7 @@ namespace Oxide.Plugins
         private string ValidateSite(ref Vector3 point, float width, bool avoidNaturalResources = true)
         {
             float radius = Rules.Radius(width);
-            if (TerrainMeta.HeightMap == null || TerrainMeta.WaterMap == null || TerrainMeta.Path == null) return "Terrain metadata unavailable.";
+            if (TerrainMeta.HeightMap == null || TerrainMeta.WaterMap == null || TerrainMeta.Path == null || settings.AllowRivers && TerrainMeta.TopologyMap == null) return "Terrain metadata unavailable.";
             Vector3 min = TerrainMeta.Position, max = TerrainMeta.Max;
             if (point.x - radius <= min.x || point.z - radius <= min.z || point.x + radius >= max.x || point.z + radius >= max.z)
                 return "Footprint outside map bounds.";
@@ -840,20 +842,20 @@ namespace Oxide.Plugins
                 var sample = point + new Vector3(ix * radius, 0, iz * radius);
                 float y = TerrainMeta.HeightMap.GetHeight(sample);
                 if (!Rules.Finite(y)) return "Terrain height unavailable.";
-                if (!Rules.DryGround(y, TerrainMeta.WaterMap.GetHeight(sample), WaterSystem.OceanLevel)) return "Test footprint intersects water.";
+                int topology = settings.AllowRivers ? TerrainMeta.TopologyMap.GetTopology(sample) : 0;
+                bool river = (topology & (TerrainTopology.RIVER | TerrainTopology.RIVERSIDE)) != 0;
+                bool oceanArea = (topology & (TerrainTopology.OCEAN | TerrainTopology.OFFSHORE)) != 0;
+                if (!Rules.WaterAllowed(y, TerrainMeta.WaterMap.GetHeight(sample), WaterSystem.OceanLevel, settings.AllowRivers, river, oceanArea))
+                    return "Footprint intersects disallowed water (ocean/lake).";
                 if (Math.Abs(y - point.y) > groundTolerance) return "Test footprint crosses uneven terrain.";
             }
-            var monuments = MonumentsField.GetValue(TerrainMeta.Path) as IEnumerable<MonumentInfo>;
-            if (monuments == null) return "Cannot inspect monument bounds.";
-            foreach (var monument in monuments)
-            {
-                if (monument == null) continue;
-                Bounds b = TransformedBounds(monument.transform, monument.Bounds);
-                if (Gap(point, b, radius) < settings.MonumentGap) return "Less than 200 m from monument boundary.";
-            }
+            if (OverlapsNoBuild(point, width)) return "Footprint intersects a native no-build volume.";
             foreach (var entity in siteEntities ?? BaseNetworkable.serverEntities.OfType<BaseEntity>())
             {
                 if (entity == null || entity.IsDestroyed || entity is BasePlayer || ignoredSiteOre.Contains(entity)) continue;
+                bool owned = entity is BuildingBlock || entity.OwnerID != 0;
+                bool vehicle = entity is BaseVehicle, resource = avoidNaturalResources && entity is ResourceEntity;
+                if (!owned && !vehicle && !resource) continue;
                 Bounds occupied = entity.WorldSpaceBounds().ToBounds();
                 if (entity is BaseVehicle && occupied.max.y >= point.y - 3f && occupied.min.y <= point.y + width * 1.2f && Gap(point, occupied, radius) < 3f)
                     return "Vehicle inside landing footprint.";
@@ -871,12 +873,12 @@ namespace Oxide.Plugins
                     return "Overlapping test node.";
             return null;
         }
-        private static Bounds TransformedBounds(Transform transform, Bounds local)
+        private static bool OverlapsNoBuild(Vector3 point, float width)
         {
-            var result = new Bounds(transform.TransformPoint(local.center), Vector3.zero);
-            for (int x = -1; x <= 1; x += 2) for (int y = -1; y <= 1; y += 2) for (int z = -1; z <= 1; z += 2)
-                result.Encapsulate(transform.TransformPoint(local.center + Vector3.Scale(local.extents, new Vector3(x, y, z))));
-            return result;
+            // Native Prevent Building colliders define the protected area; no monument-distance buffer.
+            // The capsule encloses the full rock footprint and above-ground height, including trigger volumes.
+            return Physics.CheckCapsule(point + Vector3.up * .5f, point + Vector3.up * (width * 1.2f),
+                Rules.Radius(width), Rust.Layers.Mask.Prevent_Building, QueryTriggerInteraction.Collide);
         }
         private static float Gap(Vector3 point, Bounds bounds, float radius)
             => Rules.EdgeGap(point.x, point.z, bounds.min.x, bounds.max.x, bounds.min.z, bounds.max.z, radius);
@@ -973,10 +975,11 @@ namespace Oxide.Plugins
             public float MinimumIntervalMinutes = 90f, MaximumIntervalMinutes = 120f;
             public float WarningSeconds = 300f, LaunchSpacingSeconds = 3f, FlightSeconds = 8f;
             public float FlightHeight = 250f, FlightTravel = 300f;
-            public float BuildingGap = 100f, MonumentGap = 200f, RoadGap = 15f, NodeGap = 30f;
+            public float BuildingGap = 100f, RoadGap = 15f, NodeGap = 30f;
             public int SearchAttempts = 12000, CandidatesPerTick = 64;
             public float RetryMinutes = 10f;
-            public bool AvoidNaturalResources = true;
+            public bool AvoidNaturalResources = false;
+            public bool AllowRivers = true;
             public int[] C4Counts = { 5, 10, 15 };
             public Dictionary<string, int> MineralWeights = new Dictionary<string, int> { ["stone"] = 25, ["metal"] = 35, ["sulfur"] = 30, ["hqm"] = 10 };
             public Dictionary<string, int[]> ResourceBudgets = new Dictionary<string, int[]> {
@@ -1033,7 +1036,7 @@ namespace Oxide.Plugins
                 !Rules.Finite(settings.FlightSeconds) || settings.FlightSeconds < 2f || settings.FlightSeconds > 30f ||
                 !Rules.Finite(settings.FlightHeight) || settings.FlightHeight < 80f || settings.FlightHeight > 500f ||
                 !Rules.Finite(settings.FlightTravel) || settings.FlightTravel < 50f || settings.FlightTravel > 1000f ||
-                !Rules.Finite(settings.BuildingGap) || settings.BuildingGap < 100f || !Rules.Finite(settings.MonumentGap) || settings.MonumentGap < 200f ||
+                !Rules.Finite(settings.BuildingGap) || settings.BuildingGap < 100f ||
                 !Rules.Finite(settings.RoadGap) || settings.RoadGap < 5f || !Rules.Finite(settings.NodeGap) || settings.NodeGap < 0f ||
                 settings.SearchAttempts < 100 || settings.SearchAttempts > 100000 || settings.CandidatesPerTick < 1 || settings.CandidatesPerTick > 128 ||
                 !Rules.Finite(settings.RetryMinutes) || settings.RetryMinutes < 1f || settings.RetryMinutes > 120f ||
@@ -1133,7 +1136,7 @@ namespace Oxide.Plugins
         }
         private void RefreshScene()
         {
-            siteEntities = BaseNetworkable.serverEntities.OfType<BaseEntity>().Where(e => e != null && !e.IsDestroyed && !(e is BasePlayer) && (e is BuildingBlock || e is BaseVehicle || e.OwnerID != 0 || e is ResourceEntity)).ToArray();
+            siteEntities = BaseNetworkable.serverEntities.OfType<BaseEntity>().Where(e => e != null && !e.IsDestroyed && !(e is BasePlayer) && (e is BuildingBlock || e is BaseVehicle || e.OwnerID != 0 || settings.AvoidNaturalResources && e is ResourceEntity)).ToArray();
             roads.Clear(); zones.Clear();
             foreach (string name in new[] { "Roads", "Rails" })
             {

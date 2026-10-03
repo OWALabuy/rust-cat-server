@@ -18,13 +18,12 @@
   "FlightHeight": 250.0,
   "FlightTravel": 300.0,
   "BuildingGap": 100.0,
-  "MonumentGap": 200.0,
   "RoadGap": 15.0,
   "NodeGap": 30.0,
   "SearchAttempts": 12000,
   "CandidatesPerTick": 64,
   "RetryMinutes": 10.0,
-  "AvoidNaturalResources": true,
+  "AvoidNaturalResources": false,
   "C4Counts": [
     5,
     10,
@@ -58,5 +57,6 @@
       7500
     ]
   },
-  "Points": []
+  "Points": [],
+  "AllowRivers": true
 }

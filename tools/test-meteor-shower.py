@@ -40,7 +40,7 @@ for name in ('PointOverride', 'PointPlan', 'EventState', 'CrateRecord', 'CrateDe
 for name in ('ValidateEventConfig', 'LoadEventState', 'RandomInterval', 'SaveEventState', 'TrackCrate', 'QueueRefund', 'ProcessRefunds',
              'RefreshScene', 'SegmentDistance', 'ValidateEventSite', 'PickMineral', 'BeginWave', 'TickEvent', 'PlanTick', 'PostponeWave', 'StartLaunches',
              'FlightClear', 'CreateEventOre', 'Launch', 'ValidateLanding', 'CancelWave', 'Admin', 'EventStatus', 'EventStart',
-             'EventPreview', 'EventStop', 'EventAuto', 'EventAudit', 'FulfillCrate', 'MarkCrateOpened', 'UpdateTicketPositions'):
+             'EventPreview', 'EventStop', 'EventAuto', 'EventAudit', 'OverlapsNoBuild', 'FulfillCrate', 'MarkCrateOpened', 'UpdateTicketPositions'):
     pattern = r'^        (?:private|public) (?:static )?[^\n]+\b' + name + r'\('
     if name == 'RandomInterval':
         parts.append(re.search(pattern + r'[^;]+;', SOURCE, re.M).group())
@@ -53,6 +53,9 @@ stubs = base.STUBS.replace('MeteorShowerPrototype', 'MeteorShower')
 stubs = stubs.replace('class Plugin {', 'class Plugin {public object Call(string name,params object[] args)=>name=="GetZoneIDs"?Array.Empty<string>():null;')
 stubs = stubs.replace('class JsonPropertyAttribute', 'class PluginReferenceAttribute:Attribute {} class JsonPropertyAttribute')
 stubs = stubs.replace('struct Bounds {public Vector3 center,size;}', '''struct Bounds {public Vector3 center,size;public Bounds(Vector3 c,Vector3 s){center=c;size=s;}public Vector3 min=>center-size*.5f;public Vector3 max=>center+size*.5f;public void Expand(float n){size+=Vector3.one*n;}public bool Contains(Vector3 p)=>p.x>=min.x&&p.x<=max.x&&p.y>=min.y&&p.y<=max.y&&p.z>=min.z&&p.z<=max.z;public bool IntersectRay(Ray ray,out float distance){distance=0;return false;}}''')
+stubs = stubs.replace('enum QueryTriggerInteraction {Ignore}', 'enum QueryTriggerInteraction {Ignore,Collide}')
+stubs = stubs.replace('public static void SyncTransforms() {}', 'public static bool NoBuildHits;public static float LastRadius;public static int LastMask;public static QueryTriggerInteraction LastInteraction;public static bool CheckCapsule(Vector3 from,Vector3 to,float radius,int mask,QueryTriggerInteraction interaction){LastRadius=radius;LastMask=mask;LastInteraction=interaction;return NoBuildHits;}public static void SyncTransforms() {}')
+stubs = stubs.replace('namespace Rust {class DamageTypeEntry {}}','namespace Rust {class DamageTypeEntry {}static class Layers {public static class Mask {public const int Prevent_Building=1<<29;}}}')
 stubs = stubs.replace('static class Time', 'static class Random {public static System.Random Generator=new System.Random(41);public static int Range(int a,int b)=>Generator.Next(a,b);public static float Range(float a,float b)=>(float)(a+Generator.NextDouble()*(b-a));}\n static class Time')
 stubs = stubs.replace('class TerrainPath {', 'class PathList {public PathData Path=new PathData();}class PathData {public Vector3[] Points=Array.Empty<Vector3>();}\nclass TerrainPath {public List<PathList> Roads=new List<PathList>(),Rails=new List<PathList>();')
 stubs = stubs.replace('public static Height HeightMap=', 'public static TerrainPath Path=new TerrainPath();public static Vector3 Position=new Vector3(-2000,0,-2000),Max=new Vector3(2000,0,2000);public static Height HeightMap=')
@@ -88,6 +91,20 @@ tests += r'''
    Check(plans.Count(p=>p.Width==30&&p.ContainsCrate)==1&&plans.Count(p=>p.Width==20&&p.ContainsCrate)==2&&plans.Where(p=>p.Width==10).All(p=>!p.ContainsCrate),"default sizes and boxes");
    Check(t.Chats.Count==1&&!t.Chats[0].Contains("X")&&Near((float)t.eventState.DueUtc-(float)t.Now,300),"generic five-minute warning");t.Unload();
   }
+  var policy=Boot(true);Check(!policy.settings.AvoidNaturalResources&&policy.settings.AllowRivers,"latest default permits natural resources and rivers");
+  foreach(float ground in new[]{-2f,0f,2f})Check(Rules.WaterAllowed(ground,3,0,true,true,false),"river bed may be submerged or below sea level");
+  Check(!Rules.WaterAllowed(-2,0,0,true,false,true),"open ocean remains blocked");
+  Check(!Rules.WaterAllowed(-2,0,0,true,true,true),"ocean at river mouth remains blocked");
+  Check(!Rules.WaterAllowed(2,3,0,false,true,false),"explicit river avoidance restores dry-ground rule");
+  Check(!Rules.WaterAllowed(2,3,0,true,false,false),"lake or unknown water not mistaken for river");
+  Check(Rules.WaterAllowed(4,3,0,true,false,false),"ordinary dry land still allowed");
+  Check(!Rules.WaterAllowed(float.NaN,3,0,true,true,false)&&!Rules.WaterAllowed(1,float.NaN,0,true,true,false),"river permission never bypasses invalid height data");
+  var noBuildPoint=new Vector3(10,1,20);Physics.NoBuildHits=false;Check(!OverlapsNoBuild(noBuildPoint,30),"outside native no-build volume is allowed without 200m buffer");
+  Physics.NoBuildHits=true;Check(OverlapsNoBuild(noBuildPoint,30)&&Near(Physics.LastRadius,Rules.Radius(30))&&Physics.LastMask==Rust.Layers.Mask.Prevent_Building&&Physics.LastInteraction==QueryTriggerInteraction.Collide,"full giant footprint checks exact native prevention layer including trigger colliders");Physics.NoBuildHits=false;
+  var site=new Vector3(300,1,300);policy.ValidateEventSite(ref site,10);Check(!policy.LastAvoidNatural,"event validator receives current natural-resource policy");
+  BaseNetworkable.serverEntities.Add(new ResourceEntity());BaseNetworkable.serverEntities.Add(new BaseVehicle());BaseNetworkable.serverEntities.Add(new BuildingBlock());BaseNetworkable.serverEntities.Add(new ResourceEntity{OwnerID=456});
+  policy.RefreshScene();Check(policy.siteEntities.Count(e=>e is ResourceEntity&&e.OwnerID==0)==0&&policy.siteEntities.Any(e=>e is BaseVehicle)&&policy.siteEntities.Any(e=>e is BuildingBlock)&&policy.siteEntities.Any(e=>e.OwnerID!=0),"natural resource removal preserves owned entities, buildings and vehicles");
+  policy.roads.Add(new Corridor{A=new Vector3(200,0,300),B=new Vector3(400,0,300)});Check(policy.ValidateEventSite(ref site,10)=="Road/rail corridor.","road and railway clearance retained when rivers and natural resources allowed");policy.Unload();
   var x=Boot(true);x.settings.MineralWeights["unknown"]=1;bool invalid=false;try{x.ValidateEventConfig();}catch{invalid=true;}Check(invalid,"unknown weight rejected");x.Unload();
   x=Boot(true);x.settings.MaximumMeteors=33;invalid=false;try{x.ValidateEventConfig();}catch{invalid=true;}Check(invalid,"invalid cap rejected");x.Unload();
   x=Boot(true);x.BeginWave(true,true);x.SiteProblem="unsafe";for(int i=0;i<200&&x.eventState.Phase=="Planning";i++)x.TickEvent();
