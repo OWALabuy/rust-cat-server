@@ -9,11 +9,11 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Oil Rig Cards", "OWALabuy", "0.1.0")]
+    [Info("Oil Rig Cards", "OWALabuy", "0.1.1")]
     [Description("Explicit-source, at-most-once card overlays for PVE events. Disabled by default.")]
     public class OilRigCards : RustPlugin
     {
-        [PluginReference] private Plugin BetterLoot;
+        [PluginReference] private Plugin BetterLoot, HeliChallenge, TankChallenge, DomeEvent, MobileEventCombat;
         private const string DataFile = "OilRigCards/ledger";
         private const string TestPermission = "oilrigcards.test";
         private Settings settings;
@@ -33,6 +33,7 @@ namespace Oxide.Plugins
         {
             public bool Enabled = false;
             public bool EnableNativeAdapter = false;
+            public bool EnableBossAdapter = false;
             public bool EnableTestCommand = false;
             // Reserved LOCAL identity tokens, NOT Workshop skins or a promise of custom artwork.
             public Dictionary<string, ulong> Skins = new Dictionary<string, ulong>
@@ -87,12 +88,13 @@ namespace Oxide.Plugins
                 }
                 Save();
                 ready = true;
-                if (Enabled && settings.EnableNativeAdapter)
+                if (Enabled)
                 {
                     foreach (var entry in observedNative.ToArray()) QueueNativeOverlay(entry.Key, entry.Value);
                     // One startup-only, type-limited query. No server-wide entity or per-tick scan.
-                    foreach (var crate in UnityEngine.Object.FindObjectsByType<LootContainer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
-                        if (CandidateSource(crate) is string source && HasMapSpawnLink(crate)) QueueNativeOverlay(crate, source);
+                    if (settings.EnableNativeAdapter)
+                        foreach (var crate in UnityEngine.Object.FindObjectsByType<LootContainer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                            if (CandidateSource(crate) is string source && HasMapSpawnLink(crate)) QueueNativeOverlay(crate, source);
                     observedNative.Clear();
                 }
             }
@@ -150,7 +152,7 @@ namespace Oxide.Plugins
                 (type == typeof(CH47HelicopterAIController) && method.Name == "DropCrate") ||
                 (type == typeof(SaveRestore) && method.Name == "SpawnMapEntities");
         }
-        private static bool HasNativeBirthChain()
+        private static bool HasNativeBirthChain(string bossSource = null)
         {
             bool found = false;
             foreach (var frame in new System.Diagnostics.StackTrace(false).GetFrames())
@@ -159,7 +161,8 @@ namespace Oxide.Plugins
                 // Current CopyPaste/RaidableBases use direct CreateEntity; also reject plugin-invoked native spawning.
                 for (var owner = method?.DeclaringType; owner != null; owner = owner.DeclaringType)
                     if (owner != typeof(OilRigCards) && owner != typeof(RustPlugin) && typeof(RustPlugin).IsAssignableFrom(owner)) return false;
-                if (IsNativeBirthMethod(method)) found = true;
+                if (bossSource == null ? IsNativeBirthMethod(method) :
+                    method?.Name == "OnDied" && method.DeclaringType == (bossSource == "boss_heli" ? typeof(PatrolHelicopter) : typeof(BradleyAPC))) found = true;
             }
             return found;
         }
@@ -178,7 +181,7 @@ namespace Oxide.Plugins
         }
         private void QueueNativeOverlay(LootContainer crate, string source)
         {
-            if (!Enabled || !settings.EnableNativeAdapter || crate == null || crate.IsDestroyed || pending.ContainsKey(crate) || live.ContainsKey(crate)) return;
+            if (!Enabled || !SourceAdapterEnabled(source) || crate == null || crate.IsDestroyed || pending.ContainsKey(crate) || live.ContainsKey(crate)) return;
             var key = Key(crate);
             if (key == null || ledger.Records.ContainsKey(key) || !queuedNative.Add(crate)) return;
             // The observed birth hook runs inside Spawn. BetterLoot fills synchronously in OnLootSpawn;
@@ -194,7 +197,7 @@ namespace Oxide.Plugins
         }
         private void FinishNativeOverlay(LootContainer crate, string source, int attempts)
         {
-            if (!Enabled || !settings.EnableNativeAdapter || crate == null || crate.IsDestroyed || pending.ContainsKey(crate) || live.ContainsKey(crate) ||
+            if (!Enabled || !SourceAdapterEnabled(source) || crate == null || crate.IsDestroyed || pending.ContainsKey(crate) || live.ContainsKey(crate) ||
                 Key(crate) == null || ledger.Records.ContainsKey(Key(crate)))
             {
                 queuedNative.Remove(crate); observedNative.Remove(crate); return;
@@ -212,7 +215,7 @@ namespace Oxide.Plugins
                 return;
             }
             queuedNative.Remove(crate); observedNative.Remove(crate);
-            var registration = (Dictionary<string, object>)RegisterNativeCrate(crate, source);
+            var registration = (Dictionary<string, object>)(IsBoss(source) ? Reserve(crate, null, source, null) : RegisterNativeCrate(crate, source));
             if (!(bool)registration["ok"]) return;
             var result = (Dictionary<string, object>)FinalizeEventCrate(crate);
             if (!(bool)result["ok"]) PrintWarning("Native overlay failed for " + Key(crate) + ": " + result["error"]);
@@ -224,15 +227,44 @@ namespace Oxide.Plugins
             result["outcome"] = record.State == "full" ? "terminal_no_card" : record.State;
             return result;
         }
+        private bool OtherRewardScope()
+        {
+            foreach (var plugin in new[] { HeliChallenge, TankChallenge, DomeEvent, MobileEventCombat })
+            {
+                if (plugin == null || !plugin.IsLoaded) continue;
+                try { if (plugin.Call("IsSpawningRewards") is bool active && active) return true; }
+                catch (Exception ex) { PrintWarning("Boss provenance unavailable: " + ex.Message); return true; }
+            }
+            return false;
+        }
+        private static bool IsBoss(string source) => source == "boss_heli" || source == "boss_tank";
+        private bool SourceAdapterEnabled(string source) => IsBoss(source) ? settings.EnableBossAdapter : settings.EnableNativeAdapter;
+        private static string BossSource(LootContainer crate)
+        {
+            switch (crate?.PrefabName)
+            {
+                case "assets/prefabs/npc/patrol helicopter/heli_crate.prefab": return "boss_heli";
+                case "assets/prefabs/npc/m2bradley/bradley_crate.prefab": return "boss_tank";
+                default: return null;
+            }
+        }
+        // Trusted challenge adapters call only after their ordinary reward fill, never for test/event boxes.
+        private object ApplyBossCard(LootContainer crate, string source)
+        {
+            if (!Enabled || !settings.EnableBossAdapter) return Result(false, "boss_adapter_disabled");
+            if (!IsBoss(source) || BossSource(crate) != source) return Result(false, "invalid_boss_source");
+            var registration = (Dictionary<string, object>)Reserve(crate, null, source, null);
+            return (bool)registration["ok"] ? FinalizeEventCrate(crate) : registration;
+        }
         private static bool IsNative(string source) => source == "wild_military" || source == "wild_elite" || source == "wild_locked";
         private static string OutputTier(string source, string difficulty)
         {
             if (source == "wild_military") return "easy";
-            if (source == "wild_elite" || source == "wild_locked" || source == "dome") return "medium";
+            if (IsBoss(source) || source == "wild_elite" || source == "wild_locked" || source == "dome") return "medium";
             if (source != "oilrig") return null;
             switch (difficulty) { case "easy": return "medium"; case "medium": return "hard"; case "hard": case "elite": return "elite"; default: return null; }
         }
-        private static bool Wins(Record record) => record.Roll < (record.Source == "oilrig" ? .20 : .10);
+        private static bool Wins(Record record) => record.Roll < (record.Source == "oilrig" ? .20 : record.Source == "boss_tank" ? .07 : .10);
         private bool ValidCardSkins() => settings?.Skins != null && settings.Skins.Count == 4 &&
             new[] { "easy", "medium", "hard", "elite" }.All(t => settings.Skins.ContainsKey(t) && settings.Skins[t] != 0) && settings.Skins.Values.Distinct().Count() == 4;
         private Dictionary<string, ulong> GetCardSkins() => ValidCardSkins() ? new Dictionary<string, ulong>(settings.Skins) : null;
@@ -390,7 +422,20 @@ namespace Oxide.Plugins
                 if (Enabled && crate.inventory != null) Bind(crate, record);
                 return;
             }
-            if (settings == null || !settings.Enabled || !settings.EnableNativeAdapter || live.ContainsKey(crate)) return;
+            if (settings == null || !settings.Enabled || live.ContainsKey(crate)) return;
+            var boss = BossSource(crate);
+            if (boss != null)
+            {
+                // Native OnDied only. Plugin-owned challenges explicitly call ApplyBossCard after filling.
+                // Dome/mobile/test reward chains are not accepted merely because their prefab matches.
+                if (settings.EnableBossAdapter && !OtherRewardScope() && HasNativeBirthChain(boss))
+                {
+                    if (!ready) observedNative[crate] = boss;
+                    else QueueNativeOverlay(crate, boss);
+                }
+                return;
+            }
+            if (!settings.EnableNativeAdapter) return;
             var source = CandidateSource(crate);
             if (source == null || (ready && Key(crate) != null && ledger.Records.ContainsKey(Key(crate)))) return;
             if (!HasNativeBirthChain()) return;

@@ -10,11 +10,11 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.2.7")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.8")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
-        [PluginReference] private Plugin DomeEvent, MobileEventCombat, TankChallenge;
+        [PluginReference] private Plugin DomeEvent, MobileEventCombat, TankChallenge, OilRigCards;
         private const string HeliPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
         private const string UsePermission = "helichallenge.use";
         private static readonly FieldInfo WeakspotsField = typeof(PatrolHelicopter).GetField("weakspots", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -526,6 +526,8 @@ namespace Oxide.Plugins
             catch { return false; }
         }
 
+        private bool IsSpawningRewards() => settlingCrash != null;
+
         private bool IsRewardReady() => ready && settings != null && settings.Enabled && state != null && settings.Tiers != null &&
             new[] { "easy", "medium", "hard", "elite" }.All(key => settings.Tiers.TryGetValue(key, out var tier) && tier != null && tier.Skin != 0);
 
@@ -768,7 +770,15 @@ namespace Oxide.Plugins
             {
                 // Vanilla attaches the locking fire AFTER Spawn returns.
                 NextTick(() => ExtinguishChallengeCrate(entity));
-                timer.Once(0.2f, () => FillCustomLoot(entity as LootContainer, claim.Tier));
+                timer.Once(0.2f, () =>
+                {
+                    var crate = entity as LootContainer;
+                    if (crate == null || crate.IsDestroyed) return;
+                    FillCustomLoot(crate, claim.Tier);
+                    var result = OilRigCards?.Call("ApplyBossCard", crate, "boss_heli") as Dictionary<string, object>;
+                    if (result != null && result.TryGetValue("ok", out var ok) && ok is bool success && !success)
+                        PrintWarning("Helicopter card overlay skipped: " + result["error"]);
+                });
             }
         }
 

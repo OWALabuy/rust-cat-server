@@ -13,11 +13,11 @@ using Rust.Ai.Gen2;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallenge", "OWALabuy", "1.1.2")]
+    [Info("TankChallenge", "OWALabuy", "1.1.3")]
     [Description("Four-tier smoke summoned PVE tank challenges with scientists, owned loot and durable refunds.")]
     public class TankChallenge : RustPlugin
     {
-        [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot, TankChallengeLoot;
+        [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot, TankChallengeLoot, OilRigCards;
         private const string Prefab = "assets/prefabs/npc/m2bradley/bradleyapc.prefab";
         private const string NormalNpc = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley.prefab";
         private const string HeavyNpc = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley_heavy.prefab";
@@ -919,6 +919,12 @@ namespace Oxide.Plugins
                 {var fire=box.lockingEnt;box.SetLockingEnt(null);if(fire!=null&&Find(fire)?.Battle==b)fire.Kill();count++;}
                 if(e is HelicopterDebris debris)debris.OnCooledDown(); // Keep native expiration timer.
                 TankChallengeLoot.Call("FinishNative",e);
+                if (!b.Test && e is LootContainer crate)
+                {
+                    var result = OilRigCards?.Call("ApplyBossCard", crate, "boss_tank") as Dictionary<string, object>;
+                    if (result != null && result.TryGetValue("ok", out var ok) && ok is bool success && !success)
+                        PrintWarning("Tank card overlay skipped: " + result["error"]);
+                }
             }
             nativeRewards.Clear();
             if(count!=Tiers[b.Tier].Crates)PrintError($"{b.Id}: native crate count {count}/{Tiers[b.Tier].Crates}; never replay settlement.");
@@ -1224,7 +1230,7 @@ namespace Oxide.Plugins
         }
         [ConsoleCommand("tankchallenge.status")]
         private void Status(ConsoleSystem.Arg arg)
-        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.2 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
+        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.3 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
 
     }
 }

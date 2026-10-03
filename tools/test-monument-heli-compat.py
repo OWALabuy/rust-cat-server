@@ -53,7 +53,7 @@ class BasePlayer:BaseCombatEntity { public ulong userID; }
 class PatrolHelicopter:BaseCombatEntity { public Flight Flight; }
 class BuildingBlock:BaseCombatEntity {}
 class DecayEntity:BaseCombatEntity {}
-class LootContainer:BaseCombatEntity {}
+class LootContainer:BaseCombatEntity { public bool IsDestroyed; }
 class HelicopterDebris:BaseCombatEntity {}
 class DamageTypes { public int Amount=100; public void Clear()=>Amount=0; }
 class HitInfo { public DamageTypes damageTypes=new(); public bool DidHit=true,DoHitEffects=true,Heli=true; public BasePlayer InitiatorPlayer; public Flight Source; }
@@ -70,11 +70,12 @@ Settings settings;
 Plugin DomeEvent;
 Plugin MobileEventCombat;
 Plugin TankChallenge;
+Plugin OilRigCards;
 StoredState state=new();
 List<Crash> crashes=new();
 Crash settlingCrash;
 Timer timer=new();
-int Saves;
+int Saves, Fills;
 Flight FlightFor(PatrolHelicopter heli)=>heli.Flight;
 LootClaim ClaimFor(BaseEntity entity)=>state.LootEntities.GetValueOrDefault(entity.net.ID.Value);
 Flight SourceFlight(HitInfo hit)=>hit.Source;
@@ -86,7 +87,8 @@ void SaveState()=>Saves++;
 void NextTick(Action action)=>action();
 void CoolChallengeDebris(HelicopterDebris debris){}
 void ExtinguishChallengeCrate(BaseEntity entity){}
-void FillCustomLoot(LootContainer crate,string tier){}
+void FillCustomLoot(LootContainer crate,string tier){Fills++;}
+void PrintWarning(string message){}
 __HANDLERS__
 static int checks;
 static void Check(bool result,string name){checks++;if(!result)throw new Exception(name);}
@@ -128,7 +130,9 @@ t.OnEntitySpawned(domeBox);
 Check(t.crashes[0].CratesLeft==4 && t.state.LootEntities.Count==0 && t.Saves==0,"nearby Dome box does not consume legacy drop quota");
 var domeGib=new HelicopterDebris();domeGib.net.ID.Value=22;t.OnEntitySpawned(domeGib);
 Check(t.state.LootEntities.Count==0,"nearby Dome debris is not stolen by legacy proximity fallback");
+t.OilRigCards=new Plugin{Handler=(m,a)=>{Check(t.Fills==1,"card overlay runs after ordinary fill");Check(m=="ApplyBossCard" && ReferenceEquals(a[0],domeBox) && (string)a[1]=="boss_heli","challenge sends exact heli crate source");return new Dictionary<string,object>{{"ok",true}};}};
 t.DomeEvent.Handler=(m,a)=>false;t.OnEntitySpawned(domeBox);
+Check(t.OilRigCards.Calls==1,"one card adapter call for settled heli crate");
 Check(t.crashes[0].CratesLeft==3 && t.state.LootEntities[21].FlightId=="legacy","legacy drop handling resumes outside Dome settlement");
 t.OnEntitySpawned(domeGib);
 Check(t.crashes[0].CratesLeft==3 && t.state.LootEntities.ContainsKey(22),"legacy debris does not consume box quota");

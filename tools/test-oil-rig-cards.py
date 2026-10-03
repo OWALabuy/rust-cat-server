@@ -42,6 +42,8 @@ public class SpawnPointInstance { internal object Entity; internal object parent
 public class SpawnHandler { [MethodImpl(MethodImplOptions.NoInlining)]public void Spawn(Action a){a();GC.KeepAlive(this);} }
 public class CargoShip { [MethodImpl(MethodImplOptions.NoInlining)]public void SpawnCrate(Action a){a();GC.KeepAlive(this);} }
 public class CH47HelicopterAIController { [MethodImpl(MethodImplOptions.NoInlining)]public void DropCrate(Action a){a();GC.KeepAlive(this);} }
+public class BradleyAPC { [MethodImpl(MethodImplOptions.NoInlining)]public void OnDied(Action a){a();GC.KeepAlive(this);} }
+public class PatrolHelicopter { [MethodImpl(MethodImplOptions.NoInlining)]public void OnDied(Action a){a();GC.KeepAlive(this);} }
 public class LootContainer {
  public Net net; public ItemContainer inventory = new ItemContainer(); public string PrefabName="test/locked";
  public object Component; public T GetComponent<T>() where T:class => Component as T;
@@ -68,7 +70,7 @@ public class Inventory { public ItemContainer containerMain=new ItemContainer();
 public class BasePlayer { public string UserIDString="test"; public Inventory inventory=new Inventory(); }
 namespace Oxide.Core.Plugins {
  [AttributeUsage(AttributeTargets.Field)]public class PluginReferenceAttribute:Attribute {}
- public class Plugin { public bool IsLoaded=true; }
+ public class Plugin { public bool IsLoaded=true; public bool RewardScope; public object Call(string method)=>RewardScope; }
  public class FakeBetterLoot:Plugin { private static bool Initialized; public static void SetReady(bool ready)=>Initialized=ready; }
 }
 namespace Oxide.Core {
@@ -190,6 +192,30 @@ namespace Oxide.Plugins {
    var impostor=Crate(21);impostor.inventory=oldInventory;
    Check(MatchesFingerprint(p.live[altered].Fingerprint,impostor)&&!Ok(p.FinalizeEventCrate(impostor))&&!Ok(p.RegisterEventCrate(impostor,"identity-change","oilrig","easy")),"same net ID prefab and container cannot replace live reference");
    Check(!MatchesFingerprint(null,moved)&&!MatchesFingerprint("bad",moved),"missing or malformed fingerprint rejected");
+   Fresh();p=Start();p.settings.EnableNativeAdapter=false;p.settings.EnableBossAdapter=true;
+   var bossTank=Crate(90);bossTank.PrefabName="assets/prefabs/npc/m2bradley/bradley_crate.prefab";
+   UnityEngine.Random.value=.069f;new BradleyAPC().OnDied(()=>p.OnEntitySpawned(bossTank));p.FlushTicks();
+   Check(p.IdentifyCard(bossTank.inventory.itemList.Single())=="medium","native tank 6.9 percent hits medium with wild adapter off");
+   Check(Ok(p.ApplyBossCard(bossTank,"boss_tank"))&&bossTank.inventory.itemList.Count==1,"boss API after native finalize never duplicates");
+   var tankMiss=Crate(91);tankMiss.PrefabName=bossTank.PrefabName;UnityEngine.Random.value=.07f;
+   Check(Ok(p.ApplyBossCard(tankMiss,"boss_tank"))&&tankMiss.inventory.itemList.Count==0,"tank exact 7 percent boundary misses");
+   UnityEngine.Random.value=0;Check(Ok(p.ApplyBossCard(tankMiss,"boss_tank"))&&tankMiss.inventory.itemList.Count==0,"tank miss cannot reroll");
+   var bossHeli=Crate(92);bossHeli.PrefabName="assets/prefabs/npc/patrol helicopter/heli_crate.prefab";
+   UnityEngine.Random.value=.099f;new PatrolHelicopter().OnDied(()=>p.OnEntitySpawned(bossHeli));p.FlushTicks();
+   Check(p.IdentifyCard(bossHeli.inventory.itemList.Single())=="medium","native heli 9.9 percent hits medium");
+   var heliMiss=Crate(93);heliMiss.PrefabName=bossHeli.PrefabName;UnityEngine.Random.value=.10f;
+   Check(Ok(p.ApplyBossCard(heliMiss,"boss_heli"))&&heliMiss.inventory.itemList.Count==0,"heli exact 10 percent boundary misses");
+   Check(!Ok(p.ApplyBossCard(heliMiss,"boss_tank")),"boss API rejects source prefab mismatch");
+   var bossCopy=Crate(94);bossCopy.PrefabName=bossHeli.PrefabName;UnityEngine.Random.value=0;
+   p.OnEntitySpawned(bossCopy);p.FlushTicks();Check(bossCopy.inventory.itemList.Count==0,"unproven boss prefab gets no automatic card");
+   var scoped=Crate(95);scoped.PrefabName=bossTank.PrefabName;
+   p.MobileEventCombat=new Oxide.Core.Plugins.Plugin{RewardScope=true};new BradleyAPC().OnDied(()=>p.OnEntitySpawned(scoped));p.FlushTicks();
+   Check(scoped.inventory.itemList.Count==0,"mobile native death scope excludes boss card");p.MobileEventCombat=null;
+   p.TankChallenge=new Oxide.Core.Plugins.Plugin{RewardScope=true};new BradleyAPC().OnDied(()=>p.OnEntitySpawned(scoped));p.FlushTicks();
+   Check(scoped.inventory.itemList.Count==0,"tank test/challenge scope waits for explicit adapter");p.TankChallenge=null;
+   var bossReload=Start();bossReload.settings.EnableBossAdapter=true;
+   Check(!Ok(bossReload.ApplyBossCard(bossHeli,"boss_heli"))&&bossHeli.inventory.itemList.Count==1,"boss restart tombstone prevents duplicate");
+   p.settings.EnableBossAdapter=false;Check(!Ok(p.ApplyBossCard(bossCopy,"boss_heli")),"boss toggle off prevents card");
    Fresh();p=Start();var group=new SpawnGroup();
    var native=Crate(100);native.PrefabName="assets/bundled/prefabs/radtown/crate_normal.prefab";
    var regular=ItemManager.CreateByName("wood",50,0);regular.MoveToContainer(native.inventory,-1,false);native.inventory.capacity=1;

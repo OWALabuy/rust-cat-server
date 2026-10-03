@@ -1,6 +1,7 @@
 {
   "Enabled": false,
   "EnableNativeAdapter": false,
+  "EnableBossAdapter": false,
   "EnableTestCommand": false,
   "Skins": {
     "easy": 910260901,
