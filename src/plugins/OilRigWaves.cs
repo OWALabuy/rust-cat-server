@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.2.1")]
+    [Info("OilRigWaves", "OWALabuy", "0.2.2")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -159,6 +159,7 @@ namespace Oxide.Plugins
         {
             public string Id = "", MapId = "", MonumentPrefab = "";
             public bool Verified = false, Large = false;
+            [JsonIgnore] public bool RuntimeBound;
             public Point MonumentPosition = new Point(), Reader = new Point(), MainCrate = new Point(), Door = new Point();
             public Point ZoneCenter = new Point(), ZoneSize = new Point();
             public Point Landing = new Point(), Approach = new Point();
@@ -245,11 +246,101 @@ namespace Oxide.Plugins
                 data.MapId = SaveRestore.WipeId;
                 Save();
             }
+            BindCurrentMap();
             CacheCardSkins();
             InstallAdapters();
             Recover();
             timer.Every(1f, Tick);
         }
+        // BEGIN AUTOMATIC MAP BINDING
+        // Reuse configured local geometry; never infer new reward positions or delete conflicting entities.
+        private static Door LinkedReaderDoor(CardReader reader, MonumentInfo monument)
+        {
+            var visited = new HashSet<IOEntity>();
+            var pending = new Queue<IOEntity>();
+            var doors = new HashSet<Door>();
+            pending.Enqueue(reader);
+            while (pending.Count > 0)
+            {
+                var current = pending.Dequeue();
+                if (current == null || current.IsDestroyed || !visited.Add(current)) continue;
+                if (visited.Count > 128 || Vector3.Distance(current.transform.position, monument.transform.position) > 160f)
+                    throw new Exception("Reader circuit exceeds oil-rig boundary");
+                var manipulator = current as DoorManipulator;
+                if (manipulator != null)
+                {
+                    var field = typeof(DoorManipulator).GetField("targetDoor", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                    var door = field?.GetValue(manipulator) as Door;
+                    if (door == null || door.IsDestroyed) throw new Exception("Reader door link unavailable");
+                    doors.Add(door);
+                }
+                if (current.outputs != null)
+                    foreach (var output in current.outputs)
+                        if (output != null) pending.Enqueue(output.connectedTo.Get());
+            }
+            if (doors.Count != 1) throw new Exception("Reader must link to exactly one door");
+            return doors.Single();
+        }
+        private void BindCurrentMap()
+        {
+            var monuments = Monuments.ToArray();
+            bool changed = false;
+            foreach (var original in settings.Layouts.Where(l => l != null).ToArray())
+            {
+                original.RuntimeBound = false;
+                try
+                {
+                    if (settings.Layouts.Count(l => l != null && l.Id == original.Id) != 1)
+                        throw new Exception("Duplicate layout ID");
+                    var expectedPrefab = "assets/bundled/prefabs/autospawn/monument/offshore/" + (original.Large ? "oilrig_1.prefab" : "oilrig_2.prefab");
+                    if (original.MonumentPrefab != expectedPrefab) throw new Exception("Unsupported oil-rig prefab");
+                    var matches = monuments.Where(m => m != null && m.name == expectedPrefab).ToArray();
+                    if (matches.Length != 1) throw new Exception("Expected exactly one matching oil rig");
+                    var monument = matches[0];
+                    var candidate = JsonConvert.DeserializeObject<Layout>(JsonConvert.SerializeObject(original));
+                    ValidateLayout(candidate, candidate.Large ? 10 : 6, Rules.Crates(candidate.Large, 3));
+                    var reader = NearEntity<CardReader>(monument.transform.TransformPoint(candidate.Reader.Vector), candidate.MatchTolerance);
+                    if (reader == null || reader.accessLevel != 3) throw new Exception("Unique red reader does not match local geometry");
+                    var door = LinkedReaderDoor(reader, monument);
+                    if (Vector3.Distance(door.transform.position, monument.transform.TransformPoint(candidate.Door.Vector)) > candidate.MatchTolerance)
+                        throw new Exception("Linked door does not match local geometry");
+                    var landing = CH47LandingZone.GetClosest(monument.transform.TransformPoint(candidate.Landing.Vector));
+                    if (landing == null || Vector3.Distance(landing.transform.position, monument.transform.TransformPoint(candidate.Landing.Vector)) > candidate.MatchTolerance)
+                        throw new Exception("Landing zone does not match local geometry");
+                    var mains = BaseNetworkable.serverEntities.OfType<HackableLockedCrate>()
+                        .Where(c => !c.IsDestroyed && c.PrefabName == candidate.NativeMainPrefab && HasMapSpawnLink(c, monument, monuments)).ToArray();
+                    if (mains.Length > 1) throw new Exception("Ambiguous native main crates");
+                    // The native crate may be absent while awaiting respawn; entry still requires it at swipe time.
+                    if (mains.Length == 1)
+                    {
+                        if (Vector3.Distance(mains[0].transform.position, monument.transform.TransformPoint(candidate.MainCrate.Vector)) > candidate.MatchTolerance)
+                            throw new Exception("Native main crate does not match local geometry");
+                        candidate.MainCrate = new Point(monument.transform.InverseTransformPoint(mains[0].transform.position));
+                    }
+                    bool newMap = original.MapId != SaveRestore.WipeId;
+                    candidate.MapId = SaveRestore.WipeId;
+                    candidate.MonumentPosition = new Point(monument.transform.position);
+                    candidate.Reader = new Point(monument.transform.InverseTransformPoint(reader.transform.position));
+                    candidate.Door = new Point(monument.transform.InverseTransformPoint(door.transform.position));
+                    if (newMap) { candidate.Verified = false; candidate.ValidatedSeats = 0; }
+                    changed |= JsonConvert.SerializeObject(original) != JsonConvert.SerializeObject(candidate);
+                    candidate.RuntimeBound = true;
+                    settings.Layouts[settings.Layouts.IndexOf(original)] = candidate;
+                    Puts("Bound oil-rig layout " + candidate.Id + " to current map" + (newMap ? "; manual layout verification reset." : "."));
+                }
+                catch (Exception e) { PrintWarning("Oil-rig layout " + original.Id + " unavailable: " + e.Message + "; no card will be consumed."); }
+            }
+            if (changed)
+            {
+                try { SaveConfig(); }
+                catch (Exception e)
+                {
+                    foreach (var layout in settings.Layouts.Where(l => l != null)) layout.RuntimeBound = false;
+                    PrintError("Map binding could not be saved; entries disabled: " + e.Message);
+                }
+            }
+        }
+        // END AUTOMATIC MAP BINDING
         private bool Save()
         {
             if (ioFailed) return false;
@@ -469,7 +560,7 @@ namespace Oxide.Plugins
             if (player == null || player.IsDead() || item == null || item.amount < 1 || item.parent == null || item.parent.playerOwner != player || item.conditionNormalized <= 0 || keycard.accessLevel != 3 || reader == null || reader.accessLevel != 3 || !reader.IsPowered() || reader.IsOn() || reader.IsInvoking(reader.GrantCard) || reader.IsInvoking(reader.FailCard) || Vector3.Distance(player.transform.position, reader.transform.position) > 3f) throw new Exception("Invalid card ownership or reader prerequisites");
             int tierIndex = Rules.TierIndex(tier); if (tierIndex < 0) throw new Exception("Unknown tier");
             Layout layout = null; MonumentInfo monument = null;
-            foreach (var candidate in settings.Layouts.Where(x => x != null && (x.Verified || settings.AllowUnverifiedTesting) && x.MapId == SaveRestore.WipeId))
+            foreach (var candidate in settings.Layouts.Where(x => x != null && x.RuntimeBound && (x.Verified || settings.AllowUnverifiedTesting) && x.MapId == SaveRestore.WipeId))
             {
                 var m = Monuments.FirstOrDefault(x => x.name == candidate.MonumentPrefab && Vector3.Distance(x.transform.position, candidate.MonumentPosition.Vector) < 1f);
                 if (m != null && Vector3.Distance(reader.transform.position, m.transform.TransformPoint(candidate.Reader.Vector)) <= candidate.MatchTolerance)
@@ -1195,6 +1286,7 @@ namespace Oxide.Plugins
                 initialized,
                 persistenceFault = ioFailed,
                 configuredLayouts = settings?.Layouts?.Count ?? 0,
+                boundLayouts = settings?.Layouts?.Count(l => l != null && l.RuntimeBound) ?? 0,
                 verifiedLayouts = settings?.Layouts?.Count(l => l != null && l.Verified && l.MapId == SaveRestore.WipeId) ?? 0,
                 activeEvents = data?.Runs?.Count(IsActive) ?? 0,
                 firstWaveDelaySeconds = 60,
