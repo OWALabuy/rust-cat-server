@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShower", "OWALabuy", "1.0.1")]
+    [Info("MeteorShower", "OWALabuy", "1.0.2")]
     [Description("PVE meteor showers with giant finite ore, diagonal flight and public reward crates.")]
     public sealed partial class MeteorShower : RustPlugin
     {
@@ -166,6 +166,199 @@ namespace Oxide.Plugins
         }
         private sealed class Audit { public int Seed, Size; public double Created; public List<Receipt> Receipts = new List<Receipt>(); public List<ChargeTicket> Tickets = new List<ChargeTicket>(); }
         private struct Delivery { public int Delivered; public bool Uncertain; }
+        protected override void LoadDefaultMessages()
+        {
+            var english = new Dictionary<string, string>
+            {
+                ["IncomingNow"] = "A meteor shower is arriving! Watch the sky.",
+                ["IncomingWarning"] = "A meteor shower arrives in {0} minutes. Prepare your tools and explosives!",
+                ["Postponed"] = "The meteor shower has been postponed: not enough safe landing sites were found.",
+                ["C4Reserved"] = "Meteor ore: this C4 reserved {0} {1}; {2} remains available to mine.",
+                ["C4ReservedDry"] = "Meteor dry run (no items): this C4 reserved {0} {1}; {2} remains available.",
+                ["Gathered"] = "Meteor ore: received {0} {1}; {2} remains, {3} reserved.",
+                ["GatheredDry"] = "Meteor dry run: simulated {0} {1}; {2} remains, {3} reserved.",
+                ["RefundDry"] = "Meteor dry run: this C4 was cancelled; simulated refund of 1 C4 (no item created).",
+                ["Mineral.stone"] = "stone",
+                ["Mineral.metal"] = "metal ore",
+                ["Mineral.sulfur"] = "sulfur ore",
+                ["Mineral.hqm"] = "high quality metal ore",
+                ["Rejected"] = "Rejected: {0}",
+                ["Spawned"] = "Created controlled node #{0}; depletion={1}; rewards={2}; weak points disabled. {3}",
+                ["SpawnFailed"] = "No controlled node retained: {0}",
+                ["NearbyCreated"] = "Node #{0}; direction={1}; horizontal distance={2}m; center={3}; {4}",
+                ["NearbyFailed"] = "No safe point within {0}m. Nothing spawned. Rejections: {1}",
+                ["AutoSet"] = "Automatic={0}; existing next schedule retained.",
+                ["CommandFailed"] = "Command failed: {0}",
+                ["AdminOnly"] = "Administrator only.",
+                ["TestAdminRequired"] = "Requires enabled/ready test bench and a connected in-game administrator.",
+                ["TestUnavailable"] = "Must be alive; active test-node cap reached or prototype unavailable.",
+                ["SpawnUsage"] = "Usage: meteor.node.spawn stone|metal|sulfur|hqm 10|20|30 <world X> <world Z>",
+                ["ServerTestRequired"] = "Requires server console and enabled/ready test bench.",
+                ["OneTesterRequired"] = "Requires exactly one living connected tester and a free node slot.",
+                ["OnePlayerRequired"] = "Requires exactly one living connected player and a free test-node slot.",
+                ["PointUsage"] = "Usage: meteor.node.testpoint stone|metal|sulfur|hqm 10|20|30 <X> <Z> [allow-natural]",
+                ["NearUsage"] = "Usage: meteor.node.testnear stone|metal|sulfur|hqm 10|20|30 [search radius 160..1000m] [allow-natural]",
+                ["UnknownNode"] = "Unknown live test ID. Use meteor.node.list.",
+                ["NoNodes"] = "No test nodes.",
+                ["StageUsage"] = "Usage: meteor.node.stage <test ID> <health fraction .01..1>; native stage thresholds apply.",
+                ["NoRayHit"] = "No server collider hit within 200 m.",
+                ["ClearUsage"] = "Usage: meteor.node.clear <test ID>|all",
+                ["AllCleared"] = "Owned nodes, attached C4 and reward crates cleared; delivered items untouched.",
+                ["NodeCleared"] = "Test node and attached C4 cleared; depletion mode cancels pending reservations.",
+                ["StartUsage"] = "Usage: meteor.start [now]; now bypasses warning for admin acceptance only.",
+                ["WaveQueued"] = "Paid wave queued; safe-site planning started.",
+                ["AutoOffRequired"] = "Turn automatic events off before a visual preview.",
+                ["PreviewQueued"] = "Unpaid visual preview queued; no mining rewards. Attached C4 is cancelled/refunded in reward mode.",
+                ["EventsStopped"] = "Automatic events stopped; ore/flight cancelled, pending C4 refunds processed. Earned crates keep their deadlines.",
+                ["AutoUsage"] = "Usage: meteor.auto on|off",
+                ["SettlementUnavailable"] = "Paid settlement/storage unavailable.",
+                ["CrateRetryRejected"] = "Unknown debt or existing owned crate; nothing replayed.",
+                ["CrateRetryQueued"] = "Operator confirmed reward was never issued; earned crate queued once.",
+                ["UnknownReceipt"] = "Unknown unresolved receipt.",
+                ["ReviewRecorded"] = "Review recorded without replay; reload to restore normal readiness.",
+                ["Reason.TerrainMetadata"] = "Terrain metadata unavailable.",
+                ["Reason.MapBounds"] = "Footprint outside map bounds.",
+                ["Reason.TerrainHeight"] = "Terrain height unavailable.",
+                ["Reason.Water"] = "Footprint intersects disallowed water (ocean/lake).",
+                ["Reason.TerrainUneven"] = "Test footprint crosses uneven terrain.",
+                ["Reason.NoBuild"] = "Footprint intersects a native no-build volume.",
+                ["Reason.Vehicle"] = "Vehicle inside landing footprint.",
+                ["Reason.Building"] = "Less than 100 m from building/owned entity boundary.",
+                ["Reason.Resource"] = "Test footprint overlaps an existing resource entity.",
+                ["Reason.Player"] = "Player/sleeper inside test footprint; move everyone outside first.",
+                ["Reason.Node"] = "Overlapping test node.",
+                ["Reason.Road"] = "Road/rail corridor.",
+                ["Reason.Zone"] = "Existing activity zone.",
+                ["Reason.Planned"] = "Overlapping planned meteor.",
+                ["Reason.Busy"] = "A wave is already preparing/falling.",
+                ["Reason.Storage"] = "Paid settlement/storage is not ready.",
+                ["Reason.PreviewOre"] = "Clear/finish existing ore before a visual preview.",
+                ["Reason.Persist"] = "Wave schedule could not be persisted.",
+                ["Direction.north"] = "north",
+                ["Direction.northeast"] = "northeast",
+                ["Direction.east"] = "east",
+                ["Direction.southeast"] = "southeast",
+                ["Direction.south"] = "south",
+                ["Direction.southwest"] = "southwest",
+                ["Direction.west"] = "west",
+                ["Direction.northwest"] = "northwest",
+            };
+            var chinese = new Dictionary<string, string>
+            {
+                ["IncomingNow"] = "流星雨即将抵达！抬头留意天空。",
+                ["IncomingWarning"] = "流星雨将在 {0} 分钟后抵达，准备好工具与炸药！",
+                ["Postponed"] = "流星雨暂时推迟，尚未找到足够安全的落点。",
+                ["C4Reserved"] = "流星矿：本枚 C4 预留 {0} {1}，剩余可采 {2}。",
+                ["C4ReservedDry"] = "流星矿试运行（不发资源）：本枚 C4 预留 {0} {1}，剩余可采 {2}。",
+                ["Gathered"] = "流星矿：获得 {0} {1}；剩余 {2}，已预留 {3}。",
+                ["GatheredDry"] = "流星矿试运行：模拟获得 {0} {1}；剩余 {2}，已预留 {3}。",
+                ["RefundDry"] = "流星矿试运行：该枚 C4 已取消，模拟返还 1 枚（测试模式不生成物品）。",
+                ["Mineral.stone"] = "石头",
+                ["Mineral.metal"] = "金属矿",
+                ["Mineral.sulfur"] = "硫磺矿",
+                ["Mineral.hqm"] = "高品质金属矿",
+                ["Rejected"] = "已拒绝：{0}",
+                ["Spawned"] = "已生成受控矿 #{0}；有限库存={1}；正式奖励={2}；弱点已关闭。{3}",
+                ["SpawnFailed"] = "未保留受控矿：{0}",
+                ["NearbyCreated"] = "矿 #{0}；方向={1}；水平距离={2} 米；中心={3}；{4}",
+                ["NearbyFailed"] = "{0} 米内未找到安全落点，未生成矿。淘汰原因：{1}",
+                ["AutoSet"] = "自动刷新={0}；保留已有的下一波计划时间。",
+                ["CommandFailed"] = "命令未完成：{0}",
+                ["AdminOnly"] = "仅管理员可用。",
+                ["TestAdminRequired"] = "需要启用且就绪的诊断功能，以及已连接的游戏内管理员。",
+                ["TestUnavailable"] = "需要存活；矿体数量可能已达上限或功能未就绪。",
+                ["SpawnUsage"] = "用法：meteor.node.spawn stone|metal|sulfur|hqm 10|20|30 <世界 X> <世界 Z>",
+                ["ServerTestRequired"] = "需要从服务端控制台执行，且诊断功能已启用并就绪。",
+                ["OneTesterRequired"] = "需要恰好一名已连接且存活的测试玩家，以及空闲矿体名额。",
+                ["OnePlayerRequired"] = "需要恰好一名已连接且存活的玩家，以及空闲矿体名额。",
+                ["PointUsage"] = "用法：meteor.node.testpoint stone|metal|sulfur|hqm 10|20|30 <X> <Z> [allow-natural]",
+                ["NearUsage"] = "用法：meteor.node.testnear stone|metal|sulfur|hqm 10|20|30 [搜索半径 160..1000 米] [allow-natural]",
+                ["UnknownNode"] = "未找到该存活矿编号，请使用 meteor.node.list。",
+                ["NoNodes"] = "没有受控矿体。",
+                ["StageUsage"] = "用法：meteor.node.stage <矿编号> <血量比例 .01..1>；使用原生磨损阶段阈值。",
+                ["NoRayHit"] = "200 米内未命中服务端碰撞体。",
+                ["ClearUsage"] = "用法：meteor.node.clear <矿编号>|all",
+                ["AllCleared"] = "本插件矿体、贴附 C4 和奖励箱已清理；已发物品保留。",
+                ["NodeCleared"] = "矿体与贴附 C4 已清理；有限库存模式取消待爆预留。",
+                ["StartUsage"] = "用法：meteor.start [now]；now 仅供管理员验收时跳过预告等待。",
+                ["WaveQueued"] = "正式流星雨已排入，开始安全选点。",
+                ["AutoOffRequired"] = "请先关闭自动活动，再启动视觉预览。",
+                ["PreviewQueued"] = "无奖励视觉预览已排入，不发采矿资源；正式奖励模式下贴附 C4 会取消并返还。",
+                ["EventsStopped"] = "自动活动已停止，矿体／飞行已取消，待退 C4 已处理；已赚箱子保留原期限。",
+                ["AutoUsage"] = "用法：meteor.auto on|off",
+                ["SettlementUnavailable"] = "正式物品结算或持久化尚未就绪。",
+                ["CrateRetryRejected"] = "未找到待发记录或箱子已经存在；未重复发放。",
+                ["CrateRetryQueued"] = "管理员已确认该奖励从未发出；箱子已排入一次发放。",
+                ["UnknownReceipt"] = "未找到该未决结算记录。",
+                ["ReviewRecorded"] = "核对已记录，未重复发物品；重载后恢复正常就绪状态。",
+                ["Reason.TerrainMetadata"] = "地形数据不可用。",
+                ["Reason.MapBounds"] = "矿体占地超出地图边界。",
+                ["Reason.TerrainHeight"] = "地形高度不可用。",
+                ["Reason.Water"] = "矿体占地侵入海洋或湖泊。",
+                ["Reason.TerrainUneven"] = "矿体占地的地形高差过大。",
+                ["Reason.NoBuild"] = "矿体侵入原生禁止建造范围。",
+                ["Reason.Vehicle"] = "落地占地范围内有载具。",
+                ["Reason.Building"] = "距建筑或玩家归属物外缘不足 100 米。",
+                ["Reason.Resource"] = "矿体与现有天然资源重叠。",
+                ["Reason.Player"] = "占地范围内有玩家或睡眠玩家，请先离开。",
+                ["Reason.Node"] = "与现有流星矿重叠。",
+                ["Reason.Road"] = "矿体侵入道路或铁路保护范围。",
+                ["Reason.Zone"] = "与已有活动区域重叠。",
+                ["Reason.Planned"] = "与本波其他计划矿体重叠。",
+                ["Reason.Busy"] = "已有一波正在准备或坠落。",
+                ["Reason.Storage"] = "正式结算或持久化尚未就绪。",
+                ["Reason.PreviewOre"] = "启动视觉预览前请先清理或采完现有矿体。",
+                ["Reason.Persist"] = "流星雨计划未能持久化保存。",
+                ["Direction.north"] = "北",
+                ["Direction.northeast"] = "东北",
+                ["Direction.east"] = "东",
+                ["Direction.southeast"] = "东南",
+                ["Direction.south"] = "南",
+                ["Direction.southwest"] = "西南",
+                ["Direction.west"] = "西",
+                ["Direction.northwest"] = "西北",
+            };
+            lang.RegisterMessages(english, this, "en");
+            lang.RegisterMessages(chinese, this, "zh");
+            lang.RegisterMessages(chinese, this, "zh-CN");
+        }
+        private string Text(BasePlayer player, string key, params object[] args)
+            => string.Format(CultureInfo.InvariantCulture, lang.GetMessage(key, this, player?.UserIDString), args);
+        private string Reason(BasePlayer player, string reason)
+        {
+            switch (reason)
+            {
+                case "Terrain metadata unavailable.": return Text(player, "Reason.TerrainMetadata");
+                case "Footprint outside map bounds.": return Text(player, "Reason.MapBounds");
+                case "Terrain height unavailable.": return Text(player, "Reason.TerrainHeight");
+                case "Footprint intersects disallowed water (ocean/lake).": return Text(player, "Reason.Water");
+                case "Test footprint crosses uneven terrain.": return Text(player, "Reason.TerrainUneven");
+                case "Footprint intersects a native no-build volume.": return Text(player, "Reason.NoBuild");
+                case "Vehicle inside landing footprint.": return Text(player, "Reason.Vehicle");
+                case "Less than 100 m from building/owned entity boundary.": return Text(player, "Reason.Building");
+                case "Test footprint overlaps an existing resource entity.": return Text(player, "Reason.Resource");
+                case "Player/sleeper inside test footprint; move everyone outside first.": return Text(player, "Reason.Player");
+                case "Overlapping test node.": return Text(player, "Reason.Node");
+                case "Road/rail corridor.": return Text(player, "Reason.Road");
+                case "Existing activity zone.": return Text(player, "Reason.Zone");
+                case "Overlapping planned meteor.": return Text(player, "Reason.Planned");
+                case "A wave is already preparing/falling.": return Text(player, "Reason.Busy");
+                case "Paid settlement/storage is not ready.": return Text(player, "Reason.Storage");
+                case "Clear/finish existing ore before a visual preview.": return Text(player, "Reason.PreviewOre");
+                case "Wave schedule could not be persisted.": return Text(player, "Reason.Persist");
+                default: return reason; // Preserve native exception detail and stable machine diagnostics.
+            }
+        }
+        private void Say(BasePlayer player, string key, params object[] args)
+        { if (player != null && player.IsConnected) SendReply(player, Text(player, key, args)); }
+        private void Reply(ConsoleSystem.Arg arg, string key, params object[] args)
+            => arg.ReplyWith(Text(arg.Player(), key, args));
+        private void Broadcast(string key, params object[] args)
+        {
+            foreach (var player in BasePlayer.activePlayerList)
+                if (player != null && player.IsConnected && !player.IsNpc) Say(player, key, args);
+        }
+
         protected override void LoadDefaultConfig() { settings = new Settings(); SaveConfig(); }
         protected override void LoadConfig()
         {
@@ -320,7 +513,7 @@ namespace Oxide.Plugins
             }
             if (charge.ReservedAmount > 0)
             {
-                creator.ChatMessage((plugin.settings.Rewards ? "流星矿：" : "流星矿试运行（不发资源）：") + "本枚 C4 预留 " + charge.ReservedAmount + " " + Rules.ItemName(node.Mineral) + "，剩余可采 " + node.Stock.Available + "。");
+                plugin.Say(creator, plugin.settings.Rewards ? "C4Reserved" : "C4ReservedDry", charge.ReservedAmount, plugin.Text(creator, "Mineral." + node.Mineral), node.Stock.Available);
                 return;
             }
             // DoStick is a prefix: wait until native attachment returns before removing excess C4.
@@ -459,7 +652,7 @@ namespace Oxide.Plugins
             if (!refund || !unconsumed || !charge.OwnerBound || !settings.Depletion) return;
             var actor = ActorFor(charge);
             if (!settings.Rewards)
-            { actor.Player?.ChatMessage("流星矿试运行：该枚 C4 已取消，模拟返还 1 枚（测试模式不生成物品）。"); return; }
+            { Say(actor.Player, "RefundDry"); return; }
             QueueRefund(charge);
             ProcessRefunds();
         }
@@ -557,7 +750,7 @@ namespace Oxide.Plugins
                 if (delivered.Uncertain) { node.Faulted = true; PrintError("Node #" + node.Id + " quarantined; uncertain items must not be automatically replayed."); return; }
                 node.Stock.Restore(amount - delivered.Delivered);
                 if (settings.Rewards && !auditReady) node.Faulted = true;
-                actor.Player?.ChatMessage((settings.Rewards ? "流星矿：获得 " : "流星矿试运行：模拟获得 ") + delivered.Delivered + " " + Rules.ItemName(node.Mineral) + "；剩余 " + node.Stock.Remaining + "，已预留 " + node.Stock.Reserved + "。");
+                Say(actor.Player, settings.Rewards ? "Gathered" : "GatheredDry", delivered.Delivered, Text(actor.Player, "Mineral." + node.Mineral), node.Stock.Remaining, node.Stock.Reserved);
                 if (node.Stock.Remaining == 0) CompleteNode(node);
                 else UpdateWear(node);
             }
@@ -701,7 +894,7 @@ namespace Oxide.Plugins
         {
             player = arg.Player();
             if (!Rules.MayManage(player != null && player.IsAdmin, player != null && player.IsConnected, settings.Enabled, ready))
-            { arg.ReplyWith("Requires enabled/ready test bench and a connected in-game administrator."); return false; }
+            { Reply(arg, "TestAdminRequired"); return false; }
             return true;
         }
         private static bool Number(string text, out float value)
@@ -712,11 +905,11 @@ namespace Oxide.Plugins
             if (!Manage(arg, out var player)) return;
             Sweep();
             if (!Rules.MaySpawn(player.IsAdmin, player.IsConnected, player.IsAlive(), settings.Enabled, ready, nodes.Count, settings.MaxActiveNodes))
-            { arg.ReplyWith("Must be alive; active test-node cap reached or prototype unavailable."); return; }
+            { Reply(arg, "TestUnavailable"); return; }
             var a = arg.Args?.Select(v => v.ToString()).ToArray();
             if (a == null || a.Length != 4 || Prefab(a[0]) == null || !Number(a[1], out float width) || !Rules.ValidWidth(width) ||
                 !Number(a[2], out float x) || !Number(a[3], out float z))
-            { arg.ReplyWith("Usage: meteor.node.spawn stone|metal|sulfur|hqm 10|20|30 <world X> <world Z>"); return; }
+            { Reply(arg, "SpawnUsage"); return; }
             SpawnAt(arg, a[0], width, new Vector3(x, 0f, z));
         }
         private void SpawnAt(ConsoleSystem.Arg arg, string mineral, float width, Vector3 point, bool? avoidNaturalResources = null)
@@ -724,7 +917,7 @@ namespace Oxide.Plugins
             try
             {
                 string problem = ValidateSite(ref point, width, avoidNaturalResources ?? settings.AvoidNaturalResources);
-                if (problem != null) { arg.ReplyWith("Rejected: " + problem); return; }
+                if (problem != null) { Reply(arg, "Rejected", Reason(arg.Player(), problem)); return; }
                 var created = GameManager.server.CreateEntity(Prefab(mineral), point, Quaternion.identity);
                 var ore = created as OreResourceEntity;
                 if (ore == null)
@@ -750,16 +943,16 @@ namespace Oxide.Plugins
                     Physics.SyncTransforms();
                     if (!ore.GetComponentsInChildren<Collider>().Any(c => c != null && c.enabled && !c.isTrigger))
                         throw new Exception("No active physical collider; refuse invisible/non-colliding test.");
-                    arg.ReplyWith("Created controlled test #" + node.Id + "; depletion=" + settings.Depletion + "; rewards=" + settings.Rewards + "; weak points disabled. " + Report(node));
+                    Reply(arg, "Spawned", node.Id, settings.Depletion, settings.Rewards, Report(node));
                 }
                 catch { RemoveNode(node); throw; }
             }
-            catch (Exception ex) { arg.ReplyWith("No test node retained: " + ex.Message); }
+            catch (Exception ex) { Reply(arg, "SpawnFailed", Reason(arg.Player(), ex.Message)); }
         }
         [ConsoleCommand("meteor.node.status")]
         private void StatusCommand(ConsoleSystem.Arg arg)
         {
-            if (arg.Player() != null && !arg.Player().IsAdmin) { arg.ReplyWith("Administrator only."); return; }
+            if (arg.Player() != null && !arg.Player().IsAdmin) { Reply(arg, "AdminOnly"); return; }
             arg.ReplyWith("Enabled=" + settings.Enabled + "; ready=" + ready + "; nodes=" + nodes.Count +
                 "; pendingC4=" + charges.Count(p => !p.Value.Consumed && p.Key != null && !p.Key.IsDestroyed) + "; rewards=" + (settings.Rewards ? "live" : "0") + "; depletion=" + settings.Depletion + "; crates=" + crates.Count + "; automaticWaves=" + settings.Automatic + "; oceanLevel=" + WaterSystem.OceanLevel +
                 (arg.Args != null && arg.Args.Length == 1 && arg.Args[0] == "details" ? "\n" + string.Join("\n", nodes.Values.Where(n => n.Ore != null && !n.Ore.IsDestroyed).Select(Report)) : ""));
@@ -768,16 +961,16 @@ namespace Oxide.Plugins
         private void PointCommand(ConsoleSystem.Arg arg)
         {
             if (arg.Player() != null || !settings.Enabled || !ready || unloading)
-            { arg.ReplyWith("Requires server console and enabled/ready test bench."); return; }
+            { Reply(arg, "ServerTestRequired"); return; }
             Sweep();
             var players = BasePlayer.activePlayerList.Where(p => p != null && !p.IsNpc && p.IsConnected).ToArray();
             if (players.Length != 1 || !players[0].IsAlive() || nodes.Count >= settings.MaxActiveNodes)
-            { arg.ReplyWith("Requires exactly one living connected tester and a free node slot."); return; }
+            { Reply(arg, "OneTesterRequired"); return; }
             var a = arg.Args?.Select(v => v.ToString()).ToArray();
             if (a == null || (a.Length != 4 && a.Length != 5) || Prefab(a[0]) == null ||
                 !Number(a[1], out float width) || !Rules.ValidWidth(width) || !Number(a[2], out float x) || !Number(a[3], out float z) ||
                 (a.Length == 5 && a[4] != "allow-natural"))
-            { arg.ReplyWith("Usage: meteor.node.testpoint stone|metal|sulfur|hqm 10|20|30 <X> <Z> [allow-natural]"); return; }
+            { Reply(arg, "PointUsage"); return; }
             SpawnAt(arg, a[0], width, new Vector3(x, 0f, z), a.Length == 5 ? false : settings.AvoidNaturalResources);
         }
         [ConsoleCommand("meteor.node.testnear")]
@@ -785,16 +978,16 @@ namespace Oxide.Plugins
         {
             // Server console/RCON only. No player identity input or permissions granted to players.
             if (arg.Player() != null || !settings.Enabled || !ready || unloading)
-            { arg.ReplyWith("Requires server console and enabled/ready test bench."); return; }
+            { Reply(arg, "ServerTestRequired"); return; }
             Sweep();
             var players = BasePlayer.activePlayerList.Where(p => p != null && !p.IsNpc && p.IsConnected).ToArray();
             if (players.Length != 1 || !players[0].IsAlive() || nodes.Count >= settings.MaxActiveNodes)
-            { arg.ReplyWith("Requires exactly one living connected player and a free test-node slot."); return; }
+            { Reply(arg, "OnePlayerRequired"); return; }
             var a = arg.Args?.Select(v => v.ToString()).ToArray();
             float searchLimit = 560f;
             if (a == null || (a.Length < 2 || a.Length > 4) || Prefab(a[0]) == null || !Number(a[1], out float width) || !Rules.ValidWidth(width) ||
                 (a.Length >= 3 && (!Number(a[2], out searchLimit) || searchLimit < 160f || searchLimit > 1000f)) || (a.Length == 4 && a[3] != "allow-natural"))
-            { arg.ReplyWith("Usage: meteor.node.testnear stone|metal|sulfur|hqm 10|20|30 [search radius 160..1000m] [allow-natural]"); return; }
+            { Reply(arg, "NearUsage"); return; }
             bool avoidNatural = a.Length == 4 ? false : settings.AvoidNaturalResources; // Explicit override retained for older diagnostic workflows.
             Vector3 origin = players[0].transform.position;
             string reason = "No nearby candidate.";
@@ -818,14 +1011,12 @@ namespace Oxide.Plugins
                     {
                         string[] directions = { "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" };
                         int direction = (int)Math.Round(i * 8d / 24d) % 8;
-                        arg.ReplyWith("Test #" + node.Id + "; direction=" + directions[direction] + "; horizontal distance=" + radius +
-                            "m; center=" + Vec(point) + "; " + Report(node));
+                        Reply(arg, "NearbyCreated", node.Id, Text(arg.Player(), "Direction." + directions[direction]), radius, Vec(point), Report(node));
                     }
                     return;
                 }
             }
-            arg.ReplyWith("No safe nearby point within " + searchLimit + " m. Nothing spawned. Rejections: " +
-                string.Join("; ", rejections.Select(p => p.Key + "=" + p.Value)));
+            Reply(arg, "NearbyFailed", searchLimit, string.Join("; ", rejections.Select(p => Reason(arg.Player(), p.Key) + "=" + p.Value)));
         }
         private string ValidateSite(ref Vector3 point, float width, bool avoidNaturalResources = true)
         {
@@ -914,7 +1105,7 @@ namespace Oxide.Plugins
             node = null;
             if (!Manage(arg, out var player)) return false;
             if (arg.Args == null || arg.Args.Length < 1 || !int.TryParse(arg.Args[0].ToString(), out int id) || !nodes.TryGetValue(id, out node) || node.Ore == null || node.Ore.IsDestroyed)
-            { arg.ReplyWith("Unknown live test ID. Use meteor.node.list."); return false; }
+            { Reply(arg, "UnknownNode"); return false; }
             return true;
         }
         private static string Vec(Vector3 v) => string.Format(CultureInfo.InvariantCulture, "({0:F2},{1:F2},{2:F2})", v.x, v.y, v.z);
@@ -936,7 +1127,7 @@ namespace Oxide.Plugins
         private void ListCommand(ConsoleSystem.Arg arg)
         {
             if (!Manage(arg, out var player)) return;
-            Sweep(); arg.ReplyWith(nodes.Count == 0 ? "No test nodes." : string.Join("\n", nodes.Values.Select(Report)));
+            Sweep(); arg.ReplyWith(nodes.Count == 0 ? Text(arg.Player(), "NoNodes") : string.Join("\n", nodes.Values.Select(Report)));
         }
         [ConsoleCommand("meteor.node.inspect")]
         private void InspectCommand(ConsoleSystem.Arg arg) { if (Select(arg, out var node)) arg.ReplyWith(Report(node)); }
@@ -945,7 +1136,7 @@ namespace Oxide.Plugins
         {
             if (!Select(arg, out var node)) return;
             if (arg.Args.Length != 2 || !Number(arg.Args[1].ToString(), out float fraction) || !Rules.ValidFraction(fraction))
-            { arg.ReplyWith("Usage: meteor.node.stage <test ID> <health fraction .01..1>; native stage thresholds apply."); return; }
+            { Reply(arg, "StageUsage"); return; }
             ApplyWearFraction(node, fraction);
             arg.ReplyWith(Report(node));
         }
@@ -955,7 +1146,7 @@ namespace Oxide.Plugins
             if (!Select(arg, out var node)) return;
             var ray = arg.Player().eyes.HeadRay();
             if (!Physics.Raycast(ray, out RaycastHit hit, 200f, ~0, QueryTriggerInteraction.Ignore))
-            { arg.ReplyWith("No server collider hit within 200 m."); return; }
+            { Reply(arg, "NoRayHit"); return; }
             bool same = ReferenceEquals(hit.collider.GetComponentInParent<OreResourceEntity>(), node.Ore);
             arg.ReplyWith("First server ray hit selected ore=" + same + "; distance=" + hit.distance.ToString("F2", CultureInfo.InvariantCulture) + "; point=" + Vec(hit.point));
         }
@@ -963,9 +1154,9 @@ namespace Oxide.Plugins
         private void ClearCommand(ConsoleSystem.Arg arg)
         {
             if (!Manage(arg, out var player)) return;
-            if (arg.Args == null || arg.Args.Length != 1) { arg.ReplyWith("Usage: meteor.node.clear <test ID>|all"); return; }
-            if (arg.Args[0] == "all") { foreach (var node in nodes.Values.ToArray()) RemoveNode(node); foreach (var crate in crates.Keys.ToArray()) RemoveCrate(crate); arg.ReplyWith("Owned nodes, attached C4 and reward crates cleared; delivered items untouched."); }
-            else if (Select(arg, out var node)) { RemoveNode(node); arg.ReplyWith("Test node and attached C4 cleared; depletion mode cancels pending reservations."); }
+            if (arg.Args == null || arg.Args.Length != 1) { Reply(arg, "ClearUsage"); return; }
+            if (arg.Args[0] == "all") { foreach (var node in nodes.Values.ToArray()) RemoveNode(node); foreach (var crate in crates.Keys.ToArray()) RemoveCrate(crate); Reply(arg, "AllCleared"); }
+            else if (Select(arg, out var node)) { RemoveNode(node); Reply(arg, "NodeCleared"); }
         }
         // Full event orchestration. Native ore/settlement implementation above derives from the accepted bench.
         private sealed partial class Settings
@@ -1217,7 +1408,7 @@ namespace Oxide.Plugins
             eventState.Points = eventState.Points.OrderByDescending(p => p.Width).ToList();
             planningIndex = searchAttempts = 0; rejectedSites.Clear(); eventState.Phase = "Planning";
             if (!SaveEventState()) throw new Exception("Wave schedule could not be persisted.");
-            if (!preview) PrintToChat(immediate ? "流星雨即将抵达！抬头留意天空。" : "流星雨将在 " + Math.Ceiling(settings.WarningSeconds / 60f) + " 分钟后抵达，准备好工具与炸药！");
+            if (!preview) Broadcast(immediate ? "IncomingNow" : "IncomingWarning", Math.Ceiling(settings.WarningSeconds / 60f));
         }
         private void TickEvent()
         {
@@ -1270,7 +1461,7 @@ namespace Oxide.Plugins
         private void PostponeWave(string reason)
         {
             PrintWarning("Wave postponed: " + reason + "; attempts=" + searchAttempts + "; no clearance was relaxed.");
-            if (!eventState.Preview) PrintToChat("流星雨暂时推迟，尚未找到足够安全的落点。");
+            if (!eventState.Preview) Broadcast("Postponed");
             eventState.Phase = "Idle"; eventState.Points.Clear(); eventState.NextUtc = Now + settings.RetryMinutes * 60d + settings.WarningSeconds;
             siteEntities = null; SaveEventState();
         }
@@ -1391,7 +1582,7 @@ namespace Oxide.Plugins
         private bool Admin(ConsoleSystem.Arg arg)
         {
             if (arg.Player() == null || arg.Player().IsAdmin) return true;
-            arg.ReplyWith("Administrator only."); return false;
+            Reply(arg, "AdminOnly"); return false;
         }
         [ConsoleCommand("meteor.status")]
         private void EventStatus(ConsoleSystem.Arg arg)
@@ -1407,29 +1598,29 @@ namespace Oxide.Plugins
         private void EventStart(ConsoleSystem.Arg arg)
         {
             if (!Admin(arg) || !ready) return;
-            if (arg.Args != null && (arg.Args.Length > 1 || arg.Args.Length == 1 && arg.Args[0] != "now")) { arg.ReplyWith("Usage: meteor.start [now]; now bypasses warning for admin acceptance only."); return; }
-            try { BeginWave(false, arg.Args != null && arg.Args.Length == 1); arg.ReplyWith("Paid wave queued; safe-site planning started."); }
-            catch (Exception ex) { arg.ReplyWith(ex.Message); }
+            if (arg.Args != null && (arg.Args.Length > 1 || arg.Args.Length == 1 && arg.Args[0] != "now")) { Reply(arg, "StartUsage"); return; }
+            try { BeginWave(false, arg.Args != null && arg.Args.Length == 1); Reply(arg, "WaveQueued"); }
+            catch (Exception ex) { Reply(arg, "CommandFailed", Reason(arg.Player(), ex.Message)); }
         }
         [ConsoleCommand("meteor.preview")]
         private void EventPreview(ConsoleSystem.Arg arg)
         {
             if (!Admin(arg) || !ready) return;
-            if (settings.Automatic) { arg.ReplyWith("Turn automatic events off before a visual preview."); return; }
-            try { BeginWave(true, true); arg.ReplyWith("Unpaid visual preview queued; no mining rewards. Attached C4 is cancelled/refunded in reward mode."); }
-            catch (Exception ex) { arg.ReplyWith(ex.Message); }
+            if (settings.Automatic) { Reply(arg, "AutoOffRequired"); return; }
+            try { BeginWave(true, true); Reply(arg, "PreviewQueued"); }
+            catch (Exception ex) { Reply(arg, "CommandFailed", Reason(arg.Player(), ex.Message)); }
         }
         [ConsoleCommand("meteor.stop")]
         private void EventStop(ConsoleSystem.Arg arg)
-        { if (!Admin(arg) || !ready) return; settings.Automatic = false; CancelWave(true); SaveConfig(); arg.ReplyWith("Automatic events stopped; ore/flight cancelled, pending C4 refunds processed. Earned crates keep their deadlines."); }
+        { if (!Admin(arg) || !ready) return; settings.Automatic = false; CancelWave(true); SaveConfig(); Reply(arg, "EventsStopped"); }
         [ConsoleCommand("meteor.auto")]
         private void EventAuto(ConsoleSystem.Arg arg)
         {
             if (!Admin(arg) || !ready) return;
-            if (arg.Args == null || arg.Args.Length != 1 || (arg.Args[0] != "on" && arg.Args[0] != "off")) { arg.ReplyWith("Usage: meteor.auto on|off"); return; }
+            if (arg.Args == null || arg.Args.Length != 1 || (arg.Args[0] != "on" && arg.Args[0] != "off")) { Reply(arg, "AutoUsage"); return; }
             bool enabled = arg.Args[0] == "on";
-            if (enabled && (!settings.Rewards || !settings.Depletion || !auditReady || !eventStorageReady)) { arg.ReplyWith("Paid settlement/storage unavailable."); return; }
-            settings.Automatic = enabled; SaveConfig(); SaveEventState(); arg.ReplyWith("Automatic=" + enabled + "; existing next schedule retained.");
+            if (enabled && (!settings.Rewards || !settings.Depletion || !auditReady || !eventStorageReady)) { Reply(arg, "SettlementUnavailable"); return; }
+            settings.Automatic = enabled; SaveConfig(); SaveEventState(); Reply(arg, "AutoSet", enabled);
         }
         [ConsoleCommand("meteor.audit")]
         private void EventAudit(ConsoleSystem.Arg arg)
@@ -1438,19 +1629,19 @@ namespace Oxide.Plugins
             if (arg.Args != null && arg.Args.Length == 3 && arg.Args[0] == "retrycrate" && arg.Args[2] == "unissued")
             {
                 var debt = eventState.OwedCrates.FirstOrDefault(d => d.Id == arg.Args[1] && d.State == "Review");
-                if (debt == null || eventState.Crates.Any(c => c.Debt == debt.Id)) { arg.ReplyWith("Unknown debt or existing owned crate; nothing replayed."); return; }
+                if (debt == null || eventState.Crates.Any(c => c.Debt == debt.Id)) { Reply(arg, "CrateRetryRejected"); return; }
                 debt.State = "Pending"; debt.RetryUtc = Now; SaveEventState();
-                arg.ReplyWith("Operator confirmed reward was never issued; earned crate queued once."); return;
+                Reply(arg, "CrateRetryQueued"); return;
             }
             if (arg.Args != null && arg.Args.Length == 2 && arg.Args[0] == "acknowledge")
             {
                 var receipt = audit.Receipts.FirstOrDefault(r => r.Id == arg.Args[1] && r.State != "Committed");
-                if (receipt == null) { arg.ReplyWith("Unknown unresolved receipt."); return; }
+                if (receipt == null) { Reply(arg, "UnknownReceipt"); return; }
                 // Operator has reviewed native inventory/world evidence; acknowledgement never replays payment.
                 receipt.State = "Committed";
                 var ticket = audit.Tickets.FirstOrDefault(t => t.Id == receipt.Ticket); if (ticket != null) ticket.State = "Reviewed";
                 auditReady = audit.Receipts.All(r => r.State == "Committed") && audit.Tickets.All(t => t.State != "Uncertain");
-                SaveAudit(); arg.ReplyWith("Review recorded without replay; reload to restore normal readiness."); return;
+                SaveAudit(); Reply(arg, "ReviewRecorded"); return;
             }
             arg.ReplyWith("Receipts=" + audit.Receipts.Count + "; pendingRefunds=" + audit.Tickets.Count(t => t.State == "RefundDue") +
                 "\n" + string.Join("\n", audit.Receipts.Where(r => r.State != "Committed").Select(r => r.Id + ": " + r.Item + " " + r.Delivered + "/" + r.Requested + " " + r.State)) +

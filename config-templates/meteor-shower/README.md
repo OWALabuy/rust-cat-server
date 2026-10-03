@@ -39,6 +39,12 @@
 
 ## 当前维护状态
 
-1.0.1 源码、模板及运行配置已采用服主最新选点规则，10:33 经服主授权重载，旧波清理，新正式波 7 颗全部落地。`MonumentGap` 已删除；运行 `AvoidNaturalResources=false`、`AllowRivers=true`、`Automatic=false`、`Points=[]`。首波 130 次候选找齐 7 点，约 2.8 秒进入坠落；尚未专门验收河流落矿、禁建边界几何、客户端可见性或多波性能。
+1.0.1 源码、模板及运行配置已采用服主最新选点规则，10:33 经服主授权重载，旧波清理，新正式波 7 颗全部落地。`MonumentGap` 已删除；运行 `AvoidNaturalResources=false`、`AllowRivers=true`、`Automatic=true`（服主随后要求开启）、`Points=[]`。首波 130 次候选找齐 7 点，约 2.8 秒进入坠落；尚未专门验收河流落矿、禁建边界几何、客户端可见性或多波性能。
 
-可选本服管理员辅助插件 `MeteorShowerAdminView` 只提供服务端命令：`meteor.admin.teleport [矿编号]` 在唯一在线活玩家时传送至已落地正式矿旁安全位置；`meteor.admin.network` 只读查看矿的同步状态；`meteor.admin.resync <矿编号>` 重建客户端副本并改为落地静态同步，不增减矿量、物资或箱子。均不提供玩家权限或免费消耗品。
+可选本服管理员辅助插件 `MeteorShowerAdminView` 只提供服务端命令：`meteor.admin.teleport [矿编号]` 在唯一在线活玩家时传送至已落地正式矿旁安全位置；`meteor.admin.top [矿编号]` 直接传至矿体最高碰撞范围上方 0.5 米，默认最大正式矿，不做站位／碰撞检查（管理员自行使用 noclip／无敌）；多人时可定位唯一在线管理员，目标不明确则拒绝；`meteor.admin.network` 只读查看矿的同步状态；`meteor.admin.resync <矿编号>` 重建客户端副本并改为落地静态同步，不增减矿量、物资或箱子。均不提供玩家权限或免费消耗品。
+
+## 提示语与语言
+
+主插件源码 1.0.2 已补齐 `LoadDefaultMessages`，支持 `en`、`zh`、`zh-CN`。预告／推迟逐位在线真人玩家按语言发送，采矿、C4 预留、模拟返还、矿种名和管理员操作提示同样走语言键；已知拒绝原因与方位也翻译。默认英文，中文两种代码内容一致，未配置语言沿用框架回退。`meteor.status`／审计的机器字段、诊断报告和原生异常详情保留技术格式，方便运维检索。
+
+主插件下次受控重载后会生成 `carbon/lang/en/MeteorShower.json`、`carbon/lang/zh/MeteorShower.json`、`carbon/lang/zh-CN/MeteorShower.json`；自定义提示时保留 `{0}` 等格式参数，运行语言文件不纳入 Git。当前活动运行 1.0.1，未为提示语改动清掉新波；1.0.2 已编译并行为验证，但尚未部署。管理员辅助插件 0.1.2 已单独更新并生成相同三种语言的 `MeteorShowerAdminView.json`，不重载主插件或修改矿量。自动刷新开启与本轮顶部传送记录见交付文档。

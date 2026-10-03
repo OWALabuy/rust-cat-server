@@ -49,7 +49,19 @@ for name in ('ValidateEventConfig', 'LoadEventState', 'RandomInterval', 'SaveEve
 for name in ('Tier', 'C4Required', 'FlightPoint', 'Gap'):
     parts.append(re.search(r'^        private (?:static )?[^\n]+\b' + name + r'\([^;]+;', SOURCE, re.M).group())
 
+# Exercise the actual i18n helpers with per-player language and English fallback.
+parts.append(extract(r'^        protected override void LoadDefaultMessages\(').replace('protected override', 'private'))
+parts.append(extract(r'^        private string Reason\('))
+for helper in ('Say', 'Broadcast'):
+    parts.append(extract(r'^        private void ' + helper + r'\('))
+for helper in ('Text', 'Reply'):
+    parts.append(re.search(r'^        private (?:string|void) ' + helper + r'\([^;]+;', SOURCE, re.M).group())
 stubs = base.STUBS.replace('MeteorShowerPrototype', 'MeteorShower')
+stubs = stubs.replace('public ulong userID=123;', 'public ulong userID=123;public string UserIDString=>userID.ToString();')
+stubs = stubs.replace('class MeteorShower {', 'class MeteorShower {private FakeLang lang=new FakeLang();private void SendReply(BasePlayer player,string text){player.ChatMessage(text);Chats.Add(text);}')
+stubs += r'''
+class FakeLang {public Dictionary<string,Dictionary<string,string>> Tables=new Dictionary<string,Dictionary<string,string>>();public Dictionary<string,string> Languages=new Dictionary<string,string>();public void RegisterMessages(Dictionary<string,string> texts,object plugin,string language){Tables[language]=texts;}public string GetMessage(string key,object plugin,string userId){string locale=userId!=null&&Languages.TryGetValue(userId,out var selected)?selected:"en";return Tables.TryGetValue(locale,out var table)&&table.TryGetValue(key,out var found)?found:Tables["en"].TryGetValue(key,out var english)?english:key;}}
+'''
 stubs = stubs.replace('class Plugin {', 'class Plugin {public object Call(string name,params object[] args)=>name=="GetZoneIDs"?Array.Empty<string>():null;')
 stubs = stubs.replace('class JsonPropertyAttribute', 'class PluginReferenceAttribute:Attribute {} class JsonPropertyAttribute')
 stubs = stubs.replace('struct Bounds {public Vector3 center,size;}', '''struct Bounds {public Vector3 center,size;public Bounds(Vector3 c,Vector3 s){center=c;size=s;}public Vector3 min=>center-size*.5f;public Vector3 max=>center+size*.5f;public void Expand(float n){size+=Vector3.one*n;}public bool Contains(Vector3 p)=>p.x>=min.x&&p.x<=max.x&&p.y>=min.y&&p.y<=max.y&&p.z>=min.z&&p.z<=max.z;public bool IntersectRay(Ray ray,out float distance){distance=0;return false;}}''')
@@ -80,13 +92,26 @@ stubs += '''
 stubs = stubs.replace('class MeteorShower {', 'static class ConVar {public static class Server {public static int seed=42,worldsize=4000;}}static class SaveRestore {public static DateTime SaveCreatedTime=new DateTime(2026,10,3,0,0,0,DateTimeKind.Utc);}\nclass MeteorShower {')
 # Reuse actual-core regression scenarios; fixture reset is isolated from live data.
 tests = base.TESTS[:base.TESTS.index(' static void Main(){')].replace('MeteorShowerPrototype', 'MeteorShower')
-tests = tests.replace('Time.realtimeSinceStartup=0;Interface.', 'Time.realtimeSinceStartup=0;Snapshots.Clear();BaseNetworkable.serverEntities.Clear();GameManager.server.AutoFactory=false;Interface.')
+tests = tests.replace('Time.realtimeSinceStartup=0;Interface.', 'Time.realtimeSinceStartup=0;BasePlayer.activePlayerList.Clear();Snapshots.Clear();BaseNetworkable.serverEntities.Clear();GameManager.server.AutoFactory=false;Interface.')
+tests = tests.replace('模拟返还', 'simulated refund')
+tests = tests.replace('t.settings.Enabled=true;', 't.LoadDefaultMessages();t.settings.Enabled=true;')
 # Formal unload preserves earned crates; each isolated Boot starts a new fake world.
 # Pure prototype test expected failed audits to be swallowed; production rejects corrupt reads.
 tests += r'''
  static void EventChecks(){
+  var locale=Boot(true);var en=new BasePlayer{userID=1};var zh=new BasePlayer{userID=2};var cn=new BasePlayer{userID=3};var fallback=new BasePlayer{userID=4};
+  locale.lang.Languages[zh.UserIDString]="zh";locale.lang.Languages[cn.UserIDString]="zh-CN";locale.lang.Languages[fallback.UserIDString]="missing";
+  BasePlayer.activePlayerList.AddRange(new[]{en,zh,cn,fallback,new BasePlayer{IsConnected=false},new BasePlayer{IsNpc=true}});
+  locale.Broadcast("IncomingWarning",5);
+  Check(en.Messages.Single().Contains("5 minutes")&&zh.Messages.Single().Contains("5 分钟")&&cn.Messages.Single()==zh.Messages.Single()&&fallback.Messages.Single()==en.Messages.Single(),"mixed language broadcast and unsupported-language fallback");
+  Check(locale.Chats.Count==4,"broadcast excludes disconnected players and NPCs");
+  locale.Say(zh,"C4Reserved",500,locale.Text(zh,"Mineral.hqm"),4500);Check(zh.Messages.Last().Contains("500 高品质金属矿")&&zh.Messages.Last().Contains("4500"),"C4 reservation includes localized mineral and exact amounts");
+  locale.Say(en,"Gathered",500,locale.Text(en,"Mineral.hqm"),4500,1000);Check(en.Messages.Last().Contains("500 high quality metal ore")&&en.Messages.Last().Contains("4500")&&en.Messages.Last().Contains("1000"),"mining settlement English amounts preserved");
+  foreach(var language in new[]{"en","zh","zh-CN"})foreach(var key in locale.lang.Tables["en"].Keys)Check(locale.lang.Tables[language].ContainsKey(key)&&!string.IsNullOrWhiteSpace(locale.lang.Tables[language][key]),"all message keys translated");
+  Check(locale.Reason(zh,"Footprint intersects a native no-build volume.").Contains("禁止建造")&&locale.Reason(en,"Footprint intersects a native no-build volume.")=="Footprint intersects a native no-build volume.","known rejection follows player language");Check(locale.Reason(zh,"native diagnostic")=="native diagnostic","unknown native diagnostics retained");locale.Say(null,"Gathered",1,"ore",0,0);locale.Unload();
+
   for(int wave=0;wave<100;wave++){
-   var t=Boot(true);t.BeginWave(false,false);var plans=t.eventState.Points;
+   var t=Boot(true);BasePlayer.activePlayerList.Add(new BasePlayer());t.BeginWave(false,false);var plans=t.eventState.Points;
    Check(plans.Count>=7&&plans.Count<=10,"wave count range");Check(plans.Select(p=>p.Mineral).Distinct().Count()==4,"four minerals guaranteed");
    Check(plans.Count(p=>p.Width==30&&p.ContainsCrate)==1&&plans.Count(p=>p.Width==20&&p.ContainsCrate)==2&&plans.Where(p=>p.Width==10).All(p=>!p.ContainsCrate),"default sizes and boxes");
    Check(t.Chats.Count==1&&!t.Chats[0].Contains("X")&&Near((float)t.eventState.DueUtc-(float)t.Now,300),"generic five-minute warning");t.Unload();
