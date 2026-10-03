@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "items": [
     {
       "shortname": "scrap",
@@ -1784,6 +1784,17 @@
       "cleanup": true,
       "durability": true,
       "itemid": -582782051,
+      "any_skin": true
+    },
+    {
+      "shortname": "electric.generator.small",
+      "name": "Test Generator",
+      "group": "经营补给",
+      "buy": 500,
+      "sell": 100,
+      "cleanup": false,
+      "durability": true,
+      "itemid": -295829489,
       "any_skin": true
     }
   ]

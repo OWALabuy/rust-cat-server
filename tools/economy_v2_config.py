@@ -6,7 +6,7 @@ import argparse,copy,json,datetime,os,tempfile,shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 CATALOG=ROOT/'config-templates/gui-shop/economy-v2-catalog.json'
-GROUPS={'基础资源':'基础补缺','武器':'枪械回收','弹药与爆炸物':'战利品收购','组件':'组件回收','枪配':'枪配回收','装备与设施':'装备设施回收','农业沿用试价':'农业收购','普通卡':'门卡买卖','油井活动卡':'油井卡回收'}
+GROUPS={'基础资源':'基础补缺','武器':'枪械回收','弹药与爆炸物':'战利品收购','组件':'组件回收','枪配':'枪配回收','装备与设施':'装备设施回收','农业沿用试价':'农业收购','普通卡':'门卡买卖','油井活动卡':'油井卡回收','经营补给':'经营补给'}
 def prepare(current,catalog):
  result=copy.deepcopy(current);items=result['Shop - Shop List'];categories=result['Shop - Shop Categories'];safe=[];groups={}
  template=copy.deepcopy(items['Wood']);cat_template=copy.deepcopy(categories['农业收购'])
@@ -30,7 +30,7 @@ def prepare(current,catalog):
   extras=[k for k in existing['Items']if k not in safe]if existing else []
   cat=categories.setdefault(name,copy.deepcopy(cat_template))
   cat.update({'DisplayName':name,'EnabledCategory':True,'Permission':'','Currency':'','EnableNPC':False,'NPCId':'','NpcIds':[],
-   'Items':keys+extras,'Description':'余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。'})
+   'Items':keys+extras,'Description':('余额：{0} 猫币。普通种子用于开田与断种补救；测试发电机可购买或手动回收，不参与一键清包。' if name=='经营补给' else '余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。')})
  result['Safe recycling item keys']=safe
  result['Enable Shop Sell All Button']=True
  # Legacy or deferred rows must not silently restore quotas.
