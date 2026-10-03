@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.2.2")]
+    [Info("OilRigWaves", "OWALabuy", "0.2.3")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -1170,9 +1170,8 @@ namespace Oxide.Plugins
             return null;
         }
         // BEGIN ACTUAL LOOT OPEN -- exercised by a deferred-hook production harness.
-        private void OnLootEntity(PlayerLoot playerLoot, BaseEntity entity)
+        private void OnLootEntity(BasePlayer player, BaseEntity entity)
         {
-            var player = playerLoot?.GetCastedEntity();
             var r = Claim(entity);
             if (r == null || r.Progress.Phase != Phase.AwaitingLoot) return;
             // StartLootingEntity may call this before the container is attached to PlayerLoot.
@@ -1203,15 +1202,18 @@ namespace Oxide.Plugins
             if (LootRule(player, entity) != null) return false;
             var r = Claim(entity);
             if (r == null || r.Progress.Phase != Phase.AwaitingLoot) return true;
-            // QuickSort/direct moves cannot take unopened rewards without the actual-open transition.
-            return !r.Entities.Any(x => x.Id == entity.net.ID.Value && (x.Kind == "main" || x.Kind == "crate"));
+            // A missed/delayed open notification must not strand an attached, authorized loot UI.
+            // This runs the same guarded, durable transition; probes without actual attachment still do nothing.
+            StartActualLoot(player, entity);
+            if (LootRule(player, entity) != null) return false;
+            return r.Progress.Phase != Phase.AwaitingLoot || !r.Entities.Any(x => x.Id == entity.net.ID.Value && (x.Kind == "main" || x.Kind == "crate"));
         }
         // END ACTUAL LOOT OPEN
         private object CanLootEntity(BasePlayer player, StorageContainer entity) => LootRule(player, entity);
         private object CanLootEntity(BasePlayer player, LootableCorpse entity) => LootRule(player, entity);
         private object CanLootEntity(BasePlayer player, DroppedItemContainer entity) => LootRule(player, entity);
         private object QuickSortExcluded(BasePlayer player, BaseEntity entity) => Claim(entity) != null && !TransferAllowed(player, entity) ? (object)true : null;
-        private object CanMoveItem(Item item, PlayerInventory inventory, ItemContainerId target, int slot, int amount)
+        private object CanMoveItem(Item item, PlayerInventory inventory, ItemContainerId target, int slot, int amount, ItemMoveModifier modifiers)
         {
             var sourceEntity = item?.parent?.entityOwner;
             if (sourceEntity == null) return null;
@@ -1220,7 +1222,7 @@ namespace Oxide.Plugins
             // Server-side transfers with no player cannot bypass the activity owner list.
             return inventory?.GetCastedEntity() == null || !TransferAllowed(inventory.GetCastedEntity(), sourceEntity) ? (object)false : null;
         }
-        private object CanAcceptItem(ItemContainer destination, Item item, int targetPos)
+        private object CanAcceptItem(ItemContainer destination, Item item, int targetPos, BasePlayer player)
         {
             var source = item?.parent?.entityOwner;
             if (source == null || Claim(source) == null || destination == item.parent) return null;
@@ -1263,6 +1265,26 @@ namespace Oxide.Plugins
             if (run != null) { SendReply(player, "油井 " + TierName(run.Tier) + " · " + run.Progress.Phase + " · 波次 " + run.Progress.Wave + "/" + run.Progress.Waves); return; }
             SendReply(player, "持活动卡刷已验证的油井红卡房开启；门票仅成功开场消耗一次。技术中断门票待领可用 /oilrig claim。");
         }
+        private object[] EntryDiagnostics()
+        {
+            var monuments = Monuments.ToArray();
+            var boxes = BaseNetworkable.serverEntities.OfType<HackableLockedCrate>().Where(c => !c.IsDestroyed).ToArray();
+            return settings.Layouts.Where(l => l != null).Select(l => {
+                var matches = monuments.Where(m => m.name == l.MonumentPrefab && Vector3.Distance(m.transform.position, l.MonumentPosition.Vector) < 1f).ToArray();
+                var monument = matches.Length == 1 ? matches[0] : null;
+                var reader = monument == null ? null : NearEntity<CardReader>(monument.transform.TransformPoint(l.Reader.Vector), l.MatchTolerance);
+                var door = monument == null ? null : NearEntity<Door>(monument.transform.TransformPoint(l.Door.Vector), l.MatchTolerance);
+                var main = monument == null ? null : FindNativeMain(boxes, monument, monuments, l.NativeMainPrefab, monument.transform.TransformPoint(l.MainCrate.Vector), l.MatchTolerance);
+                var probe = monument == null ? null : new Run { Origin = new Point(monument.transform.position), Yaw = monument.transform.eulerAngles.y, Layout = l };
+                int extras = monument == null ? 0 : boxes.Count(c => c != main && c.PrefabName == l.NativeMainPrefab &&
+                    (HasMapSpawnLink(c, monument, monuments) || BoxContains(probe, c.transform.position)));
+                return (object)new { site = l.Id, bound = l.RuntimeBound, mapMatches = l.MapId == SaveRestore.WipeId,
+                    readerPresent = reader != null, readerPowered = reader != null && reader.IsPowered(),
+                    doorClosed = door != null && !door.IsOpen(), nativeMainPresent = main != null,
+                    nativeMainReady = main != null && !main.IsBeingHacked() && !main.IsFullyHacked() && !main.HasBeenLooted(),
+                    extraNativeCrates = extras, siteOccupied = sites.ContainsKey(l.Id) };
+            }).ToArray();
+        }
         [ConsoleCommand("oilrig.status")]
         private void Status(ConsoleSystem.Arg arg)
         {
@@ -1287,6 +1309,7 @@ namespace Oxide.Plugins
                 persistenceFault = ioFailed,
                 configuredLayouts = settings?.Layouts?.Count ?? 0,
                 boundLayouts = settings?.Layouts?.Count(l => l != null && l.RuntimeBound) ?? 0,
+                entries = EntryDiagnostics(),
                 verifiedLayouts = settings?.Layouts?.Count(l => l != null && l.Verified && l.MapId == SaveRestore.WipeId) ?? 0,
                 activeEvents = data?.Runs?.Count(IsActive) ?? 0,
                 firstWaveDelaySeconds = 60,

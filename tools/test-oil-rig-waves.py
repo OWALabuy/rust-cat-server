@@ -20,6 +20,9 @@ def main():
     loot_rule = '        private object LootRule(' + source.split('        private object LootRule(',1)[1].split('// BEGIN ACTUAL LOOT OPEN',1)[0]
     cleanup = source.split('// BEGIN RETAINED ENEMY CLEANUP', 1)[1].split('\n', 1)[1].split('// END RETAINED ENEMY CLEANUP', 1)[0]
     activation = source.split('// BEGIN ACTIVATION HANDLER', 1)[1].split('\n', 1)[1].split('// END ACTIVATION HANDLER', 1)[0]
+    # Carbon invokes this hook with BasePlayer, not PlayerLoot.
+    assert "private void OnLootEntity(BasePlayer player, BaseEntity entity)" in actual_open
+    assert "OnLootEntity(PlayerLoot" not in actual_open
     # Check call-site wiring as well as the production selection helper behavior.
     assert 'FindNativeMain(boxes, monument, mapMonuments, layout.NativeMainPrefab,' in source
     assert 'HasExtraCrate(boxes, main, layout.NativeMainPrefab,' in source
@@ -190,7 +193,7 @@ sealed class OpenHarness {
 LOOT_RULE
 OPEN_METHOD
  public object Probe(BasePlayer p,BaseEntity e)=>LootRule(p,e);public bool Move(BasePlayer p,BaseEntity e)=>TransferAllowed(p,e);
- public void Hook(BasePlayer p,BaseEntity e)=>OnLootEntity(p.inventory.loot,e);
+ public void Hook(BasePlayer p,BaseEntity e)=>OnLootEntity(p,e);
  public void Flush(){while(ticks.Count>0)ticks.Dequeue()();}
  public void Open(BasePlayer p,StorageContainer c){p.inventory.loot.entitySource=c;Hook(p,c);p.inventory.loot.containers.Add(c.inventory);}
 }
@@ -203,6 +206,14 @@ static void ActualOpenTests(){
  Check(h.Current.Progress.Phase==Phase.Looting&&h.Current.Progress.LootUntil==2200&&h.Saves==1&&h.Notices==1&&h.Move(player,box),"actual reward opening durably starts shared timer before allowing item transfers");
  h.Now=1100;h.Hook(player,box);h.Flush();Check(h.Current.Progress.LootUntil==2200&&h.Saves==1,"repeated opening cannot renew timer");
  var teammate=new BasePlayer{userID=2};var other=h.Add("main",2);h.Open(teammate,other);h.Flush();Check(h.Current.Progress.LootUntil==2200&&h.Saves==1,"other fixed member and original main share same timer");
+ var missed=new OpenHarness();var missedBox=missed.Add("crate");var missedPlayer=new BasePlayer();
+ missedPlayer.inventory.loot.entitySource=missedBox;missedPlayer.inventory.loot.containers.Add(missedBox.inventory);
+ Check(missed.Move(missedPlayer,missedBox)&&missed.Current.Progress.Phase==Phase.Looting&&missed.Saves==1,"actual attached loot UI recovers a missed hook before item transfer");
+ missed.Move(missedPlayer,missedBox);Check(missed.Saves==1&&missed.Current.Progress.LootUntil==2200,"transfer fallback cannot reset loot deadline");
+ var denied=new OpenHarness();var deniedBox=denied.Add("crate");var stranger=new BasePlayer{userID=3};stranger.inventory.loot.entitySource=deniedBox;stranger.inventory.loot.containers.Add(deniedBox.inventory);
+ Check(!denied.Move(stranger,deniedBox)&&denied.Saves==0,"attached stranger UI cannot start timer or transfer");
+ var disk=new OpenHarness{Persist=false};var diskBox=disk.Add("crate");var diskPlayer=new BasePlayer();diskPlayer.inventory.loot.entitySource=diskBox;diskPlayer.inventory.loot.containers.Add(diskBox.inventory);
+ Check(!disk.Move(diskPlayer,diskBox)&&disk.Current.Progress.Phase==Phase.Review&&diskPlayer.Closed,"fallback save failure locks rewards and refuses transfer");
  var main=new OpenHarness();var mainBox=main.Add("main");main.Open(new BasePlayer(),mainBox);main.Flush();Check(main.Current.Progress.Phase==Phase.Looting,"original main can be the first actual reward opening");
  var corpse=new OpenHarness();var body=corpse.Add("corpse");var looter=new BasePlayer();corpse.Open(looter,body);corpse.Flush();Check(corpse.Current.Progress.Phase==Phase.AwaitingLoot&&corpse.Current.Progress.LootUntil==0&&corpse.Move(looter,body),"scientist corpse loot neither starts nor requires reward timer");
  foreach(string reason in new[]{"outsider","disconnected","dead","outside","destroyed","switched","container-missing","dependency"}){
