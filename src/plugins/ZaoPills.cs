@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.1.5")]
+    [Info("ZaoPills", "OWALabuy", "0.1.6")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -343,6 +343,13 @@ namespace Oxide.Plugins
             __result = __instance != null && item != null && __instance != item && __instance.IsValid() && item.IsValid() &&
                 !__instance.hasCondition && !item.hasCondition && plugin.ItemId(__instance) == plugin.ItemId(item) &&
                 plugin.IsCustom(__instance) && plugin.IsCustom(item) && plugin.StackLimit(plugin.ItemId(item)) > 1;
+            if (__result)
+            {
+                // Skipping native CanStack also skips Carbon's embedded CanStackItem hook.
+                // Preserve another plugin's refusal without allowing it to merge different mod identities.
+                try { if (Interface.CallHook("CanStackItem", __instance, item) is bool allowed && !allowed) __result = false; }
+                catch { __result = false; }
+            }
             return false;
         }
         private string ItemId(Item item)
@@ -423,13 +430,35 @@ namespace Oxide.Plugins
                 Item item = CreateCustom(id, chunk);
                 if (item == null) throw new InvalidOperationException("无法创建已配置奖励：" + id);
                 amount -= chunk;
-                if (item.MoveToContainer(player.inventory.containerMain) || item.MoveToContainer(player.inventory.containerBelt)) continue;
+                if (RewardMoveToContainer(item, player.inventory.containerMain, player) || RewardMoveToContainer(item, player.inventory.containerBelt, player)) continue;
                 if (item.amount > 0 && item.Drop(player.transform.position + Vector3.up * 0.25f, Vector3.zero) == null)
                 {
                     // Keep the actual item alive for recovery rather than delete a failed drop.
                     PrintError("奖励落地失败，原物品仍保留 UID " + item.uid + "；需要管理员检查交付。");
                 }
             }
+        }
+        private bool RewardMoveToContainer(Item item, ItemContainer container, BasePlayer player)
+        {
+            if (item == null || !item.IsValid() || item.amount <= 0) return true;
+            if (container == null) return false;
+            string id = ItemId(item);
+            if (IsCustom(item) && !item.hasCondition && StackLimit(id) > 1)
+            {
+                // Native automatic slot selection tests info.stackable, so carriers with a
+                // native limit of 1 never scan existing stacks despite MaxStackable being 2000.
+                // Explicit occupied slots still run native CanMoveTo/CanStack and stack events.
+                foreach (Item target in container.itemList.ToList())
+                {
+                    if (target == null || target == item || !target.IsValid() || target.parent != container ||
+                        target.hasCondition || !Matches(target, id) || target.amount >= target.MaxStackable()) continue;
+                    item.MoveToContainer(container, target.position, allowStack: true, ignoreStackLimit: false, sourcePlayer: player, allowSwap: false);
+                    // A partial native merge returns false while decrementing the source amount.
+                    // Continue with the same actual item; only its remainder may occupy a slot or drop.
+                    if (!item.IsValid() || item.amount <= 0) return true;
+                }
+            }
+            return item.MoveToContainer(container, -1, allowStack: true, ignoreStackLimit: false, sourcePlayer: player, allowSwap: false);
         }
         private string DrugFacts(string itemId)
         {

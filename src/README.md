@@ -35,7 +35,7 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 ## 吃枣药丸／化学极乐
 
-[ZaoPills.cs](plugins/ZaoPills.cs) 为本服独立开发的制药插件。源码分块维护在 [zao-pills](zao-pills/)，由 `python3 tools/build-zao-pills.py` 拼装为单个 Carbon／Oxide 插件；不得直接编辑运行目录作为草稿。配表与生成方式见[配置示例](../config-templates/zao-pills/README.md)，规则以[最新策划](../docs/design/35-zao-pills-design.md)为准。当前首版源码及离线技术检查已完成，2026-10-03 按服主授权部署 0.1.5，30 张物品图标和三个自研菜单已接入，夜视滤镜、普通调制台配方原料接收及普通矿点粉末结算已更新；游戏内完整玩法验收仍待进行，图标边缘正在按服主反馈修订。配置模板默认关闭，运行来源启用范围、卡房边界及管理员正式物品发放命令见最新策划。
+[ZaoPills.cs](plugins/ZaoPills.cs) 为本服独立开发的制药插件。源码分块维护在 [zao-pills](zao-pills/)，由 `python3 tools/build-zao-pills.py` 拼装为单个 Carbon／Oxide 插件；不得直接编辑运行目录作为草稿。配表与生成方式见[配置示例](../config-templates/zao-pills/README.md)，规则以[最新策划](../docs/design/35-zao-pills-design.md)为准。当前首版源码及离线技术检查已完成，2026-10-03 按服主授权部署 0.1.6，30 张物品图标和三个自研菜单已接入，夜视滤镜、普通调制台配方原料接收、矿点粉末及奖励自动合堆已更新；游戏内完整玩法验收仍待进行，图标边缘正在按服主反馈修订。配置模板默认关闭，运行来源启用范围、卡房边界及管理员正式物品发放命令见最新策划。
 
 ## 流星雨巨矿原型
 
