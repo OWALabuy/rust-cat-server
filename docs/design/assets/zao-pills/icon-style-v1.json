@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "style_id": "zao-lab-v1",
+  "status": "style_approved_runtime_edges_under_revision",
+  "created_on": "2026-10-03",
+  "scope": "首轮风格总览；不是可直接部署的独立物品图标，不改变药效、品质或物品身份。",
+  "generation": {
+    "mode": "built-in image_gen"
+  },
+  "reference_board": "icon-study-v1.png",
+  "visual_rules": {
+    "rendering": "半写实游戏道具，轻微手绘概括，废土实验室材质，适度磨损；避免魔法符文、霓虹泛光、糖果塑料质感。",
+    "camera": "轻微俯视的三分之四视角，左上柔光，同系列视角、光线和主体占比保持一致。",
+    "composition": "正式单图方形透明底，主体居中占画布约70%～80%，四周安全边距；不烘焙背包格子、底板、标题或投影地面。",
+    "family": "用轮廓和大图形标识区分药种，用材质本身区分原料；不把所有物品都装进同款瓶子。",
+    "quality": "拟以1/2/3/4条宽刻痕配合封口和材料纯净度对应粗制/标准/精制/至纯；品质不改变药种主色。小尺寸不可读时需迭代。",
+    "life_pills": "保持钴蓝色；S/M/L/XL对应小/中/大/巨型，以圆形/椭圆/长条/宽六边形轮廓和大压印区别规格。品质刻痕与规格标识分开，巨型无品质刻痕。",
+    "paw_watermark": "本版不加。若后续采用，作为统一独立叠加层放角落、低透明度，不参与品质或物品身份，不随每次生图重新绘制。",
+    "future_extensions": "每种新物品使用此风格板作为参考，沿用公共提示词，仅替换主体、用途标识、材质和适用品质；新增药种需避开已有轮廓与主色组合。"
+  },
+  "production_requirements": {
+    "format": "PNG，真正透明背景，最长边不超过512像素；推荐512×512",
+    "filenames": "以现有items.csv的icon_key命名，保留稳定skin_id和item_id。",
+    "qa": [
+      "检查透明边缘和深浅背景表现",
+      "在64×64及128×128预览药种、规格、品质的辨识度",
+      "同系列逐档并排检查轮廓与光照一致性",
+      "核对每种药实际存在的品质，深海呼吸没有Q2",
+      "背包、制作菜单、药效菜单和药品说明的接入分别验证"
+    ],
+    "integration": "0.1.3 已接入背包、制作、药效和药品说明图标。服务器30/30加载通过，客户端边缘质量修订中。"
+  },
+  "board_cells": [
+    [
+      "zao.night_vision.q1",
+      "zao.night_vision.q2",
+      "zao.night_vision.q3",
+      "zao.night_vision.q4"
+    ],
+    [
+      "zao.deep_breath.q1",
+      "zao.deep_breath.q3",
+      "zao.deep_breath.q4",
+      "zao.blue_algae"
+    ],
+    [
+      "zao.blue_small.q2",
+      "zao.blue_mid.q2",
+      "zao.blue_large.q2",
+      "zao.blue_giant"
+    ],
+    [
+      "zao.plant_base.q2",
+      "zao.mineral_powder",
+      "zao.bio_concentrate",
+      "zao.ordinary_heart"
+    ]
+  ],
+  "not_shown": "其余品质、强韧心脏和猫爪采集器未在风格板展示。正式资产需逐张生成并检查；不将风格板裁格当作已验收资产。",
+  "review": {
+    "status": "服主已批准风格并反馈游戏中图标毛边；已部署首批30张，粗制夜视药作去灰边单图对照。",
+    "strengths": [
+      "药种轮廓与原料形态明显不同",
+      "玻璃、金属、纸质、压片的光照和材质较统一",
+      "夜视与呼吸系列保持各自主色"
+    ],
+    "follow_up": [
+      "品质刻痕的位置、数量需要逐张统一，当前中/大药丸出现双侧刻痕",
+      "小尺寸下需检验瓶盖刻痕，必要时改为更大且固定位置的品质标识",
+      "总览背景与标题仅用于评审；正式单图须独立生成真实透明背景",
+      "心脏纹理与蓝藻细节较密，正式单图需检查缩小后的轮廓"
+    ]
+  }
+}

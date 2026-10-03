@@ -3,6 +3,8 @@
 import json
 import re
 import subprocess
+import struct
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,6 +13,36 @@ TOP_FILES = {
     'start-local.sh', 'start-public.sh', 'start-public-wireguard.sh',
 }
 TOP_DIRS = {'docs', 'src', 'manifests', 'tools', 'config-templates'}
+
+
+def valid_art_png(path):
+    """Validate the PNG envelope without decoding binary artwork as UTF-8."""
+    data = path.read_bytes()
+    if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return False
+    offset, first, image_data = 8, True, False
+    while offset + 12 <= len(data):
+        size = struct.unpack('>I', data[offset:offset + 4])[0]
+        end = offset + 12 + size
+        if end > len(data):
+            return False
+        kind = data[offset + 4:offset + 8]
+        payload = data[offset + 8:offset + 8 + size]
+        crc = struct.unpack('>I', data[offset + 8 + size:end])[0]
+        if zlib.crc32(kind + payload) & 0xffffffff != crc:
+            return False
+        if first:
+            if kind != b'IHDR' or size != 13:
+                return False
+            width, height = struct.unpack('>II', payload[:8])
+            if not (0 < width <= 8192 and 0 < height <= 8192):
+                return False
+            first = False
+        image_data |= kind == b'IDAT'
+        if kind == b'IEND':
+            return size == 0 and image_data and end == len(data)
+        offset = end
+    return False
 
 
 def main():
@@ -32,11 +64,20 @@ def main():
         if not path.is_file():
             errors.append(f'Missing tracked file: {name}')
             continue
-        if path.stat().st_size > 2_000_000:
+        art_png = path.suffix == '.png' and (name.startswith('docs/design/assets/zao-pills/') or name.startswith('config-templates/zao-pills/icons/'))
+        if path.stat().st_size > (8_000_000 if art_png and name.startswith('docs/') else 2_000_000):
             errors.append(f'Unexpected large file: {name}')
         if path.suffix in {'.db', '.sav', '.map', '.dll', '.so', '.log', '.pem', '.key'} or path.name.endswith('.env'):
             errors.append(f'Runtime or secret file: {name}')
-        text = path.read_text(encoding='utf-8')
+        if art_png:
+            if not valid_art_png(path):
+                errors.append(f'Invalid PNG artwork: {name}')
+            continue
+        try:
+            text = path.read_text(encoding='utf-8')
+        except UnicodeDecodeError:
+            errors.append(f'Unexpected binary file: {name}')
+            continue
         # Report paths only, never the matched secret value.
         if re.search(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----', text):
             errors.append(f'Private key marker: {name}')

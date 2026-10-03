@@ -1,0 +1,431 @@
+{
+  "version": 1,
+  "size": [
+    512,
+    512
+  ],
+  "provenance": {
+    "zao.night_vision.q1": {
+      "method": "built_in_image_gen",
+      "source_sha256": "796960dca300de9da6c416f9ab88c3e010d062c5a26554fc9657bf5fab7160e9"
+    },
+    "zao.night_vision.q2": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        345,
+        82,
+        610,
+        322
+      ]
+    },
+    "zao.night_vision.q3": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        652,
+        82,
+        922,
+        322
+      ]
+    },
+    "zao.night_vision.q4": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        953,
+        82,
+        1225,
+        322
+      ]
+    },
+    "zao.deep_breath.q1": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        45,
+        367,
+        308,
+        622
+      ]
+    },
+    "zao.deep_breath.q3": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        345,
+        367,
+        610,
+        622
+      ]
+    },
+    "zao.deep_breath.q4": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        652,
+        367,
+        922,
+        622
+      ]
+    },
+    "zao.blue_algae": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        953,
+        367,
+        1225,
+        622
+      ]
+    },
+    "zao.blue_small.q2": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        89,
+        706,
+        267,
+        878
+      ]
+    },
+    "zao.blue_mid.q2": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        352,
+        704,
+        598,
+        873
+      ]
+    },
+    "zao.blue_large.q2": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        661,
+        704,
+        916,
+        876
+      ]
+    },
+    "zao.blue_giant": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        953,
+        663,
+        1225,
+        879
+      ]
+    },
+    "zao.plant_base.q2": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        45,
+        925,
+        308,
+        1172
+      ]
+    },
+    "zao.mineral_powder": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        345,
+        925,
+        610,
+        1172
+      ]
+    },
+    "zao.bio_concentrate": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        652,
+        925,
+        922,
+        1172
+      ]
+    },
+    "zao.ordinary_heart": {
+      "method": "authorized_board_crop",
+      "source_sha256": "ac4f556ee7e8aaf42f3d0f31fa9a2a1cc9ec87d7814ef098f00ef30c68329604",
+      "crop": [
+        953,
+        925,
+        1225,
+        1172
+      ]
+    },
+    "zao.plant_base.q1": {
+      "method": "built_in_image_gen",
+      "source_sha256": "b1f75c3f7b35b2cb30ac0152de8130d0b95af72496acd6dba1dc752b9f7bac06"
+    },
+    "zao.blue_small.q1": {
+      "method": "built_in_image_gen",
+      "source_sha256": "9d80d100f11deffd56ba7ade3787404f59178dfcf446ed4067c9235d20669dac"
+    },
+    "zao.plant_base.q3": {
+      "method": "built_in_image_gen",
+      "source_sha256": "fb3f0d030ca9f74f4d333b23c08ed17a26093f4e417462e24f5a6a575b9b8852"
+    },
+    "zao.plant_base.q4": {
+      "method": "built_in_image_gen",
+      "source_sha256": "18ffbc63d5cd845ab7c7314efe6c4d004ca6a69300492b50e9648f7995794605"
+    },
+    "zao.blue_small.q3": {
+      "method": "built_in_image_gen",
+      "source_sha256": "ec789716e5ef9d2c02ca29e616e284b49765b9fd1616e0a9f7835232762829c7"
+    },
+    "zao.blue_mid.q1": {
+      "method": "built_in_image_gen",
+      "source_sha256": "0296bccee67a5fa0612bdfc7e9e88c4190a0e023d5da34a8d0f5c24d2ad28377"
+    },
+    "zao.blue_small.q4": {
+      "method": "built_in_image_gen",
+      "source_sha256": "04ebaba77bc77cc5577f81f392b9a5ca8817bce608d37e09fe14ba52c158a75a"
+    },
+    "zao.blue_mid.q3": {
+      "method": "built_in_image_gen",
+      "source_sha256": "e733f0d60db7aa8a1dcee31e186678c2b151abf0439453396607f893acb8f4d3"
+    },
+    "zao.blue_mid.q4": {
+      "method": "built_in_image_gen",
+      "source_sha256": "8d4e93a170433191dea602e79e25bf9e174293226827ed208a5d1cf2f74173b0"
+    },
+    "zao.blue_large.q1": {
+      "method": "built_in_image_gen",
+      "source_sha256": "1c22eff16f392a4ffe62f2621877b381ed290c4ab839e3ecb619559cfb29f6b8"
+    },
+    "zao.blue_large.q4": {
+      "method": "built_in_image_gen",
+      "source_sha256": "be92da752ae9461b8e0fae68e58ce470103094e228615cfe186aec7e0db60c6b"
+    },
+    "zao.blue_large.q3": {
+      "method": "built_in_image_gen",
+      "source_sha256": "60ec1b6fc6ba4956e07f70f30cdda291a9e6a2a78d305e8567c92c9bf470e6fb"
+    },
+    "zao.strong_heart": {
+      "method": "built_in_image_gen",
+      "source_sha256": "97e3feefb7d5480d2fce4e75b53fd20190466e62d94447bce43408d0292b4d6a"
+    },
+    "zao.cat_claw": {
+      "method": "built_in_image_gen",
+      "source_sha256": "28f7a67292eebd65375dca3116d8ec5341629fc261eae102ec9d119fdd171886"
+    }
+  },
+  "items": [
+    {
+      "item_id": "plant_base.q1",
+      "icon_key": "zao.plant_base.q1",
+      "file": "icons/zao.plant_base.q1.png",
+      "sha256": "8d1bd925e2347b6693063258f085bcd373379953cabee15327d7f775ba5f2e26",
+      "bytes": 384282
+    },
+    {
+      "item_id": "plant_base.q2",
+      "icon_key": "zao.plant_base.q2",
+      "file": "icons/zao.plant_base.q2.png",
+      "sha256": "9664809f23fad0514a4258baf2470f75cfc995aa341de512f90d8c31214a0972",
+      "bytes": 308908
+    },
+    {
+      "item_id": "plant_base.q3",
+      "icon_key": "zao.plant_base.q3",
+      "file": "icons/zao.plant_base.q3.png",
+      "sha256": "fa1f9afe1049235cf678c7dde7cbb380fd8c45759995a05167cec7cdeef032c4",
+      "bytes": 383372
+    },
+    {
+      "item_id": "plant_base.q4",
+      "icon_key": "zao.plant_base.q4",
+      "file": "icons/zao.plant_base.q4.png",
+      "sha256": "e37094e8039109c15585bb02ce0c873962d826da8e8eae998fc633c6e4e5a851",
+      "bytes": 386292
+    },
+    {
+      "item_id": "mineral_powder",
+      "icon_key": "zao.mineral_powder",
+      "file": "icons/zao.mineral_powder.png",
+      "sha256": "83fc6f69ff1f9861707930a6768de2f75383f51e1ba1986d8b9852618b40b91f",
+      "bytes": 276894
+    },
+    {
+      "item_id": "bio_concentrate",
+      "icon_key": "zao.bio_concentrate",
+      "file": "icons/zao.bio_concentrate.png",
+      "sha256": "4b9ef016d3a1d9b919352081e932d0c2a4f549e5ee44a09aa5e5f1326bdc3ef7",
+      "bytes": 229178
+    },
+    {
+      "item_id": "blue_algae",
+      "icon_key": "zao.blue_algae",
+      "file": "icons/zao.blue_algae.png",
+      "sha256": "ce26458aeca4e604a15e462c1c4855a6a805229ac1720ec01d88ea8caf52527d",
+      "bytes": 270901
+    },
+    {
+      "item_id": "ordinary_heart",
+      "icon_key": "zao.ordinary_heart",
+      "file": "icons/zao.ordinary_heart.png",
+      "sha256": "329f0d3793c462a8b9f4615d89abae1cae32a9f90370839e6051d7b29573c869",
+      "bytes": 265954
+    },
+    {
+      "item_id": "strong_heart",
+      "icon_key": "zao.strong_heart",
+      "file": "icons/zao.strong_heart.png",
+      "sha256": "28621eca9fb76b52a5ac4ecc2a9d4d072dd5a1d1cbb50bef9b335f7071f400d8",
+      "bytes": 265160
+    },
+    {
+      "item_id": "cat_claw",
+      "icon_key": "zao.cat_claw",
+      "file": "icons/zao.cat_claw.png",
+      "sha256": "9d099fa19aeec4ae4b919014de4c43916132addc90418f150c56a3141f14722d",
+      "bytes": 116028
+    },
+    {
+      "item_id": "night_vision.q1",
+      "icon_key": "zao.night_vision.q1",
+      "file": "icons/zao.night_vision.q1.png",
+      "sha256": "d80b0a6364291b08ca7a1bcd4626b77058cecc22e2097dc4085582516639743a",
+      "bytes": 279055
+    },
+    {
+      "item_id": "night_vision.q2",
+      "icon_key": "zao.night_vision.q2",
+      "file": "icons/zao.night_vision.q2.png",
+      "sha256": "6740eacad40a9c7fea4070a4fa038ad76536ee2296c25c08e76ed57fc15363a7",
+      "bytes": 261761
+    },
+    {
+      "item_id": "night_vision.q3",
+      "icon_key": "zao.night_vision.q3",
+      "file": "icons/zao.night_vision.q3.png",
+      "sha256": "a7e96c453765b475438597eb8469f1c1ed28937e1aca5e11d2e7affc539b15a8",
+      "bytes": 260605
+    },
+    {
+      "item_id": "night_vision.q4",
+      "icon_key": "zao.night_vision.q4",
+      "file": "icons/zao.night_vision.q4.png",
+      "sha256": "821222c3ac220ad261e79c0d1a8da94763e520f1723081d9d979efa4e5a8dd0e",
+      "bytes": 248781
+    },
+    {
+      "item_id": "deep_breath.q1",
+      "icon_key": "zao.deep_breath.q1",
+      "file": "icons/zao.deep_breath.q1.png",
+      "sha256": "48893bf8c84209268bc2cb1be40a24f951add91e25b4b39fa2b87854844f0309",
+      "bytes": 167174
+    },
+    {
+      "item_id": "deep_breath.q3",
+      "icon_key": "zao.deep_breath.q3",
+      "file": "icons/zao.deep_breath.q3.png",
+      "sha256": "7e9f02f3c35ed035da78d93281dcde949dfb8777ae793218119592ecf14ab5b8",
+      "bytes": 168070
+    },
+    {
+      "item_id": "deep_breath.q4",
+      "icon_key": "zao.deep_breath.q4",
+      "file": "icons/zao.deep_breath.q4.png",
+      "sha256": "ba9b3fefc5a1e9965280f41474db2e5a8056b20850a37faf565430ddc576a5c3",
+      "bytes": 160897
+    },
+    {
+      "item_id": "blue_small.q1",
+      "icon_key": "zao.blue_small.q1",
+      "file": "icons/zao.blue_small.q1.png",
+      "sha256": "02464f1ad7df06f3620c42719bd3cb64f1bfcccd7134ce87eca16c6058457af8",
+      "bytes": 360257
+    },
+    {
+      "item_id": "blue_small.q2",
+      "icon_key": "zao.blue_small.q2",
+      "file": "icons/zao.blue_small.q2.png",
+      "sha256": "c3a976a52c69ae71f415049d82c68bb350a0da7381762dfa3309f2ceac9ae8b1",
+      "bytes": 240830
+    },
+    {
+      "item_id": "blue_small.q3",
+      "icon_key": "zao.blue_small.q3",
+      "file": "icons/zao.blue_small.q3.png",
+      "sha256": "98723fe2d899877243d8ebe43505bdd3ebd7792762ba8992d3d1b5afbd24f6f8",
+      "bytes": 352065
+    },
+    {
+      "item_id": "blue_small.q4",
+      "icon_key": "zao.blue_small.q4",
+      "file": "icons/zao.blue_small.q4.png",
+      "sha256": "127427e8477d60616300d8e5660adf5b604205a50ddba14817ac59f6ea22ed45",
+      "bytes": 329337
+    },
+    {
+      "item_id": "blue_mid.q1",
+      "icon_key": "zao.blue_mid.q1",
+      "file": "icons/zao.blue_mid.q1.png",
+      "sha256": "941f1ae016125281fb5eb224d0ec6e4df07917f2616fa8a66a927ee6268fd8e6",
+      "bytes": 256142
+    },
+    {
+      "item_id": "blue_mid.q2",
+      "icon_key": "zao.blue_mid.q2",
+      "file": "icons/zao.blue_mid.q2.png",
+      "sha256": "645a59fddb518abe41796fae4bd5a00943f17dd246cf9440fa22ba74e8a4dc4d",
+      "bytes": 192257
+    },
+    {
+      "item_id": "blue_mid.q3",
+      "icon_key": "zao.blue_mid.q3",
+      "file": "icons/zao.blue_mid.q3.png",
+      "sha256": "54708137a81e2a398e5a6dcbbf335050d8f58b1af91ed3f25e4df4c458c33b96",
+      "bytes": 244762
+    },
+    {
+      "item_id": "blue_mid.q4",
+      "icon_key": "zao.blue_mid.q4",
+      "file": "icons/zao.blue_mid.q4.png",
+      "sha256": "a40f2501842cbe18c5652ec4051bb47172b384d0fce247039df78e6d0a9dbbdc",
+      "bytes": 240290
+    },
+    {
+      "item_id": "blue_large.q1",
+      "icon_key": "zao.blue_large.q1",
+      "file": "icons/zao.blue_large.q1.png",
+      "sha256": "5ce9092764b6c24cb7e8d2979d2161a7653c7e503778ba4c578bfcd9df94ab2b",
+      "bytes": 233102
+    },
+    {
+      "item_id": "blue_large.q2",
+      "icon_key": "zao.blue_large.q2",
+      "file": "icons/zao.blue_large.q2.png",
+      "sha256": "38eba86c54f94595cb8c742e6ff3e33516dab28d5e7a6d4ac6954d9d7ccb149f",
+      "bytes": 192775
+    },
+    {
+      "item_id": "blue_large.q3",
+      "icon_key": "zao.blue_large.q3",
+      "file": "icons/zao.blue_large.q3.png",
+      "sha256": "d200ec42694f122ee641b3e124b79edbd9569d5e1aac9465b688e5fab5244329",
+      "bytes": 233398
+    },
+    {
+      "item_id": "blue_large.q4",
+      "icon_key": "zao.blue_large.q4",
+      "file": "icons/zao.blue_large.q4.png",
+      "sha256": "adbeff79c427e8cdde3b61e4cde3783dc519119f1767f41b8b8ff1eda4fe84cb",
+      "bytes": 236577
+    },
+    {
+      "item_id": "blue_giant",
+      "icon_key": "zao.blue_giant",
+      "file": "icons/zao.blue_giant.png",
+      "sha256": "ad9ac1ccbfaaf4ad83064ccc3690f157aa7d0b1d9e7481b6b318cf1be7552e8e",
+      "bytes": 243686
+    }
+  ]
+}

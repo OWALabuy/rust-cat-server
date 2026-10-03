@@ -1,0 +1,10 @@
+pool_id,entry_id,item_id,amount,weight
+crude_road,crude.night_vision.q1,night_vision.q1,1,50
+crude_road,crude.blue_small.q1,blue_small.q1,1,30
+crude_road,crude.deep_breath.q1,deep_breath.q1,1,20
+raw_cardroom,raw_cardroom.bio,bio_concentrate,2,1
+raw_cardroom,raw_cardroom.powder,mineral_powder,4,1
+raw_military,raw_military.bio,bio_concentrate,4,1
+raw_military,raw_military.powder,mineral_powder,8,1
+raw_elite,raw_elite.bio,bio_concentrate,8,1
+raw_elite,raw_elite.powder,mineral_powder,16,1

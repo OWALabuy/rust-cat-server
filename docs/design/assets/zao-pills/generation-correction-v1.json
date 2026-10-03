@@ -1,0 +1,6 @@
+{
+  "mode": "built-in image_gen",
+  "key": "zao.blue_small.q4",
+  "prompt": "Edit only the grade marking on this cobalt-blue round S tablet. It currently incorrectly has THREE bars. Replace this group with EXACTLY FOUR clearly separated horizontal engraved bars, stacked one above the other BELOW the S. Four grooves total: first, second, third, fourth. Make all four fit on the front face by slightly reducing S height only if needed. Preserve the round tablet, blue material, viewing angle, lighting and genuine transparent background. One object, no caption, no new objects. This is the highest grade, needs four grooves.",
+  "reason": "Correct three generated grade grooves to four; preserve all other design choices."
+}

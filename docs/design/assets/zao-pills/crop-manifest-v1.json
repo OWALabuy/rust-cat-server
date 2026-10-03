@@ -1,0 +1,159 @@
+{
+  "source": "icon-study-v1.png",
+  "user_authorized_crop": true,
+  "alpha_cleanup": "drop alpha below100; linear rescale100..253 to0..255",
+  "size": [
+    512,
+    512
+  ],
+  "subject_max_size": [
+    416,
+    416
+  ],
+  "items": [
+    {
+      "icon_key": "zao.night_vision.q1",
+      "crop": [
+        45,
+        82,
+        308,
+        322
+      ]
+    },
+    {
+      "icon_key": "zao.night_vision.q2",
+      "crop": [
+        345,
+        82,
+        610,
+        322
+      ]
+    },
+    {
+      "icon_key": "zao.night_vision.q3",
+      "crop": [
+        652,
+        82,
+        922,
+        322
+      ]
+    },
+    {
+      "icon_key": "zao.night_vision.q4",
+      "crop": [
+        953,
+        82,
+        1225,
+        322
+      ]
+    },
+    {
+      "icon_key": "zao.deep_breath.q1",
+      "crop": [
+        45,
+        367,
+        308,
+        622
+      ]
+    },
+    {
+      "icon_key": "zao.deep_breath.q3",
+      "crop": [
+        345,
+        367,
+        610,
+        622
+      ]
+    },
+    {
+      "icon_key": "zao.deep_breath.q4",
+      "crop": [
+        652,
+        367,
+        922,
+        622
+      ]
+    },
+    {
+      "icon_key": "zao.blue_algae",
+      "crop": [
+        953,
+        367,
+        1225,
+        622
+      ]
+    },
+    {
+      "icon_key": "zao.blue_small.q2",
+      "crop": [
+        89,
+        706,
+        267,
+        878
+      ]
+    },
+    {
+      "icon_key": "zao.blue_mid.q2",
+      "crop": [
+        352,
+        704,
+        598,
+        873
+      ]
+    },
+    {
+      "icon_key": "zao.blue_large.q2",
+      "crop": [
+        661,
+        704,
+        916,
+        876
+      ]
+    },
+    {
+      "icon_key": "zao.blue_giant",
+      "crop": [
+        953,
+        663,
+        1225,
+        879
+      ]
+    },
+    {
+      "icon_key": "zao.plant_base.q2",
+      "crop": [
+        45,
+        925,
+        308,
+        1172
+      ]
+    },
+    {
+      "icon_key": "zao.mineral_powder",
+      "crop": [
+        345,
+        925,
+        610,
+        1172
+      ]
+    },
+    {
+      "icon_key": "zao.bio_concentrate",
+      "crop": [
+        652,
+        925,
+        922,
+        1172
+      ]
+    },
+    {
+      "icon_key": "zao.ordinary_heart",
+      "crop": [
+        953,
+        925,
+        1225,
+        1172
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+crop_id,green_grade,jungle_grade,desert_grade,snow_grade
+corn,4,2,3,1
+potato,3,2,2,4
+pumpkin,3,4,2,1
+wheat,4,1,3,3
+cloth,3,4,2,1
+red.berry,3,2,4,2
+yellow.berry,3,2,4,1
+white.berry,2,1,2,4
+green.berry,4,3,2,2
+blue.berry,3,2,1,4
+orchid,2,4,1,2
+sunflower,3,2,4,1
+rose,4,2,2,3

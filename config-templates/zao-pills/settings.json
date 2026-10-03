@@ -1,0 +1,11 @@
+{
+  "enabled": false,
+  "require_pve_plugins": true,
+  "plant_base_amount": 2,
+  "plant_h_gene_bonus": 1,
+  "tool_max_condition": 100,
+  "tool_hit_condition_cost": 1,
+  "organ_progress_seconds": 300,
+  "effect_tick_seconds": 1,
+  "effect_save_seconds": 30
+}

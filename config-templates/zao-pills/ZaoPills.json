@@ -1,0 +1,2836 @@
+{
+  "schema_version": 1,
+  "settings": {
+    "enabled": false,
+    "require_pve_plugins": true,
+    "plant_base_amount": 2,
+    "plant_h_gene_bonus": 1,
+    "tool_max_condition": 100,
+    "tool_hit_condition_cost": 1,
+    "organ_progress_seconds": 300,
+    "effect_tick_seconds": 1,
+    "effect_save_seconds": 30
+  },
+  "items": [
+    {
+      "item_id": "plant_base.q1",
+      "display_name": "粗制植物药基",
+      "identity_kind": "custom",
+      "native_shortname": "captainslog",
+      "skin_id": 9100000000000000001,
+      "stack_limit": 2000,
+      "material_grade": 1,
+      "icon_key": "zao.plant_base.q1",
+      "description_key": "plant_base.q1.description",
+      "menu_family": ""
+    },
+    {
+      "item_id": "plant_base.q2",
+      "display_name": "标准植物药基",
+      "identity_kind": "custom",
+      "native_shortname": "captainslog",
+      "skin_id": 9100000000000000002,
+      "stack_limit": 2000,
+      "material_grade": 2,
+      "icon_key": "zao.plant_base.q2",
+      "description_key": "plant_base.q2.description",
+      "menu_family": ""
+    },
+    {
+      "item_id": "plant_base.q3",
+      "display_name": "精制植物药基",
+      "identity_kind": "custom",
+      "native_shortname": "captainslog",
+      "skin_id": 9100000000000000003,
+      "stack_limit": 2000,
+      "material_grade": 3,
+      "icon_key": "zao.plant_base.q3",
+      "description_key": "plant_base.q3.description",
+      "menu_family": ""
+    },
+    {
+      "item_id": "plant_base.q4",
+      "display_name": "至纯植物药基",
+      "identity_kind": "custom",
+      "native_shortname": "captainslog",
+      "skin_id": 9100000000000000004,
+      "stack_limit": 2000,
+      "material_grade": 4,
+      "icon_key": "zao.plant_base.q4",
+      "description_key": "plant_base.q4.description",
+      "menu_family": ""
+    },
+    {
+      "item_id": "mineral_powder",
+      "display_name": "矿物粉末",
+      "identity_kind": "custom",
+      "native_shortname": "coal",
+      "skin_id": 9100000000000000005,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.mineral_powder",
+      "description_key": "mineral_powder.description",
+      "menu_family": ""
+    },
+    {
+      "item_id": "bio_concentrate",
+      "display_name": "生物浓缩物",
+      "identity_kind": "custom",
+      "native_shortname": "blood",
+      "skin_id": 9100000000000000006,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.bio_concentrate",
+      "description_key": "bio_concentrate.description",
+      "menu_family": ""
+    },
+    {
+      "item_id": "blue_algae",
+      "display_name": "蓝藻",
+      "identity_kind": "custom",
+      "native_shortname": "map",
+      "skin_id": 9100000000000000007,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_algae",
+      "description_key": "blue_algae.description",
+      "menu_family": ""
+    },
+    {
+      "item_id": "ordinary_heart",
+      "display_name": "普通鲜活心脏",
+      "identity_kind": "custom",
+      "native_shortname": "blood",
+      "skin_id": 9100000000000000008,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.ordinary_heart",
+      "description_key": "ordinary_heart.description",
+      "menu_family": ""
+    },
+    {
+      "item_id": "strong_heart",
+      "display_name": "强韧心脏",
+      "identity_kind": "custom",
+      "native_shortname": "blood",
+      "skin_id": 9100000000000000009,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.strong_heart",
+      "description_key": "strong_heart.description",
+      "menu_family": ""
+    },
+    {
+      "item_id": "cat_claw",
+      "display_name": "猫爪采集器",
+      "identity_kind": "custom",
+      "native_shortname": "knife.combat",
+      "skin_id": 9100000000000000010,
+      "stack_limit": 1,
+      "material_grade": 0,
+      "icon_key": "zao.cat_claw",
+      "description_key": "cat_claw.description",
+      "menu_family": "tools"
+    },
+    {
+      "item_id": "mushroom",
+      "display_name": "蘑菇",
+      "identity_kind": "vanilla",
+      "native_shortname": "mushroom",
+      "skin_id": 0,
+      "stack_limit": 20,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "",
+      "menu_family": ""
+    },
+    {
+      "item_id": "metal.fragments",
+      "display_name": "金属碎片",
+      "identity_kind": "vanilla",
+      "native_shortname": "metal.fragments",
+      "skin_id": 0,
+      "stack_limit": 1000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "",
+      "menu_family": ""
+    },
+    {
+      "item_id": "metal.refined",
+      "display_name": "高品质金属",
+      "identity_kind": "vanilla",
+      "native_shortname": "metal.refined",
+      "skin_id": 0,
+      "stack_limit": 100,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "",
+      "menu_family": ""
+    },
+    {
+      "item_id": "night_vision.q1",
+      "display_name": "粗制夜视药",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000011,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.night_vision.q1",
+      "description_key": "night_vision.q1.description",
+      "menu_family": "night_vision"
+    },
+    {
+      "item_id": "night_vision.q2",
+      "display_name": "标准夜视药",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000012,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.night_vision.q2",
+      "description_key": "night_vision.q2.description",
+      "menu_family": "night_vision"
+    },
+    {
+      "item_id": "night_vision.q3",
+      "display_name": "精制夜视药",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000013,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.night_vision.q3",
+      "description_key": "night_vision.q3.description",
+      "menu_family": "night_vision"
+    },
+    {
+      "item_id": "night_vision.q4",
+      "display_name": "至纯夜视药",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000014,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.night_vision.q4",
+      "description_key": "night_vision.q4.description",
+      "menu_family": "night_vision"
+    },
+    {
+      "item_id": "deep_breath.q1",
+      "display_name": "粗制深海呼吸药剂",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000015,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.deep_breath.q1",
+      "description_key": "deep_breath.q1.description",
+      "menu_family": "deep_breath"
+    },
+    {
+      "item_id": "deep_breath.q3",
+      "display_name": "精制深海呼吸药剂",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000016,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.deep_breath.q3",
+      "description_key": "deep_breath.q3.description",
+      "menu_family": "deep_breath"
+    },
+    {
+      "item_id": "deep_breath.q4",
+      "display_name": "至纯深海呼吸药剂",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000017,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.deep_breath.q4",
+      "description_key": "deep_breath.q4.description",
+      "menu_family": "deep_breath"
+    },
+    {
+      "item_id": "blue_small.q1",
+      "display_name": "粗制蓝色小药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000018,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_small.q1",
+      "description_key": "blue_small.q1.description",
+      "menu_family": "blue_small"
+    },
+    {
+      "item_id": "blue_small.q2",
+      "display_name": "标准蓝色小药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000019,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_small.q2",
+      "description_key": "blue_small.q2.description",
+      "menu_family": "blue_small"
+    },
+    {
+      "item_id": "blue_small.q3",
+      "display_name": "精制蓝色小药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000020,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_small.q3",
+      "description_key": "blue_small.q3.description",
+      "menu_family": "blue_small"
+    },
+    {
+      "item_id": "blue_small.q4",
+      "display_name": "至纯蓝色小药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000021,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_small.q4",
+      "description_key": "blue_small.q4.description",
+      "menu_family": "blue_small"
+    },
+    {
+      "item_id": "blue_mid.q1",
+      "display_name": "粗制蓝色中药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000022,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_mid.q1",
+      "description_key": "blue_mid.q1.description",
+      "menu_family": "blue_mid"
+    },
+    {
+      "item_id": "blue_mid.q2",
+      "display_name": "标准蓝色中药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000023,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_mid.q2",
+      "description_key": "blue_mid.q2.description",
+      "menu_family": "blue_mid"
+    },
+    {
+      "item_id": "blue_mid.q3",
+      "display_name": "精制蓝色中药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000024,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_mid.q3",
+      "description_key": "blue_mid.q3.description",
+      "menu_family": "blue_mid"
+    },
+    {
+      "item_id": "blue_mid.q4",
+      "display_name": "至纯蓝色中药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000025,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_mid.q4",
+      "description_key": "blue_mid.q4.description",
+      "menu_family": "blue_mid"
+    },
+    {
+      "item_id": "blue_large.q1",
+      "display_name": "粗制蓝色大药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000026,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_large.q1",
+      "description_key": "blue_large.q1.description",
+      "menu_family": "blue_large"
+    },
+    {
+      "item_id": "blue_large.q2",
+      "display_name": "标准蓝色大药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000027,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_large.q2",
+      "description_key": "blue_large.q2.description",
+      "menu_family": "blue_large"
+    },
+    {
+      "item_id": "blue_large.q3",
+      "display_name": "精制蓝色大药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000028,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_large.q3",
+      "description_key": "blue_large.q3.description",
+      "menu_family": "blue_large"
+    },
+    {
+      "item_id": "blue_large.q4",
+      "display_name": "至纯蓝色大药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000029,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_large.q4",
+      "description_key": "blue_large.q4.description",
+      "menu_family": "blue_large"
+    },
+    {
+      "item_id": "blue_giant",
+      "display_name": "巨型蓝色药丸",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000030,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.blue_giant",
+      "description_key": "blue_giant.description",
+      "menu_family": "blue_giant"
+    }
+  ],
+  "drugs": [
+    {
+      "drug_id": "night_vision.q1",
+      "item_id": "night_vision.q1",
+      "group_id": "night_vision",
+      "strength_rank": 1,
+      "quality_rank": 1,
+      "duration_seconds": 600,
+      "ui_profile_id": "night_vision",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "night_vision.q2",
+      "item_id": "night_vision.q2",
+      "group_id": "night_vision",
+      "strength_rank": 1,
+      "quality_rank": 2,
+      "duration_seconds": 1200,
+      "ui_profile_id": "night_vision",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "night_vision.q3",
+      "item_id": "night_vision.q3",
+      "group_id": "night_vision",
+      "strength_rank": 1,
+      "quality_rank": 3,
+      "duration_seconds": 1800,
+      "ui_profile_id": "night_vision",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "night_vision.q4",
+      "item_id": "night_vision.q4",
+      "group_id": "night_vision",
+      "strength_rank": 1,
+      "quality_rank": 4,
+      "duration_seconds": 3600,
+      "ui_profile_id": "night_vision",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "deep_breath.q1",
+      "item_id": "deep_breath.q1",
+      "group_id": "deep_breath",
+      "strength_rank": 1,
+      "quality_rank": 1,
+      "duration_seconds": 600,
+      "ui_profile_id": "deep_breath",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "deep_breath.q3",
+      "item_id": "deep_breath.q3",
+      "group_id": "deep_breath",
+      "strength_rank": 1,
+      "quality_rank": 3,
+      "duration_seconds": 1200,
+      "ui_profile_id": "deep_breath",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "deep_breath.q4",
+      "item_id": "deep_breath.q4",
+      "group_id": "deep_breath",
+      "strength_rank": 1,
+      "quality_rank": 4,
+      "duration_seconds": 2400,
+      "ui_profile_id": "deep_breath",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_small.q1",
+      "item_id": "blue_small.q1",
+      "group_id": "life_boost",
+      "strength_rank": 1,
+      "quality_rank": 1,
+      "duration_seconds": 14400,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_small.q2",
+      "item_id": "blue_small.q2",
+      "group_id": "life_boost",
+      "strength_rank": 1,
+      "quality_rank": 2,
+      "duration_seconds": 28800,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_small.q3",
+      "item_id": "blue_small.q3",
+      "group_id": "life_boost",
+      "strength_rank": 1,
+      "quality_rank": 3,
+      "duration_seconds": 43200,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_small.q4",
+      "item_id": "blue_small.q4",
+      "group_id": "life_boost",
+      "strength_rank": 1,
+      "quality_rank": 4,
+      "duration_seconds": 57600,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_mid.q1",
+      "item_id": "blue_mid.q1",
+      "group_id": "life_boost",
+      "strength_rank": 2,
+      "quality_rank": 1,
+      "duration_seconds": 14400,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_mid.q2",
+      "item_id": "blue_mid.q2",
+      "group_id": "life_boost",
+      "strength_rank": 2,
+      "quality_rank": 2,
+      "duration_seconds": 28800,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_mid.q3",
+      "item_id": "blue_mid.q3",
+      "group_id": "life_boost",
+      "strength_rank": 2,
+      "quality_rank": 3,
+      "duration_seconds": 43200,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_mid.q4",
+      "item_id": "blue_mid.q4",
+      "group_id": "life_boost",
+      "strength_rank": 2,
+      "quality_rank": 4,
+      "duration_seconds": 57600,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_large.q1",
+      "item_id": "blue_large.q1",
+      "group_id": "life_boost",
+      "strength_rank": 3,
+      "quality_rank": 1,
+      "duration_seconds": 14400,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_large.q2",
+      "item_id": "blue_large.q2",
+      "group_id": "life_boost",
+      "strength_rank": 3,
+      "quality_rank": 2,
+      "duration_seconds": 28800,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_large.q3",
+      "item_id": "blue_large.q3",
+      "group_id": "life_boost",
+      "strength_rank": 3,
+      "quality_rank": 3,
+      "duration_seconds": 43200,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_large.q4",
+      "item_id": "blue_large.q4",
+      "group_id": "life_boost",
+      "strength_rank": 3,
+      "quality_rank": 4,
+      "duration_seconds": 57600,
+      "ui_profile_id": "life_boost",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "blue_giant",
+      "item_id": "blue_giant",
+      "group_id": "life_boost",
+      "strength_rank": 4,
+      "quality_rank": 0,
+      "duration_seconds": 86400,
+      "ui_profile_id": "life_boost",
+      "source_policy": "boss_only"
+    }
+  ],
+  "drug_effects": [
+    {
+      "effect_id": "night_vision.q1.effect",
+      "drug_id": "night_vision.q1",
+      "effect_kind": "night_vision",
+      "numeric_value": 1.0,
+      "mode": "green_daylight"
+    },
+    {
+      "effect_id": "night_vision.q2.effect",
+      "drug_id": "night_vision.q2",
+      "effect_kind": "night_vision",
+      "numeric_value": 1.0,
+      "mode": "green_daylight"
+    },
+    {
+      "effect_id": "night_vision.q3.effect",
+      "drug_id": "night_vision.q3",
+      "effect_kind": "night_vision",
+      "numeric_value": 1.0,
+      "mode": "daylight"
+    },
+    {
+      "effect_id": "night_vision.q4.effect",
+      "drug_id": "night_vision.q4",
+      "effect_kind": "night_vision",
+      "numeric_value": 1.0,
+      "mode": "daylight"
+    },
+    {
+      "effect_id": "deep_breath.q1.effect",
+      "drug_id": "deep_breath.q1",
+      "effect_kind": "underwater_breathing",
+      "numeric_value": 1.0,
+      "mode": "free"
+    },
+    {
+      "effect_id": "deep_breath.q3.effect",
+      "drug_id": "deep_breath.q3",
+      "effect_kind": "underwater_breathing",
+      "numeric_value": 1.0,
+      "mode": "free"
+    },
+    {
+      "effect_id": "deep_breath.q4.effect",
+      "drug_id": "deep_breath.q4",
+      "effect_kind": "underwater_breathing",
+      "numeric_value": 1.0,
+      "mode": "free"
+    },
+    {
+      "effect_id": "blue_small.q1.effect",
+      "drug_id": "blue_small.q1",
+      "effect_kind": "max_health",
+      "numeric_value": 200.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_small.q2.effect",
+      "drug_id": "blue_small.q2",
+      "effect_kind": "max_health",
+      "numeric_value": 200.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_small.q3.effect",
+      "drug_id": "blue_small.q3",
+      "effect_kind": "max_health",
+      "numeric_value": 200.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_small.q4.effect",
+      "drug_id": "blue_small.q4",
+      "effect_kind": "max_health",
+      "numeric_value": 200.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_mid.q1.effect",
+      "drug_id": "blue_mid.q1",
+      "effect_kind": "max_health",
+      "numeric_value": 500.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_mid.q2.effect",
+      "drug_id": "blue_mid.q2",
+      "effect_kind": "max_health",
+      "numeric_value": 500.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_mid.q3.effect",
+      "drug_id": "blue_mid.q3",
+      "effect_kind": "max_health",
+      "numeric_value": 500.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_mid.q4.effect",
+      "drug_id": "blue_mid.q4",
+      "effect_kind": "max_health",
+      "numeric_value": 500.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_large.q1.effect",
+      "drug_id": "blue_large.q1",
+      "effect_kind": "max_health",
+      "numeric_value": 1000.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_large.q2.effect",
+      "drug_id": "blue_large.q2",
+      "effect_kind": "max_health",
+      "numeric_value": 1000.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_large.q3.effect",
+      "drug_id": "blue_large.q3",
+      "effect_kind": "max_health",
+      "numeric_value": 1000.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_large.q4.effect",
+      "drug_id": "blue_large.q4",
+      "effect_kind": "max_health",
+      "numeric_value": 1000.0,
+      "mode": "total"
+    },
+    {
+      "effect_id": "blue_giant.effect",
+      "drug_id": "blue_giant",
+      "effect_kind": "max_health",
+      "numeric_value": 10000.0,
+      "mode": "total"
+    }
+  ],
+  "recipes": [
+    {
+      "recipe_id": "night_vision.q1",
+      "output_item_id": "night_vision.q1",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "night_vision.q2",
+      "output_item_id": "night_vision.q2",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "night_vision.q3",
+      "output_item_id": "night_vision.q3",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "night_vision.q4",
+      "output_item_id": "night_vision.q4",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "deep_breath.q1",
+      "output_item_id": "deep_breath.q1",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "deep_breath.q3",
+      "output_item_id": "deep_breath.q3",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "deep_breath.q4",
+      "output_item_id": "deep_breath.q4",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_small.q1",
+      "output_item_id": "blue_small.q1",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_small.q2",
+      "output_item_id": "blue_small.q2",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_small.q3",
+      "output_item_id": "blue_small.q3",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_small.q4",
+      "output_item_id": "blue_small.q4",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_mid.q1",
+      "output_item_id": "blue_mid.q1",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_mid.q2",
+      "output_item_id": "blue_mid.q2",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_mid.q3",
+      "output_item_id": "blue_mid.q3",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_mid.q4",
+      "output_item_id": "blue_mid.q4",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_large.q1",
+      "output_item_id": "blue_large.q1",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_large.q2",
+      "output_item_id": "blue_large.q2",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_large.q3",
+      "output_item_id": "blue_large.q3",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "blue_large.q4",
+      "output_item_id": "blue_large.q4",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "cat_claw",
+      "output_item_id": "cat_claw",
+      "output_count": 1
+    }
+  ],
+  "recipe_inputs": [
+    {
+      "recipe_id": "night_vision.q1",
+      "input_item_id": "plant_base.q1",
+      "amount": 2
+    },
+    {
+      "recipe_id": "night_vision.q1",
+      "input_item_id": "mushroom",
+      "amount": 1
+    },
+    {
+      "recipe_id": "night_vision.q2",
+      "input_item_id": "plant_base.q2",
+      "amount": 4
+    },
+    {
+      "recipe_id": "night_vision.q2",
+      "input_item_id": "mushroom",
+      "amount": 2
+    },
+    {
+      "recipe_id": "night_vision.q3",
+      "input_item_id": "plant_base.q3",
+      "amount": 6
+    },
+    {
+      "recipe_id": "night_vision.q3",
+      "input_item_id": "mushroom",
+      "amount": 3
+    },
+    {
+      "recipe_id": "night_vision.q3",
+      "input_item_id": "bio_concentrate",
+      "amount": 1
+    },
+    {
+      "recipe_id": "night_vision.q4",
+      "input_item_id": "plant_base.q4",
+      "amount": 8
+    },
+    {
+      "recipe_id": "night_vision.q4",
+      "input_item_id": "mushroom",
+      "amount": 4
+    },
+    {
+      "recipe_id": "night_vision.q4",
+      "input_item_id": "bio_concentrate",
+      "amount": 2
+    },
+    {
+      "recipe_id": "deep_breath.q1",
+      "input_item_id": "plant_base.q1",
+      "amount": 2
+    },
+    {
+      "recipe_id": "deep_breath.q1",
+      "input_item_id": "blue_algae",
+      "amount": 1
+    },
+    {
+      "recipe_id": "deep_breath.q3",
+      "input_item_id": "plant_base.q3",
+      "amount": 4
+    },
+    {
+      "recipe_id": "deep_breath.q3",
+      "input_item_id": "blue_algae",
+      "amount": 1
+    },
+    {
+      "recipe_id": "deep_breath.q4",
+      "input_item_id": "plant_base.q4",
+      "amount": 6
+    },
+    {
+      "recipe_id": "deep_breath.q4",
+      "input_item_id": "blue_algae",
+      "amount": 2
+    },
+    {
+      "recipe_id": "blue_small.q1",
+      "input_item_id": "plant_base.q1",
+      "amount": 2
+    },
+    {
+      "recipe_id": "blue_small.q1",
+      "input_item_id": "mineral_powder",
+      "amount": 2
+    },
+    {
+      "recipe_id": "blue_small.q1",
+      "input_item_id": "bio_concentrate",
+      "amount": 1
+    },
+    {
+      "recipe_id": "blue_small.q2",
+      "input_item_id": "plant_base.q2",
+      "amount": 4
+    },
+    {
+      "recipe_id": "blue_small.q2",
+      "input_item_id": "mineral_powder",
+      "amount": 4
+    },
+    {
+      "recipe_id": "blue_small.q2",
+      "input_item_id": "bio_concentrate",
+      "amount": 1
+    },
+    {
+      "recipe_id": "blue_small.q3",
+      "input_item_id": "plant_base.q3",
+      "amount": 6
+    },
+    {
+      "recipe_id": "blue_small.q3",
+      "input_item_id": "mineral_powder",
+      "amount": 6
+    },
+    {
+      "recipe_id": "blue_small.q3",
+      "input_item_id": "bio_concentrate",
+      "amount": 1
+    },
+    {
+      "recipe_id": "blue_small.q4",
+      "input_item_id": "plant_base.q4",
+      "amount": 8
+    },
+    {
+      "recipe_id": "blue_small.q4",
+      "input_item_id": "mineral_powder",
+      "amount": 8
+    },
+    {
+      "recipe_id": "blue_small.q4",
+      "input_item_id": "bio_concentrate",
+      "amount": 1
+    },
+    {
+      "recipe_id": "blue_mid.q1",
+      "input_item_id": "plant_base.q1",
+      "amount": 4
+    },
+    {
+      "recipe_id": "blue_mid.q1",
+      "input_item_id": "mineral_powder",
+      "amount": 4
+    },
+    {
+      "recipe_id": "blue_mid.q1",
+      "input_item_id": "bio_concentrate",
+      "amount": 2
+    },
+    {
+      "recipe_id": "blue_mid.q1",
+      "input_item_id": "ordinary_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "blue_mid.q2",
+      "input_item_id": "plant_base.q2",
+      "amount": 8
+    },
+    {
+      "recipe_id": "blue_mid.q2",
+      "input_item_id": "mineral_powder",
+      "amount": 8
+    },
+    {
+      "recipe_id": "blue_mid.q2",
+      "input_item_id": "bio_concentrate",
+      "amount": 2
+    },
+    {
+      "recipe_id": "blue_mid.q2",
+      "input_item_id": "ordinary_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "blue_mid.q3",
+      "input_item_id": "plant_base.q3",
+      "amount": 12
+    },
+    {
+      "recipe_id": "blue_mid.q3",
+      "input_item_id": "mineral_powder",
+      "amount": 12
+    },
+    {
+      "recipe_id": "blue_mid.q3",
+      "input_item_id": "bio_concentrate",
+      "amount": 2
+    },
+    {
+      "recipe_id": "blue_mid.q3",
+      "input_item_id": "ordinary_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "blue_mid.q4",
+      "input_item_id": "plant_base.q4",
+      "amount": 16
+    },
+    {
+      "recipe_id": "blue_mid.q4",
+      "input_item_id": "mineral_powder",
+      "amount": 16
+    },
+    {
+      "recipe_id": "blue_mid.q4",
+      "input_item_id": "bio_concentrate",
+      "amount": 2
+    },
+    {
+      "recipe_id": "blue_mid.q4",
+      "input_item_id": "ordinary_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "blue_large.q1",
+      "input_item_id": "plant_base.q1",
+      "amount": 8
+    },
+    {
+      "recipe_id": "blue_large.q1",
+      "input_item_id": "mineral_powder",
+      "amount": 8
+    },
+    {
+      "recipe_id": "blue_large.q1",
+      "input_item_id": "bio_concentrate",
+      "amount": 4
+    },
+    {
+      "recipe_id": "blue_large.q1",
+      "input_item_id": "strong_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "blue_large.q2",
+      "input_item_id": "plant_base.q2",
+      "amount": 16
+    },
+    {
+      "recipe_id": "blue_large.q2",
+      "input_item_id": "mineral_powder",
+      "amount": 16
+    },
+    {
+      "recipe_id": "blue_large.q2",
+      "input_item_id": "bio_concentrate",
+      "amount": 4
+    },
+    {
+      "recipe_id": "blue_large.q2",
+      "input_item_id": "strong_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "blue_large.q3",
+      "input_item_id": "plant_base.q3",
+      "amount": 24
+    },
+    {
+      "recipe_id": "blue_large.q3",
+      "input_item_id": "mineral_powder",
+      "amount": 24
+    },
+    {
+      "recipe_id": "blue_large.q3",
+      "input_item_id": "bio_concentrate",
+      "amount": 4
+    },
+    {
+      "recipe_id": "blue_large.q3",
+      "input_item_id": "strong_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "blue_large.q4",
+      "input_item_id": "plant_base.q4",
+      "amount": 32
+    },
+    {
+      "recipe_id": "blue_large.q4",
+      "input_item_id": "mineral_powder",
+      "amount": 32
+    },
+    {
+      "recipe_id": "blue_large.q4",
+      "input_item_id": "bio_concentrate",
+      "amount": 4
+    },
+    {
+      "recipe_id": "blue_large.q4",
+      "input_item_id": "strong_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "cat_claw",
+      "input_item_id": "metal.fragments",
+      "amount": 25
+    },
+    {
+      "recipe_id": "cat_claw",
+      "input_item_id": "metal.refined",
+      "amount": 1
+    },
+    {
+      "recipe_id": "cat_claw",
+      "input_item_id": "mineral_powder",
+      "amount": 4
+    }
+  ],
+  "buff_ui_profiles": [
+    {
+      "profile_id": "night_vision",
+      "allow_cancel": true,
+      "confirm_cancel": false,
+      "cancel_title_key": "",
+      "cancel_body_key": "",
+      "summary_key": "night.summary"
+    },
+    {
+      "profile_id": "deep_breath",
+      "allow_cancel": true,
+      "confirm_cancel": false,
+      "cancel_title_key": "",
+      "cancel_body_key": "",
+      "summary_key": "breath.summary"
+    },
+    {
+      "profile_id": "life_boost",
+      "allow_cancel": true,
+      "confirm_cancel": true,
+      "cancel_title_key": "life.cancel_title",
+      "cancel_body_key": "life.cancel_body",
+      "summary_key": "life.summary"
+    }
+  ],
+  "buff_reminders": [
+    {
+      "reminder_id": "breath.reminder60",
+      "profile_id": "deep_breath",
+      "seconds_before_end": 60,
+      "message_key": "breath.warning60"
+    },
+    {
+      "reminder_id": "breath.reminder15",
+      "profile_id": "deep_breath",
+      "seconds_before_end": 15,
+      "message_key": "breath.warning15"
+    }
+  ],
+  "messages": {
+    "plant_base.q1.description": "1档植物药基，只能用于要求同档药基的配方。野生植物只产粗制药基；高档药基通过种植取得。",
+    "plant_base.q2.description": "2档植物药基，只能用于要求同档药基的配方。野生植物只产粗制药基；高档药基通过种植取得。",
+    "plant_base.q3.description": "3档植物药基，只能用于要求同档药基的配方。野生植物只产粗制药基；高档药基通过种植取得。",
+    "plant_base.q4.description": "4档植物药基，只能用于要求同档药基的配方。野生植物只产粗制药基；高档药基通过种植取得。",
+    "mineral_powder.description": "挖矿、拾取自然散矿或搜刮指定箱子取得的通用矿物原料。不分品质。",
+    "bio_concentrate.description": "合法刨取动物或战斗 NPC 尸体、剖整鱼或搜刮指定箱子取得。不分品质。",
+    "blue_algae.description": "成功解开浮标下水箱时有机会取得，用于深海呼吸药剂。",
+    "ordinary_heart.description": "用猫爪采集器从白名单活体取得。摘下后可正常储存，用于蓝色中药丸。",
+    "strong_heart.description": "用猫爪采集器从强韧心脏目标活体取得。摘下后可正常储存，用于蓝色大药丸。",
+    "cat_claw.description": "活体采集专用战斗刀。普通心脏需要3次、强韧心脏需要6次有效命中。进度从最后有效命中保留5分钟，每次有效命中消耗1点耐久；遵守既有 PVE 和财产保护。",
+    "night_vision.q1.description": "提供个人白天视野和绿色自研滤镜，保留天气，不改变服务器昼夜。持续10分钟，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同品质刷新，高品质替换，低品质阻止消费，不叠加。",
+    "night_vision.q2.description": "提供个人白天视野和绿色自研滤镜，保留天气，不改变服务器昼夜。持续20分钟，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同品质刷新，高品质替换，低品质阻止消费，不叠加。",
+    "night_vision.q3.description": "提供个人白天视野，保留天气，不改变服务器昼夜。持续30分钟，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同品质刷新，高品质替换，低品质阻止消费，不叠加。",
+    "night_vision.q4.description": "提供个人白天视野，保留天气，不改变服务器昼夜。持续1小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同品质刷新，高品质替换，低品质阻止消费，不叠加。",
+    "deep_breath.q1.description": "提供水下自由呼吸，不占用氧气罐装备位。持续10分钟，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同品质刷新，高品质替换，低品质阻止消费，不叠加。",
+    "deep_breath.q3.description": "提供水下自由呼吸，不占用氧气罐装备位。持续20分钟，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同品质刷新，高品质替换，低品质阻止消费，不叠加。",
+    "deep_breath.q4.description": "提供水下自由呼吸，不占用氧气罐装备位。持续40分钟，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同品质刷新，高品质替换，低品质阻止消费，不叠加。",
+    "blue_small.q1.description": "总生命上限提升为200，服药不补充当前生命。持续4小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_small.q2.description": "总生命上限提升为200，服药不补充当前生命。持续8小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_small.q3.description": "总生命上限提升为200，服药不补充当前生命。持续12小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_small.q4.description": "总生命上限提升为200，服药不补充当前生命。持续16小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_mid.q1.description": "总生命上限提升为500，服药不补充当前生命。持续4小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_mid.q2.description": "总生命上限提升为500，服药不补充当前生命。持续8小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_mid.q3.description": "总生命上限提升为500，服药不补充当前生命。持续12小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_mid.q4.description": "总生命上限提升为500，服药不补充当前生命。持续16小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_large.q1.description": "总生命上限提升为1000，服药不补充当前生命。持续4小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_large.q2.description": "总生命上限提升为1000，服药不补充当前生命。持续8小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_large.q3.description": "总生命上限提升为1000，服药不补充当前生命。持续12小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_large.q4.description": "总生命上限提升为1000，服药不补充当前生命。持续16小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。",
+    "blue_giant.description": "总生命上限提升为10000，服药不补充当前生命。持续24小时，累计在线计时，离线暂停，普通死亡保留剩余时间，无额外副作用。同类别按规格强度优先，再按品质比较；同档刷新，不叠加。仅由自研 Boss 掉落，不能合成。",
+    "night.summary": "夜视效果；剩余{remaining_time}。",
+    "breath.summary": "水下自由呼吸；剩余{remaining_time}。",
+    "life.summary": "生命强化；剩余{remaining_time}。",
+    "life.cancel_title": "结束生命强化？",
+    "life.cancel_body": "生命上限将从{max_health_before}回落至{max_health_after}；当前生命{current_health}将变为{health_after_cancel}。已消费药品和剩余时间不退还。",
+    "breath.warning60": "深海呼吸将在60秒后结束，请准备上浮或使用氧气罐。",
+    "breath.warning15": "深海呼吸将在15秒后结束！",
+    "ui.craft_title": "化学极乐（吃枣药丸）",
+    "ui.buff_title": "药效",
+    "ui.no_buffs": "暂无药效",
+    "drug.rejected": "当前同类药效更强，请先在药效菜单结束它。",
+    "drug.used": "已服用{drug_name}。",
+    "drug.ended": "{drug_name}已结束。",
+    "craft.no_space": "调制台无法容纳全部成品，未扣除材料。",
+    "craft.no_materials": "调制台材料不足，未扣除材料。",
+    "craft.running": "调制台正在原版调制，请完成后再制作。",
+    "craft.no_access": "无法使用此调制台。",
+    "craft.success": "合成完成，成品已放入调制台。",
+    "source.denied": "当前目标受保护，不能采集。"
+  },
+  "material_sources": [
+    {
+      "rule_id": "node.ores.stone.1",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.25,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores.stone.2",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.5,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores.stone.3",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.75,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores.stone.4",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 1.0,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores.metal.1",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.25,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores.metal.2",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.5,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores.metal.3",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.75,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores.metal.4",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 1.0,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores.sulfur.1",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.25,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores.sulfur.2",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.5,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores.sulfur.3",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.75,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores.sulfur.4",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 1.0,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.stone.1",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.25,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.stone.2",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.5,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.stone.3",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.75,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.stone.4",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 1.0,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.metal.1",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.25,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.metal.2",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.5,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.metal.3",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.75,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.metal.4",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 1.0,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.sulfur.1",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.25,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.sulfur.2",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.5,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.sulfur.3",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.75,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_sand.sulfur.4",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_sand/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 1.0,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.stone.1",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.25,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.stone.2",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.5,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.stone.3",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.75,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.stone.4",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/stone-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 1.0,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.metal.1",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.25,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.metal.2",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.5,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.metal.3",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.75,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.metal.4",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/metal-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 1.0,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.sulfur.1",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.25,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.sulfur.2",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.5,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.sulfur.3",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 0.75,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.ores_snow.sulfur.4",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ores_snow/sulfur-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": 1.0,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.hqm.1",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ore_hqm/hqm-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": 0.25,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.hqm.2",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ore_hqm/hqm-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": 0.5,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.hqm.3",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ore_hqm/hqm-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": 0.75,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "node.hqm.4",
+      "event_kind": "node_stage",
+      "target_key": "assets/bundled/prefabs/autospawn/resource/ore_hqm/hqm-ore.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": 1.0,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "ground.stone",
+      "event_kind": "ground_collect",
+      "target_key": "assets/bundled/prefabs/autospawn/collectable/stone/stone-collectable.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "ground.metal",
+      "event_kind": "ground_collect",
+      "target_key": "assets/bundled/prefabs/autospawn/collectable/stone/metal-collectable.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "ground.sulfur",
+      "event_kind": "ground_collect",
+      "target_key": "assets/bundled/prefabs/autospawn/collectable/stone/sulfur-collectable.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "ground.hqm",
+      "event_kind": "ground_collect",
+      "target_key": "assets/bundled/prefabs/autospawn/collectable/stone/hqm-collectable.prefab",
+      "monument_key": "",
+      "item_id": "mineral_powder",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.chicken",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/chicken/chicken.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.boar",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/boar/boar.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.stag",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/stag/stag.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.wolf",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/wolf/wolf.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 3,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.bear",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/bear/bear.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 4,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.polarbear",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/bear/polarbear.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 5,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.tiger",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/tiger/tiger.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 6,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.crocodile",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/crocodile/crocodile.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 6,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.panther",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/panther/panther.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 8,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.snake",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/snake/snake.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.cow",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/cow/cow.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 3,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": true,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.bull",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/bull/bull.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 3,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": true,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.sheep",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/sheep/sheep.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": true,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.shark",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/fish/shark.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 6,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.horse",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/content/vehicles/horse/horse.corpse.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "fish.anchovy",
+      "event_kind": "fish_gut",
+      "target_key": "fish.anchovy",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "fish.herring",
+      "event_kind": "fish_gut",
+      "target_key": "fish.herring",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "fish.sardine",
+      "event_kind": "fish_gut",
+      "target_key": "fish.sardine",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "fish.troutsmall",
+      "event_kind": "fish_gut",
+      "target_key": "fish.troutsmall",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "fish.yellowperch",
+      "event_kind": "fish_gut",
+      "target_key": "fish.yellowperch",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "fish.salmon",
+      "event_kind": "fish_gut",
+      "target_key": "fish.salmon",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 3,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "fish.catfish",
+      "event_kind": "fish_gut",
+      "target_key": "fish.catfish",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 3,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "fish.orangeroughy",
+      "event_kind": "fish_gut",
+      "target_key": "fish.orangeroughy",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 4,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "fish.smallshark",
+      "event_kind": "fish_gut",
+      "target_key": "fish.smallshark",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 4,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "algae.basic",
+      "event_kind": "underwater_untie",
+      "target_key": "assets/bundled/prefabs/radtown/crate_underwater_basic.prefab",
+      "monument_key": "",
+      "item_id": "blue_algae",
+      "amount": 1,
+      "chance": 0.5,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "algae.advanced",
+      "event_kind": "underwater_untie",
+      "target_key": "assets/bundled/prefabs/radtown/crate_underwater_advanced.prefab",
+      "monument_key": "",
+      "item_id": "blue_algae",
+      "amount": 1,
+      "chance": 0.5,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_cargo",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_excavator",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_excavator.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_full_any",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_any.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_full_lr300",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_lr300.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_full_mp5",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_mp5.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_full_pistol",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_pistol.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_full_shotgun",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_shotgun.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_junkpile_pistol",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_junkpile_pistol.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_oilrig",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_patrol",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_patrol.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_patrol_arctic",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_patrol_arctic.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_roam",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roam.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_roamtethered",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roamtethered.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_roam_nvg_variant",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roam_nvg_variant.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_heavy",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 4,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.gen2.scientist2.heavy",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.heavy.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 4,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.gen2.scientist2.shotgun",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.shotgun.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.pending.rabbit",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/rabbit/rabbit.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.pending.squirrel",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/squirrel/squirrel.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.pending.frog",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/frog/frog.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 1,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "corpse.pending.seaturtle",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/seaturtle/seaturtle.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    }
+  ],
+  "crop_biomes": [
+    {
+      "crop_id": "corn",
+      "green_grade": 4,
+      "jungle_grade": 2,
+      "desert_grade": 3,
+      "snow_grade": 1
+    },
+    {
+      "crop_id": "potato",
+      "green_grade": 3,
+      "jungle_grade": 2,
+      "desert_grade": 2,
+      "snow_grade": 4
+    },
+    {
+      "crop_id": "pumpkin",
+      "green_grade": 3,
+      "jungle_grade": 4,
+      "desert_grade": 2,
+      "snow_grade": 1
+    },
+    {
+      "crop_id": "wheat",
+      "green_grade": 4,
+      "jungle_grade": 1,
+      "desert_grade": 3,
+      "snow_grade": 3
+    },
+    {
+      "crop_id": "cloth",
+      "green_grade": 3,
+      "jungle_grade": 4,
+      "desert_grade": 2,
+      "snow_grade": 1
+    },
+    {
+      "crop_id": "red.berry",
+      "green_grade": 3,
+      "jungle_grade": 2,
+      "desert_grade": 4,
+      "snow_grade": 2
+    },
+    {
+      "crop_id": "yellow.berry",
+      "green_grade": 3,
+      "jungle_grade": 2,
+      "desert_grade": 4,
+      "snow_grade": 1
+    },
+    {
+      "crop_id": "white.berry",
+      "green_grade": 2,
+      "jungle_grade": 1,
+      "desert_grade": 2,
+      "snow_grade": 4
+    },
+    {
+      "crop_id": "green.berry",
+      "green_grade": 4,
+      "jungle_grade": 3,
+      "desert_grade": 2,
+      "snow_grade": 2
+    },
+    {
+      "crop_id": "blue.berry",
+      "green_grade": 3,
+      "jungle_grade": 2,
+      "desert_grade": 1,
+      "snow_grade": 4
+    },
+    {
+      "crop_id": "orchid",
+      "green_grade": 2,
+      "jungle_grade": 4,
+      "desert_grade": 1,
+      "snow_grade": 2
+    },
+    {
+      "crop_id": "sunflower",
+      "green_grade": 3,
+      "jungle_grade": 2,
+      "desert_grade": 4,
+      "snow_grade": 1
+    },
+    {
+      "crop_id": "rose",
+      "green_grade": 4,
+      "jungle_grade": 2,
+      "desert_grade": 2,
+      "snow_grade": 3
+    }
+  ],
+  "organ_targets": [
+    {
+      "target_prefab": "assets/rust.ai/agents/chicken/chicken.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/boar/boar.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/stag/stag.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/snake/snake.entity.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/cow/cow.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": true,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/bull/bull.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": true,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/sheep/sheep.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": true,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/rabbit/rabbit.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/squirrel/squirrel.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/frog/frog.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/seaturtle/seaturtle.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/wolf/wolf2.prefab",
+      "heart_item_id": "strong_heart",
+      "required_hits": 6,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/bear/bear.prefab",
+      "heart_item_id": "strong_heart",
+      "required_hits": 6,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/bear/polarbear.prefab",
+      "heart_item_id": "strong_heart",
+      "required_hits": 6,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/tiger/tiger.prefab",
+      "heart_item_id": "strong_heart",
+      "required_hits": 6,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/crocodile/crocodile.prefab",
+      "heart_item_id": "strong_heart",
+      "required_hits": 6,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/panther/panther.prefab",
+      "heart_item_id": "strong_heart",
+      "required_hits": 6,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/fish/simpleshark.prefab",
+      "heart_item_id": "strong_heart",
+      "required_hits": 6,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/content/vehicles/horse/ridablehorse.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/prefabs/deployable/chickencoop/simplechicken.entity.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_excavator.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_any.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_lr300.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_mp5.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_pistol.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_shotgun.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_junkpile_pistol.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_patrol.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_patrol_arctic.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roam.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roamtethered.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roam_nvg_variant.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab",
+      "heart_item_id": "strong_heart",
+      "required_hits": 6,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.heavy.prefab",
+      "heart_item_id": "strong_heart",
+      "required_hits": 6,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.shotgun.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    }
+  ],
+  "loot_container_rules": [
+    {
+      "rule_id": "road.barrel1",
+      "target_prefab": "assets/bundled/prefabs/autospawn/resource/loot/loot-barrel-1.prefab",
+      "location_kind": "road",
+      "pool_id": "crude_road",
+      "chance": 0.02,
+      "selection_mode": "weighted_one",
+      "enabled": false
+    },
+    {
+      "rule_id": "road.barrel2",
+      "target_prefab": "assets/bundled/prefabs/autospawn/resource/loot/loot-barrel-2.prefab",
+      "location_kind": "road",
+      "pool_id": "crude_road",
+      "chance": 0.02,
+      "selection_mode": "weighted_one",
+      "enabled": false
+    },
+    {
+      "rule_id": "road.crate",
+      "target_prefab": "assets/bundled/prefabs/radtown/crate_normal_2.prefab",
+      "location_kind": "road",
+      "pool_id": "crude_road",
+      "chance": 0.1,
+      "selection_mode": "weighted_one",
+      "enabled": false
+    },
+    {
+      "rule_id": "cardroom.crate",
+      "target_prefab": "assets/bundled/prefabs/radtown/crate_normal_2.prefab",
+      "location_kind": "cardroom",
+      "pool_id": "raw_cardroom",
+      "chance": 0.5,
+      "selection_mode": "bundle",
+      "enabled": false
+    },
+    {
+      "rule_id": "military.crate",
+      "target_prefab": "assets/bundled/prefabs/radtown/crate_normal.prefab",
+      "location_kind": "any",
+      "pool_id": "raw_military",
+      "chance": 0.75,
+      "selection_mode": "bundle",
+      "enabled": false
+    },
+    {
+      "rule_id": "elite.crate",
+      "target_prefab": "assets/bundled/prefabs/radtown/crate_elite.prefab",
+      "location_kind": "any",
+      "pool_id": "raw_elite",
+      "chance": 1.0,
+      "selection_mode": "bundle",
+      "enabled": false
+    }
+  ],
+  "loot_pool_entries": [
+    {
+      "pool_id": "crude_road",
+      "entry_id": "crude.night_vision.q1",
+      "item_id": "night_vision.q1",
+      "amount": 1,
+      "weight": 50
+    },
+    {
+      "pool_id": "crude_road",
+      "entry_id": "crude.blue_small.q1",
+      "item_id": "blue_small.q1",
+      "amount": 1,
+      "weight": 30
+    },
+    {
+      "pool_id": "crude_road",
+      "entry_id": "crude.deep_breath.q1",
+      "item_id": "deep_breath.q1",
+      "amount": 1,
+      "weight": 20
+    },
+    {
+      "pool_id": "raw_cardroom",
+      "entry_id": "raw_cardroom.bio",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "weight": 1
+    },
+    {
+      "pool_id": "raw_cardroom",
+      "entry_id": "raw_cardroom.powder",
+      "item_id": "mineral_powder",
+      "amount": 4,
+      "weight": 1
+    },
+    {
+      "pool_id": "raw_military",
+      "entry_id": "raw_military.bio",
+      "item_id": "bio_concentrate",
+      "amount": 4,
+      "weight": 1
+    },
+    {
+      "pool_id": "raw_military",
+      "entry_id": "raw_military.powder",
+      "item_id": "mineral_powder",
+      "amount": 8,
+      "weight": 1
+    },
+    {
+      "pool_id": "raw_elite",
+      "entry_id": "raw_elite.bio",
+      "item_id": "bio_concentrate",
+      "amount": 8,
+      "weight": 1
+    },
+    {
+      "pool_id": "raw_elite",
+      "entry_id": "raw_elite.powder",
+      "item_id": "mineral_powder",
+      "amount": 16,
+      "weight": 1
+    }
+  ],
+  "cardroom_bounds": []
+}
