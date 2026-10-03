@@ -49,6 +49,7 @@ namespace Oxide.Plugins
                 var mapRows = world.world?.prefabs?.Where(p=>p.id==StringPool.Get(Native)).Select(p=>new {p.category,p.id,Position=new {X=p.position.x,Y=p.position.y,Z=p.position.z}}).ToArray();
                 var rows=monuments.Select(m=>new {
                     Monument=m.name,Origin=P(m.transform.position),
+                    SceneCrates=m.GetComponentsInChildren<SceneToPrefabSpawner>(true).SelectMany(sp=>sp.EntitiesToSpawn.Where(e=>e.PrefabName==Native).Select(e=>new {Spawner=sp.name,Local=P(m.transform.InverseTransformPoint(sp.transform.TransformPoint(e.Position))),World=P(sp.transform.TransformPoint(e.Position))})).ToArray(),
                     Groups=m.GetComponentsInChildren<SpawnGroup>(true).Where(g=>g.name=="HackedCrateSpawn").Select(g=>new {g.name,g.shouldBlockSpawnedEntitySaving,g.preventDuplicates,g.forceInitialSpawn,g.wantsInitialSpawn,Points=(V(g,"spawnPoints") as BaseSpawnPoint[])?.Select(p=>new {Type=p.GetType().Name,Local=P(m.transform.InverseTransformPoint(p.transform.position))}).ToArray()}).ToArray(),
                     Crates=crates.Where(c=>Vector3.Distance(c.transform.position,m.transform.position)<160f).Select(c=>new {
                         Id=c.net.ID.Value,Prefab=c.PrefabName,Local=P(m.transform.InverseTransformPoint(c.transform.position)),World=P(c.transform.position),
