@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "items": [
     {
       "shortname": "scrap",
@@ -8,7 +8,8 @@
       "sell": 0.02,
       "cleanup": false,
       "durability": false,
-      "itemid": -932201673
+      "itemid": -932201673,
+      "any_skin": false
     },
     {
       "shortname": "wood",
@@ -17,7 +18,8 @@
       "sell": 0.0005,
       "cleanup": false,
       "durability": false,
-      "itemid": -151838493
+      "itemid": -151838493,
+      "any_skin": false
     },
     {
       "shortname": "stones",
@@ -26,7 +28,8 @@
       "sell": 0.001,
       "cleanup": false,
       "durability": false,
-      "itemid": -2099697608
+      "itemid": -2099697608,
+      "any_skin": false
     },
     {
       "shortname": "metal.ore",
@@ -35,7 +38,8 @@
       "sell": 0.0015,
       "cleanup": false,
       "durability": false,
-      "itemid": -4031221
+      "itemid": -4031221,
+      "any_skin": false
     },
     {
       "shortname": "metal.fragments",
@@ -44,7 +48,8 @@
       "sell": 0.002,
       "cleanup": false,
       "durability": false,
-      "itemid": 69511070
+      "itemid": 69511070,
+      "any_skin": false
     },
     {
       "shortname": "sulfur.ore",
@@ -53,7 +58,8 @@
       "sell": 0.001,
       "cleanup": false,
       "durability": false,
-      "itemid": -1157596551
+      "itemid": -1157596551,
+      "any_skin": false
     },
     {
       "shortname": "sulfur",
@@ -62,7 +68,8 @@
       "sell": 0.0015,
       "cleanup": false,
       "durability": false,
-      "itemid": -1581843485
+      "itemid": -1581843485,
+      "any_skin": false
     },
     {
       "shortname": "hq.metal.ore",
@@ -71,7 +78,8 @@
       "sell": 0.08,
       "cleanup": false,
       "durability": false,
-      "itemid": -1982036270
+      "itemid": -1982036270,
+      "any_skin": false
     },
     {
       "shortname": "metal.refined",
@@ -80,7 +88,8 @@
       "sell": 0.1,
       "cleanup": false,
       "durability": false,
-      "itemid": 317398316
+      "itemid": 317398316,
+      "any_skin": false
     },
     {
       "shortname": "cloth",
@@ -89,7 +98,8 @@
       "sell": 0.01,
       "cleanup": false,
       "durability": false,
-      "itemid": -858312878
+      "itemid": -858312878,
+      "any_skin": false
     },
     {
       "shortname": "leather",
@@ -98,7 +108,8 @@
       "sell": 0.02,
       "cleanup": false,
       "durability": false,
-      "itemid": 1381010055
+      "itemid": 1381010055,
+      "any_skin": false
     },
     {
       "shortname": "fat.animal",
@@ -107,7 +118,8 @@
       "sell": 0.01,
       "cleanup": false,
       "durability": false,
-      "itemid": -1018587433
+      "itemid": -1018587433,
+      "any_skin": false
     },
     {
       "shortname": "charcoal",
@@ -116,7 +128,8 @@
       "sell": 0.0005,
       "cleanup": false,
       "durability": false,
-      "itemid": -1938052175
+      "itemid": -1938052175,
+      "any_skin": false
     },
     {
       "shortname": "lowgradefuel",
@@ -125,7 +138,8 @@
       "sell": 0.008,
       "cleanup": false,
       "durability": false,
-      "itemid": -946369541
+      "itemid": -946369541,
+      "any_skin": false
     },
     {
       "shortname": "gunpowder",
@@ -134,7 +148,8 @@
       "sell": 0.0045,
       "cleanup": false,
       "durability": false,
-      "itemid": -265876753
+      "itemid": -265876753,
+      "any_skin": false
     },
     {
       "shortname": "explosives",
@@ -143,7 +158,8 @@
       "sell": 0.25,
       "cleanup": false,
       "durability": false,
-      "itemid": -592016202
+      "itemid": -592016202,
+      "any_skin": false
     },
     {
       "shortname": "lmg.m249",
@@ -152,7 +168,8 @@
       "sell": 40.0,
       "cleanup": false,
       "durability": true,
-      "itemid": -2069578888
+      "itemid": -2069578888,
+      "any_skin": true
     },
     {
       "shortname": "rifle.l96",
@@ -161,7 +178,8 @@
       "sell": 30.0,
       "cleanup": false,
       "durability": true,
-      "itemid": -778367295
+      "itemid": -778367295,
+      "any_skin": true
     },
     {
       "shortname": "rifle.lr300",
@@ -170,7 +188,8 @@
       "sell": 24.0,
       "cleanup": false,
       "durability": true,
-      "itemid": -1812555177
+      "itemid": -1812555177,
+      "any_skin": true
     },
     {
       "shortname": "rifle.m39",
@@ -179,7 +198,8 @@
       "sell": 20.0,
       "cleanup": false,
       "durability": true,
-      "itemid": 28201841
+      "itemid": 28201841,
+      "any_skin": true
     },
     {
       "shortname": "pistol.m92",
@@ -188,7 +208,8 @@
       "sell": 12.0,
       "cleanup": false,
       "durability": true,
-      "itemid": -852563019
+      "itemid": -852563019,
+      "any_skin": true
     },
     {
       "shortname": "pistol.prototype17",
@@ -197,7 +218,8 @@
       "sell": 15.0,
       "cleanup": false,
       "durability": true,
-      "itemid": 1914691295
+      "itemid": 1914691295,
+      "any_skin": true
     },
     {
       "shortname": "shotgun.m4",
@@ -206,7 +228,8 @@
       "sell": 25.0,
       "cleanup": false,
       "durability": true,
-      "itemid": 678698219
+      "itemid": 678698219,
+      "any_skin": true
     },
     {
       "shortname": "shotgun.spas12",
@@ -215,7 +238,8 @@
       "sell": 18.0,
       "cleanup": false,
       "durability": true,
-      "itemid": -41440462
+      "itemid": -41440462,
+      "any_skin": true
     },
     {
       "shortname": "minigun",
@@ -224,7 +248,8 @@
       "sell": 30.0,
       "cleanup": false,
       "durability": true,
-      "itemid": 935606207
+      "itemid": 935606207,
+      "any_skin": true
     },
     {
       "shortname": "multiplegrenadelauncher",
@@ -233,7 +258,8 @@
       "sell": 20.0,
       "cleanup": false,
       "durability": true,
-      "itemid": -1123473824
+      "itemid": -1123473824,
+      "any_skin": true
     },
     {
       "shortname": "flamethrower",
@@ -242,7 +268,8 @@
       "sell": 3.0,
       "cleanup": true,
       "durability": true,
-      "itemid": -1215753368
+      "itemid": -1215753368,
+      "any_skin": true
     },
     {
       "shortname": "military flamethrower",
@@ -251,7 +278,8 @@
       "sell": 8.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 703057617
+      "itemid": 703057617,
+      "any_skin": true
     },
     {
       "shortname": "rifle.ak",
@@ -260,7 +288,8 @@
       "sell": 6.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 1545779598
+      "itemid": 1545779598,
+      "any_skin": true
     },
     {
       "shortname": "rifle.bolt",
@@ -269,7 +298,8 @@
       "sell": 4.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 1588298435
+      "itemid": 1588298435,
+      "any_skin": true
     },
     {
       "shortname": "rifle.sks",
@@ -278,7 +308,8 @@
       "sell": 2.5,
       "cleanup": true,
       "durability": true,
-      "itemid": -348232115
+      "itemid": -348232115,
+      "any_skin": true
     },
     {
       "shortname": "hmlmg",
@@ -287,7 +318,8 @@
       "sell": 6.0,
       "cleanup": true,
       "durability": true,
-      "itemid": -1214542497
+      "itemid": -1214542497,
+      "any_skin": true
     },
     {
       "shortname": "smg.mp5",
@@ -296,7 +328,8 @@
       "sell": 2.5,
       "cleanup": true,
       "durability": true,
-      "itemid": 1318558775
+      "itemid": 1318558775,
+      "any_skin": true
     },
     {
       "shortname": "smg.thompson",
@@ -305,7 +338,8 @@
       "sell": 2.0,
       "cleanup": true,
       "durability": true,
-      "itemid": -1758372725
+      "itemid": -1758372725,
+      "any_skin": true
     },
     {
       "shortname": "smg.2",
@@ -314,7 +348,8 @@
       "sell": 2.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 1796682209
+      "itemid": 1796682209,
+      "any_skin": true
     },
     {
       "shortname": "rifle.semiauto",
@@ -323,7 +358,8 @@
       "sell": 2.0,
       "cleanup": true,
       "durability": true,
-      "itemid": -904863145
+      "itemid": -904863145,
+      "any_skin": true
     },
     {
       "shortname": "pistol.python",
@@ -332,7 +368,8 @@
       "sell": 2.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 1373971859
+      "itemid": 1373971859,
+      "any_skin": true
     },
     {
       "shortname": "pistol.semiauto",
@@ -341,7 +378,8 @@
       "sell": 1.5,
       "cleanup": true,
       "durability": true,
-      "itemid": 818877484
+      "itemid": 818877484,
+      "any_skin": true
     },
     {
       "shortname": "pistol.revolver",
@@ -350,7 +388,8 @@
       "sell": 0.5,
       "cleanup": true,
       "durability": true,
-      "itemid": 649912614
+      "itemid": 649912614,
+      "any_skin": true
     },
     {
       "shortname": "revolver.hc",
@@ -359,7 +398,8 @@
       "sell": 2.0,
       "cleanup": true,
       "durability": true,
-      "itemid": -92315244
+      "itemid": -92315244,
+      "any_skin": true
     },
     {
       "shortname": "shotgun.pump",
@@ -368,7 +408,8 @@
       "sell": 2.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 795371088
+      "itemid": 795371088,
+      "any_skin": true
     },
     {
       "shortname": "shotgun.double",
@@ -377,7 +418,8 @@
       "sell": 0.8,
       "cleanup": true,
       "durability": true,
-      "itemid": -765183617
+      "itemid": -765183617,
+      "any_skin": true
     },
     {
       "shortname": "shotgun.waterpipe",
@@ -386,7 +428,8 @@
       "sell": 0.18,
       "cleanup": true,
       "durability": true,
-      "itemid": -1367281941
+      "itemid": -1367281941,
+      "any_skin": true
     },
     {
       "shortname": "rocket.launcher",
@@ -395,7 +438,8 @@
       "sell": 3.2,
       "cleanup": true,
       "durability": true,
-      "itemid": 442886268
+      "itemid": 442886268,
+      "any_skin": true
     },
     {
       "shortname": "homingmissile.launcher",
@@ -404,7 +448,8 @@
       "sell": 4.0,
       "cleanup": true,
       "durability": true,
-      "itemid": -218009552
+      "itemid": -218009552,
+      "any_skin": true
     },
     {
       "shortname": "explosive.timed",
@@ -413,7 +458,8 @@
       "sell": 6.0,
       "cleanup": false,
       "durability": false,
-      "itemid": 1248356124
+      "itemid": 1248356124,
+      "any_skin": false
     },
     {
       "shortname": "ammo.rocket.basic",
@@ -422,7 +468,8 @@
       "sell": 4.0,
       "cleanup": false,
       "durability": false,
-      "itemid": -742865266
+      "itemid": -742865266,
+      "any_skin": false
     },
     {
       "shortname": "ammo.rocket.hv",
@@ -431,7 +478,8 @@
       "sell": 0.5,
       "cleanup": false,
       "durability": false,
-      "itemid": -1841918730
+      "itemid": -1841918730,
+      "any_skin": false
     },
     {
       "shortname": "ammo.rocket.fire",
@@ -440,7 +488,8 @@
       "sell": 1.5,
       "cleanup": true,
       "durability": false,
-      "itemid": 1638322904
+      "itemid": 1638322904,
+      "any_skin": false
     },
     {
       "shortname": "ammo.rocket.mlrs",
@@ -449,7 +498,8 @@
       "sell": 3.0,
       "cleanup": true,
       "durability": false,
-      "itemid": -1843426638
+      "itemid": -1843426638,
+      "any_skin": false
     },
     {
       "shortname": "aiming.module.mlrs",
@@ -458,7 +508,8 @@
       "sell": 4.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 343045591
+      "itemid": 343045591,
+      "any_skin": false
     },
     {
       "shortname": "ammo.rocket.seeker",
@@ -467,7 +518,8 @@
       "sell": 1.0,
       "cleanup": true,
       "durability": false,
-      "itemid": 1296788329
+      "itemid": 1296788329,
+      "any_skin": false
     },
     {
       "shortname": "ammo.grenadelauncher.he",
@@ -476,7 +528,8 @@
       "sell": 0.5,
       "cleanup": true,
       "durability": false,
-      "itemid": 349762871
+      "itemid": 349762871,
+      "any_skin": false
     },
     {
       "shortname": "ammo.grenadelauncher.buckshot",
@@ -485,7 +538,8 @@
       "sell": 0.15,
       "cleanup": true,
       "durability": false,
-      "itemid": 1055319033
+      "itemid": 1055319033,
+      "any_skin": false
     },
     {
       "shortname": "ammo.grenadelauncher.smoke",
@@ -494,7 +548,8 @@
       "sell": 0.14,
       "cleanup": true,
       "durability": false,
-      "itemid": 915408809
+      "itemid": 915408809,
+      "any_skin": false
     },
     {
       "shortname": "ammo.pistol",
@@ -503,7 +558,8 @@
       "sell": 0.008,
       "cleanup": false,
       "durability": false,
-      "itemid": 785728077
+      "itemid": 785728077,
+      "any_skin": false
     },
     {
       "shortname": "ammo.pistol.hv",
@@ -512,7 +568,8 @@
       "sell": 0.012,
       "cleanup": true,
       "durability": false,
-      "itemid": -1691396643
+      "itemid": -1691396643,
+      "any_skin": false
     },
     {
       "shortname": "ammo.pistol.fire",
@@ -521,7 +578,8 @@
       "sell": 0.015,
       "cleanup": true,
       "durability": false,
-      "itemid": 51984655
+      "itemid": 51984655,
+      "any_skin": false
     },
     {
       "shortname": "ammo.rifle",
@@ -530,7 +588,8 @@
       "sell": 0.01,
       "cleanup": false,
       "durability": false,
-      "itemid": -1211166256
+      "itemid": -1211166256,
+      "any_skin": false
     },
     {
       "shortname": "ammo.rifle.hv",
@@ -539,7 +598,8 @@
       "sell": 0.015,
       "cleanup": false,
       "durability": false,
-      "itemid": 1712070256
+      "itemid": 1712070256,
+      "any_skin": false
     },
     {
       "shortname": "ammo.rifle.explosive",
@@ -548,7 +608,8 @@
       "sell": 0.04,
       "cleanup": false,
       "durability": false,
-      "itemid": -1321651331
+      "itemid": -1321651331,
+      "any_skin": false
     },
     {
       "shortname": "ammo.rifle.incendiary",
@@ -557,7 +618,8 @@
       "sell": 0.025,
       "cleanup": true,
       "durability": false,
-      "itemid": 605467368
+      "itemid": 605467368,
+      "any_skin": false
     },
     {
       "shortname": "ammo.shotgun",
@@ -566,7 +628,8 @@
       "sell": 0.02,
       "cleanup": true,
       "durability": false,
-      "itemid": -1685290200
+      "itemid": -1685290200,
+      "any_skin": false
     },
     {
       "shortname": "ammo.shotgun.slug",
@@ -575,7 +638,8 @@
       "sell": 0.02,
       "cleanup": true,
       "durability": false,
-      "itemid": -727717969
+      "itemid": -727717969,
+      "any_skin": false
     },
     {
       "shortname": "ammo.shotgun.fire",
@@ -584,7 +648,8 @@
       "sell": 0.04,
       "cleanup": true,
       "durability": false,
-      "itemid": -1036635990
+      "itemid": -1036635990,
+      "any_skin": false
     },
     {
       "shortname": "grenade.f1",
@@ -593,7 +658,8 @@
       "sell": 0.15,
       "cleanup": true,
       "durability": false,
-      "itemid": 143803535
+      "itemid": 143803535,
+      "any_skin": false
     },
     {
       "shortname": "grenade.beancan",
@@ -602,7 +668,8 @@
       "sell": 0.2,
       "cleanup": true,
       "durability": false,
-      "itemid": 1840822026
+      "itemid": 1840822026,
+      "any_skin": false
     },
     {
       "shortname": "grenade.flashbang",
@@ -611,7 +678,8 @@
       "sell": 0.15,
       "cleanup": true,
       "durability": false,
-      "itemid": -936921910
+      "itemid": -936921910,
+      "any_skin": false
     },
     {
       "shortname": "grenade.molotov",
@@ -620,7 +688,8 @@
       "sell": 0.35,
       "cleanup": true,
       "durability": false,
-      "itemid": 1556365900
+      "itemid": 1556365900,
+      "any_skin": false
     },
     {
       "shortname": "grenade.smoke",
@@ -629,7 +698,8 @@
       "sell": 0.16,
       "cleanup": true,
       "durability": false,
-      "itemid": 1263920163
+      "itemid": 1263920163,
+      "any_skin": false
     },
     {
       "shortname": "explosive.satchel",
@@ -638,7 +708,8 @@
       "sell": 0.85,
       "cleanup": true,
       "durability": false,
-      "itemid": -1878475007
+      "itemid": -1878475007,
+      "any_skin": false
     },
     {
       "shortname": "techparts",
@@ -647,7 +718,8 @@
       "sell": 1.0,
       "cleanup": true,
       "durability": false,
-      "itemid": 73681876
+      "itemid": 73681876,
+      "any_skin": false
     },
     {
       "shortname": "targeting.computer",
@@ -656,7 +728,8 @@
       "sell": 3.3,
       "cleanup": true,
       "durability": false,
-      "itemid": 1523195708
+      "itemid": 1523195708,
+      "any_skin": false
     },
     {
       "shortname": "cctv.camera",
@@ -665,7 +738,8 @@
       "sell": 2.0,
       "cleanup": true,
       "durability": false,
-      "itemid": 634478325
+      "itemid": 634478325,
+      "any_skin": false
     },
     {
       "shortname": "riflebody",
@@ -674,7 +748,8 @@
       "sell": 1.5,
       "cleanup": true,
       "durability": false,
-      "itemid": 176787552
+      "itemid": 176787552,
+      "any_skin": false
     },
     {
       "shortname": "smgbody",
@@ -683,7 +758,8 @@
       "sell": 1.0,
       "cleanup": true,
       "durability": false,
-      "itemid": 1230323789
+      "itemid": 1230323789,
+      "any_skin": false
     },
     {
       "shortname": "semibody",
@@ -692,7 +768,8 @@
       "sell": 0.75,
       "cleanup": true,
       "durability": false,
-      "itemid": 573926264
+      "itemid": 573926264,
+      "any_skin": false
     },
     {
       "shortname": "metalpipe",
@@ -701,7 +778,8 @@
       "sell": 0.3,
       "cleanup": true,
       "durability": false,
-      "itemid": 95950017
+      "itemid": 95950017,
+      "any_skin": false
     },
     {
       "shortname": "metalspring",
@@ -710,7 +788,8 @@
       "sell": 0.4,
       "cleanup": true,
       "durability": false,
-      "itemid": -1021495308
+      "itemid": -1021495308,
+      "any_skin": false
     },
     {
       "shortname": "gears",
@@ -719,7 +798,8 @@
       "sell": 0.3,
       "cleanup": true,
       "durability": false,
-      "itemid": 479143914
+      "itemid": 479143914,
+      "any_skin": false
     },
     {
       "shortname": "sheetmetal",
@@ -728,7 +808,8 @@
       "sell": 0.56,
       "cleanup": true,
       "durability": false,
-      "itemid": -1994909036
+      "itemid": -1994909036,
+      "any_skin": false
     },
     {
       "shortname": "roadsigns",
@@ -737,7 +818,8 @@
       "sell": 0.25,
       "cleanup": true,
       "durability": false,
-      "itemid": 1199391518
+      "itemid": 1199391518,
+      "any_skin": false
     },
     {
       "shortname": "fuse",
@@ -746,7 +828,8 @@
       "sell": 0.48,
       "cleanup": true,
       "durability": true,
-      "itemid": -629028935
+      "itemid": -629028935,
+      "any_skin": false
     },
     {
       "shortname": "sewingkit",
@@ -755,7 +838,8 @@
       "sell": 0.45,
       "cleanup": true,
       "durability": false,
-      "itemid": 1234880403
+      "itemid": 1234880403,
+      "any_skin": false
     },
     {
       "shortname": "rope",
@@ -764,7 +848,8 @@
       "sell": 0.18,
       "cleanup": true,
       "durability": false,
-      "itemid": 1414245522
+      "itemid": 1414245522,
+      "any_skin": false
     },
     {
       "shortname": "tarp",
@@ -773,7 +858,8 @@
       "sell": 0.6,
       "cleanup": true,
       "durability": false,
-      "itemid": 2019042823
+      "itemid": 2019042823,
+      "any_skin": false
     },
     {
       "shortname": "metalblade",
@@ -782,7 +868,8 @@
       "sell": 0.1,
       "cleanup": true,
       "durability": false,
-      "itemid": 1882709339
+      "itemid": 1882709339,
+      "any_skin": false
     },
     {
       "shortname": "weapon.mod.8x.scope",
@@ -791,7 +878,8 @@
       "sell": 8.0,
       "cleanup": true,
       "durability": false,
-      "itemid": 174866732
+      "itemid": 174866732,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.small.scope",
@@ -800,7 +888,8 @@
       "sell": 3.0,
       "cleanup": true,
       "durability": false,
-      "itemid": 567235583
+      "itemid": 567235583,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.burstmodule",
@@ -809,7 +898,8 @@
       "sell": 3.0,
       "cleanup": true,
       "durability": false,
-      "itemid": 838308300
+      "itemid": 838308300,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.silencer",
@@ -818,7 +908,8 @@
       "sell": 5.0,
       "cleanup": true,
       "durability": true,
-      "itemid": -1850571427
+      "itemid": -1850571427,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.extendedmags",
@@ -827,7 +918,8 @@
       "sell": 0.8,
       "cleanup": true,
       "durability": false,
-      "itemid": 2005491391
+      "itemid": 2005491391,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.lasersight",
@@ -836,7 +928,8 @@
       "sell": 1.0,
       "cleanup": true,
       "durability": false,
-      "itemid": -132516482
+      "itemid": -132516482,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.holosight",
@@ -845,7 +938,8 @@
       "sell": 1.5,
       "cleanup": true,
       "durability": false,
-      "itemid": 442289265
+      "itemid": 442289265,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.flashlight",
@@ -854,7 +948,8 @@
       "sell": 0.2,
       "cleanup": true,
       "durability": false,
-      "itemid": 952603248
+      "itemid": 952603248,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.muzzleboost",
@@ -863,7 +958,8 @@
       "sell": 0.65,
       "cleanup": true,
       "durability": true,
-      "itemid": -1405508498
+      "itemid": -1405508498,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.muzzlebrake",
@@ -872,7 +968,8 @@
       "sell": 0.5,
       "cleanup": true,
       "durability": true,
-      "itemid": 1478091698
+      "itemid": 1478091698,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.simplesight",
@@ -881,7 +978,8 @@
       "sell": 0.4,
       "cleanup": true,
       "durability": false,
-      "itemid": -855748505
+      "itemid": -855748505,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.oilfiltersilencer",
@@ -890,7 +988,8 @@
       "sell": 0.65,
       "cleanup": true,
       "durability": true,
-      "itemid": -781866273
+      "itemid": -781866273,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.sodacansilencer",
@@ -899,7 +998,8 @@
       "sell": 0.06,
       "cleanup": true,
       "durability": true,
-      "itemid": -1659598760
+      "itemid": -1659598760,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.gascompressionovedrive",
@@ -908,7 +1008,8 @@
       "sell": 0.8,
       "cleanup": true,
       "durability": false,
-      "itemid": -1767794021
+      "itemid": -1767794021,
+      "any_skin": true
     },
     {
       "shortname": "weapon.mod.targetingattachment",
@@ -917,7 +1018,8 @@
       "sell": 1.25,
       "cleanup": true,
       "durability": false,
-      "itemid": 1719587208
+      "itemid": 1719587208,
+      "any_skin": true
     },
     {
       "shortname": "metal.facemask",
@@ -926,7 +1028,8 @@
       "sell": 3.2,
       "cleanup": true,
       "durability": true,
-      "itemid": -194953424
+      "itemid": -194953424,
+      "any_skin": true
     },
     {
       "shortname": "metal.plate.torso",
@@ -935,7 +1038,8 @@
       "sell": 4.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 1110385766
+      "itemid": 1110385766,
+      "any_skin": true
     },
     {
       "shortname": "heavy.plate.helmet",
@@ -944,7 +1048,8 @@
       "sell": 1.2,
       "cleanup": true,
       "durability": true,
-      "itemid": 1181207482
+      "itemid": 1181207482,
+      "any_skin": true
     },
     {
       "shortname": "heavy.plate.jacket",
@@ -953,7 +1058,8 @@
       "sell": 1.5,
       "cleanup": true,
       "durability": true,
-      "itemid": -1102429027
+      "itemid": -1102429027,
+      "any_skin": true
     },
     {
       "shortname": "heavy.plate.pants",
@@ -962,7 +1068,8 @@
       "sell": 0.75,
       "cleanup": true,
       "durability": true,
-      "itemid": -1778159885
+      "itemid": -1778159885,
+      "any_skin": true
     },
     {
       "shortname": "hazmatsuit",
@@ -971,7 +1078,8 @@
       "sell": 2.5,
       "cleanup": true,
       "durability": true,
-      "itemid": 1266491000
+      "itemid": 1266491000,
+      "any_skin": true
     },
     {
       "shortname": "nightvisiongoggles",
@@ -980,7 +1088,8 @@
       "sell": 2.0,
       "cleanup": true,
       "durability": true,
-      "itemid": -1518883088
+      "itemid": -1518883088,
+      "any_skin": true
     },
     {
       "shortname": "parachute",
@@ -989,7 +1098,8 @@
       "sell": 1.6,
       "cleanup": true,
       "durability": true,
-      "itemid": 602628465
+      "itemid": 602628465,
+      "any_skin": true
     },
     {
       "shortname": "bdu.shirt",
@@ -998,7 +1108,8 @@
       "sell": 3.0,
       "cleanup": true,
       "durability": false,
-      "itemid": -2127311451
+      "itemid": -2127311451,
+      "any_skin": true
     },
     {
       "shortname": "bdu.pants",
@@ -1007,7 +1118,8 @@
       "sell": 3.0,
       "cleanup": true,
       "durability": false,
-      "itemid": 1468749025
+      "itemid": 1468749025,
+      "any_skin": true
     },
     {
       "shortname": "roadsign.jacket",
@@ -1016,7 +1128,8 @@
       "sell": 1.1,
       "cleanup": true,
       "durability": true,
-      "itemid": -2002277461
+      "itemid": -2002277461,
+      "any_skin": true
     },
     {
       "shortname": "roadsign.kilt",
@@ -1025,7 +1138,8 @@
       "sell": 1.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 1850456855
+      "itemid": 1850456855,
+      "any_skin": true
     },
     {
       "shortname": "roadsign.gloves",
@@ -1034,7 +1148,8 @@
       "sell": 1.0,
       "cleanup": true,
       "durability": false,
-      "itemid": -699558439
+      "itemid": -699558439,
+      "any_skin": true
     },
     {
       "shortname": "hoodie",
@@ -1043,7 +1158,8 @@
       "sell": 0.55,
       "cleanup": true,
       "durability": false,
-      "itemid": 1751045826
+      "itemid": 1751045826,
+      "any_skin": true
     },
     {
       "shortname": "pants",
@@ -1052,7 +1168,8 @@
       "sell": 0.55,
       "cleanup": true,
       "durability": false,
-      "itemid": 237239288
+      "itemid": 237239288,
+      "any_skin": true
     },
     {
       "shortname": "shoes.boots",
@@ -1061,7 +1178,8 @@
       "sell": 0.55,
       "cleanup": true,
       "durability": false,
-      "itemid": -1549739227
+      "itemid": -1549739227,
+      "any_skin": true
     },
     {
       "shortname": "coffeecan.helmet",
@@ -1070,7 +1188,8 @@
       "sell": 0.5,
       "cleanup": true,
       "durability": true,
-      "itemid": -803263829
+      "itemid": -803263829,
+      "any_skin": true
     },
     {
       "shortname": "bucket.helmet",
@@ -1079,7 +1198,8 @@
       "sell": 0.03,
       "cleanup": true,
       "durability": true,
-      "itemid": 850280505
+      "itemid": 850280505,
+      "any_skin": true
     },
     {
       "shortname": "door.hinged.toptier",
@@ -1088,7 +1208,8 @@
       "sell": 3.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 1353298668
+      "itemid": 1353298668,
+      "any_skin": true
     },
     {
       "shortname": "door.double.hinged.toptier",
@@ -1097,7 +1218,8 @@
       "sell": 4.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 1221063409
+      "itemid": 1221063409,
+      "any_skin": true
     },
     {
       "shortname": "floor.ladder.hatch",
@@ -1106,7 +1228,8 @@
       "sell": 1.2,
       "cleanup": true,
       "durability": true,
-      "itemid": 1948067030
+      "itemid": 1948067030,
+      "any_skin": true
     },
     {
       "shortname": "floor.ladder.hatch.toptier",
@@ -1115,7 +1238,8 @@
       "sell": 3.5,
       "cleanup": true,
       "durability": true,
-      "itemid": 607785075
+      "itemid": 607785075,
+      "any_skin": true
     },
     {
       "shortname": "floor.triangle.ladder.hatch",
@@ -1124,7 +1248,8 @@
       "sell": 1.2,
       "cleanup": true,
       "durability": true,
-      "itemid": 2041899972
+      "itemid": 2041899972,
+      "any_skin": true
     },
     {
       "shortname": "floor.triangle.ladder.hatch.toptier",
@@ -1133,7 +1258,8 @@
       "sell": 3.5,
       "cleanup": true,
       "durability": true,
-      "itemid": -478923685
+      "itemid": -478923685,
+      "any_skin": true
     },
     {
       "shortname": "wall.frame.garagedoor",
@@ -1142,7 +1268,8 @@
       "sell": 1.0,
       "cleanup": true,
       "durability": true,
-      "itemid": -148794216
+      "itemid": -148794216,
+      "any_skin": true
     },
     {
       "shortname": "autoturret",
@@ -1151,7 +1278,8 @@
       "sell": 4.8,
       "cleanup": true,
       "durability": true,
-      "itemid": -2139580305
+      "itemid": -2139580305,
+      "any_skin": true
     },
     {
       "shortname": "flameturret",
@@ -1160,7 +1288,8 @@
       "sell": 1.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 528668503
+      "itemid": 528668503,
+      "any_skin": true
     },
     {
       "shortname": "guntrap",
@@ -1169,7 +1298,8 @@
       "sell": 1.1,
       "cleanup": true,
       "durability": true,
-      "itemid": 352499047
+      "itemid": 352499047,
+      "any_skin": true
     },
     {
       "shortname": "chainsaw",
@@ -1178,7 +1308,8 @@
       "sell": 1.3,
       "cleanup": true,
       "durability": true,
-      "itemid": 1104520648
+      "itemid": 1104520648,
+      "any_skin": true
     },
     {
       "shortname": "jackhammer",
@@ -1187,7 +1318,8 @@
       "sell": 5.0,
       "cleanup": true,
       "durability": true,
-      "itemid": 1488979457
+      "itemid": 1488979457,
+      "any_skin": true
     },
     {
       "shortname": "pickaxe",
@@ -1196,7 +1328,8 @@
       "sell": 0.2,
       "cleanup": true,
       "durability": true,
-      "itemid": -1302129395
+      "itemid": -1302129395,
+      "any_skin": true
     },
     {
       "shortname": "hatchet",
@@ -1205,7 +1338,8 @@
       "sell": 0.2,
       "cleanup": true,
       "durability": true,
-      "itemid": -1252059217
+      "itemid": -1252059217,
+      "any_skin": true
     },
     {
       "shortname": "icepick.salvaged",
@@ -1214,7 +1348,8 @@
       "sell": 0.5,
       "cleanup": true,
       "durability": true,
-      "itemid": -1780802565
+      "itemid": -1780802565,
+      "any_skin": true
     },
     {
       "shortname": "axe.salvaged",
@@ -1223,7 +1358,8 @@
       "sell": 0.5,
       "cleanup": true,
       "durability": true,
-      "itemid": -262590403
+      "itemid": -262590403,
+      "any_skin": true
     },
     {
       "shortname": "syringe.medical",
@@ -1232,7 +1368,8 @@
       "sell": 0.15,
       "cleanup": false,
       "durability": false,
-      "itemid": 1079279582
+      "itemid": 1079279582,
+      "any_skin": true
     },
     {
       "shortname": "largemedkit",
@@ -1241,7 +1378,8 @@
       "sell": 0.3,
       "cleanup": false,
       "durability": false,
-      "itemid": 254522515
+      "itemid": 254522515,
+      "any_skin": true
     },
     {
       "shortname": "bandage",
@@ -1250,7 +1388,8 @@
       "sell": 0.03,
       "cleanup": false,
       "durability": false,
-      "itemid": -2072273936
+      "itemid": -2072273936,
+      "any_skin": true
     },
     {
       "shortname": "corn",
@@ -1259,7 +1398,8 @@
       "sell": 0.25,
       "cleanup": false,
       "durability": false,
-      "itemid": 1367190888
+      "itemid": 1367190888,
+      "any_skin": false
     },
     {
       "shortname": "potato",
@@ -1268,7 +1408,8 @@
       "sell": 0.18,
       "cleanup": false,
       "durability": false,
-      "itemid": -2086926071
+      "itemid": -2086926071,
+      "any_skin": false
     },
     {
       "shortname": "pumpkin",
@@ -1277,7 +1418,8 @@
       "sell": 0.5,
       "cleanup": false,
       "durability": false,
-      "itemid": -567909622
+      "itemid": -567909622,
+      "any_skin": false
     },
     {
       "shortname": "wheat",
@@ -1286,7 +1428,8 @@
       "sell": 0.25,
       "cleanup": false,
       "durability": false,
-      "itemid": 1178325727
+      "itemid": 1178325727,
+      "any_skin": false
     },
     {
       "shortname": "keycard_green",
@@ -1296,7 +1439,8 @@
       "cleanup": false,
       "durability": true,
       "buy": 5,
-      "itemid": 37122747
+      "itemid": 37122747,
+      "any_skin": false
     },
     {
       "shortname": "keycard_blue",
@@ -1306,7 +1450,8 @@
       "cleanup": false,
       "durability": true,
       "buy": 12,
-      "itemid": -484206264
+      "itemid": -484206264,
+      "any_skin": false
     },
     {
       "shortname": "keycard_red",
@@ -1316,7 +1461,8 @@
       "cleanup": false,
       "durability": true,
       "buy": 25,
-      "itemid": -1880870149
+      "itemid": -1880870149,
+      "any_skin": false
     },
     {
       "shortname": "keycard_red",
@@ -1328,7 +1474,8 @@
       "cleanup": false,
       "durability": true,
       "named": true,
-      "disable_buy": true
+      "disable_buy": true,
+      "any_skin": false
     },
     {
       "shortname": "keycard_red",
@@ -1340,7 +1487,8 @@
       "cleanup": false,
       "durability": true,
       "named": true,
-      "disable_buy": true
+      "disable_buy": true,
+      "any_skin": false
     },
     {
       "shortname": "keycard_red",
@@ -1352,7 +1500,8 @@
       "cleanup": false,
       "durability": true,
       "named": true,
-      "disable_buy": true
+      "disable_buy": true,
+      "any_skin": false
     },
     {
       "shortname": "keycard_red",
@@ -1364,7 +1513,278 @@
       "cleanup": false,
       "durability": true,
       "named": true,
-      "disable_buy": true
+      "disable_buy": true,
+      "any_skin": false
+    },
+    {
+      "shortname": "arrow.fire",
+      "name": "Fire Arrow",
+      "group": "弹药与爆炸物",
+      "sell": 0.04,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 14241751,
+      "any_skin": false
+    },
+    {
+      "shortname": "ballista.bolt.hammerhead",
+      "name": "Hammerhead Bolt",
+      "group": "弹药与爆炸物",
+      "sell": 0.55,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -19318653,
+      "any_skin": false
+    },
+    {
+      "shortname": "ballista.bolt.incendiary",
+      "name": "Incendiary Bolt",
+      "group": "弹药与爆炸物",
+      "sell": 0.23,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1987565603,
+      "any_skin": false
+    },
+    {
+      "shortname": "ballista.bolt.piercer",
+      "name": "Piercer Bolt",
+      "group": "弹药与爆炸物",
+      "sell": 0.55,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1127003365,
+      "any_skin": false
+    },
+    {
+      "shortname": "ballista.bolt.pitchfork",
+      "name": "Pitchfork Bolt",
+      "group": "弹药与爆炸物",
+      "sell": 0.12,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -357442017,
+      "any_skin": false
+    },
+    {
+      "shortname": "ballista.mounted",
+      "name": "Mounted Ballista",
+      "group": "武器",
+      "sell": 1.63,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -759279626,
+      "any_skin": true
+    },
+    {
+      "shortname": "ballista.static",
+      "name": "Ballista",
+      "group": "武器",
+      "sell": 1.63,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1714509152,
+      "any_skin": true
+    },
+    {
+      "shortname": "ballistic.helmet",
+      "name": "Ballistic helmet",
+      "group": "装备与设施",
+      "sell": 8,
+      "cleanup": false,
+      "durability": true,
+      "itemid": 1127732084,
+      "any_skin": true
+    },
+    {
+      "shortname": "ballistic.legarmor",
+      "name": "Ballistic leg armour",
+      "group": "装备与设施",
+      "sell": 10,
+      "cleanup": false,
+      "durability": true,
+      "itemid": 1983541158,
+      "any_skin": true
+    },
+    {
+      "shortname": "ballistic.vest",
+      "name": "Ballistic vest",
+      "group": "装备与设施",
+      "sell": 12,
+      "cleanup": false,
+      "durability": true,
+      "itemid": -1780402255,
+      "any_skin": true
+    },
+    {
+      "shortname": "basicblueprintfragment",
+      "name": "Basic Blueprint Fragment",
+      "group": "组件",
+      "sell": 0.02,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -143481979,
+      "any_skin": false
+    },
+    {
+      "shortname": "batteringram",
+      "name": "Battering Ram",
+      "group": "武器",
+      "sell": 10.17,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -187304968,
+      "any_skin": true
+    },
+    {
+      "shortname": "catapult",
+      "name": "Catapult",
+      "group": "武器",
+      "sell": 2.32,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1145722690,
+      "any_skin": true
+    },
+    {
+      "shortname": "catapult.ammo.boulder",
+      "name": "Scattershot",
+      "group": "弹药与爆炸物",
+      "sell": 0.17,
+      "cleanup": true,
+      "durability": false,
+      "itemid": 1831249347,
+      "any_skin": false
+    },
+    {
+      "shortname": "catapult.ammo.explosive",
+      "name": "Propane Explosive Bomb",
+      "group": "弹药与爆炸物",
+      "sell": 1.85,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1827561369,
+      "any_skin": false
+    },
+    {
+      "shortname": "catapult.ammo.incendiary",
+      "name": "Firebomb",
+      "group": "弹药与爆炸物",
+      "sell": 1.21,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -484006286,
+      "any_skin": false
+    },
+    {
+      "shortname": "horse.armor.roadsign",
+      "name": "Roadsign Horse Armor",
+      "group": "装备与设施",
+      "sell": 1.61,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 60528587,
+      "any_skin": true
+    },
+    {
+      "shortname": "horse.shoes.advanced",
+      "name": "High Quality Horse Shoes",
+      "group": "装备与设施",
+      "sell": 0.34,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1989785143,
+      "any_skin": true
+    },
+    {
+      "shortname": "jacket.snow",
+      "name": "Snow Jacket",
+      "group": "装备与设施",
+      "sell": 0.89,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -48090175,
+      "any_skin": true
+    },
+    {
+      "shortname": "metal.shield",
+      "name": "Metal Shield",
+      "group": "装备与设施",
+      "sell": 1.1,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 625599716,
+      "any_skin": true
+    },
+    {
+      "shortname": "minicrossbow",
+      "name": "Mini Crossbow",
+      "group": "武器",
+      "sell": 0.74,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -482348853,
+      "any_skin": true
+    },
+    {
+      "shortname": "riot.helmet",
+      "name": "Riot Helmet",
+      "group": "装备与设施",
+      "sell": 0.17,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 671063303,
+      "any_skin": true
+    },
+    {
+      "shortname": "salvaged.sword",
+      "name": "Salvaged Sword",
+      "group": "武器",
+      "sell": 0.11,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 1326180354,
+      "any_skin": true
+    },
+    {
+      "shortname": "siegetower",
+      "name": "Siege Tower",
+      "group": "武器",
+      "sell": 0.89,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1290278434,
+      "any_skin": true
+    },
+    {
+      "shortname": "m16a2",
+      "name": "M16A2",
+      "group": "武器",
+      "sell": 35,
+      "cleanup": false,
+      "durability": true,
+      "itemid": 599591861,
+      "any_skin": true
+    },
+    {
+      "shortname": "trap.landmine",
+      "name": "Homemade Landmine",
+      "group": "装备与设施",
+      "sell": 0.2,
+      "cleanup": true,
+      "durability": false,
+      "itemid": -1663759755,
+      "any_skin": true
+    },
+    {
+      "shortname": "trap.bear",
+      "name": "Snap Trap",
+      "group": "装备与设施",
+      "sell": 0.35,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -582782051,
+      "any_skin": true
     }
   ]
 }

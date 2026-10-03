@@ -18,7 +18,7 @@ def prepare(current,catalog):
   product=items.setdefault(key,copy.deepcopy(template))
   if not matches:
    product.update({'EnableBuy':False,'BuyLimit':0,'BuyLimitResetCoolDown':0,'BuyPrice':0,'Image':''})
-  product.update({'DisplayName':key,'Shortname':row['shortname'],'ItemId':row['itemid'],'SkinId':row.get('skin',0),'CraftAsDisplayName':bool(row.get('named',False)),
+  product.update({'DisplayName':key,'Shortname':row['shortname'],'ItemId':row['itemid'],'SkinId':row.get('skin',0),'CraftAsDisplayName':bool(row.get('named',False)),'AllowCosmeticSkins':bool(row.get('any_skin',False)) ,
    'MakeBlueprint':False,'KitName':'','Command':[],'RunCommandAndCustomShopItem':False,'EnableSell':True,'SellPrice':row['sell'],
    'SellLimit':0,'SellLimitResetCoolDown':0,'SellCooldown':0,'AllowSellOfUsedItems':True,
    'SellQuantity':[100,1000,10000] if row['group']=='基础资源' else [1,10,100] if row['shortname'].startswith('ammo.') else [1,3,10]})

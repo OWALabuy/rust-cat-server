@@ -567,6 +567,7 @@ namespace Oxide.Plugins
         {
             public string DisplayName;
             public bool CraftAsDisplayName = false;
+            public bool AllowCosmeticSkins = false;
             public string Shortname;
             public int ItemId;
             public bool MakeBlueprint = false;
@@ -4632,6 +4633,12 @@ namespace Oxide.Plugins
 
         #endregion
 
+        // Only explicitly configured ordinary products accept cosmetic skins; nonzero product skins always stay exact.
+        private static bool RecyclingSkinMatches(Item actual, ulong productSkin, bool allowCosmeticSkins = false)
+        {
+            return productSkin == actual.skin || productSkin == 0 && allowCosmeticSkins;
+        }
+
         // Local recycling adapter: authorization and live price are shared with /shop.
         private Dictionary<string, object> GetRecyclingOffer(BasePlayer player, Item actual, string requestedKey = null, string requestedCategory = null)
         {
@@ -4643,7 +4650,9 @@ namespace Oxide.Plugins
                 if (requestedKey != null && key != requestedKey) continue;
                 ShopItem product;
                 if (!_config.ShopItems.TryGetValue(key, out product) || !product.EnableSell
-                    || product.Shortname != actual.info.shortname || product.SkinId != actual.skin
+                    || product.Shortname != actual.info.shortname && !(product.SkinId == 0 && product.AllowCosmeticSkins
+                        && actual.info.isRedirectOf?.shortname == product.Shortname)
+                    || !RecyclingSkinMatches(actual, product.SkinId, product.AllowCosmeticSkins)
                     || product.MakeBlueprint || !string.IsNullOrEmpty(product.KitName)
                     || !product.Command.IsNullOrEmpty() || product.SellLimit > 0 || product.SellCooldown > 0
                     || product.SellLimitResetCoolDown > 0 || actual.hasCondition && !product.AllowSellOfUsedItems && actual.condition < actual.info.condition.max) continue;
@@ -4852,6 +4861,8 @@ namespace Oxide.Plugins
 
         private int GetAmountSell(BasePlayer player, string item)
         {
+            if (_config.SafeRecyclingItems.Contains(item))
+                return ShopRecycling?.Call<int>("CountSellable", player, item) ?? 0;
             ShopItem data = _config.ShopItems[item];
             ItemDefinition definition = ItemManager.FindItemDefinition(data.Shortname);
 

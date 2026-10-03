@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.2.0")]
+    [Info("Shop Recycling", "OWALabuy", "0.2.2")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -335,7 +335,9 @@ namespace Oxide.Plugins
             var lines = new List<Line>();
             foreach (var item in player.inventory.containerMain.itemList.ToArray())
             {
-                if (!allow.Contains(item.info.shortname) || !settings.AllowNamedOrSkinnedCleanup && (item.skin != 0 || !string.IsNullOrEmpty(item.name))) continue;
+                // Skin acceptance is authorized per product by GUIShop; named special items remain protected.
+                if (!allow.Contains(item.info.shortname) && !allow.Contains(item.info.isRedirectOf?.shortname ?? "")
+                    || !settings.AllowNamedOrSkinnedCleanup && !string.IsNullOrEmpty(item.name)) continue;
                 var line = QuoteItem(player, item, item.amount);
                 if (line != null) lines.Add(line);
             }
@@ -358,7 +360,7 @@ namespace Oxide.Plugins
             foreach (var line in lines)
             {
                 var item = line.Item; var gun = item.GetHeldEntity() as BaseProjectile;
-                data.Append('|').Append(line.Uid).Append(':').Append(line.Amount).Append(':').Append(line.Unit.ToString("R", CultureInfo.InvariantCulture))
+                data.Append('|').Append(line.Uid).Append(':').Append(line.Shortname).Append(':').Append(line.Amount).Append(':').Append(line.Unit.ToString("R", CultureInfo.InvariantCulture))
                     .Append(':').Append(item.skin).Append(':').Append(item.condition).Append(':').Append(item.name)
                     .Append(':').Append(gun?.primaryMagazine?.contents ?? 0).Append(':').Append(gun?.primaryMagazine?.ammoType?.shortname);
                 if (item.contents != null) foreach (var child in item.contents.itemList.OrderBy(x => x.uid.Value))
@@ -412,6 +414,16 @@ namespace Oxide.Plugins
             previews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel);
             error = Execute(player, current.Lines);
             SendReply(player, error ?? Msg("Success", player, current.Total.ToString("0.00")) );
+        }
+        private int CountSellable(BasePlayer player, string key)
+        {
+            if (CheckPlayer(player) != null) return 0;
+            var containers = GUIShop.Call("GetRecyclingContainers", player) as List<ItemContainer>;
+            if (containers == null) return 0;
+            long count = 0;
+            foreach (var container in containers) foreach (var item in container.itemList)
+                if (QuoteItem(player, item, item.amount, key) != null) count += item.amount;
+            return (int)Math.Min(int.MaxValue, count);
         }
         // GUIShop routes ordinary approved single-product sales through the same safe engine.
         private string SellSingle(BasePlayer player, string category, string key, int amount)

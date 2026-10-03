@@ -18,7 +18,8 @@ namespace Oxide.Plugins{
  public class RustPlugin{public string Name="ShopRecycling";public Languages lang=new Languages();public ConfigFile Config=new ConfigFile();public Perms permission=new Perms();public Commands cmd=new Commands();public Timers timer=new Timers();public List<string> Messages=new List<string>();protected virtual void LoadDefaultMessages(){}protected virtual void LoadDefaultConfig(){}protected virtual void LoadConfig(){}protected virtual void SaveConfig(){}public void NextTick(Action a)=>a();public void SendReply(BasePlayer p,string x)=>Messages.Add(x);public void PrintError(string s)=>Messages.Add(s);public void PrintWarning(string s)=>Messages.Add(s);}
 }
 public struct ItemId{public ulong Value;public ItemId(ulong v){Value=v;}}public struct ItemContainerId{}
-public class ItemDefinition{public string shortname;public int stackable=128;public Cond condition=new Cond();public class Cond{public float max=100;}}
+public enum ItemCategory{Weapon,Attire,Misc}
+public class ItemDefinition{public ItemDefinition isRedirectOf;public ItemCategory category;public string shortname;public int stackable=128;public Cond condition=new Cond();public class Cond{public float max=100;}}
 public class BaseEntity{}
 public class BaseProjectile:BaseEntity{public Magazine primaryMagazine=new Magazine();public void SendNetworkUpdateImmediate(){}public class Magazine{public int contents;public ItemDefinition ammoType;}}
 public class ItemContainer{public BasePlayer playerOwner;public List<Item> itemList=new List<Item>();public int capacity=24;public void MarkDirty(){}}
@@ -44,11 +45,11 @@ class Program{
   string dir=Path.Combine(Path.GetTempPath(),"recycling-test-"+Guid.NewGuid());Directory.CreateDirectory(dir);Oxide.Core.Interface.Oxide.DataDirectory=dir;
   var p=new Oxide.Plugins.ShopRecycling();var config=NewNested("Settings");Set(config,"Enabled",true);Set(config,"DefaultSellShortnames",new List<string>{"flamethrower","ammo.rocket.mlrs","rifle.ak","weapon.mod.flashlight"});Set(p,"settings",config);
   var gui=new Oxide.Core.Plugins.Plugin{Api=(name,args)=>{if(name=="CheckRecyclingAccess")return null;if(name=="CanRecyclingCredit")return creditAllowed;if(name=="GetRecyclingContainers")return new List<ItemContainer>{player.inventory.containerMain,player.inventory.containerBelt,player.inventory.containerWear};if(name=="RecordRecyclingSale")return null;
-   var i=(Item)args[1];if(i.skin!=0||!string.IsNullOrEmpty(i.name)||i.instanceData!=null||!prices.ContainsKey(i.info.shortname))return null; if(args.Length>2&&args[2]!=null&&(string)args[2]!=i.info.shortname)return null;
-   return new Dictionary<string,object>{{"key",i.info.shortname},{"category","test"},{"name",i.info.shortname},{"price",prices[i.info.shortname]}};}};
+   var i=(Item)args[1];string canonical=i.info.isRedirectOf?.shortname??i.info.shortname;if(!SkinPolicy.RecyclingSkinMatches(i,0,canonical.StartsWith("rifle.")||canonical.StartsWith("smg.")||canonical.StartsWith("pistol.")||canonical=="m16a2")||!string.IsNullOrEmpty(i.name)||i.instanceData!=null||i.blueprintTarget!=0||!prices.ContainsKey(canonical))return null; if(args.Length>2&&args[2]!=null&&(string)args[2]!=canonical)return null;
+   return new Dictionary<string,object>{{"key",i.info.shortname},{"category","test"},{"name",i.info.shortname},{"price",prices[canonical]}};}};
   var eco=new Oxide.Core.Plugins.Plugin{Api=(name,args)=>{if(name=="Balance")return balance;if(name=="Deposit"){deposits++;if(depositFails)return false;balance=Math.Round(balance+(double)args[1],2);return true;}if(name=="SaveData"){if(diskFails)throw new IOException("disk failed");File.WriteAllText(Path.Combine(dir,"Economics.json"),JsonConvert.SerializeObject(new{Balances=new Dictionary<string,double>{{player.UserIDString,balance}}}));return null;}return null;}};
   Set(p,"GUIShop",gui);Set(p,"Economics",eco);Call(p,"LoadDefaultMessages");Call(p,"Init");Call(p,"OnServerInitialized");return p;}
- static Item Add(string sn,ItemContainer c,int q=1,bool cond=false,float health=100){var i=ItemManager.Create(new ItemDefinition{shortname=sn},q);i.hasCondition=cond;i.condition=health;if(c!=null)i.MoveToContainer(c);return i;}
+ static Item Add(string sn,ItemContainer c,int q=1,bool cond=false,float health=100){var i=ItemManager.Create(new ItemDefinition{shortname=sn},q);i.info.category=(sn.StartsWith("rifle.")||sn.StartsWith("smg.")||sn.StartsWith("pistol.")||sn=="m16a2")?ItemCategory.Weapon:ItemCategory.Misc;i.hasCondition=cond;i.condition=health;if(c!=null)i.MoveToContainer(c);return i;}
  static object Preview(Oxide.Plugins.ShopRecycling p)=>Call(p,"BuildPreview",player);
  static string Sell(Oxide.Plugins.ShopRecycling p,string sn,int count)=> (string)Call(p,"SellSingle",player,"test",sn,count);
  static void Confirm(Oxide.Plugins.ShopRecycling p,object preview){var map=(System.Collections.IDictionary)Get(p,"previews");map[player.userID]=preview;Call(p,"Confirm",new ConsoleSystem.Arg{Who=player,Args=new[]{(string)Get(preview,"Token")}});}
@@ -56,6 +57,24 @@ class Program{
   var p=Setup();prices["ammo.rocket.mlrs"]=3;var main=Add("ammo.rocket.mlrs",player.inventory.containerMain,4);var belt=Add("ammo.rocket.mlrs",player.inventory.containerBelt,2);var wear=Add("ammo.rocket.mlrs",player.inventory.containerWear,2);var scrap=Add("scrap",player.inventory.containerMain,500);prices["scrap"]=.02;var med=Add("syringe.medical",player.inventory.containerMain);prices["syringe.medical"]=.15;
   var pre=Preview(p);Assert((double)Get(pre,"Total")==12,"main-only quote; scrap/medical excluded");Confirm(p,pre);Assert(balance==12&&main.Destroyed&&!belt.Destroyed&&!wear.Destroyed&&!scrap.Destroyed&&!med.Destroyed,"batch paid once and protected inventories intact");Confirm(p,pre);Assert(deposits==1,"duplicate confirm cannot credit twice");
   p=Setup();prices["rifle.ak"]=6;var gun=Add("rifle.ak",player.inventory.containerMain,1,true,50);Assert((double)Get(Preview(p),"Total")==3,"condition scales against factory maximum");Confirm(p,Preview(p));Assert(balance==3&&gun.Destroyed,"damaged gun exact payout");
+  foreach(var sn in new[]{"rifle.ak","smg.mp5","m16a2","pistol.m92"}){
+   p=Setup();((System.Collections.Generic.List<string>)Get(Get(p,"settings"),"DefaultSellShortnames")).Add(sn);prices[sn]=6;
+   gun=Add(sn,player.inventory.containerMain,1,true,50);gun.skin=12345;gun.Held=new BaseProjectile{primaryMagazine=new BaseProjectile.Magazine{contents=10,ammoType=new ItemDefinition{shortname="ammo.rifle"}}};
+   gun.contents=new ItemContainer();var attachment=Add("scope",gun.contents);Call(p,"RefreshInventoryButton",player);
+   Assert(((System.Collections.IDictionary)Get(p,"inventoryButtons")).Count==1,sn+" cosmetic skin shows cleanup button");Confirm(p,Preview(p));
+   Assert(gun.Destroyed&&balance==3&&attachment.parent==player.inventory.containerMain&&ItemManager.All.Any(x=>!x.Destroyed&&x.info.shortname=="ammo.rifle"&&x.amount==10),sn+" skin keeps price, condition, attachments and ammo");
+  }
+  p=Setup();prices["rifle.ak"]=6;gun=Add("rifle.ak",player.inventory.containerMain);gun.skin=77;gun.Held=new BaseProjectile();gun.name="Special gun";Assert((double)Get(Preview(p),"Total")==0&&Sell(p,"rifle.ak",1)!=null,"named skin gun protected in cleanup and manual sale");
+  gun.name=null;gun.instanceData=new object();Assert((double)Get(Preview(p),"Total")==0,"special instance gun protected");gun.instanceData=null;gun.blueprintTarget=1;
+  Assert((double)Get(Preview(p),"Total")==0,"blueprint skin gun protected");gun.blueprintTarget=0;pre=Preview(p);gun.skin=78;Confirm(p,pre);Assert(!gun.Destroyed&&balance==0,"skin changed since preview cancels sale");
+  Assert(!SkinPolicy.RecyclingSkinMatches(gun,999,true),"dedicated catalog skin still requires exact identity");
+  p=Setup();prices["rifle.ak"]=6;gun=Add("rifle.ak",player.inventory.containerMain);gun.skin=987;gun.Held=null;var gun2=Add("rifle.ak",player.inventory.containerBelt);gun2.skin=654;var protectedGun=Add("rifle.ak",player.inventory.containerMain);protectedGun.name="Named ticket weapon";
+  Assert((int)Call(p,"CountSellable",player,"rifle.ak")==2,"sell-all counts configured skins without needing spawned held entity and excludes named items");
+  Assert(Sell(p,"rifle.ak",2)==null&&gun.Destroyed&&gun2.Destroyed&&!protectedGun.Destroyed&&balance==12,"manual sell-all accepts mixed cosmetic skins at ordinary price");
+  Assert(!SkinPolicy.RecyclingSkinMatches(gun,123,true),"nonzero special product skin stays exact even with cosmetic option enabled");
+  Assert(SkinPolicy.RecyclingSkinMatches(gun,987,false),"matching special skin remains accepted");
+  Assert(!SkinPolicy.RecyclingSkinMatches(gun,0,false),"disabled per-product option rejects unmatched skin");
+  p=Setup();prices["rifle.ak"]=6;gun=Add("rifle.ak.ice",player.inventory.containerMain);gun.info.isRedirectOf=new ItemDefinition{shortname="rifle.ak",category=ItemCategory.Weapon};Assert((int)Call(p,"CountSellable",player,"rifle.ak")==1,"redirect AK skin counted as ordinary AK");Confirm(p,Preview(p));Assert(gun.Destroyed&&balance==6,"redirect AK skin cleanup uses base price and original identity");
   p=Setup();prices["flamethrower"]=3;var ordinary=Add("flamethrower",player.inventory.containerMain);var named=Add("flamethrower",player.inventory.containerMain);named.name="Boss drug";var skinned=Add("flamethrower",player.inventory.containerMain);skinned.skin=10;Confirm(p,Preview(p));Assert(ordinary.Destroyed&&!named.Destroyed&&!skinned.Destroyed,"custom identities retained");
   p=Setup();prices["flamethrower"]=3;var original=Add("flamethrower",player.inventory.containerMain);pre=Preview(p);prices["flamethrower"]=4;Confirm(p,pre);Assert(balance==0&&!original.Destroyed,"price changed after preview causes no sale");
   p=Setup();prices["flamethrower"]=3;original=Add("flamethrower",player.inventory.containerMain);depositFails=true;Assert(Sell(p,"flamethrower",1)!=null&&balance==0&&!original.Destroyed,"failed deposit leaves original item");depositFails=false;Assert(Sell(p,"flamethrower",1)==null&&balance==3,"unchanged rejected deposit can retry normally");
@@ -92,7 +111,9 @@ class Program{
 def main():
  p=argparse.ArgumentParser();p.add_argument('--dotnet',default='/tmp/dotnet-portablemini/dotnet');args=p.parse_args()
  with tempfile.TemporaryDirectory(prefix='recycling-behavior-')as d:
-  w=Path(d);(w/'Source.cs').write_text((ROOT/'src/plugins/ShopRecycling.cs').read_text());(w/'Stubs.cs').write_text(STUBS);(w/'Tests.cs').write_text(TESTS)
+  w=Path(d);(w/'Source.cs').write_text((ROOT/'src/plugins/ShopRecycling.cs').read_text());(w/'Stubs.cs').write_text(STUBS)
+  adapter=(ROOT/'src/third-party/gui-shop/GUIShop.cs').read_text();start=adapter.index('        private static bool RecyclingSkinMatches(');end=adapter.index('        // Local recycling adapter:',start)
+  (w/'SkinPolicy.cs').write_text('public static class SkinPolicy {\n'+adapter[start:end].replace('private static bool','public static bool')+'}\n');(w/'Tests.cs').write_text(TESTS)
   (w/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
   ref=ROOT/'RustDedicated_Data/Managed/Newtonsoft.Json.dll'
   (w/'Tests.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><WarningLevel>0</WarningLevel></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>{ref}</HintPath></Reference></ItemGroup></Project>')
