@@ -69,6 +69,6 @@ chat group list
 
 创建 Zone Manager 区域前，至少先确定中心坐标、形状/半径、区域用途、进出提示、所需 flags，以及该区域应继续使用默认 PVE、使用独立 TruePVE 规则集还是排除 TruePVE。区域建好后再添加对应 TruePVE mapping。
 
-## 2026-10-03 铁路多余车厢清理例外
+## 2026-10-03 铁路多余车厢清理规则（最新）
 
-已部署TrainRocketDamage：玩家高速火箭可按原版伤害炸普通无归属车厢，车头和活动／有归属车厢维持保护；不放宽玩家互伤、建筑或其他武器伤害。每次普通玩家实际开火仍待实机验收。源码、回退和验证记录见[车厢清理记录](train-rocket-damage-2026-10-03.md)。
+服主追加确认允许玩家使用任何武器伤害车厢，已改为TruePVE的rail_wagons实体组及players can hurt rail_wagons规则，撤下TrainRocketDamage。普通车厢按原版伤害和死亡流程处理，车头保持原规则，装甲活动列车继续由活动插件保护；普通玩家挂接使用的车厢也可以被其他玩家攻击。玩家互伤、建筑及其他车辆规则未扩大。配置合并片段在config-templates/pve-essentials/TruePVE.train-wagons.patch.json，切换及实机验收边界见[车厢清理记录](train-rocket-damage-2026-10-03.md)。

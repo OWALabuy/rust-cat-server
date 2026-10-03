@@ -1,0 +1,17 @@
+{
+  "Entity Groups": [
+    {
+      "name": "rail_wagons",
+      "members": "TrainCar, TrainCarUnloadable, TrainCarUnloadableLoot",
+      "exclusions": "TrainEngine"
+    }
+  ],
+  "RuleSets": [
+    {
+      "name": "default",
+      "rules": [
+        "players can hurt rail_wagons"
+      ]
+    }
+  ]
+}
