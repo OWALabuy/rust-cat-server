@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventCombat", "OWALabuy", "0.1.5")]
+    [Info("MobileEventCombat", "OWALabuy", "0.1.6")]
     [Description("Owned mobile-event bosses, fire sources and independently expiring boss rewards.")]
     public class MobileEventCombat : RustPlugin
     {
@@ -526,7 +526,9 @@ namespace Oxide.Plugins
             var source = Container(item?.parent); var target = Container(destination);
             if (source == null && target == null) return true;
             if (target != null) return ReferenceEquals(item?.parent, destination); // Native initial fill precedes registration; no later deposits.
-            var player = destination?.playerOwner;
+            // Backpack contents are nested below the backpack item and have no direct playerOwner.
+            // Rust's owner traversal reaches the wearer while keeping world and other entity containers distinct.
+            var player = destination?.GetEntityOwner() as BasePlayer;
             return source != null && IsReady() && Real(player) && source.Expires > Now && source.Members.Contains(player.userID);
         }
         private bool InstallPatches()

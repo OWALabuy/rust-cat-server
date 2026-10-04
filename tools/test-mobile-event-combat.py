@@ -58,7 +58,8 @@ class TimedExplosive:BaseEntity{}
 class FlameThrower {public ScientistNPC Owner;public bool Burning=true;public ScientistNPC GetOwnerPlayer()=>Owner;public void SetFlameState(bool state){Burning=state;}}
 class FireBall:BaseEntity {public bool canMerge,ignoreNPC;}
 class Item {public ItemContainer parent;}
-class ItemContainer {public List<Item> itemList=new();public BasePlayer playerOwner;}
+class ItemContainer {public List<Item> itemList=new();public BasePlayer playerOwner;public BaseEntity entityOwner;public Item parent;
+ public BaseEntity GetEntityOwner(){var c=this;for(int i=0;i<10;i++){if(c.entityOwner!=null)return c.entityOwner;if(c.playerOwner!=null)return c.playerOwner;var next=c.parent?.parent;if(next==null||next==c)return null;c=next;}return null;}}
 class LootContainer:BaseEntity {public ItemContainer inventory=new();public float minSecondsBetweenRefresh,maxSecondsBetweenRefresh;public void SpawnLoot(){}public void CancelInvoke(Action a){} }
 class LockedByEntCrate:LootContainer {public BaseEntity lockingEnt;public void SetLockingEnt(BaseEntity e){lockingEnt=e;} }
 class HelicopterDebris:BaseEntity {public bool Cooled;public void OnCooledDown(){Cooled=true;}public void RemoveMe(){}public void CancelInvoke(Action a){} }
@@ -103,7 +104,12 @@ class Program {
    Check(p.ledger.Entities.Values.Where(x=>x.Kind=="fire").All(x=>p.Resolve(x)==null),"death fire immediately cleared");
    var box=p.ledger.Entities.Values.First(x=>x.Kind=="box");var entity=(LootContainer)p.Resolve(box);var oldMember=new BasePlayer{userID=1};var stranger=new BasePlayer{userID=2};
    Check(p.Transfer(new Item{parent=entity.inventory},new ItemContainer{playerOwner=oldMember}),"old member can withdraw");
+   var backpack=new ItemContainer{parent=new Item{parent=new ItemContainer{playerOwner=oldMember}}};
+   Check(p.Transfer(new Item{parent=entity.inventory},backpack),"old member can withdraw directly into nested backpack");
    Check(!p.Transfer(new Item{parent=entity.inventory},new ItemContainer{playerOwner=stranger}),"new team cannot take old boxes");
+   var strangerBackpack=new ItemContainer{parent=new Item{parent=new ItemContainer{playerOwner=stranger}}};
+   Check(!p.Transfer(new Item{parent=entity.inventory},strangerBackpack),"new team nested backpack cannot take old boxes");
+   Check(!p.Transfer(new Item{parent=entity.inventory},new ItemContainer{entityOwner=new BaseEntity()}),"world and entity containers cannot take event rewards");
    Check(!p.Transfer(new Item(),entity.inventory),"split or newly detached private item cannot deposit");
    clock=1100;p.UpdateEvent("e",new Vector3(),true,new ulong[]{2});Check(box.Members.SequenceEqual(new ulong[]{1}),"claim update preserves old loot snapshot");
    var empty=p.ledger.Entities.Values.Last(x=>x.Kind=="box");((LootContainer)p.Resolve(empty)).inventory.itemList.Clear();

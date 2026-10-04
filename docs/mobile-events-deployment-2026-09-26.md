@@ -580,3 +580,9 @@ ConvoyEvent 0.2.22、ArmoredTrainEvent 0.2.9新增AutomaticTierWeights配置：n
 18:13:42列车新版本、18:13:43车队新版本加载成功。原生TargetScan反射核对显示rustpve.armoredtrain和pve.convoyevent两个owner各一个TurretScanPrefix；列车Ready=True/Auto=True/Closed、车队无活动且enabled=True。两项自动权重/排期配置未改，未额外召唤活动。临时只读MobileTurretPatchInspect核对后卸载并删除运行文件。
 
 本次修复补回巡逻期间被保护拒绝、认领后仍缺失的本地炮塔候选；实际目标选择、供电弹药、视线射界、和平模式及干扰仍由原生处理。79项炮塔handler检查及原活动规则检查通过，两插件本服DLL编译0错误，仓库检查通过。已确认补丁加载和两owner共存；目前无交战现场，因此连续射击、NPC死亡归属、实际运行开销仍待下一场实机验证。
+
+### 2026-10-04 19:12：Boss箱大背包热补丁
+
+服主反馈武直箱物资不能直接移入大背包，只能先放腰带或丢地。代码核对确认共享战斗组件0.1.5只读取目标容器的直接playerOwner，而大背包内部容器需沿背包物品追溯到玩家；同一缺陷也覆盖坦克箱。正式0.1.6已完成并通过92项共享战斗规则检查、本服DLL编译和仓库检查。
+
+部署时车队heavy与列车hell都在Patrol，重载MobileEventCombat会调用活动失败清理，不能为了物品转移修复撤离两场。因而加载临时MobileEventCombatBackpackBridge 0.1.0：只对0.1.5既有Transfer拒绝的嵌套大背包重新核验来源Boss箱、过期、真实在线玩家与击毁时队伍；通过时放行。19:12:37加载成功，控制台显示Active=True/version=0.1.5/allowedNestedBackpackMoves=0；两活动继续Patrol。桥接不改活动、战利品、奖池、归属或直接背包规则。两场结束后应部署0.1.6并卸载桥接运行文件；实际玩家拖入大背包反馈待记录。
