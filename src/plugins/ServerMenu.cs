@@ -11,21 +11,25 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Server Menu", "OWALabuy", "0.2.1")]
+    [Info("Server Menu", "OWALabuy", "0.3.2")]
     [Description("A bilingual player menu connecting existing server features.")]
     public class ServerMenu : RustPlugin
     {
         [PluginReference] private Plugin Economics, GUIShop, PortableMini, DailyRewards, Kits, ServerInfo;
-        private const string Root = "ServerMenu.Panel", Entry = "ServerMenu.Entry";
+        private const string Root = "ServerMenu.Panel", Entry = "ServerMenu.Entry", Clock = "ServerMenu.Clock";
         private const string Gold = "0.65 0.47 0.25 1", ButtonColor = "0.20 0.25 0.29 1";
         private const decimal MaxCurrency = 9999999999.99m;
         private sealed class Settings
         {
             public bool Enabled = true;
             public bool ShowEntryButton = true;
+            public bool ShowClock = true;
+            public string ClockAnchor = "1 1";
+            public string ClockOffsetMin = "-126 -24";
+            public string ClockOffsetMax = "-6 -4";
             public string EntryAnchor = "1 1";
-            public string EntryOffsetMin = "-170 -65";
-            public string EntryOffsetMax = "-20 -30";
+            public string EntryOffsetMin = "-126 -54";
+            public string EntryOffsetMax = "-6 -26";
             public bool Shop = true, Mini = true, Daily = true, Kits = true, Guide = true, Balance = true;
             public bool Transfer = true;
         }
@@ -54,10 +58,12 @@ namespace Oxide.Plugins
         private sealed class MenuData
         {
             public HashSet<ulong> HiddenEntries = new HashSet<ulong>();
+            public HashSet<ulong> HiddenClocks = new HashSet<ulong>();
             public List<TransferRecord> Transfers = new List<TransferRecord>();
         }
         private MenuData saved = new MenuData();
         private bool dataReady;
+        private readonly Dictionary<ulong, string> clockTexts = new Dictionary<ulong, string>();
         private HashSet<ulong> hiddenEntry => saved.HiddenEntries;
         private string DataPath => Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
         private void Init()
@@ -66,7 +72,7 @@ namespace Oxide.Plugins
             try
             {
                 saved = File.Exists(DataPath) ? JsonConvert.DeserializeObject<MenuData>(File.ReadAllText(DataPath)) : new MenuData();
-                if (saved == null || saved.HiddenEntries == null || saved.Transfers == null) throw new Exception("Invalid menu data.");
+                if (saved == null || saved.HiddenEntries == null || saved.HiddenClocks == null || saved.Transfers == null) throw new Exception("Invalid menu data.");
                 foreach (var r in saved.Transfers)
                 {
                     Guid id;
@@ -102,6 +108,15 @@ namespace Oxide.Plugins
             if (wasHidden) hiddenEntry.Add(id); else hiddenEntry.Remove(id);
             return false;
         }
+        private bool ToggleClock(ulong id)
+        {
+            if (!dataReady || !settings.ShowClock) return false;
+            bool wasHidden = saved.HiddenClocks.Contains(id);
+            if (wasHidden) saved.HiddenClocks.Remove(id); else saved.HiddenClocks.Add(id);
+            if (SaveMenuData()) return true;
+            if (wasHidden) saved.HiddenClocks.Add(id); else saved.HiddenClocks.Remove(id);
+            return false;
+        }
         private readonly Dictionary<ulong, float> lastOpen = new Dictionary<ulong, float>();
         protected override void LoadDefaultConfig() { settings = new Settings(); SaveConfig(); }
         protected override void SaveConfig() => Config.WriteObject(settings, true);
@@ -111,8 +126,9 @@ namespace Oxide.Plugins
             try
             {
                 settings = Config.ReadObject<Settings>() ?? new Settings();
-                if (!VectorText(settings.EntryAnchor) || !VectorText(settings.EntryOffsetMin) || !VectorText(settings.EntryOffsetMax))
-                    throw new Exception("Entry coordinates must be two finite numbers.");
+                if (!VectorText(settings.EntryAnchor) || !VectorText(settings.EntryOffsetMin) || !VectorText(settings.EntryOffsetMax) ||
+                    !VectorText(settings.ClockAnchor) || !VectorText(settings.ClockOffsetMin) || !VectorText(settings.ClockOffsetMax))
+                    throw new Exception("HUD coordinates must be two finite numbers.");
             }
             catch (Exception e) { PrintError("Invalid menu config: " + e.Message); settings = new Settings { Enabled = false }; }
         }
@@ -147,27 +163,32 @@ namespace Oxide.Plugins
                 default: return false;
             }
         }
-        private void OnServerInitialized() { foreach (var p in BasePlayer.activePlayerList) ShowEntry(p); }
-        private void OnPlayerSleepEnded(BasePlayer p) => ShowEntry(p);
+        private void OnServerInitialized()
+        {
+            foreach (var p in BasePlayer.activePlayerList) { ShowEntry(p); ShowClock(p); }
+            // One shared tick; only changed minute/visibility sends UI, no per-player timers.
+            if (settings.Enabled && settings.ShowClock) timer.Every(2f, UpdateClocks);
+        }
+        private void OnPlayerSleepEnded(BasePlayer p) { ShowEntry(p); ShowClock(p); }
         private void OnPlayerConnected(BasePlayer p)
         {
             timer.Once(5f, () =>
             {
                 if (p == null || !p.IsConnected || !settings.Enabled) return;
                 SendReply(p, Chinese(p) ? "输入 /menu 打开服务器操作菜单。" : "Type /menu to open the server menu.");
-                ShowEntry(p);
+                ShowEntry(p); ShowClock(p);
             });
         }
-        private void OnPlayerDeath(BasePlayer p, HitInfo info) { Close(p, false); CuiHelper.DestroyUi(p, Entry); }
+        private void OnPlayerDeath(BasePlayer p, HitInfo info) { Close(p, false); CuiHelper.DestroyUi(p, Entry); RemoveClock(p); }
         private void OnPlayerDisconnected(BasePlayer p, string reason)
         {
-            Close(p, false); CuiHelper.DestroyUi(p, Entry);
+            Close(p, false); CuiHelper.DestroyUi(p, Entry); RemoveClock(p);
             languages.Remove(p.userID); lastOpen.Remove(p.userID);
         }
         private void Unload()
         {
-            foreach (var p in BasePlayer.activePlayerList) { Close(p, false); CuiHelper.DestroyUi(p, Entry); }
-            sessions.Clear(); languages.Clear(); lastOpen.Clear();
+            foreach (var p in BasePlayer.activePlayerList) { Close(p, false); CuiHelper.DestroyUi(p, Entry); RemoveClock(p); }
+            sessions.Clear(); languages.Clear(); lastOpen.Clear(); clockTexts.Clear();
         }
         private void OnPluginUnloaded(Plugin plugin)
         {
@@ -186,7 +207,13 @@ namespace Oxide.Plugins
                 SendReply(p, Chinese(p) ? (success ? (hiddenEntry.Contains(p.userID) ? "菜单按钮已隐藏，重进服仍保留。" : "菜单按钮已显示，重进服仍保留。") : "偏好保存失败，原设置保留。") : (success ? "Menu shortcut preference saved." : "Preference save failed; previous setting retained."));
                 ShowEntry(p); return;
             }
-            if (args != null && args.Length != 0) { SendReply(p, " /menu | /menu button"); return; }
+            if (args != null && args.Length == 1 && args[0] == "clock")
+            {
+                bool success = ToggleClock(p.userID);
+                SendReply(p, Chinese(p) ? (success ? "时间 HUD 偏好已保存。" : "时间 HUD 不可用或保存失败，原设置保留。") : (success ? "Time HUD preference saved." : "Time HUD unavailable or save failed; previous setting retained."));
+                ShowClock(p); return;
+            }
+            if (args != null && args.Length != 0) { SendReply(p, " /menu | /menu button | /menu clock"); return; }
             Open(p);
         }
         [ConsoleCommand("menu")]
@@ -221,6 +248,45 @@ namespace Oxide.Plugins
             }, "Overlay", Entry);
             CuiHelper.AddUi(p, ui);
         }
+        private static string GameTime(float hour)
+        {
+            if (float.IsNaN(hour) || float.IsInfinity(hour)) return "--:--";
+            int minutes = (int)Math.Floor(((hour % 24f + 24f) % 24f) * 60d);
+            return (minutes / 60).ToString("00", CultureInfo.InvariantCulture) + ":" + (minutes % 60).ToString("00", CultureInfo.InvariantCulture);
+        }
+        private string ClockText()
+        {
+            var sky = TOD_Sky.Instance;
+            return sky == null ? "--:--" : GameTime(sky.Cycle.Hour);
+        }
+        private void RemoveClock(BasePlayer p)
+        {
+            if (p == null) return;
+            CuiHelper.DestroyUi(p, Clock); clockTexts.Remove(p.userID);
+        }
+        private void UpdateClocks()
+        {
+            foreach (var p in BasePlayer.activePlayerList) ShowClock(p);
+        }
+        private void ShowClock(BasePlayer p)
+        {
+            if (p == null) return;
+            if (!dataReady || !settings.Enabled || !settings.ShowClock || !Eligible(p) || saved.HiddenClocks.Contains(p.userID))
+            {
+                if (clockTexts.ContainsKey(p.userID)) RemoveClock(p);
+                return;
+            }
+            string text = ClockText(), previous;
+            if (clockTexts.TryGetValue(p.userID, out previous) && previous == text) return;
+            RemoveClock(p);
+            var ui = new CuiElementContainer();
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = text, FontSize = 12, Color = "0.94 0.86 0.70 0.90", Align = TextAnchor.MiddleRight },
+                RectTransform = { AnchorMin = settings.ClockAnchor, AnchorMax = settings.ClockAnchor, OffsetMin = settings.ClockOffsetMin, OffsetMax = settings.ClockOffsetMax }
+            }, "Hud", Clock);
+            CuiHelper.AddUi(p, ui); clockTexts[p.userID] = text;
+        }
         private static bool ValidSeconds(string value, out int seconds) =>
             int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out seconds) && seconds >= 1 && seconds <= 3600;
         private static bool AllowedOnPage(string page, string action)
@@ -231,7 +297,7 @@ namespace Oxide.Plugins
             if (page == "transferConfirm") return action == "pay" || action == "edit";
             if (page == "confirm") return action == "confirm";
             if (page == "settings") return action == "input" || action == "save" || action == "reset";
-            return page == "home" && (action == "refresh" || action == "shop" || action == "mini" || action == "settings" || action == "daily" || action == "kits" || action == "guide" || action == "transfer");
+            return page == "home" && (action == "clock" || action == "refresh" || action == "shop" || action == "mini" || action == "settings" || action == "daily" || action == "kits" || action == "guide" || action == "transfer");
         }
         [ConsoleCommand("servermenu.action")]
         private void Action(ConsoleSystem.Arg arg)
@@ -264,8 +330,14 @@ namespace Oxide.Plugins
             }
             if (arg.Args.Length != 2 || Time.realtimeSinceStartup - s.LastAction < 0.25f) return;
             s.LastAction = Time.realtimeSinceStartup; s.Notice = "";
-            if (action == "language") { s.Chinese = !s.Chinese; languages[p.userID] = s.Chinese; }
+            if (action == "language") { s.Chinese = !s.Chinese; languages[p.userID] = s.Chinese; ShowClock(p); }
             else if (action == "home") { s.Page = "home"; s.Draft = ""; }
+            else if (action == "clock")
+            {
+                bool success = ToggleClock(p.userID);
+                s.Notice = success ? T(s, "时间 HUD 偏好已保存。", "Time HUD preference saved.") : T(s, "时间 HUD 不可用或保存失败，原设置保留。", "Time HUD unavailable or save failed; previous setting retained.");
+                ShowClock(p);
+            }
             else if (action == "refresh") { }
             else if (action == "transfer" || action == "transferRefresh")
             {
@@ -387,7 +459,8 @@ namespace Oxide.Plugins
             if (Available(p, "settings")) Button(ui, s, T(s, "飞机设置", "Mini settings"), "settings", "0.52 0.345", "0.945 0.43");
             Panel(ui, "0.035 0.12", "0.965 0.29");
             if (Available(p, "guide")) Button(ui, s, T(s, "玩家指南", "Player guide"), "guide", "0.055 0.155", "0.30 0.255");
-            Label(ui, T(s, "PVE 规则、建造、种植与活动参与说明", "PVE rules, building, farming and activities"), 14, "0.32 0.155", "0.94 0.255");
+            Label(ui, ClockText(), 14, "0.32 0.155", "0.64 0.255");
+            if (settings.ShowClock && dataReady) Button(ui, s, T(s, "时间 HUD：", "Time HUD: ") + (saved.HiddenClocks.Contains(p.userID) ? T(s, "关", "Off") : T(s, "开", "On")), "clock", "0.66 0.155", "0.94 0.255");
         }
         private void DrawSettings(CuiElementContainer ui, BasePlayer p, Session s)
         {
@@ -649,7 +722,7 @@ namespace Oxide.Plugins
             if (arg.Connection != null) return;
             int online, offline; PlayerCounts(out online, out offline);
             arg.ReplyWith("enabled=" + settings.Enabled + " open=" + sessions.Count + " economy=" + Loaded(Economics) +
-                " transfer=" + settings.Transfer + " dataReady=" + dataReady + " online=" + online + " offline=" + offline + " knownPlayers=" + (online + offline) + " shop=" + Loaded(GUIShop) + " mini=" + Loaded(PortableMini) + " daily=" + Loaded(DailyRewards) + " kits=" + Loaded(Kits) + " guide=" + Loaded(ServerInfo));
+                " clock=" + settings.ShowClock + " clockPlayers=" + clockTexts.Count + " gameTime=" + ClockText() + " transfer=" + settings.Transfer + " dataReady=" + dataReady + " online=" + online + " offline=" + offline + " knownPlayers=" + (online + offline) + " shop=" + Loaded(GUIShop) + " mini=" + Loaded(PortableMini) + " daily=" + Loaded(DailyRewards) + " kits=" + Loaded(Kits) + " guide=" + Loaded(ServerInfo));
         }
     }
 }

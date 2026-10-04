@@ -132,3 +132,8 @@ Oil Rig|Bradley|Heli|Farming Aura|Daily Check-in & Reward Draws|Personal Mini|Da
 启动脚本及当前进程参数未提供覆盖这三项的值，正常启动会读取已保存的配置。RCON 已分别设置并回读确认：名称与示例一致，简介与精简中英稿一致，标签回报 `biweekly,pve`（顺序由服务器整理）。两份运行配置的三项值均与模板一致，不需要等重启才生效；后续仍需核实列表客户端缓存与显示。
 
 已执行 `server.save`。实际重启未能执行：`sudo -n systemctl restart rust-public.service` 要求管理员密码，当前用户直接调用 systemd 也被拒绝，错误为 `Interactive authentication required`。服务仍为 `active/running`，PID 未变。没有用杀进程或正常退出代替服务重启；该服务为 `Restart=on-failure`，正常退出不能保证自动拉起。需要具备系统权限的用户执行 `sudo systemctl restart rust-public.service`，重启后再读回三项确认。本次只完成热更新与持久化，不记录为已重启。
+
+
+## 2026-10-03：服务器描述加入 QQ 群
+
+服主要求招引未进服玩家，沿用 `/info` 中已公开的 QQ 群 957294766，加入服务器描述第一行 `QQ 群：957294766 | QQ group: 957294766`，保留清档与全部中英玩法简介。配置模板 `config-templates/server-list/server.cfg` 同步；两份正式 cfg 仅改描述行，通过 RCON 当前生效，无重启、无全量写配置。10:33 后读取实际 `server.description` 已含群号；服务器列表缓存刷新及客户端展示仍待验收。备份、菜单时间 HUD 及回退见[菜单更新记录](server-menu-update-2026-10-01.md#2026-10-03qq群与游戏时间-hud)。

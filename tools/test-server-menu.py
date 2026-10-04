@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / 'src/plugins/ServerMenu.cs').read_text()
 
 def method(name):
-    match = re.search(r'^        private [^\n]+ ' + name + r'\(', SOURCE, re.M)
+    match = re.search(r'^        private [^(){};=\n]+ ' + name + r'\(', SOURCE, re.M)
     if match is None:
         raise ValueError(name)
     start = match.start()
@@ -71,21 +71,29 @@ static class ConsoleSystem { public class Arg {
  public object Connection;public string[] Args; public BasePlayer P; public BasePlayer Player()=>P;public void ReplyWith(string message){}
 }}
 static class Time { public static float realtimeSinceStartup; }
-static class CuiHelper { public static void DestroyUi(BasePlayer p,string name){} }
+enum TextAnchor {MiddleCenter,MiddleRight}
+class CuiLabel {public TextData Text=new TextData();public RectData RectTransform=new RectData();public class TextData {public string Text,Color;public int FontSize;public TextAnchor Align;} public class RectData {public string AnchorMin,AnchorMax,OffsetMin,OffsetMax;}}
+class CuiElementContainer {public void Add(CuiLabel label,string parent,string name){}}
+static class CuiHelper { public static int Adds,Destroys; public static void DestroyUi(BasePlayer p,string name){Destroys++;}public static void AddUi(BasePlayer p,CuiElementContainer ui){Adds++;} }
+class TOD_Sky {public static TOD_Sky Instance=new TOD_Sky();public CycleData Cycle=new CycleData();public class CycleData{public float Hour;}}
 class Permission { public void RegisterPermission(string value,object plugin){} public bool Allowed=true; public bool UserHasPermission(string id,string perm)=>Allowed; }
+class HitInfo {}
 class Test {
- class Settings { public bool Enabled=true, Shop=true, Mini=true, Daily=true, Kits=true, Guide=true, Transfer=true; }
+ void ShowEntry(BasePlayer p){}
+ class Settings { public bool ShowClock=true;public string ClockAnchor="1 1",ClockOffsetMin="-126 -24",ClockOffsetMax="-6 -4";public bool Enabled=true, Shop=true, Mini=true, Daily=true, Kits=true, Guide=true, Transfer=true; }
  class Session { public string Token="fresh", Page="home", Draft="", Notice=""; public bool Chinese=true; public float LastAction=-100; public List<ulong> Recipients=new List<ulong>();public int RecipientPage;
  public ulong Recipient;public string AmountDraft="",TransferId="";public decimal TransferAmount; }
  Covalence covalence=new Covalence();
  Settings settings=new Settings(); Permission permission=new Permission();
  Plugin Economics=new Plugin(), GUIShop=new Plugin(), PortableMini=new Plugin{State=new Dictionary<string,object>{{"Seconds",30f},{"UsesDefault",true}}}, DailyRewards=new Plugin(), Kits=new Plugin(), ServerInfo=new Plugin();
  Dictionary<ulong,Session> sessions=new Dictionary<ulong,Session>(); Dictionary<ulong,bool> languages=new Dictionary<ulong,bool>();
- const string Name="ServerMenu", Entry="ServerMenu.Entry";
+ const string Name="ServerMenu", Entry="ServerMenu.Entry",Clock="ServerMenu.Clock";
+ Dictionary<ulong,string> clockTexts=new Dictionary<ulong,string>();
+ bool Chinese(BasePlayer p)=>!languages.ContainsKey(p.userID)||languages[p.userID];
  Dictionary<ulong,float> lastOpen=new Dictionary<ulong,float>();
  const decimal MaxCurrency=9999999999.99m;
  class TransferRecord {public string Id,State; public ulong Sender,Recipient;public decimal Amount,SenderBefore,RecipientBefore;public DateTime CreatedUtc;}
- class MenuData {public HashSet<ulong> HiddenEntries=new HashSet<ulong>();public List<TransferRecord> Transfers=new List<TransferRecord>();}
+ class MenuData {public HashSet<ulong> HiddenEntries=new HashSet<ulong>();public HashSet<ulong> HiddenClocks=new HashSet<ulong>();public List<TransferRecord> Transfers=new List<TransferRecord>();}
  MenuData saved=new MenuData();bool dataReady=true;HashSet<ulong> hiddenEntry=>saved.HiddenEntries;
  string DataPath; int saveCalls, failSaveAt; string lastWarning;
  Test() {string directory=Path.Combine(Environment.GetEnvironmentVariable("SERVER_MENU_TEST_ROOT")??Path.GetTempPath(),"server-menu-fixture-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
@@ -100,7 +108,7 @@ class Test {
  int draws, closes;
  void Close(BasePlayer p,bool entry=true) {sessions.Remove(p.userID);closes++;}
  void Draw(BasePlayer p,Session s) {draws++;s.Token=Guid.NewGuid().ToString("N");}
-''' + '\n'.join(method(n) for n in ['Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand','ToggleEntry','PlayerCounts','HumanAccount','OnlineRecipient','RefreshRecipients','ValidAmount','CurrencyBalance','PendingAccount','RecipientLimit','DurableTransfer','ExecuteTransfer','TrimTransfers','SafeName','Init','OnPlayerDisconnected','Unload','ResolveTransfer']) + '\n' + method('SaveMenuData').replace('bool SaveMenuData()', 'bool WriteMenuData()') + '''
+''' + '\n'.join(method(n) for n in ['ToggleClock','GameTime','ClockText','RemoveClock','UpdateClocks','ShowClock','OnPlayerDeath','OnPlayerSleepEnded','Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand','ToggleEntry','PlayerCounts','HumanAccount','OnlineRecipient','RefreshRecipients','ValidAmount','CurrencyBalance','PendingAccount','RecipientLimit','DurableTransfer','ExecuteTransfer','TrimTransfers','SafeName','Init','OnPlayerDisconnected','Unload','ResolveTransfer']) + '\n' + method('SaveMenuData').replace('bool SaveMenuData()', 'bool WriteMenuData()') + '''
  static int checks;
  static void Check(bool ok,string label) {if(!ok) throw new Exception(label);checks++;}
  Session New(BasePlayer p,string page="home") {var s=new Session{Page=page};sessions[p.userID]=s;return s;}
@@ -110,6 +118,24 @@ class Test {
  }
  static void Main() {
   var t=new Test();var a=new BasePlayer{userID=1};var b=new BasePlayer{userID=2};int n;
+  Check(GameTime(0)=="00:00"&&GameTime(12.5f)=="12:30"&&GameTime(23.999f)=="23:59","game hour to HH:mm");
+  Check(GameTime(24)=="00:00"&&GameTime(-0.5f)=="23:30","midnight wrap");
+  Check(GameTime(float.NaN)=="--:--"&&GameTime(float.PositiveInfinity)=="--:--","invalid sky time fallback");
+  TOD_Sky.Instance=null;Check(t.ClockText()=="--:--","missing sky fallback");TOD_Sky.Instance=new TOD_Sky();
+  int adds=CuiHelper.Adds;t.ShowClock(a);t.ShowClock(a);Check(CuiHelper.Adds==adds+1,"unchanged clock not resent");
+  TOD_Sky.Instance.Cycle.Hour=12.5f;t.ShowClock(a);Check(CuiHelper.Adds==adds+2,"minute change updates HUD");
+  t.New(a);t.Click(a,"clock");Check(t.saved.HiddenClocks.Contains(1)&&!t.clockTexts.ContainsKey(1),"menu hides HUD immediately");
+  var clockReload=new Test();clockReload.DataPath=t.DataPath;clockReload.Init();Check(clockReload.saved.HiddenClocks.Contains(1),"HUD preference survives Init");
+  t.Click(a,"clock");Check(!t.saved.HiddenClocks.Contains(1)&&t.clockTexts.ContainsKey(1),"menu restores HUD");
+  t.failSaveAt=t.saveCalls+1;Check(!t.ToggleClock(1)&&!t.saved.HiddenClocks.Contains(1),"failed HUD preference save rolls back");
+  t.settings.ShowClock=false;Check(!t.ToggleClock(1),"global clock switch rejects toggle");t.ShowClock(a);Check(!t.clockTexts.ContainsKey(1),"global switch removes HUD");t.settings.ShowClock=true;
+  t.dataReady=false;t.ShowClock(a);Check(!t.clockTexts.ContainsKey(1)&&!t.ToggleClock(1),"bad data cannot render or overwrite preferences");t.dataReady=true;
+  a.Sleeping=true;t.ShowClock(a);Check(!t.clockTexts.ContainsKey(1),"sleep hides clock");a.Sleeping=false;t.OnPlayerSleepEnded(a);Check(t.clockTexts.ContainsKey(1),"wake restores clock");
+  t.OnPlayerDeath(a,new HitInfo());Check(!t.clockTexts.ContainsKey(1),"death cleans clock");t.ShowClock(a);
+  t.OnPlayerDisconnected(a,"");Check(!t.clockTexts.ContainsKey(1),"disconnect cleans clock");
+  t.ShowClock(a);BasePlayer.activePlayerList.Add(a);t.Unload();Check(t.clockTexts.Count==0,"unload clears clocks");BasePlayer.activePlayerList.Clear();
+  var legacyMenu=JsonConvert.DeserializeObject<MenuData>(JsonConvert.SerializeObject(new {HiddenEntries=new[]{1UL},Transfers=new TransferRecord[0]}));Check(legacyMenu.HiddenClocks!=null&&legacyMenu.HiddenClocks.Count==0&&legacyMenu.HiddenEntries.Contains(1),"old menu data migrates without losing entry preference");
+  Check(AllowedOnPage("home","clock")&&!AllowedOnPage("transferConfirm","clock"),"clock action bound to home page");
   foreach(var v in new[]{"0","-1","3601","1.2","+30"," 30","NaN","999999999"}) Check(!ValidSeconds(v,out n),"reject seconds "+v);
   Check(ValidSeconds("1",out n)&&n==1,"lower bound");Check(ValidSeconds("3600",out n),"upper bound");
   foreach(var page in new[]{"home","settings","confirm"}) Check(!AllowedOnPage(page,"server.save"),"unknown command "+page);
