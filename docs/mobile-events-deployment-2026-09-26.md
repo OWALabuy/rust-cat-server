@@ -554,3 +554,13 @@ ConvoyEvent 0.2.22、ArmoredTrainEvent 0.2.9新增AutomaticTierWeights配置：n
 
 
 2026-10-04 11:22服主最终调整：两项AutomaticTierWeights改为normal/elite/heavy/hell=0/0/1/1，即重装、地狱各50%，取代上节75%/25%。仅更新配置并执行reloadweights，两项均返回新权重；当前活动不变，已经抽定的下一场车队hell/列车heavy保留，后续抽档按1:1。备份carbon/backups/mobile-tier-equal-20261004-112209/。源码和刷新间隔未修改，配置示例及策划已同步。
+
+## 2026-10-04：列车车上取物被误拦，原场热补丁
+
+现场地狱列车已进入Looting，六个主箱Reserved3/isLootable均已开放，归属成员CanLootEntity放行，但玩家反馈能打开界面、无法取物。发现ArmoredTrainEvent.Source沿父实体查归属：站在列车上的真实玩家会被识别为列车，CanTransfer把其背包当成禁止存入的活动容器。地面玩家的同箱转移检查允许。
+
+按服主“不要清掉场上的东西，patch一下”要求，17:53:24仅加载ArmoredTrainLootHotfix 0.1.0，对运行中的ArmoredTrainEvent 0.2.9 Source方法加真实玩家返回null的前置补丁；没有重载活动插件，没有移动、清空、重填物资，也没有调整归属或解锁条件。运行检查Active=True，parentedPlayers=1，misclassifiedPlayers=0；活动仍Ready=True、Phase=Looting。玩家实际取物反馈待确认。
+
+正式源码ArmoredTrainEvent 0.2.10在归属遍历遇到真实玩家时停止，保留NPC、车厢子实体及奖励箱自身归属。为保住当前搜刮现场，本次不覆盖热加载目录中的列车主插件；运行端仍为0.2.9加补丁。补丁只针对0.2.9，目标插件卸载时移除自身Harmony补丁，其他版本不安装。下一次获准维护时部署0.2.10并移除ArmoredTrainLootHotfix；当前场尚存期间不可单独卸载补丁，否则旧错误会恢复。
+
+验证：两个源码均通过本服DLL编译；新增生产Source遍历/热补丁边界回归，覆盖车上玩家、玩家子实体、NPC、车厢子实体、独立箱归属及地面玩家；原列车生命周期/转移规则测试通过。炮塔候选目标登记问题与本次取物修复独立，尚未修复。

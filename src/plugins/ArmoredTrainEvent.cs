@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.9")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.10")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
@@ -347,7 +347,7 @@ namespace Oxide.Plugins
         private bool SharedEntity(BaseEntity e) => e!=null && MobileEventCombat?.Call("OwnsEntity",e) is bool owned && owned;
         private Claim Source(BaseEntity e)
         {
-            for (int n = 0; e != null && n < 6; n++, e = e.GetParentEntity()) { if(SharedEntity(e)) return null; var c = Find(e); if (c != null) return c; }
+            for (int n = 0; e != null && n < 6; n++, e = e.GetParentEntity()) { if(e is BasePlayer player && !player.IsNpc) return null; if(SharedEntity(e)) return null; var c = Find(e); if (c != null) return c; }
             return null;
         }
         private Claim Prepare(BaseEntity e, Kind kind)
