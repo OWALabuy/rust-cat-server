@@ -107,7 +107,7 @@
   "AutomaticTierWeights": {
     "normal": 0,
     "elite": 0,
-    "heavy": 15,
-    "hell": 5
+    "heavy": 1,
+    "hell": 1
   }
 }

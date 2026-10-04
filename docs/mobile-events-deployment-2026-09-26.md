@@ -551,3 +551,6 @@ ConvoyEvent 0.2.22、ArmoredTrainEvent 0.2.9新增AutomaticTierWeights配置：n
 两插件本服DLL编译0错误；测试执行两份生产抽取代码，各1万次抽样只产生重装/地狱且严格7500/2500，覆盖JSON部分字段、旧配置兼容、权重边界/非法值/大数、排期迁移；原车队、列车规则测试通过。部署前两项均无活动，运行源码与开发基线一致；备份carbon/backups/mobile-tier-weights-20261004-111928/后更新运行配置和插件。此次未额外召唤活动，实机下一轮自动出现记录仍待观察。
 
 运行验证：11:19:33列车0.2.9、11:19:35车队0.2.22加载成功；两项reloadweights均报告normal:0,elite:0,heavy:15,hell:5。当前自动刷新开启，下场车队hell、列车heavy；两项均无进行中活动。
+
+
+2026-10-04 11:22服主最终调整：两项AutomaticTierWeights改为normal/elite/heavy/hell=0/0/1/1，即重装、地狱各50%，取代上节75%/25%。仅更新配置并执行reloadweights，两项均返回新权重；当前活动不变，已经抽定的下一场车队hell/列车heavy保留，后续抽档按1:1。备份carbon/backups/mobile-tier-equal-20261004-112209/。源码和刷新间隔未修改，配置示例及策划已同步。
