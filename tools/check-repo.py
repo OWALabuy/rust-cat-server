@@ -78,6 +78,8 @@ def main():
         except UnicodeDecodeError:
             errors.append(f'Unexpected binary file: {name}')
             continue
+        if chr(0xFF0F) in text:
+            errors.append(f'Fullwidth slash U+FF0F is forbidden; use ASCII /: {name}')
         # Report paths only, never the matched secret value.
         if re.search(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----', text):
             errors.append(f'Private key marker: {name}')

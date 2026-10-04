@@ -60,7 +60,7 @@
                 {
                     var next = (candidate["items"] as JArray).OfType<JObject>().FirstOrDefault(x => S(x, "item_id") == S(previous, "item_id"));
                     if (next == null || Skin(next) != Skin(previous) || S(next, "native_shortname") != S(previous, "native_shortname"))
-                        throw new InvalidOperationException("已存在的自定义物品身份不能删除或更换载体／标识：" + S(previous, "item_id"));
+                        throw new InvalidOperationException("已存在的自定义物品身份不能删除或更换载体/标识：" + S(previous, "item_id"));
                 }
             // Publish only after every validation succeeds; old references remain untouched on failure.
             cfg = (JObject)candidate.DeepClone();
@@ -130,10 +130,10 @@
             {
                 var row = pair.Value; var kind = S(row, "identity_kind");
                 Require(kind == "vanilla" || kind == "custom", "未知物品身份类型：" + pair.Key);
-                Require(!string.IsNullOrWhiteSpace(S(row, "native_shortname")) && !string.IsNullOrWhiteSpace(S(row, "display_name")), "物品缺少载体／名称：" + pair.Key);
+                Require(!string.IsNullOrWhiteSpace(S(row, "native_shortname")) && !string.IsNullOrWhiteSpace(S(row, "display_name")), "物品缺少载体/名称：" + pair.Key);
                 Require(I(row, "stack_limit") > 0 && I(row, "material_grade") >= 0 && I(row, "material_grade") <= 4, "非法堆叠或品质：" + pair.Key);
                 ulong skin; Require(ulong.TryParse(S(row, "skin_id"), NumberStyles.None, CultureInfo.InvariantCulture, out skin), "无损整数皮肤标识无效：" + pair.Key);
-                Require(kind == "custom" ? skin > 0 : skin == 0, "原版／模组标识冲突：" + pair.Key);
+                Require(kind == "custom" ? skin > 0 : skin == 0, "原版/模组标识冲突：" + pair.Key);
                 Require(bindings.Add(Binding(S(row, "native_shortname"), skin)), "载体与标识重复：" + pair.Key);
                 var description = S(row, "description_key");
                 Require(description.Length == 0 || messages[description]?.Type == JTokenType.String, "未知物品简介：" + pair.Key);
@@ -144,7 +144,7 @@
                 var row = pair.Value;
                 Require(ii.ContainsKey(S(row, "item_id")) && drugItems.Add(S(row, "item_id")), "未知或重复药品物品：" + pair.Key);
                 Require(S(ii[S(row, "item_id")], "identity_kind") == "custom", "药品必须有独立身份");
-                Require(I(row, "duration_seconds") > 0 && I(row, "strength_rank") >= 0 && I(row, "quality_rank") >= 0 && I(row, "quality_rank") <= 4, "药品时长／等级错误：" + pair.Key);
+                Require(I(row, "duration_seconds") > 0 && I(row, "strength_rank") >= 0 && I(row, "quality_rank") >= 0 && I(row, "quality_rank") <= 4, "药品时长/等级错误：" + pair.Key);
                 Require(new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")) && pp.ContainsKey(S(row, "ui_profile_id")), "药品来源或 UI 引用错误：" + pair.Key);
                 Require(new[] { "night_vision", "deep_breath", "life_boost" }.Contains(S(row, "group_id")), "未知药效组：" + pair.Key);
             }
@@ -153,14 +153,14 @@
                 var row = pair.Value;
                 Require(dd.ContainsKey(S(row, "drug_id")), "未知药效药品：" + pair.Key);
                 string kind = S(row, "effect_kind"), mode = S(row, "mode");
-                Require(kind == "max_health" && mode == "total" && F(row, "numeric_value") > 0 || kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || kind == "underwater_breathing" && mode == "free", "不支持的效果／模式：" + pair.Key);
+                Require(kind == "max_health" && mode == "total" && F(row, "numeric_value") > 0 || kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || kind == "underwater_breathing" && mode == "free", "不支持的效果/模式：" + pair.Key);
             }
             foreach (var pair in dd) Require(ee.Values.Any(x => S(x, "drug_id") == pair.Key), "药品无效果：" + pair.Key);
             var ingredients = new HashSet<string>();
             foreach (var token in (JArray)package["recipe_inputs"])
             {
                 var row = token as JObject;
-                Require(row != null && rr.ContainsKey(S(row, "recipe_id")) && ii.ContainsKey(S(row, "input_item_id")) && I(row, "amount") > 0, "非法配方原料引用／数量");
+                Require(row != null && rr.ContainsKey(S(row, "recipe_id")) && ii.ContainsKey(S(row, "input_item_id")) && I(row, "amount") > 0, "非法配方原料引用/数量");
                 Require(ingredients.Add(S(row, "recipe_id") + ":" + S(row, "input_item_id")), "重复配方材料");
             }
             foreach (var pair in rr)
@@ -201,7 +201,7 @@
                 Require(!dd.Values.Any(d => S(d, "item_id") == S(row, "item_id") && S(d, "source_policy") == "boss_only"), "普通奖池不得投 Boss 专属药");
             }
             foreach (var row in ((JArray)package["loot_container_rules"]).OfType<JObject>())
-                Require(poolEntries.Any(x => S(x, "pool_id") == S(row, "pool_id")) && F(row, "chance", -1) >= 0 && F(row, "chance", -1) <= 1 && new[] { "weighted_one", "bundle" }.Contains(S(row, "selection_mode")), "非法容器规则／奖池引用");
+                Require(poolEntries.Any(x => S(x, "pool_id") == S(row, "pool_id")) && F(row, "chance", -1) >= 0 && F(row, "chance", -1) <= 1 && new[] { "weighted_one", "bundle" }.Contains(S(row, "selection_mode")), "非法容器规则/奖池引用");
         }
 
         private void Init()

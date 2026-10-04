@@ -19,8 +19,8 @@
 
 本服其余独立部分暂不额外授予公开许可。复用部分继续遵守其 MIT 许可。
 
-`MeteorShowerAdminView` 沿用本仓库 `MeteorShowerTestView` 的管理员定位与安全站位检查，传送复用已安装 NTeleportation 的公开实现接口；不复制其上游源码。新增网络诊断与客户端副本同步仅操作本插件现存落地矿，不改变矿量或经济结算。1.0.1 选点改为服主新确认的天然资源／河流放行、原生禁建碰撞体检测；未引入外部插件代码。
+`MeteorShowerAdminView` 沿用本仓库 `MeteorShowerTestView` 的管理员定位与安全站位检查，传送复用已安装 NTeleportation 的公开实现接口；不复制其上游源码。新增网络诊断与客户端副本同步仅操作本插件现存落地矿，不改变矿量或经济结算。1.0.1 选点改为服主新确认的天然资源/河流放行、原生禁建碰撞体检测；未引入外部插件代码。
 
-1.0.2 提示语使用本服既有 Oxide／Carbon `lang.RegisterMessages` 和按玩家语言查表能力独立接入，不复用外部插件翻译。辅助插件 0.1.2 新增服务端顶部传送及中英文提示；顶部模式根据服主验收要求不检查站位／碰撞，多人时只定位唯一在线管理员，不提供玩家权限、自动无敌或免费物资。
+1.0.2 提示语使用本服既有 Oxide/Carbon `lang.RegisterMessages` 和按玩家语言查表能力独立接入，不复用外部插件翻译。辅助插件 0.1.2 新增服务端顶部传送及中英文提示；顶部模式根据服主验收要求不检查站位/碰撞，多人时只定位唯一在线管理员，不提供玩家权限、自动无敌或免费物资。
 
-1.0.3 地图呈现参考本地 `src/third-party/raidable-bases/RaidableBases.cs` 的圆圈／名称配对及本服 `DomeEvent` 原生标记 API 用法。独立实现每矿登记、分档配置、语言标签、失败隔离、重试和成对清理，未复制 RaidableBases 的实现代码、持久化、战斗或素材；不改变其原目录许可。仅调用 Rust `MapMarkerGenericRadius`／`VendingMachineMapMarker` 公共 API，不安装新的标记插件。
+1.0.3 地图呈现参考本地 `src/third-party/raidable-bases/RaidableBases.cs` 的圆圈/名称配对及本服 `DomeEvent` 原生标记 API 用法。独立实现每矿登记、分档配置、语言标签、失败隔离、重试和成对清理，未复制 RaidableBases 的实现代码、持久化、战斗或素材；不改变其原目录许可。仅调用 Rust `MapMarkerGenericRadius`/`VendingMachineMapMarker` 公共 API，不安装新的标记插件。

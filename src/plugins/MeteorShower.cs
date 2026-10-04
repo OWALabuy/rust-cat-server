@@ -292,7 +292,7 @@ namespace Oxide.Plugins
                 ["WaveQueued"] = "正式流星雨已排入，开始安全选点。",
                 ["AutoOffRequired"] = "请先关闭自动活动，再启动视觉预览。",
                 ["PreviewQueued"] = "无奖励视觉预览已排入，不发采矿资源；正式奖励模式下贴附 C4 会取消并返还。",
-                ["EventsStopped"] = "自动活动已停止，矿体／飞行已取消，待退 C4 已处理；已赚箱子保留原期限。",
+                ["EventsStopped"] = "自动活动已停止，矿体/飞行已取消，待退 C4 已处理；已赚箱子保留原期限。",
                 ["AutoUsage"] = "用法：meteor.auto on|off",
                 ["SettlementUnavailable"] = "正式物品结算或持久化尚未就绪。",
                 ["CrateRetryRejected"] = "未找到待发记录或箱子已经存在；未重复发放。",

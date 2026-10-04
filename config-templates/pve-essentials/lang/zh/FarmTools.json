@@ -6,11 +6,11 @@
   "HelpClone": "/clone 或 farmtools.clone：单株取克隆。",
   "HelpCloneAll": "/cloneall 或 farmtools.cloneall：整盆取克隆。",
   "HelpHarvestAll": "/harvestall 或 farmtools.harvestall：整盆收获，也会清理枯萎作物。",
-  "HelpPlantAll": "/plantall 或 farmtools.plantall：使用手持种子／克隆体种满空位。",
+  "HelpPlantAll": "/plantall 或 farmtools.plantall：使用手持种子/克隆体种满空位。",
   "HelpGenes": "/genes 或 farmtools.genes：生成基因记录。",
   "PlanterGenes": "][ 种植盆基因 ][",
   "ContainerGenes": "][ 容器基因 ][",
   "GeneNote": "基因记录已放入背包；也可在 F1 控制台用 console.copy 复制。",
-  "InvalidGeneEntity": "请对准自己或队友的种植盆／箱子，确保有建造权限且其中有基因数据。",
+  "InvalidGeneEntity": "请对准自己或队友的种植盆/箱子，确保有建造权限且其中有基因数据。",
   "CommandCooldown": "请等待 {0} 秒。"
 }

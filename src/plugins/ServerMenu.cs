@@ -420,14 +420,14 @@ namespace Oxide.Plugins
             if (s.Page == "home") DrawHome(ui, p, s);
             else if (s.Page == "confirm")
             {
-                Label(ui, T(s, "召唤／取回个人飞机", "Summon / recall personal mini"), 20, "0.07 0.64", "0.93 0.78");
+                Label(ui, T(s, "召唤/取回个人飞机", "Summon / recall personal mini"), 20, "0.07 0.64", "0.93 0.78");
                 Label(ui, T(s, "没有飞机时召唤；已有飞机时取回原机。\n所有乘坐者会在原处离座，高空可能坠落受伤。\n需要空地，燃料正常消耗。", "Summons your mini, or recalls the existing aircraft.\nAll riders dismount at its original location and may fall.\nClear space is required; fuel is consumed normally."), 16, "0.07 0.30", "0.93 0.63");
                 Button(ui, s, T(s, "继续", "Continue"), "confirm", "0.20 0.16", "0.48 0.27", Gold);
                 Button(ui, s, T(s, "取消", "Cancel"), "home", "0.52 0.16", "0.80 0.27");
             }
             else if (s.Page.StartsWith("transfer", StringComparison.Ordinal)) DrawTransfer(ui, p, s);
             else DrawSettings(ui, p, s);
-            Label(ui, s.Page == "transferResult" ? T(s, "返回首页继续操作", "Return home to continue") : s.Notice.Length == 0 ? T(s, "输入 /menu 打开或关闭 · /menu button 隐藏／显示小入口", " /menu opens or closes · /menu button toggles the shortcut") : s.Notice, 13, "0.04 0.025", "0.96 0.095", "0.88 0.80 0.65 1");
+            Label(ui, s.Page == "transferResult" ? T(s, "返回首页继续操作", "Return home to continue") : s.Notice.Length == 0 ? T(s, "输入 /menu 打开或关闭 · /menu button 隐藏/显示小入口", " /menu opens or closes · /menu button toggles the shortcut") : s.Notice, 13, "0.04 0.025", "0.96 0.095", "0.88 0.80 0.65 1");
             CuiHelper.AddUi(p, ui);
         }
         private void DrawHome(CuiElementContainer ui, BasePlayer p, Session s)
@@ -454,7 +454,7 @@ namespace Oxide.Plugins
             Label(ui, T(s, "购买补给、出售物资", "Buy supplies and sell items"), 13, "0.055 0.43", "0.46 0.50");
             if (Available(p, "daily")) Button(ui, s, T(s, "每日奖励", "Daily rewards"), "daily", "0.055 0.345", "0.255 0.43");
             if (Available(p, "kits")) Button(ui, s, T(s, "礼包", "Kits"), "kits", "0.27 0.345", "0.46 0.43");
-            if (Available(p, "mini")) Button(ui, s, T(s, "召唤／取回个人飞机", "Summon / recall mini"), "mini", "0.52 0.50", "0.945 0.61", Gold);
+            if (Available(p, "mini")) Button(ui, s, T(s, "召唤/取回个人飞机", "Summon / recall mini"), "mini", "0.52 0.50", "0.945 0.61", Gold);
             Label(ui, T(s, "需要空地，燃料正常消耗", "Needs clear space; uses fuel"), 13, "0.52 0.43", "0.945 0.50");
             if (Available(p, "settings")) Button(ui, s, T(s, "飞机设置", "Mini settings"), "settings", "0.52 0.345", "0.945 0.43");
             Panel(ui, "0.035 0.12", "0.965 0.29");

@@ -187,7 +187,7 @@ namespace Oxide.Plugins
                     if(Rules.Refundable(b.Phase,true,false))
                         if(!b.ConsumptionCommitted&&OriginalRestored(b.Owner,b.OriginalItem,b.OriginalAmount))
                         {if(data.Cooldowns.TryGetValue(b.Owner,out var cd)&&cd.TryGetValue(b.Tier,out var until)&&until==b.CooldownUntil)cd.Remove(b.Tier);b.Phase="rolledback";}
-                    End(b,true,"服务器／插件重载");
+                    End(b,true,"服务器/插件重载");
                 }
                 // A previous server snapshot can still contain an enemy already retired in the plugin ledger.
                 foreach(var orphan in BaseNetworkable.serverEntities.OfType<BaseEntity>().Where(e=>(e.OwnerID>>48)==0x7A12).ToArray())orphan.Kill();

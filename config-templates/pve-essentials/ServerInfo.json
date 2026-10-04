@@ -49,7 +49,7 @@
               "/sethome 名称 / name — 在自家或队友地基设家 / Set home.",
               "/home 名称 / name — 回家；2 个家，等待 5 秒，冷却 300 秒。",
               "Two homes; 5-second countdown; 300-second cooldown; no fee.",
-              "/listhomes · /removehome 名称 / name — 列出／删除家。",
+              "/listhomes · /removehome 名称 / name — 列出/删除家。",
               "/backpack — 大背包 / Backpack; /qs on — 整理面板 / Sorting.",
               "/remove — 普通拆除 / Normal removal; /balance — 余额 / Balance.",
               "地图标点传送需独立权限，当前未向普通玩家开放。",

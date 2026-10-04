@@ -68,7 +68,7 @@
                     int close = text.IndexOf('}', n + 1);
                     SemanticRequire(close > n + 1, table, key, "text", "文案括号不完整或占位符为空");
                     string field = text.Substring(n + 1, close - n - 1);
-                    SemanticRequire(SemanticAllPlaceholders.Contains(field), table, key, "text", "不支持的占位符／表达式：" + field);
+                    SemanticRequire(SemanticAllPlaceholders.Contains(field), table, key, "text", "不支持的占位符/表达式：" + field);
                     fields.Add(field); n = close;
                 }
                 else if (text[n] == '}')
@@ -106,7 +106,7 @@
             Require(messages != null, "messages 必须为文案对象");
             foreach (var message in messages.Properties())
             {
-                Require(SemanticId.IsMatch(message.Name) && message.Value.Type == JTokenType.String && message.Value.ToString().Length > 0, "无效文案键／内容：" + message.Name);
+                Require(SemanticId.IsMatch(message.Name) && message.Value.Type == JTokenType.String && message.Value.ToString().Length > 0, "无效文案键/内容：" + message.Name);
                 SemanticTemplateFields(message.Value.ToString(), "messages", message.Name);
             }
             var tables = new Dictionary<string, List<JObject>>(StringComparer.Ordinal);
@@ -139,7 +139,7 @@
                                 SemanticRequire(int.TryParse(value.ToString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out integer) && (key == "world_seed" || integer >= 0), schema.Key, number, key, "必须在原生 Int32 范围内");
                             }
                         }
-                        else if (SemanticBooleanFields.Contains(key)) SemanticRequire(value.Type == JTokenType.Boolean, schema.Key, number, key, "必须为 JSON 布尔，不接受字符串／数字兜底");
+                        else if (SemanticBooleanFields.Contains(key)) SemanticRequire(value.Type == JTokenType.Boolean, schema.Key, number, key, "必须为 JSON 布尔，不接受字符串/数字兜底");
                         else if (SemanticNumberFields.Contains(key))
                         {
                             SemanticRequire(value.Type == JTokenType.Integer || value.Type == JTokenType.Float, schema.Key, number, key, "必须为 JSON 数字");
@@ -171,7 +171,7 @@
                 SemanticRequire(I(row, "stack_limit") > 0 && I(row, "material_grade") <= 4, "items", pair.Key, "stack_limit/material_grade", "堆叠须为正，材料品质为 0～4");
                 if (kind == "custom")
                 {
-                    SemanticRequire(skin > 0 && customBindings.Add(Binding(S(row, "native_shortname"), skin)), "items", pair.Key, "skin_id", "专用标识为空或重复载体／标识");
+                    SemanticRequire(skin > 0 && customBindings.Add(Binding(S(row, "native_shortname"), skin)), "items", pair.Key, "skin_id", "专用标识为空或重复载体/标识");
                     SemanticTextReference(messages, S(row, "description_key"), new HashSet<string>(), "items", pair.Key);
                 }
                 else SemanticRequire(skin == 0, "items", pair.Key, "skin_id", "原版材料必须使用标识 0");
@@ -184,7 +184,7 @@
                 SemanticRequire(ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" && drugItemIds.Add(item), "drugs", pair.Key, "item_id", "药品须引用独立模组物品");
                 SemanticRequire(I(row, "duration_seconds") > 0 && I(row, "strength_rank") > 0 && I(row, "quality_rank") <= 4, "drugs", pair.Key, "duration_seconds/strength_rank/quality_rank", "非法时长、强度或品质");
                 SemanticRequire(new[] { "night_vision", "deep_breath", "life_boost" }.Contains(group), "drugs", pair.Key, "group_id", "未实现的药效组");
-                SemanticRequire(priorities.Add(group + ":" + I(row, "strength_rank") + ":" + I(row, "quality_rank")), "drugs", pair.Key, "quality_rank", "同药效组强度／品质优先级冲突");
+                SemanticRequire(priorities.Add(group + ":" + I(row, "strength_rank") + ":" + I(row, "quality_rank")), "drugs", pair.Key, "quality_rank", "同药效组强度/品质优先级冲突");
                 SemanticRequire(pp.ContainsKey(S(row, "ui_profile_id")) && new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")), "drugs", pair.Key, "ui_profile_id/source_policy", "未知 UI 配置或来源政策");
                 SemanticRequire(S(ii[item], "menu_family").Length > 0, "items", item, "menu_family", "药品缺少二级菜单药种");
             }

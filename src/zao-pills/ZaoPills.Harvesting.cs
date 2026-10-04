@@ -341,7 +341,7 @@ private static void HarvestAttackPost(BaseMelee __instance, HitInfo info, bool _
     progress.LastHit = now; progress.Hits++;
     attack.Tool.LoseCondition(F(p.Settings, "tool_hit_condition_cost", 1f));
     int required = I(attack.Rule, "required_hits");
-    p.Notice(attack.Player, S(p.items[S(attack.Rule, "heart_item_id")], "display_name") + "：" + progress.Hits + "／" + required);
+    p.Notice(attack.Player, S(p.items[S(attack.Rule, "heart_item_id")], "display_name") + "：" + progress.Hits + "/" + required);
     if (progress.Hits < required) return;
     if (!p.HarvestOnce("organ:" + entity)) return;
     foreach (string playerKey in p.organProgress.Keys.Where(k => k.EndsWith(":" + entity, StringComparison.Ordinal)).ToList()) p.organProgress.Remove(playerKey);

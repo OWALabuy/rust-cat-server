@@ -2,24 +2,24 @@
 
 核查日期：2026-09-30。只读展开本机资源的正概率、正抽取次数槽位及正权重子池；不是运行服逐项生成实测，也不是商店上架表。
 
-来源为 `Bundles/shared/assetscenes.bundle` 的四个预制体、`content.bundle` 的 LootSpawn 图，以及 `items.preload.bundle` 的物品／配方定义。预制体使用所属序列化文件的 GameObject 指针解析完整路径，不能只按跨文件重复的 PathID 匹配名称。
+来源为 `Bundles/shared/assetscenes.bundle` 的四个预制体、`content.bundle` 的 LootSpawn 图，以及 `items.preload.bundle` 的物品/配方定义。预制体使用所属序列化文件的 GameObject 指针解析完整路径，不能只按跨文件重复的 PathID 匹配名称。
 
-排除抽取次数为0、概率为0、子池权重为0的路径；保留各时代候选，尚未套用运行时 era／gamemode 过滤。忽略容量、抽取随机性和玩家漏捡，因此“有”只表示本机奖池中存在候选路径，不代表每次掉落、必定入箱或同等概率。原始候选数量与网页受版本／过滤影响可能不同。NPC战斗配装不列入死亡奖池。
+排除抽取次数为0、概率为0、子池权重为0的路径；保留各时代候选，尚未套用运行时 era/gamemode 过滤。忽略容量、抽取随机性和玩家漏捡，因此“有”只表示本机奖池中存在候选路径，不代表每次掉落、必定入箱或同等概率。原始候选数量与网页受版本/过滤影响可能不同。NPC战斗配装不列入死亡奖池。
 
 普通科学家使用 `scientistnpc_bradley`，重甲使用 `scientistnpc_bradley_heavy`，不拿油井 `scientistnpc_heavy` 的表替代。
 
 候选去重：武直箱 44 项、坦克箱 37 项、普通坦克科学家 211 项、重甲坦克科学家 149 项；合并 250 项。
 
-制造列只判断本机原版玩家制作配方，不代表不能经冶炼／分解取得，也未排除其它插件新增配方。具体分组与回收方向见[经济目录](design/38-loot-buyback-catalog.md)。
+制造列只判断本机原版玩家制作配方，不代表不能经冶炼/分解取得，也未排除其它插件新增配方。具体分组与回收方向见[经济目录](design/38-loot-buyback-catalog.md)。
 
-武直箱使用空 `LootSpawnSlots` 时的 `lootDefinition`（HeliLoot）与 `maxDefinitionsToSpawn=1` 路径。运行配置四档4／8／12／16箱，`Custom items per crate=0`，BetterLoot 对 `heli_crate` 的监听为false；未据文件配置宣称实时加载或逐项掉落实测完成。
+武直箱使用空 `LootSpawnSlots` 时的 `lootDefinition`（HeliLoot）与 `maxDefinitionsToSpawn=1` 路径。运行配置四档4/8/12/16箱，`Custom items per crate=0`，BetterLoot 对 `heli_crate` 的监听为false；未据文件配置宣称实时加载或逐项掉落实测完成。
 
 
 | 本机英文名称 | 短名 | 武直箱 | 坦克箱 | 普通科学家 | 重甲科学家 | 玩家可制造 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 40mm Shotgun Round | `ammo.grenadelauncher.buckshot` | — | — | — | 有 | 否／无配方 |
-| 40mm HE Grenade | `ammo.grenadelauncher.he` | — | — | — | 有 | 否／无配方 |
-| 40mm Smoke Grenade | `ammo.grenadelauncher.smoke` | — | — | — | 有 | 否／无配方 |
+| 40mm Shotgun Round | `ammo.grenadelauncher.buckshot` | — | — | — | 有 | 否/无配方 |
+| 40mm HE Grenade | `ammo.grenadelauncher.he` | — | — | — | 有 | 否/无配方 |
+| 40mm Smoke Grenade | `ammo.grenadelauncher.smoke` | — | — | — | 有 | 否/无配方 |
 | Pistol Bullet | `ammo.pistol` | 有 | 有 | 有 | 有 | 是 |
 | Incendiary Pistol Bullet | `ammo.pistol.fire` | — | — | 有 | 有 | 是 |
 | HV Pistol Ammo | `ammo.pistol.hv` | — | — | 有 | 有 | 是 |
@@ -30,7 +30,7 @@
 | Rocket | `ammo.rocket.basic` | 有 | — | — | — | 是 |
 | Incendiary Rocket | `ammo.rocket.fire` | 有 | 有 | — | — | 是 |
 | High Velocity Rocket | `ammo.rocket.hv` | 有 | 有 | — | — | 是 |
-| MLRS Rocket | `ammo.rocket.mlrs` | 有 | 有 | — | — | 否／无配方 |
+| MLRS Rocket | `ammo.rocket.mlrs` | 有 | 有 | — | — | 否/无配方 |
 | Homing Missile | `ammo.rocket.seeker` | 有 | 有 | — | — | 是 |
 | 12 Gauge Buckshot | `ammo.shotgun` | 有 | 有 | 有 | 有 | 是 |
 | 12 Gauge Incendiary Shell | `ammo.shotgun.fire` | — | — | 有 | 有 | 是 |
@@ -45,15 +45,15 @@
 | Sandbag Barricade | `barricade.sandbags` | — | — | 有 | — | 是 |
 | Barbed Wooden Barricade | `barricade.woodwire` | — | — | 有 | — | 是 |
 | Battering Ram | `batteringram` | — | — | 有 | 有 | 是 |
-| Hide Pants | `bdu.pants` | 有 | — | — | 有 | 否／无配方 |
-| Shirt | `bdu.shirt` | 有 | — | — | 有 | 否／无配方 |
+| Hide Pants | `bdu.pants` | 有 | — | — | 有 | 否/无配方 |
+| Shirt | `bdu.shirt` | 有 | — | — | 有 | 否/无配方 |
 | Bed | `bed` | — | — | 有 | — | 是 |
 | Beehive | `beehive` | — | — | 有 | — | 是 |
 | Boomerang | `boomerang` | — | — | 有 | — | 是 |
 | Compound Bow | `bow.compound` | — | — | 有 | — | 是 |
 | Bucket Helmet | `bucket.helmet` | — | — | 有 | — | 是 |
 | Catapult | `catapult` | — | — | 有 | 有 | 是 |
-| CCTV Camera | `cctv.camera` | — | 有 | 有 | 有 | 否／无配方 |
+| CCTV Camera | `cctv.camera` | — | 有 | 有 | 有 | 否/无配方 |
 | Ceiling Light | `ceilinglight` | — | — | 有 | — | 是 |
 | Chainsaw | `chainsaw` | — | — | 有 | 有 | 是 |
 | Chair | `chair` | — | — | 有 | — | 是 |
@@ -119,7 +119,7 @@
 | Fluid Switch & Pump | `fluid.switch` | — | — | 有 | — | 是 |
 | Fridge | `fridge` | — | — | 有 | — | 是 |
 | Large Furnace | `furnace.large` | — | — | 有 | 有 | 是 |
-| Electric Fuse | `fuse` | — | — | 有 | — | 否／无配方 |
+| Electric Fuse | `fuse` | — | — | 有 | — | 否/无配方 |
 | High External Stone Gate | `gates.external.high.stone` | — | — | 有 | 有 | 是 |
 | High External Wooden Gate | `gates.external.high.wood` | — | — | 有 | — | 是 |
 | Gears | `gears` | — | — | 有 | — | 是 |
@@ -158,7 +158,7 @@
 | Combat Knife | `knife.combat` | — | — | 有 | — | 是 |
 | Wooden Ladder | `ladder.wooden.wall` | — | — | 有 | — | 是 |
 | Large Medkit | `largemedkit` | — | — | 有 | 有 | 是 |
-| M249 | `lmg.m249` | 有 | 有 | — | — | 否／无配方 |
+| M249 | `lmg.m249` | 有 | 有 | — | — | 否/无配方 |
 | Locker | `locker` | — | — | 有 | 有 | 是 |
 | Longsword | `longsword` | — | — | 有 | 有 | 是 |
 | Low Grade Fuel | `lowgradefuel` | — | — | — | 有 | 是 |
@@ -166,20 +166,20 @@
 | Metal Detector | `metal.detector` | — | — | 有 | — | 是 |
 | Metal Facemask | `metal.facemask` | 有 | — | — | 有 | 是 |
 | Metal Chest Plate | `metal.plate.torso` | 有 | — | — | 有 | 是 |
-| High Quality Metal | `metal.refined` | — | — | 有 | 有 | 否／无配方 |
+| High Quality Metal | `metal.refined` | — | — | 有 | 有 | 否/无配方 |
 | Metal Shield | `metal.shield` | — | — | 有 | 有 | 是 |
 | Metal Pipe | `metalpipe` | — | — | 有 | 有 | 是 |
 | Metal Spring | `metalspring` | — | — | 有 | — | 是 |
 | Mini Crossbow | `minicrossbow` | — | — | 有 | — | 是 |
 | Mixing Table | `mixingtable` | — | — | 有 | — | 是 |
 | Modular Car Lift | `modularcarlift` | — | — | 有 | 有 | 是 |
-| Multiple Grenade Launcher | `multiplegrenadelauncher` | — | — | — | 有 | 否／无配方 |
+| Multiple Grenade Launcher | `multiplegrenadelauncher` | — | — | — | 有 | 否/无配方 |
 | Night Vision Goggles | `nightvisiongoggles` | — | — | 有 | 有 | 是 |
 | Pants | `pants` | — | — | 有 | — | 是 |
 | Parachute | `parachute` | — | — | 有 | 有 | 是 |
 | Pickaxe | `pickaxe` | — | — | 有 | — | 是 |
-| M92 Pistol | `pistol.m92` | 有 | 有 | — | 有 | 否／无配方 |
-| Prototype 17 | `pistol.prototype17` | 有 | 有 | — | 有 | 否／无配方 |
+| M92 Pistol | `pistol.m92` | 有 | 有 | — | 有 | 否/无配方 |
+| Prototype 17 | `pistol.prototype17` | 有 | 有 | — | 有 | 否/无配方 |
 | Python Revolver | `pistol.python` | — | — | 有 | 有 | 是 |
 | Revolver | `pistol.revolver` | — | — | 有 | — | 是 |
 | Semi-Automatic Pistol | `pistol.semiauto` | — | — | 有 | 有 | 是 |
@@ -192,12 +192,12 @@
 | RF Pager | `rf_pager` | — | — | 有 | 有 | 是 |
 | Assault Rifle | `rifle.ak` | 有 | 有 | — | 有 | 是 |
 | Bolt Action Rifle | `rifle.bolt` | 有 | 有 | — | 有 | 是 |
-| L96 Rifle | `rifle.l96` | 有 | 有 | — | 有 | 否／无配方 |
-| LR-300 Assault Rifle | `rifle.lr300` | 有 | 有 | — | 有 | 否／无配方 |
-| M39 Rifle | `rifle.m39` | 有 | 有 | — | 有 | 否／无配方 |
+| L96 Rifle | `rifle.l96` | 有 | 有 | — | 有 | 否/无配方 |
+| LR-300 Assault Rifle | `rifle.lr300` | 有 | 有 | — | 有 | 否/无配方 |
+| M39 Rifle | `rifle.m39` | 有 | 有 | — | 有 | 否/无配方 |
 | Semi-Automatic Rifle | `rifle.semiauto` | — | — | 有 | 有 | 是 |
 | SKS | `rifle.sks` | 有 | — | — | 有 | 是 |
-| Rifle Body | `riflebody` | — | — | 有 | 有 | 否／无配方 |
+| Rifle Body | `riflebody` | — | — | 有 | 有 | 否/无配方 |
 | Riot Helmet | `riot.helmet` | — | — | 有 | — | 是 |
 | Road Sign Gloves | `roadsign.gloves` | — | — | 有 | 有 | 是 |
 | Road Sign Jacket | `roadsign.jacket` | — | — | 有 | 有 | 是 |
@@ -207,14 +207,14 @@
 | Salvaged Cleaver | `salvaged.cleaver` | — | — | 有 | — | 是 |
 | Salvaged Sword | `salvaged.sword` | — | — | 有 | — | 是 |
 | Search Light | `searchlight` | — | — | 有 | 有 | 是 |
-| Semi Automatic Body | `semibody` | — | — | 有 | — | 否／无配方 |
-| Sheet Metal | `sheetmetal` | — | — | 有 | — | 否／无配方 |
+| Semi Automatic Body | `semibody` | — | — | 有 | — | 否/无配方 |
+| Sheet Metal | `sheetmetal` | — | — | 有 | — | 否/无配方 |
 | Shirt | `shirt.collared` | — | — | 有 | — | 是 |
 | Boots | `shoes.boots` | — | — | 有 | 有 | 是 |
 | Double Barrel Shotgun | `shotgun.double` | — | — | 有 | 有 | 是 |
-| M4 Shotgun | `shotgun.m4` | 有 | 有 | — | 有 | 否／无配方 |
+| M4 Shotgun | `shotgun.m4` | 有 | 有 | — | 有 | 否/无配方 |
 | Pump Shotgun | `shotgun.pump` | — | — | 有 | 有 | 是 |
-| Spas-12 Shotgun | `shotgun.spas12` | 有 | 有 | — | 有 | 否／无配方 |
+| Spas-12 Shotgun | `shotgun.spas12` | 有 | 有 | — | 有 | 否/无配方 |
 | Waterpipe Shotgun | `shotgun.waterpipe` | — | — | 有 | — | 是 |
 | Metal horizontal embrasure | `shutter.metal.embrasure.a` | — | — | 有 | 有 | 是 |
 | Metal Vertical embrasure | `shutter.metal.embrasure.b` | — | — | 有 | 有 | 是 |
@@ -226,16 +226,16 @@
 | Custom SMG | `smg.2` | 有 | 有 | 有 | 有 | 是 |
 | MP5A4 | `smg.mp5` | 有 | 有 | — | 有 | 是 |
 | Thompson | `smg.thompson` | 有 | 有 | 有 | 有 | 是 |
-| SMG Body | `smgbody` | — | — | 有 | 有 | 否／无配方 |
+| SMG Body | `smgbody` | — | — | 有 | 有 | 否/无配方 |
 | Speargun | `speargun` | — | — | 有 | — | 是 |
 | Storage Monitor | `storage.monitor` | — | — | 有 | 有 | 是 |
 | Storage Adaptor | `storageadaptor` | — | — | 有 | — | 是 |
-| Supply Signal | `supply.signal` | — | — | 有 | 有 | 否／无配方 |
+| Supply Signal | `supply.signal` | — | — | 有 | 有 | 否/无配方 |
 | Medical Syringe | `syringe.medical` | — | — | 有 | 有 | 是 |
 | Handmade SMG | `t1_smg` | — | — | 有 | — | 是 |
 | Reactive Target | `target.reactive` | — | — | 有 | — | 是 |
-| Targeting Computer | `targeting.computer` | — | 有 | 有 | 有 | 否／无配方 |
-| Tech Trash | `techparts` | — | 有 | 有 | 有 | 否／无配方 |
+| Targeting Computer | `targeting.computer` | — | 有 | 有 | 有 | 否/无配方 |
+| Tech Trash | `techparts` | — | 有 | 有 | 有 | 否/无配方 |
 | Telephone | `telephone` | — | — | 有 | — | 是 |
 | Tin Can Alarm | `tincan.alarm` | — | — | 有 | — | 是 |
 | Snap Trap | `trap.bear` | — | — | 有 | — | 是 |
@@ -256,8 +256,8 @@
 | Large Water Catcher | `water.catcher.large` | — | — | 有 | 有 | 是 |
 | Small Water Catcher | `water.catcher.small` | — | — | 有 | — | 是 |
 | Water Pump | `waterpump` | — | — | 有 | 有 | 是 |
-| Variable Zoom Scope | `weapon.mod.8x.scope` | 有 | 有 | — | 有 | 否／无配方 |
-| Burst Module | `weapon.mod.burstmodule` | 有 | 有 | — | — | 否／无配方 |
+| Variable Zoom Scope | `weapon.mod.8x.scope` | 有 | 有 | — | 有 | 否/无配方 |
+| Burst Module | `weapon.mod.burstmodule` | 有 | 有 | — | — | 否/无配方 |
 | Extended Magazine | `weapon.mod.extendedmags` | 有 | 有 | 有 | 有 | 是 |
 | Weapon flashlight | `weapon.mod.flashlight` | — | — | 有 | — | 是 |
 | Gas Compression Overdrive | `weapon.mod.gascompressionovedrive` | — | — | 有 | 有 | 是 |
@@ -265,5 +265,5 @@
 | Weapon Lasersight | `weapon.mod.lasersight` | 有 | 有 | — | 有 | 是 |
 | Muzzle Boost | `weapon.mod.muzzleboost` | — | — | 有 | 有 | 是 |
 | Muzzle Brake | `weapon.mod.muzzlebrake` | — | — | 有 | 有 | 是 |
-| Military Silencer | `weapon.mod.silencer` | 有 | — | — | 有 | 否／无配方 |
+| Military Silencer | `weapon.mod.silencer` | 有 | — | — | 有 | 否/无配方 |
 | 8x Zoom Scope | `weapon.mod.small.scope` | 有 | 有 | — | 有 | 是 |

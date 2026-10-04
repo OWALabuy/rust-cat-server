@@ -24,9 +24,9 @@
 ## 实际清档窗口的操作顺序
 
 1. 公告停服窗口，检查在线玩家并停止新活动。最终 `server.save`。当前操作账号没有免密 sudo；服主需在窗口开始时执行 `sudo systemctl stop rust-public.service rust-public-daily-restart.timer`，确认服务停止后再做停服状态下的存档和插件数据备份及校验。
-2. 核实官方服务端更新已发布，更新 RustDedicated／Carbon 并检查插件兼容性。服务端更新和清档是两步，不依赖每日重启自动完成。
+2. 核实官方服务端更新已发布，更新 RustDedicated/Carbon 并检查插件兼容性。服务端更新和清档是两步，不依赖每日重启自动完成。
 3. 按已确认规则处理地图与蓝图文件、猫币迁移和各插件清档数据；保留应继承的记录。保留清档前完整备份，不直接覆盖备份原件。
-4. 操作完成后由服主执行 `sudo systemctl start rust-public.service rust-public-daily-restart.timer`。确认服务器日志、加载插件、蓝图重置、猫币继承、礼包／背包／飞机／每日奖励的行为，并从公网验证连接。记录客户端实测与仍待验收项目。
+4. 操作完成后由服主执行 `sudo systemctl start rust-public.service rust-public-daily-restart.timer`。确认服务器日志、加载插件、蓝图重置、猫币继承、礼包/背包/飞机/每日奖励的行为，并从公网验证连接。记录客户端实测与仍待验收项目。
 
 官方更新未发布、最终备份未完成或服务未停止时，不执行第 3、4 步。
 
@@ -36,12 +36,12 @@
 - 停服状态下的最终备份位于 `backups/prewipe-final-20261002-0205/`，约 1.1 GiB，包含 `server/public/`、`carbon/data/`、`carbon/configs/` 及更新前的关键服务端文件。地图存档和 Economics 数据的原件与备份 SHA-256 相同。此备份仍在同一物理磁盘。
 - SteamCMD 已成功完成 App 258550 更新和校验；本地 build ID 从 `25353106` 更新到 `25653776`。Carbon 的自更新配置已开启，但只能在新服务启动时检查其实际更新及插件加载情况。
 - 已将运行目录中 12 个旧 `proceduralmap.*` 文件和 1 个 `player.blueprints.17.db` 移入最终备份的 `archived-world/`，运行目录现在没有旧地图存档和蓝图数据库。配置、权限、Economics、DailyRewards 等其他持久化数据未移动。
-- 下一步：服主启动服务及定时器，随后核对新地图存档、蓝图重置、Economics 余额、Carbon／插件加载和公网连接。上述项目在启动前均不能标为已验收。
+- 下一步：服主启动服务及定时器，随后核对新地图存档、蓝图重置、Economics 余额、Carbon/插件加载和公网连接。上述项目在启动前均不能标为已验收。
 
 ## 新档启动与验收记录
 
 - 首次启动时 Carbon 2.0.259 的自动更新下载失败，日志报告缺少 `carbon/temp/patch.zip`，并出现新 Rust 协议下的 Hook 解析错误。已从 [Carbon 官方 production 发布包](https://github.com/CarbonCommunity/Carbon/releases/tag/production_build)下载 `Carbon.Linux.Release.tar.gz`，先解压检查，停服后仅覆盖框架文件，排除插件源码、配置和玩家数据目录。再次启动时预加载日志确认 Carbon 2.0.261 已加载。
-- Rust 更新改变了物品容器回调签名。Backpacks 3.17.7 和 Raidable Bases 3.2.0 在首次启动时分别编译失败；已在 `src/third-party/backpacks/` 和 `src/third-party/raidable-bases/` 做最小兼容修改并部署。启动后 `c.plugins` 显示 45 个脚本插件，Backpacks 与 Raidable Bases 均已加载，失败／卸载插件均为 0；首次失败记录仍留在启动日志中。
+- Rust 更新改变了物品容器回调签名。Backpacks 3.17.7 和 Raidable Bases 3.2.0 在首次启动时分别编译失败；已在 `src/third-party/backpacks/` 和 `src/third-party/raidable-bases/` 做最小兼容修改并部署。启动后 `c.plugins` 显示 45 个脚本插件，Backpacks 与 Raidable Bases 均已加载，失败/卸载插件均为 0；首次失败记录仍留在启动日志中。
 - 新地图文件为 `proceduralmap.4250.20260921.289.map` 与 `.sav`，旧版为 `.288`。新蓝图数据库为 `player.blueprints.18.db`，旧 `player.blueprints.17.db` 已归档。服务器报告 `Server startup complete`、`SteamServer Connected`，RCON `serverinfo` 回报协议 `2634.289.1`；服务没有异常重启，每日重启定时器已恢复。
 - Backpacks 在新档创建时报告按配置清档，并删除 7 份已清空的背包数据；运行目录剩余背包玩家文件 0 份。Kits 玩家领取数据从 1463 字节重置为 20 字节，礼包定义保留。PortableMini 玩家飞机记录已清空，召唤偏好保留。Economics 仍为 4 个账户、合计 15059.96 猫币；DailyRewards 数据文件与最终备份逐字节一致。
 - 使用独立公网入口 `owalabuy.tech` 对应的实际 IP 查询 UDP 28016，A2S_INFO 收到正确服名，证明查询流量经公网转发往返。尚待玩家客户端完整登录和游戏内功能验收，尤其是礼包、商店 UI、背包与基地活动。

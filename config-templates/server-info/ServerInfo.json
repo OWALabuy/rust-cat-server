@@ -439,7 +439,7 @@
                   "En": "Four tiers"
                 },
                 "Body": {
-                  "Zh": "简单、中等、困难、精英；击落分别产生 4／8／12／16 个武直箱。同一人各档冷却独立。",
+                  "Zh": "简单、中等、困难、精英；击落分别产生 4/8/12/16 个武直箱。同一人各档冷却独立。",
                   "En": "Easy, Medium, Hard and Elite yield 4 / 8 / 12 / 16 Heli crates. Each tier has its own cooldown."
                 }
               },
@@ -449,7 +449,7 @@
                   "En": "Combat & ownership"
                 },
                 "Body": {
-                  "Zh": "战斗资格按当前原生队伍；战利品按召唤时队伍固定。武直能伤害参与者及符合建造／TC 授权条件的建筑。",
+                  "Zh": "战斗资格按当前原生队伍；战利品按召唤时队伍固定。武直能伤害参与者及符合建造/TC 授权条件的建筑。",
                   "En": "Combat access follows the current team; loot rights use the team at summon time. The Heli can damage participants and qualifying team-built, TC-authorized structures."
                 }
               },
@@ -786,7 +786,7 @@
                   "En": "Access & range"
                 },
                 "Body": {
-                  "Zh": "默认 4 米内，需本人／队友种植盆及建造权限。补种实际消耗种苗，续手按同种道具和基因匹配。",
+                  "Zh": "默认 4 米内，需本人/队友种植盆及建造权限。补种实际消耗种苗，续手按同种道具和基因匹配。",
                   "En": "Default range is 4 m. Use your or your team's planters with building access. Replanting consumes stock; automatic refills match the item and genes."
                 }
               },
@@ -975,7 +975,7 @@
                   "En": "What stays"
                 },
                 "Body": {
-                  "Zh": "只处理主背包，不动快捷栏或穿戴。医疗、废料、普通步枪／手枪弹、C4 和普通／高速火箭等不在默认清包范围。",
+                  "Zh": "只处理主背包，不动快捷栏或穿戴。医疗、废料、普通步枪/手枪弹、C4 和普通/高速火箭等不在默认清包范围。",
                   "En": "Main inventory only; belt and worn items stay. Medicine, scrap, normal rifle/pistol ammo, C4 and normal/HV rockets are excluded from default buyback."
                 }
               },
@@ -1078,7 +1078,7 @@
                   "En": "View your statistics"
                 },
                 "Body": {
-                  "Zh": "/stats 查看个人统计、我的称号、本档排行和历届荣誉；可切换中文／英文。",
+                  "Zh": "/stats 查看个人统计、我的称号、本档排行和历届荣誉；可切换中文/英文。",
                   "En": "Use /stats for personal statistics, your titles, current rankings and past champions. Chinese / English supported."
                 }
               },
@@ -1165,7 +1165,7 @@
                   "En": "Storage & destruction"
                 },
                 "Body": {
-                  "Zh": "正常收起保留机内燃料、物品与皮肤；击毁／坠毁会损失机内物资。清档清飞机存储，新档首召重新赠油。",
+                  "Zh": "正常收起保留机内燃料、物品与皮肤；击毁/坠毁会损失机内物资。清档清飞机存储，新档首召重新赠油。",
                   "En": "Normal stowing keeps fuel, cargo and skins. Destruction or crashing loses onboard items. Map wipes clear aircraft storage and renew the first-summon fuel grant."
                 }
               },
@@ -1257,7 +1257,7 @@
                   "En": "Backpack & transfers"
                 },
                 "Body": {
-                  "Zh": "/backpack 打开大背包。\n/qs on 开启 Quick Sort 搬运面板，负责背包与当前容器之间的放入／取出。",
+                  "Zh": "/backpack 打开大背包。\n/qs on 开启 Quick Sort 搬运面板，负责背包与当前容器之间的放入/取出。",
                   "En": "/backpack opens your backpack.\n/qs on enables Quick Sort transfers between your inventory and the current container."
                 }
               },
@@ -1334,7 +1334,7 @@
                   "En": "Event exceptions"
                 },
                 "Body": {
-                  "Zh": "召唤武直／坦克可伤害本场参与者及符合条件的队伍建筑。活动载具与敌人不是全图无害，请先看对应介绍。",
+                  "Zh": "召唤武直/坦克可伤害本场参与者及符合条件的队伍建筑。活动载具与敌人不是全图无害，请先看对应介绍。",
                   "En": "Summoned Heli/Bradley events can damage participants and qualifying team structures. Event enemies and vehicles are not harmless; read the relevant event page first."
                 }
               },

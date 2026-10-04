@@ -83,7 +83,7 @@ namespace Oxide.Plugins
                 {
                     var next = (candidate["items"] as JArray).OfType<JObject>().FirstOrDefault(x => S(x, "item_id") == S(previous, "item_id"));
                     if (next == null || Skin(next) != Skin(previous) || S(next, "native_shortname") != S(previous, "native_shortname"))
-                        throw new InvalidOperationException("已存在的自定义物品身份不能删除或更换载体／标识：" + S(previous, "item_id"));
+                        throw new InvalidOperationException("已存在的自定义物品身份不能删除或更换载体/标识：" + S(previous, "item_id"));
                 }
             // Publish only after every validation succeeds; old references remain untouched on failure.
             cfg = (JObject)candidate.DeepClone();
@@ -153,10 +153,10 @@ namespace Oxide.Plugins
             {
                 var row = pair.Value; var kind = S(row, "identity_kind");
                 Require(kind == "vanilla" || kind == "custom", "未知物品身份类型：" + pair.Key);
-                Require(!string.IsNullOrWhiteSpace(S(row, "native_shortname")) && !string.IsNullOrWhiteSpace(S(row, "display_name")), "物品缺少载体／名称：" + pair.Key);
+                Require(!string.IsNullOrWhiteSpace(S(row, "native_shortname")) && !string.IsNullOrWhiteSpace(S(row, "display_name")), "物品缺少载体/名称：" + pair.Key);
                 Require(I(row, "stack_limit") > 0 && I(row, "material_grade") >= 0 && I(row, "material_grade") <= 4, "非法堆叠或品质：" + pair.Key);
                 ulong skin; Require(ulong.TryParse(S(row, "skin_id"), NumberStyles.None, CultureInfo.InvariantCulture, out skin), "无损整数皮肤标识无效：" + pair.Key);
-                Require(kind == "custom" ? skin > 0 : skin == 0, "原版／模组标识冲突：" + pair.Key);
+                Require(kind == "custom" ? skin > 0 : skin == 0, "原版/模组标识冲突：" + pair.Key);
                 Require(bindings.Add(Binding(S(row, "native_shortname"), skin)), "载体与标识重复：" + pair.Key);
                 var description = S(row, "description_key");
                 Require(description.Length == 0 || messages[description]?.Type == JTokenType.String, "未知物品简介：" + pair.Key);
@@ -167,7 +167,7 @@ namespace Oxide.Plugins
                 var row = pair.Value;
                 Require(ii.ContainsKey(S(row, "item_id")) && drugItems.Add(S(row, "item_id")), "未知或重复药品物品：" + pair.Key);
                 Require(S(ii[S(row, "item_id")], "identity_kind") == "custom", "药品必须有独立身份");
-                Require(I(row, "duration_seconds") > 0 && I(row, "strength_rank") >= 0 && I(row, "quality_rank") >= 0 && I(row, "quality_rank") <= 4, "药品时长／等级错误：" + pair.Key);
+                Require(I(row, "duration_seconds") > 0 && I(row, "strength_rank") >= 0 && I(row, "quality_rank") >= 0 && I(row, "quality_rank") <= 4, "药品时长/等级错误：" + pair.Key);
                 Require(new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")) && pp.ContainsKey(S(row, "ui_profile_id")), "药品来源或 UI 引用错误：" + pair.Key);
                 Require(new[] { "night_vision", "deep_breath", "life_boost" }.Contains(S(row, "group_id")), "未知药效组：" + pair.Key);
             }
@@ -176,14 +176,14 @@ namespace Oxide.Plugins
                 var row = pair.Value;
                 Require(dd.ContainsKey(S(row, "drug_id")), "未知药效药品：" + pair.Key);
                 string kind = S(row, "effect_kind"), mode = S(row, "mode");
-                Require(kind == "max_health" && mode == "total" && F(row, "numeric_value") > 0 || kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || kind == "underwater_breathing" && mode == "free", "不支持的效果／模式：" + pair.Key);
+                Require(kind == "max_health" && mode == "total" && F(row, "numeric_value") > 0 || kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || kind == "underwater_breathing" && mode == "free", "不支持的效果/模式：" + pair.Key);
             }
             foreach (var pair in dd) Require(ee.Values.Any(x => S(x, "drug_id") == pair.Key), "药品无效果：" + pair.Key);
             var ingredients = new HashSet<string>();
             foreach (var token in (JArray)package["recipe_inputs"])
             {
                 var row = token as JObject;
-                Require(row != null && rr.ContainsKey(S(row, "recipe_id")) && ii.ContainsKey(S(row, "input_item_id")) && I(row, "amount") > 0, "非法配方原料引用／数量");
+                Require(row != null && rr.ContainsKey(S(row, "recipe_id")) && ii.ContainsKey(S(row, "input_item_id")) && I(row, "amount") > 0, "非法配方原料引用/数量");
                 Require(ingredients.Add(S(row, "recipe_id") + ":" + S(row, "input_item_id")), "重复配方材料");
             }
             foreach (var pair in rr)
@@ -224,7 +224,7 @@ namespace Oxide.Plugins
                 Require(!dd.Values.Any(d => S(d, "item_id") == S(row, "item_id") && S(d, "source_policy") == "boss_only"), "普通奖池不得投 Boss 专属药");
             }
             foreach (var row in ((JArray)package["loot_container_rules"]).OfType<JObject>())
-                Require(poolEntries.Any(x => S(x, "pool_id") == S(row, "pool_id")) && F(row, "chance", -1) >= 0 && F(row, "chance", -1) <= 1 && new[] { "weighted_one", "bundle" }.Contains(S(row, "selection_mode")), "非法容器规则／奖池引用");
+                Require(poolEntries.Any(x => S(x, "pool_id") == S(row, "pool_id")) && F(row, "chance", -1) >= 0 && F(row, "chance", -1) <= 1 && new[] { "weighted_one", "bundle" }.Contains(S(row, "selection_mode")), "非法容器规则/奖池引用");
         }
 
         private void Init()
@@ -598,7 +598,7 @@ namespace Oxide.Plugins
                     int close = text.IndexOf('}', n + 1);
                     SemanticRequire(close > n + 1, table, key, "text", "文案括号不完整或占位符为空");
                     string field = text.Substring(n + 1, close - n - 1);
-                    SemanticRequire(SemanticAllPlaceholders.Contains(field), table, key, "text", "不支持的占位符／表达式：" + field);
+                    SemanticRequire(SemanticAllPlaceholders.Contains(field), table, key, "text", "不支持的占位符/表达式：" + field);
                     fields.Add(field); n = close;
                 }
                 else if (text[n] == '}')
@@ -636,7 +636,7 @@ namespace Oxide.Plugins
             Require(messages != null, "messages 必须为文案对象");
             foreach (var message in messages.Properties())
             {
-                Require(SemanticId.IsMatch(message.Name) && message.Value.Type == JTokenType.String && message.Value.ToString().Length > 0, "无效文案键／内容：" + message.Name);
+                Require(SemanticId.IsMatch(message.Name) && message.Value.Type == JTokenType.String && message.Value.ToString().Length > 0, "无效文案键/内容：" + message.Name);
                 SemanticTemplateFields(message.Value.ToString(), "messages", message.Name);
             }
             var tables = new Dictionary<string, List<JObject>>(StringComparer.Ordinal);
@@ -669,7 +669,7 @@ namespace Oxide.Plugins
                                 SemanticRequire(int.TryParse(value.ToString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out integer) && (key == "world_seed" || integer >= 0), schema.Key, number, key, "必须在原生 Int32 范围内");
                             }
                         }
-                        else if (SemanticBooleanFields.Contains(key)) SemanticRequire(value.Type == JTokenType.Boolean, schema.Key, number, key, "必须为 JSON 布尔，不接受字符串／数字兜底");
+                        else if (SemanticBooleanFields.Contains(key)) SemanticRequire(value.Type == JTokenType.Boolean, schema.Key, number, key, "必须为 JSON 布尔，不接受字符串/数字兜底");
                         else if (SemanticNumberFields.Contains(key))
                         {
                             SemanticRequire(value.Type == JTokenType.Integer || value.Type == JTokenType.Float, schema.Key, number, key, "必须为 JSON 数字");
@@ -701,7 +701,7 @@ namespace Oxide.Plugins
                 SemanticRequire(I(row, "stack_limit") > 0 && I(row, "material_grade") <= 4, "items", pair.Key, "stack_limit/material_grade", "堆叠须为正，材料品质为 0～4");
                 if (kind == "custom")
                 {
-                    SemanticRequire(skin > 0 && customBindings.Add(Binding(S(row, "native_shortname"), skin)), "items", pair.Key, "skin_id", "专用标识为空或重复载体／标识");
+                    SemanticRequire(skin > 0 && customBindings.Add(Binding(S(row, "native_shortname"), skin)), "items", pair.Key, "skin_id", "专用标识为空或重复载体/标识");
                     SemanticTextReference(messages, S(row, "description_key"), new HashSet<string>(), "items", pair.Key);
                 }
                 else SemanticRequire(skin == 0, "items", pair.Key, "skin_id", "原版材料必须使用标识 0");
@@ -714,7 +714,7 @@ namespace Oxide.Plugins
                 SemanticRequire(ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" && drugItemIds.Add(item), "drugs", pair.Key, "item_id", "药品须引用独立模组物品");
                 SemanticRequire(I(row, "duration_seconds") > 0 && I(row, "strength_rank") > 0 && I(row, "quality_rank") <= 4, "drugs", pair.Key, "duration_seconds/strength_rank/quality_rank", "非法时长、强度或品质");
                 SemanticRequire(new[] { "night_vision", "deep_breath", "life_boost" }.Contains(group), "drugs", pair.Key, "group_id", "未实现的药效组");
-                SemanticRequire(priorities.Add(group + ":" + I(row, "strength_rank") + ":" + I(row, "quality_rank")), "drugs", pair.Key, "quality_rank", "同药效组强度／品质优先级冲突");
+                SemanticRequire(priorities.Add(group + ":" + I(row, "strength_rank") + ":" + I(row, "quality_rank")), "drugs", pair.Key, "quality_rank", "同药效组强度/品质优先级冲突");
                 SemanticRequire(pp.ContainsKey(S(row, "ui_profile_id")) && new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")), "drugs", pair.Key, "ui_profile_id/source_policy", "未知 UI 配置或来源政策");
                 SemanticRequire(S(ii[item], "menu_family").Length > 0, "items", item, "menu_family", "药品缺少二级菜单药种");
             }
@@ -1555,7 +1555,7 @@ private static void HarvestAttackPost(BaseMelee __instance, HitInfo info, bool _
     progress.LastHit = now; progress.Hits++;
     attack.Tool.LoseCondition(F(p.Settings, "tool_hit_condition_cost", 1f));
     int required = I(attack.Rule, "required_hits");
-    p.Notice(attack.Player, S(p.items[S(attack.Rule, "heart_item_id")], "display_name") + "：" + progress.Hits + "／" + required);
+    p.Notice(attack.Player, S(p.items[S(attack.Rule, "heart_item_id")], "display_name") + "：" + progress.Hits + "/" + required);
     if (progress.Hits < required) return;
     if (!p.HarvestOnce("organ:" + entity)) return;
     foreach (string playerKey in p.organProgress.Keys.Where(k => k.EndsWith(":" + entity, StringComparison.Ordinal)).ToList()) p.organProgress.Remove(playerKey);

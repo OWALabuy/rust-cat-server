@@ -216,7 +216,7 @@ namespace Oxide.Plugins
             if (settings.Enabled && settings.AllowUnverifiedTesting && !settings.Layout.Verified)
                 PrintWarning("Unverified Dome layout test enabled; flight and NPC positions require in-game acceptance.");
             if (Current != null && !Rules.Terminal(Current.Phase) && Current.Phase != Phase.Looting)
-                Finish(false, "重载／重启：未完成活动已取消");
+                Finish(false, "重载/重启：未完成活动已取消");
             if (Current?.Phase == Phase.Looting)
             {
                 // No Register/Finalize calls for restored boxes: their contents are final.
