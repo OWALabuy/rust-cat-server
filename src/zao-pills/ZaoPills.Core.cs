@@ -207,7 +207,7 @@
         private void Init()
         {
             coreInstance = this;
-            InitEffects(); InitCrafting(); InitHarvesting();
+            InitEffects(); InitCrafting(); InitHarvesting(); InitSmoking(); InitCatalyst();
             coreHarmony = new Harmony("owalabuy.zaopills.core");
             coreHarmony.Patch(AccessTools.Method(typeof(Item), "MaxStackable"), postfix: new HarmonyMethod(typeof(ZaoPills), nameof(CoreMaxStackPostfix)));
             coreHarmony.Patch(AccessTools.Method(typeof(Item), "CanStack", new[] { typeof(Item) }), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(CoreCanStackPrefix)));
@@ -226,7 +226,7 @@
                 ready = B(Settings, "enabled") && ProtectionReady();
                 NormalizeLegacyAdminInventory();
                 RefreshPlayerItemIcons();
-                StartEffects(); StartCrafting(); StartHarvesting();
+                StartEffects(); StartCrafting(); StartHarvesting(); StartSmoking(); StartCatalyst();
                 // Dependency recovery may resume only a completed initialization.
                 coreStarted = true;
             }
@@ -244,6 +244,7 @@
         {
             if (plugin != TruePVE && plugin != PreventLooting) return;
             EffectProtectionPaused();
+            SmokingProtectionPaused();
             ready = false;
             foreach (var player in BasePlayer.activePlayerList) { CraftPlayerDisconnected(player); HarvestPlayerDisconnected(player); }
             PrintWarning("PVE 保护依赖卸载，玩法已暂停并保留药效剩余时间。");
@@ -255,13 +256,13 @@
             {
                 if (!coreStarted || !configValid || ready || !B(Settings, "enabled") || !ProtectionReady()) return;
                 ready = true;
-                foreach (var player in BasePlayer.activePlayerList) EffectPlayerConnected(player);
+                foreach (var player in BasePlayer.activePlayerList) { EffectPlayerConnected(player); SmokingPlayerConnected(player); }
                 Puts("PVE 保护已恢复，吃枣药丸继续执行已确认玩法。");
             });
         }
-        private void OnPlayerConnected(BasePlayer player) { if (configValid) { NormalizeLegacyAdminPlayer(player); RefreshPlayerItemIcons(player); EffectPlayerConnected(player); } }
-        private void OnPlayerDisconnected(BasePlayer player, string reason) { EffectPlayerDisconnected(player); CraftPlayerDisconnected(player); HarvestPlayerDisconnected(player); }
-        private void OnPlayerDeath(BasePlayer player, HitInfo info) { EffectPlayerDied(player); CraftPlayerDied(player); HarvestPlayerDied(player); }
+        private void OnPlayerConnected(BasePlayer player) { if (configValid) { NormalizeLegacyAdminPlayer(player); RefreshPlayerItemIcons(player); EffectPlayerConnected(player); SmokingPlayerConnected(player); } }
+        private void OnPlayerDisconnected(BasePlayer player, string reason) { EffectPlayerDisconnected(player); CraftPlayerDisconnected(player); HarvestPlayerDisconnected(player); SmokingPlayerDisconnected(player); }
+        private void OnPlayerDeath(BasePlayer player, HitInfo info) { EffectPlayerDied(player); CraftPlayerDied(player); HarvestPlayerDied(player); SmokingPlayerDied(player); }
         private static void CoreWoundedPostfix(BasePlayer __instance, bool __runOriginal)
         {
             // OnPlayerWound is a cancellable pre-hook. Clear only after actual wounding.
@@ -270,12 +271,12 @@
             plugin.HarvestClearPlayer(__instance);
             plugin.CraftPlayerDied(__instance);
         }
-        private void OnServerSave() { SaveEffectState(); SaveHarvestState(); }
-        private void OnNewSave(string filename) { ResetEffectState(); ResetHarvestState(); }
+        private void OnServerSave() { SaveEffectState(); SaveHarvestState(); SaveSmokingState(); SaveCatalystState(); }
+        private void OnNewSave(string filename) { ResetEffectState(); ResetHarvestState(); ResetSmokingState(); ResetCatalystState(); }
         private void Unload()
         {
             // A failed state write must not strand another module's patches or UI.
-            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopEffects })
+            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopSmoking, StopCatalyst, StopEffects })
                 try { stop(); } catch (Exception ex) { PrintError("模块卸载清理失败：" + ex.Message); }
             try { coreHarmony?.UnpatchAll("owalabuy.zaopills.core"); }
             finally { coreInstance = null; coreStarted = false; ready = false; }
@@ -284,6 +285,8 @@
         private object OnItemAction(Item item, string action, BasePlayer player)
         {
             if (!IsCustom(item)) return ready ? HarvestItemAction(item, action, player) : null;
+            var smoking = SmokingItemAction(item, action, player);
+            if (smoking != null) return smoking;
             var result = EffectItemAction(item, action, player);
             if (result != null) return result;
             // Prevent mod carriers (map/log/coal/etc.) activating vanilla use/conversion actions.
@@ -301,7 +304,7 @@
             string id = ItemId(item); JObject row;
             if (id == null || !items.TryGetValue(id, out row) || S(row, "identity_kind") != "custom") return null;
             uint icon; bool dirty = false;
-            string name = S(row, "display_name");
+            string name = IsSmokingItem(item) ? SmokingDisplayName(item, row) : S(row, "display_name");
             if (item.name != name) { item.name = name; dirty = true; }
             if (iconCrcs.TryGetValue(S(row, "icon_key"), out icon) && item.iconImageId != icon) { item.iconImageId = icon; dirty = true; }
             if (dirty) item.MarkDirty();
@@ -311,14 +314,15 @@
         {
             var plugin = coreInstance; string id = plugin?.ItemId(__instance);
             JObject row;
-            if (id != null && plugin.items.TryGetValue(id, out row) && S(row, "identity_kind") == "custom") __result = plugin.StackLimit(id);
+            if (id != null && plugin.items.TryGetValue(id, out row) && S(row, "identity_kind") == "custom")
+                __result = plugin.IsSmokingItem(__instance) ? plugin.SmokingStackLimit(__instance) : plugin.StackLimit(id);
         }
         private static bool CoreCanStackPrefix(Item __instance, Item item, ref bool __result)
         {
             var plugin = coreInstance;
             if (plugin == null || !(plugin.IsCustom(__instance) || plugin.IsCustom(item))) return true;
             __result = __instance != null && item != null && __instance != item && __instance.IsValid() && item.IsValid() &&
-                !__instance.hasCondition && !item.hasCondition && plugin.ItemId(__instance) == plugin.ItemId(item) &&
+                ((!__instance.hasCondition && !item.hasCondition) || plugin.SmokingCanStack(__instance, item)) && plugin.ItemId(__instance) == plugin.ItemId(item) &&
                 plugin.IsCustom(__instance) && plugin.IsCustom(item) && plugin.StackLimit(plugin.ItemId(item)) > 1;
             if (__result)
             {
@@ -350,7 +354,8 @@
             // Stable icon_key deliberately remains separate from the runtime FileStorage CRC.
             // Until an authored asset is installed, retain the native placeholder, not a fabricated Workshop image.
             uint icon; if (iconCrcs.TryGetValue(S(row, "icon_key"), out icon)) item.iconImageId = icon;
-            if (S(row, "identity_kind") == "custom" && item.hasCondition) { item.maxCondition = F(Settings, "tool_max_condition", 100); item.condition = item.maxCondition; }
+            if (IsSmokingItem(item)) InitializeSmokingItem(item);
+            else if (S(row, "identity_kind") == "custom" && item.hasCondition) { item.maxCondition = F(Settings, "tool_max_condition", 100); item.condition = item.maxCondition; }
             item.MarkDirty(); return item;
         }
         private void LoadLocalIcons()
@@ -420,7 +425,7 @@
             if (item == null || !item.IsValid() || item.amount <= 0) return true;
             if (container == null) return false;
             string id = ItemId(item);
-            if (IsCustom(item) && !item.hasCondition && StackLimit(id) > 1)
+            if (IsCustom(item) && item.MaxStackable() > 1)
             {
                 // Native automatic slot selection tests info.stackable, so carriers with a
                 // native limit of 1 never scan existing stacks despite MaxStackable being 2000.
@@ -428,7 +433,8 @@
                 foreach (Item target in container.itemList.ToList())
                 {
                     if (target == null || target == item || !target.IsValid() || target.parent != container ||
-                        target.hasCondition || !Matches(target, id) || target.amount >= target.MaxStackable()) continue;
+                        !Matches(target, id) || target.amount >= target.MaxStackable() ||
+                        target.hasCondition && !SmokingCanStack(target, item)) continue;
                     item.MoveToContainer(container, target.position, allowStack: true, ignoreStackLimit: false, sourcePlayer: player, allowSwap: false);
                     // A partial native merge returns false while decrementing the source amount.
                     // Continue with the same actual item; only its remainder may occupy a slot or drop.
@@ -439,6 +445,8 @@
         }
         private string DrugFacts(string itemId)
         {
+            string smoking = SmokingFacts(itemId);
+            if (smoking.Length > 0) return smoking;
             var drug = drugs.Values.FirstOrDefault(row => S(row, "item_id") == itemId);
             if (drug == null) return "";
             int seconds = I(drug, "duration_seconds");

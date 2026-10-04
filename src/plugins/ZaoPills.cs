@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.1.6")]
+    [Info("ZaoPills", "OWALabuy", "0.2.0")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -230,7 +230,7 @@ namespace Oxide.Plugins
         private void Init()
         {
             coreInstance = this;
-            InitEffects(); InitCrafting(); InitHarvesting();
+            InitEffects(); InitCrafting(); InitHarvesting(); InitSmoking(); InitCatalyst();
             coreHarmony = new Harmony("owalabuy.zaopills.core");
             coreHarmony.Patch(AccessTools.Method(typeof(Item), "MaxStackable"), postfix: new HarmonyMethod(typeof(ZaoPills), nameof(CoreMaxStackPostfix)));
             coreHarmony.Patch(AccessTools.Method(typeof(Item), "CanStack", new[] { typeof(Item) }), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(CoreCanStackPrefix)));
@@ -249,7 +249,7 @@ namespace Oxide.Plugins
                 ready = B(Settings, "enabled") && ProtectionReady();
                 NormalizeLegacyAdminInventory();
                 RefreshPlayerItemIcons();
-                StartEffects(); StartCrafting(); StartHarvesting();
+                StartEffects(); StartCrafting(); StartHarvesting(); StartSmoking(); StartCatalyst();
                 // Dependency recovery may resume only a completed initialization.
                 coreStarted = true;
             }
@@ -267,6 +267,7 @@ namespace Oxide.Plugins
         {
             if (plugin != TruePVE && plugin != PreventLooting) return;
             EffectProtectionPaused();
+            SmokingProtectionPaused();
             ready = false;
             foreach (var player in BasePlayer.activePlayerList) { CraftPlayerDisconnected(player); HarvestPlayerDisconnected(player); }
             PrintWarning("PVE 保护依赖卸载，玩法已暂停并保留药效剩余时间。");
@@ -278,13 +279,13 @@ namespace Oxide.Plugins
             {
                 if (!coreStarted || !configValid || ready || !B(Settings, "enabled") || !ProtectionReady()) return;
                 ready = true;
-                foreach (var player in BasePlayer.activePlayerList) EffectPlayerConnected(player);
+                foreach (var player in BasePlayer.activePlayerList) { EffectPlayerConnected(player); SmokingPlayerConnected(player); }
                 Puts("PVE 保护已恢复，吃枣药丸继续执行已确认玩法。");
             });
         }
-        private void OnPlayerConnected(BasePlayer player) { if (configValid) { NormalizeLegacyAdminPlayer(player); RefreshPlayerItemIcons(player); EffectPlayerConnected(player); } }
-        private void OnPlayerDisconnected(BasePlayer player, string reason) { EffectPlayerDisconnected(player); CraftPlayerDisconnected(player); HarvestPlayerDisconnected(player); }
-        private void OnPlayerDeath(BasePlayer player, HitInfo info) { EffectPlayerDied(player); CraftPlayerDied(player); HarvestPlayerDied(player); }
+        private void OnPlayerConnected(BasePlayer player) { if (configValid) { NormalizeLegacyAdminPlayer(player); RefreshPlayerItemIcons(player); EffectPlayerConnected(player); SmokingPlayerConnected(player); } }
+        private void OnPlayerDisconnected(BasePlayer player, string reason) { EffectPlayerDisconnected(player); CraftPlayerDisconnected(player); HarvestPlayerDisconnected(player); SmokingPlayerDisconnected(player); }
+        private void OnPlayerDeath(BasePlayer player, HitInfo info) { EffectPlayerDied(player); CraftPlayerDied(player); HarvestPlayerDied(player); SmokingPlayerDied(player); }
         private static void CoreWoundedPostfix(BasePlayer __instance, bool __runOriginal)
         {
             // OnPlayerWound is a cancellable pre-hook. Clear only after actual wounding.
@@ -293,12 +294,12 @@ namespace Oxide.Plugins
             plugin.HarvestClearPlayer(__instance);
             plugin.CraftPlayerDied(__instance);
         }
-        private void OnServerSave() { SaveEffectState(); SaveHarvestState(); }
-        private void OnNewSave(string filename) { ResetEffectState(); ResetHarvestState(); }
+        private void OnServerSave() { SaveEffectState(); SaveHarvestState(); SaveSmokingState(); SaveCatalystState(); }
+        private void OnNewSave(string filename) { ResetEffectState(); ResetHarvestState(); ResetSmokingState(); ResetCatalystState(); }
         private void Unload()
         {
             // A failed state write must not strand another module's patches or UI.
-            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopEffects })
+            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopSmoking, StopCatalyst, StopEffects })
                 try { stop(); } catch (Exception ex) { PrintError("模块卸载清理失败：" + ex.Message); }
             try { coreHarmony?.UnpatchAll("owalabuy.zaopills.core"); }
             finally { coreInstance = null; coreStarted = false; ready = false; }
@@ -307,6 +308,8 @@ namespace Oxide.Plugins
         private object OnItemAction(Item item, string action, BasePlayer player)
         {
             if (!IsCustom(item)) return ready ? HarvestItemAction(item, action, player) : null;
+            var smoking = SmokingItemAction(item, action, player);
+            if (smoking != null) return smoking;
             var result = EffectItemAction(item, action, player);
             if (result != null) return result;
             // Prevent mod carriers (map/log/coal/etc.) activating vanilla use/conversion actions.
@@ -324,7 +327,7 @@ namespace Oxide.Plugins
             string id = ItemId(item); JObject row;
             if (id == null || !items.TryGetValue(id, out row) || S(row, "identity_kind") != "custom") return null;
             uint icon; bool dirty = false;
-            string name = S(row, "display_name");
+            string name = IsSmokingItem(item) ? SmokingDisplayName(item, row) : S(row, "display_name");
             if (item.name != name) { item.name = name; dirty = true; }
             if (iconCrcs.TryGetValue(S(row, "icon_key"), out icon) && item.iconImageId != icon) { item.iconImageId = icon; dirty = true; }
             if (dirty) item.MarkDirty();
@@ -334,14 +337,15 @@ namespace Oxide.Plugins
         {
             var plugin = coreInstance; string id = plugin?.ItemId(__instance);
             JObject row;
-            if (id != null && plugin.items.TryGetValue(id, out row) && S(row, "identity_kind") == "custom") __result = plugin.StackLimit(id);
+            if (id != null && plugin.items.TryGetValue(id, out row) && S(row, "identity_kind") == "custom")
+                __result = plugin.IsSmokingItem(__instance) ? plugin.SmokingStackLimit(__instance) : plugin.StackLimit(id);
         }
         private static bool CoreCanStackPrefix(Item __instance, Item item, ref bool __result)
         {
             var plugin = coreInstance;
             if (plugin == null || !(plugin.IsCustom(__instance) || plugin.IsCustom(item))) return true;
             __result = __instance != null && item != null && __instance != item && __instance.IsValid() && item.IsValid() &&
-                !__instance.hasCondition && !item.hasCondition && plugin.ItemId(__instance) == plugin.ItemId(item) &&
+                ((!__instance.hasCondition && !item.hasCondition) || plugin.SmokingCanStack(__instance, item)) && plugin.ItemId(__instance) == plugin.ItemId(item) &&
                 plugin.IsCustom(__instance) && plugin.IsCustom(item) && plugin.StackLimit(plugin.ItemId(item)) > 1;
             if (__result)
             {
@@ -373,7 +377,8 @@ namespace Oxide.Plugins
             // Stable icon_key deliberately remains separate from the runtime FileStorage CRC.
             // Until an authored asset is installed, retain the native placeholder, not a fabricated Workshop image.
             uint icon; if (iconCrcs.TryGetValue(S(row, "icon_key"), out icon)) item.iconImageId = icon;
-            if (S(row, "identity_kind") == "custom" && item.hasCondition) { item.maxCondition = F(Settings, "tool_max_condition", 100); item.condition = item.maxCondition; }
+            if (IsSmokingItem(item)) InitializeSmokingItem(item);
+            else if (S(row, "identity_kind") == "custom" && item.hasCondition) { item.maxCondition = F(Settings, "tool_max_condition", 100); item.condition = item.maxCondition; }
             item.MarkDirty(); return item;
         }
         private void LoadLocalIcons()
@@ -443,7 +448,7 @@ namespace Oxide.Plugins
             if (item == null || !item.IsValid() || item.amount <= 0) return true;
             if (container == null) return false;
             string id = ItemId(item);
-            if (IsCustom(item) && !item.hasCondition && StackLimit(id) > 1)
+            if (IsCustom(item) && item.MaxStackable() > 1)
             {
                 // Native automatic slot selection tests info.stackable, so carriers with a
                 // native limit of 1 never scan existing stacks despite MaxStackable being 2000.
@@ -451,7 +456,8 @@ namespace Oxide.Plugins
                 foreach (Item target in container.itemList.ToList())
                 {
                     if (target == null || target == item || !target.IsValid() || target.parent != container ||
-                        target.hasCondition || !Matches(target, id) || target.amount >= target.MaxStackable()) continue;
+                        !Matches(target, id) || target.amount >= target.MaxStackable() ||
+                        target.hasCondition && !SmokingCanStack(target, item)) continue;
                     item.MoveToContainer(container, target.position, allowStack: true, ignoreStackLimit: false, sourcePlayer: player, allowSwap: false);
                     // A partial native merge returns false while decrementing the source amount.
                     // Continue with the same actual item; only its remainder may occupy a slot or drop.
@@ -462,6 +468,8 @@ namespace Oxide.Plugins
         }
         private string DrugFacts(string itemId)
         {
+            string smoking = SmokingFacts(itemId);
+            if (smoking.Length > 0) return smoking;
             var drug = drugs.Values.FirstOrDefault(row => S(row, "item_id") == itemId);
             if (drug == null) return "";
             int seconds = I(drug, "duration_seconds");
@@ -544,11 +552,30 @@ namespace Oxide.Plugins
             ["organ_targets"] = "target_prefab heart_item_id required_hits adult_only enabled",
             ["loot_container_rules"] = "rule_id target_prefab location_kind pool_id chance selection_mode enabled",
             ["loot_pool_entries"] = "pool_id entry_id item_id amount weight",
-            ["cardroom_bounds"] = "room_id x y z size_x size_y size_z world_seed world_size"
+            ["cardroom_bounds"] = "room_id x y z size_x size_y size_z world_seed world_size",
+            ["smoking_profiles"] = "item_id heal_per_puff puffs_per_item max_condition puff_interval_seconds dizziness_seconds",
+            ["pickup_reward_rules"] = "rule_id target_prefab pool_id enabled"
         };
-        private static readonly HashSet<string> SemanticIntegerFields = new HashSet<string>(("skin_id stack_limit material_grade strength_rank quality_rank duration_seconds output_count amount seconds_before_end green_grade jungle_grade desert_grade snow_grade required_hits weight world_seed world_size").Split(' '));
+        private static readonly HashSet<string> SemanticOptionalTables = new HashSet<string>(new[] { "smoking_profiles", "pickup_reward_rules" }, StringComparer.Ordinal);
+        private static readonly HashSet<string> SemanticPickupPrefabs = new HashSet<string>(new[] {
+            "assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab",
+            "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab",
+            "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_pickup.entity.prefab",
+            "assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab"
+        }, StringComparer.Ordinal);
+        private static readonly HashSet<string> SemanticCatalystCratePrefabs = new HashSet<string>(new[] {
+            "assets/bundled/prefabs/radtown/crate_normal.prefab",
+            "assets/bundled/prefabs/radtown/underwater_labs/crate_normal.prefab",
+            "assets/bundled/prefabs/radtown/crate_elite.prefab",
+            "assets/bundled/prefabs/radtown/underwater_labs/crate_elite.prefab",
+            "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
+            "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate_oilrig.prefab",
+            "assets/prefabs/npc/patrol helicopter/heli_crate.prefab",
+            "assets/prefabs/npc/m2bradley/bradley_crate.prefab"
+        }, StringComparer.Ordinal);
+        private static readonly HashSet<string> SemanticIntegerFields = new HashSet<string>(("skin_id stack_limit material_grade strength_rank quality_rank duration_seconds output_count amount seconds_before_end green_grade jungle_grade desert_grade snow_grade required_hits weight world_seed world_size puffs_per_item").Split(' '));
         private static readonly HashSet<string> SemanticBooleanFields = new HashSet<string>(("allow_cancel confirm_cancel adult_only enabled").Split(' '));
-        private static readonly HashSet<string> SemanticNumberFields = new HashSet<string>(("numeric_value chance progress_threshold x y z size_x size_y size_z").Split(' '));
+        private static readonly HashSet<string> SemanticNumberFields = new HashSet<string>(("numeric_value chance progress_threshold x y z size_x size_y size_z heal_per_puff max_condition puff_interval_seconds dizziness_seconds").Split(' '));
         private static readonly HashSet<string> SemanticOptionalFields = new HashSet<string>(("icon_key description_key menu_family cancel_title_key cancel_body_key monument_key progress_threshold").Split(' '));
         private static readonly HashSet<string> SemanticCommonPlaceholders = new HashSet<string>(("drug_name quality_name remaining_time remaining_seconds").Split(' '));
         private static readonly HashSet<string> SemanticAllPlaceholders = new HashSet<string>(("drug_name quality_name remaining_time remaining_seconds max_health_before max_health_after current_health health_after_cancel").Split(' '));
@@ -621,7 +648,9 @@ namespace Oxide.Plugins
         {
             Require(package != null, "配置整包为空");
             var packageKeys = new HashSet<string>(SemanticSchemas.Keys, StringComparer.Ordinal) { "schema_version", "settings", "messages" };
-            Require(new HashSet<string>(package.Properties().Select(p => p.Name), StringComparer.Ordinal).SetEquals(packageKeys), "配置根节点缺少或含未知字段");
+            var actualKeys = new HashSet<string>(package.Properties().Select(p => p.Name), StringComparer.Ordinal);
+            var requiredKeys = new HashSet<string>(packageKeys, StringComparer.Ordinal); requiredKeys.ExceptWith(SemanticOptionalTables);
+            Require(requiredKeys.IsSubsetOf(actualKeys) && actualKeys.IsSubsetOf(packageKeys), "配置根节点缺少或含未知字段");
             Require(package["schema_version"]?.Type == JTokenType.Integer && I(package, "schema_version") == 1, "schema_version 必须为整数 1");
             var settings = package["settings"] as JObject;
             var settingKeys = new HashSet<string>(("enabled require_pve_plugins plant_base_amount plant_h_gene_bonus tool_max_condition tool_hit_condition_cost organ_progress_seconds effect_tick_seconds effect_save_seconds").Split(' '));
@@ -642,7 +671,7 @@ namespace Oxide.Plugins
             var tables = new Dictionary<string, List<JObject>>(StringComparer.Ordinal);
             foreach (var schema in SemanticSchemas)
             {
-                var array = package[schema.Key] as JArray;
+                var array = package[schema.Key] == null && SemanticOptionalTables.Contains(schema.Key) ? new JArray() : package[schema.Key] as JArray;
                 Require(array != null, "缺少数组：" + schema.Key);
                 var expected = new HashSet<string>(schema.Value.Split(' '), StringComparer.Ordinal);
                 var rows = new List<JObject>();
@@ -692,6 +721,8 @@ namespace Oxide.Plugins
             var targets = SemanticIndex(tables["organ_targets"], "organ_targets", "target_prefab", true);
             var lootRules = SemanticIndex(tables["loot_container_rules"], "loot_container_rules", "rule_id");
             var rooms = SemanticIndex(tables["cardroom_bounds"], "cardroom_bounds", "room_id");
+            var smokers = SemanticIndex(tables["smoking_profiles"], "smoking_profiles", "item_id");
+            var pickups = SemanticIndex(tables["pickup_reward_rules"], "pickup_reward_rules", "rule_id");
 
             var customBindings = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in ii)
@@ -718,6 +749,18 @@ namespace Oxide.Plugins
                 SemanticRequire(pp.ContainsKey(S(row, "ui_profile_id")) && new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")), "drugs", pair.Key, "ui_profile_id/source_policy", "未知 UI 配置或来源政策");
                 SemanticRequire(S(ii[item], "menu_family").Length > 0, "items", item, "menu_family", "药品缺少二级菜单药种");
             }
+            foreach (var pair in smokers)
+            {
+                var row = pair.Value; string item = pair.Key;
+                SemanticRequire(new[] { "huazi.q1", "huazi.q2", "huazi.q3", "huazi.q4" }.Contains(item), "smoking_profiles", item, "item_id", "只支持已确认四档华子");
+                SemanticRequire(ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" && S(ii[item], "native_shortname") == "horse.shoes.basic" && S(ii[item], "menu_family") == "huazi" && !drugItemIds.Contains(item), "smoking_profiles", item, "item_id", "须为独立普通马蹄铁华子，不能重复注册茶消费");
+                SemanticRequire(I(row, "puffs_per_item") > 0 && I(row, "puffs_per_item") <= 10000, "smoking_profiles", item, "puffs_per_item", "原生耐久精度保护：每根口数须为 1～10000 的整数");
+                foreach (string field in new[] { "heal_per_puff", "max_condition", "puff_interval_seconds", "dizziness_seconds" })
+                    SemanticRequire(SemanticNumber(row[field]) > 0 && SemanticNumber(row[field]) <= 3.4028234663852886e38, "smoking_profiles", item, field, "须为原生 float 范围内正有限数");
+                SemanticRequire(SemanticNumber(row["max_condition"]) <= 100, "smoking_profiles", item, "max_condition", "不能超过普通马蹄铁原生最大耐久 100");
+                SemanticRequire(SemanticNumber(row["max_condition"]) / I(row, "puffs_per_item") >= 0.01, "smoking_profiles", item, "max_condition", "原生耐久精度保护：每口消耗至少须为 0.01");
+            }
+            SemanticRequire(new HashSet<string>(smokers.Keys, StringComparer.Ordinal).SetEquals(ii.Where(pair => S(pair.Value, "menu_family") == "huazi").Select(pair => pair.Key)), "smoking_profiles", "items", "item_id", "每个华子菜单物品须有且仅有一个抽烟配置");
             var effectPairs = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in ee)
             {
@@ -752,6 +795,14 @@ namespace Oxide.Plugins
                 SemanticRequire(recipe.Value != null, "drugs", pair.Key, "recipe", "普通药缺少配方");
                 var bases = tables["recipe_inputs"].Where(r => S(r, "recipe_id") == recipe.Key && I(ii[S(r, "input_item_id")], "material_grade") > 0).ToList();
                 SemanticRequire(bases.Count == 1 && I(ii[S(bases[0], "input_item_id")], "material_grade") == I(pair.Value, "quality_rank"), "recipes", recipe.Key, "plant_base", "须有且仅有一种匹配品质药基");
+            }
+            foreach (var pair in smokers)
+            {
+                var recipe = rr.FirstOrDefault(r => S(r.Value, "output_item_id") == pair.Key);
+                SemanticRequire(recipe.Value != null && I(recipe.Value, "output_count") == 1, "smoking_profiles", pair.Key, "recipe", "华子须有输出一根完整成品的配方");
+                var bases = tables["recipe_inputs"].Where(r => S(r, "recipe_id") == recipe.Key && I(ii[S(r, "input_item_id")], "material_grade") > 0).ToList();
+                int quality = pair.Key[pair.Key.Length - 1] - '0';
+                SemanticRequire(bases.Count == 1 && I(ii[S(bases[0], "input_item_id")], "material_grade") == quality, "recipes", recipe.Key, "plant_base", "华子须有且仅有一种精确匹配品质药基");
             }
             foreach (var pair in pp)
             {
@@ -809,13 +860,15 @@ namespace Oxide.Plugins
                 if (!pools.ContainsKey(pool)) pools.Add(pool, new List<JObject>());
                 pools[pool].Add(row);
             }
-            var lootBindings = new HashSet<string>(StringComparer.Ordinal);
+            var lootBindings = new List<JObject>();
             foreach (var pair in lootRules)
             {
                 var row = pair.Value; string prefab = S(row, "target_prefab"), location = S(row, "location_kind"), mode = S(row, "selection_mode"), pool = S(row, "pool_id");
                 SemanticPrefab(prefab, "loot_container_rules", pair.Key, "target_prefab");
                 SemanticRequire(new[] { "road", "cardroom", "any" }.Contains(location) && new[] { "weighted_one", "bundle" }.Contains(mode) && pools.ContainsKey(pool) && SemanticNumber(row["chance"]) >= 0 && SemanticNumber(row["chance"]) <= 1, "loot_container_rules", pair.Key, "location_kind/selection_mode/pool_id/chance", "无效路线、概率或池引用");
-                SemanticRequire(lootBindings.Add(prefab + "|" + location) && !lootRules.Values.Any(other => !ReferenceEquals(other, row) && S(other, "target_prefab") == prefab && (S(other, "location_kind") == "any" || location == "any")), "loot_container_rules", pair.Key, "target_prefab", "同容器来源规则重叠");
+                var rewardItems = new HashSet<string>(pools[pool].Select(entry => S(entry, "item_id")), StringComparer.Ordinal);
+                SemanticRequire(!lootBindings.Any(other => S(other, "target_prefab") == prefab && (S(other, "location_kind") == location || S(other, "location_kind") == "any" || location == "any") && pools[S(other, "pool_id")].Any(entry => rewardItems.Contains(S(entry, "item_id")))), "loot_container_rules", pair.Key, "target_prefab", "同容器相同奖励渠道重叠");
+                lootBindings.Add(row);
                 foreach (var entry in pools[pool])
                 {
                     string item = S(entry, "item_id");
@@ -823,9 +876,19 @@ namespace Oxide.Plugins
                     else
                     {
                         var drug = dd.Values.FirstOrDefault(d => S(d, "item_id") == item);
-                        SemanticRequire(location == "road" && drug != null && I(drug, "quality_rank") == 1 && new[] { "night_vision.q1", "blue_small.q1", "deep_breath.q1" }.Contains(item), "loot_container_rules", pair.Key, "pool_id", "粗制成品仅允许路边三种入门药池");
+                        bool roadside = location == "road" && drug != null && I(drug, "quality_rank") == 1 && new[] { "night_vision.q1", "blue_small.q1", "deep_breath.q1" }.Contains(item);
+                        bool catalyst = location == "any" && SemanticCatalystCratePrefabs.Contains(prefab) && rewardItems.SetEquals(new[] { "neural_catalyst" });
+                        SemanticRequire(roadside || catalyst, "loot_container_rules", pair.Key, "pool_id", "加权池须为路边入门药或独立催化剂渠道");
                     }
                 }
+            }
+            var pickupBindings = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var pair in pickups)
+            {
+                var row = pair.Value; string prefab = S(row, "target_prefab"), pool = S(row, "pool_id");
+                SemanticPrefab(prefab, "pickup_reward_rules", pair.Key, "target_prefab");
+                SemanticRequire(SemanticPickupPrefabs.Contains(prefab) && pickupBindings.Add(prefab), "pickup_reward_rules", pair.Key, "target_prefab", "须为已确认原生红卡/碎片拾取实体且不可重复投放");
+                SemanticRequire(pools.ContainsKey(pool) && pools[pool].All(entry => S(entry, "item_id") == "neural_catalyst"), "pickup_reward_rules", pair.Key, "pool_id", "拾取奖励池只允许神经催化剂");
             }
             var roomBindings = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in rooms)
@@ -1086,6 +1149,8 @@ private void CraftCommitLayout(ItemContainer container, List<CraftSlot> layout, 
 }
 private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
+    if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
+    { Notice(p, "华子模块暂未就绪，本次未消耗材料。"); return; }
     List<JObject> inputs = CraftInputs(recipe); int possible = CraftMaximum(inputs, station.inventory.itemList);
     long outputBound = (long)station.inventory.capacity * StackLimit(S(recipe, "output_item_id")) / I(recipe, "output_count");
     int count = maximum ? Math.Min(possible, (int)Math.Min(int.MaxValue, outputBound)) : 1;
@@ -1109,6 +1174,8 @@ private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool m
 }
 private void CraftFill(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
+    if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
+    { Notice(p, "华子模块暂未就绪，本次未移动材料。"); return; }
     List<JObject> inputs = CraftInputs(recipe); List<Item> backpack = CraftBackpack(p);
     int possible = CraftMaximum(inputs, backpack.Concat(station.inventory.itemList)); int count = maximum ? possible : 1;
     if (possible < count || count == 0) { Notice(p, "背包和调制台内材料不足。"); return; }
@@ -1206,6 +1273,7 @@ private string CraftFamilyTitle(string family)
         case "blue_small": return "蓝色小药丸";
         case "blue_mid": return "蓝色中药丸";
         case "blue_large": return "蓝色大药丸";
+        case "huazi": return "华子";
         case "tools": return "采集工具";
         default: return "其他配方";
     }
@@ -1621,7 +1689,7 @@ private bool LootLocation(LootContainer container, string kind)
 }
 private void AddLoot(LootContainer container, string key)
 {
-    var rules = Rows("loot_container_rules").Where(r => B(r, "enabled", true) && S(r, "target_prefab").Equals(container.PrefabName, StringComparison.OrdinalIgnoreCase) && LootLocation(container, S(r, "location_kind"))).ToList();
+    var rules = Rows("loot_container_rules").Where(r => B(r, "enabled", true) && !CatalystPool(S(r, "pool_id")) && S(r, "target_prefab").Equals(container.PrefabName, StringComparison.OrdinalIgnoreCase) && LootLocation(container, S(r, "location_kind"))).ToList();
     if (rules.Count != 1) { if (rules.Count > 1) PrintWarning("Overlapping loot source disabled: " + container.PrefabName); return; }
     JObject rule = rules[0];
     if (!HarvestOnce("loot:" + key)) return;
@@ -2811,6 +2879,714 @@ private void PruneHarvestData()
             CuiHelper.DestroyUi(player, EffectVisionPanel);
         }
 
+        // --- Smoking ---
+        // Independent multi-puff item path. Ordinary horseshoes and tea consumption are untouched.
+        private const string SmokingStatePath = "ZaoPills/Smoking";
+        private const string SmokingStatusPanel = "ZaoPills.Smoking.Status";
+        private const string SmokingDizzyPanel = "ZaoPills.Smoking.Dizziness";
+        private static ZaoPills smokingHost;
+        private Harmony smokingHarmony;
+        private Harmony smokingIdentityHarmony;
+        private Timer smokingTimer;
+        private SmokingStore smokingStore = new SmokingStore();
+        private readonly Dictionary<ulong, double> smokingClocks = new Dictionary<ulong, double>();
+        private readonly Dictionary<ulong, string> smokingUiKeys = new Dictionary<ulong, string>();
+        private readonly HashSet<ulong> smokingImmunePlayers = new HashSet<ulong>();
+        private readonly HashSet<ulong> smokingTransactions = new HashSet<ulong>();
+        private bool smokingReady, smokingLoadFailed;
+
+        private sealed class SmokingStore
+        {
+            public int Version = 1;
+            public string WipeIdentity;
+            public Dictionary<ulong, SmokingClock> Players = new Dictionary<ulong, SmokingClock>();
+        }
+        private sealed class SmokingClock
+        {
+            public double Cooldown, Dizziness;
+            public SmokingClock Copy() => new SmokingClock { Cooldown = Cooldown, Dizziness = Dizziness };
+        }
+
+        private JObject SmokingProfile(string id) => id == null ? null : Rows("smoking_profiles").FirstOrDefault(row => S(row, "item_id") == id);
+        private JObject SmokingProfile(Item item) => IsCustom(item) ? SmokingProfile(ItemId(item)) : null;
+        private bool IsSmokingItem(Item item) => SmokingProfile(item) != null;
+        private int SmokingPuffsLeft(Item item, JObject profile)
+        {
+            float maximum = F(profile, "max_condition"); int puffs = I(profile, "puffs_per_item");
+            if (item == null || !item.hasCondition || maximum <= 0 || puffs <= 0 || float.IsNaN(item.condition) || float.IsInfinity(item.condition) ||
+                item.maxCondition != maximum) return 0;
+            return Math.Max(0, Math.Min(puffs, (int)Math.Floor((double)item.condition * puffs / maximum)));
+        }
+        private float SmokingConditionForPuffs(int remaining, JObject profile)
+        {
+            float maximum = F(profile, "max_condition"); int puffs = I(profile, "puffs_per_item");
+            if (remaining <= 0) return 0;
+            float value = (float)((double)maximum * remaining / puffs);
+            // Native condition is a float. Round upward by at most one representable value,
+            // so floor(condition * puffs / max) retains exactly the intended charge count.
+            // Repeated subtraction accumulates error for non-binary costs such as 100/3.
+            if (Math.Floor((double)value * puffs / maximum) < remaining)
+            {
+                int bits = BitConverter.ToInt32(BitConverter.GetBytes(value), 0);
+                value = BitConverter.ToSingle(BitConverter.GetBytes(bits + 1), 0);
+            }
+            return Math.Min(maximum, value);
+        }
+        private bool SmokingUnused(Item item, JObject profile) => item != null && profile != null && item.hasCondition &&
+            item.condition == F(profile, "max_condition") && item.maxCondition == F(profile, "max_condition");
+        private int SmokingStackLimit(Item item)
+        {
+            JObject profile = SmokingProfile(item);
+            return profile == null ? StackLimit(ItemId(item)) : SmokingUnused(item, profile) ? StackLimit(ItemId(item)) : 1;
+        }
+        private bool SmokingCanStack(Item first, Item second)
+        {
+            JObject profile = SmokingProfile(first);
+            return profile != null && first != second && first != null && second != null && first.IsValid() && second.IsValid() &&
+                ItemId(first) == ItemId(second) && SmokingUnused(first, profile) && SmokingUnused(second, profile) && StackLimit(ItemId(first)) > 1;
+        }
+        private string SmokingDisplayName(Item item, JObject definition)
+        {
+            JObject profile = SmokingProfile(item);
+            string name = S(definition, "display_name");
+            return profile == null || SmokingUnused(item, profile) ? name : name + " [" + SmokingPuffsLeft(item, profile) + "/" + I(profile, "puffs_per_item") + "]";
+        }
+        // Call ONLY when creating a new formal item, never on transfer or normalization.
+        private void InitializeSmokingItem(Item item)
+        {
+            JObject profile = SmokingProfile(item);
+            if (profile == null) return;
+            item.maxCondition = F(profile, "max_condition"); item.condition = item.maxCondition; item.MarkDirty();
+        }
+        private string SmokingFacts(string id)
+        {
+            JObject profile = SmokingProfile(id);
+            return profile == null ? "" : "每口立即回血 " + F(profile, "heal_per_puff").ToString("0", CultureInfo.InvariantCulture) +
+                "，每根 " + I(profile, "puffs_per_item") + " 口；右键抽一口，间隔 " + F(profile, "puff_interval_seconds").ToString("0.#", CultureInfo.InvariantCulture) +
+                " 秒；眩晕 " + F(profile, "dizziness_seconds").ToString("0.#", CultureInfo.InvariantCulture) + " 秒，期间不能攻击。满血不消耗；不能修理或装备给动物。";
+        }
+
+        private void InitSmoking()
+        {
+            if (!Rows("smoking_profiles").Any()) return;
+            smokingHost = this;
+            try
+            {
+                // Identity protection stays installed even if saved state or attack setup fails.
+                // A disabled healing module must not allow partial cigarettes to be repaired/refilled.
+                smokingIdentityHarmony = new Harmony("kitty.zaopills.smoking.identity");
+                smokingIdentityHarmony.Patch(AccessTools.Method(typeof(RepairBench), "RepairAnItem"), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingRepairPrefix)));
+                smokingIdentityHarmony.Patch(AccessTools.Method(typeof(Item), "DoRepair"), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingDoRepairPrefix)));
+                smokingIdentityHarmony.Patch(AccessTools.Method(typeof(Item), "SplitItem"), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingSplitPrefix)),
+                    postfix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingSplitPostfix)));
+                smokingIdentityHarmony.Patch(AccessTools.Method(typeof(ItemContainer), "CanAcceptItem"), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingAcceptPrefix)));
+                if (Interface.Oxide.DataFileSystem.ExistsDatafile(SmokingStatePath)) smokingStore = Interface.Oxide.DataFileSystem.ReadObject<SmokingStore>(SmokingStatePath);
+                if (smokingStore == null || smokingStore.Version != 1 || smokingStore.Players == null) throw new InvalidOperationException("华子计时存档结构无效");
+                foreach (SmokingClock state in smokingStore.Players.Values)
+                    if (state == null || double.IsNaN(state.Cooldown) || double.IsInfinity(state.Cooldown) || state.Cooldown < 0 ||
+                        double.IsNaN(state.Dizziness) || double.IsInfinity(state.Dizziness) || state.Dizziness < 0)
+                        throw new InvalidOperationException("华子计时存档数值无效");
+            }
+            catch (Exception ex) { smokingLoadFailed = true; PrintError("华子使用保持关闭，未覆盖原存档：" + ex.Message); }
+        }
+        private void StartSmoking()
+        {
+            if (smokingLoadFailed || !Rows("smoking_profiles").Any()) return;
+            smokingHost = this;
+            try
+            {
+                if (smokingStore.WipeIdentity != CurrentWipe) { smokingStore = new SmokingStore { WipeIdentity = CurrentWipe }; WriteSmokingState(); }
+                smokingHarmony = new Harmony("kitty.zaopills.smoking");
+                // Patch all weapon dispatchers, but reject only the six verified attack RPC IDs.
+                // Reload, ammo switching, aiming and unrelated RPCs continue normally.
+                int dispatchers = 0;
+                foreach (Type type in typeof(AttackEntity).Assembly.GetTypes().Where(type => typeof(AttackEntity).IsAssignableFrom(type)))
+                {
+                    MethodInfo method = type.GetMethod("OnRpcMessage", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                    if (method == null || method.ReturnType != typeof(bool)) continue;
+                    smokingHarmony.Patch(method, prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingAttackRpcPrefix)));
+                    dispatchers++;
+                }
+                if (dispatchers < 4) throw new InvalidOperationException("未找到足够的原生攻击入口");
+                smokingReady = true;
+                foreach (BasePlayer player in BasePlayer.activePlayerList) SmokingPlayerConnected(player);
+                smokingTimer = timer.Every(0.25f, SmokingTick);
+            }
+            catch (Exception ex)
+            {
+                smokingReady = false; smokingHarmony?.UnpatchAll("kitty.zaopills.smoking");
+                PrintError("华子初始化失败，华子保持关闭，其他药品不受影响：" + ex.Message);
+            }
+        }
+        private void StopSmoking()
+        {
+            smokingReady = false; smokingTimer?.Destroy();
+            try { SaveSmokingState(); }
+            finally
+            {
+                smokingHarmony?.UnpatchAll("kitty.zaopills.smoking");
+                smokingIdentityHarmony?.UnpatchAll("kitty.zaopills.smoking.identity");
+                foreach (BasePlayer player in BasePlayer.activePlayerList) DestroySmokingUi(player);
+                smokingClocks.Clear(); smokingTransactions.Clear(); smokingImmunePlayers.Clear(); smokingHost = null;
+            }
+        }
+        private void WriteSmokingState() => WriteJsonAtomically(SmokingStatePath, smokingStore);
+        private static double SmokingNow() => UnityEngine.Time.realtimeSinceStartup;
+        private SmokingClock AdvanceSmokingPlayer(ulong playerId)
+        {
+            SmokingClock state; double prior;
+            if (!smokingStore.Players.TryGetValue(playerId, out state)) return null;
+            if (smokingClocks.TryGetValue(playerId, out prior))
+            {
+                double now = SmokingNow(), elapsed = Math.Max(0, now - prior);
+                state.Cooldown = Math.Max(0, state.Cooldown - elapsed); state.Dizziness = Math.Max(0, state.Dizziness - elapsed);
+                smokingClocks[playerId] = now;
+            }
+            return state;
+        }
+        private void SaveSmokingState()
+        {
+            if (smokingLoadFailed || !Rows("smoking_profiles").Any()) return;
+            foreach (ulong playerId in smokingClocks.Keys.ToArray()) AdvanceSmokingPlayer(playerId);
+            foreach (ulong playerId in smokingStore.Players.Where(pair => pair.Value.Cooldown <= 0 && pair.Value.Dizziness <= 0).Select(pair => pair.Key).ToArray())
+            { smokingStore.Players.Remove(playerId); smokingClocks.Remove(playerId); }
+            WriteSmokingState();
+        }
+        private void ResetSmokingState()
+        {
+            smokingStore = new SmokingStore { WipeIdentity = CurrentWipe }; smokingClocks.Clear(); smokingImmunePlayers.Clear();
+            foreach (BasePlayer player in BasePlayer.activePlayerList) DestroySmokingUi(player);
+            if (!smokingLoadFailed && Rows("smoking_profiles").Any()) WriteSmokingState();
+        }
+        private void SmokingPlayerConnected(BasePlayer player)
+        {
+            if (player == null || !smokingReady) return;
+            smokingClocks[player.userID] = SmokingNow(); RenderSmokingUi(player);
+        }
+        private void SmokingProtectionPaused()
+        {
+            foreach (ulong playerId in smokingClocks.Keys.ToArray()) AdvanceSmokingPlayer(playerId);
+            smokingClocks.Clear();
+            foreach (BasePlayer player in BasePlayer.activePlayerList) DestroySmokingUi(player);
+            try { SaveSmokingState(); } catch (Exception ex) { smokingReady = false; PrintError("华子暂停计时保存失败，华子保持关闭：" + ex.Message); }
+        }
+        private void SmokingPlayerDisconnected(BasePlayer player)
+        {
+            if (player == null) return;
+            AdvanceSmokingPlayer(player.userID); smokingClocks.Remove(player.userID); smokingUiKeys.Remove(player.userID); DestroySmokingUi(player);
+            try { SaveSmokingState(); } catch (Exception ex) { smokingReady = false; PrintError("华子计时保存失败，使用保持关闭：" + ex.Message); }
+        }
+        // Death preserves the remaining online clock, it does not refresh it or heal on respawn.
+        private void SmokingPlayerDied(BasePlayer player) { if (player != null) { AdvanceSmokingPlayer(player.userID); DestroySmokingUi(player); } }
+        private bool SmokingAttackBlocked(BasePlayer player) => ready && smokingReady && player != null && (AdvanceSmokingPlayer(player.userID)?.Dizziness ?? 0) > 0;
+        private double SmokingDizzinessRemaining(BasePlayer player) => player == null ? 0 : AdvanceSmokingPlayer(player.userID)?.Dizziness ?? 0;
+
+        // Explicit future immunity integration. This removes only dizziness, never puff cooldown.
+        // No immunity drug, timer or arbitrary immunity acquisition is introduced here.
+        [HookMethod("ZaoPills_SetSmokingImmunity")]
+        private bool SmokingSetImmunity(BasePlayer player, bool immune)
+        {
+            if (player == null || !smokingReady) return false;
+            if (immune)
+            {
+                bool existed = smokingImmunePlayers.Contains(player.userID);
+                smokingImmunePlayers.Add(player.userID);
+                if (SmokingClearDizziness(player)) return true;
+                if (!existed) smokingImmunePlayers.Remove(player.userID);
+                return false;
+            }
+            smokingImmunePlayers.Remove(player.userID);
+            return true;
+        }
+        private bool SmokingClearDizziness(BasePlayer player)
+        {
+            if (player == null || !smokingReady) return false;
+            SmokingClock state = AdvanceSmokingPlayer(player.userID);
+            if (state == null) return true;
+            double before = state.Dizziness; state.Dizziness = 0;
+            try { WriteSmokingState(); }
+            catch (Exception ex) { state.Dizziness = before; PrintError("眩晕状态保存失败：" + ex.Message); return false; }
+            smokingUiKeys.Remove(player.userID); RenderSmokingUi(player); return true;
+        }
+
+        private static bool SmokingRepairPrefix(Item itemToRepair) => smokingHost?.IsSmokingItem(itemToRepair) != true;
+        private static bool SmokingDoRepairPrefix(Item __instance) => smokingHost?.IsSmokingItem(__instance) != true;
+        private sealed class SmokingSplitSnapshot { public float Maximum, Condition; }
+        private static bool SmokingSplitPrefix(Item __instance, ref Item __result, out SmokingSplitSnapshot __state)
+        {
+            __state = null;
+            if (smokingHost?.IsSmokingItem(__instance) != true) return true;
+            if (!smokingHost.SmokingUnused(__instance, smokingHost.SmokingProfile(__instance))) { __result = null; return false; }
+            __state = new SmokingSplitSnapshot { Maximum = __instance.maxCondition, Condition = __instance.condition }; return true;
+        }
+        private static void SmokingSplitPostfix(Item __result, SmokingSplitSnapshot __state)
+        {
+            if (__result == null || __state == null) return;
+            __result.maxCondition = __state.Maximum; __result.condition = __state.Condition; __result.MarkDirty();
+        }
+        private static bool SmokingAcceptPrefix(ItemContainer __instance, Item item, ref ItemContainer.CanAcceptResult __result)
+        {
+            if (smokingHost?.IsSmokingItem(item) != true || !(__instance.entityOwner is RidableHorse || __instance.entityOwner is BaseAnimalNPC)) return true;
+            __result = ItemContainer.CanAcceptResult.CannotAccept; return false;
+        }
+        private static bool SmokingIsAttackRpc(uint rpc) => rpc == 3168282921u || rpc == 4088326849u || rpc == 2215098782u ||
+            rpc == 1974840882u || rpc == 1513023343u || rpc == 3749570935u;
+        private static bool SmokingAttackRpcPrefix(BasePlayer player, uint rpc, ref bool __result)
+        {
+            if (!SmokingIsAttackRpc(rpc) || smokingHost?.SmokingAttackBlocked(player) != true) return true;
+            __result = true; return false;
+        }
+        private object SmokingItemAction(Item item, string action, BasePlayer player)
+        {
+            if (!IsSmokingItem(item)) return null;
+            return action == "drop" ? null : (object)false;
+        }
+        private void OnPlayerInput(BasePlayer player, InputState input)
+        {
+            if (player == null || input == null || !smokingReady) return;
+            bool pressed = input.WasJustPressed(BUTTON.FIRE_SECONDARY);
+            if (pressed && IsSmokingItem(player.GetActiveItem())) TrySmokingPuff(player, player.GetActiveItem());
+            if (SmokingAttackBlocked(player))
+            { input.SwallowButton(BUTTON.FIRE_PRIMARY); input.SwallowButton(BUTTON.FIRE_SECONDARY); input.SwallowButton(BUTTON.FIRE_THIRD); }
+        }
+
+        private bool SmokingPrepareOne(BasePlayer player, Item original, out Item remainder)
+        {
+            remainder = null;
+            if (original.amount == 1) return true;
+            // Only untouched stacks can ever be split into complete cigarettes.
+            if (!SmokingUnused(original, SmokingProfile(original))) return false;
+            foreach (ItemContainer container in new[] { player.inventory.containerBelt, player.inventory.containerMain })
+            {
+                if (container == null) continue;
+                for (int slot = 0; slot < container.capacity; slot++)
+                {
+                    if (container.GetSlot(slot) != null) continue;
+                    int remainingAmount = original.amount - 1;
+                    Item split = original.SplitItem(remainingAmount);
+                    if (split == null) return false;
+                    InitializeSmokingItem(split);
+                    if (split.MoveToContainer(container, slot, allowStack: false, allowSwap: false)) { remainder = split; return true; }
+                    split.Remove(); original.amount += remainingAmount; original.MarkDirty();
+                }
+            }
+            return false;
+        }
+        private void SmokingUndoSplit(Item original, Item remainder)
+        {
+            if (remainder == null) return;
+            int amount = remainder.amount; remainder.Remove(); original.amount += amount; original.MarkDirty();
+        }
+        private bool TrySmokingPuff(BasePlayer player, Item original)
+        {
+            if (!ready || !smokingReady || player == null || original == null || !original.IsValid() || player.inventory == null ||
+                !player.IsConnected || player.IsDead() || player.IsSleeping() || player.IsWounded() || player.IsRestrained || !player.CanInteract() ||
+                player.GetActiveItem() != original || original.parent != player.inventory.containerBelt || !smokingTransactions.Add(player.userID)) return false;
+            try
+            {
+                JObject profile = SmokingProfile(original);
+                if (profile == null || SmokingPuffsLeft(original, profile) <= 0 || player.health >= player.MaxHealth()) return false;
+                SmokingClock previous = AdvanceSmokingPlayer(player.userID);
+                if (previous != null && previous.Cooldown > 0) return false;
+                if (float.IsNaN(player.health) || float.IsInfinity(player.health)) return false;
+                float maximumHealth = player.MaxHealth();
+                if (maximumHealth <= 0 || float.IsNaN(maximumHealth) || float.IsInfinity(maximumHealth)) return false;
+                float nextHealth = Math.Min(maximumHealth, player.health + F(profile, "heal_per_puff"));
+                if (nextHealth <= player.health) return false;
+                Item remainder;
+                if (!SmokingPrepareOne(player, original, out remainder)) { player.ChatMessage("抽华子需要一个空格放置剩余整根华子；本次未消耗。"); return false; }
+                Item consumed = original; // Preserve active UID and belt slot, so further clicks use this same cigarette.
+                SmokingClock before = previous?.Copy();
+                var next = new SmokingClock { Cooldown = F(profile, "puff_interval_seconds"), Dizziness = smokingImmunePlayers.Contains(player.userID) ? 0 : F(profile, "dizziness_seconds") };
+                // Make the visible penalty available before committing any resource or health change.
+                if (next.Dizziness > 0 && !ShowSmokingDizziness(player)) { SmokingUndoSplit(original, remainder); return false; }
+                smokingStore.Players[player.userID] = next; smokingClocks[player.userID] = SmokingNow();
+                try { WriteSmokingState(); }
+                catch (Exception ex)
+                {
+                    if (before == null) smokingStore.Players.Remove(player.userID); else smokingStore.Players[player.userID] = before;
+                    SmokingUndoSplit(original, remainder); DestroySmokingUi(player); smokingReady = false;
+                    PrintError("华子计时写入失败，本次未治疗或消耗，华子保持关闭：" + ex.Message); return false;
+                }
+                int remainingPuffs = SmokingPuffsLeft(consumed, profile) - 1;
+                consumed.condition = SmokingConditionForPuffs(remainingPuffs, profile);
+                // Native Heal also changes bleeding in some server versions. Change health only.
+                player.health = nextHealth; player.SendNetworkUpdateImmediate();
+                if (SmokingPuffsLeft(consumed, profile) == 0) consumed.Remove();
+                else { OnItemAddedToContainer(consumed.parent, consumed); consumed.MarkDirty(); }
+                smokingUiKeys.Remove(player.userID); RenderSmokingUi(player);
+                return true;
+            }
+            finally { smokingTransactions.Remove(player.userID); }
+        }
+
+        private void SmokingTick()
+        {
+            if (!ready) return;
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
+            {
+                if (player == null || !player.IsConnected) continue;
+                AdvanceSmokingPlayer(player.userID); RenderSmokingUi(player);
+            }
+        }
+        private bool ShowSmokingDizziness(BasePlayer player)
+        {
+            CuiHelper.DestroyUi(player, SmokingDizzyPanel);
+            var ui = new CuiElementContainer();
+            ui.Add(new CuiPanel { Image = { Color = "0.23 0.17 0.07 0.38", Sprite = "assets/content/ui/ui.background.tile.psd", BlocksRaycast = false },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" }, CursorEnabled = false, KeyboardEnabled = false }, "Overlay", SmokingDizzyPanel);
+            // Noticeable static tint and dark edges; no claim of native blur, smoking model or animation.
+            ui.Add(new CuiPanel { Image = { Color = "0.05 0.025 0.01 0.5", BlocksRaycast = false }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0.12" } }, SmokingDizzyPanel);
+            ui.Add(new CuiPanel { Image = { Color = "0.05 0.025 0.01 0.5", BlocksRaycast = false }, RectTransform = { AnchorMin = "0 0.88", AnchorMax = "1 1" } }, SmokingDizzyPanel);
+            return CuiHelper.AddUi(player, ui);
+        }
+        private void RenderSmokingUi(BasePlayer player)
+        {
+            if (!ready || !smokingReady || player == null || !player.IsConnected || player.IsDead() || player.IsSleeping()) { DestroySmokingUi(player); return; }
+            SmokingClock state = AdvanceSmokingPlayer(player.userID);
+            Item active = player.GetActiveItem(); JObject profile = SmokingProfile(active);
+            string text = profile == null ? "" : S(items[ItemId(active)], "display_name") + " · 剩余 " + SmokingPuffsLeft(active, profile) + "/" + I(profile, "puffs_per_item") + " 口 · 右键抽一口";
+            int cooldown = (int)Math.Ceiling(state?.Cooldown ?? 0), dizzy = (int)Math.Ceiling(state?.Dizziness ?? 0);
+            if (cooldown > 0) text += (text.Length > 0 ? "\n" : "") + "再次使用：" + cooldown + " 秒";
+            if (dizzy > 0) text += " · 眩晕，不能攻击：" + dizzy + " 秒";
+            string key = text + ":" + (dizzy > 0); string prior;
+            if (smokingUiKeys.TryGetValue(player.userID, out prior) && prior == key) return;
+            if (dizzy <= 0) CuiHelper.DestroyUi(player, SmokingDizzyPanel);
+            else if (prior == null && !ShowSmokingDizziness(player)) return;
+            CuiHelper.DestroyUi(player, SmokingStatusPanel);
+            if (text.Length > 0)
+            {
+                var ui = new CuiElementContainer();
+                ui.Add(new CuiPanel { Image = { Color = "0.08 0.07 0.04 0.85", BlocksRaycast = false },
+                    RectTransform = { AnchorMin = "0.32 0.19", AnchorMax = "0.68 0.25" }, CursorEnabled = false, KeyboardEnabled = false }, "Overlay", SmokingStatusPanel);
+                ui.Add(new CuiLabel { Text = { Text = text, Align = TextAnchor.MiddleCenter, FontSize = 14, Color = "1 0.94 0.75 1" },
+                    RectTransform = { AnchorMin = "0.01 0", AnchorMax = "0.99 1" } }, SmokingStatusPanel);
+                if (!CuiHelper.AddUi(player, ui)) return;
+            }
+            smokingUiKeys[player.userID] = key;
+        }
+        private void DestroySmokingUi(BasePlayer player)
+        {
+            if (player == null) return;
+            CuiHelper.DestroyUi(player, SmokingStatusPanel); CuiHelper.DestroyUi(player, SmokingDizzyPanel); smokingUiKeys.Remove(player.userID);
+        }
+
+        // --- Catalyst ---
+// Independently implemented catalyst sources. Natural map provenance and successful native completion are mandatory.
+private const string CatalystId = "neural_catalyst";
+private static ZaoPills catalystInstance;
+private Harmony catalystHarmony;
+private Timer catalystTimer;
+private bool catalystSourcesReady;
+private CatalystStore catalystStore;
+private bool catalystStorageFailed;
+private readonly Dictionary<WorldItem, CatalystPickup> catalystPickups = new Dictionary<WorldItem, CatalystPickup>();
+private readonly Dictionary<string, Item> catalystHeldRewards = new Dictionary<string, Item>();
+private sealed class CatalystStore
+{
+    [JsonProperty(Required = Required.Always)] public int Version = 1;
+    [JsonProperty(Required = Required.Always)] public string Wipe;
+    [JsonProperty(Required = Required.Always)] public Dictionary<string, long> Generations = new Dictionary<string, long>();
+    [JsonProperty(Required = Required.Always)] public Dictionary<string, CatalystReceipt> Receipts = new Dictionary<string, CatalystReceipt>();
+}
+private sealed class CatalystReceipt
+{
+    [JsonProperty(Required = Required.Always)] public string ItemId;
+    [JsonProperty(Required = Required.Always)] public int Amount;
+    [JsonProperty(Required = Required.Always)] public ulong Player;
+    [JsonProperty(Required = Required.AllowNull)] public string Container;
+    [JsonProperty(Required = Required.Always)] public long Generation;
+    [JsonProperty(Required = Required.AllowNull)] public string RewardUid;
+    [JsonProperty(Required = Required.Always)] public string State = "reserved";
+}
+private sealed class CatalystPickup
+{
+    public WorldItem World;
+    public Item Original;
+    public BasePlayer Player;
+    public JObject Rule;
+    public string Key;
+    public bool Given;
+}
+private sealed class CatalystLootCall { public LootContainer Container; public bool HasInventory; }
+private static readonly Dictionary<string, string> CatalystPickupPrefabs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+{
+    ["assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab"] = "keycard_red",
+    ["assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab"] = "basicblueprintfragment",
+    ["assets/prefabs/resource/blueprint fragment/basicblueprintfragment_pickup.entity.prefab"] = "basicblueprintfragment",
+    ["assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab"] = "advancedblueprintfragment"
+};
+private bool CatalystReady => ready && catalystStore != null && !catalystStorageFailed;
+private void InitCatalyst()
+{
+    catalystInstance = this;
+    try { catalystStore = Interface.Oxide.DataFileSystem.ExistsDatafile("ZaoPills/catalyst")
+            ? Interface.Oxide.DataFileSystem.ReadObject<CatalystStore>("ZaoPills/catalyst")
+            : new CatalystStore();
+        ValidateCatalystStore(catalystStore); }
+    catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂状态无法读取，投放已关闭：" + e.Message); }
+}
+private void StartCatalyst()
+{
+    if (catalystStore == null || catalystStorageFailed) return;
+    if (catalystStore.Wipe != CurrentWipe) ResetCatalystState();
+    if (catalystStorageFailed) return;
+    bool sources = Rows("pickup_reward_rules").Any(row => B(row, "enabled", false)) ||
+        Rows("loot_container_rules").Any(row => B(row, "enabled", false) && CatalystPool(S(row, "pool_id")));
+    if (sources)
+    {
+        try
+        {
+            catalystHarmony = new Harmony("kitty.zaopills.catalyst");
+            CatalystPatch(AccessTools.Method(typeof(WorldItem), "Pickup", new[] { typeof(BaseEntity.RPCMessage) }), nameof(CatalystPickupPre), nameof(CatalystPickupPost), nameof(CatalystPickupFinal));
+            CatalystPatch(AccessTools.Method(typeof(BasePlayer), "GiveItem", new[] { typeof(Item), typeof(BaseEntity.GiveItemReason), typeof(GiveItemOptions) }), null, nameof(CatalystGivePost), null);
+            CatalystPatch(AccessTools.Method(typeof(LootContainer), "SpawnLoot"), nameof(CatalystLootPre), nameof(CatalystLootPost), null);
+            CatalystPatch(AccessTools.Method(typeof(HackableLockedCrate), "HackProgress"), null, nameof(CatalystHackPost), null);
+            catalystSourcesReady = true;
+        }
+        catch (Exception e)
+        {
+            catalystSourcesReady = false;
+            try { catalystHarmony?.UnpatchAll("kitty.zaopills.catalyst"); } catch (Exception cleanup) { PrintError("催化剂补丁清理失败：" + cleanup.Message); }
+            PrintError("催化剂原生补丁不可用，仅关闭新来源，保留待交付记录：" + e.Message);
+        }
+    }
+    try { RecoverCatalystRewards(); }
+    catch (Exception e)
+    {
+        catalystSourcesReady = false;
+        try { catalystHarmony?.UnpatchAll("kitty.zaopills.catalyst"); } catch (Exception cleanup) { PrintError("催化剂补丁清理失败：" + cleanup.Message); }
+        PrintError("催化剂待交付恢复失败，仅关闭新来源，保留原记录：" + e.Message); return;
+    }
+    if (sources || catalystStore.Receipts.Any(pair => pair.Value.State == "reserved" || pair.Value.State == "materialized")) catalystTimer = timer.Every(5f, CatalystRetry);
+}
+private static void ValidateCatalystStore(CatalystStore store)
+{
+    if (store == null || store.Version != 1 || store.Generations == null || store.Receipts == null ||
+        store.Generations.Any(pair => string.IsNullOrEmpty(pair.Key) || pair.Value < 1)) throw new InvalidOperationException("不合法的催化剂状态版本或字典");
+    foreach (var pair in store.Receipts)
+    {
+        CatalystReceipt receipt = pair.Value; ulong uid;
+        if (string.IsNullOrEmpty(pair.Key) || receipt == null || receipt.ItemId != CatalystId || receipt.Amount < 0 || receipt.Amount > 2000 ||
+            !new[] { "reserved", "materialized", "delivered", "superseded", "skipped" }.Contains(receipt.State) ||
+            receipt.State != "delivered" && receipt.Amount < 1 ||
+            receipt.Player == 0 && (string.IsNullOrEmpty(receipt.Container) || receipt.Generation < 1) ||
+            receipt.Player != 0 && (!string.IsNullOrEmpty(receipt.Container) || receipt.Generation != 0) ||
+            receipt.State == "materialized" && (!ulong.TryParse(receipt.RewardUid, NumberStyles.None, CultureInfo.InvariantCulture, out uid) || uid == 0) ||
+            !string.IsNullOrEmpty(receipt.RewardUid) && (!ulong.TryParse(receipt.RewardUid, NumberStyles.None, CultureInfo.InvariantCulture, out uid) || uid == 0))
+            throw new InvalidOperationException("不合法的催化剂交付记录：" + pair.Key);
+    }
+}
+private void RecoverCatalystRewards()
+{
+    // Recovery never fabricates another copy of a previously materialized reward. Missing UIDs remain auditable.
+    var recover = catalystStore.Receipts.Where(pair => pair.Value.State == "materialized").ToList();
+    if (recover.Count > 0)
+    {
+        var wanted = new HashSet<string>(recover.Select(pair => pair.Value.RewardUid));
+        var found = ItemManager.GetAllItems().Where(item => item != null && wanted.Contains(item.uid.ToString())).GroupBy(item => item.uid.ToString()).ToDictionary(group => group.Key, group => group.First());
+        foreach (var pair in recover)
+        {
+            Item item;
+            if (!found.TryGetValue(pair.Value.RewardUid ?? "", out item) || !Matches(item, pair.Value.ItemId))
+            { PrintWarning("催化剂待交付记录找不到原 UID，需要人工核对，禁止自动重发：" + pair.Key); continue; }
+            // Attached/world items have already left escrow, even if the final receipt write was interrupted.
+            if (item.parent != null || item.GetWorldEntity() != null) pair.Value.State = "delivered";
+            else catalystHeldRewards[pair.Key] = item;
+        }
+        SaveCatalystState();
+    }
+}
+private void CatalystPatch(MethodInfo method, string pre, string post, string final)
+{
+    if (method == null) throw new MissingMethodException("催化剂所需原生 API 不可用");
+    catalystHarmony.Patch(method, pre == null ? null : new HarmonyMethod(typeof(ZaoPills), pre), post == null ? null : new HarmonyMethod(typeof(ZaoPills), post), finalizer: final == null ? null : new HarmonyMethod(typeof(ZaoPills), final));
+}
+private void StopCatalyst()
+{
+    catalystSourcesReady = false; catalystTimer?.Destroy(); catalystTimer = null;
+    try { SaveCatalystState(); }
+    finally
+    {
+        try { catalystHarmony?.UnpatchAll("kitty.zaopills.catalyst"); }
+        finally { catalystInstance = null; catalystPickups.Clear(); }
+    }
+}
+private void SaveCatalystState()
+{
+    if (catalystStore == null || catalystStorageFailed) return;
+    try { WriteJsonAtomically("ZaoPills/catalyst", catalystStore); }
+    catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂状态保存失败，已暂停全部交付，保留待交付记录：" + e.Message); }
+}
+private void ResetCatalystState()
+{
+    catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); SaveCatalystState();
+}
+private bool CatalystNaturalMap(BaseEntity entity)
+{
+    if (entity == null || entity.OwnerID != 0 || TerrainMeta.Path == null) return false;
+    SpawnPointInstance instance = entity.GetComponent<SpawnPointInstance>();
+    SpawnGroup group = HarvestMember(instance, "parentSpawnPointUser") as SpawnGroup;
+    BaseSpawnPoint point = HarvestMember(instance, "parentSpawnPoint") as BaseSpawnPoint;
+    if (instance == null || group == null || point == null || group.temporary ||
+        !ReferenceEquals(HarvestMember(instance, "Entity"), entity) || !group.SpawnInstances.Contains(instance) ||
+        !point.transform.IsChildOf(group.transform) || group.prefabs == null ||
+        !group.prefabs.Any(entry => entry.prefab != null && string.Equals(entry.prefab.resourcePath, entity.PrefabName, StringComparison.OrdinalIgnoreCase))) return false;
+    var registered = HarvestMember(SingletonComponent<SpawnHandler>.Instance, "SpawnGroups") as System.Collections.IEnumerable;
+    if (registered == null || !registered.Cast<object>().Any(candidate => ReferenceEquals(candidate, group))) return false;
+    var monuments = HarvestMember(TerrainMeta.Path, "Monuments") as IEnumerable<MonumentInfo>;
+    return monuments != null && monuments.Any(monument => monument != null && group.transform.IsChildOf(monument.transform));
+}
+private static void CatalystPickupPre(WorldItem __instance, BaseEntity.RPCMessage msg, out CatalystPickup __state)
+{
+    __state = null; var p = catalystInstance;
+    if (p == null || !p.CatalystReady || !p.catalystSourcesReady || !(__instance is ItemPickup pickup) || msg.player == null || msg.player.IsNpc ||
+        !msg.player.IsConnected || __instance.item == null || !p.CatalystNaturalMap(pickup) || !p.CanUseEntity(msg.player, pickup)) return;
+    string native;
+    if (!CatalystPickupPrefabs.TryGetValue(pickup.PrefabName, out native) || pickup.itemDef == null ||
+        pickup.itemDef.shortname != native || pickup.item.info != pickup.itemDef || pickup.item.amount != pickup.amount || !ReferenceEquals(pickup.item.GetWorldEntity(), pickup) || pickup.item.skin != 0 || pickup.skinOverride != 0 || p.IsCustom(pickup.item)) return;
+    var rules = p.Rows("pickup_reward_rules").Where(row => B(row, "enabled", false) && S(row, "target_prefab").Equals(pickup.PrefabName, StringComparison.OrdinalIgnoreCase)).ToList();
+    if (rules.Count != 1 || p.catalystPickups.ContainsKey(__instance)) return;
+    string key = "pickup:" + p.EntityKey(pickup) + ":" + pickup.item.uid;
+    if (p.catalystStore.Receipts.ContainsKey(key)) return;
+    __state = new CatalystPickup { World = __instance, Original = __instance.item, Player = msg.player, Rule = rules[0], Key = key };
+    p.catalystPickups[__instance] = __state;
+}
+private static void CatalystGivePost(BasePlayer __instance, Item item, BaseEntity.GiveItemReason reason, bool __runOriginal)
+{
+    var p = catalystInstance;
+    if (p == null || !__runOriginal || reason != BaseEntity.GiveItemReason.PickedUp || item == null) return;
+    foreach (CatalystPickup context in p.catalystPickups.Values)
+        if (ReferenceEquals(context.Player, __instance) && ReferenceEquals(context.Original, item) && context.World.item == null &&
+            (!item.IsValid() || item.parent != null && item.GetOwnerPlayer() == __instance || item.GetWorldEntity() != null && !ReferenceEquals(item.GetWorldEntity(), context.World))) context.Given = true;
+}
+private static void CatalystPickupPost(CatalystPickup __state, bool __runOriginal)
+{
+    var p = catalystInstance;
+    if (p == null || __state == null) return;
+    p.catalystPickups.Remove(__state.World);
+    if (!__runOriginal || !__state.Given || !p.CatalystReady) return;
+    // The successful native entity is settled once. Two fragments are still one pickup, without any gather multiplier.
+    try
+    {
+        p.CatalystReserve(__state.Key, S(__state.Rule, "pool_id"), 1f, __state.Player.userID, null, 0);
+        p.CatalystDeliver(__state.Key);
+    }
+    catch (Exception e) { p.PrintError("催化剂原生拾取已完成，附加交付失败：" + __state.Key + " " + e.Message); }
+}
+private static Exception CatalystPickupFinal(Exception __exception, CatalystPickup __state)
+{
+    if (__state != null) catalystInstance?.catalystPickups.Remove(__state.World);
+    return __exception;
+}
+private bool CatalystPool(string poolId)
+{
+    var pool = Rows("loot_pool_entries").Where(row => S(row, "pool_id") == poolId).ToList();
+    return pool.Count > 0 && pool.All(row => S(row, "item_id") == CatalystId && I(row, "amount") > 0 && F(row, "weight") > 0);
+}
+private JObject CatalystDraw(string poolId, float random)
+{
+    var pool = Rows("loot_pool_entries").Where(row => S(row, "pool_id") == poolId).ToList();
+    float total = pool.Sum(row => F(row, "weight")), roll = Math.Min(0.999999f, Math.Max(0f, random)) * total;
+    foreach (JObject row in pool) { roll -= F(row, "weight"); if (roll < 0f) return row; }
+    return pool.LastOrDefault();
+}
+private void CatalystReserve(string key, string pool, float chance, ulong player, string container, long generation)
+{
+    if (!CatalystReady || catalystStore.Receipts.ContainsKey(key) || !CatalystPool(pool)) return;
+    JObject selected = chance >= 1f || chance > 0f && UnityEngine.Random.value < chance ? CatalystDraw(pool, UnityEngine.Random.value) : null;
+    catalystStore.Receipts[key] = new CatalystReceipt { ItemId = CatalystId, Amount = selected == null ? 0 : I(selected, "amount"),
+        Player = player, Container = container, Generation = generation, State = selected == null ? "delivered" : "reserved" };
+    SaveCatalystState(); // Losing rolls are persistent too; opening or reloading never redraws them.
+}
+private static void CatalystLootPre(LootContainer __instance, out CatalystLootCall __state)
+{
+    var p = catalystInstance;
+    __state = p != null && p.CatalystReady && p.catalystSourcesReady && __instance != null && !__instance.IsDestroyed && __instance.inventory != null
+        ? new CatalystLootCall { Container = __instance, HasInventory = true } : null;
+}
+private static void CatalystLootPost(CatalystLootCall __state, bool __runOriginal)
+{
+    var p = catalystInstance;
+    if (p == null || !p.CatalystReady || !__runOriginal || __state == null || !__state.HasInventory || __state.Container.IsDestroyed) return;
+    try { p.CatalystLootGeneration(__state.Container); }
+    catch (Exception e) { p.PrintError("催化剂生成结算失败：" + e.Message); }
+}
+private void CatalystLootGeneration(LootContainer container)
+{
+    if (!CatalystNaturalMap(container)) return; // Unverified native event-crate origins stay closed, even when a row is enabled.
+    string key = EntityKey(container); if (string.IsNullOrEmpty(key)) return;
+    var rules = Rows("loot_container_rules").Where(row => B(row, "enabled", false) && CatalystPool(S(row, "pool_id")) &&
+        S(row, "target_prefab").Equals(container.PrefabName, StringComparison.OrdinalIgnoreCase) && LootLocation(container, S(row, "location_kind"))).ToList();
+    if (rules.Count == 0) return;
+    long generation; catalystStore.Generations.TryGetValue(key, out generation); generation = checked(generation + 1);
+    catalystStore.Generations[key] = generation;
+    foreach (JObject rule in rules) CatalystReserve("crate:" + key + ":" + generation + ":" + S(rule, "rule_id"), S(rule, "pool_id"), F(rule, "chance"), 0, key, generation);
+    SaveCatalystState();
+    NextTick(() => CatalystLootAvailable(container));
+}
+private static void CatalystHackPost(HackableLockedCrate __instance, bool __runOriginal)
+{ if (__runOriginal && __instance.IsFullyHacked()) catalystInstance?.CatalystLootAvailable(__instance); }
+private void CatalystLootAvailable(LootContainer container)
+{
+    if (container == null || container.IsDestroyed || !CatalystReady) return;
+    string key = EntityKey(container);
+    foreach (var pair in catalystStore.Receipts.Where(pair => pair.Value.Container == key && pair.Value.State != "delivered" && pair.Value.State != "superseded" && pair.Value.State != "skipped").ToList()) CatalystDeliver(pair.Key);
+}
+private void CatalystRetry()
+{
+    if (!CatalystReady) return;
+    foreach (string key in catalystStore.Receipts.Where(pair => pair.Value.State == "reserved" || pair.Value.State == "materialized" && catalystHeldRewards.ContainsKey(pair.Key)).Select(pair => pair.Key).ToList()) CatalystDeliver(key);
+}
+private void CatalystDeliver(string key)
+{
+    CatalystReceipt receipt;
+    if (!CatalystReady || !catalystStore.Receipts.TryGetValue(key, out receipt) || receipt.Amount <= 0 || receipt.State == "delivered" || receipt.State == "superseded" || receipt.State == "skipped") return;
+    BasePlayer player = null; LootContainer container = null;
+    if (receipt.Player != 0)
+    {
+        player = BasePlayer.FindByID(receipt.Player);
+        if (player == null || !player.IsConnected || player.IsDead() || player.inventory == null) return;
+    }
+    else
+    {
+        container = BaseNetworkable.serverEntities.OfType<LootContainer>().FirstOrDefault(entity => EntityKey(entity) == receipt.Container);
+        long current;
+        if (container == null || container.IsDestroyed || !catalystStore.Generations.TryGetValue(receipt.Container, out current) || current != receipt.Generation)
+        {
+            // Refresh replaces the old native loot generation, so its undelivered receipt cannot leak into the next one.
+            receipt.State = "superseded"; SaveCatalystState();
+            Item abandoned; if (!catalystStorageFailed && catalystHeldRewards.TryGetValue(key, out abandoned)) { abandoned.Remove(); catalystHeldRewards.Remove(key); }
+            return;
+        }
+        if (container.inventory == null || !HarvestLootReady() || container is HackableLockedCrate locked && !locked.IsFullyHacked()) return;
+        if (receipt.State == "reserved" && !CraftPlanAdd(CraftLayout(container.inventory), container.inventory, receipt.ItemId, receipt.Amount))
+        { receipt.State = "skipped"; SaveCatalystState(); return; } // Whole reward cannot fit: skip once, never wait for players to clear a slot.
+
+    }
+    Item reward;
+    if (!catalystHeldRewards.TryGetValue(key, out reward))
+    {
+        if (receipt.State != "reserved") return; // Ambiguous, missing UID: only manual recovery, never automatic duplication.
+        try { reward = CreateCustom(receipt.ItemId, receipt.Amount); }
+        catch (Exception e) { PrintWarning("催化剂待交付物品创建失败，保留原抽奖结果：" + key + " " + e.Message); return; }
+        if (reward == null) return;
+        catalystHeldRewards[key] = reward; receipt.RewardUid = reward.uid.ToString(); receipt.State = "materialized"; SaveCatalystState();
+        if (catalystStorageFailed) return;
+    }
+    try
+    {
+        bool delivered;
+        if (player != null)
+            delivered = RewardMoveToContainer(reward, player.inventory.containerMain, player) || RewardMoveToContainer(reward, player.inventory.containerBelt, player) ||
+                reward.amount > 0 && reward.Drop(player.transform.position + Vector3.up * 0.25f, Vector3.zero) != null;
+        else delivered = RewardMoveToContainer(reward, container.inventory, null);
+        if (!delivered) return; // Keep the same actual item in escrow; never reroll or manufacture another one.
+        receipt.State = "delivered"; catalystHeldRewards.Remove(key); SaveCatalystState();
+    }
+    catch (Exception e) { PrintWarning("催化剂交付暂失败，保留原物品等待恢复：" + key + " " + e.Message); }
+}
+
         // --- Admin ---
 // Administrator grants use the same items as gameplay; old test identities are retired.
 private void NormalizeLegacyAdminItem(Item item)
@@ -2857,7 +3633,10 @@ private void AdminStatus(ConsoleSystem.Arg arg)
         " effectPatchesReady=" + effectPatchesReady + " HarvestReady=" + HarvestReady + " enabled=" + B(Settings, "enabled") +
         " sources=" + Rows("material_sources").Count(row => B(row, "enabled")) +
         " organTargets=" + Rows("organ_targets").Count(row => B(row, "enabled")) +
-        " lootRules=" + Rows("loot_container_rules").Count(row => B(row, "enabled")));
+        " lootRules=" + Rows("loot_container_rules").Count(row => B(row, "enabled")) +
+        " smokingProfiles=" + Rows("smoking_profiles").Count() +
+        " smokingReady=" + smokingReady + " catalystSourcesReady=" + catalystSourcesReady +
+        " pickupRewards=" + Rows("pickup_reward_rules").Count(row => B(row, "enabled")));
 }
 [ConsoleCommand("zao.icons")]
 private void AdminIcons(ConsoleSystem.Arg arg)
@@ -2907,13 +3686,19 @@ private void AdminCommand(BasePlayer player, string[] args)
     {
         string kind = args.Length > 1 ? args[1] : "materials";
         if (args.Length > 2 || kind != "materials" && kind != "drugs") { Notice(player, "用法：/zaotest kit materials 或 /zaotest kit drugs。"); return; }
-        if (kind == "drugs") foreach (JObject drug in drugs.Values) grants[S(drug, "item_id")] = 1;
+        if (kind == "drugs")
+        {
+            foreach (JObject drug in drugs.Values) grants[S(drug, "item_id")] = 1;
+            foreach (JObject smoke in Rows("smoking_profiles")) grants[S(smoke, "item_id")] = 1;
+        }
         else
         {
             foreach (string id in new[] { "plant_base.q1", "plant_base.q2", "plant_base.q3", "plant_base.q4" }) grants[id] = 64;
             grants["mineral_powder"] = 256; grants["bio_concentrate"] = 64; grants["blue_algae"] = 16;
             grants["ordinary_heart"] = 8; grants["strong_heart"] = 8; grants["cat_claw"] = 1;
             grants["mushroom"] = 16; grants["metal.fragments"] = 100; grants["metal.refined"] = 10;
+            if (items.ContainsKey("neural_catalyst")) grants["neural_catalyst"] = 8;
+            if (items.ContainsKey("cloth") && Rows("smoking_profiles").Any()) grants["cloth"] = 5000;
         }
     }
     else

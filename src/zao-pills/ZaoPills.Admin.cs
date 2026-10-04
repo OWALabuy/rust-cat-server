@@ -43,7 +43,10 @@ private void AdminStatus(ConsoleSystem.Arg arg)
         " effectPatchesReady=" + effectPatchesReady + " HarvestReady=" + HarvestReady + " enabled=" + B(Settings, "enabled") +
         " sources=" + Rows("material_sources").Count(row => B(row, "enabled")) +
         " organTargets=" + Rows("organ_targets").Count(row => B(row, "enabled")) +
-        " lootRules=" + Rows("loot_container_rules").Count(row => B(row, "enabled")));
+        " lootRules=" + Rows("loot_container_rules").Count(row => B(row, "enabled")) +
+        " smokingProfiles=" + Rows("smoking_profiles").Count() +
+        " smokingReady=" + smokingReady + " catalystSourcesReady=" + catalystSourcesReady +
+        " pickupRewards=" + Rows("pickup_reward_rules").Count(row => B(row, "enabled")));
 }
 [ConsoleCommand("zao.icons")]
 private void AdminIcons(ConsoleSystem.Arg arg)
@@ -93,13 +96,19 @@ private void AdminCommand(BasePlayer player, string[] args)
     {
         string kind = args.Length > 1 ? args[1] : "materials";
         if (args.Length > 2 || kind != "materials" && kind != "drugs") { Notice(player, "用法：/zaotest kit materials 或 /zaotest kit drugs。"); return; }
-        if (kind == "drugs") foreach (JObject drug in drugs.Values) grants[S(drug, "item_id")] = 1;
+        if (kind == "drugs")
+        {
+            foreach (JObject drug in drugs.Values) grants[S(drug, "item_id")] = 1;
+            foreach (JObject smoke in Rows("smoking_profiles")) grants[S(smoke, "item_id")] = 1;
+        }
         else
         {
             foreach (string id in new[] { "plant_base.q1", "plant_base.q2", "plant_base.q3", "plant_base.q4" }) grants[id] = 64;
             grants["mineral_powder"] = 256; grants["bio_concentrate"] = 64; grants["blue_algae"] = 16;
             grants["ordinary_heart"] = 8; grants["strong_heart"] = 8; grants["cat_claw"] = 1;
             grants["mushroom"] = 16; grants["metal.fragments"] = 100; grants["metal.refined"] = 10;
+            if (items.ContainsKey("neural_catalyst")) grants["neural_catalyst"] = 8;
+            if (items.ContainsKey("cloth") && Rows("smoking_profiles").Any()) grants["cloth"] = 5000;
         }
     }
     else

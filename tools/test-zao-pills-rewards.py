@@ -14,7 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def member(source, marker):
     start = source.index(marker)
+    arrow = source.find('=>', start)
+    semicolon = source.find(';', start)
     body = source.index('{', start)
+    if start < arrow < semicolon < body:
+        return source[start:semicolon + 1] + '\n'
     depth = 1
     end = body + 1
     while depth:
@@ -83,6 +87,8 @@ public static class Interface {
 public class ZaoPills {
  private static ZaoPills coreInstance; private bool ready=true,configValid=true;
  private Dictionary<string,JObject> items=new Dictionary<string,JObject>();
+ private JArray smokingProfiles=new JArray();
+ private IEnumerable<JObject> Rows(string table)=>table=="smoking_profiles"?smokingProfiles.OfType<JObject>():Enumerable.Empty<JObject>();
  private Dictionary<string,string> customBindings=new Dictionary<string,string>(); private Dictionary<string,uint> iconCrcs=new Dictionary<string,uint>();
  private JObject Settings=new JObject{["tool_max_condition"]=100}; private int Errors;
  private static string S(JToken row,string k)=>row[k]?.ToString()??"";
@@ -102,10 +108,11 @@ TESTS = r'''
  private int Dropped(string id)=>Item.All.Where(i=>!i.Removed&&i.Dropped&&ItemId(i)==id).Sum(i=>i.amount);
  private void Test(string path){
   var cfg=JObject.Parse(System.IO.File.ReadAllText(path));
+  smokingProfiles=(JArray)cfg["smoking_profiles"]??new JArray();
   foreach(var row in ((JArray)cfg["items"]).OfType<JObject>()){
    string id=S(row,"item_id"),native=S(row,"native_shortname");items[id]=row;
    if(S(row,"identity_kind")=="custom")customBindings[Binding(native,Skin(row))]=id;
-   if(!ItemManager.Definitions.ContainsKey(native))ItemManager.Definitions[native]=new ItemDefinition{shortname=native,itemid=ItemManager.Definitions.Count+1,stackable=native=="captainslog"||native=="map"||native=="knife.combat"?1:10,Condition=native=="knife.combat"};
+   if(!ItemManager.Definitions.ContainsKey(native))ItemManager.Definitions[native]=new ItemDefinition{shortname=native,itemid=ItemManager.Definitions.Count+1,stackable=native=="captainslog"||native=="map"||native=="knife.combat"||native=="horse.shoes.basic"?1:10,Condition=native=="knife.combat"||native=="horse.shoes.basic"};
   }
   coreInstance=this;
   // Every formal stackable custom item, not just plant bases, must consolidate.
@@ -140,6 +147,14 @@ TESTS = r'''
   Reset();player=new BasePlayer();a=Put(player.inventory.containerMain,"cat_claw",1);a.condition=37;
   GiveReward(player,"cat_claw",2);Require(a.amount==1&&a.condition==37&&player.inventory.containerMain.itemList.Count==3&&Total("cat_claw")==3,"condition tool stacked or repaired");
   Console.WriteLine("PASS tools remain separate with original durability untouched");
+  Reset();player=new BasePlayer();a=Put(player.inventory.containerMain,"huazi.q4",1);a.condition=87.5f;
+  Require(a.MaxStackable()==1,"opened cigarette retained full-stack limit");
+  GiveReward(player,"huazi.q4",3);
+  Require(a.amount==1&&a.condition==87.5f&&player.inventory.containerMain.itemList.Count==2&&Total("huazi.q4")==4,"reward repaired or merged into opened cigarette");
+  var unopened=player.inventory.containerMain.itemList.Single(i=>i!=a);
+  Require(unopened.amount==3&&unopened.condition==100f&&unopened.maxCondition==100f&&unopened.MaxStackable()==2000,"new cigarettes missing full durability or configured stacking");
+  Require(!a.CanStack(unopened),"opened cigarette could merge into full stack");
+  Console.WriteLine("PASS untouched cigarettes stack; opened cigarettes keep their condition and remain separate");
   Reset();player=new BasePlayer();player.inventory.containerMain.capacity=1;player.inventory.containerBelt.capacity=0;
   a=Put(player.inventory.containerMain,"plant_base.q3",15);Interface.StackDecision=false;GiveReward(player,"plant_base.q3",3);
   Require(a.amount==15&&Dropped("plant_base.q3")==3&&Total("plant_base.q3")==18,"another plugin stack refusal bypassed");
@@ -182,6 +197,12 @@ def main():
     for marker in ('private bool IsCustom(', 'private bool Matches(', 'private int StackLimit('):
         start = source.index(marker)
         code += source[start:source.index('\n', start)] + '\n'
+    smoking = (ROOT/'src/zao-pills/ZaoPills.Smoking.cs').read_text()
+    for marker in ('private JObject SmokingProfile(string ', 'private JObject SmokingProfile(Item ',
+                   'private bool IsSmokingItem(', 'private int SmokingPuffsLeft(',
+                   'private bool SmokingUnused(', 'private int SmokingStackLimit(',
+                   'private bool SmokingCanStack(', 'private void InitializeSmokingItem('):
+        code += member(smoking, marker)
     with tempfile.TemporaryDirectory(prefix='zao-rewards-') as name:
         work = Path(name)
         (work/'Program.cs').write_text(code + TESTS)

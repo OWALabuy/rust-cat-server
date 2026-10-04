@@ -1,6 +1,6 @@
 # 吃枣药丸配表
 
-这些文件是开发示例，不是已部署的运行配置。策划依据为[吃枣药丸策划](../../docs/design/35-zao-pills-design.md)。示例包含 20 种药品变体、猫爪采集器及完整首版配方；所有名称与简介统一中文。
+这些文件是开发示例，不是已部署的运行配置。策划依据为[吃枣药丸策划](../../docs/design/35-zao-pills-design.md)。示例包含 20 种茶载体药品变体、4 档华子、猫爪采集器及对应配方，另有神经催化剂；所有名称与简介统一中文。
 
 编辑 `tables/*.csv` 中的数值和文案，再生成 JSON；不要手动维护两套数据。`settings.json` 只放通用设置。所有 CSV 使用 UTF-8、英文稳定字段名；布尔填写 `0` / `1`，概率为 `0`～`1`。含逗号、引号或换行的文案使用标准 CSV 引号。皮肤 ID 必须按文本列保存完整十进制整数，不能让表格软件转成浮点数或科学计数法。
 
@@ -17,7 +17,7 @@ python3 tools/test-zao-pills-config.py
 
 模组物品用原版短名与稳定专用 `skin_id` 共同识别；显示名、文案、图标不参与身份判断。这里从 `9100000000000000001` 起分配的整数是本插件的本地身份命名空间，**不是 Workshop 皮肤、美术资源或外观已验证的声明**。已有编号不能因为改名、排序或改文案重新分配。原版蘑菇、金属碎片及高品质金属使用 `identity_kind=vanilla` 和 `skin_id=0`。
 
-载体：植物药基用 Captain’s Log，粉末用 Coal，浓缩物和两种心脏用 Blood，蓝藻用 Paper Map，成品药用基础抗辐射茶，猫爪采集器用战斗刀。模组材料与成品堆叠 2000，工具堆叠 1。原版材料表中的堆叠是原版参照，不能借此改变原版物品或其他插件的堆叠规则。
+载体：植物药基用 Captain’s Log，粉末用 Coal，浓缩物、两种心脏及神经催化剂用 Blood，蓝藻用 Paper Map，原有成品药用基础抗辐射茶，华子用普通马蹄铁，猫爪采集器用战斗刀。模组材料与茶成品堆叠 2000，工具堆叠 1；未用华子堆叠 2000，已用华子每格 1 根。原版材料表中的堆叠是原版参照，不能借此改变原版物品或其他插件的堆叠规则。
 
 `icon_key` 是稳定美术资产引用。[icons](icons/) 已包含 30 张专用透明 PNG，[资产清单](icons.manifest.json)记录映射、来源方式与哈希；它不是 `Item.iconImageId` 的 FileStorage CRC，也不是另一个物品身份。背包简介的原生附加标签尚需技术验证，CSV 简介已可供调制台及药效 UI 使用，不宣称直接替换原版详情底部简介。
 
@@ -39,6 +39,8 @@ python3 tools/test-zao-pills-config.py
 | `loot_container_rules` | 整张新表 | `rule_id,target_prefab,location_kind,pool_id,chance,selection_mode,enabled` |
 | `loot_pool_entries` | 整张新表 | `pool_id,entry_id,item_id,amount,weight` |
 | `cardroom_bounds` | 整张新表 | `room_id,x,y,z,size_x,size_y,size_z,world_seed,world_size`；实际测量的卡房边界，可为空 |
+| `smoking_profiles` | 可选新表 | `item_id,heal_per_puff,puffs_per_item,max_condition,puff_interval_seconds,dizziness_seconds`；华子专用多口使用，不进入一次消耗整颗茶的 `drugs` 表 |
+| `pickup_reward_rules` | 可选新表 | `rule_id,target_prefab,pool_id,enabled`；天然红卡/蓝图碎片拾取后投放，奖池复用 `loot_pool_entries` 的最终数量与权重 |
 
 效果处理器白名单：`night_vision` 配 `green_daylight` 或 `daylight`；`underwater_breathing` 配 `free`；`max_health` 配 `total`。粗制/标准夜视是个人白天加绿色自研滤镜，精制/至纯是个人白天；这不是原生夜视仪的实际开关，绿色表现需要实机验收。`numeric_value` 对生命药表示总生命上限，其余两个当前填 1，不解释成倍率。
 
@@ -77,3 +79,30 @@ python3 tools/test-zao-pills-config.py
 ## 验证范围
 
 测试覆盖已确认完整配方与时长、每种药的独立简介、精确 UInt64 身份、药基等级严格匹配、矿点配额、鱼种与蓝藻概率、一次抽奖的粗制池及原料整包语义、Boss 输出限制、交叉引用、模板场景、重复绑定、无效概率、CSV 转义、错误导出保留旧文件和确定性重新生成。它们不等于服药、视效、活摘、尸体钩子、客户端图标或插件重载的游戏内验收。
+
+## 华子与催化剂：0.2.0 源码交付，未部署
+
+四档华子 ID 为 `huazi.q1` 至 `huazi.q4`，专用 skin 为 `9100000000000000031` 至 `9100000000000000034`；催化剂 ID 为 `neural_catalyst`，skin 为 `9100000000000000035`。当前这五种新增物品的 `icon_key` 为空，暂用原生载体图标，专用美术尚未制作；已有 30 张图标不因此替换。
+
+华子放入快捷栏选中，按一次右键抽一口。成功立即回复 50/200/800/2500 生命，每根 8 口，满耐久 100，每口扣 12.5；满血、四秒间隔未到或模块未就绪时不扣次数。首次使用整叠烟会保留快捷栏中原 UID 的那一根，把剩余完整烟移到空格；没有可用空格则拒绝使用。半根烟显示剩余口数，不能合堆、拆分、修理或装备到动物身上。普通马蹄铁行为保持原样。四秒眩晕使用半透明遮罩和倒计时，服务器拒绝新的枪械/近战/投掷等已核对攻击 RPC，换枪不解除；实际右键上报、遮罩和攻击补丁安装仍需游戏内验收。
+
+间隔与眩晕按玩家保存剩余在线秒数，普通重载和转交不补次数。免疫药尚未开发，本模块仅提供 `ZaoPills_SetSmokingImmunity(BasePlayer, bool)` 给后续插件内部集成；抵消眩晕不消除抽烟间隔。主动解除眩晕仍是待定玩法，首版未提供免费取消入口。存档读取或写入失败时华子使用关闭，不覆盖坏文件；制作/自动填料也会在华子模块未就绪时拒绝，不扣材料。
+
+`smoking_profiles` 工程校验限定每根 1..10000 口、最大耐久不超过载体原生 100、每口耐久成本至少 0.01，保证原生浮点耐久可可靠表达；正式配置仍为每根 8 口。两张新增表保持 schema 1 下可选，完全不含新物品的旧配置缺新表仍有效；有华子物品时不得漏掉对应 profile。至纯配方仍需实际布单栈至少 5000，不能只把示例参考堆叠写大。
+
+四个拾取规则和八个箱变体规则全部默认禁用。只有完整原生 SpawnPointInstance/已注册非临时 SpawnGroup/monument 关系才认可天然来源；通过前置拾取钩子后仍须观察原生 `GiveItem` 成功，才独立抽一次。普通碎片保底 1（80% 为 1，20% 为 2）、红卡保底 1（50% 为 1，40% 为 2，10% 为 3）、高级碎片保底 2（50% 为 2，40% 为 3，10% 为 4）。同一实体两个碎片不乘奖励。新箱来源与原浓缩物/粉末独立，满箱整份跳过，锁箱解锁后交付；武直/坦克/运输直升机事件箱未取得可靠天然出处证明，代码保持关闭，不能仅将 `enabled` 改为 1 就认为它们已支持。
+
+催化剂抽奖结果和实际奖励 UID 独立持久化。交付失败重试同一物品，不重抽；已创建 UID 在重载后无法找到时保留记录供人工核对，不自动补发。正常重载恢复有逻辑测试；进程崩溃时 Rust 存档与 JSON 回执不能跨文件原子提交，不宣称完全解决断电恢复。服务器上的自然刷新关系与新投放尚未验收，本交付不启用奖池。
+
+技术检查使用本机 Rust/Carbon DLL 编译和实际成员提取测试；以下命令均不部署：
+
+```sh
+python3 tools/build-zao-pills.py --check
+python3 tools/compile-zao-pills.py
+python3 tools/test-zao-pills-smoking.py
+python3 tools/test-zao-pills-catalyst.py
+python3 tools/test-zao-pills-rewards.py
+python3 tools/test-zao-pills-transactions.py
+```
+
+部署后管理员仍使用正式道具：`/zaotest give huazi.q4 1`、`/zaotest give neural_catalyst 1`，或 `/zaotest kit drugs` 领取含华子的药品包、`/zaotest kit materials` 领取含 5000 布与催化剂的材料包。管理员入口不改变原生布堆叠；`zao.status` 分别报告总体、华子及催化剂来源就绪状态。本次没有部署，因此这些新 ID 在旧运行版本中不可用。

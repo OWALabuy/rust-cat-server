@@ -52,8 +52,10 @@ public class Inventory { public ItemContainer containerMain=new ItemContainer{ca
 public class BasePlayer { public Inventory inventory=new Inventory(); }
 public class MixingTable { public ItemContainer inventory=new ItemContainer{capacity=6}; }
 public class Program {
- public static Dictionary<string,int> Limits=new Dictionary<string,int> { ["base.q1"]=2000,["base.q4"]=2000,["powder"]=2000,["heart"]=2000,["drug"]=2000,["knife"]=1,["junk"]=2000,["mushroom"]=1000,["metal.fragments"]=1000 };
+ public static Dictionary<string,int> Limits=new Dictionary<string,int> { ["base.q1"]=2000,["base.q4"]=2000,["powder"]=2000,["heart"]=2000,["drug"]=2000,["knife"]=1,["junk"]=2000,["mushroom"]=1000,["metal.fragments"]=1000,["cloth"]=10000,["bio"]=2000,["catalyst"]=2000,["huazi.q4"]=2000 };
  private JArray inputs=new JArray();
+ private bool smokingReady=true;
+ private JObject SmokingProfile(string id)=>id=="huazi.q4"?new JObject():null;
  private static string S(JToken r,string k)=>r[k]?.ToString()??"";
  private static int I(JToken r,string k)=>int.Parse(S(r,k));
  private IEnumerable<JObject> Rows(string table)=>inputs.OfType<JObject>();
@@ -138,6 +140,20 @@ TESTS = r'''
   Require(CraftCount(p.inventory.containerMain.itemList,"metal.fragments")==3000&&CraftCount(p.inventory.containerMain.itemList,"powder")==480,"failed multi-slot fill returned all original materials");
   Require(originals.All(i=>i.parent==p.inventory.containerMain)&&Item.All.All(i=>i.Removed||i.parent!=null),"failed multi-slot fill preserves original stacks and no detached paid items");
   Console.WriteLine("PASS later insertion rejection rolls back multiple same native input stacks");
+  Reset(); p=new BasePlayer(); t=new MixingTable(); t.inventory.capacity=5;
+  r=Recipe("huazi.q4","cloth",5000,"base.q4",12,"bio",8,"heart",1,"catalyst",1);
+  Put(p.inventory.containerMain,"cloth",5000); Put(p.inventory.containerMain,"base.q4",12); Put(p.inventory.containerMain,"bio",8); Put(p.inventory.containerMain,"heart",1); Put(p.inventory.containerMain,"catalyst",1);
+  smokingReady=false; CraftFill(p,t,r,false);
+  Require(t.inventory.itemList.Count==0&&Total("cloth")==5000&&Total("heart")==1,"disabled smoking module moved or consumed ingredients");
+  smokingReady=true; Limits["cloth"]=1000; CraftFill(p,t,r,false);
+  Require(t.inventory.itemList.Count==0&&Total("cloth")==5000&&Total("catalyst")==1,"insufficient native cloth stack capacity moved ingredients");
+  Limits["cloth"]=10000; CraftFill(p,t,r,false);
+  Require(t.inventory.itemList.Count==5&&CraftCount(t.inventory.itemList,"cloth")==5000,"pure cigarette five ingredient types did not fit five-slot station");
+  smokingReady=false; CraftMake(p,t,r,false);
+  Require(Total("huazi.q4")==0&&Total("cloth")==5000&&Total("heart")==1,"disabled smoking module charged a cigarette recipe");
+  smokingReady=true; CraftMake(p,t,r,false);
+  Require(Total("huazi.q4")==1&&Total("cloth")==0&&Total("base.q4")==0&&Total("bio")==0&&Total("heart")==0&&Total("catalyst")==0,"pure cigarette recipe did not consume exactly all five costs once");
+  Console.WriteLine("PASS pure cigarette: module readiness, actual cloth capacity, five-slot filling and exact debit/output");
  }
  public static void Main() { new Program().Test(); }
 }
