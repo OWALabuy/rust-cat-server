@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.2.3")]
+    [Info("OilRigWaves", "OWALabuy", "0.2.4")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -119,10 +119,10 @@ namespace Oxide.Plugins
                 if (Phase != Phase.Settling || !SettlementCommitted) return false;
                 Phase = Phase.AwaitingLoot; LootUntil = 0; return true;
             }
-            public bool StartLoot(double now)
+            public bool StartLoot(double now, int durationSeconds)
             {
-                if (Phase != Phase.AwaitingLoot || !SettlementCommitted || LootUntil != 0) return false;
-                Phase = Phase.Looting; LootUntil = now + 1200; return true;
+                if (Phase != Phase.AwaitingLoot || !SettlementCommitted || LootUntil != 0 || durationSeconds < 1800 || durationSeconds > 3000) return false;
+                Phase = Phase.Looting; LootUntil = now + durationSeconds; return true;
             }
             public bool Cancel(bool fault)
             {
@@ -138,6 +138,16 @@ namespace Oxide.Plugins
             public static bool CanDescend(Delivery current, IEnumerable<Delivery> deliveries, int perWave, Func<ulong, bool> planeCleared)
                 => current != null && deliveries.Where(x => x.Number < current.Number).All(x => x.Arrived(perWave) && planeCleared(x.PlaneId));
             public static int TierIndex(string tier) => Array.IndexOf(new[] { "easy", "medium", "hard", "elite" }, tier);
+            public static int LootSeconds(bool large, int tier)
+            {
+                if (tier < 0 || tier > 3) throw new ArgumentOutOfRangeException(nameof(tier));
+                return (30 + tier * 5 + (large ? 5 : 0)) * 60;
+            }
+            public static bool AllRewardCratesEmpty(IEnumerable<int?> counts)
+            {
+                var values = counts.ToArray();
+                return values.Length > 0 && values.All(count => count.HasValue && count.Value == 0);
+            }
             public static int Waves(bool large, int tier) => (large ? 4 : 3) + tier;
             public static int Crates(bool large, int tier) => (large ? 4 : 2) + tier * 2;
             public static bool SameMap(string saved, string current) => !string.IsNullOrEmpty(saved) && saved == current;
@@ -877,7 +887,7 @@ namespace Oxide.Plugins
                     if (r.Progress.Phase == Phase.Looting)
                     {
                         if (!r.Warned && r.Progress.LootUntil - Now <= settings.LootWarningSeconds) { r.Warned = true; Tell(r, "搜刮即将结束，活动新增箱及未取物品到时清理；原生主箱保留。"); Save(); }
-                        bool empty = r.Entities.Where(x => x.Kind == "crate" || x.Kind == "main").All(x => (Matching(r, x) as StorageContainer)?.inventory?.itemList.Count == 0);
+                        bool empty = Rules.AllRewardCratesEmpty(r.Entities.Where(x => x.Kind == "crate" || x.Kind == "main").Select(x => (Matching(r, x) as StorageContainer)?.inventory?.itemList.Count));
                         if (Now >= r.Progress.LootUntil || empty) Finish(r);
                     }
                     if (IsActive(r)) Display(r);
@@ -919,7 +929,7 @@ namespace Oxide.Plugins
                 r.RewardsApplied = true;
                 if (!r.Progress.CommitLoot(Now) || !Save()) throw new Exception("Settlement commit persistence failed");
                 foreach (var record in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate")) UnlockCrate((HackableLockedCrate)Matching(r, record));
-                Tell(r, "最后一波增援已到场！密码箱已解锁，首次实际打开任一奖励箱才开始全场20分钟搜刮；科学家仍会战斗。无人留场超过20分钟或原生刷新将结束待领取。");
+                Tell(r, $"最后一波增援已到场！密码箱已解锁，首次实际打开任一奖励箱才开始全场{Rules.LootSeconds(r.Layout.Large, Rules.TierIndex(r.Tier)) / 60}分钟搜刮；科学家仍会战斗。无人留场超过20分钟或原生刷新将结束待领取。");
             }
             catch (Exception e)
             {
@@ -1186,7 +1196,7 @@ namespace Oxide.Plugins
             var storage = entity as StorageContainer;
             var loot = player.inventory?.loot;
             if (storage?.inventory == null || loot == null || loot.entitySource != entity || !loot.containers.Contains(storage.inventory)) return;
-            if (!r.Progress.StartLoot(Now)) return;
+            if (!r.Progress.StartLoot(Now, Rules.LootSeconds(r.Layout.Large, Rules.TierIndex(r.Tier)))) return;
             if (!Save())
             {
                 r.LootSuspended = true; r.Progress.Phase = Phase.Review; r.Reason = "First loot-open persistence requires review";
@@ -1195,7 +1205,7 @@ namespace Oxide.Plugins
                 player.EndLooting();
                 Tell(r, "首次搜刮计时保存失败，领取已暂停，请管理员核查。"); return;
             }
-            Tell(r, "队员已首次打开奖励箱，全场共享20分钟搜刮计时现在开始。"); Display(r);
+            Tell(r, $"队员已首次打开奖励箱，全场共享{Rules.LootSeconds(r.Layout.Large, Rules.TierIndex(r.Tier)) / 60}分钟搜刮计时现在开始。"); Display(r);
         }
         private bool TransferAllowed(BasePlayer player, BaseEntity entity)
         {
@@ -1236,7 +1246,7 @@ namespace Oxide.Plugins
             var remaining = Math.Max(0, r.Progress.Expected.Count - r.Progress.Killed.Count);
             int arrived = r.Progress.Deliveries.Count(x => x.Arrived(r.Progress.PerWave));
             string times = r.Progress.Phase == Phase.AwaitingActivation ? "预留 " + Duration(r.Progress.ActivationUntil - Now) : r.Progress.Phase == Phase.AwaitingLoot
-                ? "已解锁，首次开箱后计时20分钟 · 离场宽限 " + (r.Progress.EmptySince == 0 ? "暂停 20:00" : Duration(1200 - (Now - r.Progress.EmptySince)))
+                ? $"已解锁，首次开箱后计时{Rules.LootSeconds(r.Layout.Large, Rules.TierIndex(r.Tier)) / 60}分钟 · 离场宽限 " + (r.Progress.EmptySince == 0 ? "暂停 20:00" : Duration(1200 - (Now - r.Progress.EmptySince)))
                 : r.Progress.Phase == Phase.Looting
                 ? "搜刮 " + Duration(r.Progress.LootUntil - Now) + " · 活动科学家仍在场"
                 : r.Progress.Wave < r.Progress.Waves ? "下波增援 " + Duration(r.Progress.NextWaveAt - Now) + " · 全部到场即解锁"
@@ -1315,7 +1325,7 @@ namespace Oxide.Plugins
                 firstWaveDelaySeconds = 60,
                 waveIntervalSeconds = 60,
                 unlockRule = "all scheduled waves arrived; kills not required",
-                lootTimerRule = "20 minutes after first actual reward-crate open",
+                lootTimerRule = "small: 30/35/40/45 minutes; large: 35/40/45/50 minutes after first actual reward-crate open; all reward crates empty ends early",
                 awaitingFirstOpen = data?.Runs?.Count(r => r.Progress.Phase == Phase.AwaitingLoot) ?? 0,
                 retainedEnemyScenes = data?.Runs?.Count(r => r.Progress.TimedSurvival && !r.RadiationCleaned && r.Progress.Phase == Phase.Finished) ?? 0,
                 pendingEnemyCleanup = data?.Runs?.Count(r => r.RadiationCleanupPending) ?? 0

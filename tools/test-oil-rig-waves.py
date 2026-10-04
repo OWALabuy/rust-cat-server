@@ -183,7 +183,7 @@ static void CleanupTests(){
 }
 sealed class OpenHarness {
  public sealed class EntityRecord {public ulong Id;public string Kind;public BaseEntity Entity;}
- public sealed class Run {public bool Closing,RewardsApplied=true,LootSuspended;public string Reason;public List<ulong> Members=new List<ulong>{1,2};public Progress Progress=new Progress{Phase=Phase.AwaitingLoot,TimedSurvival=true,SettlementCommitted=true};public List<EntityRecord> Entities=new List<EntityRecord>();}
+ public sealed class Run {public ActivationHarness.Layout Layout=new ActivationHarness.Layout();public string Tier="easy";public bool Closing,RewardsApplied=true,LootSuspended;public string Reason;public List<ulong> Members=new List<ulong>{1,2};public Progress Progress=new Progress{Phase=Phase.AwaitingLoot,TimedSurvival=true,SettlementCommitted=true};public List<EntityRecord> Entities=new List<EntityRecord>();}
  public Run Current=new Run();public double Now=1000;public bool Ready=true,Persist=true;public int Saves,Notices,Locks,Displays;public Queue<Action> ticks=new Queue<Action>();
  public HackableLockedCrate Add(string kind,ulong id=1){var c=new HackableLockedCrate();c.net.ID.Value=id;Current.Entities.Add(new EntityRecord{Id=id,Kind=kind,Entity=c});return c;}
  Run Claim(BaseEntity e)=>e!=null&&!e.IsDestroyed&&Current.Entities.Any(x=>x.Id==e.net.ID.Value&&ReferenceEquals(x.Entity,e))?Current:null;
@@ -198,18 +198,30 @@ OPEN_METHOD
  public void Open(BasePlayer p,StorageContainer c){p.inventory.loot.entitySource=c;Hook(p,c);p.inventory.loot.containers.Add(c.inventory);}
 }
 static void ActualOpenTests(){
+ for(int tier=0;tier<4;tier++) foreach(bool large in new[]{false,true}) {
+  var timed=new OpenHarness();timed.Current.Tier=new[]{"easy","medium","hard","elite"}[tier];timed.Current.Layout.Large=large;
+  var reward=timed.Add("main");timed.Open(new BasePlayer(),reward);timed.Flush();
+  var seconds=(30+tier*5+(large?5:0))*60;
+  Check(timed.Current.Progress.LootUntil==1000+seconds,"actual opening uses rig and tier duration");
+  var restored=System.Text.Json.JsonSerializer.Deserialize<Progress>(System.Text.Json.JsonSerializer.Serialize(timed.Current.Progress,new System.Text.Json.JsonSerializerOptions{IncludeFields=true}),new System.Text.Json.JsonSerializerOptions{IncludeFields=true});
+  Check(!restored.StartLoot(2000,3000)&&restored.LootUntil==1000+seconds,"reload and repeated opening preserve absolute deadline for each tier");
+ }
+ Check(Rules.AllRewardCratesEmpty(new int?[]{0,0,0}),"all original and additional reward crates empty ends early");
+ Check(!Rules.AllRewardCratesEmpty(new int?[]{1,0})&&!Rules.AllRewardCratesEmpty(new int?[]{0,1}),"either original or added box still containing items prevents early finish");
+ Check(!Rules.AllRewardCratesEmpty(new int?[]{null,0})&&!Rules.AllRewardCratesEmpty(new int?[]{}),"missing inventory or missing records cannot prove rewards empty");
+
  Check((int)Phase.AwaitingLoot==10&&(int)Phase.Looting==5&&(int)Phase.Finished==7,"new state appended without altering persisted enum values");
  var h=new OpenHarness();var box=h.Add("crate");var player=new BasePlayer();
  for(int i=0;i<5;i++)Check(h.Probe(player,box)==null&&!h.Move(player,box)&&h.Current.Progress.LootUntil==0&&h.Saves==0,"permission and quick-sort probes remain side-effect-free and cannot take unopened rewards");
  h.Hook(player,box);h.Flush();Check(h.Current.Progress.Phase==Phase.AwaitingLoot&&h.Saves==0,"hook without actual entity source or container cannot start timer");
  h.Open(player,box);Check(h.Current.Progress.LootUntil==0,"hook waits for actual container attachment");h.Flush();
- Check(h.Current.Progress.Phase==Phase.Looting&&h.Current.Progress.LootUntil==2200&&h.Saves==1&&h.Notices==1&&h.Move(player,box),"actual reward opening durably starts shared timer before allowing item transfers");
- h.Now=1100;h.Hook(player,box);h.Flush();Check(h.Current.Progress.LootUntil==2200&&h.Saves==1,"repeated opening cannot renew timer");
- var teammate=new BasePlayer{userID=2};var other=h.Add("main",2);h.Open(teammate,other);h.Flush();Check(h.Current.Progress.LootUntil==2200&&h.Saves==1,"other fixed member and original main share same timer");
+ Check(h.Current.Progress.Phase==Phase.Looting&&h.Current.Progress.LootUntil==2800&&h.Saves==1&&h.Notices==1&&h.Move(player,box),"actual reward opening durably starts shared timer before allowing item transfers");
+ h.Now=1100;h.Hook(player,box);h.Flush();Check(h.Current.Progress.LootUntil==2800&&h.Saves==1,"repeated opening cannot renew timer");
+ var teammate=new BasePlayer{userID=2};var other=h.Add("main",2);h.Open(teammate,other);h.Flush();Check(h.Current.Progress.LootUntil==2800&&h.Saves==1,"other fixed member and original main share same timer");
  var missed=new OpenHarness();var missedBox=missed.Add("crate");var missedPlayer=new BasePlayer();
  missedPlayer.inventory.loot.entitySource=missedBox;missedPlayer.inventory.loot.containers.Add(missedBox.inventory);
  Check(missed.Move(missedPlayer,missedBox)&&missed.Current.Progress.Phase==Phase.Looting&&missed.Saves==1,"actual attached loot UI recovers a missed hook before item transfer");
- missed.Move(missedPlayer,missedBox);Check(missed.Saves==1&&missed.Current.Progress.LootUntil==2200,"transfer fallback cannot reset loot deadline");
+ missed.Move(missedPlayer,missedBox);Check(missed.Saves==1&&missed.Current.Progress.LootUntil==2800,"transfer fallback cannot reset loot deadline");
  var denied=new OpenHarness();var deniedBox=denied.Add("crate");var stranger=new BasePlayer{userID=3};stranger.inventory.loot.entitySource=deniedBox;stranger.inventory.loot.containers.Add(deniedBox.inventory);
  Check(!denied.Move(stranger,deniedBox)&&denied.Saves==0,"attached stranger UI cannot start timer or transfer");
  var disk=new OpenHarness{Persist=false};var diskBox=disk.Add("crate");var diskPlayer=new BasePlayer();diskPlayer.inventory.loot.entitySource=diskBox;diskPlayer.inventory.loot.containers.Add(diskBox.inventory);
@@ -239,8 +251,8 @@ static void ActualOpenTests(){
  Check(reloaded.Phase==Phase.AwaitingLoot&&reloaded.LootUntil==0&&reloaded.EmptySince==1234,"persisted awaiting state recovers without inventing loot deadline or resetting absence");
  Check(!Rules.EndAwaitingLootOnRecovery(reloaded,false,true,2000)&&Rules.EndAwaitingLootOnRecovery(reloaded,false,true,2434),"recovery preserves awaiting rewards until existing absence deadline");
  Check(Rules.EndAwaitingLootOnRecovery(reloaded,false,false,1300)&&Rules.EndAwaitingLootOnRecovery(reloaded,true,true,1300),"missing original native main or observed reset ends awaiting reward extras on recovery");
- reloaded.StartLoot(2000);var oldDeadline=reloaded.LootUntil;
- Check(!Rules.EndAwaitingLootOnRecovery(reloaded,true,false,2100)&&!reloaded.StartLoot(2100)&&reloaded.LootUntil==oldDeadline,"already-open loot deadline never restarts or becomes awaiting on reload");
+ reloaded.StartLoot(2000,1800);var oldDeadline=reloaded.LootUntil;
+ Check(!Rules.EndAwaitingLootOnRecovery(reloaded,true,false,2100)&&!reloaded.StartLoot(2100,3000)&&reloaded.LootUntil==oldDeadline,"already-open loot deadline never restarts or becomes awaiting on reload");
 }
 static int checks;
 static void Check(bool ok, string name) { if (!ok) throw new Exception(name); checks++; }
@@ -297,10 +309,10 @@ static void Main() {
  Check(p.CommitLoot(300)&&!p.CommitLoot(400),"existing crates enter awaiting-first-open stage only once");
  Check(p.Phase==Phase.AwaitingLoot&&p.LootUntil==0&&p.CombatOpen,"unlock does not start a timer or stop scientists");
  Check(p.Tick(10000,true)==null&&p.LootUntil==0,"present team awaiting first open has no added hard battle cap");
- Check(p.StartLoot(10000)&&!p.StartLoot(10100),"first actual opening starts one immutable shared deadline");
- Check(p.LootUntil==11200,"twenty minutes measured from actual opening");
+ Check(p.StartLoot(10000,1800)&&!p.StartLoot(10100,3000),"first actual opening starts one immutable shared deadline");
+ Check(p.LootUntil==11800,"thirty minutes measured from actual opening");
  Check(p.Death(10,false,301)&&!p.Death(10,true,301),"even uncredited landed death only changes statistics once");
- Check(p.Phase==Phase.Looting&&p.LootUntil==11200,"scientist death cannot extend loot or dispatch another wave");
+ Check(p.Phase==Phase.Looting&&p.LootUntil==11800,"scientist death cannot extend loot or dispatch another wave");
  p.Phase=Phase.Finished;Check(p.CombatOpen,"surviving scientists remain active after ordinary loot cleanup");
  var legacy=new Progress {Phase=Phase.Finished,SettlementCommitted=true};Check(!legacy.CombatOpen&&legacy.Deliveries.Count==0,"completed legacy schema stays readable without becoming a new survival run");
  for(int tier=0;tier<4;tier++)foreach(bool large in new[]{false,true}) {
