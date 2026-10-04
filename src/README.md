@@ -1,5 +1,7 @@
 # 插件源码与来源
 
+2026-09-23：LocalLab 已从运行目录移除，`plugins/LocalLab.cs` 仅为历史源码。修改后的 Server Info 源码见 [server-info](third-party/server-info/NOTICE.md)。
+
 ## 初始源码快照
 
 - `plugins/LocalLab.cs`：本地 Carbon 热加载验证插件，原文件作者字段为 Codex。

@@ -21,6 +21,7 @@
 
 - `server.pve false` 已写入 `server/public/cfg/server.cfg`，并在当前运行实例实时生效。伤害规则由 TruePVE 管理。
 - TruePVE 使用官方默认 PVE 规则集作为基线：阻止玩家互伤与玩家破坏基地，禁止杀死睡眠玩家；保留玩家攻击 NPC、NPC 攻击玩家以及资源采集。原生队伍共享开启，Friends/Clans 集成关闭。
+- 2026-09-25 针对陌生人播种、收获他人种植盆的反馈，运行配置启用 `Prevent non-ally from looting planters`；规则按种植盆所在工具柜的授权判断，详情与验证边界见 [种植盆保护记录](planter-protection-2026-09-25.md)。
 - PreventLooting 全局保护陌生玩家的箱子、熔炉、尸体、睡眠角色和掉落背包，也阻止陌生人操作熔炉、拾取部署物和授权别人的工具柜。实体主人、原生队友和管理员仍可访问。未引入 Friends 插件。
 - Zone Manager 已加载，当前区域列表为空。没有坐标、范围和区域用途前不创建区域，也不设置 TruePVE 区域映射。
 - Admin Logger 写本地 `adminlog` 日志并同步到服务器控制台；Discord 输出关闭、webhook 为空、排除列表为空。

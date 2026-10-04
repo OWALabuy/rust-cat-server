@@ -75,7 +75,18 @@
 
 已确认需要可配置堆叠。当前本地已有 Carbon 内置 StackManager，无需为基本堆叠功能额外购买插件。
 
-前序只读检查：`carbon/modules/StackManager/config.json` 曾为 `Enabled=false`，全局与类别倍率为 1，单物品配置为空。2026-09-22 实施优先级调查再次核对时，配置已为 `Enabled=true`；此前关闭状态仅为历史快照。本轮没有改动配置，未重新核验具体堆叠参数与游戏行为。见 [最新调查](14-free-plugin-survey.md)。
+前序只读检查：`carbon/modules/StackManager/config.json` 曾为 `Enabled=false`，全局与类别倍率为 1，单物品配置为空。2026-09-22 实施优先级调查再次核对时，配置已为 `Enabled=true`；此前关闭状态仅为历史快照。当轮没有改动配置，未重新核验具体堆叠参数与游戏行为。见 [最新调查](14-free-plugin-survey.md)。
+
+2026-09-25 按服主要求，运行配置仅对六种投掷物设置单物品上限 20：`grenade.f1`、`grenade.beancan`、`grenade.molotov`、`grenade.flashbang`、`grenade.smoke`、`grenade.bee`。修改前配置备份在运行端忽略目录 `carbon/backups/StackManager-before-throwable-stacks-20260925-004808.json`；RCON `c.loadmodule StackManager` 回报配置和数据已重载。全局与武器类别倍率未改，40 毫米榴弹弹药未改。仍需普通玩家实测背包、容器、拆堆、投掷消耗及旧物品堆的表现；不能将模块重载视为游戏内验收。
+
+同日再次按服主要求，对 `syringe.medical`（医用针管）和 `bandage`（绷带）分别设置单物品上限 100。此前原版基础上限分别为 2、3，医疗类别倍率为 2，且两者没有单物品覆盖。修改前配置备份在运行端忽略目录 `carbon/backups/StackManager-before-medical-stacks-20260925-010636.json`；RCON `c.loadmodule StackManager` 回报已重载。医疗类别及其他物品的设置未改，仍需游戏内验证合堆、拆堆、使用一次的扣量与死亡恢复后的数量。
+
+随后按服主要求，仅对 `largemedkit`（大医疗包）追加单物品上限 100；其基础上限为 1。修改前配置备份在运行端忽略目录 `carbon/backups/StackManager-before-large-medkit-stack-20260925-012631.json`，并通过 RCON 重载 StackManager。针管、绷带的 100 上限及其他设置保持不变；大医疗包合堆、拆堆和使用时扣量仍待游戏内验收。
+
+同日夜间，服主确认将整个 `Items` 类别从 2 倍提高至 20 倍，解决箱子、熔炉等基础上限为 1 的普通可放置物堆叠过低。修改前运行配置备份在 `carbon/backups/StackManager-before-items-20x-20260925-234142.json`，随后 RCON `c.loadmodule StackManager` 回报已重载。只读临时诊断在重载前后确认：小木箱、大木箱、普通熔炉和大型熔炉均属于 `Items`，实际堆叠上限从 2 变为 20；电熔炉属 `Electrical`，仍为 2；工具柜属 `Construction`，仍为 1；武直活动使用的 `supply.signal` 属 `Tool`，仍为 1。单物品覆盖的针管 100、木头 10000 均保留。临时诊断插件已卸载并移除，尚待玩家实测普通背包、箱子、Quick Sort 与物品拆堆行为。
+
+2026-09-27 按服主要求提高火箭弹与枪械配件堆叠，归类为便利减负：复用现有 Carbon StackManager 单物品覆盖，六种火箭弹 `ammo.rocket.basic/fire/hv/seeker/smoke/mlrs` 各设 100，当前物品定义中的全部 15 种 `weapon.mod.*` 配件各设 20。防空导弹 `ammo.rocket.sam` 维持实际上限 2000。改善携带和仓储效率，不改制作成本、产量、伤害或奖池。运行配置修改前备份为 `carbon/backups/StackManager-before-rockets-attachments-20260927-195616.json`；`c.loadmodule StackManager` 已成功重载。临时只读诊断逐项确认六种火箭弹实际 stackable=100、15 种配件=20、防空导弹=2000，诊断随后卸载并移除。部分枪口配件有耐久，未新增强制合并不同耐久或皮肤的规则；背包／容器合拆堆、带耐久配件、从堆叠装入枪械及卸下后的数量与耐久守恒仍待游戏内验收。
+
 
 本地配置有全局、类别和单物品设置入口，以及部分特殊容器和物品的限制项。正式启用前确认参数语义并验证特殊物品，不全局盲目放大：带耐久、内容物、克隆体基因、自定义药效或其他实例数据的物品要避免信息丢失。
 
