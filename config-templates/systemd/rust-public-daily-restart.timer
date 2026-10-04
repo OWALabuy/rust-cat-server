@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily 05:00 restart of CatServer (warnings start at 04:55)
+
+[Timer]
+OnCalendar=*-*-* 04:55:00
+AccuracySec=1s
+Persistent=false
+Unit=rust-public-daily-restart.service
+
+[Install]
+WantedBy=timers.target

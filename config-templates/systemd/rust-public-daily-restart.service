@@ -1,0 +1,13 @@
+[Unit]
+Description=Warn, save, and restart CatServer at 05:00 Asia/Shanghai
+Documentation=file:/home/owalabuy/awa/rustserver/docs/daily-restart-2026-09-24.md
+
+[Service]
+Type=oneshot
+User=owalabuy
+Group=owalabuy
+WorkingDirectory=/home/owalabuy/awa/rustserver
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /home/owalabuy/awa/rustserver/tools/daily-restart.py
+ExecStartPost=+/usr/bin/systemctl restart rust-public.service
+TimeoutStartSec=20min
