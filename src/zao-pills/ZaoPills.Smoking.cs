@@ -1,0 +1,390 @@
+        // Independent multi-puff item path. Ordinary horseshoes and tea consumption are untouched.
+        private const string SmokingStatePath = "ZaoPills/Smoking";
+        private const string SmokingStatusPanel = "ZaoPills.Smoking.Status";
+        private const string SmokingDizzyPanel = "ZaoPills.Smoking.Dizziness";
+        private static ZaoPills smokingHost;
+        private Harmony smokingHarmony;
+        private Harmony smokingIdentityHarmony;
+        private Timer smokingTimer;
+        private SmokingStore smokingStore = new SmokingStore();
+        private readonly Dictionary<ulong, double> smokingClocks = new Dictionary<ulong, double>();
+        private readonly Dictionary<ulong, string> smokingUiKeys = new Dictionary<ulong, string>();
+        private readonly HashSet<ulong> smokingImmunePlayers = new HashSet<ulong>();
+        private readonly HashSet<ulong> smokingTransactions = new HashSet<ulong>();
+        private bool smokingReady, smokingLoadFailed;
+
+        private sealed class SmokingStore
+        {
+            public int Version = 1;
+            public string WipeIdentity;
+            public Dictionary<ulong, SmokingClock> Players = new Dictionary<ulong, SmokingClock>();
+        }
+        private sealed class SmokingClock
+        {
+            public double Cooldown, Dizziness;
+            public SmokingClock Copy() => new SmokingClock { Cooldown = Cooldown, Dizziness = Dizziness };
+        }
+
+        private JObject SmokingProfile(string id) => id == null ? null : Rows("smoking_profiles").FirstOrDefault(row => S(row, "item_id") == id);
+        private JObject SmokingProfile(Item item) => IsCustom(item) ? SmokingProfile(ItemId(item)) : null;
+        private bool IsSmokingItem(Item item) => SmokingProfile(item) != null;
+        private int SmokingPuffsLeft(Item item, JObject profile)
+        {
+            float maximum = F(profile, "max_condition"); int puffs = I(profile, "puffs_per_item");
+            if (item == null || !item.hasCondition || maximum <= 0 || puffs <= 0 || float.IsNaN(item.condition) || float.IsInfinity(item.condition) ||
+                item.maxCondition != maximum) return 0;
+            return Math.Max(0, Math.Min(puffs, (int)Math.Floor((double)item.condition * puffs / maximum)));
+        }
+        private float SmokingConditionForPuffs(int remaining, JObject profile)
+        {
+            float maximum = F(profile, "max_condition"); int puffs = I(profile, "puffs_per_item");
+            if (remaining <= 0) return 0;
+            float value = (float)((double)maximum * remaining / puffs);
+            // Native condition is a float. Round upward by at most one representable value,
+            // so floor(condition * puffs / max) retains exactly the intended charge count.
+            // Repeated subtraction accumulates error for non-binary costs such as 100/3.
+            if (Math.Floor((double)value * puffs / maximum) < remaining)
+            {
+                int bits = BitConverter.ToInt32(BitConverter.GetBytes(value), 0);
+                value = BitConverter.ToSingle(BitConverter.GetBytes(bits + 1), 0);
+            }
+            return Math.Min(maximum, value);
+        }
+        private bool SmokingUnused(Item item, JObject profile) => item != null && profile != null && item.hasCondition &&
+            item.condition == F(profile, "max_condition") && item.maxCondition == F(profile, "max_condition");
+        private int SmokingStackLimit(Item item)
+        {
+            JObject profile = SmokingProfile(item);
+            return profile == null ? StackLimit(ItemId(item)) : SmokingUnused(item, profile) ? StackLimit(ItemId(item)) : 1;
+        }
+        private bool SmokingCanStack(Item first, Item second)
+        {
+            JObject profile = SmokingProfile(first);
+            return profile != null && first != second && first != null && second != null && first.IsValid() && second.IsValid() &&
+                ItemId(first) == ItemId(second) && SmokingUnused(first, profile) && SmokingUnused(second, profile) && StackLimit(ItemId(first)) > 1;
+        }
+        private string SmokingDisplayName(Item item, JObject definition)
+        {
+            JObject profile = SmokingProfile(item);
+            string name = S(definition, "display_name");
+            return profile == null || SmokingUnused(item, profile) ? name : name + " [" + SmokingPuffsLeft(item, profile) + "/" + I(profile, "puffs_per_item") + "]";
+        }
+        // Call ONLY when creating a new formal item, never on transfer or normalization.
+        private void InitializeSmokingItem(Item item)
+        {
+            JObject profile = SmokingProfile(item);
+            if (profile == null) return;
+            item.maxCondition = F(profile, "max_condition"); item.condition = item.maxCondition; item.MarkDirty();
+        }
+        private string SmokingFacts(string id)
+        {
+            JObject profile = SmokingProfile(id);
+            return profile == null ? "" : "每口立即回血 " + F(profile, "heal_per_puff").ToString("0", CultureInfo.InvariantCulture) +
+                "，每根 " + I(profile, "puffs_per_item") + " 口；右键抽一口，间隔 " + F(profile, "puff_interval_seconds").ToString("0.#", CultureInfo.InvariantCulture) +
+                " 秒；眩晕 " + F(profile, "dizziness_seconds").ToString("0.#", CultureInfo.InvariantCulture) + " 秒，期间不能攻击。满血不消耗；不能修理或装备给动物。";
+        }
+
+        private void InitSmoking()
+        {
+            if (!Rows("smoking_profiles").Any()) return;
+            smokingHost = this;
+            try
+            {
+                // Identity protection stays installed even if saved state or attack setup fails.
+                // A disabled healing module must not allow partial cigarettes to be repaired/refilled.
+                smokingIdentityHarmony = new Harmony("kitty.zaopills.smoking.identity");
+                smokingIdentityHarmony.Patch(AccessTools.Method(typeof(RepairBench), "RepairAnItem"), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingRepairPrefix)));
+                smokingIdentityHarmony.Patch(AccessTools.Method(typeof(Item), "DoRepair"), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingDoRepairPrefix)));
+                smokingIdentityHarmony.Patch(AccessTools.Method(typeof(Item), "SplitItem"), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingSplitPrefix)),
+                    postfix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingSplitPostfix)));
+                smokingIdentityHarmony.Patch(AccessTools.Method(typeof(ItemContainer), "CanAcceptItem"), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingAcceptPrefix)));
+                if (Interface.Oxide.DataFileSystem.ExistsDatafile(SmokingStatePath)) smokingStore = Interface.Oxide.DataFileSystem.ReadObject<SmokingStore>(SmokingStatePath);
+                if (smokingStore == null || smokingStore.Version != 1 || smokingStore.Players == null) throw new InvalidOperationException("华子计时存档结构无效");
+                foreach (SmokingClock state in smokingStore.Players.Values)
+                    if (state == null || double.IsNaN(state.Cooldown) || double.IsInfinity(state.Cooldown) || state.Cooldown < 0 ||
+                        double.IsNaN(state.Dizziness) || double.IsInfinity(state.Dizziness) || state.Dizziness < 0)
+                        throw new InvalidOperationException("华子计时存档数值无效");
+            }
+            catch (Exception ex) { smokingLoadFailed = true; PrintError("华子使用保持关闭，未覆盖原存档：" + ex.Message); }
+        }
+        private void StartSmoking()
+        {
+            if (smokingLoadFailed || !Rows("smoking_profiles").Any()) return;
+            smokingHost = this;
+            try
+            {
+                if (smokingStore.WipeIdentity != CurrentWipe) { smokingStore = new SmokingStore { WipeIdentity = CurrentWipe }; WriteSmokingState(); }
+                smokingHarmony = new Harmony("kitty.zaopills.smoking");
+                // Patch all weapon dispatchers, but reject only the six verified attack RPC IDs.
+                // Reload, ammo switching, aiming and unrelated RPCs continue normally.
+                int dispatchers = 0;
+                foreach (Type type in typeof(AttackEntity).Assembly.GetTypes().Where(type => typeof(AttackEntity).IsAssignableFrom(type)))
+                {
+                    MethodInfo method = type.GetMethod("OnRpcMessage", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                    if (method == null || method.ReturnType != typeof(bool)) continue;
+                    smokingHarmony.Patch(method, prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingAttackRpcPrefix)));
+                    dispatchers++;
+                }
+                if (dispatchers < 4) throw new InvalidOperationException("未找到足够的原生攻击入口");
+                smokingReady = true;
+                foreach (BasePlayer player in BasePlayer.activePlayerList) SmokingPlayerConnected(player);
+                smokingTimer = timer.Every(0.25f, SmokingTick);
+            }
+            catch (Exception ex)
+            {
+                smokingReady = false; smokingHarmony?.UnpatchAll("kitty.zaopills.smoking");
+                PrintError("华子初始化失败，华子保持关闭，其他药品不受影响：" + ex.Message);
+            }
+        }
+        private void StopSmoking()
+        {
+            smokingReady = false; smokingTimer?.Destroy();
+            try { SaveSmokingState(); }
+            finally
+            {
+                smokingHarmony?.UnpatchAll("kitty.zaopills.smoking");
+                smokingIdentityHarmony?.UnpatchAll("kitty.zaopills.smoking.identity");
+                foreach (BasePlayer player in BasePlayer.activePlayerList) DestroySmokingUi(player);
+                smokingClocks.Clear(); smokingTransactions.Clear(); smokingImmunePlayers.Clear(); smokingHost = null;
+            }
+        }
+        private void WriteSmokingState() => WriteJsonAtomically(SmokingStatePath, smokingStore);
+        private static double SmokingNow() => UnityEngine.Time.realtimeSinceStartup;
+        private SmokingClock AdvanceSmokingPlayer(ulong playerId)
+        {
+            SmokingClock state; double prior;
+            if (!smokingStore.Players.TryGetValue(playerId, out state)) return null;
+            if (smokingClocks.TryGetValue(playerId, out prior))
+            {
+                double now = SmokingNow(), elapsed = Math.Max(0, now - prior);
+                state.Cooldown = Math.Max(0, state.Cooldown - elapsed); state.Dizziness = Math.Max(0, state.Dizziness - elapsed);
+                smokingClocks[playerId] = now;
+            }
+            return state;
+        }
+        private void SaveSmokingState()
+        {
+            if (smokingLoadFailed || !Rows("smoking_profiles").Any()) return;
+            foreach (ulong playerId in smokingClocks.Keys.ToArray()) AdvanceSmokingPlayer(playerId);
+            foreach (ulong playerId in smokingStore.Players.Where(pair => pair.Value.Cooldown <= 0 && pair.Value.Dizziness <= 0).Select(pair => pair.Key).ToArray())
+            { smokingStore.Players.Remove(playerId); smokingClocks.Remove(playerId); }
+            WriteSmokingState();
+        }
+        private void ResetSmokingState()
+        {
+            smokingStore = new SmokingStore { WipeIdentity = CurrentWipe }; smokingClocks.Clear(); smokingImmunePlayers.Clear();
+            foreach (BasePlayer player in BasePlayer.activePlayerList) DestroySmokingUi(player);
+            if (!smokingLoadFailed && Rows("smoking_profiles").Any()) WriteSmokingState();
+        }
+        private void SmokingPlayerConnected(BasePlayer player)
+        {
+            if (player == null || !smokingReady) return;
+            smokingClocks[player.userID] = SmokingNow(); RenderSmokingUi(player);
+        }
+        private void SmokingProtectionPaused()
+        {
+            foreach (ulong playerId in smokingClocks.Keys.ToArray()) AdvanceSmokingPlayer(playerId);
+            smokingClocks.Clear();
+            foreach (BasePlayer player in BasePlayer.activePlayerList) DestroySmokingUi(player);
+            try { SaveSmokingState(); } catch (Exception ex) { smokingReady = false; PrintError("华子暂停计时保存失败，华子保持关闭：" + ex.Message); }
+        }
+        private void SmokingPlayerDisconnected(BasePlayer player)
+        {
+            if (player == null) return;
+            AdvanceSmokingPlayer(player.userID); smokingClocks.Remove(player.userID); smokingUiKeys.Remove(player.userID); DestroySmokingUi(player);
+            try { SaveSmokingState(); } catch (Exception ex) { smokingReady = false; PrintError("华子计时保存失败，使用保持关闭：" + ex.Message); }
+        }
+        // Death preserves the remaining online clock, it does not refresh it or heal on respawn.
+        private void SmokingPlayerDied(BasePlayer player) { if (player != null) { AdvanceSmokingPlayer(player.userID); DestroySmokingUi(player); } }
+        private bool SmokingAttackBlocked(BasePlayer player) => ready && smokingReady && player != null && (AdvanceSmokingPlayer(player.userID)?.Dizziness ?? 0) > 0;
+        private double SmokingDizzinessRemaining(BasePlayer player) => player == null ? 0 : AdvanceSmokingPlayer(player.userID)?.Dizziness ?? 0;
+
+        // Explicit future immunity integration. This removes only dizziness, never puff cooldown.
+        // No immunity drug, timer or arbitrary immunity acquisition is introduced here.
+        [HookMethod("ZaoPills_SetSmokingImmunity")]
+        private bool SmokingSetImmunity(BasePlayer player, bool immune)
+        {
+            if (player == null || !smokingReady) return false;
+            if (immune)
+            {
+                bool existed = smokingImmunePlayers.Contains(player.userID);
+                smokingImmunePlayers.Add(player.userID);
+                if (SmokingClearDizziness(player)) return true;
+                if (!existed) smokingImmunePlayers.Remove(player.userID);
+                return false;
+            }
+            smokingImmunePlayers.Remove(player.userID);
+            return true;
+        }
+        private bool SmokingClearDizziness(BasePlayer player)
+        {
+            if (player == null || !smokingReady) return false;
+            SmokingClock state = AdvanceSmokingPlayer(player.userID);
+            if (state == null) return true;
+            double before = state.Dizziness; state.Dizziness = 0;
+            try { WriteSmokingState(); }
+            catch (Exception ex) { state.Dizziness = before; PrintError("眩晕状态保存失败：" + ex.Message); return false; }
+            smokingUiKeys.Remove(player.userID); RenderSmokingUi(player); return true;
+        }
+
+        private static bool SmokingRepairPrefix(Item itemToRepair) => smokingHost?.IsSmokingItem(itemToRepair) != true;
+        private static bool SmokingDoRepairPrefix(Item __instance) => smokingHost?.IsSmokingItem(__instance) != true;
+        private sealed class SmokingSplitSnapshot { public float Maximum, Condition; }
+        private static bool SmokingSplitPrefix(Item __instance, ref Item __result, out SmokingSplitSnapshot __state)
+        {
+            __state = null;
+            if (smokingHost?.IsSmokingItem(__instance) != true) return true;
+            if (!smokingHost.SmokingUnused(__instance, smokingHost.SmokingProfile(__instance))) { __result = null; return false; }
+            __state = new SmokingSplitSnapshot { Maximum = __instance.maxCondition, Condition = __instance.condition }; return true;
+        }
+        private static void SmokingSplitPostfix(Item __result, SmokingSplitSnapshot __state)
+        {
+            if (__result == null || __state == null) return;
+            __result.maxCondition = __state.Maximum; __result.condition = __state.Condition; __result.MarkDirty();
+        }
+        private static bool SmokingAcceptPrefix(ItemContainer __instance, Item item, ref ItemContainer.CanAcceptResult __result)
+        {
+            if (smokingHost?.IsSmokingItem(item) != true || !(__instance.entityOwner is RidableHorse || __instance.entityOwner is BaseAnimalNPC)) return true;
+            __result = ItemContainer.CanAcceptResult.CannotAccept; return false;
+        }
+        private static bool SmokingIsAttackRpc(uint rpc) => rpc == 3168282921u || rpc == 4088326849u || rpc == 2215098782u ||
+            rpc == 1974840882u || rpc == 1513023343u || rpc == 3749570935u;
+        private static bool SmokingAttackRpcPrefix(BasePlayer player, uint rpc, ref bool __result)
+        {
+            if (!SmokingIsAttackRpc(rpc) || smokingHost?.SmokingAttackBlocked(player) != true) return true;
+            __result = true; return false;
+        }
+        private object SmokingItemAction(Item item, string action, BasePlayer player)
+        {
+            if (!IsSmokingItem(item)) return null;
+            return action == "drop" ? null : (object)false;
+        }
+        private void OnPlayerInput(BasePlayer player, InputState input)
+        {
+            if (player == null || input == null || !smokingReady) return;
+            bool pressed = input.WasJustPressed(BUTTON.FIRE_SECONDARY);
+            if (pressed && IsSmokingItem(player.GetActiveItem())) TrySmokingPuff(player, player.GetActiveItem());
+            if (SmokingAttackBlocked(player))
+            { input.SwallowButton(BUTTON.FIRE_PRIMARY); input.SwallowButton(BUTTON.FIRE_SECONDARY); input.SwallowButton(BUTTON.FIRE_THIRD); }
+        }
+
+        private bool SmokingPrepareOne(BasePlayer player, Item original, out Item remainder)
+        {
+            remainder = null;
+            if (original.amount == 1) return true;
+            // Only untouched stacks can ever be split into complete cigarettes.
+            if (!SmokingUnused(original, SmokingProfile(original))) return false;
+            foreach (ItemContainer container in new[] { player.inventory.containerBelt, player.inventory.containerMain })
+            {
+                if (container == null) continue;
+                for (int slot = 0; slot < container.capacity; slot++)
+                {
+                    if (container.GetSlot(slot) != null) continue;
+                    int remainingAmount = original.amount - 1;
+                    Item split = original.SplitItem(remainingAmount);
+                    if (split == null) return false;
+                    InitializeSmokingItem(split);
+                    if (split.MoveToContainer(container, slot, allowStack: false, allowSwap: false)) { remainder = split; return true; }
+                    split.Remove(); original.amount += remainingAmount; original.MarkDirty();
+                }
+            }
+            return false;
+        }
+        private void SmokingUndoSplit(Item original, Item remainder)
+        {
+            if (remainder == null) return;
+            int amount = remainder.amount; remainder.Remove(); original.amount += amount; original.MarkDirty();
+        }
+        private bool TrySmokingPuff(BasePlayer player, Item original)
+        {
+            if (!ready || !smokingReady || player == null || original == null || !original.IsValid() || player.inventory == null ||
+                !player.IsConnected || player.IsDead() || player.IsSleeping() || player.IsWounded() || player.IsRestrained || !player.CanInteract() ||
+                player.GetActiveItem() != original || original.parent != player.inventory.containerBelt || !smokingTransactions.Add(player.userID)) return false;
+            try
+            {
+                JObject profile = SmokingProfile(original);
+                if (profile == null || SmokingPuffsLeft(original, profile) <= 0 || player.health >= player.MaxHealth()) return false;
+                SmokingClock previous = AdvanceSmokingPlayer(player.userID);
+                if (previous != null && previous.Cooldown > 0) return false;
+                if (float.IsNaN(player.health) || float.IsInfinity(player.health)) return false;
+                float maximumHealth = player.MaxHealth();
+                if (maximumHealth <= 0 || float.IsNaN(maximumHealth) || float.IsInfinity(maximumHealth)) return false;
+                float nextHealth = Math.Min(maximumHealth, player.health + F(profile, "heal_per_puff"));
+                if (nextHealth <= player.health) return false;
+                Item remainder;
+                if (!SmokingPrepareOne(player, original, out remainder)) { player.ChatMessage("抽华子需要一个空格放置剩余整根华子；本次未消耗。"); return false; }
+                Item consumed = original; // Preserve active UID and belt slot, so further clicks use this same cigarette.
+                SmokingClock before = previous?.Copy();
+                var next = new SmokingClock { Cooldown = F(profile, "puff_interval_seconds"), Dizziness = smokingImmunePlayers.Contains(player.userID) ? 0 : F(profile, "dizziness_seconds") };
+                // Make the visible penalty available before committing any resource or health change.
+                if (next.Dizziness > 0 && !ShowSmokingDizziness(player)) { SmokingUndoSplit(original, remainder); return false; }
+                smokingStore.Players[player.userID] = next; smokingClocks[player.userID] = SmokingNow();
+                try { WriteSmokingState(); }
+                catch (Exception ex)
+                {
+                    if (before == null) smokingStore.Players.Remove(player.userID); else smokingStore.Players[player.userID] = before;
+                    SmokingUndoSplit(original, remainder); DestroySmokingUi(player); smokingReady = false;
+                    PrintError("华子计时写入失败，本次未治疗或消耗，华子保持关闭：" + ex.Message); return false;
+                }
+                int remainingPuffs = SmokingPuffsLeft(consumed, profile) - 1;
+                consumed.condition = SmokingConditionForPuffs(remainingPuffs, profile);
+                // Native Heal also changes bleeding in some server versions. Change health only.
+                player.health = nextHealth; player.SendNetworkUpdateImmediate();
+                if (SmokingPuffsLeft(consumed, profile) == 0) consumed.Remove();
+                else { OnItemAddedToContainer(consumed.parent, consumed); consumed.MarkDirty(); }
+                smokingUiKeys.Remove(player.userID); RenderSmokingUi(player);
+                return true;
+            }
+            finally { smokingTransactions.Remove(player.userID); }
+        }
+
+        private void SmokingTick()
+        {
+            if (!ready) return;
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
+            {
+                if (player == null || !player.IsConnected) continue;
+                AdvanceSmokingPlayer(player.userID); RenderSmokingUi(player);
+            }
+        }
+        private bool ShowSmokingDizziness(BasePlayer player)
+        {
+            CuiHelper.DestroyUi(player, SmokingDizzyPanel);
+            var ui = new CuiElementContainer();
+            ui.Add(new CuiPanel { Image = { Color = "0.23 0.17 0.07 0.38", Sprite = "assets/content/ui/ui.background.tile.psd", BlocksRaycast = false },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" }, CursorEnabled = false, KeyboardEnabled = false }, "Overlay", SmokingDizzyPanel);
+            // Noticeable static tint and dark edges; no claim of native blur, smoking model or animation.
+            ui.Add(new CuiPanel { Image = { Color = "0.05 0.025 0.01 0.5", BlocksRaycast = false }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0.12" } }, SmokingDizzyPanel);
+            ui.Add(new CuiPanel { Image = { Color = "0.05 0.025 0.01 0.5", BlocksRaycast = false }, RectTransform = { AnchorMin = "0 0.88", AnchorMax = "1 1" } }, SmokingDizzyPanel);
+            return CuiHelper.AddUi(player, ui);
+        }
+        private void RenderSmokingUi(BasePlayer player)
+        {
+            if (!ready || !smokingReady || player == null || !player.IsConnected || player.IsDead() || player.IsSleeping()) { DestroySmokingUi(player); return; }
+            SmokingClock state = AdvanceSmokingPlayer(player.userID);
+            Item active = player.GetActiveItem(); JObject profile = SmokingProfile(active);
+            string text = profile == null ? "" : S(items[ItemId(active)], "display_name") + " · 剩余 " + SmokingPuffsLeft(active, profile) + "/" + I(profile, "puffs_per_item") + " 口 · 右键抽一口";
+            int cooldown = (int)Math.Ceiling(state?.Cooldown ?? 0), dizzy = (int)Math.Ceiling(state?.Dizziness ?? 0);
+            if (cooldown > 0) text += (text.Length > 0 ? "\n" : "") + "再次使用：" + cooldown + " 秒";
+            if (dizzy > 0) text += " · 眩晕，不能攻击：" + dizzy + " 秒";
+            string key = text + ":" + (dizzy > 0); string prior;
+            if (smokingUiKeys.TryGetValue(player.userID, out prior) && prior == key) return;
+            if (dizzy <= 0) CuiHelper.DestroyUi(player, SmokingDizzyPanel);
+            else if (prior == null && !ShowSmokingDizziness(player)) return;
+            CuiHelper.DestroyUi(player, SmokingStatusPanel);
+            if (text.Length > 0)
+            {
+                var ui = new CuiElementContainer();
+                ui.Add(new CuiPanel { Image = { Color = "0.08 0.07 0.04 0.85", BlocksRaycast = false },
+                    RectTransform = { AnchorMin = "0.32 0.19", AnchorMax = "0.68 0.25" }, CursorEnabled = false, KeyboardEnabled = false }, "Overlay", SmokingStatusPanel);
+                ui.Add(new CuiLabel { Text = { Text = text, Align = TextAnchor.MiddleCenter, FontSize = 14, Color = "1 0.94 0.75 1" },
+                    RectTransform = { AnchorMin = "0.01 0", AnchorMax = "0.99 1" } }, SmokingStatusPanel);
+                if (!CuiHelper.AddUi(player, ui)) return;
+            }
+            smokingUiKeys[player.userID] = key;
+        }
+        private void DestroySmokingUi(BasePlayer player)
+        {
+            if (player == null) return;
+            CuiHelper.DestroyUi(player, SmokingStatusPanel); CuiHelper.DestroyUi(player, SmokingDizzyPanel); smokingUiKeys.Remove(player.userID);
+        }
