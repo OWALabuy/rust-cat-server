@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.2.4")]
+    [Info("OilRigWaves", "OWALabuy", "0.2.5")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -26,6 +26,14 @@ namespace Oxide.Plugins
         private Settings settings;
         private State data;
         private Run spawningPassengers;
+        private sealed class CorpseDropContext
+        {
+            public NPCPlayerCorpse Corpse;
+            public Run Run;
+            public DroppedItemContainer Bag;
+            public HashSet<Item> Items;
+        }
+        private static CorpseDropContext corpseDrop;
         private readonly Dictionary<ulong, Run> owned = new Dictionary<ulong, Run>();
         private readonly HashSet<string> startingSites = new HashSet<string>();
         private readonly Dictionary<string, Run> sites = new Dictionary<string, Run>();
@@ -395,6 +403,11 @@ namespace Oxide.Plugins
                 if (storage == null || corpse == null || storage.ReturnType != typeof(object) || corpse.ReturnType != typeof(object)) throw new Exception("PreventLooting method signatures changed");
                 patches.Patch(storage, prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(PreventStorage)));
                 patches.Patch(corpse, prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(PreventCorpse)));
+                patches.Patch(typeof(LootableCorpse).GetMethod(nameof(LootableCorpse.DropItems)),
+                    prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforeCorpseDrop)),
+                    finalizer: new HarmonyMethod(typeof(OilRigWaves), nameof(AfterCorpseDrop)));
+                patches.Patch(typeof(DroppedItemContainer).GetMethod(nameof(DroppedItemContainer.TakeFrom)),
+                    prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforeCorpseBagTakeFrom)));
                 // Scoped guard also covers plugins calling StartHacking directly, outside CanHackCrate.
                 patches.Patch(typeof(HackableLockedCrate).GetMethod(nameof(HackableLockedCrate.StartHacking)), prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(PreventNativeHack)));
                 patches.Patch(typeof(CH47AIBrain.LandState).GetMethod(nameof(CH47AIBrain.LandState.StateThink)), prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforeTransportLanding)));
@@ -775,6 +788,13 @@ namespace Oxide.Plugins
         }
         private void OnEntitySpawned(BaseNetworkable entity)
         {
+            if (corpseDrop != null && entity is DroppedItemContainer bag && ReferenceEquals(bag, corpseDrop.Bag))
+            {
+                // Bags use the same loot/cleanup lifecycle as their source corpses.
+                Record(corpseDrop.Run, bag, "corpse");
+                if (!Save()) corpseDrop.Run.LootSuspended = true;
+                return;
+            }
             var npc = entity as HumanNPC;
             var r = spawningPassengers;
             if (r == null || npc == null || npc.PrefabName != r.Layout.HeavyPassengerPrefab) return;
@@ -1088,6 +1108,45 @@ namespace Oxide.Plugins
             }
             return Claim(hit.WeaponPrefab);
         }
+        // BEGIN CORPSE FIRE -- production methods exercised by the offline harness.
+        private bool CanBurnCorpse(Run r, BaseCombatEntity victim, HitInfo hit)
+        {
+            if (!(victim is NPCPlayerCorpse) || hit == null || ioFailed || r.Closing || !CombatEnabled(r) || !PositionIn(r, victim.transform.position)) return false;
+            float heat = hit.damageTypes.Get(Rust.DamageType.Heat);
+            if (heat <= 0 || hit.damageTypes.Total() != heat) return false;
+            var player = hit.InitiatorPlayer;
+            if (player == null && hit.Initiator is FireBall fire)
+                player = fire.creatorEntity as BasePlayer ?? BasePlayer.FindByID(fire.OwnerID);
+            return MemberIn(r, player) && LootRule(player, victim) == null;
+        }
+        private static void BeforeCorpseDrop(LootableCorpse __instance, out CorpseDropContext __state)
+        {
+            __state = corpseDrop;
+            corpseDrop = null;
+            var plugin = instance;
+            var corpse = __instance as NPCPlayerCorpse;
+            Run r;
+            // Native destruction can already mark the corpse destroyed; verify its recorded identity directly.
+            if (plugin == null || corpse?.net == null || !plugin.owned.TryGetValue(corpse.net.ID.Value, out r) ||
+                !Rules.SameMap(r.MapId, SaveRestore.WipeId) || corpse.OwnerID != r.Token ||
+                !r.Entities.Any(x => x.Id == corpse.net.ID.Value && x.Kind == "corpse" && x.Prefab == corpse.PrefabName)) return;
+            corpseDrop = new CorpseDropContext { Corpse = corpse, Run = r,
+                Items = new HashSet<Item>((corpse.containers ?? new ItemContainer[0]).Where(c => c != null).SelectMany(c => c.itemList)) };
+        }
+        private static void AfterCorpseDrop(CorpseDropContext __state) { corpseDrop = __state; }
+        private static void BeforeCorpseBagTakeFrom(DroppedItemContainer __instance, ItemContainer[] __0, float __1)
+        {
+            // ItemContainer.Drop fills the bag BEFORE Spawn; bind the exact native destination now.
+            if (corpseDrop != null && corpseDrop.Bag == null && __1 == 0f &&
+                ReferenceEquals(__0, corpseDrop.Corpse.containers)) corpseDrop.Bag = __instance;
+        }
+        private bool NativeCorpseBagTransfer(ItemContainer destination, Item item, BasePlayer player)
+        {
+            var scope = corpseDrop;
+            return player == null && scope != null && item != null && scope.Items.Contains(item) &&
+                scope.Bag != null && destination != null && destination == scope.Bag.inventory;
+        }
+        // END CORPSE FIRE
         private bool Enemy(Run r, BaseEntity e) => e?.net != null && r.Entities.Any(x => x.Id == e.net.ID.Value && (x.Kind == "npc" || x.Kind == "plane"));
         private static object Block(HitInfo hit) { hit.damageTypes.ScaleAll(0); hit.HitMaterial = 0; hit.DoHitEffects = false; return true; }
         private object DamageRule(BaseCombatEntity victim, HitInfo hit, bool truePve)
@@ -1108,6 +1167,7 @@ namespace Oxide.Plugins
                     { if (player != null) Notice(player, "仅本场固定成员在活动区内可攻击活动敌人。"); Block(hit); return truePve ? (object)false : true; }
                     return truePve ? (object)true : null;
                 }
+                if (CanBurnCorpse(target, victim, hit)) return truePve ? (object)true : null;
                 // Crates/corpses are loot, not combat targets; avoids physics destruction/loot scattering.
                 Block(hit); return truePve ? (object)false : true;
             }
@@ -1234,6 +1294,7 @@ namespace Oxide.Plugins
         }
         private object CanAcceptItem(ItemContainer destination, Item item, int targetPos, BasePlayer player)
         {
+            if (NativeCorpseBagTransfer(destination, item, player)) return null;
             var source = item?.parent?.entityOwner;
             if (source == null || Claim(source) == null || destination == item.parent) return null;
             // Covers direct server-side MoveToContainer calls as well as player inventory RPC.

@@ -73,3 +73,9 @@ chat group list
 ## 2026-10-03 铁路多余车厢清理规则（最新）
 
 服主追加确认允许玩家使用任何武器伤害车厢，已改为TruePVE的rail_wagons实体组及players can hurt rail_wagons规则，撤下TrainRocketDamage。普通车厢按原版伤害和死亡流程处理，车头保持原规则，装甲活动列车继续由活动插件保护；普通玩家挂接使用的车厢也可以被其他玩家攻击。玩家互伤、建筑及其他车辆规则未扩大。配置合并片段在config-templates/pve-essentials/TruePVE.train-wagons.patch.json，切换及实机验收边界见[车厢清理记录](train-rocket-damage-2026-10-03.md)。
+
+## NPC尸体火焰清理（2026-10-04）
+
+服主确认允许燃烧瓶烧毁NPC尸体、按原生流程变成包，亦适用于油井活动的固定队员。TruePVE默认规则集新增npc_corpses实体组（仅NPCPlayerCorpse）及fire can hurt npc_corpses规则，合并片段见config-templates/pve-essentials/TruePVE.npc-corpse-fire.patch.json。原规则anything can hurt dispensers已经覆盖NPC尸体，玩家署名的火焰亦按该规则放行；新增规则用于明确这一许可，不据此声称修复了所有火焰表现。实体组按实际类型精确匹配，不把玩家尸体纳入新增组。
+
+活动尸体原先另被OilRigWaves的CanEntityTakeDamage及OnEntityTakeDamage阻止，无法仅用TruePVE规则覆盖。0.2.5只允许活动区内有效固定成员的纯Heat伤害清理本场NPC尸体；奖励箱、包、旁观玩家和活动外来源仍按原保护处理。伤害量、燃烧瓶成本与战利品沿用原版，不新增物品或抽奖；包继承活动归属和原有尸体清理/恢复生命周期。此变更属于便利减负及活动保护边界调整，提高集中搜刮效率，不改变每具尸体产出。详见[开发与部署记录](oil-rig-waves-development-2026-09-26.md)。

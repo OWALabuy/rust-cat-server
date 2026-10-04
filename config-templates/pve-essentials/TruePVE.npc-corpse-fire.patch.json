@@ -1,0 +1,17 @@
+{
+  "Entity Groups": [
+    {
+      "name": "npc_corpses",
+      "members": "NPCPlayerCorpse",
+      "exclusions": ""
+    }
+  ],
+  "RuleSets": [
+    {
+      "name": "default",
+      "rules": [
+        "fire can hurt npc_corpses"
+      ]
+    }
+  ]
+}
