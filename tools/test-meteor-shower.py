@@ -35,12 +35,12 @@ parts[1] = parts[1].replace('sealed class Settings', 'sealed partial class Setti
 base.SOURCE = SOURCE[SOURCE.rindex('        private sealed partial class Settings'):]
 parts.append(extract(r'^        private sealed partial class Settings'))
 base.SOURCE = SOURCE
-for name in ('PointOverride', 'PointPlan', 'EventState', 'CrateRecord', 'CrateDebt', 'ChargeTicket', 'Corridor'):
+for name in ('MapMarkerSettings', 'PointOverride', 'PointPlan', 'EventState', 'CrateRecord', 'CrateDebt', 'ChargeTicket', 'Corridor'):
     parts.append(extract(r'^        private (?:sealed )?(?:class|struct) ' + name + r'\b'))
 for name in ('ValidateEventConfig', 'LoadEventState', 'RandomInterval', 'SaveEventState', 'TrackCrate', 'QueueRefund', 'ProcessRefunds',
              'RefreshScene', 'SegmentDistance', 'ValidateEventSite', 'PickMineral', 'BeginWave', 'TickEvent', 'PlanTick', 'PostponeWave', 'StartLaunches',
              'FlightClear', 'CreateEventOre', 'Launch', 'ValidateLanding', 'CancelWave', 'Admin', 'EventStatus', 'EventStart',
-             'EventPreview', 'EventStop', 'EventAuto', 'EventAudit', 'OverlapsNoBuild', 'FulfillCrate', 'MarkCrateOpened', 'UpdateTicketPositions'):
+             'WantsMapMarker', 'MapMarkerLabel', 'RemoveMapMarkers', 'RefreshMapMarkers', 'MapMarkersCommand', 'EventPreview', 'EventStop', 'EventAuto', 'EventAudit', 'OverlapsNoBuild', 'FulfillCrate', 'MarkCrateOpened', 'UpdateTicketPositions'):
     pattern = r'^        (?:private|public) (?:static )?[^\n]+\b' + name + r'\('
     if name == 'RandomInterval':
         parts.append(re.search(pattern + r'[^;]+;', SOURCE, re.M).group())
@@ -48,6 +48,9 @@ for name in ('ValidateEventConfig', 'LoadEventState', 'RandomInterval', 'SaveEve
         parts.append(extract(pattern))
 for name in ('Tier', 'C4Required', 'FlightPoint', 'Gap'):
     parts.append(re.search(r'^        private (?:static )?[^\n]+\b' + name + r'\([^;]+;', SOURCE, re.M).group())
+
+for marker_const in ('NameMarkerPrefab', 'RadiusMarkerPrefab'):
+    parts.append(re.search(r'^        private const string ' + marker_const + r' = [^;]+;', SOURCE, re.M).group())
 
 # Exercise the actual i18n helpers with per-player language and English fallback.
 parts.append(extract(r'^        protected override void LoadDefaultMessages\(').replace('protected override', 'private'))
@@ -62,6 +65,13 @@ stubs = stubs.replace('class MeteorShower {', 'class MeteorShower {private FakeL
 stubs += r'''
 class FakeLang {public Dictionary<string,Dictionary<string,string>> Tables=new Dictionary<string,Dictionary<string,string>>();public Dictionary<string,string> Languages=new Dictionary<string,string>();public void RegisterMessages(Dictionary<string,string> texts,object plugin,string language){Tables[language]=texts;}public string GetMessage(string key,object plugin,string userId){string locale=userId!=null&&Languages.TryGetValue(userId,out var selected)?selected:"en";return Tables.TryGetValue(locale,out var table)&&table.TryGetValue(key,out var found)?found:Tables["en"].TryGetValue(key,out var english)?english:key;}}
 '''
+stubs = stubs.replace('struct Vector3 {', 'struct Color {public float r,g,b,a;public Color(float red,float green,float blue){r=red;g=green;b=blue;a=1;}public static Color black=>new Color(0,0,0); }\n struct Vector3 {')
+stubs = stubs.replace('class BaseEntity : BaseNetworkable {', 'class BaseEntity : BaseNetworkable {public bool enabled=true;public void SendNetworkUpdate(){}')
+stubs = stubs.replace('class ResourceEntity :', r'''
+class MapMarkerGenericRadius:BaseEntity {public float radius,alpha;public Color color1,color2;public int Updates;public void SendUpdate(){Updates++;}}
+class VendingMachineMapMarker:BaseEntity {public string markerShopName;public static bool FailSpawn;public override void Spawn(){if(FailSpawn)throw new Exception("marker spawn failure");}}
+class ResourceEntity :''')
+stubs = stubs.replace('public string GetMessage(string key,object plugin,string userId)', 'public string GetMessageByLanguage(string key,object plugin,string locale){return Tables.TryGetValue(locale,out var t)&&t.TryGetValue(key,out var value)?value:Tables["en"].TryGetValue(key,out var fallback)?fallback:key;}public string GetMessage(string key,object plugin,string userId)')
 stubs = stubs.replace('class Plugin {', 'class Plugin {public object Call(string name,params object[] args)=>name=="GetZoneIDs"?Array.Empty<string>():null;')
 stubs = stubs.replace('class JsonPropertyAttribute', 'class PluginReferenceAttribute:Attribute {} class JsonPropertyAttribute')
 stubs = stubs.replace('struct Bounds {public Vector3 center,size;}', '''struct Bounds {public Vector3 center,size;public Bounds(Vector3 c,Vector3 s){center=c;size=s;}public Vector3 min=>center-size*.5f;public Vector3 max=>center+size*.5f;public void Expand(float n){size+=Vector3.one*n;}public bool Contains(Vector3 p)=>p.x>=min.x&&p.x<=max.x&&p.y>=min.y&&p.y<=max.y&&p.z>=min.z&&p.z<=max.z;public bool IntersectRay(Ray ray,out float distance){distance=0;return false;}}''')
@@ -76,7 +86,7 @@ stubs = stubs.replace('public virtual void Spawn() {} public BaseEntity', 'publi
 stubs = stubs.replace('class ResourceEntity :', 'class WorldBounds {public Bounds Bounds;public Bounds ToBounds()=>Bounds;}class BuildingBlock:BaseEntity {}class BaseVehicle:BaseEntity {}\nclass ResourceEntity :')
 stubs = stubs.replace('public ItemContainer inventory=new ItemContainer();', 'public bool isLootable=true;public ItemContainer inventory=new ItemContainer();')
 stubs = stubs.replace('public FlagScope StartSetFlags', 'public bool IsFullyHacked()=>Flags.TryGetValue(Flag_FullyHacked,out var f)&&f;public FlagScope StartSetFlags')
-stubs = stubs.replace('var n=Next;Next=null;', 'var n=Next;Next=null;if(n==null&&AutoFactory)n=prefab.Contains("crate")?(prefab.Contains("hackable")?(BaseEntity)new HackableLockedCrate():new LootContainer()):new OreResourceEntity();if(n!=null)BaseNetworkable.serverEntities.Add(n);')
+stubs = stubs.replace('var n=Next;Next=null;', 'var n=Next;Next=null;if(n==null&&AutoFactory)n=prefab.Contains("genericradiusmarker")?(BaseEntity)new MapMarkerGenericRadius():prefab.Contains("vending_mapmarker")?new VendingMachineMapMarker():prefab.Contains("crate")?(prefab.Contains("hackable")?(BaseEntity)new HackableLockedCrate():new LootContainer()):new OreResourceEntity();if(n!=null)BaseNetworkable.serverEntities.Add(n);')
 stubs = stubs.replace('public BaseEntity Next;public int Calls;', 'public bool AutoFactory;public BaseEntity Next;public int Calls;')
 stubs = stubs.replace('class Timers {public void Every(float delay,Action a) {}}', 'class Timers {public List<Action> Repeats=new List<Action>();public void Every(float delay,Action a) {}public void Repeat(float d,int count,Action a){Repeats.Add(a);}public void Step(){foreach(var a in Repeats.ToArray())a();}}')
 stubs += '''
@@ -92,7 +102,7 @@ stubs += '''
 stubs = stubs.replace('class MeteorShower {', 'static class ConVar {public static class Server {public static int seed=42,worldsize=4000;}}static class SaveRestore {public static DateTime SaveCreatedTime=new DateTime(2026,10,3,0,0,0,DateTimeKind.Utc);}\nclass MeteorShower {')
 # Reuse actual-core regression scenarios; fixture reset is isolated from live data.
 tests = base.TESTS[:base.TESTS.index(' static void Main(){')].replace('MeteorShowerPrototype', 'MeteorShower')
-tests = tests.replace('Time.realtimeSinceStartup=0;Interface.', 'Time.realtimeSinceStartup=0;BasePlayer.activePlayerList.Clear();Snapshots.Clear();BaseNetworkable.serverEntities.Clear();GameManager.server.AutoFactory=false;Interface.')
+tests = tests.replace('Time.realtimeSinceStartup=0;Interface.', 'Time.realtimeSinceStartup=0;BasePlayer.activePlayerList.Clear();VendingMachineMapMarker.FailSpawn=false;Snapshots.Clear();BaseNetworkable.serverEntities.Clear();GameManager.server.AutoFactory=false;Interface.')
 tests = tests.replace('模拟返还', 'simulated refund')
 tests = tests.replace('t.settings.Enabled=true;', 't.LoadDefaultMessages();t.settings.Enabled=true;')
 # Formal unload preserves earned crates; each isolated Boot starts a new fake world.
@@ -116,6 +126,22 @@ tests += r'''
    Check(plans.Count(p=>p.Width==30&&p.ContainsCrate)==1&&plans.Count(p=>p.Width==20&&p.ContainsCrate)==2&&plans.Where(p=>p.Width==10).All(p=>!p.ContainsCrate),"default sizes and boxes");
    Check(t.Chats.Count==1&&!t.Chats[0].Contains("X")&&Near((float)t.eventState.DueUtc-(float)t.Now,300),"generic five-minute warning");t.Unload();
   }
+  var markers=Boot(true);GameManager.server.AutoFactory=true;var medium=NewNode(markers,"sulfur",20);medium.Wave="own";markers.RefreshMapMarkers(medium);
+  Check(medium.NameMarker!=null&&medium.RadiusMarker!=null&&medium.NameMarker.markerShopName.Contains("中型")&&medium.NameMarker.markerShopName.Contains("Medium")&&medium.NameMarker.markerShopName.Contains("sulfur")&&medium.NameMarker.markerShopName.Contains("20"),"default medium marker bilingual mineral size");
+  Check(!medium.NameMarker.enableSaving&&!medium.RadiusMarker.enableSaving&&!medium.NameMarker.enabled&&medium.NameMarker.OwnerID==0&&Near(medium.RadiusMarker.radius,.18f),"markers public non-saving with native radius");
+  int markerCalls=GameManager.server.Calls;markers.RefreshMapMarkers(medium);markers.Sweep();Check(GameManager.server.Calls==markerCalls,"marker refresh never duplicates pair");
+  markers.settings.MapMarkers.LabelLanguage="en";markers.RefreshMapMarkers(medium);Check(!medium.NameMarker.markerShopName.Contains("中型")&&medium.NameMarker.markerShopName.Contains("Medium"),"shared map label language configurable");
+  var small=NewNode(markers,"stone",10);small.Wave="own";markers.RefreshMapMarkers(small);Check(small.NameMarker==null&&small.RadiusMarker==null,"small unmarked by default");markers.settings.MapMarkers.ShowSmall=true;markers.RefreshMapMarkers(small);Check(small.NameMarker!=null,"small optional marker");
+  var large=NewNode(markers,"metal",30);large.Wave="own";markers.RefreshMapMarkers(large);Check(large.NameMarker!=null&&large.RadiusMarker.color1.r==1,"large orange pair by default");
+  var hidden=NewNode(markers,"hqm",20);hidden.Wave="own";hidden.Preview=true;markers.RefreshMapMarkers(hidden);Check(hidden.NameMarker==null,"preview unmarked");hidden.Preview=false;hidden.Falling=true;markers.RefreshMapMarkers(hidden);Check(hidden.NameMarker==null,"falling point not leaked");hidden.Falling=false;hidden.Wave=null;markers.RefreshMapMarkers(hidden);Check(hidden.NameMarker==null,"manual diagnostic nodes unmarked");
+  var foreign=new MapMarkerGenericRadius();int stockBefore=medium.Stock.Remaining;var removedName=medium.NameMarker;var removedRadius=medium.RadiusMarker;markers.MapMarkersCommand(Command(null,"off"));Check(removedName.IsDestroyed&&removedRadius.IsDestroyed&&medium.Stock.Remaining==stockBefore&&markers.nodes.ContainsKey(medium.Id)&&!foreign.IsDestroyed,"global off removes only own markers preserving ores and stock");
+  markers.MapMarkersCommand(Command(new BasePlayer(),"on"));Check(!markers.settings.MapMarkers.Enabled,"ordinary players cannot enable map markers");markers.MapMarkersCommand(Command(null,"on"));Check(medium.NameMarker!=null&&medium.Stock.Remaining==stockBefore,"admin toggle restores marker without resources");
+  removedName=medium.NameMarker;removedRadius=medium.RadiusMarker;markers.RemoveNode(medium);Check(removedName.IsDestroyed&&removedRadius.IsDestroyed&&!foreign.IsDestroyed,"remove or swap cleans marker pair only");
+  var depletedName=large.NameMarker;var depletedRadius=large.RadiusMarker;large.Stock.Claim(large.Stock.Available,false);markers.CompleteNode(large);Check(depletedName.IsDestroyed&&depletedRadius.IsDestroyed,"depletion removes markers before public crate");
+  var killedName=small.NameMarker;var killedRadius=small.RadiusMarker;small.Ore.Kill();markers.OnEntityKill(small.Ore);Check(killedName.IsDestroyed&&killedRadius.IsDestroyed,"external ore death clears markers");markers.Unload();
+  markers=Boot(true);GameManager.server.AutoFactory=true;medium=NewNode(markers,"hqm",20);medium.Wave="own";VendingMachineMapMarker.FailSpawn=true;markers.RefreshMapMarkers(medium);Check(markers.nodes.ContainsKey(medium.Id)&&medium.Stock.Remaining==medium.Stock.Total&&!medium.Faulted&&medium.NameMarker==null&&medium.RadiusMarker==null,"partial marker spawn failure cleans both but keeps mine economy");markerCalls=GameManager.server.Calls;markers.RefreshMapMarkers(medium);Check(GameManager.server.Calls==markerCalls,"marker failure retry throttled");VendingMachineMapMarker.FailSpawn=false;Time.realtimeSinceStartup=11;markers.Sweep();Check(medium.NameMarker!=null&&medium.RadiusMarker!=null,"missing markers recover from same ore");removedName=medium.NameMarker;removedRadius=medium.RadiusMarker;markers.Unload();Check(removedName.IsDestroyed&&removedRadius.IsDestroyed,"unload clears only live markers");
+  foreach(float invalidRadius in new[]{0f,float.NaN,3f}){markers=Boot(true);markers.settings.MapMarkers.Radius=invalidRadius;bool rejected=false;try{markers.ValidateEventConfig();}catch{rejected=true;}Check(rejected,"invalid radius refused");markers.Unload();}
+  markers=Boot(true);markers.settings.MapMarkers.LabelLanguage="unknown";bool invalidLocale=false;try{markers.ValidateEventConfig();}catch{invalidLocale=true;}Check(invalidLocale,"unknown shared marker language refused");markers.Unload();
   var policy=Boot(true);Check(!policy.settings.AvoidNaturalResources&&policy.settings.AllowRivers,"latest default permits natural resources and rivers");
   foreach(float ground in new[]{-2f,0f,2f})Check(Rules.WaterAllowed(ground,3,0,true,true,false),"river bed may be submerged or below sea level");
   Check(!Rules.WaterAllowed(-2,0,0,true,false,true),"open ocean remains blocked");

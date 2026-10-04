@@ -58,5 +58,14 @@
     ]
   },
   "Points": [],
-  "AllowRivers": true
+  "AllowRivers": true,
+  "MapMarkers": {
+    "Enabled": true,
+    "ShowSmall": false,
+    "ShowMedium": true,
+    "ShowLarge": true,
+    "Radius": 0.18,
+    "Alpha": 0.65,
+    "LabelLanguage": "bilingual"
+  }
 }

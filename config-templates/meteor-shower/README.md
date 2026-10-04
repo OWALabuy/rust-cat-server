@@ -24,6 +24,7 @@
 | `meteor.start now` | 管理员验收用：略过预告等待，仍完整选点和复查，正式消耗／产出 |
 | `meteor.preview` | 自动关闭且无现存矿时，整波无奖励坠落预览；矿镐不能采，贴 C4 会取消并返还 |
 | `meteor.auto on` / `meteor.auto off` | 开关自动刷新，持久化设置；关闭不清理当前矿 |
+| `meteor.markers on` / `meteor.markers off` | 运行中开关地图标记并保存配置，只增删自身标记，不清矿、不改库存 |
 | `meteor.stop` | 关闭自动、清理本插件矿体／飞行，返还已记录待爆 C4；已经挣到的箱子保留原期限 |
 | `meteor.audit` | 查看未决物品结算／箱子记录，无玩家账户输出 |
 | `meteor.audit acknowledge <ID>` | 管理员核对实际物品后确认一笔未决记录；不补发，随后重载恢复服务 |
@@ -39,7 +40,7 @@
 
 ## 当前维护状态
 
-1.0.1 源码、模板及运行配置已采用服主最新选点规则，10:33 经服主授权重载，旧波清理，新正式波 7 颗全部落地。`MonumentGap` 已删除；运行 `AvoidNaturalResources=false`、`AllowRivers=true`、`Automatic=true`（服主随后要求开启）、`Points=[]`。首波 130 次候选找齐 7 点，约 2.8 秒进入坠落；尚未专门验收河流落矿、禁建边界几何、客户端可见性或多波性能。
+2026-10-04 已部署 1.0.3，i18n 与可配置中／大档标记已生效，自动刷新保持开启。此前 1.0.1 源码、模板及运行配置已采用服主最新选点规则，10:33 经服主授权重载，旧波清理，新正式波 7 颗全部落地。`MonumentGap` 已删除；运行 `AvoidNaturalResources=false`、`AllowRivers=true`、`Automatic=true`（服主随后要求开启）、`Points=[]`。首波 130 次候选找齐 7 点，约 2.8 秒进入坠落；尚未专门验收河流落矿、禁建边界几何、客户端可见性或多波性能。
 
 可选本服管理员辅助插件 `MeteorShowerAdminView` 只提供服务端命令：`meteor.admin.teleport [矿编号]` 在唯一在线活玩家时传送至已落地正式矿旁安全位置；`meteor.admin.top [矿编号]` 直接传至矿体最高碰撞范围上方 0.5 米，默认最大正式矿，不做站位／碰撞检查（管理员自行使用 noclip／无敌）；多人时可定位唯一在线管理员，目标不明确则拒绝；`meteor.admin.network` 只读查看矿的同步状态；`meteor.admin.resync <矿编号>` 重建客户端副本并改为落地静态同步，不增减矿量、物资或箱子。均不提供玩家权限或免费消耗品。
 
@@ -47,4 +48,28 @@
 
 主插件源码 1.0.2 已补齐 `LoadDefaultMessages`，支持 `en`、`zh`、`zh-CN`。预告／推迟逐位在线真人玩家按语言发送，采矿、C4 预留、模拟返还、矿种名和管理员操作提示同样走语言键；已知拒绝原因与方位也翻译。默认英文，中文两种代码内容一致，未配置语言沿用框架回退。`meteor.status`／审计的机器字段、诊断报告和原生异常详情保留技术格式，方便运维检索。
 
-主插件下次受控重载后会生成 `carbon/lang/en/MeteorShower.json`、`carbon/lang/zh/MeteorShower.json`、`carbon/lang/zh-CN/MeteorShower.json`；自定义提示时保留 `{0}` 等格式参数，运行语言文件不纳入 Git。当前活动运行 1.0.1，未为提示语改动清掉新波；1.0.2 已编译并行为验证，但尚未部署。管理员辅助插件 0.1.2 已单独更新并生成相同三种语言的 `MeteorShowerAdminView.json`，不重载主插件或修改矿量。自动刷新开启与本轮顶部传送记录见交付文档。
+主插件已生成 `carbon/lang/en/MeteorShower.json`、`carbon/lang/zh/MeteorShower.json`、`carbon/lang/zh-CN/MeteorShower.json`；自定义提示时保留 `{0}` 等格式参数，运行语言文件不纳入 Git。当前活动运行 1.0.3，已包含此前暂缓的 1.0.2 提示语改动。管理员辅助插件 0.1.2 已单独更新并生成相同三种语言的 `MeteorShowerAdminView.json`，不重载主插件或修改矿量。自动刷新开启与本轮顶部传送记录见交付文档。
+
+## 流星矿地图标记
+
+`MapMarkers` 是新增配置对象：
+
+```json
+"MapMarkers": {
+  "Enabled": true,
+  "ShowSmall": false,
+  "ShowMedium": true,
+  "ShowLarge": true,
+  "Radius": 0.18,
+  "Alpha": 0.65,
+  "LabelLanguage": "bilingual"
+}
+```
+
+总开关关闭时各档均不标记；三档开关分别对应 10／20／30 米，默认中档蓝色、大档橙色。名称与小圆圈只在正式矿落地后显示，带矿种和宽度；手动诊断矿、无奖励预览和飞行阶段不显示，不提前泄露未落地坐标。标记为公共原生地图实体，不是售货机商品或玩家传送权限，不改变奖池、产量和 C4 成本。
+
+`Radius` 是原生地图标记单位而非矿体米数，范围 `(0,2]`；`Alpha` 为 `[0,1]`。标记名称是所有玩家共享的字符串，`LabelLanguage` 支持 `bilingual`（默认中英双语）、`en`、`zh`、`zh-CN`，不能像聊天一样按每位玩家单独改名；名称通过语言键 `MapSmall`／`MapMedium`／`MapLarge` 与矿种键生成。
+
+采尽、外部销毁、停止活动、换波或重载均移除该矿的圆圈／名称，其他活动标记不动；箱子出现后不保留矿标记，也不启用箱子的原生位置标记。每个标记不存档；缺失时由现有 5 秒检查恢复，生成失败 10 秒后重试、警告节流，保留可采矿和库存。默认一波 3 个点共 6 个实体；状态显示 `markers` 总数，详细矿报告包含 `mapMarkers` 与 `mapLabel`。
+
+运行中关闭／开启总开关可用 `meteor.markers off|on`，无须重载矿；其他设置修改运行配置后于维护窗口重载。模板默认活动与自动刷新关闭，运行环境是否开启以状态为准。

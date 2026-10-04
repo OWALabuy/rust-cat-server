@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShower", "OWALabuy", "1.0.2")]
+    [Info("MeteorShower", "OWALabuy", "1.0.3")]
     [Description("PVE meteor showers with giant finite ore, diagonal flight and public reward crates.")]
     public sealed partial class MeteorShower : RustPlugin
     {
@@ -114,6 +114,9 @@ namespace Oxide.Plugins
             public string Mineral, LastTool = "none";
             public Vector3 LastHit;
             public OreResourceEntity Ore;
+            public VendingMachineMapMarker NameMarker;
+            public MapMarkerGenericRadius RadiusMarker;
+            public float NextMarkerAttempt, NextMarkerWarning;
             public Stock Stock;
             public bool ContainsCrate, Completing, Settling, Faulted, Falling, Preview;
             public PointPlan Plan;
@@ -242,6 +245,11 @@ namespace Oxide.Plugins
                 ["Direction.southwest"] = "southwest",
                 ["Direction.west"] = "west",
                 ["Direction.northwest"] = "northwest",
+                ["MapSmall"] = "Small meteor | {0} | {1}m",
+                ["MapMedium"] = "Medium meteor | {0} | {1}m",
+                ["MapLarge"] = "Large meteor | {0} | {1}m",
+                ["MarkersUsage"] = "Usage: meteor.markers on|off (does not clear ores).",
+                ["MarkersSet"] = "Meteor map markers enabled={0}; ore stock unchanged.",
             };
             var chinese = new Dictionary<string, string>
             {
@@ -317,6 +325,11 @@ namespace Oxide.Plugins
                 ["Direction.southwest"] = "西南",
                 ["Direction.west"] = "西",
                 ["Direction.northwest"] = "西北",
+                ["MapSmall"] = "小型流星矿 | {0} | {1}米",
+                ["MapMedium"] = "中型流星矿 | {0} | {1}米",
+                ["MapLarge"] = "大型流星矿 | {0} | {1}米",
+                ["MarkersUsage"] = "用法：meteor.markers on|off（不清理矿体）。",
+                ["MarkersSet"] = "流星矿地图标记启用={0}；矿量保持不变。",
             };
             lang.RegisterMessages(english, this, "en");
             lang.RegisterMessages(chinese, this, "zh");
@@ -438,6 +451,7 @@ namespace Oxide.Plugins
             foreach (var id in actors.Keys.Where(id => !charges.Values.Any(c => !c.Consumed && c.Owner == id)).ToArray()) actors.Remove(id);
             foreach (var node in nodes.Values.ToArray())
                 if (node.Ore == null || node.Ore.IsDestroyed || Time.realtimeSinceStartup >= node.ExpireAt) RemoveNode(node);
+                else RefreshMapMarkers(node);
         }
         private void OnEntityKill(BaseNetworkable entity)
         {
@@ -449,12 +463,85 @@ namespace Oxide.Plugins
         private void RemoveNode(Node node, bool killOre = true)
         {
             if (!nodes.Remove(node.Id)) return;
+            RemoveMapMarkers(node);
             foreach (var pair in charges.Where(p => ReferenceEquals(p.Value.Node, node)).ToArray())
             {
                 RetireCharge(pair.Key, pair.Value, settings.Depletion && !pair.Value.Consumed);
                 if (pair.Key != null && !pair.Key.IsDestroyed) pair.Key.Kill();
             }
             if (killOre && node.Ore != null && !node.Ore.IsDestroyed) { node.Ore.CleanupBonus(); node.Ore.Kill(); }
+        }
+        private const string NameMarkerPrefab = "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab";
+        private const string RadiusMarkerPrefab = "assets/prefabs/tools/map/genericradiusmarker.prefab";
+        private bool WantsMapMarker(Node node)
+        {
+            if (!settings.MapMarkers.Enabled || node.Preview || node.Falling || node.Completing || string.IsNullOrEmpty(node.Wave) ||
+                node.Ore == null || node.Ore.IsDestroyed || node.Stock == null || node.Stock.Remaining <= 0) return false;
+            return node.Width == 10f ? settings.MapMarkers.ShowSmall : node.Width == 20f ? settings.MapMarkers.ShowMedium : settings.MapMarkers.ShowLarge;
+        }
+        private string MapMarkerLabel(Node node)
+        {
+            string sizeKey = node.Width == 30f ? "MapLarge" : node.Width == 20f ? "MapMedium" : "MapSmall";
+            Func<string, string> label = language => string.Format(CultureInfo.InvariantCulture,
+                lang.GetMessageByLanguage(sizeKey, this, language), lang.GetMessageByLanguage("Mineral." + node.Mineral, this, language), node.Width);
+            return settings.MapMarkers.LabelLanguage == "bilingual" ? label("zh-CN") + " / " + label("en") : label(settings.MapMarkers.LabelLanguage);
+        }
+        private void RemoveMapMarkers(Node node)
+        {
+            var owned = new BaseEntity[] { node.NameMarker, node.RadiusMarker };
+            node.NameMarker = null; node.RadiusMarker = null;
+            foreach (var marker in owned)
+                if (marker != null && !marker.IsDestroyed)
+                    try { marker.Kill(); } catch (Exception ex) { PrintWarning("Own meteor marker cleanup failed: " + ex.Message); }
+        }
+        private void RefreshMapMarkers(Node node)
+        {
+            if (!WantsMapMarker(node)) { RemoveMapMarkers(node); return; }
+            if (Time.realtimeSinceStartup < node.NextMarkerAttempt) return;
+            try
+            {
+                var point = node.Ore.transform.position;
+                string name = MapMarkerLabel(node);
+                if (node.RadiusMarker == null || node.RadiusMarker.IsDestroyed)
+                {
+                    var entity = GameManager.server.CreateEntity(RadiusMarkerPrefab, point, Quaternion.identity);
+                    node.RadiusMarker = entity as MapMarkerGenericRadius;
+                    if (node.RadiusMarker == null) { if (entity != null && !entity.IsDestroyed) entity.Kill(); throw new Exception("Radius marker unavailable."); }
+                    var radius = node.RadiusMarker;
+                    radius.enableSaving = false; radius.OwnerID = 0; radius.radius = settings.MapMarkers.Radius; radius.alpha = settings.MapMarkers.Alpha;
+                    radius.color1 = node.Width == 30f ? new Color(1f, .55f, .1f) : new Color(.2f, .75f, 1f); radius.color2 = Color.black;
+                    radius.Spawn();
+                    if (radius.IsDestroyed || radius.net == null) throw new Exception("Radius marker spawn failed.");
+                    radius.SendUpdate();
+                }
+                if (node.NameMarker == null || node.NameMarker.IsDestroyed)
+                {
+                    var entity = GameManager.server.CreateEntity(NameMarkerPrefab, point, Quaternion.identity);
+                    node.NameMarker = entity as VendingMachineMapMarker;
+                    if (node.NameMarker == null) { if (entity != null && !entity.IsDestroyed) entity.Kill(); throw new Exception("Name marker unavailable."); }
+                    var marker = node.NameMarker;
+                    marker.enableSaving = false; marker.OwnerID = 0; marker.enabled = false; marker.markerShopName = name;
+                    marker.Spawn();
+                    if (marker.IsDestroyed || marker.net == null) throw new Exception("Name marker spawn failed.");
+                    marker.SendNetworkUpdate();
+                }
+                if (node.NameMarker.markerShopName != name) { node.NameMarker.markerShopName = name; node.NameMarker.SendNetworkUpdate(); }
+            }
+            catch (Exception ex)
+            {
+                RemoveMapMarkers(node); node.NextMarkerAttempt = Time.realtimeSinceStartup + 10f;
+                if (Time.realtimeSinceStartup >= node.NextMarkerWarning)
+                { node.NextMarkerWarning = Time.realtimeSinceStartup + 30f; PrintWarning("Meteor map marker retry; ore retained: " + ex.Message); }
+            }
+        }
+        [ConsoleCommand("meteor.markers")]
+        private void MapMarkersCommand(ConsoleSystem.Arg arg)
+        {
+            if (!Admin(arg) || !ready) return;
+            if (arg.Args == null || arg.Args.Length != 1 || (arg.Args[0] != "on" && arg.Args[0] != "off")) { Reply(arg, "MarkersUsage"); return; }
+            settings.MapMarkers.Enabled = arg.Args[0] == "on"; SaveConfig();
+            foreach (var node in nodes.Values.ToArray()) RefreshMapMarkers(node);
+            Reply(arg, "MarkersSet", settings.MapMarkers.Enabled);
         }
         private static bool OreAttackPrefix(OreResourceEntity __instance, HitInfo __0)
         {
@@ -1116,7 +1203,7 @@ namespace Oxide.Plugins
             var bounds = new Bounds(ore.transform.position, Vector3.zero);
             foreach (var c in colliders) bounds.Encapsulate(c.bounds);
             return "#" + node.Id + " " + node.Mineral + "/" + node.Width.ToString(CultureInfo.InvariantCulture) +
-                "m target; stage=" + ore.GetStage() + "; localScale=" + Vec(ore.transform.localScale) +
+                "m target; mapMarkers=" + ((node.NameMarker != null && !node.NameMarker.IsDestroyed ? 1 : 0) + (node.RadiusMarker != null && !node.RadiusMarker.IsDestroyed ? 1 : 0)) + "; mapLabel=" + (node.NameMarker != null && !node.NameMarker.IsDestroyed ? node.NameMarker.markerShopName : "none") + "; stage=" + ore.GetStage() + "; localScale=" + Vec(ore.transform.localScale) +
                 "; scalePacket=" + ore.networkEntityScale + "; serverColliderBounds=" + Vec(bounds.size) +
                 "; colliders=" + colliders.Length + "; pick=" + node.PickHits + "; jackhammer=" + node.JackhammerHits +
                 "; blocked=" + node.BlockedHits + "; C4 attached=" + node.AttachedC4 + "; valid dry blasts=" + node.Blasts +
@@ -1171,6 +1258,7 @@ namespace Oxide.Plugins
             public float RetryMinutes = 10f;
             public bool AvoidNaturalResources = false;
             public bool AllowRivers = true;
+            public MapMarkerSettings MapMarkers = new MapMarkerSettings();
             public int[] C4Counts = { 5, 10, 15 };
             public Dictionary<string, int> MineralWeights = new Dictionary<string, int> { ["stone"] = 25, ["metal"] = 35, ["sulfur"] = 30, ["hqm"] = 10 };
             public Dictionary<string, int[]> ResourceBudgets = new Dictionary<string, int[]> {
@@ -1178,6 +1266,12 @@ namespace Oxide.Plugins
                 ["sulfur"] = new[] { 200000, 400000, 600000 }, ["hqm"] = new[] { 2500, 5000, 7500 } };
             // Optional plan replaces the default tier/box distribution. Coordinates may be omitted for random selection.
             public List<PointOverride> Points = new List<PointOverride>();
+        }
+        private sealed class MapMarkerSettings
+        {
+            public bool Enabled = true, ShowSmall = false, ShowMedium = true, ShowLarge = true;
+            public float Radius = .18f, Alpha = .65f;
+            public string LabelLanguage = "bilingual";
         }
         private sealed class PointOverride { public string Mineral; public int Width = 10; public bool ContainsCrate; public float? X, Z; }
         private sealed class PointPlan
@@ -1232,6 +1326,9 @@ namespace Oxide.Plugins
                 settings.SearchAttempts < 100 || settings.SearchAttempts > 100000 || settings.CandidatesPerTick < 1 || settings.CandidatesPerTick > 128 ||
                 !Rules.Finite(settings.RetryMinutes) || settings.RetryMinutes < 1f || settings.RetryMinutes > 120f ||
                 settings.C4Counts == null || settings.C4Counts.Length != 3 || settings.C4Counts[0] < 1 || settings.C4Counts[1] < 1 || settings.C4Counts[2] < 15 || settings.C4Counts.Any(n => n > 100) ||
+                settings.MapMarkers == null || !Rules.Finite(settings.MapMarkers.Radius) || settings.MapMarkers.Radius <= 0f || settings.MapMarkers.Radius > 2f ||
+                !Rules.Finite(settings.MapMarkers.Alpha) || settings.MapMarkers.Alpha < 0f || settings.MapMarkers.Alpha > 1f ||
+                !new[] { "bilingual", "en", "zh", "zh-CN" }.Contains(settings.MapMarkers.LabelLanguage) ||
                 settings.Points == null || settings.MineralWeights == null || settings.ResourceBudgets == null)
                 throw new Exception("Invalid event configuration; no rewrite or automatic start.");
             string[] minerals = { "stone", "metal", "sulfur", "hqm" };
@@ -1559,6 +1656,7 @@ namespace Oxide.Plugins
                         node.Ore.transform.position = landing;
                         foreach (var collider in colliders) if (collider != null) collider.enabled = true;
                         node.Falling = false; Physics.SyncTransforms(); node.Ore.SendNetworkUpdateImmediate(); plan.State = "Landed";
+                        RefreshMapMarkers(node); // Map presentation failure never cancels a landed ore or its budget.
                         if (node.Preview) node.ExpireAt = Time.realtimeSinceStartup + settings.LifetimeMinutes * 60f;
                         try { Effect.server.Run(ImpactEffect, landing + Vector3.up, Vector3.up); } catch (Exception ex) { PrintWarning("Impact presentation failed: " + ex.Message); }
                         SaveEventState();
@@ -1589,7 +1687,7 @@ namespace Oxide.Plugins
         {
             if (!Admin(arg)) return;
             arg.ReplyWith("ready=" + ready + "; auditReady=" + auditReady + "; storageReady=" + eventStorageReady + "; automatic=" + settings.Automatic + "; rewards=" + settings.Rewards + "; phase=" + eventState.Phase +
-                "; planned=" + eventState.Points.Count + "; nodes=" + nodes.Count + "; crates=" + crates.Count + "; attempts=" + searchAttempts +
+                "; planned=" + eventState.Points.Count + "; nodes=" + nodes.Count + "; markers=" + nodes.Values.Sum(n => (n.NameMarker != null && !n.NameMarker.IsDestroyed ? 1 : 0) + (n.RadiusMarker != null && !n.RadiusMarker.IsDestroyed ? 1 : 0)) + "; crates=" + crates.Count + "; attempts=" + searchAttempts +
                 "; chosen=" + eventState.Points.Count(p => p.Landing != Vector3.zero) + "; pendingRefunds=" + audit.Tickets.Count(t => t.State == "RefundDue") + "; unresolved=" + audit.Receipts.Count(r => r.State != "Committed") +
                 "; nextUtc=" + DateTimeOffset.FromUnixTimeSeconds((long)eventState.NextUtc).UtcDateTime.ToString("u") +
                 (arg.Args != null && arg.Args.Length == 1 && arg.Args[0] == "details" ? "\nrejected=" + string.Join(" | ", rejectedSites.Select(pair => pair.Key + "=" + pair.Value)) + "\n" + string.Join("\n", nodes.Values.Select(Report)) + "\n" + string.Join("\n", crates.Keys.Where(c => c != null && !c.IsDestroyed).Select(c => c.ShortPrefabName + "; public=" + (c.OwnerID == 0) + "; lootable=" + c.isLootable + "; stacks=" + (c.inventory?.itemList.Count ?? -1) + (c is HackableLockedCrate h ? "; unlocked=" + h.IsFullyHacked() : ""))) : ""));
