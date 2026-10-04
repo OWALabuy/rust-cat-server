@@ -10,7 +10,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("ConvoyEvent", "PVE Server", "0.2.21")]
+    [Info("ConvoyEvent", "PVE Server", "0.2.22")]
     [Description("Independent road convoy prototype; automatic scheduling defaults off; requires in-game acceptance.")]
     public class ConvoyEvent : RustPlugin
     {
@@ -144,6 +144,28 @@ namespace Oxide.Plugins
             public const int VehicleObstacleMask = Rust.Layers.Server.VehicleCollision;
             public const int DynamicObstacleMask = VehicleObstacleMask | Rust.Layers.Mask.Player_Server | Rust.Layers.Mask.AI | Rust.Layers.Mask.Vehicle_Detailed;
             public static T PreferExisting<T>(IEnumerable<T> candidates, T preferred) where T : class => candidates.FirstOrDefault(x => ReferenceEquals(x, preferred)) ?? candidates.FirstOrDefault();
+            public static Dictionary<string,int> DefaultTierWeights() => new Dictionary<string,int> { {"normal",50},{"elite",30},{"heavy",15},{"hell",5} };
+            public static void ValidateTierWeights(IDictionary<string,int> weights)
+            {
+                var keys = new[] { "normal", "elite", "heavy", "hell" };
+                if (weights == null || weights.Any(p => !keys.Contains(p.Key) || p.Value < 0) || !weights.Any(p => p.Value > 0))
+                    throw new ArgumentException("AutomaticTierWeights requires known tier keys, nonnegative integer weights and at least one positive weight");
+            }
+            public static bool TierEnabled(IDictionary<string,int> weights, string tier)
+                => tier != null && weights != null && weights.TryGetValue(tier,out var weight) && weight > 0;
+            public static string WeightedTier(IDictionary<string,int> weights, double unit)
+            {
+                ValidateTierWeights(weights);
+                if (double.IsNaN(unit) || double.IsInfinity(unit)) throw new ArgumentException("Invalid tier roll");
+                double total = weights.Values.Sum(w => (double)w), pick = Math.Max(0,Math.Min(1,unit)) * total;
+                string last = null;
+                foreach (var key in new[] { "normal", "elite", "heavy", "hell" })
+                {
+                    if (!TierEnabled(weights,key)) continue;
+                    last = key; pick -= weights[key]; if (pick < 0) return key;
+                }
+                return last;
+            }
             public static string DrawTier(int roll) => roll < 50 ? "normal" : roll < 80 ? "elite" : roll < 95 ? "heavy" : "hell";
             public static bool MayPass(Phase phase, bool sameTarget, double elapsed) => phase == Phase.Patrol && sameTarget && elapsed >= 8;
             public static bool MayPush(int attempts, double now, double nextPulse, float displacement) => attempts < 4 && now >= nextPulse && displacement < 3;
@@ -242,6 +264,8 @@ namespace Oxide.Plugins
         public sealed class Settings
         {
             public bool AutomaticScheduling = false;
+            [Newtonsoft.Json.JsonProperty(ObjectCreationHandling = Newtonsoft.Json.ObjectCreationHandling.Replace)]
+            public Dictionary<string,int> AutomaticTierWeights = Rules.DefaultTierWeights();
             public float SpeedMetresPerSecond = 4;
         }
         protected override void LoadDefaultConfig() { settings = new Settings(); SaveConfig(); }
@@ -251,7 +275,7 @@ namespace Oxide.Plugins
         private void Init()
         {
             instance = this;
-            try { settings = Config.ReadObject<Settings>(); if (settings == null || settings.SpeedMetresPerSecond < 1 || settings.SpeedMetresPerSecond > 6) throw new Exception("Invalid config"); }
+            try { settings = Config.ReadObject<Settings>(); if (settings == null || settings.SpeedMetresPerSecond < 1 || settings.SpeedMetresPerSecond > 6) throw new Exception("Invalid config"); Rules.ValidateTierWeights(settings.AutomaticTierWeights); }
             catch (Exception ex) { PrintError(ex.Message); settings = new Settings(); }
             try { ledger = Interface.Oxide.DataFileSystem.ReadObject<Ledger>(DataFile) ?? new Ledger(); healthy = ledger.Entities != null; }
             catch (Exception ex) { PrintError("Ledger unreadable; fail closed: " + ex.Message); }
@@ -277,13 +301,36 @@ namespace Oxide.Plugins
             ledger.CombatEvents.Clear(); Save();
             patched = InstallPatches();
             if (ledger.NextStart <= 0) Schedule();
+            RefreshScheduledTier();
             StartPhysicsDriver(); lastTick = Now; timer.Every(0.25f, Tick);
         }
         private bool CoreReady() => healthy && patched && TruePVE != null && PreventLooting != null && BetterLoot != null && MobileEventCombat != null && MobileEventCombat.Call("IsReady") is bool combatReady && combatReady &&
             AccessTools.Field(BetterLoot.GetType(), "Initialized")?.GetValue(BetterLoot) is bool initialized && initialized;
         private bool RewardsReady() => MobileEventRewards?.Call("IsReady") is bool b && b;
         private bool Ready() => CoreReady() && RewardsReady();
-        private void Schedule() { ledger.NextTier = Rules.DrawTier(UnityEngine.Random.Range(0,100)); ledger.NextStart = Now + UnityEngine.Random.Range(3600f, 5400f); ledger.Announced = false; Save(); }
+        private void RefreshScheduledTier()
+        {
+            if (ledger == null || Rules.TierEnabled(settings.AutomaticTierWeights,ledger.NextTier)) return;
+            ledger.NextTier = Rules.WeightedTier(settings.AutomaticTierWeights,UnityEngine.Random.value);
+            // Keep the existing deadline. If already announced, announce the replacement
+            // through the normal scheduler (which preserves a full five-minute notice).
+            ledger.Announced = false; Save();
+        }
+        [ConsoleCommand("convoyevent.reloadweights")]
+        private void ReloadTierWeights(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null && !arg.IsAdmin) return;
+            try
+            {
+                Config.Load(); var candidate = Config.ReadObject<Settings>();
+                Rules.ValidateTierWeights(candidate?.AutomaticTierWeights);
+                settings.AutomaticTierWeights = new Dictionary<string,int>(candidate.AutomaticTierWeights);
+                RefreshScheduledTier();
+                arg.ReplyWith("Automatic weights="+string.Join(",",settings.AutomaticTierWeights.Select(p=>p.Key+":"+p.Value))+" NextTier="+ledger?.NextTier+"; current event unchanged");
+            }
+            catch (Exception ex) { arg.ReplyWith("Weights rejected; previous valid weights retained: "+ex.Message); }
+        }
+        private void Schedule() { ledger.NextTier = Rules.WeightedTier(settings.AutomaticTierWeights,UnityEngine.Random.value); ledger.NextStart = Now + UnityEngine.Random.Range(3600f, 5400f); ledger.Announced = false; Save(); }
         private void Tick()
         {
             double now = Now, delta = Math.Min(1, Math.Max(0, now - lastTick)); lastTick = now;
@@ -2857,7 +2904,7 @@ namespace Oxide.Plugins
         }
         [ConsoleCommand("convoyevent.status")]
         private void Status(ConsoleSystem.Arg arg)
-        { if (arg.Connection != null && !arg.IsAdmin) return; arg.ReplyWith(DiagnosticStatus()); }
+        { if (arg.Connection != null && !arg.IsAdmin) return; arg.ReplyWith("NextTier="+ledger?.NextTier+"; "+DiagnosticStatus()); }
         [ConsoleCommand("convoyevent.inspect")]
         private void Inspect(ConsoleSystem.Arg arg)
         {

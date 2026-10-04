@@ -1,4 +1,10 @@
 {
   "AutomaticScheduling": false,
-  "SpeedMetresPerSecond": 4.0
+  "SpeedMetresPerSecond": 4.0,
+  "AutomaticTierWeights": {
+    "normal": 0,
+    "elite": 0,
+    "heavy": 15,
+    "hell": 5
+  }
 }

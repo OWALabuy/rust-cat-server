@@ -103,5 +103,11 @@
       "y": 1.8,
       "z": 3
     }
-  ]
+  ],
+  "AutomaticTierWeights": {
+    "normal": 0,
+    "elite": 0,
+    "heavy": 15,
+    "hell": 5
+  }
 }

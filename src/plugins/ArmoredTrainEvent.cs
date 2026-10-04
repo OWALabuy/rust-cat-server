@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.8")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.9")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
@@ -53,6 +53,8 @@ namespace Oxide.Plugins
         private sealed class Settings
         {
             public bool AutomaticScheduling = false;
+            [Newtonsoft.Json.JsonProperty(ObjectCreationHandling = Newtonsoft.Json.ObjectCreationHandling.Replace)]
+            public Dictionary<string,int> AutomaticTierWeights = Rules.DefaultTierWeights();
             public bool DeckLayoutValidated = false;
             public float SpeedMetresPerSecond = 6;
             public string EnginePrefab = "assets/content/vehicles/trains/locomotive/locomotive.entity.prefab";
@@ -123,6 +125,28 @@ namespace Oxide.Plugins
                 }
             }
             public static bool Dependencies(bool core, bool rewards, bool opening) => core && (!opening || rewards);
+            public static Dictionary<string,int> DefaultTierWeights() => new Dictionary<string,int> { {"normal",50},{"elite",30},{"heavy",15},{"hell",5} };
+            public static void ValidateTierWeights(IDictionary<string,int> weights)
+            {
+                var keys = new[] { "normal", "elite", "heavy", "hell" };
+                if (weights == null || weights.Any(p => !keys.Contains(p.Key) || p.Value < 0) || !weights.Any(p => p.Value > 0))
+                    throw new ArgumentException("AutomaticTierWeights requires known tier keys, nonnegative integer weights and at least one positive weight");
+            }
+            public static bool TierEnabled(IDictionary<string,int> weights, string tier)
+                => tier != null && weights != null && weights.TryGetValue(tier,out var weight) && weight > 0;
+            public static string WeightedTier(IDictionary<string,int> weights, double unit)
+            {
+                ValidateTierWeights(weights);
+                if (double.IsNaN(unit) || double.IsInfinity(unit)) throw new ArgumentException("Invalid tier roll");
+                double total = weights.Values.Sum(w => (double)w), pick = Math.Max(0,Math.Min(1,unit)) * total;
+                string last = null;
+                foreach (var key in new[] { "normal", "elite", "heavy", "hell" })
+                {
+                    if (!TierEnabled(weights,key)) continue;
+                    last = key; pick -= weights[key]; if (pick < 0) return key;
+                }
+                return last;
+            }
             public static string SelectTier(float roll) => roll < 50 ? "normal" : roll < 80 ? "elite" : roll < 95 ? "heavy" : "hell";
             public static float DeckCoordinate(float desired,float anchor,float roam,float limit) => Math.Max(-limit,Math.Min(limit,Math.Max(anchor-roam,Math.Min(anchor+roam,desired))));
             public static string HeavyWeapon(int index) => index%4 < 2 ? "lmg.m249" : index%4 == 2 ? "flamethrower" : "shotgun.spas12";
@@ -208,6 +232,7 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig(); settings = Config.ReadObject<Settings>() ?? new Settings();
+            Rules.ValidateTierWeights(settings.AutomaticTierWeights);
             if (settings.SpeedMetresPerSecond <= 0 || settings.SpeedMetresPerSecond > 8 || (settings.GuardNpcPositions?.Length ?? 0) < 6 || (settings.CargoNpcPositions?.Length ?? 0) < 6 || (settings.CargoCratePositions?.Length ?? 0) < 3 || settings.ValidatedTiers==null || settings.DeckMovementSpeed <= 0 || settings.DeckMovementSpeed > 2 || settings.DeckHalfWidth <= 0 || settings.DeckHalfLength <= 0)
                 throw new Exception("Invalid train configuration");
         }
@@ -236,7 +261,7 @@ namespace Oxide.Plugins
                 }
                 if (Current?.Phase == Phase.Closed) CleanupOwned(Current.Id);
                 if (ledger.NextSpawn == 0) Schedule();
-                if(Rules.Spec(ledger.NextTier)==null) ledger.NextTier=Rules.SelectTier(UnityEngine.Random.Range(0f,100f));
+                RefreshScheduledTier();
                 Save(); lastTick = Now; timer.Every(1, Tick); timer.Every(.2f, DeckTick);
             }
             catch (Exception ex) { healthy = false; PrintError("Fail closed: " + ex); }
@@ -250,12 +275,34 @@ namespace Oxide.Plugins
             try { Interface.Oxide.DataFileSystem.WriteObject(DataFile, ledger); return true; }
             catch (Exception ex) { healthy = false; StopTrain(); PrintError("State write failed: " + ex.Message); return false; }
         }
-        private void Schedule() { ledger.NextSpawn = Now + UnityEngine.Random.Range(3600f, 5400f); ledger.Announced = false; ledger.NextTier = Rules.SelectTier(UnityEngine.Random.Range(0f,100f)); }
+        private void RefreshScheduledTier()
+        {
+            if (ledger == null || Rules.TierEnabled(settings.AutomaticTierWeights,ledger.NextTier)) return;
+            ledger.NextTier = Rules.WeightedTier(settings.AutomaticTierWeights,UnityEngine.Random.value);
+            // Keep the existing deadline. If already announced, announce the replacement
+            // through the normal scheduler (which preserves a full five-minute notice).
+            ledger.Announced = false; Save();
+        }
+        [ConsoleCommand("armoredtrain.reloadweights")]
+        private void ReloadTierWeights(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null && !arg.IsAdmin) return;
+            try
+            {
+                Config.Load(); var candidate = Config.ReadObject<Settings>();
+                Rules.ValidateTierWeights(candidate?.AutomaticTierWeights);
+                settings.AutomaticTierWeights = new Dictionary<string,int>(candidate.AutomaticTierWeights);
+                RefreshScheduledTier();
+                arg.ReplyWith("Automatic weights="+string.Join(",",settings.AutomaticTierWeights.Select(p=>p.Key+":"+p.Value))+" NextTier="+ledger?.NextTier+"; current event unchanged");
+            }
+            catch (Exception ex) { arg.ReplyWith("Weights rejected; previous valid weights retained: "+ex.Message); }
+        }
+        private void Schedule() { ledger.NextSpawn = Now + UnityEngine.Random.Range(3600f, 5400f); ledger.Announced = false; ledger.NextTier = Rules.WeightedTier(settings.AutomaticTierWeights,UnityEngine.Random.value); }
         [ConsoleCommand("armoredtrain.status")]
         private void Status(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && !arg.IsAdmin) return;
-            arg.ReplyWith($"Ready={Ready()} Auto={settings.AutomaticScheduling} Tier={Current?.Tier ?? ledger?.NextTier} Phase={Current?.Phase.ToString() ?? "none"} Bosses={Current?.Bosses.Count(x => !Current.DefeatedBosses.Contains(x)) ?? 0} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
+            arg.ReplyWith($"Ready={Ready()} Auto={settings.AutomaticScheduling} NextTier={ledger?.NextTier} Tier={Current?.Tier ?? ledger?.NextTier} Phase={Current?.Phase.ToString() ?? "none"} Bosses={Current?.Bosses.Count(x => !Current.DefeatedBosses.Contains(x)) ?? 0} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
         }
         [ConsoleCommand("armoredtrain.inspect")]
         private void Inspect(ConsoleSystem.Arg arg)
