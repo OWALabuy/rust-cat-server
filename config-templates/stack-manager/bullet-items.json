@@ -1,0 +1,20 @@
+{
+  "Config": {
+    "Items": {
+      "ammo.handmade.shell": 1024,
+      "ammo.nailgun.nails": 1024,
+      "ammo.paintball": 1024,
+      "ammo.pistol": 1024,
+      "ammo.pistol.fire": 1024,
+      "ammo.pistol.hv": 1024,
+      "ammo.rifle": 1024,
+      "ammo.rifle.explosive": 1024,
+      "ammo.rifle.hv": 1024,
+      "ammo.rifle.incendiary": 1024,
+      "ammo.shotgun": 1024,
+      "ammo.shotgun.fire": 1024,
+      "ammo.shotgun.slug": 1024,
+      "ammo.snowballgun": 1024
+    }
+  }
+}
