@@ -347,7 +347,14 @@ namespace Oxide.Plugins
         private bool SharedEntity(BaseEntity e) => e!=null && MobileEventCombat?.Call("OwnsEntity",e) is bool owned && owned;
         private Claim Source(BaseEntity e)
         {
-            for (int n = 0; e != null && n < 6; n++, e = e.GetParentEntity()) { if(e is BasePlayer player && !player.IsNpc) return null; if(SharedEntity(e)) return null; var c = Find(e); if (c != null) return c; }
+            for (int n = 0; e != null && n < 6; n++, e = e.GetParentEntity())
+            {
+                // Standing on a wagon never makes a player's inventory an event container.
+                if (e is BasePlayer player && !player.IsNpc) return null;
+                if (SharedEntity(e)) return null;
+                var c = Find(e);
+                if (c != null) return c;
+            }
             return null;
         }
         private Claim Prepare(BaseEntity e, Kind kind)
