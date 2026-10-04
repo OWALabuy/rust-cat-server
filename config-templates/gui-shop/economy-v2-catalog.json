@@ -186,7 +186,7 @@
       "name": "LR-300 Assault Rifle",
       "group": "武器",
       "sell": 24.0,
-      "cleanup": false,
+      "cleanup": true,
       "durability": true,
       "itemid": -1812555177,
       "any_skin": true
@@ -196,7 +196,7 @@
       "name": "M39 Rifle",
       "group": "武器",
       "sell": 20.0,
-      "cleanup": false,
+      "cleanup": true,
       "durability": true,
       "itemid": 28201841,
       "any_skin": true
@@ -206,7 +206,7 @@
       "name": "M92 Pistol",
       "group": "武器",
       "sell": 12.0,
-      "cleanup": false,
+      "cleanup": true,
       "durability": true,
       "itemid": -852563019,
       "any_skin": true
@@ -216,7 +216,7 @@
       "name": "Prototype 17",
       "group": "武器",
       "sell": 15.0,
-      "cleanup": false,
+      "cleanup": true,
       "durability": true,
       "itemid": 1914691295,
       "any_skin": true
@@ -226,7 +226,7 @@
       "name": "M4 Shotgun",
       "group": "武器",
       "sell": 25.0,
-      "cleanup": false,
+      "cleanup": true,
       "durability": true,
       "itemid": 678698219,
       "any_skin": true
@@ -236,7 +236,7 @@
       "name": "Spas-12 Shotgun",
       "group": "武器",
       "sell": 18.0,
-      "cleanup": false,
+      "cleanup": true,
       "durability": true,
       "itemid": -41440462,
       "any_skin": true
@@ -1591,7 +1591,7 @@
       "name": "Ballistic helmet",
       "group": "装备与设施",
       "sell": 8,
-      "cleanup": false,
+      "cleanup": true,
       "durability": true,
       "itemid": 1127732084,
       "any_skin": true
@@ -1601,7 +1601,7 @@
       "name": "Ballistic leg armour",
       "group": "装备与设施",
       "sell": 10,
-      "cleanup": false,
+      "cleanup": true,
       "durability": true,
       "itemid": 1983541158,
       "any_skin": true
@@ -1611,7 +1611,7 @@
       "name": "Ballistic vest",
       "group": "装备与设施",
       "sell": 12,
-      "cleanup": false,
+      "cleanup": true,
       "durability": true,
       "itemid": -1780402255,
       "any_skin": true
@@ -1761,7 +1761,7 @@
       "name": "M16A2",
       "group": "武器",
       "sell": 35,
-      "cleanup": false,
+      "cleanup": true,
       "durability": true,
       "itemid": 599591861,
       "any_skin": true
