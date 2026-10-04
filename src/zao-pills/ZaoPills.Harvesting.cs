@@ -353,6 +353,7 @@ private void OnEntitySpawned(BaseNetworkable entity)
 {
     // New source identities are evaluated by their own native completion paths; do not grant items here.
     LootContainer loot = entity as LootContainer;
+    if (loot != null) CatalystObserveNativeBoss(loot);
     if (loot != null && HarvestReady) NextTick(() => ScheduleLootAddition(loot));
 }
 private void OnLootSpawn(LootContainer container) { if (HarvestReady) ScheduleLootAddition(container); }
@@ -436,6 +437,7 @@ private void OnEntityKill(BaseNetworkable entity)
 {
     if (harvestData == null) return;
     string key = EntityKey(entity); if (string.IsNullOrEmpty(key)) return;
+    if (entity is LootContainer loot) catalystBossCrates.Remove(loot);
     // A last mining/harvest hit finishes before this cleanup, even if Kill occurs in its native stack.
     NextTick(() => HarvestForgetEntity(key));
 }

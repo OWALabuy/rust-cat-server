@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallengeLoot", "OWALabuy", "1.0.1")]
+    [Info("TankChallengeLoot", "OWALabuy", "1.0.2")]
     [Description("Persistent snapshot ownership for summoned tank rewards, independent of active battles.")]
     public class TankChallengeLoot : RustPlugin
     {
@@ -82,6 +82,12 @@ namespace Oxide.Plugins
             if (e.net == null) return true;
             c.Id = e.net.ID.Value; claims[c.Id] = c; pending.Remove(e);
             return Save();
+        }
+        // Read-only proof of the existing native input window; never grants a bypass.
+        private bool CanAppendNative(BaseEntity e)
+        {
+            var claim = Find(e);
+            return IsReady() && e != null && !e.IsDestroyed && claim != null && !claim.Filled && creating.Contains(e);
         }
         private void FinishNative(BaseEntity e)
         {

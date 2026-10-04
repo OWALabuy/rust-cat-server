@@ -71,6 +71,7 @@ Plugin DomeEvent;
 Plugin MobileEventCombat;
 Plugin TankChallenge;
 Plugin OilRigCards;
+Plugin ZaoPills;
 StoredState state=new();
 List<Crash> crashes=new();
 Crash settlingCrash;
@@ -131,8 +132,10 @@ Check(t.crashes[0].CratesLeft==4 && t.state.LootEntities.Count==0 && t.Saves==0,
 var domeGib=new HelicopterDebris();domeGib.net.ID.Value=22;t.OnEntitySpawned(domeGib);
 Check(t.state.LootEntities.Count==0,"nearby Dome debris is not stolen by legacy proximity fallback");
 t.OilRigCards=new Plugin{Handler=(m,a)=>{Check(t.Fills==1,"card overlay runs after ordinary fill");Check(m=="ApplyBossCard" && ReferenceEquals(a[0],domeBox) && (string)a[1]=="boss_heli","challenge sends exact heli crate source");return new Dictionary<string,object>{{"ok",true}};}};
+t.ZaoPills=new Plugin{Handler=(m,a)=>{Check(t.Fills==1,"catalyst follows ordinary heli fill");Check(m=="ApplyBossCatalyst" && ReferenceEquals(a[0],domeBox) && (string)a[1]=="heli" && (string)a[2]=="legacy","catalyst receives registered exact heli reward token");return true;}};
 t.DomeEvent.Handler=(m,a)=>false;t.OnEntitySpawned(domeBox);
 Check(t.OilRigCards.Calls==1,"one card adapter call for settled heli crate");
+Check(t.ZaoPills.Calls==1,"one catalyst adapter call for registered heli crate");
 Check(t.crashes[0].CratesLeft==3 && t.state.LootEntities[21].FlightId=="legacy","legacy drop handling resumes outside Dome settlement");
 t.OnEntitySpawned(domeGib);
 Check(t.crashes[0].CratesLeft==3 && t.state.LootEntities.ContainsKey(22),"legacy debris does not consume box quota");

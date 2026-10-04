@@ -80,7 +80,7 @@ python3 tools/test-zao-pills-config.py
 
 测试覆盖已确认完整配方与时长、每种药的独立简介、精确 UInt64 身份、药基等级严格匹配、矿点配额、鱼种与蓝藻概率、一次抽奖的粗制池及原料整包语义、Boss 输出限制、交叉引用、模板场景、重复绑定、无效概率、CSV 转义、错误导出保留旧文件和确定性重新生成。它们不等于服药、视效、活摘、尸体钩子、客户端图标或插件重载的游戏内验收。
 
-## 华子与催化剂：0.2.0
+## 华子与催化剂：0.2.1
 
 四档华子 ID 为 `huazi.q1` 至 `huazi.q4`，专用 skin 为 `9100000000000000031` 至 `9100000000000000034`；催化剂 ID 为 `neural_catalyst`，skin 为 `9100000000000000035`。当前这五种新增物品的 `icon_key` 为空，暂用原生载体图标，专用美术尚未制作；已有 30 张图标不因此替换。
 
@@ -90,7 +90,9 @@ python3 tools/test-zao-pills-config.py
 
 `smoking_profiles` 工程校验限定每根 1..10000 口、最大耐久不超过载体原生 100、每口耐久成本至少 0.01，保证原生浮点耐久可可靠表达；正式配置仍为每根 8 口。两张新增表保持 schema 1 下可选，完全不含新物品的旧配置缺新表仍有效；有华子物品时不得漏掉对应 profile。至纯配方仍需实际布单栈至少 5000，不能只把示例参考堆叠写大。
 
-开发模板中的四个拾取规则和八个箱变体规则全部默认禁用。2026-10-04 按服主要求，运行配置已启用这十二条新规则；模板不作为运行配置镜像。只有完整原生 SpawnPointInstance/已注册非临时 SpawnGroup/monument 关系才认可天然来源；通过前置拾取钩子后仍须观察原生 `GiveItem` 成功，才独立抽一次。普通碎片保底 1（80% 为 1，20% 为 2）、红卡保底 1（50% 为 1，40% 为 2，10% 为 3）、高级碎片保底 2（50% 为 2，40% 为 3，10% 为 4）。同一实体两个碎片不乘奖励。新箱来源与原浓缩物/粉末独立，满箱整份跳过，锁箱解锁后交付；武直/坦克/运输直升机事件箱未取得可靠天然出处证明，代码仍拒绝投放，不能仅将 `enabled` 改为 1 就认为它们已支持。部署不追补现存箱子，下次自然战利品生成才开始抽奖。
+开发模板中的四个拾取规则和八个箱变体规则全部默认禁用。2026-10-04 按服主要求，运行配置已启用这十二条新规则；模板不作为运行配置镜像。地图刷新及拾取来源仍要求完整原生 SpawnPointInstance/已注册非临时 SpawnGroup/monument 关系；通过前置拾取钩子后仍须观察原生 `GiveItem` 成功，才独立抽一次。普通碎片保底 1（80% 为 1，20% 为 2）、红卡保底 1（50% 为 1，40% 为 2，10% 为 3）、高级碎片保底 2（50% 为 2，40% 为 3，10% 为 4）。同一实体两个碎片不乘奖励。新箱来源与原浓缩物/粉末独立，满箱整份跳过，锁箱解锁后交付。0.2.1 已接入原生武直/Bradley 死亡生成的精确箱子及本服正式武直/坦克挑战；其他活动和运输直升机事件箱不能只因同 prefab 就投放。部署不追补现存箱子，地图箱下次自然战利品生成、战斗箱下次正式掉落才开始抽奖。
+
+战斗箱每箱独立 50% 概率追加 1 个，保留原奖品、容量和领取归属。正式武直在普通填奖后调用追加，坦克在 `FinishNative` 关闭物品输入前调用；ZaoPills 反查该精确箱子的活动 ID，测试战斗不投放。原版掉落通过原生 `OnDied` 前置/后置/最终清理的上下文捕获箱子，仅原方法正常完成后排队追加，死亡被取消或抛异常不投放。战斗箱按生命周期结算一次，重载、开箱和重复通知不重抽；封箱后不绕保护补发失败项。满箱仍整份跳过，不挤走原奖品或自动扩格；已创建物品 UID 缺失时保留待核记录。
 
 催化剂抽奖结果和实际奖励 UID 独立持久化。交付失败重试同一物品，不重抽；已创建 UID 在重载后无法找到时保留记录供人工核对，不自动补发。正常重载恢复有逻辑测试；进程崩溃时 Rust 存档与 JSON 回执不能跨文件原子提交，不宣称完全解决断电恢复。服务器上的自然刷新关系与新投放尚未游戏内验收，已启用配置不等于每类实体实际发放通过。
 
@@ -98,11 +100,12 @@ python3 tools/test-zao-pills-config.py
 
 ```sh
 python3 tools/build-zao-pills.py --check
-python3 tools/compile-zao-pills.py
+python3 tools/compile-zao-pills.py --boss-adapters
+python3 tools/test-boss-catalyst-adapters.py
 python3 tools/test-zao-pills-smoking.py
 python3 tools/test-zao-pills-catalyst.py
 python3 tools/test-zao-pills-rewards.py
 python3 tools/test-zao-pills-transactions.py
 ```
 
-管理员使用正式道具：`/zaotest give huazi.q4 1`、`/zaotest give neural_catalyst 1`，或 `/zaotest kit drugs` 领取含华子的药品包、`/zaotest kit materials` 领取含 5000 布与催化剂的材料包。管理员入口不改变原生布堆叠；`zao.status` 分别报告总体、华子及催化剂来源就绪状态。2026-10-04 已部署 0.2.0，华子与催化剂模块均就绪；现有 StackManager 配置布上限为 10000，本轮没有修改堆叠。上线细节及待验项目见[策划部署记录](../../docs/design/35-zao-pills-design.md)。
+管理员使用正式道具：`/zaotest give huazi.q4 1`、`/zaotest give neural_catalyst 1`，或 `/zaotest kit drugs` 领取含华子的药品包、`/zaotest kit materials` 领取含 5000 布与催化剂的材料包。管理员入口不改变原生布堆叠；`zao.status` 分别报告总体、华子及催化剂来源就绪状态。2026-10-04 已部署 0.2.1，华子与催化剂模块均就绪；现有 StackManager 配置布上限为 10000，本轮没有修改堆叠。上线细节及待验项目见[策划部署记录](../../docs/design/35-zao-pills-design.md)。

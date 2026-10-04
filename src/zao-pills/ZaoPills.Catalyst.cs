@@ -1,4 +1,4 @@
-// Independently implemented catalyst sources. Natural map provenance and successful native completion are mandatory.
+// Independently implemented catalyst sources. Map relations or an exact boss reward producer prove provenance.
 private const string CatalystId = "neural_catalyst";
 private static ZaoPills catalystInstance;
 private Harmony catalystHarmony;
@@ -8,6 +8,16 @@ private CatalystStore catalystStore;
 private bool catalystStorageFailed;
 private readonly Dictionary<WorldItem, CatalystPickup> catalystPickups = new Dictionary<WorldItem, CatalystPickup>();
 private readonly Dictionary<string, Item> catalystHeldRewards = new Dictionary<string, Item>();
+private sealed class CatalystBossBirth { public string Source, EventId; public bool Native; }
+private readonly Dictionary<LootContainer, CatalystBossBirth> catalystBossCrates = new Dictionary<LootContainer, CatalystBossBirth>();
+private sealed class CatalystBossDeath
+{
+    public CatalystBossDeath Previous;
+    public string Source;
+    public bool Completed;
+    public readonly List<LootContainer> Crates = new List<LootContainer>();
+}
+private static CatalystBossDeath catalystBossDeathScope;
 private sealed class CatalystStore
 {
     [JsonProperty(Required = Required.Always)] public int Version = 1;
@@ -68,6 +78,8 @@ private void StartCatalyst()
             CatalystPatch(AccessTools.Method(typeof(BasePlayer), "GiveItem", new[] { typeof(Item), typeof(BaseEntity.GiveItemReason), typeof(GiveItemOptions) }), null, nameof(CatalystGivePost), null);
             CatalystPatch(AccessTools.Method(typeof(LootContainer), "SpawnLoot"), nameof(CatalystLootPre), nameof(CatalystLootPost), null);
             CatalystPatch(AccessTools.Method(typeof(HackableLockedCrate), "HackProgress"), null, nameof(CatalystHackPost), null);
+            CatalystPatch(AccessTools.Method(typeof(PatrolHelicopter), "OnDied", new[] { typeof(HitInfo) }), nameof(CatalystBossDeathPre), nameof(CatalystBossDeathPost), nameof(CatalystBossDeathFinal));
+            CatalystPatch(AccessTools.Method(typeof(BradleyAPC), "OnDied", new[] { typeof(HitInfo) }), nameof(CatalystBossDeathPre), nameof(CatalystBossDeathPost), nameof(CatalystBossDeathFinal));
             catalystSourcesReady = true;
         }
         catch (Exception e)
@@ -135,7 +147,7 @@ private void StopCatalyst()
     finally
     {
         try { catalystHarmony?.UnpatchAll("kitty.zaopills.catalyst"); }
-        finally { catalystInstance = null; catalystPickups.Clear(); }
+        finally { catalystInstance = null; catalystBossDeathScope = null; catalystPickups.Clear(); catalystBossCrates.Clear(); }
     }
 }
 private void SaveCatalystState()
@@ -146,7 +158,7 @@ private void SaveCatalystState()
 }
 private void ResetCatalystState()
 {
-    catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); SaveCatalystState();
+    catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); catalystBossCrates.Clear(); SaveCatalystState();
 }
 private bool CatalystNaturalMap(BaseEntity entity)
 {
@@ -210,6 +222,153 @@ private bool CatalystPool(string poolId)
     var pool = Rows("loot_pool_entries").Where(row => S(row, "pool_id") == poolId).ToList();
     return pool.Count > 0 && pool.All(row => S(row, "item_id") == CatalystId && I(row, "amount") > 0 && F(row, "weight") > 0);
 }
+private static string CatalystBossSource(LootContainer crate)
+{
+    switch (crate?.PrefabName)
+    {
+        case "assets/prefabs/npc/patrol helicopter/heli_crate.prefab": return "heli";
+        case "assets/prefabs/npc/m2bradley/bradley_crate.prefab": return "tank";
+        default: return null;
+    }
+}
+private bool CatalystChallengeProof(LootContainer crate, string source, string eventId)
+{
+    if (string.IsNullOrEmpty(eventId) || eventId.Length > 128 || CatalystBossSource(crate) != source) return false;
+    var producer = source == "heli" ? HeliChallenge : source == "tank" ? TankChallenge : null;
+    if (producer == null || !producer.IsLoaded) return false;
+    return producer.Call("CatalystRewardSource", crate) is string registered && registered == eventId;
+}
+// Called only after the owning challenge finishes ordinary loot, before tank input closes.
+private bool ApplyBossCatalyst(LootContainer crate, string source, string eventId)
+{
+    if (!CatalystReady || !catalystSourcesReady || crate == null || crate.IsDestroyed || crate.inventory == null) return false;
+    try
+    {
+        if (!CatalystChallengeProof(crate, source, eventId)) return false;
+        catalystBossCrates[crate] = new CatalystBossBirth { Source = source, EventId = eventId };
+        return CatalystSettleBoss(crate);
+    }
+    catch (Exception e) { PrintWarning("战斗箱催化剂追加失败，保留原奖品：" + e.Message); return false; }
+}
+private bool CatalystOtherBossScope()
+{
+    foreach (var plugin in new[] { HeliChallenge, TankChallenge, DomeEvent, MobileEventCombat })
+        if (plugin != null && plugin.IsLoaded && plugin.Call("IsSpawningRewards") is bool active && active) return true;
+    return false;
+}
+private bool CatalystBossUnclaimed(LootContainer crate)
+{
+    if (crate == null || crate.IsDestroyed || crate.OwnerID != 0) return false;
+    foreach (var plugin in new[] { TankChallenge, TankChallengeLoot, MobileEventCombat })
+        if (plugin != null && plugin.IsLoaded && plugin.Call("OwnsEntity", crate) is bool owned && owned) return false;
+    return HeliChallenge == null || !HeliChallenge.IsLoaded || HeliChallenge.Call("CatalystRewardSource", crate) == null;
+}
+private bool CatalystNativeBossCaller()
+{
+    foreach (var frame in new System.Diagnostics.StackTrace().GetFrames() ?? new System.Diagnostics.StackFrame[0])
+    {
+        var method = frame.GetMethod();
+        for (var owner = method?.DeclaringType; owner != null; owner = owner.DeclaringType)
+            if (owner != typeof(ZaoPills) && owner != typeof(RustPlugin) && typeof(RustPlugin).IsAssignableFrom(owner)) return false;
+    }
+    return true;
+}
+private static void CatalystBossDeathPre(BaseEntity __instance, out CatalystBossDeath __state)
+{
+    __state = new CatalystBossDeath { Previous = catalystBossDeathScope };
+    catalystBossDeathScope = null;
+    var p = catalystInstance;
+    if (p == null || !p.CatalystReady || !p.catalystSourcesReady || __instance == null || __instance.OwnerID != 0) return;
+    try
+    {
+        if (p.CatalystOtherBossScope() || !p.CatalystNativeBossCaller()) return;
+        __state.Source = __instance is PatrolHelicopter ? "heli" : __instance is BradleyAPC ? "tank" : null;
+        if (__state.Source != null) catalystBossDeathScope = __state;
+    }
+    catch (Exception e) { p.PrintWarning("原生 Boss 死亡来源验证失败：" + e.Message); }
+}
+private static void CatalystBossDeathPost(CatalystBossDeath __state, bool __runOriginal)
+{ if (__state != null) __state.Completed = __runOriginal; }
+private static Exception CatalystBossDeathFinal(Exception __exception, CatalystBossDeath __state)
+{
+    if (__state == null) return __exception;
+    catalystBossDeathScope = __state.Previous;
+    var p = catalystInstance;
+    if (p == null || !p.CatalystReady || __exception != null || !__state.Completed || __state.Source == null) return __exception;
+    foreach (var crate in __state.Crates)
+    {
+        try
+        {
+            p.catalystBossCrates[crate] = new CatalystBossBirth { Source = __state.Source, Native = true };
+            p.NextTick(() => p.CatalystFinishNativeBoss(crate, 0));
+        }
+        catch (Exception e) { p.PrintWarning("原生 Boss 已完成结算，材料追加排队失败：" + e.Message); }
+    }
+    return __exception;
+}
+private void CatalystObserveNativeBoss(LootContainer crate)
+{
+    if (!CatalystReady || !catalystSourcesReady) return;
+    string source = CatalystBossSource(crate);
+    var death = catalystBossDeathScope;
+    if (source == null || death == null || death.Source != source || catalystBossCrates.ContainsKey(crate) || death.Crates.Contains(crate)) return;
+    try
+    {
+        if (!CatalystBossUnclaimed(crate) || CatalystOtherBossScope() || !CatalystNativeBossCaller()) return;
+        // Only this completed native OnDied may authorize its exact newborn boxes. Cancelled/throwing deaths never grant.
+        death.Crates.Add(crate);
+    }
+    catch (Exception e) { PrintWarning("原生战斗箱来源验证失败，未追加材料：" + e.Message); }
+}
+private void CatalystFinishNativeBoss(LootContainer crate, int attempts)
+{
+    if (!CatalystReady || crate == null || crate.IsDestroyed) return;
+    try
+    {
+        if (!CatalystBossWritable(crate)) return;
+        if (!HarvestLootReady())
+        {
+            if (attempts < 60) timer.Once(0.5f, () => CatalystFinishNativeBoss(crate, attempts + 1));
+            else PrintWarning("原生战斗箱追加跳过：BetterLoot 在 30 秒内未就绪。");
+            return;
+        }
+        CatalystSettleBoss(crate);
+    }
+    catch (Exception e) { PrintWarning("原生战斗箱催化剂结算失败，保留原奖品：" + e.Message); }
+}
+private bool CatalystBossWritable(LootContainer crate)
+{
+    CatalystBossBirth birth;
+    if (!catalystBossCrates.TryGetValue(crate, out birth) || CatalystBossSource(crate) != birth.Source) return false;
+    return birth.Native ? CatalystBossUnclaimed(crate) : CatalystChallengeProof(crate, birth.Source, birth.EventId);
+}
+private bool CatalystSettleBoss(LootContainer crate)
+{
+    if (!CatalystReady || !CatalystBossWritable(crate) || !HarvestLootReady()) return false;
+    string container = EntityKey(crate);
+    if (string.IsNullOrEmpty(container)) return false;
+    var rules = Rows("loot_container_rules").Where(row => B(row, "enabled", false) && CatalystPool(S(row, "pool_id")) &&
+        S(row, "target_prefab").Equals(crate.PrefabName, StringComparison.OrdinalIgnoreCase) && LootLocation(crate, S(row, "location_kind"))).ToList();
+    if (rules.Count == 0) return true;
+    // These are sealed battle rewards, not a map container whose refill grants another generation.
+    if (!catalystStore.Generations.ContainsKey(container)) catalystStore.Generations[container] = 1;
+    foreach (var rule in rules)
+    {
+        string key = "boss:" + container + ":" + S(rule, "rule_id");
+        CatalystReserve(key, S(rule, "pool_id"), F(rule, "chance"), 0, container, catalystStore.Generations[container]);
+        CatalystDeliver(key);
+    }
+    return !catalystStorageFailed;
+}
+private void CatalystCloseBossReceipt(string key, CatalystReceipt receipt)
+{
+    Item held;
+    // Missing materialized UIDs stay auditable; never create a replacement or infer that they vanished.
+    if (receipt.State == "materialized" && !catalystHeldRewards.TryGetValue(key, out held)) return;
+    receipt.State = "skipped"; SaveCatalystState();
+    if (!catalystStorageFailed && catalystHeldRewards.TryGetValue(key, out held))
+    { held.Remove(); catalystHeldRewards.Remove(key); }
+}
 private JObject CatalystDraw(string poolId, float random)
 {
     var pool = Rows("loot_pool_entries").Where(row => S(row, "pool_id") == poolId).ToList();
@@ -240,7 +399,7 @@ private static void CatalystLootPost(CatalystLootCall __state, bool __runOrigina
 }
 private void CatalystLootGeneration(LootContainer container)
 {
-    if (!CatalystNaturalMap(container)) return; // Unverified native event-crate origins stay closed, even when a row is enabled.
+    if (CatalystBossSource(container) != null || !CatalystNaturalMap(container)) return; // Boss rewards use their own exact producer, never map refill.
     string key = EntityKey(container); if (string.IsNullOrEmpty(key)) return;
     var rules = Rows("loot_container_rules").Where(row => B(row, "enabled", false) && CatalystPool(S(row, "pool_id")) &&
         S(row, "target_prefab").Equals(container.PrefabName, StringComparison.OrdinalIgnoreCase) && LootLocation(container, S(row, "location_kind"))).ToList();
@@ -286,6 +445,8 @@ private void CatalystDeliver(string key)
             return;
         }
         if (container.inventory == null || !HarvestLootReady() || container is HackableLockedCrate locked && !locked.IsFullyHacked()) return;
+        if (key.StartsWith("boss:", StringComparison.Ordinal) && !CatalystBossWritable(container))
+        { CatalystCloseBossReceipt(key, receipt); return; }
         if (receipt.State == "reserved" && !CraftPlanAdd(CraftLayout(container.inventory), container.inventory, receipt.ItemId, receipt.Amount))
         { receipt.State = "skipped"; SaveCatalystState(); return; } // Whole reward cannot fit: skip once, never wait for players to clear a slot.
 

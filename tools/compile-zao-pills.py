@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dotnet', default='dotnet')
+    parser.add_argument('--boss-adapters', action='store_true', help='Also compile the heli/tank producer adapters and tank loot protection.')
     args = parser.parse_args()
     if not (ROOT / 'RustDedicated_Data/Managed/Assembly-CSharp.dll').is_file():
         parser.error('Installed Rust assemblies are required; no binaries are downloaded.')
@@ -30,7 +31,9 @@ def main():
                            'Nullable': 'disable', 'ImplicitUsings': 'disable', 'NoWarn': '1701;1702;3277'}.items():
             ET.SubElement(props, key).text = value
         entries = ET.SubElement(project, 'ItemGroup')
-        ET.SubElement(entries, 'Compile', Include=str(ROOT / 'src/plugins/ZaoPills.cs'))
+        plugins = ['ZaoPills'] + (['HeliChallenge', 'TankChallenge', 'TankChallengeLoot'] if args.boss_adapters else [])
+        for plugin in plugins:
+            ET.SubElement(entries, 'Compile', Include=str(ROOT / 'src/plugins' / (plugin + '.cs')))
         for name, path in references.items():
             ref = ET.SubElement(entries, 'Reference', Include=name)
             ET.SubElement(ref, 'HintPath').text = str(path)
@@ -38,7 +41,7 @@ def main():
         target = work / 'ZaoPills.csproj'
         ET.ElementTree(project).write(target, encoding='unicode')
         subprocess.run([args.dotnet, 'build', str(target), '--verbosity', 'quiet', '/clp:ErrorsOnly;Summary'], check=True)
-    print('PASS: ZaoPills compiled against installed Rust/Carbon DLLs; no runtime load.')
+    print('PASS: ' + ', '.join(plugins) + ' compiled against installed Rust/Carbon DLLs; no runtime load.')
 
 
 if __name__ == '__main__':

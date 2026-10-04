@@ -10,11 +10,11 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.2.8")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.9")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
-        [PluginReference] private Plugin DomeEvent, MobileEventCombat, TankChallenge, OilRigCards;
+        [PluginReference] private Plugin DomeEvent, MobileEventCombat, TankChallenge, OilRigCards, ZaoPills;
         private const string HeliPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
         private const string UsePermission = "helichallenge.use";
         private static readonly FieldInfo WeakspotsField = typeof(PatrolHelicopter).GetField("weakspots", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -778,6 +778,8 @@ namespace Oxide.Plugins
                     var result = OilRigCards?.Call("ApplyBossCard", crate, "boss_heli") as Dictionary<string, object>;
                     if (result != null && result.TryGetValue("ok", out var ok) && ok is bool success && !success)
                         PrintWarning("Helicopter card overlay skipped: " + result["error"]);
+                    try { ZaoPills?.Call("ApplyBossCatalyst", crate, "heli", claim.FlightId); }
+                    catch (Exception ex) { PrintWarning("Helicopter catalyst overlay skipped; ordinary loot retained: " + ex.Message); }
                 });
             }
         }
@@ -839,6 +841,16 @@ namespace Oxide.Plugins
         {
             LootClaim claim;
             return entity != null && entity.net != null && state.LootEntities.TryGetValue(entity.net.ID.Value, out claim) ? claim : null;
+        }
+
+        // Exact registered reward, not a prefab/owner-only claim. Read-only producer proof.
+        private string CatalystRewardSource(LootContainer crate)
+        {
+            if (!ready || crate == null || crate.IsDestroyed || crate.inventory == null ||
+                crate.PrefabName != "assets/prefabs/npc/patrol helicopter/heli_crate.prefab") return null;
+            var claim = ClaimFor(crate);
+            return claim != null && claim.Owner != 0 && crate.OwnerID == claim.Owner &&
+                claim.Looters != null && claim.Looters.Count > 0 ? claim.FlightId : null;
         }
 
         private object CanLootEntity(BasePlayer player, StorageContainer container)

@@ -32,7 +32,12 @@ using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 public class Harmony {}
-public class Timer {}
+public class Timer { public void Once(float delay,Action action){action();} }
+public class RustPlugin {}
+public class IntegrationPlugin { public bool IsLoaded=true;public Func<string,object[],object> Handler;public object Call(string method,params object[] args)=>Handler?.Invoke(method,args); }
+public class PatrolHelicopter:BaseEntity { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public void OnDied(Action action){action();} }
+public class BradleyAPC:BaseEntity { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public void OnDied(Action action){action();} }
+public class OtherEventPlugin:RustPlugin { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public void Drop(Action action){new PatrolHelicopter().OnDied(action);} }
 public class Transform {
  public Transform Parent; public Vector3 position;
  public bool IsChildOf(Transform t){for(var p=this;p!=null;p=p.Parent)if(p==t)return true;return false;}
@@ -84,7 +89,9 @@ public class SingletonComponent<T> where T:new(){public static T Instance=new T(
 public class TerrainPath {public List<MonumentInfo> Monuments=new List<MonumentInfo>();}
 public static class TerrainMeta {public static TerrainPath Path=new TerrainPath();}
 public static class UnityEngine {public static class Random {public static float value=0.01f;}}
-public class Plugin {
+public class Plugin:RustPlugin {
+ private Timer timer=new Timer();
+ private IntegrationPlugin HeliChallenge,TankChallenge,TankChallengeLoot,DomeEvent,MobileEventCombat;
  private bool ready=true;private string CurrentWipe="fixture";private int Writes,FailWrite=-1;private string Durable;
  private List<JObject> Table=new List<JObject>();private bool BetterLootReady=true;
  private static string S(JToken r,string k)=>r[k]?.ToString()??"";
@@ -110,6 +117,7 @@ public class Plugin {
 TESTS = r'''
  private static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
  private Plugin Fresh(){Item.All.Clear();Item.Next=1;Item.FailDrop=false;BaseNetworkable.serverEntities.Clear();TerrainMeta.Path=new TerrainPath();SingletonComponent<SpawnHandler>.Instance=new SpawnHandler();var p=new Plugin();p.catalystStore=new CatalystStore{Wipe="fixture"};p.catalystSourcesReady=true;catalystInstance=p;return p;}
+ private void NativeDeath(string source,Action action,bool cancelled=false,bool fail=false){CatalystBossDeath ctx;CatalystBossDeathPre(source=="heli"?(BaseEntity)new PatrolHelicopter():new BradleyAPC(),out ctx);Exception error=null;try{if(!cancelled)action();CatalystBossDeathPost(ctx,!cancelled);if(fail)error=new Exception("native death failed");}finally{Check(ReferenceEquals(CatalystBossDeathFinal(error,ctx),error),"native death exceptions preserved");}}
  private JObject Row(string table,params object[] values){var r=new JObject{["table"]=table};for(int i=0;i<values.Length;i+=2)r[(string)values[i]]=JToken.FromObject(values[i+1]);Table.Add(r);return r;}
  private void Pool(string pool,int amount,int weight=1){Row("loot_pool_entries","pool_id",pool,"item_id",CatalystId,"amount",amount,"weight",weight);}
  private BasePlayer Player(){var p=new BasePlayer{Key="player"};p.inventory.containerMain.Owner=p;p.inventory.containerBelt.Owner=p;BaseNetworkable.serverEntities.Add(p);return p;}
@@ -131,7 +139,51 @@ TESTS = r'''
  p=boot.Fresh();player=p.Player();p.catalystStore.Receipts["recovery"]=new CatalystReceipt{ItemId=CatalystId,Amount=1,Player=1,RewardUid="99999",State="materialized"};p.RecoverCatalystRewards();p.CatalystRetry();Check(!Item.All.Any(i=>i.Id==CatalystId)&&p.catalystStore.Receipts["recovery"].State=="materialized","unknown UID is auditable, never recreated");var actual=p.CreateCustom(CatalystId,1);actual.parent=player.inventory.containerMain;actual.parent.itemList.Add(actual);p.catalystStore.Receipts["recovery"].RewardUid=actual.uid.ToString();p.RecoverCatalystRewards();Check(p.catalystStore.Receipts["recovery"].State=="delivered"&&Item.All.Count(i=>i.Id==CatalystId)==1,"recovery sees same attached UID and does not replay");
 p=boot.Fresh();crate=p.Crate();crate.inventory.Capacity=0;p.CatalystLootGeneration(crate);Check(p.catalystHeldRewards.Count==0&&p.catalystStore.Receipts.Values.Single().State=="skipped","full container persists skipped whole bundle");crate.inventory.Capacity=30;p.CatalystRetry();Check(!Item.All.Any(i=>i.Id==CatalystId),"clearing slots does not retroactively refill reward");
  p=boot.Fresh();ValidateCatalystStore(p.catalystStore);p.catalystStore.Version=2;bool invalid=false;try{ValidateCatalystStore(p.catalystStore);}catch{invalid=true;}Check(invalid,"unknown storage version fails closed");p.catalystStore.Version=1;p.catalystStore.Receipts=null;invalid=false;try{ValidateCatalystStore(p.catalystStore);}catch{invalid=true;}Check(invalid,"null receipt dictionary rejected without overwriting");
- Console.WriteLine("PASS: production catalyst pickup, natural provenance, once-only rewards, overflow, durable loss, storage failure, unlock and generation settlement");}
+
+ p=boot.Fresh();crate=p.Crate();crate.PrefabName="assets/prefabs/npc/patrol helicopter/heli_crate.prefab";crate.OwnerID=100;
+ p.Table.First(r=>S(r,"table")=="loot_container_rules")["target_prefab"]=crate.PrefabName;
+ var ordinary=new Item{Id="native.gun",amount=3};ordinary.parent=crate.inventory;crate.inventory.itemList.Add(ordinary);var originalUid=ordinary.uid;
+ var exact=crate;p.HeliChallenge=new IntegrationPlugin{Handler=(method,args)=>method=="CatalystRewardSource"&&ReferenceEquals(args[0],exact)?"flight":null};
+ Check(!p.ApplyBossCatalyst(crate,"heli","wrong")&&p.catalystStore.Receipts.Count==0,"wrong event token cannot mint boss reward");
+ Check(p.ApplyBossCatalyst(crate,"heli","flight")&&crate.inventory.itemList.Count==2,"owned heli reward gets appended catalyst");
+ Check(ordinary.uid==originalUid&&ordinary.amount==3&&ordinary.parent==crate.inventory&&crate.OwnerID==100,"ordinary UID/amount and ownership retained");
+ p.ApplyBossCatalyst(crate,"heli","flight");p.CatalystLootGeneration(crate);Check(crate.inventory.itemList.Count==2&&p.catalystStore.Receipts.Count==1,"producer duplicate and map refill cannot reroll boss");
+ var receipt=p.catalystStore.Receipts.Single();var saved=p.Durable;p.catalystStore=JsonConvert.DeserializeObject<CatalystStore>(saved);p.ApplyBossCatalyst(crate,"heli","flight");Check(crate.inventory.itemList.Count==2,"reload keeps boss settlement tombstone");
+ p=boot.Fresh();crate=p.Crate();crate.PrefabName="assets/prefabs/npc/m2bradley/bradley_crate.prefab";crate.OwnerID=0x7A11000000000001;
+ p.Table.First(r=>S(r,"table")=="loot_container_rules")["target_prefab"]=crate.PrefabName;exact=crate;bool inputOpen=true;
+ p.TankChallenge=new IntegrationPlugin{Handler=(method,args)=>method=="CatalystRewardSource"&&ReferenceEquals(args[0],exact)&&inputOpen?"battle":null};
+ Check(p.ApplyBossCatalyst(crate,"tank","battle")&&crate.inventory.itemList.Single().Id==CatalystId,"tank source allowed only while native input open");inputOpen=false;
+ Check(!p.ApplyBossCatalyst(crate,"tank","battle")&&crate.inventory.itemList.Count==1,"closed tank input cannot be reopened by adapter");
+ p=boot.Fresh();crate=p.Crate();crate.PrefabName="assets/prefabs/npc/m2bradley/bradley_crate.prefab";
+ p.Table.First(r=>S(r,"table")=="loot_container_rules")["target_prefab"]=crate.PrefabName;p.CatalystObserveNativeBoss(crate);
+ Check(p.catalystStore.Receipts.Count==0,"admin same-prefab birth without native death chain rejected");
+ p.NativeDeath("tank",()=>p.CatalystObserveNativeBoss(crate));Check(crate.inventory.itemList.Count==1,"real native Bradley death chain accepted without map spawn relation");
+ p=boot.Fresh();crate=p.Crate();crate.PrefabName="assets/prefabs/npc/patrol helicopter/heli_crate.prefab";
+ p.Table.First(r=>S(r,"table")=="loot_container_rules")["target_prefab"]=crate.PrefabName;
+ new OtherEventPlugin().Drop(()=>p.NativeDeath("heli",()=>p.CatalystObserveNativeBoss(crate)));Check(p.catalystStore.Receipts.Count==0,"other plugin native death chain not adopted as natural boss");
+ p.DomeEvent=new IntegrationPlugin{Handler=(method,args)=>method=="IsSpawningRewards"?(object)true:null};p.NativeDeath("heli",()=>p.CatalystObserveNativeBoss(crate));Check(p.catalystStore.Receipts.Count==0,"other registered event creation scope rejected");
+ p.DomeEvent=null;p.NativeDeath("heli",()=>p.CatalystObserveNativeBoss(crate));Check(crate.inventory.itemList.Count==1,"native helicopter after event scope ends accepted");
+ p=boot.Fresh();crate=p.Crate();crate.PrefabName="assets/prefabs/npc/patrol helicopter/heli_crate.prefab";
+ p.Table.First(r=>S(r,"table")=="loot_container_rules")["target_prefab"]=crate.PrefabName;
+ p.NativeDeath("heli",()=>p.CatalystObserveNativeBoss(crate),cancelled:true);Check(p.catalystStore.Receipts.Count==0,"cancelled native death never authorizes crates");
+ p.NativeDeath("heli",()=>p.CatalystObserveNativeBoss(crate),fail:true);Check(p.catalystStore.Receipts.Count==0&&catalystBossDeathScope==null,"throwing native death never awards and clears scope");
+ p.NativeDeath("tank",()=>p.CatalystObserveNativeBoss(crate));Check(p.catalystStore.Receipts.Count==0,"wrong parent boss type rejected");
+ p.NativeDeath("heli",()=>new OtherEventPlugin().Drop(()=>p.CatalystObserveNativeBoss(crate)));Check(p.catalystStore.Receipts.Count==0,"plugin-generated extra box inside native death scope rejected");
+ p=boot.Fresh();crate=p.Crate();crate.PrefabName="assets/prefabs/npc/patrol helicopter/heli_crate.prefab";
+ p.Table.First(r=>S(r,"table")=="loot_container_rules")["target_prefab"]=crate.PrefabName;exact=crate;p.HeliChallenge=new IntegrationPlugin{Handler=(method,args)=>method=="CatalystRewardSource"&&ReferenceEquals(args[0],exact)?"flight":null};
+ p.Table.First(r=>S(r,"table")=="loot_container_rules")["chance"]=0.5;UnityEngine.Random.value=0.9f;
+ p.ApplyBossCatalyst(crate,"heli","flight");UnityEngine.Random.value=0.01f;p.ApplyBossCatalyst(crate,"heli","flight");Check(crate.inventory.itemList.Count==0&&p.catalystStore.Receipts.Values.Single().Amount==0,"50 percent miss persisted and never redrawn");
+ p=boot.Fresh();crate=p.Crate();crate.PrefabName="assets/prefabs/npc/patrol helicopter/heli_crate.prefab";
+ p.Table.First(r=>S(r,"table")=="loot_container_rules")["target_prefab"]=crate.PrefabName;exact=crate;p.HeliChallenge=new IntegrationPlugin{Handler=(method,args)=>method=="CatalystRewardSource"&&ReferenceEquals(args[0],exact)?"flight":null};crate.inventory.Capacity=1;
+ ordinary=new Item{Id="native.gun",amount=7,parent=crate.inventory};crate.inventory.itemList.Add(ordinary);
+ p.ApplyBossCatalyst(crate,"heli","flight");Check(crate.inventory.itemList.Count==1&&ordinary.amount==7&&p.catalystStore.Receipts.Values.Single().State=="skipped","full boss crate preserves ordinary loot and persists skip");crate.inventory.Capacity=2;p.ApplyBossCatalyst(crate,"heli","flight");Check(crate.inventory.itemList.Count==1,"later free boss slot never backfills a skipped roll");
+ p=boot.Fresh();crate=p.Crate();crate.PrefabName="assets/prefabs/npc/m2bradley/bradley_crate.prefab";
+ p.Table.First(r=>S(r,"table")=="loot_container_rules")["target_prefab"]=crate.PrefabName;exact=crate;inputOpen=true;p.TankChallenge=new IntegrationPlugin{Handler=(method,args)=>method=="CatalystRewardSource"&&ReferenceEquals(args[0],exact)&&inputOpen?"battle":null};crate.inventory.Reject=true;
+ p.ApplyBossCatalyst(crate,"tank","battle");Check(p.catalystHeldRewards.Count==1,"tank refusal keeps actual item during native input window");inputOpen=false;crate.inventory.Reject=false;p.CatalystRetry();Check(crate.inventory.itemList.Count==0&&p.catalystHeldRewards.Count==0&&p.catalystStore.Receipts.Values.Single().State=="skipped","closed native window retires undelivered item instead of bypassing protection");
+ p=boot.Fresh();crate=p.Crate();crate.PrefabName="assets/prefabs/npc/patrol helicopter/heli_crate.prefab";
+ p.Table.First(r=>S(r,"table")=="loot_container_rules")["target_prefab"]=crate.PrefabName;exact=crate;p.HeliChallenge=new IntegrationPlugin{Handler=(method,args)=>method=="CatalystRewardSource"&&ReferenceEquals(args[0],exact)?"flight":null};p.FailWrite=1;
+ Check(!p.ApplyBossCatalyst(crate,"heli","flight")&&crate.inventory.itemList.Count==0&&!Item.All.Any(i=>i.Id==CatalystId),"boss durable reserve failure closes material creation");
+ Console.WriteLine("PASS: production catalyst pickup, natural provenance, once-only rewards, overflow, durable loss, storage failure, unlock and generation settlement; boss provenance, ordinary loot preservation, duplicate/reload/miss/full/storage and sealed-input boundaries");}
 }
 '''
 

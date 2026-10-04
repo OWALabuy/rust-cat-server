@@ -13,11 +13,11 @@ using Rust.Ai.Gen2;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallenge", "OWALabuy", "1.1.3")]
+    [Info("TankChallenge", "OWALabuy", "1.1.4")]
     [Description("Four-tier smoke summoned PVE tank challenges with scientists, owned loot and durable refunds.")]
     public class TankChallenge : RustPlugin
     {
-        [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot, TankChallengeLoot, OilRigCards;
+        [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot, TankChallengeLoot, OilRigCards, ZaoPills;
         private const string Prefab = "assets/prefabs/npc/m2bradley/bradleyapc.prefab";
         private const string NormalNpc = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley.prefab";
         private const string HeavyNpc = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley_heavy.prefab";
@@ -918,6 +918,11 @@ namespace Oxide.Plugins
                 if(e is LockedByEntCrate box)
                 {var fire=box.lockingEnt;box.SetLockingEnt(null);if(fire!=null&&Find(fire)?.Battle==b)fire.Kill();count++;}
                 if(e is HelicopterDebris debris)debris.OnCooledDown(); // Keep native expiration timer.
+                if (!b.Test && e is LootContainer catalystCrate)
+                {
+                    try { ZaoPills?.Call("ApplyBossCatalyst", catalystCrate, "tank", b.Id); }
+                    catch (Exception ex) { PrintWarning("Tank catalyst overlay skipped; ordinary loot retained: " + ex.Message); }
+                }
                 TankChallengeLoot.Call("FinishNative",e);
                 if (!b.Test && e is LootContainer crate)
                 {
@@ -932,6 +937,14 @@ namespace Oxide.Plugins
             try {SpawnScientists(b,r);}catch(Exception ex){PrintError("Partial scientist deployment, no refund/replay: "+ex);}
             if(b.Npcs.Count==0)End(b,false,"坦克结算完成，增援无有效落点");
             else Save();
+        }
+        private string CatalystRewardSource(LootContainer crate)
+        {
+            if (!Ready() || crate == null || crate.IsDestroyed || crate.net == null || crate.inventory == null ||
+                crate.PrefabName != "assets/prefabs/npc/m2bradley/bradley_crate.prefab" || !nativeRewards.Contains(crate) ||
+                !(TankChallengeLoot?.Call("CanAppendNative", crate) is bool allowed) || !allowed) return null;
+            var battle = data.Battles.FirstOrDefault(b => !b.Test && b.Phase == "settling" && b.Rewards.Contains(crate.net.ID.Value));
+            return battle?.Id;
         }
         private void SpawnScientists(Battle b,Record source)
         {
@@ -1230,7 +1243,7 @@ namespace Oxide.Plugins
         }
         [ConsoleCommand("tankchallenge.status")]
         private void Status(ConsoleSystem.Arg arg)
-        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.3 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
+        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.4 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
 
     }
 }
