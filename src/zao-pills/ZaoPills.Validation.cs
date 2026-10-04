@@ -216,11 +216,11 @@
                 var row = pair.Value; string item = pair.Key;
                 SemanticRequire(new[] { "huazi.q1", "huazi.q2", "huazi.q3", "huazi.q4" }.Contains(item), "smoking_profiles", item, "item_id", "只支持已确认四档华子");
                 SemanticRequire(ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" && S(ii[item], "native_shortname") == "horse.shoes.basic" && S(ii[item], "menu_family") == "huazi" && !drugItemIds.Contains(item), "smoking_profiles", item, "item_id", "须为独立普通马蹄铁华子，不能重复注册茶消费");
-                SemanticRequire(I(row, "puffs_per_item") > 0, "smoking_profiles", item, "puffs_per_item", "每根口数须为正整数");
+                SemanticRequire(I(row, "puffs_per_item") > 0 && I(row, "puffs_per_item") <= 10000, "smoking_profiles", item, "puffs_per_item", "原生耐久精度保护：每根口数须为 1～10000 的整数");
                 foreach (string field in new[] { "heal_per_puff", "max_condition", "puff_interval_seconds", "dizziness_seconds" })
                     SemanticRequire(SemanticNumber(row[field]) > 0 && SemanticNumber(row[field]) <= 3.4028234663852886e38, "smoking_profiles", item, field, "须为原生 float 范围内正有限数");
                 SemanticRequire(SemanticNumber(row["max_condition"]) <= 100, "smoking_profiles", item, "max_condition", "不能超过普通马蹄铁原生最大耐久 100");
-                SemanticRequire(SemanticNumber(row["max_condition"]) / I(row, "puffs_per_item") >= 1e-5, "smoking_profiles", item, "max_condition", "每口耐久消耗过小，无法可靠保存");
+                SemanticRequire(SemanticNumber(row["max_condition"]) / I(row, "puffs_per_item") >= 0.01, "smoking_profiles", item, "max_condition", "原生耐久精度保护：每口消耗至少须为 0.01");
             }
             SemanticRequire(new HashSet<string>(smokers.Keys, StringComparer.Ordinal).SetEquals(ii.Where(pair => S(pair.Value, "menu_family") == "huazi").Select(pair => pair.Key)), "smoking_profiles", "items", "item_id", "每个华子菜单物品须有且仅有一个抽烟配置");
             var effectPairs = new HashSet<string>(StringComparer.Ordinal);

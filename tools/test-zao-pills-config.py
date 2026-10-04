@@ -73,7 +73,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(items["cloth"]["identity_kind"],"vanilla")
 
     def test_invalid_smoking_profiles_and_grade_substitution_rejected(self):
-        for field, value, expected in (("heal_per_puff",0,"positive native"),("max_condition",0,"positive native"),("puff_interval_seconds",-1,"positive native"),("dizziness_seconds",float("nan"),"finite number"),("max_condition",1e100,"native finite"),("max_condition",101,"native maximum 100"),("puffs_per_item",0,"positive integer"),("puffs_per_item",1.5,"exact integer"),("puffs_per_item",True,"exact integer")):
+        for field, value, expected in (("heal_per_puff",0,"positive native"),("max_condition",0,"positive native"),("puff_interval_seconds",-1,"positive native"),("dizziness_seconds",float("nan"),"finite number"),("max_condition",1e100,"native finite"),("max_condition",101,"native maximum 100"),("puffs_per_item",0,"positive integer"),("puffs_per_item",10001,"precision protection"),("max_condition",0.079,"per-puff cost"),("puffs_per_item",1.5,"exact integer"),("puffs_per_item",True,"exact integer")):
             with self.subTest(field=field,value=value):
                 self.bad(lambda p:p["smoking_profiles"][0].update(**{field:value}),expected)
         self.bad(lambda p:p["smoking_profiles"].append(dict(p["smoking_profiles"][0])),"duplicate key")
@@ -86,6 +86,16 @@ class ConfigurationTests(unittest.TestCase):
         self.bad(lambda p:p["items"][item].update(native_shortname="blood"),"basic-horseshoe")
         recipe = next(n for n,r in enumerate(self.sample["recipes"]) if r["recipe_id"] == "huazi.q1")
         self.bad(lambda p:p["recipes"][recipe].update(output_count=2),"one full cigarette")
+
+    def test_smoking_native_condition_precision_boundaries(self):
+        package = deepcopy(self.sample)
+        package["smoking_profiles"][0].update(max_condition=100,puffs_per_item=10000)
+        config.validate(package)
+        package["smoking_profiles"][0].update(max_condition=.08,puffs_per_item=8)
+        config.validate(package)
+        package["smoking_profiles"][0].update(max_condition=.0799)
+        with self.assertRaisesRegex(config.ConfigError,"precision protection"):
+            config.validate(package)
 
     def test_pickup_guarantees_and_weights(self):
         rules = self.sample["pickup_reward_rules"]

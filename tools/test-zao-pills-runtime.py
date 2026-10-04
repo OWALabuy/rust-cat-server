@@ -98,7 +98,8 @@ def main():
 
     reject('zero smoking healing', lambda c: c['smoking_profiles'][0].update(heal_per_puff=0))
     reject('smoking native maximum exceeded', lambda c: c['smoking_profiles'][0].update(max_condition=101))
-    reject('smoking condition cost too small', lambda c: c['smoking_profiles'][0].update(max_condition=.00001))
+    reject('smoking condition cost too small', lambda c: c['smoking_profiles'][0].update(max_condition=.0799))
+    reject('smoking puff count exceeds native precision boundary', lambda c: c['smoking_profiles'][0].update(puffs_per_item=10001))
     reject('fractional puff count', lambda c: c['smoking_profiles'][0].update(puffs_per_item=1.5))
     reject('missing smoking profile', lambda c: c['smoking_profiles'].pop())
     reject('missing smoking table for existing huazi items', lambda c: c.pop('smoking_profiles'))
@@ -112,6 +113,12 @@ def main():
     reject('pickup enabled string cannot activate source', lambda c: c['pickup_reward_rules'][0].update(enabled='true'))
     reject('null pickup table', lambda c: c.update(pickup_reward_rules=None))
     reject('duplicate catalyst crate channel', lambda c: c['loot_container_rules'].append(dict(next(r for r in c['loot_container_rules'] if r['rule_id']=='catalyst.crate.military'),rule_id='duplicate.catalyst')))
+    precision=copy.deepcopy(base)
+    precision['smoking_profiles'][0].update(max_condition=100,puffs_per_item=10000)
+    cases.append(('smoking native precision upper boundary',precision,True))
+    precision_min=copy.deepcopy(base)
+    precision_min['smoking_profiles'][0].update(max_condition=.08,puffs_per_item=8)
+    cases.append(('smoking condition cost minimum boundary',precision_min,True))
     legacy=copy.deepcopy(base)
     legacy.pop('smoking_profiles'); legacy.pop('pickup_reward_rules')
     legacy['items']=[r for r in legacy['items'] if r['menu_family'] != 'huazi']

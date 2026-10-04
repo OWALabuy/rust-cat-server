@@ -297,13 +297,15 @@ def validate(package: dict, manifest: set[str] | None = None,
         if row["item_id"] in drug_items or item["identity_kind"] != "custom" or item["native_shortname"] != "horse.shoes.basic" or item["menu_family"] != "huazi":
             fail("smoking_profiles", n, "item_id", "requires independent custom basic-horseshoe in huazi menu")
         positive("smoking_profiles", n, row, "puffs_per_item")
+        if row["puffs_per_item"] > 10000:
+            fail("smoking_profiles", n, "puffs_per_item", "native condition precision protection: maximum 10000 puffs")
         for field in ("heal_per_puff", "max_condition", "puff_interval_seconds", "dizziness_seconds"):
             if not 0 < row[field] <= 3.4028234663852886e38:
                 fail("smoking_profiles", n, field, "expected positive native finite float")
         if row["max_condition"] > 100:
             fail("smoking_profiles", n, "max_condition", "exceeds the basic horseshoe native maximum 100")
-        if row["max_condition"] / row["puffs_per_item"] < 1e-5:
-            fail("smoking_profiles", n, "max_condition", "per-puff condition cost is too small to preserve reliably")
+        if row["max_condition"] / row["puffs_per_item"] < 0.01:
+            fail("smoking_profiles", n, "max_condition", "native condition precision protection: per-puff cost must be at least 0.01")
 
     if set(smokers) != {item_id for item_id, row in items.items() if row["menu_family"] == "huazi"}:
         raise ConfigError("smoking_profiles: every huazi menu item requires exactly one smoking profile")
