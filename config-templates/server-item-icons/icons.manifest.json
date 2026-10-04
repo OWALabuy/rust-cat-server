@@ -1,0 +1,142 @@
+{
+  "size": [
+    256,
+    256
+  ],
+  "provenance": {
+    "event.heli.easy": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "f538bdb196ca67ce1e59bfaf02b9d4f59df8c21d0798c203079f1c9ab5426682"
+    },
+    "event.tank.easy": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "454bc036bca0e8443784f611c05996b796ae767f9c4673bad37f74d7bf146a98"
+    },
+    "event.oilrig.easy": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "8925de1c3a875a97d2d32286b73822af0837b72a27d375b6a582debeabc7d591"
+    },
+    "event.heli.medium": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "51594ddd9fcde6b641bbc33b5b0246453d327b66c3392c931c5028b68d6e21ce"
+    },
+    "event.heli.hard": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "3d56d6a781fc70ac898e236d9c73148fd5544ed14d7e6664935702b839b28223"
+    },
+    "event.tank.medium": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "49dc29248bbc6e2375c76f5fa73e9e2b3a64b280956ba7a7b7af5450f9a83918"
+    },
+    "event.heli.elite": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "667d47916d356e522e635718b24f577ddccec7814ffeebf0623cb7895ee94e58"
+    },
+    "event.tank.hard": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "6a2227da125f3b4fedac76555b7fef6ecb7a3fd6109cfbb9643283cfb2243fa3"
+    },
+    "event.oilrig.medium": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "0a88bdebd6f0274103170f8fbbf3689625fa73b2e735792acacc76608a434e89"
+    },
+    "event.tank.elite": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "12f320963fae53ec0061b0e3e4ee019b20744f8f3e912b75390d6ff8cbd3a08e"
+    },
+    "event.oilrig.hard": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "61e8fdd9a6b389593bf2131283337c0a3d441454209097df0d2df7eb542515bc"
+    },
+    "event.oilrig.elite": {
+      "method": "built-in_image_gen_individual_cutout",
+      "source_sha256": "3bfc37a8907e48decad337d21c6664111ed00d69bc00ad009b99917c38b751f6"
+    }
+  },
+  "items": [
+    {
+      "icon_key": "event.heli.easy",
+      "shortname": "supply.signal",
+      "skin": "78802410101",
+      "sha256": "d1ff64da2a9331ced441f2788a926ec82ae28856c665ca381261b81f2bd7fb9b",
+      "bytes": 43909
+    },
+    {
+      "icon_key": "event.heli.medium",
+      "shortname": "supply.signal",
+      "skin": "78802410102",
+      "sha256": "a5d3d3a3031de4514a8061e71d6fda17f3f8dcc167c0b52582d04f44da781b8d",
+      "bytes": 45026
+    },
+    {
+      "icon_key": "event.heli.hard",
+      "shortname": "supply.signal",
+      "skin": "78802410103",
+      "sha256": "d39b4282b7beeac00243566145468d583e370acac172762b059af1940f264595",
+      "bytes": 44940
+    },
+    {
+      "icon_key": "event.heli.elite",
+      "shortname": "supply.signal",
+      "skin": "78802410104",
+      "sha256": "9a9446314e7d68eba96d126ea75e3c1fec7b0324e772aa676479255bfe5cb994",
+      "bytes": 44830
+    },
+    {
+      "icon_key": "event.tank.easy",
+      "shortname": "supply.signal",
+      "skin": "78802410201",
+      "sha256": "1bbe7fb6faec02c6ced91c6ba1517c193b1afbaa515d46ce0c91bc8aa0e5f01d",
+      "bytes": 65428
+    },
+    {
+      "icon_key": "event.tank.medium",
+      "shortname": "supply.signal",
+      "skin": "78802410202",
+      "sha256": "bea09627d989eb25035d4955a125581ef6831d9bdc25c70bbcc8cfa9073cb5fc",
+      "bytes": 66198
+    },
+    {
+      "icon_key": "event.tank.hard",
+      "shortname": "supply.signal",
+      "skin": "78802410203",
+      "sha256": "f0b3840e87183e82b4d0c0779ebdf6e100cea4889f951a61cce6995c753ff377",
+      "bytes": 65526
+    },
+    {
+      "icon_key": "event.tank.elite",
+      "shortname": "supply.signal",
+      "skin": "78802410204",
+      "sha256": "9c9111669e52b41ad15d6ae9f2bab8bd77b8ea526ebc6a578aeabeee68d7d1c9",
+      "bytes": 65700
+    },
+    {
+      "icon_key": "event.oilrig.easy",
+      "shortname": "keycard_red",
+      "skin": "910260901",
+      "sha256": "c074b833688ad1ada965cb3527c6e108cf0d5036d766f6e254ac0db8ddb0c3f4",
+      "bytes": 55608
+    },
+    {
+      "icon_key": "event.oilrig.medium",
+      "shortname": "keycard_red",
+      "skin": "910260902",
+      "sha256": "c414d4f3936957c54e591d547b122c9d3634479d37d6a68ca5ce18100e139e03",
+      "bytes": 56097
+    },
+    {
+      "icon_key": "event.oilrig.hard",
+      "shortname": "keycard_red",
+      "skin": "910260903",
+      "sha256": "efac07b64c9583d2df3f5db77ba055ff195ab3dea4d479f208aa4dcf74f00c13",
+      "bytes": 55958
+    },
+    {
+      "icon_key": "event.oilrig.elite",
+      "shortname": "keycard_red",
+      "skin": "910260904",
+      "sha256": "16512e15f37a5c43ac308a4d316a7fe163ecb52c70f825d24d26a680032d26cb",
+      "bytes": 56270
+    }
+  ]
+}

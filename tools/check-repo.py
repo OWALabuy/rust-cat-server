@@ -64,7 +64,7 @@ def main():
         if not path.is_file():
             errors.append(f'Missing tracked file: {name}')
             continue
-        art_png = path.suffix == '.png' and (name.startswith('docs/design/assets/zao-pills/') or name.startswith('config-templates/zao-pills/icons/'))
+        art_png = path.suffix == '.png' and (name.startswith('docs/design/assets/zao-pills/') or name.startswith('config-templates/zao-pills/icons/') or name.startswith('config-templates/server-item-icons/icons/') or name.startswith('docs/design/assets/server-item-icons/'))
         if path.stat().st_size > (8_000_000 if art_png and name.startswith('docs/') else 2_000_000):
             errors.append(f'Unexpected large file: {name}')
         if path.suffix in {'.db', '.sav', '.map', '.dll', '.so', '.log', '.pem', '.key'} or path.name.endswith('.env'):

@@ -1,0 +1,76 @@
+{
+  "Bindings": [
+    {
+      "Shortname": "supply.signal",
+      "Skin": 78802410101,
+      "Icon": "event.heli.easy",
+      "Label": "武直烟 · 简单"
+    },
+    {
+      "Shortname": "supply.signal",
+      "Skin": 78802410102,
+      "Icon": "event.heli.medium",
+      "Label": "武直烟 · 中等"
+    },
+    {
+      "Shortname": "supply.signal",
+      "Skin": 78802410103,
+      "Icon": "event.heli.hard",
+      "Label": "武直烟 · 困难"
+    },
+    {
+      "Shortname": "supply.signal",
+      "Skin": 78802410104,
+      "Icon": "event.heli.elite",
+      "Label": "武直烟 · 精英"
+    },
+    {
+      "Shortname": "supply.signal",
+      "Skin": 78802410201,
+      "Icon": "event.tank.easy",
+      "Label": "坦克烟 · 简单"
+    },
+    {
+      "Shortname": "supply.signal",
+      "Skin": 78802410202,
+      "Icon": "event.tank.medium",
+      "Label": "坦克烟 · 中等"
+    },
+    {
+      "Shortname": "supply.signal",
+      "Skin": 78802410203,
+      "Icon": "event.tank.hard",
+      "Label": "坦克烟 · 困难"
+    },
+    {
+      "Shortname": "supply.signal",
+      "Skin": 78802410204,
+      "Icon": "event.tank.elite",
+      "Label": "坦克烟 · 精英"
+    },
+    {
+      "Shortname": "keycard_red",
+      "Skin": 910260901,
+      "Icon": "event.oilrig.easy",
+      "Label": "油井活动卡 · 简单"
+    },
+    {
+      "Shortname": "keycard_red",
+      "Skin": 910260902,
+      "Icon": "event.oilrig.medium",
+      "Label": "油井活动卡 · 中等"
+    },
+    {
+      "Shortname": "keycard_red",
+      "Skin": 910260903,
+      "Icon": "event.oilrig.hard",
+      "Label": "油井活动卡 · 困难"
+    },
+    {
+      "Shortname": "keycard_red",
+      "Skin": 910260904,
+      "Icon": "event.oilrig.elite",
+      "Label": "油井活动卡 · 精英"
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "style": "server-survival-items-v1",
+  "generation_mode": "built-in image_gen",
+  "rules": {
+    "view": "slightly elevated three-quarter; soft upper-left light",
+    "background": "genuine transparent alpha; no external smoke/shadow/glow",
+    "inventory_export": "256x256 RGBA PNG; about 81% maximum silhouette span; inspect at 64 and 128 pixels",
+    "families": {
+      "heli": "tall smoke grenade; helicopter pictogram",
+      "tank": "wide smoke canister; tracked tank pictogram",
+      "oilrig": "horizontal access card; offshore-platform pictogram"
+    },
+    "tiers": {
+      "easy": {
+        "number": 1,
+        "color": "green"
+      },
+      "medium": {
+        "number": 2,
+        "color": "blue"
+      },
+      "hard": {
+        "number": 3,
+        "color": "violet"
+      },
+      "elite": {
+        "number": 4,
+        "color": "ochre gold"
+      }
+    },
+    "future_items": "Reuse a clean single icon as a reference. Preserve silhouette and category symbol across tiers; vary only tier band and numeral. Do not infer gameplay difficulty or rewards from artwork."
+  },
+  "scope": {
+    "included": "12 confirmed heli/tank/oilrig custom identities",
+    "unchanged": "ZaoPills owns its icons; ExtendedRecycler has an existing Workshop skin; unknown custom IDs and vanilla items are not claimed."
+  },
+  "prompts": [
+    {
+      "icon_key": "event.heli.easy",
+      "prompt": "Use case: stylized-concept. ONE production Rust PVE game inventory icon, genuinely transparent PNG. Use supplied medicine-bottle image only as a material-and-lighting reference for the server's existing item art. Match lightly worn realistic survival-game object rendering and soft upper-left light, but SIMPLIFY into large clean shaded surfaces for 64px inventory readability. Slight three-quarter front view, centered, entire object visible, about 78 percent canvas occupancy. Clean antialiased physical silhouette, absolutely NO backdrop, no floor shadow, no gray halo, no smoke cloud, no sparks, no tiny text, no tiny grit or dense scratches, no cats or watermark. Opaque object with transparency strictly outside silhouette. This is an ORIGINAL fictional game item, not a recreation of any commercial plugin icon.\nSubject: One compact upright cylindrical military smoke-signal grenade with a metal pull ring and small top lever, narrower/taller silhouette, neutral desaturated olive body, one large GREEN horizontal band around the middle. On the front of that band a bold simple off-white SIDE-VIEW HELICOPTER pictogram with unmistakable long main rotor and tail rotor. Below it a large crisp ivory digit '1' on a dark simple panel. Two large clear marks total: helicopter and 1. Rounded metal cap and a few broad seams. No explosive flames, no vapor. This is an easy helicopter challenge ticket."
+    },
+    {
+      "icon_key": "event.tank.easy",
+      "prompt": "Use case: stylized-concept. ONE production Rust PVE game inventory icon, genuinely transparent PNG. Use supplied medicine-bottle image only as a material-and-lighting reference for the server's existing item art. Match lightly worn realistic survival-game object rendering and soft upper-left light, but SIMPLIFY into large clean shaded surfaces for 64px inventory readability. Slight three-quarter front view, centered, entire object visible, about 78 percent canvas occupancy. Clean antialiased physical silhouette, absolutely NO backdrop, no floor shadow, no gray halo, no smoke cloud, no sparks, no tiny text, no tiny grit or dense scratches, no cats or watermark. Opaque object with transparency strictly outside silhouette. This is an ORIGINAL fictional game item, not a recreation of any commercial plugin icon.\nSubject: One broad squat military smoke-signal canister with a metal pull ring and small top lever, visibly wider/shorter than a slender smoke grenade, neutral desaturated olive body, one large GREEN horizontal band around the middle. On the front of that band a bold simple off-white SIDE-VIEW TRACKED TANK pictogram with clearly visible tracks, turret and long barrel. Below it a large crisp ivory digit '1' on a dark simple panel. Two large clear marks total: tank and 1. No explosive flames, no vapor. This is an easy tank challenge ticket."
+    },
+    {
+      "icon_key": "event.oilrig.easy",
+      "prompt": "Background extraction for a production game inventory PNG. Keep ONLY the exact oil-platform keycard from the reference. Remove the ENTIRE brown/black background, all light bloom and every cast shadow outside the card. This is NOT a photograph on a dark backdrop. Output must have genuine ALPHA TRANSPARENCY outside the precise rounded rectangular physical card silhouette. No gray or black pixels filling the background, no halo. Place the intact card centered in a SQUARE transparent canvas with 12% empty padding. Preserve the green tier panel and digit 1, ivory card face, black platform symbol, proportions, small chip, tilt and material. Crisp antialiased silhouette and simplified small scratches suitable for 64px use. Do not add text or any object."
+    },
+    {
+      "icon_key": "event.heli.medium",
+      "prompt": "Use case: precise-object-edit. Make the medium difficulty variant of this SAME game inventory icon. Change ONLY (1) the GREEN tier stripe/panel to muted cobalt BLUE, and (2) the large digit 1 to the single large digit '2'. Preserve the exact object silhouette, proportions, pictogram (helicopter/tank/oil platform), all other colors, neutral body, surface shading, camera angle and material. Keep the numeral large, sharp and readable at 64 pixels. Genuine ALPHA TRANSPARENT background outside the physical object. Remove any backdrop, shadow or glow; no new background. ONE object, square canvas, safe empty margin, clean antialiased outline, no captions or extra marks. Keep scratches restrained, do not add new detail."
+    },
+    {
+      "icon_key": "event.heli.hard",
+      "prompt": "Use case: precise-object-edit. Make the hard difficulty variant of this SAME game inventory icon. Change ONLY (1) the GREEN tier stripe/panel to deep VIOLET, and (2) the large digit 1 to the single large digit '3'. Preserve the exact object silhouette, proportions, pictogram (helicopter/tank/oil platform), all other colors, neutral body, surface shading, camera angle and material. Keep the numeral large, sharp and readable at 64 pixels. Genuine ALPHA TRANSPARENT background outside the physical object. Remove any backdrop, shadow or glow; no new background. ONE object, square canvas, safe empty margin, clean antialiased outline, no captions or extra marks. Keep scratches restrained, do not add new detail."
+    },
+    {
+      "icon_key": "event.tank.medium",
+      "prompt": "Use case: precise-object-edit. Make the medium difficulty variant of this SAME game inventory icon. Change ONLY (1) the GREEN tier stripe/panel to muted cobalt BLUE, and (2) the large digit 1 to the single large digit '2'. Preserve the exact object silhouette, proportions, pictogram (helicopter/tank/oil platform), all other colors, neutral body, surface shading, camera angle and material. Keep the numeral large, sharp and readable at 64 pixels. Genuine ALPHA TRANSPARENT background outside the physical object. Remove any backdrop, shadow or glow; no new background. ONE object, square canvas, safe empty margin, clean antialiased outline, no captions or extra marks. Keep scratches restrained, do not add new detail."
+    },
+    {
+      "icon_key": "event.heli.elite",
+      "prompt": "Use case: precise-object-edit. Make the elite difficulty variant of this SAME game inventory icon. Change ONLY (1) the GREEN tier stripe/panel to ochre GOLD, and (2) the large digit 1 to the single large digit '4'. Preserve the exact object silhouette, proportions, pictogram (helicopter/tank/oil platform), all other colors, neutral body, surface shading, camera angle and material. Keep the numeral large, sharp and readable at 64 pixels. Genuine ALPHA TRANSPARENT background outside the physical object. Remove any backdrop, shadow or glow; no new background. ONE object, square canvas, safe empty margin, clean antialiased outline, no captions or extra marks. Keep scratches restrained, do not add new detail."
+    },
+    {
+      "icon_key": "event.tank.hard",
+      "prompt": "Use case: precise-object-edit. Make the hard difficulty variant of this SAME game inventory icon. Change ONLY (1) the GREEN tier stripe/panel to deep VIOLET, and (2) the large digit 1 to the single large digit '3'. Preserve the exact object silhouette, proportions, pictogram (helicopter/tank/oil platform), all other colors, neutral body, surface shading, camera angle and material. Keep the numeral large, sharp and readable at 64 pixels. Genuine ALPHA TRANSPARENT background outside the physical object. Remove any backdrop, shadow or glow; no new background. ONE object, square canvas, safe empty margin, clean antialiased outline, no captions or extra marks. Keep scratches restrained, do not add new detail."
+    },
+    {
+      "icon_key": "event.oilrig.medium",
+      "prompt": "Use case: precise-object-edit. Make the medium difficulty variant of this SAME game inventory icon. Change ONLY (1) the GREEN tier stripe/panel to muted cobalt BLUE, and (2) the large digit 1 to the single large digit '2'. Preserve the exact object silhouette, proportions, pictogram (helicopter/tank/oil platform), all other colors, neutral body, surface shading, camera angle and material. Keep the numeral large, sharp and readable at 64 pixels. Genuine ALPHA TRANSPARENT background outside the physical object. Remove any backdrop, shadow or glow; no new background. ONE object, square canvas, safe empty margin, clean antialiased outline, no captions or extra marks. Keep scratches restrained, do not add new detail."
+    },
+    {
+      "icon_key": "event.tank.elite",
+      "prompt": "Use case: precise-object-edit. Make the elite difficulty variant of this SAME game inventory icon. Change ONLY (1) the GREEN tier stripe/panel to ochre GOLD, and (2) the large digit 1 to the single large digit '4'. Preserve the exact object silhouette, proportions, pictogram (helicopter/tank/oil platform), all other colors, neutral body, surface shading, camera angle and material. Keep the numeral large, sharp and readable at 64 pixels. Genuine ALPHA TRANSPARENT background outside the physical object. Remove any backdrop, shadow or glow; no new background. ONE object, square canvas, safe empty margin, clean antialiased outline, no captions or extra marks. Keep scratches restrained, do not add new detail."
+    },
+    {
+      "icon_key": "event.oilrig.hard",
+      "prompt": "Use case: precise-object-edit. Make the hard difficulty variant of this SAME game inventory icon. Change ONLY (1) the GREEN tier stripe/panel to deep VIOLET, and (2) the large digit 1 to the single large digit '3'. Preserve the exact object silhouette, proportions, pictogram (helicopter/tank/oil platform), all other colors, neutral body, surface shading, camera angle and material. Keep the numeral large, sharp and readable at 64 pixels. Genuine ALPHA TRANSPARENT background outside the physical object. Remove any backdrop, shadow or glow; no new background. ONE object, square canvas, safe empty margin, clean antialiased outline, no captions or extra marks. Keep scratches restrained, do not add new detail."
+    },
+    {
+      "icon_key": "event.oilrig.elite",
+      "prompt": "Use case: precise-object-edit. Make the elite difficulty variant of this SAME game inventory icon. Change ONLY (1) the GREEN tier stripe/panel to ochre GOLD, and (2) the large digit 1 to the single large digit '4'. Preserve the exact object silhouette, proportions, pictogram (helicopter/tank/oil platform), all other colors, neutral body, surface shading, camera angle and material. Keep the numeral large, sharp and readable at 64 pixels. Genuine ALPHA TRANSPARENT background outside the physical object. Remove any backdrop, shadow or glow; no new background. ONE object, square canvas, safe empty margin, clean antialiased outline, no captions or extra marks. Keep scratches restrained, do not add new detail."
+    }
+  ]
+}
