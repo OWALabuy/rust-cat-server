@@ -34,7 +34,8 @@ exec ./RustDedicated \
     +server.identity public \
     +server.level "Procedural Map" \
     +server.seed 1799863567 \
-    +server.worldsize 3000 \
+    +server.worldsize 4250 \
+    +server.autouploadmap false \
     +rcon.ip 10.78.0.2 \
     +rcon.port 28017 \
     +rcon.password "$RCON_PASSWORD" \
