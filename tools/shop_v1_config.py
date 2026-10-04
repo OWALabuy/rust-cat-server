@@ -134,6 +134,13 @@ def prepare(config: dict, overlay: dict) -> dict:
             "EnableNPC": False, "NPCId": "", "NpcIds": [], "Items": row["items"] + extra,
         })
         categories[row["key"]] = category
+        # GUIShop sends DisplayName as the transaction key. Keep catalog keys
+        # stable; RustTranslationAPI handles player-facing item translations.
+        for key in row["items"]:
+            item = catalog[key]
+            if item["DisplayName"] != key and item.get("CraftAsDisplayName"):
+                raise RuntimeError(f"Custom item name needs manual review: {key}")
+            item["DisplayName"] = key
     result["Set Default Global Shop to open"] = overlay["default_category"]
     result["Enable Shop Buy All Button"] = False
     result["Enable Shop Sell All Button"] = False
