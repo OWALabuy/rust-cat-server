@@ -128,3 +128,11 @@
 - 服务器执行验证：更新 20 名存活守卫，简单 4、中等 4、困难 12；每名原版 loot slots=0、keepInventory=false。执行时另有 202 名世界科学家未修改。20 名以外的已死亡 NPC/尸体及玩家已获得物品不追溯修改。
 - 一次性迁移插件已卸载并从源码及运行插件目录移除，源码留在部署备份 `/tmp/kitty-npc-loot-1hzx2_lp/KittyRaidNpcLootPatch.cs`，无常驻依赖。备份目录同时保存修改前三个运行 profile。
 - 验证：迁移插件通过本服程序集及 Carbon 编译；JSON、原版禁用开关、自定义物品短名存在、数量/概率范围、唯一条目与废料必出检查通过；运行 profile 和三份示例一致，`kittyraid.check` 全 OK，公共基地仍每档 2 active。死亡后游戏实物抽样仍待验收，不将配置/现场实例验证写成完整掉落体验验收。
+
+### 简单基地 TC 漏锁修复（2026-10-04）
+
+- 玩家报告突袭 TC 可直接搜刮。配置和现场检查确认简单 profile 的 `Add Code Lock To Tool Cupboards=false`，两座存活简单基地的 TC 均无锁；中等两座及困难一座均有已锁定密码锁，锁白名单为 0。这是简单档漏配，不能把之前困难和中等的配置检查视为覆盖全部难度。
+- 本次属于活动内容的基础保护修复：简单运行 profile 与示例改为 true，执行 `rb.reloadprofiles`，新基地自动锁 TC。没有改箱子奖池、NPC 奖励、箱子锁或基地数量。
+- 为避免重载中断当前活动，使用临时仅服务器控制台可执行的修复插件，遍历 RaidableBases 的 Kitty 请求实体，通过原生 CreateLock 给现存 TC 加锁或重设锁。移除玩家 TC 授权、保留 NPC 授权，关闭正在打开该 TC 的搜刮界面；未清理基地或其中物品。
+- 修复后两次现场读取确认当前全部五个存活基地 TC 均 codeLock=true、locked=true、lockWhitelist=0；TC 授权列表分别为 2/2/4/6/4 名 NPC，未剥除守卫授权。`kittyraid.check` 三档配置及模板全部 OK。普通玩家重新尝试打开 TC 仍待游戏内反馈。
+- 临时修复插件已卸载并移出源码及运行目录，无常驻依赖；旧配置和修复脚本备份在 `/tmp/kitty-tc-lock-fix-oxcu0p2r`。

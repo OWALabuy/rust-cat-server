@@ -172,7 +172,7 @@
         "amount": 6,
         "skin": 0,
         "amountMin": 3,
-        "probability": 1,
+        "probability": 1.0,
         "stacksize": -1
       },
       {
@@ -224,7 +224,7 @@
         "amount": 6,
         "skin": 0,
         "amountMin": 3,
-        "probability": 1,
+        "probability": 1.0,
         "stacksize": -1
       },
       {
@@ -465,7 +465,7 @@
   "Door Controller Requires Power Source": true,
   "Add Code Lock To Unlocked Or KeyLocked Doors": true,
   "Add Key Lock To Unlocked Or CodeLocked Doors": false,
-  "Add Code Lock To Tool Cupboards": false,
+  "Add Code Lock To Tool Cupboards": true,
   "Add Key Lock To Tool Cupboards": false,
   "Add Code Lock To Boxes": false,
   "Add Key Lock To Boxes": false,
