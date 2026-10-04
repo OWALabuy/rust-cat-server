@@ -572,3 +572,11 @@ ConvoyEvent 0.2.22、ArmoredTrainEvent 0.2.9新增AutomaticTierWeights配置：n
 玩家背包不再沿脚下列车继承活动容器归属；正式版同时在玩家子实体向上遍历时停止，NPC、车厢子实体及奖励箱自己的归属仍有效。服主已反馈临时补丁后物资全部取完；正式版下一场实际取物尚待游戏内反馈。本次属于活动奖励访问保护修复，不改奖励产出、队伍归属或难度策划。
 
 验证：正式版本服DLL编译0错误，7项玩家容器边界回归、98项列车生产规则及12项处理测试通过，仓库检查通过。部署后Ready=True、Auto=True、Phase=Closed，下一档hell；自动权重仍heavy/hell=1/1。运行源码与正式源码一致，临时补丁已卸载且运行文件不存在。未额外召唤活动；炮塔认领后目标登记问题仍待单独修复。
+
+### 2026-10-04 18:13：两活动炮塔认领后索敌修复已部署
+
+服主授权修复炮塔索敌，覆盖车队与列车。车队旧场18:07:11自然搜刮结束，列车Closed；部署未中断战斗。运行源码分别与当前提交基线0.2.22/0.2.10一致，备份至carbon/backups/mobile-turret-targets-20261004-181334/，随后部署ConvoyEvent 0.2.23和ArmoredTrainEvent 0.2.11。
+
+18:13:42列车新版本、18:13:43车队新版本加载成功。原生TargetScan反射核对显示rustpve.armoredtrain和pve.convoyevent两个owner各一个TurretScanPrefix；列车Ready=True/Auto=True/Closed、车队无活动且enabled=True。两项自动权重/排期配置未改，未额外召唤活动。临时只读MobileTurretPatchInspect核对后卸载并删除运行文件。
+
+本次修复补回巡逻期间被保护拒绝、认领后仍缺失的本地炮塔候选；实际目标选择、供电弹药、视线射界、和平模式及干扰仍由原生处理。79项炮塔handler检查及原活动规则检查通过，两插件本服DLL编译0错误，仓库检查通过。已确认补丁加载和两owner共存；目前无交战现场，因此连续射击、NPC死亡归属、实际运行开销仍待下一场实机验证。

@@ -10,7 +10,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("ConvoyEvent", "PVE Server", "0.2.22")]
+    [Info("ConvoyEvent", "PVE Server", "0.2.23")]
     [Description("Independent road convoy prototype; automatic scheduling defaults off; requires in-game acceptance.")]
     public class ConvoyEvent : RustPlugin
     {
@@ -2500,6 +2500,54 @@ namespace Oxide.Plugins
             var record=Find(target);if(record?.Kind!="npc" || !(attacker is AutoTurret turret))return null;
             return Current?.Id==record.Event && !record.Dead && Vector3.Distance(target.transform.position,center)<=150 && TeamTurret(turret);
         }
+        private static readonly MethodInfo TurretEnterMethod = AccessTools.Method(typeof(TriggerBase), "OnEntityEnter", new[] { typeof(BaseEntity) });
+        private int turretCandidateRepairs, turretCandidateRemovals;
+        private double nextTurretRepairWarning;
+        private void RefreshTurretCandidates(AutoTurret turret)
+        {
+            var trigger = turret?.targetTrigger;
+            if (Current == null || turret == null || turret.IsDestroyed || trigger == null || !trigger.enabled || trigger.contents == null) return;
+            if (turret.target is ScientistNPC current && Find(current)?.Kind == "npc" &&
+                CanEntityBeTargeted(current, turret) is bool currentAllowed && !currentAllowed) turret.SetTarget(null);
+            // Most native turrets are unrelated. Only a team turret or one retaining our candidates needs work.
+            if (!TeamTurret(turret) && (trigger.entityContents == null || !trigger.entityContents.Any(e => Find(e)?.Kind == "npc"))) return;
+            // Physical entrants are already recorded here even if TruePVE rejected their candidate registration.
+            // Use native scan cadence and its existing local list; never search the map or force a target.
+            foreach (var obj in trigger.contents.ToArray())
+            {
+                var npc = obj == null ? null : obj.ToBaseEntity() as ScientistNPC;
+                if (npc == null || Find(npc)?.Kind != "npc") continue;
+                bool registered = trigger.entityContents != null && trigger.entityContents.Contains(npc);
+                bool allowed = !npc.IsDead() && Vector3.Distance(npc.transform.position, turret.transform.position) <= turret.sightRange &&
+                    CanEntityBeTargeted(npc, turret) is bool canTarget && canTarget;
+                if (registered && !allowed)
+                {
+                    trigger.entityContents.Remove(npc);
+                    trigger.OnEntityLeaveTrigger?.Invoke(npc);
+                    if (turret.target == npc) turret.SetTarget(null);
+                    turretCandidateRemovals++;
+                }
+                else if (!registered && allowed)
+                {
+                    // Replay the native method, including other plugins' entry hooks and the turret's authDirty callback.
+                    // Leave physical contents intact so claim/handoff can retry without an exit/re-enter movement.
+                    TurretEnterMethod.Invoke(trigger, new object[] { npc });
+                    if (trigger.entityContents != null && trigger.entityContents.Contains(npc)) turretCandidateRepairs++;
+                }
+            }
+        }
+        private static void TurretScanPrefix(AutoTurret __instance)
+        {
+            if (instance == null) return;
+            try { instance.RefreshTurretCandidates(__instance); }
+            catch (Exception ex)
+            {
+                // A compatibility failure must not interrupt the server's native turret scan queue.
+                if (instance.Now < instance.nextTurretRepairWarning) return;
+                instance.nextTurretRepairWarning = instance.Now + 30;
+                instance.PrintWarning("Turret candidate refresh failed; native scan continues: " + ex.GetBaseException().Message);
+            }
+        }
         private object OnTurretTarget(AutoTurret turret,BaseCombatEntity target)
         { return CanEntityBeTargeted(target,turret) is bool allowed && !allowed ? (object)false : null; }
         private bool? Damage(BaseEntity victim, HitInfo hit)
@@ -2713,6 +2761,8 @@ namespace Oxide.Plugins
                 harmony.UnpatchAll(PatchId); // Every cold-start and dependency-load path installs exactly one owner patch set.
                 Patch(AccessTools.Method(PreventLooting.GetType(), "xCanLootEntity", new[] { typeof(BasePlayer), typeof(BaseEntity) }), nameof(LootPrefix));
                 Patch(AccessTools.Method(PreventLooting.GetType(), "CanLootEntity", new[] { typeof(BasePlayer), typeof(LootableCorpse) }), nameof(LootPrefix));
+                if (TurretEnterMethod == null) throw new MissingMethodException("TriggerBase.OnEntityEnter");
+                Patch(AccessTools.Method(typeof(AutoTurret), "TargetScan", Type.EmptyTypes), nameof(TurretScanPrefix));
                 Patch(typeof(Item).GetMethods().Single(m => m.Name == "MoveToContainer"), nameof(MovePrefix));
                 Patch(AccessTools.Method(typeof(LootContainer), "SpawnLoot", Type.EmptyTypes), nameof(SpawnLootPrefix));
                 Patch(AccessTools.Method(typeof(TravellingVendor), "OnAttacked", new[] { typeof(HitInfo) }), nameof(VendorAttackedPrefix));
@@ -2881,7 +2931,7 @@ namespace Oxide.Plugins
             string summary = Current.Tier + " " + Current.Phase + " mainCrates=" + Current.Boxes.Count + " militaryCrates=" + Current.MilitaryBoxes.Count + " guards=" + (Current.ExpectedNpcs - Current.Defeated.Count) +
                 " direction=" + travelDirection + " routeStart=" + startDistance.ToString("F1") + " remainingRoad=" + (road == null ? "unavailable" : IsLoopRoad(road) ? "loop" : Math.Max(0, travelDirection > 0 ? road.Length - 10 - distance : distance - 10).ToString("F1")+"m") + " roadCircular="+IsLoopRoad(road)+" distance=" + distance.ToString("F1") + "/" + (road == null ? "unavailable" : road.Length.ToString("F1")) +
                 "m blockedSeconds=" + (blockedSince <= 0 ? "0" : Math.Max(0, Now - blockedSince).ToString("F1")) +
-                " coverRecoveries=" + coverRecoveryCount + " coverRecovery=" + (coverRecoveryStatus ?? "none") + " aiZoneMoves=" + (combatZone?.movePoints.Count ?? 0) + " aiZoneCover=" + (combatZone?.coverPoints.Count ?? 0) + " boardingRecovery=" + boardingRecovery + " boardingStatus=" + (boardingStatus ?? "none") + " patrolSeconds=" + Current.PatrolSeconds.ToString("F1") + " lastBlock=" + (ledger.LastBlockReason ?? "none") + " drive="+(driveArmed?"fixed-step":"parked")+" ownedContacts="+ownedContacts.Count+" contactAudits="+contactRefreshes+" planBuilds="+motionPlanBuilds+" settlement=" + (settlementStatus ?? "none") + " bossesAlive=" + (Current.Bosses.Count - Current.DefeatedBosses.Count);
+                " coverRecoveries=" + coverRecoveryCount + " coverRecovery=" + (coverRecoveryStatus ?? "none") + " aiZoneMoves=" + (combatZone?.movePoints.Count ?? 0) + " aiZoneCover=" + (combatZone?.coverPoints.Count ?? 0) + " boardingRecovery=" + boardingRecovery + " boardingStatus=" + (boardingStatus ?? "none") + " patrolSeconds=" + Current.PatrolSeconds.ToString("F1") + " lastBlock=" + (ledger.LastBlockReason ?? "none") + " drive="+(driveArmed?"fixed-step":"parked")+" ownedContacts="+ownedContacts.Count+" contactAudits="+contactRefreshes+" planBuilds="+motionPlanBuilds+" settlement=" + (settlementStatus ?? "none") + " bossesAlive=" + (Current.Bosses.Count - Current.DefeatedBosses.Count) + " turretRepairs=" + turretCandidateRepairs + " turretRevocations=" + turretCandidateRemovals;
             for (int i = 0; i < Current.Cars.Count; i++)
             {
                 ulong id = Current.Cars[i]; var car = Entity(id);

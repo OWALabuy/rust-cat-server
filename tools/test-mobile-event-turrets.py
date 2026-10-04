@@ -11,11 +11,12 @@ def method(s,n):
  return s[m.start():end]
 def line(s,n): return next(l for l in s.splitlines() if 'private ' in l and re.search(r'\b'+n+r'\(',l))
 COMMON=r'''
-using System;using System.Collections.Generic;using System.Linq;
+using System;using System.Collections.Generic;using System.Linq;using System.Reflection;
 namespace Rust {enum DamageType{Collision}}
 struct Vector3 {public float x;public static float Distance(Vector3 a,Vector3 b)=>Math.Abs(a.x-b.x);}
 class Transform{public Vector3 position;}
-class BaseEntity {public Transform transform=new();public bool IsDestroyed;public ulong OwnerID;public BaseEntity creatorEntity;public string PrefabName="npc-corpse";public object net=new();}
+class GameObject {public BaseEntity Entity;public BaseEntity ToBaseEntity()=>Entity;}
+class BaseEntity {public GameObject gameObject;public BaseEntity(){gameObject=new GameObject{Entity=this};}public Transform transform=new();public bool IsDestroyed;public ulong OwnerID;public BaseEntity creatorEntity;public string PrefabName="npc-corpse";public object net=new();}
 class BaseCombatEntity:BaseEntity{}
 class BasePlayer:BaseCombatEntity{public bool IsNpc,IsConnected=true,Dead;public ulong userID;public bool IsDead()=>Dead;public bool IsSleeping()=>false;}
 class NPCPlayer:BasePlayer{}
@@ -24,7 +25,13 @@ class NPCPlayerCorpse:BaseEntity{}
 class BaseVehicle:BaseCombatEntity{}
 class HotAirBalloon:BaseCombatEntity{}
 class Inventory{public void Clear(){}}
-class AutoTurret:BaseCombatEntity{public Inventory inventory=new();}
+class TriggerBase {
+ public bool enabled=true,BlockEntry;public int EntryCalls;public HashSet<GameObject> contents=new();public HashSet<BaseEntity> entityContents=new();
+ public Action<BaseEntity> OnEntityEnterTrigger,OnEntityLeaveTrigger;
+ public void OnEntityEnter(BaseEntity entity){EntryCalls++;if(BlockEntry)return;entityContents.Add(entity);OnEntityEnterTrigger?.Invoke(entity);}
+}
+class AccessTools {public static MethodInfo Method(Type t,string name,Type[] types)=>t.GetMethod(name,types);}
+class AutoTurret:BaseCombatEntity{public Inventory inventory=new();public TriggerBase targetTrigger=new();public ScientistNPC target;public float sightRange=30;public void SetTarget(ScientistNPC npc){target=npc;}}
 class NPCAutoTurret:AutoTurret{}
 class HitInfo {public BaseEntity Initiator,WeaponPrefab,Weapon;public BasePlayer InitiatorPlayer=>Initiator as BasePlayer;public DamageList damageTypes=new();public bool DidHit=true,DoHitEffects=true;}
 class DamageList{public bool Has(Rust.DamageType t)=>false;public void Set(Rust.DamageType t,float v){}public float Total()=>10;public void Clear(){}}
@@ -37,7 +44,8 @@ BASE=r'''
  class REC{public string Event="current",EventId="current",Prefab,KindString;public KIND Kind;public bool Dead,Filled;public ulong Id,Token;public List<ulong> Members=new();}
  Run Current=new();bool healthy=true,patched=true,cleaning;Vector3 center,Center;
  Dictionary<BaseEntity,REC> records=new(),pending=new();Dictionary<ulong,BaseEntity> entities=new();Plugin MobileEventCombat=new();
- int claims,completed;bool finished;
+ int claims,completed;bool finished;int turretCandidateRepairs,turretCandidateRemovals;
+ private static readonly MethodInfo TurretEnterMethod=AccessTools.Method(typeof(TriggerBase),"OnEntityEnter",new[]{typeof(BaseEntity)});
  REC Find(BaseEntity e)=>e!=null&&records.TryGetValue(e,out var r)?r:null;
  REC FindExact(BaseEntity e)=>Find(e);REC Source(BaseEntity e)=>Find(e);BaseEntity Entity(ulong id)=>entities.TryGetValue(id,out var e)?e:null;
  bool SharedEntity(BaseEntity e)=>false;bool CoreReady()=>healthy&&patched;AutoTurret ProtectedPushedCar(BaseEntity e)=>null;
@@ -47,6 +55,36 @@ BASE=r'''
  REC Prepare(BaseEntity e,Kind k){var r=new REC{Kind=KCORPSE};pending[e]=r;return r;}
  static class Rules {public static bool GuardInZone(float d)=>d<=150;public static bool Defeat(Run r,ulong id,double now){r.Defeated.Add(id);return true;}public static bool Fighter(bool member,bool online,bool alive,bool sleeping,float d)=>member&&online&&alive&&!sleeping&&d<=150;}
  double Now=>100;
+ public static void RunCandidateTests(){
+  var h=new CASE();var npc=new ScientistNPC{IsNpc=true};var rec=new REC{Id=1,Kind=KNPC};h.records[npc]=rec;h.entities[1]=npc;
+  var turret=new AutoTurret{OwnerID=7};turret.targetTrigger.contents.Add(npc.gameObject);int callbacks=0;
+  turret.targetTrigger.OnEntityEnterTrigger=e=>callbacks++;
+  h.Current.Phase=Phase.Patrol;h.RefreshTurretCandidates(turret);
+  Checks.Check(turret.targetTrigger.entityContents.Count==0,"LABEL patrol does not register candidates or claim");
+  h.Current.Phase=COMBAT;h.RefreshTurretCandidates(turret);
+  Checks.Check(turret.targetTrigger.entityContents.Contains(npc)&&callbacks==1&&h.turretCandidateRepairs==1,"LABEL first claim repairs pre-existing blocked entrant");
+  Checks.Check(turret.target==null,"LABEL repair only registers candidate and preserves native target selection");
+  h.RefreshTurretCandidates(turret);Checks.Check(callbacks==1&&turret.targetTrigger.EntryCalls==1,"LABEL repeated native scans do not duplicate registration");
+  turret.target=npc;h.Current.Phase=Phase.Patrol;h.RefreshTurretCandidates(turret);
+  Checks.Check(turret.target==null&&!turret.targetTrigger.entityContents.Contains(npc)&&turret.targetTrigger.contents.Contains(npc.gameObject),"LABEL disengage revokes target but preserves physical entrant for re-claim");
+  h.Current.Phase=COMBAT;h.Current.Members=new HashSet<ulong>{99};turret.target=npc;h.RefreshTurretCandidates(turret);
+  Checks.Check(turret.target==null,"LABEL handoff clears stale target even after candidate already left");
+  Checks.Check(!turret.targetTrigger.entityContents.Contains(npc),"LABEL handoff excludes previous owner's turret");
+  var next=new AutoTurret{OwnerID=99};next.targetTrigger.contents.Add(npc.gameObject);h.RefreshTurretCandidates(next);
+  Checks.Check(next.targetTrigger.entityContents.Contains(npc),"LABEL new team's turret registers same survivor without movement or respawn");
+  h.Current.Members.Add(7);turret.targetTrigger.BlockEntry=true;h.RefreshTurretCandidates(turret);
+  Checks.Check(!turret.targetTrigger.entityContents.Contains(npc),"LABEL native entry hook veto remains effective");
+  turret.targetTrigger.BlockEntry=false;h.RefreshTurretCandidates(turret);Checks.Check(turret.targetTrigger.entityContents.Contains(npc),"LABEL lifted hook veto allows later scan repair");
+  npc.transform.position=new Vector3{x=31};h.RefreshTurretCandidates(turret);
+  Checks.Check(!turret.targetTrigger.entityContents.Contains(npc),"LABEL out of native sight range is removed");
+  npc.transform.position=new Vector3{x=30};h.RefreshTurretCandidates(turret);
+  Checks.Check(turret.targetTrigger.entityContents.Contains(npc),"LABEL native sight range boundary is accepted");
+  npc.Dead=true;h.RefreshTurretCandidates(turret);Checks.Check(!turret.targetTrigger.entityContents.Contains(npc),"LABEL dead guard is removed");npc.Dead=false;
+  npc.transform.position=new Vector3{x=151};turret.sightRange=200;h.RefreshTurretCandidates(turret);Checks.Check(!turret.targetTrigger.entityContents.Contains(npc),"LABEL battle zone boundary remains protected even with larger turret range");
+  var foreign=new ScientistNPC();turret.targetTrigger.contents.Add(foreign.gameObject);h.RefreshTurretCandidates(turret);Checks.Check(!turret.targetTrigger.entityContents.Contains(foreign),"LABEL unrelated NPC untouched");
+  npc.transform.position=new Vector3();turret.targetTrigger.enabled=false;h.RefreshTurretCandidates(turret);Checks.Check(!turret.targetTrigger.entityContents.Contains(npc),"LABEL disabled native trigger is not repaired");
+  turret.targetTrigger.enabled=true;h.Current=null;h.RefreshTurretCandidates(turret);Checks.Check(!turret.targetTrigger.entityContents.Contains(npc),"LABEL no active event does no repair work");
+ }
  public static void RunTests(){
   var h=new CASE();h.Current.Phase=COMBAT;
   var npc=new ScientistNPC{IsNpc=true};var rec=new REC{Id=1,Kind=KNPC};h.records[npc]=rec;h.entities[1]=npc;
@@ -80,7 +118,7 @@ BASE=r'''
 '''
 def build_case(source,train):
  case='TrainTests' if train else 'ConvoyTests';rec='Claim' if train else 'Record'
- methods=['TeamTurret','DefenderAttack' if train else 'GuardAttack','DamageDecision' if train else 'Damage','CanEntityBeTargeted','OnTurretTarget','OnEntityDeath','OnCorpsePopulate']
+ methods=['RefreshTurretCandidates','TeamTurret','DefenderAttack' if train else 'GuardAttack','DamageDecision' if train else 'Damage','CanEntityBeTargeted','OnTurretTarget','OnEntityDeath','OnCorpsePopulate']
  if train:methods+=['EnemyInZone']
  lines=line(source,'Fighter')+('\n'+line(source,'Direct') if not train else '')
  # Convoy OnTurretTarget has a body on a separate line; all methods are extracted verbatim.
@@ -92,7 +130,7 @@ def build_case(source,train):
 def main():
  p=argparse.ArgumentParser();p.add_argument('--dotnet',default='/tmp/dotnet-portablemini/dotnet');a=p.parse_args()
  convoy=(ROOT/'src/plugins/ConvoyEvent.cs').read_text();train=(ROOT/'src/plugins/ArmoredTrainEvent.cs').read_text()
- program=COMMON+build_case(convoy,False)+build_case(train,True)+'\nclass Program{static void Main(){ConvoyTests.RunTests();TrainTests.RunTests();Console.WriteLine(Checks.Count+" production turret handler checks passed");}}'
+ program=COMMON+build_case(convoy,False)+build_case(train,True)+'\nclass Program{static void Main(){ConvoyTests.RunTests();TrainTests.RunTests();ConvoyTests.RunCandidateTests();TrainTests.RunCandidateTests();Console.WriteLine(Checks.Count+" production turret handler checks passed");}}'
  with tempfile.TemporaryDirectory(prefix='mobile-turret-tests-') as folder:
   d=Path(folder);(d/'Program.cs').write_text(program);(d/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>');(d/'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><NoWarn>0649;0169</NoWarn></PropertyGroup></Project>')
   subprocess.run([a.dotnet,'run','--project',str(d),'--verbosity','quiet'],check=True)

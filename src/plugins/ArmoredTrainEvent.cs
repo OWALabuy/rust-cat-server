@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.10")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.11")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
@@ -302,7 +302,7 @@ namespace Oxide.Plugins
         private void Status(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && !arg.IsAdmin) return;
-            arg.ReplyWith($"Ready={Ready()} Auto={settings.AutomaticScheduling} NextTier={ledger?.NextTier} Tier={Current?.Tier ?? ledger?.NextTier} Phase={Current?.Phase.ToString() ?? "none"} Bosses={Current?.Bosses.Count(x => !Current.DefeatedBosses.Contains(x)) ?? 0} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
+            arg.ReplyWith($"Ready={Ready()} Auto={settings.AutomaticScheduling} NextTier={ledger?.NextTier} Tier={Current?.Tier ?? ledger?.NextTier} Phase={Current?.Phase.ToString() ?? "none"} Bosses={Current?.Bosses.Count(x => !Current.DefeatedBosses.Contains(x)) ?? 0} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} TurretRepairs={turretCandidateRepairs} TurretRevocations={turretCandidateRemovals} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
         }
         [ConsoleCommand("armoredtrain.inspect")]
         private void Inspect(ConsoleSystem.Arg arg)
@@ -1037,6 +1037,54 @@ namespace Oxide.Plugins
                 return Current?.Id==record.EventId && !record.Dead && EnemyInZone(record) && TeamTurret(turret);
             return Find(attacker)?.Kind==Kind.Turret ? (object)(Current?.Phase==Phase.Combat && EnemyInZone(Find(attacker)) && Fighter(target as BasePlayer)) : null;
         }
+        private static readonly MethodInfo TurretEnterMethod = AccessTools.Method(typeof(TriggerBase), "OnEntityEnter", new[] { typeof(BaseEntity) });
+        private int turretCandidateRepairs, turretCandidateRemovals;
+        private double nextTurretRepairWarning;
+        private void RefreshTurretCandidates(AutoTurret turret)
+        {
+            var trigger = turret?.targetTrigger;
+            if (Current == null || turret == null || turret.IsDestroyed || trigger == null || !trigger.enabled || trigger.contents == null) return;
+            if (turret.target is ScientistNPC current && Find(current)?.Kind == Kind.Npc &&
+                CanEntityBeTargeted(current, turret) is bool currentAllowed && !currentAllowed) turret.SetTarget(null);
+            // Most native turrets are unrelated. Only a team turret or one retaining our candidates needs work.
+            if (!TeamTurret(turret) && (trigger.entityContents == null || !trigger.entityContents.Any(e => Find(e)?.Kind == Kind.Npc))) return;
+            // Physical entrants are already recorded here even if TruePVE rejected their candidate registration.
+            // Use native scan cadence and its existing local list; never search the map or force a target.
+            foreach (var obj in trigger.contents.ToArray())
+            {
+                var npc = obj == null ? null : obj.ToBaseEntity() as ScientistNPC;
+                if (npc == null || Find(npc)?.Kind != Kind.Npc) continue;
+                bool registered = trigger.entityContents != null && trigger.entityContents.Contains(npc);
+                bool allowed = !npc.IsDead() && Vector3.Distance(npc.transform.position, turret.transform.position) <= turret.sightRange &&
+                    CanEntityBeTargeted(npc, turret) is bool canTarget && canTarget;
+                if (registered && !allowed)
+                {
+                    trigger.entityContents.Remove(npc);
+                    trigger.OnEntityLeaveTrigger?.Invoke(npc);
+                    if (turret.target == npc) turret.SetTarget(null);
+                    turretCandidateRemovals++;
+                }
+                else if (!registered && allowed)
+                {
+                    // Replay the native method, including other plugins' entry hooks and the turret's authDirty callback.
+                    // Leave physical contents intact so claim/handoff can retry without an exit/re-enter movement.
+                    TurretEnterMethod.Invoke(trigger, new object[] { npc });
+                    if (trigger.entityContents != null && trigger.entityContents.Contains(npc)) turretCandidateRepairs++;
+                }
+            }
+        }
+        private static void TurretScanPrefix(AutoTurret __instance)
+        {
+            if (instance == null) return;
+            try { instance.RefreshTurretCandidates(__instance); }
+            catch (Exception ex)
+            {
+                // A compatibility failure must not interrupt the server's native turret scan queue.
+                if (Now < instance.nextTurretRepairWarning) return;
+                instance.nextTurretRepairWarning = Now + 30;
+                instance.PrintWarning("Turret candidate refresh failed; native scan continues: " + ex.GetBaseException().Message);
+            }
+        }
         private object OnTurretTarget(AutoTurret turret,BaseCombatEntity target)
         { return CanEntityBeTargeted(target,turret) is bool allowed && !allowed ? (object)false : null; }
         private object CanMountEntity(BasePlayer player, BaseMountable mount) => Source(mount) != null ? (object)false : null;
@@ -1092,6 +1140,8 @@ namespace Oxide.Plugins
                 harmony = new Harmony(PatchId);
                 Patch(AccessTools.Method(PreventLooting.GetType(),"xCanLootEntity",new[] {typeof(BasePlayer),typeof(BaseEntity)}),nameof(PreventLootPrefix));
                 Patch(AccessTools.Method(PreventLooting.GetType(),"CanLootEntity",new[] {typeof(BasePlayer),typeof(LootableCorpse)}),nameof(PreventLootPrefix));
+                if (TurretEnterMethod == null) throw new MissingMethodException("TriggerBase.OnEntityEnter");
+                Patch(AccessTools.Method(typeof(AutoTurret), "TargetScan", Type.EmptyTypes), nameof(TurretScanPrefix));
                 Patch(typeof(Item).GetMethods().Single(x => x.Name == "MoveToContainer"),nameof(MovePrefix));
                 Patch(AccessTools.Method(typeof(LootContainer),"SpawnLoot",Type.EmptyTypes),nameof(LootPrefix));
                 Patch(AccessTools.Method(typeof(LootableCorpse),"DropItems",Type.EmptyTypes),nameof(CorpsePrefix),nameof(CorpseFinalizer));
