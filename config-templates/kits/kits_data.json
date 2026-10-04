@@ -123,8 +123,8 @@
           "Shortname": "cupboard.tool",
           "Amount": 1,
           "Position": 3,
-          "Condition": 0,
-          "MaxCondition": 0,
+          "Condition": 1,
+          "MaxCondition": 1,
           "Ammo": 0,
           "Skin": 0
         },
@@ -132,8 +132,8 @@
           "Shortname": "bed",
           "Amount": 1,
           "Position": 4,
-          "Condition": 0,
-          "MaxCondition": 0,
+          "Condition": 100,
+          "MaxCondition": 100,
           "Ammo": 0,
           "Skin": 0
         },
@@ -141,8 +141,8 @@
           "Shortname": "bed",
           "Amount": 1,
           "Position": 5,
-          "Condition": 0,
-          "MaxCondition": 0,
+          "Condition": 100,
+          "MaxCondition": 100,
           "Ammo": 0,
           "Skin": 0
         },
@@ -150,8 +150,8 @@
           "Shortname": "box.wooden.large",
           "Amount": 1,
           "Position": 6,
-          "Condition": 0,
-          "MaxCondition": 0,
+          "Condition": 100,
+          "MaxCondition": 100,
           "Ammo": 0,
           "Skin": 0
         },
@@ -159,8 +159,8 @@
           "Shortname": "box.wooden.large",
           "Amount": 1,
           "Position": 7,
-          "Condition": 0,
-          "MaxCondition": 0,
+          "Condition": 100,
+          "MaxCondition": 100,
           "Ammo": 0,
           "Skin": 0
         },
@@ -168,8 +168,8 @@
           "Shortname": "box.wooden.large",
           "Amount": 1,
           "Position": 8,
-          "Condition": 0,
-          "MaxCondition": 0,
+          "Condition": 100,
+          "MaxCondition": 100,
           "Ammo": 0,
           "Skin": 0
         }
