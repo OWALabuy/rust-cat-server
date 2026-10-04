@@ -407,7 +407,7 @@ private bool LootLocation(LootContainer container, string kind)
 }
 private void AddLoot(LootContainer container, string key)
 {
-    var rules = Rows("loot_container_rules").Where(r => B(r, "enabled", true) && S(r, "target_prefab").Equals(container.PrefabName, StringComparison.OrdinalIgnoreCase) && LootLocation(container, S(r, "location_kind"))).ToList();
+    var rules = Rows("loot_container_rules").Where(r => B(r, "enabled", true) && !CatalystPool(S(r, "pool_id")) && S(r, "target_prefab").Equals(container.PrefabName, StringComparison.OrdinalIgnoreCase) && LootLocation(container, S(r, "location_kind"))).ToList();
     if (rules.Count != 1) { if (rules.Count > 1) PrintWarning("Overlapping loot source disabled: " + container.PrefabName); return; }
     JObject rule = rules[0];
     if (!HarvestOnce("loot:" + key)) return;
