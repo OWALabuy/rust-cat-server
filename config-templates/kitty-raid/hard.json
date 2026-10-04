@@ -176,13 +176,6 @@
       "stacksize": -1
     },
     {
-      "shortname": "diesel_barrel",
-      "amountMin": 7,
-      "amount": 12,
-      "probability": 1,
-      "stacksize": -1
-    },
-    {
       "shortname": "riflebody",
       "amountMin": 7,
       "amount": 12,
@@ -1075,7 +1068,7 @@
       "stacksize": -1
     }
   ],
-  "GuaranteedBoxSlots": 4,
+  "GuaranteedBoxSlots": 5,
   "GuaranteedBox": [
     {
       "shortname": "rifle.ak",
@@ -1102,6 +1095,13 @@
       "shortname": "sulfur",
       "amountMin": 3000,
       "amount": 4500,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "diesel_barrel",
+      "amountMin": 5,
+      "amount": 6,
       "probability": 1,
       "stacksize": -1
     }
