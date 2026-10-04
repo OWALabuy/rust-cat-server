@@ -14,11 +14,30 @@
             ["organ_targets"] = "target_prefab heart_item_id required_hits adult_only enabled",
             ["loot_container_rules"] = "rule_id target_prefab location_kind pool_id chance selection_mode enabled",
             ["loot_pool_entries"] = "pool_id entry_id item_id amount weight",
-            ["cardroom_bounds"] = "room_id x y z size_x size_y size_z world_seed world_size"
+            ["cardroom_bounds"] = "room_id x y z size_x size_y size_z world_seed world_size",
+            ["smoking_profiles"] = "item_id heal_per_puff puffs_per_item max_condition puff_interval_seconds dizziness_seconds",
+            ["pickup_reward_rules"] = "rule_id target_prefab pool_id enabled"
         };
-        private static readonly HashSet<string> SemanticIntegerFields = new HashSet<string>(("skin_id stack_limit material_grade strength_rank quality_rank duration_seconds output_count amount seconds_before_end green_grade jungle_grade desert_grade snow_grade required_hits weight world_seed world_size").Split(' '));
+        private static readonly HashSet<string> SemanticOptionalTables = new HashSet<string>(new[] { "smoking_profiles", "pickup_reward_rules" }, StringComparer.Ordinal);
+        private static readonly HashSet<string> SemanticPickupPrefabs = new HashSet<string>(new[] {
+            "assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab",
+            "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab",
+            "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_pickup.entity.prefab",
+            "assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab"
+        }, StringComparer.Ordinal);
+        private static readonly HashSet<string> SemanticCatalystCratePrefabs = new HashSet<string>(new[] {
+            "assets/bundled/prefabs/radtown/crate_normal.prefab",
+            "assets/bundled/prefabs/radtown/underwater_labs/crate_normal.prefab",
+            "assets/bundled/prefabs/radtown/crate_elite.prefab",
+            "assets/bundled/prefabs/radtown/underwater_labs/crate_elite.prefab",
+            "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
+            "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate_oilrig.prefab",
+            "assets/prefabs/npc/patrol helicopter/heli_crate.prefab",
+            "assets/prefabs/npc/m2bradley/bradley_crate.prefab"
+        }, StringComparer.Ordinal);
+        private static readonly HashSet<string> SemanticIntegerFields = new HashSet<string>(("skin_id stack_limit material_grade strength_rank quality_rank duration_seconds output_count amount seconds_before_end green_grade jungle_grade desert_grade snow_grade required_hits weight world_seed world_size puffs_per_item").Split(' '));
         private static readonly HashSet<string> SemanticBooleanFields = new HashSet<string>(("allow_cancel confirm_cancel adult_only enabled").Split(' '));
-        private static readonly HashSet<string> SemanticNumberFields = new HashSet<string>(("numeric_value chance progress_threshold x y z size_x size_y size_z").Split(' '));
+        private static readonly HashSet<string> SemanticNumberFields = new HashSet<string>(("numeric_value chance progress_threshold x y z size_x size_y size_z heal_per_puff max_condition puff_interval_seconds dizziness_seconds").Split(' '));
         private static readonly HashSet<string> SemanticOptionalFields = new HashSet<string>(("icon_key description_key menu_family cancel_title_key cancel_body_key monument_key progress_threshold").Split(' '));
         private static readonly HashSet<string> SemanticCommonPlaceholders = new HashSet<string>(("drug_name quality_name remaining_time remaining_seconds").Split(' '));
         private static readonly HashSet<string> SemanticAllPlaceholders = new HashSet<string>(("drug_name quality_name remaining_time remaining_seconds max_health_before max_health_after current_health health_after_cancel").Split(' '));
@@ -91,7 +110,9 @@
         {
             Require(package != null, "配置整包为空");
             var packageKeys = new HashSet<string>(SemanticSchemas.Keys, StringComparer.Ordinal) { "schema_version", "settings", "messages" };
-            Require(new HashSet<string>(package.Properties().Select(p => p.Name), StringComparer.Ordinal).SetEquals(packageKeys), "配置根节点缺少或含未知字段");
+            var actualKeys = new HashSet<string>(package.Properties().Select(p => p.Name), StringComparer.Ordinal);
+            var requiredKeys = new HashSet<string>(packageKeys, StringComparer.Ordinal); requiredKeys.ExceptWith(SemanticOptionalTables);
+            Require(requiredKeys.IsSubsetOf(actualKeys) && actualKeys.IsSubsetOf(packageKeys), "配置根节点缺少或含未知字段");
             Require(package["schema_version"]?.Type == JTokenType.Integer && I(package, "schema_version") == 1, "schema_version 必须为整数 1");
             var settings = package["settings"] as JObject;
             var settingKeys = new HashSet<string>(("enabled require_pve_plugins plant_base_amount plant_h_gene_bonus tool_max_condition tool_hit_condition_cost organ_progress_seconds effect_tick_seconds effect_save_seconds").Split(' '));
@@ -112,7 +133,7 @@
             var tables = new Dictionary<string, List<JObject>>(StringComparer.Ordinal);
             foreach (var schema in SemanticSchemas)
             {
-                var array = package[schema.Key] as JArray;
+                var array = package[schema.Key] == null && SemanticOptionalTables.Contains(schema.Key) ? new JArray() : package[schema.Key] as JArray;
                 Require(array != null, "缺少数组：" + schema.Key);
                 var expected = new HashSet<string>(schema.Value.Split(' '), StringComparer.Ordinal);
                 var rows = new List<JObject>();
@@ -162,6 +183,8 @@
             var targets = SemanticIndex(tables["organ_targets"], "organ_targets", "target_prefab", true);
             var lootRules = SemanticIndex(tables["loot_container_rules"], "loot_container_rules", "rule_id");
             var rooms = SemanticIndex(tables["cardroom_bounds"], "cardroom_bounds", "room_id");
+            var smokers = SemanticIndex(tables["smoking_profiles"], "smoking_profiles", "item_id");
+            var pickups = SemanticIndex(tables["pickup_reward_rules"], "pickup_reward_rules", "rule_id");
 
             var customBindings = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in ii)
@@ -188,6 +211,18 @@
                 SemanticRequire(pp.ContainsKey(S(row, "ui_profile_id")) && new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")), "drugs", pair.Key, "ui_profile_id/source_policy", "未知 UI 配置或来源政策");
                 SemanticRequire(S(ii[item], "menu_family").Length > 0, "items", item, "menu_family", "药品缺少二级菜单药种");
             }
+            foreach (var pair in smokers)
+            {
+                var row = pair.Value; string item = pair.Key;
+                SemanticRequire(new[] { "huazi.q1", "huazi.q2", "huazi.q3", "huazi.q4" }.Contains(item), "smoking_profiles", item, "item_id", "只支持已确认四档华子");
+                SemanticRequire(ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" && S(ii[item], "native_shortname") == "horse.shoes.basic" && S(ii[item], "menu_family") == "huazi" && !drugItemIds.Contains(item), "smoking_profiles", item, "item_id", "须为独立普通马蹄铁华子，不能重复注册茶消费");
+                SemanticRequire(I(row, "puffs_per_item") > 0, "smoking_profiles", item, "puffs_per_item", "每根口数须为正整数");
+                foreach (string field in new[] { "heal_per_puff", "max_condition", "puff_interval_seconds", "dizziness_seconds" })
+                    SemanticRequire(SemanticNumber(row[field]) > 0 && SemanticNumber(row[field]) <= 3.4028234663852886e38, "smoking_profiles", item, field, "须为原生 float 范围内正有限数");
+                SemanticRequire(SemanticNumber(row["max_condition"]) <= 100, "smoking_profiles", item, "max_condition", "不能超过普通马蹄铁原生最大耐久 100");
+                SemanticRequire(SemanticNumber(row["max_condition"]) / I(row, "puffs_per_item") >= 1e-5, "smoking_profiles", item, "max_condition", "每口耐久消耗过小，无法可靠保存");
+            }
+            SemanticRequire(new HashSet<string>(smokers.Keys, StringComparer.Ordinal).SetEquals(ii.Where(pair => S(pair.Value, "menu_family") == "huazi").Select(pair => pair.Key)), "smoking_profiles", "items", "item_id", "每个华子菜单物品须有且仅有一个抽烟配置");
             var effectPairs = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in ee)
             {
@@ -222,6 +257,14 @@
                 SemanticRequire(recipe.Value != null, "drugs", pair.Key, "recipe", "普通药缺少配方");
                 var bases = tables["recipe_inputs"].Where(r => S(r, "recipe_id") == recipe.Key && I(ii[S(r, "input_item_id")], "material_grade") > 0).ToList();
                 SemanticRequire(bases.Count == 1 && I(ii[S(bases[0], "input_item_id")], "material_grade") == I(pair.Value, "quality_rank"), "recipes", recipe.Key, "plant_base", "须有且仅有一种匹配品质药基");
+            }
+            foreach (var pair in smokers)
+            {
+                var recipe = rr.FirstOrDefault(r => S(r.Value, "output_item_id") == pair.Key);
+                SemanticRequire(recipe.Value != null && I(recipe.Value, "output_count") == 1, "smoking_profiles", pair.Key, "recipe", "华子须有输出一根完整成品的配方");
+                var bases = tables["recipe_inputs"].Where(r => S(r, "recipe_id") == recipe.Key && I(ii[S(r, "input_item_id")], "material_grade") > 0).ToList();
+                int quality = pair.Key[pair.Key.Length - 1] - '0';
+                SemanticRequire(bases.Count == 1 && I(ii[S(bases[0], "input_item_id")], "material_grade") == quality, "recipes", recipe.Key, "plant_base", "华子须有且仅有一种精确匹配品质药基");
             }
             foreach (var pair in pp)
             {
@@ -279,13 +322,15 @@
                 if (!pools.ContainsKey(pool)) pools.Add(pool, new List<JObject>());
                 pools[pool].Add(row);
             }
-            var lootBindings = new HashSet<string>(StringComparer.Ordinal);
+            var lootBindings = new List<JObject>();
             foreach (var pair in lootRules)
             {
                 var row = pair.Value; string prefab = S(row, "target_prefab"), location = S(row, "location_kind"), mode = S(row, "selection_mode"), pool = S(row, "pool_id");
                 SemanticPrefab(prefab, "loot_container_rules", pair.Key, "target_prefab");
                 SemanticRequire(new[] { "road", "cardroom", "any" }.Contains(location) && new[] { "weighted_one", "bundle" }.Contains(mode) && pools.ContainsKey(pool) && SemanticNumber(row["chance"]) >= 0 && SemanticNumber(row["chance"]) <= 1, "loot_container_rules", pair.Key, "location_kind/selection_mode/pool_id/chance", "无效路线、概率或池引用");
-                SemanticRequire(lootBindings.Add(prefab + "|" + location) && !lootRules.Values.Any(other => !ReferenceEquals(other, row) && S(other, "target_prefab") == prefab && (S(other, "location_kind") == "any" || location == "any")), "loot_container_rules", pair.Key, "target_prefab", "同容器来源规则重叠");
+                var rewardItems = new HashSet<string>(pools[pool].Select(entry => S(entry, "item_id")), StringComparer.Ordinal);
+                SemanticRequire(!lootBindings.Any(other => S(other, "target_prefab") == prefab && (S(other, "location_kind") == location || S(other, "location_kind") == "any" || location == "any") && pools[S(other, "pool_id")].Any(entry => rewardItems.Contains(S(entry, "item_id")))), "loot_container_rules", pair.Key, "target_prefab", "同容器相同奖励渠道重叠");
+                lootBindings.Add(row);
                 foreach (var entry in pools[pool])
                 {
                     string item = S(entry, "item_id");
@@ -293,9 +338,19 @@
                     else
                     {
                         var drug = dd.Values.FirstOrDefault(d => S(d, "item_id") == item);
-                        SemanticRequire(location == "road" && drug != null && I(drug, "quality_rank") == 1 && new[] { "night_vision.q1", "blue_small.q1", "deep_breath.q1" }.Contains(item), "loot_container_rules", pair.Key, "pool_id", "粗制成品仅允许路边三种入门药池");
+                        bool roadside = location == "road" && drug != null && I(drug, "quality_rank") == 1 && new[] { "night_vision.q1", "blue_small.q1", "deep_breath.q1" }.Contains(item);
+                        bool catalyst = location == "any" && SemanticCatalystCratePrefabs.Contains(prefab) && rewardItems.SetEquals(new[] { "neural_catalyst" });
+                        SemanticRequire(roadside || catalyst, "loot_container_rules", pair.Key, "pool_id", "加权池须为路边入门药或独立催化剂渠道");
                     }
                 }
+            }
+            var pickupBindings = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var pair in pickups)
+            {
+                var row = pair.Value; string prefab = S(row, "target_prefab"), pool = S(row, "pool_id");
+                SemanticPrefab(prefab, "pickup_reward_rules", pair.Key, "target_prefab");
+                SemanticRequire(SemanticPickupPrefabs.Contains(prefab) && pickupBindings.Add(prefab), "pickup_reward_rules", pair.Key, "target_prefab", "须为已确认原生红卡/碎片拾取实体且不可重复投放");
+                SemanticRequire(pools.ContainsKey(pool) && pools[pool].All(entry => S(entry, "item_id") == "neural_catalyst"), "pickup_reward_rules", pair.Key, "pool_id", "拾取奖励池只允许神经催化剂");
             }
             var roomBindings = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in rooms)

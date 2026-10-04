@@ -41,10 +41,29 @@ SCHEMAS = {
     "loot_container_rules": "rule_id target_prefab location_kind pool_id chance selection_mode enabled",
     "loot_pool_entries": "pool_id entry_id item_id amount weight",
     "cardroom_bounds": "room_id x y z size_x size_y size_z world_seed world_size",
+    "smoking_profiles": "item_id heal_per_puff puffs_per_item max_condition puff_interval_seconds dizziness_seconds",
+    "pickup_reward_rules": "rule_id target_prefab pool_id enabled",
 }
-INT_FIELDS = {"skin_id", "stack_limit", "material_grade", "strength_rank", "quality_rank", "duration_seconds", "output_count", "amount", "seconds_before_end", "green_grade", "jungle_grade", "desert_grade", "snow_grade", "required_hits", "weight", "world_seed", "world_size"}
+OPTIONAL_TABLES = {"smoking_profiles", "pickup_reward_rules"}
+PICKUP_PREFABS = {
+    "assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab",
+    "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab",
+    "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_pickup.entity.prefab",
+    "assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab",
+}
+CATALYST_CRATE_PREFABS = {
+    'assets/bundled/prefabs/radtown/crate_elite.prefab',
+    'assets/bundled/prefabs/radtown/crate_normal.prefab',
+    'assets/bundled/prefabs/radtown/underwater_labs/crate_elite.prefab',
+    'assets/bundled/prefabs/radtown/underwater_labs/crate_normal.prefab',
+    'assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab',
+    'assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate_oilrig.prefab',
+    'assets/prefabs/npc/m2bradley/bradley_crate.prefab',
+    'assets/prefabs/npc/patrol helicopter/heli_crate.prefab',
+}
+INT_FIELDS = {"skin_id", "stack_limit", "material_grade", "strength_rank", "quality_rank", "duration_seconds", "output_count", "amount", "seconds_before_end", "green_grade", "jungle_grade", "desert_grade", "snow_grade", "required_hits", "weight", "world_seed", "world_size", "puffs_per_item"}
 BOOL_FIELDS = {"allow_cancel", "confirm_cancel", "adult_only", "enabled"}
-FLOAT_FIELDS = {"numeric_value", "chance", "progress_threshold", "x", "y", "z", "size_x", "size_y", "size_z"}
+FLOAT_FIELDS = {"numeric_value", "chance", "progress_threshold", "x", "y", "z", "size_x", "size_y", "size_z", "heal_per_puff", "max_condition", "puff_interval_seconds", "dizziness_seconds"}
 OPTIONAL = {"icon_key", "description_key", "menu_family", "cancel_title_key", "cancel_body_key", "monument_key", "progress_threshold"}
 SETTINGS = {
     "enabled": bool, "require_pve_plugins": bool,
@@ -130,8 +149,12 @@ def validate(package: dict, manifest: set[str] | None = None,
     if type(package.get("messages")) is not dict:
         raise ConfigError("messages: expected object")
     expected_package = {"schema_version", "settings"} | set(SCHEMAS)
-    if set(package) != expected_package:
+    required_package = expected_package - OPTIONAL_TABLES
+    if not required_package <= set(package) or not set(package) <= expected_package:
         raise ConfigError(f"package: missing/unknown tables {set(package) ^ expected_package}")
+    package = dict(package)
+    for table in OPTIONAL_TABLES:
+        package.setdefault(table, [])
     for table in SCHEMAS:
         if table == "messages":
             continue
@@ -265,6 +288,26 @@ def validate(package: dict, manifest: set[str] | None = None,
         if not items[row["item_id"]]["menu_family"]:
             fail("items", row["item_id"], "menu_family", "drug needs a crafting menu family")
 
+    smokers = indexed("smoking_profiles", "item_id")
+    for n, row in enumerate(smokers.values(), 2):
+        reference("smoking_profiles", n, row, "item_id", items)
+        item = items[row["item_id"]]
+        if row["item_id"] not in {f"huazi.q{q}" for q in range(1, 5)}:
+            fail("smoking_profiles", n, "item_id", "only confirmed huazi qualities are supported")
+        if row["item_id"] in drug_items or item["identity_kind"] != "custom" or item["native_shortname"] != "horse.shoes.basic" or item["menu_family"] != "huazi":
+            fail("smoking_profiles", n, "item_id", "requires independent custom basic-horseshoe in huazi menu")
+        positive("smoking_profiles", n, row, "puffs_per_item")
+        for field in ("heal_per_puff", "max_condition", "puff_interval_seconds", "dizziness_seconds"):
+            if not 0 < row[field] <= 3.4028234663852886e38:
+                fail("smoking_profiles", n, field, "expected positive native finite float")
+        if row["max_condition"] > 100:
+            fail("smoking_profiles", n, "max_condition", "exceeds the basic horseshoe native maximum 100")
+        if row["max_condition"] / row["puffs_per_item"] < 1e-5:
+            fail("smoking_profiles", n, "max_condition", "per-puff condition cost is too small to preserve reliably")
+
+    if set(smokers) != {item_id for item_id, row in items.items() if row["menu_family"] == "huazi"}:
+        raise ConfigError("smoking_profiles: every huazi menu item requires exactly one smoking profile")
+
     effects = indexed("drug_effects", "effect_id")
     effect_pairs = set()
     supported = {("night_vision", "green_daylight"), ("night_vision", "daylight"), ("underwater_breathing", "free"), ("max_health", "total")}
@@ -332,6 +375,16 @@ def validate(package: dict, manifest: set[str] | None = None,
             base = [items[r["input_item_id"]]["material_grade"] for r in package["recipe_inputs"] if r["recipe_id"] == rid and items[r["input_item_id"]]["material_grade"]]
             if base != [drug["quality_rank"]]:
                 raise ConfigError(f"recipe_inputs: {rid}: requires exactly one matching plant-base grade")
+
+    for item_id in smokers:
+        recipe = next((r for r in recipes.values() if r["output_item_id"] == item_id), None)
+        if recipe is None:
+            fail("smoking_profiles", item_id, "item_id", "smoking item requires a recipe")
+        if recipe["output_count"] != 1:
+            fail("recipes", recipe["recipe_id"], "output_count", "smoking recipe must produce one full cigarette")
+        base_grades = [items[r["input_item_id"]]["material_grade"] for r in package["recipe_inputs"] if r["recipe_id"] == recipe["recipe_id"] and items[r["input_item_id"]]["material_grade"]]
+        if base_grades != [int(item_id[-1])]:
+            fail("recipe_inputs", recipe["recipe_id"], "input_item_id", "requires exactly one matching plant-base grade for smoking quality")
 
     reminders = indexed("buff_reminders", "reminder_id")
     thresholds = set()
@@ -421,7 +474,7 @@ def validate(package: dict, manifest: set[str] | None = None,
             fail("loot_pool_entries", n, "item_id", "not a confirmed loot-container reward")
         pools.setdefault(row["pool_id"], []).append(row)
     rules = indexed("loot_container_rules", "rule_id")
-    loot_bindings = set()
+    loot_bindings = []
     for n, row in enumerate(rules.values(), 2):
         prefab("loot_container_rules", n, row["target_prefab"], "target_prefab")
         reference("loot_container_rules", n, row, "pool_id", pools)
@@ -431,11 +484,14 @@ def validate(package: dict, manifest: set[str] | None = None,
             fail("loot_container_rules", n, "location_kind", "expected road/cardroom/any")
         if row["selection_mode"] not in {"weighted_one", "bundle"}:
             fail("loot_container_rules", n, "selection_mode", "expected weighted_one/bundle")
-        pair = row["target_prefab"], row["location_kind"]
-        if pair in loot_bindings or (pair[0], "any") in loot_bindings or (pair[1] == "any" and any(p[0] == pair[0] for p in loot_bindings)):
-            fail("loot_container_rules", n, "target_prefab", "overlapping loot binding")
-        loot_bindings.add(pair)
         entries = pools[row["pool_id"]]
+        reward_items = {e["item_id"] for e in entries}
+        for other in loot_bindings:
+            locations_overlap = row["location_kind"] == other["location_kind"] or "any" in {row["location_kind"], other["location_kind"]}
+            other_items = {e["item_id"] for e in pools[other["pool_id"]]}
+            if row["target_prefab"] == other["target_prefab"] and locations_overlap and reward_items & other_items:
+                fail("loot_container_rules", n, "target_prefab", "overlapping loot binding for the same reward channel")
+        loot_bindings.append(row)
         finished = [p for p in entries if p["item_id"] in drug_items]
         if finished and (row["location_kind"] != "road" or row["selection_mode"] != "weighted_one"):
             fail("loot_container_rules", n, "pool_id", "finished drugs only in roadside weighted pool")
@@ -445,8 +501,24 @@ def validate(package: dict, manifest: set[str] | None = None,
             fail("loot_container_rules", n, "selection_mode", "raw bundle cannot contain finished drugs")
         if row["selection_mode"] == "bundle" and any(e["item_id"] not in {"bio_concentrate", "mineral_powder"} for e in entries):
             fail("loot_container_rules", n, "pool_id", "first-version raw bundle only includes bio and powder")
-        if row["selection_mode"] == "weighted_one" and (row["location_kind"] != "road" or any(e["item_id"] not in {"night_vision.q1", "blue_small.q1", "deep_breath.q1"} for e in entries)):
-            fail("loot_container_rules", n, "pool_id", "first-version roadside pool only includes the three entry drugs")
+        if row["selection_mode"] == "weighted_one":
+            roadside = row["location_kind"] == "road" and reward_items <= {"night_vision.q1", "blue_small.q1", "deep_breath.q1"}
+            catalyst = row["location_kind"] == "any" and row["target_prefab"] in CATALYST_CRATE_PREFABS and reward_items == {"neural_catalyst"}
+            if not roadside and not catalyst:
+                fail("loot_container_rules", n, "pool_id", "weighted pool requires roadside entry drugs or an independent catalyst channel")
+
+    pickups = indexed("pickup_reward_rules", "rule_id")
+    pickup_bindings = set()
+    for n, row in enumerate(pickups.values(), 2):
+        prefab("pickup_reward_rules", n, row["target_prefab"], "target_prefab")
+        if row["target_prefab"] not in PICKUP_PREFABS:
+            fail("pickup_reward_rules", n, "target_prefab", "not an approved natural redcard/fragment pickup")
+        if row["target_prefab"] in pickup_bindings:
+            fail("pickup_reward_rules", n, "target_prefab", "duplicate pickup reward binding")
+        pickup_bindings.add(row["target_prefab"])
+        reference("pickup_reward_rules", n, row, "pool_id", pools)
+        if any(e["item_id"] != "neural_catalyst" for e in pools[row["pool_id"]]):
+            fail("pickup_reward_rules", n, "pool_id", "pickup rewards must only contain neural catalyst")
 
     rooms = indexed("cardroom_bounds", "room_id")
     room_bindings = set()
@@ -481,6 +553,8 @@ def load_package(directory: Path, verify_local: bool = True) -> dict:
         raise ConfigError(f"settings.json: {error}") from error
     package = {"schema_version": 1, "settings": settings}
     for table in SCHEMAS:
+        if table in OPTIONAL_TABLES and not (directory / "tables" / f"{table}.csv").exists():
+            continue  # Preserve old packages' deterministic shape, not just their validity.
         rows = load_csv(directory, table)
         if table == "messages":
             messages = {}
@@ -539,7 +613,7 @@ def main(argv=None) -> int:
         elif args.command == "check":
             if output.read_text(encoding="utf-8") != expected:
                 raise ConfigError(f"{output}: stale generated JSON; run export")
-        disabled = sum(not r["enabled"] for t in ("material_sources", "organ_targets", "loot_container_rules") for r in package[t])
+        disabled = sum(not r["enabled"] for t in ("material_sources", "organ_targets", "loot_container_rules", "pickup_reward_rules") for r in package.get(t, []))
         print(f"PASS: {len(package['items'])} items, {len(package['drugs'])} drugs, {len(package['recipes'])} recipes; {disabled} disabled source bindings; globally enabled={package['settings']['enabled']}")
         return 0
     except (ConfigError, OSError) as error:

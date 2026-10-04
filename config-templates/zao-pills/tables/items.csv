@@ -32,3 +32,9 @@ blue_large.q2,标准蓝色大药丸,custom,radiationresisttea,910000000000000002
 blue_large.q3,精制蓝色大药丸,custom,radiationresisttea,9100000000000000028,2000,0,zao.blue_large.q3,blue_large.q3.description,blue_large
 blue_large.q4,至纯蓝色大药丸,custom,radiationresisttea,9100000000000000029,2000,0,zao.blue_large.q4,blue_large.q4.description,blue_large
 blue_giant,巨型蓝色药丸,custom,radiationresisttea,9100000000000000030,2000,0,zao.blue_giant,blue_giant.description,blue_giant
+cloth,布,vanilla,cloth,0,1000,0,,,
+huazi.q1,粗制华子,custom,horse.shoes.basic,9100000000000000031,2000,0,,huazi.q1.description,huazi
+huazi.q2,标准华子,custom,horse.shoes.basic,9100000000000000032,2000,0,,huazi.q2.description,huazi
+huazi.q3,精制华子,custom,horse.shoes.basic,9100000000000000033,2000,0,,huazi.q3.description,huazi
+huazi.q4,至纯华子,custom,horse.shoes.basic,9100000000000000034,2000,0,,huazi.q4.description,huazi
+neural_catalyst,神经催化剂,custom,blood,9100000000000000035,2000,0,,neural_catalyst.description,

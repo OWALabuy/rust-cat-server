@@ -407,6 +407,78 @@
       "icon_key": "zao.blue_giant",
       "description_key": "blue_giant.description",
       "menu_family": "blue_giant"
+    },
+    {
+      "item_id": "cloth",
+      "display_name": "布",
+      "identity_kind": "vanilla",
+      "native_shortname": "cloth",
+      "skin_id": 0,
+      "stack_limit": 1000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "",
+      "menu_family": ""
+    },
+    {
+      "item_id": "huazi.q1",
+      "display_name": "粗制华子",
+      "identity_kind": "custom",
+      "native_shortname": "horse.shoes.basic",
+      "skin_id": 9100000000000000031,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "huazi.q1.description",
+      "menu_family": "huazi"
+    },
+    {
+      "item_id": "huazi.q2",
+      "display_name": "标准华子",
+      "identity_kind": "custom",
+      "native_shortname": "horse.shoes.basic",
+      "skin_id": 9100000000000000032,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "huazi.q2.description",
+      "menu_family": "huazi"
+    },
+    {
+      "item_id": "huazi.q3",
+      "display_name": "精制华子",
+      "identity_kind": "custom",
+      "native_shortname": "horse.shoes.basic",
+      "skin_id": 9100000000000000033,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "huazi.q3.description",
+      "menu_family": "huazi"
+    },
+    {
+      "item_id": "huazi.q4",
+      "display_name": "至纯华子",
+      "identity_kind": "custom",
+      "native_shortname": "horse.shoes.basic",
+      "skin_id": 9100000000000000034,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "huazi.q4.description",
+      "menu_family": "huazi"
+    },
+    {
+      "item_id": "neural_catalyst",
+      "display_name": "神经催化剂",
+      "identity_kind": "custom",
+      "native_shortname": "blood",
+      "skin_id": 9100000000000000035,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "neural_catalyst.description",
+      "menu_family": ""
     }
   ],
   "drugs": [
@@ -853,6 +925,26 @@
       "recipe_id": "cat_claw",
       "output_item_id": "cat_claw",
       "output_count": 1
+    },
+    {
+      "recipe_id": "huazi.q1",
+      "output_item_id": "huazi.q1",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "huazi.q2",
+      "output_item_id": "huazi.q2",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "huazi.q3",
+      "output_item_id": "huazi.q3",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "huazi.q4",
+      "output_item_id": "huazi.q4",
+      "output_count": 1
     }
   ],
   "recipe_inputs": [
@@ -1170,6 +1262,76 @@
       "recipe_id": "cat_claw",
       "input_item_id": "mineral_powder",
       "amount": 4
+    },
+    {
+      "recipe_id": "huazi.q1",
+      "input_item_id": "cloth",
+      "amount": 100
+    },
+    {
+      "recipe_id": "huazi.q1",
+      "input_item_id": "plant_base.q1",
+      "amount": 2
+    },
+    {
+      "recipe_id": "huazi.q2",
+      "input_item_id": "cloth",
+      "amount": 500
+    },
+    {
+      "recipe_id": "huazi.q2",
+      "input_item_id": "plant_base.q2",
+      "amount": 4
+    },
+    {
+      "recipe_id": "huazi.q2",
+      "input_item_id": "bio_concentrate",
+      "amount": 2
+    },
+    {
+      "recipe_id": "huazi.q3",
+      "input_item_id": "cloth",
+      "amount": 2000
+    },
+    {
+      "recipe_id": "huazi.q3",
+      "input_item_id": "plant_base.q3",
+      "amount": 6
+    },
+    {
+      "recipe_id": "huazi.q3",
+      "input_item_id": "bio_concentrate",
+      "amount": 4
+    },
+    {
+      "recipe_id": "huazi.q3",
+      "input_item_id": "ordinary_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "huazi.q4",
+      "input_item_id": "cloth",
+      "amount": 5000
+    },
+    {
+      "recipe_id": "huazi.q4",
+      "input_item_id": "plant_base.q4",
+      "amount": 12
+    },
+    {
+      "recipe_id": "huazi.q4",
+      "input_item_id": "bio_concentrate",
+      "amount": 8
+    },
+    {
+      "recipe_id": "huazi.q4",
+      "input_item_id": "strong_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "huazi.q4",
+      "input_item_id": "neural_catalyst",
+      "amount": 1
     }
   ],
   "buff_ui_profiles": [
@@ -1261,7 +1423,12 @@
     "craft.running": "调制台正在原版调制，请完成后再制作。",
     "craft.no_access": "无法使用此调制台。",
     "craft.success": "合成完成，成品已放入调制台。",
-    "source.denied": "当前目标受保护，不能采集。"
+    "source.denied": "当前目标受保护，不能采集。",
+    "huazi.q1.description": "一根8口，每口立即恢复50点生命，超出当前上限的部分浪费。选中快捷栏后按右键抽一口，长按不连抽；每口间隔4秒，并眩晕、禁止攻击4秒。满血或冷却中不扣耐久。免疫药可抵消眩晕和攻击限制，不能消除使用间隔。剩余口数按耐久保存，不能修理或装备给动物。",
+    "huazi.q2.description": "一根8口，每口立即恢复200点生命，超出当前上限的部分浪费。选中快捷栏后按右键抽一口，长按不连抽；每口间隔4秒，并眩晕、禁止攻击4秒。满血或冷却中不扣耐久。免疫药可抵消眩晕和攻击限制，不能消除使用间隔。剩余口数按耐久保存，不能修理或装备给动物。",
+    "huazi.q3.description": "一根8口，每口立即恢复800点生命，超出当前上限的部分浪费。选中快捷栏后按右键抽一口，长按不连抽；每口间隔4秒，并眩晕、禁止攻击4秒。满血或冷却中不扣耐久。免疫药可抵消眩晕和攻击限制，不能消除使用间隔。剩余口数按耐久保存，不能修理或装备给动物。",
+    "huazi.q4.description": "一根8口，每口立即恢复2500点生命，超出当前上限的部分浪费。选中快捷栏后按右键抽一口，长按不连抽；每口间隔4秒，并眩晕、禁止攻击4秒。满血或冷却中不扣耐久。免疫药可抵消眩晕和攻击限制，不能消除使用间隔。剩余口数按耐久保存，不能修理或装备给动物。",
+    "neural_catalyst.description": "高级探索取得的通用制药材料，不分品质、不设保质期。用于至纯华子，未来战斗药剂可复用。"
   },
   "material_sources": [
     {
@@ -2765,6 +2932,78 @@
       "chance": 1.0,
       "selection_mode": "bundle",
       "enabled": false
+    },
+    {
+      "rule_id": "catalyst.crate.military",
+      "target_prefab": "assets/bundled/prefabs/radtown/crate_normal.prefab",
+      "location_kind": "any",
+      "pool_id": "catalyst.crate",
+      "chance": 0.1,
+      "selection_mode": "weighted_one",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.crate.military_labs",
+      "target_prefab": "assets/bundled/prefabs/radtown/underwater_labs/crate_normal.prefab",
+      "location_kind": "any",
+      "pool_id": "catalyst.crate",
+      "chance": 0.1,
+      "selection_mode": "weighted_one",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.crate.elite",
+      "target_prefab": "assets/bundled/prefabs/radtown/crate_elite.prefab",
+      "location_kind": "any",
+      "pool_id": "catalyst.crate",
+      "chance": 0.25,
+      "selection_mode": "weighted_one",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.crate.elite_labs",
+      "target_prefab": "assets/bundled/prefabs/radtown/underwater_labs/crate_elite.prefab",
+      "location_kind": "any",
+      "pool_id": "catalyst.crate",
+      "chance": 0.25,
+      "selection_mode": "weighted_one",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.crate.locked",
+      "target_prefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
+      "location_kind": "any",
+      "pool_id": "catalyst.crate",
+      "chance": 0.5,
+      "selection_mode": "weighted_one",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.crate.locked_oilrig",
+      "target_prefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate_oilrig.prefab",
+      "location_kind": "any",
+      "pool_id": "catalyst.crate",
+      "chance": 0.5,
+      "selection_mode": "weighted_one",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.crate.heli",
+      "target_prefab": "assets/prefabs/npc/patrol helicopter/heli_crate.prefab",
+      "location_kind": "any",
+      "pool_id": "catalyst.crate",
+      "chance": 0.5,
+      "selection_mode": "weighted_one",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.crate.bradley",
+      "target_prefab": "assets/prefabs/npc/m2bradley/bradley_crate.prefab",
+      "location_kind": "any",
+      "pool_id": "catalyst.crate",
+      "chance": 0.5,
+      "selection_mode": "weighted_one",
+      "enabled": false
     }
   ],
   "loot_pool_entries": [
@@ -2830,7 +3069,130 @@
       "item_id": "mineral_powder",
       "amount": 16,
       "weight": 1
+    },
+    {
+      "pool_id": "catalyst.crate",
+      "entry_id": "catalyst.crate.one",
+      "item_id": "neural_catalyst",
+      "amount": 1,
+      "weight": 1
+    },
+    {
+      "pool_id": "catalyst.pickup.basic",
+      "entry_id": "catalyst.pickup.basic.1",
+      "item_id": "neural_catalyst",
+      "amount": 1,
+      "weight": 80
+    },
+    {
+      "pool_id": "catalyst.pickup.basic",
+      "entry_id": "catalyst.pickup.basic.2",
+      "item_id": "neural_catalyst",
+      "amount": 2,
+      "weight": 20
+    },
+    {
+      "pool_id": "catalyst.pickup.red",
+      "entry_id": "catalyst.pickup.red.1",
+      "item_id": "neural_catalyst",
+      "amount": 1,
+      "weight": 50
+    },
+    {
+      "pool_id": "catalyst.pickup.red",
+      "entry_id": "catalyst.pickup.red.2",
+      "item_id": "neural_catalyst",
+      "amount": 2,
+      "weight": 40
+    },
+    {
+      "pool_id": "catalyst.pickup.red",
+      "entry_id": "catalyst.pickup.red.3",
+      "item_id": "neural_catalyst",
+      "amount": 3,
+      "weight": 10
+    },
+    {
+      "pool_id": "catalyst.pickup.advanced",
+      "entry_id": "catalyst.pickup.advanced.2",
+      "item_id": "neural_catalyst",
+      "amount": 2,
+      "weight": 50
+    },
+    {
+      "pool_id": "catalyst.pickup.advanced",
+      "entry_id": "catalyst.pickup.advanced.3",
+      "item_id": "neural_catalyst",
+      "amount": 3,
+      "weight": 40
+    },
+    {
+      "pool_id": "catalyst.pickup.advanced",
+      "entry_id": "catalyst.pickup.advanced.4",
+      "item_id": "neural_catalyst",
+      "amount": 4,
+      "weight": 10
     }
   ],
-  "cardroom_bounds": []
+  "cardroom_bounds": [],
+  "smoking_profiles": [
+    {
+      "item_id": "huazi.q1",
+      "heal_per_puff": 50.0,
+      "puffs_per_item": 8,
+      "max_condition": 100.0,
+      "puff_interval_seconds": 4.0,
+      "dizziness_seconds": 4.0
+    },
+    {
+      "item_id": "huazi.q2",
+      "heal_per_puff": 200.0,
+      "puffs_per_item": 8,
+      "max_condition": 100.0,
+      "puff_interval_seconds": 4.0,
+      "dizziness_seconds": 4.0
+    },
+    {
+      "item_id": "huazi.q3",
+      "heal_per_puff": 800.0,
+      "puffs_per_item": 8,
+      "max_condition": 100.0,
+      "puff_interval_seconds": 4.0,
+      "dizziness_seconds": 4.0
+    },
+    {
+      "item_id": "huazi.q4",
+      "heal_per_puff": 2500.0,
+      "puffs_per_item": 8,
+      "max_condition": 100.0,
+      "puff_interval_seconds": 4.0,
+      "dizziness_seconds": 4.0
+    }
+  ],
+  "pickup_reward_rules": [
+    {
+      "rule_id": "catalyst.pickup.red",
+      "target_prefab": "assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab",
+      "pool_id": "catalyst.pickup.red",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.pickup.basic_single",
+      "target_prefab": "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab",
+      "pool_id": "catalyst.pickup.basic",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.pickup.basic",
+      "target_prefab": "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_pickup.entity.prefab",
+      "pool_id": "catalyst.pickup.basic",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.pickup.advanced",
+      "target_prefab": "assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab",
+      "pool_id": "catalyst.pickup.advanced",
+      "enabled": false
+    }
+  ]
 }

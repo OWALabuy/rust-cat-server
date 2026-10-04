@@ -8,3 +8,12 @@ raw_military,raw_military.bio,bio_concentrate,4,1
 raw_military,raw_military.powder,mineral_powder,8,1
 raw_elite,raw_elite.bio,bio_concentrate,8,1
 raw_elite,raw_elite.powder,mineral_powder,16,1
+catalyst.crate,catalyst.crate.one,neural_catalyst,1,1
+catalyst.pickup.basic,catalyst.pickup.basic.1,neural_catalyst,1,80
+catalyst.pickup.basic,catalyst.pickup.basic.2,neural_catalyst,2,20
+catalyst.pickup.red,catalyst.pickup.red.1,neural_catalyst,1,50
+catalyst.pickup.red,catalyst.pickup.red.2,neural_catalyst,2,40
+catalyst.pickup.red,catalyst.pickup.red.3,neural_catalyst,3,10
+catalyst.pickup.advanced,catalyst.pickup.advanced.2,neural_catalyst,2,50
+catalyst.pickup.advanced,catalyst.pickup.advanced.3,neural_catalyst,3,40
+catalyst.pickup.advanced,catalyst.pickup.advanced.4,neural_catalyst,4,10

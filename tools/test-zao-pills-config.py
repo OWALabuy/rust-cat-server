@@ -2,6 +2,7 @@
 """Authoring integrity and approved-economy checks; no server is started."""
 from copy import deepcopy
 import contextlib
+import csv
 import io
 import json
 from pathlib import Path
@@ -35,15 +36,126 @@ class ConfigurationTests(unittest.TestCase):
     def test_safe_authoring_defaults(self):
         self.assertFalse(self.sample["settings"]["enabled"])
         self.assertTrue(self.sample["settings"]["require_pve_plugins"])
-        self.assertTrue(all(not r["enabled"] for t in ("material_sources", "organ_targets", "loot_container_rules") for r in self.sample[t]))
+        self.assertTrue(all(not r["enabled"] for t in ("material_sources", "organ_targets", "loot_container_rules", "pickup_reward_rules") for r in self.sample[t]))
 
     def test_all_twenty_variants_and_tool_complete(self):
         drugs = {d["drug_id"] for d in self.sample["drugs"]}
         expected = {f"night_vision.q{q}" for q in range(1, 5)} | {f"deep_breath.q{q}" for q in (1, 3, 4)} | {f"blue_{size}.q{q}" for size in ("small", "mid", "large") for q in range(1, 5)} | {"blue_giant"}
         self.assertEqual(drugs, expected)
         outputs = {r["output_item_id"] for r in self.sample["recipes"]}
-        self.assertEqual(outputs, (drugs - {"blue_giant"}) | {"cat_claw"})
+        self.assertEqual(outputs, (drugs - {"blue_giant"}) | {"cat_claw"} | {f"huazi.q{q}" for q in range(1, 5)})
         self.assertTrue(all(r["output_count"] == 1 for r in self.sample["recipes"]))
+
+    def test_huazi_values_recipes_and_formal_identity(self):
+        profiles = {r["item_id"]: r for r in self.sample["smoking_profiles"]}
+        items = {r["item_id"]: r for r in self.sample["items"]}
+        ingredients = {}
+        for r in self.sample["recipe_inputs"]:
+            ingredients.setdefault(r["recipe_id"], {})[r["input_item_id"]] = r["amount"]
+        for q, heal, cloth, base, bio in ((1,50,100,2,0),(2,200,500,4,2),(3,800,2000,6,4),(4,2500,5000,12,8)):
+            item = f"huazi.q{q}"
+            self.assertEqual(profiles[item], {"item_id":item,"heal_per_puff":heal,"puffs_per_item":8,"max_condition":100,"puff_interval_seconds":4,"dizziness_seconds":4})
+            expected = {"cloth":cloth,f"plant_base.q{q}":base}
+            if bio:
+                expected["bio_concentrate"] = bio
+            if q == 3:
+                expected["ordinary_heart"] = 1
+            if q == 4:
+                expected.update(strong_heart=1,neural_catalyst=1)
+            self.assertEqual(ingredients[item],expected)
+            self.assertEqual(len(expected),q+1)
+            self.assertEqual(items[item]["native_shortname"],"horse.shoes.basic")
+            self.assertEqual(items[item]["stack_limit"],2000)
+            self.assertEqual(items[item]["icon_key"],"")
+            self.assertNotIn(item, {d["item_id"] for d in self.sample["drugs"]})
+        self.assertEqual(items["neural_catalyst"]["stack_limit"],2000)
+        self.assertEqual(items["neural_catalyst"]["material_grade"],0)
+        self.assertEqual(items["cloth"]["identity_kind"],"vanilla")
+
+    def test_invalid_smoking_profiles_and_grade_substitution_rejected(self):
+        for field, value, expected in (("heal_per_puff",0,"positive native"),("max_condition",0,"positive native"),("puff_interval_seconds",-1,"positive native"),("dizziness_seconds",float("nan"),"finite number"),("max_condition",1e100,"native finite"),("max_condition",101,"native maximum 100"),("puffs_per_item",0,"positive integer"),("puffs_per_item",1.5,"exact integer"),("puffs_per_item",True,"exact integer")):
+            with self.subTest(field=field,value=value):
+                self.bad(lambda p:p["smoking_profiles"][0].update(**{field:value}),expected)
+        self.bad(lambda p:p["smoking_profiles"].append(dict(p["smoking_profiles"][0])),"duplicate key")
+        self.bad(lambda p:p["smoking_profiles"].pop(),"every huazi menu item")
+        self.bad(lambda p:p.pop("smoking_profiles"),"every huazi menu item")
+        self.bad(lambda p:p["smoking_profiles"][0].update(item_id="night_vision.q1"),"only confirmed huazi")
+        row = next(n for n,r in enumerate(self.sample["recipe_inputs"]) if r["recipe_id"] == "huazi.q1" and r["input_item_id"] == "plant_base.q1")
+        self.bad(lambda p:p["recipe_inputs"][row].update(input_item_id="plant_base.q4"),"matching plant-base grade")
+        item = next(n for n,r in enumerate(self.sample["items"]) if r["item_id"] == "huazi.q1")
+        self.bad(lambda p:p["items"][item].update(native_shortname="blood"),"basic-horseshoe")
+        recipe = next(n for n,r in enumerate(self.sample["recipes"]) if r["recipe_id"] == "huazi.q1")
+        self.bad(lambda p:p["recipes"][recipe].update(output_count=2),"one full cigarette")
+
+    def test_pickup_guarantees_and_weights(self):
+        rules = self.sample["pickup_reward_rules"]
+        self.assertEqual(len(rules),4)
+        self.assertEqual({r["target_prefab"] for r in rules},config.PICKUP_PREFABS)
+        for pool, distribution, mean in (("catalyst.pickup.basic",{1:80,2:20},1.2),("catalyst.pickup.red",{1:50,2:40,3:10},1.6),("catalyst.pickup.advanced",{2:50,3:40,4:10},2.6)):
+            entries=[r for r in self.sample["loot_pool_entries"] if r["pool_id"]==pool]
+            self.assertEqual({r["amount"]:r["weight"] for r in entries},distribution)
+            self.assertTrue(all(r["item_id"]=="neural_catalyst" for r in entries))
+            self.assertAlmostEqual(sum(r["amount"]*r["weight"] for r in entries)/sum(r["weight"] for r in entries),mean)
+
+    def test_invalid_pickup_bindings_rejected(self):
+        self.bad(lambda p:p["pickup_reward_rules"][0].update(pool_id="missing"),"unknown reference")
+        self.bad(lambda p:p["pickup_reward_rules"][0].update(pool_id="raw_elite"),"only contain neural")
+        self.bad(lambda p:p["pickup_reward_rules"][0].update(target_prefab="assets/prefabs/tools/keycard/keycard_blue_pickup.entity.prefab"),"not an approved natural")
+        self.bad(lambda p:p["pickup_reward_rules"].append(dict(p["pickup_reward_rules"][0],rule_id="duplicate")),"duplicate pickup")
+        self.bad(lambda p:p["pickup_reward_rules"][0].update(enabled=1),"expected boolean")
+        self.bad(lambda p:p.update(pickup_reward_rules=None),"expected array")
+        self.bad(lambda p:p.update(smoking_profiles=None),"expected array")
+
+    def test_independent_catalyst_crate_channel_preserves_old_rewards(self):
+        package=deepcopy(self.sample)
+        package["loot_container_rules"] = [r for r in package["loot_container_rules"] if not r["rule_id"].startswith("catalyst.")]
+        old = next(r for r in package["loot_container_rules"] if r["rule_id"]=="military.crate")
+        catalyst=dict(old,rule_id="catalyst.extra_test",pool_id="catalyst.crate",chance=.1,selection_mode="weighted_one")
+        package["loot_container_rules"].append(catalyst)
+        config.validate(package)
+        package["loot_container_rules"].append(dict(catalyst,rule_id="duplicate.catalyst"))
+        with self.assertRaisesRegex(config.ConfigError,"same reward channel"):
+            config.validate(package)
+        self.bad(lambda p:p["loot_container_rules"].append(dict(catalyst,location_kind="road")),"same reward channel")
+        index = next(n for n,r in enumerate(self.sample["loot_container_rules"]) if r["rule_id"] == "catalyst.crate.military")
+        self.bad(lambda p:p["loot_container_rules"][index].update(target_prefab="assets/bundled/prefabs/radtown/crate_normal_2.prefab"),"weighted pool")
+
+    def test_confirmed_catalyst_crate_variants_and_chances(self):
+        rules=[r for r in self.sample["loot_container_rules"] if r["rule_id"].startswith("catalyst.crate.")]
+        self.assertEqual(len(rules),8)
+        self.assertEqual({r["target_prefab"] for r in rules},config.CATALYST_CRATE_PREFABS)
+        for rule in rules:
+            expected=.1 if "military" in rule["rule_id"] else .25 if "elite" in rule["rule_id"] else .5
+            self.assertEqual(rule["chance"],expected)
+            self.assertEqual(rule["pool_id"],"catalyst.crate")
+            self.assertFalse(rule["enabled"])
+
+    def test_optional_new_tables_keep_legacy_schema_and_export_shape(self):
+        package=deepcopy(self.sample)
+        for table in config.OPTIONAL_TABLES:
+            package.pop(table)
+        package["items"]=[r for r in package["items"] if r["menu_family"] != "huazi"]
+        package["recipes"]=[r for r in package["recipes"] if not r["output_item_id"].startswith("huazi.")]
+        package["recipe_inputs"]=[r for r in package["recipe_inputs"] if not r["recipe_id"].startswith("huazi.")]
+        original=config.encode(package)
+        config.validate(package)
+        self.assertEqual(config.encode(package),original)
+        with tempfile.TemporaryDirectory() as temp:
+            directory=Path(temp)/"package"
+            shutil.copytree(config.DEFAULT_DIRECTORY,directory)
+            for table in config.OPTIONAL_TABLES:
+                (directory/"tables"/f"{table}.csv").unlink()
+            for table in ("items", "recipes", "recipe_inputs"):
+                path=directory/"tables"/f"{table}.csv"
+                with path.open(encoding="utf-8",newline="") as stream:
+                    fields=csv.DictReader(stream).fieldnames
+                with path.open("w",encoding="utf-8",newline="") as stream:
+                    writer=csv.DictWriter(stream,fields,lineterminator="\n")
+                    writer.writeheader()
+                    writer.writerows(package[table])
+            loaded=config.load_package(directory)
+            self.assertEqual(config.encode(loaded),original)
+            self.assertTrue(config.OPTIONAL_TABLES.isdisjoint(loaded))
 
     def test_blue_cost_duration_and_health_are_approved(self):
         effects = {e["drug_id"]: e for e in self.sample["drug_effects"]}

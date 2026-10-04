@@ -5,3 +5,11 @@ road.crate,assets/bundled/prefabs/radtown/crate_normal_2.prefab,road,crude_road,
 cardroom.crate,assets/bundled/prefabs/radtown/crate_normal_2.prefab,cardroom,raw_cardroom,0.5,bundle,0
 military.crate,assets/bundled/prefabs/radtown/crate_normal.prefab,any,raw_military,0.75,bundle,0
 elite.crate,assets/bundled/prefabs/radtown/crate_elite.prefab,any,raw_elite,1,bundle,0
+catalyst.crate.military,assets/bundled/prefabs/radtown/crate_normal.prefab,any,catalyst.crate,0.1,weighted_one,0
+catalyst.crate.military_labs,assets/bundled/prefabs/radtown/underwater_labs/crate_normal.prefab,any,catalyst.crate,0.1,weighted_one,0
+catalyst.crate.elite,assets/bundled/prefabs/radtown/crate_elite.prefab,any,catalyst.crate,0.25,weighted_one,0
+catalyst.crate.elite_labs,assets/bundled/prefabs/radtown/underwater_labs/crate_elite.prefab,any,catalyst.crate,0.25,weighted_one,0
+catalyst.crate.locked,assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab,any,catalyst.crate,0.5,weighted_one,0
+catalyst.crate.locked_oilrig,assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate_oilrig.prefab,any,catalyst.crate,0.5,weighted_one,0
+catalyst.crate.heli,assets/prefabs/npc/patrol helicopter/heli_crate.prefab,any,catalyst.crate,0.5,weighted_one,0
+catalyst.crate.bradley,assets/prefabs/npc/m2bradley/bradley_crate.prefab,any,catalyst.crate,0.5,weighted_one,0

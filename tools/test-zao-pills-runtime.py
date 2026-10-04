@@ -96,6 +96,29 @@ def main():
     reject('effect must match its group', lambda c: next(r for r in c['drug_effects'] if r['effect_kind'] == 'underwater_breathing').update(effect_kind='max_health', mode='total'))
     reject('same effect cannot be repeated', lambda c: c['drug_effects'].append(dict(c['drug_effects'][0], effect_id='duplicate.effect')))
 
+    reject('zero smoking healing', lambda c: c['smoking_profiles'][0].update(heal_per_puff=0))
+    reject('smoking native maximum exceeded', lambda c: c['smoking_profiles'][0].update(max_condition=101))
+    reject('smoking condition cost too small', lambda c: c['smoking_profiles'][0].update(max_condition=.00001))
+    reject('fractional puff count', lambda c: c['smoking_profiles'][0].update(puffs_per_item=1.5))
+    reject('missing smoking profile', lambda c: c['smoking_profiles'].pop())
+    reject('missing smoking table for existing huazi items', lambda c: c.pop('smoking_profiles'))
+    reject('null smoking table', lambda c: c.update(smoking_profiles=None))
+    reject('incorrect smoking carrier', lambda c: next(r for r in c['items'] if r['item_id']=='huazi.q1').update(native_shortname='blood'))
+    reject('wrong smoking plant base', lambda c: next(r for r in c['recipe_inputs'] if r['recipe_id']=='huazi.q1' and r['input_item_id']=='plant_base.q1').update(input_item_id='plant_base.q4'))
+    reject('pickup unknown pool', lambda c: c['pickup_reward_rules'][0].update(pool_id='missing'))
+    reject('pickup raw powder pool not allowed', lambda c: c['pickup_reward_rules'][0].update(pool_id='raw_elite'))
+    reject('pickup blue card not allowed', lambda c: c['pickup_reward_rules'][0].update(target_prefab='assets/prefabs/tools/keycard/keycard_blue_pickup.entity.prefab'))
+    reject('duplicate pickup source', lambda c: c['pickup_reward_rules'].append(dict(c['pickup_reward_rules'][0],rule_id='duplicate.pickup')))
+    reject('pickup enabled string cannot activate source', lambda c: c['pickup_reward_rules'][0].update(enabled='true'))
+    reject('null pickup table', lambda c: c.update(pickup_reward_rules=None))
+    reject('duplicate catalyst crate channel', lambda c: c['loot_container_rules'].append(dict(next(r for r in c['loot_container_rules'] if r['rule_id']=='catalyst.crate.military'),rule_id='duplicate.catalyst')))
+    legacy=copy.deepcopy(base)
+    legacy.pop('smoking_profiles'); legacy.pop('pickup_reward_rules')
+    legacy['items']=[r for r in legacy['items'] if r['menu_family'] != 'huazi']
+    legacy['recipes']=[r for r in legacy['recipes'] if not r['output_item_id'].startswith('huazi.')]
+    legacy['recipe_inputs']=[r for r in legacy['recipe_inputs'] if not r['recipe_id'].startswith('huazi.')]
+    cases.append(('legacy package without optional new tables',legacy,True))
+
     methods = ''.join(block(core, name) for name in ('S', 'I', 'F', 'B', 'Skin', 'Binding', 'Require', 'IndexPackage', 'ValidatePackage'))
     methods += (ROOT / 'src/zao-pills/ZaoPills.Validation.cs').read_text()
     methods += block(effects, 'ActiveDrug', is_class=True) + block(effects, 'EffectPriority')

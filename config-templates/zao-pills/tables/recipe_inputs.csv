@@ -62,3 +62,17 @@ blue_large.q4,strong_heart,1
 cat_claw,metal.fragments,25
 cat_claw,metal.refined,1
 cat_claw,mineral_powder,4
+huazi.q1,cloth,100
+huazi.q1,plant_base.q1,2
+huazi.q2,cloth,500
+huazi.q2,plant_base.q2,4
+huazi.q2,bio_concentrate,2
+huazi.q3,cloth,2000
+huazi.q3,plant_base.q3,6
+huazi.q3,bio_concentrate,4
+huazi.q3,ordinary_heart,1
+huazi.q4,cloth,5000
+huazi.q4,plant_base.q4,12
+huazi.q4,bio_concentrate,8
+huazi.q4,strong_heart,1
+huazi.q4,neural_catalyst,1

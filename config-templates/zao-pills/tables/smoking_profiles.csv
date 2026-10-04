@@ -1,0 +1,5 @@
+item_id,heal_per_puff,puffs_per_item,max_condition,puff_interval_seconds,dizziness_seconds
+huazi.q1,50,8,100,4,4
+huazi.q2,200,8,100,4,4
+huazi.q3,800,8,100,4,4
+huazi.q4,2500,8,100,4,4
