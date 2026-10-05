@@ -2,7 +2,7 @@
   "Allow player signals": false,
   "Require helichallenge.use permission": true,
   "Maximum active challenge helicopters": 8,
-  "Cooldown per player per tier in seconds": 900,
+  "Cooldown per player per tier in seconds": 60,
   "Retire unbeaten helicopter after seconds": 3600,
   "Approach distance in meters": 280.0,
   "Approach height in meters": 75.0,

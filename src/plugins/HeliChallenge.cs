@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.2.9")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.10")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
@@ -45,7 +45,7 @@ namespace Oxide.Plugins
             [JsonProperty("Allow player signals")] public bool Enabled = false;
             [JsonProperty("Require helichallenge.use permission")] public bool RequirePermission = true;
             [JsonProperty("Maximum active challenge helicopters")] public int MaxActive = 8;
-            [JsonProperty("Cooldown per player per tier in seconds")] public int CooldownSeconds = 900;
+            [JsonProperty("Cooldown per player per tier in seconds")] public int CooldownSeconds = 60;
             [JsonProperty("Retire unbeaten helicopter after seconds")] public int LifetimeSeconds = 3600;
             [JsonProperty("Approach distance in meters")] public float ApproachDistance = 280f;
             [JsonProperty("Approach height in meters")] public float ApproachHeight = 75f;
@@ -78,6 +78,7 @@ namespace Oxide.Plugins
         {
             public string WipeId;
             public bool CooldownReduced20260929;
+            public bool CooldownReduced20261005;
             public Dictionary<ulong, Dictionary<string, long>> Cooldowns = new Dictionary<ulong, Dictionary<string, long>>();
             public List<Flight> Flights = new List<Flight>();
             public Dictionary<ulong, LootClaim> LootEntities = new Dictionary<ulong, LootClaim>();
@@ -161,6 +162,13 @@ namespace Oxide.Plugins
                 foreach (var tiers in state.Cooldowns.Values)
                     foreach (var key in tiers.Keys.ToArray()) tiers[key] -= 2700;
                 state.CooldownReduced20260929 = true;
+                SaveState();
+            }
+            if (!state.CooldownReduced20261005 && settings.CooldownSeconds == 60)
+            {
+                foreach (var tiers in state.Cooldowns.Values)
+                    foreach (var key in tiers.Keys.ToArray()) tiers[key] -= 840;
+                state.CooldownReduced20261005 = true;
                 SaveState();
             }
         }
