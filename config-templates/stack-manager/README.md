@@ -22,3 +22,9 @@
 2026-10-04，服主要求各种子弹每栈上限改为 1024。`bullet-items.json` 同样是只合并 `Config.Items` 的增量示例，共 14 种：3 种手枪弹、4 种步枪弹（含爆炸弹）、3 种霰弹、手工弹、钉枪钉、彩弹及雪球枪弹药。当前 `GlobalItemsMultiplier=1`，单物品数值就是有效定义上限。
 
 本次按枪弹范围实施，火箭弹、40 毫米榴弹、迫击炮弹、箭矢、飞镖及其他非子弹弹药沿用既有配置。详见 [F16 堆叠记录](../../docs/design/10-potions-and-mining.md)。
+
+## 高金矿每栈 1000
+
+2026-10-05，服主要求高金矿 `hq.metal.ore` 每栈上限改为 1000。`hq-metal-ore.json` 是只合并 `Config.Items` 的增量示例，仅 1 项。当前 `GlobalItemsMultiplier=1`，单物品数值就是有效定义上限。
+
+仅指高金矿（高品质金属矿石 `hq.metal.ore`），不涉及高金成品 `metal.refined`（本就为 1000）或其他矿种。详见 [F16 堆叠记录](../../docs/design/10-potions-and-mining.md)。
