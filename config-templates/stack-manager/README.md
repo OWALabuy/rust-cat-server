@@ -28,3 +28,7 @@
 2026-10-05，服主要求高金矿 `hq.metal.ore` 每栈上限改为 1000。`hq-metal-ore.json` 是只合并 `Config.Items` 的增量示例，仅 1 项。当前 `GlobalItemsMultiplier=1`，单物品数值就是有效定义上限。
 
 仅指高金矿（高品质金属矿石 `hq.metal.ore`），不涉及高金成品 `metal.refined`（本就为 1000）或其他矿种。详见 [F16 堆叠记录](../../docs/design/10-potions-and-mining.md)。
+
+## 火药每栈 10000
+
+2026-10-05，服主要求火药 `gunpowder` 每栈上限改为 10000。`gunpowder.json` 是只合并 `Config.Items` 的增量示例，仅 1 项。
