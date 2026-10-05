@@ -34,7 +34,8 @@
       "LootTable": "hard",
       "MarkerColor": "D62828",
       "Templates": [
-        "kitty_hard_01"
+        "kitty_hard_01",
+        "kitty_hard_02"
       ]
     }
   },

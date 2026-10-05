@@ -95,6 +95,20 @@
         "Option": "height",
         "Value": "1.0"
       }
+    ],
+    "kitty_hard_02": [
+      {
+        "Option": "stability",
+        "Value": "false"
+      },
+      {
+        "Option": "autoheight",
+        "Value": "false"
+      },
+      {
+        "Option": "height",
+        "Value": "1.0"
+      }
     ]
   },
   "Paste Options": [
