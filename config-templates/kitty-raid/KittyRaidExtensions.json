@@ -42,9 +42,9 @@
   "Public": {
     "Enabled": true,
     "Counts": {
-      "easy": 2,
-      "normal": 2,
-      "hard": 2
+      "easy": 1,
+      "normal": 1,
+      "hard": 1
     },
     "RefillMinSeconds": 300,
     "RefillMaxSeconds": 600,

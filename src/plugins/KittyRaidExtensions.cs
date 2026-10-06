@@ -42,7 +42,7 @@ namespace Oxide.Plugins
         public class PublicConfig
         {
             public bool Enabled = false;
-            public Dictionary<string, int> Counts = new Dictionary<string, int> { ["easy"] = 2, ["normal"] = 2, ["hard"] = 2 };
+            public Dictionary<string, int> Counts = new Dictionary<string, int> { ["easy"] = 1, ["normal"] = 1, ["hard"] = 1 };
             public int RefillMinSeconds = 300, RefillMaxSeconds = 600;
             public int UnclaimedMinutes = 45, ClaimedMinutes = 60;
             public bool PauseWhenEmpty = true;
