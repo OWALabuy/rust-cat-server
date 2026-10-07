@@ -20,6 +20,10 @@ def main():
     loot_rule = '        private object LootRule(' + source.split('        private object LootRule(',1)[1].split('// BEGIN ACTUAL LOOT OPEN',1)[0]
     cleanup = source.split('// BEGIN RETAINED ENEMY CLEANUP', 1)[1].split('\n', 1)[1].split('// END RETAINED ENEMY CLEANUP', 1)[0]
     activation = source.split('// BEGIN ACTIVATION HANDLER', 1)[1].split('\n', 1)[1].split('// END ACTIVATION HANDLER', 1)[0]
+    removal = source.split('// BEGIN REWARD REMOVAL', 1)[1].split('\n', 1)[1].split('// END REWARD REMOVAL', 1)[0]
+    finish = '        private void Finish(' + source.split('        private void Finish(', 1)[1].split('        private void Cleanup(', 1)[0]
+    assert 'FinishLootIfReady(r);' in source.split('private void Tick()', 1)[1].split('private void Settle(', 1)[0]
+    assert 'if (IsActive(r)) Display(r);' in source
     # Carbon invokes this hook with BasePlayer, not PlayerLoot.
     assert "private void OnLootEntity(BasePlayer player, BaseEntity entity)" in actual_open
     assert "OnLootEntity(PlayerLoot" not in actual_open
@@ -49,8 +53,9 @@ sealed class SpawnPointInstance {
  private LootContainer Entity; private SpawnGroup parentSpawnPointUser; private BaseSpawnPoint parentSpawnPoint;
  public SpawnPointInstance(LootContainer entity, SpawnGroup group, BaseSpawnPoint point) {Entity=entity;parentSpawnPointUser=group;parentSpawnPoint=point;}
 }
-class BaseEntity {public Net net=new Net();public bool IsDestroyed;}
-class ItemContainer {}
+class BaseNetworkable {}
+class BaseEntity:BaseNetworkable {public Net net=new Net();public bool IsDestroyed;}
+class ItemContainer {public List<int> itemList=new List<int>();}
 class LootContainer:BaseEntity {
  public Transform transform=new Transform(); public string PrefabName="locked"; public SpawnPointInstance Link;
  public T GetComponent<T>() where T:class => Link as T;
@@ -196,6 +201,42 @@ OPEN_METHOD
  public void Hook(BasePlayer p,BaseEntity e)=>OnLootEntity(p,e);
  public void Flush(){while(ticks.Count>0)ticks.Dequeue()();}
  public void Open(BasePlayer p,StorageContainer c){p.inventory.loot.entitySource=c;Hook(p,c);p.inventory.loot.containers.Add(c.inventory);}
+}
+sealed class RemovalHarness {
+ public sealed class EntityRecord {public ulong Id;public string Kind;public bool EmptyOnRemoval;public StorageContainer Entity;}
+ public sealed class Run {public bool Closing,RewardsApplied=true;public double EndedAt;public string Reason;public Progress Progress=new Progress{Phase=Phase.Looting,LootUntil=9000,TimedSurvival=true};public List<EntityRecord> Entities=new List<EntityRecord>();}
+ public Run Current=new Run();public double Now=1000;public bool Persist=true,Identity=true,Hud=true;public int Saves,Finishes,Notices,Cancels;
+ public StorageContainer Add(string kind,int count=0,ulong id=1){var c=new StorageContainer();c.net.ID.Value=id;for(int i=0;i<count;i++)c.inventory.itemList.Add(1);Current.Entities.Add(new EntityRecord{Id=id,Kind=kind,Entity=c});return c;}
+ Run Claim(BaseEntity e)=>Identity&&e!=null&&!e.IsDestroyed&&Current.Entities.Any(x=>x.Id==e.net.ID.Value&&ReferenceEquals(e,x.Entity))?Current:null;
+ BaseEntity Matching(Run r,EntityRecord x)=>Identity&&x.Entity!=null&&!x.Entity.IsDestroyed?x.Entity:null;
+ bool Save(){Saves++;return Persist;}void Tell(Run r,string t){Notices++;}void Cleanup(Run r,bool success){Finishes++;Hud=false;}
+ void Cancel(Run r,bool fault,string reason){Cancels++;}
+REMOVAL_METHOD
+FINISH_METHOD
+ public void Kill(StorageContainer c){OnEntityKill(c);c.IsDestroyed=true;}
+ public bool Poll()=>FinishLootIfReady(Current);
+}
+static void RemovalTests(){
+ foreach(var order in new[]{new[]{"main","crate"},new[]{"crate","main"}}){
+  var h=new RemovalHarness();var first=h.Add(order[0]);var last=h.Add(order[1],1,2);
+  h.Kill(first);Check(h.Current.Entities[0].EmptyOnRemoval&&!h.Poll()&&h.Hud,"first depleted native-destroyed box cannot hide remaining reward and HUD");
+  last.inventory.itemList.Clear();h.Kill(last);Check(h.Poll()&&h.Current.Progress.Phase==Phase.Finished&&!h.Hud&&h.Current.Reason=="all reward crates emptied","last native-destroyed box completes production finish and clears HUD before deadline");
+  Check(!h.Poll()&&h.Finishes==1,"repeated ticks cannot complete or notify twice");
+ }
+ var live=new RemovalHarness();live.Add("main");live.Add("crate",0,2);live.Add("corpse",1,3);
+ Check(live.Poll()&&!live.Hud,"all live empty boxes finish without looting corpses");
+ var full=new RemovalHarness();var fullBox=full.Add("crate",1);full.Kill(fullBox);Check(!full.Current.Entities[0].EmptyOnRemoval&&!full.Poll(),"destruction with items is not evidence of successful looting");
+ var unknown=new RemovalHarness();var gone=unknown.Add("main");gone.IsDestroyed=true;Check(!unknown.Poll(),"missing box with no observed removal remains unresolved");
+ var emptyWithoutInventory=new RemovalHarness();var inv=emptyWithoutInventory.Add("main");inv.inventory=null;emptyWithoutInventory.Kill(inv);Check(!emptyWithoutInventory.Poll(),"missing inventory at death cannot prove looted box");
+ var wrong=new RemovalHarness{Identity=false};var wrongBox=wrong.Add("main");wrong.Kill(wrongBox);Check(!wrong.Current.Entities[0].EmptyOnRemoval&&!wrong.Poll(),"unmatched map or reused entity identity cannot create removal proof");
+ var disk=new RemovalHarness{Persist=false};var d=disk.Add("main");disk.Kill(d);Check(!disk.Current.Entities[0].EmptyOnRemoval&&!disk.Poll(),"failed proof save cannot trigger early completion");
+ var unfinished=new RemovalHarness();unfinished.Current.Progress.Phase=Phase.Fighting;var locked=unfinished.Add("crate");unfinished.Kill(locked);Check(unfinished.Cancels==1&&!unfinished.Current.Entities[0].EmptyOnRemoval,"locked reward disappearance still cancels unfinished fight");
+ var closing=new RemovalHarness();closing.Current.Closing=true;var cleanup=closing.Add("crate");closing.Kill(cleanup);Check(closing.Saves==0&&!closing.Current.Entities[0].EmptyOnRemoval,"plugin cleanup cannot fabricate natural empty-removal evidence");
+ var restored=System.Text.Json.JsonSerializer.Deserialize<RemovalHarness.EntityRecord>(System.Text.Json.JsonSerializer.Serialize(new RemovalHarness.EntityRecord{Kind="main",EmptyOnRemoval=true},new System.Text.Json.JsonSerializerOptions{IncludeFields=true}),new System.Text.Json.JsonSerializerOptions{IncludeFields=true});
+ var after=new RemovalHarness();after.Current.Entities.Add(restored);Check(after.Poll(),"persisted depletion survives reload without refilling absent box");
+ var refilled=new RemovalHarness();var c=refilled.Add("main",1);refilled.Current.Entities[0].EmptyOnRemoval=true;Check(!refilled.Poll(),"actual live inventory takes precedence over stored evidence");
+ var filledRemoval=new RemovalHarness();var filled=filledRemoval.Add("main",1);filledRemoval.Current.Entities[0].EmptyOnRemoval=true;filledRemoval.Kill(filled);Check(!filledRemoval.Current.Entities[0].EmptyOnRemoval&&!filledRemoval.Poll(),"nonempty destruction revokes stale empty evidence from an earlier cancelled kill");
+ unknown.Now=9000;Check(unknown.Poll()&&unknown.Current.Reason=="loot deadline","unknown box retains bounded deadline cleanup");
 }
 static void ActualOpenTests(){
  for(int tier=0;tier<4;tier++) foreach(bool large in new[]{false,true}) {
@@ -364,12 +405,13 @@ static void Main() {
  Check(!Rules.CanFightEnemy(false,false,true,false), "spectators and outside participants cannot deal damage");
  Check(Rules.CanFightEnemy(false,false,true,true), "landed enemy accepts inside participant combat");
  ActualOpenTests();
+ RemovalTests();
  CleanupTests();
  Console.WriteLine($"PASS: {checks} production timed-delivery/cleanup/boarding/native-selection/activation assertions; no server loaded.");
 }
 }
 '''
-    program = program.replace('RULES', rules).replace('BOARDING', boarding).replace('NATIVE_SELECTION', native_selection).replace('ACTIVATION', activation).replace('CLEANUP_METHOD', cleanup).replace('OPEN_METHOD', actual_open).replace('LOOT_RULE', loot_rule)
+    program = program.replace('RULES', rules).replace('BOARDING', boarding).replace('NATIVE_SELECTION', native_selection).replace('ACTIVATION', activation).replace('CLEANUP_METHOD', cleanup).replace('OPEN_METHOD', actual_open).replace('LOOT_RULE', loot_rule).replace('REMOVAL_METHOD', removal).replace('FINISH_METHOD', finish)
     with tempfile.TemporaryDirectory(prefix='oilrig-state-tests-') as directory:
         work = Path(directory)
         (work / 'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')

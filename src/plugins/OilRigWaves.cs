@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.2.5")]
+    [Info("OilRigWaves", "OWALabuy", "0.2.6")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -202,6 +202,7 @@ namespace Oxide.Plugins
         {
             public ulong Id;
             public string Prefab, Kind;
+            public bool EmptyOnRemoval; // Proven inventory state at the owned entity's destruction, never inferred from absence.
             public Point Position;
         }
         private sealed class Run
@@ -817,17 +818,40 @@ namespace Oxide.Plugins
             if (npc != null && npc.GetMounted() == null && npc.GetParentEntity() == null && PositionIn(r, npc.transform.position)) r.Progress.Land(entity.net.ID.Value);
             if (r.Progress.Death(entity.net.ID.Value, MemberIn(r, info?.InitiatorPlayer), Now)) Save();
         }
+        // BEGIN REWARD REMOVAL -- native empty-container destruction participates in settlement.
         private void OnEntityKill(BaseNetworkable entity)
         {
             var e = entity as BaseEntity;
             var r = Claim(e);
-            if (r == null || r.Closing || !r.Progress.IsUnfinished) return;
+            if (r == null || r.Closing) return;
             var id = e.net.ID.Value;
+            var reward = r.Entities.FirstOrDefault(x => x.Id == id && (x.Kind == "crate" || x.Kind == "main"));
+            if (reward != null && r.RewardsApplied && (r.Progress.Phase == Phase.Looting || r.Progress.Phase == Phase.AwaitingLoot))
+            {
+                reward.EmptyOnRemoval = (e as StorageContainer)?.inventory?.itemList?.Count == 0;
+                if (!Save()) reward.EmptyOnRemoval = false; // Unknown durable state must not prove depletion after recovery.
+            }
+            if (!r.Progress.IsUnfinished) return;
             // Once delivery is proven, missing or wandering soldiers cannot hold rewards hostage.
             if (r.Progress.Expected.Contains(id) && !r.Progress.Landed.Contains(id)) Cancel(r, true, "Passenger disappeared before verified delivery");
             else if (r.Progress.Deliveries.Any(x => x.PlaneId == id && !x.Arrived(r.Progress.PerWave))) Cancel(r, true, "Transport disappeared before all passengers landed");
             else if (r.Entities.Any(x => x.Id == id && (x.Kind == "crate" || x.Kind == "main"))) Cancel(r, true, "Locked reward crate disappeared");
         }
+        private int? RemainingRewardItems(Run r, EntityRecord record)
+        {
+            var live = Matching(r, record) as StorageContainer;
+            if (live != null) return live.inventory?.itemList?.Count;
+            return record.EmptyOnRemoval ? (int?)0 : null;
+        }
+        private bool FinishLootIfReady(Run r)
+        {
+            if (r.Progress.Phase != Phase.Looting) return false;
+            bool empty = Rules.AllRewardCratesEmpty(r.Entities.Where(x => x.Kind == "crate" || x.Kind == "main").Select(x => RemainingRewardItems(r, x)));
+            if (!empty && Now < r.Progress.LootUntil) return false;
+            Finish(r, empty ? "all reward crates emptied" : "loot deadline");
+            return true;
+        }
+        // END REWARD REMOVAL
         private void ObservePassengers(Run r)
         {
             foreach (var id in r.Progress.Expected.ToArray())
@@ -907,8 +931,7 @@ namespace Oxide.Plugins
                     if (r.Progress.Phase == Phase.Looting)
                     {
                         if (!r.Warned && r.Progress.LootUntil - Now <= settings.LootWarningSeconds) { r.Warned = true; Tell(r, "搜刮即将结束，活动新增箱及未取物品到时清理；原生主箱保留。"); Save(); }
-                        bool empty = Rules.AllRewardCratesEmpty(r.Entities.Where(x => x.Kind == "crate" || x.Kind == "main").Select(x => (Matching(r, x) as StorageContainer)?.inventory?.itemList.Count));
-                        if (Now >= r.Progress.LootUntil || empty) Finish(r);
+                        FinishLootIfReady(r);
                     }
                     if (IsActive(r)) Display(r);
                 }
@@ -997,10 +1020,10 @@ namespace Oxide.Plugins
             Tell(r, fault ? "活动因技术问题取消。可核验的门票将退还一次；背包满可稍后 /oilrig claim。" : "活动已结束：超过预留、战斗或离场时限，正常使用的活动卡不退还。");
             if (refund && !ioFailed) TryRefund(r, BasePlayer.FindByID(r.Owner));
         }
-        private void Finish(Run r)
+        private void Finish(Run r, string reason = "reward scene ended")
         {
             if (r.Progress.Phase != Phase.Looting && r.Progress.Phase != Phase.AwaitingLoot) return;
-            r.Progress.Phase = Phase.Finished; r.EndedAt = Now; Save(); Cleanup(r, true); Save(); Tell(r, "搜刮已结束。");
+            r.Progress.Phase = Phase.Finished; r.EndedAt = Now; r.Reason = reason; Save(); Cleanup(r, true); Save(); Tell(r, "搜刮已结束。");
         }
         private void Cleanup(Run r, bool success)
         {
@@ -1388,6 +1411,9 @@ namespace Oxide.Plugins
                 unlockRule = "all scheduled waves arrived; kills not required",
                 lootTimerRule = "small: 30/35/40/45 minutes; large: 35/40/45/50 minutes after first actual reward-crate open; all reward crates empty ends early",
                 awaitingFirstOpen = data?.Runs?.Count(r => r.Progress.Phase == Phase.AwaitingLoot) ?? 0,
+                lootScenes = data?.Runs?.Where(r => Rules.SameMap(r.MapId, SaveRestore.WipeId) && r.Progress.Phase == Phase.Looting)
+                    .Select(r => new { site = r.SiteId, tier = r.Tier, secondsRemaining = Math.Max(0, r.Progress.LootUntil - Now),
+                        crates = r.Entities.Where(x => x.Kind == "crate" || x.Kind == "main").Select(x => new { kind = x.Kind, emptyOnRemoval = x.EmptyOnRemoval, remainingItems = RemainingRewardItems(r, x) }).ToArray() }).ToArray(),
                 retainedEnemyScenes = data?.Runs?.Count(r => r.Progress.TimedSurvival && !r.RadiationCleaned && r.Progress.Phase == Phase.Finished) ?? 0,
                 pendingEnemyCleanup = data?.Runs?.Count(r => r.RadiationCleanupPending) ?? 0
             }));
