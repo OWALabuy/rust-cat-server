@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Plant Aura", "OWALabuy", "0.1.1")]
+    [Info("Plant Aura", "OWALabuy", "0.1.2")]
     [Description("Nearby harvest, cloning and held-item planting for PVE farms.")]
     public class PlantAura : RustPlugin
     {
@@ -49,10 +49,10 @@ namespace Oxide.Plugins
                 PrintError("GrowableEntity.TakeClones is unavailable; clone mode cannot run on this server build.");
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["HelpGuide"] = "<size=16><color=#71d97a>Plant Aura /paura</color></size>\n" +
-                    "<size=12>Hold a seed or clone: <color=#71d97a>/paura</color> harvests ripe crops and replants.\n" +
-                    "Empty hand: <color=#71d97a>/paura</color> harvests only.\n" +
-                    "<color=#71d97a>/paura h</color> harvest ripe crops only\n" +
+                ["HelpGuideV012"] = "<size=16><color=#71d97a>Plant Aura /paura</color></size>\n" +
+                    "<size=12>Hold a seed or clone: <color=#71d97a>/paura</color> harvests ripe crops, clears dying plants and replants.\n" +
+                    "Empty hand: <color=#71d97a>/paura</color> harvests and clears dying plants.\n" +
+                    "<color=#71d97a>/paura h</color> harvest ripe crops and clear dying plants\n" +
                     "<color=#71d97a>/paura c</color> take clones only\n" +
                     "<color=#71d97a>/paura p</color> plant held seeds or clones only\n" +
                     "<color=#71d97a>/paura h p</color> harvest and replant\n" +
@@ -79,10 +79,10 @@ namespace Oxide.Plugins
             }, this, "en");
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["HelpGuide"] = "<size=16><color=#71d97a>种植光环 /paura</color></size>\n" +
-                    "<size=12>手持种子或克隆体：<color=#71d97a>/paura</color> 收成熟作物并补种。\n" +
-                    "空手：<color=#71d97a>/paura</color> 只收成熟作物。\n" +
-                    "<color=#71d97a>/paura h</color> 只收成熟作物\n" +
+                ["HelpGuideV012"] = "<size=16><color=#71d97a>种植光环 /paura</color></size>\n" +
+                    "<size=12>手持种子或克隆体：<color=#71d97a>/paura</color> 收成熟作物、清枯株并补种。\n" +
+                    "空手：<color=#71d97a>/paura</color> 收成熟作物并清枯株。\n" +
+                    "<color=#71d97a>/paura h</color> 收成熟作物并清理枯株\n" +
                     "<color=#71d97a>/paura c</color> 只取克隆体\n" +
                     "<color=#71d97a>/paura p</color> 只补种手上的种子或克隆体\n" +
                     "<color=#71d97a>/paura h p</color> 收获并补种\n" +
@@ -109,10 +109,10 @@ namespace Oxide.Plugins
             }, this, "zh");
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["HelpGuide"] = "<size=16><color=#71d97a>种植光环 /paura</color></size>\n" +
-                    "<size=12>手持种子或克隆体：<color=#71d97a>/paura</color> 收成熟作物并补种。\n" +
-                    "空手：<color=#71d97a>/paura</color> 只收成熟作物。\n" +
-                    "<color=#71d97a>/paura h</color> 只收成熟作物\n" +
+                ["HelpGuideV012"] = "<size=16><color=#71d97a>种植光环 /paura</color></size>\n" +
+                    "<size=12>手持种子或克隆体：<color=#71d97a>/paura</color> 收成熟作物、清枯株并补种。\n" +
+                    "空手：<color=#71d97a>/paura</color> 收成熟作物并清枯株。\n" +
+                    "<color=#71d97a>/paura h</color> 收成熟作物并清理枯株\n" +
                     "<color=#71d97a>/paura c</color> 只取克隆体\n" +
                     "<color=#71d97a>/paura p</color> 只补种手上的种子或克隆体\n" +
                     "<color=#71d97a>/paura h p</color> 收获并补种\n" +
@@ -157,7 +157,7 @@ namespace Oxide.Plugins
             if (args.Length == 1)
             {
                 string sub = args[0].ToLowerInvariant();
-                if (sub == "help") { Say(player, "HelpGuide"); return; }
+                if (sub == "help") { Say(player, "HelpGuideV012"); return; }
                 if (sub == "status")
                 {
                     Session current;
@@ -264,32 +264,62 @@ namespace Oxide.Plugins
                     foreach (GrowableEntity crop in plants)
                     {
                         if (operations >= OperationsPerScan) break;
-                        if (!CanUse(player, planter) || crop == null || crop.IsDestroyed || !InReach(player, crop, session.Radius)) continue;
-                        if (session.Collect == CollectMode.Harvest && crop.State != PlantProperties.State.Ripe) continue;
-                        if (session.Collect == CollectMode.Clone && !crop.CanClone(player)) continue;
-                        if (!CanCollectSafely(player)) { WarnFull(session); break; }
-                        int before = InventoryAmount(player);
-                        if (session.Collect == CollectMode.Harvest) crop.PickFruit(player);
-                        else if (TakeClonesMethod != null)
-                        {
-                            try { TakeClonesMethod.Invoke(crop, new object[] { player }); }
-                            catch (Exception ex)
-                            {
-                                PrintError("TakeClones failed: " + ex);
-                                Close(player.userID, "CloneUnavailable");
-                                return;
-                            }
-                        }
-                        if (InventoryAmount(player) > before)
-                        {
-                            session.LastActivity = Time.realtimeSinceStartup;
-                            operations++;
-                        }
+                        operations += CollectFromCrop(session, planter, crop, OperationsPerScan - operations);
+                        if (!sessions.ContainsKey(player.userID)) return;
                     }
                 }
                 if (session.Plant && operations < OperationsPerScan)
                     operations += PlantInPlanter(session, planter, OperationsPerScan - operations);
             }
+        }
+
+        private int CollectFromCrop(Session session, PlanterBox planter, GrowableEntity crop, int limit)
+        {
+            BasePlayer player = session.Player;
+            if (limit <= 0 || session.Collect == CollectMode.None || !CanUse(player, planter) ||
+                crop == null || crop.IsDestroyed || crop.GetParentEntity() != planter || !InReach(player, crop, session.Radius)) return 0;
+            if (session.Collect == CollectMode.Harvest)
+            {
+                // Clear leftovers from an earlier harvest too, including a previous scan
+                // that ran out of operation budget or safe inventory space.
+                if (crop.State == PlantProperties.State.Dying) return TryClearCrop(session, planter, crop) ? 1 : 0;
+                if (crop.State != PlantProperties.State.Ripe) return 0;
+            }
+            else if (!crop.CanClone(player) || TakeClonesMethod == null) return 0;
+            if (!CanCollectSafely(player)) { WarnFull(session); return 0; }
+            int before = InventoryAmount(player);
+            if (session.Collect == CollectMode.Harvest) crop.PickFruit(player);
+            else
+            {
+                try { TakeClonesMethod.Invoke(crop, new object[] { player }); }
+                catch (Exception ex)
+                {
+                    PrintError("TakeClones failed: " + ex);
+                    Close(player.userID, "CloneUnavailable");
+                    return 0;
+                }
+            }
+            if (InventoryAmount(player) <= before) return 0;
+            session.LastActivity = Time.realtimeSinceStartup;
+            // Harvest and clear each consume one operation. Never remove a surviving
+            // multi-harvest crop: RemoveDying only applies after it reaches Dying.
+            if (session.Collect == CollectMode.Harvest && limit > 1 && TryClearCrop(session, planter, crop)) return 2;
+            return 1;
+        }
+
+        private bool TryClearCrop(Session session, PlanterBox planter, GrowableEntity crop)
+        {
+            BasePlayer player = session.Player;
+            if (session.Collect != CollectMode.Harvest || crop == null || crop.IsDestroyed ||
+                crop.State != PlantProperties.State.Dying || crop.Properties == null || crop.Properties.removeDyingItem == null ||
+                crop.GetParentEntity() != planter || !CanUse(player, planter) || !InReach(player, crop, session.Radius)) return false;
+            // Native clear gives a residue item before notifying the planter and dying.
+            // Harvest may have filled the inventory, so check capacity again here.
+            if (!CanCollectSafely(player)) { WarnFull(session); return false; }
+            crop.RemoveDying(player);
+            if (!crop.IsDestroyed) return false;
+            session.LastActivity = Time.realtimeSinceStartup;
+            return true;
         }
 
         private int PlantInPlanter(Session session, PlanterBox planter, int limit)
