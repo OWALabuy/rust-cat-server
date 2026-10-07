@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "items": [
     {
       "shortname": "scrap",
@@ -256,7 +256,7 @@
       "name": "Multiple Grenade Launcher",
       "group": "武器",
       "sell": 20.0,
-      "cleanup": false,
+      "cleanup": true,
       "durability": true,
       "itemid": -1123473824,
       "any_skin": true
@@ -1620,7 +1620,7 @@
       "shortname": "basicblueprintfragment",
       "name": "Basic Blueprint Fragment",
       "group": "组件",
-      "sell": 0.02,
+      "sell": 1.0,
       "cleanup": false,
       "durability": false,
       "itemid": -143481979,
@@ -1796,6 +1796,27 @@
       "durability": true,
       "itemid": -295829489,
       "any_skin": true
+    },
+    {
+      "shortname": "advancedblueprintfragment",
+      "name": "Advanced Blueprint Fragment",
+      "group": "组件",
+      "sell": 20.0,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1896395719,
+      "any_skin": false,
+      "disable_buy": true
+    }
+  ],
+  "purchases": [
+    {
+      "shortname": "pookie.bear",
+      "name": "Pookie Bear",
+      "group": "经营补给",
+      "buy": 50.0,
+      "itemid": -1651220691,
+      "any_skin": false
     }
   ]
 }
