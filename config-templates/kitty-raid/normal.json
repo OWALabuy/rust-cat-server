@@ -859,6 +859,69 @@
       "amount": 20,
       "probability": 1,
       "stacksize": -1
+    },
+    {
+      "shortname": "bearmeat.cooked",
+      "amountMin": 12,
+      "amount": 20,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "bigcatmeat.cooked",
+      "amountMin": 12,
+      "amount": 20,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "crocodilemeat.cooked",
+      "amountMin": 12,
+      "amount": 20,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "deermeat.cooked",
+      "amountMin": 12,
+      "amount": 20,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "horsemeat.cooked",
+      "amountMin": 12,
+      "amount": 20,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "snakemeat.cooked",
+      "amountMin": 12,
+      "amount": 20,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "wolfmeat.cooked",
+      "amountMin": 12,
+      "amount": 20,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "beefmeat.cooked",
+      "amountMin": 12,
+      "amount": 20,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "muttonmeat.cooked",
+      "amountMin": 12,
+      "amount": 20,
+      "probability": 1,
+      "stacksize": -1
     }
   ],
   "Locker": [
