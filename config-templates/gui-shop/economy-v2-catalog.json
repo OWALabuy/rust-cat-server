@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "items": [
     {
       "shortname": "scrap",
@@ -716,7 +716,7 @@
       "name": "Tech Trash",
       "group": "组件",
       "sell": 1.0,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 73681876,
       "any_skin": false
@@ -726,7 +726,7 @@
       "name": "Targeting Computer",
       "group": "组件",
       "sell": 3.3,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 1523195708,
       "any_skin": false
@@ -736,7 +736,7 @@
       "name": "CCTV Camera",
       "group": "组件",
       "sell": 2.0,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 634478325,
       "any_skin": false
@@ -746,7 +746,7 @@
       "name": "Rifle Body",
       "group": "组件",
       "sell": 1.5,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 176787552,
       "any_skin": false
@@ -766,7 +766,7 @@
       "name": "Semi Automatic Body",
       "group": "组件",
       "sell": 0.75,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 573926264,
       "any_skin": false
@@ -776,7 +776,7 @@
       "name": "Metal Pipe",
       "group": "组件",
       "sell": 0.3,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 95950017,
       "any_skin": false
@@ -786,7 +786,7 @@
       "name": "Metal Spring",
       "group": "组件",
       "sell": 0.4,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": -1021495308,
       "any_skin": false
@@ -796,7 +796,7 @@
       "name": "Gears",
       "group": "组件",
       "sell": 0.3,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 479143914,
       "any_skin": false
@@ -806,7 +806,7 @@
       "name": "Sheet Metal",
       "group": "组件",
       "sell": 0.56,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": -1994909036,
       "any_skin": false
@@ -816,7 +816,7 @@
       "name": "Road Signs",
       "group": "组件",
       "sell": 0.25,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 1199391518,
       "any_skin": false
@@ -826,7 +826,7 @@
       "name": "Electric Fuse",
       "group": "组件",
       "sell": 0.48,
-      "cleanup": true,
+      "cleanup": false,
       "durability": true,
       "itemid": -629028935,
       "any_skin": false
@@ -836,7 +836,7 @@
       "name": "Sewing Kit",
       "group": "组件",
       "sell": 0.45,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 1234880403,
       "any_skin": false
@@ -846,7 +846,7 @@
       "name": "Rope",
       "group": "组件",
       "sell": 0.18,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 1414245522,
       "any_skin": false
@@ -856,7 +856,7 @@
       "name": "Tarp",
       "group": "组件",
       "sell": 0.6,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 2019042823,
       "any_skin": false
@@ -866,7 +866,7 @@
       "name": "Metal Blade",
       "group": "组件",
       "sell": 0.1,
-      "cleanup": true,
+      "cleanup": false,
       "durability": false,
       "itemid": 1882709339,
       "any_skin": false

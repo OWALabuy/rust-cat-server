@@ -28,3 +28,14 @@
 已检查购买/回收开关、20倍价格关系、普通公开分类、仅购买商品不进入安全回收目录、清包排除两种碎片和泰迪熊、老目录兼容、重复生成和分类去重。2026-10-07 21:29（Asia/Shanghai）部署，备份 `backups/economy-teddy-fragments-20261007T132923Z/` 中的GUIShop.json和ShopRecycling.json，原子替换配置并重载两个插件。运行核查为 `catalog=179 errors=0`、`enabled=True ready=True healthy=True default_access=True defaults=136 pending=0`。部署前后字段比较确认仅改三个商品、两个分类、安全回收键和榴弹发射器清包选择；其余价格、挑战身份与清包设置不变。仓库检查覆盖文本、JSON、链接与统一半角斜杠约定。
 
 游戏内待验收：普通玩家购买泰迪熊的扣款、获得与放置；两种碎片单项和全部出售；不同耐久榴弹发射器带弹药/配件的清包、主背包空间不足保留，以及长期碎片供给与回收收益。配置和加载检查不等于这些验收已经通过。
+
+
+## 组件退出默认清包
+
+服主后续确认15种常用组件不再默认清包，避免战后清包误售日后制造与建设所需的库存。它们仍可在商店手动出售，回收价、购买规则与权限不变；每种物品全部保留，不做保留数量。减少清包现金是玩家选择留用的结果，不降低活动掉落或组件回收单价。
+
+排除科技零件 `techparts`、摄像头 `cctv.camera`、瞄准电脑 `targeting.computer`、步枪枪身 `riflebody`，以及前次清单的11种：齿轮 `gears`、金属管 `metalpipe`、金属弹簧 `metalspring`、金属板 `sheetmetal`、路牌 `roadsigns`、保险丝 `fuse`、缝纫包 `sewingkit`、绳子 `rope`、防水布 `tarp`、金属刀片 `metalblade`、半自动枪身 `semibody`。冲锋枪枪身 `smgbody` 未列入本次排除，维持清包；榴弹发射器继续清包。
+
+目录version6更新这15项的 `cleanup=false`，清包模板与运行名单同步由136变121；安全回收目录仍179项、仅购买目录1项。只部署ShopRecycling配置并重载该插件，不改GUIShop配置或插件源码。备份 `backups/cleanup-components-20261007T133724Z/ShopRecycling.json`。
+
+核查仅移除上述15个短名、其他清包选择与设置保留、模板与生成名单一致，GUIShop配置哈希不变，15项仍有已启用的安全手动回收报价。2026-10-07 21:37（Asia/Shanghai）重载后 `ready=True healthy=True default_access=True defaults=121 pending=0`，商店 `catalog=179 errors=0`。仓库检查覆盖配置、文本和链接。普通玩家实际混合背包的预览、确认与物品栏按钮显示仍待游戏内验收。
