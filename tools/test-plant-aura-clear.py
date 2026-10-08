@@ -23,7 +23,8 @@ def method(name):
     return SOURCE[start:end]
 
 
-CODE = '''using System;
+def build_code():
+    return '''using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -94,10 +95,13 @@ class Test {
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dotnet', default='dotnet')
+    parser.add_argument('--source', type=Path, default=ROOT / 'src/plugins/PlantAura.cs')
     args = parser.parse_args()
+    global SOURCE
+    SOURCE = args.source.read_text()
     with tempfile.TemporaryDirectory(prefix='plant-aura-clear-tests-') as folder:
         work = Path(folder)
-        (work / 'Program.cs').write_text(CODE)
+        (work / 'Program.cs').write_text(build_code())
         (work / 'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><NoWarn>0649</NoWarn></PropertyGroup></Project>')
         (work / 'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
         subprocess.run([args.dotnet, 'run', '--project', str(work / 'Test.csproj'), '--verbosity', 'quiet'], check=True)

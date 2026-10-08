@@ -1,0 +1,1248 @@
+// PlantLink evolves Plant Aura for this server. Planting socket construction follows MIT-licensed
+// Farm Tools 1.2.3 by Clearshot; see PlantLink.NOTICE.md.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+using UnityEngine;
+
+namespace Oxide.Plugins
+{
+    [Info("PlantLink", "OWALabuy", "0.2.0")]
+    [Description("Manual farm-floor linking and nearby planting assistance for PVE farms.")]
+    public class PlantLink : RustPlugin
+    {
+        private const float DefaultRadius = 4f;
+        private const float MinimumRadius = 1f;
+        private const float MaximumRadius = 4f;
+        private const float IdleSeconds = 30f;
+        private const float ScanSeconds = 0.5f;
+        private const int OperationsPerScan = 4;
+        // A deliberately conservative vanilla inventory guard. Multi-output
+        // harvests still require in-game verification before deployment.
+        private const int FreeMainSlotsForCollect = 4;
+        private static readonly MethodInfo TakeClonesMethod = typeof(GrowableEntity).GetMethod(
+            "TakeClones", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        private enum CollectMode { None, Harvest, Clone }
+
+        private sealed class Session
+        {
+            public BasePlayer Player;
+            public CollectMode Collect;
+            public bool Plant;
+            public float Radius;
+            public float LastActivity;
+            public float LastFullNotice;
+            public string LastSeedKey;
+            public int PreferredBeltSlot;
+            public bool Building;
+            public float LastBuildAttempt;
+        }
+
+        private readonly Dictionary<ulong, Session> sessions = new Dictionary<ulong, Session>();
+
+        private void Init()
+        {
+            if (TakeClonesMethod == null)
+                PrintError("GrowableEntity.TakeClones is unavailable; clone mode cannot run on this server build.");
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["NearHelpV020"] = "<size=16><color=#71d97a>PlantLink nearby /paura</color></size>\n" +
+                    "<size=12>Hold a seed or clone: <color=#71d97a>/paura</color> harvests ripe crops, clears dying plants and replants.\n" +
+                    "Empty hand: <color=#71d97a>/paura</color> harvests and clears dying plants.\n" +
+                    "<color=#71d97a>/paura h</color> harvest ripe crops and clear dying plants\n" +
+                    "<color=#71d97a>/paura c</color> take clones only\n" +
+                    "<color=#71d97a>/paura p</color> plant held seeds or clones only\n" +
+                    "<color=#71d97a>/paura h p</color> harvest and replant\n" +
+                    "<color=#71d97a>/paura c p</color> take clones and replant\n" +
+                    "Add a radius from 1 to 4 m, e.g. <color=#71d97a>/paura h p 2</color> (default: 4 m).\n" +
+                    "<color=#71d97a>/paura status</color> check mode; <color=#71d97a>/paura off</color> stop.\n" +
+                    "Stops after 30 seconds without a successful action, or when you switch to a tool.</size>",
+                ["Started"] = "Plant Aura on: {0}, {1} m.",
+                ["Status"] = "Plant Aura: {0}, {1} m, {2} s until idle close.",
+                ["Off"] = "Plant Aura closed: {0}.",
+                ["Manual"] = "manually stopped",
+                ["Idle"] = "30 seconds without planting or collecting",
+                ["Tool"] = "switched to a non-plantable item",
+                ["Death"] = "player died",
+                ["Reload"] = "plugin reloaded",
+                ["InvalidArgs"] = "Invalid arguments. Type /paura help for examples.",
+                ["NeedSeed"] = "Hold a seed or clone to use planting mode.",
+                ["NeedEmptyOrSeed"] = "Hold a seed or clone, or use an empty hand for collection only.",
+                ["CloneUnavailable"] = "Clone collection is unavailable on this server build.",
+                ["Full"] = "Inventory has insufficient safe space; nearby crop skipped.",
+                ["Harvest"] = "harvest",
+                ["Clone"] = "clone",
+                ["Plant"] = "plant"
+            }, this, "en");
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["NearHelpV020"] = "<size=16><color=#71d97a>种植联动：附近光环 /paura</color></size>\n" +
+                    "<size=12>手持种子或克隆体：<color=#71d97a>/paura</color> 收成熟作物、清枯株并补种。\n" +
+                    "空手：<color=#71d97a>/paura</color> 收成熟作物并清枯株。\n" +
+                    "<color=#71d97a>/paura h</color> 收成熟作物并清理枯株\n" +
+                    "<color=#71d97a>/paura c</color> 只取克隆体\n" +
+                    "<color=#71d97a>/paura p</color> 只补种手上的种子或克隆体\n" +
+                    "<color=#71d97a>/paura h p</color> 收获并补种\n" +
+                    "<color=#71d97a>/paura c p</color> 取克隆并补种\n" +
+                    "末尾可加 1–4 米范围，如 <color=#71d97a>/paura h p 2</color>；默认 4 米。\n" +
+                    "<color=#71d97a>/paura status</color> 查看状态；<color=#71d97a>/paura off</color> 关闭。\n" +
+                    "30 秒没有成功种收，或切换到其他工具时自动关闭。</size>",
+                ["Started"] = "种植光环已开启：{0}，范围 {1} 米。",
+                ["Status"] = "种植光环：{0}，范围 {1} 米，闲置关闭还剩 {2} 秒。",
+                ["Off"] = "种植光环已关闭：{0}。",
+                ["Manual"] = "手动关闭",
+                ["Idle"] = "30 秒内没有成功种植或收集",
+                ["Tool"] = "切换到了不可种植道具",
+                ["Death"] = "玩家死亡",
+                ["Reload"] = "插件重载",
+                ["InvalidArgs"] = "参数不正确。输入 /paura help 查看示例。",
+                ["NeedSeed"] = "补种模式需要手持种子或克隆体。",
+                ["NeedEmptyOrSeed"] = "请手持种子或克隆体；纯收集模式也可以空手。",
+                ["CloneUnavailable"] = "当前服务端版本暂不能使用取克隆模式。",
+                ["Full"] = "背包无法安全容纳产物，已跳过附近作物。",
+                ["Harvest"] = "收获",
+                ["Clone"] = "取克隆",
+                ["Plant"] = "补种"
+            }, this, "zh");
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["NearHelpV020"] = "<size=16><color=#71d97a>种植联动：附近光环 /paura</color></size>\n" +
+                    "<size=12>手持种子或克隆体：<color=#71d97a>/paura</color> 收成熟作物、清枯株并补种。\n" +
+                    "空手：<color=#71d97a>/paura</color> 收成熟作物并清枯株。\n" +
+                    "<color=#71d97a>/paura h</color> 收成熟作物并清理枯株\n" +
+                    "<color=#71d97a>/paura c</color> 只取克隆体\n" +
+                    "<color=#71d97a>/paura p</color> 只补种手上的种子或克隆体\n" +
+                    "<color=#71d97a>/paura h p</color> 收获并补种\n" +
+                    "<color=#71d97a>/paura c p</color> 取克隆并补种\n" +
+                    "末尾可加 1–4 米范围，如 <color=#71d97a>/paura h p 2</color>；默认 4 米。\n" +
+                    "<color=#71d97a>/paura status</color> 查看状态；<color=#71d97a>/paura off</color> 关闭。\n" +
+                    "30 秒没有成功种收，或切换到其他工具时自动关闭。</size>",
+                ["Started"] = "种植光环已开启：{0}，范围 {1} 米。",
+                ["Status"] = "种植光环：{0}，范围 {1} 米，闲置关闭还剩 {2} 秒。",
+                ["Off"] = "种植光环已关闭：{0}。",
+                ["Manual"] = "手动关闭",
+                ["Idle"] = "30 秒内没有成功种植或收集",
+                ["Tool"] = "切换到了不可种植道具",
+                ["Death"] = "玩家死亡",
+                ["Reload"] = "插件重载",
+                ["InvalidArgs"] = "参数不正确。输入 /paura help 查看示例。",
+                ["NeedSeed"] = "补种模式需要手持种子或克隆体。",
+                ["NeedEmptyOrSeed"] = "请手持种子或克隆体；纯收集模式也可以空手。",
+                ["CloneUnavailable"] = "当前服务端版本暂不能使用取克隆模式。",
+                ["Full"] = "背包无法安全容纳产物，已跳过附近作物。",
+                ["Harvest"] = "收获",
+                ["Clone"] = "取克隆",
+                ["Plant"] = "补种"
+            }, this, "zh-CN");
+            timer.Every(ScanSeconds, ScanAll);
+            InitLinking();
+        }
+
+        [ChatCommand("paura")]
+        private void ChatPaura(BasePlayer player, string command, string[] args) => HandleCommand(player, args);
+
+        [ConsoleCommand("paura")]
+        private void ConsolePaura(ConsoleSystem.Arg arg)
+        {
+            var player = arg.Player();
+            if (player != null) HandleCommand(player, arg.Args == null ? new string[0] : arg.Args.Select(a => a.ToString()).ToArray());
+        }
+
+        private void HandleCommand(BasePlayer player, string[] args)
+        {
+            if (player == null || !player.IsConnected) return;
+            args = args ?? new string[0];
+            if (args.Length == 1)
+            {
+                string sub = args[0].ToLowerInvariant();
+                if (sub == "help") { Say(player, "NearHelpV020"); return; }
+                if (sub == "status")
+                {
+                    Session current;
+                    if (!sessions.TryGetValue(player.userID, out current)) { Say(player, "Off", Text(player, "Manual")); return; }
+                    Say(player, "Status", Describe(player, current), current.Radius.ToString("0.#", CultureInfo.InvariantCulture),
+                        Math.Ceiling(Math.Max(0, IdleSeconds - (Time.realtimeSinceStartup - current.LastActivity))));
+                    return;
+                }
+                if (sub == "off") { Close(player.userID, "Manual"); return; }
+            }
+
+            CollectMode collect = CollectMode.None;
+            bool plant = false, explicitMode = false, radiusSeen = false;
+            float radius = DefaultRadius;
+            foreach (string raw in args)
+            {
+                string token = raw.ToLowerInvariant();
+                if (token == "h" || token == "harvest")
+                {
+                    if (collect != CollectMode.None) { Invalid(player); return; }
+                    collect = CollectMode.Harvest; explicitMode = true;
+                }
+                else if (token == "c" || token == "clone")
+                {
+                    if (collect != CollectMode.None) { Invalid(player); return; }
+                    collect = CollectMode.Clone; explicitMode = true;
+                }
+                else if (token == "p" || token == "plant")
+                {
+                    if (plant) { Invalid(player); return; }
+                    plant = true; explicitMode = true;
+                }
+                else
+                {
+                    float parsed;
+                    if (radiusSeen || !float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed) ||
+                        float.IsNaN(parsed) || float.IsInfinity(parsed) || parsed < MinimumRadius || parsed > MaximumRadius)
+                    { Invalid(player); return; }
+                    radius = parsed; radiusSeen = true;
+                }
+            }
+
+            Item held = player.GetActiveItem();
+            if (held != null && !IsPlantable(held)) { Say(player, "NeedEmptyOrSeed"); return; }
+            if (!explicitMode)
+            {
+                collect = CollectMode.Harvest;
+                plant = held != null;
+            }
+            if (plant && held == null) { Say(player, "NeedSeed"); return; }
+            if (collect == CollectMode.Clone && TakeClonesMethod == null) { Say(player, "CloneUnavailable"); return; }
+
+            Session session;
+            if (!sessions.TryGetValue(player.userID, out session))
+            {
+                session = new Session { Player = player, LastActivity = Time.realtimeSinceStartup, LastFullNotice = -100f };
+                sessions.Add(player.userID, session);
+            }
+            DisableFloor(player.userID, "ModeSwitch", false);
+            session.Player = player;
+            session.Collect = collect;
+            session.Plant = plant;
+            session.Radius = radius;
+            session.LastSeedKey = plant ? SeedKey(held) : null;
+            session.PreferredBeltSlot = held != null ? held.position : -1;
+            Say(player, "Started", Describe(player, session), radius.ToString("0.#", CultureInfo.InvariantCulture));
+        }
+
+        private void Invalid(BasePlayer player) => Say(player, "InvalidArgs");
+
+        private void ScanAll()
+        {
+            foreach (Session session in sessions.Values.ToArray())
+            {
+                BasePlayer player = session.Player;
+                if (player == null) continue;
+                if (!player.IsConnected) { sessions.Remove(player.userID); continue; }
+                if (player.IsDead()) { Close(player.userID, "Death"); continue; }
+                Item held = player.GetActiveItem();
+                if (held != null && !IsSeedOrCloneType(held)) { Close(player.userID, "Tool"); continue; }
+                if (Time.realtimeSinceStartup - session.LastActivity >= IdleSeconds) { Close(player.userID, "Idle"); continue; }
+                if (session.Plant && !IsPlantable(held) && session.LastSeedKey != null) TryRefill(session);
+                automaticDepth++;
+                try { ScanPlayer(session); }
+                finally { automaticDepth--; }
+            }
+        }
+
+        private void ScanPlayer(Session session)
+        {
+            BasePlayer player = session.Player;
+            var planters = new List<PlanterBox>();
+            Vis.Entities(player.transform.position, session.Radius + 2f, planters);
+            planters.RemoveAll(p => p == null || p.IsDestroyed);
+            planters.Sort((a, b) => Vector3.SqrMagnitude(a.transform.position - player.transform.position)
+                .CompareTo(Vector3.SqrMagnitude(b.transform.position - player.transform.position)));
+            int operations = 0;
+            foreach (PlanterBox planter in planters)
+            {
+                if (operations >= OperationsPerScan) break;
+                if (!CanUse(player, planter)) continue;
+                if (session.Collect != CollectMode.None && planter.children != null)
+                {
+                    var plants = planter.children.OfType<GrowableEntity>().ToArray();
+                    Array.Sort(plants, (a, b) => Vector3.SqrMagnitude(a.transform.position - player.transform.position)
+                        .CompareTo(Vector3.SqrMagnitude(b.transform.position - player.transform.position)));
+                    foreach (GrowableEntity crop in plants)
+                    {
+                        if (operations >= OperationsPerScan) break;
+                        operations += CollectFromCrop(session, planter, crop, OperationsPerScan - operations);
+                        if (!sessions.ContainsKey(player.userID)) return;
+                    }
+                }
+                if (session.Plant && operations < OperationsPerScan)
+                    operations += PlantInPlanter(session, planter, OperationsPerScan - operations);
+            }
+        }
+
+        private int CollectFromCrop(Session session, PlanterBox planter, GrowableEntity crop, int limit)
+        {
+            BasePlayer player = session.Player;
+            if (limit <= 0 || session.Collect == CollectMode.None || !CanUse(player, planter) ||
+                crop == null || crop.IsDestroyed || crop.GetParentEntity() != planter || !InReach(player, crop, session.Radius)) return 0;
+            if (session.Collect == CollectMode.Harvest)
+            {
+                // Clear leftovers from an earlier harvest too, including a previous scan
+                // that ran out of operation budget or safe inventory space.
+                if (crop.State == PlantProperties.State.Dying) return TryClearCrop(session, planter, crop) ? 1 : 0;
+                if (crop.State != PlantProperties.State.Ripe) return 0;
+            }
+            else if (!crop.CanClone(player) || TakeClonesMethod == null) return 0;
+            if (!CanCollectSafely(player)) { WarnFull(session); return 0; }
+            int before = InventoryAmount(player);
+            if (session.Collect == CollectMode.Harvest) crop.PickFruit(player);
+            else
+            {
+                try { TakeClonesMethod.Invoke(crop, new object[] { player }); }
+                catch (Exception ex)
+                {
+                    PrintError("TakeClones failed: " + ex);
+                    Close(player.userID, "CloneUnavailable");
+                    return 0;
+                }
+            }
+            if (InventoryAmount(player) <= before) return 0;
+            session.LastActivity = Time.realtimeSinceStartup;
+            // Harvest and clear each consume one operation. Never remove a surviving
+            // multi-harvest crop: RemoveDying only applies after it reaches Dying.
+            if (session.Collect == CollectMode.Harvest && limit > 1 && TryClearCrop(session, planter, crop)) return 2;
+            return 1;
+        }
+
+        private bool TryClearCrop(Session session, PlanterBox planter, GrowableEntity crop)
+        {
+            BasePlayer player = session.Player;
+            if (session.Collect != CollectMode.Harvest || crop == null || crop.IsDestroyed ||
+                crop.State != PlantProperties.State.Dying || crop.Properties == null || crop.Properties.removeDyingItem == null ||
+                crop.GetParentEntity() != planter || !CanUse(player, planter) || !InReach(player, crop, session.Radius)) return false;
+            // Native clear gives a residue item before notifying the planter and dying.
+            // Harvest may have filled the inventory, so check capacity again here.
+            if (!CanCollectSafely(player)) { WarnFull(session); return false; }
+            crop.RemoveDying(player);
+            if (!crop.IsDestroyed) return false;
+            session.LastActivity = Time.realtimeSinceStartup;
+            return true;
+        }
+
+        private int PlantInPlanter(Session session, PlanterBox planter, int limit)
+        {
+            BasePlayer player = session.Player;
+            var planner = player.GetHeldEntity() as Planner;
+            if (planner == null) return 0;
+            Item item = planner.GetItem();
+            if (!IsPlantable(item) || planner.GetDeployable() == null) return 0;
+            var construction = PrefabAttribute.server.Find<Construction>(planner.GetDeployable().prefabID);
+            if (construction == null || construction.allSockets == null) return 0;
+            var maleSocket = construction.allSockets.FirstOrDefault(s => s.male);
+            if (maleSocket == null) return 0;
+            var sockets = PrefabAttribute.server.FindAll<Socket_Base>(planter.prefabID);
+            if (sockets == null) return 0;
+            int planted = 0;
+            foreach (Socket_Base socket in sockets)
+            {
+                if (planted >= limit) break;
+                if (socket == null || !socket.female || !CanUse(player, planter)) continue;
+                Vector3 position = planter.transform.TransformPoint(socket.worldPosition);
+                if (!InReach(player, planter, position, session.Radius)) continue;
+                item = player.GetActiveItem();
+                planner = player.GetHeldEntity() as Planner;
+                if (planner == null || !IsPlantable(item) || planner.GetItem() != item) break;
+                session.LastSeedKey = SeedKey(item);
+                session.PreferredBeltSlot = item.position;
+                int beforeChildren = planter.children == null ? 0 : planter.children.Count;
+                int beforeAmount = item.amount;
+                var target = new Construction.Target
+                {
+                    entity = planter,
+                    ray = new Ray(position + Vector3.up, Vector3.down),
+                    onTerrain = false,
+                    position = position,
+                    normal = Vector3.up,
+                    rotation = Vector3.zero,
+                    player = player,
+                    valid = true,
+                    socket = socket,
+                    buildingBlocked = true
+                };
+                var placement = maleSocket.DoPlacement(target);
+                if (!maleSocket.CheckSocketMods(ref placement)) continue;
+                session.LastBuildAttempt = Time.realtimeSinceStartup;
+                session.Building = true;
+                try { planner.DoBuild(target, construction); }
+                finally { session.Building = false; }
+                int afterChildren = planter.children == null ? 0 : planter.children.Count;
+                if (afterChildren > beforeChildren && (item.IsRemoved() || item.amount < beforeAmount))
+                {
+                    planted++;
+                    session.LastActivity = Time.realtimeSinceStartup;
+                    if (player.GetActiveItem() == null) TryRefill(session);
+                }
+            }
+            return planted;
+        }
+
+        private bool TryRefill(Session session)
+        {
+            BasePlayer player = session.Player;
+            if (session.LastSeedKey == null) return false;
+            if (SeedKey(player.GetActiveItem()) == session.LastSeedKey) return true;
+            var items = player.inventory.containerBelt.itemList.Concat(player.inventory.containerMain.itemList).ToArray();
+            Item candidate = items.FirstOrDefault(i => i != null && i.amount > 0 && SeedKey(i) == session.LastSeedKey);
+            if (candidate == null) return false;
+            if (candidate.parent != player.inventory.containerBelt)
+            {
+                if (session.PreferredBeltSlot < 0 || !candidate.MoveToContainer(player.inventory.containerBelt, session.PreferredBeltSlot))
+                    return false;
+            }
+            player.UpdateActiveItem(candidate.uid);
+            return player.GetActiveItem() == candidate;
+        }
+
+        private static bool IsSeedOrCloneType(Item item)
+        {
+            return item != null && item.info != null &&
+                   (item.info.shortname.StartsWith("seed.", StringComparison.Ordinal) ||
+                    item.info.shortname.StartsWith("clone.", StringComparison.Ordinal));
+        }
+
+        private static bool IsPlantable(Item item) => IsSeedOrCloneType(item) && item.amount > 0;
+
+        private static string SeedKey(Item item)
+        {
+            if (!IsPlantable(item)) return null;
+            // Keep the absence of instance data distinct from an encoded value of zero.
+            return item.info.shortname + ":" + (item.instanceData == null ? "none" : "gene:" + item.instanceData.dataInt.ToString(CultureInfo.InvariantCulture));
+        }
+
+        private static bool CanUse(BasePlayer player, PlanterBox planter)
+        {
+            if (player == null || planter == null || planter.IsDestroyed || planter.OwnerID == 0 || !player.CanBuild()) return false;
+            if (planter.OwnerID == player.userID) return true;
+            var team = RelationshipManager.ServerInstance.FindTeam(player.currentTeam);
+            return team != null && team.members.Contains(planter.OwnerID);
+        }
+
+        private static bool InReach(BasePlayer player, BaseEntity entity, float radius)
+        {
+            return entity != null && !entity.IsDestroyed &&
+                   Vector3.Distance(player.eyes.position, entity.transform.position) <= radius &&
+                   entity.IsVisible(player.eyes.position, radius);
+        }
+
+        private static bool InReach(BasePlayer player, BaseEntity entity, Vector3 position, float radius)
+        {
+            return Vector3.Distance(player.eyes.position, position) <= radius &&
+                   entity.IsVisible(player.eyes.position, position, radius);
+        }
+
+        private static bool CanCollectSafely(BasePlayer player)
+        {
+            var main = player.inventory.containerMain;
+            return main != null && main.capacity - main.itemList.Count >= FreeMainSlotsForCollect;
+        }
+
+        private static int InventoryAmount(BasePlayer player)
+        {
+            return player.inventory.containerMain.itemList.Sum(i => i.amount) +
+                   player.inventory.containerBelt.itemList.Sum(i => i.amount);
+        }
+
+        private void WarnFull(Session session)
+        {
+            if (Time.realtimeSinceStartup - session.LastFullNotice < 8f) return;
+            session.LastFullNotice = Time.realtimeSinceStartup;
+            Say(session.Player, "Full");
+        }
+
+        private void OnActiveItemChanged(BasePlayer player, Item oldItem, Item newItem)
+        {
+            if (player == null) return;
+            FloorItemChanged(player, oldItem, newItem);
+            Session session;
+            if (!sessions.TryGetValue(player.userID, out session)) return;
+            if (session.Plant && (session.Building || Time.realtimeSinceStartup - session.LastBuildAttempt < 0.2f) &&
+                IsSeedOrCloneType(oldItem) &&
+                (oldItem.IsRemoved() || oldItem.amount <= 0))
+            {
+                // The game may select another belt item when the last seed is used.
+                // Resolve the saved exact-match template after DoBuild finishes.
+                NextTick(() =>
+                {
+                    Session current;
+                    if (!sessions.TryGetValue(player.userID, out current) || current != session) return;
+                    if (TryRefill(session)) return;
+                    session.Plant = false;
+                    session.LastSeedKey = null;
+                    Item active = player.GetActiveItem();
+                    if (active == newItem && active != null && !IsSeedOrCloneType(active))
+                        player.UpdateActiveItem(default(ItemId));
+                });
+                return;
+            }
+            if (newItem != null && !IsSeedOrCloneType(newItem)) { Close(player.userID, "Tool"); return; }
+            if (IsPlantable(newItem) && session.Plant)
+            {
+                session.LastSeedKey = SeedKey(newItem);
+                session.PreferredBeltSlot = newItem.position;
+            }
+        }
+
+        private void OnPlayerDeath(BasePlayer player, HitInfo info)
+        {
+            if (player != null) { DisableFloor(player.userID, "Death", true); Close(player.userID, "Death"); }
+        }
+
+        private void OnPlayerDisconnected(BasePlayer player, string reason)
+        {
+            if (player != null) { DisableFloor(player.userID, "Manual", false); sessions.Remove(player.userID); }
+        }
+
+        private void Unload()
+        {
+            StopLinking();
+            foreach (ulong id in sessions.Keys.ToArray()) Close(id, "Reload");
+        }
+
+        private void Close(ulong id, string reason)
+        {
+            Session session;
+            if (!sessions.TryGetValue(id, out session)) return;
+            sessions.Remove(id);
+            if (session.Player != null && session.Player.IsConnected)
+                Say(session.Player, "Off", Text(session.Player, reason));
+        }
+
+        private string Describe(BasePlayer player, Session session)
+        {
+            var parts = new List<string>();
+            if (session.Collect == CollectMode.Harvest) parts.Add(Text(player, "Harvest"));
+            if (session.Collect == CollectMode.Clone) parts.Add(Text(player, "Clone"));
+            if (session.Plant) parts.Add(Text(player, "Plant"));
+            return string.Join(" + ", parts.ToArray());
+        }
+
+        private string Text(BasePlayer player, string key) => lang.GetMessage(key, this, player.UserIDString);
+
+        private void Say(BasePlayer player, string key, params object[] values)
+        {
+            if (player != null && player.IsConnected)
+                player.ChatMessage(string.Format(Text(player, key), values));
+        }
+        private const string LinkPatchId = "kitty.plantlink.floor";
+        private const float FloorTolerance = .35f;
+        private const float NeighborGap = .3f;
+        private const int MaxLinkedPlanters = 512;
+        private const int AttemptsPerTick = 8;
+        private const int GlobalAttemptsPerTick = 64;
+        private const string RecoveryHandoff = "kitty.plantlink.retained-items";
+        private int nextBatch;
+        private static PlantLink linkInstance;
+        private Harmony linkHarmony;
+        private bool linkingReady;
+        private int automaticDepth;
+        private Delivery delivery;
+        private PlantScope plantScope;
+        private readonly Dictionary<ulong, FloorMode> floors = new Dictionary<ulong, FloorMode>();
+        private readonly Dictionary<ulong, Trigger> pendingTriggers = new Dictionary<ulong, Trigger>();
+        private readonly Dictionary<ulong, Batch> batches = new Dictionary<ulong, Batch>();
+        private readonly List<FailedDrop> failedDrops = new List<FailedDrop>();
+        private static readonly FieldInfo HarvestCounter = AccessTools.Field(typeof(GrowableEntity), "harvests");
+
+        [Flags] private enum LinkAction { Harvest = 1, Clone = 2, Plant = 4, Clear = 8 }
+        private sealed class FloorMode { public BasePlayer Player; public LinkAction Actions; }
+        private sealed class Delivery { public BasePlayer Player; public int Dropped; public bool Failed; public readonly HashSet<Item> NativeItems = new HashSet<Item>(); }
+        private sealed class FailedDrop { public Item Item; public BasePlayer Player; public Vector3 Position; }
+        private sealed class Trigger
+        {
+            public FloorMode Mode; public BasePlayer Player; public PlanterBox Root; public GrowableEntity Crop;
+            public LinkAction Action; public string Key; public int Harvests, InventoryBefore;
+            public Item Seed, SelectedAfter; public int SeedAmount, BeltSlot;
+            public Delivery Output, PreviousOutput;
+        }
+        private sealed class Geometry
+        {
+            public PlanterBox Planter; public uint Building; public float Height; public Vector2[] Polygon; public Vector3 Position; public Quaternion Rotation;
+        }
+        private sealed class Work
+        {
+            public PlanterBox Planter; public GrowableEntity Crop; public Socket_Base Socket; public LinkAction Action;
+        }
+        private sealed class Batch
+        {
+            public Trigger Trigger; public uint Building; public float Height; public float Started;
+            public readonly List<Work> Work = new List<Work>(); public int Cursor;
+            public readonly Dictionary<PlanterBox, Geometry> Area = new Dictionary<PlanterBox, Geometry>();
+            public int Planters, Harvested, Cloned, Cleared, Planted, Skipped, Remaining, InBag, Dropped;
+            public int BeltSlot; public bool NaturalExhaustion; public Item ExpectedAfterExhaustion; public string StopReason;
+        }
+        private sealed class PlantScope
+        {
+            public Batch Batch; public Planner Planner; public Construction Component; public Construction.Target Target;
+            public bool DistanceAllowed;
+        }
+
+        private void InitLinking()
+        {
+            RegisterLinkMessages();
+            linkInstance = this;
+            RestoreDropHandoff();
+            try
+            {
+                if (HarvestCounter == null || TakeClonesMethod == null) throw new MissingMethodException("Growable collection API");
+                linkHarmony = new Harmony(LinkPatchId);
+                linkHarmony.UnpatchAll(LinkPatchId);
+                LinkPatch(AccessTools.Method(typeof(GrowableEntity), "PickFruit", new[] { typeof(BasePlayer), typeof(bool) }), nameof(FruitPre), finalizer: nameof(CollectFinal));
+                LinkPatch(TakeClonesMethod, nameof(ClonePre), finalizer: nameof(CollectFinal));
+                LinkPatch(AccessTools.Method(typeof(GrowableEntity), "RemoveDying", new[] { typeof(BasePlayer) }), nameof(ClearPre), finalizer: nameof(CollectFinal));
+                LinkPatch(AccessTools.Method(typeof(Planner), "DoBuild", new[] { typeof(Construction.Target), typeof(Construction) }), nameof(BuildPre), finalizer: nameof(BuildFinal));
+                LinkPatch(AccessTools.Method(typeof(Item), "Drop", new[] { typeof(Vector3), typeof(Vector3), typeof(Quaternion) }), nameof(DropPre), finalizer: nameof(DropFinal));
+                LinkPatch(AccessTools.Method(typeof(BasePlayer), "GiveItem", new[] { typeof(Item), typeof(BaseEntity.GiveItemReason), typeof(GiveItemOptions) }), nameof(GivePre));
+                LinkPatch(AccessTools.Method(typeof(Planner), "HasLineOfSight", new[] { typeof(BasePlayer), typeof(Vector3), typeof(Construction.Target), typeof(Construction) }), nameof(PlannerLosPre));
+                LinkPatch(AccessTools.Method(typeof(Planner), "HasLineOfSight", new[] { typeof(Construction.Placement).MakeByRefType(), typeof(Construction), typeof(Construction.Target) }), nameof(PlacementLosPre));
+                LinkPatch(AccessTools.Method(typeof(Construction), "UpdatePlacement", new[] { typeof(Transform), typeof(Construction), typeof(Construction.Target).MakeByRefType() }),
+                    nameof(PlacementPre), finalizer: nameof(PlacementFinal), transpiler: nameof(PlacementDistancePatch));
+                linkingReady = true;
+            }
+            catch (Exception ex)
+            {
+                PrintError("PlantLink floor mode unavailable: " + ex.Message);
+                linkHarmony?.UnpatchAll(LinkPatchId); linkHarmony = null;
+            }
+            timer.Every(.1f, RunBatches);
+        }
+
+        private void LinkPatch(MethodInfo method, string prefix = null, string postfix = null, string finalizer = null, string transpiler = null)
+        {
+            if (method == null) throw new MissingMethodException(prefix ?? transpiler);
+            linkHarmony.Patch(method, prefix == null ? null : new HarmonyMethod(typeof(PlantLink), prefix),
+                postfix == null ? null : new HarmonyMethod(typeof(PlantLink), postfix),
+                transpiler == null ? null : new HarmonyMethod(typeof(PlantLink), transpiler),
+                finalizer == null ? null : new HarmonyMethod(typeof(PlantLink), finalizer));
+        }
+
+        private void RegisterLinkMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["LinkHelpV020"] = "<color=#71d97a>PlantLink /plink</color>\n/plink: link planting, ripe harvest and cloning after a manual action.\n/plink p / /plink h / /plink c: enable selected actions; words may be combined.\nSame floor and connected planters; collection matches crop type and exact genes. All empty slots may be planted.\nSeeds come from your carried inventory; harvest overflow drops at your feet.\n/plink preview: count the connected planters you are looking at.\n/plink status / /plink off: check / stop.\n/plink near ... or /paura ...: original nearby aura. /paura help explains it.\nFloor mode stays armed until off, death, disconnect or reload; each manual action starts one batch.",
+                ["LinkOn"] = "PlantLink floor mode on: {0}. Perform a manual action on one crop.",
+                ["LinkStatus"] = "PlantLink floor mode: {0}; batch {1}.",
+                ["BatchActive"] = "running", ["BatchNone"] = "none",
+                ["LinkOff"] = "PlantLink floor mode closed: {0}.",
+                ["LinkUnavailable"] = "Floor mode is unavailable; nearby /paura remains available.",
+                ["LinkRecovered"] = "Previously retained output delivered at your feet: {0}.",
+                ["LinkArgs"] = "Use /plink [h c p], preview, status, off, or near. Type /plink help.",
+                ["LinkPreview"] = "Connected farm: {0} planters, {1} empty slots. Gap {2} m, floor tolerance {3} m.",
+                ["LinkNoFarm"] = "Look at an accessible planter on a building floor or foundation.",
+                ["LinkSummary"] = "PlantLink: {0} planters; harvested {1}, cloned {2}, cleared {3}, planted {4}; skipped {5}, unfilled {6}. Bag +{7}, dropped {8}. {9}",
+                ["ModeSwitch"] = "mode changed", ["SeedChanged"] = "held seed or tool changed", ["NoSeeds"] = "matching carried seeds exhausted",
+                ["BatchDone"] = "completed", ["BatchInterrupted"] = "batch interrupted", ["AreaChanged"] = "farm access or floor changed",
+                ["DeliveryFailed"] = "output drop failed; batch stopped", ["AreaTooLarge"] = "farm exceeds the current 512-planter limit",
+                ["Creative"] = "floor planting requires ordinary material consumption; leave creative free-build mode"
+            }, this, "en");
+            var zh = new Dictionary<string, string>
+            {
+                ["LinkHelpV020"] = "<color=#71d97a>种植联动 /plink</color>\n/plink：开启整层播种、成熟收获和取克隆；手动操作一株触发一批。\n/plink p / /plink h / /plink c：只开对应操作，也可组合 h c p。\n区域为同建筑、同层的相邻盆群；收获/克隆严格匹配品种和基因，播种填所有空位。\n只消耗随身种苗，满包产物掉在本人脚边。\n/plink preview：查看所看盆的联动范围数量。\n/plink status / /plink off：查看状态 / 关闭。\n/plink near ... 或 /paura ...：原附近光环；输入 /paura help 查看用法。\n整层模式保持开启，直到手动关闭、死亡、断线或重载；不会自动收割成熟作物。",
+                ["LinkOn"] = "整层种植联动已开启：{0}。请手动操作一株作物。",
+                ["LinkStatus"] = "整层种植联动：{0}；批次：{1}。",
+                ["BatchActive"] = "执行中", ["BatchNone"] = "无",
+                ["LinkOff"] = "整层种植联动已关闭：{0}。",
+                ["LinkUnavailable"] = "整层模式暂不可用，可继续使用附近光环 /paura。",
+                ["LinkRecovered"] = "之前保留的产物已恢复落地到脚边：{0}。",
+                ["LinkArgs"] = "用法：/plink [h c p]、preview、status、off 或 near。输入 /plink help 查看说明。",
+                ["LinkPreview"] = "相邻农田：{0} 个盆、{1} 个空位。边缘间隙 {2} 米，同层容差 {3} 米。",
+                ["LinkNoFarm"] = "请看向有权操作、位于建筑楼面或地基上的种植盆。",
+                ["LinkSummary"] = "种植联动：{0} 盆；收获 {1} 株、克隆 {2} 株、清理 {3} 株、种植 {4} 株；跳过 {5}、未填 {6}。入包 +{7}、落地 {8}。{9}",
+                ["ModeSwitch"] = "切换了模式", ["SeedChanged"] = "切换了种苗或工具", ["NoSeeds"] = "随身匹配种苗已用尽",
+                ["BatchDone"] = "已完成", ["BatchInterrupted"] = "批次已中断", ["AreaChanged"] = "农田权限或楼面发生变化",
+                ["DeliveryFailed"] = "产物落地失败，批次已停止", ["AreaTooLarge"] = "农田超过当前 512 盆处理上限",
+                ["Creative"] = "整层播种需要正常消耗材料，请先退出创造免费建造模式"
+            };
+            lang.RegisterMessages(zh, this, "zh"); lang.RegisterMessages(zh, this, "zh-CN");
+        }
+
+        [ChatCommand("plink")]
+        private void ChatLink(BasePlayer player, string command, string[] args) => HandleLink(player, args);
+        [ConsoleCommand("plink")]
+        private void ConsoleLink(ConsoleSystem.Arg arg)
+        {
+            var player = arg.Player();
+            if (player != null) HandleLink(player, arg.Args == null ? new string[0] : arg.Args.Select(a => a.ToString()).ToArray());
+        }
+        private void HandleLink(BasePlayer player, string[] args)
+        {
+            if (player == null || !player.IsConnected || player.IsDead()) return;
+            args = args ?? new string[0];
+            if (args.Length > 0 && (args[0].Equals("near", StringComparison.OrdinalIgnoreCase) || args[0].Equals("aura", StringComparison.OrdinalIgnoreCase)))
+            { HandleCommand(player, args.Skip(1).ToArray()); return; }
+            if (args.Length > 0 && args[0].Equals("floor", StringComparison.OrdinalIgnoreCase)) args = args.Skip(1).ToArray();
+            if (args.Length == 1)
+            {
+                string sub = args[0].ToLowerInvariant();
+                if (sub == "help") { Say(player, "LinkHelpV020"); return; }
+                if (sub == "off") { DisableFloor(player.userID, "Manual", true); Close(player.userID, "Manual"); return; }
+                if (sub == "status")
+                {
+                    FloorMode mode;
+                    if (floors.TryGetValue(player.userID, out mode)) Say(player, "LinkStatus", DescribeFloor(player, mode.Actions), Text(player, batches.ContainsKey(player.userID) ? "BatchActive" : "BatchNone"));
+                    else if (sessions.ContainsKey(player.userID)) HandleCommand(player, new[] { "status" });
+                    else Say(player, "LinkOff", Text(player, "Manual"));
+                    return;
+                }
+                if (sub == "preview") { PreviewFloor(player); return; }
+            }
+            LinkAction actions = 0;
+            foreach (string token in args.Select(a => a.ToLowerInvariant()))
+            {
+                LinkAction action;
+                if (token == "h" || token == "harvest") action = LinkAction.Harvest | LinkAction.Clear;
+                else if (token == "c" || token == "clone") action = LinkAction.Clone;
+                else if (token == "p" || token == "plant") action = LinkAction.Plant;
+                else { Say(player, "LinkArgs"); return; }
+                if ((actions & action) != 0) { Say(player, "LinkArgs"); return; }
+                actions |= action;
+            }
+            if (!linkingReady) { Say(player, "LinkUnavailable"); return; }
+            if (actions == 0) actions = LinkAction.Harvest | LinkAction.Clone | LinkAction.Plant | LinkAction.Clear;
+            Close(player.userID, "ModeSwitch"); DisableFloor(player.userID, "ModeSwitch", false);
+            floors[player.userID] = new FloorMode { Player = player, Actions = actions };
+            Say(player, "LinkOn", DescribeFloor(player, actions));
+        }
+        private string DescribeFloor(BasePlayer player, LinkAction actions)
+        {
+            var words = new List<string>();
+            if ((actions & LinkAction.Harvest) != 0) words.Add(Text(player, "Harvest"));
+            if ((actions & LinkAction.Clone) != 0) words.Add(Text(player, "Clone"));
+            if ((actions & LinkAction.Plant) != 0) words.Add(Text(player, "Plant"));
+            return string.Join(" + ", words.ToArray());
+        }
+        private void DisableFloor(ulong id, string reason, bool notice)
+        {
+            FloorMode mode;
+            if (!floors.TryGetValue(id, out mode)) return;
+            floors.Remove(id); pendingTriggers.Remove(id);
+            Batch batch;
+            if (batches.TryGetValue(id, out batch)) FinishBatch(batch, reason);
+            if (notice && mode.Player != null && mode.Player.IsConnected) Say(mode.Player, "LinkOff", Text(mode.Player, reason));
+        }
+
+        private Trigger Capture(GrowableEntity crop, BasePlayer player, LinkAction action)
+        {
+            FloorMode mode;
+            if (automaticDepth != 0 || player == null || player.IsNpc || !player.IsConnected || player.IsDead() ||
+                !floors.TryGetValue(player.userID, out mode) || (mode.Actions & action) == 0 ||
+                batches.ContainsKey(player.userID) || pendingTriggers.ContainsKey(player.userID) || crop == null || crop.IsDestroyed) return null;
+            var root = crop.GetParentEntity() as PlanterBox;
+            if (!CanUseFloor(player, root) || !InReach(player, crop, 4f)) return null;
+            string key = CropKey(crop); if (key == null) return null;
+            var trigger = new Trigger { Mode = mode, Player = player, Root = root, Crop = crop, Action = action, Key = key,
+                Harvests = HarvestCount(crop), InventoryBefore = CarriedAmount(player), PreviousOutput = delivery,
+                Output = new Delivery { Player = player } };
+            delivery = trigger.Output;
+            return trigger;
+        }
+        private static void FruitPre(GrowableEntity __instance, BasePlayer player, bool eat, out Trigger __state)
+        { __state = !eat && __instance.State == PlantProperties.State.Ripe ? linkInstance?.Capture(__instance, player, LinkAction.Harvest) : null; }
+        private static void ClonePre(GrowableEntity __instance, BasePlayer player, out Trigger __state)
+        { __state = __instance.CanClone(player) ? linkInstance?.Capture(__instance, player, LinkAction.Clone) : null; }
+        private static void ClearPre(GrowableEntity __instance, BasePlayer receiver, out Trigger __state)
+        { __state = __instance.State == PlantProperties.State.Dying ? linkInstance?.Capture(__instance, receiver, LinkAction.Clear) : null; }
+        private static Exception CollectFinal(GrowableEntity __instance, Trigger __state, Exception __exception)
+        {
+            var p = linkInstance;
+            if (p == null || __state == null) return __exception;
+            try
+            {
+                bool success = __state.Action == LinkAction.Harvest ? HarvestCount(__instance) > __state.Harvests : __instance.IsDestroyed;
+                if (__exception == null && success) p.QueueTrigger(__state);
+            }
+            finally { p.delivery = __state.PreviousOutput; }
+            return __exception;
+        }
+        private static void BuildPre(Planner __instance, Construction.Target target, out Trigger __state)
+        {
+            __state = null; var p = linkInstance;
+            if (p == null || p.automaticDepth != 0) return;
+            BasePlayer player = __instance.GetOwnerPlayer(); FloorMode mode;
+            var root = target.entity as PlanterBox; Item item = __instance.GetItem();
+            if (player == null || !player.IsConnected || player.IsDead() || !p.floors.TryGetValue(player.userID, out mode) ||
+                (mode.Actions & LinkAction.Plant) == 0 || p.batches.ContainsKey(player.userID) || p.pendingTriggers.ContainsKey(player.userID) ||
+                !CanUseFloor(player, root) || !IsPlantable(item) || target.socket == null || !target.socket.female) return;
+            __state = new Trigger { Mode = mode, Player = player, Root = root, Action = LinkAction.Plant,
+                Key = SeedKey(item), Seed = item, SeedAmount = item.amount, BeltSlot = item.position };
+        }
+        private static Exception BuildFinal(BaseEntity __result, Trigger __state, Exception __exception)
+        {
+            var p = linkInstance;
+            if (p == null || __state == null || __exception != null || !(__result is GrowableEntity) || __result.IsDestroyed ||
+                __result.GetParentEntity() != __state.Root ||
+                (!__state.Seed.IsRemoved() && __state.Seed.amount >= __state.SeedAmount)) return __exception;
+            __state.Crop = (GrowableEntity)__result; __state.SelectedAfter = __state.Player.GetActiveItem();
+            p.QueueTrigger(__state); return __exception;
+        }
+        private void QueueTrigger(Trigger trigger)
+        {
+            if (pendingTriggers.ContainsKey(trigger.Player.userID)) return;
+            pendingTriggers[trigger.Player.userID] = trigger;
+            NextTick(() =>
+            {
+                Trigger current;
+                if (!pendingTriggers.TryGetValue(trigger.Player.userID, out current) || current != trigger) return;
+                pendingTriggers.Remove(trigger.Player.userID);
+                BeginBatch(trigger);
+            });
+        }
+        private static IEnumerable<Item> CarriedItems(BasePlayer player)
+        {
+            var backpack = player.inventory.GetBackpackWithInventory();
+            return player.inventory.containerBelt.itemList.Concat(player.inventory.containerMain.itemList)
+                .Concat(backpack?.contents?.itemList ?? Enumerable.Empty<Item>());
+        }
+        private static int CarriedAmount(BasePlayer player) => CarriedItems(player).Sum(i => i.amount);
+        private static string CropKey(GrowableEntity crop)
+        {
+            if (crop == null || crop.Properties == null || crop.Properties.SeedItem == null || crop.Genes == null) return null;
+            return crop.Properties.SeedItem.shortname + ":gene:" + GrowableGeneEncoding.EncodeGenesToInt(crop.Genes).ToString(CultureInfo.InvariantCulture);
+        }
+        private static int HarvestCount(GrowableEntity crop) => ReferenceEquals(crop, null) ? -1 : (int)HarvestCounter.GetValue(crop);
+        private static bool CanUseFloor(BasePlayer player, PlanterBox planter)
+        {
+            if (!CanUse(player, planter) || planter is PlanterBoxStatic || planter.PlantPot) return false;
+            var cupboard = planter.GetBuildingPrivilege();
+            return cupboard == null || cupboard.IsAuthed(player);
+        }
+
+        private static void GivePre(BasePlayer __instance, Item item)
+        {
+            var context = linkInstance?.delivery;
+            if (context != null && context.Player == __instance && item != null) context.NativeItems.Add(item);
+        }
+        private static void DropPre(Item __instance, ref Vector3 vPos, ref Vector3 vVelocity, out int __state)
+        {
+            __state = 0; var context = linkInstance?.delivery;
+            if (context == null || context.Player == null || __instance == null || __instance.amount <= 0) return;
+            // Native recipient tracking plus the existing medicine plugin's foot-drop
+            // position excludes unrelated players' drops in nested plugin callbacks.
+            if (!context.NativeItems.Contains(__instance) &&
+                Vector3.Distance(vPos, context.Player.transform.position + Vector3.up * .25f) > .01f) return;
+            __state = __instance.amount;
+            vPos = context.Player.transform.position + Vector3.up * .25f; vVelocity = Vector3.zero;
+        }
+        private static void DropPost(Item __instance, BaseEntity __result, int __state)
+        {
+            var p = linkInstance; var context = p?.delivery;
+            if (context == null || __state <= 0) return;
+            if (__result != null) { context.Dropped += __state; return; }
+            context.Failed = true;
+            if (__instance != null && !__instance.IsRemoved() && __instance.parent == null && __instance.amount > 0)
+            {
+                if (!p.failedDrops.Any(d => d.Item == __instance))
+                    p.failedDrops.Add(new FailedDrop { Item = __instance, Player = context.Player, Position = context.Player.transform.position + Vector3.up * .25f });
+                p.PrintError("PlantLink output drop failed; batch stopped and original item retained for retry.");
+            }
+            else p.PrintError("PlantLink output drop failed; batch stopped. Original item is in a container or unavailable; inspect native delivery before recovery.");
+        }
+        private static Exception DropFinal(Item __instance, BaseEntity __result, int __state, Exception __exception)
+        {
+            DropPost(__instance, __result, __state);
+            return __exception;
+        }
+        private bool ScopedTarget(Construction.Target target, Construction component)
+        {
+            var scope = plantScope;
+            return scope != null && automaticDepth > 0 && scope.Component == component &&
+                target.player == scope.Batch.Trigger.Player && target.entity == scope.Target.entity && target.socket == scope.Target.socket &&
+                target.valid && Vector3.SqrMagnitude(target.position - scope.Target.position) < .001f &&
+                ValidBatch(scope.Batch) && CanUseFloor(target.player, target.entity as PlanterBox) &&
+                SeedKey(scope.Planner.GetItem()) == scope.Batch.Trigger.Key;
+        }
+        private static bool PlannerLosPre(Construction.Target target, Construction component, ref bool __result)
+        {
+            if (linkInstance == null || !linkInstance.ScopedTarget(target, component)) return true;
+            __result = true; return false;
+        }
+        private static bool PlacementLosPre(Construction construction, Construction.Target target, ref bool __result)
+        {
+            if (linkInstance == null || !linkInstance.ScopedTarget(target, construction)) return true;
+            __result = true; return false;
+        }
+        private static void PlacementPre(Construction common, ref Construction.Target target, out bool __state)
+        {
+            var p = linkInstance; __state = p?.plantScope?.DistanceAllowed ?? false;
+            if (p?.plantScope != null) p.plantScope.DistanceAllowed = p.ScopedTarget(target, common);
+        }
+        private static Exception PlacementFinal(bool __state, Exception __exception)
+        { if (linkInstance?.plantScope != null) linkInstance.plantScope.DistanceAllowed = __state; return __exception; }
+        private static float PlacementDistance(Vector3 a, Vector3 b)
+        {
+            var p = linkInstance;
+            return p?.plantScope?.DistanceAllowed == true &&
+                Vector3.Distance(a, p.plantScope.Target.GetWorldPosition()) < .5f ? 0f : Vector3.Distance(a, b);
+        }
+        private static IEnumerable<CodeInstruction> PlacementDistancePatch(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = instructions.ToList();
+            var distance = AccessTools.Method(typeof(Vector3), "Distance", new[] { typeof(Vector3), typeof(Vector3) });
+            var field = AccessTools.Field(typeof(Construction), "maxplaceDistance");
+            int changed = 0;
+            for (int i = 0; i + 2 < code.Count; i++)
+                if (code[i].Calls(distance) && code[i + 2].LoadsField(field))
+                { code[i].operand = AccessTools.Method(typeof(PlantLink), nameof(PlacementDistance)); changed++; }
+            if (changed != 1) throw new InvalidOperationException("Construction placement distance IL changed; floor mode stays disabled.");
+            return code;
+        }
+
+        private static Geometry ReadGeometry(PlanterBox planter, bool polygon = true)
+        {
+            if (planter == null || planter.IsDestroyed) return null;
+            var hits = Physics.RaycastAll(planter.transform.position + Vector3.up * .15f, Vector3.down, 2f,
+                ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance);
+            foreach (var hit in hits)
+            {
+                var block = hit.collider.GetComponentInParent<BuildingBlock>();
+                if (block == null || block.IsDestroyed || !(block.ShortPrefabName.Contains("floor") || block.ShortPrefabName.Contains("foundation"))) continue;
+                uint building = planter.buildingID != 0 ? planter.buildingID : block.buildingID;
+                if (building == 0 || block.buildingID != building) return null;
+                return new Geometry { Planter = planter, Building = building, Height = hit.point.y,
+                    Polygon = polygon ? Footprint(planter) : null, Position = planter.transform.position, Rotation = planter.transform.rotation };
+            }
+            return null;
+        }
+        private static Vector2[] Footprint(PlanterBox planter)
+        {
+            // Server collision meshes describe triangular planters more accurately than their rectangular bounds.
+            var points = new List<Vector2>();
+            foreach (var collider in planter.GetComponentsInChildren<Collider>())
+            {
+                if (!collider.enabled || collider.isTrigger || collider.GetComponentInParent<BaseEntity>() != planter) continue;
+                var mesh = collider as MeshCollider;
+                if (mesh != null && mesh.sharedMesh != null && mesh.sharedMesh.isReadable)
+                {
+                    foreach (Vector3 v in mesh.sharedMesh.vertices)
+                    { Vector3 world = mesh.transform.TransformPoint(v); points.Add(new Vector2(world.x, world.z)); }
+                }
+                var box = collider as BoxCollider;
+                if (box != null)
+                    foreach (float x in new[] { box.center.x - box.size.x / 2, box.center.x + box.size.x / 2 })
+                        foreach (float z in new[] { box.center.z - box.size.z / 2, box.center.z + box.size.z / 2 })
+                        { Vector3 world = box.transform.TransformPoint(new Vector3(x, box.center.y, z)); points.Add(new Vector2(world.x, world.z)); }
+            }
+            var result = ConvexHull(points);
+            if (result.Length >= 3) return result;
+            points.Clear(); var bounds = planter.bounds;
+            foreach (float x in new[] { bounds.min.x, bounds.max.x })
+                foreach (float z in new[] { bounds.min.z, bounds.max.z })
+                { Vector3 world = planter.transform.TransformPoint(new Vector3(x, 0f, z)); points.Add(new Vector2(world.x, world.z)); }
+            return ConvexHull(points);
+        }
+        private static float Cross(Vector2 a, Vector2 b, Vector2 c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        private static Vector2[] ConvexHull(IEnumerable<Vector2> input)
+        {
+            var points = input.Distinct().OrderBy(v => v.x).ThenBy(v => v.y).ToArray();
+            if (points.Length < 3) return points;
+            var hull = new List<Vector2>();
+            foreach (var point in points)
+            { while (hull.Count >= 2 && Cross(hull[hull.Count - 2], hull[hull.Count - 1], point) <= 0) hull.RemoveAt(hull.Count - 1); hull.Add(point); }
+            int lower = hull.Count;
+            for (int i = points.Length - 2; i >= 0; i--)
+            { while (hull.Count > lower && Cross(hull[hull.Count - 2], hull[hull.Count - 1], points[i]) <= 0) hull.RemoveAt(hull.Count - 1); hull.Add(points[i]); }
+            hull.RemoveAt(hull.Count - 1); return hull.ToArray();
+        }
+        private static float SegmentDistance(Vector2 point, Vector2 a, Vector2 b)
+        {
+            Vector2 d = b - a;
+            float t = d.sqrMagnitude < .000001f ? 0 : Mathf.Clamp01(Vector2.Dot(point - a, d) / d.sqrMagnitude);
+            return Vector2.Distance(point, a + d * t);
+        }
+        private static float PolygonGap(Vector2[] a, Vector2[] b)
+        {
+            if (a.Length < 3 || b.Length < 3) return float.PositiveInfinity;
+            bool separated = false;
+            foreach (var polygon in new[] { a, b })
+                for (int i = 0; i < polygon.Length; i++)
+                {
+                    Vector2 edge = polygon[(i + 1) % polygon.Length] - polygon[i]; var axis = new Vector2(-edge.y, edge.x);
+                    float minA = a.Min(v => Vector2.Dot(v, axis)), maxA = a.Max(v => Vector2.Dot(v, axis));
+                    float minB = b.Min(v => Vector2.Dot(v, axis)), maxB = b.Max(v => Vector2.Dot(v, axis));
+                    if (maxA < minB || maxB < minA) separated = true;
+                }
+            if (!separated) return 0f;
+            float distance = float.PositiveInfinity;
+            foreach (var point in a) for (int i = 0; i < b.Length; i++) distance = Math.Min(distance, SegmentDistance(point, b[i], b[(i + 1) % b.Length]));
+            foreach (var point in b) for (int i = 0; i < a.Length; i++) distance = Math.Min(distance, SegmentDistance(point, a[i], a[(i + 1) % a.Length]));
+            return distance;
+        }
+        private List<Geometry> FindFloor(BasePlayer player, PlanterBox root, out bool tooLarge)
+        {
+            tooLarge = false; Geometry start = ReadGeometry(root);
+            if (start == null || !CanUseFloor(player, root)) return new List<Geometry>();
+            var nodes = new List<Geometry>();
+            foreach (var planter in BaseNetworkable.serverEntities.OfType<PlanterBox>())
+            {
+                if (!CanUseFloor(player, planter) || planter.buildingID != start.Building) continue;
+                Geometry node = planter == root ? start : ReadGeometry(planter);
+                if (node != null && node.Building == start.Building && Math.Abs(node.Height - start.Height) <= FloorTolerance) nodes.Add(node);
+            }
+            var result = new List<Geometry> { start }; var seen = new HashSet<PlanterBox> { root }; var queue = new Queue<Geometry>(); queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                Geometry current = queue.Dequeue();
+                foreach (Geometry next in nodes)
+                {
+                    if (seen.Contains(next.Planter) || PolygonGap(current.Polygon, next.Polygon) > NeighborGap + .0001f) continue;
+                    seen.Add(next.Planter); result.Add(next); queue.Enqueue(next);
+                    if (result.Count > MaxLinkedPlanters) { tooLarge = true; return new List<Geometry>(); }
+                }
+            }
+            return result.OrderBy(n => Vector3.SqrMagnitude(n.Planter.transform.position - root.transform.position)).ThenBy(n => n.Planter.net.ID.Value).ToList();
+        }
+        private void PreviewFloor(BasePlayer player)
+        {
+            PlanterBox root = null;
+            foreach (var hit in Physics.RaycastAll(player.eyes.HeadRay(), 4f, ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance))
+            {
+                BaseEntity entity = hit.collider.GetComponentInParent<BaseEntity>();
+                root = entity as PlanterBox ?? entity?.GetParentEntity() as PlanterBox;
+                if (root != null && !InReach(player, root, hit.point, 4f)) root = null;
+                // The first solid hit decides the target; do not preview through a wall.
+                break;
+            }
+            bool tooLarge; var area = FindFloor(player, root, out tooLarge);
+            if (tooLarge) { Say(player, "AreaTooLarge"); return; }
+            if (area.Count == 0) { Say(player, "LinkNoFarm"); return; }
+            int empty = area.Sum(g => FemaleSockets(g.Planter).Count(s => !g.Planter.IsOccupied(s)));
+            Say(player, "LinkPreview", area.Count, empty, NeighborGap, FloorTolerance);
+        }
+        private static Socket_Base[] FemaleSockets(PlanterBox planter) => (PrefabAttribute.server.FindAll<Socket_Base>(planter.prefabID) ?? new Socket_Base[0]).Where(s => s != null && s.female).ToArray();
+
+        private void BeginBatch(Trigger trigger)
+        {
+            BasePlayer player = trigger.Player; FloorMode mode;
+            if (!linkingReady || !player.IsConnected || player.IsDead() || !floors.TryGetValue(player.userID, out mode) || mode != trigger.Mode || batches.ContainsKey(player.userID)) return;
+            bool tooLarge; var area = FindFloor(player, trigger.Root, out tooLarge);
+            if (tooLarge) { Say(player, "AreaTooLarge"); return; }
+            if (area.Count == 0) { Say(player, "LinkNoFarm"); return; }
+            var batch = new Batch { Trigger = trigger, Building = area.First(g => g.Planter == trigger.Root).Building, Height = area.First(g => g.Planter == trigger.Root).Height,
+                Planters = area.Count, Started = Time.realtimeSinceStartup, BeltSlot = trigger.BeltSlot };
+            foreach (var node in area) batch.Area.Add(node.Planter, node);
+            if (trigger.Action == LinkAction.Plant)
+            {
+                batch.Planted = 1;
+                batch.NaturalExhaustion = trigger.Seed.IsRemoved() || trigger.Seed.amount <= 0;
+                batch.ExpectedAfterExhaustion = trigger.SelectedAfter;
+                if (player.GetActiveItem() != trigger.SelectedAfter) batch.StopReason = "SeedChanged";
+                if (player.IsInCreativeMode) batch.StopReason = "Creative";
+                foreach (Geometry node in area) foreach (var socket in FemaleSockets(node.Planter))
+                    if (!node.Planter.IsOccupied(socket)) batch.Work.Add(new Work { Planter = node.Planter, Socket = socket, Action = LinkAction.Plant });
+            }
+            else
+            {
+                if (trigger.Action == LinkAction.Harvest) batch.Harvested = 1;
+                else if (trigger.Action == LinkAction.Clone) batch.Cloned = 1;
+                else batch.Cleared = 1;
+                batch.InBag = Math.Max(0, CarriedAmount(player) - trigger.InventoryBefore);
+                batch.Dropped = trigger.Output.Dropped;
+                if (trigger.Output.Failed) batch.StopReason = "DeliveryFailed";
+                foreach (Geometry node in area)
+                {
+                    if (node.Planter.children == null) continue;
+                    foreach (var crop in node.Planter.children.OfType<GrowableEntity>().OrderBy(c => c.net.ID.Value).ToArray())
+                    {
+                        if (crop == null || crop.IsDestroyed || CropKey(crop) != trigger.Key) continue;
+                        if (crop == trigger.Crop)
+                        {
+                            if (trigger.Action == LinkAction.Harvest && crop.State == PlantProperties.State.Dying)
+                                batch.Work.Add(new Work { Planter = node.Planter, Crop = crop, Action = LinkAction.Clear });
+                            continue;
+                        }
+                        LinkAction action = trigger.Action;
+                        if (action == LinkAction.Harvest && crop.State == PlantProperties.State.Dying) action = LinkAction.Clear;
+                        if (action == LinkAction.Harvest && crop.State != PlantProperties.State.Ripe ||
+                            action == LinkAction.Clone && !crop.CanClone(player) || action == LinkAction.Clear && crop.State != PlantProperties.State.Dying)
+                        { batch.Skipped++; continue; }
+                        batch.Work.Add(new Work { Planter = node.Planter, Crop = crop, Action = action });
+                    }
+                }
+            }
+            batches[player.userID] = batch;
+            if (batch.StopReason != null) FinishBatch(batch, batch.StopReason);
+        }
+        private bool ValidBatch(Batch batch)
+        {
+            var player = batch.Trigger.Player; FloorMode mode;
+            if (player == null || !player.IsConnected || player.IsDead() ||
+                !floors.TryGetValue(player.userID, out mode) || mode != batch.Trigger.Mode || batch.StopReason != null ||
+                !CanUseFloor(player, batch.Trigger.Root) || Time.realtimeSinceStartup - batch.Started > 180f) return false;
+            var root = ReadGeometry(batch.Trigger.Root, false); Geometry original;
+            return root != null && batch.Area.TryGetValue(batch.Trigger.Root, out original) &&
+                Vector3.Distance(root.Position, original.Position) <= .05f && Quaternion.Angle(root.Rotation, original.Rotation) <= 1f &&
+                root.Building == batch.Building && Math.Abs(root.Height - batch.Height) <= FloorTolerance;
+        }
+        private bool ValidWork(Batch batch, Work work)
+        {
+            if (!ValidBatch(batch) || !CanUseFloor(batch.Trigger.Player, work.Planter)) return false;
+            Geometry node = ReadGeometry(work.Planter, false); Geometry original;
+            return node != null && batch.Area.TryGetValue(work.Planter, out original) &&
+                Vector3.Distance(node.Position, original.Position) <= .05f && Quaternion.Angle(node.Rotation, original.Rotation) <= 1f &&
+                node.Building == batch.Building && Math.Abs(node.Height - batch.Height) <= FloorTolerance;
+        }
+        private void RunBatches()
+        {
+            RetryDrops();
+            var active = batches.Values.ToArray();
+            if (active.Length == 0) return;
+            int start = nextBatch++ % active.Length, globalAttempts = 0;
+            foreach (var batch in active.Skip(start).Concat(active.Take(start)))
+            {
+                if (globalAttempts >= GlobalAttemptsPerTick) break;
+                if (!ValidBatch(batch)) { FinishBatch(batch, batch.StopReason ?? "AreaChanged"); continue; }
+                int attempts = 0;
+                while (batch.Cursor < batch.Work.Count && attempts++ < AttemptsPerTick && globalAttempts < GlobalAttemptsPerTick && batch.StopReason == null)
+                {
+                    globalAttempts++;
+                    Work work = batch.Work[batch.Cursor++];
+                    if (!ValidWork(batch, work)) { batch.Skipped++; continue; }
+                    if (work.Action == LinkAction.Plant) PlantLinked(batch, work); else CollectLinked(batch, work);
+                }
+                if (batch.StopReason != null || batch.Cursor >= batch.Work.Count) FinishBatch(batch, batch.StopReason ?? "BatchDone");
+            }
+        }
+        private void CollectLinked(Batch batch, Work work)
+        {
+            var crop = work.Crop; BasePlayer player = batch.Trigger.Player;
+            if (crop == null || crop.IsDestroyed || crop.GetParentEntity() != work.Planter || CropKey(crop) != batch.Trigger.Key ||
+                work.Action == LinkAction.Harvest && crop.State != PlantProperties.State.Ripe ||
+                work.Action == LinkAction.Clone && !crop.CanClone(player) ||
+                work.Action == LinkAction.Clear && (crop.State != PlantProperties.State.Dying || crop.Properties.removeDyingItem == null))
+            { batch.Skipped++; return; }
+            int before = CarriedAmount(player), harvests = HarvestCount(crop); Delivery previous = delivery;
+            var output = new Delivery { Player = player }; delivery = output; automaticDepth++;
+            try
+            {
+                if (work.Action == LinkAction.Harvest) crop.PickFruit(player);
+                else if (work.Action == LinkAction.Clone) TakeClonesMethod.Invoke(crop, new object[] { player });
+                else crop.RemoveDying(player);
+            }
+            catch (Exception ex) { PrintError("PlantLink collection failed: " + ex.Message); batch.StopReason = "BatchInterrupted"; }
+            finally { automaticDepth--; delivery = previous; }
+            batch.InBag += Math.Max(0, CarriedAmount(player) - before); batch.Dropped += output.Dropped;
+            if (output.Failed) batch.StopReason = "DeliveryFailed";
+            bool success = work.Action == LinkAction.Harvest ? HarvestCount(crop) > harvests : crop.IsDestroyed;
+            if (!success) { batch.Skipped++; return; }
+            if (work.Action == LinkAction.Harvest)
+            {
+                batch.Harvested++;
+                if (!crop.IsDestroyed && crop.State == PlantProperties.State.Dying)
+                    batch.Work.Insert(batch.Cursor, new Work { Planter = work.Planter, Crop = crop, Action = LinkAction.Clear });
+            }
+            else if (work.Action == LinkAction.Clone) batch.Cloned++;
+            else batch.Cleared++;
+        }
+        private bool AcquireSeed(Batch batch)
+        {
+            var player = batch.Trigger.Player; Item held = player.GetActiveItem();
+            if (SeedKey(held) == batch.Trigger.Key) { batch.BeltSlot = held.position; batch.NaturalExhaustion = false; return true; }
+            if (!batch.NaturalExhaustion) { batch.StopReason = "SeedChanged"; return false; }
+            Item candidate = CarriedItems(player)
+                .FirstOrDefault(i => IsPlantable(i) && SeedKey(i) == batch.Trigger.Key);
+            if (candidate == null) { batch.StopReason = "NoSeeds"; return false; }
+            if (candidate.parent != player.inventory.containerBelt && !candidate.MoveToContainer(player.inventory.containerBelt, batch.BeltSlot))
+            { batch.StopReason = "NoSeeds"; return false; }
+            player.UpdateActiveItem(candidate.uid);
+            if (player.GetActiveItem() != candidate) { batch.StopReason = "SeedChanged"; return false; }
+            batch.NaturalExhaustion = false; return true;
+        }
+        private void PlantLinked(Batch batch, Work work)
+        {
+            if (work.Planter.IsOccupied(work.Socket)) { batch.Skipped++; return; }
+            if (!AcquireSeed(batch)) { batch.Cursor--; return; }
+            BasePlayer player = batch.Trigger.Player; var planner = player.GetHeldEntity() as Planner; Item seed = player.GetActiveItem();
+            if (player.IsInCreativeMode || planner == null || !IsPlantable(seed) || planner.GetItem() != seed || planner.GetDeployable() == null)
+            { batch.StopReason = player.IsInCreativeMode ? "Creative" : "SeedChanged"; batch.Cursor--; return; }
+            var construction = PrefabAttribute.server.Find<Construction>(planner.GetDeployable().prefabID);
+            if (construction == null) { batch.StopReason = "BatchInterrupted"; batch.Cursor--; return; }
+            Vector3 position = work.Planter.transform.TransformPoint(work.Socket.worldPosition);
+            var target = new Construction.Target { entity = work.Planter, ray = new Ray(position + Vector3.up, Vector3.down),
+                position = position, normal = Vector3.up, rotation = Vector3.zero, player = player, valid = true, socket = work.Socket, buildingBlocked = true };
+            int before = seed.amount; var previous = plantScope;
+            plantScope = new PlantScope { Batch = batch, Planner = planner, Component = construction, Target = target }; automaticDepth++;
+            BaseEntity created = null;
+            try { created = planner.DoBuild(target, construction); }
+            catch (Exception ex) { PrintError("PlantLink planting failed: " + ex.Message); batch.StopReason = "BatchInterrupted"; }
+            finally { automaticDepth--; plantScope = previous; }
+            bool paid = seed.IsRemoved() || seed.amount < before;
+            if (created is GrowableEntity && !created.IsDestroyed && created.GetParentEntity() == work.Planter && paid) batch.Planted++;
+            else
+            {
+                batch.Skipped++;
+                // An unexpected free native placement must never become a second automatic operation.
+                if (created != null && !paid) batch.StopReason = "BatchInterrupted";
+            }
+            if (seed.IsRemoved() || seed.amount <= 0) batch.NaturalExhaustion = true;
+        }
+        private void FloorItemChanged(BasePlayer player, Item oldItem, Item newItem)
+        {
+            Batch batch;
+            if (!batches.TryGetValue(player.userID, out batch) || batch.Trigger.Action != LinkAction.Plant) return;
+            if (plantScope?.Batch == batch && IsSeedOrCloneType(oldItem) && (oldItem.IsRemoved() || oldItem.amount <= 0))
+            { batch.NaturalExhaustion = true; batch.ExpectedAfterExhaustion = newItem; return; }
+            if (SeedKey(newItem) == batch.Trigger.Key) { batch.BeltSlot = newItem.position; return; }
+            // UpdateActiveItem during our own refill is allowed; deliberate template/tool changes stop only this batch.
+            if (!batch.NaturalExhaustion || newItem != batch.ExpectedAfterExhaustion) batch.StopReason = "SeedChanged";
+        }
+        private void FinishBatch(Batch batch, string reason)
+        {
+            batches.Remove(batch.Trigger.Player.userID);
+            batch.Remaining = batch.Trigger.Action == LinkAction.Plant ? batch.Area.Keys
+                .Where(p => p != null && !p.IsDestroyed)
+                .Sum(p => FemaleSockets(p).Count(s => !p.IsOccupied(s))) : 0;
+            var player = batch.Trigger.Player;
+            if (player != null && player.IsConnected)
+                Say(player, "LinkSummary", batch.Planters, batch.Harvested, batch.Cloned, batch.Cleared, batch.Planted,
+                    batch.Skipped, batch.Remaining, batch.InBag, batch.Dropped, Text(player, reason));
+        }
+        private void RetryDrops()
+        {
+            foreach (var pending in failedDrops.ToArray())
+            {
+                if (pending.Item == null || pending.Item.IsRemoved() || pending.Item.parent != null || pending.Item.amount <= 0)
+                { failedDrops.Remove(pending); continue; }
+                Vector3 position = pending.Player != null && pending.Player.IsConnected ? pending.Player.transform.position + Vector3.up * .25f : pending.Position;
+                int amount = pending.Item.amount;
+                if (pending.Item.Drop(position, Vector3.zero) != null)
+                {
+                    failedDrops.Remove(pending);
+                    if (pending.Player != null && pending.Player.IsConnected) Say(pending.Player, "LinkRecovered", amount);
+                }
+            }
+        }
+        private void RestoreDropHandoff()
+        {
+            // Keep the same actual Item objects across hot reloads, never recreate rewards.
+            var retained = AppDomain.CurrentDomain.GetData(RecoveryHandoff) as object[][];
+            if (retained == null) return;
+            foreach (var row in retained)
+                if (row.Length == 3 && row[0] is Item && row[2] is Vector3)
+                    failedDrops.Add(new FailedDrop { Item = (Item)row[0], Player = row[1] as BasePlayer, Position = (Vector3)row[2] });
+            AppDomain.CurrentDomain.SetData(RecoveryHandoff, null);
+        }
+        private void StopLinking()
+        {
+            linkingReady = false;
+            foreach (ulong id in floors.Keys.ToArray()) DisableFloor(id, "Reload", true);
+            pendingTriggers.Clear();
+            RetryDrops();
+            if (failedDrops.Count > 0)
+            {
+                AppDomain.CurrentDomain.SetData(RecoveryHandoff, failedDrops.Select(d => new object[] { d.Item, d.Player, d.Position }).ToArray());
+                PrintError("PlantLink unload: original output items retained for the next load. Resolve failed drops before process shutdown.");
+            }
+            failedDrops.Clear();
+            linkHarmony?.UnpatchAll(LinkPatchId); linkHarmony = null;
+            delivery = null; plantScope = null; if (linkInstance == this) linkInstance = null;
+        }
+    }
+}

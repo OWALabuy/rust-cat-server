@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Run extracted PlantLink batch/geometry methods against inventory/game stand-ins.
+
+Also check installed game IL metadata. No server commands, physics or live patches.
+"""
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = (ROOT / 'src/plugins/PlantLink.cs').read_text()
+
+
+def member(name):
+    match = re.search(r'^        private (?:static )?[^\n]+? ' + name + r'\(', SOURCE, re.M)
+    if not match:
+        raise AssertionError(name)
+    start = match.start()
+    brace = SOURCE.find('{', match.end())
+    arrow = SOURCE.find('=>', match.end())
+    if 0 <= arrow < brace:
+        return SOURCE[start:SOURCE.index(';', arrow) + 1]
+    end, depth = brace + 1, 1
+    while depth:
+        depth += (SOURCE[end] == '{') - (SOURCE[end] == '}')
+        end += 1
+    return SOURCE[start:end]
+
+
+STUBS = r'''
+using System;using System.Collections.Generic;using System.Linq;using System.Reflection;using System.Globalization;
+struct Vector2 { public float x,y; public Vector2(float x,float y){this.x=x;this.y=y;} public float sqrMagnitude=>x*x+y*y; public static Vector2 operator -(Vector2 a,Vector2 b)=>new Vector2(a.x-b.x,a.y-b.y);public static Vector2 operator +(Vector2 a,Vector2 b)=>new Vector2(a.x+b.x,a.y+b.y);public static Vector2 operator *(Vector2 a,float t)=>new Vector2(a.x*t,a.y*t);public static float Dot(Vector2 a,Vector2 b)=>a.x*b.x+a.y*b.y;public static float Distance(Vector2 a,Vector2 b)=>(float)Math.Sqrt((a-b).sqrMagnitude); }
+struct Vector3 {public float x,y,z;public Vector3(float x,float y,float z){this.x=x;this.y=y;this.z=z;}public static Vector3 zero=>default;public static Vector3 up=>new Vector3(0,1,0);public static Vector3 down=>new Vector3(0,-1,0);public static Vector3 operator +(Vector3 a,Vector3 b)=>new Vector3(a.x+b.x,a.y+b.y,a.z+b.z);public static Vector3 operator -(Vector3 a,Vector3 b)=>new Vector3(a.x-b.x,a.y-b.y,a.z-b.z);public static Vector3 operator *(Vector3 a,float t)=>new Vector3(a.x*t,a.y*t,a.z*t);public static float SqrMagnitude(Vector3 a)=>a.x*a.x+a.y*a.y+a.z*a.z;public static float Distance(Vector3 a,Vector3 b)=>(float)Math.Sqrt(SqrMagnitude(a-b));}
+struct Quaternion { public float AngleValue;public static float Angle(Quaternion a,Quaternion b)=>Math.Abs(a.AngleValue-b.AngleValue); }
+struct Ray {public Ray(Vector3 a,Vector3 b){} }
+static class Mathf {public static float Clamp01(float t)=>Math.Max(0,Math.Min(1,t));}
+static class Time {public static float realtimeSinceStartup=100;}
+class Transform {public Vector3 position;public Quaternion rotation;public Vector3 TransformPoint(Vector3 p)=>position+p;}
+class Network {public ID ID=new ID();}class ID {public ulong Value;}
+class BaseNetworkable {public static List<BaseEntity> serverEntities=new List<BaseEntity>();}
+class BaseEntity {public bool IsDestroyed;public Transform transform=new Transform();public Network net=new Network();public BaseEntity Parent;public virtual BaseEntity GetParentEntity()=>Parent;}
+class Cupboard {public bool Authorized=true;public bool IsAuthed(BasePlayer p)=>Authorized;}
+class PlanterBox:BaseEntity {public bool Allowed=true,Supported=true,PlantPot;public uint buildingID=1;public float Height;public Cupboard TC=new Cupboard();public List<BaseEntity> children=new List<BaseEntity>();public Socket_Base[] Sockets=Enumerable.Range(0,3).Select(i=>new Socket_Base{worldPosition=new Vector3(i*.1f,0,0)}).ToArray();public HashSet<Socket_Base> Occupied=new HashSet<Socket_Base>();public Vector2[] Polygon;public bool IsOccupied(Socket_Base s)=>Occupied.Contains(s);public Cupboard GetBuildingPrivilege()=>TC;}
+class PlanterBoxStatic:PlanterBox{}
+class Socket_Base {public bool female=true;public Vector3 worldPosition;}
+class ItemInfo {public string shortname="seed.pumpkin";}
+class InstanceData {public int dataInt;}
+class ItemContainer {public List<Item> itemList=new List<Item>();public bool Reject;}
+class Inventory {public ItemContainer containerBelt=new ItemContainer(),containerMain=new ItemContainer();public Item Backpack;public Item GetBackpackWithInventory()=>Backpack;}
+class BasePlayer:BaseEntity {public ulong userID=1;public bool IsConnected=true,IsNpc,Dead,IsInCreativeMode;public bool IsDead()=>Dead;public Inventory inventory=new Inventory();public Item Held;public Planner Planner;public bool Full;public int Bag;public Item GetActiveItem()=>Held;public BaseEntity GetHeldEntity()=>Planner;public void UpdateActiveItem(int uid){Held=inventory.containerBelt.itemList.FirstOrDefault(i=>i.uid==uid);Planner=new Planner{Player=this};}public void GiveItem(Item item){PlantLink.GiveForTest(this,item);if(Full)item.Drop(transform.position+new Vector3(9,0,0),Vector3.up);else{Bag+=item.amount;item.parent=inventory.containerMain;inventory.containerMain.itemList.Add(item);}}}
+class Item {public ItemInfo info=new ItemInfo();public InstanceData instanceData;public int amount=1,position,uid;public bool Removed,FailDrop;public ItemContainer parent,contents;public Vector3 LastDrop;public int DropCalls;public bool IsRemoved()=>Removed;public bool MoveToContainer(ItemContainer container,int slot){if(container.Reject)return false;parent?.itemList.Remove(this);parent=container;position=slot;container.itemList.Add(this);return true;}public BaseEntity Drop(Vector3 p,Vector3 velocity){int state=PlantLink.DropBeforeTest(this,ref p,ref velocity);LastDrop=p;DropCalls++;BaseEntity result=FailDrop?null:new BaseEntity();if(result!=null){Removed=true;parent?.itemList.Remove(this);parent=null;}PlantLink.DropAfterTest(this,result,state);return result;}}
+static class PlantProperties {public enum State {Seedling,Mature,Ripe,Dying}}
+class Properties {public ItemInfo SeedItem=new ItemInfo();public object removeDyingItem=new object();}
+class Genes {public int Value;}
+static class GrowableGeneEncoding {public static int EncodeGenesToInt(Genes g)=>g.Value;}
+class GrowableEntity:BaseEntity {public Properties Properties=new Properties();public Genes Genes=new Genes{Value=17};public PlantProperties.State State=PlantProperties.State.Ripe;public int harvests;public bool FailPick,FailClear,MultiHarvest,Immediate,CloneAllowed=true;public Action OnPick;public bool CanClone(BasePlayer p)=>CloneAllowed&&State!=PlantProperties.State.Dying;public void PickFruit(BasePlayer p,bool eat=false){if(FailPick)return;harvests++;p.GiveItem(new Item{amount=5});if(Immediate)Die();else State=MultiHarvest?PlantProperties.State.Mature:PlantProperties.State.Dying;OnPick?.Invoke();}public void RemoveDying(BasePlayer p){if(FailClear)return;p.GiveItem(new Item());Die();}public void TakeClones(BasePlayer p){if(!CanClone(p))return;p.GiveItem(new Item{amount=2});Die();}void Die(){IsDestroyed=true;(Parent as PlanterBox)?.children.Remove(this);}}
+class Deployable {public uint prefabID=1;}
+class Construction {public struct Target {public BaseEntity entity;public Ray ray;public Vector3 position,normal,rotation;public BasePlayer player;public bool valid,buildingBlocked;public Socket_Base socket;public Vector3 GetWorldPosition()=>entity.transform.TransformPoint(socket.worldPosition);}}
+static class PrefabAttribute {public static Server server=new Server();public class Server {public T Find<T>(uint id) where T:new()=>new T();}}
+class Planner:BaseEntity {public BasePlayer Player;public bool Reject;public BasePlayer GetOwnerPlayer()=>Player;public Item GetItem()=>Player.Held;public Deployable GetDeployable()=>new Deployable();public BaseEntity DoBuild(Construction.Target target,Construction c){if(Reject)return null;var seed=Player.Held;seed.amount--;var p=(PlanterBox)target.entity;p.Occupied.Add(target.socket);var crop=new GrowableEntity{Parent=p};p.children.Add(crop);if(seed.amount==0){seed.Removed=true;seed.parent?.itemList.Remove(seed);seed.parent=null;Item old=Player.Held;Player.Held=null;PlantLink.HandForTest(Player,old,null);}return crop;}}
+static class AccessTools {public static FieldInfo Field(Type t,string n)=>t.GetField(n,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic);}
+class Harmony {public void UnpatchAll(string id){}}
+class PlantLink {
+'''
+
+METHODS = ('IsSeedOrCloneType','IsPlantable','SeedKey','CarriedItems','CarriedAmount','CanUseFloor','CropKey','HarvestCount',
+           'Capture','FruitPre','ClonePre','ClearPre','CollectFinal','BuildPre','BuildFinal','QueueTrigger',
+           'GivePre','DropPre','DropPost','DropFinal','ScopedTarget','PlannerLosPre','PlacementLosPre','PlacementPre','PlacementFinal','PlacementDistance',
+           'Cross','ConvexHull','SegmentDistance','PolygonGap','FindFloor','BeginBatch','ValidBatch','ValidWork','RunBatches','CollectLinked',
+           'AcquireSeed','PlantLinked','FloorItemChanged','FinishBatch','RetryDrops','RestoreDropHandoff','StopLinking','DisableFloor')
+DATA = SOURCE[SOURCE.index('        private const string LinkPatchId'):SOURCE.index('        private void InitLinking')]
+
+HARNESS = r'''
+static readonly MethodInfo TakeClonesMethod=typeof(GrowableEntity).GetMethod("TakeClones");
+readonly Queue<Action> ticks=new Queue<Action>();public List<object[]> Summaries=new List<object[]>();public int Errors;
+static bool CanUse(BasePlayer p,PlanterBox b)=>p!=null&&b!=null&&!b.IsDestroyed&&b.Allowed;
+static bool InReach(BasePlayer p,GrowableEntity c,float r)=>Vector3.Distance(p.transform.position,c.transform.position)<=r;
+
+void NextTick(Action a)=>ticks.Enqueue(a);void Flush(){while(ticks.Count>0)ticks.Dequeue()();}
+void Say(BasePlayer p,string key,params object[] args){if(key=="LinkSummary")Summaries.Add(args);}
+string Text(BasePlayer p,string key)=>key;void PrintError(string text){Errors++;}
+static Socket_Base[] FemaleSockets(PlanterBox p)=>p.Sockets.Where(s=>s.female).ToArray();
+static Geometry ReadGeometry(PlanterBox p,bool polygon=true)=>p==null||p.IsDestroyed||!p.Supported||p.buildingID==0?null:new Geometry{Planter=p,Building=p.buildingID,Height=p.Height,Polygon=p.Polygon??Square(p.transform.position.x,p.transform.position.z),Position=p.transform.position,Rotation=p.transform.rotation};
+static Vector2[] Square(float x,float z)=>new[]{new Vector2(x-1.4f,z-1.4f),new Vector2(x+1.4f,z-1.4f),new Vector2(x+1.4f,z+1.4f),new Vector2(x-1.4f,z+1.4f)};
+public static void GiveForTest(BasePlayer p,Item i)=>GivePre(p,i);
+public static int DropBeforeTest(Item i,ref Vector3 p,ref Vector3 v){int s;DropPre(i,ref p,ref v,out s);return s;}
+public static void DropAfterTest(Item i,BaseEntity e,int s)=>DropPost(i,e,s);
+public static void HandForTest(BasePlayer p,Item o,Item n)=>linkInstance?.FloorItemChanged(p,o,n);
+static int checks;static void Check(bool b,string label){checks++;if(!b)throw new Exception(label);}
+static (PlantLink t,BasePlayer p,PlanterBox root,FloorMode mode) Setup(){BaseNetworkable.serverEntities.Clear();Time.realtimeSinceStartup=100;var t=new PlantLink{linkingReady=true};linkInstance=t;var p=new BasePlayer();var root=AddPlanter(0);var mode=new FloorMode{Player=p,Actions=LinkAction.Harvest|LinkAction.Clone|LinkAction.Plant|LinkAction.Clear};t.floors[p.userID]=mode;return(t,p,root,mode);}
+static PlanterBox AddPlanter(float x,float y=0,uint building=1){var p=new PlanterBox{buildingID=building,Height=y};p.transform.position=new Vector3(x,y,0);p.net.ID.Value=(ulong)BaseNetworkable.serverEntities.Count+1;BaseNetworkable.serverEntities.Add(p);return p;}
+static GrowableEntity Crop(PlanterBox p,int genes=17,PlantProperties.State state=PlantProperties.State.Ripe,string type="seed.pumpkin"){var c=new GrowableEntity{Parent=p,State=state,Genes=new Genes{Value=genes}};c.Properties.SeedItem.shortname=type;c.net.ID.Value=(ulong)p.children.Count+1;c.transform.position=p.transform.position;p.children.Add(c);return c;}
+static Item Seed(BasePlayer p,int amount=1,int? genes=17,string type="clone.pumpkin",bool belt=true){var i=new Item{info=new ItemInfo{shortname=type},amount=amount,instanceData=genes.HasValue?new InstanceData{dataInt=genes.Value}:null,uid=p.inventory.containerBelt.itemList.Count+p.inventory.containerMain.itemList.Count+1};i.MoveToContainer(belt?p.inventory.containerBelt:p.inventory.containerMain,0);return i;}
+static Trigger PlantTrigger(BasePlayer p,PlanterBox root,FloorMode mode,Item seed,bool exhausted=false){if(exhausted){seed.amount=0;seed.Removed=true;seed.parent?.itemList.Remove(seed);seed.parent=null;p.Held=null;}else p.Held=seed;root.Occupied.Add(root.Sockets[0]);p.Planner=new Planner{Player=p};return new Trigger{Player=p,Root=root,Mode=mode,Action=LinkAction.Plant,Key=seed.info.shortname+":"+(seed.instanceData==null?"none":"gene:"+seed.instanceData.dataInt),Seed=seed,SeedAmount=seed.amount+1,SelectedAfter=p.Held};}
+static void ManualHarvest(PlantLink t,BasePlayer p,GrowableEntity c){Trigger s;FruitPre(c,p,false,out s);c.PickFruit(p);CollectFinal(c,s,null);t.Flush();}
+static void Drain(PlantLink t){for(int i=0;i<1000&&t.batches.Count>0;i++)t.RunBatches();Check(t.batches.Count==0,"batch eventually stops");}
+static void Main(){
+var x=Setup();AddPlanter(3);AddPlanter(6);AddPlanter(6,3);AddPlanter(9,0,2);bool huge;Check(x.t.FindFloor(x.p,x.root,out huge).Count==3&&!huge,"BFS follows same-floor chain, excludes upper floor and neighboring building");
+x=Setup();AddPlanter(3,.3f);AddPlanter(6,.6f);Check(x.t.FindFloor(x.p,x.root,out huge).Count==2,"height anchored at root, no stair drift");
+x=Setup();var denied=AddPlanter(3);denied.TC.Authorized=false;AddPlanter(6);Check(x.t.FindFloor(x.p,x.root,out huge).Count==1,"unauthorized planter cannot bridge to remote farm");
+x=Setup();for(int i=1;i<=512;i++)AddPlanter(i*3);Check(x.t.FindFloor(x.p,x.root,out huge).Count==0&&huge,"oversized connected farm fails before bulk mutations");
+var triangle=ConvexHull(new[]{new Vector2(0,0),new Vector2(2,0),new Vector2(0,2),new Vector2(.2f,.2f),new Vector2(0,0)});Check(triangle.Length==3,"hull retains triangular footprint");Check(PolygonGap(triangle,ConvexHull(new[]{new Vector2(2,2),new Vector2(3,2),new Vector2(2,3)}))>1.4f,"triangle empty corner not treated as a rectangle");Check(Math.Abs(PolygonGap(Square(0,0),Square(3,0))-.2f)<.0001f,"actual edge spacing");
+x=Setup();var manual=Crop(x.root);var linked=AddPlanter(3);Crop(linked);var otherGenes=Crop(linked,18);var otherSpecies=Crop(linked,17,type:"seed.corn");var immature=Crop(linked,17,PlantProperties.State.Seedling);ManualHarvest(x.t,x.p,manual);var batch=x.t.batches[x.p.userID];Drain(x.t);Check(batch.Harvested==2&&batch.Cleared==2&&batch.InBag==12&&batch.Dropped==0&&batch.Skipped==1,"mature matching species/genes harvested and cleared with exact totals");Check(!otherGenes.IsDestroyed&&!otherSpecies.IsDestroyed&&!immature.IsDestroyed,"different genes/species and unripe preserved");
+x=Setup();x.p.Full=true;manual=Crop(x.root);linked=AddPlanter(3);Crop(linked);ManualHarvest(x.t,x.p,manual);batch=x.t.batches[x.p.userID];x.p.transform.position=new Vector3(20,0,0);Drain(x.t);Check(batch.Dropped==12&&batch.InBag==0&&batch.Harvested==2&&batch.Cleared==2,"full inventory still finishes native harvest/clear, all output counted");
+x=Setup();manual=Crop(x.root);manual.MultiHarvest=true;ManualHarvest(x.t,x.p,manual);Drain(x.t);Check(!manual.IsDestroyed&&manual.State==PlantProperties.State.Mature,"multi-harvest living plant preserved");
+x=Setup();manual=Crop(x.root);manual.Immediate=true;ManualHarvest(x.t,x.p,manual);batch=x.t.batches[x.p.userID];Drain(x.t);Check(batch.Harvested==1&&batch.Cleared==0,"destroyed native crop counted via managed harvest counter");
+x=Setup();manual=Crop(x.root,17,PlantProperties.State.Seedling);var clone=Crop(AddPlanter(3),17,PlantProperties.State.Seedling);Trigger state;ClonePre(manual,x.p,out state);manual.TakeClones(x.p);CollectFinal(manual,state,null);x.t.Flush();batch=x.t.batches[x.p.userID];Drain(x.t);Check(batch.Cloned==2&&batch.InBag==4&&clone.IsDestroyed,"immature clone uses native availability and same genes");
+x=Setup();manual=Crop(x.root);x.t.automaticDepth=1;FruitPre(manual,x.p,false,out state);Check(state==null,"automatic callback never triggers another batch");x.t.automaticDepth=0;FruitPre(manual,x.p,true,out state);Check(state==null,"eating fruit cannot trigger a harvest batch");
+x=Setup();manual=Crop(x.root);manual.FailPick=true;ManualHarvest(x.t,x.p,manual);Check(x.t.batches.Count==0&&x.t.pendingTriggers.Count==0&&x.t.delivery==null,"rejected native harvest creates no batch and restores delivery");
+x=Setup();manual=Crop(x.root);FruitPre(manual,x.p,false,out state);var err=new Exception();Check(CollectFinal(manual,state,err)==err&&x.t.delivery==null,"native exception preserved, scoped delivery restored");
+x=Setup();var seed=Seed(x.p,3);linked=AddPlanter(3);var mixed=Crop(linked,18);var trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];Check(batch.Work.Count==5,"plant queue includes all empty slots of mixed planter");Drain(x.t);Check(batch.Planted==4&&batch.Remaining==2&&batch.StopReason=="NoSeeds"&&!mixed.IsDestroyed,"plant until matching seedlings exhausted; report remaining, leave existing plant");
+x=Setup();seed=Seed(x.p,1);var matching=Seed(x.p,2,belt:false);var wrong=Seed(x.p,5,18,belt:false);trigger=PlantTrigger(x.p,x.root,x.mode,seed,true);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];Drain(x.t);Check(batch.Planted==3&&matching.Removed&&wrong.amount==5,"final manual seed exhaustion refills exact carried gene template");
+x=Setup();seed=Seed(x.p,1,genes:null,type:"seed.corn");matching=Seed(x.p,2,genes:null,type:"seed.corn",belt:false);wrong=Seed(x.p,4,genes:0,type:"seed.corn",belt:false);trigger=PlantTrigger(x.p,x.root,x.mode,seed,true);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];Drain(x.t);Check(batch.Planted==3&&wrong.amount==4,"no-gene seed refill stays separate from encoded zero");
+x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];var tool=new Item{info=new ItemInfo{shortname="hammer"}};x.p.Held=tool;x.t.FloorItemChanged(x.p,seed,tool);Drain(x.t);Check(batch.Planted==1&&seed.amount==10&&batch.StopReason=="SeedChanged","manual tool switch stops planting without extra cost");
+x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];x.root.TC.Authorized=false;Drain(x.t);Check(batch.Planted==1&&seed.amount==10,"permission revoked before work prevents placement");
+x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];x.root.transform.position+=new Vector3(.1f,0,0);Drain(x.t);Check(batch.Planted==1&&seed.amount==10,"moved root invalidates snapshot");
+x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];x.p.IsConnected=false;Drain(x.t);Check(batch.Planted==1&&seed.amount==10,"disconnect preserves completed part and stops remaining work");
+x=Setup();seed=Seed(x.p,30);for(int i=1;i<5;i++)AddPlanter(i*3);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];x.t.RunBatches();Check(batch.Planted==9&&batch.Cursor==8,"per-player tick budget includes attempts");x.t.DisableFloor(x.p.userID,"Manual",false);Check(x.t.batches.Count==0&&seed.amount==22&&batch.Remaining==6,"off retains completed placements, no rollback or replay");
+x=Setup();var output=new Delivery{Player=x.p};x.t.delivery=output;var reward=new Item{amount=7};GivePre(x.p,reward);reward.Drop(new Vector3(100,0,100),Vector3.up);Check(output.Dropped==7&&Vector3.Distance(reward.LastDrop,x.p.transform.position+Vector3.up*.25f)<.001f,"native overflow relocated to current player feet");var unrelated=new Item{amount=8};unrelated.Drop(new Vector3(99,0,0),Vector3.up);Check(output.Dropped==7&&unrelated.LastDrop.x==99,"unrelated drop unchanged");
+reward=new Item{amount=9,FailDrop=true};GivePre(x.p,reward);reward.Drop(Vector3.zero,Vector3.zero);Check(output.Failed&&output.Dropped==7&&x.t.failedDrops.Count==1&&!reward.Removed,"failed drop retains actual item and never counts it delivered");x.t.StopLinking();var t2=new PlantLink();linkInstance=t2;t2.RestoreDropHandoff();Check(t2.failedDrops.Count==1&&ReferenceEquals(t2.failedDrops[0].Item,reward),"hot reload handoff retains same item rather than recreating output");reward.FailDrop=false;x.p.transform.position=new Vector3(55,0,0);t2.RetryDrops();t2.RetryDrops();Check(t2.failedDrops.Count==0&&reward.Removed&&reward.DropCalls==3&&reward.LastDrop.x==55,"recovery follows player, success removes retry exactly once");
+x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];var construction=new Construction();var target=new Construction.Target{entity=x.root,player=x.p,socket=x.root.Sockets[1],position=x.root.transform.position,valid=true};x.t.plantScope=new PlantScope{Batch=batch,Planner=x.p.Planner,Component=construction,Target=target};x.t.automaticDepth=1;bool result=false;Check(!PlannerLosPre(target,construction,ref result)&&result,"only authorized scoped automatic target relaxes remote LOS");target.socket=x.root.Sockets[2];result=false;Check(PlannerLosPre(target,construction,ref result)&&!result,"other socket cannot inherit scoped LOS");x.t.automaticDepth=0;Check(PlannerLosPre(x.t.plantScope.Target,construction,ref result),"ordinary and nearby placement retain native LOS");x.t.plantScope.DistanceAllowed=true;var pos=x.t.plantScope.Target.GetWorldPosition();Check(PlacementDistance(pos,new Vector3(99,0,0))==0&&PlacementDistance(new Vector3(8,0,0),new Vector3(99,0,0))>90,"distance relaxation only affects exact scoped placement");x.t.plantScope=null;Check(PlacementDistance(Vector3.zero,new Vector3(9,0,0))==9,"distance fully native outside scope");
+x=Setup();seed=Seed(x.p,1);matching=Seed(x.p,3,belt:false);matching.parent.itemList.Remove(matching);x.p.inventory.Backpack=new Item{contents=new ItemContainer()};matching.parent=x.p.inventory.Backpack.contents;matching.parent.itemList.Add(matching);trigger=PlantTrigger(x.p,x.root,x.mode,seed,true);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];Drain(x.t);Check(batch.Planted==3&&matching.amount==1,"native carried backpack can supply strictly matching seedlings");
+x=Setup();manual=Crop(x.root);var changed=Crop(AddPlanter(3));ManualHarvest(x.t,x.p,manual);batch=x.t.batches[x.p.userID];changed.Genes.Value=99;Drain(x.t);Check(batch.Harvested==1&&!changed.IsDestroyed,"recheck actual genes immediately before collection");
+x=Setup();manual=Crop(x.root);manual.FailClear=true;ManualHarvest(x.t,x.p,manual);batch=x.t.batches[x.p.userID];Drain(x.t);Check(batch.Harvested==1&&batch.Cleared==0&&!manual.IsDestroyed&&batch.Skipped==1,"failed native clear preserves dying crop, no false success");
+x=Setup();manual=Crop(x.root);FruitPre(manual,x.p,false,out state);manual.PickFruit(x.p);CollectFinal(manual,state,null);x.t.DisableFloor(x.p.userID,"Manual",false);x.t.Flush();Check(x.t.batches.Count==0&&manual.State==PlantProperties.State.Dying,"off cancels pending callback; no deferred work after mode closed");
+x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];Time.realtimeSinceStartup+=181;x.t.RunBatches();Check(batch.Planted==1&&seed.amount==10&&x.t.batches.Count==0,"stale batch has finite lifetime and never resumes automatically");
+x=Setup();x.t.delivery=new Delivery{Player=x.p};reward=new Item{amount=4};GivePre(x.p,reward);var dropError=new Exception("failed spawn");Check(DropFinal(reward,null,4,dropError)==dropError&&x.t.failedDrops.Count==1&&x.t.delivery.Dropped==0,"throwing native drop retains original item, preserves exception and never claims delivery");x.t.failedDrops.Clear();x.t.delivery=null;
+x=Setup();for(int user=1;user<=10;user++){var player=user==1?x.p:new BasePlayer{userID=(ulong)user};var farm=user==1?x.root:AddPlanter(user*100,building:(uint)user);for(int j=1;j<7;j++)AddPlanter(farm.transform.position.x+j*3,building:(uint)user);var mode=new FloorMode{Player=player,Actions=LinkAction.Plant};x.t.floors[player.userID]=mode;var stock=Seed(player,100);x.t.BeginBatch(PlantTrigger(player,farm,mode,stock));}x.t.RunBatches();Check(x.t.batches.Values.Sum(b=>b.Cursor)==64,"global tick budget caps simultaneous players at 64 attempts");for(int tick=0;tick<3;tick++)x.t.RunBatches();Check(x.t.batches.Values.All(b=>b.Cursor>0),"rotating start lets later players progress");
+x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];x.p.Planner.Reject=true;Drain(x.t);Check(seed.amount==10&&batch.Planted==1&&batch.Skipped==2&&batch.Remaining==2,"native placement rejection does not charge seeds and summary counts still-empty attempted slots");
+Console.WriteLine(checks+" production PlantLink behavior checks passed (stand-ins, not live acceptance).");
+}
+}
+'''
+
+
+def run(dotnet, program, extra=''):
+    with tempfile.TemporaryDirectory(prefix='plantlink-tests-') as folder:
+        work = Path(folder)
+        (work / 'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
+        (work / 'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><NoWarn>0649</NoWarn></PropertyGroup>'+extra+'</Project>')
+        (work / 'Program.cs').write_text(program)
+        subprocess.run([dotnet,'run','--project',str(work / 'Test.csproj'),'--verbosity','quiet'],check=True)
+
+
+def check_native(dotnet):
+    cecil = ROOT / 'carbon/managed/lib/Mono.Cecil.dll'
+    assembly = ROOT / 'RustDedicated_Data/Managed/Assembly-CSharp.dll'
+    program = r'''using System;using System.Linq;using Mono.Cecil;using Mono.Cecil.Cil;
+class Check {static void Main(){using var m=ModuleDefinition.ReadModule(@"ASSEMBLY");
+var type=m.Types.Single(t=>t.Name=="Construction");var method=type.Methods.Single(x=>x.Name=="UpdatePlacement"&&x.Parameters.Count==3&&x.Parameters[2].ParameterType.FullName=="Construction/Target&");
+var il=method.Body.Instructions;int found=0;for(int i=0;i+2<il.Count;i++)if(il[i].Operand is MethodReference call&&call.DeclaringType.FullName=="UnityEngine.Vector3"&&call.Name=="Distance"&&il[i+2].Operand is FieldReference f&&f.Name=="maxplaceDistance")found++;
+if(found!=1)throw new Exception("Placement distance patch pattern changed");
+void Target(string owner,string name,string[] args,string[] names){var t=m.Types.Single(x=>x.Name==owner);var hits=t.Methods.Where(x=>x.Name==name&&x.Parameters.Select(p=>p.ParameterType.FullName).SequenceEqual(args)).ToArray();if(hits.Length!=1||!hits[0].Parameters.Select(p=>p.Name).SequenceEqual(names))throw new Exception(owner+"."+name+" patch signature changed");}
+Target("GrowableEntity","PickFruit",new[]{"BasePlayer","System.Boolean"},new[]{"player","eat"});Target("GrowableEntity","TakeClones",new[]{"BasePlayer"},new[]{"player"});Target("GrowableEntity","RemoveDying",new[]{"BasePlayer"},new[]{"receiver"});
+Target("Planner","DoBuild",new[]{"Construction/Target","Construction"},new[]{"target","component"});
+Target("Planner","HasLineOfSight",new[]{"BasePlayer","UnityEngine.Vector3","Construction/Target","Construction"},new[]{"player","deployPos","target","component"});
+Target("Planner","HasLineOfSight",new[]{"Construction/Placement&","Construction","Construction/Target"},new[]{"placement","construction","target"});
+Target("Construction","UpdatePlacement",new[]{"UnityEngine.Transform","Construction","Construction/Target&"},new[]{"transform","common","target"});
+Target("BasePlayer","GiveItem",new[]{"Item","BaseEntity/GiveItemReason","GiveItemOptions"},new[]{"item","reason","options"});
+Target("Item","Drop",new[]{"UnityEngine.Vector3","UnityEngine.Vector3","UnityEngine.Quaternion"},new[]{"vPos","vVelocity","rotation"});
+if(!m.Types.Single(t=>t.Name=="GrowableEntity").Fields.Any(f=>f.Name=="harvests"&&f.FieldType.FullName=="System.Int32"))throw new Exception("Harvest counter changed");
+Console.WriteLine("PASS: 9 native patch signatures, harvest counter and unique placement IL pattern match installed assemblies; no game execution.");}}
+'''.replace('ASSEMBLY',str(assembly))
+    extra='<ItemGroup><Reference Include="Mono.Cecil"><HintPath>'+str(cecil)+'</HintPath></Reference></ItemGroup>'
+    run(dotnet,program,extra)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dotnet',default='dotnet')
+    args=parser.parse_args()
+    run(args.dotnet,STUBS+DATA+'\n'.join(member(n) for n in METHODS)+HARNESS)
+    check_native(args.dotnet)
+
+
+if __name__=='__main__':
+    main()
