@@ -137,3 +137,9 @@ Oil Rig|Bradley|Heli|Farming Aura|Daily Check-in & Reward Draws|Personal Mini|Da
 ## 2026-10-03：服务器描述加入 QQ 群
 
 服主要求招引未进服玩家，沿用 `/info` 中已公开的 QQ 群 957294766，加入服务器描述第一行 `QQ 群：957294766 | QQ group: 957294766`，保留清档与全部中英玩法简介。配置模板 `config-templates/server-list/server.cfg` 同步；两份正式 cfg 仅改描述行，通过 RCON 当前生效，无重启、无全量写配置。10:33 后读取实际 `server.description` 已含群号；服务器列表缓存刷新及客户端展示仍待验收。备份、菜单时间 HUD 及回退见[菜单更新记录](server-menu-update-2026-10-01.md#2026-10-03qq群与游戏时间-hud)。
+
+## 2026-10-08 种植联动说明已部署
+
+按服主要求部署 PlantLink 0.2.0 并更新 `/info`。欢迎页和种植页同步中英文说明：整层手动触发播种、成熟收获/枯株清理及取克隆，混种盆空位、种苗不足、基因匹配、满包脚边落地，以及仍保留的 `/paura` 附近模式。页面依赖由 PlantAura 改为 PlantLink，保留 `aura` 导航 ID；删除已卸载 FarmTools 的旧命令说明。
+
+运行配置与模板有既有差异，本次只合并这两个页面的种植内容，其他正文和设置按 JSON 路径核对未变。指南生产导航/CUI 生成检查 1917 项通过。Server Info 0.6.0 于 12:22:56（Asia/Shanghai）重新加载，最终失败插件 0 个；请求回复超时后按日志和独立状态核实成功，未重复部署。源码未改，中文/英文实际客户端显示仍待服主自行验收。备份、插件替换与回退详见[PlantLink 部署记录](plant-link-development-2026-10-08.md)。

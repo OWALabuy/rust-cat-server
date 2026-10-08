@@ -270,8 +270,8 @@
                   "En": "Farming & conveniences"
                 },
                 "Body": {
-                  "Zh": "种植光环、建筑批量升级、战利品回收、每日奖励、随身飞机；玩法说明按栏目查看。",
-                  "En": "Farming aura, bulk building upgrades, loot buyback, daily rewards and a personal mini. Browse the categories for details."
+                  "Zh": "种植联动（整层/附近）、建筑批量升级、战利品回收、每日奖励、随身飞机；按栏目查看说明。",
+                  "En": "PlantLink floor linking and nearby aura, bulk upgrades, loot buyback, daily rewards and a personal mini. Browse the categories for details."
                 }
               },
               {
@@ -759,55 +759,55 @@
           {
             "Id": "aura",
             "Title": {
-              "Zh": "种植光环",
-              "En": "Farming Aura"
+              "Zh": "种植联动",
+              "En": "PlantLink Farming"
             },
             "Summary": {
-              "Zh": "自动收获与补种，基因、品种和种苗仍由你选择。",
-              "En": "Harvest and replant while keeping your choice of genes, crops and planting stock."
+              "Zh": "手动操作一株联动整层；原附近光环仍可用。",
+              "En": "One manual action links the floor; the nearby aura remains available."
             },
-            "RequiredPlugin": "PlantAura",
+            "RequiredPlugin": "PlantLink",
             "Visible": true,
             "OxideGroup": "",
             "Blocks": [
               {
                 "Heading": {
-                  "Zh": "开启光环",
-                  "En": "Start the aura"
+                  "Zh": "整层入口",
+                  "En": "Start floor linking"
                 },
                 "Body": {
-                  "Zh": "手持种子或克隆体输入 /paura，收获成熟作物并补种；空手开启则只收获。/paura off 关闭。",
-                  "En": "Hold seeds or clones and use /paura to harvest ripe crops and replant. With empty hands it harvests only. /paura off stops it."
+                  "Zh": "/plink 开启整层模式，手动种一株、收一株或取克隆触发一批。/plink p、h、c 可选操作；/plink preview 查看相邻盆群和空位。",
+                  "En": "Use /plink, then manually plant, harvest or clone one crop to trigger a batch. /plink p, /plink h or /plink c selects actions. /plink preview counts linked planters and empty slots."
                 }
               },
               {
                 "Heading": {
-                  "Zh": "权限与范围",
-                  "En": "Access & range"
+                  "Zh": "范围、基因与种苗",
+                  "En": "Area, genes & stock"
                 },
                 "Body": {
-                  "Zh": "默认 4 米内，需本人/队友种植盆及建造权限。补种实际消耗种苗，续手按同种道具和基因匹配。",
-                  "En": "Default range is 4 m. Use your or your team's planters with building access. Replanting consumes stock; automatic refills match the item and genes."
+                  "Zh": "同建筑、同层的相邻本人/队友盆，需建造及目标工具柜权限。收获/克隆严格匹配品种与基因。播种填所有空位（含混种盆），只耗随身匹配种苗；用尽汇总剩余空位，不从箱子取苗。",
+                  "En": "Links accessible adjacent planters on one building floor. Harvest/clone matches crop and genes. Planting fills all empty slots, including mixed planters, using carried matching stock; shortage reports unfilled slots."
                 }
               },
               {
                 "Heading": {
-                  "Zh": "取克隆与手动工具",
-                  "En": "Clones & manual tools"
+                  "Zh": "收集与关闭",
+                  "En": "Collecting & stopping"
                 },
                 "Body": {
-                  "Zh": "/paura c p 取克隆并补种。/harvestall、/cloneall、/plantall 是手动批量工具；/genes 查看基因。",
-                  "En": "/paura c p collects clones and replants. /harvestall, /cloneall and /plantall are manual bulk tools. /genes inspects genes."
+                  "Zh": "收成熟株并清理枯株，取克隆按原生条件；满包产物掉在本人脚边。整层模式保持开启，/plink off 关闭；死亡、断线或重载也关闭。/plink help 查看完整用法。",
+                  "En": "Harvesting picks ripe crops and clears dying plants. Cloning uses native stage rules. Overflow drops at your feet. /plink off stops linking; death, disconnect or reload also close it. /plink help shows full usage."
                 }
               },
               {
                 "Heading": {
-                  "Zh": "停止与空间",
-                  "En": "Stopping & inventory"
+                  "Zh": "附近光环仍保留",
+                  "En": "Nearby aura"
                 },
                 "Body": {
-                  "Zh": "背包空间不足会跳过作物；切换工具或 30 秒无成功操作后自动关闭。/paura help 查看完整用法。",
-                  "En": "Plants are skipped when inventory space is insufficient. Switching tools or 30 seconds without a successful action stops the aura. /paura help lists full usage."
+                  "Zh": "/paura h p 附近收获补种，/paura c p 取克隆补种；范围 1–4 米，默认 4 米。附近满包跳过作物，切工具或 30 秒无成功操作关闭。/paura help 查看用法。与整层模式不能同时开启。",
+                  "En": "/paura keeps the nearby aura: h p harvests/replants; c p clones/replants. Range 1–4 m, default 4. Full inventory skips crops. It stops on tool switch or 30 s without success. /paura help lists usage."
                 }
               }
             ]

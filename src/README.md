@@ -29,7 +29,7 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 ## 种植联动
 
-[PlantLink.cs](plugins/PlantLink.cs) 0.2.0 沿 [PlantAura.cs](plugins/PlantAura.cs) 0.1.2 演进；复用 Farm Tools 的 MIT 种植插槽逻辑，来源和许可证保存在 [PlantLink.NOTICE.md](plugins/PlantLink.NOTICE.md)。`/plink` 提供同层播种、成熟收获/枯株清理及取克隆，`/paura` 保留附近光环。两份源码用于演进与回退，运行时只能加载其中一份，不能同时注册旧命令。首版离线技术验证通过，尚未部署；迁移、故障边界和待验项目见[开发记录](../docs/plant-link-development-2026-10-08.md)。
+[PlantLink.cs](plugins/PlantLink.cs) 0.2.0 沿 [PlantAura.cs](plugins/PlantAura.cs) 0.1.2 演进；复用 Farm Tools 的 MIT 种植插槽逻辑，来源和许可证保存在 [PlantLink.NOTICE.md](plugins/PlantLink.NOTICE.md)。`/plink` 提供同层播种、成熟收获/枯株清理及取克隆，`/paura` 保留附近光环。两份源码用于演进与回退，运行时只能加载其中一份，不能同时注册旧命令。首版离线技术验证通过，2026-10-08 已按服主要求部署并更新 `/info`，游戏内验收待反馈；迁移、故障边界和待验项目见[开发记录](../docs/plant-link-development-2026-10-08.md)。
 
 ## 移动遭遇活动
 
