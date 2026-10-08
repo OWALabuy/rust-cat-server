@@ -66,20 +66,21 @@ class PlantLink {
 '''
 
 METHODS = ('IsSeedOrCloneType','IsPlantable','SeedKey','CarriedItems','CarriedAmount','CanUseFloor','CropKey','HarvestCount',
-           'Capture','FruitPre','ClonePre','ClearPre','CollectFinal','BuildPre','BuildFinal','QueueTrigger',
+           'TouchFloor','ExpireFloorModes','Capture','FruitPre','ClonePre','ClearPre','CollectFinal','BuildPre','BuildFinal','QueueTrigger',
            'GivePre','DropPre','DropPost','DropFinal','ScopedTarget','PlannerLosPre','PlacementLosPre','PlacementPre','PlacementFinal','PlacementDistance',
            'Cross','ConvexHull','SegmentDistance','PolygonGap','FindFloor','BeginBatch','ValidBatch','ValidWork','RunBatches','CollectLinked',
            'AcquireSeed','PlantLinked','FloorItemChanged','FinishBatch','RetryDrops','RestoreDropHandoff','StopLinking','DisableFloor')
 DATA = SOURCE[SOURCE.index('        private const string LinkPatchId'):SOURCE.index('        private void InitLinking')]
 
 HARNESS = r'''
+const float IdleSeconds=30;
 static readonly MethodInfo TakeClonesMethod=typeof(GrowableEntity).GetMethod("TakeClones");
-readonly Queue<Action> ticks=new Queue<Action>();public List<object[]> Summaries=new List<object[]>();public int Errors;
+readonly Queue<Action> ticks=new Queue<Action>();public List<object[]> Summaries=new List<object[]>();public int Errors,IdleNotices;
 static bool CanUse(BasePlayer p,PlanterBox b)=>p!=null&&b!=null&&!b.IsDestroyed&&b.Allowed;
 static bool InReach(BasePlayer p,GrowableEntity c,float r)=>Vector3.Distance(p.transform.position,c.transform.position)<=r;
 
 void NextTick(Action a)=>ticks.Enqueue(a);void Flush(){while(ticks.Count>0)ticks.Dequeue()();}
-void Say(BasePlayer p,string key,params object[] args){if(key=="LinkSummary")Summaries.Add(args);}
+void Say(BasePlayer p,string key,params object[] args){if(key=="LinkSummary")Summaries.Add(args);if(key=="LinkOff"&&args[0].ToString()=="Idle")IdleNotices++;}
 string Text(BasePlayer p,string key)=>key;void PrintError(string text){Errors++;}
 static Socket_Base[] FemaleSockets(PlanterBox p)=>p.Sockets.Where(s=>s.female).ToArray();
 static Geometry ReadGeometry(PlanterBox p,bool polygon=true)=>p==null||p.IsDestroyed||!p.Supported||p.buildingID==0?null:new Geometry{Planter=p,Building=p.buildingID,Height=p.Height,Polygon=p.Polygon??Square(p.transform.position.x,p.transform.position.z),Position=p.transform.position,Rotation=p.transform.rotation};
@@ -89,7 +90,7 @@ public static int DropBeforeTest(Item i,ref Vector3 p,ref Vector3 v){int s;DropP
 public static void DropAfterTest(Item i,BaseEntity e,int s)=>DropPost(i,e,s);
 public static void HandForTest(BasePlayer p,Item o,Item n)=>linkInstance?.FloorItemChanged(p,o,n);
 static int checks;static void Check(bool b,string label){checks++;if(!b)throw new Exception(label);}
-static (PlantLink t,BasePlayer p,PlanterBox root,FloorMode mode) Setup(){BaseNetworkable.serverEntities.Clear();Time.realtimeSinceStartup=100;var t=new PlantLink{linkingReady=true};linkInstance=t;var p=new BasePlayer();var root=AddPlanter(0);var mode=new FloorMode{Player=p,Actions=LinkAction.Harvest|LinkAction.Clone|LinkAction.Plant|LinkAction.Clear};t.floors[p.userID]=mode;return(t,p,root,mode);}
+static (PlantLink t,BasePlayer p,PlanterBox root,FloorMode mode) Setup(){BaseNetworkable.serverEntities.Clear();Time.realtimeSinceStartup=100;var t=new PlantLink{linkingReady=true};linkInstance=t;var p=new BasePlayer();var root=AddPlanter(0);var mode=new FloorMode{Player=p,LastActivity=Time.realtimeSinceStartup,Actions=LinkAction.Harvest|LinkAction.Clone|LinkAction.Plant|LinkAction.Clear};t.floors[p.userID]=mode;return(t,p,root,mode);}
 static PlanterBox AddPlanter(float x,float y=0,uint building=1){var p=new PlanterBox{buildingID=building,Height=y};p.transform.position=new Vector3(x,y,0);p.net.ID.Value=(ulong)BaseNetworkable.serverEntities.Count+1;BaseNetworkable.serverEntities.Add(p);return p;}
 static GrowableEntity Crop(PlanterBox p,int genes=17,PlantProperties.State state=PlantProperties.State.Ripe,string type="seed.pumpkin"){var c=new GrowableEntity{Parent=p,State=state,Genes=new Genes{Value=genes}};c.Properties.SeedItem.shortname=type;c.net.ID.Value=(ulong)p.children.Count+1;c.transform.position=p.transform.position;p.children.Add(c);return c;}
 static Item Seed(BasePlayer p,int amount=1,int? genes=17,string type="clone.pumpkin",bool belt=true){var i=new Item{info=new ItemInfo{shortname=type},amount=amount,instanceData=genes.HasValue?new InstanceData{dataInt=genes.Value}:null,uid=p.inventory.containerBelt.itemList.Count+p.inventory.containerMain.itemList.Count+1};i.MoveToContainer(belt?p.inventory.containerBelt:p.inventory.containerMain,0);return i;}
@@ -127,8 +128,16 @@ x=Setup();manual=Crop(x.root);manual.FailClear=true;ManualHarvest(x.t,x.p,manual
 x=Setup();manual=Crop(x.root);FruitPre(manual,x.p,false,out state);manual.PickFruit(x.p);CollectFinal(manual,state,null);x.t.DisableFloor(x.p.userID,"Manual",false);x.t.Flush();Check(x.t.batches.Count==0&&manual.State==PlantProperties.State.Dying,"off cancels pending callback; no deferred work after mode closed");
 x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];Time.realtimeSinceStartup+=181;x.t.RunBatches();Check(batch.Planted==1&&seed.amount==10&&x.t.batches.Count==0,"stale batch has finite lifetime and never resumes automatically");
 x=Setup();x.t.delivery=new Delivery{Player=x.p};reward=new Item{amount=4};GivePre(x.p,reward);var dropError=new Exception("failed spawn");Check(DropFinal(reward,null,4,dropError)==dropError&&x.t.failedDrops.Count==1&&x.t.delivery.Dropped==0,"throwing native drop retains original item, preserves exception and never claims delivery");x.t.failedDrops.Clear();x.t.delivery=null;
-x=Setup();for(int user=1;user<=10;user++){var player=user==1?x.p:new BasePlayer{userID=(ulong)user};var farm=user==1?x.root:AddPlanter(user*100,building:(uint)user);for(int j=1;j<7;j++)AddPlanter(farm.transform.position.x+j*3,building:(uint)user);var mode=new FloorMode{Player=player,Actions=LinkAction.Plant};x.t.floors[player.userID]=mode;var stock=Seed(player,100);x.t.BeginBatch(PlantTrigger(player,farm,mode,stock));}x.t.RunBatches();Check(x.t.batches.Values.Sum(b=>b.Cursor)==64,"global tick budget caps simultaneous players at 64 attempts");for(int tick=0;tick<3;tick++)x.t.RunBatches();Check(x.t.batches.Values.All(b=>b.Cursor>0),"rotating start lets later players progress");
+x=Setup();for(int user=1;user<=10;user++){var player=user==1?x.p:new BasePlayer{userID=(ulong)user};var farm=user==1?x.root:AddPlanter(user*100,building:(uint)user);for(int j=1;j<7;j++)AddPlanter(farm.transform.position.x+j*3,building:(uint)user);var mode=new FloorMode{Player=player,LastActivity=Time.realtimeSinceStartup,Actions=LinkAction.Plant};x.t.floors[player.userID]=mode;var stock=Seed(player,100);x.t.BeginBatch(PlantTrigger(player,farm,mode,stock));}x.t.RunBatches();Check(x.t.batches.Values.Sum(b=>b.Cursor)==64,"global tick budget caps simultaneous players at 64 attempts");for(int tick=0;tick<3;tick++)x.t.RunBatches();Check(x.t.batches.Values.All(b=>b.Cursor>0),"rotating start lets later players progress");
 x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];x.p.Planner.Reject=true;Drain(x.t);Check(seed.amount==10&&batch.Planted==1&&batch.Skipped==2&&batch.Remaining==2,"native placement rejection does not charge seeds and summary counts still-empty attempted slots");
+x=Setup();Time.realtimeSinceStartup=129.9f;x.t.RunBatches();Check(x.t.floors.Count==1,"armed floor remains before 30 seconds");Time.realtimeSinceStartup=130;x.t.RunBatches();x.t.RunBatches();Check(x.t.floors.Count==0&&x.t.IdleNotices==1,"30 seconds idle closes once even with no batch");
+x=Setup();manual=Crop(x.root);Time.realtimeSinceStartup=129;ManualHarvest(x.t,x.p,manual);Check(x.mode.LastActivity==129,"successful manual harvest renews idle timer");Drain(x.t);Time.realtimeSinceStartup=158;x.t.RunBatches();Check(x.t.floors.Count==1,"success extends idle lifetime");Time.realtimeSinceStartup=159;x.t.RunBatches();Check(x.t.floors.Count==0,"idle timeout starts at last successful collection");
+x=Setup();manual=Crop(x.root);manual.FailPick=true;Time.realtimeSinceStartup=129;ManualHarvest(x.t,x.p,manual);Check(x.mode.LastActivity==100,"rejected manual operation cannot renew idle timer");Time.realtimeSinceStartup=130;x.t.RunBatches();Check(x.t.floors.Count==0,"rejected operation still expires");
+x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];Time.realtimeSinceStartup=129;x.t.RunBatches();Check(x.mode.LastActivity==129&&batch.Planted==3,"successful automatic paid planting renews floor timer");Time.realtimeSinceStartup=158;x.t.RunBatches();Check(x.t.floors.Count==1,"completed planting keeps mode only for remaining idle window");
+x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.BeginBatch(trigger);batch=x.t.batches[x.p.userID];Time.realtimeSinceStartup=130;x.t.RunBatches();Check(x.t.floors.Count==0&&x.t.batches.Count==0&&batch.Planted==1&&seed.amount==10&&batch.Remaining==2,"idle closure cancels unfinished batch without charges or rollback");
+x=Setup();manual=Crop(x.root);Time.realtimeSinceStartup=129;FruitPre(manual,x.p,false,out state);manual.PickFruit(x.p);CollectFinal(manual,state,null);x.mode.LastActivity=100;Time.realtimeSinceStartup=130;x.t.RunBatches();x.t.Flush();Check(x.t.pendingTriggers.Count==0&&x.t.batches.Count==0,"idle closure clears deferred trigger");
+x=Setup();manual=Crop(x.root);var second=Crop(x.root);ManualHarvest(x.t,x.p,manual);Time.realtimeSinceStartup=129;ManualHarvest(x.t,x.p,second);Check(x.mode.LastActivity==129&&x.t.batches.Count==1&&x.t.pendingTriggers.Count==0,"manual success during a batch renews timer without queueing another batch");
+x=Setup();var stale=x.mode;x.t.DisableFloor(x.p.userID,"Manual",false);x.t.floors[x.p.userID]=new FloorMode{Player=x.p,LastActivity=100};Time.realtimeSinceStartup=129;x.t.TouchFloor(stale);Check(x.t.floors[x.p.userID].LastActivity==100,"stale callback cannot renew replacement mode");
 Console.WriteLine(checks+" production PlantLink behavior checks passed (stand-ins, not live acceptance).");
 }
 }

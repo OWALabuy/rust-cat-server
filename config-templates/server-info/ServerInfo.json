@@ -796,8 +796,8 @@
                   "En": "Collecting & stopping"
                 },
                 "Body": {
-                  "Zh": "收成熟株并清理枯株，取克隆按原生条件；满包产物掉在本人脚边。整层模式保持开启，/plink off 关闭；死亡、断线或重载也关闭。/plink help 查看完整用法。",
-                  "En": "Harvesting picks ripe crops and clears dying plants. Cloning uses native stage rules. Overflow drops at your feet. /plink off stops linking; death, disconnect or reload also close it. /plink help shows full usage."
+                  "Zh": "收成熟株并清理枯株，取克隆按原生条件；满包产物掉在本人脚边。30 秒无成功种收自动关闭；/plink off、死亡、断线或重载也关闭。/plink help 查看完整用法。",
+                  "En": "Harvest ripe crops and clear dying plants; cloning uses native stage rules. Overflow drops at your feet. Stops after 30 s without success, or on /plink off, death, disconnect or reload. /plink help shows usage."
                 }
               },
               {

@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("PlantLink", "OWALabuy", "0.2.0")]
+    [Info("PlantLink", "OWALabuy", "0.2.1")]
     [Description("Manual farm-floor linking and nearby planting assistance for PVE farms.")]
     public class PlantLink : RustPlugin
     {
@@ -552,7 +552,7 @@ namespace Oxide.Plugins
         private static readonly FieldInfo HarvestCounter = AccessTools.Field(typeof(GrowableEntity), "harvests");
 
         [Flags] private enum LinkAction { Harvest = 1, Clone = 2, Plant = 4, Clear = 8 }
-        private sealed class FloorMode { public BasePlayer Player; public LinkAction Actions; }
+        private sealed class FloorMode { public BasePlayer Player; public LinkAction Actions; public float LastActivity; }
         private sealed class Delivery { public BasePlayer Player; public int Dropped; public bool Failed; public readonly HashSet<Item> NativeItems = new HashSet<Item>(); }
         private sealed class FailedDrop { public Item Item; public BasePlayer Player; public Vector3 Position; }
         private sealed class Trigger
@@ -627,9 +627,9 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["LinkHelpV020"] = "<color=#71d97a>PlantLink /plink</color>\n/plink: link planting, ripe harvest and cloning after a manual action.\n/plink p / /plink h / /plink c: enable selected actions; words may be combined.\nSame floor and connected planters; collection matches crop type and exact genes. All empty slots may be planted.\nSeeds come from your carried inventory; harvest overflow drops at your feet.\n/plink preview: count the connected planters you are looking at.\n/plink status / /plink off: check / stop.\n/plink near ... or /paura ...: original nearby aura. /paura help explains it.\nFloor mode stays armed until off, death, disconnect or reload; each manual action starts one batch.",
-                ["LinkOn"] = "PlantLink floor mode on: {0}. Perform a manual action on one crop.",
-                ["LinkStatus"] = "PlantLink floor mode: {0}; batch {1}.",
+                ["LinkHelpV021"] = "<color=#71d97a>PlantLink /plink</color>\n/plink: link planting, ripe harvest and cloning after a manual action.\n/plink p / /plink h / /plink c: enable selected actions; words may be combined.\nSame floor and connected planters; collection matches crop type and exact genes. All empty slots may be planted.\nSeeds come from your carried inventory; harvest overflow drops at your feet.\n/plink preview: count the connected planters you are looking at.\n/plink status / /plink off: check / stop.\n/plink near ... or /paura ...: original nearby aura. /paura help explains it.\nStops after 30 seconds without a successful planting/collection action, or on off, death, disconnect or reload.",
+                ["LinkOnV021"] = "PlantLink floor mode on: {0}. Perform a manual action on one crop; 30 s without success closes this mode.",
+                ["LinkStatusV021"] = "PlantLink floor mode: {0}; batch {1}; idle close in {2} s.",
                 ["BatchActive"] = "running", ["BatchNone"] = "none",
                 ["LinkOff"] = "PlantLink floor mode closed: {0}.",
                 ["LinkUnavailable"] = "Floor mode is unavailable; nearby /paura remains available.",
@@ -645,9 +645,9 @@ namespace Oxide.Plugins
             }, this, "en");
             var zh = new Dictionary<string, string>
             {
-                ["LinkHelpV020"] = "<color=#71d97a>种植联动 /plink</color>\n/plink：开启整层播种、成熟收获和取克隆；手动操作一株触发一批。\n/plink p / /plink h / /plink c：只开对应操作，也可组合 h c p。\n区域为同建筑、同层的相邻盆群；收获/克隆严格匹配品种和基因，播种填所有空位。\n只消耗随身种苗，满包产物掉在本人脚边。\n/plink preview：查看所看盆的联动范围数量。\n/plink status / /plink off：查看状态 / 关闭。\n/plink near ... 或 /paura ...：原附近光环；输入 /paura help 查看用法。\n整层模式保持开启，直到手动关闭、死亡、断线或重载；不会自动收割成熟作物。",
-                ["LinkOn"] = "整层种植联动已开启：{0}。请手动操作一株作物。",
-                ["LinkStatus"] = "整层种植联动：{0}；批次：{1}。",
+                ["LinkHelpV021"] = "<color=#71d97a>种植联动 /plink</color>\n/plink：开启整层播种、成熟收获和取克隆；手动操作一株触发一批。\n/plink p / /plink h / /plink c：只开对应操作，也可组合 h c p。\n区域为同建筑、同层的相邻盆群；收获/克隆严格匹配品种和基因，播种填所有空位。\n只消耗随身种苗，满包产物掉在本人脚边。\n/plink preview：查看所看盆的联动范围数量。\n/plink status / /plink off：查看状态 / 关闭。\n/plink near ... 或 /paura ...：原附近光环；输入 /paura help 查看用法。\n30 秒无成功种植/收集自动关闭；也可手动关闭，死亡、断线或重载会关闭。",
+                ["LinkOnV021"] = "整层种植联动已开启：{0}。请手动操作一株作物，30 秒无成功种收自动关闭。",
+                ["LinkStatusV021"] = "整层种植联动：{0}；批次：{1}；闲置关闭还剩 {2} 秒。",
                 ["BatchActive"] = "执行中", ["BatchNone"] = "无",
                 ["LinkOff"] = "整层种植联动已关闭：{0}。",
                 ["LinkUnavailable"] = "整层模式暂不可用，可继续使用附近光环 /paura。",
@@ -682,12 +682,12 @@ namespace Oxide.Plugins
             if (args.Length == 1)
             {
                 string sub = args[0].ToLowerInvariant();
-                if (sub == "help") { Say(player, "LinkHelpV020"); return; }
+                if (sub == "help") { Say(player, "LinkHelpV021"); return; }
                 if (sub == "off") { DisableFloor(player.userID, "Manual", true); Close(player.userID, "Manual"); return; }
                 if (sub == "status")
                 {
                     FloorMode mode;
-                    if (floors.TryGetValue(player.userID, out mode)) Say(player, "LinkStatus", DescribeFloor(player, mode.Actions), Text(player, batches.ContainsKey(player.userID) ? "BatchActive" : "BatchNone"));
+                    if (floors.TryGetValue(player.userID, out mode)) Say(player, "LinkStatusV021", DescribeFloor(player, mode.Actions), Text(player, batches.ContainsKey(player.userID) ? "BatchActive" : "BatchNone"), Math.Max(0, Math.Ceiling(IdleSeconds - (Time.realtimeSinceStartup - mode.LastActivity))));
                     else if (sessions.ContainsKey(player.userID)) HandleCommand(player, new[] { "status" });
                     else Say(player, "LinkOff", Text(player, "Manual"));
                     return;
@@ -707,9 +707,11 @@ namespace Oxide.Plugins
             }
             if (!linkingReady) { Say(player, "LinkUnavailable"); return; }
             if (actions == 0) actions = LinkAction.Harvest | LinkAction.Clone | LinkAction.Plant | LinkAction.Clear;
+            FloorMode previous;
+            float lastActivity = floors.TryGetValue(player.userID, out previous) ? previous.LastActivity : Time.realtimeSinceStartup;
             Close(player.userID, "ModeSwitch"); DisableFloor(player.userID, "ModeSwitch", false);
-            floors[player.userID] = new FloorMode { Player = player, Actions = actions };
-            Say(player, "LinkOn", DescribeFloor(player, actions));
+            floors[player.userID] = new FloorMode { Player = player, Actions = actions, LastActivity = lastActivity };
+            Say(player, "LinkOnV021", DescribeFloor(player, actions));
         }
         private string DescribeFloor(BasePlayer player, LinkAction actions)
         {
@@ -729,12 +731,25 @@ namespace Oxide.Plugins
             if (notice && mode.Player != null && mode.Player.IsConnected) Say(mode.Player, "LinkOff", Text(mode.Player, reason));
         }
 
+        private void TouchFloor(FloorMode mode)
+        {
+            FloorMode current;
+            if (mode != null && floors.TryGetValue(mode.Player.userID, out current) && current == mode)
+                mode.LastActivity = Time.realtimeSinceStartup;
+        }
+        private void ExpireFloorModes()
+        {
+            foreach (var mode in floors.Values.ToArray())
+                if (Time.realtimeSinceStartup - mode.LastActivity >= IdleSeconds)
+                    DisableFloor(mode.Player.userID, "Idle", true);
+        }
+
         private Trigger Capture(GrowableEntity crop, BasePlayer player, LinkAction action)
         {
             FloorMode mode;
             if (automaticDepth != 0 || player == null || player.IsNpc || !player.IsConnected || player.IsDead() ||
                 !floors.TryGetValue(player.userID, out mode) || (mode.Actions & action) == 0 ||
-                batches.ContainsKey(player.userID) || pendingTriggers.ContainsKey(player.userID) || crop == null || crop.IsDestroyed) return null;
+                crop == null || crop.IsDestroyed) return null;
             var root = crop.GetParentEntity() as PlanterBox;
             if (!CanUseFloor(player, root) || !InReach(player, crop, 4f)) return null;
             string key = CropKey(crop); if (key == null) return null;
@@ -757,6 +772,7 @@ namespace Oxide.Plugins
             try
             {
                 bool success = __state.Action == LinkAction.Harvest ? HarvestCount(__instance) > __state.Harvests : __instance.IsDestroyed;
+                if (success) p.TouchFloor(__state.Mode);
                 if (__exception == null && success) p.QueueTrigger(__state);
             }
             finally { p.delivery = __state.PreviousOutput; }
@@ -769,7 +785,7 @@ namespace Oxide.Plugins
             BasePlayer player = __instance.GetOwnerPlayer(); FloorMode mode;
             var root = target.entity as PlanterBox; Item item = __instance.GetItem();
             if (player == null || !player.IsConnected || player.IsDead() || !p.floors.TryGetValue(player.userID, out mode) ||
-                (mode.Actions & LinkAction.Plant) == 0 || p.batches.ContainsKey(player.userID) || p.pendingTriggers.ContainsKey(player.userID) ||
+                (mode.Actions & LinkAction.Plant) == 0 ||
                 !CanUseFloor(player, root) || !IsPlantable(item) || target.socket == null || !target.socket.female) return;
             __state = new Trigger { Mode = mode, Player = player, Root = root, Action = LinkAction.Plant,
                 Key = SeedKey(item), Seed = item, SeedAmount = item.amount, BeltSlot = item.position };
@@ -781,11 +797,11 @@ namespace Oxide.Plugins
                 __result.GetParentEntity() != __state.Root ||
                 (!__state.Seed.IsRemoved() && __state.Seed.amount >= __state.SeedAmount)) return __exception;
             __state.Crop = (GrowableEntity)__result; __state.SelectedAfter = __state.Player.GetActiveItem();
-            p.QueueTrigger(__state); return __exception;
+            p.TouchFloor(__state.Mode); p.QueueTrigger(__state); return __exception;
         }
         private void QueueTrigger(Trigger trigger)
         {
-            if (pendingTriggers.ContainsKey(trigger.Player.userID)) return;
+            if (batches.ContainsKey(trigger.Player.userID) || pendingTriggers.ContainsKey(trigger.Player.userID)) return;
             pendingTriggers[trigger.Player.userID] = trigger;
             NextTick(() =>
             {
@@ -1092,6 +1108,7 @@ namespace Oxide.Plugins
         private void RunBatches()
         {
             RetryDrops();
+            ExpireFloorModes();
             var active = batches.Values.ToArray();
             if (active.Length == 0) return;
             int start = nextBatch++ % active.Length, globalAttempts = 0;
@@ -1132,6 +1149,7 @@ namespace Oxide.Plugins
             if (output.Failed) batch.StopReason = "DeliveryFailed";
             bool success = work.Action == LinkAction.Harvest ? HarvestCount(crop) > harvests : crop.IsDestroyed;
             if (!success) { batch.Skipped++; return; }
+            TouchFloor(batch.Trigger.Mode);
             if (work.Action == LinkAction.Harvest)
             {
                 batch.Harvested++;
@@ -1174,7 +1192,7 @@ namespace Oxide.Plugins
             catch (Exception ex) { PrintError("PlantLink planting failed: " + ex.Message); batch.StopReason = "BatchInterrupted"; }
             finally { automaticDepth--; plantScope = previous; }
             bool paid = seed.IsRemoved() || seed.amount < before;
-            if (created is GrowableEntity && !created.IsDestroyed && created.GetParentEntity() == work.Planter && paid) batch.Planted++;
+            if (created is GrowableEntity && !created.IsDestroyed && created.GetParentEntity() == work.Planter && paid) { batch.Planted++; TouchFloor(batch.Trigger.Mode); }
             else
             {
                 batch.Skipped++;
