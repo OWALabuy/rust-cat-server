@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "items": [
     {
       "shortname": "scrap",
@@ -1807,6 +1807,20 @@
       "itemid": -1896395719,
       "any_skin": false,
       "disable_buy": true
+    },
+    {
+      "shortname": "box.repair.bench",
+      "name": "分解机 / Recycler",
+      "group": "经营补给",
+      "buy": 800,
+      "sell": 160,
+      "cleanup": false,
+      "durability": true,
+      "itemid": 803222026,
+      "skin": 1594245394,
+      "named": true,
+      "any_skin": false,
+      "provider": "ExtendedRecycler"
     }
   ],
   "purchases": [

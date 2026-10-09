@@ -568,6 +568,7 @@ namespace Oxide.Plugins
             public string DisplayName;
             public bool CraftAsDisplayName = false;
             public bool AllowCosmeticSkins = false;
+            public string ItemProvider = "";
             public string Shortname;
             public int ItemId;
             public bool MakeBlueprint = false;
@@ -1151,6 +1152,8 @@ namespace Oxide.Plugins
             {
                 {"RecyclingButton", "Recycle combat loot"},
                 {"RecyclingShopUnavailable", "Shop recycling is unavailable."},
+                {"ItemProviderUnavailable", "This item is temporarily unavailable."},
+                {"ItemProviderDeliveryFailed", "Could not deliver {0} item(s). Their purchase price has been refunded."},
                 {"RecyclingUnavailable", "Recycling is unavailable. Please try again later."},
                 {"RecyclingVeto", "You cannot use the shop right now."},
 
@@ -1565,6 +1568,8 @@ namespace Oxide.Plugins
             {
                 {"RecyclingButton", "战后一键清包"},
                 {"RecyclingShopUnavailable", "商店回收暂时不可用。"},
+                {"ItemProviderUnavailable", "此物品暂时不可购买。"},
+                {"ItemProviderDeliveryFailed", "未能交付{0}件物品，已退回对应购买金额。"},
                 {"RecyclingUnavailable", "回收模块暂时不可用，请稍后再试。"},
                 {"RecyclingVeto", "当前状态暂时不能使用商店。"},
 
@@ -4065,6 +4070,8 @@ namespace Oxide.Plugins
             var data = _config.ShopItems[item];
             // Kitty V1: reject invalid quantities before currency or inventory changes.
             if (amount <= 0) return Lang("NotNothingShopFail", player.UserIDString);
+            if (!string.IsNullOrEmpty(data.ItemProvider) && plugins.Find(data.ItemProvider)?.IsLoaded != true)
+                return Lang("ItemProviderUnavailable", player.UserIDString);
             if (data.GetBuyPrice(player.UserIDString) < 0)
             {
                 return Lang("BuyPriceFail", player.UserIDString);
@@ -4422,6 +4429,9 @@ namespace Oxide.Plugins
                 return null;
             }
 
+            if (!string.IsNullOrEmpty(data.ItemProvider))
+                return GiveProvidedItems(player, data, amount, shopCategory);
+
             ItemDefinition definition = ItemManager.FindItemDefinition(data.Shortname);
             if (definition == null)
             {
@@ -4633,6 +4643,47 @@ namespace Oxide.Plugins
 
         #endregion
 
+        private bool ProviderMatches(Item actual, ShopItem product)
+        {
+            if (actual == null || actual.info?.shortname != product.Shortname || actual.skin != product.SkinId
+                || actual.blueprintTarget != 0 || actual.instanceData != null || string.IsNullOrEmpty(product.ItemProvider)) return false;
+            try
+            {
+                var provider = plugins.Find(product.ItemProvider);
+                return provider?.IsLoaded == true && provider.Call("IsShopItem", actual, product.Shortname, product.SkinId) is bool valid && valid;
+            }
+            catch (Exception ex) { PrintError("Shop item identity check failed: " + ex); return false; }
+        }
+
+        // Create first, validate every identity, then deliver; refund all unfulfilled units at the purchase price.
+        private string GiveProvidedItems(BasePlayer player, ShopItem data, int amount, ShopCategory category)
+        {
+            var created = new List<Item>();
+            var provider = plugins.Find(data.ItemProvider);
+            bool valid = provider?.IsLoaded == true;
+            for (int i = 0; valid && i < amount; i++)
+            {
+                Item item = null;
+                try { item = provider.Call("CreateShopItem", data.Shortname, data.SkinId) as Item; }
+                catch (Exception ex) { PrintError("Shop item creation failed: " + ex); }
+                valid = item != null && item.amount == 1 && ProviderMatches(item, data);
+                if (valid) created.Add(item); else item?.Remove();
+            }
+            int delivered = 0;
+            if (valid)
+            {
+                foreach (var item in created)
+                {
+                    if (!item.MoveToContainer(player.inventory.containerMain) && !item.MoveToContainer(player.inventory.containerBelt)) break;
+                    delivered++;
+                }
+            }
+            for (int i = delivered; i < created.Count; i++) created[i].Remove();
+            if (delivered == amount) return null;
+            AddCurrency(category, player, data.GetBuyPrice(player.UserIDString) * (amount - delivered), "economics");
+            return Lang("ItemProviderDeliveryFailed", player.UserIDString, amount - delivered);
+        }
+
         // Only explicitly configured ordinary products accept cosmetic skins; nonzero product skins always stay exact.
         private static bool RecyclingSkinMatches(Item actual, ulong productSkin, bool allowCosmeticSkins = false)
         {
@@ -4658,7 +4709,9 @@ namespace Oxide.Plugins
                     || product.SellLimitResetCoolDown > 0 || actual.hasCondition && !product.AllowSellOfUsedItems && actual.condition < actual.info.condition.max) continue;
                 bool dedicatedCard = product.Shortname == "keycard_red" && product.SkinId != 0 && product.CraftAsDisplayName
                     && actual.name == product.DisplayName && OilRigCards?.Call("IdentifyCard", actual) is string;
-                if (!dedicatedCard && (!string.IsNullOrEmpty(actual.name) || product.CraftAsDisplayName)) continue;
+                bool providedItem = ProviderMatches(actual, product);
+                if (!string.IsNullOrEmpty(product.ItemProvider) && !providedItem) continue;
+                if (!dedicatedCard && !providedItem && (!string.IsNullOrEmpty(actual.name) || product.CraftAsDisplayName)) continue;
                 foreach (var category in _config.ShopCategories)
                 {
                     if (requestedCategory != null && category.Key != requestedCategory) continue;
@@ -4703,6 +4756,18 @@ namespace Oxide.Plugins
                 if (!row.EnableSell || row.SellPrice <= 0 || double.IsNaN(row.SellPrice) || double.IsInfinity(row.SellPrice)) errors.Add("Price " + key);
                 if (!_config.ShopCategories.Values.Any(x => x.EnabledCategory && x.Items.Contains(key))) errors.Add("Invisible " + key);
                 if (row.SellLimit != 0 || row.SellLimitResetCoolDown != 0) errors.Add("Quota " + key);
+                if (!string.IsNullOrEmpty(row.ItemProvider))
+                {
+                    Item probe = null;
+                    try
+                    {
+                        var provider = plugins.Find(row.ItemProvider);
+                        if (provider?.IsLoaded == true) probe = provider.Call("CreateShopItem", row.Shortname, row.SkinId) as Item;
+                        if (probe == null || probe.amount != 1 || !ProviderMatches(probe, row)) errors.Add("Item provider " + key);
+                    }
+                    catch (Exception) { errors.Add("Item provider exception " + key); }
+                    finally { probe?.Remove(); }
+                }
                 if (row.Shortname == "keycard_red" && row.SkinId != 0)
                 {
                     if (row.EnableBuy) errors.Add("Oil card buy enabled " + key);

@@ -217,7 +217,7 @@ namespace Oxide.Plugins
             {"Disabled", "Pickup disabled!"},
             {"Build", "You must have ability to build to do that!"},
             {"Damaged", "Recycler was recently damaged, you can pick it up in next 30s!"},
-            {"NoCraft", "Craft disabled!"},
+            {"NoCraft", "Recycler crafting is disabled. Buy one in /shop."},
             {"Owner", "Only owner can pickup recycler!"},
             {"Craft", "For craft you need more resources:\n{0}"},
             {"Permission", "You need permission to do that!"},
@@ -365,6 +365,19 @@ namespace Oxide.Plugins
             }
            
             return item;
+        }
+
+        // Shop APIs create an unowned inventory item; they never spend crafting balance or give free items to a player.
+        private Item CreateShopItem(string shortname, ulong skin)
+        {
+            return shortname == "box.repair.bench" && skin == skinID ? CreateItem() : null;
+        }
+
+        private bool IsShopItem(Item item, string shortname, ulong skin)
+        {
+            return item != null && shortname == "box.repair.bench" && skin == skinID
+                && item.info?.shortname == shortname && item.skin == skin && item.blueprintTarget == 0 && item.instanceData == null
+                && (item.name == GetRecyclerName() || item.name == "Recycler" || item.name == "分解机 / Recycler");
         }
 
         private void CheckDeploy(BaseEntity entity)
@@ -603,6 +616,14 @@ namespace Oxide.Plugins
         #endregion
 
         #region Command
+
+        [ConsoleCommand("recycler.status")]
+        private void ShopStatus(ConsoleSystem.Arg arg)
+        {
+            if (!arg.IsAdmin) return;
+            arg.ReplyWith("craft_enabled=" + config.craft.enabled + " personal=" + config.pickup.personal
+                + " owner_only=" + config.pickup.onlyOwner + " teammates=" + config.pickup.allowOwnerTeam + " item_skin=" + skinID);
+        }
 
         [ConsoleCommand("recycler.give")]
         private void Cmd(ConsoleSystem.Arg arg)

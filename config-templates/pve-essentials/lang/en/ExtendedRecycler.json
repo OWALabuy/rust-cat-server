@@ -5,7 +5,7 @@
   "Disabled": "Pickup disabled!",
   "Build": "You must have ability to build to do that!",
   "Damaged": "Recycler was recently damaged, you can pick it up in next 30s!",
-  "NoCraft": "Craft disabled!",
+  "NoCraft": "Recycler crafting is disabled. Buy one in /shop.",
   "Owner": "Only the owner or their teammates can pick up this recycler.",
   "Craft": "For craft you need more resources:\n{0}",
   "Permission": "You need permission to do that!",

@@ -20,7 +20,7 @@ def prepare(current,catalog):
   if not matches:
    product.update({'EnableBuy':False,'BuyLimit':0,'BuyLimitResetCoolDown':0,'BuyPrice':0,'Image':''})
   product.update({'DisplayName':key,'Shortname':row['shortname'],'ItemId':row['itemid'],'SkinId':row.get('skin',0),'CraftAsDisplayName':bool(row.get('named',False)),'AllowCosmeticSkins':bool(row.get('any_skin',False)) ,
-   'MakeBlueprint':False,'KitName':'','Command':[],'RunCommandAndCustomShopItem':False,'EnableSell':can_sell,'SellPrice':row.get('sell',0),
+   'ItemProvider':row.get('provider',''),'MakeBlueprint':False,'KitName':'','Command':[],'RunCommandAndCustomShopItem':False,'EnableSell':can_sell,'SellPrice':row.get('sell',0),
    'SellLimit':0,'SellLimitResetCoolDown':0,'SellCooldown':0,'AllowSellOfUsedItems':True,
    'SellQuantity':[100,1000,10000] if row['group']=='基础资源' else [1,10,100] if row['shortname'].startswith('ammo.') else [1,3,10]})
   if 'buy'in row:product.update({'EnableBuy':True,'BuyPrice':row['buy'],'BuyLimit':0,'BuyLimitResetCoolDown':0,'BuyQuantity':[1,3,10]})
@@ -33,7 +33,7 @@ def prepare(current,catalog):
   extras=[k for k in existing['Items']if k not in managed]if existing else []
   cat=categories.setdefault(name,copy.deepcopy(cat_template))
   cat.update({'DisplayName':name,'EnabledCategory':True,'Permission':'','Currency':'','EnableNPC':False,'NPCId':'','NpcIds':[],
-   'Items':keys+extras,'Description':('余额：{0} 猫币。种子、家园设施与装饰品补给。测试发电机可手动回收；泰迪熊与关门器仅购买，均不参与一键清包。' if name=='经营补给' else '余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。')})
+   'Items':keys+extras,'Description':('余额：{0} 猫币。种子、家园设施与装饰品补给。测试发电机与分解机可购买或手动回收；泰迪熊与关门器仅购买，均不参与一键清包。' if name=='经营补给' else '余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。')})
  result['Safe recycling item keys']=safe
  result['Enable Shop Sell All Button']=True
  # Legacy or deferred rows must not silently restore quotas.

@@ -44,9 +44,9 @@
               "/genes   查看基因     /farmtools   查看帮助",
               "",
               "<color=#F5C97A>02  可放置分解机</color>",
-              "/recycler.craft   制作     /recycler.balance   查看额度",
-              "每台消耗：废料 500、金属碎片 5000、高金 50、齿轮 10。",
-              "初始可制作 2 台；回收前先取走内部物品。"
+              "/shop → 经营补给：购买分解机，800猫币/台，手动回收满耐久160。",
+              "默认一键清包保留分解机；购买价格以商店当前标价为准。",
+              "合成已关闭；已有机器仍可使用，回收前先取走内部物品。"
             ],
             "ImageSettings": []
           },
@@ -132,9 +132,9 @@
               "/genes   Inspect genes     /farmtools   Show help",
               "",
               "<color=#F5C97A>02  Deployable recycler</color>",
-              "/recycler.craft   Craft     /recycler.balance   Check allowance",
-              "Cost: 500 scrap, 5000 metal fragments, 50 HQM and 10 gears.",
-              "Initial allowance: 2. Empty the recycler before picking it up."
+              "Buy a recycler in /shop: 800 coins; full-condition buyback: 160.",
+              "Combat cleanup keeps your recycler; follow the current shop price.",
+              "Crafting disabled. Existing recyclers remain usable; empty before pickup."
             ],
             "ImageSettings": []
           },
@@ -819,8 +819,8 @@
               "En": "Recycler"
             },
             "Summary": {
-              "Zh": "在家布置分解机，制作仍需支付资源。",
-              "En": "Place a recycler at home; crafting still costs resources."
+              "Zh": "从商店购买分解机，在家布置；材料合成已关闭。",
+              "En": "Buy a recycler in /shop and place it at home; crafting is disabled."
             },
             "RequiredPlugin": "ExtendedRecycler",
             "Visible": true,
@@ -828,12 +828,12 @@
             "Blocks": [
               {
                 "Heading": {
-                  "Zh": "制作入口",
-                  "En": "Crafting"
+                  "Zh": "购买入口",
+                  "En": "Purchase"
                 },
                 "Body": {
-                  "Zh": "/recycler.craft 制作。\n/recycler.balance 查看剩余额度。具体配方和额度以当前功能提示为准。",
-                  "En": "Use /recycler.craft to craft and /recycler.balance to check your allowance. Follow the current recipe and allowance shown by the feature."
+                  "Zh": "/shop → 经营补给购买，800猫币/台，满耐久手动回收160猫币。\n材料合成已关闭；旧制作额度保留但不再用于获取机器。",
+                  "En": "Buy in /shop: 800 coins; full-condition buyback: 160. Crafting is disabled; old allowances are retained but cannot acquire machines."
                 }
               },
               {

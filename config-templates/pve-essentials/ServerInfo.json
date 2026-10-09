@@ -90,11 +90,11 @@
         "Pages": [
           {
             "TextLines": [
-              "/recycler.craft — 消耗材料制作 / Craft using resources.",
-              "每台：废料 500、金属碎片 5000、高金 50、齿轮 10。",
-              "Cost: 500 scrap, 5000 metal fragments, 50 HQM, 10 gears.",
-              "初始可制作 2 台；/recycler.balance 查看剩余额度。",
-              "Initial allowance: 2 crafts; /recycler.balance shows remaining crafts.",
+              "/shop → 经营补给购买 / Buy in /shop.",
+              "购买800猫币/台；满耐久手动回收160猫币。",
+              "Buy: 800 coins; full-condition buyback: 160.",
+              "材料合成已关闭，已有机器仍可使用。",
+              "Crafting disabled; existing machines remain usable.",
               "放置后用普通锤子敲击回收；放置者或其队友，且有建造权限。",
               "Owner/team can hammer-pickup with building access; empty it first.",
               "先取走内容物；否则上游插件会将内容物掉在地上。",
