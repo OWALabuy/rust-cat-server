@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "items": [
     {
       "shortname": "scrap",
@@ -830,6 +830,17 @@
       "durability": true,
       "itemid": -629028935,
       "any_skin": false
+    },
+    {
+      "shortname": "fuse.highgrade",
+      "name": "Heavy Fuse",
+      "group": "组件",
+      "sell": 2,
+      "cleanup": true,
+      "durability": true,
+      "itemid": -945548410,
+      "any_skin": false,
+      "disable_buy": true
     },
     {
       "shortname": "sewingkit",
