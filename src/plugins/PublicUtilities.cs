@@ -4,7 +4,7 @@ using Newtonsoft.Json;
 
 namespace Oxide.Plugins
 {
-    [Info("PublicUtilities", "Codex", "0.1.0")]
+    [Info("PublicUtilities", "OWALabuy", "0.1.0")]
     [Description("Maintains native public power and water without creating consumable items.")]
     public class PublicUtilities : RustPlugin
     {
