@@ -4,7 +4,7 @@
 
 ## 配置
 
-[PublicUtilities.json](PublicUtilities.json) 是配置示例，默认 `Enabled=false`；本轮未部署或启用。
+[PublicUtilities.json](PublicUtilities.json) 是配置示例，默认 `Enabled=false`；2026-10-09 后续按服主要求部署，运行配置启用全功能，模板仍默认关闭。实际结果见[部署记录](../../docs/public-utilities-deployment-2026-10-09.md)。
 
 | 字段 | 含义 |
 | --- | --- |

@@ -4,7 +4,7 @@
 
 ## 公共设施自动维护
 
-[PublicUtilities.cs](plugins/PublicUtilities.cs) 0.1.0 为本服独立实现，使用原生模拟保险丝和水箱压力接口维持公共供电、供水，不生成维护物品。已确认全功能范围，离线行为检查与本机 API 编译通过，暂不部署，游戏内验收待进行；见[专项记录](../docs/design/43-public-utilities.md)及[配置示例](../config-templates/public-utilities/README.md)。
+[PublicUtilities.cs](plugins/PublicUtilities.cs) 0.1.0 为本服独立实现，使用原生模拟保险丝和水箱压力接口维持公共供电、供水，不生成维护物品。已确认全功能范围，离线行为检查与本机 API 编译通过，2026-10-09 按服主要求部署启用，服务端最高电网阶段与满压供水已核实，普通玩家使用待验；见[专项记录](../docs/design/43-public-utilities.md)、[配置示例](../config-templates/public-utilities/README.md)及[部署记录](../docs/public-utilities-deployment-2026-10-09.md)。
 
 ## 初始源码快照
 
