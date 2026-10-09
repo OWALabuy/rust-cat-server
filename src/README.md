@@ -2,6 +2,10 @@
 
 2026-09-23：LocalLab 已从运行目录移除，`plugins/LocalLab.cs` 仅为历史源码。修改后的 Server Info 源码见 [server-info](third-party/server-info/NOTICE.md)。
 
+## 公共设施自动维护
+
+[PublicUtilities.cs](plugins/PublicUtilities.cs) 0.1.0 为本服独立实现，使用原生模拟保险丝和水箱压力接口维持公共供电、供水，不生成维护物品。已确认全功能范围，离线行为检查与本机 API 编译通过，暂不部署，游戏内验收待进行；见[专项记录](../docs/design/43-public-utilities.md)及[配置示例](../config-templates/public-utilities/README.md)。
+
 ## 初始源码快照
 
 - `plugins/LocalLab.cs`：本地 Carbon 热加载验证插件，原文件作者字段为 Codex。

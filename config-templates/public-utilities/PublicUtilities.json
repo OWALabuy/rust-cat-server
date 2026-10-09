@@ -1,0 +1,7 @@
+{
+  "Enabled": false,
+  "Maintain power": true,
+  "Maintain water": true,
+  "Target power stage (0 = full power)": 0,
+  "Check interval seconds": 30.0
+}
