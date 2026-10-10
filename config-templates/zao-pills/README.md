@@ -122,7 +122,7 @@ GUIShop逐商品 `ItemProvider=ZaoPills`、`UseProviderConditionFactor=true`；�
 
 `/zaotest` 沿用服主2026-10-03明确要求的正式道具发放用途，不恢复独立测试身份；这些物品在身份层面无法与自然所得区分。技术测试在隔离替身中运行，运行目录探针创建后删除，不交付玩家或改变余额。部署和游戏内验收状态见[药品策划最新记录](../../docs/design/35-zao-pills-design.md)。
 
-## 单档亚硝酸钠：0.3.0 源码，尚未部署
+## 单档亚硝酸钠：0.3.0开发，0.3.1已部署
 
 默认配方为粗制植物药基1份加矿物粉末2份产1颗，高档药基不能替代；只需两类材料，沿用台内填料/合成。物品 `sodium_nitrite` 使用基础抗辐射茶、稳定皮肤 `9100000000000000036`、中文名“亚硝酸钠”、堆叠2000，暂用原生茶图标。未加入自然成品投放或商店商品。
 
@@ -132,7 +132,7 @@ GUIShop逐商品 `ItemProvider=ZaoPills`、`UseProviderConditionFactor=true`；�
 
 未来经验插件在 `OnEntityDeath` 同步调用 `ZaoPills.Call("IsZaoDrugDeathExperienceExempt", player, info)`；只有确实死亡且匹配本次亚硝酸钠 `HitInfo` 才返回true，碎玻璃不获得此豁免。此接口已准备，经验系统未接入，不宣称已实现免扣经验。
 
-部署后管理员可用既有正式接口 `/zaotest give sodium_nitrite 1` 获取道具；`/zaotest kit drugs` 也包含它。`zao.status` 新增 `respawnReady`、profile数量和待核记录数量。当前源码和模板的新增定义尚未合并到服务器，部署应保留运行配置已启用项，不能用默认关闭的整份模板覆盖。
+管理员可用既有正式接口 `/zaotest give sodium_nitrite 1` 获取道具；`/zaotest kit drugs` 也包含它。`zao.status` 新增 `respawnReady`、profile数量和待核记录数量。2026-10-10 21:55已增量合并新定义并部署0.3.1，保留原运行配置已启用项；开发模板仍默认关闭，不能用整份模板覆盖真实配置。游戏内服用/复活仍待验收。
 
 离线检查：
 
@@ -146,7 +146,7 @@ python3 tools/compile-zao-pills.py
 
 这些检查不热加载、不发道具、不操作玩家死亡；游戏内制作、原生服用、死亡保物与复活仍待验收。
 
-## 单档碎玻璃：0.3.1 源码，尚未部署
+## 单档碎玻璃：0.3.1已部署，游戏内待验收
 
 默认配方为粗制植物药基2份加矿物粉末2份产1颗；高档药基不能替代，不需要浓缩物。稳定ID `broken_glass`，皮肤 `9100000000000000037`，基础抗辐射茶载体、堆叠2000、中文名“碎玻璃”，暂用原生茶图标。已接入配方二级菜单与简介，使用原生服用动作；未自动添加战利品来源或商店商品。
 
@@ -154,4 +154,4 @@ python3 tools/compile-zao-pills.py
 
 消费/退款按对应正式药物身份和同一UID处理，待退或未结算回执不允许另一种重生药覆盖。持久化回执升级为Version2，新增物品身份及碎玻璃三项快照；Version1旧记录只迁移为亚硝酸钠，不凭空补出血量。回执与Rust存档的非原子限制及不确定消费人工核对规则继续适用，保存范围损坏时关闭服用，不默认补满。更新后不要直接降级至只能读取Version1的0.3.0代码。
 
-部署后可用既有管理员正式接口 `/zaotest give broken_glass 1`，或 `/zaotest kit drugs`；本次没有给在线玩家发药或操作其死亡。源码、配表及离线测试完成，运行配置和插件仍未部署；命令与药效需合并新配置后验收。
+可用既有管理员正式接口 `/zaotest give broken_glass 1`，或 `/zaotest kit drugs`。2026-10-10 21:55按服主授权增量部署，`respawnReady=True respawnProfiles=2 respawnReview=0`，运行源码与仓库一致；没有给在线玩家自动发药或操作其死亡。命令、原生服用、生命Buff与实际复活效果仍待服主游戏内验收，见[部署记录](../../docs/design/35-zao-pills-design.md)。
