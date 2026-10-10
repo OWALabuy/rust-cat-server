@@ -73,6 +73,12 @@ def main():
     reject('unknown output', lambda c: c['recipes'][0].update(output_item_id='missing'))
     reject('Boss drug cannot be crafted', lambda c: c['recipes'][0].update(output_item_id='blue_giant'))
     reject('unknown effect handler', lambda c: c['drug_effects'][0].update(effect_kind='execute_script'))
+    reject('sodium missing instant profile', lambda c: c.pop('respawn_profiles'))
+    reject('sodium wrong base grade', lambda c: next(r for r in c['recipe_inputs'] if r['recipe_id']=='sodium_nitrite' and r['input_item_id']=='plant_base.q1').update(input_item_id='plant_base.q4'))
+    reject('sodium duplicate profile', lambda c: c['respawn_profiles'].append(dict(c['respawn_profiles'][0])))
+    reject('sodium nonexistent message', lambda c: c['respawn_profiles'][0].update(respawn_message_key='unknown'))
+    reject('sodium wrong carrier', lambda c: next(r for r in c['items'] if r['item_id']=='sodium_nitrite').update(native_shortname='cloth'))
+    reject('sodium multiple pill output', lambda c: next(r for r in c['recipes'] if r['recipe_id']=='sodium_nitrite').update(output_count=2))
     reject('reminder at expiry', lambda c: c['buff_reminders'][0].update(seconds_before_end=600))
     reject('missing reminder message', lambda c: c['buff_reminders'][0].update(message_key='missing'))
     reject('invalid loot chance', lambda c: c['loot_container_rules'][0].update(chance=1.1))
@@ -120,10 +126,10 @@ def main():
     precision_min['smoking_profiles'][0].update(max_condition=.08,puffs_per_item=8)
     cases.append(('smoking condition cost minimum boundary',precision_min,True))
     legacy=copy.deepcopy(base)
-    legacy.pop('smoking_profiles'); legacy.pop('pickup_reward_rules')
-    legacy['items']=[r for r in legacy['items'] if r['menu_family'] != 'huazi']
-    legacy['recipes']=[r for r in legacy['recipes'] if not r['output_item_id'].startswith('huazi.')]
-    legacy['recipe_inputs']=[r for r in legacy['recipe_inputs'] if not r['recipe_id'].startswith('huazi.')]
+    legacy.pop('smoking_profiles'); legacy.pop('pickup_reward_rules'); legacy.pop('respawn_profiles')
+    legacy['items']=[r for r in legacy['items'] if r['menu_family'] not in {'huazi','sodium_nitrite'}]
+    legacy['recipes']=[r for r in legacy['recipes'] if not r['output_item_id'].startswith('huazi.') and r['output_item_id'] != 'sodium_nitrite']
+    legacy['recipe_inputs']=[r for r in legacy['recipe_inputs'] if not r['recipe_id'].startswith('huazi.') and r['recipe_id'] != 'sodium_nitrite']
     cases.append(('legacy package without optional new tables',legacy,True))
 
     methods = ''.join(block(core, name) for name in ('S', 'I', 'F', 'B', 'Skin', 'Binding', 'Require', 'IndexPackage', 'ValidatePackage'))

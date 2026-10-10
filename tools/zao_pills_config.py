@@ -43,8 +43,9 @@ SCHEMAS = {
     "cardroom_bounds": "room_id x y z size_x size_y size_z world_seed world_size",
     "smoking_profiles": "item_id heal_per_puff puffs_per_item max_condition puff_interval_seconds dizziness_seconds",
     "pickup_reward_rules": "rule_id target_prefab pool_id enabled",
+    "respawn_profiles": "item_id use_message_key respawn_message_key",
 }
-OPTIONAL_TABLES = {"smoking_profiles", "pickup_reward_rules"}
+OPTIONAL_TABLES = {"smoking_profiles", "pickup_reward_rules", "respawn_profiles"}
 PICKUP_PREFABS = {
     "assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab",
     "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab",
@@ -310,6 +311,18 @@ def validate(package: dict, manifest: set[str] | None = None,
     if set(smokers) != {item_id for item_id, row in items.items() if row["menu_family"] == "huazi"}:
         raise ConfigError("smoking_profiles: every huazi menu item requires exactly one smoking profile")
 
+    respawns = indexed("respawn_profiles", "item_id")
+    for n, row in enumerate(respawns.values(), 2):
+        item = row["item_id"]
+        reference("respawn_profiles", n, row, "item_id", items)
+        if item != "sodium_nitrite" or items[item]["identity_kind"] != "custom" or items[item]["native_shortname"] != "radiationresisttea" or items[item]["menu_family"] != "sodium_nitrite" or items[item]["material_grade"] != 0 or item in drug_items:
+            fail("respawn_profiles", n, "item_id", "requires independent single-grade sodium nitrite tea")
+        for field in ("use_message_key", "respawn_message_key"):
+            reference("respawn_profiles", n, row, field, package["messages"])
+            message_context("respawn_profiles", n, row[field], set())
+    if set(respawns) != {item for item, row in items.items() if row["menu_family"] == "sodium_nitrite"}:
+        raise ConfigError("respawn_profiles: every sodium nitrite item requires exactly one profile")
+
     effects = indexed("drug_effects", "effect_id")
     effect_pairs = set()
     supported = {("night_vision", "green_daylight"), ("night_vision", "daylight"), ("underwater_breathing", "free"), ("max_health", "total")}
@@ -387,6 +400,14 @@ def validate(package: dict, manifest: set[str] | None = None,
         base_grades = [items[r["input_item_id"]]["material_grade"] for r in package["recipe_inputs"] if r["recipe_id"] == recipe["recipe_id"] and items[r["input_item_id"]]["material_grade"]]
         if base_grades != [int(item_id[-1])]:
             fail("recipe_inputs", recipe["recipe_id"], "input_item_id", "requires exactly one matching plant-base grade for smoking quality")
+
+    for item_id in respawns:
+        recipe = next((r for r in recipes.values() if r["output_item_id"] == item_id), None)
+        if recipe is None or recipe["output_count"] != 1:
+            fail("respawn_profiles", item_id, "recipe", "requires a recipe producing one pill")
+        inputs = {r["input_item_id"] for r in package["recipe_inputs"] if r["recipe_id"] == recipe["recipe_id"]}
+        if inputs != {"plant_base.q1", "mineral_powder"}:
+            fail("respawn_profiles", item_id, "recipe", "requires only coarse plant base and mineral powder")
 
     reminders = indexed("buff_reminders", "reminder_id")
     thresholds = set()

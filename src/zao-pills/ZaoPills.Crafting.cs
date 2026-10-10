@@ -241,6 +241,8 @@ private void CraftCommitLayout(ItemContainer container, List<CraftSlot> layout, 
 }
 private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
+    if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
+    { Notice(p, "重生药接口未就绪，未扣除材料。"); return; }
     if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
     { Notice(p, "华子模块暂未就绪，本次未消耗材料。"); return; }
     List<JObject> inputs = CraftInputs(recipe); int possible = CraftMaximum(inputs, station.inventory.itemList);
@@ -266,6 +268,8 @@ private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool m
 }
 private void CraftFill(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
+    if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
+    { Notice(p, "重生药接口未就绪，未搬入材料。"); return; }
     if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
     { Notice(p, "华子模块暂未就绪，本次未移动材料。"); return; }
     List<JObject> inputs = CraftInputs(recipe); List<Item> backpack = CraftBackpack(p);
@@ -366,6 +370,7 @@ private string CraftFamilyTitle(string family)
         case "blue_mid": return "蓝色中药丸";
         case "blue_large": return "蓝色大药丸";
         case "huazi": return "华子";
+        case "sodium_nitrite": return "亚硝酸钠";
         case "tools": return "采集工具";
         default: return "其他配方";
     }

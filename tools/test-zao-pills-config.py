@@ -24,6 +24,19 @@ class ConfigurationTests(unittest.TestCase):
         with self.assertRaisesRegex(config.ConfigError, expected):
             config.validate(package)
 
+    def test_sodium_single_grade_recipe_and_profiles(self):
+        item = next(r for r in self.sample['items'] if r['item_id'] == 'sodium_nitrite')
+        self.assertEqual(item['skin_id'], 9100000000000000036)
+        self.assertEqual((item['native_shortname'], item['stack_limit']), ('radiationresisttea', 2000))
+        self.assertNotIn('sodium_nitrite', {r['item_id'] for r in self.sample['drugs']})
+        self.assertEqual({r['input_item_id']:r['amount'] for r in self.sample['recipe_inputs'] if r['recipe_id'] == 'sodium_nitrite'}, {'plant_base.q1':1,'mineral_powder':2})
+        self.assertEqual(len(self.sample['respawn_profiles']), 1)
+        self.bad(lambda p:p.pop('respawn_profiles'), 'requires exactly one profile')
+        self.bad(lambda p:p['respawn_profiles'].append(dict(p['respawn_profiles'][0])), 'duplicate')
+        self.bad(lambda p:p['respawn_profiles'][0].update(use_message_key='unknown'), 'unknown')
+        self.bad(lambda p:next(r for r in p['recipe_inputs'] if r['recipe_id']=='sodium_nitrite' and r['input_item_id']=='plant_base.q1').update(input_item_id='plant_base.q4'), 'coarse plant base')
+        self.bad(lambda p:next(r for r in p['recipes'] if r['recipe_id']=='sodium_nitrite').update(output_count=2), 'one pill')
+
     def test_deterministic_export_and_exact_large_skin_identity(self):
         expected = config.encode(self.sample)
         self.assertEqual((config.DEFAULT_DIRECTORY / "ZaoPills.json").read_text(encoding="utf-8"), expected)
@@ -43,7 +56,7 @@ class ConfigurationTests(unittest.TestCase):
         expected = {f"night_vision.q{q}" for q in range(1, 5)} | {f"deep_breath.q{q}" for q in (1, 3, 4)} | {f"blue_{size}.q{q}" for size in ("small", "mid", "large") for q in range(1, 5)} | {"blue_giant"}
         self.assertEqual(drugs, expected)
         outputs = {r["output_item_id"] for r in self.sample["recipes"]}
-        self.assertEqual(outputs, (drugs - {"blue_giant"}) | {"cat_claw"} | {f"huazi.q{q}" for q in range(1, 5)})
+        self.assertEqual(outputs, (drugs - {"blue_giant"}) | {"cat_claw", "sodium_nitrite"} | {f"huazi.q{q}" for q in range(1, 5)})
         self.assertTrue(all(r["output_count"] == 1 for r in self.sample["recipes"]))
 
     def test_huazi_values_recipes_and_formal_identity(self):
@@ -144,9 +157,9 @@ class ConfigurationTests(unittest.TestCase):
         package=deepcopy(self.sample)
         for table in config.OPTIONAL_TABLES:
             package.pop(table)
-        package["items"]=[r for r in package["items"] if r["menu_family"] != "huazi"]
-        package["recipes"]=[r for r in package["recipes"] if not r["output_item_id"].startswith("huazi.")]
-        package["recipe_inputs"]=[r for r in package["recipe_inputs"] if not r["recipe_id"].startswith("huazi.")]
+        package["items"]=[r for r in package["items"] if r["menu_family"] not in {"huazi", "sodium_nitrite"}]
+        package["recipes"]=[r for r in package["recipes"] if not r["output_item_id"].startswith("huazi.") and r["output_item_id"] != "sodium_nitrite"]
+        package["recipe_inputs"]=[r for r in package["recipe_inputs"] if not r["recipe_id"].startswith("huazi.") and r["recipe_id"] != "sodium_nitrite"]
         original=config.encode(package)
         config.validate(package)
         self.assertEqual(config.encode(package),original)

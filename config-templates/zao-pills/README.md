@@ -1,6 +1,6 @@
 # 吃枣药丸配表
 
-这些文件是开发示例，不是已部署的运行配置。策划依据为[吃枣药丸策划](../../docs/design/35-zao-pills-design.md)。示例包含 20 种茶载体药品变体、4 档华子、猫爪采集器及对应配方，另有神经催化剂；所有名称与简介统一中文。
+这些文件是开发示例，不是已部署的运行配置。策划依据为[吃枣药丸策划](../../docs/design/35-zao-pills-design.md)。示例包含 20 种持续药效茶变体、单档亚硝酸钠、4 档华子、猫爪采集器及对应配方，另有神经催化剂；所有名称与简介统一中文。
 
 编辑 `tables/*.csv` 中的数值和文案，再生成 JSON；不要手动维护两套数据。`settings.json` 只放通用设置。所有 CSV 使用 UTF-8、英文稳定字段名；布尔填写 `0` / `1`，概率为 `0`～`1`。含逗号、引号或换行的文案使用标准 CSV 引号。皮肤 ID 必须按文本列保存完整十进制整数，不能让表格软件转成浮点数或科学计数法。
 
@@ -41,6 +41,7 @@ python3 tools/test-zao-pills-config.py
 | `cardroom_bounds` | 整张新表 | `room_id,x,y,z,size_x,size_y,size_z,world_seed,world_size`；实际测量的卡房边界，可为空 |
 | `smoking_profiles` | 可选新表 | `item_id,heal_per_puff,puffs_per_item,max_condition,puff_interval_seconds,dizziness_seconds`；华子专用多口使用，不进入一次消耗整颗茶的 `drugs` 表 |
 | `pickup_reward_rules` | 可选新表 | `rule_id,target_prefab,pool_id,enabled`；天然红卡/蓝图碎片拾取后投放，奖池复用 `loot_pool_entries` 的最终数量与权重 |
+| `respawn_profiles` | 可选新表 | `item_id,use_message_key,respawn_message_key`；单档亚硝酸钠专用一次死亡/复活配置，不进入持续药效 `drugs` 表 |
 
 效果处理器白名单：`night_vision` 配 `green_daylight` 或 `daylight`；`underwater_breathing` 配 `free`；`max_health` 配 `total`。粗制/标准夜视是个人白天加绿色自研滤镜，精制/至纯是个人白天；这不是原生夜视仪的实际开关，绿色表现需要实机验收。`numeric_value` 对生命药表示总生命上限，其余两个当前填 1，不解释成倍率。
 
@@ -120,3 +121,27 @@ ZaoPills.Shop分块提供 `CanShopBuy(shortname,skin)`、`CreateShopItem(shortna
 GUIShop逐商品 `ItemProvider=ZaoPills`、`UseProviderConditionFactor=true`；目录字段分别为 `provider` 与 `provider_condition_factor`。购买模块未就绪时在扣币前拒绝，交付失败沿用供应商品退款。回收倍率由药品模块提供，适配配置中的华子最大耐久/口数，不能通过关闭普通装备耐久折价获得满根金额。巨型 `boss_only` 仍限制配方和自然奖池，商店购买是服主批准的单独来源，不改成normal。
 
 `/zaotest` 沿用服主2026-10-03明确要求的正式道具发放用途，不恢复独立测试身份；这些物品在身份层面无法与自然所得区分。技术测试在隔离替身中运行，运行目录探针创建后删除，不交付玩家或改变余额。部署和游戏内验收状态见[药品策划最新记录](../../docs/design/35-zao-pills-design.md)。
+
+## 单档亚硝酸钠：0.3.0 源码，尚未部署
+
+默认配方为粗制植物药基1份加矿物粉末2份产1颗，高档药基不能替代；只需两类材料，沿用台内填料/合成。物品 `sodium_nitrite` 使用基础抗辐射茶、稳定皮肤 `9100000000000000036`、中文名“亚硝酸钠”、堆叠2000，暂用原生茶图标。未加入自然成品投放或商店商品。
+
+`respawn_profiles.csv` 独立映射 `item_id,use_message_key,respawn_message_key`，提示不支持占位符；数值和品质不放进持续药效 `drugs` 表。旧配置可以不含此表，但定义亚硝酸钠时必须同时提供唯一profile、产1颗的配方和两种指定原料。配方数量为正整数可配置，确认默认值为1/2。
+
+服用触发自己的实际死亡，对应复活补满有效食物/水分上限；不额外回血，也不解除睡袋冷却。取消死亡退回实际药品，满包保留同一UID待退，重复回调/连接不重复补给。运行数据 `ZaoPills/Respawn.json` 的回执与Rust物品存档不能跨文件原子写入；缺失UID或不确定消费保留待核，不自动重建道具，详情见策划开发记录。
+
+未来经验插件在 `OnEntityDeath` 同步调用 `ZaoPills.Call("IsZaoDrugDeathExperienceExempt", player, info)`；只有确实死亡且匹配本次药物 `HitInfo` 才返回true。此接口已准备，经验系统未接入，不宣称已实现免扣经验。
+
+部署后管理员可用既有正式接口 `/zaotest give sodium_nitrite 1` 获取道具；`/zaotest kit drugs` 也包含它。`zao.status` 新增 `respawnReady`、profile数量和待核记录数量。当前源码和模板的新增定义尚未合并到服务器，部署应保留运行配置已启用项，不能用默认关闭的整份模板覆盖。
+
+离线检查：
+
+```sh
+python3 tools/test-zao-pills-respawn.py
+python3 tools/test-zao-pills-transactions.py
+python3 tools/test-zao-pills-runtime.py
+python3 tools/test-zao-pills-config.py
+python3 tools/compile-zao-pills.py
+```
+
+这些检查不热加载、不发道具、不操作玩家死亡；游戏内制作、原生服用、死亡保物与复活仍待验收。

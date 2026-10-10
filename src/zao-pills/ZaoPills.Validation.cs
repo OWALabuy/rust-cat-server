@@ -16,9 +16,10 @@
             ["loot_pool_entries"] = "pool_id entry_id item_id amount weight",
             ["cardroom_bounds"] = "room_id x y z size_x size_y size_z world_seed world_size",
             ["smoking_profiles"] = "item_id heal_per_puff puffs_per_item max_condition puff_interval_seconds dizziness_seconds",
-            ["pickup_reward_rules"] = "rule_id target_prefab pool_id enabled"
+            ["pickup_reward_rules"] = "rule_id target_prefab pool_id enabled",
+            ["respawn_profiles"] = "item_id use_message_key respawn_message_key"
         };
-        private static readonly HashSet<string> SemanticOptionalTables = new HashSet<string>(new[] { "smoking_profiles", "pickup_reward_rules" }, StringComparer.Ordinal);
+        private static readonly HashSet<string> SemanticOptionalTables = new HashSet<string>(new[] { "smoking_profiles", "pickup_reward_rules", "respawn_profiles" }, StringComparer.Ordinal);
         private static readonly HashSet<string> SemanticPickupPrefabs = new HashSet<string>(new[] {
             "assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab",
             "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab",
@@ -185,6 +186,7 @@
             var rooms = SemanticIndex(tables["cardroom_bounds"], "cardroom_bounds", "room_id");
             var smokers = SemanticIndex(tables["smoking_profiles"], "smoking_profiles", "item_id");
             var pickups = SemanticIndex(tables["pickup_reward_rules"], "pickup_reward_rules", "rule_id");
+            var respawns = SemanticIndex(tables["respawn_profiles"], "respawn_profiles", "item_id");
 
             var customBindings = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in ii)
@@ -223,6 +225,17 @@
                 SemanticRequire(SemanticNumber(row["max_condition"]) / I(row, "puffs_per_item") >= 0.01, "smoking_profiles", item, "max_condition", "原生耐久精度保护：每口消耗至少须为 0.01");
             }
             SemanticRequire(new HashSet<string>(smokers.Keys, StringComparer.Ordinal).SetEquals(ii.Where(pair => S(pair.Value, "menu_family") == "huazi").Select(pair => pair.Key)), "smoking_profiles", "items", "item_id", "每个华子菜单物品须有且仅有一个抽烟配置");
+            foreach (var pair in respawns)
+            {
+                string item = pair.Key;
+                SemanticRequire(item == "sodium_nitrite" && ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" &&
+                    S(ii[item], "native_shortname") == "radiationresisttea" && S(ii[item], "menu_family") == "sodium_nitrite" &&
+                    I(ii[item], "material_grade") == 0 && !drugItemIds.Contains(item), "respawn_profiles", item, "item_id", "须为独立单档亚硝酸钠茶，不注册持续药效");
+                foreach (string field in new[] { "use_message_key", "respawn_message_key" })
+                    SemanticTextReference(messages, S(pair.Value, field), new HashSet<string>(), "respawn_profiles", item);
+            }
+            SemanticRequire(new HashSet<string>(respawns.Keys).SetEquals(ii.Where(p => S(p.Value, "menu_family") == "sodium_nitrite").Select(p => p.Key)),
+                "respawn_profiles", "items", "item_id", "亚硝酸钠须有且仅有一个重生配置");
             var effectPairs = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in ee)
             {
@@ -265,6 +278,13 @@
                 var bases = tables["recipe_inputs"].Where(r => S(r, "recipe_id") == recipe.Key && I(ii[S(r, "input_item_id")], "material_grade") > 0).ToList();
                 int quality = pair.Key[pair.Key.Length - 1] - '0';
                 SemanticRequire(bases.Count == 1 && I(ii[S(bases[0], "input_item_id")], "material_grade") == quality, "recipes", recipe.Key, "plant_base", "华子须有且仅有一种精确匹配品质药基");
+            }
+            foreach (var pair in respawns)
+            {
+                var recipe = rr.FirstOrDefault(r => S(r.Value, "output_item_id") == pair.Key);
+                SemanticRequire(recipe.Value != null && I(recipe.Value, "output_count") == 1, "respawn_profiles", pair.Key, "recipe", "须有一次产出一颗的配方");
+                var inputs = new HashSet<string>(tables["recipe_inputs"].Where(r => S(r, "recipe_id") == recipe.Key).Select(r => S(r, "input_item_id")));
+                SemanticRequire(inputs.SetEquals(new[] { "plant_base.q1", "mineral_powder" }), "respawn_profiles", pair.Key, "recipe", "只接受粗制药基与矿物粉末");
             }
             foreach (var pair in pp)
             {

@@ -464,6 +464,7 @@
             {
                 ZaoPills host = effectHost;
                 if (host == null || item == null || !host.IsCustom(item)) return true;
+                if (host.IsRespawnItem(item)) { host.TryConsumeRespawn(item, player); return false; }
                 JObject drug = host.drugs.Values.FirstOrDefault(row => S(row, "item_id") == host.ItemId(item));
                 if (drug == null) return true;
                 host.TryConsumeEffect(item, player, drug);

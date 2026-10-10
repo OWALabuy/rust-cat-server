@@ -479,6 +479,18 @@
       "icon_key": "",
       "description_key": "neural_catalyst.description",
       "menu_family": ""
+    },
+    {
+      "item_id": "sodium_nitrite",
+      "display_name": "亚硝酸钠",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000036,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "sodium_nitrite.description",
+      "menu_family": "sodium_nitrite"
     }
   ],
   "drugs": [
@@ -945,6 +957,11 @@
       "recipe_id": "huazi.q4",
       "output_item_id": "huazi.q4",
       "output_count": 1
+    },
+    {
+      "recipe_id": "sodium_nitrite",
+      "output_item_id": "sodium_nitrite",
+      "output_count": 1
     }
   ],
   "recipe_inputs": [
@@ -1332,6 +1349,16 @@
       "recipe_id": "huazi.q4",
       "input_item_id": "neural_catalyst",
       "amount": 1
+    },
+    {
+      "recipe_id": "sodium_nitrite",
+      "input_item_id": "plant_base.q1",
+      "amount": 1
+    },
+    {
+      "recipe_id": "sodium_nitrite",
+      "input_item_id": "mineral_powder",
+      "amount": 2
     }
   ],
   "buff_ui_profiles": [
@@ -1428,7 +1455,10 @@
     "huazi.q2.description": "一根8口，每口立即恢复200点生命，超出当前上限的部分浪费。选中快捷栏后按右键抽一口，长按不连抽；每口间隔4秒，并眩晕、禁止攻击4秒。满血或冷却中不扣耐久。免疫药可抵消眩晕和攻击限制，不能消除使用间隔。剩余口数按耐久保存，不能修理或装备给动物。",
     "huazi.q3.description": "一根8口，每口立即恢复800点生命，超出当前上限的部分浪费。选中快捷栏后按右键抽一口，长按不连抽；每口间隔4秒，并眩晕、禁止攻击4秒。满血或冷却中不扣耐久。免疫药可抵消眩晕和攻击限制，不能消除使用间隔。剩余口数按耐久保存，不能修理或装备给动物。",
     "huazi.q4.description": "一根8口，每口立即恢复2500点生命，超出当前上限的部分浪费。选中快捷栏后按右键抽一口，长按不连抽；每口间隔4秒，并眩晕、禁止攻击4秒。满血或冷却中不扣耐久。免疫药可抵消眩晕和攻击限制，不能消除使用间隔。剩余口数按耐久保存，不能修理或装备给动物。",
-    "neural_catalyst.description": "高级探索取得的通用制药材料，不分品质、不设保质期。用于至纯华子，未来战斗药剂可复用。"
+    "neural_catalyst.description": "高级探索取得的通用制药材料，不分品质、不设保质期。用于至纯华子，未来战斗药剂可复用。",
+    "sodium_nitrite.description": "单档重生药，消耗1份粗制植物药基和2份矿物粉末制作。服用后主动死亡，对应复活补满食水，血量按普通复活规则。自杀冷却期间可用；该次死亡免扣经验需待经验系统接入。",
+    "sodium_nitrite.use": "好咸好苦喵",
+    "sodium_nitrite.respawn": "吃饱喝足重新做猫"
   },
   "material_sources": [
     {
@@ -3193,6 +3223,13 @@
       "target_prefab": "assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab",
       "pool_id": "catalyst.pickup.advanced",
       "enabled": false
+    }
+  ],
+  "respawn_profiles": [
+    {
+      "item_id": "sodium_nitrite",
+      "use_message_key": "sodium_nitrite.use",
+      "respawn_message_key": "sodium_nitrite.respawn"
     }
   ]
 }

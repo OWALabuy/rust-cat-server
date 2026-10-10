@@ -208,7 +208,7 @@
         private void Init()
         {
             coreInstance = this;
-            InitEffects(); InitCrafting(); InitHarvesting(); InitSmoking(); InitCatalyst();
+            InitEffects(); InitCrafting(); InitHarvesting(); InitSmoking(); InitRespawn(); InitCatalyst();
             coreHarmony = new Harmony("owalabuy.zaopills.core");
             coreHarmony.Patch(AccessTools.Method(typeof(Item), "MaxStackable"), postfix: new HarmonyMethod(typeof(ZaoPills), nameof(CoreMaxStackPostfix)));
             coreHarmony.Patch(AccessTools.Method(typeof(Item), "CanStack", new[] { typeof(Item) }), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(CoreCanStackPrefix)));
@@ -227,7 +227,7 @@
                 ready = B(Settings, "enabled") && ProtectionReady();
                 NormalizeLegacyAdminInventory();
                 RefreshPlayerItemIcons();
-                StartEffects(); StartCrafting(); StartHarvesting(); StartSmoking(); StartCatalyst();
+                StartEffects(); StartCrafting(); StartHarvesting(); StartSmoking(); StartRespawn(); StartCatalyst();
                 // Dependency recovery may resume only a completed initialization.
                 coreStarted = true;
             }
@@ -261,7 +261,8 @@
                 Puts("PVE 保护已恢复，吃枣药丸继续执行已确认玩法。");
             });
         }
-        private void OnPlayerConnected(BasePlayer player) { if (configValid) { NormalizeLegacyAdminPlayer(player); RefreshPlayerItemIcons(player); EffectPlayerConnected(player); SmokingPlayerConnected(player); } }
+        private void OnPlayerConnected(BasePlayer player) { if (configValid) { NormalizeLegacyAdminPlayer(player); RefreshPlayerItemIcons(player); EffectPlayerConnected(player); SmokingPlayerConnected(player); RespawnPlayerConnected(player); } }
+        private void OnPlayerRespawned(BasePlayer player) { RespawnPlayerRespawned(player); }
         private void OnPlayerDisconnected(BasePlayer player, string reason) { EffectPlayerDisconnected(player); CraftPlayerDisconnected(player); HarvestPlayerDisconnected(player); SmokingPlayerDisconnected(player); }
         private void OnPlayerDeath(BasePlayer player, HitInfo info) { EffectPlayerDied(player); CraftPlayerDied(player); HarvestPlayerDied(player); SmokingPlayerDied(player); }
         private static void CoreWoundedPostfix(BasePlayer __instance, bool __runOriginal)
@@ -272,12 +273,12 @@
             plugin.HarvestClearPlayer(__instance);
             plugin.CraftPlayerDied(__instance);
         }
-        private void OnServerSave() { SaveEffectState(); SaveHarvestState(); SaveSmokingState(); SaveCatalystState(); }
-        private void OnNewSave(string filename) { ResetEffectState(); ResetHarvestState(); ResetSmokingState(); ResetCatalystState(); }
+        private void OnServerSave() { SaveEffectState(); SaveHarvestState(); SaveSmokingState(); WriteRespawnState(); SaveCatalystState(); }
+        private void OnNewSave(string filename) { ResetEffectState(); ResetHarvestState(); ResetSmokingState(); ResetRespawnState(); ResetCatalystState(); }
         private void Unload()
         {
             // A failed state write must not strand another module's patches or UI.
-            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopSmoking, StopCatalyst, StopEffects })
+            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopSmoking, StopRespawn, StopCatalyst, StopEffects })
                 try { stop(); } catch (Exception ex) { PrintError("模块卸载清理失败：" + ex.Message); }
             try { coreHarmony?.UnpatchAll("owalabuy.zaopills.core"); }
             finally { coreInstance = null; coreStarted = false; ready = false; }
@@ -288,6 +289,8 @@
             if (!IsCustom(item)) return ready ? HarvestItemAction(item, action, player) : null;
             var smoking = SmokingItemAction(item, action, player);
             if (smoking != null) return smoking;
+            var respawn = RespawnItemAction(item, action, player);
+            if (respawn != null) return respawn;
             var result = EffectItemAction(item, action, player);
             if (result != null) return result;
             // Prevent mod carriers (map/log/coal/etc.) activating vanilla use/conversion actions.

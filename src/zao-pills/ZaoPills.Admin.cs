@@ -45,7 +45,9 @@ private void AdminStatus(ConsoleSystem.Arg arg)
         " organTargets=" + Rows("organ_targets").Count(row => B(row, "enabled")) +
         " lootRules=" + Rows("loot_container_rules").Count(row => B(row, "enabled")) +
         " smokingProfiles=" + Rows("smoking_profiles").Count() +
-        " smokingReady=" + smokingReady + " catalystSourcesReady=" + catalystSourcesReady +
+        " smokingReady=" + smokingReady + " respawnReady=" + RespawnReady +
+        " respawnProfiles=" + Rows("respawn_profiles").Count() + " respawnReview=" + (respawnStore?.Players?.Values.Count(r => r != null && r.State == "review") ?? 0) +
+        " catalystSourcesReady=" + catalystSourcesReady +
         " pickupRewards=" + Rows("pickup_reward_rules").Count(row => B(row, "enabled")));
 }
 [ConsoleCommand("zao.icons")]
@@ -100,6 +102,7 @@ private void AdminCommand(BasePlayer player, string[] args)
         {
             foreach (JObject drug in drugs.Values) grants[S(drug, "item_id")] = 1;
             foreach (JObject smoke in Rows("smoking_profiles")) grants[S(smoke, "item_id")] = 1;
+            foreach (JObject instant in Rows("respawn_profiles")) grants[S(instant, "item_id")] = 1;
         }
         else
         {

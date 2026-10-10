@@ -1,0 +1,256 @@
+        // Independent one-shot medicine. Exact-item escrow precedes native death,
+        // so RestoreUponDeath cannot restore the consumed pill from its snapshot.
+        private const string RespawnStatePath = "ZaoPills/Respawn";
+        private const string SodiumId = "sodium_nitrite";
+        private static ZaoPills respawnHost;
+        private Harmony respawnHarmony;
+        private Timer respawnRetryTimer;
+        private bool respawnStarted, respawnLoadFailed, respawnStorageFailed;
+        private bool RespawnReady => respawnStarted && effectPatchesReady && !respawnLoadFailed && !respawnStorageFailed;
+        private RespawnStore respawnStore = new RespawnStore();
+        private readonly Dictionary<ulong, Item> respawnEscrow = new Dictionary<ulong, Item>();
+        private readonly Dictionary<ulong, HitInfo> respawnDeaths = new Dictionary<ulong, HitInfo>();
+        private readonly HashSet<ulong> respawnTransactions = new HashSet<ulong>();
+        private sealed class RespawnStore
+        {
+            [JsonProperty(Required = Required.Always)] public int Version = 1;
+            [JsonProperty(Required = Required.Always)] public string Wipe;
+            [JsonProperty(Required = Required.Always)] public Dictionary<ulong, RespawnReceipt> Players = new Dictionary<ulong, RespawnReceipt>();
+        }
+        private sealed class RespawnReceipt
+        {
+            [JsonProperty(Required = Required.Always)] public string State;
+            [JsonProperty(Required = Required.Always)] public string ItemUid;
+            [JsonProperty(Required = Required.Always)] public string LifeId;
+        }
+        private JObject RespawnProfile(string id) => id == null ? null : Rows("respawn_profiles").FirstOrDefault(r => S(r, "item_id") == id);
+        private bool IsRespawnItem(Item item) => IsCustom(item) && RespawnProfile(ItemId(item)) != null;
+        private static void ValidateRespawnStore(RespawnStore store)
+        {
+            Require(store != null && store.Version == 1 && store.Players != null, "重生药状态版本或字典无效");
+            foreach (var pair in store.Players)
+            {
+                ulong uid; var r = pair.Value;
+                Require(pair.Key != 0 && r != null && !string.IsNullOrEmpty(r.LifeId) &&
+                    ulong.TryParse(r.ItemUid, NumberStyles.None, CultureInfo.InvariantCulture, out uid) && uid != 0 &&
+                    new[] { "charged", "dead", "refunding", "done", "review" }.Contains(r.State), "重生药回执无效");
+            }
+        }
+        private void InitRespawn()
+        {
+            respawnHost = this;
+            try
+            {
+                if (Interface.Oxide.DataFileSystem.ExistsDatafile(RespawnStatePath))
+                    respawnStore = Interface.Oxide.DataFileSystem.ReadObject<RespawnStore>(RespawnStatePath);
+                ValidateRespawnStore(respawnStore);
+            }
+            catch (Exception ex) { respawnLoadFailed = true; PrintError("重生药状态读取失败，保留文件并关闭服用：" + ex.Message); }
+        }
+        private bool WriteRespawnState()
+        {
+            if (respawnLoadFailed || respawnStorageFailed) return false;
+            try { WriteJsonAtomically(RespawnStatePath, respawnStore); return true; }
+            catch (Exception ex) { respawnStorageFailed = true; PrintError("重生药保存失败，暂停新增消费和补给：" + ex.Message); return false; }
+        }
+        private void StartRespawn()
+        {
+            if (respawnLoadFailed) return;
+            if (respawnStore.Wipe != CurrentWipe) { respawnStore = new RespawnStore { Wipe = CurrentWipe }; if (!WriteRespawnState()) return; }
+            try
+            {
+                respawnHarmony = new Harmony("kitty.zaopills.respawn");
+                respawnHarmony.Patch(AccessTools.Method(typeof(BasePlayer), nameof(BasePlayer.Die), new[] { typeof(HitInfo) }),
+                    prefix: new HarmonyMethod(typeof(ZaoPills), nameof(RespawnDeathPre)),
+                    finalizer: new HarmonyMethod(typeof(ZaoPills), nameof(RespawnDeathFinal)));
+                respawnStarted = true;
+                RecoverRespawnState();
+                respawnRetryTimer = timer.Every(5f, RetryRespawnRefunds);
+            }
+            catch (Exception ex)
+            {
+                respawnStarted = false; respawnHarmony?.UnpatchAll("kitty.zaopills.respawn");
+                PrintError("重生药死亡接口不可用，服用关闭：" + ex.Message);
+            }
+        }
+        private void RecoverRespawnState()
+        {
+            var wanted = new HashSet<string>(respawnStore.Players.Values.Where(r => r.State != "done").Select(r => r.ItemUid));
+            var found = ItemManager.GetAllItems().Where(i => i != null && wanted.Contains(i.uid.ToString()))
+                .GroupBy(i => i.uid.ToString()).ToDictionary(g => g.Key, g => g.First());
+            foreach (var pair in respawnStore.Players)
+            {
+                var r = pair.Value; Item item;
+                bool exact = found.TryGetValue(r.ItemUid, out item) && Matches(item, SodiumId) && item.amount == 1;
+                if (r.State == "charged" || r.State == "refunding")
+                {
+                    if (exact && (item.parent != null || item.GetWorldEntity() != null)) r.State = "done";
+                    else if (r.State == "refunding" && exact) respawnEscrow[pair.Key] = item;
+                    else { r.State = "review"; PrintWarning("重生药扣药/退款回执需人工核对，不重建物品：" + pair.Key); }
+                }
+                else if (r.State == "dead")
+                {
+                    // A saved item unexpectedly outside escrow is not proof of payment.
+                    if (exact && (item.parent != null || item.GetWorldEntity() != null)) r.State = "review";
+                    else
+                    {
+                        if (exact) item.Remove();
+                        var player = BasePlayer.FindByID(pair.Key) ?? BasePlayer.FindSleeping(pair.Key);
+                        // Already alive or another life: never refill on reconnect or a later death.
+                        if (player != null && (!player.IsDead() || player.respawnId != r.LifeId)) r.State = "done";
+                    }
+                }
+            }
+            WriteRespawnState();
+        }
+        private object RespawnItemAction(Item item, string action, BasePlayer player)
+        {
+            if (!IsRespawnItem(item) || action != "consume") return null;
+            TryConsumeRespawn(item, player);
+            return false;
+        }
+        private bool TryConsumeRespawn(Item item, BasePlayer player)
+        {
+            if (!ready || !RespawnReady || !IsRespawnItem(item) || item.amount < 1 ||
+                player == null || !player.IsConnected || player.IsDead() || player.IsSleeping() || player.IsWounded() || player.IsRestrained ||
+                !player.CanInteract() || item.GetOwnerPlayer() != player || string.IsNullOrEmpty(player.respawnId)) return false;
+            var consumable = item.info.GetComponent<ItemModConsume>();
+            if (consumable == null || !consumable.CanDoAction(item, player) || !respawnTransactions.Add(player.userID)) return false;
+            Item paid = null; ItemContainer origin = item.parent; int position = item.position;
+            RespawnReceipt receipt = null;
+            try
+            {
+                RespawnReceipt previous;
+                if (respawnStore.Players.TryGetValue(player.userID, out previous) && previous.State != "done")
+                { Notice(player, "上一份重生药记录尚未结算，药品未消耗。"); return false; }
+                // Keep the exact last item, or allocate one formal tea before decreasing a stack.
+                if (item.amount == 1) { paid = item; paid.RemoveFromContainer(); }
+                else
+                {
+                    paid = CreateCustom(SodiumId, 1);
+                    if (paid == null) return false;
+                    item.ReduceItemOwnership(1); item.amount--; item.MarkDirty();
+                }
+                receipt = new RespawnReceipt { State = "charged", ItemUid = paid.uid.ToString(), LifeId = player.respawnId };
+                respawnStore.Players[player.userID] = receipt; respawnEscrow[player.userID] = paid;
+                if (!WriteRespawnState())
+                {
+                    receipt.State = "refunding";
+                    RefundRespawnItem(player, origin, position, true);
+                    Notice(player, "重生药保存失败，未触发死亡；药品已退回或保留待退。"); return false;
+                }
+                HitInfo death = new HitInfo(player, player, Rust.DamageType.Suicide, 1f);
+                respawnDeaths[player.userID] = death;
+                Notice(player, S(cfg["messages"], S(RespawnProfile(SodiumId), "use_message_key")));
+                // Direct native Die bypasses the command's cooldown, not death hooks or activity failure.
+                try { player.Die(death); }
+                catch (Exception ex) { PrintWarning("重生药死亡调用异常，按实际死亡结果结算：" + ex.Message); }
+                finally { respawnDeaths.Remove(player.userID); }
+                if (player.IsDead())
+                {
+                    if (receipt.State == "dead") return true; // Native finalizer confirmed exact death and payment.
+                    receipt.State = "review"; WriteRespawnState();
+                    Notice(player, "重生药死亡记录需核对，未安排重复补给。"); return false;
+                }
+                receipt.State = "refunding";
+                bool savedRefund = WriteRespawnState();
+                RefundRespawnItem(player, origin, position, !savedRefund);
+                Notice(player, "死亡被阻止，重生药退回；背包满时保留待退。"); return false;
+            }
+            catch (Exception ex)
+            {
+                PrintError("重生药服用事务异常，保留实际物品待核对：" + ex.Message);
+                if (paid != null && !player.IsDead())
+                {
+                    if (receipt == null) receipt = new RespawnReceipt { ItemUid = paid.uid.ToString(), LifeId = player.respawnId };
+                    receipt.State = "refunding"; respawnStore.Players[player.userID] = receipt; respawnEscrow[player.userID] = paid;
+                    bool saved = WriteRespawnState(); RefundRespawnItem(player, origin, position, !saved);
+                }
+                return false;
+            }
+            finally { respawnDeaths.Remove(player.userID); respawnTransactions.Remove(player.userID); }
+        }
+        private static void RespawnDeathPre(BasePlayer __instance, out bool __state) { __state = __instance.IsDead(); }
+        private static Exception RespawnDeathFinal(BasePlayer __instance, HitInfo info, bool __state, Exception __exception)
+        {
+            var p = respawnHost;
+            if (p == null || __state || !__instance.IsDead()) return __exception;
+            try { p.RespawnDeathCompleted(__instance, info); }
+            catch (Exception ex) { p.PrintError("重生药实际死亡结算失败，原生死亡不受影响：" + ex.Message); }
+            return __exception;
+        }
+        private void RespawnDeathCompleted(BasePlayer player, HitInfo info)
+        {
+            RespawnReceipt receipt; HitInfo expected; Item paid;
+            if (!respawnStore.Players.TryGetValue(player.userID, out receipt) || receipt.State == "done" || receipt.State == "review") return;
+            bool exact = receipt.State == "charged" && player.respawnId == receipt.LifeId &&
+                respawnDeaths.TryGetValue(player.userID, out expected) && ReferenceEquals(expected, info) &&
+                respawnEscrow.TryGetValue(player.userID, out paid) && paid.uid.ToString() == receipt.ItemUid &&
+                paid.parent == null && paid.GetWorldEntity() == null && paid.amount == 1 && Matches(paid, SodiumId);
+            receipt.State = exact ? "dead" : receipt.State == "refunding" ? "refunding" : "done";
+            if (!WriteRespawnState() || !exact) return;
+            respawnEscrow[player.userID].ReduceItemOwnership(1);
+            respawnEscrow[player.userID].Remove(); respawnEscrow.Remove(player.userID);
+        }
+        // Future experience plugin must query synchronously for the confirmed death's exact HitInfo.
+        // Do not use this to bypass death, respawn, event failure or other player's penalties.
+        private bool IsZaoDrugDeathExperienceExempt(BasePlayer player, HitInfo info)
+        {
+            HitInfo expected; RespawnReceipt receipt;
+            return respawnStarted && !respawnStorageFailed && player != null && player.IsDead() && info != null &&
+                respawnDeaths.TryGetValue(player.userID, out expected) && ReferenceEquals(expected, info) &&
+                respawnStore.Players.TryGetValue(player.userID, out receipt) && receipt.State == "charged" && receipt.LifeId == player.respawnId;
+        }
+        private void RespawnPlayerRespawned(BasePlayer player)
+        {
+            RespawnReceipt receipt;
+            if (!respawnStarted || respawnStorageFailed || player == null || player.IsDead() ||
+                !respawnStore.Players.TryGetValue(player.userID, out receipt) || receipt.State != "dead") return;
+            if (string.IsNullOrEmpty(player.respawnId) || player.respawnId == receipt.LifeId) return;
+            // Commit once before granting. A crash between the journal and metabolism is auditable,
+            // but is never replayed onto a later life or converted into a free item.
+            receipt.State = "done";
+            if (!WriteRespawnState()) { receipt.State = "dead"; return; }
+            player.metabolism.calories.value = player.metabolism.calories.max;
+            player.metabolism.hydration.value = player.metabolism.hydration.max;
+            player.metabolism.MarkNeedsFullSnapshot();
+            player.SendNetworkUpdate();
+            Notice(player, S(cfg["messages"], S(RespawnProfile(SodiumId), "respawn_message_key")));
+        }
+        private void RefundRespawnItem(BasePlayer player, ItemContainer origin, int position, bool failedWrite)
+        {
+            Item paid; RespawnReceipt receipt;
+            if (player == null || player.IsDead() || !respawnEscrow.TryGetValue(player.userID, out paid) ||
+                !respawnStore.Players.TryGetValue(player.userID, out receipt) || receipt.State != "refunding") return;
+            if (paid.parent != null || paid.GetWorldEntity() != null) { receipt.State = "done"; respawnEscrow.Remove(player.userID); if (!failedWrite) WriteRespawnState(); return; }
+            if (origin != null && paid.MoveToContainer(origin, position) || paid.MoveToContainer(player.inventory.containerMain) || paid.MoveToContainer(player.inventory.containerBelt))
+            { receipt.State = "done"; respawnEscrow.Remove(player.userID); if (!failedWrite) WriteRespawnState(); }
+        }
+        private void RetryRespawnRefunds()
+        {
+            if (!respawnStarted || respawnStorageFailed) return;
+            foreach (ulong id in respawnEscrow.Keys.ToList()) RefundRespawnItem(BasePlayer.FindByID(id), null, -1, false);
+        }
+        private void RespawnPlayerConnected(BasePlayer player)
+        {
+            if (!respawnStarted || player == null) return;
+            RespawnReceipt receipt;
+            if (respawnStore.Players.TryGetValue(player.userID, out receipt) && receipt.State == "dead" &&
+                (!player.IsDead() || player.respawnId != receipt.LifeId)) { receipt.State = "done"; WriteRespawnState(); }
+            RefundRespawnItem(player, null, -1, false);
+        }
+        private void ResetRespawnState()
+        {
+            foreach (var item in respawnEscrow.Values) if (item != null && item.parent == null) item.Remove();
+            respawnEscrow.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
+            if (respawnLoadFailed || respawnStorageFailed) return;
+            respawnStore = new RespawnStore { Wipe = CurrentWipe }; WriteRespawnState();
+        }
+        private void StopRespawn()
+        {
+            respawnStarted = false; respawnRetryTimer?.Destroy();
+            respawnHarmony?.UnpatchAll("kitty.zaopills.respawn");
+            WriteRespawnState(); respawnDeaths.Clear(); respawnTransactions.Clear();
+            if (ReferenceEquals(respawnHost, this)) respawnHost = null;
+            // Actual detached refund items remain in ItemManager for exact-UID recovery.
+        }
