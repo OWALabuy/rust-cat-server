@@ -4,8 +4,9 @@
         {
             string id;
             if (!ready || !configValid || !customBindings.TryGetValue(Binding(shortname, skin), out id)
-                || !drugs.Values.Any(row => S(row, "item_id") == id) && SmokingProfile(id) == null) return null;
-            return SmokingProfile(id) != null && !smokingReady ? null : id;
+                || !drugs.Values.Any(row => S(row, "item_id") == id) && SmokingProfile(id) == null && RespawnProfile(id) == null) return null;
+            if (SmokingProfile(id) != null && !smokingReady || RespawnProfile(id) != null && !RespawnReady) return null;
+            return id;
         }
         private bool CanShopBuy(string shortname, ulong skin) => ShopMedicineId(shortname, skin) != null;
         private Item CreateShopItem(string shortname, ulong skin)

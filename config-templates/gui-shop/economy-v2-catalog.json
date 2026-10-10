@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "items": [
     {
       "shortname": "scrap",
@@ -4094,6 +4094,32 @@
       "buy": 50.0,
       "itemid": -1651220691,
       "any_skin": false
+    },
+    {
+      "shortname": "radiationresisttea",
+      "name": "亚硝酸钠",
+      "group": "药品",
+      "buy": 2,
+      "itemid": -487356515,
+      "skin": 9100000000000000036,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": true,
+      "cleanup": false
+    },
+    {
+      "shortname": "radiationresisttea",
+      "name": "碎玻璃",
+      "group": "药品",
+      "buy": 3,
+      "itemid": -487356515,
+      "skin": 9100000000000000037,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": true,
+      "cleanup": false
     }
   ]
 }

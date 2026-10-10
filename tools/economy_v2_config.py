@@ -36,7 +36,7 @@ def prepare(current,catalog):
   extras=[k for k in existing['Items']if k not in managed]if existing else []
   cat=categories.setdefault(name,copy.deepcopy(cat_template))
   cat.update({'DisplayName':name,'EnabledCategory':True,'Permission':'','Currency':'','EnableNPC':False,'NPCId':'','NpcIds':[],
-   'Items':keys+extras,'Description':('余额：{0} 猫币。农牧产物和加工品可手动批量出售，默认清包保留。' if name=='农业收购' else '余额：{0} 猫币。仅回收无皮肤的原版茶，插件药品请在药品分类出售；默认清包保留。' if name=='原版茶回收' else '余额：{0} 猫币。成品药可购买或手动批量出售，默认清包保留；华子按剩余口数折价。' if name=='药品' else '余额：{0} 猫币。种子、家园设施与装饰品补给。测试发电机与分解机可购买或手动回收；泰迪熊与关门器仅购买，均不参与一键清包。' if name=='经营补给' else '余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。')})
+   'Items':keys+extras,'Description':('余额：{0} 猫币。农牧产物和加工品可手动批量出售，默认清包保留。' if name=='农业收购' else '余额：{0} 猫币。仅回收无皮肤的原版茶，插件药品请在药品分类出售；默认清包保留。' if name=='原版茶回收' else '余额：{0} 猫币。成品药可购买或手动批量出售；亚硝酸钠、碎玻璃仅购买。默认清包保留，华子按剩余口数折价。' if name=='药品' else '余额：{0} 猫币。种子、家园设施与装饰品补给。测试发电机与分解机可购买或手动回收；泰迪熊与关门器仅购买，均不参与一键清包。' if name=='经营补给' else '余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。')})
  result['Safe recycling item keys']=safe
  result['Enable Shop Sell All Button']=True
  # Legacy or deferred rows must not silently restore quotas.

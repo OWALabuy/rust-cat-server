@@ -4866,7 +4866,25 @@ namespace Oxide.Plugins
                 }
                 count++;
             }
-            return "shop_ready=" + _wipeReady + " catalog=" + count + " errors=" + errors.Count + " " + string.Join("; ", errors);
+            int providerPurchases = 0;
+            foreach (var entry in _config.ShopItems.Where(x => x.Value.EnableBuy && !string.IsNullOrEmpty(x.Value.ItemProvider)
+                && !_config.SafeRecyclingItems.Contains(x.Key)))
+            {
+                providerPurchases++;
+                var row = entry.Value;
+                if (!ProviderBuyReady(row)) errors.Add("Purchase provider unavailable " + entry.Key);
+                Item probe = null;
+                try
+                {
+                    probe = plugins.Find(row.ItemProvider)?.Call("CreateShopItem", row.Shortname, row.SkinId) as Item;
+                    if (probe == null || probe.amount != 1 || !ProviderMatches(probe, row)) errors.Add("Purchase provider identity " + entry.Key);
+                    if (row.UseProviderConditionFactor && ProviderConditionFactor(probe, row) != 1d) errors.Add("Purchase provider value " + entry.Key);
+                }
+                catch (Exception) { errors.Add("Purchase provider exception " + entry.Key); }
+                finally { probe?.Remove(); }
+            }
+            return "shop_ready=" + _wipeReady + " catalog=" + count + " errors=" + errors.Count
+                + " provider_purchases=" + providerPurchases + " " + string.Join("; ", errors);
         }
 
         private bool CanRecyclingCredit(BasePlayer player, double amount)
