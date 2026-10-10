@@ -79,6 +79,12 @@ def main():
     reject('sodium nonexistent message', lambda c: c['respawn_profiles'][0].update(respawn_message_key='unknown'))
     reject('sodium wrong carrier', lambda c: next(r for r in c['items'] if r['item_id']=='sodium_nitrite').update(native_shortname='cloth'))
     reject('sodium multiple pill output', lambda c: next(r for r in c['recipes'] if r['recipe_id']=='sodium_nitrite').update(output_count=2))
+    reject('glass missing profile', lambda c: c['respawn_profiles'].pop())
+    reject('glass wrong base grade', lambda c: next(r for r in c['recipe_inputs'] if r['recipe_id']=='broken_glass' and r['input_item_id']=='plant_base.q1').update(input_item_id='plant_base.q4'))
+    reject('glass wrong carrier', lambda c: next(r for r in c['items'] if r['item_id']=='broken_glass').update(native_shortname='cloth'))
+    reject('glass wrong menu family', lambda c: next(r for r in c['items'] if r['item_id']=='broken_glass').update(menu_family='sodium_nitrite'))
+    reject('glass nonexistent message', lambda c: c['respawn_profiles'][-1].update(respawn_message_key='unknown'))
+    reject('glass multiple output', lambda c: next(r for r in c['recipes'] if r['recipe_id']=='broken_glass').update(output_count=2))
     reject('reminder at expiry', lambda c: c['buff_reminders'][0].update(seconds_before_end=600))
     reject('missing reminder message', lambda c: c['buff_reminders'][0].update(message_key='missing'))
     reject('invalid loot chance', lambda c: c['loot_container_rules'][0].update(chance=1.1))
@@ -127,10 +133,16 @@ def main():
     cases.append(('smoking condition cost minimum boundary',precision_min,True))
     legacy=copy.deepcopy(base)
     legacy.pop('smoking_profiles'); legacy.pop('pickup_reward_rules'); legacy.pop('respawn_profiles')
-    legacy['items']=[r for r in legacy['items'] if r['menu_family'] not in {'huazi','sodium_nitrite'}]
-    legacy['recipes']=[r for r in legacy['recipes'] if not r['output_item_id'].startswith('huazi.') and r['output_item_id'] != 'sodium_nitrite']
-    legacy['recipe_inputs']=[r for r in legacy['recipe_inputs'] if not r['recipe_id'].startswith('huazi.') and r['recipe_id'] != 'sodium_nitrite']
+    legacy['items']=[r for r in legacy['items'] if r['menu_family'] not in {'huazi','sodium_nitrite','broken_glass'}]
+    legacy['recipes']=[r for r in legacy['recipes'] if not r['output_item_id'].startswith('huazi.') and r['output_item_id'] not in {'sodium_nitrite','broken_glass'}]
+    legacy['recipe_inputs']=[r for r in legacy['recipe_inputs'] if not r['recipe_id'].startswith('huazi.') and r['recipe_id'] not in {'sodium_nitrite','broken_glass'}]
     cases.append(('legacy package without optional new tables',legacy,True))
+    sodium_only=copy.deepcopy(base)
+    sodium_only['items']=[r for r in sodium_only['items'] if r['item_id']!='broken_glass']
+    sodium_only['recipes']=[r for r in sodium_only['recipes'] if r['recipe_id']!='broken_glass']
+    sodium_only['recipe_inputs']=[r for r in sodium_only['recipe_inputs'] if r['recipe_id']!='broken_glass']
+    sodium_only['respawn_profiles']=[r for r in sodium_only['respawn_profiles'] if r['item_id']!='broken_glass']
+    cases.append(('0.3.0 sodium-only configuration remains valid',sodium_only,True))
 
     methods = ''.join(block(core, name) for name in ('S', 'I', 'F', 'B', 'Skin', 'Binding', 'Require', 'IndexPackage', 'ValidatePackage'))
     methods += (ROOT / 'src/zao-pills/ZaoPills.Validation.cs').read_text()

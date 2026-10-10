@@ -228,14 +228,14 @@
             foreach (var pair in respawns)
             {
                 string item = pair.Key;
-                SemanticRequire(item == "sodium_nitrite" && ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" &&
-                    S(ii[item], "native_shortname") == "radiationresisttea" && S(ii[item], "menu_family") == "sodium_nitrite" &&
-                    I(ii[item], "material_grade") == 0 && !drugItemIds.Contains(item), "respawn_profiles", item, "item_id", "须为独立单档亚硝酸钠茶，不注册持续药效");
+                SemanticRequire((item == "sodium_nitrite" || item == "broken_glass") && ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" &&
+                    S(ii[item], "native_shortname") == "radiationresisttea" && S(ii[item], "menu_family") == item &&
+                    I(ii[item], "material_grade") == 0 && !drugItemIds.Contains(item), "respawn_profiles", item, "item_id", "须为独立单档重生药茶，不注册持续药效");
                 foreach (string field in new[] { "use_message_key", "respawn_message_key" })
                     SemanticTextReference(messages, S(pair.Value, field), new HashSet<string>(), "respawn_profiles", item);
             }
-            SemanticRequire(new HashSet<string>(respawns.Keys).SetEquals(ii.Where(p => S(p.Value, "menu_family") == "sodium_nitrite").Select(p => p.Key)),
-                "respawn_profiles", "items", "item_id", "亚硝酸钠须有且仅有一个重生配置");
+            SemanticRequire(new HashSet<string>(respawns.Keys).SetEquals(ii.Where(p => S(p.Value, "menu_family") == "sodium_nitrite" || S(p.Value, "menu_family") == "broken_glass").Select(p => p.Key)),
+                "respawn_profiles", "items", "item_id", "每种重生药须有且仅有一个配置");
             var effectPairs = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in ee)
             {

@@ -315,13 +315,13 @@ def validate(package: dict, manifest: set[str] | None = None,
     for n, row in enumerate(respawns.values(), 2):
         item = row["item_id"]
         reference("respawn_profiles", n, row, "item_id", items)
-        if item != "sodium_nitrite" or items[item]["identity_kind"] != "custom" or items[item]["native_shortname"] != "radiationresisttea" or items[item]["menu_family"] != "sodium_nitrite" or items[item]["material_grade"] != 0 or item in drug_items:
-            fail("respawn_profiles", n, "item_id", "requires independent single-grade sodium nitrite tea")
+        if item not in {"sodium_nitrite", "broken_glass"} or items[item]["identity_kind"] != "custom" or items[item]["native_shortname"] != "radiationresisttea" or items[item]["menu_family"] != item or items[item]["material_grade"] != 0 or item in drug_items:
+            fail("respawn_profiles", n, "item_id", "requires independent single-grade respawn medicine tea")
         for field in ("use_message_key", "respawn_message_key"):
             reference("respawn_profiles", n, row, field, package["messages"])
             message_context("respawn_profiles", n, row[field], set())
-    if set(respawns) != {item for item, row in items.items() if row["menu_family"] == "sodium_nitrite"}:
-        raise ConfigError("respawn_profiles: every sodium nitrite item requires exactly one profile")
+    if set(respawns) != {item for item, row in items.items() if row["menu_family"] in {"sodium_nitrite", "broken_glass"}}:
+        raise ConfigError("respawn_profiles: every respawn medicine item requires exactly one profile")
 
     effects = indexed("drug_effects", "effect_id")
     effect_pairs = set()

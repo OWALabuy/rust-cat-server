@@ -52,11 +52,11 @@ public class Inventory { public ItemContainer containerMain=new ItemContainer{ca
 public class BasePlayer { public Inventory inventory=new Inventory(); }
 public class MixingTable { public ItemContainer inventory=new ItemContainer{capacity=6}; }
 public class Program {
- public static Dictionary<string,int> Limits=new Dictionary<string,int> { ["base.q1"]=2000,["base.q4"]=2000,["powder"]=2000,["heart"]=2000,["drug"]=2000,["knife"]=1,["junk"]=2000,["mushroom"]=1000,["metal.fragments"]=1000,["cloth"]=10000,["bio"]=2000,["catalyst"]=2000,["huazi.q4"]=2000,["sodium_nitrite"]=2000 };
+ public static Dictionary<string,int> Limits=new Dictionary<string,int> { ["base.q1"]=2000,["base.q4"]=2000,["powder"]=2000,["heart"]=2000,["drug"]=2000,["knife"]=1,["junk"]=2000,["mushroom"]=1000,["metal.fragments"]=1000,["cloth"]=10000,["bio"]=2000,["catalyst"]=2000,["huazi.q4"]=2000,["sodium_nitrite"]=2000,["broken_glass"]=2000 };
  private JArray inputs=new JArray();
  private bool smokingReady=true;
  private bool RespawnReady=true;
- private JObject RespawnProfile(string id)=>id=="sodium_nitrite"?new JObject():null;
+ private JObject RespawnProfile(string id)=>id=="sodium_nitrite"||id=="broken_glass"?new JObject():null;
  private JObject SmokingProfile(string id)=>id=="huazi.q4"?new JObject():null;
  private static string S(JToken r,string k)=>r[k]?.ToString()??"";
  private static int I(JToken r,string k)=>int.Parse(S(r,k));
@@ -171,6 +171,16 @@ TESTS = r'''
   CraftMake(p,t,r,false);
   Require(Total("sodium_nitrite")==0&&Total("base.q4")==1&&Total("powder")==2,"higher-grade base substituted for sodium recipe");
   Console.WriteLine("PASS sodium: readiness gates, two-slot fill, exact one-plus-two cost and grade exclusion");
+  Reset(); p=new BasePlayer(); t=new MixingTable(); t.inventory.capacity=2;
+  r=Recipe("broken_glass","base.q1",2,"powder",2);
+  Put(p.inventory.containerMain,"base.q1",6); Put(p.inventory.containerMain,"powder",6);
+  RespawnReady=false; CraftFill(p,t,r,true); Require(t.inventory.itemList.Count==0,"unready glass moved ingredients");
+  RespawnReady=true; CraftFill(p,t,r,true); Require(t.inventory.itemList.Count==2&&Total("base.q1")==6&&Total("powder")==6,"glass max fill lost materials or exceeded two slots");
+  RespawnReady=false; CraftMake(p,t,r,true); Require(Total("broken_glass")==0&&Total("base.q1")==6,"unready glass charged inputs");
+  RespawnReady=true; CraftMake(p,t,r,true); Require(Total("broken_glass")==3&&Total("base.q1")==0&&Total("powder")==0,"glass batch did not debit 2/2 once per output");
+  Reset(); p=new BasePlayer(); t=new MixingTable(); Put(t.inventory,"base.q4",2); Put(t.inventory,"powder",2);CraftMake(p,t,r,false);
+  Require(Total("broken_glass")==0&&Total("base.q4")==2,"glass accepted higher grade");
+  Console.WriteLine("PASS glass: readiness, two-slot max fill/craft, exact two-plus-two cost and grade exclusion");
  }
  public static void Main() { new Program().Test(); }
 }

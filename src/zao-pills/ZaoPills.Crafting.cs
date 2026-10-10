@@ -371,6 +371,7 @@ private string CraftFamilyTitle(string family)
         case "blue_large": return "蓝色大药丸";
         case "huazi": return "华子";
         case "sodium_nitrite": return "亚硝酸钠";
+        case "broken_glass": return "碎玻璃";
         case "tools": return "采集工具";
         default: return "其他配方";
     }

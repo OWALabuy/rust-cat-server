@@ -20,6 +20,7 @@ public static class AccessTools {public static MethodInfo Method(Type t,string s
 public class Timer {public Timer Every(float s,Action a)=>new Timer(); public void Destroy(){}}
 public static class Interface {public static Root Oxide=new Root();public class Root {public Data DataFileSystem=new Data();}public class Data {public bool ExistsDatafile(string s)=>false;public T ReadObject<T>(string s)=>default(T);}}
 namespace Rust {public enum DamageType {Suicide,Generic}}
+public static class Time {public static double realtimeSinceStartupAsDouble=>42;}
 public class HitInfo {public HitInfo(BasePlayer a,BasePlayer b,Rust.DamageType kind,float amount){}}
 public class Meter {public float value,max;}
 public class Metabolism {public Meter calories=new Meter{value=10,max=500},hydration=new Meter{value=20,max=250};public void MarkNeedsFullSnapshot(){}}
@@ -27,7 +28,7 @@ public class Inventory {public ItemContainer containerMain,containerBelt;public 
 public class BasePlayer {
  public static Dictionary<ulong,BasePlayer> All=new Dictionary<ulong,BasePlayer>();public static Action<BasePlayer,HitInfo> NativeDie;
  public ulong userID=1;public string respawnId="life.before";public bool Dead,Connected=true,Sleeping,Wounded,IsRestrained,CanUse=true,Cancel,ThrowBefore,ThrowAfter;
- public int DeathCalls;public Action BeforeDeath,DuringDeath;public float health=50;public Metabolism metabolism=new Metabolism();public Inventory inventory;
+ public int DeathCalls;public Action BeforeDeath,DuringDeath;public float health=50,Ceiling=100;public Metabolism metabolism=new Metabolism();public Inventory inventory;public float MaxHealth()=>Ceiling;
  public BasePlayer(){inventory=new Inventory(this);All[userID]=this;}public bool IsDead()=>Dead;public bool IsConnected=>Connected;public bool IsSleeping()=>Sleeping;public bool IsWounded()=>Wounded;public bool CanInteract()=>CanUse;public void SendNetworkUpdate(){}
  public void Die(HitInfo hit){DeathCalls++;NativeDie(this,hit);}public static BasePlayer FindByID(ulong id)=>All.TryGetValue(id,out var p)?p:null;public static BasePlayer FindSleeping(ulong id)=>FindByID(id);
 }
@@ -43,11 +44,12 @@ public class Item {
 public static class ItemManager {public static IEnumerable<Item> GetAllItems()=>Item.All;}
 public partial class ZaoPills {
  private bool ready=true,effectPatchesReady=true;private string CurrentWipe=>"fixture";private Timer timer=new Timer();
- private JObject cfg=new JObject{["respawn_profiles"]=new JArray(new JObject{["item_id"]="sodium_nitrite",["use_message_key"]="use",["respawn_message_key"]="respawn"}),["messages"]=new JObject{["use"]="好咸好苦喵",["respawn"]="吃饱喝足重新做猫"}};
+ private JObject cfg=new JObject{["respawn_profiles"]=new JArray(new JObject{["item_id"]="sodium_nitrite",["use_message_key"]="use",["respawn_message_key"]="respawn"},new JObject{["item_id"]="broken_glass",["use_message_key"]="glass.use",["respawn_message_key"]="glass.respawn"}),["messages"]=new JObject{["use"]="好咸好苦喵",["respawn"]="吃饱喝足重新做猫",["glass.use"]="glass consume",["glass.respawn"]="glass restored"}};
  private static string S(JToken row,string key)=>row?[key]?.ToString()??"";
  private IEnumerable<JObject> Rows(string t)=>(cfg[t] as JArray??new JArray()).OfType<JObject>();
  private static void Require(bool b,string text){if(!b)throw new InvalidOperationException(text);}
- private bool IsCustom(Item i)=>i!=null&&i.Id=="sodium_nitrite"&&!i.Removed;private string ItemId(Item i)=>i?.Id;private bool Matches(Item i,string id)=>i!=null&&!i.Removed&&i.Id==id;
+ private bool IsCustom(Item i)=>i!=null&&(i.Id==SodiumId||i.Id==GlassId)&&!i.Removed;private string ItemId(Item i)=>i?.Id;private bool Matches(Item i,string id)=>i!=null&&!i.Removed&&i.Id==id;
+ private Action<BasePlayer> SettleEffects;private void AdvancePlayerEffects(BasePlayer player,double now,bool reminders){SettleEffects?.Invoke(player);}
  private Item CreateCustom(string id,int amount)=>new Item{Id=id,amount=amount};private void PrintError(string s){}private void PrintWarning(string s){}
  private List<string> Messages=new List<string>();private void Notice(BasePlayer p,string text){Messages.Add(text);}
  private int Writes,FailOn;private string Durable;
@@ -55,16 +57,16 @@ public partial class ZaoPills {
  private static ZaoPills effectHost;private Dictionary<string,JObject> drugs=new Dictionary<string,JObject>();private bool TryConsumeEffect(Item i,BasePlayer p,JObject d)=>false;
  private static int checks;private static void Check(bool b,string text){checks++;if(!b)throw new Exception(text);}
  private static void Attach(Item item,ItemContainer box){item.parent=box;box.Items.Add(item);}
- private static (ZaoPills p,BasePlayer player,Item item) Fresh(int amount=1){Item.All.Clear();BasePlayer.All.Clear();var p=new ZaoPills();var player=new BasePlayer();var item=new Item{amount=amount};Attach(item,player.inventory.containerMain);p.respawnStore.Wipe=p.CurrentWipe;p.Durable=JsonConvert.SerializeObject(p.respawnStore);p.Activate();return(p,player,item);}
+ private static (ZaoPills p,BasePlayer player,Item item) Fresh(int amount=1,string id=SodiumId){Item.All.Clear();BasePlayer.All.Clear();var p=new ZaoPills();var player=new BasePlayer();var item=new Item{amount=amount,Id=id};Attach(item,player.inventory.containerMain);p.respawnStore.Wipe=p.CurrentWipe;p.Durable=JsonConvert.SerializeObject(p.respawnStore);p.Activate();return(p,player,item);}
  private void Activate(){respawnHost=this;effectHost=this;respawnStarted=true;BasePlayer.NativeDie=(player,hit)=>{
   RespawnDeathPre(player,out var before);Exception error=null;
-  try{player.BeforeDeath?.Invoke();if(player.ThrowBefore)throw new Exception("before native death");if(!player.Cancel){player.Dead=true;player.DuringDeath?.Invoke();}if(player.ThrowAfter)throw new Exception("after native death");}
+  try{player.BeforeDeath?.Invoke();if(player.ThrowBefore)throw new Exception("before native death");if(!player.Cancel){player.Dead=true;player.health=0;player.DuringDeath?.Invoke();}if(player.ThrowAfter)throw new Exception("after native death");}
   catch(Exception ex){error=ex;}finally{Check(ReferenceEquals(RespawnDeathFinal(player,hit,before,error),error),"native exception object preserved");}
   if(error!=null)throw error;
  };}
- private ZaoPills Reload(){var next=new ZaoPills();next.respawnStore=JsonConvert.DeserializeObject<RespawnStore>(Durable);ValidateRespawnStore(next.respawnStore);next.Activate();next.RecoverRespawnState();return next;}
- private int Count(BasePlayer p)=>p.inventory.containerMain.Items.Concat(p.inventory.containerBelt.Items).Where(i=>i.Id==SodiumId&&!i.Removed).Sum(i=>i.amount);
- private static void Revive(ZaoPills p,BasePlayer player){player.Dead=false;player.respawnId=Guid.NewGuid().ToString("N");player.metabolism.calories.value=10;player.metabolism.hydration.value=20;p.RespawnPlayerRespawned(player);}
+ private ZaoPills Reload(){var next=new ZaoPills();next.respawnStore=JsonConvert.DeserializeObject<RespawnStore>(Durable);UpgradeRespawnStore(next.respawnStore);ValidateRespawnStore(next.respawnStore);next.Activate();next.RecoverRespawnState();return next;}
+ private int Count(BasePlayer p,string id=SodiumId)=>p.inventory.containerMain.Items.Concat(p.inventory.containerBelt.Items).Where(i=>i.Id==id&&!i.Removed).Sum(i=>i.amount);
+ private static void Revive(ZaoPills p,BasePlayer player){player.Dead=false;player.health=50;player.respawnId=Guid.NewGuid().ToString("N");player.metabolism.calories.value=10;player.metabolism.hydration.value=20;p.RespawnPlayerRespawned(player);}
 '''
 
 TESTS = r'''
@@ -95,7 +97,29 @@ TESTS = r'''
  (p,player,item)=Fresh();player.Wounded=true;Check(!p.TryConsumeRespawn(item,player)&&p.Count(player)==1,"wounded cannot consume");player.Wounded=false;var owner=player.inventory.containerMain.Owner;player.inventory.containerMain.Owner=new BasePlayer{userID=2};Check(!p.TryConsumeRespawn(item,player)&&item.amount==1,"foreign item cannot be consumed");player.inventory.containerMain.Owner=owner;item.Id="native.tea";Check(EffectConsumePatch.Prefix(item,player),"vanilla tea path preserved");
  (p,player,item)=Fresh();player.Die(new HitInfo(player,player,Rust.DamageType.Suicide,1));Revive(p,player);Check(player.metabolism.calories.value==10&&p.Count(player)==1,"ordinary kill has no medicine benefit");
  (p,player,item)=Fresh();p.TryConsumeRespawn(item,player);p.ResetRespawnState();Revive(p,player);Check(player.metabolism.calories.value==10&&p.respawnStore.Players.Count==0,"wipe never restores prior entitlement");
- bool rejected=false;try{ValidateRespawnStore(new RespawnStore{Version=2});}catch{rejected=true;}Check(rejected,"unknown storage version fails closed");
+ (p,player,item)=Fresh(3,GlassId);player.health=1000;player.Ceiling=1000;player.metabolism.calories.value=123;player.metabolism.hydration.value=45;
+ bool glassExempt=true;player.DuringDeath=()=>{glassExempt=p.IsZaoDrugDeathExperienceExempt(player,p.respawnDeaths[1]);};
+ Check(!EffectConsumePatch.Prefix(item,player)&&player.Dead&&p.Count(player,GlassId)==2,"glass native use consumes exactly one stacked item");
+ Check(!glassExempt&&p.respawnStore.Players[1].SavedHealth==1000,"glass snapshot persisted before native death, no sodium XP exemption");
+ p=p.Reload();Revive(p,player);Check(player.health==1000&&player.metabolism.calories.value==123&&player.metabolism.hydration.value==45,"glass hot reload restores original actual health/food/water");
+ player.health=300;player.metabolism.calories.value=12;p.RespawnPlayerRespawned(player);p.RespawnPlayerConnected(player);Check(player.health==300&&player.metabolism.calories.value==12,"glass duplicate callbacks/reconnect never reapply");
+ (p,player,item)=Fresh(1,GlassId);player.health=350;player.Ceiling=1000;p.TryConsumeRespawn(item,player);Revive(p,player);Check(player.health==350,"partially healed blue-pill player is not filled to 1000");
+ (p,player,item)=Fresh(1,GlassId);player.health=10000;player.Ceiling=10000;p.TryConsumeRespawn(item,player);p.SettleEffects=b=>b.Ceiling=100;Revive(p,player);Check(player.health==100,"effect time settled before current ceiling clamps saved health");
+ (p,player,item)=Fresh(1,GlassId);player.health=10000;player.Ceiling=10000;p.TryConsumeRespawn(item,player);Revive(p,player);Check(player.health==10000,"valid giant-pill health retained without artificial 1000 cap");
+ (p,player,item)=Fresh(1,GlassId);player.metabolism.calories.value=450;player.metabolism.hydration.value=220;p.TryConsumeRespawn(item,player);player.metabolism.calories.max=100;player.metabolism.hydration.max=80;Revive(p,player);Check(player.metabolism.calories.value==100&&player.metabolism.hydration.value==80,"food/water obey changed effective caps");
+ (p,player,item)=Fresh(1,GlassId);player.metabolism.calories.value=0;player.metabolism.hydration.value=0;p.TryConsumeRespawn(item,player);Revive(p,player);Check(player.metabolism.calories.value==0&&player.metabolism.hydration.value==0,"glass does not give sodium's free refill");
+ (p,player,item)=Fresh(1,GlassId);player.Cancel=true;Check(!p.TryConsumeRespawn(item,player)&&p.Count(player,GlassId)==1&&ReferenceEquals(item,player.inventory.containerMain.Items.Single()),"cancelled glass death refunds exact glass, not sodium");
+ (p,player,item)=Fresh(3,GlassId);player.ThrowBefore=true;p.TryConsumeRespawn(item,player);Check(p.Count(player,GlassId)==3&&!Item.All.Any(i=>i.Id==SodiumId),"glass stack exception refunds same medicine identity");
+ (p,player,item)=Fresh(1,GlassId);player.Cancel=true;player.BeforeDeath=()=>{player.inventory.containerMain.Reject=true;player.inventory.containerBelt.Reject=true;};p.TryConsumeRespawn(item,player);uid=item.uid;p=p.Reload();player.inventory.containerMain.Reject=false;p.RetryRespawnRefunds();Check(p.Count(player,GlassId)==1&&player.inventory.containerMain.Items.Single().uid==uid,"glass pending refund retains exact UID over reload");
+ (p,player,item)=Fresh(1,GlassId);p.FailOn=1;p.TryConsumeRespawn(item,player);Check(player.DeathCalls==0&&p.Count(player,GlassId)==1,"glass initial storage failure no death/item loss");
+ (p,player,item)=Fresh(1,GlassId);player.health=float.NaN;Check(!p.TryConsumeRespawn(item,player)&&p.Count(player,GlassId)==1,"invalid saved health cannot consume");
+ (p,player,item)=Fresh(1,GlassId);p.TryConsumeRespawn(item,player);p.FailOn=p.Writes+1;Revive(p,player);Check(player.health==50&&player.metabolism.calories.value==10,"glass claim journal failure restores nothing");
+ (p,player,item)=Fresh(1,GlassId);p.TryConsumeRespawn(item,player);player.Dead=false;player.respawnId="later.life";player.Die(new HitInfo(player,player,Rust.DamageType.Generic,1));Revive(p,player);Check(player.health==50&&player.metabolism.calories.value==10,"unrelated later death cannot recover old glass snapshot");
+ (p,player,item)=Fresh(1,GlassId);p.TryConsumeRespawn(item,player);var sodium=new Item{Id=SodiumId};player.Dead=false;player.respawnId="interrupted.life";Attach(sodium,player.inventory.containerMain);Check(!p.TryConsumeRespawn(sodium,player)&&p.Count(player)==1,"pending glass receipt cannot be replaced by sodium charge");
+ (p,player,item)=Fresh();p.TryConsumeRespawn(item,player);var legacy=JObject.Parse(p.Durable);legacy["Version"]=1;var old=(JObject)legacy["Players"]["1"];foreach(var key in new[]{"ItemId","SavedHealth","SavedCalories","SavedHydration"})old.Remove(key);p.Durable=legacy.ToString();p=p.Reload();Revive(p,player);Check(p.respawnStore.Version==2&&player.health==50&&player.metabolism.calories.value==500,"version-1 dead sodium receipt migrates without preserving health");
+ bool rejected=false;try{ValidateRespawnStore(new RespawnStore{Version=99});}catch{rejected=true;}Check(rejected,"unknown storage version fails closed");
+ (p,player,item)=Fresh(1,GlassId);p.TryConsumeRespawn(item,player);p.respawnStore.Players[1].SavedHealth=null;rejected=false;try{ValidateRespawnStore(p.respawnStore);}catch{rejected=true;}Check(rejected,"missing glass snapshot fails closed");
+ p.respawnStore.Players[1].SavedHealth=float.PositiveInfinity;rejected=false;try{ValidateRespawnStore(p.respawnStore);}catch{rejected=true;}Check(rejected,"nonfinite glass snapshot fails closed");
  Console.WriteLine("PASS: "+checks+" production one-shot consume/death/refund/respawn/recovery checks; native integration pending.");
  }
 }
