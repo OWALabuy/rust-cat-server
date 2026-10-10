@@ -106,7 +106,9 @@ RULES
         Check(Rules.ExpectedCouplingOverlap(Phase.Forming,true,"e","e",1,1,true,.175f,1.797f,false),"observed same-event expected coupling overlap allowed during wagon Spawn only");
         Check(!Rules.ExpectedCouplingOverlap(Phase.Forming,false,"e","e",1,1,true,.175f,1.797f,false),"foreign train or out-of-Spawn scope receives no collision exception");
         Check(!Rules.ExpectedCouplingOverlap(Phase.Forming,true,"e","e",1,1,false,.175f,1.797f,false),"additional world/player-vehicle blocker keeps native spawn rejection");
-        Check(!Rules.ExpectedCouplingOverlap(Phase.Forming,true,"e","e",1,1,true,.8f,1.797f,false),"outside native coupling distance rejected");
+        Check(Rules.ExpectedCouplingOverlap(Phase.Forming,true,"e","e",1,1,true,.7303064f,6.701566f,false),"observed own-partner spawn overlap accepted before rail alignment");
+        Check(!Rules.ExpectedCouplingOverlap(Phase.Forming,true,"e","e",1,1,true,1.6f,1.797f,false),"outside bounded formation correction rejected");
+        Check(!Rules.FormationCorridor(179,140) && Rules.FormationCorridor(180,140),"whole train needs one spline with front and rear margins");
         Check(!Rules.ExpectedCouplingOverlap(Phase.Forming,true,"e","e",1,1,true,.175f,26,false),"outside native coupling alignment rejected");
         Check(!Rules.ExpectedCouplingOverlap(Phase.Forming,true,"e","e",1,1,true,.175f,1.797f,true),"nearby real player prevents formation overlap exception");
         Check(!Rules.ExpectedCouplingOverlap(Phase.Patrol,true,"e","e",1,1,true,.175f,1,false),"outside Forming cannot exempt even own coupled train");

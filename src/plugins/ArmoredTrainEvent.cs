@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.11")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.12")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
@@ -195,7 +195,9 @@ namespace Oxide.Plugins
             public static bool ExpectedCouplingOverlap(Phase phase, bool spawnScope, string eventId, string partnerEventId,
                 ulong expectedPrevious, ulong actualPrevious, bool blockersOnlyPartner, float gap, float angle, bool playerNearby)
                 => phase == Phase.Forming && spawnScope && !string.IsNullOrEmpty(eventId) && eventId == partnerEventId &&
-                    expectedPrevious != 0 && expectedPrevious == actualPrevious && blockersOnlyPartner && gap*gap <= .5f && angle <= 25 && !playerNearby;
+                    expectedPrevious != 0 && expectedPrevious == actualPrevious && blockersOnlyPartner && gap <= 1.5f && angle <= 10 && !playerNearby;
+            public static bool FormationCorridor(float length, float rearClearance)
+                => length >= rearClearance + 40;
             public static bool PlayerBlocksFormation(float x, float y, float z, float ex, float ey, float ez)
                 => Math.Abs(x) <= ex + .6f && Math.Abs(y) <= ey + 1.8f && Math.Abs(z) <= ez + .6f;
             public static bool SurfacePath(bool knownPathName, bool identityTransform, int vertexCount, bool allVerticesMatch)
@@ -446,25 +448,36 @@ namespace Oxide.Plugins
         {
             start = null; reason = "not-surface";
             if (seed == null || !surfaceTracks.Contains(seed) || seed.GetLength() <= 1) return false;
-            float along = seed.GetLength()*.5f;
+            // Native coupling only accepts equal or directly connected front-wheel splines.
+            // Keep the entire empty formation on one spline; short graph fragments are not safe spawn corridors.
+            if (!Rules.FormationCorridor(seed.GetLength(),rearClearance)) { reason="short-single-spline"; return false; }
+            float along = rearClearance + 5;
             Vector3 tangent; var pos = seed.GetPositionAndTangent(along,Vector3.forward,out tangent);
             // Segment size is an implementation detail. Rust traverses its connected spline graph for this corridor.
             // Require every traversed segment to match the generated surface-path geometry; never infer safety from world Y alone.
             for (int direction = 0; direction < 2; direction++)
             {
+                along = direction == 0 ? rearClearance + 5 : seed.GetLength() - rearClearance - 5;
+                pos = seed.GetPositionAndTangent(along,Vector3.forward,out tangent);
                 var forward = direction == 0 ? tangent : -tangent;
                 bool surface = true, occupied = false, reached = true, nearPlayer = false;
+                bool curved = false;
+                Vector3 lastTangent = Vector3.zero;
                 for (int offset = -rearClearance; offset <= 30; offset += 5)
                 {
                     var point = seed.MoveAlongSpline(along,forward,offset,default(TrainTrackSpline.TrackRequest),
                         (result,request,part,length) => { surface &= surfaceTracks.Contains(part); return result; });
                     if (point.spline == null || point.atEndOfLine || point.totalDistMoved + .1f < Math.Abs(offset)) { reached = false; break; }
-                    var world = point.spline.GetPosition(point.distAlongSpline);
+                    if (point.spline != seed) { reached=false; break; }
+                    Vector3 sampleTangent;
+                    var world = point.spline.GetPositionAndTangent(point.distAlongSpline,forward,out sampleTangent);
+                    if (lastTangent != Vector3.zero && Vector3.Angle(lastTangent,sampleTangent)>2) { curved=true; break; }
+                    lastTangent=sampleTangent;
                     occupied |= obstacles.Any(car => car != null && !car.IsDestroyed && Vector3.Distance(car.transform.position,world) < 25);
                     if (BasePlayer.activePlayerList.Any(p => !p.IsNpc && Vector3.Distance(p.transform.position,world) < 100)) nearPlayer = true;
                     if (!surface || occupied || nearPlayer) break;
                 }
-                reason = !surface ? "non-surface-connection" : occupied ? "occupied-track" : !reached ? "short-connected-route" : nearPlayer ? "player-within-100m" : "clear";
+                reason = curved ? "curved-formation-corridor" : !surface ? "non-surface-connection" : occupied ? "occupied-track" : !reached ? "short-connected-route" : nearPlayer ? "player-within-100m" : "clear";
                 if (reason != "clear") continue;
                 start = new RailStart { Position = pos + Vector3.up*.5f, Tangent = forward }; return true;
             }
@@ -487,7 +500,7 @@ namespace Oxide.Plugins
                 TryRailStart(candidate,confirmed,obstacles,20*(Rules.Spec(ledger?.NextTier ?? "normal").Roles.Length+1)+10,out var unused,out var reason);
                 counts[reason] = counts.TryGetValue(reason,out var count) ? count+1 : 1;
             }
-            arg.ReplyWith(summary + "\nConnected corridor diagnostics (up to128 seed splines, both directions, tier-sized rear/front30m): " + string.Join(", ",counts.Select(x => x.Key+"="+x.Value)));
+            arg.ReplyWith(summary + "\nSingle-spline formation diagnostics (up to128 seed splines, both directions, tier-sized rear/front30m): " + string.Join(", ",counts.Select(x => x.Key+"="+x.Value)));
         }
         private void StartEvent(string tier = null)
         {
@@ -536,6 +549,8 @@ namespace Oxide.Plugins
                     if (wagon == null || wagon.FrontTrackSection == null) throw new Exception("Wagon failed track placement");
                     Current.Cars.Add(wagon.net.ID.Value);
                     AlignFormationCoupling(previous, wagon, surfaceTracks);
+                    StopTrain();
+                    previous.coupling.TryCouple(wagon,TriggerTrainCollisions.Location.Rear);
                     Puts("Formation wagon geometry: frontOffset=" + frontOffset + "; requestedWheelSeparation=" + wheelSeparation +
                         "; actualCouplingGap=" + Vector3.Distance(previous.rearCoupling.position,wagon.frontCoupling.position) +
                         "; headingDifference=" + Vector3.Angle(previous.transform.forward,wagon.transform.forward));
