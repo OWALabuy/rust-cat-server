@@ -6,23 +6,26 @@ import argparse,copy,json,datetime,os,tempfile,shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 CATALOG=ROOT/'config-templates/gui-shop/economy-v2-catalog.json'
-GROUPS={'基础资源':'基础补缺','武器':'枪械回收','弹药与爆炸物':'战利品收购','组件':'组件回收','枪配':'枪配回收','装备与设施':'装备设施回收','农业沿用试价':'农业收购','普通卡':'门卡买卖','油井活动卡':'油井卡回收','经营补给':'经营补给','药品':'药品'}
+GROUPS={'基础资源':'基础补缺','武器':'枪械回收','弹药与爆炸物':'战利品收购','组件':'组件回收','枪配':'枪配回收','装备与设施':'装备设施回收','农业沿用试价':'农业收购','农牧产物':'农业收购','农业加工':'农业收购','原版茶':'原版茶回收','普通卡':'门卡买卖','油井活动卡':'油井卡回收','经营补给':'经营补给','药品':'药品'}
 def prepare(current,catalog):
  result=copy.deepcopy(current);items=result['Shop - Shop List'];categories=result['Shop - Shop Categories'];safe=[];groups={}
  template=copy.deepcopy(items['Wood']);cat_template=copy.deepcopy(categories['农业收购'])
  for row in catalog['items']+catalog.get('purchases',[]):
   can_sell='sell' in row
   matches=[key for key,data in items.items() if data.get('Shortname')==row['shortname'] and data.get('SkinId',0)==row.get('skin',0) and not data.get('Command') and not data.get('MakeBlueprint')]
+  if row.get('shop_key'):
+   if row['shop_key'] in items and row['shop_key'] not in matches:raise ValueError('Explicit shop key identity mismatch: '+row['shop_key'])
+   matches=[key for key in matches if key==row['shop_key']]
   if len(matches)>1:raise ValueError('Ambiguous catalog identity: '+row['shortname'])
-  key=matches[0] if matches else row['name']
+  key=matches[0] if matches else row.get('shop_key',row['name'])
   if key in items and (items[key]['Shortname']!=row['shortname'] or items[key].get('SkinId',0)!=row.get('skin',0)):raise ValueError('Catalog key collision: '+key)
   product=items.setdefault(key,copy.deepcopy(template))
   if not matches:
    product.update({'EnableBuy':False,'BuyLimit':0,'BuyLimitResetCoolDown':0,'BuyPrice':0,'Image':''})
-  product.update({'DisplayName':key,'Shortname':row['shortname'],'ItemId':row['itemid'],'SkinId':row.get('skin',0),'CraftAsDisplayName':bool(row.get('named',False)),'AllowCosmeticSkins':bool(row.get('any_skin',False)) ,
+  product.update({'DisplayName':key,'Shortname':row['shortname'],'ItemId':row['itemid'],'SkinId':row.get('skin',0),'CraftAsDisplayName':bool(row.get('named',False)),'AllowCosmeticSkins':bool(row.get('any_skin',False)),'RequireExactIdentity':bool(row.get('exact_identity',False)),'AllowNativeFoodMetadata':bool(row.get('allow_native_food_metadata',False)) ,
    'ItemProvider':row.get('provider',''),'UseProviderConditionFactor':bool(row.get('provider_condition_factor',False)),'MakeBlueprint':False,'KitName':'','Command':[],'RunCommandAndCustomShopItem':False,'EnableSell':can_sell,'SellPrice':row.get('sell',0),
    'SellLimit':0,'SellLimitResetCoolDown':0,'SellCooldown':0,'AllowSellOfUsedItems':True,
-   'SellQuantity':[100,1000,10000] if row['group']=='基础资源' else [1,10,100] if row['shortname'].startswith('ammo.') else [1,3,10]})
+   'SellQuantity':row.get('sell_quantities',[100,1000,10000] if row['group']=='基础资源' else [1,10,100] if row['shortname'].startswith('ammo.') else [1,3,10])})
   if 'buy'in row:product.update({'EnableBuy':True,'BuyPrice':row['buy'],'BuyLimit':0,'BuyLimitResetCoolDown':0,'BuyQuantity':[1,3,10]})
   if row.get('disable_buy'):product['EnableBuy']=False
   if can_sell:safe.append(key)
@@ -33,7 +36,7 @@ def prepare(current,catalog):
   extras=[k for k in existing['Items']if k not in managed]if existing else []
   cat=categories.setdefault(name,copy.deepcopy(cat_template))
   cat.update({'DisplayName':name,'EnabledCategory':True,'Permission':'','Currency':'','EnableNPC':False,'NPCId':'','NpcIds':[],
-   'Items':keys+extras,'Description':('余额：{0} 猫币。成品药可购买或手动批量出售，默认清包保留；华子按剩余口数折价。' if name=='药品' else '余额：{0} 猫币。种子、家园设施与装饰品补给。测试发电机与分解机可购买或手动回收；泰迪熊与关门器仅购买，均不参与一键清包。' if name=='经营补给' else '余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。')})
+   'Items':keys+extras,'Description':('余额：{0} 猫币。农牧产物和加工品可手动批量出售，默认清包保留。' if name=='农业收购' else '余额：{0} 猫币。仅回收无皮肤的原版茶，插件药品请在药品分类出售；默认清包保留。' if name=='原版茶回收' else '余额：{0} 猫币。成品药可购买或手动批量出售，默认清包保留；华子按剩余口数折价。' if name=='药品' else '余额：{0} 猫币。种子、家园设施与装饰品补给。测试发电机与分解机可购买或手动回收；泰迪熊与关门器仅购买，均不参与一键清包。' if name=='经营补给' else '余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。')})
  result['Safe recycling item keys']=safe
  result['Enable Shop Sell All Button']=True
  # Legacy or deferred rows must not silently restore quotas.

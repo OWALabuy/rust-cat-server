@@ -568,6 +568,9 @@ namespace Oxide.Plugins
             public string DisplayName;
             public bool CraftAsDisplayName = false;
             public bool AllowCosmeticSkins = false;
+            // Exact definition and skin for products whose native carrier is also used by other plugins.
+            public bool RequireExactIdentity = false;
+            public bool AllowNativeFoodMetadata = false;
             public string ItemProvider = "";
             public bool UseProviderConditionFactor = false;
             public string Shortname;
@@ -4714,12 +4717,36 @@ namespace Oxide.Plugins
             return productSkin == actual.skin || productSkin == 0 && allowCosmeticSkins;
         }
 
+        // Native expiring food uses only spoilage/cold-storage timers; tea/plugin metadata stays blocked.
+        private static bool RecyclingMetadataMatches(Item actual, ShopItem product)
+        {
+            if (!product.AllowNativeFoodMetadata) return actual.instanceData == null;
+            if (!product.RequireExactIdentity || !string.IsNullOrEmpty(product.ItemProvider)) return false;
+            var expiry = actual.info.GetComponent<ItemModFoodSpoiling>();
+            var data = actual.instanceData as ProtoBuf.Item.InstanceData;
+            if (expiry == null || data == null || data.dataInt != 0 || data.blueprintTarget != 0
+                || data.blueprintAmount != 0 || data.subEntity.Value != 0) return false;
+            double maximum = expiry.TotalSpoilTimeHours * 3600d;
+            return !double.IsNaN(maximum) && !double.IsInfinity(maximum) && maximum > 0
+                && !float.IsNaN(data.dataFloat) && !float.IsInfinity(data.dataFloat)
+                && data.dataFloat > 0 && data.dataFloat <= maximum + 0.01d
+                && !float.IsNaN(data.refrigeratedSeconds) && !float.IsInfinity(data.refrigeratedSeconds)
+                && data.refrigeratedSeconds >= 0;
+        }
+
+        // Exact products must never fall back to the upstream sale path if the safe list is misconfigured.
+        private bool RequiresSafeRecycling(string key)
+        {
+            return _config.SafeRecyclingItems.Contains(key)
+                || _config.ShopItems.TryGetValue(key, out var product) && product.RequireExactIdentity;
+        }
+
         // Local recycling adapter: authorization and live price are shared with /shop.
         private Dictionary<string, object> GetRecyclingOffer(BasePlayer player, Item actual, string requestedKey = null, string requestedCategory = null)
         {
             if (player == null || actual == null || actual.info == null || !_wipeReady || !_config.Economics || Economics == null
                 || !permission.UserHasPermission(player.UserIDString, Use)
-                || actual.blueprintTarget != 0 || actual.instanceData != null) return null;
+                || actual.blueprintTarget != 0) return null;
             foreach (string key in _config.SafeRecyclingItems)
             {
                 if (requestedKey != null && key != requestedKey) continue;
@@ -4727,6 +4754,9 @@ namespace Oxide.Plugins
                 if (!_config.ShopItems.TryGetValue(key, out product) || !product.EnableSell
                     || product.Shortname != actual.info.shortname && !(product.SkinId == 0 && product.AllowCosmeticSkins
                         && actual.info.isRedirectOf?.shortname == product.Shortname)
+                    || product.RequireExactIdentity && (actual.info.itemid != product.ItemId
+                        || actual.info.shortname != product.Shortname || actual.skin != product.SkinId)
+                    || !RecyclingMetadataMatches(actual, product)
                     || !RecyclingSkinMatches(actual, product.SkinId, product.AllowCosmeticSkins)
                     || product.MakeBlueprint || !string.IsNullOrEmpty(product.KitName)
                     || !product.Command.IsNullOrEmpty() || product.SellLimit > 0 || product.SellCooldown > 0
@@ -4784,6 +4814,19 @@ namespace Oxide.Plugins
                 if (!row.EnableSell || row.SellPrice <= 0 || double.IsNaN(row.SellPrice) || double.IsInfinity(row.SellPrice)) errors.Add("Price " + key);
                 if (!_config.ShopCategories.Values.Any(x => x.EnabledCategory && x.Items.Contains(key))) errors.Add("Invisible " + key);
                 if (row.SellLimit != 0 || row.SellLimitResetCoolDown != 0) errors.Add("Quota " + key);
+                if (row.RequireExactIdentity && string.IsNullOrEmpty(row.ItemProvider))
+                {
+                    Item probe = null;
+                    try
+                    {
+                        probe = ItemManager.CreateByName(row.Shortname, 1, row.SkinId);
+                        if (probe?.info == null || probe.info.itemid != row.ItemId || probe.info.shortname != row.Shortname
+                            || probe.skin != row.SkinId || probe.blueprintTarget != 0 || !string.IsNullOrEmpty(probe.name)
+                            || !RecyclingMetadataMatches(probe, row)) errors.Add("Native identity " + key);
+                    }
+                    catch (Exception) { errors.Add("Native identity exception " + key); }
+                    finally { probe?.Remove(); }
+                }
                 if (!string.IsNullOrEmpty(row.ItemProvider))
                 {
                     Item probe = null;
@@ -4832,7 +4875,7 @@ namespace Oxide.Plugins
 
         private string TryShopSell(BasePlayer player, string shopKey, string item, int amount)
         {
-            if (_config.SafeRecyclingItems.Contains(item))
+            if (RequiresSafeRecycling(item))
             {
                 if (ShopRecycling == null || !ShopRecycling.IsLoaded) return Lang("RecyclingUnavailable", player.UserIDString);
                 return ShopRecycling.Call<string>("SellSingle", player, shopKey, item, amount);
@@ -4955,7 +4998,7 @@ namespace Oxide.Plugins
 
         private int GetAmountSell(BasePlayer player, string item)
         {
-            if (_config.SafeRecyclingItems.Contains(item))
+            if (RequiresSafeRecycling(item))
                 return ShopRecycling?.Call<int>("CountSellable", player, item) ?? 0;
             ShopItem data = _config.ShopItems[item];
             ItemDefinition definition = ItemManager.FindItemDefinition(data.Shortname);

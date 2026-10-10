@@ -112,7 +112,9 @@ def main():
  p=argparse.ArgumentParser();p.add_argument('--dotnet',default='/tmp/dotnet-portablemini/dotnet');args=p.parse_args()
  with tempfile.TemporaryDirectory(prefix='recycling-behavior-')as d:
   w=Path(d);(w/'Source.cs').write_text((ROOT/'src/plugins/ShopRecycling.cs').read_text());(w/'Stubs.cs').write_text(STUBS)
-  adapter=(ROOT/'src/third-party/gui-shop/GUIShop.cs').read_text();start=adapter.index('        private static bool RecyclingSkinMatches(');end=adapter.index('        // Local recycling adapter:',start)
+  adapter=(ROOT/'src/third-party/gui-shop/GUIShop.cs').read_text();start=adapter.index('        private static bool RecyclingSkinMatches(');end=adapter.index('{',start)+1;depth=1
+  while depth:
+   depth+=(adapter[end]=='{')-(adapter[end]=='}');end+=1
   (w/'SkinPolicy.cs').write_text('public static class SkinPolicy {\n'+adapter[start:end].replace('private static bool','public static bool')+'}\n');(w/'Tests.cs').write_text(TESTS)
   (w/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
   ref=ROOT/'RustDedicated_Data/Managed/Newtonsoft.Json.dll'

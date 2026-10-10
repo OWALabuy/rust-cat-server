@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "items": [
     {
       "shortname": "scrap",
@@ -1410,7 +1410,16 @@
       "cleanup": false,
       "durability": false,
       "itemid": 1367190888,
-      "any_skin": false
+      "any_skin": false,
+      "exact_identity": true,
+      "skin": 0,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true,
+      "disable_buy": true
     },
     {
       "shortname": "potato",
@@ -1420,7 +1429,16 @@
       "cleanup": false,
       "durability": false,
       "itemid": -2086926071,
-      "any_skin": false
+      "any_skin": false,
+      "exact_identity": true,
+      "skin": 0,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true,
+      "disable_buy": true
     },
     {
       "shortname": "pumpkin",
@@ -1430,7 +1448,16 @@
       "cleanup": false,
       "durability": false,
       "itemid": -567909622,
-      "any_skin": false
+      "any_skin": false,
+      "exact_identity": true,
+      "skin": 0,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true,
+      "disable_buy": true
     },
     {
       "shortname": "wheat",
@@ -1440,7 +1467,15 @@
       "cleanup": false,
       "durability": false,
       "itemid": 1178325727,
-      "any_skin": false
+      "any_skin": false,
+      "exact_identity": true,
+      "skin": 0,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "disable_buy": true
     },
     {
       "shortname": "keycard_green",
@@ -2192,6 +2227,1861 @@
       "any_skin": false,
       "provider": "ZaoPills",
       "provider_condition_factor": true
+    },
+    {
+      "shortname": "egg",
+      "name": "Egg",
+      "group": "农牧产物",
+      "sell": 0.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1858828593,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "honey",
+      "name": "Jar of Honey",
+      "group": "农牧产物",
+      "sell": 0.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1601800933,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "honeycomb",
+      "name": "Honeycomb",
+      "group": "农牧产物",
+      "sell": 0.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1513203236,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "milk",
+      "name": "Milk",
+      "group": "农牧产物",
+      "sell": 1,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 325350919,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "skimmedmilk",
+      "name": "Skimmed Milk",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1019639625,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "cream",
+      "name": "Cream",
+      "group": "农牧产物",
+      "sell": 1.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1185218972,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "wool",
+      "name": "Wool",
+      "group": "农牧产物",
+      "sell": 0.1,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 204391867,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        100,
+        1000,
+        10000
+      ]
+    },
+    {
+      "shortname": "horsedung",
+      "name": "Dung",
+      "group": "农牧产物",
+      "sell": 0.15,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1579932985,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "shop_key": "Dung"
+    },
+    {
+      "shortname": "fertilizer",
+      "name": "Fertilizer",
+      "group": "农牧产物",
+      "sell": 0.02,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -930193596,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        100,
+        1000,
+        10000
+      ]
+    },
+    {
+      "shortname": "bone.fragments",
+      "name": "Bone Fragments",
+      "group": "农牧产物",
+      "sell": 0.002,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1719978075,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        100,
+        1000,
+        10000
+      ]
+    },
+    {
+      "shortname": "rose",
+      "name": "Rose",
+      "group": "农牧产物",
+      "sell": 0.04,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1414245519,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        100,
+        1000,
+        10000
+      ]
+    },
+    {
+      "shortname": "sunflower",
+      "name": "Sunflower",
+      "group": "农牧产物",
+      "sell": 0.04,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -611118083,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        100,
+        1000,
+        10000
+      ]
+    },
+    {
+      "shortname": "orchid",
+      "name": "Orchid",
+      "group": "农牧产物",
+      "sell": 0.05,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 734320711,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        100,
+        1000,
+        10000
+      ]
+    },
+    {
+      "shortname": "apple",
+      "name": "Apple",
+      "group": "农牧产物",
+      "sell": 0.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1548091822,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "mushroom",
+      "name": "Mushroom",
+      "group": "农牧产物",
+      "sell": 0.1,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1962971928,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "black.berry",
+      "name": "Black Berry",
+      "group": "农牧产物",
+      "sell": 0.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1771755747,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "blue.berry",
+      "name": "Blue Berry",
+      "group": "农牧产物",
+      "sell": 0.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1112162468,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "green.berry",
+      "name": "Green Berry",
+      "group": "农牧产物",
+      "sell": 0.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 858486327,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "red.berry",
+      "name": "Red Berry",
+      "group": "农牧产物",
+      "sell": 0.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1272194103,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "white.berry",
+      "name": "White Berry",
+      "group": "农牧产物",
+      "sell": 0.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 854447607,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "yellow.berry",
+      "name": "Yellow Berry",
+      "group": "农牧产物",
+      "sell": 0.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1660145984,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "crocodilemeat",
+      "name": "Raw Crocodile Meat",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1081599445,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "fish.raw",
+      "name": "Raw Fish",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 989925924,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "wolfmeat.cooked",
+      "name": "Cooked Wolf Meat",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 813023040,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "wolfmeat.raw",
+      "name": "Raw Wolf Meat",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -395377963,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "bearmeat",
+      "name": "Raw Bear Meat",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1520560807,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "meat.boar",
+      "name": "Raw Pork",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 621915341,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "chicken.raw",
+      "name": "Raw Chicken Breast",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1440987069,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "horsemeat.raw",
+      "name": "Raw Horse Meat",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1130350864,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "muttonmeat.cooked",
+      "name": "Cooked Mutton",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -319133397,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "fish.cooked",
+      "name": "Cooked Fish",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1668129151,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "crocodilemeat.cooked",
+      "name": "Cooked Crocodile Meat",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 392828520,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "beefmeat",
+      "name": "Raw Beef",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -201824959,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "bigcatmeat",
+      "name": "Raw Big Cat Meat",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -2095813057,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "bearmeat.cooked",
+      "name": "Cooked Bear Meat",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1873897110,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "snakemeat",
+      "name": "Raw Snake Meat",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -2100458529,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "deermeat.cooked",
+      "name": "Cooked Deer Meat",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1509851560,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "bigcatmeat.cooked",
+      "name": "Cooked Big Cat Meat",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1318837358,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "beefmeat.cooked",
+      "name": "Cooked Beef",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 718346230,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "horsemeat.cooked",
+      "name": "Cooked Horse Meat",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1162759543,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "muttonmeat",
+      "name": "Raw Mutton",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1957595450,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "meat.pork.cooked",
+      "name": "Cooked Pork",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -242084766,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "chicken.cooked",
+      "name": "Cooked Chicken",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1848736516,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "snakemeat.cooked",
+      "name": "Cooked Snake Meat",
+      "group": "农牧产物",
+      "sell": 0.25,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -170436364,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "deermeat.raw",
+      "name": "Raw Deer Meat",
+      "group": "农牧产物",
+      "sell": 0.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1422530437,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "allow_native_food_metadata": true
+    },
+    {
+      "shortname": "pie.apple",
+      "name": "Apple Pie",
+      "group": "农业加工",
+      "sell": 2.7,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 4384538,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.bear",
+      "name": "Bear Pie",
+      "group": "农业加工",
+      "sell": 3.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 2039177180,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.beef",
+      "name": "Beef Pie",
+      "group": "农业加工",
+      "sell": 3.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 782269436,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.bigcat",
+      "name": "Big Cat Pie",
+      "group": "农业加工",
+      "sell": 3.3,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 309017792,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "bread.loaf",
+      "name": "Bread Loaf",
+      "group": "农业加工",
+      "sell": 1.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 281099360,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "bread.brioche.loaf",
+      "name": "Brioche Bread",
+      "group": "农业加工",
+      "sell": 10.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -909588488,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.chicken",
+      "name": "Chicken Pie",
+      "group": "农业加工",
+      "sell": 4.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 120820987,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.crocodile",
+      "name": "Crocodile Pie",
+      "group": "农业加工",
+      "sell": 3.3,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 54265286,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.fish",
+      "name": "Fish Pie",
+      "group": "农业加工",
+      "sell": 3.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1785248332,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.hunters",
+      "name": "Hunters Pie",
+      "group": "农业加工",
+      "sell": 3.9,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 320438357,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.mutton",
+      "name": "Shepherds Pie",
+      "group": "农业加工",
+      "sell": 3.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 939198535,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.pork",
+      "name": "Pork Pie",
+      "group": "农业加工",
+      "sell": 3.3,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1467878256,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.pumpkin",
+      "name": "Pumpkin Pie",
+      "group": "农业加工",
+      "sell": 3.3,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1488408786,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.apple.rich",
+      "name": "Rich Apple Pie",
+      "group": "农业加工",
+      "sell": 8.7,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1846744758,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.bear.rich",
+      "name": "Rich Bear Pie",
+      "group": "农业加工",
+      "sell": 9.2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1883513936,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.beef.rich",
+      "name": "Rich Beef Pie",
+      "group": "农业加工",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -867055736,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.bigcat.rich",
+      "name": "Rich Big Cat Pie",
+      "group": "农业加工",
+      "sell": 9.3,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1469787676,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.chicken.rich",
+      "name": "Rich Chicken Pie",
+      "group": "农业加工",
+      "sell": 10.5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 2006264797,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.fish.rich",
+      "name": "Rich Fish Pie",
+      "group": "农业加工",
+      "sell": 12.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1427291780,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.hunters.rich",
+      "name": "Rich Hunters Pie",
+      "group": "农业加工",
+      "sell": 12.7,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1188678681,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.mutton.rich",
+      "name": "Rich Shepherds Pie",
+      "group": "农业加工",
+      "sell": 9.3,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1468691829,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.pork.rich",
+      "name": "Rich Pork Pie",
+      "group": "农业加工",
+      "sell": 9.3,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1988640176,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "pie.pumpkin.rich",
+      "name": "Rich Pumpkin Pie",
+      "group": "农业加工",
+      "sell": 9.3,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1364112542,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ]
+    },
+    {
+      "shortname": "craftingtea_quality",
+      "name": "Basic Crafting Quality Tea",
+      "group": "原版茶",
+      "sell": 2.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 368008432,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "advancedcraftingtea_quality",
+      "name": "Advanced Crafting Quality Tea",
+      "group": "原版茶",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -652889722,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "purecraftingtea_quality",
+      "name": "Pure Crafting Quality Tea",
+      "group": "原版茶",
+      "sell": 38.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 97903330,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "advanceharvestingtea",
+      "name": "Advanced Harvesting Tea",
+      "group": "原版茶",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1385721419,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "harvestingtea",
+      "name": "Basic Harvesting Tea",
+      "group": "原版茶",
+      "sell": 2.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1516531815,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "pureharvestingtea",
+      "name": "Pure Harvesting Tea",
+      "group": "原版茶",
+      "sell": 38.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 377750553,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "healingtea.advanced",
+      "name": "Advanced Healing Tea",
+      "group": "原版茶",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -2123125470,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "healingtea",
+      "name": "Basic Healing Tea",
+      "group": "原版茶",
+      "sell": 2.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -929092070,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "healingtea.pure",
+      "name": "Pure Healing Tea",
+      "group": "原版茶",
+      "sell": 38.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1677315902,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "maxhealthtea.advanced",
+      "name": "Advanced Max Health Tea",
+      "group": "原版茶",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 603811464,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "maxhealthtea",
+      "name": "Basic Max Health Tea",
+      "group": "原版茶",
+      "sell": 2.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1184406448,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "maxhealthtea.pure",
+      "name": "Pure Max Health Tea",
+      "group": "原版茶",
+      "sell": 38.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1712261904,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "oretea.advanced",
+      "name": "Advanced Ore Tea",
+      "group": "原版茶",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 2063916636,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "oretea",
+      "name": "Basic Ore Tea",
+      "group": "原版茶",
+      "sell": 2.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1480022580,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "oretea.pure",
+      "name": "Pure Ore Tea",
+      "group": "原版茶",
+      "sell": 38.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1729374708,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "radiationremovetea.advanced",
+      "name": "Advanced Rad. Removal Tea",
+      "group": "原版茶",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 2021351233,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "radiationremovetea.pure",
+      "name": "Pure Rad. Removal Tea",
+      "group": "原版茶",
+      "sell": 38.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1905387657,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "radiationremovetea",
+      "name": "Rad. Removal Tea",
+      "group": "原版茶",
+      "sell": 2.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -496584751,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "radiationresisttea.advanced",
+      "name": "Advanced Anti-Rad Tea",
+      "group": "原版茶",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1729415579,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "radiationresisttea",
+      "name": "Basic Anti-Rad Tea",
+      "group": "原版茶",
+      "sell": 2.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -487356515,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "radiationresisttea.pure",
+      "name": "Pure Anti-Rad Tea",
+      "group": "原版茶",
+      "sell": 38.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -33009419,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "scraptea.advanced",
+      "name": "Advanced Scrap Tea",
+      "group": "原版茶",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 524678627,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "scraptea",
+      "name": "Basic Scrap Tea",
+      "group": "原版茶",
+      "sell": 2.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 263834859,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "scraptea.pure",
+      "name": "Pure Scrap Tea",
+      "group": "原版茶",
+      "sell": 38.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 2024467711,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "advancedcoolingtea",
+      "name": "Advanced Cooling Tea",
+      "group": "原版茶",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1498613415,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "coolingtea",
+      "name": "Basic Cooling Tea",
+      "group": "原版茶",
+      "sell": 2.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1260229965,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "purecoolingtea",
+      "name": "Pure Cooling Tea",
+      "group": "原版茶",
+      "sell": 38.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1121416193,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "advancedwarmingtea",
+      "name": "Advanced Warming Tea",
+      "group": "原版茶",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -334418777,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "purewarmingtea",
+      "name": "Pure Warming Tea",
+      "group": "原版茶",
+      "sell": 38.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1476814093,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "warmingtea",
+      "name": "Basic Warming Tea",
+      "group": "原版茶",
+      "sell": 2.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1142222427,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "woodtea.advanced",
+      "name": "Advanced Wood Tea",
+      "group": "原版茶",
+      "sell": 9.6,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -541206665,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "woodtea",
+      "name": "Basic Wood Tea",
+      "group": "原版茶",
+      "sell": 2.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -649128577,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
+    },
+    {
+      "shortname": "woodtea.pure",
+      "name": "Pure Wood Tea",
+      "group": "原版茶",
+      "sell": 38.4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -557539629,
+      "skin": 0,
+      "any_skin": false,
+      "exact_identity": true,
+      "disable_buy": true,
+      "sell_quantities": [
+        1,
+        4,
+        16
+      ]
     }
   ],
   "purchases": [
