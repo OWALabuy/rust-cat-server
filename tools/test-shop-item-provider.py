@@ -21,7 +21,7 @@ class Plugin{public bool IsLoaded=true;public Func<string,object[],object> Api;p
 class Registry{public Plugin Provider;public Plugin Find(string n)=>n=="ExtendedRecycler"?Provider:null;}
 class ShopItem{public string Shortname="box.repair.bench",ItemProvider="ExtendedRecycler";public ulong SkinId=1594245394;public double Price=800;public double GetBuyPrice(string id)=>Price;}
 class ShopCategory{}
-class TestShop{public Registry plugins=new Registry();public double Refund;public int RefundCalls;public void PrintError(string s){}public string Lang(string k,string id,params object[] a)=>k;public void AddCurrency(ShopCategory c,BasePlayer p,double n,string kind){Refund+=n;RefundCalls++;}
+class TestShop{public Registry plugins=new Registry();public double Refund;public int RefundCalls;public int PartialUnits;public void RecordPartialPurchase(BasePlayer player,ShopItem data,int delivered){PartialUnits+=delivered;}public void PrintError(string s){}public string Lang(string k,string id,params object[] a)=>k;public void AddCurrency(ShopCategory c,BasePlayer p,double n,string kind){Refund+=n;RefundCalls++;}
 SHOP_METHODS
 }
 class RecyclerProvider{public const ulong skinID=1594245394;public static RecyclerProvider plugin;public RecyclerProvider(){plugin=this;}public string GetRecyclerName()=>"分解机 / Recycler";
@@ -40,7 +40,7 @@ class Tests{
  Check(shop.ProviderMatches(x,data),"shop provider validates");shop.plugins.Provider.IsLoaded=false;Check(!shop.ProviderMatches(x,data),"unloaded provider blocks sale");shop.plugins.Provider.IsLoaded=true;
  Check(shop.GiveProvidedItems(player,data,3,cat)==null&&player.inventory.containerMain.Items.Count==3&&shop.Refund==0,"three delivered without refund");
  player=new BasePlayer();player.inventory.containerMain.Capacity=0;player.inventory.containerBelt.Capacity=1;shop.Refund=0;
- Check(shop.GiveProvidedItems(player,data,3,cat)!=null&&player.inventory.containerBelt.Items.Count==1&&shop.Refund==1600,"partial delivery refunds buy price for two");
+ Check(shop.GiveProvidedItems(player,data,3,cat)!=null&&player.inventory.containerBelt.Items.Count==1&&shop.Refund==1600,"partial delivery refunds buy price for two");Check(shop.PartialUnits==1,"partial provider delivery records only the delivered unit");
  Check(ItemManager.All.Count(i=>!i.Removed&&i.Parent==null)==1,"undelivered items removed; only initial probe remains");
  player=new BasePlayer();player.inventory.containerMain.Capacity=0;player.inventory.containerBelt.Capacity=0;shop.Refund=0;
  Check(shop.GiveProvidedItems(player,data,1,cat)!=null&&shop.Refund==800,"full inventory refunds whole price");

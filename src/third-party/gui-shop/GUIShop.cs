@@ -3546,8 +3546,8 @@ namespace Oxide.Plugins
                             obj.MarkDirty();
                             obj.amount -= num2;
                             num1 += num2;
-                            obj.name = display;
-                            Item byItemId = ItemManager.CreateByItemID(itemid);
+                            Item byItemId = ItemManager.CreateByItemID(itemid, num2, obj.skin);
+                            byItemId.name = obj.name;
                             byItemId.amount = num2;
                             byItemId.CollectedForCrafting(container.playerOwner);
                             if (collect != null)
@@ -3555,6 +3555,8 @@ namespace Oxide.Plugins
                                 collect.Add(byItemId);
                                 break;
                             }
+
+                            byItemId.Remove();
 
                             break;
                         }
@@ -3973,7 +3975,7 @@ namespace Oxide.Plugins
             }
             else if (amount <= 0)
             {
-                return null;
+                return Lang("NotNothingShopFail", player.UserIDString);
             }
 
             string success = IsShop(player, shopKey);
@@ -4204,15 +4206,25 @@ namespace Oxide.Plugins
             ShopItem data = _config.ShopItems[item];
             ItemDefinition definition = ItemManager.FindItemDefinition(data.Shortname);
             if (definition == null) return 0;
-            var freeSlots = FreeSlots(player);
-
-            double amountcanbuy = GetCurrency(shopCategory, player) / data.GetBuyPrice(player.UserIDString);
-
-            if (amountcanbuy >= freeSlots)
+            int count = CalculateBuyQuantity(GetCurrency(shopCategory, player), data.GetBuyPrice(player.UserIDString),
+                FreeSlots(player), definition.stackable);
+            if (data.BuyLimit > 0)
             {
-                return freeSlots * definition.stackable;
+                int used;
+                GetPlayerLimit(player).BLimit.TryGetValue(data.Shortname, out used);
+                count = Math.Min(count, Math.Max(0, data.BuyLimit - used));
             }
-            return (int)amountcanbuy * definition.stackable;
+            return count;
+        }
+
+        private static int CalculateBuyQuantity(double balance, double unitPrice, int freeSlots, int stackSize)
+        {
+            if (double.IsNaN(balance) || double.IsInfinity(balance) || balance <= 0
+                || double.IsNaN(unitPrice) || double.IsInfinity(unitPrice) || unitPrice <= 0
+                || freeSlots <= 0 || stackSize <= 0) return 0;
+            double affordable = Math.Min(int.MaxValue, Math.Floor(balance / unitPrice + 0.000000001d));
+            long capacity = (long)freeSlots * stackSize;
+            return (int)Math.Min(affordable, Math.Min(int.MaxValue, capacity));
         }
 
         private string TryGive(BasePlayer player, ShopCategory shopCategory, string item, int amount, double purchase)
@@ -4431,6 +4443,7 @@ namespace Oxide.Plugins
                 if (moved < amount)
                 {
                     AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * (amount - moved), "economics");
+                    RecordPartialPurchase(player, data, moved);
                     return "背包空间不足，未交付的挑战烟已退回猫币。";
                 }
                 return null;
@@ -4439,9 +4452,15 @@ namespace Oxide.Plugins
             if (!string.IsNullOrEmpty(data.ItemProvider))
                 return GiveProvidedItems(player, data, amount, shopCategory);
 
+            return GiveNativeItems(player, data, amount, shopCategory);
+        }
+
+        private string GiveNativeItems(BasePlayer player, ShopItem data, int amount, ShopCategory shopCategory)
+        {
             ItemDefinition definition = ItemManager.FindItemDefinition(data.Shortname);
             if (definition == null)
             {
+                AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * amount, "economics");
                 return Lang("ItemNoExist", player.UserIDString);
             }
 
@@ -4457,7 +4476,7 @@ namespace Oxide.Plugins
             var slots = FreeSlots(player);
             if (slots < stacks)
             {
-                AddCurrency(shopCategory, player, (data.GetSellPrice(player.UserIDString) * amount), "economics");
+                AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * amount, "economics");
                 return Lang("InventorySlots", player.UserIDString, stacks);
             }
 
@@ -4471,9 +4490,16 @@ namespace Oxide.Plugins
                 .Concat(Enumerable.Repeat(amount % definition.stackable, 1))
                 .Where(x => x > 0);
 
+            int undelivered = 0;
             foreach (var value in results)
             {
                 var item = CreateByName(data.MakeBlueprint ? "blueprintbase" : data.Shortname, value, name, data.Condition, data.SkinId);
+                if (item == null)
+                {
+                    AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * value, "economics");
+                    undelivered += value;
+                    continue;
+                }
                 if (data.GeneTypes.Count == 6 && item.GetHeldEntity() is Planner)
                 {
                     for (int slot = 0; slot < 6; slot++)
@@ -4505,10 +4531,46 @@ namespace Oxide.Plugins
                     item.Remove();
                     // Remove() handles scheduled item cleanup on this Rust build.
                     AddCurrency(shopCategory, player, (data.GetBuyPrice(player.UserIDString) * value), "economics");
+                    undelivered += value;
                 }
             }
 
-            return null;
+            if (undelivered > 0) RecordPartialPurchase(player, data, amount - undelivered);
+            return undelivered == 0 ? null : Lang("ItemProviderDeliveryFailed", player.UserIDString, undelivered);
+        }
+
+        // A partial delivery returns an error to the UI, which skips its normal successful-buy accounting.
+        // Record only delivered units here so refunding the rest cannot bypass the configured quota/cooldown.
+        private void RecordPartialPurchase(BasePlayer player, ShopItem data, int delivered)
+        {
+            if (delivered <= 0) return;
+            var entry = _config.ShopItems.FirstOrDefault(x => ReferenceEquals(x.Value, data));
+            if (entry.Key == null) return;
+            if (data.BuyLimit > 0)
+            {
+                var limit = GetPlayerLimit(player);
+                limit.CheckBuyLimit(data.Shortname, data.BuyLimit);
+                limit.IncrementBuy(data.Shortname, delivered, data.SwapLimitToQuantityBuyLimit);
+                if (data.BuyLimitResetCoolDown > 0 && limit.BLimit[data.Shortname] >= data.BuyLimit)
+                {
+                    Dictionary<string, double> resetTimes;
+                    if (!_buyLimitResetCoolDownData.TryGetValue(player.userID, out resetTimes))
+                        _buyLimitResetCoolDownData[player.userID] = resetTimes = new Dictionary<string, double>();
+                    resetTimes[data.DisplayName] = CurrentTime() + data.BuyLimitResetCoolDown;
+                    limit.BLimit[data.Shortname] = 0;
+                }
+            }
+            if (data.BuyCooldown > 0)
+            {
+                Dictionary<string, double> cooldowns;
+                if (!_buyCooldownData.TryGetValue(player.userID, out cooldowns))
+                    _buyCooldownData[player.userID] = cooldowns = new Dictionary<string, double>();
+                cooldowns[entry.Key] = CurrentTime() + data.BuyCooldown;
+            }
+            ulong count;
+            _boughtData.TryGetValue(data.Shortname, out count);
+            _boughtData[data.Shortname] = count + (ulong)delivered;
+            Interface.Call("OnGUIShopBuy", player.UserIDString, data.GetBuyPrice(player.UserIDString), delivered, data.Shortname);
         }
 
         #region Creation_Checks
@@ -4571,7 +4633,7 @@ namespace Oxide.Plugins
             if (obj.hasCondition)
             {
                 obj.maxCondition = obj.info.condition.max;
-                obj.condition = con;
+                obj.condition = con > 0 ? Mathf.Min(con, obj.maxCondition) : obj.maxCondition;
             }
             obj.OnItemCreated();
             return obj;
@@ -4600,8 +4662,7 @@ namespace Oxide.Plugins
             GetIdealPickupContainer(player, item, ref container, ref position);
             return container != null && item.MoveToContainer(container, position) ||
                    item.MoveToContainer(player.inventory.containerMain) ||
-                   item.MoveToContainer(player.inventory.containerBelt) ||
-                   item.DropAndTossUpwards(player.inventory.containerMain.dropPosition);
+                   item.MoveToContainer(player.inventory.containerBelt);
         }
 
         protected static void GetIdealPickupContainer(BasePlayer player, Item item, ref ItemContainer container, ref int position)
@@ -4711,6 +4772,7 @@ namespace Oxide.Plugins
             for (int i = delivered; i < created.Count; i++) created[i].Remove();
             if (delivered == amount) return null;
             AddCurrency(category, player, data.GetBuyPrice(player.UserIDString) * (amount - delivered), "economics");
+            RecordPartialPurchase(player, data, delivered);
             return Lang("ItemProviderDeliveryFailed", player.UserIDString, amount - delivered);
         }
 
@@ -4817,7 +4879,7 @@ namespace Oxide.Plugins
 
         private string CheckRecyclingCatalog()
         {
-            int count = 0; var errors = new List<string>();
+            int count = 0, nativeSales = 0; var errors = new List<string>();
             foreach (var key in _config.SafeRecyclingItems)
             {
                 ShopItem row;
@@ -4827,15 +4889,18 @@ namespace Oxide.Plugins
                 if (!row.EnableSell || row.SellPrice <= 0 || double.IsNaN(row.SellPrice) || double.IsInfinity(row.SellPrice)) errors.Add("Price " + key);
                 if (!_config.ShopCategories.Values.Any(x => x.EnabledCategory && x.Items.Contains(key))) errors.Add("Invisible " + key);
                 if (row.SellLimit != 0 || row.SellLimitResetCoolDown != 0) errors.Add("Quota " + key);
-                if (row.RequireExactIdentity && string.IsNullOrEmpty(row.ItemProvider))
+                if (string.IsNullOrEmpty(row.ItemProvider) && !row.CraftAsDisplayName)
                 {
+                    nativeSales++;
                     Item probe = null;
                     try
                     {
                         probe = ItemManager.CreateByName(row.Shortname, 1, row.SkinId);
                         if (probe?.info == null || probe.info.itemid != row.ItemId || probe.info.shortname != row.Shortname
                             || probe.skin != row.SkinId || probe.blueprintTarget != 0 || !string.IsNullOrEmpty(probe.name)
-                            || !RecyclingMetadataMatches(probe, row)) errors.Add("Native identity " + key);
+                            || !RecyclingMetadataMatches(probe, row)
+                            || probe.hasCondition && (probe.condition <= 0 || probe.info.condition.max <= 0)
+                            || probe.contents?.itemList.Count > 0 && !(probe.GetHeldEntity() is BaseProjectile)) errors.Add("Native identity " + key);
                     }
                     catch (Exception) { errors.Add("Native identity exception " + key); }
                     finally { probe?.Remove(); }
@@ -4883,8 +4948,84 @@ namespace Oxide.Plugins
                 catch (Exception) { errors.Add("Purchase provider exception " + entry.Key); }
                 finally { probe?.Remove(); }
             }
+
+            var visible = new HashSet<string>(_config.ShopCategories.Values.Where(x => x.EnabledCategory || x.EnableNPC)
+                .SelectMany(x => x.Items));
+            int storefront = 0, purchases = 0, sales = 0, nativePurchases = 0, signals = 0;
+            foreach (string key in visible)
+            {
+                ShopItem row;
+                if (!_config.ShopItems.TryGetValue(key, out row)) { errors.Add("Storefront missing " + key); continue; }
+                if (!row.EnableBuy && !row.EnableSell) continue;
+                storefront++;
+                var definition = ItemManager.FindItemDefinition(row.Shortname);
+                if (definition == null || definition.itemid != row.ItemId || definition.stackable <= 0) errors.Add("Storefront definition " + key);
+                if (row.EnableBuy)
+                {
+                    purchases++;
+                    if (row.BuyPrice <= 0 || double.IsNaN(row.BuyPrice) || double.IsInfinity(row.BuyPrice)
+                        || row.BuyQuantity == null || (row.BuyQuantity.Length == 0 ? _config.steps : row.BuyQuantity).Any(x => x <= 0)) errors.Add("Purchase settings " + key);
+                }
+                if (row.EnableSell)
+                {
+                    sales++;
+                    if (row.SellPrice <= 0 || double.IsNaN(row.SellPrice) || double.IsInfinity(row.SellPrice)
+                        || row.SellQuantity == null || (row.SellQuantity.Length == 0 ? _config.steps : row.SellQuantity).Any(x => x <= 0)) errors.Add("Sale settings " + key);
+                }
+                if (!row.Command.IsNullOrEmpty() || !string.IsNullOrEmpty(row.KitName) || row.MakeBlueprint)
+                { errors.Add("Unverified command/kit/blueprint " + key); continue; }
+                if (!string.IsNullOrEmpty(row.ItemProvider))
+                {
+                    if (row.EnableBuy && !ProviderBuyReady(row)) errors.Add("Storefront provider unavailable " + key);
+                    continue;
+                }
+                bool heliSignal = row.Shortname == "supply.signal" && row.SkinId >= 78802410101UL && row.SkinId <= 78802410104UL;
+                bool tankSignal = row.Shortname == "supply.signal" && row.SkinId >= 78802410201UL && row.SkinId <= 78802410204UL;
+                if (heliSignal || tankSignal)
+                {
+                    signals++;
+                    Item probe = null;
+                    try
+                    {
+                        string[] tiers = { "easy", "medium", "hard", "elite" };
+                        probe = (tankSignal ? TankChallenge : HeliChallenge)?.Call("CreateSignal",
+                            tiers[(int)(row.SkinId - (tankSignal ? 78802410201UL : 78802410101UL))]) as Item;
+                        if (probe?.info == null || probe.info.itemid != row.ItemId || probe.skin != row.SkinId
+                            || probe.amount != 1 || probe.instanceData != null || probe.blueprintTarget != 0) errors.Add("Signal identity " + key);
+                        else if (row.EnableSell)
+                        {
+                            var sample = new ItemContainer(); sample.itemList.Add(probe);
+                            if (GetAmount(sample, row.ItemId, row.CraftAsDisplayName ? row.DisplayName : "", row.AllowSellOfUsedItems, row.SkinId) != 1)
+                                errors.Add("Signal sale count " + key);
+                            probe.skin++;
+                            if (GetAmount(sample, row.ItemId, row.CraftAsDisplayName ? row.DisplayName : "", row.AllowSellOfUsedItems, row.SkinId) != 0)
+                                errors.Add("Signal tier isolation " + key);
+                            probe.skin--; sample.itemList.Clear();
+                        }
+                    }
+                    catch (Exception) { errors.Add("Signal probe exception " + key); }
+                    finally { probe?.Remove(); }
+                }
+                else if (row.EnableBuy)
+                {
+                    nativePurchases++;
+                    Item probe = null;
+                    try
+                    {
+                        probe = CreateByName(row.Shortname, 1, row.CraftAsDisplayName ? row.DisplayName : "", row.Condition, row.SkinId);
+                        if (probe?.info == null || probe.info.itemid != row.ItemId || probe.skin != row.SkinId || probe.amount != 1
+                            || probe.hasCondition && (probe.condition <= 0 || probe.maxCondition <= 0)) errors.Add("Native purchase identity/condition " + key);
+                    }
+                    catch (Exception) { errors.Add("Native purchase exception " + key); }
+                    finally { probe?.Remove(); }
+                }
+                if (row.EnableSell && !_config.SafeRecyclingItems.Contains(key) && !heliSignal && !tankSignal)
+                    errors.Add("Unverified legacy sale " + key);
+            }
             return "shop_ready=" + _wipeReady + " catalog=" + count + " errors=" + errors.Count
-                + " provider_purchases=" + providerPurchases + " " + string.Join("; ", errors);
+                + " provider_purchases=" + providerPurchases + " storefront=" + storefront + " purchases=" + purchases
+                + " sales=" + sales + " native_sales=" + nativeSales + " native_purchases=" + nativePurchases
+                + " signals=" + signals + " " + string.Join("; ", errors);
         }
 
         private bool CanRecyclingCredit(BasePlayer player, double amount)
