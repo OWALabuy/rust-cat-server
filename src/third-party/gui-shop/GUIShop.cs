@@ -571,6 +571,7 @@ namespace Oxide.Plugins
             // Exact definition and skin for products whose native carrier is also used by other plugins.
             public bool RequireExactIdentity = false;
             public bool AllowNativeFoodMetadata = false;
+            public bool AllowNativeFrequencyMetadata = false;
             public string ItemProvider = "";
             public bool UseProviderConditionFactor = false;
             public string Shortname;
@@ -1159,6 +1160,7 @@ namespace Oxide.Plugins
                 {"ItemProviderUnavailable", "This item is temporarily unavailable."},
                 {"ItemProviderDeliveryFailed", "Could not deliver {0} item(s). Their purchase price has been refunded."},
                 {"RecyclingUnavailable", "Recycling is unavailable. Please try again later."},
+                {"NoSellableItems", "No eligible items were found in the inventory containers allowed for selling."},
                 {"RecyclingVeto", "You cannot use the shop right now."},
 
                 {"ShopInvalid", "This is not a shop <color=#32CD32>{0}</color> update default shop setting!\nAvailable Shops are:\n{1}"},
@@ -1575,6 +1577,7 @@ namespace Oxide.Plugins
                 {"ItemProviderUnavailable", "此物品暂时不可购买。"},
                 {"ItemProviderDeliveryFailed", "未能交付{0}件物品，已退回对应购买金额。"},
                 {"RecyclingUnavailable", "回收模块暂时不可用，请稍后再试。"},
+                {"NoSellableItems", "可出售的背包栏位中没有符合回收条件的物品。"},
                 {"RecyclingVeto", "当前状态暂时不能使用商店。"},
 
                 {"Economics", "GUIShop没有收到来自Economics插件的响应。请确保经济学插件已正确安装。"},
@@ -4717,9 +4720,19 @@ namespace Oxide.Plugins
             return productSkin == actual.skin || productSkin == 0 && allowCosmeticSkins;
         }
 
-        // Native expiring food uses only spoilage/cold-storage timers; tea/plugin metadata stays blocked.
+        // Allow only explicitly configured native metadata profiles; tea/plugin data stays blocked.
         private static bool RecyclingMetadataMatches(Item actual, ShopItem product)
         {
+            if (product.AllowNativeFrequencyMetadata)
+            {
+                if (!product.RequireExactIdentity || product.AllowNativeFoodMetadata
+                    || !string.IsNullOrEmpty(product.ItemProvider)
+                    || actual.info.GetComponent<ItemModSetFrequency>() == null) return false;
+                var frequency = actual.instanceData as ProtoBuf.Item.InstanceData;
+                // The native command parses any Int32 frequency; all other serialized fields must be empty.
+                return frequency != null && frequency.blueprintTarget == 0 && frequency.blueprintAmount == 0
+                    && frequency.subEntity.Value == 0 && frequency.dataFloat == 0 && frequency.refrigeratedSeconds == 0;
+            }
             if (!product.AllowNativeFoodMetadata) return actual.instanceData == null;
             if (!product.RequireExactIdentity || !string.IsNullOrEmpty(product.ItemProvider)) return false;
             var expiry = actual.info.GetComponent<ItemModFoodSpoiling>();
@@ -5592,6 +5605,12 @@ namespace Oxide.Plugins
             if (amount == -1)
             {
                 SendReply(player, Lang("SellCmd", player.UserIDString));
+                return;
+            }
+
+            if (arg.GetString(2).Equals("all") && amount == 0)
+            {
+                SendReply(player, Lang("NoSellableItems", player.UserIDString));
                 return;
             }
 

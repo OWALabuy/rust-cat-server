@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "items": [
     {
       "shortname": "scrap",
@@ -459,7 +459,9 @@
       "cleanup": false,
       "durability": false,
       "itemid": 1248356124,
-      "any_skin": false
+      "any_skin": false,
+      "exact_identity": true,
+      "allow_native_frequency_metadata": true
     },
     {
       "shortname": "ammo.rocket.basic",

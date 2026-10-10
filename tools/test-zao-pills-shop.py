@@ -14,6 +14,7 @@ FIXTURE=r'''
 using System;using System.Linq;using System.IO;using System.Collections.Generic;using System.Globalization;using Newtonsoft.Json.Linq;
 class ItemDefinition{public T GetComponent<T>() where T:class=>null;public ItemDefinition isRedirectOf;public string shortname;public int itemid;public Cond condition=new Cond();public class Cond{public float max=100;}}
 
+public class ItemModSetFrequency{}
 public class ItemModFoodSpoiling{public float TotalSpoilTimeHours=48;}
 namespace ProtoBuf{public class Item{public class InstanceData{public int dataInt,blueprintTarget,blueprintAmount;public NetworkId subEntity;public float dataFloat,refrigeratedSeconds;}public struct NetworkId{public ulong Value;}}}
 
@@ -28,7 +29,7 @@ class Plugin{public bool IsLoaded=true;public Func<string,object[],object> Api;p
 class Registry{public Plugin Provider;public Plugin Find(string n)=>n=="ZaoPills"?Provider:null;}
 class Permissions{public bool Allowed=true;public bool UserHasPermission(string id,string p)=>Allowed;}
 static class Extensions{public static bool IsNullOrEmpty<T>(this List<T> x)=>x==null||x.Count==0;}
-class ShopItem{public string Shortname,ItemProvider,DisplayName,KitName="";public ulong SkinId;public bool UseProviderConditionFactor,EnableSell=true,MakeBlueprint,CraftAsDisplayName=true,AllowCosmeticSkins,RequireExactIdentity,AllowNativeFoodMetadata,AllowSellOfUsedItems=true;public int ItemId,SellLimit,SellLimitResetCoolDown,SellCooldown;public List<string> Command=new List<string>();public double BuyPrice,SellPrice;public double GetBuyPrice(string id)=>BuyPrice;public double GetSellPrice(string id)=>SellPrice;}
+class ShopItem{public string Shortname,ItemProvider,DisplayName,KitName="";public ulong SkinId;public bool UseProviderConditionFactor,EnableSell=true,MakeBlueprint,CraftAsDisplayName=true,AllowCosmeticSkins,RequireExactIdentity,AllowNativeFoodMetadata,AllowNativeFrequencyMetadata,AllowSellOfUsedItems=true;public int ItemId,SellLimit,SellLimitResetCoolDown,SellCooldown;public List<string> Command=new List<string>();public double BuyPrice,SellPrice;public double GetBuyPrice(string id)=>BuyPrice;public double GetSellPrice(string id)=>SellPrice;}
 class ShopCategory{public bool EnabledCategory=true;public string Currency="";}
 class Config{public bool Economics=true;public List<string> SafeRecyclingItems=new List<string>();public Dictionary<string,ShopItem> ShopItems=new Dictionary<string,ShopItem>();public Dictionary<string,ShopCategory> ShopCategories=new Dictionary<string,ShopCategory>{{"药品",new ShopCategory()}};}
 class Shop{public Registry plugins=new Registry();public Config _config=new Config();public Permissions permission=new Permissions();public Plugin Economics=new Plugin(),OilRigCards;public bool _wipeReady=true;public string Use="guishop.use";public double Refund;public void PrintError(string s){}public string Lang(string n,string p,params object[] a)=>n;public void AddCurrency(ShopCategory c,BasePlayer p,double n,string kind){Refund+=n;}public string IsShop(BasePlayer p,string category)=>null;public string CheckAction(BasePlayer p,string c,string k,string action)=>_config.ShopItems.ContainsKey(k)?null:"bad";public string GetItemDisplayName(string sn,string name,string id)=>name;
