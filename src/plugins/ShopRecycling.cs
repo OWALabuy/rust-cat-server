@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.2.2")]
+    [Info("Shop Recycling", "OWALabuy", "0.2.3")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -303,7 +303,14 @@ namespace Oxide.Plugins
             if (offer == null) return null;
             if (item.contents != null && item.contents.itemList.Count > 0 && !(item.GetHeldEntity() is BaseProjectile)) return null;
             double price = Convert.ToDouble(offer["price"]);
-            double unit = price * (settings.ScalePriceByCondition ? ConditionFactor(item) : 1d);
+            double factor = settings.ScalePriceByCondition ? ConditionFactor(item) : 1d;
+            object providedFactor;
+            if (offer.TryGetValue("conditionFactor", out providedFactor))
+            {
+                if (!(providedFactor is double value) || double.IsNaN(value) || double.IsInfinity(value) || value <= 0 || value > 1) return null;
+                factor = value; // A provider's remaining charges always apply, independently of ordinary durability settings.
+            }
+            double unit = price * factor;
             if (double.IsNaN(unit) || double.IsInfinity(unit) || unit <= 0) return null;
             return new Line { Uid = item.uid.Value, Skin = item.skin, Shortname = item.info.shortname, Name = (string)offer["name"],
                 Category = (string)offer["category"], Key = (string)offer["key"], OriginalAmount = item.amount,

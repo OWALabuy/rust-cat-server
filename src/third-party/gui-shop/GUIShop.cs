@@ -569,6 +569,7 @@ namespace Oxide.Plugins
             public bool CraftAsDisplayName = false;
             public bool AllowCosmeticSkins = false;
             public string ItemProvider = "";
+            public bool UseProviderConditionFactor = false;
             public string Shortname;
             public int ItemId;
             public bool MakeBlueprint = false;
@@ -4070,7 +4071,7 @@ namespace Oxide.Plugins
             var data = _config.ShopItems[item];
             // Kitty V1: reject invalid quantities before currency or inventory changes.
             if (amount <= 0) return Lang("NotNothingShopFail", player.UserIDString);
-            if (!string.IsNullOrEmpty(data.ItemProvider) && plugins.Find(data.ItemProvider)?.IsLoaded != true)
+            if (!string.IsNullOrEmpty(data.ItemProvider) && !ProviderBuyReady(data))
                 return Lang("ItemProviderUnavailable", player.UserIDString);
             if (data.GetBuyPrice(player.UserIDString) < 0)
             {
@@ -4643,6 +4644,29 @@ namespace Oxide.Plugins
 
         #endregion
 
+        private bool ProviderBuyReady(ShopItem product)
+        {
+            try
+            {
+                var provider = plugins.Find(product.ItemProvider);
+                if (provider?.IsLoaded != true) return false;
+                object result = provider.Call("CanShopBuy", product.Shortname, product.SkinId);
+                return result == null || result is bool valid && valid;
+            }
+            catch (Exception ex) { PrintError("Shop provider readiness check failed: " + ex); return false; }
+        }
+        private double? ProviderConditionFactor(Item actual, ShopItem product)
+        {
+            if (!product.UseProviderConditionFactor) return null;
+            try
+            {
+                var provider = plugins.Find(product.ItemProvider);
+                object result = provider?.IsLoaded == true ? provider.Call("GetShopConditionFactor", actual, product.Shortname, product.SkinId) : null;
+                if (result is double factor && !double.IsNaN(factor) && !double.IsInfinity(factor) && factor > 0 && factor <= 1) return factor;
+            }
+            catch (Exception ex) { PrintError("Shop provider value check failed: " + ex); }
+            return null;
+        }
         private bool ProviderMatches(Item actual, ShopItem product)
         {
             if (actual == null || actual.info?.shortname != product.Shortname || actual.skin != product.SkinId
@@ -4712,6 +4736,8 @@ namespace Oxide.Plugins
                 bool providedItem = ProviderMatches(actual, product);
                 if (!string.IsNullOrEmpty(product.ItemProvider) && !providedItem) continue;
                 if (!dedicatedCard && !providedItem && (!string.IsNullOrEmpty(actual.name) || product.CraftAsDisplayName)) continue;
+                double? conditionFactor = ProviderConditionFactor(actual, product);
+                if (product.UseProviderConditionFactor && (!providedItem || conditionFactor == null)) continue;
                 foreach (var category in _config.ShopCategories)
                 {
                     if (requestedCategory != null && category.Key != requestedCategory) continue;
@@ -4719,8 +4745,10 @@ namespace Oxide.Plugins
                         || IsShop(player, category.Key) != null || CheckAction(player, category.Key, key, "Sell") != null) continue;
                     double price = product.GetSellPrice(player.UserIDString);
                     if (double.IsNaN(price) || double.IsInfinity(price) || price <= 0) return null;
-                    return new Dictionary<string, object> { ["key"] = key, ["category"] = category.Key,
+                    var offer = new Dictionary<string, object> { ["key"] = key, ["category"] = category.Key,
                         ["shortname"] = product.Shortname, ["price"] = price, ["name"] = GetItemDisplayName(product.Shortname, product.DisplayName, player.UserIDString) };
+                    if (conditionFactor != null) offer["conditionFactor"] = conditionFactor.Value;
+                    return offer;
                 }
             }
             return null;
@@ -4764,6 +4792,7 @@ namespace Oxide.Plugins
                         var provider = plugins.Find(row.ItemProvider);
                         if (provider?.IsLoaded == true) probe = provider.Call("CreateShopItem", row.Shortname, row.SkinId) as Item;
                         if (probe == null || probe.amount != 1 || !ProviderMatches(probe, row)) errors.Add("Item provider " + key);
+                        if (row.UseProviderConditionFactor && ProviderConditionFactor(probe, row) != 1d) errors.Add("Item provider value " + key);
                     }
                     catch (Exception) { errors.Add("Item provider exception " + key); }
                     finally { probe?.Remove(); }

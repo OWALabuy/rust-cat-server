@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Exercise production medicine factories, shop identity/value hooks and quotes in isolation."""
+import argparse, subprocess, tempfile
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+def member(source, signature):
+    start=source.index(signature); brace=source.index('{',start); arrow=source.find('=>',start,brace)
+    if arrow>=0:return source[start:source.index(';',arrow)+1].replace('private ','public ',1)
+    end=brace+1;depth=1
+    while depth:
+        depth+=(source[end]=='{')-(source[end]=='}');end+=1
+    return source[start:end].replace('private ','public ',1)
+FIXTURE=r'''
+using System;using System.Linq;using System.IO;using System.Collections.Generic;using System.Globalization;using Newtonsoft.Json.Linq;
+class ItemDefinition{public ItemDefinition isRedirectOf;public string shortname;public int itemid;public Cond condition=new Cond();public class Cond{public float max=100;}}
+class ItemContainer{public int capacity=99;public List<Item> itemList=new List<Item>();}
+class BaseProjectile{}
+class Item{public ItemDefinition info;public ulong skin;public int amount,blueprintTarget;public object instanceData;public string name;public uint iconImageId;public bool hasCondition,Removed;public float condition,maxCondition;public ItemContainer parent,contents;public Id uid=new Id();public class Id{public ulong Value=1;}
+ public void MarkDirty(){}public bool IsValid()=>!Removed;public object GetHeldEntity()=>null;public void Remove(){Removed=true;parent?.itemList.Remove(this);}public bool MoveToContainer(ItemContainer c){if(c==null||c.itemList.Count>=c.capacity)return false;parent=c;c.itemList.Add(this);return true;}}
+class ItemManager{public static List<Item> All=new List<Item>();public static Item CreateByName(string sn,int n,ulong skin){var i=new Item{info=new ItemDefinition{shortname=sn},skin=skin,amount=n,hasCondition=sn=="horse.shoes.basic",condition=100,maxCondition=100};All.Add(i);return i;}}
+class Inventory{public ItemContainer containerMain=new ItemContainer(),containerBelt=new ItemContainer();}
+class BasePlayer{public string UserIDString="test";public Inventory inventory=new Inventory();}
+class Plugin{public bool IsLoaded=true;public Func<string,object[],object> Api;public object Call(string n,params object[] a)=>Api(n,a);}
+class Registry{public Plugin Provider;public Plugin Find(string n)=>n=="ZaoPills"?Provider:null;}
+class Permissions{public bool Allowed=true;public bool UserHasPermission(string id,string p)=>Allowed;}
+static class Extensions{public static bool IsNullOrEmpty<T>(this List<T> x)=>x==null||x.Count==0;}
+class ShopItem{public string Shortname,ItemProvider,DisplayName,KitName="";public ulong SkinId;public bool UseProviderConditionFactor,EnableSell=true,MakeBlueprint,CraftAsDisplayName=true,AllowCosmeticSkins,AllowSellOfUsedItems=true;public int SellLimit,SellLimitResetCoolDown,SellCooldown;public List<string> Command=new List<string>();public double BuyPrice,SellPrice;public double GetBuyPrice(string id)=>BuyPrice;public double GetSellPrice(string id)=>SellPrice;}
+class ShopCategory{public bool EnabledCategory=true;public string Currency="";}
+class Config{public bool Economics=true;public List<string> SafeRecyclingItems=new List<string>();public Dictionary<string,ShopItem> ShopItems=new Dictionary<string,ShopItem>();public Dictionary<string,ShopCategory> ShopCategories=new Dictionary<string,ShopCategory>{{"药品",new ShopCategory()}};}
+class Shop{public Registry plugins=new Registry();public Config _config=new Config();public Permissions permission=new Permissions();public Plugin Economics=new Plugin(),OilRigCards;public bool _wipeReady=true;public string Use="guishop.use";public double Refund;public void PrintError(string s){}public string Lang(string n,string p,params object[] a)=>n;public void AddCurrency(ShopCategory c,BasePlayer p,double n,string kind){Refund+=n;}public string IsShop(BasePlayer p,string category)=>null;public string CheckAction(BasePlayer p,string c,string k,string action)=>_config.ShopItems.ContainsKey(k)?null:"bad";public string GetItemDisplayName(string sn,string name,string id)=>name;
+SHOP
+}
+class Recycler{public Plugin GUIShop;public Settings settings=new Settings();public class Settings{public bool ScalePriceByCondition=true;}
+ public class Line{public ulong Uid,Skin;public string Shortname,Name,Category,Key,CustomName;public int OriginalAmount,Amount;public float Condition;public double Unit;public Item Item;}
+RECYCLING
+}
+class Zao{public bool ready=true,configValid=true,smokingReady=true;public JObject cfg;public Dictionary<string,JObject> items=new Dictionary<string,JObject>(),drugs=new Dictionary<string,JObject>();public Dictionary<string,string> customBindings=new Dictionary<string,string>();public Dictionary<string,uint> iconCrcs=new Dictionary<string,uint>();public JObject Settings=new JObject();
+ public Zao(JObject c){cfg=c;foreach(var row in Rows("items")){items[(string)row["item_id"]]=row;if(S(row,"identity_kind")=="custom")customBindings[Binding(S(row,"native_shortname"),Skin(row))]=S(row,"item_id");}foreach(var row in Rows("drugs"))drugs[S(row,"drug_id")]=row;}
+ public IEnumerable<JObject> Rows(string k)=>(cfg[k] as JArray??new JArray()).OfType<JObject>();public static string S(JToken r,string k,string d="")=>r?[k]?.ToString()??d;public static float F(JToken r,string k,float d=0)=>r?[k]?.Value<float>()??d;public static int I(JToken r,string k,int d=0)=>r?[k]?.Value<int>()??d;public static ulong Skin(JObject row)=>row["skin_id"].Value<ulong>();public static string Binding(string sn,ulong skin)=>sn+":"+skin.ToString(CultureInfo.InvariantCulture);public string ItemId(Item x){string id;return x?.info!=null&&customBindings.TryGetValue(Binding(x.info.shortname,x.skin),out id)?id:null;}public bool IsCustom(Item x)=>ItemId(x)!=null;public int StackLimit(string id)=>I(items[id],"stack_limit",1);
+ZAO
+}
+class Tests{static int checks;static void Check(bool b,string s){if(!b)throw new Exception(s);checks++;}static void Main(string[] args){
+ var cfg=JObject.Parse(File.ReadAllText(args[0]));var catalog=JObject.Parse(File.ReadAllText(args[1]));var zao=new Zao(cfg);var shop=new Shop();var player=new BasePlayer();
+ Func<string,object[],object> api=(n,a)=>n=="CanShopBuy"?(object)zao.CanShopBuy((string)a[0],(ulong)a[1]):n=="CreateShopItem"?zao.CreateShopItem((string)a[0],(ulong)a[1]):n=="IsShopItem"?(object)zao.IsShopItem((Item)a[0],(string)a[1],(ulong)a[2]):n=="GetShopConditionFactor"?(object)zao.GetShopConditionFactor((Item)a[0],(string)a[1],(ulong)a[2]):null;
+ shop.plugins.Provider=new Plugin{Api=api};var recycler=new Recycler{GUIShop=new Plugin{Api=(n,a)=>shop.GetRecyclingOffer((BasePlayer)a[0],(Item)a[1],(string)a[2],(string)a[3])}};
+ var rows=catalog["items"].OfType<JObject>().Where(r=>(string)r["group"]=="药品").ToList();Check(rows.Count==24,"all 24 medicines");
+ foreach(var row in rows){string key=(string)row["name"];var data=new ShopItem{Shortname=(string)row["shortname"],DisplayName=key,SkinId=row["skin"].Value<ulong>(),BuyPrice=row["buy"].Value<double>(),SellPrice=row["sell"].Value<double>(),ItemProvider=(string)row["provider"],UseProviderConditionFactor=row["provider_condition_factor"].Value<bool>()};shop._config.SafeRecyclingItems.Add(key);shop._config.ShopItems[key]=data;
+  Check(shop.ProviderBuyReady(data),key+" readiness");var x=zao.CreateShopItem(data.Shortname,data.SkinId);Check(x!=null&&x.amount==1&&x.name==key,key+" factory");Check(shop.ProviderMatches(x,data),key+" exact provider identity");Check(shop.ProviderConditionFactor(x,data)==1d,key+" full value");var line=recycler.QuoteItem(player,x,1,key,"药品");Check(line!=null&&line.Unit==data.SellPrice,key+" full quote");
+  x.skin=0;Check(shop.GetRecyclingOffer(player,x,key,"药品")==null,key+" native carrier rejected");x.skin=data.SkinId;
+  x.name="Renamed";Check(!zao.IsShopItem(x,data.Shortname,data.SkinId),key+" arbitrary name");x.name=key;
+  x.blueprintTarget=1;Check(!zao.IsShopItem(x,data.Shortname,data.SkinId),key+" blueprint");x.blueprintTarget=0;x.instanceData=new object();Check(!zao.IsShopItem(x,data.Shortname,data.SkinId),key+" metadata");x.instanceData=null;
+  x.Remove();Check(!zao.IsShopItem(x,data.Shortname,data.SkinId),key+" destroyed");
+ }
+ var huazi=shop._config.ShopItems["至纯华子"];var smoke=zao.CreateShopItem(huazi.Shortname,huazi.SkinId);var profile=zao.SmokingProfile("huazi.q4");
+ for(int n=1;n<=8;n++){smoke.condition=zao.SmokingConditionForPuffs(n,profile);smoke.name=zao.SmokingDisplayName(smoke,zao.items["huazi.q4"]);var line=recycler.QuoteItem(player,smoke,1,"至纯华子","药品");Check(line!=null&&line.Unit==110d*n/8,"remaining puff quote "+n);}
+ smoke.condition=50;smoke.name="至纯华子 [4/8]";recycler.settings.ScalePriceByCondition=false;Check(recycler.QuoteItem(player,smoke,1,"至纯华子","药品").Unit==55,"charge value cannot be disabled by ordinary durability switch");recycler.settings.ScalePriceByCondition=true;
+ smoke.amount=2;Check(!zao.IsShopItem(smoke,huazi.Shortname,huazi.SkinId),"partial stack rejected");smoke.amount=1;
+ foreach(float invalid in new[]{0f,-1f,101f,float.NaN,float.PositiveInfinity,37.4f}){smoke.condition=invalid;Check(shop.GetRecyclingOffer(player,smoke,"至纯华子","药品")==null,"bad condition "+invalid);}smoke.condition=50;
+ smoke.maxCondition=50;Check(!zao.IsShopItem(smoke,huazi.Shortname,huazi.SkinId),"forged max rejected");smoke.maxCondition=100;
+ smoke.name="至纯华子 [8/8]";Check(!zao.IsShopItem(smoke,huazi.Shortname,huazi.SkinId),"wrong displayed charge count");
+ profile["max_condition"]=75;smoke.maxCondition=75;smoke.condition=zao.SmokingConditionForPuffs(4,profile);smoke.name="至纯华子 [4/8]";Check(recycler.QuoteItem(player,smoke,1,"至纯华子","药品").Unit==55,"configured charge maximum independent of native carrier max");profile["max_condition"]=100;
+ zao.smokingReady=false;Check(!shop.ProviderBuyReady(huazi)&&zao.CreateShopItem(huazi.Shortname,huazi.SkinId)==null,"smoking unavailable prevents factory and readiness");zao.smokingReady=true;
+ zao.ready=false;Check(!shop.ProviderBuyReady(huazi)&&shop.GetRecyclingOffer(player,smoke,"至纯华子","药品")==null,"disabled medicine service rejects both paths");zao.ready=true;
+ var raw=zao.items["strong_heart"];Check(zao.CreateShopItem((string)raw["native_shortname"],Zao.Skin(raw))==null,"raw material not exposed");Check(zao.CreateShopItem("radiationresisttea",0)==null,"native tea not exposed");
+ var giant=shop._config.ShopItems["巨型蓝色药丸"];Check(giant.BuyPrice==800&&giant.SellPrice==200,"approved giant price");Check(zao.CreateShopItem(giant.Shortname,giant.SkinId)!=null&&Zao.S(zao.drugs["blue_giant"],"source_policy")=="boss_only","shop giant without changing natural source policy");
+ foreach(var data in new[]{huazi,giant}){player=new BasePlayer();Check(shop.GiveProvidedItems(player,data,3,new ShopCategory())==null&&player.inventory.containerMain.itemList.Count==3,"formal deliveries "+data.DisplayName);player=new BasePlayer();player.inventory.containerMain.capacity=0;player.inventory.containerBelt.capacity=1;shop.Refund=0;Check(shop.GiveProvidedItems(player,data,3,new ShopCategory())!=null&&shop.Refund==2*data.BuyPrice&&player.inventory.containerBelt.itemList.Count==1,"partial refund "+data.DisplayName);}
+ shop.plugins.Provider=null;Check(!shop.ProviderBuyReady(giant)&&!shop.ProviderMatches(smoke,huazi),"missing provider fails closed");
+ foreach(object invalid in new object[]{null,-1d,0d,1.01d,double.NaN,double.PositiveInfinity,"0.5"}){shop.plugins.Provider=new Plugin{Api=(n,a)=>n=="IsShopItem"?(object)true:n=="GetShopConditionFactor"?invalid:null};Check(shop.ProviderConditionFactor(smoke,huazi)==null&&shop.GetRecyclingOffer(new BasePlayer(),smoke,"至纯华子","药品")==null,"bad provider value rejected");}
+ shop.plugins.Provider=new Plugin{Api=(n,a)=>false};Check(!shop.ProviderBuyReady(giant),"not ready blocks before purchase");shop.plugins.Provider=new Plugin{Api=(n,a)=>null};Check(shop.ProviderBuyReady(giant),"older provider missing optional readiness hook compatible");
+ shop.plugins.Provider=new Plugin{Api=(n,a)=>throw new Exception("failure")};Check(!shop.ProviderBuyReady(giant)&&shop.ProviderConditionFactor(smoke,huazi)==null,"provider exceptions closed");
+ Console.WriteLine("PASS: "+checks+" medicine shop behavior checks.");
+}}
+'''
+def main():
+ p=argparse.ArgumentParser();p.add_argument('--dotnet',default='/tmp/meteor-dotnet/dotnet');a=p.parse_args()
+ core=(ROOT/'src/zao-pills/ZaoPills.Core.cs').read_text();smoke=(ROOT/'src/zao-pills/ZaoPills.Smoking.cs').read_text();adapter=(ROOT/'src/zao-pills/ZaoPills.Shop.cs').read_text();shop=(ROOT/'src/third-party/gui-shop/GUIShop.cs').read_text();recycle=(ROOT/'src/plugins/ShopRecycling.cs').read_text()
+ zao='\n'.join(member(adapter,s) for s in ('private string ShopMedicineId(', 'private bool CanShopBuy(', 'private Item CreateShopItem(', 'private bool IsShopItem(', 'private double GetShopConditionFactor('))+'\n'+member(core,'private Item CreateCustom(')+'\n'+'\n'.join(member(smoke,s) for s in ('private JObject SmokingProfile(string','private JObject SmokingProfile(Item','private bool IsSmokingItem(','private int SmokingPuffsLeft(','private float SmokingConditionForPuffs(','private bool SmokingUnused(','private string SmokingDisplayName(','private void InitializeSmokingItem('))
+ shop_methods='\n'.join(member(shop,s) for s in ('private bool ProviderBuyReady(','private double? ProviderConditionFactor(','private bool ProviderMatches(','private string GiveProvidedItems(','private static bool RecyclingSkinMatches(','private Dictionary<string, object> GetRecyclingOffer('))
+ recycle_methods='\n'.join(member(recycle,s) for s in ('private static double ConditionFactor(','private Line QuoteItem('))
+ with tempfile.TemporaryDirectory(prefix='zao-shop-tests-') as d:
+  w=Path(d);(w/'Program.cs').write_text(FIXTURE.replace('ZAO',zao).replace('SHOP',shop_methods).replace('RECYCLING',recycle_methods))
+  ref=ROOT/'RustDedicated_Data/Managed/Newtonsoft.Json.dll'
+  (w/'Tests.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><WarningLevel>0</WarningLevel></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>{ref}</HintPath></Reference></ItemGroup></Project>')
+  (w/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
+  subprocess.run([a.dotnet,'run','--project',str(w/'Tests.csproj'),'--verbosity','quiet','--',str(ROOT/'config-templates/zao-pills/ZaoPills.json'),str(ROOT/'config-templates/gui-shop/economy-v2-catalog.json')],check=True)
+if __name__=='__main__':main()

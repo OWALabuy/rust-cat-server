@@ -109,3 +109,14 @@ python3 tools/test-zao-pills-transactions.py
 ```
 
 管理员使用正式道具：`/zaotest give huazi.q4 1`、`/zaotest give neural_catalyst 1`，或 `/zaotest kit drugs` 领取含华子的药品包、`/zaotest kit materials` 领取含 5000 布与催化剂的材料包。管理员入口不改变原生布堆叠；`zao.status` 分别报告总体、华子及催化剂来源就绪状态。2026-10-04 已部署 0.2.1，华子与催化剂模块均就绪；现有 StackManager 配置布上限为 10000，本轮没有修改堆叠。上线细节及待验项目见[策划部署记录](../../docs/design/35-zao-pills-design.md)。
+
+
+## 药品商店：0.2.2
+
+2026-10-09服主确认24种成品药在独立“药品”分类买卖，2026-10-10已部署，真实玩家交易待验收。巨型蓝色药丸购买800、回收200；其余价格见[经济目录](../gui-shop/economy-v2-catalog.json)的药品行。`buy`、`sell` 和买卖开关属于GUIShop配置，不改药品配方、效果或来源表。药品默认清包保留，华子半根按实际剩余口数回收；普通药材和采集器不在此分类。
+
+ZaoPills.Shop分块提供 `CanShopBuy(shortname,skin)`、`CreateShopItem(shortname,skin)`、`IsShopItem(item,shortname,skin)` 和 `GetShopConditionFactor(item,shortname,skin)`。只暴露已配置成品药，按短名和完整UInt64皮肤匹配，工厂返回1件未交付的正式物品；不自行扣币、发到玩家背包或投放战利品。仅允许规范名称及华子正确剩余口数名，拒绝蓝图、实例数据、失效/异常耐久、半根多件堆叠与无剩余口数。普通茶和马蹄铁不会变成药。
+
+GUIShop逐商品 `ItemProvider=ZaoPills`、`UseProviderConditionFactor=true`；目录字段分别为 `provider` 与 `provider_condition_factor`。购买模块未就绪时在扣币前拒绝，交付失败沿用供应商品退款。回收倍率由药品模块提供，适配配置中的华子最大耐久/口数，不能通过关闭普通装备耐久折价获得满根金额。巨型 `boss_only` 仍限制配方和自然奖池，商店购买是服主批准的单独来源，不改成normal。
+
+`/zaotest` 沿用服主2026-10-03明确要求的正式道具发放用途，不恢复独立测试身份；这些物品在身份层面无法与自然所得区分。技术测试在隔离替身中运行，运行目录探针创建后删除，不交付玩家或改变余额。部署和游戏内验收状态见[药品策划最新记录](../../docs/design/35-zao-pills-design.md)。
