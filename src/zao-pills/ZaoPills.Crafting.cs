@@ -65,7 +65,7 @@ private void ShowCraftEntry(BasePlayer p)
     CuiHelper.DestroyUi(p, CraftEntryUi);
     var ui = new CuiElementContainer();
     ui.Add(new CuiButton { Button = { Command = "zao.craft open", Color = "0.23 0.4 0.3 0.95" },
-        RectTransform = { AnchorMin = "0.64 0.9", AnchorMax = "0.83 0.95" }, Text = { Text = "化学极乐", FontSize = 16, Align = TextAnchor.MiddleCenter } }, "Overlay", CraftEntryUi);
+        RectTransform = { AnchorMin = "0.025 0.88", AnchorMax = "0.025 0.88", OffsetMin = "0 0", OffsetMax = "132 26" }, Text = { Text = "化学极乐", FontSize = 16, Align = TextAnchor.MiddleCenter } }, "Overlay", CraftEntryUi);
     CuiHelper.AddUi(p, ui);
 }
 private string CraftFamily(JObject recipe)
@@ -80,7 +80,7 @@ private void CraftCommand(ConsoleSystem.Arg arg)
     BasePlayer p = arg.Player(); MixingTable s;
     if (p == null || !craftStations.TryGetValue(p.userID, out s) || !CraftSession(p, s)) { if (p != null) CloseCraft(p); return; }
     string action = arg.GetString(0, "open"), id = arg.GetString(1, "");
-    if (action == "close") { CuiHelper.DestroyUi(p, CraftUi); return; }
+    if (action == "close") { CuiHelper.DestroyUi(p, CraftUi); ShowCraftEntry(p); return; }
     JObject recipe;
     if (action == "select" && recipeDefs.TryGetValue(id, out recipe)) { craftSelections[p.userID] = id; ShowCraft(p); return; }
     if (action == "fill" || action == "make")
@@ -99,53 +99,92 @@ private void CraftCommand(ConsoleSystem.Arg arg)
     }
     ShowCraft(p);
 }
+// The native inventory begins below this upper-left workspace; the station stays on the right.
+// Keep a fixed canvas-unit height and square icons instead of stretching content with screen aspect.
 private void ShowCraft(BasePlayer p)
 {
-    CuiHelper.DestroyUi(p, CraftUi);
+    CuiHelper.DestroyUi(p, CraftUi); CuiHelper.DestroyUi(p, CraftEntryUi);
     List<JObject> recipes = recipeDefs.Values.OrderBy(r => S(r, "recipe_id")).ToList();
-    if (recipes.Count == 0) return;
+    if (recipes.Count == 0) { ShowCraftEntry(p); return; }
     string selected;
     if (!craftSelections.TryGetValue(p.userID, out selected) || !recipeDefs.ContainsKey(selected)) selected = S(recipes[0], "recipe_id");
     craftSelections[p.userID] = selected;
     JObject chosen = recipeDefs[selected]; string family = CraftFamily(chosen);
     var ui = new CuiElementContainer();
-    ui.Add(new CuiPanel { Image = { Color = "0.08 0.1 0.12 0.98" }, CursorEnabled = true,
-        RectTransform = { AnchorMin = "0.1 0.2", AnchorMax = "0.88 0.84" } }, "Overlay", CraftUi);
-    CraftLabel(ui, "化学极乐（吃枣药丸）", "0.03 0.89", "0.9 0.98", 21);
-    CraftButton(ui, "关闭", "zao.craft close", "0.9 0.91", "0.98 0.98");
+    ui.Add(new CuiPanel { Image = { Color = "0.065 0.085 0.085 0.98" }, CursorEnabled = true,
+        RectTransform = { AnchorMin = "0.025 0.52", AnchorMax = "0.635 0.52", OffsetMin = "0 0", OffsetMax = "0 280" } }, "Overlay", CraftUi);
+    CraftText(ui, CraftUi, "化学极乐  <color=#9AAFA2>吃枣药丸</color>", CraftRect("0 0", "1 0", "12 250", "-65 275"), 17);
+    CraftAction(ui, CraftUi, "关闭", "zao.craft close", CraftRect("1 0", "1 0", "-58 250", "-12 273"));
+
     var families = recipes.GroupBy(CraftFamily).ToList();
+    string familyScroll = CraftUi + ".families";
+    CraftScroll(ui, familyScroll, CraftRect("0 0", "0 0", "12 10", "148 242"), Math.Max(232, families.Count * 25));
     for (int n = 0; n < families.Count; n++)
     {
-        JObject first = families[n].First(); JObject item = items[S(first, "output_item_id")];
-        string title = CraftFamilyTitle(CraftFamily(first));
-        CraftButton(ui, title, "zao.craft select " + S(first, "recipe_id"), "0.02 " + (0.8f - n * 0.1f).ToString(CultureInfo.InvariantCulture), "0.25 " + (0.88f - n * 0.1f).ToString(CultureInfo.InvariantCulture));
+        JObject first = families[n].First();
+        CraftAction(ui, familyScroll, CraftFamilyTitle(CraftFamily(first)), "zao.craft select " + S(first, "recipe_id"),
+            CraftRect("0 1", "1 1", "0 " + (-n * 25 - 23), "-2 " + (-n * 25)), CraftFamily(first) == family);
     }
     List<JObject> variants = recipes.Where(r => CraftFamily(r) == family).ToList();
+    string variantsPanel = CraftUi + ".variants";
+    ui.Add(new CuiElement { Name = variantsPanel, Parent = CraftUi, Components = { new CuiImageComponent { Color = "0 0 0 0" }, CraftRect("0 0", "1 0", "160 218", "-12 242") } });
     for (int n = 0; n < variants.Count; n++)
     {
         JObject variant = variants[n]; JObject item = items[S(variant, "output_item_id")];
-        CraftButton(ui, S(item, "display_name"), "zao.craft select " + S(variant, "recipe_id"), (0.29f + n * 0.17f).ToString(CultureInfo.InvariantCulture) + " 0.76", (0.45f + n * 0.17f).ToString(CultureInfo.InvariantCulture) + " 0.87");
+        CraftAction(ui, variantsPanel, S(item, "display_name"), "zao.craft select " + S(variant, "recipe_id"),
+            CraftRect((n / (float)variants.Count).ToString(CultureInfo.InvariantCulture) + " 0",
+                ((n + 1) / (float)variants.Count).ToString(CultureInfo.InvariantCulture) + " 1", "0 0", "-4 0"), S(variant, "recipe_id") == selected);
     }
     JObject product = items[S(chosen, "output_item_id")];
     string description = Msg(S(product, "description_key"));
     if (string.IsNullOrWhiteSpace(description)) description = S(product, "display_name");
-    description += "\n" + DrugFacts(S(chosen, "output_item_id"));
-    CraftLabel(ui, description, "0.29 0.54", "0.96 0.74", 16);
+    string facts = DrugFacts(S(chosen, "output_item_id"));
+    if (!string.IsNullOrWhiteSpace(facts)) description += "\n\n" + facts;
+    // Conservative height allows narrower aspect ratios and long configured descriptions to scroll.
+    int descriptionHeight = Math.Max(82, description.Split('\n').Sum(line => Math.Max(1, (line.Length + 27) / 28)) * 17 + 8);
+    string descriptionScroll = CraftUi + ".description";
+    CraftScroll(ui, descriptionScroll, CraftRect("0 0", "1 0", "160 126", "-12 208"), descriptionHeight);
+    CraftText(ui, descriptionScroll, description, CraftRect("0 1", "1 1", "5 " + (-descriptionHeight), "-5 -3"), 12);
+
     string ingredients = string.Join("\n", CraftInputs(chosen).Select(r => S(items[S(r, "input_item_id")], "display_name") + " × " + I(r, "amount")));
-    CraftLabel(ui, "每份材料：\n" + ingredients, "0.29 0.17", "0.66 0.53", 16);
-    // Real output icon performs filling; changing quality never moves material.
-    AddItemIcon(ui, CraftUi, product, new CuiRectTransformComponent { AnchorMin = "0.73 0.32", AnchorMax = "0.9 0.53" });
-    ui.Add(new CuiButton { Button = { Command = "zao.craft fill " + selected, Color = "0 0 0 0" }, RectTransform = { AnchorMin = "0.73 0.32", AnchorMax = "0.9 0.53" }, Text = { Text = "" } }, CraftUi);
-    CraftButton(ui, "填最大量", "zao.craft fill " + selected + " max", "0.73 0.16", "0.9 0.23");
-    CraftLabel(ui, "点成品填一份；按住 Shift 填最大量", "0.63 0.24", "0.97 0.31", 13);
-    CraftButton(ui, "合成 1 份", "zao.craft make " + selected + " 1", "0.53 0.04", "0.73 0.14");
-    CraftButton(ui, "合成最大份数", "zao.craft make " + selected + " max", "0.76 0.04", "0.97 0.14");
+    CraftText(ui, CraftUi, "<color=#9AAFA2>每份材料</color>\n" + ingredients, CraftRect("0 0", "1 0", "160 40", "-100 122"), 11);
+    // Both image and click target use the same 64 x 64 canvas-unit square.
+    AddItemIcon(ui, CraftUi, product, CraftRect("1 0", "1 0", "-80 54", "-16 118"));
+    ui.Add(new CuiElement { Name = CraftUi + ".fillIcon", Parent = CraftUi, Components = {
+        new CuiButtonComponent { Command = "zao.craft fill " + selected, Color = "0 0 0 0" },
+        CraftRect("1 0", "1 0", "-80 54", "-16 118") } });
+    CraftText(ui, CraftUi, "点击填1份", CraftRect("1 0", "1 0", "-82 39", "-12 53"), 10);
+    string actions = CraftUi + ".actions";
+    ui.Add(new CuiElement { Name = actions, Parent = CraftUi, Components = { new CuiImageComponent { Color = "0 0 0 0" }, CraftRect("0 0", "1 0", "160 8", "-12 32") } });
+    CraftAction(ui, actions, "填1份 / Shift最大", "zao.craft fill " + selected, CraftRect("0 0", "0.30 1", "0 0", "-4 0"));
+    CraftAction(ui, actions, "填最大量", "zao.craft fill " + selected + " max", CraftRect("0.30 0", "0.52 1", "0 0", "-4 0"));
+    CraftAction(ui, actions, "合成1份", "zao.craft make " + selected + " 1", CraftRect("0.52 0", "0.74 1", "0 0", "-4 0"), true);
+    CraftAction(ui, actions, "合成最大量", "zao.craft make " + selected + " max", CraftRect("0.74 0", "1 1", "0 0", "0 0"), true);
     CuiHelper.AddUi(p, ui);
 }
-private void CraftLabel(CuiElementContainer ui, string text, string min, string max, int size)
-{ ui.Add(new CuiLabel { Text = { Text = text, FontSize = size, Align = TextAnchor.UpperLeft }, RectTransform = { AnchorMin = min, AnchorMax = max } }, CraftUi); }
-private void CraftButton(CuiElementContainer ui, string text, string command, string min, string max)
-{ ui.Add(new CuiButton { Button = { Command = command, Color = "0.22 0.3 0.32 1" }, Text = { Text = text, FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = min, AnchorMax = max } }, CraftUi); }
+private CuiRectTransformComponent CraftRect(string min, string max, string offsetMin, string offsetMax)
+{ return new CuiRectTransformComponent { AnchorMin = min, AnchorMax = max, OffsetMin = offsetMin, OffsetMax = offsetMax }; }
+private void CraftText(CuiElementContainer ui, string parent, string text, CuiRectTransformComponent rect, int size)
+{ ui.Add(new CuiLabel { Text = { Text = text, FontSize = size, Align = TextAnchor.UpperLeft },
+    RectTransform = { AnchorMin = rect.AnchorMin, AnchorMax = rect.AnchorMax, OffsetMin = rect.OffsetMin, OffsetMax = rect.OffsetMax } }, parent); }
+private void CraftAction(CuiElementContainer ui, string parent, string text, string command, CuiRectTransformComponent rect, bool active = false)
+{ ui.Add(new CuiButton { Button = { Command = command, Color = active ? "0.24 0.40 0.31 1" : "0.17 0.23 0.23 1" },
+    Text = { Text = text, FontSize = 11, Align = TextAnchor.MiddleCenter },
+    RectTransform = { AnchorMin = rect.AnchorMin, AnchorMax = rect.AnchorMax, OffsetMin = rect.OffsetMin, OffsetMax = rect.OffsetMax } }, parent); }
+private void CraftScroll(CuiElementContainer ui, string name, CuiRectTransformComponent rect, int contentHeight)
+{
+    ui.Add(new CuiElement { Name = name, Parent = CraftUi, Components = {
+        new CuiImageComponent { Color = "0.09 0.12 0.115 1" }, rect,
+        new CuiScrollViewComponent { Vertical = true, Horizontal = false,
+            MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped, Inertia = false, ScrollSensitivity = 20f,
+            VerticalNormalizedPosition = 1f,
+            ContentTransform = new CuiRectTransform { AnchorMin = "0 1", AnchorMax = "1 1",
+                OffsetMin = "0 -" + contentHeight, OffsetMax = "-8 0", Pivot = "0.5 1" },
+            VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 5,
+                HandleColor = "0.4 0.55 0.45 1", HighlightColor = "0.55 0.7 0.6 1", PressedColor = "0.3 0.4 0.3 1", TrackColor = "0.06 0.08 0.06 1" }
+        }
+    } });
+}
 private List<JObject> CraftInputs(JObject recipe) { return Rows("recipe_inputs").Where(r => S(r, "recipe_id") == S(recipe, "recipe_id")).ToList(); }
 private List<Item> CraftBackpack(BasePlayer p) { return p.inventory.containerMain.itemList.Concat(p.inventory.containerBelt.itemList).ToList(); }
 private int CraftCount(IEnumerable<Item> list, string id) { return list.Where(i => Matches(i, id)).Sum(i => i.amount); }
