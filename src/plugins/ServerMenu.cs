@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Server Menu", "OWALabuy", "0.3.2")]
+    [Info("Server Menu", "OWALabuy", "0.3.3")]
     [Description("A bilingual player menu connecting existing server features.")]
     public class ServerMenu : RustPlugin
     {
@@ -30,7 +30,7 @@ namespace Oxide.Plugins
             public string EntryAnchor = "1 1";
             public string EntryOffsetMin = "-126 -54";
             public string EntryOffsetMax = "-6 -26";
-            public bool Shop = true, Mini = true, Daily = true, Kits = true, Guide = true, Balance = true;
+            public bool Shop = true, Mini = true, Daily = true, Kits = true, Guide = true, Balance = true, EventGift = true;
             public bool Transfer = true;
         }
         private sealed class Session
@@ -157,6 +157,7 @@ namespace Oxide.Plugins
                 case "shop": return settings.Shop && Loaded(GUIShop) && permission.UserHasPermission(p.UserIDString, "guishop.use");
                 case "mini": case "settings": return settings.Mini && MiniState(p) != null;
                 case "daily": return settings.Daily && Loaded(DailyRewards) && Equals(DailyRewards.Call("IsServerMenuAvailable"), true);
+                case "event": return settings.EventGift && Loaded(DailyRewards) && Equals(DailyRewards.Call("IsEventGiftAvailable"), true);
                 case "kits": return settings.Kits && Loaded(Kits);
                 case "guide": return settings.Guide && Loaded(ServerInfo);
                 case "transfer": return settings.Transfer && dataReady && Loaded(Economics) && permission.UserHasPermission(p.UserIDString, "servermenu.transfer");
@@ -297,7 +298,7 @@ namespace Oxide.Plugins
             if (page == "transferConfirm") return action == "pay" || action == "edit";
             if (page == "confirm") return action == "confirm";
             if (page == "settings") return action == "input" || action == "save" || action == "reset";
-            return page == "home" && (action == "clock" || action == "refresh" || action == "shop" || action == "mini" || action == "settings" || action == "daily" || action == "kits" || action == "guide" || action == "transfer");
+            return page == "home" && (action == "clock" || action == "refresh" || action == "shop" || action == "mini" || action == "settings" || action == "daily" || action == "kits" || action == "event" || action == "guide" || action == "transfer");
         }
         [ConsoleCommand("servermenu.action")]
         private void Action(ConsoleSystem.Arg arg)
@@ -364,6 +365,11 @@ namespace Oxide.Plugins
             {
                 if (!Available(p, action)) s.Notice = T(s, "功能暂不可用。", "This feature is unavailable.");
                 else { s.Page = action == "mini" ? "confirm" : "settings"; s.Draft = ""; }
+            }
+            else if (action == "event")
+            {
+                if (!Available(p, "event")) s.Notice = T(s, "活动礼包暂不可用。", "Event gift unavailable.");
+                else { Close(p); DailyRewards.Call("OpenEventGift", p); return; }
             }
             else if (action == "save" || action == "reset")
             {
@@ -450,10 +456,11 @@ namespace Oxide.Plugins
             Panel(ui, "0.035 0.32", "0.48 0.73"); Panel(ui, "0.50 0.32", "0.965 0.73");
             Label(ui, T(s, "商店与奖励", "Shop & rewards"), 18, "0.055 0.63", "0.46 0.71", "0.94 0.86 0.70 1");
             Label(ui, T(s, "个人出行", "Personal travel"), 18, "0.52 0.63", "0.945 0.71", "0.94 0.86 0.70 1");
-            if (Available(p, "shop")) Button(ui, s, T(s, "打开商店", "Open shop"), "shop", "0.055 0.50", "0.46 0.61", Gold);
-            Label(ui, T(s, "购买补给、出售物资", "Buy supplies and sell items"), 13, "0.055 0.43", "0.46 0.50");
-            if (Available(p, "daily")) Button(ui, s, T(s, "每日奖励", "Daily rewards"), "daily", "0.055 0.345", "0.255 0.43");
-            if (Available(p, "kits")) Button(ui, s, T(s, "礼包", "Kits"), "kits", "0.27 0.345", "0.46 0.43");
+            if (Available(p, "shop")) Button(ui, s, T(s, "打开商店", "Open shop"), "shop", "0.055 0.55", "0.46 0.62", Gold);
+            Label(ui, T(s, "购买补给、出售物资", "Buy supplies and sell items"), 12, "0.055 0.505", "0.46 0.545");
+            if (Available(p, "daily")) Button(ui, s, T(s, "每日奖励", "Daily rewards"), "daily", "0.055 0.435", "0.255 0.50");
+            if (Available(p, "kits")) Button(ui, s, T(s, "礼包", "Kits"), "kits", "0.27 0.435", "0.46 0.50");
+            if (Available(p, "event")) Button(ui, s, T(s, "限时庆典礼包", "Event gift"), "event", "0.055 0.345", "0.46 0.42", "0.57 0.16 0.15 1");
             if (Available(p, "mini")) Button(ui, s, T(s, "召唤/取回个人飞机", "Summon / recall mini"), "mini", "0.52 0.50", "0.945 0.61", Gold);
             Label(ui, T(s, "需要空地，燃料正常消耗", "Needs clear space; uses fuel"), 13, "0.52 0.43", "0.945 0.50");
             if (Available(p, "settings")) Button(ui, s, T(s, "飞机设置", "Mini settings"), "settings", "0.52 0.345", "0.945 0.43");
@@ -722,7 +729,7 @@ namespace Oxide.Plugins
             if (arg.Connection != null) return;
             int online, offline; PlayerCounts(out online, out offline);
             arg.ReplyWith("enabled=" + settings.Enabled + " open=" + sessions.Count + " economy=" + Loaded(Economics) +
-                " clock=" + settings.ShowClock + " clockPlayers=" + clockTexts.Count + " gameTime=" + ClockText() + " transfer=" + settings.Transfer + " dataReady=" + dataReady + " online=" + online + " offline=" + offline + " knownPlayers=" + (online + offline) + " shop=" + Loaded(GUIShop) + " mini=" + Loaded(PortableMini) + " daily=" + Loaded(DailyRewards) + " kits=" + Loaded(Kits) + " guide=" + Loaded(ServerInfo));
+                " clock=" + settings.ShowClock + " clockPlayers=" + clockTexts.Count + " gameTime=" + ClockText() + " transfer=" + settings.Transfer + " dataReady=" + dataReady + " online=" + online + " offline=" + offline + " knownPlayers=" + (online + offline) + " shop=" + Loaded(GUIShop) + " mini=" + Loaded(PortableMini) + " daily=" + Loaded(DailyRewards) + " event=" + (Loaded(DailyRewards) && Equals(DailyRewards.Call("IsEventGiftAvailable"), true)) + " kits=" + Loaded(Kits) + " guide=" + Loaded(ServerInfo));
         }
     }
 }

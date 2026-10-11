@@ -14,5 +14,6 @@
   "ShowClock": true,
   "ClockAnchor": "1 1",
   "ClockOffsetMin": "-126 -24",
-  "ClockOffsetMax": "-6 -4"
+  "ClockOffsetMax": "-6 -4",
+  "EventGift": true
 }

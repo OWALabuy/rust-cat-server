@@ -330,5 +330,50 @@
         }
       ]
     }
+  ],
+  "Limited event gifts": [
+    {
+      "Id": "legacy-cleanup-2026-10",
+      "Enabled": true,
+      "StartUtc": "",
+      "EndUtc": "",
+      "EndAfterCurrentWipe": true,
+      "TitleZh": "胃来可期 · 历史遗留问题清理补偿",
+      "TitleEn": "Legacy Issue Cleanup Gift",
+      "BodyZh": "【猫猫岛系统公告】\n检测到一项长期占用服主后台资源的亲缘服务，近日因胃部及食道节点故障，进入自动下线流程。\n经核查，该服务早已停止履行维护义务。服主无需参与抢修，也不必继续为它预留资源。\n有人胃来可期，有人未来可期。为庆祝这项历史遗留问题即将清理，现向全体猫猫发放纪念礼包！\n祝大家身体健康，吃嘛嘛香，自己的服务端稳定运行。",
+      "BodyEn": "Cat Island system notice: A long-standing family service is approaching automatic shutdown after stomach and esophagus failures. No repair is required from the owner. A commemorative gift is available to every cat this wipe.",
+      "ButtonZh": "领取清理补偿",
+      "ButtonEn": "Claim gift",
+      "Background": "0.30 0.055 0.07 0.98",
+      "Accent": "0.91 0.68 0.25 1",
+      "CatCoins": 200,
+      "DrawTickets": 1,
+      "Items": [
+        {
+          "Item shortname (empty for Economics)": "wood",
+          "Amount": 5000,
+          "Chinese name": "木头",
+          "English name": "wood",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "stones",
+          "Amount": 5000,
+          "Chinese name": "石头",
+          "English name": "stones",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        },
+        {
+          "Item shortname (empty for Economics)": "metal.fragments",
+          "Amount": 3000,
+          "Chinese name": "金属碎片",
+          "English name": "metal fragments",
+          "Weight out of 1000 (draw only)": 0,
+          "HeliChallenge tier (empty for ordinary item)": ""
+        }
+      ]
+    }
   ]
 }

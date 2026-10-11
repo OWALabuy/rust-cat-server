@@ -54,6 +54,8 @@ class Plugin {
    File.WriteAllText(Path.Combine(Interface.Oxide.DataDirectory,"Economics.json"),JsonConvert.SerializeObject(new {Balances}));return null;}
   if(name=="GetServerMenuState") return State;
   if(name=="IsServerMenuAvailable") return DailyReady;
+  if(name=="IsEventGiftAvailable") return DailyReady;
+  if(name=="OpenEventGift") { Writes++; LastOwner=((BasePlayer)args[0]).userID; return null; }
   if(name=="SetServerMenuStowTime") { Writes++; LastOwner=((BasePlayer)args[0]).userID; return Saved; }
   throw new Exception("Unexpected API "+name);
  }
@@ -80,7 +82,7 @@ class Permission { public void RegisterPermission(string value,object plugin){} 
 class HitInfo {}
 class Test {
  void ShowEntry(BasePlayer p){}
- class Settings { public bool ShowClock=true;public string ClockAnchor="1 1",ClockOffsetMin="-126 -24",ClockOffsetMax="-6 -4";public bool Enabled=true, Shop=true, Mini=true, Daily=true, Kits=true, Guide=true, Transfer=true; }
+ class Settings { public bool ShowClock=true;public string ClockAnchor="1 1",ClockOffsetMin="-126 -24",ClockOffsetMax="-6 -4";public bool Enabled=true, Shop=true, Mini=true, Daily=true, Kits=true, EventGift=true, Guide=true, Transfer=true; }
  class Session { public string Token="fresh", Page="home", Draft="", Notice=""; public bool Chinese=true; public float LastAction=-100; public List<ulong> Recipients=new List<ulong>();public int RecipientPage;
  public ulong Recipient;public string AmountDraft="",TransferId="";public decimal TransferAmount; }
  Covalence covalence=new Covalence();
@@ -162,6 +164,8 @@ class Test {
   t.Click(a,"reset");Check(t.PortableMini.Writes==3,"reset same API");
   t.New(a);t.DailyRewards.DailyReady=false;t.Click(a,"daily");Check(a.Sent.Count==2,"daily not ready");
   t.DailyRewards.DailyReady=true;t.Click(a,"daily");Check(a.Sent[2]=="chat.say /daily","daily open only");
+  t.New(a);t.DailyRewards.DailyReady=false;t.Click(a,"event");Check(t.DailyRewards.Writes==0,"closed event does not open");
+  t.DailyRewards.DailyReady=true;t.Click(a,"event");Check(t.DailyRewards.Writes==1&&t.DailyRewards.LastOwner==1&&!t.sessions.ContainsKey(1),"event opens owner panel without chat command");
   t.New(a);a.Dead=true;t.Click(a,"shop");Check(a.Sent.Count==3&&!t.sessions.ContainsKey(1),"death invalidates");a.Dead=false;
   s=t.New(a);t.Click(a,"refresh");int draws=t.draws; t.Action(new ConsoleSystem.Arg{P=a,Args=new[]{s.Token,"refresh"}});Check(t.draws==draws,"fast clicks throttled");
   foreach(var action in new[]{"kits","guide"}) {t.New(a);t.Click(a,action);}
