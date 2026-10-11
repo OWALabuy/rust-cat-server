@@ -11,3 +11,5 @@
 2026-10-11 部署：备份旧插件、真实配置和玩家数据到运行端忽略目录 `carbon/backups/event-gift-20261011T090122Z/`。部署前每日奖励运行源码与仓库一致；菜单运行源码只与仓库存在 3 处全角斜杠差异，本次按仓库规范一并改回半角。两份运行配置除本次新增活动字段外均与模板一致。原子写入两份插件及配置后执行 `c.reload DailyRewards`、`c.reload ServerMenu`。Carbon 成功加载每日奖励 v0.3.0、菜单 v0.3.3，`c.plugins` 为 0 个加载失败。RCON `dailyrewards.status` 返回 `ready=True eventActive=legacy-cleanup-2026-10 eventClaims=0`，`servermenu.status` 返回 `event=True`。热加载前后每日奖励保留 16 名玩家、99 张抽奖机会和 345 笔奖励，活动档期已绑定；运行源码与仓库、运行配置与模板核对一致。
 
 本机没有 .NET SDK，离线 C# 编译测试未运行；Carbon 热加载是本次实际编译验证。尚未用普通玩家在客户端点击面板、领取或核对猫币及物品到账；重复点击、满背包待领和下次地图清档后自动隐藏也仍需游戏内验收。加载成功不等于这些行为已通过。
+
+同日应服主英文界面反馈，改写英文标题、公告、按钮及提示为带胃部双关的系统公告语气；菜单英文入口改为通用的 `Limited-Time Payout`，方便后续活动复用。运行端修改前备份在 `carbon/backups/event-gift-english-20261011T090411Z/`；每日奖励运行配置仅变更本期 `TitleEn`、`BodyEn`、`ButtonEn` 三项，其他字段与模板一致。热加载后 Daily Rewards v0.3.1、Server Menu v0.3.4 均 `ready=True`，活动仍开放，Carbon 0 个加载失败；16 名玩家、99 张抽奖机会、345 笔奖励、0 次活动领取未变。英文面板显示和实际领取仍等服主客户端验收。

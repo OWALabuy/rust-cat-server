@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Daily Rewards", "OWALabuy", "0.3.0")]
+    [Info("Daily Rewards", "OWALabuy", "0.3.1")]
     [Description("Daily sign-in, playtime rewards and a free draw in one panel.")]
     public class DailyRewards : RustPlugin
     {
@@ -168,10 +168,10 @@ namespace Oxide.Plugins
             {
                 Id = "legacy-cleanup-2026-10",
                 TitleZh = "胃来可期 · 历史遗留问题清理补偿",
-                TitleEn = "Legacy Issue Cleanup Gift",
+                TitleEn = "Gut News · Legacy Cleanup Payout",
                 BodyZh = "【猫猫岛系统公告】\n检测到一项长期占用服主后台资源的亲缘服务，近日因胃部及食道节点故障，进入自动下线流程。\n经核查，该服务早已停止履行维护义务。服主无需参与抢修，也不必继续为它预留资源。\n有人胃来可期，有人未来可期。为庆祝这项历史遗留问题即将清理，现向全体猫猫发放纪念礼包！\n祝大家身体健康，吃嘛嘛香，自己的服务端稳定运行。",
-                BodyEn = "Cat Island system notice: A long-standing family service is approaching automatic shutdown after stomach and esophagus failures. No repair is required from the owner. A commemorative gift is available to every cat this wipe.",
-                ButtonZh = "领取清理补偿", ButtonEn = "Claim gift",
+                BodyEn = "[ CAT ISLAND SYSTEM NOTICE ]\nA legacy family service has spent years eating up the owner's backend resources. Failures in its stomach and esophagus modules have now put it on an automatic shutdown schedule.\nMaintenance audit: this service stopped supporting its dependents long ago. The owner owes it no emergency patch, spare bandwidth, or further uptime.\nSome futures look bright. Some guts don't. To mark this long overdue cleanup, every cat gets a commemorative payout.\nStay healthy, eat well, and may your own servers stay online.",
+                ButtonZh = "领取清理补偿", ButtonEn = "Claim Cleanup Payout",
                 CatCoins = 200, DrawTickets = 1,
                 Items = DefaultCycleBase()
             }
@@ -590,11 +590,11 @@ namespace Oxide.Plugins
         private void ClaimEvent(BasePlayer player)
         {
             var gift = ActiveEvent(DateTime.UtcNow);
-            if (gift == null) { notices[player.userID] = "活动已结束。 / Event closed."; return; }
+            if (gift == null) { notices[player.userID] = English(player) ? "This notice has expired." : "活动已结束。"; return; }
             string key = EventKey(gift, player.userID);
-            if (data.EventClaims.Contains(key)) { notices[player.userID] = "本档已领取。 / Already claimed this wipe."; return; }
+            if (data.EventClaims.Contains(key)) { notices[player.userID] = English(player) ? "Cleanup payout already claimed this wipe." : "本档已领取。"; return; }
             if (gift.DrawTickets > 0 && AvailableTickets(player.userID, DateTime.UtcNow) + gift.DrawTickets > settings.MaxTickets)
-            { notices[player.userID] = "抽奖机会已达上限，请先使用一些再领取。 / Draw tickets full."; return; }
+            { notices[player.userID] = English(player) ? "Draw queue full. Use a ticket, then try again." : "抽奖机会已达上限，请先使用一些再领取。"; return; }
             var now = DateTime.UtcNow;
             var claims = new List<Claim>();
             string source = "event-" + key;
@@ -607,7 +607,7 @@ namespace Oxide.Plugins
             if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
             foreach (var claim in claims) { TryDeliver(player, claim); if (!ready) break; }
             if (ready && !notices.ContainsKey(player.userID))
-                notices[player.userID] = "本档礼包已登记；待发物品可继续领取。 / Gift reserved for this wipe.";
+                notices[player.userID] = English(player) ? "Payout logged. Undelivered items stay in Pending Rewards." : "本档礼包已登记；待发物品可继续领取。";
         }
 
         private void ShowEventPanel(BasePlayer player)
