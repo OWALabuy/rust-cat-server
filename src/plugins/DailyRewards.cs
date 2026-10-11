@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Oxide.Core;
 using Oxide.Core.Plugins;
 using Oxide.Game.Rust.Cui;
@@ -9,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Daily Rewards", "OWALabuy", "0.3.1")]
+    [Info("Daily Rewards", "OWALabuy", "0.4.0")]
     [Description("Daily sign-in, playtime rewards and a free draw in one panel.")]
     public class DailyRewards : RustPlugin
     {
@@ -47,17 +48,70 @@ namespace Oxide.Plugins
 
         private sealed class EventGift
         {
-            public string Id;
-            public bool Enabled = true;
-            public string StartUtc = "";
-            public string EndUtc = "";
-            public bool EndAfterCurrentWipe = true;
-            public string TitleZh, TitleEn, BodyZh, BodyEn, ButtonZh, ButtonEn;
-            public string Background = "0.30 0.055 0.07 0.98";
-            public string Accent = "0.91 0.68 0.25 1";
-            public int CatCoins;
-            public int DrawTickets;
-            public List<Reward> Items;
+            [JsonProperty("id")] public string Id;
+            [JsonProperty("enabled")] public bool Enabled = true;
+            [JsonProperty("order")] public int Order = 100;
+            [JsonProperty("schedule")] public EventSchedule Schedule = new EventSchedule();
+            [JsonProperty("claimPolicy")] public EventPolicy Policy = new EventPolicy();
+            [JsonProperty("theme")] public EventTheme Theme = new EventTheme();
+            [JsonProperty("copy")] public EventCopy Copy = new EventCopy();
+            [JsonProperty("rewards")] public EventRewards Rewards = new EventRewards();
+        }
+
+        private sealed class EventSchedule
+        {
+            [JsonProperty("startUtc")] public string StartUtc = "";
+            [JsonProperty("endUtc")] public string EndUtc = "";
+            [JsonProperty("wipeScope")] public string WipeScope = "openingWipeOnly";
+        }
+
+        private sealed class EventPolicy
+        {
+            [JsonProperty("mode")] public string Mode = "perWipe";
+            [JsonProperty("max")] public int Max = 1;
+        }
+
+        private sealed class EventTheme
+        {
+            [JsonProperty("style")] public string Style = "celebration";
+            [JsonProperty("background")] public string Background = "0.30 0.055 0.07 0.98";
+            [JsonProperty("accent")] public string Accent = "0.91 0.68 0.25 1";
+            [JsonProperty("cardImage")] public string CardImage = "";
+        }
+
+        private sealed class EventCopy
+        {
+            [JsonProperty("zh")] public EventWords Zh = new EventWords();
+            [JsonProperty("en")] public EventWords En = new EventWords();
+        }
+
+        private sealed class EventWords
+        {
+            [JsonProperty("title")] public string Title;
+            [JsonProperty("summary")] public string Summary;
+            [JsonProperty("body")] public string Body;
+            [JsonProperty("claim")] public string Claim;
+        }
+
+        private sealed class EventRewards
+        {
+            [JsonProperty("catCoins")] public int CatCoins;
+            [JsonProperty("items")] public List<Reward> Items = new List<Reward>();
+            [JsonProperty("drawGrants")] public List<DrawGrant> DrawGrants = new List<DrawGrant>();
+        }
+
+        private sealed class DrawGrant
+        {
+            [JsonProperty("poolId")] public string PoolId = "daily";
+            [JsonProperty("count")] public int Count;
+            [JsonProperty("lifetimeResetCycles")] public int LifetimeResetCycles = 7;
+        }
+
+        private sealed class EventSession
+        {
+            public int Token;
+            public int Page;
+            public string SelectedId;
         }
 
         private sealed class SignInDay
@@ -88,6 +142,9 @@ namespace Oxide.Plugins
             public DateTime EarnedUtc;
             public DateTime ExpiresUtc;
             public long DrawClaimId;
+            public string PoolId = "daily";
+            public int LifetimeResetCycles;
+            public bool PendingActivation;
         }
 
         private sealed class Claim
@@ -122,9 +179,10 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, DateTime> lastActivity = new Dictionary<ulong, DateTime>();
         private readonly Dictionary<ulong, DateTime> lastSample = new Dictionary<ulong, DateTime>();
         private readonly HashSet<ulong> openPanels = new HashSet<ulong>();
-        private readonly HashSet<ulong> openEventPanels = new HashSet<ulong>();
+        private readonly Dictionary<ulong, EventSession> eventSessions = new Dictionary<ulong, EventSession>();
         private readonly HashSet<ulong> pendingViews = new HashSet<ulong>();
         private readonly HashSet<ulong> cycleViews = new HashSet<ulong>();
+        private readonly HashSet<ulong> dailyFromEvent = new HashSet<ulong>();
         private readonly Dictionary<ulong, string> notices = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, string> results = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, DateTime> lastDrawRequest = new Dictionary<ulong, DateTime>();
@@ -167,15 +225,35 @@ namespace Oxide.Plugins
             new EventGift
             {
                 Id = "legacy-cleanup-2026-10",
-                TitleZh = "胃来可期 · 历史遗留问题清理补偿",
-                TitleEn = "Gut News · Legacy Cleanup Payout",
-                BodyZh = "【猫猫岛系统公告】\n检测到一项长期占用服主后台资源的亲缘服务，近日因胃部及食道节点故障，进入自动下线流程。\n经核查，该服务早已停止履行维护义务。服主无需参与抢修，也不必继续为它预留资源。\n有人胃来可期，有人未来可期。为庆祝这项历史遗留问题即将清理，现向全体猫猫发放纪念礼包！\n祝大家身体健康，吃嘛嘛香，自己的服务端稳定运行。",
-                BodyEn = "[ CAT ISLAND SYSTEM NOTICE ]\nA legacy family service has spent years eating up the owner's backend resources. Failures in its stomach and esophagus modules have now put it on an automatic shutdown schedule.\nMaintenance audit: this service stopped supporting its dependents long ago. The owner owes it no emergency patch, spare bandwidth, or further uptime.\nSome futures look bright. Some guts don't. To mark this long overdue cleanup, every cat gets a commemorative payout.\nStay healthy, eat well, and may your own servers stay online.",
-                ButtonZh = "领取清理补偿", ButtonEn = "Claim Cleanup Payout",
-                CatCoins = 200, DrawTickets = 1,
-                Items = DefaultCycleBase()
+                Copy = new EventCopy {
+                    Zh = new EventWords { Title = "胃来可期 · 历史遗留问题清理补偿", Summary = "猫猫岛系统纪念礼包", Claim = "领取清理补偿",
+                        Body = "【猫猫岛系统公告】\n检测到一项长期占用服主后台资源的亲缘服务，近日因胃部及食道节点故障，进入自动下线流程。\n经核查，该服务早已停止履行维护义务。服主无需参与抢修，也不必继续为它预留资源。\n有人胃来可期，有人未来可期。为庆祝这项历史遗留问题即将清理，现向全体猫猫发放纪念礼包！\n祝大家身体健康，吃嘛嘛香，自己的服务端稳定运行。" },
+                    En = new EventWords { Title = "Gut News · Legacy Cleanup Payout", Summary = "A Cat Island system payout", Claim = "Claim Cleanup Payout",
+                        Body = "[ CAT ISLAND SYSTEM NOTICE ]\nA legacy family service has spent years eating up the owner's backend resources. Failures in its stomach and esophagus modules have now put it on an automatic shutdown schedule.\nMaintenance audit: this service stopped supporting its dependents long ago. The owner owes it no emergency patch, spare bandwidth, or further uptime.\nSome futures look bright. Some guts don't. To mark this long overdue cleanup, every cat gets a commemorative payout.\nStay healthy, eat well, and may your own servers stay online." }
+                },
+                Rewards = new EventRewards { CatCoins = 200, Items = DefaultCycleBase(),
+                    DrawGrants = new List<DrawGrant> { new DrawGrant { PoolId = "daily", Count = 1, LifetimeResetCycles = 7 } } }
             }
         };
+
+        private static EventGift MigrateLegacyGift(JObject old)
+        {
+            string zh = (string)old["TitleZh"] ?? "";
+            string en = (string)old["TitleEn"] ?? "";
+            int tickets = (int?)old["DrawTickets"] ?? 0;
+            return new EventGift {
+                Id = (string)old["Id"], Enabled = (bool?)old["Enabled"] ?? true,
+                Schedule = new EventSchedule { StartUtc = (string)old["StartUtc"] ?? "", EndUtc = (string)old["EndUtc"] ?? "",
+                    WipeScope = ((bool?)old["EndAfterCurrentWipe"] ?? true) ? "openingWipeOnly" : "acrossWipes" },
+                Theme = new EventTheme { Background = (string)old["Background"] ?? "0.30 0.055 0.07 0.98",
+                    Accent = (string)old["Accent"] ?? "0.91 0.68 0.25 1" },
+                Copy = new EventCopy { Zh = new EventWords { Title = zh, Summary = zh, Body = (string)old["BodyZh"], Claim = (string)old["ButtonZh"] },
+                    En = new EventWords { Title = en, Summary = en, Body = (string)old["BodyEn"], Claim = (string)old["ButtonEn"] } },
+                Rewards = new EventRewards { CatCoins = (int?)old["CatCoins"] ?? 0,
+                    Items = old["Items"] == null ? new List<Reward>() : old["Items"].ToObject<List<Reward>>(),
+                    DrawGrants = tickets == 0 ? new List<DrawGrant>() : new List<DrawGrant> { new DrawGrant { Count = tickets } } }
+            };
+        }
 
         protected override void LoadDefaultConfig()
         {
@@ -188,8 +266,14 @@ namespace Oxide.Plugins
             base.LoadConfig();
             try
             {
-                settings = Config.ReadObject<Settings>() ?? new Settings();
+                var raw = Config.ReadObject<JObject>();
                 bool migrated = false;
+                var entries = raw?["Limited event gifts"] as JArray;
+                if (entries != null)
+                    for (int i = 0; i < entries.Count; i++)
+                        if (entries[i] is JObject && ((JObject)entries[i])["schedule"] == null)
+                        { entries[i] = JObject.FromObject(MigrateLegacyGift((JObject)entries[i])); migrated = true; }
+                settings = raw == null ? new Settings() : raw.ToObject<Settings>();
                 if (settings.CycleBase == null) { settings.CycleBase = DefaultCycleBase(); migrated = true; }
                 if (settings.CycleDays == null) { settings.CycleDays = DefaultCycleDays(); migrated = true; }
                 if (settings.EventGifts == null) { settings.EventGifts = DefaultEventGifts(); migrated = true; }
@@ -220,28 +304,39 @@ namespace Oxide.Plugins
                         throw new Exception("Invalid eight-day reward entry.");
                     foreach (var reward in day.Extra) ValidateCycleItem(reward);
                 }
-                if (settings.EventGifts.Count > 12) throw new Exception("Too many event gifts.");
+                if (settings.EventGifts.Count > 24) throw new Exception("Too many event gifts.");
                 var eventIds = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var gift in settings.EventGifts)
                 {
                     if (gift == null || string.IsNullOrEmpty(gift.Id) || gift.Id.Length > 48 ||
                         gift.Id.IndexOf('|') >= 0 || gift.Id.IndexOfAny(new[] { '\n', '\r', ' ' }) >= 0 ||
-                        !eventIds.Add(gift.Id) || gift.CatCoins < 0 || gift.CatCoins > 1000 ||
-                        gift.DrawTickets < 0 || gift.DrawTickets > 3 || gift.Items == null ||
-                        gift.Items.Count > 8 || string.IsNullOrWhiteSpace(gift.TitleZh) ||
-                        string.IsNullOrWhiteSpace(gift.TitleEn) || string.IsNullOrWhiteSpace(gift.BodyZh) ||
-                        string.IsNullOrWhiteSpace(gift.BodyEn) || string.IsNullOrWhiteSpace(gift.ButtonZh) ||
-                        string.IsNullOrWhiteSpace(gift.ButtonEn) || !ValidUiColor(gift.Background) ||
-                        !ValidUiColor(gift.Accent)) throw new Exception("Invalid event gift.");
+                        !eventIds.Add(gift.Id) || gift.Schedule == null || gift.Policy == null ||
+                        gift.Theme == null || gift.Copy == null || gift.Copy.Zh == null || gift.Copy.En == null ||
+                        gift.Rewards == null || gift.Rewards.Items == null || gift.Rewards.DrawGrants == null ||
+                        gift.Rewards.CatCoins < 0 || gift.Rewards.CatCoins > 1000 || gift.Rewards.Items.Count > 8 ||
+                        gift.Order < -10000 || gift.Order > 10000 || gift.Policy.Max != 1 ||
+                        (gift.Policy.Mode != "perWipe" && gift.Policy.Mode != "oncePerEvent") ||
+                        (gift.Schedule.WipeScope != "openingWipeOnly" && gift.Schedule.WipeScope != "acrossWipes") ||
+                        !ValidWords(gift.Copy.Zh) || !ValidWords(gift.Copy.En) ||
+                        !ValidUiColor(gift.Theme.Background) || !ValidUiColor(gift.Theme.Accent) ||
+                        !string.IsNullOrEmpty(gift.Theme.CardImage)) throw new Exception("Invalid event gift.");
                     DateTime parsed;
-                    if ((!string.IsNullOrEmpty(gift.StartUtc) && !DateTime.TryParse(gift.StartUtc, CultureInfo.InvariantCulture,
+                    if ((!string.IsNullOrEmpty(gift.Schedule.StartUtc) && !DateTime.TryParse(gift.Schedule.StartUtc, CultureInfo.InvariantCulture,
                         DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out parsed)) ||
-                        (!string.IsNullOrEmpty(gift.EndUtc) && !DateTime.TryParse(gift.EndUtc, CultureInfo.InvariantCulture,
-                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out parsed)))
+                        (!string.IsNullOrEmpty(gift.Schedule.EndUtc) && !DateTime.TryParse(gift.Schedule.EndUtc, CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out parsed)) ||
+                        EventTime(gift.Schedule.StartUtc, DateTime.MinValue) >= EventTime(gift.Schedule.EndUtc, DateTime.MaxValue))
                         throw new Exception("Invalid event gift time.");
-                    if (EventTime(gift.StartUtc, DateTime.MinValue) >= EventTime(gift.EndUtc, DateTime.MaxValue))
-                        throw new Exception("Event gift end must follow start.");
-                    foreach (var reward in gift.Items) ValidateCycleItem(reward);
+                    foreach (var reward in gift.Rewards.Items) ValidateCycleItem(reward);
+                    int grantCount = 0;
+                    foreach (var grant in gift.Rewards.DrawGrants)
+                    {
+                        if (grant == null || grant.PoolId != "daily" || grant.Count < 1 || grant.Count > 3 ||
+                            grant.LifetimeResetCycles < 1 || grant.LifetimeResetCycles > 30)
+                            throw new Exception("Invalid event draw grant; only daily pool is currently supported.");
+                        grantCount += grant.Count;
+                    }
+                    if (grantCount > 3) throw new Exception("Too many event draw grants.");
                 }
                 if (migrated) SaveConfig();
             }
@@ -251,6 +346,10 @@ namespace Oxide.Plugins
                 settings = new Settings { Enabled = false, DrawPool = DefaultPool() };
             }
         }
+
+        private static bool ValidWords(EventWords words) => words != null &&
+            !string.IsNullOrWhiteSpace(words.Title) && !string.IsNullOrWhiteSpace(words.Summary) &&
+            !string.IsNullOrWhiteSpace(words.Body) && !string.IsNullOrWhiteSpace(words.Claim);
 
         private static void ValidateReward(Reward reward)
         {
@@ -314,9 +413,9 @@ namespace Oxide.Plugins
             if (string.IsNullOrEmpty(wipe)) { PrintError("Wipe identity unavailable; DailyRewards disabled."); return; }
             bool bound = false;
             foreach (var gift in settings.EventGifts)
-                if (gift.Enabled && gift.EndAfterCurrentWipe &&
-                    DateTime.UtcNow >= EventTime(gift.StartUtc, DateTime.MinValue) &&
-                    DateTime.UtcNow < EventTime(gift.EndUtc, DateTime.MaxValue) &&
+                if (gift.Enabled && gift.Schedule.WipeScope == "openingWipeOnly" &&
+                    DateTime.UtcNow >= EventTime(gift.Schedule.StartUtc, DateTime.MinValue) &&
+                    DateTime.UtcNow < EventTime(gift.Schedule.EndUtc, DateTime.MaxValue) &&
                     !data.EventWipes.ContainsKey(gift.Id))
                 { data.EventWipes[gift.Id] = wipe; bound = true; }
             if (bound && !SaveData()) return;
@@ -338,7 +437,7 @@ namespace Oxide.Plugins
             foreach (var day in settings.CycleDays)
                 foreach (var reward in day.Extra) yield return reward;
             foreach (var gift in settings.EventGifts)
-                foreach (var reward in gift.Items) yield return reward;
+                foreach (var reward in gift.Rewards.Items) yield return reward;
         }
 
         private void Unload()
@@ -368,6 +467,7 @@ namespace Oxide.Plugins
                     if (claim.PlayerId == player.userID && claim.State == "pending") { due = true; break; }
             if (!due)
             {
+                if (ActivateTickets(player.userID, now) && !SaveData()) return;
                 var ticket = OldestTicket(player.userID, now);
                 due = ticket != null && (ticket.ExpiresUtc - now).TotalHours <= 24;
             }
@@ -384,7 +484,8 @@ namespace Oxide.Plugins
             lastActivity.Remove(player.userID);
             lastSample.Remove(player.userID);
             openPanels.Remove(player.userID);
-            openEventPanels.Remove(player.userID);
+            eventSessions.Remove(player.userID);
+            dailyFromEvent.Remove(player.userID);
             pendingViews.Remove(player.userID);
             cycleViews.Remove(player.userID);
             notices.Remove(player.userID);
@@ -417,6 +518,14 @@ namespace Oxide.Plugins
         {
             if (!ready) return;
             var now = DateTime.UtcNow;
+            bool bound = false;
+            foreach (var gift in settings.EventGifts)
+                if (gift.Enabled && gift.Schedule.WipeScope == "openingWipeOnly" &&
+                    now >= EventTime(gift.Schedule.StartUtc, DateTime.MinValue) &&
+                    now < EventTime(gift.Schedule.EndUtc, DateTime.MaxValue) &&
+                    !data.EventWipes.ContainsKey(gift.Id))
+                { data.EventWipes[gift.Id] = SaveRestore.WipeId; bound = true; }
+            if (bound && !SaveData()) return;
             foreach (var player in BasePlayer.activePlayerList) Sample(player, now);
             ticks++;
             if (ticks % 6 == 0) SaveData();
@@ -484,15 +593,49 @@ namespace Oxide.Plugins
         {
             if (AvailableTickets(id, now) >= settings.MaxTickets) return;
             data.Tickets.Add(new Ticket { Id = data.NextTicketId++, PlayerId = id,
-                Source = source, EarnedUtc = now,
+                Source = source, PoolId = "daily", EarnedUtc = now,
                 ExpiresUtc = NextResetUtc(now).AddDays(settings.TicketDays - 1) });
+        }
+
+        private void GrantEventTicket(ulong id, string source, DrawGrant grant, DateTime now)
+        {
+            var ticket = new Ticket { Id = data.NextTicketId++, PlayerId = id, Source = source,
+                PoolId = grant.PoolId, EarnedUtc = now, LifetimeResetCycles = grant.LifetimeResetCycles,
+                PendingActivation = true };
+            data.Tickets.Add(ticket);
+            ActivateTickets(id, now);
+        }
+
+        private bool ActivateTickets(ulong id, DateTime now)
+        {
+            int slots = settings.MaxTickets - AvailableTickets(id, now);
+            bool changed = false;
+            if (slots <= 0) return false;
+            foreach (var ticket in data.Tickets)
+            {
+                if (slots == 0) break;
+                if (ticket.PlayerId != id || ticket.DrawClaimId != 0 || !ticket.PendingActivation) continue;
+                ticket.PendingActivation = false;
+                ticket.ExpiresUtc = NextResetUtc(now).AddDays(ticket.LifetimeResetCycles - 1);
+                changed = true;
+                slots--;
+            }
+            return changed;
+        }
+
+        private int PendingTickets(ulong id)
+        {
+            int count = 0;
+            foreach (var ticket in data.Tickets)
+                if (ticket.PlayerId == id && ticket.DrawClaimId == 0 && ticket.PendingActivation) count++;
+            return count;
         }
 
         private int AvailableTickets(ulong id, DateTime now)
         {
             int count = 0;
             foreach (var ticket in data.Tickets)
-                if (ticket.PlayerId == id && ticket.DrawClaimId == 0 && ticket.ExpiresUtc > now) count++;
+                if (ticket.PlayerId == id && ticket.DrawClaimId == 0 && !ticket.PendingActivation && ticket.ExpiresUtc > now) count++;
             return count;
         }
 
@@ -500,7 +643,8 @@ namespace Oxide.Plugins
         {
             Ticket oldest = null;
             foreach (var ticket in data.Tickets)
-                if (ticket.PlayerId == id && ticket.DrawClaimId == 0 && ticket.ExpiresUtc > now &&
+                if (ticket.PlayerId == id && ticket.DrawClaimId == 0 && !ticket.PendingActivation && ticket.ExpiresUtc > now &&
+                    (ticket.PoolId == null || ticket.PoolId == "daily") &&
                     (oldest == null || ticket.ExpiresUtc < oldest.ExpiresUtc)) oldest = ticket;
             return oldest;
         }
@@ -540,116 +684,257 @@ namespace Oxide.Plugins
         private static DateTime EventTime(string value, DateTime fallback) => string.IsNullOrEmpty(value) ? fallback :
             DateTime.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
 
-        private EventGift ActiveEvent(DateTime now)
+        private bool EventOpen(EventGift gift, DateTime now)
         {
-            if (!ready || settings == null || data == null) return null;
+            if (!gift.Enabled || now < EventTime(gift.Schedule.StartUtc, DateTime.MinValue) ||
+                now >= EventTime(gift.Schedule.EndUtc, DateTime.MaxValue)) return false;
+            string bound;
+            return gift.Schedule.WipeScope != "openingWipeOnly" ||
+                (data.EventWipes.TryGetValue(gift.Id, out bound) && bound == SaveRestore.WipeId);
+        }
+
+        private bool EventVisible(EventGift gift, DateTime now)
+        {
+            if (!ready || !gift.Enabled || now >= EventTime(gift.Schedule.EndUtc, DateTime.MaxValue)) return false;
+            string bound;
+            if (gift.Schedule.WipeScope == "openingWipeOnly" &&
+                data.EventWipes.TryGetValue(gift.Id, out bound) && bound != SaveRestore.WipeId) return false;
+            return true;
+        }
+
+        private List<EventGift> VisibleEvents(ulong playerId, DateTime now)
+        {
+            var list = new List<EventGift>();
+            if (!ready || settings == null || data == null) return list;
             foreach (var gift in settings.EventGifts)
             {
-                if (!gift.Enabled || now < EventTime(gift.StartUtc, DateTime.MinValue) ||
-                    now >= EventTime(gift.EndUtc, DateTime.MaxValue)) continue;
-                string bound;
-                if (gift.EndAfterCurrentWipe && (!data.EventWipes.TryGetValue(gift.Id, out bound) ||
-                    bound != SaveRestore.WipeId)) continue;
-                return gift;
+                if (EventVisible(gift, now)) list.Add(gift);
+                else if (data.EventClaims.Contains(EventKey(gift, playerId)) && EventPendingCount(gift, playerId) > 0)
+                    list.Add(gift);
             }
+            list.Sort((a, b) => {
+                int rank = EventRank(a, playerId, now).CompareTo(EventRank(b, playerId, now));
+                return rank != 0 ? rank : a.Order.CompareTo(b.Order);
+            });
+            return list;
+        }
+
+        private int EventRank(EventGift gift, ulong id, DateTime now)
+        {
+            bool claimed = data.EventClaims.Contains(EventKey(gift, id));
+            if (EventOpen(gift, now) && !claimed) return 0;
+            if (claimed && EventPendingCount(gift, id) > 0) return 1;
+            if (claimed) return 2;
+            return 3;
+        }
+
+        private EventGift FindEvent(string id)
+        {
+            foreach (var gift in settings.EventGifts) if (gift.Id == id) return gift;
             return null;
         }
 
-        private bool IsEventGiftAvailable() => ActiveEvent(DateTime.UtcNow) != null;
+        private EventGift ActiveEvent(DateTime now)
+        {
+            if (!ready || settings == null || data == null) return null;
+            foreach (var gift in settings.EventGifts) if (EventOpen(gift, now)) return gift;
+            return null;
+        }
+
+        private bool IsEventGiftAvailable() => ready && VisibleEvents(0, DateTime.UtcNow).Count > 0;
+
+        private int GetEventGiftCount(BasePlayer player)
+        {
+            if (player == null || !ready) return 0;
+            int count = 0;
+            foreach (var gift in VisibleEvents(player.userID, DateTime.UtcNow))
+                if (EventOpen(gift, DateTime.UtcNow) && !data.EventClaims.Contains(EventKey(gift, player.userID))) count++;
+            return count;
+        }
 
         private void OpenEventGift(BasePlayer player)
         {
             if (player == null || !player.IsConnected || player.IsNpc || player.IsDead() || player.IsSleeping() ||
-                ActiveEvent(DateTime.UtcNow) == null) return;
+                !ready || VisibleEvents(player.userID, DateTime.UtcNow).Count == 0) return;
             openPanels.Remove(player.userID);
             CuiHelper.DestroyUi(player, Panel);
-            openEventPanels.Add(player.userID);
+            eventSessions[player.userID] = new EventSession();
             ShowEventPanel(player);
         }
 
-        private static string EventKey(EventGift gift, ulong playerId) =>
+        private static string EventKey(EventGift gift, ulong playerId) => gift.Policy.Mode == "oncePerEvent" ?
+            gift.Id + "|once|" + playerId.ToString(CultureInfo.InvariantCulture) :
             gift.Id + "|" + SaveRestore.WipeId + "|" + playerId.ToString(CultureInfo.InvariantCulture);
+
+        private int EventPendingCount(EventGift gift, ulong playerId)
+        {
+            int count = 0;
+            string source = "event-" + EventKey(gift, playerId) + "-";
+            foreach (var claim in data.Claims)
+                if (claim.PlayerId == playerId && claim.Source != null && claim.Source.StartsWith(source, StringComparison.Ordinal) &&
+                    claim.State != "paid") count++;
+            foreach (var ticket in data.Tickets)
+                if (ticket.PlayerId == playerId && ticket.PendingActivation && ticket.Source != null &&
+                    ticket.Source.StartsWith(source, StringComparison.Ordinal)) count++;
+            return count;
+        }
 
         [ConsoleCommand("dailyrewards.event")]
         private void EventAction(ConsoleSystem.Arg arg)
         {
             var player = arg.Player();
             if (player == null || !player.IsConnected || player.IsNpc || player.IsDead() || player.IsSleeping() ||
-                !openEventPanels.Contains(player.userID) ||
-                arg.Args == null || arg.Args.Length != 1) return;
-            string action = arg.Args[0].ToString();
-            if (action == "close")
-            { openEventPanels.Remove(player.userID); CuiHelper.DestroyUi(player, EventPanel); return; }
-            if (action != "refresh") notices.Remove(player.userID);
-            if (action == "claim") ClaimEvent(player);
+                arg.Args == null || arg.Args.Length != 2 || !ready) return;
+            EventSession session;
+            int token;
+            if (!eventSessions.TryGetValue(player.userID, out session) ||
+                !int.TryParse(arg.Args[0], out token) || token != session.Token) return;
+            string action = arg.Args[1].ToString();
+            if (action == "close") { eventSessions.Remove(player.userID); CuiHelper.DestroyUi(player, EventPanel); return; }
+            var list = VisibleEvents(player.userID, DateTime.UtcNow);
+            if (action == "back") session.SelectedId = null;
+            else if (action == "prev") { session.Page = Math.Max(0, session.Page - 1); session.SelectedId = null; }
+            else if (action == "next") { session.Page++; session.SelectedId = null; }
+            else if (action.StartsWith("select", StringComparison.Ordinal))
+            {
+                int index;
+                if (!int.TryParse(action.Substring(6), out index) || index < 0 || index >= list.Count) return;
+                session.SelectedId = list[index].Id;
+            }
+            else if (action == "claim")
+            {
+                var selected = FindEvent(session.SelectedId);
+                if (selected == null) return;
+                ClaimEvent(player, selected);
+            }
             else if (action == "collect") Collect(player);
+            else if (action == "daily")
+            {
+                if (FindEvent(session.SelectedId) == null) return;
+                eventSessions.Remove(player.userID); CuiHelper.DestroyUi(player, EventPanel);
+                dailyFromEvent.Add(player.userID);
+                openPanels.Add(player.userID); ShowPanel(player); return;
+            }
             else if (action != "refresh") return;
             ShowEventPanel(player);
         }
 
-        private void ClaimEvent(BasePlayer player)
+        private void ClaimEvent(BasePlayer player, EventGift gift)
         {
-            var gift = ActiveEvent(DateTime.UtcNow);
-            if (gift == null) { notices[player.userID] = English(player) ? "This notice has expired." : "活动已结束。"; return; }
-            string key = EventKey(gift, player.userID);
-            if (data.EventClaims.Contains(key)) { notices[player.userID] = English(player) ? "Cleanup payout already claimed this wipe." : "本档已领取。"; return; }
-            if (gift.DrawTickets > 0 && AvailableTickets(player.userID, DateTime.UtcNow) + gift.DrawTickets > settings.MaxTickets)
-            { notices[player.userID] = English(player) ? "Draw queue full. Use a ticket, then try again." : "抽奖机会已达上限，请先使用一些再领取。"; return; }
             var now = DateTime.UtcNow;
+            if (!EventOpen(gift, now)) { notices[player.userID] = English(player) ? "This event is not open." : "活动尚未开放或已经结束。"; return; }
+            string key = EventKey(gift, player.userID);
+            if (data.EventClaims.Contains(key)) { notices[player.userID] = English(player) ? "Already claimed." : "已经领取。"; return; }
             var claims = new List<Claim>();
             string source = "event-" + key;
-            if (gift.CatCoins > 0) claims.Add(CreateClaim(player.userID, source + "-coins", new Reward
-            { Shortname = "", Amount = gift.CatCoins, NameZh = "猫币", NameEn = "cat coins" }, now));
-            for (int i = 0; i < gift.Items.Count; i++)
-                claims.Add(CreateClaim(player.userID, source + "-item-" + i, gift.Items[i], now));
-            for (int i = 0; i < gift.DrawTickets; i++) AddTicket(player.userID, source + "-ticket-" + i, now);
+            if (gift.Rewards.CatCoins > 0) claims.Add(CreateClaim(player.userID, source + "-coins", new Reward
+            { Shortname = "", Amount = gift.Rewards.CatCoins, NameZh = "猫币", NameEn = "cat coins" }, now));
+            for (int i = 0; i < gift.Rewards.Items.Count; i++)
+                claims.Add(CreateClaim(player.userID, source + "-item-" + i, gift.Rewards.Items[i], now));
+            int grantIndex = 0;
+            foreach (var grant in gift.Rewards.DrawGrants)
+                for (int i = 0; i < grant.Count; i++) GrantEventTicket(player.userID, source + "-ticket-" + grantIndex++, grant, now);
             data.EventClaims.Add(key);
             if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
             foreach (var claim in claims) { TryDeliver(player, claim); if (!ready) break; }
             if (ready && !notices.ContainsKey(player.userID))
-                notices[player.userID] = English(player) ? "Payout logged. Undelivered items stay in Pending Rewards." : "本档礼包已登记；待发物品可继续领取。";
+                notices[player.userID] = English(player) ? "Claim recorded. Pending rewards remain available." : "领取已登记，待发奖励可继续领取。";
         }
 
         private void ShowEventPanel(BasePlayer player)
         {
-            if (player == null || !player.IsConnected || !openEventPanels.Contains(player.userID)) return;
+            EventSession session;
+            if (player == null || !player.IsConnected || !eventSessions.TryGetValue(player.userID, out session)) return;
             CuiHelper.DestroyUi(player, EventPanel);
-            var gift = ActiveEvent(DateTime.UtcNow);
-            if (gift == null) { openEventPanels.Remove(player.userID); return; }
+            var now = DateTime.UtcNow;
+            if (ActivateTickets(player.userID, now)) SaveData();
+            var list = VisibleEvents(player.userID, now);
             bool english = English(player);
+            session.Token = UnityEngine.Random.Range(100000, 999999999);
+            string cmd = "dailyrewards.event " + session.Token + " ";
             var ui = new CuiElementContainer();
-            var root = ui.Add(new CuiPanel { Image = { Color = gift.Background }, CursorEnabled = true,
+            var root = ui.Add(new CuiPanel { Image = { Color = "0.12 0.16 0.20 0.98" }, CursorEnabled = true,
                 RectTransform = { AnchorMin = "0.16 0.12", AnchorMax = "0.84 0.88" } }, "Overlay", EventPanel);
-            ui.Add(new CuiPanel { Image = { Color = gift.Accent }, RectTransform = {
-                AnchorMin = "0.02 0.975", AnchorMax = "0.98 0.988" } }, root);
-            Label(ui, root, english ? gift.TitleEn : gift.TitleZh, 22, "0.05 0.89", "0.83 0.96");
-            Button(ui, root, "X", "dailyrewards.event close", "0.88 0.90", "0.96 0.96", "0.46 0.13 0.12 1");
-            Label(ui, root, english ? gift.BodyEn : gift.BodyZh, 14, "0.06 0.35", "0.94 0.86");
-            string rewards = (english ? "Gift: " : "礼包内容：") + gift.CatCoins +
-                (english ? " cat coins" : " 猫币");
-            foreach (var item in gift.Items)
-                rewards += "   " + item.Amount + " " + RewardName(item, player);
-            rewards += "   " + gift.DrawTickets + (english ? " draw" : " 次抽奖");
-            Label(ui, root, rewards, 13, "0.06 0.25", "0.94 0.35");
-            bool claimed = data.EventClaims.Contains(EventKey(gift, player.userID));
-            int pending = 0;
-            string eventSource = "event-" + EventKey(gift, player.userID);
-            foreach (var claim in data.Claims)
-                if (claim.PlayerId == player.userID && claim.Source != null &&
-                    claim.Source.StartsWith(eventSource, StringComparison.Ordinal) && claim.State != "paid") pending++;
-            Label(ui, root, claimed ? (pending > 0 ? (english ? "Pending rewards: " : "待发奖励：") + pending :
-                (english ? "Claimed this wipe" : "本档已领取")) :
-                (english ? "One claim per player per map wipe" : "每位猫猫本档可领一次"), 13,
-                "0.06 0.18", "0.94 0.25");
-            Button(ui, root, claimed ? (english ? "Claimed" : "本档已领取") :
-                (english ? gift.ButtonEn : gift.ButtonZh), "dailyrewards.event claim", "0.06 0.08", "0.62 0.17",
-                claimed ? "0.35 0.26 0.20 1" : gift.Accent);
-            Button(ui, root, english ? "Collect pending" : "领取待发奖励", "dailyrewards.event collect",
-                "0.65 0.08", "0.94 0.17", "0.48 0.24 0.19 1");
-            string notice;
-            if (notices.TryGetValue(player.userID, out notice))
-                Label(ui, root, notice, 12, "0.06 0.01", "0.94 0.08");
+            Button(ui, root, "X", cmd + "close", "0.90 0.92", "0.97 0.98", "0.46 0.13 0.12 1");
+            EventGift gift = session.SelectedId == null ? null : FindEvent(session.SelectedId);
+            if (gift != null && !list.Contains(gift)) { gift = null; session.SelectedId = null; }
+            if (gift == null)
+            {
+                Label(ui, root, english ? "Events" : "限时活动", 23, "0.05 0.90", "0.85 0.98");
+                int pages = Math.Max(1, (list.Count + 3) / 4);
+                session.Page = Math.Min(session.Page, pages - 1);
+                for (int row = 0; row < 4 && session.Page * 4 + row < list.Count; row++)
+                {
+                    int index = session.Page * 4 + row;
+                    var item = list[index];
+                    var words = english ? item.Copy.En : item.Copy.Zh;
+                    float top = 0.88f - row * 0.19f;
+                    float bottom = top - 0.17f;
+                    string status = EventRank(item, player.userID, now) == 0 ? (english ? "Ready to claim" : "可领取") :
+                        EventRank(item, player.userID, now) == 1 ? (english ? "Pending rewards" : "有待发奖励") :
+                        EventRank(item, player.userID, now) == 2 ? (english ? "Claimed" : "已领取") :
+                        (english ? "Coming soon" : "即将开放");
+                    string deadline = string.IsNullOrEmpty(item.Schedule.EndUtc) ? (english ? "This wipe" : "本档") : item.Schedule.EndUtc;
+                    string label = words.Title + "\n" + words.Summary + "  ·  " + status + "  ·  " + deadline + "\n" + RewardSummary(item, player);
+                    Button(ui, root, label, cmd + "select" + index,
+                        "0.05 " + bottom.ToString("0.000", CultureInfo.InvariantCulture),
+                        "0.95 " + top.ToString("0.000", CultureInfo.InvariantCulture), item.Theme.Background);
+                }
+                if (session.Page > 0) Button(ui, root, english ? "Previous" : "上一页", cmd + "prev", "0.05 0.04", "0.25 0.11", "0.28 0.34 0.42 1");
+                Label(ui, root, (session.Page + 1) + " / " + pages, 13, "0.47 0.04", "0.55 0.11");
+                if (session.Page + 1 < pages) Button(ui, root, english ? "Next" : "下一页", cmd + "next", "0.75 0.04", "0.95 0.11", "0.28 0.34 0.42 1");
+            }
+            else
+            {
+                var words = english ? gift.Copy.En : gift.Copy.Zh;
+                ui.Add(new CuiPanel { Image = { Color = gift.Theme.Accent }, RectTransform = {
+                    AnchorMin = "0.02 0.985", AnchorMax = "0.98 0.995" } }, root);
+                Button(ui, root, english ? "← Events" : "← 活动列表", cmd + "back", "0.04 0.92", "0.25 0.98", "0.28 0.34 0.42 1");
+                Label(ui, root, words.Title, 21, "0.05 0.84", "0.94 0.91");
+                Label(ui, root, words.Body, 13, "0.06 0.44", "0.94 0.83");
+                string deadline = string.IsNullOrEmpty(gift.Schedule.EndUtc) ? (english ? "Ends with this wipe" : "本档结束时关闭") :
+                    (english ? "Ends: " : "截止：") + gift.Schedule.EndUtc;
+                Label(ui, root, deadline + " · " + (english ? "Rewards: " : "奖励：") + RewardSummary(gift, player), 12, "0.06 0.33", "0.94 0.44");
+                Label(ui, root, EventDeliverySummary(gift, player), 11, "0.06 0.23", "0.94 0.33");
+                bool claimed = data.EventClaims.Contains(EventKey(gift, player.userID));
+                int pending = EventPendingCount(gift, player.userID);
+                string policy = gift.Policy.Mode == "perWipe" ? (english ? "Once per wipe" : "每档一次") : (english ? "Once per event" : "活动期间一次");
+                string status = claimed ? (english ? "Claimed" : "已领取") : EventOpen(gift, now) ? (english ? "Ready to claim" : "可领取") : (english ? "Not open" : "尚未开放或已结束");
+                Label(ui, root, policy + " · " + status + " · " + (english ? "Pending: " : "待发：") + pending,
+                    13, "0.06 0.18", "0.94 0.23");
+                if (!claimed && EventOpen(gift, now)) Button(ui, root, words.Claim, cmd + "claim", "0.06 0.10", "0.50 0.19", gift.Theme.Accent);
+                if (pending > 0) Button(ui, root, english ? "Collect pending" : "领取待发", cmd + "collect", "0.52 0.10", "0.73 0.19", "0.48 0.24 0.19 1");
+                if (gift.Rewards.DrawGrants.Count > 0) Button(ui, root, english ? "Daily draw" : "每日抽奖", cmd + "daily", "0.76 0.10", "0.94 0.19", "0.28 0.34 0.42 1");
+                string notice;
+                if (notices.TryGetValue(player.userID, out notice)) Label(ui, root, notice, 12, "0.06 0.02", "0.94 0.10");
+            }
             CuiHelper.AddUi(player, ui);
+        }
+
+        private string EventDeliverySummary(EventGift gift, BasePlayer player)
+        {
+            bool english = English(player);
+            string source = "event-" + EventKey(gift, player.userID) + "-";
+            var parts = new List<string>();
+            foreach (var claim in data.Claims)
+            {
+                if (claim.PlayerId != player.userID || claim.Source == null ||
+                    !claim.Source.StartsWith(source, StringComparison.Ordinal)) continue;
+                string state = claim.State == "paid" ? (english ? "delivered" : "已到账") :
+                    claim.State == "delivering" ? (english ? "review" : "需核对") : (english ? "pending" : "待发");
+                parts.Add(RewardName(claim, player) + ": " + state);
+            }
+            if (parts.Count == 0) return english ? "Rewards are delivered after claiming." : "领取后逐项显示到账状态。";
+            return string.Join("  ·  ", parts.ToArray());
+        }
+
+        private string RewardSummary(EventGift gift, BasePlayer player)
+        {
+            bool english = English(player);
+            string summary = gift.Rewards.CatCoins + (english ? " cat coins" : " 猫币");
+            foreach (var item in gift.Rewards.Items) summary += " · " + item.Amount + " " + RewardName(item, player);
+            foreach (var grant in gift.Rewards.DrawGrants) summary += " · " + grant.Count + (english ? " daily draw" : " 次每日抽奖");
+            return summary;
         }
 
         [ChatCommand("daily")]
@@ -659,7 +944,8 @@ namespace Oxide.Plugins
             if (!ready) { SendReply(player, Msg("Unavailable", player)); return; }
             if (args != null && args.Length > 0) { SendReply(player, Msg("OpenOnly", player)); return; }
             Sample(player, DateTime.UtcNow);
-            openEventPanels.Remove(player.userID);
+            eventSessions.Remove(player.userID);
+            dailyFromEvent.Remove(player.userID);
             CuiHelper.DestroyUi(player, EventPanel);
             openPanels.Add(player.userID);
             pendingViews.Remove(player.userID);
@@ -675,7 +961,9 @@ namespace Oxide.Plugins
             if (arg.Args == null || arg.Args.Length != 1) return;
             string action = arg.Args[0].ToString();
             if (action == "close")
-            { openPanels.Remove(player.userID); pendingViews.Remove(player.userID); cycleViews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); return; }
+            { openPanels.Remove(player.userID); dailyFromEvent.Remove(player.userID); pendingViews.Remove(player.userID); cycleViews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); return; }
+            if (action == "events" && dailyFromEvent.Contains(player.userID))
+            { openPanels.Remove(player.userID); dailyFromEvent.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); OpenEventGift(player); return; }
             if (results.ContainsKey(player.userID) && action != "ack" && action != "refresh") return;
             if (!ready) { notices[player.userID] = Msg("Unavailable", player); ShowPanel(player); return; }
             var now = DateTime.UtcNow;
@@ -724,11 +1012,13 @@ namespace Oxide.Plugins
             if (lastDrawRequest.TryGetValue(player.userID, out var last) && (now - last).TotalSeconds < 2)
             { notices[player.userID] = Msg("DrawBusy", player); return; }
             lastDrawRequest[player.userID] = now;
+            if (ActivateTickets(player.userID, now) && !SaveData()) return;
             var ticket = OldestTicket(player.userID, now);
             if (ticket == null) { notices[player.userID] = Msg("NoTickets", player); return; }
             var prize = DrawReward();
             var claim = CreateClaim(player.userID, "draw-" + ticket.Id, prize, now);
             ticket.DrawClaimId = claim.Id;
+            ActivateTickets(player.userID, now);
             if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
             results[player.userID] = string.Format(Msg("DrawResult", player), claim.Amount, RewardName(claim, player));
             TryDeliver(player, claim);
@@ -842,6 +1132,8 @@ namespace Oxide.Plugins
                 pendingView ? "dailyrewards.action main" : "dailyrewards.action claims",
                 "0.66 0.93", "0.84 0.99", "0.20 0.41 0.50 1");
             Button(ui, root, "X", "dailyrewards.action close", "0.86 0.93", "0.96 0.99", "0.44 0.19 0.18 1");
+            if (dailyFromEvent.Contains(player.userID))
+                Button(ui, root, English(player) ? "Events" : "活动", "dailyrewards.action events", "0.38 0.93", "0.51 0.99", "0.28 0.34 0.42 1");
             if (!ready)
             { Label(ui, root, Msg("Unavailable", player), 15, "0.05 0.4", "0.95 0.6"); CuiHelper.AddUi(player, ui); return; }
             var now = DateTime.UtcNow;
@@ -875,7 +1167,8 @@ namespace Oxide.Plugins
                 Label(ui, root, line, 12, "0.04 " + F(top - 0.068f), "0.96 " + F(top));
             }
             string expiry = oldest == null ? "—" : oldest.ExpiresUtc.AddHours(ShanghaiOffsetHours).ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
-            Label(ui, root, string.Format(Msg("Tickets", player), AvailableTickets(player.userID, now), expiry), 13,
+            Label(ui, root, string.Format(Msg("Tickets", player), AvailableTickets(player.userID, now), expiry) +
+                (PendingTickets(player.userID) > 0 ? (English(player) ? " · queued: " : " · 待激活：") + PendingTickets(player.userID) : ""), 13,
                 "0.04 0.43", "0.96 0.49");
             for (int i = 0; i < settings.DrawPool.Count && i < 8; i++)
             {
@@ -1018,6 +1311,7 @@ namespace Oxide.Plugins
                 " tickets=" + (data?.Tickets.Count ?? 0) +
                 " claims=" + (data?.Claims.Count ?? 0) +
                 " eventActive=" + (ActiveEvent(DateTime.UtcNow)?.Id ?? "none") +
+                " eventVisible=" + (ready ? VisibleEvents(0, DateTime.UtcNow).Count : 0) +
                 " eventClaims=" + (data?.EventClaims.Count ?? 0));
         }
 

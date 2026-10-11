@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Server Menu", "OWALabuy", "0.3.4")]
+    [Info("Server Menu", "OWALabuy", "0.3.5")]
     [Description("A bilingual player menu connecting existing server features.")]
     public class ServerMenu : RustPlugin
     {
@@ -368,7 +368,7 @@ namespace Oxide.Plugins
             }
             else if (action == "event")
             {
-                if (!Available(p, "event")) s.Notice = T(s, "活动礼包暂不可用。", "Event gift unavailable.");
+                if (!Available(p, "event")) s.Notice = T(s, "限时活动暂不可用。", "Events unavailable.");
                 else { Close(p); DailyRewards.Call("OpenEventGift", p); return; }
             }
             else if (action == "save" || action == "reset")
@@ -460,7 +460,13 @@ namespace Oxide.Plugins
             Label(ui, T(s, "购买补给、出售物资", "Buy supplies and sell items"), 12, "0.055 0.505", "0.46 0.545");
             if (Available(p, "daily")) Button(ui, s, T(s, "每日奖励", "Daily rewards"), "daily", "0.055 0.435", "0.255 0.50");
             if (Available(p, "kits")) Button(ui, s, T(s, "礼包", "Kits"), "kits", "0.27 0.435", "0.46 0.50");
-            if (Available(p, "event")) Button(ui, s, T(s, "限时庆典礼包", "Limited-Time Payout"), "event", "0.055 0.345", "0.46 0.42", "0.57 0.16 0.15 1");
+            if (Available(p, "event"))
+            {
+                var count = DailyRewards.Call("GetEventGiftCount", p);
+                string label = T(s, "限时活动", "Events");
+                if (count is int && (int)count > 0) label += " (" + count + ")";
+                Button(ui, s, label, "event", "0.055 0.345", "0.46 0.42", "0.57 0.16 0.15 1");
+            }
             if (Available(p, "mini")) Button(ui, s, T(s, "召唤/取回个人飞机", "Summon / recall mini"), "mini", "0.52 0.50", "0.945 0.61", Gold);
             Label(ui, T(s, "需要空地，燃料正常消耗", "Needs clear space; uses fuel"), 13, "0.52 0.43", "0.945 0.50");
             if (Available(p, "settings")) Button(ui, s, T(s, "飞机设置", "Mini settings"), "settings", "0.52 0.345", "0.945 0.43");
