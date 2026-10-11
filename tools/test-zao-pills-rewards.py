@@ -85,7 +85,7 @@ public static class Interface {
  public static object CallHook(string n,params object[] args){if(ThrowStack)throw new Exception("other-plugin hook failed");return StackDecision;}
 }
 public class ZaoPills {
- private static ZaoPills coreInstance; private bool ready=true,configValid=true;
+ private static ZaoPills coreInstance; private bool ready=true,configValid=true,harvestAvailable=true;private bool HarvestReady=>ready&&harvestAvailable;
  private Dictionary<string,JObject> items=new Dictionary<string,JObject>();
  private JArray smokingProfiles=new JArray();
  private IEnumerable<JObject> Rows(string table)=>table=="smoking_profiles"?smokingProfiles.OfType<JObject>():Enumerable.Empty<JObject>();
@@ -115,6 +115,13 @@ TESTS = r'''
    if(!ItemManager.Definitions.ContainsKey(native))ItemManager.Definitions[native]=new ItemDefinition{shortname=native,itemid=ItemManager.Definitions.Count+1,stackable=native=="captainslog"||native=="map"||native=="knife.combat"||native=="horse.shoes.basic"?1:10,Condition=native=="knife.combat"||native=="horse.shoes.basic"};
   }
   coreInstance=this;
+  iconCrcs[S(items["mineral_powder"],"icon_key")]=1234;
+  var meteor=CreateMeteorPowder(16);Require(meteor!=null&&ItemId(meteor)=="mineral_powder"&&meteor.name==S(items["mineral_powder"],"display_name")&&meteor.iconImageId==1234&&meteor.amount==16,"meteor factory returns genuine medicine identity and icon");
+  Require(CreateMeteorPowder(0)==null&&CreateMeteorPowder(-1)==null&&CreateMeteorPowder(MeteorPowderStackLimit()+1)==null,"meteor factory rejects invalid or oversized amounts");
+  harvestAvailable=false;Require(MeteorPowderStackLimit()==0&&CreateMeteorPowder(1)==null,"harvest shutdown closes meteor API");harvestAvailable=true;
+  ready=false;Require(CreateMeteorPowder(1)==null,"plugin shutdown closes meteor API");ready=true;configValid=false;Require(CreateMeteorPowder(1)==null,"invalid config closes meteor API");configValid=true;
+  Console.WriteLine("PASS meteor powder API identity, icons, limits and readiness gates");
+
   // Every formal stackable custom item, not just plant bases, must consolidate.
   foreach(var row in items.Values.Where(r=>S(r,"identity_kind")=="custom"&&I(r,"stack_limit")>1)){
    Reset();var p=new BasePlayer();string id=S(row,"item_id");var existing=Put(p.inventory.containerMain,id,10);
@@ -191,10 +198,10 @@ def main():
     source = (ROOT/'src/zao-pills/ZaoPills.Core.cs').read_text()
     code = FIXTURE
     for marker in ('private static void CoreMaxStackPostfix(', 'private static bool CoreCanStackPrefix(',
-                   'private string ItemId(', 'private Item CreateCustom(',
+                   'private string ItemId(', 'private Item CreateMeteorPowder(', 'private Item CreateCustom(',
                    'private void GiveReward(', 'private bool RewardMoveToContainer('):
         code += member(source, marker)
-    for marker in ('private bool IsCustom(', 'private bool Matches(', 'private int StackLimit('):
+    for marker in ('private int MeteorPowderStackLimit(', 'private bool IsCustom(', 'private bool Matches(', 'private int StackLimit('):
         start = source.index(marker)
         code += source[start:source.index('\n', start)] + '\n'
     smoking = (ROOT/'src/zao-pills/ZaoPills.Smoking.cs').read_text()

@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShower", "OWALabuy", "1.0.3")]
+    [Info("MeteorShower", "OWALabuy", "1.0.4")]
     [Description("PVE meteor showers with giant finite ore, diagonal flight and public reward crates.")]
     public sealed partial class MeteorShower : RustPlugin
     {
@@ -26,7 +26,8 @@ namespace Oxide.Plugins
         private static readonly FieldInfo CreatorField = typeof(TimedExplosive).GetField("creatorPlayer", Members);
         private static readonly MethodInfo UpdateStageMethod = AccessTools.Method(typeof(StagedResourceEntity), "UpdateNetworkStage", Type.EmptyTypes);
         private static MeteorShower instance;
-        [PluginReference] private Plugin BetterLoot;
+        [PluginReference] private Plugin BetterLoot, ZaoPills;
+        private const string PowderItem = "zao:mineral_powder";
         private Harmony harmony;
         private Settings settings;
         private bool ready, unloading;
@@ -79,6 +80,9 @@ namespace Oxide.Plugins
             }
             public static string ItemName(string mineral)
                 => mineral == "stone" ? "stones" : mineral == "metal" ? "metal.ore" : mineral == "sulfur" ? "sulfur.ore" : mineral == "hqm" ? "hq.metal.ore" : null;
+            public static int PowderShare(int budget, int total, int before, int delivered)
+                => budget <= 0 || total <= 0 || before < 0 || delivered < 0 || (long)before + delivered > total ? 0
+                    : (int)(((long)before + delivered) * budget / total - (long)before * budget / total);
             public static int BlastShare(int total, int required)
                 => total > 0 && required > 0 ? total / required : 0;
             public static int MiningShare(int total, float delay, float targetSeconds, float efficiency)
@@ -120,7 +124,7 @@ namespace Oxide.Plugins
             public Stock Stock;
             public bool ContainsCrate, Completing, Settling, Faulted, Falling, Preview;
             public PointPlan Plan;
-            public int C4Count;
+            public int C4Count, PowderTotal;
             public string Wave;
             public readonly Dictionary<ulong, float> LastMineAt = new Dictionary<ulong, float>();
         }
@@ -166,6 +170,10 @@ namespace Oxide.Plugins
             public string Id, Item, State, Ticket;
             public ulong Actor;
             public int Requested, Delivered;
+            // Raw payment and medicine payment share one durable receipt, but never replay raw resources.
+            public int PowderBudget, OreTotal, OreBefore, PowderRequested, PowderDelivered;
+            public string PowderState;
+            public Vector3 PowderPosition;
         }
         private sealed class Audit { public int Seed, Size; public double Created; public List<Receipt> Receipts = new List<Receipt>(); public List<ChargeTicket> Tickets = new List<ChargeTicket>(); }
         private struct Delivery { public int Delivered; public bool Uncertain; }
@@ -178,6 +186,8 @@ namespace Oxide.Plugins
                 ["Postponed"] = "The meteor shower has been postponed: not enough safe landing sites were found.",
                 ["C4Reserved"] = "Meteor ore: this C4 reserved {0} {1}; {2} remains available to mine.",
                 ["C4ReservedDry"] = "Meteor dry run (no items): this C4 reserved {0} {1}; {2} remains available.",
+                ["PowderUnavailable"] = "Medicine material provider is unavailable; this ore cannot be harvested yet.",
+                ["PowderReceived"] = "Received {0} mineral powder for medicine.",
                 ["Gathered"] = "Meteor ore: received {0} {1}; {2} remains, {3} reserved.",
                 ["GatheredDry"] = "Meteor dry run: simulated {0} {1}; {2} remains, {3} reserved.",
                 ["RefundDry"] = "Meteor dry run: this C4 was cancelled; simulated refund of 1 C4 (no item created).",
@@ -258,6 +268,8 @@ namespace Oxide.Plugins
                 ["Postponed"] = "流星雨暂时推迟，尚未找到足够安全的落点。",
                 ["C4Reserved"] = "流星矿：本枚 C4 预留 {0} {1}，剩余可采 {2}。",
                 ["C4ReservedDry"] = "流星矿试运行（不发资源）：本枚 C4 预留 {0} {1}，剩余可采 {2}。",
+                ["PowderUnavailable"] = "制药材料插件暂未就绪，这块流星矿暂不能采集。",
+                ["PowderReceived"] = "获得制药用矿物粉末 {0} 份。",
                 ["Gathered"] = "流星矿：获得 {0} {1}；剩余 {2}，已预留 {3}。",
                 ["GatheredDry"] = "流星矿试运行：模拟获得 {0} {1}；剩余 {2}，已预留 {3}。",
                 ["RefundDry"] = "流星矿试运行：该枚 C4 已取消，模拟返还 1 枚（测试模式不生成物品）。",
@@ -443,6 +455,7 @@ namespace Oxide.Plugins
         {
             if (unloading) return;
             ProcessRefunds();
+            ProcessPendingPowder();
             foreach (var actor in actors.Values) ObserveActor(actor);
             UpdateTicketPositions();
             foreach (var pair in charges.Where(p => p.Key == null || p.Key.IsDestroyed).ToArray()) RetireCharge(pair.Key, pair.Value, true);
@@ -560,6 +573,7 @@ namespace Oxide.Plugins
             node.LastTool = tool; node.LastHit = hit.HitPositionWorld;
             if (player == null || !player.IsConnected || !player.IsAlive() || !Rules.MayMine(node.Width, tool)) { node.BlockedHits++; return; }
             if (tool == "jackhammer") node.JackhammerHits++; else node.PickHits++;
+            if (!PowderAvailable(node)) { Say(player, "PowderUnavailable"); return; }
             if (!eventStorageReady || !settings.Depletion || node.Completing || node.Settling || node.Faulted || node.Falling || node.Preview) return;
             var melee = hit.Weapon as BaseMelee;
             if (melee == null || player.IsNpc || !Rules.Finite(melee.repeatDelay) || melee.repeatDelay <= 0f) return;
@@ -591,7 +605,7 @@ namespace Oxide.Plugins
             int share = Rules.BlastShare(node.Stock.Total, C4Required(node));
             // The final reservation includes integer remainder; miners cannot take reserved units.
             if (node.Stock.Available <= share + node.Stock.Total % C4Required(node)) share = node.Stock.Available;
-            if (!node.Completing && !node.Settling && !node.Faulted && !node.Falling && !node.Preview && plugin.eventStorageReady && charge.OwnerBound) charge.ReservedAmount = node.Stock.Reserve(share);
+            if (!node.Completing && !node.Settling && !node.Faulted && !node.Falling && !node.Preview && plugin.eventStorageReady && charge.OwnerBound && plugin.PowderAvailable(node)) charge.ReservedAmount = node.Stock.Reserve(share);
             if (plugin.settings.Rewards && charge.OwnerBound)
             {
                 var ticket = new ChargeTicket { Id = Guid.NewGuid().ToString("N"), Owner = charge.Owner, Position = charge.LastPosition, State = "Reserved" };
@@ -623,7 +637,7 @@ namespace Oxide.Plugins
                     accepted = Rules.AcceptBlast(ref charge.Consumed, attached, charge.OwnerBound, ref node.Blasts, C4Required(node));
                 else
                 {
-                    accepted = !charge.Consumed && attached && charge.OwnerBound && charge.ReservedAmount > 0 && !node.Completing && !node.Settling && !node.Faulted && !node.Falling && !node.Preview && plugin.eventStorageReady;
+                    accepted = !charge.Consumed && attached && charge.OwnerBound && charge.ReservedAmount > 0 && !node.Completing && !node.Settling && !node.Faulted && !node.Falling && !node.Preview && plugin.eventStorageReady && plugin.PowderAvailable(node);
                     if (!charge.Consumed)
                     {
                         charge.Consumed = true;
@@ -659,11 +673,11 @@ namespace Oxide.Plugins
             {
                 audit = ReadSnapshot<Audit>(Name + "/settlements") ?? new Audit();
                 if (audit.Receipts == null || audit.Tickets == null) throw new Exception("Missing receipt/ticket list.");
-                if (audit.Receipts.Any(r => r == null || string.IsNullOrEmpty(r.Id) || r.Requested < 1 || r.Delivered < 0 || r.Delivered > r.Requested) ||
+                if (audit.Receipts.Any(r => r == null || string.IsNullOrEmpty(r.Id) || r.Requested < 1 || r.Delivered < 0 || r.Delivered > r.Requested || !ValidPowderReceipt(r)) ||
                     audit.Tickets.Any(t => t == null || string.IsNullOrEmpty(t.Id) || t.Owner == 0 || !Rules.Finite(t.Position.x) || !Rules.Finite(t.Position.y) || !Rules.Finite(t.Position.z) ||
                         !new[] { "Reserved", "RefundDue", "Settling", "Refunding", "Settled", "Refunded", "Reviewed", "Uncertain" }.Contains(t.State)))
                     throw new Exception("Invalid persisted settlement record.");
-                auditReady = audit.Receipts.All(r => r.State == "Committed") && audit.Tickets.All(t => t.State != "Uncertain");
+                auditReady = audit.Receipts.All(ReceiptCertain) && audit.Tickets.All(t => t.State != "Uncertain");
             }
             catch (Exception ex) { auditReady = false; throw new Exception("Cannot read reward audit; original file preserved.", ex); }
         }
@@ -674,7 +688,7 @@ namespace Oxide.Plugins
             {
                 // Bound successful history; uncertain/started entries are never silently erased.
                 if (audit.Receipts.Count > 2000)
-                    audit.Receipts.RemoveRange(0, Math.Max(0, audit.Receipts.TakeWhile(r => r.State == "Committed").Count() - 1000));
+                    audit.Receipts.RemoveRange(0, Math.Max(0, audit.Receipts.TakeWhile(ReceiptResolved).Count() - 1000));
                 if (audit.Tickets.Count > 2000)
                     audit.Tickets.RemoveRange(0, Math.Max(0, audit.Tickets.TakeWhile(t => t.State == "Settled" || t.State == "Refunded" || t.State == "Reviewed").Count() - 1000));
                 AtomicWrite(Name + "/settlements", audit);
@@ -743,19 +757,73 @@ namespace Oxide.Plugins
             QueueRefund(charge);
             ProcessRefunds();
         }
-        private Delivery DeliverAudited(string itemName, int amount, ulong owner, Actor actor)
+        private int PowderBudget(string mineral, float width)
+            => settings.MedicinePowder.Enabled ? settings.MedicinePowder.Budgets[mineral][Tier(width)] : 0;
+        private int PowderStackLimit()
+        {
+            try { var value = ZaoPills?.Call("ZaoPills_GetMeteorPowderStackLimit"); return value is int n && n > 0 && n <= 100000 ? n : 0; }
+            catch (Exception ex) { PrintWarning("Medicine provider unavailable: " + ex.Message); return 0; }
+        }
+        private bool PowderAvailable(Node node) => !settings.Rewards || node.PowderTotal == 0 || PowderStackLimit() > 0;
+        private static bool ReceiptCertain(Receipt receipt)
+            => receipt.State == "Committed" && (string.IsNullOrEmpty(receipt.PowderState) || receipt.PowderState == "Committed" || receipt.PowderState == "Pending");
+        private static bool ReceiptResolved(Receipt receipt)
+            => ReceiptCertain(receipt) && receipt.PowderState != "Pending";
+        private static bool ValidPowderReceipt(Receipt r)
+        {
+            if (r.PowderBudget == 0) return r.OreTotal == 0 && r.OreBefore == 0 && r.PowderRequested == 0 && r.PowderDelivered == 0 && string.IsNullOrEmpty(r.PowderState);
+            return r.PowderBudget > 0 && r.PowderBudget <= 100000 && r.OreTotal > 0 && r.OreBefore >= 0 && (long)r.OreBefore + r.Requested <= r.OreTotal &&
+                r.PowderRequested == Rules.PowderShare(r.PowderBudget, r.OreTotal, r.OreBefore, r.Delivered) && r.PowderDelivered >= 0 && r.PowderDelivered <= r.PowderRequested &&
+                Rules.Finite(r.PowderPosition.x) && Rules.Finite(r.PowderPosition.y) && Rules.Finite(r.PowderPosition.z) &&
+                (r.State == "Started" && string.IsNullOrEmpty(r.PowderState) || new[] { "Pending", "Started", "Committed", "Uncertain" }.Contains(r.PowderState));
+        }
+        private void ProcessPowderReceipt(Receipt receipt, Actor actor)
+        {
+            if (!auditReady || receipt.State != "Committed" || receipt.PowderState != "Pending" || PowderStackLimit() <= 0) return;
+            receipt.PowderState = "Started";
+            if (!SaveAudit()) { receipt.PowderState = "Pending"; return; }
+            Delivery payment = DeliverItems(PowderItem, receipt.PowderRequested - receipt.PowderDelivered, actor);
+            receipt.PowderDelivered += payment.Delivered;
+            receipt.PowderState = payment.Uncertain ? "Uncertain" : receipt.PowderDelivered == receipt.PowderRequested ? "Committed" : "Pending";
+            if (!SaveAudit() || payment.Uncertain) auditReady = false;
+            if (payment.Delivered > 0) Say(actor.Player, "PowderReceived", payment.Delivered);
+        }
+        private void ProcessPendingPowder()
+        {
+            if (!settings.Rewards || !auditReady || PowderStackLimit() <= 0) return;
+            foreach (var receipt in audit.Receipts.Where(r => r.PowderState == "Pending").Take(8).ToArray())
+            {
+                // Survives node cleanup/reload; original resource receipt can never be replayed.
+                var actor = ActorFor(new Charge { Owner = receipt.Actor, LastPosition = receipt.PowderPosition });
+                ProcessPowderReceipt(receipt, actor);
+                if (!auditReady) break;
+            }
+        }
+        private Delivery DeliverAudited(string itemName, int amount, ulong owner, Actor actor, Node node = null)
         {
             if (!auditReady || amount <= 0) return new Delivery();
             var receipt = new Receipt { Id = Guid.NewGuid().ToString("N"), Actor = owner, Item = itemName, Requested = amount, State = "Started", Ticket = currentTicket };
+            if (node != null && node.PowderTotal > 0)
+            {
+                receipt.PowderBudget = node.PowderTotal; receipt.OreTotal = node.Stock.Total;
+                receipt.OreBefore = node.Stock.Total - node.Stock.Remaining - amount;
+                receipt.PowderPosition = DeliveryPosition(actor);
+            }
             var ticket = audit.Tickets.FirstOrDefault(t => t.Id == currentTicket);
             if (ticket != null) ticket.State = itemName == "explosive.timed" ? "Refunding" : "Settling";
             audit.Receipts.Add(receipt);
             if (!SaveAudit()) { audit.Receipts.Remove(receipt); if (ticket != null) ticket.State = "RefundDue"; return new Delivery(); }
             Delivery result = DeliverItems(itemName, amount, actor);
             receipt.Delivered = result.Delivered; receipt.State = result.Uncertain ? "Uncertain" : "Committed";
+            if (receipt.PowderBudget > 0)
+            {
+                receipt.PowderRequested = Rules.PowderShare(receipt.PowderBudget, receipt.OreTotal, receipt.OreBefore, result.Delivered);
+                receipt.PowderState = result.Uncertain ? "Uncertain" : receipt.PowderRequested > 0 ? "Pending" : "Committed";
+            }
             if (ticket != null) ticket.State = result.Uncertain ? "Uncertain" : result.Delivered == 0 ? "RefundDue" : itemName == "explosive.timed" ? "Refunded" : "Settled";
             if (!SaveAudit()) result.Uncertain = true;
             if (result.Uncertain) auditReady = false; // no automatic replay can mint a second reward.
+            if (!result.Uncertain && receipt.PowderState == "Pending") ProcessPowderReceipt(receipt, actor);
             return result;
         }
         private Delivery DeliverItems(string itemName, int amount, Actor actor)
@@ -765,10 +833,12 @@ namespace Oxide.Plugins
             Item active = null;
             try
             {
-                var definition = ItemManager.FindItemDefinition(itemName);
-                if (definition == null || definition.stackable <= 0) return result;
+                bool powder = itemName == PowderItem;
+                var definition = powder ? null : ItemManager.FindItemDefinition(itemName);
+                int stackLimit = powder ? PowderStackLimit() : definition?.stackable ?? 0;
+                if (stackLimit <= 0) return result;
                 // Prepare all stacks before side effects. Honor runtime definition and container stack caps.
-                int limit = definition.stackable;
+                int limit = stackLimit;
                 var player = actor.Player;
                 bool intoBag = player != null && !player.IsDestroyed && player.IsConnected && player.IsAlive();
                 if (intoBag)
@@ -781,7 +851,7 @@ namespace Oxide.Plugins
                 for (int left = amount; left > 0; )
                 {
                     int part = Math.Min(left, limit);
-                    var item = ItemManager.CreateByName(itemName, part);
+                    var item = powder ? ZaoPills?.Call("ZaoPills_CreateMeteorPowder", part) as Item : ItemManager.CreateByName(itemName, part);
                     if (item == null) throw new Exception("Item creation failed before delivery.");
                     items.Add(item); left -= part;
                 }
@@ -832,7 +902,7 @@ namespace Oxide.Plugins
             try
             {
                 Delivery delivered = settings.Rewards
-                    ? DeliverAudited(Rules.ItemName(node.Mineral), amount, actor.Id, actor)
+                    ? DeliverAudited(Rules.ItemName(node.Mineral), amount, actor.Id, actor, node)
                     : new Delivery { Delivered = amount };
                 if (delivered.Uncertain) { node.Faulted = true; PrintError("Node #" + node.Id + " quarantined; uncertain items must not be automatically replayed."); return; }
                 node.Stock.Restore(amount - delivered.Delivered);
@@ -1014,7 +1084,7 @@ namespace Oxide.Plugins
                 }
                 var node = new Node { Id = ++serial, Mineral = mineral, Width = width, Ore = ore, C4Count = settings.C4Counts[Tier(width)],
                     ExpireAt = Time.realtimeSinceStartup + settings.LifetimeMinutes * 60f,
-                    Stock = new Stock(settings.ResourceBudgets[mineral][Tier(width)]), ContainsCrate = width != 10f };
+                    Stock = new Stock(settings.ResourceBudgets[mineral][Tier(width)]), PowderTotal = PowderBudget(mineral, width), ContainsCrate = width != 10f };
                 nodes.Add(node.Id, node);
                 try
                 {
@@ -1208,7 +1278,7 @@ namespace Oxide.Plugins
                 "; colliders=" + colliders.Length + "; pick=" + node.PickHits + "; jackhammer=" + node.JackhammerHits +
                 "; blocked=" + node.BlockedHits + "; C4 attached=" + node.AttachedC4 + "; valid dry blasts=" + node.Blasts +
                 "/" + C4Required(node) + "; lastTool=" + node.LastTool + "; lastHit=" + Vec(node.LastHit) +
-                "; lifetimeLeft=" + Math.Max(0f, node.ExpireAt - Time.realtimeSinceStartup).ToString("F0", CultureInfo.InvariantCulture) + "s; rewards=" + settings.Rewards + "; stock=" + node.Stock.Remaining + "/" + node.Stock.Total + "; reserved=" + node.Stock.Reserved + "; faulted=" + node.Faulted + "; falling=" + node.Falling + "; preview=" + node.Preview + "; point=" + Vec(ore.transform.position);
+                "; lifetimeLeft=" + Math.Max(0f, node.ExpireAt - Time.realtimeSinceStartup).ToString("F0", CultureInfo.InvariantCulture) + "s; rewards=" + settings.Rewards + "; powderTotal=" + node.PowderTotal + "; stock=" + node.Stock.Remaining + "/" + node.Stock.Total + "; reserved=" + node.Stock.Reserved + "; faulted=" + node.Faulted + "; falling=" + node.Falling + "; preview=" + node.Preview + "; point=" + Vec(ore.transform.position);
         }
         [ConsoleCommand("meteor.node.list")]
         private void ListCommand(ConsoleSystem.Arg arg)
@@ -1266,6 +1336,13 @@ namespace Oxide.Plugins
                 ["sulfur"] = new[] { 200000, 400000, 600000 }, ["hqm"] = new[] { 2500, 5000, 7500 } };
             // Optional plan replaces the default tier/box distribution. Coordinates may be omitted for random selection.
             public List<PointOverride> Points = new List<PointOverride>();
+            public MedicinePowderSettings MedicinePowder = new MedicinePowderSettings();
+        }
+        private sealed class MedicinePowderSettings
+        {
+            // The approved amounts live only in JSON tables. Older configurations remain opt-in.
+            public bool Enabled = false;
+            public Dictionary<string, int[]> Budgets = new Dictionary<string, int[]>();
         }
         private sealed class MapMarkerSettings
         {
@@ -1329,13 +1406,19 @@ namespace Oxide.Plugins
                 settings.MapMarkers == null || !Rules.Finite(settings.MapMarkers.Radius) || settings.MapMarkers.Radius <= 0f || settings.MapMarkers.Radius > 2f ||
                 !Rules.Finite(settings.MapMarkers.Alpha) || settings.MapMarkers.Alpha < 0f || settings.MapMarkers.Alpha > 1f ||
                 !new[] { "bilingual", "en", "zh", "zh-CN" }.Contains(settings.MapMarkers.LabelLanguage) ||
-                settings.Points == null || settings.MineralWeights == null || settings.ResourceBudgets == null)
+                settings.MedicinePowder == null || settings.MedicinePowder.Budgets == null || settings.Points == null || settings.MineralWeights == null || settings.ResourceBudgets == null)
                 throw new Exception("Invalid event configuration; no rewrite or automatic start.");
             string[] minerals = { "stone", "metal", "sulfur", "hqm" };
             foreach (var key in minerals)
                 if (!settings.MineralWeights.TryGetValue(key, out int weight) || weight < 0 || weight > 100000 ||
                     !settings.ResourceBudgets.TryGetValue(key, out var budgets) || budgets == null || budgets.Length != 3 || budgets.Where((n, i) => n < settings.C4Counts[i] || n > 2000000).Any())
                     throw new Exception("Invalid weights/resource budgets for " + key);
+            if (settings.MedicinePowder.Enabled || settings.MedicinePowder.Budgets.Count > 0)
+            {
+                if (settings.MedicinePowder.Budgets.Count != minerals.Length || settings.MedicinePowder.Budgets.Keys.Any(key => !minerals.Contains(key)) ||
+                    minerals.Any(key => !settings.MedicinePowder.Budgets.TryGetValue(key, out var budget) || budget == null || budget.Length != 3 || budget.Any(n => n < 0 || n > 100000)))
+                    throw new Exception("Invalid MedicinePowder budgets; requires all four minerals with three nonnegative totals.");
+            }
             if (settings.MineralWeights.Count != minerals.Length || settings.MineralWeights.Keys.Any(key => !minerals.Contains(key))) throw new Exception("Unknown mineral weight key.");
             if (settings.MineralWeights.Values.Sum() <= 0) throw new Exception("All mineral weights are zero.");
             if (settings.Points.Count > 0 && (settings.Points.Count < 4 || settings.Points.Count > settings.MaxActiveNodes)) throw new Exception("Custom Points requires 4..node-cap entries.");
@@ -1611,7 +1694,7 @@ namespace Oxide.Plugins
             var ore = created as OreResourceEntity;
             if (ore == null) { if (created != null && !created.IsDestroyed) created.Kill(); throw new Exception("Meteor prefab unavailable."); }
             var node = new Node { Id = ++serial, Mineral = plan.Mineral, Width = plan.Width, Ore = ore, Wave = eventState.Wave, Plan = plan,
-                Falling = true, Preview = eventState.Preview, ExpireAt = float.PositiveInfinity,
+                Falling = true, Preview = eventState.Preview, PowderTotal = eventState.Preview ? 0 : PowderBudget(plan.Mineral, plan.Width), ExpireAt = float.PositiveInfinity,
                 C4Count = settings.C4Counts[Tier(plan.Width)], Stock = new Stock(settings.ResourceBudgets[plan.Mineral][Tier(plan.Width)]), ContainsCrate = plan.ContainsCrate };
             nodes.Add(node.Id, node);
             try
@@ -1688,7 +1771,7 @@ namespace Oxide.Plugins
             if (!Admin(arg)) return;
             arg.ReplyWith("ready=" + ready + "; auditReady=" + auditReady + "; storageReady=" + eventStorageReady + "; automatic=" + settings.Automatic + "; rewards=" + settings.Rewards + "; phase=" + eventState.Phase +
                 "; planned=" + eventState.Points.Count + "; nodes=" + nodes.Count + "; markers=" + nodes.Values.Sum(n => (n.NameMarker != null && !n.NameMarker.IsDestroyed ? 1 : 0) + (n.RadiusMarker != null && !n.RadiusMarker.IsDestroyed ? 1 : 0)) + "; crates=" + crates.Count + "; attempts=" + searchAttempts +
-                "; chosen=" + eventState.Points.Count(p => p.Landing != Vector3.zero) + "; pendingRefunds=" + audit.Tickets.Count(t => t.State == "RefundDue") + "; unresolved=" + audit.Receipts.Count(r => r.State != "Committed") +
+                "; chosen=" + eventState.Points.Count(p => p.Landing != Vector3.zero) + "; pendingRefunds=" + audit.Tickets.Count(t => t.State == "RefundDue") + "; powderEnabled=" + settings.MedicinePowder.Enabled + "; powderReady=" + (PowderStackLimit() > 0) + "; pendingPowder=" + audit.Receipts.Count(r => r.PowderState == "Pending") + "; unresolved=" + audit.Receipts.Count(r => !ReceiptCertain(r)) +
                 "; nextUtc=" + DateTimeOffset.FromUnixTimeSeconds((long)eventState.NextUtc).UtcDateTime.ToString("u") +
                 (arg.Args != null && arg.Args.Length == 1 && arg.Args[0] == "details" ? "\nrejected=" + string.Join(" | ", rejectedSites.Select(pair => pair.Key + "=" + pair.Value)) + "\n" + string.Join("\n", nodes.Values.Select(Report)) + "\n" + string.Join("\n", crates.Keys.Where(c => c != null && !c.IsDestroyed).Select(c => c.ShortPrefabName + "; public=" + (c.OwnerID == 0) + "; lootable=" + c.isLootable + "; stacks=" + (c.inventory?.itemList.Count ?? -1) + (c is HackableLockedCrate h ? "; unlocked=" + h.IsFullyHacked() : ""))) : ""));
         }
@@ -1733,16 +1816,17 @@ namespace Oxide.Plugins
             }
             if (arg.Args != null && arg.Args.Length == 2 && arg.Args[0] == "acknowledge")
             {
-                var receipt = audit.Receipts.FirstOrDefault(r => r.Id == arg.Args[1] && r.State != "Committed");
+                var receipt = audit.Receipts.FirstOrDefault(r => r.Id == arg.Args[1] && !ReceiptCertain(r));
                 if (receipt == null) { Reply(arg, "UnknownReceipt"); return; }
                 // Operator has reviewed native inventory/world evidence; acknowledgement never replays payment.
                 receipt.State = "Committed";
+                if (receipt.PowderBudget > 0) receipt.PowderState = "Committed"; // reviewed, never silently reissue medicine
                 var ticket = audit.Tickets.FirstOrDefault(t => t.Id == receipt.Ticket); if (ticket != null) ticket.State = "Reviewed";
-                auditReady = audit.Receipts.All(r => r.State == "Committed") && audit.Tickets.All(t => t.State != "Uncertain");
+                auditReady = audit.Receipts.All(ReceiptCertain) && audit.Tickets.All(t => t.State != "Uncertain");
                 SaveAudit(); Reply(arg, "ReviewRecorded"); return;
             }
             arg.ReplyWith("Receipts=" + audit.Receipts.Count + "; pendingRefunds=" + audit.Tickets.Count(t => t.State == "RefundDue") +
-                "\n" + string.Join("\n", audit.Receipts.Where(r => r.State != "Committed").Select(r => r.Id + ": " + r.Item + " " + r.Delivered + "/" + r.Requested + " " + r.State)) +
+                "\n" + string.Join("\n", audit.Receipts.Where(r => !ReceiptResolved(r)).Select(r => r.Id + ": " + r.Item + " " + r.Delivered + "/" + r.Requested + " " + r.State + "; powder=" + r.PowderDelivered + "/" + r.PowderRequested + " " + r.PowderState)) +
                 "\n" + string.Join("\n", audit.Tickets.Where(t => t.State == "Uncertain").Select(t => "Ticket review: " + t.Id + " " + t.State)) +
                 "\n" + string.Join("\n", eventState.OwedCrates.Where(d => d.State == "Review").Select(d => "Crate review: " + d.Id)));
         }

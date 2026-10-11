@@ -348,6 +348,14 @@
         private bool IsCustom(Item item) => item?.info != null && customBindings.ContainsKey(Binding(item.info.shortname, item.skin));
         private bool Matches(Item item, string id) => ItemId(item) == id;
         private int StackLimit(string id) { JObject row; return id != null && items.TryGetValue(id, out row) ? I(row, "stack_limit", 1) : 1; }
+        [HookMethod("ZaoPills_GetMeteorPowderStackLimit")]
+        private int MeteorPowderStackLimit() => HarvestReady && configValid ? StackLimit("mineral_powder") : 0;
+        [HookMethod("ZaoPills_CreateMeteorPowder")]
+        private Item CreateMeteorPowder(int amount)
+        {
+            int limit = MeteorPowderStackLimit();
+            return amount > 0 && amount <= limit ? CreateCustom("mineral_powder", amount) : null;
+        }
         private Item CreateCustom(string id, int amount)
         {
             JObject row;

@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.3.2")]
+    [Info("ZaoPills", "OWALabuy", "0.3.3")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -371,6 +371,14 @@ namespace Oxide.Plugins
         private bool IsCustom(Item item) => item?.info != null && customBindings.ContainsKey(Binding(item.info.shortname, item.skin));
         private bool Matches(Item item, string id) => ItemId(item) == id;
         private int StackLimit(string id) { JObject row; return id != null && items.TryGetValue(id, out row) ? I(row, "stack_limit", 1) : 1; }
+        [HookMethod("ZaoPills_GetMeteorPowderStackLimit")]
+        private int MeteorPowderStackLimit() => HarvestReady && configValid ? StackLimit("mineral_powder") : 0;
+        [HookMethod("ZaoPills_CreateMeteorPowder")]
+        private Item CreateMeteorPowder(int amount)
+        {
+            int limit = MeteorPowderStackLimit();
+            return amount > 0 && amount <= limit ? CreateCustom("mineral_powder", amount) : null;
+        }
         private Item CreateCustom(string id, int amount)
         {
             JObject row;
