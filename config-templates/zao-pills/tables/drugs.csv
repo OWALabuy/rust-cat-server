@@ -19,3 +19,7 @@ blue_large.q2,blue_large.q2,life_boost,3,2,28800,life_boost,normal
 blue_large.q3,blue_large.q3,life_boost,3,3,43200,life_boost,normal
 blue_large.q4,blue_large.q4,life_boost,3,4,57600,life_boost,normal
 blue_giant,blue_giant,life_boost,4,0,86400,life_boost,boss_only
+durability.q1,durability.q1,durability,1,1,3600,durability,normal
+durability.q2,durability.q2,durability,1,2,7200,durability,normal
+durability.q3,durability.q3,durability,1,3,10800,durability,normal
+durability.q4,durability.q4,durability,1,4,21600,durability,normal

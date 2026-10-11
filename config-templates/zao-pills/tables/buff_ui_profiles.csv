@@ -2,3 +2,4 @@ profile_id,allow_cancel,confirm_cancel,cancel_title_key,cancel_body_key,summary_
 night_vision,1,0,,,night.summary
 deep_breath,1,0,,,breath.summary
 life_boost,1,1,life.cancel_title,life.cancel_body,life.summary
+durability,1,0,,,durability.summary

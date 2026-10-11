@@ -40,3 +40,7 @@ huazi.q4,至纯华子,custom,horse.shoes.basic,9100000000000000034,2000,0,,huazi
 neural_catalyst,神经催化剂,custom,blood,9100000000000000035,2000,0,,neural_catalyst.description,
 sodium_nitrite,亚硝酸钠,custom,radiationresisttea,9100000000000000036,2000,0,,sodium_nitrite.description,sodium_nitrite
 broken_glass,碎玻璃,custom,radiationresisttea,9100000000000000037,2000,0,,broken_glass.description,broken_glass
+durability.q1,粗制耐久药,custom,radiationresisttea,9100000000000000038,2000,0,,durability.q1.description,durability
+durability.q2,标准耐久药,custom,radiationresisttea,9100000000000000039,2000,0,,durability.q2.description,durability
+durability.q3,精制耐久药,custom,radiationresisttea,9100000000000000040,2000,0,,durability.q3.description,durability
+durability.q4,至纯耐久药,custom,radiationresisttea,9100000000000000041,2000,0,,durability.q4.description,durability

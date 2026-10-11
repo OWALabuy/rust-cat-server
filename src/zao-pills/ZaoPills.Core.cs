@@ -147,14 +147,14 @@
                 Require(S(ii[S(row, "item_id")], "identity_kind") == "custom", "药品必须有独立身份");
                 Require(I(row, "duration_seconds") > 0 && I(row, "strength_rank") >= 0 && I(row, "quality_rank") >= 0 && I(row, "quality_rank") <= 4, "药品时长/等级错误：" + pair.Key);
                 Require(new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")) && pp.ContainsKey(S(row, "ui_profile_id")), "药品来源或 UI 引用错误：" + pair.Key);
-                Require(new[] { "night_vision", "deep_breath", "life_boost" }.Contains(S(row, "group_id")), "未知药效组：" + pair.Key);
+                Require(new[] { "night_vision", "deep_breath", "life_boost", "durability" }.Contains(S(row, "group_id")), "未知药效组：" + pair.Key);
             }
             foreach (var pair in ee)
             {
                 var row = pair.Value;
                 Require(dd.ContainsKey(S(row, "drug_id")), "未知药效药品：" + pair.Key);
                 string kind = S(row, "effect_kind"), mode = S(row, "mode");
-                Require(kind == "max_health" && mode == "total" && F(row, "numeric_value") > 0 || kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || kind == "underwater_breathing" && mode == "free", "不支持的效果/模式：" + pair.Key);
+                Require(kind == "max_health" && mode == "total" && F(row, "numeric_value") > 0 || kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || kind == "underwater_breathing" && mode == "free" || kind == "durability" && mode == "reduce_wear" || kind == "durability_repair" && mode == "current_max_fraction_per_5s", "不支持的效果/模式：" + pair.Key);
             }
             foreach (var pair in dd) Require(ee.Values.Any(x => S(x, "drug_id") == pair.Key), "药品无效果：" + pair.Key);
             var ingredients = new HashSet<string>();
@@ -227,7 +227,7 @@
                 ready = B(Settings, "enabled") && ProtectionReady();
                 NormalizeLegacyAdminInventory();
                 RefreshPlayerItemIcons();
-                StartEffects(); StartCrafting(); StartHarvesting(); StartSmoking(); StartRespawn(); StartCatalyst();
+                StartDurability(); StartEffects(); StartCrafting(); StartHarvesting(); StartSmoking(); StartRespawn(); StartCatalyst();
                 // Dependency recovery may resume only a completed initialization.
                 coreStarted = true;
             }
@@ -278,7 +278,7 @@
         private void Unload()
         {
             // A failed state write must not strand another module's patches or UI.
-            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopSmoking, StopRespawn, StopCatalyst, StopEffects })
+            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopSmoking, StopRespawn, StopCatalyst, StopEffects, StopDurability })
                 try { stop(); } catch (Exception ex) { PrintError("模块卸载清理失败：" + ex.Message); }
             try { coreHarmony?.UnpatchAll("owalabuy.zaopills.core"); }
             finally { coreInstance = null; coreStarted = false; ready = false; }
@@ -470,6 +470,8 @@
                 {
                     case "max_health": facts.Add("总生命上限 " + F(effect, "numeric_value").ToString("0.##", CultureInfo.InvariantCulture) + "，不恢复当前生命"); break;
                     case "underwater_breathing": facts.Add("水下自由呼吸，不消耗氧气罐"); break;
+                    case "durability": facts.Add("使用耐久减耗 " + (F(effect, "numeric_value") * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%"); break;
+                    case "durability_repair": facts.Add("每5秒修复当前手持装备可恢复上限的 " + (F(effect, "numeric_value") * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%（排除0耐久）"); break;
                     case "night_vision": facts.Add(S(effect, "mode") == "green_daylight" ? "个人白天＋绿色滤镜" : "个人白天"); break;
                 }
             }

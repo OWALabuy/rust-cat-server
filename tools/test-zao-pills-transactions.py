@@ -52,8 +52,10 @@ public class Inventory { public ItemContainer containerMain=new ItemContainer{ca
 public class BasePlayer { public Inventory inventory=new Inventory(); }
 public class MixingTable { public ItemContainer inventory=new ItemContainer{capacity=6}; }
 public class Program {
- public static Dictionary<string,int> Limits=new Dictionary<string,int> { ["base.q1"]=2000,["base.q4"]=2000,["powder"]=2000,["heart"]=2000,["drug"]=2000,["knife"]=1,["junk"]=2000,["mushroom"]=1000,["metal.fragments"]=1000,["cloth"]=10000,["bio"]=2000,["catalyst"]=2000,["huazi.q4"]=2000,["sodium_nitrite"]=2000,["broken_glass"]=2000 };
+ public static Dictionary<string,int> Limits=new Dictionary<string,int> { ["base.q1"]=2000,["base.q4"]=2000,["powder"]=2000,["heart"]=2000,["drug"]=2000,["knife"]=1,["junk"]=2000,["mushroom"]=1000,["metal.fragments"]=1000,["cloth"]=10000,["bio"]=2000,["catalyst"]=2000,["huazi.q4"]=2000,["sodium_nitrite"]=2000,["broken_glass"]=2000,["metal.refined"]=100,["durability.q4"]=2000 };
  private JArray inputs=new JArray();
+ private bool durabilityReady=true;
+ private bool IsDurabilityItem(string id)=>id=="durability.q4";
  private bool smokingReady=true;
  private bool RespawnReady=true;
  private JObject RespawnProfile(string id)=>id=="sodium_nitrite"||id=="broken_glass"?new JObject():null;
@@ -182,7 +184,23 @@ TESTS = r'''
   Require(Total("broken_glass")==0&&Total("base.q4")==2,"glass accepted higher grade");
   Console.WriteLine("PASS glass: readiness, two-slot max fill/craft, exact two-plus-two cost and grade exclusion");
  }
- public static void Main() { new Program().Test(); }
+ private void TestDurability() {
+  foreach(int stack in new[]{100,1000}) {
+   Reset(); Limits["metal.refined"]=stack; var p=new BasePlayer();p.inventory.containerMain.capacity=40;var t=new MixingTable(); t.inventory.capacity=5;
+   var r=Recipe("durability.q4","base.q4",16,"powder",16,"metal.refined",200,"catalyst",1);
+   Put(p.inventory.containerMain,"base.q4",160);Put(p.inventory.containerMain,"powder",160);Put(p.inventory.containerMain,"catalyst",10);
+   for(int n=0;n<2000/stack;n++) Put(p.inventory.containerMain,"metal.refined",stack);
+   durabilityReady=false;CraftFill(p,t,r,true);Require(t.inventory.itemList.Count==0,"unready durability moved inputs");
+   durabilityReady=true;CraftFill(p,t,r,true);
+   int feasible=stack==100?1:10;
+   Require(CraftCount(t.inventory.itemList,"metal.refined")==200*feasible,"actual HQM stack limit not respected");
+   Require(t.inventory.itemList.Count==5,"HQM split batch should fit exactly five physical stacks");
+   durabilityReady=false;CraftMake(p,t,r,true);Require(Total("durability.q4")==0&&Total("metal.refined")==2000,"unready durability consumed inputs");
+   durabilityReady=true;CraftMake(p,t,r,true);Require(Total("durability.q4")==feasible&&Total("metal.refined")==2000-200*feasible&&Total("catalyst")==10-feasible,"durability batch wrong exact debit or output");
+  }
+  Console.WriteLine("PASS durability: unready safeguards, HQM100/1000 actual stacks, five-slot batch capacity and exact debit/output");
+ }
+ public static void Main() { var p=new Program(); p.Test(); p.TestDurability(); }
 }
 '''
 

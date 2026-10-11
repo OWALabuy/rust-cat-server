@@ -59,13 +59,45 @@ class ConfigurationTests(unittest.TestCase):
         self.assertTrue(self.sample["settings"]["require_pve_plugins"])
         self.assertTrue(all(not r["enabled"] for t in ("material_sources", "organ_targets", "loot_container_rules", "pickup_reward_rules") for r in self.sample[t]))
 
-    def test_all_twenty_variants_and_tool_complete(self):
+    def test_all_twenty_four_variants_and_tool_complete(self):
         drugs = {d["drug_id"] for d in self.sample["drugs"]}
-        expected = {f"night_vision.q{q}" for q in range(1, 5)} | {f"deep_breath.q{q}" for q in (1, 3, 4)} | {f"blue_{size}.q{q}" for size in ("small", "mid", "large") for q in range(1, 5)} | {"blue_giant"}
+        expected = {f"night_vision.q{q}" for q in range(1, 5)} | {f"deep_breath.q{q}" for q in (1, 3, 4)} | {f"blue_{size}.q{q}" for size in ("small", "mid", "large") for q in range(1, 5)} | {"blue_giant"} | {f"durability.q{q}" for q in range(1, 5)}
         self.assertEqual(drugs, expected)
         outputs = {r["output_item_id"] for r in self.sample["recipes"]}
         self.assertEqual(outputs, (drugs - {"blue_giant"}) | {"cat_claw", "sodium_nitrite", "broken_glass"} | {f"huazi.q{q}" for q in range(1, 5)})
         self.assertTrue(all(r["output_count"] == 1 for r in self.sample["recipes"]))
+
+    def test_durability_confirmed_costs_and_effects(self):
+        drugs = {r['drug_id']: r for r in self.sample['drugs']}
+        effects = {(r['drug_id'],r['effect_kind']): r for r in self.sample['drug_effects']}
+        for q, reduction, duration, hqm in ((1,.5,3600,20),(2,.8,7200,50),(3,1,10800,100),(4,1,21600,200)):
+            item=f'durability.q{q}'
+            self.assertEqual(drugs[item]['duration_seconds'],duration)
+            self.assertEqual(effects[item,'durability']['numeric_value'],reduction)
+            costs={r['input_item_id']:r['amount'] for r in self.sample['recipe_inputs'] if r['recipe_id']==item}
+            expected={f'plant_base.q{q}':2**q,'mineral_powder':2**q,'metal.refined':hqm}
+            if q==4: expected['neural_catalyst']=1
+            self.assertEqual(costs,expected)
+        self.assertEqual(effects['durability.q4','durability_repair']['numeric_value'],.01)
+        targets={r['native_shortname'] for r in self.sample['durability_targets']}
+        self.assertTrue({'lmg.m249','hatchet','jackhammer','knife.combat','chainsaw','bow.hunting'} <= targets)
+        self.assertTrue({'horse.shoes.basic','rocket.launcher','fishingrod.handmade'} .isdisjoint(targets))
+
+    def test_durability_invalid_configuration_rejected(self):
+        mutations=[
+            lambda c:c.pop('durability_targets'),
+            lambda c:c['durability_targets'].append(dict(c['durability_targets'][0])),
+            lambda c:c['durability_targets'][0].update(reduce_wear=False,allow_repair=False),
+            lambda c:c['durability_targets'][0].update(reduce_wear='true'),
+            lambda c:next(r for r in c['drug_effects'] if r['effect_id']=='durability.q1.effect').update(numeric_value=1.1),
+            lambda c:next(r for r in c['drug_effects'] if r['effect_id']=='durability.q4.repair').update(drug_id='durability.q1'),
+            lambda c:next(r for r in c['drug_effects'] if r['effect_id']=='durability.q4.repair').update(numeric_value=0),
+            lambda c:next(r for r in c['drug_effects'] if r['effect_id']=='durability.q4.effect').update(numeric_value=.9),
+            lambda c:next(r for r in c['recipe_inputs'] if r['recipe_id']=='durability.q1' and r['input_item_id']=='plant_base.q1').update(input_item_id='plant_base.q4'),
+        ]
+        for mutate in mutations:
+            package=deepcopy(self.sample); mutate(package)
+            with self.assertRaises(config.ConfigError): config.validate(package)
 
     def test_huazi_values_recipes_and_formal_identity(self):
         profiles = {r["item_id"]: r for r in self.sample["smoking_profiles"]}
@@ -165,9 +197,13 @@ class ConfigurationTests(unittest.TestCase):
         package=deepcopy(self.sample)
         for table in config.OPTIONAL_TABLES:
             package.pop(table)
-        package["items"]=[r for r in package["items"] if r["menu_family"] not in {"huazi", "sodium_nitrite", "broken_glass"}]
-        package["recipes"]=[r for r in package["recipes"] if not r["output_item_id"].startswith("huazi.") and r["output_item_id"] not in {"sodium_nitrite", "broken_glass"}]
-        package["recipe_inputs"]=[r for r in package["recipe_inputs"] if not r["recipe_id"].startswith("huazi.") and r["recipe_id"] not in {"sodium_nitrite", "broken_glass"}]
+        package["items"]=[r for r in package["items"] if r["menu_family"] not in {"huazi", "sodium_nitrite", "broken_glass", "durability"}]
+        package["recipes"]=[r for r in package["recipes"] if not r["output_item_id"].startswith(("huazi.", "durability.")) and r["output_item_id"] not in {"sodium_nitrite", "broken_glass"}]
+        package["recipe_inputs"]=[r for r in package["recipe_inputs"] if not r["recipe_id"].startswith(("huazi.", "durability.")) and r["recipe_id"] not in {"sodium_nitrite", "broken_glass"}]
+        package["drugs"]=[r for r in package["drugs"] if r["group_id"] != "durability"]
+        package["drug_effects"]=[r for r in package["drug_effects"] if not r["drug_id"].startswith("durability.")]
+        package["buff_ui_profiles"]=[r for r in package["buff_ui_profiles"] if r["profile_id"] != "durability"]
+        package["buff_reminders"]=[r for r in package["buff_reminders"] if r["profile_id"] != "durability"]
         original=config.encode(package)
         config.validate(package)
         self.assertEqual(config.encode(package),original)
@@ -176,14 +212,14 @@ class ConfigurationTests(unittest.TestCase):
             shutil.copytree(config.DEFAULT_DIRECTORY,directory)
             for table in config.OPTIONAL_TABLES:
                 (directory/"tables"/f"{table}.csv").unlink()
-            for table in ("items", "recipes", "recipe_inputs"):
+            for table in ("items", "recipes", "recipe_inputs", "drugs", "drug_effects", "buff_ui_profiles", "buff_reminders"):
                 path=directory/"tables"/f"{table}.csv"
                 with path.open(encoding="utf-8",newline="") as stream:
                     fields=csv.DictReader(stream).fieldnames
                 with path.open("w",encoding="utf-8",newline="") as stream:
                     writer=csv.DictWriter(stream,fields,lineterminator="\n")
                     writer.writeheader()
-                    writer.writerows(package[table])
+                    writer.writerows({k: int(v) if k in config.BOOL_FIELDS else v for k,v in row.items()} for row in package[table])
             loaded=config.load_package(directory)
             self.assertEqual(config.encode(loaded),original)
             self.assertTrue(config.OPTIONAL_TABLES.isdisjoint(loaded))

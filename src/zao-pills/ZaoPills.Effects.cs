@@ -51,6 +51,9 @@
             public float MaxHealth;
             public bool FreeBreathing;
             public string VisionMode;
+            public float DurabilityReduction;
+            public float DurabilityRepairFraction;
+            public double DurabilityRepairPhase;
             public HashSet<string> RemindersSent = new HashSet<string>();
         }
 
@@ -154,7 +157,12 @@
                 if (active == null || string.IsNullOrEmpty(active.InstanceId) || active.Remaining <= 0 ||
                         double.IsNaN(active.Remaining) || double.IsInfinity(active.Remaining) ||
                         active.MaxHealth < 0 || float.IsNaN(active.MaxHealth) || float.IsInfinity(active.MaxHealth) ||
-                        !string.Equals(group, active.GroupId, StringComparison.Ordinal))
+                        !string.Equals(group, active.GroupId, StringComparison.Ordinal) ||
+                        active.DurabilityReduction < 0 || active.DurabilityReduction > 1 || float.IsNaN(active.DurabilityReduction) ||
+                        active.DurabilityRepairFraction < 0 || active.DurabilityRepairFraction > 1 || float.IsNaN(active.DurabilityRepairFraction) ||
+                        active.DurabilityRepairPhase < 0 || active.DurabilityRepairPhase >= 5 || double.IsNaN(active.DurabilityRepairPhase) ||
+                        (group == "durability" && active.DurabilityReduction <= 0) ||
+                        (active.DurabilityRepairFraction > 0 && (group != "durability" || active.Quality != 4 || active.DurabilityReduction != 1)))
                         groups.Remove(group);
                     else if (active.RemindersSent == null) active.RemindersSent = new HashSet<string>();
                 }
@@ -366,6 +374,8 @@
             {
                 switch (S(effect, "effect_kind"))
                 {
+                    case "durability": active.DurabilityReduction = F(effect, "numeric_value"); break;
+                    case "durability_repair": active.DurabilityRepairFraction = F(effect, "numeric_value"); break;
                     case "max_health": active.MaxHealth = F(effect, "numeric_value"); break;
                     case "underwater_breathing": active.FreeBreathing = F(effect, "numeric_value") > 0; break;
                     case "night_vision": active.VisionMode = S(effect, "mode"); break;
@@ -378,7 +388,7 @@
 
         private bool EffectRendererAvailable(ActiveDrug active)
         {
-            if (!effectPatchesReady) return false;
+            if (!effectPatchesReady || (active.GroupId == "durability" && !durabilityReady)) return false;
             if (string.IsNullOrEmpty(active.VisionMode)) return true;
             if (effectEnvironment == null || effectEnvironment.IsDestroyed) return false;
             // A native NVG renderer without occupying an attire slot is not yet
@@ -674,6 +684,7 @@
                     if (reminders && player.IsConnected && !player.IsDead()) Notice(player, EffectDisplayName(active) + "药效已结束。");
                     continue;
                 }
+                if (group == "durability") AdvanceDurabilityRepair(player, active, elapsed);
                 foreach (JObject reminder in Rows("buff_reminders").Where(row => S(row, "profile_id") == active.UiProfile))
                 {
                     string reminderId = S(reminder, "reminder_id");

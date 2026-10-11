@@ -80,3 +80,16 @@ sodium_nitrite,plant_base.q1,1
 sodium_nitrite,mineral_powder,2
 broken_glass,plant_base.q1,2
 broken_glass,mineral_powder,2
+durability.q1,plant_base.q1,2
+durability.q1,mineral_powder,2
+durability.q1,metal.refined,20
+durability.q2,plant_base.q2,4
+durability.q2,mineral_powder,4
+durability.q2,metal.refined,50
+durability.q3,plant_base.q3,8
+durability.q3,mineral_powder,8
+durability.q3,metal.refined,100
+durability.q4,plant_base.q4,16
+durability.q4,mineral_powder,16
+durability.q4,metal.refined,200
+durability.q4,neural_catalyst,1

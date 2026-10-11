@@ -45,6 +45,7 @@ private void AdminStatus(ConsoleSystem.Arg arg)
         " organTargets=" + Rows("organ_targets").Count(row => B(row, "enabled")) +
         " lootRules=" + Rows("loot_container_rules").Count(row => B(row, "enabled")) +
         " smokingProfiles=" + Rows("smoking_profiles").Count() +
+        " durabilityReady=" + durabilityReady + " durabilityTargets=" + durabilityTargets.Count +
         " smokingReady=" + smokingReady + " respawnReady=" + RespawnReady +
         " respawnProfiles=" + Rows("respawn_profiles").Count() + " respawnReview=" + (respawnStore?.Players?.Values.Count(r => r != null && r.State == "review") ?? 0) +
         " catalystSourcesReady=" + catalystSourcesReady +

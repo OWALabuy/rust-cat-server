@@ -44,8 +44,9 @@ SCHEMAS = {
     "smoking_profiles": "item_id heal_per_puff puffs_per_item max_condition puff_interval_seconds dizziness_seconds",
     "pickup_reward_rules": "rule_id target_prefab pool_id enabled",
     "respawn_profiles": "item_id use_message_key respawn_message_key",
+    "durability_targets": "native_shortname reduce_wear allow_repair",
 }
-OPTIONAL_TABLES = {"smoking_profiles", "pickup_reward_rules", "respawn_profiles"}
+OPTIONAL_TABLES = {"smoking_profiles", "pickup_reward_rules", "respawn_profiles", "durability_targets"}
 PICKUP_PREFABS = {
     "assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab",
     "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab",
@@ -63,7 +64,7 @@ CATALYST_CRATE_PREFABS = {
     'assets/prefabs/npc/patrol helicopter/heli_crate.prefab',
 }
 INT_FIELDS = {"skin_id", "stack_limit", "material_grade", "strength_rank", "quality_rank", "duration_seconds", "output_count", "amount", "seconds_before_end", "green_grade", "jungle_grade", "desert_grade", "snow_grade", "required_hits", "weight", "world_seed", "world_size", "puffs_per_item"}
-BOOL_FIELDS = {"allow_cancel", "confirm_cancel", "adult_only", "enabled"}
+BOOL_FIELDS = {"allow_cancel", "confirm_cancel", "adult_only", "enabled", "reduce_wear", "allow_repair"}
 FLOAT_FIELDS = {"numeric_value", "chance", "progress_threshold", "x", "y", "z", "size_x", "size_y", "size_z", "heal_per_puff", "max_condition", "puff_interval_seconds", "dizziness_seconds"}
 OPTIONAL = {"icon_key", "description_key", "menu_family", "cancel_title_key", "cancel_body_key", "monument_key", "progress_threshold"}
 SETTINGS = {
@@ -273,7 +274,7 @@ def validate(package: dict, manifest: set[str] | None = None,
         reference("drugs", n, row, "ui_profile_id", profiles)
         positive("drugs", n, row, "duration_seconds")
         positive("drugs", n, row, "strength_rank")
-        if row["group_id"] not in {"night_vision", "deep_breath", "life_boost"}:
+        if row["group_id"] not in {"night_vision", "deep_breath", "life_boost", "durability"}:
             fail("drugs", n, "group_id", "unsupported effect group")
         if row["quality_rank"] not in range(5):
             fail("drugs", n, "quality_rank", "expected 0..4")
@@ -325,12 +326,12 @@ def validate(package: dict, manifest: set[str] | None = None,
 
     effects = indexed("drug_effects", "effect_id")
     effect_pairs = set()
-    supported = {("night_vision", "green_daylight"), ("night_vision", "daylight"), ("underwater_breathing", "free"), ("max_health", "total")}
+    supported = {("night_vision", "green_daylight"), ("night_vision", "daylight"), ("underwater_breathing", "free"), ("max_health", "total"), ("durability", "reduce_wear"), ("durability_repair", "current_max_fraction_per_5s")}
     for n, row in enumerate(effects.values(), 2):
         reference("drug_effects", n, row, "drug_id", drugs)
         if (row["effect_kind"], row["mode"]) not in supported:
             fail("drug_effects", n, "effect_kind", "unsupported effect/mode")
-        expected_group = {"night_vision":"night_vision", "underwater_breathing":"deep_breath", "max_health":"life_boost"}[row["effect_kind"]]
+        expected_group = {"night_vision":"night_vision", "underwater_breathing":"deep_breath", "max_health":"life_boost", "durability":"durability", "durability_repair":"durability"}[row["effect_kind"]]
         if drugs[row["drug_id"]]["group_id"] != expected_group:
             fail("drug_effects", n, "effect_kind", "effect kind does not match drug group")
         if not isinstance(row["numeric_value"], (int, float)) or not math.isfinite(row["numeric_value"]) or row["numeric_value"] <= 0:
@@ -345,8 +346,28 @@ def validate(package: dict, manifest: set[str] | None = None,
     for effect in effects.values():
         group = drugs[effect["drug_id"]]["group_id"]
         group_effects.setdefault(group, set()).add(effect["effect_kind"])
-    if any(len(kinds) != 1 for kinds in group_effects.values()):
+    if any(len(kinds) != 1 for group, kinds in group_effects.items() if group != "durability"):
         raise ConfigError("drug_effects: one effect group cannot mix different current effect kinds")
+    targets = indexed("durability_targets", "native_shortname")
+    for n, row in enumerate(targets.values(), 2):
+        if native_items is not None and row["native_shortname"] not in native_items:
+            fail("durability_targets", n, "native_shortname", "unknown native shortname")
+        if not row["reduce_wear"] and not row["allow_repair"]:
+            fail("durability_targets", n, "flags", "at least one capability required")
+    for n, drug in enumerate(drugs.values(), 2):
+        if drug["group_id"] != "durability":
+            continue
+        item = items[drug["item_id"]]
+        quality = drug["quality_rank"]
+        if not targets or quality not in range(1, 5) or drug["strength_rank"] != 1 or drug["item_id"] != f"durability.q{quality}" or item["native_shortname"] != "radiationresisttea" or item["menu_family"] != "durability":
+            fail("drugs", n, "durability", "requires four-grade custom tea and nonempty whitelist")
+        linked = {e["effect_kind"]: e for e in effects.values() if e["drug_id"] == drug["drug_id"]}
+        reduction = linked.get("durability")
+        repair = linked.get("durability_repair")
+        if reduction is None or reduction["numeric_value"] > 1:
+            fail("drug_effects", n, "durability", "wear reduction fraction must be (0,1]")
+        if repair and (quality != 4 or repair["numeric_value"] > 1 or reduction["numeric_value"] != 1):
+            fail("drug_effects", n, "repair", "only pure zero-wear drug may repair with fraction (0,1]")
     for n, profile in enumerate(profiles.values(), 2):
         linked = {d["drug_id"] for d in drugs.values() if d["ui_profile_id"] == profile["profile_id"]}
         has_health = all(any(e["drug_id"] == drug and e["effect_kind"] == "max_health" for e in effects.values()) for drug in linked)

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def block(source, name, is_class=False):
     pattern = (r'^\s*private sealed class ' + name + r'\b' if is_class else
-               r'^\s*private static [^\n]*\b' + name + r'\(')
+               r'^\s*private (?:static )?[^\n(]*\b' + name + r'\(')
     match = re.search(pattern, source, re.M)
     if not match:
         raise ValueError(f'Actual C# declaration missing: {name}')
@@ -65,6 +65,16 @@ def main():
         mutate(config)
         cases.append((name, config, False))
 
+    reject('durability missing whitelist',lambda c:c.pop('durability_targets'))
+    reject('durability duplicate whitelist',lambda c:c['durability_targets'].append(dict(c['durability_targets'][0])))
+    reject('durability inert whitelist',lambda c:c['durability_targets'][0].update(reduce_wear=False,allow_repair=False))
+    reject('durability string capability',lambda c:c['durability_targets'][0].update(allow_repair='true'))
+    reject('durability invalid ratio',lambda c:next(r for r in c['drug_effects'] if r['effect_id']=='durability.q1.effect').update(numeric_value=1.1))
+    reject('durability low-tier repair',lambda c:next(r for r in c['drug_effects'] if r['effect_id']=='durability.q4.repair').update(drug_id='durability.q1'))
+    reject('durability no reduction',lambda c:c['drug_effects'].remove(next(r for r in c['drug_effects'] if r['effect_id']=='durability.q3.effect')))
+    reject('durability repair without zero wear',lambda c:next(r for r in c['drug_effects'] if r['effect_id']=='durability.q4.effect').update(numeric_value=.9))
+    reject('durability wrong tea carrier',lambda c:next(r for r in c['items'] if r['item_id']=='durability.q1').update(native_shortname='cloth'))
+    reject('durability wrong quality base',lambda c:next(r for r in c['recipe_inputs'] if r['recipe_id']=='durability.q1' and r['input_item_id']=='plant_base.q1').update(input_item_id='plant_base.q4'))
     reject('duplicate identity', lambda c: c['items'][1].update(skin_id=c['items'][0]['skin_id']))
     reject('UInt64 overflow', lambda c: c['items'][0].update(skin_id=2**64))
     reject('fractional skin identity', lambda c: c['items'][0].update(skin_id='9100000000000000001.5'))
@@ -132,12 +142,26 @@ def main():
     precision_min['smoking_profiles'][0].update(max_condition=.08,puffs_per_item=8)
     cases.append(('smoking condition cost minimum boundary',precision_min,True))
     legacy=copy.deepcopy(base)
-    legacy.pop('smoking_profiles'); legacy.pop('pickup_reward_rules'); legacy.pop('respawn_profiles')
-    legacy['items']=[r for r in legacy['items'] if r['menu_family'] not in {'huazi','sodium_nitrite','broken_glass'}]
-    legacy['recipes']=[r for r in legacy['recipes'] if not r['output_item_id'].startswith('huazi.') and r['output_item_id'] not in {'sodium_nitrite','broken_glass'}]
-    legacy['recipe_inputs']=[r for r in legacy['recipe_inputs'] if not r['recipe_id'].startswith('huazi.') and r['recipe_id'] not in {'sodium_nitrite','broken_glass'}]
+    legacy.pop('smoking_profiles'); legacy.pop('pickup_reward_rules'); legacy.pop('respawn_profiles'); legacy.pop('durability_targets')
+    legacy['items']=[r for r in legacy['items'] if r['menu_family'] not in {'huazi','sodium_nitrite','broken_glass','durability'}]
+    legacy['recipes']=[r for r in legacy['recipes'] if not r['output_item_id'].startswith(('huazi.','durability.')) and r['output_item_id'] not in {'sodium_nitrite','broken_glass'}]
+    legacy['recipe_inputs']=[r for r in legacy['recipe_inputs'] if not r['recipe_id'].startswith(('huazi.','durability.')) and r['recipe_id'] not in {'sodium_nitrite','broken_glass'}]
+    legacy['drugs']=[r for r in legacy['drugs'] if r['group_id']!='durability']
+    legacy['drug_effects']=[r for r in legacy['drug_effects'] if not r['drug_id'].startswith('durability.')]
+    legacy['buff_ui_profiles']=[r for r in legacy['buff_ui_profiles'] if r['profile_id']!='durability']
+    legacy['buff_reminders']=[r for r in legacy['buff_reminders'] if r['profile_id']!='durability']
     cases.append(('legacy package without optional new tables',legacy,True))
-    sodium_only=copy.deepcopy(base)
+    previous=copy.deepcopy(base)
+    previous.pop('durability_targets')
+    previous['items']=[r for r in previous['items'] if r['menu_family']!='durability']
+    previous['drugs']=[r for r in previous['drugs'] if r['group_id']!='durability']
+    previous['drug_effects']=[r for r in previous['drug_effects'] if not r['drug_id'].startswith('durability.')]
+    previous['recipes']=[r for r in previous['recipes'] if not r['output_item_id'].startswith('durability.')]
+    previous['recipe_inputs']=[r for r in previous['recipe_inputs'] if not r['recipe_id'].startswith('durability.')]
+    previous['buff_ui_profiles']=[r for r in previous['buff_ui_profiles'] if r['profile_id']!='durability']
+    previous['buff_reminders']=[r for r in previous['buff_reminders'] if r['profile_id']!='durability']
+    cases.append(('0.3.4 complete package without durability remains valid',previous,True))
+    sodium_only=copy.deepcopy(previous)
     sodium_only['items']=[r for r in sodium_only['items'] if r['item_id']!='broken_glass']
     sodium_only['recipes']=[r for r in sodium_only['recipes'] if r['recipe_id']!='broken_glass']
     sodium_only['recipe_inputs']=[r for r in sodium_only['recipe_inputs'] if r['recipe_id']!='broken_glass']

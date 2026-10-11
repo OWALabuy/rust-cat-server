@@ -19,3 +19,8 @@ blue_large.q2.effect,blue_large.q2,max_health,1000,total
 blue_large.q3.effect,blue_large.q3,max_health,1000,total
 blue_large.q4.effect,blue_large.q4,max_health,1000,total
 blue_giant.effect,blue_giant,max_health,10000,total
+durability.q1.effect,durability.q1,durability,0.5,reduce_wear
+durability.q2.effect,durability.q2,durability,0.8,reduce_wear
+durability.q3.effect,durability.q3,durability,1,reduce_wear
+durability.q4.effect,durability.q4,durability,1,reduce_wear
+durability.q4.repair,durability.q4,durability_repair,0.01,current_max_fraction_per_5s

@@ -1,3 +1,5 @@
 reminder_id,profile_id,seconds_before_end,message_key
 breath.reminder60,deep_breath,60,breath.warning60
 breath.reminder15,deep_breath,15,breath.warning15
+durability.reminder60,durability,60,durability.warning60
+durability.reminder15,durability,15,durability.warning15

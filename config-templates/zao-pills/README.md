@@ -1,6 +1,6 @@
 # 吃枣药丸配表
 
-这些文件是开发示例，不是已部署的运行配置。策划依据为[吃枣药丸策划](../../docs/design/35-zao-pills-design.md)。示例包含 20 种持续药效茶变体、单档亚硝酸钠和碎玻璃、4 档华子、猫爪采集器及对应配方，另有神经催化剂；所有名称与简介统一中文。
+这些文件是开发示例，不是已部署的运行配置。策划依据为[吃枣药丸策划](../../docs/design/35-zao-pills-design.md)。示例包含 24 种持续药效茶变体、单档亚硝酸钠和碎玻璃、4 档华子、猫爪采集器及对应配方，另有神经催化剂；所有名称与简介统一中文。
 
 编辑 `tables/*.csv` 中的数值和文案，再生成 JSON；不要手动维护两套数据。`settings.json` 只放通用设置。所有 CSV 使用 UTF-8、英文稳定字段名；布尔填写 `0` / `1`，概率为 `0`～`1`。含逗号、引号或换行的文案使用标准 CSV 引号。皮肤 ID 必须按文本列保存完整十进制整数，不能让表格软件转成浮点数或科学计数法。
 
@@ -41,9 +41,10 @@ python3 tools/test-zao-pills-config.py
 | `cardroom_bounds` | 整张新表 | `room_id,x,y,z,size_x,size_y,size_z,world_seed,world_size`；实际测量的卡房边界，可为空 |
 | `smoking_profiles` | 可选新表 | `item_id,heal_per_puff,puffs_per_item,max_condition,puff_interval_seconds,dizziness_seconds`；华子专用多口使用，不进入一次消耗整颗茶的 `drugs` 表 |
 | `pickup_reward_rules` | 可选新表 | `rule_id,target_prefab,pool_id,enabled`；天然红卡/蓝图碎片拾取后投放，奖池复用 `loot_pool_entries` 的最终数量与权重 |
+| `durability_targets` | 可选新表 | `native_shortname,reduce_wear,allow_repair`；精确短名白名单，两项能力独立配置，未知短名默认不生效 |
 | `respawn_profiles` | 可选新表 | `item_id,use_message_key,respawn_message_key`；单档亚硝酸钠和碎玻璃的一次死亡/复活配置，不进入持续药效 `drugs` 表 |
 
-效果处理器白名单：`night_vision` 配 `green_daylight` 或 `daylight`；`underwater_breathing` 配 `free`；`max_health` 配 `total`。粗制/标准夜视是个人白天加绿色自研滤镜，精制/至纯是个人白天；这不是原生夜视仪的实际开关，绿色表现需要实机验收。`numeric_value` 对生命药表示总生命上限，其余两个当前填 1，不解释成倍率。
+效果处理器白名单：`night_vision` 配 `green_daylight` 或 `daylight`；`underwater_breathing` 配 `free`；`max_health` 配 `total`；`durability` 配 `reduce_wear`；`durability_repair` 配 `current_max_fraction_per_5s`。耐久两种数值均为0..1比例（不含0），修复仅限至纯且要求减耗为1。粗制/标准夜视是个人白天加绿色自研滤镜，精制/至纯是个人白天；这不是原生夜视仪的实际开关，绿色表现需要实机验收。`numeric_value` 对生命药表示总生命上限，其余两个当前填 1，不解释成倍率。
 
 简介为静态文案，没有占位符。药效摘要和提醒可用 `drug_name,quality_name,remaining_time,remaining_seconds`；生命结束确认另可用 `max_health_before,max_health_after,current_health,health_after_cancel`。模板不执行表达式、属性访问或格式字符串。药效 UI 的实际结算数据由插件提供，不能在文案里写死恢复 100 血。
 
@@ -155,3 +156,15 @@ python3 tools/compile-zao-pills.py
 消费/退款按对应正式药物身份和同一UID处理，待退或未结算回执不允许另一种重生药覆盖。持久化回执升级为Version2，新增物品身份及碎玻璃三项快照；Version1旧记录只迁移为亚硝酸钠，不凭空补出血量。回执与Rust存档的非原子限制及不确定消费人工核对规则继续适用，保存范围损坏时关闭服用，不默认补满。更新后不要直接降级至只能读取Version1的0.3.0代码。
 
 可用既有管理员正式接口 `/zaotest give broken_glass 1`，或 `/zaotest kit drugs`。2026-10-10 21:55按服主授权增量部署，`respawnReady=True respawnProfiles=2 respawnReview=0`，运行源码与仓库一致；没有给在线玩家自动发药或操作其死亡。命令、原生服用、生命Buff与实际复活效果仍待服主游戏内验收，见[部署记录](../../docs/design/35-zao-pills-design.md)。
+
+## 耐久药0.4.0
+
+已确认四档减耗50%/80%/100%/100%、在线时长60/120/180/360分钟；至纯每5秒恢复当前手持装备当前可修复上限的1%，排除0耐久，不恢复永久损失。默认各档配方为同档药基2/4/8/16、矿粉2/4/8/16、高金20/50/100/200，至纯加催化剂1，单次产1瓶。原生茶载体、堆叠2000，中文名和独立简介；`/zaotest give durability.q4 1`使用现有正式道具接口。
+
+`durability_targets.csv`列出80项当前已核对的普通枪械、弓弩、近战和采集工具。字段`reduce_wear`与`allow_repair`分别开关，不能两项皆0；删除行即退出名单。运行时要求真实短名、有耐久且可手持，任一非法绑定使耐久模块不可用，制作和服药拒绝。普通外观皮肤允许，本插件登记的所有模组身份先排除（包括猫爪和华子）；其他插件的特殊武器需另行集成身份例外，不靠中文名识别。仅作用于当前手持和本人药效，不修改护甲、燃料、弹药或修理台。
+
+此表在schema1下可选，0.3.4旧配置不含耐久药时仍有效；有耐久药就必须提供非空名单及减耗效果。服用后比例、时长和修复周期保存为实例快照，改配表不重填已服药实例。默认通用药效结算每1秒，修复按5秒周期检查，切换不额外触发；无有效手持或无法交互不累积补修，服务器停顿最多补一次。若自定义通用结算间隔超过5秒，修复不会追补多次。
+
+高金CSV的`stack_limit=100`仍是原版参照，实际填料/合成按运行时堆叠上限与容器限制。2026-10-12核对本服StackManager配置高金为1000，至纯200高金占1格；离线交易测试覆盖高金100与1000的五格制作及批量限制。没有修改运行堆叠、商店价格、材料奖池或插件文件。
+
+`zao.status`新增`durabilityReady/durabilityTargets`。可用`python3 tools/test-zao-pills-durability.py --dotnet <本地SDK路径>`执行生产成员行为检查，配表、实际C#校验、交易和完整DLL编译沿用现有工具。源码和离线验证已完成，真实服药/磨损/恢复、提示与其他运行插件组合待部署后验收。

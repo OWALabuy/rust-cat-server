@@ -17,9 +17,10 @@
             ["cardroom_bounds"] = "room_id x y z size_x size_y size_z world_seed world_size",
             ["smoking_profiles"] = "item_id heal_per_puff puffs_per_item max_condition puff_interval_seconds dizziness_seconds",
             ["pickup_reward_rules"] = "rule_id target_prefab pool_id enabled",
-            ["respawn_profiles"] = "item_id use_message_key respawn_message_key"
+            ["respawn_profiles"] = "item_id use_message_key respawn_message_key",
+            ["durability_targets"] = "native_shortname reduce_wear allow_repair"
         };
-        private static readonly HashSet<string> SemanticOptionalTables = new HashSet<string>(new[] { "smoking_profiles", "pickup_reward_rules", "respawn_profiles" }, StringComparer.Ordinal);
+        private static readonly HashSet<string> SemanticOptionalTables = new HashSet<string>(new[] { "smoking_profiles", "pickup_reward_rules", "respawn_profiles", "durability_targets" }, StringComparer.Ordinal);
         private static readonly HashSet<string> SemanticPickupPrefabs = new HashSet<string>(new[] {
             "assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab",
             "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab",
@@ -37,7 +38,7 @@
             "assets/prefabs/npc/m2bradley/bradley_crate.prefab"
         }, StringComparer.Ordinal);
         private static readonly HashSet<string> SemanticIntegerFields = new HashSet<string>(("skin_id stack_limit material_grade strength_rank quality_rank duration_seconds output_count amount seconds_before_end green_grade jungle_grade desert_grade snow_grade required_hits weight world_seed world_size puffs_per_item").Split(' '));
-        private static readonly HashSet<string> SemanticBooleanFields = new HashSet<string>(("allow_cancel confirm_cancel adult_only enabled").Split(' '));
+        private static readonly HashSet<string> SemanticBooleanFields = new HashSet<string>(("allow_cancel confirm_cancel adult_only enabled reduce_wear allow_repair").Split(' '));
         private static readonly HashSet<string> SemanticNumberFields = new HashSet<string>(("numeric_value chance progress_threshold x y z size_x size_y size_z heal_per_puff max_condition puff_interval_seconds dizziness_seconds").Split(' '));
         private static readonly HashSet<string> SemanticOptionalFields = new HashSet<string>(("icon_key description_key menu_family cancel_title_key cancel_body_key monument_key progress_threshold").Split(' '));
         private static readonly HashSet<string> SemanticCommonPlaceholders = new HashSet<string>(("drug_name quality_name remaining_time remaining_seconds").Split(' '));
@@ -208,7 +209,7 @@
                 var row = pair.Value; string item = S(row, "item_id"), group = S(row, "group_id");
                 SemanticRequire(ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" && drugItemIds.Add(item), "drugs", pair.Key, "item_id", "药品须引用独立模组物品");
                 SemanticRequire(I(row, "duration_seconds") > 0 && I(row, "strength_rank") > 0 && I(row, "quality_rank") <= 4, "drugs", pair.Key, "duration_seconds/strength_rank/quality_rank", "非法时长、强度或品质");
-                SemanticRequire(new[] { "night_vision", "deep_breath", "life_boost" }.Contains(group), "drugs", pair.Key, "group_id", "未实现的药效组");
+                SemanticRequire(new[] { "night_vision", "deep_breath", "life_boost", "durability" }.Contains(group), "drugs", pair.Key, "group_id", "未实现的药效组");
                 SemanticRequire(priorities.Add(group + ":" + I(row, "strength_rank") + ":" + I(row, "quality_rank")), "drugs", pair.Key, "quality_rank", "同药效组强度/品质优先级冲突");
                 SemanticRequire(pp.ContainsKey(S(row, "ui_profile_id")) && new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")), "drugs", pair.Key, "ui_profile_id/source_policy", "未知 UI 配置或来源政策");
                 SemanticRequire(S(ii[item], "menu_family").Length > 0, "items", item, "menu_family", "药品缺少二级菜单药种");
@@ -242,10 +243,27 @@
                 var row = pair.Value; string drug = S(row, "drug_id"), kind = S(row, "effect_kind"), mode = S(row, "mode");
                 SemanticRequire(dd.ContainsKey(drug), "drug_effects", pair.Key, "drug_id", "未知药品");
                 string group = S(dd[drug], "group_id");
-                bool supported = group == "night_vision" && kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || group == "deep_breath" && kind == "underwater_breathing" && mode == "free" || group == "life_boost" && kind == "max_health" && mode == "total";
+                bool supported = group == "night_vision" && kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || group == "deep_breath" && kind == "underwater_breathing" && mode == "free" || group == "life_boost" && kind == "max_health" && mode == "total" || group == "durability" && (kind == "durability" && mode == "reduce_wear" || kind == "durability_repair" && mode == "current_max_fraction_per_5s");
                 SemanticRequire(supported && SemanticNumber(row["numeric_value"]) > 0 && effectPairs.Add(drug + ":" + kind), "drug_effects", pair.Key, "effect_kind/mode/numeric_value", "效果类型与组不符、数值无效或重复效果");
             }
             foreach (string drug in dd.Keys) SemanticRequire(ee.Values.Any(e => S(e, "drug_id") == drug), "drugs", drug, "effect", "药品没有效果");
+            var durabilityTargets = SemanticIndex(tables["durability_targets"], "durability_targets", "native_shortname");
+            foreach (var pair in durabilityTargets)
+                SemanticRequire(B(pair.Value, "reduce_wear") || B(pair.Value, "allow_repair"), "durability_targets", pair.Key, "flags", "须启用减耗或修复");
+            foreach (var pair in dd.Where(p => S(p.Value, "group_id") == "durability"))
+            {
+                var row = pair.Value; string item = S(row, "item_id"); int quality = I(row, "quality_rank");
+                var effects = ee.Values.Where(e => S(e, "drug_id") == pair.Key).ToList();
+                var reduction = effects.FirstOrDefault(e => S(e, "effect_kind") == "durability");
+                var repair = effects.FirstOrDefault(e => S(e, "effect_kind") == "durability_repair");
+                SemanticRequire(durabilityTargets.Count > 0 && quality >= 1 && I(row, "strength_rank") == 1 &&
+                    item == "durability.q" + quality && S(ii[item], "native_shortname") == "radiationresisttea" &&
+                    S(ii[item], "menu_family") == "durability", "drugs", pair.Key, "durability", "须为四档独立茶并配置作用白名单");
+                SemanticRequire(reduction != null && SemanticNumber(reduction["numeric_value"]) <= 1,
+                    "drug_effects", pair.Key, "durability", "减耗比例须为 (0,1]");
+                SemanticRequire(repair == null || quality == 4 && SemanticNumber(repair["numeric_value"]) <= 1 &&
+                    SemanticNumber(reduction["numeric_value"]) == 1, "drug_effects", pair.Key, "repair", "仅至纯零磨损药可附带 (0,1] 修复比例");
+            }
             var outputs = new HashSet<string>(StringComparer.Ordinal);
             var bossItems = new HashSet<string>(dd.Values.Where(d => S(d, "source_policy") == "boss_only").Select(d => S(d, "item_id")), StringComparer.Ordinal);
             foreach (var pair in rr)

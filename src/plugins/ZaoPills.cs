@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.3.4")]
+    [Info("ZaoPills", "OWALabuy", "0.4.0")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -170,14 +170,14 @@ namespace Oxide.Plugins
                 Require(S(ii[S(row, "item_id")], "identity_kind") == "custom", "药品必须有独立身份");
                 Require(I(row, "duration_seconds") > 0 && I(row, "strength_rank") >= 0 && I(row, "quality_rank") >= 0 && I(row, "quality_rank") <= 4, "药品时长/等级错误：" + pair.Key);
                 Require(new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")) && pp.ContainsKey(S(row, "ui_profile_id")), "药品来源或 UI 引用错误：" + pair.Key);
-                Require(new[] { "night_vision", "deep_breath", "life_boost" }.Contains(S(row, "group_id")), "未知药效组：" + pair.Key);
+                Require(new[] { "night_vision", "deep_breath", "life_boost", "durability" }.Contains(S(row, "group_id")), "未知药效组：" + pair.Key);
             }
             foreach (var pair in ee)
             {
                 var row = pair.Value;
                 Require(dd.ContainsKey(S(row, "drug_id")), "未知药效药品：" + pair.Key);
                 string kind = S(row, "effect_kind"), mode = S(row, "mode");
-                Require(kind == "max_health" && mode == "total" && F(row, "numeric_value") > 0 || kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || kind == "underwater_breathing" && mode == "free", "不支持的效果/模式：" + pair.Key);
+                Require(kind == "max_health" && mode == "total" && F(row, "numeric_value") > 0 || kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || kind == "underwater_breathing" && mode == "free" || kind == "durability" && mode == "reduce_wear" || kind == "durability_repair" && mode == "current_max_fraction_per_5s", "不支持的效果/模式：" + pair.Key);
             }
             foreach (var pair in dd) Require(ee.Values.Any(x => S(x, "drug_id") == pair.Key), "药品无效果：" + pair.Key);
             var ingredients = new HashSet<string>();
@@ -250,7 +250,7 @@ namespace Oxide.Plugins
                 ready = B(Settings, "enabled") && ProtectionReady();
                 NormalizeLegacyAdminInventory();
                 RefreshPlayerItemIcons();
-                StartEffects(); StartCrafting(); StartHarvesting(); StartSmoking(); StartRespawn(); StartCatalyst();
+                StartDurability(); StartEffects(); StartCrafting(); StartHarvesting(); StartSmoking(); StartRespawn(); StartCatalyst();
                 // Dependency recovery may resume only a completed initialization.
                 coreStarted = true;
             }
@@ -301,7 +301,7 @@ namespace Oxide.Plugins
         private void Unload()
         {
             // A failed state write must not strand another module's patches or UI.
-            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopSmoking, StopRespawn, StopCatalyst, StopEffects })
+            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopSmoking, StopRespawn, StopCatalyst, StopEffects, StopDurability })
                 try { stop(); } catch (Exception ex) { PrintError("模块卸载清理失败：" + ex.Message); }
             try { coreHarmony?.UnpatchAll("owalabuy.zaopills.core"); }
             finally { coreInstance = null; coreStarted = false; ready = false; }
@@ -493,6 +493,8 @@ namespace Oxide.Plugins
                 {
                     case "max_health": facts.Add("总生命上限 " + F(effect, "numeric_value").ToString("0.##", CultureInfo.InvariantCulture) + "，不恢复当前生命"); break;
                     case "underwater_breathing": facts.Add("水下自由呼吸，不消耗氧气罐"); break;
+                    case "durability": facts.Add("使用耐久减耗 " + (F(effect, "numeric_value") * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%"); break;
+                    case "durability_repair": facts.Add("每5秒修复当前手持装备可恢复上限的 " + (F(effect, "numeric_value") * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%（排除0耐久）"); break;
                     case "night_vision": facts.Add(S(effect, "mode") == "green_daylight" ? "个人白天＋绿色滤镜" : "个人白天"); break;
                 }
             }
@@ -567,9 +569,10 @@ namespace Oxide.Plugins
             ["cardroom_bounds"] = "room_id x y z size_x size_y size_z world_seed world_size",
             ["smoking_profiles"] = "item_id heal_per_puff puffs_per_item max_condition puff_interval_seconds dizziness_seconds",
             ["pickup_reward_rules"] = "rule_id target_prefab pool_id enabled",
-            ["respawn_profiles"] = "item_id use_message_key respawn_message_key"
+            ["respawn_profiles"] = "item_id use_message_key respawn_message_key",
+            ["durability_targets"] = "native_shortname reduce_wear allow_repair"
         };
-        private static readonly HashSet<string> SemanticOptionalTables = new HashSet<string>(new[] { "smoking_profiles", "pickup_reward_rules", "respawn_profiles" }, StringComparer.Ordinal);
+        private static readonly HashSet<string> SemanticOptionalTables = new HashSet<string>(new[] { "smoking_profiles", "pickup_reward_rules", "respawn_profiles", "durability_targets" }, StringComparer.Ordinal);
         private static readonly HashSet<string> SemanticPickupPrefabs = new HashSet<string>(new[] {
             "assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab",
             "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab",
@@ -587,7 +590,7 @@ namespace Oxide.Plugins
             "assets/prefabs/npc/m2bradley/bradley_crate.prefab"
         }, StringComparer.Ordinal);
         private static readonly HashSet<string> SemanticIntegerFields = new HashSet<string>(("skin_id stack_limit material_grade strength_rank quality_rank duration_seconds output_count amount seconds_before_end green_grade jungle_grade desert_grade snow_grade required_hits weight world_seed world_size puffs_per_item").Split(' '));
-        private static readonly HashSet<string> SemanticBooleanFields = new HashSet<string>(("allow_cancel confirm_cancel adult_only enabled").Split(' '));
+        private static readonly HashSet<string> SemanticBooleanFields = new HashSet<string>(("allow_cancel confirm_cancel adult_only enabled reduce_wear allow_repair").Split(' '));
         private static readonly HashSet<string> SemanticNumberFields = new HashSet<string>(("numeric_value chance progress_threshold x y z size_x size_y size_z heal_per_puff max_condition puff_interval_seconds dizziness_seconds").Split(' '));
         private static readonly HashSet<string> SemanticOptionalFields = new HashSet<string>(("icon_key description_key menu_family cancel_title_key cancel_body_key monument_key progress_threshold").Split(' '));
         private static readonly HashSet<string> SemanticCommonPlaceholders = new HashSet<string>(("drug_name quality_name remaining_time remaining_seconds").Split(' '));
@@ -758,7 +761,7 @@ namespace Oxide.Plugins
                 var row = pair.Value; string item = S(row, "item_id"), group = S(row, "group_id");
                 SemanticRequire(ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" && drugItemIds.Add(item), "drugs", pair.Key, "item_id", "药品须引用独立模组物品");
                 SemanticRequire(I(row, "duration_seconds") > 0 && I(row, "strength_rank") > 0 && I(row, "quality_rank") <= 4, "drugs", pair.Key, "duration_seconds/strength_rank/quality_rank", "非法时长、强度或品质");
-                SemanticRequire(new[] { "night_vision", "deep_breath", "life_boost" }.Contains(group), "drugs", pair.Key, "group_id", "未实现的药效组");
+                SemanticRequire(new[] { "night_vision", "deep_breath", "life_boost", "durability" }.Contains(group), "drugs", pair.Key, "group_id", "未实现的药效组");
                 SemanticRequire(priorities.Add(group + ":" + I(row, "strength_rank") + ":" + I(row, "quality_rank")), "drugs", pair.Key, "quality_rank", "同药效组强度/品质优先级冲突");
                 SemanticRequire(pp.ContainsKey(S(row, "ui_profile_id")) && new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")), "drugs", pair.Key, "ui_profile_id/source_policy", "未知 UI 配置或来源政策");
                 SemanticRequire(S(ii[item], "menu_family").Length > 0, "items", item, "menu_family", "药品缺少二级菜单药种");
@@ -792,10 +795,27 @@ namespace Oxide.Plugins
                 var row = pair.Value; string drug = S(row, "drug_id"), kind = S(row, "effect_kind"), mode = S(row, "mode");
                 SemanticRequire(dd.ContainsKey(drug), "drug_effects", pair.Key, "drug_id", "未知药品");
                 string group = S(dd[drug], "group_id");
-                bool supported = group == "night_vision" && kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || group == "deep_breath" && kind == "underwater_breathing" && mode == "free" || group == "life_boost" && kind == "max_health" && mode == "total";
+                bool supported = group == "night_vision" && kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || group == "deep_breath" && kind == "underwater_breathing" && mode == "free" || group == "life_boost" && kind == "max_health" && mode == "total" || group == "durability" && (kind == "durability" && mode == "reduce_wear" || kind == "durability_repair" && mode == "current_max_fraction_per_5s");
                 SemanticRequire(supported && SemanticNumber(row["numeric_value"]) > 0 && effectPairs.Add(drug + ":" + kind), "drug_effects", pair.Key, "effect_kind/mode/numeric_value", "效果类型与组不符、数值无效或重复效果");
             }
             foreach (string drug in dd.Keys) SemanticRequire(ee.Values.Any(e => S(e, "drug_id") == drug), "drugs", drug, "effect", "药品没有效果");
+            var durabilityTargets = SemanticIndex(tables["durability_targets"], "durability_targets", "native_shortname");
+            foreach (var pair in durabilityTargets)
+                SemanticRequire(B(pair.Value, "reduce_wear") || B(pair.Value, "allow_repair"), "durability_targets", pair.Key, "flags", "须启用减耗或修复");
+            foreach (var pair in dd.Where(p => S(p.Value, "group_id") == "durability"))
+            {
+                var row = pair.Value; string item = S(row, "item_id"); int quality = I(row, "quality_rank");
+                var effects = ee.Values.Where(e => S(e, "drug_id") == pair.Key).ToList();
+                var reduction = effects.FirstOrDefault(e => S(e, "effect_kind") == "durability");
+                var repair = effects.FirstOrDefault(e => S(e, "effect_kind") == "durability_repair");
+                SemanticRequire(durabilityTargets.Count > 0 && quality >= 1 && I(row, "strength_rank") == 1 &&
+                    item == "durability.q" + quality && S(ii[item], "native_shortname") == "radiationresisttea" &&
+                    S(ii[item], "menu_family") == "durability", "drugs", pair.Key, "durability", "须为四档独立茶并配置作用白名单");
+                SemanticRequire(reduction != null && SemanticNumber(reduction["numeric_value"]) <= 1,
+                    "drug_effects", pair.Key, "durability", "减耗比例须为 (0,1]");
+                SemanticRequire(repair == null || quality == 4 && SemanticNumber(repair["numeric_value"]) <= 1 &&
+                    SemanticNumber(reduction["numeric_value"]) == 1, "drug_effects", pair.Key, "repair", "仅至纯零磨损药可附带 (0,1] 修复比例");
+            }
             var outputs = new HashSet<string>(StringComparer.Ordinal);
             var bossItems = new HashSet<string>(dd.Values.Where(d => S(d, "source_policy") == "boss_only").Select(d => S(d, "item_id")), StringComparer.Ordinal);
             foreach (var pair in rr)
@@ -1220,6 +1240,8 @@ private void CraftCommitLayout(ItemContainer container, List<CraftSlot> layout, 
 }
 private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
+    if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
+    { Notice(p, "耐久药模块暂未就绪，本次未移动或消耗材料。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
     { Notice(p, "重生药接口未就绪，未扣除材料。"); return; }
     if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
@@ -1247,6 +1269,8 @@ private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool m
 }
 private void CraftFill(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
+    if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
+    { Notice(p, "耐久药模块暂未就绪，本次未移动或消耗材料。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
     { Notice(p, "重生药接口未就绪，未搬入材料。"); return; }
     if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
@@ -1343,6 +1367,7 @@ private string CraftFamilyTitle(string family)
 {
     switch (family)
     {
+        case "durability": return "耐久药";
         case "night_vision": return "夜视药";
         case "deep_breath": return "深海呼吸药剂";
         case "blue_small": return "蓝色小药丸";
@@ -1872,6 +1897,9 @@ private void PruneHarvestData()
             public float MaxHealth;
             public bool FreeBreathing;
             public string VisionMode;
+            public float DurabilityReduction;
+            public float DurabilityRepairFraction;
+            public double DurabilityRepairPhase;
             public HashSet<string> RemindersSent = new HashSet<string>();
         }
 
@@ -1975,7 +2003,12 @@ private void PruneHarvestData()
                 if (active == null || string.IsNullOrEmpty(active.InstanceId) || active.Remaining <= 0 ||
                         double.IsNaN(active.Remaining) || double.IsInfinity(active.Remaining) ||
                         active.MaxHealth < 0 || float.IsNaN(active.MaxHealth) || float.IsInfinity(active.MaxHealth) ||
-                        !string.Equals(group, active.GroupId, StringComparison.Ordinal))
+                        !string.Equals(group, active.GroupId, StringComparison.Ordinal) ||
+                        active.DurabilityReduction < 0 || active.DurabilityReduction > 1 || float.IsNaN(active.DurabilityReduction) ||
+                        active.DurabilityRepairFraction < 0 || active.DurabilityRepairFraction > 1 || float.IsNaN(active.DurabilityRepairFraction) ||
+                        active.DurabilityRepairPhase < 0 || active.DurabilityRepairPhase >= 5 || double.IsNaN(active.DurabilityRepairPhase) ||
+                        (group == "durability" && active.DurabilityReduction <= 0) ||
+                        (active.DurabilityRepairFraction > 0 && (group != "durability" || active.Quality != 4 || active.DurabilityReduction != 1)))
                         groups.Remove(group);
                     else if (active.RemindersSent == null) active.RemindersSent = new HashSet<string>();
                 }
@@ -2187,6 +2220,8 @@ private void PruneHarvestData()
             {
                 switch (S(effect, "effect_kind"))
                 {
+                    case "durability": active.DurabilityReduction = F(effect, "numeric_value"); break;
+                    case "durability_repair": active.DurabilityRepairFraction = F(effect, "numeric_value"); break;
                     case "max_health": active.MaxHealth = F(effect, "numeric_value"); break;
                     case "underwater_breathing": active.FreeBreathing = F(effect, "numeric_value") > 0; break;
                     case "night_vision": active.VisionMode = S(effect, "mode"); break;
@@ -2199,7 +2234,7 @@ private void PruneHarvestData()
 
         private bool EffectRendererAvailable(ActiveDrug active)
         {
-            if (!effectPatchesReady) return false;
+            if (!effectPatchesReady || (active.GroupId == "durability" && !durabilityReady)) return false;
             if (string.IsNullOrEmpty(active.VisionMode)) return true;
             if (effectEnvironment == null || effectEnvironment.IsDestroyed) return false;
             // A native NVG renderer without occupying an attire slot is not yet
@@ -2495,6 +2530,7 @@ private void PruneHarvestData()
                     if (reminders && player.IsConnected && !player.IsDead()) Notice(player, EffectDisplayName(active) + "药效已结束。");
                     continue;
                 }
+                if (group == "durability") AdvanceDurabilityRepair(player, active, elapsed);
                 foreach (JObject reminder in Rows("buff_reminders").Where(row => S(row, "profile_id") == active.UiProfile))
                 {
                     string reminderId = S(reminder, "reminder_id");
@@ -2957,6 +2993,96 @@ private void PruneHarvestData()
             CuiHelper.DestroyUi(player, EffectConfirmPanel);
             CuiHelper.DestroyUi(player, EffectReminderPanel);
             CuiHelper.DestroyUi(player, EffectVisionPanel);
+        }
+
+        // --- Durability ---
+        // Player-owned durability effects. Native wear is adjusted once through
+        // OnLoseCondition; incremental repair never invokes DoRepair/max loss.
+        private bool durabilityReady;
+        private readonly Dictionary<string, JObject> durabilityTargets = new Dictionary<string, JObject>(StringComparer.Ordinal);
+
+        private bool IsDurabilityItem(string id)
+        {
+            JObject definition;
+            return items.TryGetValue(id, out definition) && S(definition, "menu_family") == "durability";
+        }
+
+        private void StartDurability()
+        {
+            durabilityReady = false;
+            durabilityTargets.Clear();
+            foreach (JObject row in Rows("durability_targets"))
+            {
+                string name = S(row, "native_shortname");
+                ItemDefinition definition = ItemManager.FindItemDefinition(name);
+                if (definition == null || !definition.condition.enabled || !definition.isHoldable)
+                {
+                    PrintError("Durability whitelist item unavailable or not a held condition item: " + name);
+                    return;
+                }
+                durabilityTargets.Add(name, row);
+            }
+            durabilityReady = durabilityTargets.Count > 0;
+        }
+
+        private void StopDurability()
+        {
+            durabilityReady = false;
+            durabilityTargets.Clear();
+        }
+
+        private bool DurabilityPlayerEligible(BasePlayer player)
+        {
+            return ready && durabilityReady && effectPatchesReady && !effectPaused &&
+                !effectLoadingFailed && !effectPersistenceFailed && player != null &&
+                player.IsConnected && !player.IsDead() && !player.IsSleeping() &&
+                !player.IsWounded() && !player.IsRestrained && player.CanInteract();
+        }
+
+        private bool DurabilityTarget(Item item, BasePlayer player, string flag)
+        {
+            JObject target;
+            // Resolve registered identities before the vanilla carrier whitelist:
+            // cat_claw/huazi and any future registered mod item never inherit it.
+            return item != null && item.info != null && item.hasCondition &&
+                item.condition > 0 && item.maxCondition > 0 && !IsCustom(item) &&
+                item.GetOwnerPlayer() == player && player.GetActiveItem() == item &&
+                durabilityTargets.TryGetValue(item.info.shortname, out target) && B(target, flag);
+        }
+
+        private void OnLoseCondition(Item item, ref float amount)
+        {
+            if (amount <= 0 || float.IsNaN(amount) || float.IsInfinity(amount) || item == null) return;
+            BasePlayer player = item.GetOwnerPlayer();
+            if (!DurabilityPlayerEligible(player) || !DurabilityTarget(item, player, "reduce_wear")) return;
+            // Settle expiry before granting a benefit; never use a cached expired drug.
+            AdvancePlayerEffects(player, Time.realtimeSinceStartupAsDouble, false);
+            if (!DurabilityPlayerEligible(player)) return;
+            Dictionary<string, ActiveDrug> groups = PlayerEffects(player.userID);
+            ActiveDrug active;
+            if (groups == null || !groups.TryGetValue("durability", out active) || active.Remaining <= 0) return;
+            amount *= 1f - Mathf.Clamp01(active.DurabilityReduction);
+        }
+
+        private static bool DurabilityRepairDue(ActiveDrug active, double elapsed, bool eligible)
+        {
+            if (!eligible || active.DurabilityRepairFraction <= 0 || active.Remaining <= 0)
+            { active.DurabilityRepairPhase = 0; return false; }
+            if (elapsed <= 0 || double.IsNaN(elapsed) || double.IsInfinity(elapsed)) return false;
+            double total = active.DurabilityRepairPhase + elapsed;
+            active.DurabilityRepairPhase = total % 5d;
+            // At most one tick after a stalled server. No backlog of free repairs.
+            return total >= 5d;
+        }
+
+        private void AdvanceDurabilityRepair(BasePlayer player, ActiveDrug active, double elapsed)
+        {
+            Item held = player.GetActiveItem();
+            bool eligible = DurabilityPlayerEligible(player) && DurabilityTarget(held, player, "allow_repair");
+            if (!DurabilityRepairDue(active, elapsed, eligible)) return;
+            float before = held.condition;
+            held.RepairCondition(held.maxCondition * active.DurabilityRepairFraction);
+            if (held.condition != before) held.MarkDirty();
         }
 
         // --- Smoking ---
@@ -4140,6 +4266,7 @@ private void CatalystDeliver(string key)
             string id;
             if (!ready || !configValid || !customBindings.TryGetValue(Binding(shortname, skin), out id)
                 || !drugs.Values.Any(row => S(row, "item_id") == id) && SmokingProfile(id) == null && RespawnProfile(id) == null) return null;
+            if (IsDurabilityItem(id) && !durabilityReady) return null;
             if (SmokingProfile(id) != null && !smokingReady || RespawnProfile(id) != null && !RespawnReady) return null;
             return id;
         }
@@ -4224,6 +4351,7 @@ private void AdminStatus(ConsoleSystem.Arg arg)
         " organTargets=" + Rows("organ_targets").Count(row => B(row, "enabled")) +
         " lootRules=" + Rows("loot_container_rules").Count(row => B(row, "enabled")) +
         " smokingProfiles=" + Rows("smoking_profiles").Count() +
+        " durabilityReady=" + durabilityReady + " durabilityTargets=" + durabilityTargets.Count +
         " smokingReady=" + smokingReady + " respawnReady=" + RespawnReady +
         " respawnProfiles=" + Rows("respawn_profiles").Count() + " respawnReview=" + (respawnStore?.Players?.Values.Count(r => r != null && r.State == "review") ?? 0) +
         " catalystSourcesReady=" + catalystSourcesReady +
