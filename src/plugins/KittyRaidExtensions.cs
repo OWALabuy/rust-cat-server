@@ -245,7 +245,7 @@ namespace Oxide.Plugins
         private void ShowPools(BasePlayer player)
         {
             Tell(player, "用法：/buyraid <难度>。仅买家及购买时的队友可进入。\n" +
-                string.Join("\n", settings.Pools.Select(p => $"{p.Key} — {p.Value.DisplayName}，{p.Value.Price:0.##} 猫币，{p.Value.Templates.Count} 个模板")));
+                string.Join("\n", settings.Pools.Select(p => $"{p.Key} — {p.Value.DisplayName}，{p.Value.Price:0.##} 猫币")));
         }
 
         private void PurchaseRaid(BasePlayer player, string poolKey, bool free)
@@ -256,7 +256,7 @@ namespace Oxide.Plugins
             {
                 var uncertain = ledger.Purchases.LastOrDefault(p => p.Owner == player.userID && Policy.NeedsReview(p.State));
                 if (uncertain != null) { uncertain.State = "review"; uncertain.Note = ex.Message; SaveLedger(); }
-                PrintError(ex.ToString()); Tell(player, "购买处理中断，请联系管理员检查 kittyraid.ledger，勿重复付款。");
+                PrintError(ex.ToString()); Tell(player, "购买结果待核对，请联系管理员，勿重复付款。");
             }
             finally { busyPlayers.Remove(player.userID); }
         }
@@ -265,7 +265,7 @@ namespace Oxide.Plugins
         {
             if (!initialized || stopping || !settings.Enabled || !BridgeReady()) { Tell(player, "突袭服务未就绪。"); return; }
             if (!settings.Pools.TryGetValue(poolKey, out var pool)) { ShowPools(player); return; }
-            if (pool.Templates.Count == 0) { Tell(player, "这档难度还没有基地模板，不会扣钱。"); return; }
+            if (pool.Templates.Count == 0) { Tell(player, "此难度暂不可用，未扣款，请稍后重试。"); return; }
             if (ledger.Purchases.Any(p => p.Owner == player.userID && p.State == "review")) { Tell(player, "你有待核对的付款记录，请联系管理员。"); return; }
             if (ledger.Purchases.Count(p => !p.Public && Policy.IsOpen(p.State)) >= settings.MaxConcurrent) { Tell(player, "当前突袭已满，请稍后再试。"); return; }
             if (ledger.Purchases.Any(p => Policy.IsOpen(p.State) && (p.Owner == player.userID || p.Members.Contains(player.userID))))
@@ -280,9 +280,9 @@ namespace Oxide.Plugins
             { Tell(player, "队友正在参加其他突袭，请先完成它。"); return; }
             var template = pool.Templates[UnityEngine.Random.Range(0, pool.Templates.Count)];
             var validation = RaidableBases.Call("KittyValidate", template, pool.LootTable) as string;
-            if (validation != null) { Tell(player, "模板尚未就绪：" + validation); return; }
+            if (validation != null) { PrintWarning("Raid template unavailable: " + validation); Tell(player, "此难度暂不可用，请联系管理员。"); return; }
             double price = free ? 0 : pool.Price;
-            if (price > 0 && Economics == null) { Tell(player, "Economics 未加载，不会扣钱。"); return; }
+            if (price > 0 && Economics == null) { Tell(player, "购买暂不可用，未扣款，请稍后重试。"); return; }
             var purchase = new Purchase { Id = Guid.NewGuid().ToString("N"), Owner = player.userID, Members = members,
                 Pool = poolKey, Template = template, Price = price, State = "debit_intent", Created = Now };
             ledger.Purchases.Add(purchase);
@@ -293,14 +293,14 @@ namespace Oxide.Plugins
                 purchase.State = Equals(debit, false) ? "closed" : "review";
                 purchase.Note = Equals(debit, false) ? "Withdraw rejected" : "Withdraw result unknown; inspect Economics log";
                 SaveLedger();
-                Tell(player, Equals(debit, false) ? "余额不足或 Economics 拒绝扣款。" : "扣款结果未知，请管理员核对交易日志。");
+                Tell(player, Equals(debit, false) ? "扣款被拒绝，请检查余额；余额充足时联系管理员。" : "扣款结果待核对，请联系管理员，勿重复付款。");
                 return;
             }
             purchase.State = "queued";
             SaveLedger();
             var error = RaidableBases.Call("KittySpawn", purchase.Id, template, player, pool.Radius, pool.LootTable,
                 members, "Private PVE | " + EnglishDifficulty(poolKey), pool.MarkerColor) as string;
-            if (error != null) { CancelAndRefund(purchase, error); Tell(player, "生成失败：" + error); return; }
+            if (error != null) { CancelAndRefund(purchase, error); PrintWarning("Raid creation failed: " + error); Tell(player, "基地未能生成，请联系管理员核对退款。"); return; }
             Tell(player, $"已提交 {pool.DisplayName} 突袭，费用 {price:0.##} 猫币。正在寻找位置；失败或超时将退款。");
         }
 

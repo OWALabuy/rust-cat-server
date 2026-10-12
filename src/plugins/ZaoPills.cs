@@ -491,14 +491,14 @@ namespace Oxide.Plugins
             {
                 switch (S(effect, "effect_kind"))
                 {
-                    case "max_health": facts.Add("总生命上限 " + F(effect, "numeric_value").ToString("0.##", CultureInfo.InvariantCulture) + "，不恢复当前生命"); break;
-                    case "underwater_breathing": facts.Add("水下自由呼吸，不消耗氧气罐"); break;
+                    case "max_health": facts.Add("生命上限 " + F(effect, "numeric_value").ToString("0.##", CultureInfo.InvariantCulture) + "，不补血"); break;
+                    case "underwater_breathing": facts.Add("水下自由呼吸，不占氧气罐装备位"); break;
                     case "durability": facts.Add("使用耐久减耗 " + (F(effect, "numeric_value") * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%"); break;
                     case "durability_repair": facts.Add("每5秒修复当前手持装备可恢复上限的 " + (F(effect, "numeric_value") * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%（排除0耐久）"); break;
                     case "night_vision": facts.Add(S(effect, "mode") == "green_daylight" ? "个人白天＋绿色滤镜" : "个人白天"); break;
                 }
             }
-            facts.Add("持续 " + duration + "（累计在线，离线暂停，死亡保留）");
+            facts.Add("持续 " + duration + "（在线计时）");
             return string.Join("；", facts);
         }
         private string Msg(string key, Dictionary<string, string> values = null)
@@ -1051,7 +1051,7 @@ private void CraftCommand(ConsoleSystem.Arg arg)
         if (!craftLocks.Add(key)) return;
         try
         {
-            if (s.IsOn()) { Notice(p, "原版调制正在进行，请先停止。"); return; }
+            if (s.IsOn()) { Notice(p, "调制台正在调制，请先停止。"); return; }
             if (action == "fill") CraftFill(p, s, recipe, maximum); else CraftMake(p, s, recipe, maximum);
         }
         catch (Exception e) { PrintError("Craft operation failed: " + e); Notice(p, "操作失败，已恢复材料。"); }
@@ -1099,7 +1099,9 @@ private void ShowCraft(BasePlayer p)
     string description = Msg(S(product, "description_key"));
     if (string.IsNullOrWhiteSpace(description)) description = S(product, "display_name");
     string facts = DrugFacts(S(chosen, "output_item_id"));
-    if (!string.IsNullOrWhiteSpace(facts)) description += "\n\n" + facts;
+    if (!string.IsNullOrWhiteSpace(facts)) description = facts + "\n" + description;
+    if (drugs.Values.Any(d => S(d, "item_id") == S(chosen, "output_item_id")))
+        description += "\n离线暂停，普通死亡保留；同档刷新，更强替换，不叠加。";
     // Conservative height allows narrower aspect ratios and long configured descriptions to scroll.
     int descriptionHeight = Math.Max(82, description.Split('\n').Sum(line => Math.Max(1, (line.Length + 27) / 28)) * 17 + 8);
     string descriptionScroll = CraftUi + ".description";
@@ -1113,11 +1115,11 @@ private void ShowCraft(BasePlayer p)
     ui.Add(new CuiElement { Name = CraftUi + ".fillIcon", Parent = CraftUi, Components = {
         new CuiButtonComponent { Command = "zao.craft fill " + selected, Color = "0 0 0 0" },
         CraftRect("1 0", "1 0", "-80 54", "-16 118") } });
-    CraftText(ui, CraftUi, "点击填1份", CraftRect("1 0", "1 0", "-82 39", "-12 53"), 10);
+    CraftText(ui, CraftUi, "从背包填料", CraftRect("1 0", "1 0", "-82 39", "-12 53"), 10);
     string actions = CraftUi + ".actions";
     ui.Add(new CuiElement { Name = actions, Parent = CraftUi, Components = { new CuiImageComponent { Color = "0 0 0 0" }, CraftRect("0 0", "1 0", "160 8", "-12 32") } });
-    CraftAction(ui, actions, "填1份 / Shift最大", "zao.craft fill " + selected, CraftRect("0 0", "0.30 1", "0 0", "-4 0"));
-    CraftAction(ui, actions, "填最大量", "zao.craft fill " + selected + " max", CraftRect("0.30 0", "0.52 1", "0 0", "-4 0"));
+    CraftAction(ui, actions, "从背包填1份", "zao.craft fill " + selected, CraftRect("0 0", "0.30 1", "0 0", "-4 0"));
+    CraftAction(ui, actions, "从背包填最大量", "zao.craft fill " + selected + " max", CraftRect("0.30 0", "0.52 1", "0 0", "-4 0"));
     CraftAction(ui, actions, "合成1份", "zao.craft make " + selected + " 1", CraftRect("0.52 0", "0.74 1", "0 0", "-4 0"), true);
     CraftAction(ui, actions, "合成最大量", "zao.craft make " + selected + " max", CraftRect("0.74 0", "1 1", "0 0", "0 0"), true);
     CuiHelper.AddUi(p, ui);
@@ -1241,15 +1243,15 @@ private void CraftCommitLayout(ItemContainer container, List<CraftSlot> layout, 
 private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
     if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
-    { Notice(p, "502胶水模块暂未就绪，本次未移动或消耗材料。"); return; }
+    { Notice(p, "此药暂不能制作，材料未消耗，请联系管理员。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
-    { Notice(p, "重生药接口未就绪，未扣除材料。"); return; }
+    { Notice(p, "此药暂不能制作，材料未消耗，请联系管理员。"); return; }
     if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
-    { Notice(p, "华子模块暂未就绪，本次未消耗材料。"); return; }
+    { Notice(p, "此药暂不能制作，材料未消耗，请联系管理员。"); return; }
     List<JObject> inputs = CraftInputs(recipe); int possible = CraftMaximum(inputs, station.inventory.itemList);
     long outputBound = (long)station.inventory.capacity * StackLimit(S(recipe, "output_item_id")) / I(recipe, "output_count");
     int count = maximum ? Math.Min(possible, (int)Math.Min(int.MaxValue, outputBound)) : 1;
-    if (possible < count || count == 0) { Notice(p, "调制台内材料不足。"); return; }
+    if (possible < count || count == 0) { Notice(p, "调制台材料不足，请按配方补齐。"); return; }
     List<CraftSlot> layout = null;
     for (; count > 0; count--)
     {
@@ -1265,19 +1267,20 @@ private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool m
     if (count == 0) { Notice(p, "调制台没有空间容纳成品。"); return; }
     var needs = inputs.ToDictionary(r => S(r, "input_item_id"), r => checked(I(r, "amount") * count));
     List<CraftHeld> held = CraftReserve(station.inventory.itemList.ToList(), needs);
-    CraftCommitLayout(station.inventory, layout, held, true); Notice(p, "已合成 " + count + " 份。");
+    CraftCommitLayout(station.inventory, layout, held, true);
+    if (maximum && count < possible) Notice(p, "已合成 " + count + " 份；调制台空间不足，余料保留。");
 }
 private void CraftFill(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
     if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
-    { Notice(p, "502胶水模块暂未就绪，本次未移动或消耗材料。"); return; }
+    { Notice(p, "此配方暂不可用，材料未搬入，请联系管理员。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
-    { Notice(p, "重生药接口未就绪，未搬入材料。"); return; }
+    { Notice(p, "此配方暂不可用，材料未搬入，请联系管理员。"); return; }
     if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
-    { Notice(p, "华子模块暂未就绪，本次未移动材料。"); return; }
+    { Notice(p, "此配方暂不可用，材料未搬入，请联系管理员。"); return; }
     List<JObject> inputs = CraftInputs(recipe); List<Item> backpack = CraftBackpack(p);
     int possible = CraftMaximum(inputs, backpack.Concat(station.inventory.itemList)); int count = maximum ? possible : 1;
-    if (possible < count || count == 0) { Notice(p, "背包和调制台内材料不足。"); return; }
+    if (possible < count || count == 0) { Notice(p, "背包和调制台材料不足，请按配方补齐。"); return; }
     Dictionary<string, int> needs; List<CraftSlot> layout;
     if (maximum)
     {
@@ -2266,7 +2269,7 @@ private void PruneHarvestData()
             ActiveDrug next = EffectFromDefinition(drug);
             if (next == null || !EffectRendererAvailable(next))
             {
-                Notice(player, "该药品效果接口尚未完成验证，药品未消耗。");
+                Notice(player, "此药暂不能使用，药品未消耗，请联系管理员。");
                 return false;
             }
             AdvancePlayerEffects(player, Time.realtimeSinceStartupAsDouble, false);
@@ -2275,7 +2278,7 @@ private void PruneHarvestData()
             groups.TryGetValue(next.GroupId, out current);
             if (EffectPriority(next.Strength, next.Quality, current) < 0)
             {
-                Notice(player, "当前已有更高规格或品质的同类药效，请先在药效菜单结束它。药品未消耗。");
+                Notice(player, "已有更强的同类药效，本次未服用。");
                 return false;
             }
             // Durable state must succeed BEFORE touching the item. A failed atomic
@@ -2285,7 +2288,7 @@ private void PruneHarvestData()
             {
                 if (current == null) groups.Remove(next.GroupId); else groups[next.GroupId] = current;
                 if (groups.Count == 0) effectStore.Players.Remove(player.userID);
-                Notice(player, "药效保存失败，药品未消耗，请稍后再试。");
+                Notice(player, "服用失败，药品未消耗，请稍后再试。");
                 return false;
             }
             // Match the verified native UseItem implementation directly for this
@@ -2786,10 +2789,10 @@ private void PruneHarvestData()
                     FontSize = 13, Align = TextAnchor.MiddleLeft }, RectTransform = { AnchorMin = "0.17 0.05", AnchorMax = "0.78 0.95" } }, rowName, rowName + ".text");
                 if (profile != null && B(profile, "allow_cancel"))
                     ui.Add(new CuiButton { Button = { Command = "zao.buff.cancel " + active.InstanceId, Color = "0.45 0.20 0.18 1" },
-                        Text = { Text = "结束", FontSize = 14, Align = TextAnchor.MiddleCenter },
+                        Text = { Text = "结束（不退药）", FontSize = 12, Align = TextAnchor.MiddleCenter },
                         RectTransform = { AnchorMin = "0.80 0.3", AnchorMax = "0.98 0.75" } }, rowName);
             }
-            ui.Add(new CuiLabel { Text = { Text = "按剩余时间排序 · 离线暂停，普通死亡保留 · 可滚动查看", FontSize = 12, Align = TextAnchor.MiddleCenter },
+            ui.Add(new CuiLabel { Text = { Text = "离线暂停，普通死亡保留", FontSize = 12, Align = TextAnchor.MiddleCenter },
                 RectTransform = { AnchorMin = "0.20 0.025", AnchorMax = "0.80 0.09" } }, EffectPanel);
             CuiHelper.AddUi(player, ui);
         }
@@ -2806,7 +2809,12 @@ private void PruneHarvestData()
         {
             JObject profile = EffectProfile(active);
             string summary = profile == null ? "" : Msg(S(profile, "summary_key"), EffectTemplateValues(player, active));
-            return EffectDisplayName(active) + "  ·  " + EffectQuality(active.Quality) + "\n剩余 " + EffectTime(active.Remaining) + "（在线）\n" + summary;
+            if (active.GroupId == "night_vision" && active.VisionMode == "green_daylight") summary += "，绿色滤镜";
+            if (active.GroupId == "life_boost") summary = "生命上限 " + player.MaxHealth().ToString("0.##", CultureInfo.InvariantCulture);
+            if (active.GroupId == "durability")
+                summary = "耐久减耗 " + (active.DurabilityReduction * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%" +
+                    (active.DurabilityRepairFraction > 0 ? "；每5秒修复可恢复上限的 " + (active.DurabilityRepairFraction * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%" : "") + "\n仅指定手持装备；华子、猫爪除外";
+            return EffectDisplayName(active) + "\n剩余 " + EffectTime(active.Remaining) + "\n" + summary;
         }
 
         [ConsoleCommand("zao.buff.open")]
@@ -2903,7 +2911,7 @@ private void PruneHarvestData()
             if (!WriteEffectState())
             {
                 groups[active.GroupId] = current;
-                Notice(player, "药效保存失败，尚未结束药效，请稍后再试。");
+                Notice(player, "未能结束药效，请稍后再试。");
                 return;
             }
             if (groups.Count == 0) effectStore.Players.Remove(player.userID);
@@ -2916,7 +2924,6 @@ private void PruneHarvestData()
             player.SendNetworkUpdate();
             WriteEffectState();
             if (effectOpenPanels.Contains(player.userID)) ShowEffectPanel(player);
-            Notice(player, "已结束" + EffectDisplayName(active) + "，药品与剩余时间不退还。");
         }
 
         [ConsoleCommand("zao.buff.book")]
@@ -2933,7 +2940,7 @@ private void PruneHarvestData()
 
         private void ShowEffectBook(BasePlayer player, int requestedPage)
         {
-            const int perPage = 3;
+            const int perPage = 2;
             List<JObject> variants = drugs.Values.OrderBy(row => S(row, "group_id"))
                 .ThenBy(row => I(row, "strength_rank")).ThenBy(row => I(row, "quality_rank")).ToList();
             int maxPage = Math.Max(0, (variants.Count - 1) / perPage);
@@ -2943,34 +2950,109 @@ private void PruneHarvestData()
             ui.Add(new CuiPanel { Image = { Color = "0.09 0.11 0.10 0.98" },
                 RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-325 -260", OffsetMax = "325 260" }, CursorEnabled = false }, "Inventory", EffectPanel);
             ui.Add(new CuiLabel { Text = { Text = "化学极乐 · 药品说明", FontSize = 20, Align = TextAnchor.MiddleLeft },
-                RectTransform = { AnchorMin = "0.03 0.90", AnchorMax = "0.65 0.99" } }, EffectPanel);
+                RectTransform = { AnchorMin = "0.03 0.90", AnchorMax = "0.43 0.99" } }, EffectPanel);
             ui.Add(new CuiButton { Button = { Command = "zao.buff.open", Color = "0.2 0.3 0.23 1" },
                 Text = { Text = "当前药效", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.65 0.925", AnchorMax = "0.82 0.98" } }, EffectPanel);
             ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = "0.3 0.15 0.15 1" },
                 Text = { Text = "关闭", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.84 0.925", AnchorMax = "0.97 0.98" } }, EffectPanel);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = "0.2 0.3 0.23 1" },
+                Text = { Text = "采集与装备", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.44 0.925", AnchorMax = "0.63 0.98" } }, EffectPanel);
             for (int index = 0; index < Math.Min(perPage, variants.Count - page * perPage); index++)
             {
                 JObject drug = variants[page * perPage + index], definition;
                 if (!items.TryGetValue(S(drug, "item_id"), out definition)) continue;
-                float top = 0.89f - index * 0.26f;
+                float top = 0.89f - index * 0.39f;
                 string rowName = EffectPanel + ".book." + index;
                 ui.Add(new CuiPanel { Image = { Color = "0.16 0.19 0.16 1" },
-                    RectTransform = { AnchorMin = "0.025 " + (top - 0.245f).ToString(CultureInfo.InvariantCulture), AnchorMax = "0.975 " + top.ToString(CultureInfo.InvariantCulture) } }, EffectPanel, rowName);
-                AddItemIcon(ui, rowName, definition, new CuiRectTransformComponent { AnchorMin = "0.015 0.58", AnchorMax = "0.10 0.95" });
+                    RectTransform = { AnchorMin = "0.025 " + (top - 0.375f).ToString(CultureInfo.InvariantCulture), AnchorMax = "0.975 " + top.ToString(CultureInfo.InvariantCulture) } }, EffectPanel, rowName);
+                AddItemIcon(ui, rowName, definition, new CuiRectTransformComponent { AnchorMin = "0.015 0.68", AnchorMax = "0.10 0.95" });
                 string name = S(definition, "display_name");
                 string summary = DrugFacts(S(drug, "item_id"));
-                string policy = S(drug, "source_policy") == "boss_only" ? " · Boss 专属，无制作配方" : "";
-                ui.Add(new CuiLabel { Text = { Text = name + "  ·  " + EffectQuality(I(drug, "quality_rank")) + policy,
+                ui.Add(new CuiLabel { Text = { Text = name,
                     FontSize = 15, Align = TextAnchor.MiddleLeft }, RectTransform = { AnchorMin = "0.12 0.67", AnchorMax = "0.98 0.97" } }, rowName);
                 ui.Add(new CuiLabel { Text = { Text = summary + "\n" + Msg(S(definition, "description_key")),
                     FontSize = 13, Align = TextAnchor.UpperLeft }, RectTransform = { AnchorMin = "0.03 0.06", AnchorMax = "0.97 0.64" } }, rowName);
             }
-            ui.Add(new CuiLabel { Text = { Text = (page + 1) + " / " + (maxPage + 1) + " · 图鉴浏览不会搬料或消耗药品", FontSize = 12, Align = TextAnchor.MiddleCenter },
+            ui.Add(new CuiLabel { Text = { Text = (page + 1) + " / " + (maxPage + 1), FontSize = 12, Align = TextAnchor.MiddleCenter },
                 RectTransform = { AnchorMin = "0.20 0.015", AnchorMax = "0.80 0.085" } }, EffectPanel);
+            ui.Add(new CuiLabel { Text = { Text = "离线暂停，普通死亡保留；同档刷新，更强替换，不叠加。", FontSize = 12, Align = TextAnchor.MiddleCenter },
+                RectTransform = { AnchorMin = "0.03 0.09", AnchorMax = "0.97 0.125" } }, EffectPanel);
             if (page > 0) ui.Add(new CuiButton { Button = { Command = "zao.buff.book " + (page - 1), Color = "0.25 0.3 0.25 1" },
                 Text = { Text = "上一页", FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.03 0.025", AnchorMax = "0.18 0.08" } }, EffectPanel);
             if (page < maxPage) ui.Add(new CuiButton { Button = { Command = "zao.buff.book " + (page + 1), Color = "0.25 0.3 0.25 1" },
                 Text = { Text = "下一页", FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.82 0.025", AnchorMax = "0.97 0.08" } }, EffectPanel);
+            CuiHelper.AddUi(player, ui);
+        }
+
+        [ConsoleCommand("zao.buff.lists")]
+        private void EffectListsCommand(ConsoleSystem.Arg arg)
+        {
+            BasePlayer player = arg.Player();
+            if (!ready || player == null || !player.IsConnected || player.IsDead()) return;
+            effectOpenPanels.Remove(player.userID);
+            effectCancelRequests.Remove(player.userID);
+            effectRenderedRows.Remove(player.userID);
+            CuiHelper.DestroyUi(player, EffectConfirmPanel);
+            ShowEffectLists(player, arg.GetString(0, "equipment") == "targets");
+        }
+
+        private static string HarvestTargetName(string prefab)
+        {
+            if (prefab.Contains("scientist")) return prefab.Contains("heavy") ? "重装科学家（指定类型）" : "普通科学家（指定类型）";
+            var names = new Dictionary<string, string> {
+                ["chicken"] = "鸡", ["boar"] = "野猪", ["stag"] = "鹿", ["snake"] = "蛇", ["cow"] = "奶牛", ["bull"] = "公牛",
+                ["sheep"] = "羊", ["rabbit"] = "兔", ["squirrel"] = "松鼠", ["frog"] = "青蛙", ["seaturtle"] = "海龟",
+                ["wolf2"] = "狼", ["bear"] = "熊", ["polarbear"] = "北极熊", ["tiger"] = "虎", ["crocodile"] = "鳄鱼",
+                ["panther"] = "豹", ["simpleshark"] = "鲨鱼", ["ridablehorse"] = "马", ["simplechicken"] = "鸡" };
+            string key = prefab.Split('/').Last().Split('.')[0], name;
+            return names.TryGetValue(key, out name) ? name : "其他目标（请联系管理员确认）";
+        }
+
+        private void ShowEffectLists(BasePlayer player, bool targets)
+        {
+            var lines = new List<string>();
+            if (targets)
+                foreach (JObject row in Rows("organ_targets").Where(r => B(r, "enabled")))
+                    lines.Add(HarvestTargetName(S(row, "target_prefab")) + (B(row, "adult_only") ? "（仅成年）" : "") + " · " +
+                        S(items[S(row, "heart_item_id")], "display_name") + " · " + I(row, "required_hits") + "次命中");
+            else
+                foreach (JObject row in Rows("durability_targets"))
+                {
+                    var definition = ItemManager.FindItemDefinition(S(row, "native_shortname"));
+                    if (definition == null) continue;
+                    lines.Add(definition.displayName.english + " · " + (B(row, "reduce_wear") ? "减耗" : "") +
+                        (B(row, "allow_repair") ? " / 修复" : ""));
+                }
+            lines = lines.Distinct().OrderBy(line => line).ToList();
+            if (lines.Count == 0) lines.Add(targets ? "当前没有开放的采集目标。" : "当前没有适用装备。");
+            CuiHelper.DestroyUi(player, EffectPanel);
+            var ui = new CuiElementContainer();
+            ui.Add(new CuiPanel { Image = { Color = "0.09 0.11 0.10 0.98" },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-325 -260", OffsetMax = "325 260" } }, "Inventory", EffectPanel);
+            ui.Add(new CuiLabel { Text = { Text = targets ? "猫爪采集目标" : "502胶水适用装备", FontSize = 20, Align = TextAnchor.MiddleLeft },
+                RectTransform = { AnchorMin = "0.03 0.90", AnchorMax = "0.53 0.99" } }, EffectPanel);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.book 0", Color = "0.2 0.3 0.23 1" }, Text = { Text = "药品说明", FontSize = 14, Align = TextAnchor.MiddleCenter },
+                RectTransform = { AnchorMin = "0.65 0.925", AnchorMax = "0.82 0.98" } }, EffectPanel);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = "0.3 0.15 0.15 1" }, Text = { Text = "关闭", FontSize = 14, Align = TextAnchor.MiddleCenter },
+                RectTransform = { AnchorMin = "0.84 0.925", AnchorMax = "0.97 0.98" } }, EffectPanel);
+            for (int n = 0; n < 2; n++)
+                ui.Add(new CuiButton { Button = { Command = "zao.buff.lists " + (n == 0 ? "equipment" : "targets"), Color = "0.2 0.3 0.23 1" },
+                    Text = { Text = n == 0 ? "胶水装备" : "猫爪目标", FontSize = 14, Align = TextAnchor.MiddleCenter },
+                    RectTransform = { AnchorMin = (0.03f + n * 0.25f).ToString(CultureInfo.InvariantCulture) + " 0.82", AnchorMax = (0.26f + n * 0.25f).ToString(CultureInfo.InvariantCulture) + " 0.88" } }, EffectPanel);
+            int height = Math.Max(355, lines.Count * 24);
+            string scroll = EffectPanel + ".lists";
+            ui.Add(new CuiElement { Name = scroll, Parent = EffectPanel, Components = {
+                new CuiImageComponent { Color = "0.16 0.19 0.16 1" },
+                new CuiRectTransformComponent { AnchorMin = "0.03 0.12", AnchorMax = "0.97 0.80" },
+                new CuiScrollViewComponent { Vertical = true, Horizontal = false, Inertia = false, ScrollSensitivity = 24,
+                    MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped,
+                    ContentTransform = new CuiRectTransform { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -" + height, OffsetMax = "-12 0", Pivot = "0.5 1" },
+                    VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 8, HandleColor = "0.45 0.55 0.46 1", TrackColor = "0.06 0.08 0.06 1" } } } });
+            for (int index = 0; index < lines.Count; index++)
+                ui.Add(new CuiLabel { Text = { Text = lines[index], FontSize = 14, Align = TextAnchor.MiddleLeft },
+                    RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "8 " + (-24 * (index + 1)), OffsetMax = "-8 " + (-24 * index) } }, scroll);
+            ui.Add(new CuiLabel { Text = { Text = targets ? "受 PVE 或财产保护的目标不能采集。" : "仅作用于当前手持装备；修复仅限至纯，不修0耐久或损失的耐久上限。", FontSize = 12, Align = TextAnchor.MiddleCenter },
+                RectTransform = { AnchorMin = "0.03 0.015", AnchorMax = "0.97 0.10" } }, EffectPanel);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -3633,7 +3715,7 @@ private void PruneHarvestData()
             {
                 RespawnReceipt previous;
                 if (respawnStore.Players.TryGetValue(player.userID, out previous) && previous.State != "done")
-                { Notice(player, "上一份重生药记录尚未结算，药品未消耗。"); return false; }
+                { Notice(player, "当前不能再次服用重生药，药品未消耗；请完成复活，仍无法使用时联系管理员。"); return false; }
                 // Keep the exact last item, or allocate one formal tea before decreasing a stack.
                 if (item.amount == 1) { paid = item; paid.RemoveFromContainer(); }
                 else
@@ -3649,7 +3731,7 @@ private void PruneHarvestData()
                 {
                     receipt.State = "refunding";
                     RefundRespawnItem(player, origin, position, true);
-                    Notice(player, "重生药保存失败，未触发死亡；药品已退回或保留待退。"); return false;
+                    Notice(player, "服用未能完成，未触发死亡；药品已退回或待退，请联系管理员。"); return false;
                 }
                 HitInfo death = new HitInfo(player, player, Rust.DamageType.Suicide, 1f);
                 respawnDeaths[player.userID] = death;
@@ -3662,7 +3744,7 @@ private void PruneHarvestData()
                 {
                     if (receipt.State == "dead") return true; // Native finalizer confirmed exact death and payment.
                     receipt.State = "review"; WriteRespawnState();
-                    Notice(player, "重生药死亡记录需核对，未安排重复补给。"); return false;
+                    Notice(player, "死亡结果待核对，请联系管理员，勿重复服药。"); return false;
                 }
                 receipt.State = "refunding";
                 bool savedRefund = WriteRespawnState();

@@ -72,8 +72,8 @@ namespace Oxide.Plugins
                 ["InvalidArgs"] = "Invalid arguments. Type /paura help for examples.",
                 ["NeedSeed"] = "Hold a seed or clone to use planting mode.",
                 ["NeedEmptyOrSeed"] = "Hold a seed or clone, or use an empty hand for collection only.",
-                ["CloneUnavailable"] = "Clone collection is unavailable on this server build.",
-                ["Full"] = "Inventory has insufficient safe space; nearby crop skipped.",
+                ["CloneUnavailable"] = "Cloning is unavailable. Try again later.",
+                ["Full"] = "Inventory space is insufficient; nearby crops were skipped. Free space and try again.",
                 ["Harvest"] = "harvest",
                 ["Clone"] = "clone",
                 ["Plant"] = "plant"
@@ -102,8 +102,8 @@ namespace Oxide.Plugins
                 ["InvalidArgs"] = "参数不正确。输入 /paura help 查看示例。",
                 ["NeedSeed"] = "补种模式需要手持种子或克隆体。",
                 ["NeedEmptyOrSeed"] = "请手持种子或克隆体；纯收集模式也可以空手。",
-                ["CloneUnavailable"] = "当前服务端版本暂不能使用取克隆模式。",
-                ["Full"] = "背包无法安全容纳产物，已跳过附近作物。",
+                ["CloneUnavailable"] = "取克隆暂不可用，请稍后再试。",
+                ["Full"] = "背包空间不足，已跳过附近作物；请清包后重试。",
                 ["Harvest"] = "收获",
                 ["Clone"] = "取克隆",
                 ["Plant"] = "补种"
@@ -132,8 +132,8 @@ namespace Oxide.Plugins
                 ["InvalidArgs"] = "参数不正确。输入 /paura help 查看示例。",
                 ["NeedSeed"] = "补种模式需要手持种子或克隆体。",
                 ["NeedEmptyOrSeed"] = "请手持种子或克隆体；纯收集模式也可以空手。",
-                ["CloneUnavailable"] = "当前服务端版本暂不能使用取克隆模式。",
-                ["Full"] = "背包无法安全容纳产物，已跳过附近作物。",
+                ["CloneUnavailable"] = "取克隆暂不可用，请稍后再试。",
+                ["Full"] = "背包空间不足，已跳过附近作物；请清包后重试。",
                 ["Harvest"] = "收获",
                 ["Clone"] = "取克隆",
                 ["Plant"] = "补种"
@@ -529,7 +529,19 @@ namespace Oxide.Plugins
         private void Say(BasePlayer player, string key, params object[] values)
         {
             if (player != null && player.IsConnected)
-                player.ChatMessage(string.Format(Text(player, key), values));
+            {
+                if (key == "LinkSummary")
+                {
+                    var parts = new List<string>();
+                    string[] countKeys = { "SummaryHarvest", "SummaryClone", "SummaryClear", "SummaryPlant", "SummarySkipped", "SummaryRemaining" };
+                    for (int i = 0; i < countKeys.Length; i++)
+                        if (Convert.ToInt32(values[i + 1]) > 0) parts.Add(string.Format(Text(player, countKeys[i]), values[i + 1]));
+                    if (Convert.ToInt32(values[8]) > 0) parts.Add(string.Format(Text(player, "SummaryDropped"), values[8]));
+                    if (!Equals(values[9], Text(player, "BatchDone"))) parts.Add(values[9].ToString());
+                    player.ChatMessage(parts.Count == 0 ? Text(player, "SummaryEmpty") : string.Join("；", parts) + "。");
+                }
+                else player.ChatMessage(string.Format(Text(player, key), values));
+            }
         }
         private const string LinkPatchId = "kitty.plantlink.floor";
         private const float FloorTolerance = .35f;
@@ -627,15 +639,17 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["LinkHelpV021"] = "<color=#71d97a>PlantLink /plink</color>\n/plink: link planting, ripe harvest and cloning after a manual action.\n/plink p / /plink h / /plink c: enable selected actions; words may be combined.\nSame floor and connected planters; collection matches crop type and exact genes. All empty slots may be planted.\nSeeds come from your carried inventory; harvest overflow drops at your feet.\n/plink preview: count the connected planters you are looking at.\n/plink status / /plink off: check / stop.\n/plink near ... or /paura ...: original nearby aura. /paura help explains it.\nStops after 30 seconds without a successful planting/collection action, or on off, death, disconnect or reload.",
+                ["LinkHelpV021"] = "<color=#71d97a>PlantLink /plink</color>\n/plink: link planting, ripe harvest and cloning after a manual action.\n/plink p: plant; /plink h: harvest; /plink c: clone. Combine as needed.\nSame floor and connected planters; collection matches crop type and exact genes. All empty slots may be planted.\nSeeds come from your carried inventory; harvest overflow drops at your feet.\n/plink off: stop; /plink status: check; /plink preview: preview the area.\n/paura: nearby mode. /paura help shows usage.\nStops after 30 seconds without planting/collection, or on off, death, disconnect or maintenance.",
                 ["LinkOnV021"] = "PlantLink floor mode on: {0}. Perform a manual action on one crop; 30 s without success closes this mode.",
-                ["LinkStatusV021"] = "PlantLink floor mode: {0}; batch {1}; idle close in {2} s.",
-                ["BatchActive"] = "running", ["BatchNone"] = "none",
+                ["LinkStatusV021"] = "PlantLink: {0}; {1}; idle close in {2} s.",
+                ["BatchActive"] = "linking", ["BatchNone"] = "waiting for a manual action",
                 ["LinkOff"] = "PlantLink floor mode closed: {0}.",
                 ["LinkUnavailable"] = "Floor mode is unavailable; nearby /paura remains available.",
                 ["LinkRecovered"] = "Previously retained output delivered at your feet: {0}.",
                 ["LinkArgs"] = "Use /plink [h c p], preview, status, off, or near. Type /plink help.",
-                ["LinkPreview"] = "Connected farm: {0} planters, {1} empty slots. Gap {2} m, floor tolerance {3} m.",
+                ["SummaryHarvest"] = "harvested {0}", ["SummaryClone"] = "cloned {0}", ["SummaryClear"] = "cleared {0}", ["SummaryPlant"] = "planted {0}",
+                ["SummarySkipped"] = "skipped {0}", ["SummaryRemaining"] = "{0} empty slots remain", ["SummaryDropped"] = "{0} items dropped at your feet", ["SummaryEmpty"] = "No eligible crops.",
+                ["LinkPreview"] = "Linked farm: {0} planters, {1} empty slots.",
                 ["LinkNoFarm"] = "Look at an accessible planter on a building floor or foundation.",
                 ["LinkSummary"] = "PlantLink: {0} planters; harvested {1}, cloned {2}, cleared {3}, planted {4}; skipped {5}, unfilled {6}. Bag +{7}, dropped {8}. {9}",
                 ["ModeSwitch"] = "mode changed", ["SeedChanged"] = "held seed or tool changed", ["NoSeeds"] = "matching carried seeds exhausted",
@@ -645,15 +659,17 @@ namespace Oxide.Plugins
             }, this, "en");
             var zh = new Dictionary<string, string>
             {
-                ["LinkHelpV021"] = "<color=#71d97a>种植联动 /plink</color>\n/plink：开启整层播种、成熟收获和取克隆；手动操作一株触发一批。\n/plink p / /plink h / /plink c：只开对应操作，也可组合 h c p。\n区域为同建筑、同层的相邻盆群；收获/克隆严格匹配品种和基因，播种填所有空位。\n只消耗随身种苗，满包产物掉在本人脚边。\n/plink preview：查看所看盆的联动范围数量。\n/plink status / /plink off：查看状态 / 关闭。\n/plink near ... 或 /paura ...：原附近光环；输入 /paura help 查看用法。\n30 秒无成功种植/收集自动关闭；也可手动关闭，死亡、断线或重载会关闭。",
+                ["LinkHelpV021"] = "<color=#71d97a>种植联动 /plink</color>\n/plink：开启整层播种、成熟收获和取克隆；手动操作一株触发一批。\n/plink p：播种；/plink h：收获；/plink c：取克隆，可组合。\n区域为同建筑、同层的相邻盆群；收获/克隆严格匹配品种和基因，播种填所有空位。\n只消耗随身种苗，满包产物掉在本人脚边。\n/plink off：关闭；/plink status：查看状态；/plink preview：预览范围。\n/paura：附近光环，输入 /paura help 查看用法。\n30秒无种收、死亡、断线或维护时关闭。",
                 ["LinkOnV021"] = "整层种植联动已开启：{0}。请手动操作一株作物，30 秒无成功种收自动关闭。",
-                ["LinkStatusV021"] = "整层种植联动：{0}；批次：{1}；闲置关闭还剩 {2} 秒。",
-                ["BatchActive"] = "执行中", ["BatchNone"] = "无",
+                ["LinkStatusV021"] = "整层种植联动：{0}；{1}；闲置关闭还剩{2}秒。",
+                ["BatchActive"] = "正在联动", ["BatchNone"] = "等待手动操作",
                 ["LinkOff"] = "整层种植联动已关闭：{0}。",
                 ["LinkUnavailable"] = "整层模式暂不可用，可继续使用附近光环 /paura。",
                 ["LinkRecovered"] = "之前保留的产物已恢复落地到脚边：{0}。",
                 ["LinkArgs"] = "用法：/plink [h c p]、preview、status、off 或 near。输入 /plink help 查看说明。",
-                ["LinkPreview"] = "相邻农田：{0} 个盆、{1} 个空位。边缘间隙 {2} 米，同层容差 {3} 米。",
+                ["SummaryHarvest"] = "收获{0}株", ["SummaryClone"] = "取克隆{0}株", ["SummaryClear"] = "清理{0}株", ["SummaryPlant"] = "种植{0}株",
+                ["SummarySkipped"] = "跳过{0}株", ["SummaryRemaining"] = "剩余{0}个空位", ["SummaryDropped"] = "{0}份产物掉在脚边", ["SummaryEmpty"] = "没有符合条件的作物。",
+                ["LinkPreview"] = "联动范围：{0}个盆，{1}个空位。",
                 ["LinkNoFarm"] = "请看向有权操作、位于建筑楼面或地基上的种植盆。",
                 ["LinkSummary"] = "种植联动：{0} 盆；收获 {1} 株、克隆 {2} 株、清理 {3} 株、种植 {4} 株；跳过 {5}、未填 {6}。入包 +{7}、落地 {8}。{9}",
                 ["ModeSwitch"] = "切换了模式", ["SeedChanged"] = "切换了种苗或工具", ["NoSeeds"] = "随身匹配种苗已用尽",

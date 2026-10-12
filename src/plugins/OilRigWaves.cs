@@ -571,12 +571,12 @@ namespace Oxide.Plugins
             if (tier == null)
             {
                 if (item?.info?.shortname == "keycard_red" && data.KnownCardSkins.ContainsKey(item.skin))
-                { Notice(player, "活动卡模块暂不能验证这张已知活动卡，未消耗。请先恢复卡模块。"); return false; }
+                { Notice(player, "油井活动暂不可用，卡未消耗，请联系管理员。"); return false; }
                 return null; // Do not confiscate arbitrary skinned red cards when the card module is absent.
             }
             if (!settings.Enabled || (!settings.ProtectionAndLootIntegrationVerified && !settings.AllowUnverifiedTesting) || !Dependencies()) { Notice(player, "油井活动暂不可用，活动卡未消耗。"); return false; }
             try { Start(reader, keycard, player, item, tier); }
-            catch (Exception e) { PrintError("Start rejected: " + e.Message); Notice(player, "开场未完成，请查看活动状态；不会重复扣卡。"); }
+            catch (Exception e) { PrintError("Start rejected: " + e.Message); Notice(player, "开场未完成，请输入 /oilrig 查看状态；结果不明时联系管理员。"); }
             return false; // Event cards never fall through to vanilla durability consumption.
         }
         private void Start(CardReader reader, Keycard keycard, BasePlayer player, Item item, string tier)
@@ -590,13 +590,14 @@ namespace Oxide.Plugins
                 if (m != null && Vector3.Distance(reader.transform.position, m.transform.TransformPoint(candidate.Reader.Vector)) <= candidate.MatchTolerance)
                 { if (layout != null) throw new Exception("Ambiguous reader layout"); layout = candidate; monument = m; }
             }
-            if (layout == null) { Notice(player, "此处不是已验证的油井活动入口，活动卡未消耗。"); return; }
-            if (sites.ContainsKey(layout.Id) || data.Runs.Count(IsActive) >= settings.MaxConcurrent) throw new Exception("Site or event capacity occupied");
+            if (layout == null) { Notice(player, "此入口暂不能开启活动，卡未消耗，请联系管理员。"); return; }
+            if (sites.ContainsKey(layout.Id)) { Notice(player, "这座油井已有活动，卡未消耗，请等待活动结束。"); return; }
+            if (data.Runs.Count(IsActive) >= settings.MaxConcurrent) { Notice(player, "全服油井活动已满，卡未消耗，请稍后再试。"); return; }
             int perWave = layout.Large ? 10 : 6, crates = Rules.Crates(layout.Large, tierIndex);
             ValidateLayout(layout, perWave, crates);
             // Reserve the entire finite payload before debit; dispatch never silently omits a wave.
             int planned = Rules.Waves(layout.Large, tierIndex) * perWave;
-            if (ReservedNpcCapacity() + planned > settings.MaxLivingNpcs) throw new Exception("Insufficient capacity for every scheduled wave; card unchanged");
+            if (ReservedNpcCapacity() + planned > settings.MaxLivingNpcs) { Notice(player, "全服油井活动已满，卡未消耗，请稍后再试。"); return; }
             var r = new Run { Id = Guid.NewGuid().ToString("N"), SiteId = layout.Id, MapId = SaveRestore.WipeId, Tier = tier, Owner = player.userID,
                 Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0), Origin = new Point(monument.transform.position), Yaw = monument.transform.eulerAngles.y,
                 Layout = JsonConvert.DeserializeObject<Layout>(JsonConvert.SerializeObject(layout)), CardUid = item.uid.Value, BeforeAmount = item.amount,
@@ -605,20 +606,20 @@ namespace Oxide.Plugins
             var team = RelationshipManager.ServerInstance.FindPlayersTeam(player.userID);
             r.Members = team == null ? new List<ulong> { player.userID } : team.members.ToList();
             if (!r.Members.Contains(player.userID)) r.Members.Add(player.userID);
-            if (BasePlayer.activePlayerList.Any(p => !p.IsNpc && !r.Members.Contains(p.userID) && BoxContains(r, p.transform.position))) throw new Exception("Other players currently on this platform");
+            if (BasePlayer.activePlayerList.Any(p => !p.IsNpc && !r.Members.Contains(p.userID) && BoxContains(r, p.transform.position))) { Notice(player, "油井上还有其他玩家，卡未消耗；请等他们离开后再试。"); return; }
             var boxes = BaseNetworkable.serverEntities.OfType<HackableLockedCrate>().Where(c => !c.IsDestroyed && c.PrefabName == layout.NativeMainPrefab).ToArray();
             var mapMonuments = Monuments.ToArray();
             var main = FindNativeMain(boxes, monument, mapMonuments, layout.NativeMainPrefab, World(r, layout.MainCrate), layout.MatchTolerance);
             if (main == null)
-            { Notice(player, "未找到唯一且关联本座油井原生出生点的主密码箱，活动卡未消耗。请等待原生箱恢复或联系管理员核验。"); return; }
+            { Notice(player, "主密码箱尚未就绪，卡未消耗；请等待油井刷新，仍无法开启时联系管理员。"); return; }
             if (HasExtraCrate(boxes, main, layout.NativeMainPrefab, c => BoxContains(r, c.transform.position) || HasMapSpawnLink(c, monument, mapMonuments)))
-            { Notice(player, "这座油井存在额外同类密码箱，可能触发原生增援，暂不能开活动；活动卡未消耗，也不会删除箱子。"); return; }
+            { Notice(player, "油井箱子状态异常，卡未消耗，请联系管理员。"); return; }
             var door = NearEntity<Door>(World(r, layout.Door), layout.MatchTolerance);
-            if (main == null || main.IsBeingHacked() || main.IsFullyHacked() || main.HasBeenLooted() || main.inventory == null || door == null || door.IsOpen()) throw new Exception("Native crate or red-room door is not ready");
-            if (BaseNetworkable.serverEntities.OfType<HumanNPC>().Any(n => !n.IsDestroyed && !n.IsDead() && n.PrefabName == layout.HeavyPassengerPrefab && BoxContains(r, n.transform.position))) throw new Exception("Native heavy scientists still occupy this platform");
-            if (CH47HelicopterAIController.activeScientistCH47s.Any(h => h != null && !h.IsDestroyed && (Vector3.Distance(h.landingTarget, World(r, layout.Landing)) < 100 || BoxContains(r, h.transform.position)))) throw new Exception("Native CH47 conflict");
+            if (main == null || main.IsBeingHacked() || main.IsFullyHacked() || main.HasBeenLooted() || main.inventory == null || door == null || door.IsOpen()) { Notice(player, "主箱或红卡房尚未就绪，卡未消耗，请等待油井刷新。"); return; }
+            if (BaseNetworkable.serverEntities.OfType<HumanNPC>().Any(n => !n.IsDestroyed && !n.IsDead() && n.PrefabName == layout.HeavyPassengerPrefab && BoxContains(r, n.transform.position))) { Notice(player, "油井上还有重装科学家，卡未消耗，请清理后再试。"); return; }
+            if (CH47HelicopterAIController.activeScientistCH47s.Any(h => h != null && !h.IsDestroyed && (Vector3.Distance(h.landingTarget, World(r, layout.Landing)) < 100 || BoxContains(r, h.transform.position)))) { Notice(player, "已有运输机正在增援，卡未消耗，请等待增援结束。"); return; }
             // All reversible reservations precede card consumption. No main-crate loot population here.
-            if (!Rules.Reserve(startingSites, r.SiteId)) throw new Exception("Another swipe is already preparing this site");
+            if (!Rules.Reserve(startingSites, r.SiteId)) { Notice(player, "油井正在开场，卡未消耗，请稍后查看 /oilrig。"); return; }
             try
             {
             if (!CreateZone(r)) throw new Exception("ZoneManager refused temporary zone");
@@ -639,7 +640,7 @@ namespace Oxide.Plugins
                 LockCrate(main);
                 reader.GrantCard();
                 if (!Save()) throw new Exception("Scene persistence fault");
-                Tell(r, TierName(tier) + "活动卡已消耗，固定队伍预留20分钟。队员开始破解原生主箱才开战；预留到期放弃不退卡。");
+                Tell(r, TierName(tier) + "活动卡已消耗，固定队伍预留20分钟。队员开始破解主箱才开战；预留到期放弃不退卡。");
                 Display(r);
             }
             catch (Exception e) { Cancel(r, true, "start fault: " + e.Message); }
@@ -892,7 +893,7 @@ namespace Oxide.Plugins
                         {
                             r.LootSuspended = true;
                             foreach (var rec in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate")) { var c = Matching(r, rec) as HackableLockedCrate; if (c != null) LockCrate(c); }
-                            Tell(r, "保护依赖暂不可用，箱子暂停领取；原搜刮截止时间不延长。"); Save();
+                            Tell(r, "活动维护中，箱子暂停领取；搜刮截止时间不延长。"); Save();
                         }
                         if (r.Progress.Phase == Phase.Looting && Now >= r.Progress.LootUntil) Finish(r);
                         else if (r.Progress.Phase == Phase.AwaitingLoot)
@@ -977,7 +978,7 @@ namespace Oxide.Plugins
             catch (Exception e)
             {
                 r.Progress.Phase = Phase.Review; r.Reason = "Settlement review: " + e.Message; Save();
-                Tell(r, "战斗已完成，但结算需要管理员核查；不会重复生成奖励或自动补卡。");
+                Tell(r, "战斗已完成，奖励结果待核对，请联系管理员，勿重复领取。");
                 PrintError(r.Id + " " + r.Reason);
             }
         }
@@ -1286,7 +1287,7 @@ namespace Oxide.Plugins
                 foreach (var rec in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate"))
                 { var box = Matching(r, rec) as HackableLockedCrate; if (box != null) LockCrate(box); }
                 player.EndLooting();
-                Tell(r, "首次搜刮计时保存失败，领取已暂停，请管理员核查。"); return;
+                Tell(r, "领取已暂停，请联系管理员核对搜刮时间。"); return;
             }
             Tell(r, $"队员已首次打开奖励箱，全场共享{Rules.LootSeconds(r.Layout.Large, Rules.TierIndex(r.Tier)) / 60}分钟搜刮计时现在开始。"); Display(r);
         }
@@ -1347,6 +1348,19 @@ namespace Oxide.Plugins
             }
         }
         private string Duration(double seconds) { int s = Math.Max(0, (int)seconds); return (s / 60) + ":" + (s % 60).ToString("00"); }
+        private static string PlayerPhase(Phase phase)
+        {
+            switch (phase)
+            {
+                case Phase.AwaitingActivation: return "等待队员破解主箱";
+                case Phase.Prepared: case Phase.Flying: case Phase.Fighting: case Phase.Intermission: return "增援中";
+                case Phase.Settling: return "奖励准备中";
+                case Phase.AwaitingLoot: return "箱子已解锁，首次开箱开始搜刮计时";
+                case Phase.Looting: return "搜刮中";
+                case Phase.Review: return "奖励待核对，请联系管理员";
+                default: return "已结束";
+            }
+        }
         [ChatCommand("oilrig")]
         private void Command(BasePlayer player, string command, string[] args)
         {
@@ -1356,8 +1370,8 @@ namespace Oxide.Plugins
                 return;
             }
             var run = data.Runs.LastOrDefault(x => x.Members.Contains(player.userID) && IsActive(x));
-            if (run != null) { SendReply(player, "油井 " + TierName(run.Tier) + " · " + run.Progress.Phase + " · 波次 " + run.Progress.Wave + "/" + run.Progress.Waves); return; }
-            SendReply(player, "持活动卡刷已验证的油井红卡房开启；门票仅成功开场消耗一次。技术中断门票待领可用 /oilrig claim。");
+            if (run != null) { SendReply(player, "油井 " + TierName(run.Tier) + " · " + PlayerPhase(run.Progress.Phase) + " · 波次 " + run.Progress.Wave + "/" + run.Progress.Waves); return; }
+            SendReply(player, "持活动卡到油井红卡房刷卡开场，再由队员开始破解主箱。卡在开场时消耗；待退卡用 /oilrig claim 领取。");
         }
         private object[] EntryDiagnostics()
         {

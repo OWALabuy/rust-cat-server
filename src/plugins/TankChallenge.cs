@@ -266,7 +266,7 @@ namespace Oxide.Plugins
             data.Preparations.TryGetValue(player.userID,out var preparation);
             var credit=new Refund{Owner=player.userID,Tier=key,OriginalItem=preparation?.ItemUid??0,OriginalAmount=preparation?.Amount??0};
             data.Refunds[refund]=credit;data.Preparations.Remove(player.userID);
-            if(!Save()){signal.Kill();player.ChatMessage("坦克账本写入失败，已关闭召唤；退款记录等待恢复，请联系管理员。");return;}
+            if(!Save()){signal.Kill();player.ChatMessage("召唤未能完成，请联系管理员核对退烟，勿重复投烟。");return;}
             signal.Kill();
             string reason=Reject(player,key);
             if(reason!=null){CheckpointRefund(refund);Deliver(refund);player.ChatMessage("召唤失败："+reason+"。坦克烟已退还或保存在 /tank refund 待领取。");return;}
@@ -457,6 +457,16 @@ namespace Oxide.Plugins
             tank.InitializeHealth(Tiers[b.Tier].Health,Tiers[b.Tier].Health);tank.myRigidBody.isKinematic=false;tank.stoppingDist=2f;
             b.LastProgress=Time.realtimeSinceStartup;b.LastProgressPosition=start;b.Trail.Add(start);b.Patrol=new List<Vector3>(path);SetPath(b,path);
         }
+        private static string PlayerEndReason(string reason)
+        {
+            switch (reason)
+            {
+                case "主动放弃": case "挑战完成": case "挑战超过一小时": case "全队离场超过五分钟":
+                case "坦克越界或倾覆": case "坦克持续卡住": return reason;
+                case "坦克结算完成，增援无有效落点": return "坦克已击毁，本场没有科学家增援";
+                default: return "活动发生故障，请联系管理员核对奖励";
+            }
+        }
         private void End(Battle b,bool systemFailure,string reason)
         {
             if(!data.Battles.Contains(b))return;
@@ -470,7 +480,7 @@ namespace Oxide.Plugins
             bool was=cleaning;cleaning=true;
             try {foreach(var pair in entities.Where(x=>x.Value.Battle==b).ToArray()){if(pair.Key!=null&&!pair.Key.IsDestroyed)pair.Key.Kill();entities.Remove(pair.Key);}}
             finally{cleaning=was;}
-            BasePlayer.FindByID(b.Owner)?.ChatMessage("坦克挑战结束："+reason+(systemFailure&&data.Refunds.ContainsKey("battle-"+b.Id)?"，坦克烟已退还或待 /tank refund 领取。":"。"));
+            BasePlayer.FindByID(b.Owner)?.ChatMessage("坦克挑战结束："+PlayerEndReason(reason)+(systemFailure&&data.Refunds.ContainsKey("battle-"+b.Id)?"，坦克烟已退还或待 /tank refund 领取。":"。"));
             Puts("Challenge "+b.Id+" ended: "+reason);
             if(b.Test)CleanupTestRewards(b);
             else if(systemFailure&&data.Refunds.ContainsKey("battle-"+b.Id)){CheckpointRefund("battle-"+b.Id);Deliver("battle-"+b.Id);}
@@ -501,7 +511,7 @@ namespace Oxide.Plugins
         [ChatCommand("tank")]
         private void Command(BasePlayer p,string cmd,string[] args)
         {
-            if(data==null){p.ChatMessage("坦克活动账本不可用。");return;}
+            if(data==null){p.ChatMessage("坦克活动暂不可用，请联系管理员。");return;}
             if(args.Length>0&&args[0]=="refund")
             {foreach(var key in data.Refunds.Where(x=>x.Value.Owner==p.userID&&!x.Value.Delivered).Select(x=>x.Key).ToArray())Deliver(key);p.ChatMessage("退烟领取已处理；满包时保留待领取。");return;}
             if(args.Length>0&&args[0]=="leave")

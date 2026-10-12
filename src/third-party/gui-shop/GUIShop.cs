@@ -1155,6 +1155,7 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
+                {"PlayerShopUnavailable", "The shop is unavailable. Contact an admin."},
                 {"RecyclingButton", "Recycle combat loot"},
                 {"RecyclingShopUnavailable", "Shop recycling is unavailable."},
                 {"ItemProviderUnavailable", "This item is temporarily unavailable."},
@@ -1164,18 +1165,18 @@ namespace Oxide.Plugins
                 {"RecyclingVeto", "You cannot use the shop right now."},
 
                 {"ShopInvalid", "This is not a shop <color=#32CD32>{0}</color> update default shop setting!\nAvailable Shops are:\n{1}"},
-                {"Economics", "GUIShop did not recieve a response from the Economics plugin. Please ensure the Economics plugin is installed correctly."},
+                {"Economics", "Transactions are unavailable. Try again later; contact an admin if this persists."},
                 {"EconomicsMaxDebt", "Transaction declined you are already at max economics debt"},
                 {"EconomicsExceedsDebt", "Transaction declined this would exceed max economics debt limit of {0}"},
-                {"CustomInvalidID", "Custom currency ID is not valid please update config for this shop {0}"},
+                {"CustomInvalidID", "Transactions are unavailable. Contact an admin."},
                 {"MaxEconomicsBalance", "Transaction declined your already at max economics limit"},
                 {"EconomicsExceedsLimit", "Transaction declined this would exceed max earnable economics limit of {0}"},
-                {"ServerRewards", "GUIShop did not recieve a response from the ServerRewards plugin. Please ensure the ServerRewards plugin is installed correctly."},
+                {"ServerRewards", "Transactions are unavailable. Try again later; contact an admin if this persists."},
                 {"TakeCurrency", "GUIShop has failed to take this currency upon purchase {0}"},
                 {"Bought", "You've successfully bought {0} {1}."},
                 {"Sold", "You've successfully sold {0} {1}."},
                 {"Cooldown", "You can only purchase this item every {0} seconds."},
-                {"InventoryFull", "Your inventory is full."},
+                {"InventoryFull", "Your inventory is full. Free some space and try again."},
                 {"InventorySlots", "You need at least {0} free inventory slots."},
                 {"ErrorShop", "There is something wrong with this shop. Please contact an admin."},
                 {"GlobalShopsDisabled", "Global Shops are disabled. This server uses NPC vendors!"},
@@ -1191,7 +1192,7 @@ namespace Oxide.Plugins
                 {"SellPriceFail", "WARNING: No sell price was given by the admin, you can't sell this item"},
                 {"NotEnoughMoney", "You need {0} coins to buy {1}x {2}"},
                 {"NotEnoughMoneyCustom", "You need {0} currency to buy {1}x {2}"},
-                {"CustomCurrencyFail", "WANRING Admin has this shop called {0} set as custom currency but has not set a valid currency ID {1}"},
+                {"CustomCurrencyFail", "Transactions are unavailable. Contact an admin."},
                 {"NotEnoughSell", "You don't have enough of this item."},
                 {"NotNothingShopFail", "You cannot buy Zero of this item."},
                 {"ItemNoExist", "WARNING: The item you are trying to buy doesn't seem to exist! Please contact an Admin!"},
@@ -1204,13 +1205,13 @@ namespace Oxide.Plugins
                 {"CantSellCommands", "You can not sell Commands back to the shop."},
                 {"CantSellKits", "You can not sell Kits back to the shop."},
                 //{"CannotSellWhileEquiped", "You can not sell the item if you have it Equipt."},
-                {"GUIShopResponse", "GUIShop is waiting for ImageLibrary & LangAPI downloads to finish please wait."},
+                {"GUIShopResponse", "The shop is preparing. Try opening it shortly."},
                 {"NPCResponseClose", "Thanks for shopping at {0} come again soon!"},
                 {"NPCResponseOpen", "Welcome to the {0} what would you like to purchase? Press E to start shopping!"},
                 {"NoPerm", "You do not have permission to shop at {0}"},
                 {"WipeReady", "Dear {0}, all shops are closed for \n {1} minutes"},
                 {"ImageLibraryFailure", "ImageLibrary appears to be missing or occupied by other plugins load orders. GUIShop is unusable. \n Reload GUIShop and increase the config counter check limit to higher than {0}."},
-                {"NoPermUse", "You do not have permission {0}"},
+                {"NoPermUse", "You do not have permission to use the shop."},
                 {"Commands", "Commands"},
                 {"Attire", "Attire"},
                 {"Misc", "Misc"},
@@ -1572,27 +1573,28 @@ namespace Oxide.Plugins
 
             lang.RegisterMessages(new Dictionary<string, string>
             {
+                {"PlayerShopUnavailable", "商店暂不可用，请联系管理员。"},
                 {"RecyclingButton", "战后一键清包"},
                 {"RecyclingShopUnavailable", "商店回收暂时不可用。"},
                 {"ItemProviderUnavailable", "此物品暂时不可购买。"},
                 {"ItemProviderDeliveryFailed", "未能交付{0}件物品，已退回对应购买金额。"},
-                {"RecyclingUnavailable", "回收模块暂时不可用，请稍后再试。"},
+                {"RecyclingUnavailable", "回收暂不可用，请稍后再试。"},
                 {"NoSellableItems", "可出售的背包栏位中没有符合回收条件的物品。"},
                 {"RecyclingVeto", "当前状态暂时不能使用商店。"},
 
-                {"Economics", "GUIShop没有收到来自Economics插件的响应。请确保经济学插件已正确安装。"},
+                {"Economics", "交易暂不可用，请稍后重试；持续失败请联系管理员。"},
                 {"EconomicsMaxDebt", "交易被拒绝 您已经处于最大经济债务状态"},
                 {"EconomicsExceedsDebt", "交易被拒绝，这将超过经济债务上限 {0}"},
-                {"CustomInvalidID", "自定义货币 ID 无效配置需要为此商店更新 {0}"},
+                {"CustomInvalidID", "交易暂不可用，请联系管理员。"},
                 {"MaxEconomicsBalance", "交易被拒绝 您已经达到最大经济限制"},
                 {"EconomicsExceedsLimit", "交易被拒绝，这将超过 {0} 的最大可赚取经济限制"},
-                {"ServerRewards", "GUIShop没有收到ServerRewards插件的响应。请确保ServerRewards插件已正确安装。"},
+                {"ServerRewards", "交易暂不可用，请稍后重试；持续失败请联系管理员。"},
                 {"TakeCurrency", "GUIShop 在购买时未能使用此货币 {0}"},
                 {"Bought", "您已成功购买{0} x {1}。"},
                 {"Sold", "您已成功售出{0} x {1}。"},
                 {"Cooldown", "您只能每{0}秒购买此商品。"},
-                {"InventoryFull", "您的库存已满。"},
-                {"InventorySlots", "您至少需要{0}个可用的广告位。"},
+                {"InventoryFull", "背包已满，请腾出空间后重试。"},
+                {"InventorySlots", "请腾出至少 {0} 个背包空格。"},
                 {"ErrorShop", "这家商店有问题。请联系管理员。"},
                 {"GlobalShopsDisabled", "禁用全球商店。该服务器使用NPC供应商！"},
                 {"DeniedActionInShop", "此商店不允许您{0}"},
@@ -1604,10 +1606,10 @@ namespace Oxide.Plugins
                 {"BuyCmd", "无法购买此商品的多个！"},
                 {"BuyPriceFail", "警告：管理员未给出购买价格，您不能购买此商品"},
                 {"SellPriceFail", "警告：管理员未给出出售价格，您不能出售该物品"},
-                {"NotEnoughMoney", "您需要{0}硬币才能购买{2}中的{1}"},
+                {"NotEnoughMoney", "购买 {1} 件 {2} 需要 {0} 猫币"},
                 {"NotEnoughMoneyCustom", "您需要{0}货币才能购买{1} x {2}"},
-                {"CustomCurrencyFail", "万灵 管理员已将此名为 {0} 的商店设置为自定义货币，但尚未设置有效的货币 ID {1}"},
-                {"NotEnoughSell", "您没有足够的此项。"},
+                {"CustomCurrencyFail", "交易暂不可用，请联系管理员。"},
+                {"NotEnoughSell", "可出售数量不足，请减少出售数量。"},
                 {"NotNothingShopFail", "您不能购买此商品的零。"},
                 {"ItemNoExist", "警告：您尝试购买的商品似乎不存在！请联系管理员！"},
                 {"ItemNoExistTake", "您要出售的商品目前无法出售。"},
@@ -1619,31 +1621,31 @@ namespace Oxide.Plugins
                 {"CantSellCommands", "您不能将Commands卖回商店。"},
                 {"CantSellKits", "您不能将套件卖回商店。"},
                 //{"CannotSellWhileEquiped", "如果拥有此设备，则无法出售。"},
-                {"GUIShopResponse", "GUIShop正在等待ImageLibrary & LangAPI下载完成，请等待。"},
+                {"GUIShopResponse", "商店正在准备，请稍后打开。"},
                 {"NPCResponseClose", "感谢您在{0}购物，很快再来！"},
                 {"NPCResponseOpen", "欢迎来到{0}，您想购买什么？按E键开始购物！"},
                 {"NoPerm", "您无权在 购物 {0}"},
                 {"WipeReady", "亲爱的{0}，所有商店都关门 \n {1} 分钟"},
                 {"ImageLibraryFailure", "ImageLibrary 似乎丢失或被其他插件加载顺序占用。GUIShop 无法使用。 \n 重新加载 GUIShop 并将配置计数器检查限制增加到高于 {0}"},
-                {"NoPermUse", "你没有许可 {0}"},
+                {"NoPermUse", "你没有使用商店的权限。"},
                 {"Commands", "指令"},
                 {"Attire", "服装"},
                 {"Misc", "杂项"},
                 {"Items", "物品"},
                 {"Ammunition", "弹药"},
-                {"Construction", "施工"},
+                {"Construction", "建筑"},
                 {"Component", "零件"},
                 {"Traps", "陷阱"},
-                {"Electrical", "电的"},
+                {"Electrical", "电器"},
                 {"Fun", "好玩"},
                 {"Food", "餐饮"},
-                {"Resources", "资源资源"},
+                {"Resources", "资源"},
                 {"Tool", "工具"},
                 {"Weapon", "武器"},
                 {"Medical", "医疗类"},
                 {"Minicopter", "微型直升机"},
-                {"Sedan", "以来"},
-                {"Airdrop Call", "空投电话"},
+                {"Sedan", "轿车"},
+                {"Airdrop Call", "呼叫空投"},
             }, this, "zh-CN"); //Simplified Chinese
 
             lang.RegisterMessages(new Dictionary<string, string>
@@ -5312,7 +5314,7 @@ namespace Oxide.Plugins
 
             if (_imageLibraryCheck >= _config.ImageLibraryCounter)
             {
-                SendReply(player, Lang("ImageLibraryFailure", player.UserIDString, _config.ImageLibraryCounter));
+                SendReply(player, Lang("PlayerShopUnavailable", player.UserIDString));
                 return;
             }
 
@@ -5429,7 +5431,7 @@ namespace Oxide.Plugins
             
             if (_imageLibraryCheck >= _config.ImageLibraryCounter)
             {
-                SendReply(player, Lang("ImageLibraryFailure", player.UserIDString, _config.ImageLibraryCounter));
+                SendReply(player, Lang("PlayerShopUnavailable", player.UserIDString));
                 return;
             }
 
@@ -5487,7 +5489,7 @@ namespace Oxide.Plugins
             
             if (_imageLibraryCheck >= _config.ImageLibraryCounter)
             {
-                SendReply(player, Lang("ImageLibraryFailure", player.UserIDString, _config.ImageLibraryCounter));
+                SendReply(player, Lang("PlayerShopUnavailable", player.UserIDString));
                 return;
             }
             
@@ -5695,7 +5697,8 @@ namespace Oxide.Plugins
                 }
             }
 
-            SendReply(player, Lang("Bought", player.UserIDString), amount, GetItemDisplayName(shopitem.Shortname, shopitem.DisplayName, player.UserIDString));
+            if (string.IsNullOrEmpty(GetPlayerData(player).ShopKey) || !string.IsNullOrEmpty(shopitem.KitName) || (shopitem.Command?.Count ?? 0) > 0)
+                SendReply(player, Lang("Bought", player.UserIDString), amount, GetItemDisplayName(shopitem.Shortname, shopitem.DisplayName, player.UserIDString));
 
             if (!string.IsNullOrEmpty(GetPlayerData(player).ShopKey))
                 ShowGUIShops(player, shopName, _shopPage[player.userID], false, true);
@@ -5811,7 +5814,8 @@ namespace Oxide.Plugins
             }
             //string broadcast = $"<size=10><color=orange>{player.displayName}</color> sold {amount}x {shopitem.DisplayName} for {(int)(shopitem.SellPrice * amount)} RP!</size>";
             //Server.Broadcast(broadcast);
-            SendReply(player, Lang("Sold", player.UserIDString), amount, GetItemDisplayName(shopitem.Shortname, shopitem.DisplayName, player.UserIDString));
+            if (string.IsNullOrEmpty(GetPlayerData(player).ShopKey) && !RequiresSafeRecycling(item))
+                SendReply(player, Lang("Sold", player.UserIDString), amount, GetItemDisplayName(shopitem.Shortname, shopitem.DisplayName, player.UserIDString));
 
             if (!string.IsNullOrEmpty(GetPlayerData(player).ShopKey))
                 ShowGUIShops(player, shopName, _shopPage[player.userID], false, true);
@@ -6240,7 +6244,7 @@ namespace Oxide.Plugins
 
             if (_imageLibraryCheck >= _config.ImageLibraryCounter)
             {
-                SendReply(player, Lang("ImageLibraryFailure", player.UserIDString, _config.ImageLibraryCounter));
+                SendReply(player, Lang("PlayerShopUnavailable", player.UserIDString));
                 return;
             }
 
@@ -6288,7 +6292,7 @@ namespace Oxide.Plugins
 
             if (_imageLibraryCheck >= _config.ImageLibraryCounter)
             {
-                SendReply(player, Lang("ImageLibraryFailure", player.UserIDString, _config.ImageLibraryCounter));
+                SendReply(player, Lang("PlayerShopUnavailable", player.UserIDString));
                 return;
             }
 

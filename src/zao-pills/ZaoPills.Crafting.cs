@@ -91,7 +91,7 @@ private void CraftCommand(ConsoleSystem.Arg arg)
         if (!craftLocks.Add(key)) return;
         try
         {
-            if (s.IsOn()) { Notice(p, "原版调制正在进行，请先停止。"); return; }
+            if (s.IsOn()) { Notice(p, "调制台正在调制，请先停止。"); return; }
             if (action == "fill") CraftFill(p, s, recipe, maximum); else CraftMake(p, s, recipe, maximum);
         }
         catch (Exception e) { PrintError("Craft operation failed: " + e); Notice(p, "操作失败，已恢复材料。"); }
@@ -139,7 +139,9 @@ private void ShowCraft(BasePlayer p)
     string description = Msg(S(product, "description_key"));
     if (string.IsNullOrWhiteSpace(description)) description = S(product, "display_name");
     string facts = DrugFacts(S(chosen, "output_item_id"));
-    if (!string.IsNullOrWhiteSpace(facts)) description += "\n\n" + facts;
+    if (!string.IsNullOrWhiteSpace(facts)) description = facts + "\n" + description;
+    if (drugs.Values.Any(d => S(d, "item_id") == S(chosen, "output_item_id")))
+        description += "\n离线暂停，普通死亡保留；同档刷新，更强替换，不叠加。";
     // Conservative height allows narrower aspect ratios and long configured descriptions to scroll.
     int descriptionHeight = Math.Max(82, description.Split('\n').Sum(line => Math.Max(1, (line.Length + 27) / 28)) * 17 + 8);
     string descriptionScroll = CraftUi + ".description";
@@ -153,11 +155,11 @@ private void ShowCraft(BasePlayer p)
     ui.Add(new CuiElement { Name = CraftUi + ".fillIcon", Parent = CraftUi, Components = {
         new CuiButtonComponent { Command = "zao.craft fill " + selected, Color = "0 0 0 0" },
         CraftRect("1 0", "1 0", "-80 54", "-16 118") } });
-    CraftText(ui, CraftUi, "点击填1份", CraftRect("1 0", "1 0", "-82 39", "-12 53"), 10);
+    CraftText(ui, CraftUi, "从背包填料", CraftRect("1 0", "1 0", "-82 39", "-12 53"), 10);
     string actions = CraftUi + ".actions";
     ui.Add(new CuiElement { Name = actions, Parent = CraftUi, Components = { new CuiImageComponent { Color = "0 0 0 0" }, CraftRect("0 0", "1 0", "160 8", "-12 32") } });
-    CraftAction(ui, actions, "填1份 / Shift最大", "zao.craft fill " + selected, CraftRect("0 0", "0.30 1", "0 0", "-4 0"));
-    CraftAction(ui, actions, "填最大量", "zao.craft fill " + selected + " max", CraftRect("0.30 0", "0.52 1", "0 0", "-4 0"));
+    CraftAction(ui, actions, "从背包填1份", "zao.craft fill " + selected, CraftRect("0 0", "0.30 1", "0 0", "-4 0"));
+    CraftAction(ui, actions, "从背包填最大量", "zao.craft fill " + selected + " max", CraftRect("0.30 0", "0.52 1", "0 0", "-4 0"));
     CraftAction(ui, actions, "合成1份", "zao.craft make " + selected + " 1", CraftRect("0.52 0", "0.74 1", "0 0", "-4 0"), true);
     CraftAction(ui, actions, "合成最大量", "zao.craft make " + selected + " max", CraftRect("0.74 0", "1 1", "0 0", "0 0"), true);
     CuiHelper.AddUi(p, ui);
@@ -281,15 +283,15 @@ private void CraftCommitLayout(ItemContainer container, List<CraftSlot> layout, 
 private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
     if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
-    { Notice(p, "502胶水模块暂未就绪，本次未移动或消耗材料。"); return; }
+    { Notice(p, "此药暂不能制作，材料未消耗，请联系管理员。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
-    { Notice(p, "重生药接口未就绪，未扣除材料。"); return; }
+    { Notice(p, "此药暂不能制作，材料未消耗，请联系管理员。"); return; }
     if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
-    { Notice(p, "华子模块暂未就绪，本次未消耗材料。"); return; }
+    { Notice(p, "此药暂不能制作，材料未消耗，请联系管理员。"); return; }
     List<JObject> inputs = CraftInputs(recipe); int possible = CraftMaximum(inputs, station.inventory.itemList);
     long outputBound = (long)station.inventory.capacity * StackLimit(S(recipe, "output_item_id")) / I(recipe, "output_count");
     int count = maximum ? Math.Min(possible, (int)Math.Min(int.MaxValue, outputBound)) : 1;
-    if (possible < count || count == 0) { Notice(p, "调制台内材料不足。"); return; }
+    if (possible < count || count == 0) { Notice(p, "调制台材料不足，请按配方补齐。"); return; }
     List<CraftSlot> layout = null;
     for (; count > 0; count--)
     {
@@ -305,19 +307,20 @@ private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool m
     if (count == 0) { Notice(p, "调制台没有空间容纳成品。"); return; }
     var needs = inputs.ToDictionary(r => S(r, "input_item_id"), r => checked(I(r, "amount") * count));
     List<CraftHeld> held = CraftReserve(station.inventory.itemList.ToList(), needs);
-    CraftCommitLayout(station.inventory, layout, held, true); Notice(p, "已合成 " + count + " 份。");
+    CraftCommitLayout(station.inventory, layout, held, true);
+    if (maximum && count < possible) Notice(p, "已合成 " + count + " 份；调制台空间不足，余料保留。");
 }
 private void CraftFill(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
     if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
-    { Notice(p, "502胶水模块暂未就绪，本次未移动或消耗材料。"); return; }
+    { Notice(p, "此配方暂不可用，材料未搬入，请联系管理员。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
-    { Notice(p, "重生药接口未就绪，未搬入材料。"); return; }
+    { Notice(p, "此配方暂不可用，材料未搬入，请联系管理员。"); return; }
     if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
-    { Notice(p, "华子模块暂未就绪，本次未移动材料。"); return; }
+    { Notice(p, "此配方暂不可用，材料未搬入，请联系管理员。"); return; }
     List<JObject> inputs = CraftInputs(recipe); List<Item> backpack = CraftBackpack(p);
     int possible = CraftMaximum(inputs, backpack.Concat(station.inventory.itemList)); int count = maximum ? possible : 1;
-    if (possible < count || count == 0) { Notice(p, "背包和调制台内材料不足。"); return; }
+    if (possible < count || count == 0) { Notice(p, "背包和调制台材料不足，请按配方补齐。"); return; }
     Dictionary<string, int> needs; List<CraftSlot> layout;
     if (maximum)
     {

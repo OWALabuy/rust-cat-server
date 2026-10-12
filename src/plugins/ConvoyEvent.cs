@@ -2846,6 +2846,15 @@ namespace Oxide.Plugins
                 if (!instance.TacticalPath(npc, npc.transform.position, __0, path)) __0 = npc.transform.position;
             }
         }
+        private static string PlayerEndMessage(string reason)
+        {
+            switch (reason)
+            {
+                case "无人认领巡逻累计1小时": return "装甲车队无人认领，已撤离。";
+                case "搜刮20分钟结束": return "装甲车队搜刮结束，未取主箱与车上物资已清理。";
+                default: return "装甲车队因故结束，未取主箱与车上物资已清理；有奖励疑问请联系管理员。";
+            }
+        }
         private void Finish(string reason, bool maintenance = false)
         {
             if (Current == null || cleaning) return;
@@ -2886,7 +2895,7 @@ namespace Oxide.Plugins
                 ledger.Current = null; road = null; localDetour=null; npcHistory.Clear();
                 var oldPushes = pushes.ToArray();
                 timer.Once(2.1f, () => { foreach (var pair in oldPushes) if (pushes.TryGetValue(pair.Key, out var current) && ReferenceEquals(current, pair.Value)) pushes.Remove(pair.Key); });
-                Schedule(); PrintToChat("装甲车队结束：" + reason + "。已取得物品与NPC尸体保留。");
+                Schedule(); PrintToChat(PlayerEndMessage(reason));
             }
             finally { cleaning = false; Save(); }
         }

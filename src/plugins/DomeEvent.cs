@@ -601,13 +601,22 @@ namespace Oxide.Plugins
             }
             catch (Exception ex) { PrintError(ex.ToString()); Finish(false, "活动结算失败"); }
         }
+        private static string PlayerEndMessage(string message)
+        {
+            switch (message)
+            {
+                case "活动时间结束，未领取活动箱物品将清理": return "大铁球活动时间结束，未取箱内物资将清理。";
+                case "所有活动箱已取空，活动结束": return "大铁球活动箱已取空，活动结束。";
+                default: return "大铁球活动因故结束，未取活动箱将清理；有奖励疑问请联系管理员。";
+            }
+        }
         private void Finish(bool completed, string message)
         {
             if (Current == null || Rules.Terminal(Current.Phase) || cleaning) return;
             var s = Current;
             s.Phase = completed && s.Phase == Phase.Looting ? Phase.Ended : Phase.Cancelled;
             ledger.NextOpen = Rules.NextOpening(Now, UnityEngine.Random.value);
-            Save(); Say(message); cleaning = true;
+            Save(); Puts("Dome ended: " + message); Say(PlayerEndMessage(message)); cleaning = true;
             try
             {
                 foreach (var c in ledger.Entities.Values.Where(c => c.EventId == s.Id).ToArray())

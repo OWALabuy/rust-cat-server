@@ -432,13 +432,13 @@ namespace Oxide.Plugins
                 ["Open"] = "Guess a number from 1 to 5 in global chat. You can guess once every {0:0} seconds. The round ends after {1:0} minutes without a valid guess.",
                 ["TooSoon"] = "Wait {0:0} seconds before your next number guess.",
                 ["TimedOut"] = "Number game ended because nobody guessed for a while. No prize this round.",
-                ["Cancelled"] = "Number game ended because the plugin reloaded or chat became unavailable. No prize this round.",
+                ["Cancelled"] = "The number game has paused. No prize this round.",
                 ["Winner"] = "{0} guessed correctly and won {1} × {2}!",
                 ["Delivered"] = "Your prize was placed in your inventory: {0} × {1}.",
                 ["InventoryFull"] = "Prize saved. Free at least {0} main-inventory slot(s), then type /guessclaim.",
                 ["ClaimReminder"] = "You have an unclaimed number-game prize. Type /guessclaim.",
                 ["NoClaim"] = "You have no outstanding number-game prize.",
-                ["NeedsReview"] = "Prize claim #{0} needs staff review after an interrupted delivery. It will not be paid twice automatically.",
+                ["NeedsReview"] = "Prize delivery was interrupted. Contact an admin; do not claim again.",
                 ["SaveFailed"] = "Prize storage is unavailable. Staff have been notified; no item was granted."
             }, this, "en");
             var zh = new Dictionary<string, string>
@@ -446,13 +446,13 @@ namespace Oxide.Plugins
                 ["Open"] = "猜数字开始：在公共聊天输入 1～5。每人每 {0:0} 秒可猜一次；连续 {1:0} 分钟无人有效猜测则结束。",
                 ["TooSoon"] = "还需等待 {0:0} 秒才能再猜数字。",
                 ["TimedOut"] = "猜数字活动因长时间无人猜测而结束，本轮没有奖励。",
-                ["Cancelled"] = "猜数字活动因插件重载或聊天服务不可用而结束，本轮没有奖励。",
+                ["Cancelled"] = "猜数字活动已暂停，本轮没有奖励。",
                 ["Winner"] = "{0} 猜中了，获得 {1} × {2}！",
                 ["Delivered"] = "奖励已放入你的背包：{0} × {1}。",
                 ["InventoryFull"] = "奖励已保存。请在主物品栏腾出至少 {0} 格，再输入 /guessclaim。",
                 ["ClaimReminder"] = "你有待领取的猜数字奖励，输入 /guessclaim 领取。",
                 ["NoClaim"] = "你没有待领取的猜数字奖励。",
-                ["NeedsReview"] = "奖励记录 #{0} 在发放时中断，需管理员核对，不会自动重复发放。",
+                ["NeedsReview"] = "奖励发放中断，请联系管理员核对，勿重复领取。",
                 ["SaveFailed"] = "奖励记录暂时无法保存，已通知管理员；没有发放物品。"
             };
             lang.RegisterMessages(zh, this, "zh");

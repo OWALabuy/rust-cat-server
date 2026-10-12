@@ -39,24 +39,24 @@ namespace Oxide.Plugins
             permission.RegisterPermission(PERM_GENES, this);
         }
 
-        private void ShowHelp(BasePlayer pl)
+        private void ShowHelp(BasePlayer pl, bool bindings = false)
         {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine(lang.GetMessage("HelpTitle", this, pl.UserIDString));
-            sb.AppendLine(lang.GetMessage("Help", this, pl.UserIDString));
-            sb.AppendLine(lang.GetMessage("HelpClone", this, pl.UserIDString));
+            sb.AppendLine(lang.GetMessage(bindings ? "HelpBindings" : "Help", this, pl.UserIDString));
+            sb.AppendLine(lang.GetMessage(bindings ? "HelpCloneBind" : "HelpClone", this, pl.UserIDString));
 
             if (permission.UserHasPermission(pl.UserIDString, PERM_CLONE_ALL))
-                sb.AppendLine(lang.GetMessage("HelpCloneAll", this, pl.UserIDString));
+                sb.AppendLine(lang.GetMessage(bindings ? "HelpCloneAllBind" : "HelpCloneAll", this, pl.UserIDString));
 
             if (permission.UserHasPermission(pl.UserIDString, PERM_HARVEST_ALL))
-                sb.AppendLine(lang.GetMessage("HelpHarvestAll", this, pl.UserIDString));
+                sb.AppendLine(lang.GetMessage(bindings ? "HelpHarvestAllBind" : "HelpHarvestAll", this, pl.UserIDString));
 
             if (permission.UserHasPermission(pl.UserIDString, PERM_PLANT_ALL))
-                sb.AppendLine(lang.GetMessage("HelpPlantAll", this, pl.UserIDString));
+                sb.AppendLine(lang.GetMessage(bindings ? "HelpPlantAllBind" : "HelpPlantAll", this, pl.UserIDString));
 
             if (permission.UserHasPermission(pl.UserIDString, PERM_GENES))
-                sb.AppendLine(lang.GetMessage("HelpGenes", this, pl.UserIDString));
+                sb.AppendLine(lang.GetMessage(bindings ? "HelpGenesBind" : "HelpGenes", this, pl.UserIDString));
 
             SendChatMsg(pl, sb.ToString(), "");
         }
@@ -69,7 +69,7 @@ namespace Oxide.Plugins
             BasePlayer pl = player.Object as BasePlayer;
             if (pl == null) return;
 
-            ShowHelp(pl);
+            ShowHelp(pl, args.Length > 0 && args[0] == "bind");
         }
 
         [Command("farmtools.clone", "clone")]
@@ -399,12 +399,18 @@ namespace Oxide.Plugins
                 ["ChatPrefix"] = $"<color=#00a7fe>[{Title}]</color>",
                 ["NoPerms"] = "<size=12>You do not have permission to use <color=#00a7fe>{0}</color>!</size>",
                 ["HelpTitle"] = $"<size=16><color=#00a7fe>{Title}</color> Help</size>\n",
-                ["Help"] = "<size=12>Bind a key to a FarmTools command using the F1 console</size>\n",
-                ["HelpClone"] = "<size=12>Take clone from a single plant\n<color=#00a7fe>bind <key> farmtools.clone</color>\nchat command: <color=#00a7fe>/clone</color></size>",
-                ["HelpCloneAll"] = "\n<size=12>Take all clones from a planter\n<color=#00a7fe>bind <key> farmtools.cloneall</color>\nchat command: <color=#00a7fe>/cloneall</color></size>",
-                ["HelpHarvestAll"] = "\n<size=12>Harvest all plants or remove dying plants from a planter\n<color=#00a7fe>bind <key> farmtools.harvestall</color>\nchat command: <color=#00a7fe>/harvestall</color></size>",
-                ["HelpPlantAll"] = "\n<size=12>Plant all seeds in the target planter\n<color=#00a7fe>bind <key> farmtools.plantall</color>\nchat command: <color=#00a7fe>/plantall</color></size>",
-                ["HelpGenes"] = "\n<size=12>Copy genes from a planter box or storage container\n<color=#00a7fe>bind <key> farmtools.genes</color>\nchat command: <color=#00a7fe>/genes</color></size>",
+                ["Help"] = "Aim at your or a teammate's planter; building privilege is required. /farmtools bind shows key bindings.",
+                ["HelpClone"] = "/clone: take one clone.",
+                ["HelpCloneAll"] = "/cloneall: clone the planter.",
+                ["HelpHarvestAll"] = "/harvestall: harvest the planter and clear dying crops.",
+                ["HelpPlantAll"] = "/plantall: fill empty slots with held seeds/clones.",
+                ["HelpGenes"] = "/genes: make a gene note.",
+                ["HelpBindings"] = "F1: bind <key> <command>",
+                ["HelpCloneBind"] = "farmtools.clone",
+                ["HelpCloneAllBind"] = "farmtools.cloneall",
+                ["HelpHarvestAllBind"] = "farmtools.harvestall",
+                ["HelpPlantAllBind"] = "farmtools.plantall",
+                ["HelpGenesBind"] = "farmtools.genes",
                 ["PlanterGenes"] = "][ Planter Genes ][",
                 ["ContainerGenes"] = "][ Container Genes ][",
                 ["GeneNote"] = "A note with genes has been added to your inventory.\n\nGenes can also be copied from the F1 console with <color=#00a7fe>console.copy</color>.",

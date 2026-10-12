@@ -29,7 +29,6 @@
               "输入 /info 查看已开放功能。/ Use /info for commands.",
               "死亡恢复主背包、快捷栏、穿戴；经验系统尚未上线。",
               "Main inventory, belt and worn items restore on respawn; XP is not active.",
-              "地下城以后独立开发，当前没有地下城掉落例外。",
               "Dungeons are a future project and are not active.",
               "中英提示随插件语言；本说明页并列显示。/ This guide is bilingual."
             ],
@@ -74,7 +73,6 @@
               "/cloneall — 批量取克隆 / Take clones; /clone — 单株 / Single.",
               "/plantall — 使用手持种子或克隆体补种 / Plant held seeds/clones.",
               "/genes — 查看基因 / Inspect genes; /farmtools — 帮助 / Help.",
-              "目前为手动批量命令，自动光环尚未开发。",
               "These are manual batch commands; the automatic aura is not active."
             ],
             "ImageSettings": []

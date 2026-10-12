@@ -150,7 +150,7 @@
             {
                 RespawnReceipt previous;
                 if (respawnStore.Players.TryGetValue(player.userID, out previous) && previous.State != "done")
-                { Notice(player, "上一份重生药记录尚未结算，药品未消耗。"); return false; }
+                { Notice(player, "当前不能再次服用重生药，药品未消耗；请完成复活，仍无法使用时联系管理员。"); return false; }
                 // Keep the exact last item, or allocate one formal tea before decreasing a stack.
                 if (item.amount == 1) { paid = item; paid.RemoveFromContainer(); }
                 else
@@ -166,7 +166,7 @@
                 {
                     receipt.State = "refunding";
                     RefundRespawnItem(player, origin, position, true);
-                    Notice(player, "重生药保存失败，未触发死亡；药品已退回或保留待退。"); return false;
+                    Notice(player, "服用未能完成，未触发死亡；药品已退回或待退，请联系管理员。"); return false;
                 }
                 HitInfo death = new HitInfo(player, player, Rust.DamageType.Suicide, 1f);
                 respawnDeaths[player.userID] = death;
@@ -179,7 +179,7 @@
                 {
                     if (receipt.State == "dead") return true; // Native finalizer confirmed exact death and payment.
                     receipt.State = "review"; WriteRespawnState();
-                    Notice(player, "重生药死亡记录需核对，未安排重复补给。"); return false;
+                    Notice(player, "死亡结果待核对，请联系管理员，勿重复服药。"); return false;
                 }
                 receipt.State = "refunding";
                 bool savedRefund = WriteRespawnState();

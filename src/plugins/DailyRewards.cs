@@ -788,7 +788,7 @@ namespace Oxide.Plugins
             EventSession session;
             int token;
             if (!eventSessions.TryGetValue(player.userID, out session) ||
-                !int.TryParse(arg.Args[0], out token) || token != session.Token) return;
+                !int.TryParse(arg.Args[0].ToString(), out token) || token != session.Token) return;
             string action = arg.Args[1].ToString();
             if (action == "close") { eventSessions.Remove(player.userID); CuiHelper.DestroyUi(player, EventPanel); return; }
             var list = VisibleEvents(player.userID, DateTime.UtcNow);
@@ -874,8 +874,8 @@ namespace Oxide.Plugins
                         EventRank(item, player.userID, now) == 1 ? (english ? "Pending rewards" : "有待发奖励") :
                         EventRank(item, player.userID, now) == 2 ? (english ? "Claimed" : "已领取") :
                         (english ? "Coming soon" : "即将开放");
-                    string deadline = string.IsNullOrEmpty(item.Schedule.EndUtc) ? (english ? "This wipe" : "本档") : item.Schedule.EndUtc;
-                    string label = words.Title + "\n" + words.Summary + "  ·  " + status + "  ·  " + deadline + "\n" + RewardSummary(item, player);
+                    string deadline = EventDeadline(item, english);
+                    string label = words.Title + "\n" + status + " · " + deadline;
                     Button(ui, root, label, cmd + "select" + index,
                         "0.05 " + bottom.ToString("0.000", CultureInfo.InvariantCulture),
                         "0.95 " + top.ToString("0.000", CultureInfo.InvariantCulture), item.Theme.Background);
@@ -892,8 +892,7 @@ namespace Oxide.Plugins
                 Button(ui, root, english ? "← Events" : "← 活动列表", cmd + "back", "0.04 0.92", "0.25 0.98", "0.28 0.34 0.42 1");
                 Label(ui, root, words.Title, 21, "0.05 0.84", "0.94 0.91");
                 Label(ui, root, words.Body, 13, "0.06 0.44", "0.94 0.83");
-                string deadline = string.IsNullOrEmpty(gift.Schedule.EndUtc) ? (english ? "Ends with this wipe" : "本档结束时关闭") :
-                    (english ? "Ends: " : "截止：") + gift.Schedule.EndUtc;
+                string deadline = EventDeadline(gift, english);
                 Label(ui, root, deadline + " · " + (english ? "Rewards: " : "奖励：") + RewardSummary(gift, player), 12, "0.06 0.33", "0.94 0.44");
                 Label(ui, root, EventDeliverySummary(gift, player), 11, "0.06 0.23", "0.94 0.33");
                 bool claimed = data.EventClaims.Contains(EventKey(gift, player.userID));
@@ -911,6 +910,14 @@ namespace Oxide.Plugins
             CuiHelper.AddUi(player, ui);
         }
 
+        private static string EventDeadline(EventGift gift, bool english)
+        {
+            if (string.IsNullOrEmpty(gift.Schedule.EndUtc)) return english ? "Ends with this wipe" : "本档结束时关闭";
+            DateTime end = EventTime(gift.Schedule.EndUtc, DateTime.MaxValue);
+            end = end > DateTime.MaxValue.AddHours(-ShanghaiOffsetHours) ? DateTime.MaxValue : end.AddHours(ShanghaiOffsetHours);
+            return (english ? "Ends: " : "截止：") + end.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture) + (english ? " UTC+8" : " 北京时间");
+        }
+
         private string EventDeliverySummary(EventGift gift, BasePlayer player)
         {
             bool english = English(player);
@@ -924,7 +931,7 @@ namespace Oxide.Plugins
                     claim.State == "delivering" ? (english ? "review" : "需核对") : (english ? "pending" : "待发");
                 parts.Add(RewardName(claim, player) + ": " + state);
             }
-            if (parts.Count == 0) return english ? "Rewards are delivered after claiming." : "领取后逐项显示到账状态。";
+            if (parts.Count == 0) return "";
             return string.Join("  ·  ", parts.ToArray());
         }
 
@@ -1003,8 +1010,6 @@ namespace Oxide.Plugins
             else record.CycleProgress = cycleDay;
             if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
             foreach (var claim in claims) { TryDeliver(player, claim); if (!ready) break; }
-            if (ready && !notices.ContainsKey(player.userID))
-                notices[player.userID] = string.Format(Msg("CycleSigned", player), cycleDay);
         }
 
         private void Draw(BasePlayer player, DateTime now)
@@ -1020,12 +1025,14 @@ namespace Oxide.Plugins
             ticket.DrawClaimId = claim.Id;
             ActivateTickets(player.userID, now);
             if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
-            results[player.userID] = string.Format(Msg("DrawResult", player), claim.Amount, RewardName(claim, player));
             TryDeliver(player, claim);
+            results[player.userID] = string.Format(Msg("DrawResult", player), claim.Amount, RewardName(claim, player)) +
+                (claim.State == "paid" && ready ? "" : "\n" + Msg(claim.State == "delivering" || !ready ? "NeedsReview" : "DrawPending", player));
         }
 
         private void Collect(BasePlayer player)
         {
+            notices.Remove(player.userID);
             int pending = 0;
             foreach (var claim in data.Claims)
             {
@@ -1034,8 +1041,9 @@ namespace Oxide.Plugins
                 TryDeliver(player, claim);
                 if (!ready) break;
             }
-            if (pending == 0) notices[player.userID] = Msg("NothingToCollect", player);
-            else if (ready) notices[player.userID] = Msg("Collected", player);
+            if (data.Claims.Exists(claim => claim.PlayerId == player.userID && claim.State == "delivering"))
+                DeliveryNotice(player, "NeedsReview");
+            else if (pending == 0) notices[player.userID] = Msg("NothingToCollect", player);
         }
 
         private void TryDeliver(BasePlayer player, Claim claim)
@@ -1043,7 +1051,7 @@ namespace Oxide.Plugins
             if (!ready || claim.State != "pending") return;
             if (claim.Shortname.Length == 0)
             {
-                if (Economics == null) { notices[player.userID] = Msg("EconomicsMissing", player); return; }
+                if (Economics == null) { DeliveryNotice(player, "EconomicsMissing"); return; }
                 claim.State = "delivering";
                 if (!SaveData()) return;
                 object result = null;
@@ -1052,22 +1060,23 @@ namespace Oxide.Plugins
                 if (Equals(result, true)) claim.State = "paid";
                 else if (Equals(result, false)) claim.State = "pending";
                 if (!SaveData()) return;
+                if (claim.State == "pending") DeliveryNotice(player, "DeliveryUnavailable");
                 if (claim.State == "delivering")
-                { notices[player.userID] = Msg("NeedsReview", player); PrintWarning("Unknown Economics result for claim " + claim.Id); }
+                { DeliveryNotice(player, "NeedsReview"); PrintWarning("Unknown Economics result for claim " + claim.Id); }
                 return;
             }
 
             var definition = ItemManager.FindItemDefinition(claim.Shortname);
-            if (definition == null) { PrintError("Unknown claim item " + claim.Shortname + " for " + claim.Id); return; }
+            if (definition == null) { DeliveryNotice(player, "DeliveryUnavailable"); PrintError("Unknown claim item " + claim.Shortname + " for " + claim.Id); return; }
             if (claim.Shortname == "supply.signal" && claim.HeliTier != "easy")
-            { PrintError("Signal claim " + claim.Id + " has no valid HeliChallenge tier; kept pending."); return; }
+            { DeliveryNotice(player, "DeliveryUnavailable"); PrintError("Signal claim " + claim.Id + " has no valid HeliChallenge tier; kept pending."); return; }
             if (!string.IsNullOrEmpty(claim.HeliTier) && HeliChallenge == null)
-            { notices[player.userID] = Msg("HeliMissing", player); return; }
+            { DeliveryNotice(player, "HeliMissing"); return; }
             var main = player.inventory?.containerMain;
             int stackSize = Math.Max(1, definition.stackable);
             int needed = (claim.Amount + stackSize - 1) / stackSize;
             if (main == null || main.capacity - main.itemList.Count < needed)
-            { notices[player.userID] = Msg("InventoryFull", player); return; }
+            { DeliveryNotice(player, "InventoryFull"); return; }
 
             var items = new List<Item>();
             int left = claim.Amount;
@@ -1087,6 +1096,7 @@ namespace Oxide.Plugins
                 if (item == null)
                 {
                     foreach (var created in items) created.Remove();
+                    DeliveryNotice(player, "DeliveryUnavailable");
                     PrintError("Unable to create item for claim " + claim.Id);
                     return;
                 }
@@ -1102,8 +1112,16 @@ namespace Oxide.Plugins
             if (moved == 0) claim.State = "pending";
             else if (moved == items.Count) claim.State = "paid";
             if (!SaveData()) return;
+            if (claim.State == "pending") DeliveryNotice(player, "InventoryFull");
             if (claim.State == "delivering")
-            { notices[player.userID] = Msg("NeedsReview", player); PrintWarning("Partial item delivery for claim " + claim.Id); }
+            { DeliveryNotice(player, "NeedsReview"); PrintWarning("Partial item delivery for claim " + claim.Id); }
+        }
+
+        private void DeliveryNotice(BasePlayer player, string key)
+        {
+            string current;
+            if (!notices.TryGetValue(player.userID, out current) || current != Msg("NeedsReview", player))
+                notices[player.userID] = Msg(key, player);
         }
 
         private bool English(BasePlayer player) => lang.GetLanguage(player.UserIDString).StartsWith("en", StringComparison.OrdinalIgnoreCase);
@@ -1199,7 +1217,7 @@ namespace Oxide.Plugins
             }
             Label(ui, root, string.Format(Msg("Claims", player), pending, review), 11, "0.04 0.03", "0.96 0.09");
             string message = "";
-            if (!pendingView && !cycleView)
+            if (!pendingView && !cycleView && !results.ContainsKey(player.userID))
             {
                 var latest = LatestDrawClaim(player.userID);
                 if (latest != null && (now - latest.CreatedUtc).TotalMinutes < 30)
@@ -1232,7 +1250,7 @@ namespace Oxide.Plugins
                 if (claim.PlayerId != player.userID || claim.State == "paid") continue;
                 float top = 0.74f - shown * 0.07f;
                 string state = Msg(claim.State == "pending" ? "Pending" : "Review", player);
-                string line = "#" + claim.Id + "   " + claim.Amount + " × " + RewardName(claim, player) + "    " + state;
+                string line = RewardName(claim, player) + " × " + claim.Amount + "    " + state;
                 Label(ui, root, line, 12, "0.04 " + F(top - 0.06f), "0.96 " + F(top));
                 shown++;
             }
@@ -1366,16 +1384,18 @@ namespace Oxide.Plugins
                 ["PendingButton"] = "Pending", ["BackButton"] = "Back", ["PendingTitle"] = "Rewards waiting for delivery",
                 ["LatestEight"] = "Showing the latest eight; Collect processes all pending rewards.",
                 ["Claims"] = "Pending rewards: {0}     Needs staff review: {1}",
-                ["Unavailable"] = "Daily rewards are temporarily unavailable. No reward was issued.",
+                ["Unavailable"] = "Daily rewards are unavailable. Contact an admin to check pending rewards.",
                 ["OpenOnly"] = "Type /daily to open the panel; use its buttons for rewards.",
                 ["AlreadySigned"] = "Already signed in today.", ["NotYet"] = "More active playtime is needed.",
                 ["Signed"] = "Signed in. Your draw was added.", ["NoTickets"] = "No free draws available.",
-                ["DrawResult"] = "Draw result: {0} × {1}. Check pending rewards below if delivery is delayed.",
+                ["DrawResult"] = "{1} × {0}",
                 ["LatestDraw"] = "Latest draw: {0} × {1}.", ["DrawBusy"] = "Draw is processing; check the result before drawing again.",
                 ["ResultTitle"] = "Draw result", ["Acknowledge"] = "OK",
                 ["NothingToCollect"] = "No pending rewards.", ["Collected"] = "Available rewards processed; see pending count.",
-                ["EconomicsMissing"] = "Cat coin delivery is waiting for Economics.",
-                ["HeliMissing"] = "Easy heli signal delivery is waiting for HeliChallenge.",
+                ["DrawPending"] = "Reward pending. Open Pending to collect.",
+                ["DeliveryUnavailable"] = "Reward delivery failed. Contact an admin; the reward remains pending.",
+                ["EconomicsMissing"] = "Coins could not be delivered. They remain pending; try again later.",
+                ["HeliMissing"] = "The heli signal remains pending. Try collecting it later.",
                 ["InventoryFull"] = "Main inventory is full. Reward remains pending.",
                 ["NeedsReview"] = "Delivery was interrupted. Staff must check this reward.",
                 ["Reminder"] = "Daily rewards are ready or a draw is expiring. Type /daily to open your panel."
@@ -1395,16 +1415,18 @@ namespace Oxide.Plugins
                 ["PendingButton"] = "待领", ["BackButton"] = "返回", ["PendingTitle"] = "待发放的奖励",
                 ["LatestEight"] = "仅显示最近八笔；领取按钮会处理全部待领奖励。",
                 ["Claims"] = "待领取：{0}    待管理员核对：{1}",
-                ["Unavailable"] = "每日奖励暂不可用，没有发出奖励。",
+                ["Unavailable"] = "每日奖励暂不可用，请联系管理员核对待领奖励。",
                 ["OpenOnly"] = "输入 /daily 打开面板，然后使用面板按钮。",
                 ["AlreadySigned"] = "今天已经签到了。", ["NotYet"] = "有效在线时间还不够。",
                 ["Signed"] = "签到成功，已增加抽奖次数。", ["NoTickets"] = "目前没有可用的免费抽奖次数。",
-                ["DrawResult"] = "抽奖结果：{0} × {1}。如暂未发放，请查看待领奖励。",
+                ["DrawResult"] = "{1} × {0}",
                 ["LatestDraw"] = "最近一次抽奖：{0} × {1}。", ["DrawBusy"] = "抽奖正在处理，请先查看结果。",
                 ["ResultTitle"] = "抽奖结果", ["Acknowledge"] = "知道了",
                 ["NothingToCollect"] = "没有待领奖励。", ["Collected"] = "已处理可领奖励，请查看待领数量。",
-                ["EconomicsMissing"] = "猫币奖励正在等待 Economics 恢复。",
-                ["HeliMissing"] = "简单武直烟正在等待 HeliChallenge 恢复。",
+                ["DrawPending"] = "奖励待领，请到待领页领取。",
+                ["DeliveryUnavailable"] = "奖励暂时无法发放，仍保留待领，请联系管理员。",
+                ["EconomicsMissing"] = "猫币暂时无法发放，奖励保留待领，请稍后领取。",
+                ["HeliMissing"] = "武直烟暂时无法发放，奖励保留待领，请稍后领取。",
                 ["InventoryFull"] = "主物品栏空间不足，奖励保留待领。",
                 ["NeedsReview"] = "发奖中断，须由管理员核对。",
                 ["Reminder"] = "有可领的每日奖励，或抽奖次数即将到期。输入 /daily 查看面板。"

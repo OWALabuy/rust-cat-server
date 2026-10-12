@@ -1330,6 +1330,16 @@ namespace Oxide.Plugins
             if (plugin == TruePVE || plugin == PreventLooting || plugin == BetterLoot || plugin == MobileEventCombat) Finish("保护或奖池依赖卸载，活动结束");
             if (plugin == PreventLooting) patched = false;
         }
+        private static string PlayerEndMessage(string reason)
+        {
+            switch (reason)
+            {
+                case "列车无人认领巡逻累计1小时，撤离": return "装甲列车无人认领，已撤离。";
+                case "前方阻塞，列车安全撤离": return "装甲列车路线受阻，已撤离；未取主箱物资已清理。";
+                case "装甲列车20分钟搜刮结束": return "装甲列车搜刮结束，未取主箱物资已清理。";
+                default: return "装甲列车因故结束，未取主箱物资已清理；有奖励疑问请联系管理员。";
+            }
+        }
         private void Finish(string reason, bool maintenance = false)
         {
             if (ledger == null || Current?.Phase == Phase.Closed) return;
@@ -1340,7 +1350,7 @@ namespace Oxide.Plugins
                 Puts("Finished train: " + reason + "; phase=" + Current.Phase + "; cars=" + Current.Cars.Count + "; enemies=" + Current.Enemies.Count + "; crates=" + Current.Crates.Count);
                 StopTrain(); Current.Phase = Phase.Closed; Save(); MobileEventCombat?.Call("EndEvent",Current.Id,maintenance); RemoveMarkers(); cleaning = true;
                 CleanupOwned(Current.Id);
-                PrintToChat(reason);
+                PrintToChat(PlayerEndMessage(reason));
             }
             Schedule(); Save();
         }

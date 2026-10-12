@@ -337,8 +337,8 @@
                   "En": "Loot & ownership"
                 },
                 "Body": {
-                  "Zh": "开场时固定队伍名单。清完全部波次后解锁本场箱子，进入 20 分钟搜刮；之后入队不追加领取资格。",
-                  "En": "The team roster is fixed at the start. Clear all waves to unlock the event crates, then loot within 20 minutes. Joining later does not grant loot rights."
+                  "Zh": "领取名单开场固定，后来入队无资格。全部增援到场即解锁，科学家仍会攻击；首次打开奖励箱开始共享计时。简单至精英：小井30/35/40/45分钟，大井35/40/45/50分钟。",
+                  "En": "Starting team only; joining later adds no loot rights. All reinforcements arriving unlocks crates; scientists still fight. Opening the first reward crate starts shared loot time. Easy–Elite: small 30/35/40/45 min; large 35/40/45/50 min."
                 }
               },
               {
@@ -707,8 +707,8 @@
               "En": "Building"
             },
             "Summary": {
-              "Zh": "使用工具柜批量升级，保留材料与建筑权限。",
-              "En": "Upgrade through the tool cupboard, with normal costs and access rules."
+              "Zh": "用工具柜材料批量升级建筑。",
+              "En": "Upgrade your building in bulk using TC materials."
             },
             "RequiredPlugin": "TcBatchUpgrade",
             "Visible": true,
@@ -832,8 +832,8 @@
                   "En": "Purchase"
                 },
                 "Body": {
-                  "Zh": "/shop → 经营补给购买，800猫币/台，满耐久手动回收160猫币。\n材料合成已关闭；旧制作额度保留但不再用于获取机器。",
-                  "En": "Buy in /shop: 800 coins; full-condition buyback: 160. Crafting is disabled; old allowances are retained but cannot acquire machines."
+                  "Zh": "/shop → 经营补给购买，800猫币/台，满耐久手动回收160猫币。\n材料合成已关闭。",
+                  "En": "Buy in /shop: 800 coins; full-condition buyback: 160. Crafting is disabled."
                 }
               },
               {
@@ -899,8 +899,8 @@
                   "En": "Open the shop"
                 },
                 "Body": {
-                  "Zh": "/menu → 商店，或 /shop 打开；/balance 查看猫币余额。菜单余额只显示本人的账户。",
-                  "En": "Open Shop through /menu or use /shop. /balance shows your coins. The menu only shows your own account."
+                  "Zh": "/menu → 商店，或 /shop 打开；/balance 查看猫币余额。",
+                  "En": "Open Shop through /menu or use /shop. /balance shows your coins."
                 }
               },
               {
@@ -1244,8 +1244,8 @@
               "En": "Inventory Tools"
             },
             "Summary": {
-              "Zh": "减少搬运与排列，保留物资和领取权限。",
-              "En": "Reduce item handling while keeping inventory and loot permissions."
+              "Zh": "打开大背包、搬运和整理物品。",
+              "En": "Open your backpack, move and sort items."
             },
             "RequiredPlugin": "",
             "Visible": true,
@@ -1277,8 +1277,8 @@
                   "En": "Access & ownership"
                 },
                 "Body": {
-                  "Zh": "整理与搬运不绕过箱主、队友和活动领取限制；没有搜刮权的活动箱不能通过快捷按钮取物。",
-                  "En": "Sorting and transfers do not bypass owner, team or event loot access. Quick buttons cannot retrieve loot from event crates you cannot access."
+                  "Zh": "只能操作有权打开的箱子，活动箱按本场领取资格使用。",
+                  "En": "You can only use containers you may open. Event crates require loot rights."
                 }
               },
               {

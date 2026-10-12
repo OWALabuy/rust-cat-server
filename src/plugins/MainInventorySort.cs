@@ -66,7 +66,6 @@ namespace Oxide.Plugins
                 sorted[slot].MarkDirty();
             }
             main.MarkDirty();
-            Reply(player, "Done");
         }
 
         private void Reply(BasePlayer player, string key)

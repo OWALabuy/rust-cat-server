@@ -205,13 +205,13 @@ namespace Oxide.Plugins
             if (args != null && args.Length == 1 && args[0] == "button")
             {
                 bool success = ToggleEntry(p.userID);
-                SendReply(p, Chinese(p) ? (success ? (hiddenEntry.Contains(p.userID) ? "菜单按钮已隐藏，重进服仍保留。" : "菜单按钮已显示，重进服仍保留。") : "偏好保存失败，原设置保留。") : (success ? "Menu shortcut preference saved." : "Preference save failed; previous setting retained."));
+                SendReply(p, Chinese(p) ? (success ? (hiddenEntry.Contains(p.userID) ? "菜单按钮已隐藏。" : "菜单按钮已显示。") : "偏好保存失败，原设置保留。") : (success ? "Menu shortcut preference saved." : "Preference save failed; previous setting retained."));
                 ShowEntry(p); return;
             }
             if (args != null && args.Length == 1 && args[0] == "clock")
             {
                 bool success = ToggleClock(p.userID);
-                SendReply(p, Chinese(p) ? (success ? "时间 HUD 偏好已保存。" : "时间 HUD 不可用或保存失败，原设置保留。") : (success ? "Time HUD preference saved." : "Time HUD unavailable or save failed; previous setting retained."));
+                if (!success) SendReply(p, Chinese(p) ? "时间显示设置未能保存，请稍后重试。" : "Could not save the clock setting. Try again later.");
                 ShowClock(p); return;
             }
             if (args != null && args.Length != 0) { SendReply(p, " /menu | /menu button | /menu clock"); return; }
@@ -336,7 +336,7 @@ namespace Oxide.Plugins
             else if (action == "clock")
             {
                 bool success = ToggleClock(p.userID);
-                s.Notice = success ? T(s, "时间 HUD 偏好已保存。", "Time HUD preference saved.") : T(s, "时间 HUD 不可用或保存失败，原设置保留。", "Time HUD unavailable or save failed; previous setting retained.");
+                s.Notice = success ? "" : T(s, "时间显示设置未能保存，请稍后重试。", "Could not save the clock setting. Try again later.");
                 ShowClock(p);
             }
             else if (action == "refresh") { }
@@ -428,12 +428,12 @@ namespace Oxide.Plugins
             {
                 Label(ui, T(s, "召唤/取回个人飞机", "Summon / recall personal mini"), 20, "0.07 0.64", "0.93 0.78");
                 Label(ui, T(s, "没有飞机时召唤；已有飞机时取回原机。\n所有乘坐者会在原处离座，高空可能坠落受伤。\n需要空地，燃料正常消耗。", "Summons your mini, or recalls the existing aircraft.\nAll riders dismount at its original location and may fall.\nClear space is required; fuel is consumed normally."), 16, "0.07 0.30", "0.93 0.63");
-                Button(ui, s, T(s, "继续", "Continue"), "confirm", "0.20 0.16", "0.48 0.27", Gold);
+                Button(ui, s, T(s, "召唤/取回飞机", "Summon / recall"), "confirm", "0.20 0.16", "0.48 0.27", Gold);
                 Button(ui, s, T(s, "取消", "Cancel"), "home", "0.52 0.16", "0.80 0.27");
             }
             else if (s.Page.StartsWith("transfer", StringComparison.Ordinal)) DrawTransfer(ui, p, s);
             else DrawSettings(ui, p, s);
-            Label(ui, s.Page == "transferResult" ? T(s, "返回首页继续操作", "Return home to continue") : s.Notice.Length == 0 ? T(s, "输入 /menu 打开或关闭 · /menu button 隐藏/显示小入口", " /menu opens or closes · /menu button toggles the shortcut") : s.Notice, 13, "0.04 0.025", "0.96 0.095", "0.88 0.80 0.65 1");
+            Label(ui, s.Page == "transferResult" ? T(s, "返回首页继续操作", "Return home to continue") : s.Notice.Length == 0 ? "" : s.Notice, 13, "0.04 0.025", "0.96 0.095", "0.88 0.80 0.65 1");
             CuiHelper.AddUi(p, ui);
         }
         private void DrawHome(CuiElementContainer ui, BasePlayer p, Session s)
@@ -473,7 +473,7 @@ namespace Oxide.Plugins
             Panel(ui, "0.035 0.12", "0.965 0.29");
             if (Available(p, "guide")) Button(ui, s, T(s, "玩家指南", "Player guide"), "guide", "0.055 0.155", "0.30 0.255");
             Label(ui, ClockText(), 14, "0.32 0.155", "0.64 0.255");
-            if (settings.ShowClock && dataReady) Button(ui, s, T(s, "时间 HUD：", "Time HUD: ") + (saved.HiddenClocks.Contains(p.userID) ? T(s, "关", "Off") : T(s, "开", "On")), "clock", "0.66 0.155", "0.94 0.255");
+            if (settings.ShowClock && dataReady) Button(ui, s, T(s, "时间显示：", "Clock: ") + (saved.HiddenClocks.Contains(p.userID) ? T(s, "关", "Off") : T(s, "开", "On")), "clock", "0.66 0.155", "0.94 0.255");
         }
         private void DrawSettings(CuiElementContainer ui, BasePlayer p, Session s)
         {

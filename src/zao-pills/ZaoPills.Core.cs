@@ -468,14 +468,14 @@
             {
                 switch (S(effect, "effect_kind"))
                 {
-                    case "max_health": facts.Add("总生命上限 " + F(effect, "numeric_value").ToString("0.##", CultureInfo.InvariantCulture) + "，不恢复当前生命"); break;
-                    case "underwater_breathing": facts.Add("水下自由呼吸，不消耗氧气罐"); break;
+                    case "max_health": facts.Add("生命上限 " + F(effect, "numeric_value").ToString("0.##", CultureInfo.InvariantCulture) + "，不补血"); break;
+                    case "underwater_breathing": facts.Add("水下自由呼吸，不占氧气罐装备位"); break;
                     case "durability": facts.Add("使用耐久减耗 " + (F(effect, "numeric_value") * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%"); break;
                     case "durability_repair": facts.Add("每5秒修复当前手持装备可恢复上限的 " + (F(effect, "numeric_value") * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%（排除0耐久）"); break;
                     case "night_vision": facts.Add(S(effect, "mode") == "green_daylight" ? "个人白天＋绿色滤镜" : "个人白天"); break;
                 }
             }
-            facts.Add("持续 " + duration + "（累计在线，离线暂停，死亡保留）");
+            facts.Add("持续 " + duration + "（在线计时）");
             return string.Join("；", facts);
         }
         private string Msg(string key, Dictionary<string, string> values = null)

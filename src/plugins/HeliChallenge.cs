@@ -327,7 +327,7 @@ namespace Oxide.Plugins
             if (!CanSummon(player, key, out reason))
             {
                 GiveSignal(player, key);
-                Say(player, "SummonRejected", Text(player, reason));
+                Say(player, "SummonRejected", reason == "ReasonCooldown" ? string.Format(Text(player, "Cooldown"), Math.Max(0, CooldownUntil(player.userID, key) - Now)) : Text(player, reason));
                 return;
             }
             if (!Summon(player, key))
@@ -905,7 +905,7 @@ namespace Oxide.Plugins
                 ["Summoned"] = "{0} helicopter incoming. Defeat it for {1} crates. It will leave after one hour.",
                 ["ReasonClosed"] = "the event is closed",
                 ["ReasonPermission"] = "you do not have permission",
-                ["ReasonUnavailable"] = "your player state is unavailable",
+                ["ReasonUnavailable"] = "cannot summon now; try again when alive",
                 ["ReasonServerLimit"] = "the server has reached its helicopter limit",
                 ["ReasonTierActive"] = "you already have a helicopter of this tier active",
                 ["ReasonCooldown"] = "this tier is on cooldown",
@@ -924,7 +924,7 @@ namespace Oxide.Plugins
                 ["Summoned"] = "{0}武直即将抵达。击落可得 {1} 箱；一小时后未击落将离开。",
                 ["ReasonClosed"] = "活动未开放",
                 ["ReasonPermission"] = "没有参与权限",
-                ["ReasonUnavailable"] = "玩家状态不可用",
+                ["ReasonUnavailable"] = "当前无法召唤，存活后再试",
                 ["ReasonServerLimit"] = "全服武直已达上限",
                 ["ReasonTierActive"] = "本档武直仍在场",
                 ["ReasonCooldown"] = "本档仍在冷却",
