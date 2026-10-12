@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.4.0")]
+    [Info("ZaoPills", "OWALabuy", "0.4.1")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -1241,7 +1241,7 @@ private void CraftCommitLayout(ItemContainer container, List<CraftSlot> layout, 
 private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
     if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
-    { Notice(p, "耐久药模块暂未就绪，本次未移动或消耗材料。"); return; }
+    { Notice(p, "502胶水模块暂未就绪，本次未移动或消耗材料。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
     { Notice(p, "重生药接口未就绪，未扣除材料。"); return; }
     if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
@@ -1270,7 +1270,7 @@ private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool m
 private void CraftFill(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
     if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
-    { Notice(p, "耐久药模块暂未就绪，本次未移动或消耗材料。"); return; }
+    { Notice(p, "502胶水模块暂未就绪，本次未移动或消耗材料。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
     { Notice(p, "重生药接口未就绪，未搬入材料。"); return; }
     if (SmokingProfile(S(recipe, "output_item_id")) != null && !smokingReady)
@@ -1367,9 +1367,9 @@ private string CraftFamilyTitle(string family)
 {
     switch (family)
     {
-        case "durability": return "耐久药";
-        case "night_vision": return "夜视药";
-        case "deep_breath": return "深海呼吸药剂";
+        case "durability": return "502胶水";
+        case "night_vision": return "LSD";
+        case "deep_breath": return "液态氧";
         case "blue_small": return "蓝色小药丸";
         case "blue_mid": return "蓝色中药丸";
         case "blue_large": return "蓝色大药丸";
@@ -2794,9 +2794,12 @@ private void PruneHarvestData()
             CuiHelper.AddUi(player, ui);
         }
 
-        private static string EffectDisplayName(ActiveDrug active)
+        private string EffectDisplayName(ActiveDrug active)
         {
-            return active.DisplayName;
+            // Presentation follows current names; saved gameplay values/time stay intact.
+            JObject definition;
+            return active != null && !string.IsNullOrEmpty(active.ItemId) && items.TryGetValue(active.ItemId, out definition)
+                ? S(definition, "display_name", active.DisplayName) : active?.DisplayName;
         }
 
         private string EffectRowText(BasePlayer player, ActiveDrug active)

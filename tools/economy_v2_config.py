@@ -22,7 +22,7 @@ def prepare(current,catalog):
   product=items.setdefault(key,copy.deepcopy(template))
   if not matches:
    product.update({'EnableBuy':False,'BuyLimit':0,'BuyLimitResetCoolDown':0,'BuyPrice':0,'Image':''})
-  product.update({'DisplayName':key,'Shortname':row['shortname'],'ItemId':row['itemid'],'SkinId':row.get('skin',0),'CraftAsDisplayName':bool(row.get('named',False)),'AllowCosmeticSkins':bool(row.get('any_skin',False)),'RequireExactIdentity':bool(row.get('exact_identity',False)),'AllowNativeFoodMetadata':bool(row.get('allow_native_food_metadata',False)),'AllowNativeFrequencyMetadata':bool(row.get('allow_native_frequency_metadata',False)) ,
+  product.update({'DisplayName':row['name'] if row.get('shop_key') else key,'Shortname':row['shortname'],'ItemId':row['itemid'],'SkinId':row.get('skin',0),'CraftAsDisplayName':bool(row.get('named',False)),'AllowCosmeticSkins':bool(row.get('any_skin',False)),'RequireExactIdentity':bool(row.get('exact_identity',False)),'AllowNativeFoodMetadata':bool(row.get('allow_native_food_metadata',False)),'AllowNativeFrequencyMetadata':bool(row.get('allow_native_frequency_metadata',False)) ,
    'ItemProvider':row.get('provider',''),'UseProviderConditionFactor':bool(row.get('provider_condition_factor',False)),'MakeBlueprint':False,'KitName':'','Command':[],'RunCommandAndCustomShopItem':False,'EnableSell':can_sell,'SellPrice':row.get('sell',0),
    'SellLimit':0,'SellLimitResetCoolDown':0,'SellCooldown':0,'AllowSellOfUsedItems':True,
    'SellQuantity':row.get('sell_quantities',[100,1000,10000] if row['group']=='基础资源' else [1,10,100] if row['shortname'].startswith('ammo.') else [1,3,10])})

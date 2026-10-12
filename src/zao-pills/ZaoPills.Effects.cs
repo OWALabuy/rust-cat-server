@@ -948,9 +948,12 @@
             CuiHelper.AddUi(player, ui);
         }
 
-        private static string EffectDisplayName(ActiveDrug active)
+        private string EffectDisplayName(ActiveDrug active)
         {
-            return active.DisplayName;
+            // Presentation follows current names; saved gameplay values/time stay intact.
+            JObject definition;
+            return active != null && !string.IsNullOrEmpty(active.ItemId) && items.TryGetValue(active.ItemId, out definition)
+                ? S(definition, "display_name", active.DisplayName) : active?.DisplayName;
         }
 
         private string EffectRowText(BasePlayer player, ActiveDrug active)

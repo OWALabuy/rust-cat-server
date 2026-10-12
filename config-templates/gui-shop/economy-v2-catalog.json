@@ -1872,7 +1872,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "粗制夜视药",
+      "name": "粗制LSD",
       "group": "药品",
       "buy": 5,
       "sell": 1,
@@ -1883,11 +1883,12 @@
       "named": true,
       "any_skin": false,
       "provider": "ZaoPills",
-      "provider_condition_factor": true
+      "provider_condition_factor": true,
+      "shop_key": "粗制夜视药"
     },
     {
       "shortname": "radiationresisttea",
-      "name": "标准夜视药",
+      "name": "标准LSD",
       "group": "药品",
       "buy": 8,
       "sell": 2,
@@ -1898,11 +1899,12 @@
       "named": true,
       "any_skin": false,
       "provider": "ZaoPills",
-      "provider_condition_factor": true
+      "provider_condition_factor": true,
+      "shop_key": "标准夜视药"
     },
     {
       "shortname": "radiationresisttea",
-      "name": "精制夜视药",
+      "name": "精制LSD",
       "group": "药品",
       "buy": 20,
       "sell": 6,
@@ -1913,11 +1915,12 @@
       "named": true,
       "any_skin": false,
       "provider": "ZaoPills",
-      "provider_condition_factor": true
+      "provider_condition_factor": true,
+      "shop_key": "精制夜视药"
     },
     {
       "shortname": "radiationresisttea",
-      "name": "至纯夜视药",
+      "name": "至纯LSD",
       "group": "药品",
       "buy": 40,
       "sell": 13,
@@ -1928,11 +1931,12 @@
       "named": true,
       "any_skin": false,
       "provider": "ZaoPills",
-      "provider_condition_factor": true
+      "provider_condition_factor": true,
+      "shop_key": "至纯夜视药"
     },
     {
       "shortname": "radiationresisttea",
-      "name": "粗制深海呼吸药剂",
+      "name": "粗制液态氧",
       "group": "药品",
       "buy": 10,
       "sell": 3,
@@ -1943,11 +1947,12 @@
       "named": true,
       "any_skin": false,
       "provider": "ZaoPills",
-      "provider_condition_factor": true
+      "provider_condition_factor": true,
+      "shop_key": "粗制深海呼吸药剂"
     },
     {
       "shortname": "radiationresisttea",
-      "name": "精制深海呼吸药剂",
+      "name": "精制液态氧",
       "group": "药品",
       "buy": 20,
       "sell": 6,
@@ -1958,11 +1963,12 @@
       "named": true,
       "any_skin": false,
       "provider": "ZaoPills",
-      "provider_condition_factor": true
+      "provider_condition_factor": true,
+      "shop_key": "精制深海呼吸药剂"
     },
     {
       "shortname": "radiationresisttea",
-      "name": "至纯深海呼吸药剂",
+      "name": "至纯液态氧",
       "group": "药品",
       "buy": 40,
       "sell": 13,
@@ -1973,7 +1979,8 @@
       "named": true,
       "any_skin": false,
       "provider": "ZaoPills",
-      "provider_condition_factor": true
+      "provider_condition_factor": true,
+      "shop_key": "至纯深海呼吸药剂"
     },
     {
       "shortname": "radiationresisttea",

@@ -80,10 +80,10 @@ class Tests{static int checks;static void Check(bool b,string s){if(!b)throw new
  }
  var durable=zao.items["durability.q4"];string dsn=Zao.S(durable,"native_shortname");ulong dskin=Zao.Skin(durable);
  Check(zao.CanShopBuy(dsn,dskin),"durability provider accepts formal identity when ready");
- var ditem=zao.CreateShopItem(dsn,dskin);Check(ditem!=null&&ditem.name=="至纯耐久药","durability formal factory");
+ var ditem=zao.CreateShopItem(dsn,dskin);Check(ditem!=null&&ditem.name=="至纯502胶水","durability formal factory");
  zao.durabilityReady=false;Check(!zao.CanShopBuy(dsn,dskin)&&zao.CreateShopItem(dsn,dskin)==null,"unready durability factory gate");
  Check(zao.CanShopBuy("radiationresisttea",Zao.Skin(zao.items["night_vision.q1"])),"durability outage isolated from other medicine");zao.durabilityReady=true;
- zao.respawnStorageFailed=true;Check(shop.ProviderBuyReady(shop._config.ShopItems["粗制夜视药"]),"respawn storage does not disable ordinary medicines");zao.respawnStorageFailed=false;
+ zao.respawnStorageFailed=true;Check(shop.ProviderBuyReady(shop._config.ShopItems["粗制LSD"]),"respawn storage does not disable ordinary medicines");zao.respawnStorageFailed=false;
  var huazi=shop._config.ShopItems["至纯华子"];var smoke=zao.CreateShopItem(huazi.Shortname,huazi.SkinId);var profile=zao.SmokingProfile("huazi.q4");
  for(int n=1;n<=8;n++){smoke.condition=zao.SmokingConditionForPuffs(n,profile);smoke.name=zao.SmokingDisplayName(smoke,zao.items["huazi.q4"]);var line=recycler.QuoteItem(player,smoke,1,"至纯华子","药品");Check(line!=null&&line.Unit==110d*n/8,"remaining puff quote "+n);}
  smoke.condition=50;smoke.name="至纯华子 [4/8]";recycler.settings.ScalePriceByCondition=false;Check(recycler.QuoteItem(player,smoke,1,"至纯华子","药品").Unit==55,"charge value cannot be disabled by ordinary durability switch");recycler.settings.ScalePriceByCondition=true;
@@ -122,6 +122,13 @@ def main():
  catalog=json.loads((ROOT/'config-templates/gui-shop/economy-v2-catalog.json').read_text());current=json.loads((ROOT/'carbon/configs/GUIShop.json').read_text())
  configured,cleanup=prepare(current,catalog);again,other=prepare(configured,catalog);assert configured==again and cleanup==other
  assert len(configured['Safe recycling item keys'])==306 and len(cleanup['DefaultSellShortnames'])==122
+ for row in catalog['items']:
+  if row.get('provider')!='ZaoPills' or not row.get('shop_key'):continue
+  key=row['shop_key'];product=configured['Shop - Shop List'][key]
+  assert product['DisplayName']==row['name'] and row['name'] not in configured['Shop - Shop List']
+  assert key in configured['Shop - Shop Categories']['药品']['Items']
+  assert product['BuyPrice']==row['buy'] and product['SellPrice']==row['sell']
+  assert product['SkinId']==row['skin'] and product['ItemProvider']=='ZaoPills'
  for row in catalog['purchases']:
   if row['group']!='药品':continue
   product=configured['Shop - Shop List'][row['name']]

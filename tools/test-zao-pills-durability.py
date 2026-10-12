@@ -85,6 +85,13 @@ public class Program {
   items=Rows("items").ToDictionary(r=>S(r,"item_id"));
   effectsByDrug=Rows("drug_effects").GroupBy(r=>S(r,"drug_id")).ToDictionary(g=>g.Key,g=>g.ToList());
   foreach(var row in Rows("items").Where(r=>S(r,"identity_kind")=="custom"))customBindings[Binding(S(row,"native_shortname"),row["skin_id"].Value<ulong>())]=S(row,"item_id");
+  foreach(var row in Rows("items").Where(r=>new[]{"night_vision","deep_breath","durability"}.Contains(S(r,"menu_family")))) {
+   var existing=new ActiveDrug{ItemId=S(row,"item_id"),DisplayName="old saved name",Remaining=123,DurabilityReduction=.8f};
+   string before=Newtonsoft.Json.JsonConvert.SerializeObject(existing);
+   Check(EffectDisplayName(existing)==S(row,"display_name"),"saved buff uses current configured name");
+   Check(Newtonsoft.Json.JsonConvert.SerializeObject(existing)==before,"renaming does not mutate saved gameplay snapshots");
+  }
+  Check(EffectDisplayName(new ActiveDrug{ItemId="unknown.removed",DisplayName="saved fallback"})=="saved fallback","unknown saved item retains fallback name");
   foreach(var d in Rows("drugs").Where(r=>S(r,"group_id")=="durability")) {
    var a=EffectFromDefinition(d);int q=(int)d["quality_rank"];
    Check(a!=null&&a.Quality==q&&a.Remaining==(int)d["duration_seconds"]&&a.DurabilityRepairPhase==0,"formal durable instance creation");
@@ -156,6 +163,7 @@ def main():
     active = runtime.block((ROOT / 'src/zao-pills/ZaoPills.Effects.cs').read_text(), 'ActiveDrug', True)
     core = (ROOT / 'src/zao-pills/ZaoPills.Core.cs').read_text()
     methods = runtime.block((ROOT / 'src/zao-pills/ZaoPills.Effects.cs').read_text(), 'EffectFromDefinition')
+    methods += runtime.block((ROOT / 'src/zao-pills/ZaoPills.Effects.cs').read_text(), 'EffectDisplayName')
     methods += ''.join(runtime.block(core, name) for name in ('IsCustom', 'Binding', 'S', 'I', 'F'))
     insertion = ' private static int passed;'
     program = FIXTURE.replace(insertion, active + '\n' + module + '\n' + methods + '\n' + insertion)
