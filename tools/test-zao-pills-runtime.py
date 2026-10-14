@@ -66,6 +66,16 @@ def main():
         cases.append((name, config, False))
 
     reject('durability missing whitelist',lambda c:c.pop('durability_targets'))
+    reject('menghan partial cooldown unsupported',lambda c:next(r for r in c['drug_effects'] if r['drug_id']=='sleep_bag.q1').update(numeric_value=.5))
+    reject('menghan wrong tea carrier',lambda c:next(r for r in c['items'] if r['item_id']=='sleep_bag.q1').update(native_shortname='blood'))
+    reject('menghan zero quality',lambda c:next(r for r in c['drugs'] if r['drug_id']=='sleep_bag.q1').update(quality_rank=0))
+    reject('menghan mismatched menu',lambda c:next(r for r in c['items'] if r['item_id']=='sleep_bag.q1').update(menu_family='night_vision'))
+    reject('menghan incorrect plant base',lambda c:next(r for r in c['recipe_inputs'] if r['recipe_id']=='sleep_bag.q1' and r['input_item_id']=='plant_base.q1').update(input_item_id='plant_base.q4'))
+    reject('menghan incorrect effect mode',lambda c:next(r for r in c['drug_effects'] if r['drug_id']=='sleep_bag.q1').update(mode='instant_respawn'))
+    old=copy.deepcopy(base)
+    for table,field in (('items','item_id'),('drugs','drug_id'),('drug_effects','drug_id'),('recipes','recipe_id'),('recipe_inputs','recipe_id'),('buff_ui_profiles','profile_id'),('buff_reminders','profile_id')):
+        old[table]=[r for r in old[table] if not r[field].startswith('sleep_bag')]
+    cases.append(('0.4.1 package without menghan remains valid',old,True))
     reject('durability duplicate whitelist',lambda c:c['durability_targets'].append(dict(c['durability_targets'][0])))
     reject('durability inert whitelist',lambda c:c['durability_targets'][0].update(reduce_wear=False,allow_repair=False))
     reject('durability string capability',lambda c:c['durability_targets'][0].update(allow_repair='true'))

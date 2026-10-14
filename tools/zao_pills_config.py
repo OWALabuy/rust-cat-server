@@ -274,7 +274,7 @@ def validate(package: dict, manifest: set[str] | None = None,
         reference("drugs", n, row, "ui_profile_id", profiles)
         positive("drugs", n, row, "duration_seconds")
         positive("drugs", n, row, "strength_rank")
-        if row["group_id"] not in {"night_vision", "deep_breath", "life_boost", "durability"}:
+        if row["group_id"] not in {"night_vision", "deep_breath", "life_boost", "durability", "sleep_bag"}:
             fail("drugs", n, "group_id", "unsupported effect group")
         if row["quality_rank"] not in range(5):
             fail("drugs", n, "quality_rank", "expected 0..4")
@@ -326,22 +326,33 @@ def validate(package: dict, manifest: set[str] | None = None,
 
     effects = indexed("drug_effects", "effect_id")
     effect_pairs = set()
-    supported = {("night_vision", "green_daylight"), ("night_vision", "daylight"), ("underwater_breathing", "free"), ("max_health", "total"), ("durability", "reduce_wear"), ("durability_repair", "current_max_fraction_per_5s")}
+    supported = {("night_vision", "green_daylight"), ("night_vision", "daylight"), ("underwater_breathing", "free"), ("max_health", "total"), ("durability", "reduce_wear"), ("durability_repair", "current_max_fraction_per_5s"), ("sleep_bag_cooldown", "own_bags_and_beds")}
     for n, row in enumerate(effects.values(), 2):
         reference("drug_effects", n, row, "drug_id", drugs)
         if (row["effect_kind"], row["mode"]) not in supported:
             fail("drug_effects", n, "effect_kind", "unsupported effect/mode")
-        expected_group = {"night_vision":"night_vision", "underwater_breathing":"deep_breath", "max_health":"life_boost", "durability":"durability", "durability_repair":"durability"}[row["effect_kind"]]
+        expected_group = {"night_vision":"night_vision", "underwater_breathing":"deep_breath", "max_health":"life_boost", "durability":"durability", "durability_repair":"durability", "sleep_bag_cooldown":"sleep_bag"}[row["effect_kind"]]
         if drugs[row["drug_id"]]["group_id"] != expected_group:
             fail("drug_effects", n, "effect_kind", "effect kind does not match drug group")
         if not isinstance(row["numeric_value"], (int, float)) or not math.isfinite(row["numeric_value"]) or row["numeric_value"] <= 0:
             fail("drug_effects", n, "numeric_value", "expected positive finite number")
+        if row["effect_kind"] == "sleep_bag_cooldown" and row["numeric_value"] != 1:
+            fail("drug_effects", n, "numeric_value", "sleep bag effect requires full cooldown removal")
         pair = row["drug_id"], row["effect_kind"]
         if pair in effect_pairs:
             fail("drug_effects", n, "effect_kind", "duplicate effect for drug")
         effect_pairs.add(pair)
     if {row["drug_id"] for row in effects.values()} != set(drugs):
         raise ConfigError("drug_effects: every drug must have an effect")
+    for drug in drugs.values():
+        if drug["group_id"] != "sleep_bag":
+            continue
+        item = items[drug["item_id"]]
+        quality = drug["quality_rank"]
+        if quality not in range(1, 5) or drug["strength_rank"] != 1 or drug["item_id"] != f"sleep_bag.q{quality}" or item["native_shortname"] != "radiationresisttea" or item["menu_family"] != "sleep_bag":
+            fail("drugs", drug["drug_id"], "sleep_bag", "requires independent quality 1..4 menghan tea")
+    if {key for key, item in items.items() if item["menu_family"] == "sleep_bag"} != {drug["item_id"] for drug in drugs.values() if drug["group_id"] == "sleep_bag"}:
+        raise ConfigError("drugs: every menghan item requires a matching sleep_bag effect")
     group_effects = {}
     for effect in effects.values():
         group = drugs[effect["drug_id"]]["group_id"]

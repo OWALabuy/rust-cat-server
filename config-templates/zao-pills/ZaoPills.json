@@ -551,6 +551,54 @@
       "icon_key": "",
       "description_key": "durability.q4.description",
       "menu_family": "durability"
+    },
+    {
+      "item_id": "sleep_bag.q1",
+      "display_name": "粗制蒙汗药",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000042,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "sleep_bag.q1.description",
+      "menu_family": "sleep_bag"
+    },
+    {
+      "item_id": "sleep_bag.q2",
+      "display_name": "标准蒙汗药",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000043,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "sleep_bag.q2.description",
+      "menu_family": "sleep_bag"
+    },
+    {
+      "item_id": "sleep_bag.q3",
+      "display_name": "精制蒙汗药",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000044,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "sleep_bag.q3.description",
+      "menu_family": "sleep_bag"
+    },
+    {
+      "item_id": "sleep_bag.q4",
+      "display_name": "至纯蒙汗药",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000045,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "sleep_bag.q4.description",
+      "menu_family": "sleep_bag"
     }
   ],
   "drugs": [
@@ -793,6 +841,46 @@
       "duration_seconds": 21600,
       "ui_profile_id": "durability",
       "source_policy": "normal"
+    },
+    {
+      "drug_id": "sleep_bag.q1",
+      "item_id": "sleep_bag.q1",
+      "group_id": "sleep_bag",
+      "strength_rank": 1,
+      "quality_rank": 1,
+      "duration_seconds": 3600,
+      "ui_profile_id": "sleep_bag",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "sleep_bag.q2",
+      "item_id": "sleep_bag.q2",
+      "group_id": "sleep_bag",
+      "strength_rank": 1,
+      "quality_rank": 2,
+      "duration_seconds": 7200,
+      "ui_profile_id": "sleep_bag",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "sleep_bag.q3",
+      "item_id": "sleep_bag.q3",
+      "group_id": "sleep_bag",
+      "strength_rank": 1,
+      "quality_rank": 3,
+      "duration_seconds": 14400,
+      "ui_profile_id": "sleep_bag",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "sleep_bag.q4",
+      "item_id": "sleep_bag.q4",
+      "group_id": "sleep_bag",
+      "strength_rank": 1,
+      "quality_rank": 4,
+      "duration_seconds": 43200,
+      "ui_profile_id": "sleep_bag",
+      "source_policy": "normal"
     }
   ],
   "drug_effects": [
@@ -970,6 +1058,34 @@
       "effect_kind": "durability_repair",
       "numeric_value": 0.01,
       "mode": "current_max_fraction_per_5s"
+    },
+    {
+      "effect_id": "sleep_bag.q1.effect",
+      "drug_id": "sleep_bag.q1",
+      "effect_kind": "sleep_bag_cooldown",
+      "numeric_value": 1.0,
+      "mode": "own_bags_and_beds"
+    },
+    {
+      "effect_id": "sleep_bag.q2.effect",
+      "drug_id": "sleep_bag.q2",
+      "effect_kind": "sleep_bag_cooldown",
+      "numeric_value": 1.0,
+      "mode": "own_bags_and_beds"
+    },
+    {
+      "effect_id": "sleep_bag.q3.effect",
+      "drug_id": "sleep_bag.q3",
+      "effect_kind": "sleep_bag_cooldown",
+      "numeric_value": 1.0,
+      "mode": "own_bags_and_beds"
+    },
+    {
+      "effect_id": "sleep_bag.q4.effect",
+      "drug_id": "sleep_bag.q4",
+      "effect_kind": "sleep_bag_cooldown",
+      "numeric_value": 1.0,
+      "mode": "own_bags_and_beds"
     }
   ],
   "recipes": [
@@ -1121,6 +1237,26 @@
     {
       "recipe_id": "durability.q4",
       "output_item_id": "durability.q4",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "sleep_bag.q1",
+      "output_item_id": "sleep_bag.q1",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "sleep_bag.q2",
+      "output_item_id": "sleep_bag.q2",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "sleep_bag.q3",
+      "output_item_id": "sleep_bag.q3",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "sleep_bag.q4",
+      "output_item_id": "sleep_bag.q4",
       "output_count": 1
     }
   ],
@@ -1594,6 +1730,46 @@
       "recipe_id": "durability.q4",
       "input_item_id": "neural_catalyst",
       "amount": 1
+    },
+    {
+      "recipe_id": "sleep_bag.q1",
+      "input_item_id": "plant_base.q1",
+      "amount": 2
+    },
+    {
+      "recipe_id": "sleep_bag.q1",
+      "input_item_id": "bio_concentrate",
+      "amount": 1
+    },
+    {
+      "recipe_id": "sleep_bag.q2",
+      "input_item_id": "plant_base.q2",
+      "amount": 2
+    },
+    {
+      "recipe_id": "sleep_bag.q2",
+      "input_item_id": "bio_concentrate",
+      "amount": 1
+    },
+    {
+      "recipe_id": "sleep_bag.q3",
+      "input_item_id": "plant_base.q3",
+      "amount": 4
+    },
+    {
+      "recipe_id": "sleep_bag.q3",
+      "input_item_id": "bio_concentrate",
+      "amount": 1
+    },
+    {
+      "recipe_id": "sleep_bag.q4",
+      "input_item_id": "plant_base.q4",
+      "amount": 6
+    },
+    {
+      "recipe_id": "sleep_bag.q4",
+      "input_item_id": "bio_concentrate",
+      "amount": 2
     }
   ],
   "buff_ui_profiles": [
@@ -1628,6 +1804,14 @@
       "cancel_title_key": "",
       "cancel_body_key": "",
       "summary_key": "durability.summary"
+    },
+    {
+      "profile_id": "sleep_bag",
+      "allow_cancel": true,
+      "confirm_cancel": false,
+      "cancel_title_key": "",
+      "cancel_body_key": "",
+      "summary_key": "sleep_bag.summary"
     }
   ],
   "buff_reminders": [
@@ -1654,6 +1838,18 @@
       "profile_id": "durability",
       "seconds_before_end": 15,
       "message_key": "durability.warning15"
+    },
+    {
+      "reminder_id": "sleep_bag.reminder60",
+      "profile_id": "sleep_bag",
+      "seconds_before_end": 60,
+      "message_key": "sleep_bag.warning60"
+    },
+    {
+      "reminder_id": "sleep_bag.reminder15",
+      "profile_id": "sleep_bag",
+      "seconds_before_end": 15,
+      "message_key": "sleep_bag.warning15"
     }
   ],
   "messages": {
@@ -1723,7 +1919,14 @@
     "durability.q4.description": "奇迹发生了 我喝的是胶水 枪居然开始自己修了 适用装备见“采集与装备”；华子、猫爪除外。弹药、燃料照常消耗。不恢复修理损失的耐久上限。",
     "durability.summary": "仅指定手持装备；华子、猫爪除外",
     "durability.warning60": "{drug_name}还有1分钟结束，结束后装备恢复正常磨损。",
-    "durability.warning15": "{drug_name}还有15秒结束，注意装备剩余耐久。"
+    "durability.warning15": "{drug_name}还有15秒结束，注意装备剩余耐久。",
+    "sleep_bag.summary": "自己的睡袋和床无冷却",
+    "sleep_bag.warning60": "蒙汗药还有1分钟结束，睡袋即将恢复冷却。",
+    "sleep_bag.warning15": "睡袋冷却将在15秒后恢复。",
+    "sleep_bag.q1.description": "谁下的药啊 哦 我自己 死亡界面等待保留。",
+    "sleep_bag.q2.description": "谁下的药啊 哦 我自己 死亡界面等待保留。",
+    "sleep_bag.q3.description": "江湖险恶 我先回家睡觉了 死亡界面等待保留。",
+    "sleep_bag.q4.description": "江湖险恶 我先回家睡觉了 死亡界面等待保留。"
   },
   "material_sources": [
     {

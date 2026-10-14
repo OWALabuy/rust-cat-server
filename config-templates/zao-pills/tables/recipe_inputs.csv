@@ -93,3 +93,11 @@ durability.q4,plant_base.q4,16
 durability.q4,mineral_powder,16
 durability.q4,metal.refined,200
 durability.q4,neural_catalyst,1
+sleep_bag.q1,plant_base.q1,2
+sleep_bag.q1,bio_concentrate,1
+sleep_bag.q2,plant_base.q2,2
+sleep_bag.q2,bio_concentrate,1
+sleep_bag.q3,plant_base.q3,4
+sleep_bag.q3,bio_concentrate,1
+sleep_bag.q4,plant_base.q4,6
+sleep_bag.q4,bio_concentrate,2

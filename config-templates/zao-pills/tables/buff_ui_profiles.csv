@@ -3,3 +3,4 @@ night_vision,1,0,,,night.summary
 deep_breath,1,0,,,breath.summary
 life_boost,1,1,life.cancel_title,life.cancel_body,life.summary
 durability,1,0,,,durability.summary
+sleep_bag,1,0,,,sleep_bag.summary

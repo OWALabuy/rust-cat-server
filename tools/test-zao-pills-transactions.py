@@ -55,6 +55,8 @@ public class Program {
  public static Dictionary<string,int> Limits=new Dictionary<string,int> { ["base.q1"]=2000,["base.q4"]=2000,["powder"]=2000,["heart"]=2000,["drug"]=2000,["knife"]=1,["junk"]=2000,["mushroom"]=1000,["metal.fragments"]=1000,["cloth"]=10000,["bio"]=2000,["catalyst"]=2000,["huazi.q4"]=2000,["sodium_nitrite"]=2000,["broken_glass"]=2000,["metal.refined"]=100,["durability.q4"]=2000 };
  private JArray inputs=new JArray();
  private bool durabilityReady=true;
+ private bool sleepBagReady=true;
+ private bool IsSleepBagItem(string id)=>id.StartsWith("sleep_bag.");
  private bool IsDurabilityItem(string id)=>id=="durability.q4";
  private bool smokingReady=true;
  private bool RespawnReady=true;
@@ -200,7 +202,26 @@ TESTS = r'''
   }
   Console.WriteLine("PASS durability: unready safeguards, HQM100/1000 actual stacks, five-slot batch capacity and exact debit/output");
  }
- public static void Main() { var p=new Program(); p.Test(); p.TestDurability(); }
+ private void TestSleepBags() {
+  for(int q=1;q<=4;q++) {
+   string id="sleep_bag.q"+q,basis="base.q"+q;Limits[id]=2000;Limits[basis]=2000;
+   int baseCost=new[]{2,2,4,6}[q-1],bioCost=new[]{1,1,1,2}[q-1];
+   Reset();var p=new BasePlayer();var t=new MixingTable();t.inventory.capacity=5;
+   var r=Recipe(id,basis,baseCost,"bio",bioCost);
+   Put(p.inventory.containerMain,basis,baseCost*3);Put(p.inventory.containerMain,"bio",bioCost*3);
+   sleepBagReady=false;CraftFill(p,t,r,true);Require(t.inventory.itemList.Count==0,"unready menghan moved materials");
+   sleepBagReady=true;CraftFill(p,t,r,true);Require(t.inventory.itemList.Count==2,"menghan batch requires two material slots");
+   sleepBagReady=false;CraftMake(p,t,r,true);Require(Total(id)==0&&Total(basis)==baseCost*3&&Total("bio")==bioCost*3,"unready menghan debited materials");
+   sleepBagReady=true;CraftMake(p,t,r,true);Require(Total(id)==3&&Total(basis)==0&&Total("bio")==0,"menghan exact batch debit/output");
+   Reset();p=new BasePlayer();t=new MixingTable();Put(t.inventory,basis,baseCost);Put(t.inventory,"bio",bioCost);
+   Item.FailInsertAt=Item.Inserts+1;bool failed=false;try{CraftMake(p,t,r,false);}catch{failed=true;}
+   Require(failed&&Total(id)==0&&Total(basis)==baseCost&&Total("bio")==bioCost,"menghan failed output returns all inputs");
+   Reset();p=new BasePlayer();t=new MixingTable();string wrong=q==4?"base.q1":"base.q4";Put(t.inventory,wrong,baseCost);Put(t.inventory,"bio",bioCost);
+   CraftMake(p,t,r,false);Require(Total(id)==0&&Total(wrong)==baseCost&&Total("bio")==bioCost,"menghan quality mismatch must not debit");
+  }
+  Console.WriteLine("PASS menghan: all four costs, two input slots, module failure, exact batch output, rollback and grade exclusion");
+ }
+ public static void Main() { var p=new Program(); p.Test(); p.TestDurability(); p.TestSleepBags(); }
 }
 '''
 

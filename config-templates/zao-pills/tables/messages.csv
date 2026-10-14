@@ -66,3 +66,10 @@ durability.q4.description,奇迹发生了 我喝的是胶水 枪居然开始自�
 durability.summary,仅指定手持装备；华子、猫爪除外
 durability.warning60,{drug_name}还有1分钟结束，结束后装备恢复正常磨损。
 durability.warning15,{drug_name}还有15秒结束，注意装备剩余耐久。
+sleep_bag.summary,自己的睡袋和床无冷却
+sleep_bag.warning60,蒙汗药还有1分钟结束，睡袋即将恢复冷却。
+sleep_bag.warning15,睡袋冷却将在15秒后恢复。
+sleep_bag.q1.description,谁下的药啊 哦 我自己 死亡界面等待保留。
+sleep_bag.q2.description,谁下的药啊 哦 我自己 死亡界面等待保留。
+sleep_bag.q3.description,江湖险恶 我先回家睡觉了 死亡界面等待保留。
+sleep_bag.q4.description,江湖险恶 我先回家睡觉了 死亡界面等待保留。

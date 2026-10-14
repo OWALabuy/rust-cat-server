@@ -59,13 +59,25 @@ class ConfigurationTests(unittest.TestCase):
         self.assertTrue(self.sample["settings"]["require_pve_plugins"])
         self.assertTrue(all(not r["enabled"] for t in ("material_sources", "organ_targets", "loot_container_rules", "pickup_reward_rules") for r in self.sample[t]))
 
-    def test_all_twenty_four_variants_and_tool_complete(self):
+    def test_all_twenty_eight_variants_and_tool_complete(self):
         drugs = {d["drug_id"] for d in self.sample["drugs"]}
-        expected = {f"night_vision.q{q}" for q in range(1, 5)} | {f"deep_breath.q{q}" for q in (1, 3, 4)} | {f"blue_{size}.q{q}" for size in ("small", "mid", "large") for q in range(1, 5)} | {"blue_giant"} | {f"durability.q{q}" for q in range(1, 5)}
+        expected = {f"night_vision.q{q}" for q in range(1, 5)} | {f"deep_breath.q{q}" for q in (1, 3, 4)} | {f"blue_{size}.q{q}" for size in ("small", "mid", "large") for q in range(1, 5)} | {"blue_giant"} | {f"durability.q{q}" for q in range(1, 5)} | {f"sleep_bag.q{q}" for q in range(1, 5)}
         self.assertEqual(drugs, expected)
         outputs = {r["output_item_id"] for r in self.sample["recipes"]}
         self.assertEqual(outputs, (drugs - {"blue_giant"}) | {"cat_claw", "sodium_nitrite", "broken_glass"} | {f"huazi.q{q}" for q in range(1, 5)})
         self.assertTrue(all(r["output_count"] == 1 for r in self.sample["recipes"]))
+
+    def test_menghan_approved_costs_and_full_cooldown_effect(self):
+        drugs = {r['drug_id']:r for r in self.sample['drugs']}
+        effects = {r['drug_id']:r for r in self.sample['drug_effects'] if r['effect_kind']=='sleep_bag_cooldown'}
+        for q, duration, base, bio in ((1,3600,2,1),(2,7200,2,1),(3,14400,4,1),(4,43200,6,2)):
+            item=f'sleep_bag.q{q}'
+            self.assertEqual(drugs[item]['duration_seconds'],duration)
+            self.assertEqual((effects[item]['numeric_value'],effects[item]['mode']),(1,'own_bags_and_beds'))
+            self.assertEqual({r['input_item_id']:r['amount'] for r in self.sample['recipe_inputs'] if r['recipe_id']==item}, {f'plant_base.q{q}':base,'bio_concentrate':bio})
+        self.bad(lambda c:next(r for r in c['drug_effects'] if r['drug_id']=='sleep_bag.q1').update(numeric_value=.5), 'full cooldown')
+        self.bad(lambda c:next(r for r in c['items'] if r['item_id']=='sleep_bag.q1').update(native_shortname='blood'), 'menghan tea')
+        self.bad(lambda c:next(r for r in c['drugs'] if r['drug_id']=='sleep_bag.q1').update(quality_rank=0), 'menghan tea')
 
     def test_durability_confirmed_costs_and_effects(self):
         drugs = {r['drug_id']: r for r in self.sample['drugs']}

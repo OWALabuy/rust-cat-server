@@ -1,6 +1,6 @@
 # 吃枣药丸配表
 
-这些文件是开发示例，不是已部署的运行配置。策划依据为[吃枣药丸策划](../../docs/design/35-zao-pills-design.md)。示例包含 24 种持续药效茶变体、单档亚硝酸钠和碎玻璃、4 档华子、猫爪采集器及对应配方，另有神经催化剂；所有名称与简介统一中文。
+这些文件是开发示例，不是已部署的运行配置。策划依据为[吃枣药丸策划](../../docs/design/35-zao-pills-design.md)。示例包含 28 种持续药效茶变体、单档亚硝酸钠和碎玻璃、4 档华子、猫爪采集器及对应配方，另有神经催化剂；所有名称与简介统一中文。
 
 编辑 `tables/*.csv` 中的数值和文案，再生成 JSON；不要手动维护两套数据。`settings.json` 只放通用设置。所有 CSV 使用 UTF-8、英文稳定字段名；布尔填写 `0` / `1`，概率为 `0`～`1`。含逗号、引号或换行的文案使用标准 CSV 引号。皮肤 ID 必须按文本列保存完整十进制整数，不能让表格软件转成浮点数或科学计数法。
 
@@ -48,7 +48,7 @@ python3 tools/test-zao-pills-config.py
 | `durability_targets` | 可选新表 | `native_shortname,reduce_wear,allow_repair`；精确短名白名单，两项能力独立配置，未知短名默认不生效 |
 | `respawn_profiles` | 可选新表 | `item_id,use_message_key,respawn_message_key`；单档亚硝酸钠和碎玻璃的一次死亡/复活配置，不进入持续药效 `drugs` 表 |
 
-效果处理器白名单：`night_vision` 配 `green_daylight` 或 `daylight`；`underwater_breathing` 配 `free`；`max_health` 配 `total`；`durability` 配 `reduce_wear`；`durability_repair` 配 `current_max_fraction_per_5s`。耐久两种数值均为0..1比例（不含0），修复仅限至纯且要求减耗为1。粗制/标准夜视是个人白天加绿色自研滤镜，精制/至纯是个人白天；这不是原生夜视仪的实际开关，绿色表现需要实机验收。`numeric_value` 对生命药表示总生命上限，其余两个当前填 1，不解释成倍率。
+效果处理器白名单：`night_vision` 配 `green_daylight` 或 `daylight`；`underwater_breathing` 配 `free`；`max_health` 配 `total`；`durability` 配 `reduce_wear`；`durability_repair` 配 `current_max_fraction_per_5s`；`sleep_bag_cooldown` 配 `own_bags_and_beds`。耐久两种数值均为0..1比例（不含0），修复仅限至纯且要求减耗为1。粗制/标准夜视是个人白天加绿色自研滤镜，精制/至纯是个人白天；这不是原生夜视仪的实际开关，绿色表现需要实机验收。`numeric_value` 对生命药表示总生命上限，夜视/呼吸填1，蒙汗药严格要求1，表示完全免冷却。
 
 简介为静态文案，没有占位符。药效摘要和提醒可用 `drug_name,quality_name,remaining_time,remaining_seconds`；生命结束确认另可用 `max_health_before,max_health_after,current_health,health_after_cancel`。模板不执行表达式、属性访问或格式字符串。药效 UI 的实际结算数据由插件提供，不能在文案里写死恢复 100 血。
 
@@ -172,3 +172,13 @@ python3 tools/compile-zao-pills.py
 高金CSV的`stack_limit=100`仍是原版参照，实际填料/合成按运行时堆叠上限与容器限制。2026-10-12核对本服StackManager配置高金为1000，至纯200高金占1格；离线交易测试覆盖高金100与1000的五格制作及批量限制。源码交付阶段没有修改运行堆叠、商店价格、材料奖池或运行插件文件；随后授权部署的状态见下文。
 
 `zao.status`新增`durabilityReady/durabilityTargets`。可用`python3 tools/test-zao-pills-durability.py --dotnet <本地SDK路径>`执行生产成员行为检查，配表、实际C#校验、交易和完整DLL编译沿用现有工具。源码和离线验证已完成；2026-10-12 00:41已按服主授权增量部署0.4.0，`durabilityReady=True/durabilityTargets=80`，原模块保持就绪。真实服药/磨损/恢复、提示与其他运行插件组合待游戏内验收。开发模板依旧默认关闭，不能覆盖运行配置。
+
+## 蒙汗药：0.5.0开发完成，未部署
+
+四档ID为`sleep_bag.q1`至`sleep_bag.q4`，专用skin为`9100000000000000042`至`9100000000000000045`，使用基础抗辐射茶载体、堆叠2000，暂用原生茶图标。所有品质均使自己的普通睡袋和床无冷却，累计在线时长为1/2/4/12小时；对应品质药基消耗2/2/4/6，生物浓缩物消耗1/1/1/2，每份产出1瓶。沿用既有制作、服用、同类优先级、死亡保留、离线暂停及主动结束规则；没有新增奖池或商店价格。
+
+复用既有药效保存文件，在快照中增加`FreeSleepBags`，旧快照默认false。实现对冷却查询及原生复活入口的单个计时判断进行限定调整，原始睡袋计时不被改写；已有/新放睡袋、附近共享冷却都在药效期内可用，到期按实际经过时间恢复原规则。死亡界面等待、睡袋归属及原生禁止复活区域保留；静态复活区和其他SleepingBag派生类型不纳入。补丁安装失败时，该药的制作、填料、服用及商店工厂入口关闭，其他药继续按自身状态运行。
+
+`sleep_bag`药效组及UI配置复用现有表，60秒/15秒到期提醒通过`buff_reminders.csv`和`messages.csv`配置。制作菜单、药品说明与Buff菜单均接入中文名称。粗制/标准使用“谁下的药啊 哦 我自己”，精制/至纯使用“江湖险恶 我先回家睡觉了”；简介只补充死亡界面等待保留，效果和时长由配表生成。
+
+离线验证命令为`python3 tools/test-zao-pills-sleep-bags.py --dotnet <本机SDK路径>`。它执行生产消费/保存/时钟成员、补丁回调及改写后动态IL，并核对本机Rust DLL的复活判断；Carbon的Mono专用Harmony无法直接在.NET测试进程中安装，实际补丁加载、客户端及现场武直战斗仍需部署后验收。上线时增量合并新行，保留真实配置的启用状态与来源；不要用整个开发模板覆盖运行配置。部署后管理员可用`/zaotest give sleep_bag.q1 1`至`/zaotest give sleep_bag.q4 1`取得正式药品。

@@ -44,3 +44,7 @@ durability.q1,粗制502胶水,custom,radiationresisttea,9100000000000000038,2000
 durability.q2,标准502胶水,custom,radiationresisttea,9100000000000000039,2000,0,,durability.q2.description,durability
 durability.q3,精制502胶水,custom,radiationresisttea,9100000000000000040,2000,0,,durability.q3.description,durability
 durability.q4,至纯502胶水,custom,radiationresisttea,9100000000000000041,2000,0,,durability.q4.description,durability
+sleep_bag.q1,粗制蒙汗药,custom,radiationresisttea,9100000000000000042,2000,0,,sleep_bag.q1.description,sleep_bag
+sleep_bag.q2,标准蒙汗药,custom,radiationresisttea,9100000000000000043,2000,0,,sleep_bag.q2.description,sleep_bag
+sleep_bag.q3,精制蒙汗药,custom,radiationresisttea,9100000000000000044,2000,0,,sleep_bag.q3.description,sleep_bag
+sleep_bag.q4,至纯蒙汗药,custom,radiationresisttea,9100000000000000045,2000,0,,sleep_bag.q4.description,sleep_bag

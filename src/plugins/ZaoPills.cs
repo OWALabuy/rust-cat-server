@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.4.1")]
+    [Info("ZaoPills", "OWALabuy", "0.5.0")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -170,14 +170,14 @@ namespace Oxide.Plugins
                 Require(S(ii[S(row, "item_id")], "identity_kind") == "custom", "药品必须有独立身份");
                 Require(I(row, "duration_seconds") > 0 && I(row, "strength_rank") >= 0 && I(row, "quality_rank") >= 0 && I(row, "quality_rank") <= 4, "药品时长/等级错误：" + pair.Key);
                 Require(new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")) && pp.ContainsKey(S(row, "ui_profile_id")), "药品来源或 UI 引用错误：" + pair.Key);
-                Require(new[] { "night_vision", "deep_breath", "life_boost", "durability" }.Contains(S(row, "group_id")), "未知药效组：" + pair.Key);
+                Require(new[] { "night_vision", "deep_breath", "life_boost", "durability", "sleep_bag" }.Contains(S(row, "group_id")), "未知药效组：" + pair.Key);
             }
             foreach (var pair in ee)
             {
                 var row = pair.Value;
                 Require(dd.ContainsKey(S(row, "drug_id")), "未知药效药品：" + pair.Key);
                 string kind = S(row, "effect_kind"), mode = S(row, "mode");
-                Require(kind == "max_health" && mode == "total" && F(row, "numeric_value") > 0 || kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || kind == "underwater_breathing" && mode == "free" || kind == "durability" && mode == "reduce_wear" || kind == "durability_repair" && mode == "current_max_fraction_per_5s", "不支持的效果/模式：" + pair.Key);
+                Require(kind == "max_health" && mode == "total" && F(row, "numeric_value") > 0 || kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || kind == "underwater_breathing" && mode == "free" || kind == "durability" && mode == "reduce_wear" || kind == "durability_repair" && mode == "current_max_fraction_per_5s" || kind == "sleep_bag_cooldown" && mode == "own_bags_and_beds", "不支持的效果/模式：" + pair.Key);
             }
             foreach (var pair in dd) Require(ee.Values.Any(x => S(x, "drug_id") == pair.Key), "药品无效果：" + pair.Key);
             var ingredients = new HashSet<string>();
@@ -250,7 +250,7 @@ namespace Oxide.Plugins
                 ready = B(Settings, "enabled") && ProtectionReady();
                 NormalizeLegacyAdminInventory();
                 RefreshPlayerItemIcons();
-                StartDurability(); StartEffects(); StartCrafting(); StartHarvesting(); StartSmoking(); StartRespawn(); StartCatalyst();
+                StartDurability(); StartSleepBags(); StartEffects(); StartCrafting(); StartHarvesting(); StartSmoking(); StartRespawn(); StartCatalyst();
                 // Dependency recovery may resume only a completed initialization.
                 coreStarted = true;
             }
@@ -301,7 +301,7 @@ namespace Oxide.Plugins
         private void Unload()
         {
             // A failed state write must not strand another module's patches or UI.
-            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopSmoking, StopRespawn, StopCatalyst, StopEffects, StopDurability })
+            foreach (var stop in new Action[] { StopCrafting, StopHarvesting, StopSmoking, StopRespawn, StopCatalyst, StopEffects, StopDurability, StopSleepBags })
                 try { stop(); } catch (Exception ex) { PrintError("模块卸载清理失败：" + ex.Message); }
             try { coreHarmony?.UnpatchAll("owalabuy.zaopills.core"); }
             finally { coreInstance = null; coreStarted = false; ready = false; }
@@ -491,6 +491,7 @@ namespace Oxide.Plugins
             {
                 switch (S(effect, "effect_kind"))
                 {
+                    case "sleep_bag_cooldown": facts.Add("自己的睡袋和床无冷却"); break;
                     case "max_health": facts.Add("生命上限 " + F(effect, "numeric_value").ToString("0.##", CultureInfo.InvariantCulture) + "，不补血"); break;
                     case "underwater_breathing": facts.Add("水下自由呼吸，不占氧气罐装备位"); break;
                     case "durability": facts.Add("使用耐久减耗 " + (F(effect, "numeric_value") * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%"); break;
@@ -761,7 +762,7 @@ namespace Oxide.Plugins
                 var row = pair.Value; string item = S(row, "item_id"), group = S(row, "group_id");
                 SemanticRequire(ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" && drugItemIds.Add(item), "drugs", pair.Key, "item_id", "药品须引用独立模组物品");
                 SemanticRequire(I(row, "duration_seconds") > 0 && I(row, "strength_rank") > 0 && I(row, "quality_rank") <= 4, "drugs", pair.Key, "duration_seconds/strength_rank/quality_rank", "非法时长、强度或品质");
-                SemanticRequire(new[] { "night_vision", "deep_breath", "life_boost", "durability" }.Contains(group), "drugs", pair.Key, "group_id", "未实现的药效组");
+                SemanticRequire(new[] { "night_vision", "deep_breath", "life_boost", "durability", "sleep_bag" }.Contains(group), "drugs", pair.Key, "group_id", "未实现的药效组");
                 SemanticRequire(priorities.Add(group + ":" + I(row, "strength_rank") + ":" + I(row, "quality_rank")), "drugs", pair.Key, "quality_rank", "同药效组强度/品质优先级冲突");
                 SemanticRequire(pp.ContainsKey(S(row, "ui_profile_id")) && new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")), "drugs", pair.Key, "ui_profile_id/source_policy", "未知 UI 配置或来源政策");
                 SemanticRequire(S(ii[item], "menu_family").Length > 0, "items", item, "menu_family", "药品缺少二级菜单药种");
@@ -795,10 +796,20 @@ namespace Oxide.Plugins
                 var row = pair.Value; string drug = S(row, "drug_id"), kind = S(row, "effect_kind"), mode = S(row, "mode");
                 SemanticRequire(dd.ContainsKey(drug), "drug_effects", pair.Key, "drug_id", "未知药品");
                 string group = S(dd[drug], "group_id");
-                bool supported = group == "night_vision" && kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || group == "deep_breath" && kind == "underwater_breathing" && mode == "free" || group == "life_boost" && kind == "max_health" && mode == "total" || group == "durability" && (kind == "durability" && mode == "reduce_wear" || kind == "durability_repair" && mode == "current_max_fraction_per_5s");
+                bool supported = group == "night_vision" && kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || group == "deep_breath" && kind == "underwater_breathing" && mode == "free" || group == "life_boost" && kind == "max_health" && mode == "total" || group == "durability" && (kind == "durability" && mode == "reduce_wear" || kind == "durability_repair" && mode == "current_max_fraction_per_5s") || group == "sleep_bag" && kind == "sleep_bag_cooldown" && mode == "own_bags_and_beds" && SemanticNumber(row["numeric_value"]) == 1;
                 SemanticRequire(supported && SemanticNumber(row["numeric_value"]) > 0 && effectPairs.Add(drug + ":" + kind), "drug_effects", pair.Key, "effect_kind/mode/numeric_value", "效果类型与组不符、数值无效或重复效果");
             }
             foreach (string drug in dd.Keys) SemanticRequire(ee.Values.Any(e => S(e, "drug_id") == drug), "drugs", drug, "effect", "药品没有效果");
+            foreach (var pair in dd.Where(p => S(p.Value, "group_id") == "sleep_bag"))
+            {
+                string item = S(pair.Value, "item_id"); int quality = I(pair.Value, "quality_rank");
+                SemanticRequire(quality >= 1 && I(pair.Value, "strength_rank") == 1 && item == "sleep_bag.q" + quality &&
+                    S(ii[item], "native_shortname") == "radiationresisttea" && S(ii[item], "menu_family") == "sleep_bag",
+                    "drugs", pair.Key, "sleep_bag", "须为独立四档蒙汗药茶");
+            }
+            SemanticRequire(new HashSet<string>(ii.Where(p => S(p.Value, "menu_family") == "sleep_bag").Select(p => p.Key))
+                .SetEquals(dd.Values.Where(d => S(d, "group_id") == "sleep_bag").Select(d => S(d, "item_id"))),
+                "drugs", "sleep_bag", "item_id", "每种蒙汗药须注册对应持续药效");
             var durabilityTargets = SemanticIndex(tables["durability_targets"], "durability_targets", "native_shortname");
             foreach (var pair in durabilityTargets)
                 SemanticRequire(B(pair.Value, "reduce_wear") || B(pair.Value, "allow_repair"), "durability_targets", pair.Key, "flags", "须启用减耗或修复");
@@ -1242,6 +1253,8 @@ private void CraftCommitLayout(ItemContainer container, List<CraftSlot> layout, 
 }
 private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
+    if (IsSleepBagItem(S(recipe, "output_item_id")) && !sleepBagReady)
+    { Notice(p, "此配方暂不可用，请联系管理员。"); return; }
     if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
     { Notice(p, "此药暂不能制作，材料未消耗，请联系管理员。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
@@ -1272,6 +1285,8 @@ private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool m
 }
 private void CraftFill(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
+    if (IsSleepBagItem(S(recipe, "output_item_id")) && !sleepBagReady)
+    { Notice(p, "此配方暂不可用，请联系管理员。"); return; }
     if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
     { Notice(p, "此配方暂不可用，材料未搬入，请联系管理员。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
@@ -1370,6 +1385,7 @@ private string CraftFamilyTitle(string family)
 {
     switch (family)
     {
+        case "sleep_bag": return "蒙汗药";
         case "durability": return "502胶水";
         case "night_vision": return "LSD";
         case "deep_breath": return "液态氧";
@@ -1899,6 +1915,7 @@ private void PruneHarvestData()
             // refill an existing instance or change its strength halfway through.
             public float MaxHealth;
             public bool FreeBreathing;
+            public bool FreeSleepBags;
             public string VisionMode;
             public float DurabilityReduction;
             public float DurabilityRepairFraction;
@@ -2010,6 +2027,7 @@ private void PruneHarvestData()
                         active.DurabilityReduction < 0 || active.DurabilityReduction > 1 || float.IsNaN(active.DurabilityReduction) ||
                         active.DurabilityRepairFraction < 0 || active.DurabilityRepairFraction > 1 || float.IsNaN(active.DurabilityRepairFraction) ||
                         active.DurabilityRepairPhase < 0 || active.DurabilityRepairPhase >= 5 || double.IsNaN(active.DurabilityRepairPhase) ||
+                        (group == "sleep_bag" && !active.FreeSleepBags) || (active.FreeSleepBags && group != "sleep_bag") ||
                         (group == "durability" && active.DurabilityReduction <= 0) ||
                         (active.DurabilityRepairFraction > 0 && (group != "durability" || active.Quality != 4 || active.DurabilityReduction != 1)))
                         groups.Remove(group);
@@ -2089,6 +2107,7 @@ private void PruneHarvestData()
             SendRealEnvironment(player);
             RefreshEffectAttire(player);
             player.SendNetworkUpdate();
+            RefreshSleepBagOptions(player);
         }
 
         private void EffectPlayerDisconnected(BasePlayer player)
@@ -2149,6 +2168,7 @@ private void PruneHarvestData()
                 SendRealEnvironment(player);
                 RefreshEffectAttire(player);
                 player.SendNetworkUpdate();
+                RefreshSleepBagOptions(player);
             }
         }
 
@@ -2180,6 +2200,7 @@ private void PruneHarvestData()
                 RefreshEffectAttire(player);
                 ClampEffectHealth(player);
                 effectOnlineClocks[player.userID] = Time.realtimeSinceStartupAsDouble;
+                RefreshSleepBagOptions(player);
             }
             effectOpenPanels.Clear();
             effectCancelRequests.Clear();
@@ -2223,6 +2244,7 @@ private void PruneHarvestData()
             {
                 switch (S(effect, "effect_kind"))
                 {
+                    case "sleep_bag_cooldown": active.FreeSleepBags = F(effect, "numeric_value") == 1; break;
                     case "durability": active.DurabilityReduction = F(effect, "numeric_value"); break;
                     case "durability_repair": active.DurabilityRepairFraction = F(effect, "numeric_value"); break;
                     case "max_health": active.MaxHealth = F(effect, "numeric_value"); break;
@@ -2237,7 +2259,7 @@ private void PruneHarvestData()
 
         private bool EffectRendererAvailable(ActiveDrug active)
         {
-            if (!effectPatchesReady || (active.GroupId == "durability" && !durabilityReady)) return false;
+            if (!effectPatchesReady || (active.GroupId == "durability" && !durabilityReady) || (active.GroupId == "sleep_bag" && !sleepBagReady)) return false;
             if (string.IsNullOrEmpty(active.VisionMode)) return true;
             if (effectEnvironment == null || effectEnvironment.IsDestroyed) return false;
             // A native NVG renderer without occupying an attire slot is not yet
@@ -2560,6 +2582,7 @@ private void PruneHarvestData()
                 RefreshEffectAttire(player);
                 player.SendNetworkUpdate();
                 WriteEffectState();
+                RefreshSleepBagOptions(player);
             }
             else if (reminderStateChanged) WriteEffectState();
         }
@@ -3168,6 +3191,130 @@ private void PruneHarvestData()
             float before = held.condition;
             held.RepairCondition(held.maxCondition * active.DurabilityRepairFraction);
             if (held.condition != before) held.MarkDirty();
+        }
+
+        // --- SleepBags ---
+        // Cooldown is a player-specific view, not a mutation of the bag's timer.
+        // Native placement/use/shared timers keep running throughout the buff.
+        private static ZaoPills sleepBagHost;
+        private static readonly FieldInfo sleepBagUnlockField = AccessTools.Field(typeof(SleepingBag), "unlockTime");
+        private Harmony sleepBagHarmony;
+        private bool sleepBagReady;
+
+        private bool IsSleepBagItem(string id)
+        {
+            JObject definition;
+            return id != null && items.TryGetValue(id, out definition) && S(definition, "menu_family") == "sleep_bag";
+        }
+
+        private void StartSleepBags()
+        {
+            sleepBagReady = false;
+            sleepBagHost = this;
+            try
+            {
+                if (sleepBagUnlockField == null || sleepBagUnlockField.FieldType != typeof(float))
+                    throw new InvalidOperationException("SleepingBag.unlockTime signature changed");
+                sleepBagHarmony = new Harmony("kitty.zaopills.sleepbags");
+                sleepBagHarmony.Patch(AccessTools.Method(typeof(SleepingBag), nameof(SleepingBag.GetUnlockSeconds), new[] { typeof(ulong) }),
+                    postfix: new HarmonyMethod(typeof(SleepBagUnlockPatch), nameof(SleepBagUnlockPatch.Postfix)));
+                sleepBagHarmony.Patch(AccessTools.Method(typeof(SleepingBag), nameof(SleepingBag.ValidForPlayer), new[] { typeof(ulong), typeof(bool) }),
+                    prefix: new HarmonyMethod(typeof(SleepBagValidityPatch), nameof(SleepBagValidityPatch.Prefix)));
+                sleepBagHarmony.Patch(AccessTools.Method(typeof(SleepingBag), nameof(SleepingBag.SpawnPlayer), new[] { typeof(BasePlayer), typeof(NetworkableId) }),
+                    transpiler: new HarmonyMethod(typeof(SleepBagSpawnPatch), nameof(SleepBagSpawnPatch.Transpiler)));
+                sleepBagReady = true;
+            }
+            catch (Exception exception)
+            {
+                sleepBagHarmony?.UnpatchAll("kitty.zaopills.sleepbags");
+                PrintError("Sleeping bag cooldown patches unavailable; menghan crafting/use disabled: " + exception.Message);
+            }
+        }
+
+        private void StopSleepBags()
+        {
+            sleepBagReady = false;
+            sleepBagHarmony?.UnpatchAll("kitty.zaopills.sleepbags");
+            if (ReferenceEquals(sleepBagHost, this)) sleepBagHost = null;
+            foreach (BasePlayer player in BasePlayer.activePlayerList) RefreshSleepBagOptions(player);
+        }
+
+        private bool SleepBagBypass(SleepingBag bag, ulong playerId)
+        {
+            // Static respawn areas and camper subclasses retain their rules.
+            // Reassignment is checked on every query; the effect follows the player.
+            if (!ready || !sleepBagReady || !effectPatchesReady || effectPaused || effectLoadingFailed || effectPersistenceFailed ||
+                bag == null || bag.IsDestroyed || bag.GetType() != typeof(SleepingBag) || bag.isStatic ||
+                playerId == 0 || bag.deployerUserID != playerId) return false;
+            BasePlayer player = BasePlayer.FindByID(playerId);
+            if (player == null || !player.IsConnected || player.IsNpc) return false;
+            AdvancePlayerEffects(player, Time.realtimeSinceStartupAsDouble, false);
+            if (!ready || !sleepBagReady || !effectPatchesReady || effectPaused || effectPersistenceFailed) return false;
+            ActiveDrug active;
+            var groups = PlayerEffects(playerId);
+            return groups != null && groups.TryGetValue("sleep_bag", out active) && active.Remaining > 0 && active.FreeSleepBags;
+        }
+
+        private void RefreshSleepBagOptions(BasePlayer player)
+        {
+            if (player != null && player.IsConnected && player.IsDead()) player.SendRespawnOptions();
+        }
+
+        private static float SleepBagSpawnUnlock(SleepingBag bag, BasePlayer player)
+        {
+            // Only replaces the single raw timer read in the original SpawnPlayer.
+            // Ownership, blocked locations, hooks and RespawnAt remain native.
+            return sleepBagHost?.SleepBagBypass(bag, player == null ? 0UL : player.userID) == true
+                ? float.NegativeInfinity : (float)sleepBagUnlockField.GetValue(bag);
+        }
+
+        private static IEnumerable<CodeInstruction> RewriteSleepBagSpawn(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = instructions.ToList();
+            var clock = AccessTools.PropertyGetter(typeof(Time), nameof(Time.realtimeSinceStartup));
+            var replacement = AccessTools.Method(typeof(ZaoPills), nameof(SleepBagSpawnUnlock));
+            int count = code.Count(i => i.opcode == System.Reflection.Emit.OpCodes.Ldfld && Equals(i.operand, sleepBagUnlockField));
+            if (count != 1) throw new InvalidOperationException("Expected exactly one raw SleepingBag timer check");
+            for (int i = 0; i < code.Count; i++)
+            {
+                var instruction = code[i];
+                if (instruction.opcode == System.Reflection.Emit.OpCodes.Ldfld && Equals(instruction.operand, sleepBagUnlockField))
+                {
+                    if (i + 2 >= code.Count || !code[i + 1].Calls(clock) || code[i + 2].opcode != System.Reflection.Emit.OpCodes.Clt)
+                        throw new InvalidOperationException("SleepingBag timer comparison changed");
+                    var loadPlayer = new CodeInstruction(System.Reflection.Emit.OpCodes.Ldarg_0);
+                    loadPlayer.labels.AddRange(instruction.labels);
+                    loadPlayer.blocks.AddRange(instruction.blocks);
+                    instruction.labels.Clear(); instruction.blocks.Clear();
+                    instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = replacement;
+                    yield return loadPlayer;
+                }
+                yield return instruction;
+            }
+        }
+
+        private static class SleepBagUnlockPatch
+        {
+            public static void Postfix(SleepingBag __instance, ulong playerID, bool __runOriginal, ref float __result)
+            {
+                if (__runOriginal && sleepBagHost?.SleepBagBypass(__instance, playerID) == true) __result = 0f;
+            }
+        }
+
+        private static class SleepBagValidityPatch
+        {
+            public static void Prefix(SleepingBag __instance, ulong playerID, bool __runOriginal, ref bool ignoreTimers)
+            {
+                if (__runOriginal && sleepBagHost?.SleepBagBypass(__instance, playerID) == true) ignoreTimers = true;
+            }
+        }
+
+        private static class SleepBagSpawnPatch
+        {
+            public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            {
+                return RewriteSleepBagSpawn(instructions);
+            }
         }
 
         // --- Smoking ---
@@ -4352,6 +4499,7 @@ private void CatalystDeliver(string key)
             if (!ready || !configValid || !customBindings.TryGetValue(Binding(shortname, skin), out id)
                 || !drugs.Values.Any(row => S(row, "item_id") == id) && SmokingProfile(id) == null && RespawnProfile(id) == null) return null;
             if (IsDurabilityItem(id) && !durabilityReady) return null;
+            if (IsSleepBagItem(id) && !sleepBagReady) return null;
             if (SmokingProfile(id) != null && !smokingReady || RespawnProfile(id) != null && !RespawnReady) return null;
             return id;
         }
@@ -4437,6 +4585,7 @@ private void AdminStatus(ConsoleSystem.Arg arg)
         " lootRules=" + Rows("loot_container_rules").Count(row => B(row, "enabled")) +
         " smokingProfiles=" + Rows("smoking_profiles").Count() +
         " durabilityReady=" + durabilityReady + " durabilityTargets=" + durabilityTargets.Count +
+        " sleepBagReady=" + sleepBagReady +
         " smokingReady=" + smokingReady + " respawnReady=" + RespawnReady +
         " respawnProfiles=" + Rows("respawn_profiles").Count() + " respawnReview=" + (respawnStore?.Players?.Values.Count(r => r != null && r.State == "review") ?? 0) +
         " catalystSourcesReady=" + catalystSourcesReady +

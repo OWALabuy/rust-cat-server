@@ -3,3 +3,5 @@ breath.reminder60,deep_breath,60,breath.warning60
 breath.reminder15,deep_breath,15,breath.warning15
 durability.reminder60,durability,60,durability.warning60
 durability.reminder15,durability,15,durability.warning15
+sleep_bag.reminder60,sleep_bag,60,sleep_bag.warning60
+sleep_bag.reminder15,sleep_bag,15,sleep_bag.warning15

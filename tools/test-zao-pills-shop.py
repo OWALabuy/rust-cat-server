@@ -39,7 +39,7 @@ class Recycler{public Plugin GUIShop;public Settings settings=new Settings();pub
  public class Line{public ulong Uid,Skin;public string Shortname,Name,Category,Key,CustomName;public int OriginalAmount,Amount;public float Condition;public double Unit;public Item Item;}
 RECYCLING
 }
-class Zao{public bool IsDurabilityItem(string id)=>id.StartsWith("durability.");public bool ready=true,configValid=true,durabilityReady=true,smokingReady=true,respawnStarted=true,effectPatchesReady=true,respawnLoadFailed,respawnStorageFailed;public JObject cfg;public Dictionary<string,JObject> items=new Dictionary<string,JObject>(),drugs=new Dictionary<string,JObject>();public Dictionary<string,string> customBindings=new Dictionary<string,string>();public Dictionary<string,uint> iconCrcs=new Dictionary<string,uint>();public JObject Settings=new JObject();
+class Zao{public bool sleepBagReady=true;public bool IsSleepBagItem(string id)=>id.StartsWith("sleep_bag.");public bool IsDurabilityItem(string id)=>id.StartsWith("durability.");public bool ready=true,configValid=true,durabilityReady=true,smokingReady=true,respawnStarted=true,effectPatchesReady=true,respawnLoadFailed,respawnStorageFailed;public JObject cfg;public Dictionary<string,JObject> items=new Dictionary<string,JObject>(),drugs=new Dictionary<string,JObject>();public Dictionary<string,string> customBindings=new Dictionary<string,string>();public Dictionary<string,uint> iconCrcs=new Dictionary<string,uint>();public JObject Settings=new JObject();
  public Zao(JObject c){cfg=c;foreach(var row in Rows("items")){items[(string)row["item_id"]]=row;if(S(row,"identity_kind")=="custom")customBindings[Binding(S(row,"native_shortname"),Skin(row))]=S(row,"item_id");}foreach(var row in Rows("drugs"))drugs[S(row,"drug_id")]=row;}
  public IEnumerable<JObject> Rows(string k)=>(cfg[k] as JArray??new JArray()).OfType<JObject>();public static string S(JToken r,string k,string d="")=>r?[k]?.ToString()??d;public static float F(JToken r,string k,float d=0)=>r?[k]?.Value<float>()??d;public static int I(JToken r,string k,int d=0)=>r?[k]?.Value<int>()??d;public static ulong Skin(JObject row)=>row["skin_id"].Value<ulong>();public static string Binding(string sn,ulong skin)=>sn+":"+skin.ToString(CultureInfo.InvariantCulture);public string ItemId(Item x){string id;return x?.info!=null&&customBindings.TryGetValue(Binding(x.info.shortname,x.skin),out id)?id:null;}public bool IsCustom(Item x)=>ItemId(x)!=null;public int StackLimit(string id)=>I(items[id],"stack_limit",1);
 ZAO
@@ -83,6 +83,12 @@ class Tests{static int checks;static void Check(bool b,string s){if(!b)throw new
  var ditem=zao.CreateShopItem(dsn,dskin);Check(ditem!=null&&ditem.name=="至纯502胶水","durability formal factory");
  zao.durabilityReady=false;Check(!zao.CanShopBuy(dsn,dskin)&&zao.CreateShopItem(dsn,dskin)==null,"unready durability factory gate");
  Check(zao.CanShopBuy("radiationresisttea",Zao.Skin(zao.items["night_vision.q1"])),"durability outage isolated from other medicine");zao.durabilityReady=true;
+ foreach(int q in new[]{1,2,3,4}) {
+  var definition=zao.items["sleep_bag.q"+q];string native=Zao.S(definition,"native_shortname");ulong skin=Zao.Skin(definition);
+  Check(zao.CanShopBuy(native,skin)&&zao.CreateShopItem(native,skin).name==Zao.S(definition,"display_name"),"formal menghan factory identity "+q);
+  zao.sleepBagReady=false;Check(!zao.CanShopBuy(native,skin)&&zao.CreateShopItem(native,skin)==null,"unready menghan factory gate "+q);
+  Check(zao.CanShopBuy("radiationresisttea",Zao.Skin(zao.items["night_vision.q1"])),"menghan outage isolated from existing medicine");zao.sleepBagReady=true;
+ }
  zao.respawnStorageFailed=true;Check(shop.ProviderBuyReady(shop._config.ShopItems["粗制LSD"]),"respawn storage does not disable ordinary medicines");zao.respawnStorageFailed=false;
  var huazi=shop._config.ShopItems["至纯华子"];var smoke=zao.CreateShopItem(huazi.Shortname,huazi.SkinId);var profile=zao.SmokingProfile("huazi.q4");
  for(int n=1;n<=8;n++){smoke.condition=zao.SmokingConditionForPuffs(n,profile);smoke.name=zao.SmokingDisplayName(smoke,zao.items["huazi.q4"]);var line=recycler.QuoteItem(player,smoke,1,"至纯华子","药品");Check(line!=null&&line.Unit==110d*n/8,"remaining puff quote "+n);}

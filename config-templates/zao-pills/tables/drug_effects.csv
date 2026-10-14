@@ -24,3 +24,7 @@ durability.q2.effect,durability.q2,durability,0.8,reduce_wear
 durability.q3.effect,durability.q3,durability,1,reduce_wear
 durability.q4.effect,durability.q4,durability,1,reduce_wear
 durability.q4.repair,durability.q4,durability_repair,0.01,current_max_fraction_per_5s
+sleep_bag.q1.effect,sleep_bag.q1,sleep_bag_cooldown,1,own_bags_and_beds
+sleep_bag.q2.effect,sleep_bag.q2,sleep_bag_cooldown,1,own_bags_and_beds
+sleep_bag.q3.effect,sleep_bag.q3,sleep_bag_cooldown,1,own_bags_and_beds
+sleep_bag.q4.effect,sleep_bag.q4,sleep_bag_cooldown,1,own_bags_and_beds

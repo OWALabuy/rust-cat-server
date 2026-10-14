@@ -50,6 +50,7 @@
             // refill an existing instance or change its strength halfway through.
             public float MaxHealth;
             public bool FreeBreathing;
+            public bool FreeSleepBags;
             public string VisionMode;
             public float DurabilityReduction;
             public float DurabilityRepairFraction;
@@ -161,6 +162,7 @@
                         active.DurabilityReduction < 0 || active.DurabilityReduction > 1 || float.IsNaN(active.DurabilityReduction) ||
                         active.DurabilityRepairFraction < 0 || active.DurabilityRepairFraction > 1 || float.IsNaN(active.DurabilityRepairFraction) ||
                         active.DurabilityRepairPhase < 0 || active.DurabilityRepairPhase >= 5 || double.IsNaN(active.DurabilityRepairPhase) ||
+                        (group == "sleep_bag" && !active.FreeSleepBags) || (active.FreeSleepBags && group != "sleep_bag") ||
                         (group == "durability" && active.DurabilityReduction <= 0) ||
                         (active.DurabilityRepairFraction > 0 && (group != "durability" || active.Quality != 4 || active.DurabilityReduction != 1)))
                         groups.Remove(group);
@@ -240,6 +242,7 @@
             SendRealEnvironment(player);
             RefreshEffectAttire(player);
             player.SendNetworkUpdate();
+            RefreshSleepBagOptions(player);
         }
 
         private void EffectPlayerDisconnected(BasePlayer player)
@@ -300,6 +303,7 @@
                 SendRealEnvironment(player);
                 RefreshEffectAttire(player);
                 player.SendNetworkUpdate();
+                RefreshSleepBagOptions(player);
             }
         }
 
@@ -331,6 +335,7 @@
                 RefreshEffectAttire(player);
                 ClampEffectHealth(player);
                 effectOnlineClocks[player.userID] = Time.realtimeSinceStartupAsDouble;
+                RefreshSleepBagOptions(player);
             }
             effectOpenPanels.Clear();
             effectCancelRequests.Clear();
@@ -374,6 +379,7 @@
             {
                 switch (S(effect, "effect_kind"))
                 {
+                    case "sleep_bag_cooldown": active.FreeSleepBags = F(effect, "numeric_value") == 1; break;
                     case "durability": active.DurabilityReduction = F(effect, "numeric_value"); break;
                     case "durability_repair": active.DurabilityRepairFraction = F(effect, "numeric_value"); break;
                     case "max_health": active.MaxHealth = F(effect, "numeric_value"); break;
@@ -388,7 +394,7 @@
 
         private bool EffectRendererAvailable(ActiveDrug active)
         {
-            if (!effectPatchesReady || (active.GroupId == "durability" && !durabilityReady)) return false;
+            if (!effectPatchesReady || (active.GroupId == "durability" && !durabilityReady) || (active.GroupId == "sleep_bag" && !sleepBagReady)) return false;
             if (string.IsNullOrEmpty(active.VisionMode)) return true;
             if (effectEnvironment == null || effectEnvironment.IsDestroyed) return false;
             // A native NVG renderer without occupying an attire slot is not yet
@@ -711,6 +717,7 @@
                 RefreshEffectAttire(player);
                 player.SendNetworkUpdate();
                 WriteEffectState();
+                RefreshSleepBagOptions(player);
             }
             else if (reminderStateChanged) WriteEffectState();
         }

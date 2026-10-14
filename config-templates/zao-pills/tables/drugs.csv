@@ -23,3 +23,7 @@ durability.q1,durability.q1,durability,1,1,3600,durability,normal
 durability.q2,durability.q2,durability,1,2,7200,durability,normal
 durability.q3,durability.q3,durability,1,3,10800,durability,normal
 durability.q4,durability.q4,durability,1,4,21600,durability,normal
+sleep_bag.q1,sleep_bag.q1,sleep_bag,1,1,3600,sleep_bag,normal
+sleep_bag.q2,sleep_bag.q2,sleep_bag,1,2,7200,sleep_bag,normal
+sleep_bag.q3,sleep_bag.q3,sleep_bag,1,3,14400,sleep_bag,normal
+sleep_bag.q4,sleep_bag.q4,sleep_bag,1,4,43200,sleep_bag,normal

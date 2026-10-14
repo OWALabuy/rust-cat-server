@@ -209,7 +209,7 @@
                 var row = pair.Value; string item = S(row, "item_id"), group = S(row, "group_id");
                 SemanticRequire(ii.ContainsKey(item) && S(ii[item], "identity_kind") == "custom" && drugItemIds.Add(item), "drugs", pair.Key, "item_id", "药品须引用独立模组物品");
                 SemanticRequire(I(row, "duration_seconds") > 0 && I(row, "strength_rank") > 0 && I(row, "quality_rank") <= 4, "drugs", pair.Key, "duration_seconds/strength_rank/quality_rank", "非法时长、强度或品质");
-                SemanticRequire(new[] { "night_vision", "deep_breath", "life_boost", "durability" }.Contains(group), "drugs", pair.Key, "group_id", "未实现的药效组");
+                SemanticRequire(new[] { "night_vision", "deep_breath", "life_boost", "durability", "sleep_bag" }.Contains(group), "drugs", pair.Key, "group_id", "未实现的药效组");
                 SemanticRequire(priorities.Add(group + ":" + I(row, "strength_rank") + ":" + I(row, "quality_rank")), "drugs", pair.Key, "quality_rank", "同药效组强度/品质优先级冲突");
                 SemanticRequire(pp.ContainsKey(S(row, "ui_profile_id")) && new[] { "normal", "boss_only" }.Contains(S(row, "source_policy")), "drugs", pair.Key, "ui_profile_id/source_policy", "未知 UI 配置或来源政策");
                 SemanticRequire(S(ii[item], "menu_family").Length > 0, "items", item, "menu_family", "药品缺少二级菜单药种");
@@ -243,10 +243,20 @@
                 var row = pair.Value; string drug = S(row, "drug_id"), kind = S(row, "effect_kind"), mode = S(row, "mode");
                 SemanticRequire(dd.ContainsKey(drug), "drug_effects", pair.Key, "drug_id", "未知药品");
                 string group = S(dd[drug], "group_id");
-                bool supported = group == "night_vision" && kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || group == "deep_breath" && kind == "underwater_breathing" && mode == "free" || group == "life_boost" && kind == "max_health" && mode == "total" || group == "durability" && (kind == "durability" && mode == "reduce_wear" || kind == "durability_repair" && mode == "current_max_fraction_per_5s");
+                bool supported = group == "night_vision" && kind == "night_vision" && new[] { "green_daylight", "daylight" }.Contains(mode) || group == "deep_breath" && kind == "underwater_breathing" && mode == "free" || group == "life_boost" && kind == "max_health" && mode == "total" || group == "durability" && (kind == "durability" && mode == "reduce_wear" || kind == "durability_repair" && mode == "current_max_fraction_per_5s") || group == "sleep_bag" && kind == "sleep_bag_cooldown" && mode == "own_bags_and_beds" && SemanticNumber(row["numeric_value"]) == 1;
                 SemanticRequire(supported && SemanticNumber(row["numeric_value"]) > 0 && effectPairs.Add(drug + ":" + kind), "drug_effects", pair.Key, "effect_kind/mode/numeric_value", "效果类型与组不符、数值无效或重复效果");
             }
             foreach (string drug in dd.Keys) SemanticRequire(ee.Values.Any(e => S(e, "drug_id") == drug), "drugs", drug, "effect", "药品没有效果");
+            foreach (var pair in dd.Where(p => S(p.Value, "group_id") == "sleep_bag"))
+            {
+                string item = S(pair.Value, "item_id"); int quality = I(pair.Value, "quality_rank");
+                SemanticRequire(quality >= 1 && I(pair.Value, "strength_rank") == 1 && item == "sleep_bag.q" + quality &&
+                    S(ii[item], "native_shortname") == "radiationresisttea" && S(ii[item], "menu_family") == "sleep_bag",
+                    "drugs", pair.Key, "sleep_bag", "须为独立四档蒙汗药茶");
+            }
+            SemanticRequire(new HashSet<string>(ii.Where(p => S(p.Value, "menu_family") == "sleep_bag").Select(p => p.Key))
+                .SetEquals(dd.Values.Where(d => S(d, "group_id") == "sleep_bag").Select(d => S(d, "item_id"))),
+                "drugs", "sleep_bag", "item_id", "每种蒙汗药须注册对应持续药效");
             var durabilityTargets = SemanticIndex(tables["durability_targets"], "durability_targets", "native_shortname");
             foreach (var pair in durabilityTargets)
                 SemanticRequire(B(pair.Value, "reduce_wear") || B(pair.Value, "allow_repair"), "durability_targets", pair.Key, "flags", "须启用减耗或修复");

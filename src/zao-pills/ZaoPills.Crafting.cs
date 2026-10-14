@@ -282,6 +282,8 @@ private void CraftCommitLayout(ItemContainer container, List<CraftSlot> layout, 
 }
 private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
+    if (IsSleepBagItem(S(recipe, "output_item_id")) && !sleepBagReady)
+    { Notice(p, "此配方暂不可用，请联系管理员。"); return; }
     if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
     { Notice(p, "此药暂不能制作，材料未消耗，请联系管理员。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
@@ -312,6 +314,8 @@ private void CraftMake(BasePlayer p, MixingTable station, JObject recipe, bool m
 }
 private void CraftFill(BasePlayer p, MixingTable station, JObject recipe, bool maximum)
 {
+    if (IsSleepBagItem(S(recipe, "output_item_id")) && !sleepBagReady)
+    { Notice(p, "此配方暂不可用，请联系管理员。"); return; }
     if (IsDurabilityItem(S(recipe, "output_item_id")) && !durabilityReady)
     { Notice(p, "此配方暂不可用，材料未搬入，请联系管理员。"); return; }
     if (RespawnProfile(S(recipe, "output_item_id")) != null && !RespawnReady)
@@ -410,6 +414,7 @@ private string CraftFamilyTitle(string family)
 {
     switch (family)
     {
+        case "sleep_bag": return "蒙汗药";
         case "durability": return "502胶水";
         case "night_vision": return "LSD";
         case "deep_breath": return "液态氧";
