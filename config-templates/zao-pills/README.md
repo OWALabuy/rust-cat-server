@@ -173,7 +173,7 @@ python3 tools/compile-zao-pills.py
 
 `zao.status`新增`durabilityReady/durabilityTargets`。可用`python3 tools/test-zao-pills-durability.py --dotnet <本地SDK路径>`执行生产成员行为检查，配表、实际C#校验、交易和完整DLL编译沿用现有工具。源码和离线验证已完成；2026-10-12 00:41已按服主授权增量部署0.4.0，`durabilityReady=True/durabilityTargets=80`，原模块保持就绪。真实服药/磨损/恢复、提示与其他运行插件组合待游戏内验收。开发模板依旧默认关闭，不能覆盖运行配置。
 
-## 蒙汗药：0.5.0开发完成，未部署
+## 蒙汗药：0.5.0已部署，游戏内待验收
 
 四档ID为`sleep_bag.q1`至`sleep_bag.q4`，专用skin为`9100000000000000042`至`9100000000000000045`，使用基础抗辐射茶载体、堆叠2000，暂用原生茶图标。所有品质均使自己的普通睡袋和床无冷却，累计在线时长为1/2/4/12小时；对应品质药基消耗2/2/4/6，生物浓缩物消耗1/1/1/2，每份产出1瓶。沿用既有制作、服用、同类优先级、死亡保留、离线暂停及主动结束规则；没有新增奖池或商店价格。
 
@@ -181,4 +181,4 @@ python3 tools/compile-zao-pills.py
 
 `sleep_bag`药效组及UI配置复用现有表，60秒/15秒到期提醒通过`buff_reminders.csv`和`messages.csv`配置。制作菜单、药品说明与Buff菜单均接入中文名称。粗制/标准使用“谁下的药啊 哦 我自己”，精制/至纯使用“江湖险恶 我先回家睡觉了”；简介只补充死亡界面等待保留，效果和时长由配表生成。
 
-离线验证命令为`python3 tools/test-zao-pills-sleep-bags.py --dotnet <本机SDK路径>`。它执行生产消费/保存/时钟成员、补丁回调及改写后动态IL，并核对本机Rust DLL的复活判断；Carbon的Mono专用Harmony无法直接在.NET测试进程中安装，实际补丁加载、客户端及现场武直战斗仍需部署后验收。上线时增量合并新行，保留真实配置的启用状态与来源；不要用整个开发模板覆盖运行配置。部署后管理员可用`/zaotest give sleep_bag.q1 1`至`/zaotest give sleep_bag.q4 1`取得正式药品。
+离线验证命令为`python3 tools/test-zao-pills-sleep-bags.py --dotnet <本机SDK路径>`。它执行生产消费/保存/时钟成员、补丁回调及改写后动态IL，并核对本机Rust DLL的复活判断；Carbon的Mono专用Harmony无法直接在.NET测试进程中安装。2026-10-15 01:34增量部署源码提交`4c69e4f`，运行配置保留既有启用状态、材料来源及其他药品，仅加入蒙汗药行和消息；三个冷却补丁的运行IL已核对，`sleepBagReady=True`且原模块均就绪，实际客户端及现场武直战斗仍待游戏内验收。不要用整个开发模板覆盖运行配置。管理员可用`/zaotest give sleep_bag.q1 1`至`/zaotest give sleep_bag.q4 1`取得正式药品，或通过调制设施正常合成。
