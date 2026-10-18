@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShower", "OWALabuy", "1.0.4")]
+    [Info("MeteorShower", "OWALabuy", "1.0.5")]
     [Description("PVE meteor showers with giant finite ore, diagonal flight and public reward crates.")]
     public sealed partial class MeteorShower : RustPlugin
     {
@@ -127,6 +127,7 @@ namespace Oxide.Plugins
             public int C4Count, PowderTotal;
             public string Wave;
             public readonly Dictionary<ulong, float> LastMineAt = new Dictionary<ulong, float>();
+            public readonly Dictionary<ulong, float> LastToolHintAt = new Dictionary<ulong, float>();
         }
         private sealed class Charge
         {
@@ -186,6 +187,7 @@ namespace Oxide.Plugins
                 ["Postponed"] = "The meteor shower has been postponed: not enough safe landing sites were found.",
                 ["C4Reserved"] = "Meteor ore: this C4 reserved {0} {1}; {2} remains available to mine.",
                 ["C4ReservedDry"] = "Meteor dry run (no items): this C4 reserved {0} {1}; {2} remains available.",
+                ["ToolTooWeak"] = "Your tool doesn't seem to make a dent… How could you break it apart?",
                 ["PowderUnavailable"] = "Medicine material provider is unavailable; this ore cannot be harvested yet.",
                 ["PowderReceived"] = "Received {0} mineral powder for medicine.",
                 ["Gathered"] = "Meteor ore: received {0} {1}; {2} remains, {3} reserved.",
@@ -268,6 +270,7 @@ namespace Oxide.Plugins
                 ["Postponed"] = "流星雨暂时推迟，尚未找到足够安全的落点。",
                 ["C4Reserved"] = "流星矿：本枚 C4 预留 {0} {1}，剩余可采 {2}。",
                 ["C4ReservedDry"] = "流星矿试运行（不发资源）：本枚 C4 预留 {0} {1}，剩余可采 {2}。",
+                ["ToolTooWeak"] = "你的工具似乎刨不动它……怎样才能把它弄碎呢？",
                 ["PowderUnavailable"] = "制药材料插件暂未就绪，这块流星矿暂不能采集。",
                 ["PowderReceived"] = "获得制药用矿物粉末 {0} 份。",
                 ["Gathered"] = "流星矿：获得 {0} {1}；剩余 {2}，已预留 {3}。",
@@ -571,7 +574,20 @@ namespace Oxide.Plugins
             var player = hit.InitiatorPlayer;
             string tool = hit.Weapon?.GetItem()?.info?.shortname ?? "unknown";
             node.LastTool = tool; node.LastHit = hit.HitPositionWorld;
-            if (player == null || !player.IsConnected || !player.IsAlive() || !Rules.MayMine(node.Width, tool)) { node.BlockedHits++; return; }
+            if (player == null || !player.IsConnected || !player.IsAlive()) { node.BlockedHits++; return; }
+            if (!Rules.MayMine(node.Width, tool))
+            {
+                node.BlockedHits++;
+                // Hint only when a valid mining tool is refused by the large tier's rule.
+                if (!player.IsNpc && node.Width == 30f && Rules.MayMine(10f, tool) && settings.Depletion && eventStorageReady &&
+                    !node.Falling && !node.Preview && !node.Completing && !node.Settling && !node.Faulted)
+                {
+                    float hintTime = Time.realtimeSinceStartup;
+                    if (!node.LastToolHintAt.TryGetValue(player.userID, out float lastHint) || hintTime - lastHint >= 8f)
+                    { node.LastToolHintAt[player.userID] = hintTime; Say(player, "ToolTooWeak"); }
+                }
+                return;
+            }
             if (tool == "jackhammer") node.JackhammerHits++; else node.PickHits++;
             if (!PowderAvailable(node)) { Say(player, "PowderUnavailable"); return; }
             if (!eventStorageReady || !settings.Depletion || node.Completing || node.Settling || node.Faulted || node.Falling || node.Preview) return;

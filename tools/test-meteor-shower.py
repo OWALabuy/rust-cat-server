@@ -151,6 +151,20 @@ tests += r'''
 '''
 
 tests += r'''
+ static void ToolHintChecks(){
+  var t=Boot(true);var n=NewNode(t,"metal",30);var p=new BasePlayer();t.lang.Languages[p.UserIDString]="zh-CN";
+  OreAttackPrefix(n.Ore,Pick(p,"stone.pickaxe"));Check(p.Messages.Single()=="你的工具似乎刨不动它……怎样才能把它弄碎呢？","large stone pick hint uses final Chinese copy");
+  for(int i=0;i<20;i++)OreAttackPrefix(n.Ore,Pick(p,"stone.pickaxe"));Check(p.Messages.Count==1,"repeated strikes do not flood tool hints");Time.realtimeSinceStartup=7.9f;OreAttackPrefix(n.Ore,Pick(p));Check(p.Messages.Count==1,"tool switch cannot bypass per-player node cooldown");Time.realtimeSinceStartup=8;OreAttackPrefix(n.Ore,Pick(p));Check(p.Messages.Count==2,"tool hint available again after eight seconds");
+  ulong hintPlayer=100;foreach(string tool in new[]{"pickaxe","stone.pickaxe","icepick.salvaged","jackhammer"}){var other=new BasePlayer{userID=hintPlayer++};OreAttackPrefix(n.Ore,Pick(other,tool));Check(other.Messages.Single()=="Your tool doesn't seem to make a dent… How could you break it apart?","each valid mining tool hints in player language independently");}
+  Check(n.Stock.Remaining==n.Stock.Total&&n.Stock.Reserved==0&&ItemManager.Created.Count==0,"large tool hint changes no stock, reservation or rewards");
+  var invalid=new BasePlayer{userID=900};OreAttackPrefix(n.Ore,Pick(invalid,"rock"));OreAttackPrefix(n.Ore,Pick(invalid,"hatchet"));Check(invalid.Messages.Count==0,"unrelated attacks do not suggest the large mining rule");
+  foreach(string mode in new[]{"falling","preview","faulted","completing","settling","npc","offline","dead"}){var other=new BasePlayer{userID=901};n.Falling=mode=="falling";n.Preview=mode=="preview";n.Faulted=mode=="faulted";n.Completing=mode=="completing";n.Settling=mode=="settling";other.IsNpc=mode=="npc";other.IsConnected=mode!="offline";other.Alive=mode!="dead";OreAttackPrefix(n.Ore,Pick(other,"stone.pickaxe"));Check(other.Messages.Count==0,"ineligible stage/player never receives misleading tool hint: "+mode);}
+  n.Falling=n.Preview=n.Faulted=n.Completing=n.Settling=false;var zh=new BasePlayer{userID=902};t.lang.Languages[zh.UserIDString]="zh";OreAttackPrefix(n.Ore,Pick(zh));Check(zh.Messages.Single()==t.Text(p,"ToolTooWeak"),"zh and zh-CN share final tool hint");t.Unload();
+  foreach(float width in new[]{10f,20f}){t=Boot(true);n=NewNode(t,"metal",width);p=new BasePlayer();OreAttackPrefix(n.Ore,Pick(p,"stone.pickaxe"));Check(n.Stock.Remaining<n.Stock.Total&&!p.Messages.Any(m=>m.Contains("make a dent")||m.Contains("刨不动")),"small and medium stone pick gathering unchanged");t.Unload();}
+ }
+'''
+
+tests += r'''
  static void EventChecks(){
   var locale=Boot(true);var en=new BasePlayer{userID=1};var zh=new BasePlayer{userID=2};var cn=new BasePlayer{userID=3};var fallback=new BasePlayer{userID=4};
   locale.lang.Languages[zh.UserIDString]="zh";locale.lang.Languages[cn.UserIDString]="zh-CN";locale.lang.Languages[fallback.UserIDString]="missing";
@@ -237,7 +251,7 @@ tests += r'''
   x=Boot(true);Interface.Oxide.DataFileSystem.FailRead=true;int writes=Interface.Oxide.DataFileSystem.Writes;invalid=false;try{x.LoadAudit();}catch{invalid=true;}Check(invalid&&Interface.Oxide.DataFileSystem.Writes==writes,"corrupt financial input never overwritten");Interface.Oxide.DataFileSystem.FailRead=false;x.Unload();
   x=Boot(true);for(int c=1;c<=10;c++){var n=NewNode(x,"hqm",10);n.C4Count=c;n.Stock=new Stock(31);var owner=new BasePlayer();var bombs=new List<TimedExplosive>();for(int i=0;i<c;i++)bombs.Add(Attach(x,n,owner));Check(n.Stock.Reserved==31,"custom uneven budget reserves exact C4 count");foreach(var b in bombs)ExplodePrefix(b,Vector3.zero);Check(owner.inventory.Delivered.Sum(i=>i.amount)==31&&n.Stock.Remaining==0,"custom count settles exact budget");}x.Unload();
  }
- static void Main(){SettlementChecks();WearChecks();FinishChecks();EventChecks();PowderChecks();Console.WriteLine(checks+" production meteor shower checks passed (stand-ins; not game acceptance).");}
+ static void Main(){SettlementChecks();WearChecks();FinishChecks();EventChecks();PowderChecks();ToolHintChecks();Console.WriteLine(checks+" production meteor shower checks passed (stand-ins; not game acceptance).");}
 }
 '''
 
