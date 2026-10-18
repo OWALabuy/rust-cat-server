@@ -48,12 +48,20 @@ class Tests{static int checks;static void Check(bool b,string s){if(!b)throw new
  var cfg=JObject.Parse(File.ReadAllText(args[0]));var catalog=JObject.Parse(File.ReadAllText(args[1]));var zao=new Zao(cfg);var shop=new Shop();var player=new BasePlayer();
  Func<string,object[],object> api=(n,a)=>n=="CanShopBuy"?(object)zao.CanShopBuy((string)a[0],(ulong)a[1]):n=="CreateShopItem"?zao.CreateShopItem((string)a[0],(ulong)a[1]):n=="IsShopItem"?(object)zao.IsShopItem((Item)a[0],(string)a[1],(ulong)a[2]):n=="GetShopConditionFactor"?(object)zao.GetShopConditionFactor((Item)a[0],(string)a[1],(ulong)a[2]):null;
  shop.plugins.Provider=new Plugin{Api=api};var recycler=new Recycler{GUIShop=new Plugin{Api=(n,a)=>shop.GetRecyclingOffer((BasePlayer)a[0],(Item)a[1],(string)a[2],(string)a[3])}};
- var rows=catalog["items"].OfType<JObject>().Where(r=>(string)r["group"]=="药品").ToList();Check(rows.Count==24,"all 24 medicines");
+ var rows=catalog["items"].OfType<JObject>().Where(r=>(string)r["group"]=="药品").ToList();Check(rows.Count==32,"all 32 buyback medicines");
  foreach(var row in rows){string key=(string)row["name"];var data=new ShopItem{Shortname=(string)row["shortname"],DisplayName=key,SkinId=row["skin"].Value<ulong>(),BuyPrice=row["buy"].Value<double>(),SellPrice=row["sell"].Value<double>(),ItemProvider=(string)row["provider"],UseProviderConditionFactor=row["provider_condition_factor"].Value<bool>()};shop._config.SafeRecyclingItems.Add(key);shop._config.ShopItems[key]=data;
   Check(shop.ProviderBuyReady(data),key+" readiness");var x=zao.CreateShopItem(data.Shortname,data.SkinId);Check(x!=null&&x.amount==1&&x.name==key,key+" factory");Check(shop.ProviderMatches(x,data),key+" exact provider identity");Check(shop.ProviderConditionFactor(x,data)==1d,key+" full value");var line=recycler.QuoteItem(player,x,1,key,"药品");Check(line!=null&&line.Unit==data.SellPrice,key+" full quote");
   x.skin=0;Check(shop.GetRecyclingOffer(player,x,key,"药品")==null,key+" native carrier rejected");x.skin=data.SkinId;
   x.name="Renamed";Check(!zao.IsShopItem(x,data.Shortname,data.SkinId),key+" arbitrary name");x.name=key;
   x.blueprintTarget=1;Check(!zao.IsShopItem(x,data.Shortname,data.SkinId),key+" blueprint");x.blueprintTarget=0;x.instanceData=new object();Check(!zao.IsShopItem(x,data.Shortname,data.SkinId),key+" metadata");x.instanceData=null;
+  if(key.Contains("502胶水")||key.Contains("蒙汗药")){
+   bool durability=key.Contains("502胶水");if(durability)zao.durabilityReady=false;else zao.sleepBagReady=false;
+   Check(!shop.ProviderBuyReady(data)&&zao.CreateShopItem(data.Shortname,data.SkinId)==null&&!shop.ProviderMatches(x,data),key+" disabled module blocks buying and recycling");if(durability)zao.durabilityReady=true;else zao.sleepBagReady=true;
+   player=new BasePlayer();shop.Refund=0;Check(shop.GiveProvidedItems(player,data,3,new ShopCategory())==null&&player.inventory.containerMain.itemList.Count==3&&shop.Refund==0,key+" delivers three full medicines");
+   player=new BasePlayer();player.inventory.containerMain.capacity=0;player.inventory.containerBelt.capacity=1;shop.Refund=0;Check(shop.GiveProvidedItems(player,data,3,new ShopCategory())!=null&&player.inventory.containerBelt.itemList.Count==1&&shop.Refund==2*data.BuyPrice,key+" partial delivery refunds missing units at buy price");
+   player=new BasePlayer();player.inventory.containerMain.capacity=0;player.inventory.containerBelt.capacity=0;shop.Refund=0;Check(shop.GiveProvidedItems(player,data,3,new ShopCategory())!=null&&shop.Refund==3*data.BuyPrice&&player.inventory.containerMain.itemList.Count==0,key+" full inventory refunds all");
+   shop.plugins.Provider=new Plugin{Api=(n,a)=>n=="CreateShopItem"?zao.CreateCustom("plant_base.q1",1):api(n,a)};player=new BasePlayer();shop.Refund=0;Check(shop.GiveProvidedItems(player,data,2,new ShopCategory())!=null&&shop.Refund==2*data.BuyPrice&&player.inventory.containerMain.itemList.Count==0,key+" wrong factory identity rejected and refunded");shop.plugins.Provider=new Plugin{Api=api};
+  }
   x.Remove();Check(!zao.IsShopItem(x,data.Shortname,data.SkinId),key+" destroyed");
  }
 
@@ -127,7 +135,7 @@ def main():
  import json
  catalog=json.loads((ROOT/'config-templates/gui-shop/economy-v2-catalog.json').read_text());current=json.loads((ROOT/'carbon/configs/GUIShop.json').read_text())
  configured,cleanup=prepare(current,catalog);again,other=prepare(configured,catalog);assert configured==again and cleanup==other
- assert len(configured['Safe recycling item keys'])==306 and len(cleanup['DefaultSellShortnames'])==122
+ assert len(configured['Safe recycling item keys'])==314 and len(cleanup['DefaultSellShortnames'])==122
  for row in catalog['items']:
   if row.get('provider')!='ZaoPills' or not row.get('shop_key'):continue
   key=row['shop_key'];product=configured['Shop - Shop List'][key]
@@ -143,5 +151,5 @@ def main():
   assert product['ItemProvider']=='ZaoPills' and not product['AllowCosmeticSkins']
   assert row['name'] in configured['Shop - Shop Categories']['药品']['Items']
   assert row['name'] not in configured['Safe recycling item keys'] and row['shortname'] not in cleanup['DefaultSellShortnames']
- print('PASS: purchase-only generation is idempotent; 306 buybacks and 122 cleanup defaults preserved.')
+ print('PASS: purchase-only generation is idempotent; 314 buybacks and 122 cleanup defaults preserved.')
 if __name__=='__main__':main()

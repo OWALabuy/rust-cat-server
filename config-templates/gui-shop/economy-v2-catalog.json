@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 13,
   "items": [
     {
       "shortname": "scrap",
@@ -4091,6 +4091,126 @@
         4,
         16
       ]
+    },
+    {
+      "shortname": "radiationresisttea",
+      "name": "粗制502胶水",
+      "group": "药品",
+      "buy": 12,
+      "sell": 4,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -487356515,
+      "skin": 9100000000000000038,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": true
+    },
+    {
+      "shortname": "radiationresisttea",
+      "name": "标准502胶水",
+      "group": "药品",
+      "buy": 30,
+      "sell": 10,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -487356515,
+      "skin": 9100000000000000039,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": true
+    },
+    {
+      "shortname": "radiationresisttea",
+      "name": "精制502胶水",
+      "group": "药品",
+      "buy": 65,
+      "sell": 22,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -487356515,
+      "skin": 9100000000000000040,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": true
+    },
+    {
+      "shortname": "radiationresisttea",
+      "name": "至纯502胶水",
+      "group": "药品",
+      "buy": 180,
+      "sell": 60,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -487356515,
+      "skin": 9100000000000000041,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": true
+    },
+    {
+      "shortname": "radiationresisttea",
+      "name": "粗制蒙汗药",
+      "group": "药品",
+      "buy": 6,
+      "sell": 2,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -487356515,
+      "skin": 9100000000000000042,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": true
+    },
+    {
+      "shortname": "radiationresisttea",
+      "name": "标准蒙汗药",
+      "group": "药品",
+      "buy": 10,
+      "sell": 3,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -487356515,
+      "skin": 9100000000000000043,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": true
+    },
+    {
+      "shortname": "radiationresisttea",
+      "name": "精制蒙汗药",
+      "group": "药品",
+      "buy": 15,
+      "sell": 5,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -487356515,
+      "skin": 9100000000000000044,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": true
+    },
+    {
+      "shortname": "radiationresisttea",
+      "name": "至纯蒙汗药",
+      "group": "药品",
+      "buy": 35,
+      "sell": 12,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -487356515,
+      "skin": 9100000000000000045,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": true
     }
   ],
   "purchases": [
@@ -4126,6 +4246,96 @@
       "named": true,
       "provider": "ZaoPills",
       "provider_condition_factor": true,
+      "cleanup": false
+    },
+    {
+      "shortname": "electric.simplelight",
+      "name": "补光灯",
+      "shop_key": "Simple Light",
+      "group": "经营补给",
+      "buy": 20,
+      "itemid": -282113991,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "xmas.tree",
+      "name": "圣诞树",
+      "shop_key": "Christmas Tree",
+      "group": "经营补给",
+      "buy": 20,
+      "itemid": 794443127,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "xmas.decoration.baubels",
+      "name": "装饰彩球",
+      "shop_key": "Decorative Baubels",
+      "group": "经营补给",
+      "buy": 2,
+      "itemid": -1667224349,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "xmas.decoration.candycanes",
+      "name": "装饰塑料拐杖糖",
+      "shop_key": "Decorative Plastic Candy Canes",
+      "group": "经营补给",
+      "buy": 2,
+      "itemid": -209869746,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "xmas.decoration.gingerbreadmen",
+      "name": "装饰姜饼人",
+      "shop_key": "Decorative Gingerbread Men",
+      "group": "经营补给",
+      "buy": 2,
+      "itemid": 1686524871,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "xmas.decoration.pinecone",
+      "name": "装饰松果",
+      "shop_key": "Decorative Pinecones",
+      "group": "经营补给",
+      "buy": 2,
+      "itemid": -129230242,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "xmas.decoration.tinsel",
+      "name": "装饰彩带",
+      "shop_key": "Decorative Tinsel",
+      "group": "经营补给",
+      "buy": 2,
+      "itemid": 2106561762,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "xmas.decoration.lights",
+      "name": "圣诞树彩灯",
+      "shop_key": "Tree Lights",
+      "group": "经营补给",
+      "buy": 5,
+      "itemid": 1723747470,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "xmas.decoration.star",
+      "name": "树顶星星",
+      "shop_key": "Star Tree Topper",
+      "group": "经营补给",
+      "buy": 5,
+      "itemid": -1331212963,
+      "any_skin": false,
       "cleanup": false
     }
   ]

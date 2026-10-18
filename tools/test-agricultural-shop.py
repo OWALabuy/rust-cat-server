@@ -153,7 +153,7 @@ def main():
     rows = [r for r in catalog['items'] if r['group'] in GROUPS]
     assert len(rows) == 105
     medicines = [r for r in catalog['items'] if r.get('provider') == 'ZaoPills']
-    assert len(medicines) == 24
+    assert len(medicines) == 32
     for row in medicines:
         assert row['skin'] != 0 and row['named'] and row['provider_condition_factor']
         assert not row.get('exact_identity') and not row.get('allow_native_food_metadata')

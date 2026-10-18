@@ -69,7 +69,7 @@ class Tests{
   ItemManager.itemList.Remove(def);p=Player();shop.Refund=0;Check(shop.GiveItem(p,data,3,cat)!=null&&shop.Refund==3*data.BuyPrice&&p.inventory.containerMain.itemList.Count==0,k+" missing native factory refunds");ItemManager.itemList.Add(def);
   ItemManager.defs.Remove(data.Shortname);shop.Refund=0;Check(shop.GiveItem(Player(),data,3,cat)!=null&&shop.Refund==3*data.BuyPrice,k+" definition unavailable refunds");ItemManager.defs[data.Shortname]=def;
  }
- Check(native==20,"all twenty active ordinary native purchases covered");
+ Check(native==29,"all twenty-nine active ordinary native purchases covered");
  var supply=Def("supply.signal",1397052267,2000);foreach(var k in active){var r=(JObject)items[k];if((string)r["Shortname"]!="supply.signal"||!r["EnableSell"].Value<bool>())continue;signals++;var data=Product(r);shop._config.ShopItems[k]=data;supply.itemid=r["ItemId"].Value<int>();
   bool tank=data.SkinId>=78802410201UL;string[] names=tank?new[]{"简单","中等","困难","精英"}:new[]{"Easy","Medium","Hard","Elite"};var plug=new Plugin{Api=(n,a)=>{int tier=Array.IndexOf(new[]{"easy","medium","hard","elite"},(string)a[0]);return new Item{info=supply,amount=1,skin=(tank?78802410201UL:78802410101UL)+(ulong)tier,name=(tank?"坦克烟 - ":"Heli Signal - ")+names[tier]};}};
   if(tank)shop.TankChallenge=plug;else shop.HeliChallenge=plug;var p=Player();shop.Refund=0;Check(shop.GiveItem(p,data,3,cat)==null&&p.inventory.containerMain.itemList.Count==3,k+" signal delivery");
@@ -99,6 +99,7 @@ class Tests{
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dotnet', default='/tmp/meteor-dotnet/dotnet')
+    parser.add_argument('--config', type=Path, default=ROOT / 'carbon/configs/GUIShop.json')
     args = parser.parse_args()
     source = (ROOT / 'src/third-party/gui-shop/GUIShop.cs').read_text()
     methods = '\n'.join(member(source, sig) for sig in (
@@ -120,7 +121,7 @@ def main():
             '</HintPath></Reference></ItemGroup></Project>')
         (work / 'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
         subprocess.run([args.dotnet, 'run', '--project', str(work / 'Tests.csproj'), '--verbosity', 'quiet', '--',
-                        str(ROOT / 'carbon/configs/GUIShop.json')], check=True)
+                        str(args.config)], check=True)
 
 
 if __name__ == '__main__':
