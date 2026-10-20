@@ -30,9 +30,9 @@ class Program {
  bool Fighter(Battle b,BasePlayer p)=>ready&&data.Battles.Contains(b)&&p!=null&&members.Contains(p.userID);
  Record Find(BaseEntity e)=>e!=null&&entities.TryGetValue(e,out var r)?r:null;Record Source(BaseEntity e)=>Find(e);
  Ledger data=new();Dictionary<BaseEntity,Record>entities=new();bool cleaning;int writes;bool writeOK=true;
- bool Save(){writes++;return writeOK;}void Puts(string s){}void CleanupTestRewards(Battle b){}void CheckpointRefund(string key){}void Deliver(string key){}
+ bool Save(){writes++;return writeOK;}void CloseTankSettlement(Battle b){}void Puts(string s){}void CleanupTestRewards(Battle b){}void CheckpointRefund(string key){}void Deliver(string key){}
  static int checks;static void Check(bool ok,string s){checks++;if(!ok)throw new Exception(s);}
-'''+member(source,'Rules')+'\n'+member(source,'End')+'\n'+member(source,'Damage')+'''
+'''+member(source,'Rules')+'\n'+member(source,'PlayerEndReason')+'\n'+member(source,'End')+'\n'+member(source,'Damage')+'''
  static Program Scenario(string phase="tank",bool test=false){var p=new Program();var b=new Battle{Phase=phase,Test=test};p.data.Battles.Add(b);p.data.Cooldowns[1]=new(){["easy"]=4600,["hard"]=7000};p.entities[new BaseEntity()]=new Record{Battle=b};return p;}
  static void Main(){
   var p=Scenario();var b=p.data.Battles[0];var e=p.entities.Keys.Single();p.End(b,true,"failure");

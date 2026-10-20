@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.5.0")]
+    [Info("ZaoPills", "OWALabuy", "0.5.2")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -4037,6 +4037,7 @@ private static CatalystBossDeath catalystBossDeathScope;
 private sealed class CatalystStore
 {
     [JsonProperty(Required = Required.Always)] public int Version = 1;
+    public long Sequence; // Optional for migration from the original snapshot.
     [JsonProperty(Required = Required.Always)] public string Wipe;
     [JsonProperty(Required = Required.Always)] public Dictionary<string, long> Generations = new Dictionary<string, long>();
     [JsonProperty(Required = Required.Always)] public Dictionary<string, CatalystReceipt> Receipts = new Dictionary<string, CatalystReceipt>();
@@ -4072,10 +4073,12 @@ private bool CatalystReady => ready && catalystStore != null && !catalystStorage
 private void InitCatalyst()
 {
     catalystInstance = this;
-    try { catalystStore = Interface.Oxide.DataFileSystem.ExistsDatafile("ZaoPills/catalyst")
-            ? Interface.Oxide.DataFileSystem.ReadObject<CatalystStore>("ZaoPills/catalyst")
-            : new CatalystStore();
-        ValidateCatalystStore(catalystStore); }
+    try
+    {
+        LoadCatalystState();
+        // Seal a recoverable partial journal tail before accepting new writes.
+        if (!string.IsNullOrEmpty(catalystStore.Wipe)) SaveCatalystState();
+    }
     catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂状态无法读取，投放已关闭：" + e.Message); }
 }
 private void StartCatalyst()
@@ -4116,7 +4119,7 @@ private void StartCatalyst()
 }
 private static void ValidateCatalystStore(CatalystStore store)
 {
-    if (store == null || store.Version != 1 || store.Generations == null || store.Receipts == null ||
+    if (store == null || store.Version != 1 || store.Sequence < 0 || store.Generations == null || store.Receipts == null ||
         store.Generations.Any(pair => string.IsNullOrEmpty(pair.Key) || pair.Value < 1)) throw new InvalidOperationException("不合法的催化剂状态版本或字典");
     foreach (var pair in store.Receipts)
     {
@@ -4145,10 +4148,9 @@ private void RecoverCatalystRewards()
             if (!found.TryGetValue(pair.Value.RewardUid ?? "", out item) || !Matches(item, pair.Value.ItemId))
             { PrintWarning("催化剂待交付记录找不到原 UID，需要人工核对，禁止自动重发：" + pair.Key); continue; }
             // Attached/world items have already left escrow, even if the final receipt write was interrupted.
-            if (item.parent != null || item.GetWorldEntity() != null) pair.Value.State = "delivered";
+            if (item.parent != null || item.GetWorldEntity() != null) { pair.Value.State = "delivered"; SaveCatalystReceipt(pair.Key); }
             else catalystHeldRewards[pair.Key] = item;
         }
-        SaveCatalystState();
     }
 }
 private void CatalystPatch(MethodInfo method, string pre, string post, string final)
@@ -4166,10 +4168,95 @@ private void StopCatalyst()
         finally { catalystInstance = null; catalystBossDeathScope = null; catalystPickups.Clear(); catalystBossCrates.Clear(); }
     }
 }
+// Each delivery transition is a small durable record, not a rewrite of all historical receipts.
+private string CatalystSnapshotPath => System.IO.Path.Combine(Interface.Oxide.DataDirectory, "ZaoPills/catalyst.json");
+private string CatalystJournalPath => System.IO.Path.Combine(Interface.Oxide.DataDirectory, "ZaoPills/catalyst.journal");
+private sealed class CatalystJournalRecord
+{
+    [JsonProperty(Required = Required.Always)] public int Version = 1;
+    [JsonProperty(Required = Required.Always)] public string Wipe;
+    [JsonProperty(Required = Required.Always)] public long Sequence;
+    [JsonProperty(Required = Required.Always)] public string Key;
+    [JsonProperty(Required = Required.Always)] public long Generation;
+    [JsonProperty(Required = Required.Always)] public CatalystReceipt Receipt;
+}
+private void LoadCatalystState()
+{
+    catalystStore = System.IO.File.Exists(CatalystSnapshotPath)
+        ? JsonConvert.DeserializeObject<CatalystStore>(System.IO.File.ReadAllText(CatalystSnapshotPath)) : new CatalystStore();
+    ValidateCatalystStore(catalystStore);
+    if (!System.IO.File.Exists(CatalystJournalPath)) return;
+    long checkpoint = catalystStore.Sequence;
+    using (var stream = System.IO.File.OpenRead(CatalystJournalPath))
+    using (var reader = new System.IO.BinaryReader(stream))
+    using (var hash = System.Security.Cryptography.SHA256.Create())
+    {
+        while (stream.Position < stream.Length)
+        {
+            // Only an incomplete final frame can be an interrupted append. Complete corrupt records fail closed.
+            if (stream.Length - stream.Position < 8) break;
+            int length = reader.ReadInt32(), complement = reader.ReadInt32();
+            if (length < 1 || length > 65536 || complement != ~length) throw new InvalidOperationException("催化剂增量记录长度无效");
+            if (stream.Length - stream.Position < length + 32) break;
+            byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32);
+            if (!hash.ComputeHash(payload).SequenceEqual(checksum)) throw new InvalidOperationException("催化剂增量记录校验失败");
+            var record = JsonConvert.DeserializeObject<CatalystJournalRecord>(System.Text.Encoding.UTF8.GetString(payload));
+            if (record == null || record.Version != 1 || record.Sequence < 1 || string.IsNullOrEmpty(record.Wipe))
+                throw new InvalidOperationException("催化剂增量记录版本无效");
+            if (record.Wipe != catalystStore.Wipe || record.Sequence <= checkpoint) continue;
+            if (record.Sequence != catalystStore.Sequence + 1) throw new InvalidOperationException("催化剂增量记录顺序无效");
+            var single = new CatalystStore { Wipe = record.Wipe };
+            single.Receipts.Add(record.Key, record.Receipt);
+            if (record.Receipt != null && record.Receipt.Player == 0)
+            {
+                single.Generations.Add(record.Receipt.Container, record.Generation);
+                if (record.Generation != record.Receipt.Generation) throw new InvalidOperationException("催化剂增量记录代次无效");
+            }
+            else if (record.Generation != 0) throw new InvalidOperationException("催化剂拾取记录代次无效");
+            ValidateCatalystStore(single);
+            catalystStore.Receipts[record.Key] = record.Receipt;
+            if (record.Receipt.Player == 0)
+            {
+                long generation;
+                catalystStore.Generations.TryGetValue(record.Receipt.Container, out generation);
+                catalystStore.Generations[record.Receipt.Container] = Math.Max(generation, record.Generation);
+            }
+            catalystStore.Sequence = record.Sequence;
+        }
+    }
+    ValidateCatalystStore(catalystStore);
+}
+private void SaveCatalystReceipt(string key)
+{
+    if (catalystStore == null || catalystStorageFailed) return;
+    try
+    {
+        var receipt = catalystStore.Receipts[key];
+        var record = new CatalystJournalRecord { Wipe = catalystStore.Wipe, Sequence = checked(catalystStore.Sequence + 1),
+            Key = key, Receipt = receipt, Generation = receipt.Player == 0 ? receipt.Generation : 0 };
+        var payload = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(record, Formatting.None));
+        if (payload.Length > 65536) throw new InvalidOperationException("催化剂增量记录过大");
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(CatalystJournalPath));
+        using (var stream = new System.IO.FileStream(CatalystJournalPath, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+        using (var writer = new System.IO.BinaryWriter(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+            writer.Flush(); stream.Flush(true);
+        }
+        catalystStore.Sequence = record.Sequence;
+    }
+    catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂增量保存失败，已暂停全部交付，保留待交付记录：" + e.Message); }
+}
 private void SaveCatalystState()
 {
     if (catalystStore == null || catalystStorageFailed) return;
-    try { WriteJsonAtomically("ZaoPills/catalyst", catalystStore); }
+    try
+    {
+        // Checkpoint first. If truncation fails/crashes, Sequence makes old journal entries harmless on replay.
+        WriteJsonAtomically("ZaoPills/catalyst", catalystStore);
+        using (var stream = new System.IO.FileStream(CatalystJournalPath, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+    }
     catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂状态保存失败，已暂停全部交付，保留待交付记录：" + e.Message); }
 }
 private void ResetCatalystState()
@@ -4381,7 +4468,7 @@ private void CatalystCloseBossReceipt(string key, CatalystReceipt receipt)
     Item held;
     // Missing materialized UIDs stay auditable; never create a replacement or infer that they vanished.
     if (receipt.State == "materialized" && !catalystHeldRewards.TryGetValue(key, out held)) return;
-    receipt.State = "skipped"; SaveCatalystState();
+    receipt.State = "skipped"; SaveCatalystReceipt(key);
     if (!catalystStorageFailed && catalystHeldRewards.TryGetValue(key, out held))
     { held.Remove(); catalystHeldRewards.Remove(key); }
 }
@@ -4398,7 +4485,7 @@ private void CatalystReserve(string key, string pool, float chance, ulong player
     JObject selected = chance >= 1f || chance > 0f && UnityEngine.Random.value < chance ? CatalystDraw(pool, UnityEngine.Random.value) : null;
     catalystStore.Receipts[key] = new CatalystReceipt { ItemId = CatalystId, Amount = selected == null ? 0 : I(selected, "amount"),
         Player = player, Container = container, Generation = generation, State = selected == null ? "delivered" : "reserved" };
-    SaveCatalystState(); // Losing rolls are persistent too; opening or reloading never redraws them.
+    SaveCatalystReceipt(key); // Losing rolls are persistent too; opening or reloading never redraws them.
 }
 private static void CatalystLootPre(LootContainer __instance, out CatalystLootCall __state)
 {
@@ -4423,7 +4510,6 @@ private void CatalystLootGeneration(LootContainer container)
     long generation; catalystStore.Generations.TryGetValue(key, out generation); generation = checked(generation + 1);
     catalystStore.Generations[key] = generation;
     foreach (JObject rule in rules) CatalystReserve("crate:" + key + ":" + generation + ":" + S(rule, "rule_id"), S(rule, "pool_id"), F(rule, "chance"), 0, key, generation);
-    SaveCatalystState();
     NextTick(() => CatalystLootAvailable(container));
 }
 private static void CatalystHackPost(HackableLockedCrate __instance, bool __runOriginal)
@@ -4451,12 +4537,14 @@ private void CatalystDeliver(string key)
     }
     else
     {
-        container = BaseNetworkable.serverEntities.OfType<LootContainer>().FirstOrDefault(entity => EntityKey(entity) == receipt.Container);
+        ulong containerId;
+        container = ulong.TryParse(receipt.Container, NumberStyles.None, CultureInfo.InvariantCulture, out containerId)
+            ? BaseNetworkable.serverEntities.Find(new NetworkableId(containerId)) as LootContainer : null;
         long current;
         if (container == null || container.IsDestroyed || !catalystStore.Generations.TryGetValue(receipt.Container, out current) || current != receipt.Generation)
         {
             // Refresh replaces the old native loot generation, so its undelivered receipt cannot leak into the next one.
-            receipt.State = "superseded"; SaveCatalystState();
+            receipt.State = "superseded"; SaveCatalystReceipt(key);
             Item abandoned; if (!catalystStorageFailed && catalystHeldRewards.TryGetValue(key, out abandoned)) { abandoned.Remove(); catalystHeldRewards.Remove(key); }
             return;
         }
@@ -4464,7 +4552,7 @@ private void CatalystDeliver(string key)
         if (key.StartsWith("boss:", StringComparison.Ordinal) && !CatalystBossWritable(container))
         { CatalystCloseBossReceipt(key, receipt); return; }
         if (receipt.State == "reserved" && !CraftPlanAdd(CraftLayout(container.inventory), container.inventory, receipt.ItemId, receipt.Amount))
-        { receipt.State = "skipped"; SaveCatalystState(); return; } // Whole reward cannot fit: skip once, never wait for players to clear a slot.
+        { receipt.State = "skipped"; SaveCatalystReceipt(key); return; } // Whole reward cannot fit: skip once, never wait for players to clear a slot.
 
     }
     Item reward;
@@ -4474,7 +4562,7 @@ private void CatalystDeliver(string key)
         try { reward = CreateCustom(receipt.ItemId, receipt.Amount); }
         catch (Exception e) { PrintWarning("催化剂待交付物品创建失败，保留原抽奖结果：" + key + " " + e.Message); return; }
         if (reward == null) return;
-        catalystHeldRewards[key] = reward; receipt.RewardUid = reward.uid.ToString(); receipt.State = "materialized"; SaveCatalystState();
+        catalystHeldRewards[key] = reward; receipt.RewardUid = reward.uid.ToString(); receipt.State = "materialized"; SaveCatalystReceipt(key);
         if (catalystStorageFailed) return;
     }
     try
@@ -4485,7 +4573,7 @@ private void CatalystDeliver(string key)
                 reward.amount > 0 && reward.Drop(player.transform.position + Vector3.up * 0.25f, Vector3.zero) != null;
         else delivered = RewardMoveToContainer(reward, container.inventory, null);
         if (!delivered) return; // Keep the same actual item in escrow; never reroll or manufacture another one.
-        receipt.State = "delivered"; catalystHeldRewards.Remove(key); SaveCatalystState();
+        receipt.State = "delivered"; catalystHeldRewards.Remove(key); SaveCatalystReceipt(key);
     }
     catch (Exception e) { PrintWarning("催化剂交付暂失败，保留原物品等待恢复：" + key + " " + e.Message); }
 }
@@ -4588,7 +4676,8 @@ private void AdminStatus(ConsoleSystem.Arg arg)
         " sleepBagReady=" + sleepBagReady +
         " smokingReady=" + smokingReady + " respawnReady=" + RespawnReady +
         " respawnProfiles=" + Rows("respawn_profiles").Count() + " respawnReview=" + (respawnStore?.Players?.Values.Count(r => r != null && r.State == "review") ?? 0) +
-        " catalystSourcesReady=" + catalystSourcesReady +
+        " catalystSourcesReady=" + catalystSourcesReady + " catalystStorageFailed=" + catalystStorageFailed +
+        " catalystSequence=" + (catalystStore?.Sequence ?? 0) + " catalystReceipts=" + (catalystStore?.Receipts.Count ?? 0) +
         " pickupRewards=" + Rows("pickup_reward_rules").Count(row => B(row, "enabled")));
 }
 [ConsoleCommand("zao.icons")]

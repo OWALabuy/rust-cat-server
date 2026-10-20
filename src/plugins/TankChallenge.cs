@@ -13,7 +13,7 @@ using Rust.Ai.Gen2;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallenge", "OWALabuy", "1.1.4")]
+    [Info("TankChallenge", "OWALabuy", "1.1.5")]
     [Description("Four-tier smoke summoned PVE tank challenges with scientists, owned loot and durable refunds.")]
     public class TankChallenge : RustPlugin
     {
@@ -470,6 +470,7 @@ namespace Oxide.Plugins
         private void End(Battle b,bool systemFailure,string reason)
         {
             if(!data.Battles.Contains(b))return;
+            CloseTankSettlement(b);
             if(Rules.Refundable(b.Phase,systemFailure,b.Test))
             {
                 string key="battle-"+b.Id;
@@ -919,32 +920,97 @@ namespace Oxide.Plugins
             NextTick(()=>entities.Remove(e));
             if(!cleaning&&!r.Dead&&(r.Kind=="tank"||r.Kind=="npc"))NextTick(()=>End(r.Battle,true,"敌人异常消失"));
         }
+        private sealed class TankSettlement
+        {
+            public Record Source;
+            public BaseEntity[] Rewards;
+            public int Index, Crates;
+            public double MaxSliceMs;
+            public System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+        }
+        private readonly Dictionary<Battle,TankSettlement> tankSettlements = new Dictionary<Battle,TankSettlement>();
+        private int tankSettlementFrame = -1;
         private void SettleTank(Record r)
         {
-            var b=r.Battle;if(!data.Battles.Contains(b))return;
-            int count=0;
-            foreach(var e in nativeRewards.Where(e=>e!=null&&!e.IsDestroyed).ToArray())
+            var b=r.Battle;
+            if(!data.Battles.Contains(b)||b.Phase!="settling"||tankSettlements.ContainsKey(b))return;
+            var batch=new TankSettlement { Source=r, Rewards=nativeRewards.Where(e=>e!=null&&e.net!=null&&b.Rewards.Contains(e.net.ID.Value)).ToArray() };
+            tankSettlements.Add(b,batch);
+            // Persist the exact reward IDs before yielding, so a cold restart can seal interrupted boxes.
+            if(!Save()) { End(b,true,"坦克奖励登记保存失败");return; }
+            // A timer schedules one box in a later server update; never loop the whole batch in OnDied.
+            timer.Once(0.01f,()=>ContinueTankSettlement(batch));
+        }
+        private void CloseTankSettlement(Battle b)
+        {
+            TankSettlement batch;
+            bool active=tankSettlements.TryGetValue(b,out batch);
+            if(!active&&b.Phase!="settling")return;
+            tankSettlements.Remove(b);
+            // Cold restart has no in-memory batch; use only the reward IDs persisted before the first slice.
+            var rewards=active?batch.Rewards:b.Rewards.Select(id=>BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as BaseEntity).ToArray();
+            // Cancellation/reload preserves existing native loot, closes every remaining append window, never rerolls.
+            foreach(var e in rewards)
             {
-                if(e is LockedByEntCrate box)
-                {var fire=box.lockingEnt;box.SetLockingEnt(null);if(fire!=null&&Find(fire)?.Battle==b)fire.Kill();count++;}
-                if(e is HelicopterDebris debris)debris.OnCooledDown(); // Keep native expiration timer.
-                if (!b.Test && e is LootContainer catalystCrate)
-                {
-                    try { ZaoPills?.Call("ApplyBossCatalyst", catalystCrate, "tank", b.Id); }
-                    catch (Exception ex) { PrintWarning("Tank catalyst overlay skipped; ordinary loot retained: " + ex.Message); }
-                }
-                TankChallengeLoot.Call("FinishNative",e);
-                if (!b.Test && e is LootContainer crate)
-                {
-                    var result = OilRigCards?.Call("ApplyBossCard", crate, "boss_tank") as Dictionary<string, object>;
-                    if (result != null && result.TryGetValue("ok", out var ok) && ok is bool success && !success)
-                        PrintWarning("Tank card overlay skipped: " + result["error"]);
-                }
+                bool pending=nativeRewards.Remove(e);
+                if(active&&!pending||e==null||e.IsDestroyed)continue;
+                try { TankChallengeLoot?.Call("FinishNative",e); }
+                catch(Exception ex) { PrintError("Interrupted tank reward input cleanup failed: "+ex.Message); }
             }
-            nativeRewards.Clear();
-            if(count!=Tiers[b.Tier].Crates)PrintError($"{b.Id}: native crate count {count}/{Tiers[b.Tier].Crates}; never replay settlement.");
-            b.Phase="scientists";Save();
-            try {SpawnScientists(b,r);}catch(Exception ex){PrintError("Partial scientist deployment, no refund/replay: "+ex);}
+        }
+        private void ContinueTankSettlement(TankSettlement batch)
+        {
+            var b=batch.Source.Battle;
+            TankSettlement current;
+            if(!tankSettlements.TryGetValue(b,out current)||!ReferenceEquals(current,batch))return;
+            if(!data.Battles.Contains(b)||b.Phase!="settling") { CloseTankSettlement(b);return; }
+            if(!Ready()) { End(b,true,"坦克奖励结算依赖不可用");return; }
+            if(batch.Index<batch.Rewards.Length)
+            {
+                // Shared across all active battles, not one budget per battle.
+                if(tankSettlementFrame==Time.frameCount) { timer.Once(0.01f,()=>ContinueTankSettlement(batch));return; }
+                tankSettlementFrame=Time.frameCount;
+                var slice=System.Diagnostics.Stopwatch.StartNew();
+                var e=batch.Rewards[batch.Index++];
+                try
+                {
+                    if(e!=null&&!e.IsDestroyed)
+                    {
+                        if(e is LockedByEntCrate box)
+                        {var fire=box.lockingEnt;box.SetLockingEnt(null);if(fire!=null&&Find(fire)?.Battle==b)fire.Kill();batch.Crates++;}
+                        if(e is HelicopterDebris debris)debris.OnCooledDown();
+                        if(!b.Test&&e is LootContainer catalystCrate)
+                        {
+                            try { ZaoPills?.Call("ApplyBossCatalyst",catalystCrate,"tank",b.Id); }
+                            catch(Exception ex) { PrintWarning("Tank catalyst overlay skipped; ordinary loot retained: "+ex.Message); }
+                        }
+                        // Seal before allowing players to loot; the card addon keeps its existing post-seal position.
+                        TankChallengeLoot.Call("FinishNative",e);
+                        if(!b.Test&&e is LootContainer crate)
+                        {
+                            var result=OilRigCards?.Call("ApplyBossCard",crate,"boss_tank") as Dictionary<string,object>;
+                            if(result!=null&&result.TryGetValue("ok",out var ok)&&ok is bool success&&!success)
+                                PrintWarning("Tank card overlay skipped: "+result["error"]);
+                        }
+                    }
+                }
+                catch(Exception ex)
+                {
+                    PrintError("Tank reward settlement interrupted; no replay: "+ex);
+                    End(b,true,"坦克奖励结算失败");return;
+                }
+                // On failure End closes this box too. On success only this battle's exact entity is removed.
+                nativeRewards.Remove(e);
+                batch.MaxSliceMs=Math.Max(batch.MaxSliceMs,slice.Elapsed.TotalMilliseconds);
+                timer.Once(0.01f,()=>ContinueTankSettlement(batch));
+                return;
+            }
+            tankSettlements.Remove(b);
+            if(batch.Crates!=Tiers[b.Tier].Crates)PrintError($"{b.Id}: native crate count {batch.Crates}/{Tiers[b.Tier].Crates}; never replay settlement.");
+            Puts($"Tank reward settlement complete: {batch.Crates} crates, max slice {batch.MaxSliceMs:F1} ms, elapsed {batch.Clock.Elapsed.TotalMilliseconds:F0} ms.");
+            b.Phase="scientists";
+            if(!Save()) { End(b,true,"坦克奖励阶段保存失败");return; }
+            try {SpawnScientists(b,batch.Source);}catch(Exception ex){PrintError("Partial scientist deployment, no refund/replay: "+ex);}
             if(b.Npcs.Count==0)End(b,false,"坦克结算完成，增援无有效落点");
             else Save();
         }
@@ -1253,7 +1319,7 @@ namespace Oxide.Plugins
         }
         [ConsoleCommand("tankchallenge.status")]
         private void Status(ConsoleSystem.Arg arg)
-        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.4 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
+        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.5 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} settling={tankSettlements.Count} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
 
     }
 }

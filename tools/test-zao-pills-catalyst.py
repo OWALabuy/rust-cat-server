@@ -46,7 +46,9 @@ public struct Vector3 {
  public static Vector3 up=>new Vector3();public static Vector3 zero=>new Vector3();
  public static Vector3 operator +(Vector3 a,Vector3 b)=>a;public static Vector3 operator *(Vector3 a,float b)=>a;
 }
-public class BaseNetworkable { public static List<BaseNetworkable> serverEntities=new List<BaseNetworkable>();public string Key; }
+public struct NetworkableId {public ulong Value;public NetworkableId(ulong value){Value=value;}}
+public class EntityCollection:List<BaseNetworkable> {public BaseNetworkable Find(NetworkableId id)=>this.FirstOrDefault(e=>e.Key==id.Value.ToString(CultureInfo.InvariantCulture));}
+public class BaseNetworkable { public static EntityCollection serverEntities=new EntityCollection();public string Key; }
 public class BaseEntity:BaseNetworkable {
  public enum GiveItemReason { Generic,PickedUp }
  public struct RPCMessage { public BasePlayer player; }
@@ -124,7 +126,7 @@ TESTS = r'''
  private void Natural(BaseEntity e){var m=new MonumentInfo();TerrainMeta.Path.Monuments.Add(m);var g=new SpawnGroup();g.transform.Parent=m.transform;SingletonComponent<SpawnHandler>.Instance.SpawnGroups.Add(g);var point=new BaseSpawnPoint();point.transform.Parent=g.transform;var s=new SpawnPointInstance{Entity=e,parentSpawnPointUser=g,parentSpawnPoint=point};g.SpawnInstances.Add(s);g.prefabs.Add(new SpawnGroup.SpawnEntry{prefab=new GameObjectRef{resourcePath=e.PrefabName}});e.Components[typeof(SpawnPointInstance)]=s;}
  private ItemPickup Pickup(string key="1"){var e=new ItemPickup{Key=key,PrefabName=CatalystPickupPrefabs.Keys.First()};e.itemDef=new ItemDefinition{shortname="keycard_red"};e.item=new Item{amount=1,info=e.itemDef,World=e};Natural(e);BaseNetworkable.serverEntities.Add(e);Row("pickup_reward_rules","rule_id","red","target_prefab",e.PrefabName,"pool_id","red","enabled",true);Pool("red",1);return e;}
  private void NativePick(ItemPickup w,BasePlayer player,bool cancel=false,bool overflow=false){CatalystPickup s;CatalystPickupPre(w,new BaseEntity.RPCMessage{player=player},out s);if(!cancel){var item=w.item;w.item=null;item.World=null;if(overflow)item.Drop(new Vector3(),new Vector3());else{item.parent=player.inventory.containerMain;item.parent.itemList.Add(item);}CatalystGivePost(player,item,BaseEntity.GiveItemReason.PickedUp,true);}CatalystPickupPost(s,true);CatalystPickupFinal(null,s);}
- private LootContainer Crate(bool locked=false){LootContainer e=locked?new HackableLockedCrate():new LootContainer();e.Key="crate";e.PrefabName="military";Natural(e);BaseNetworkable.serverEntities.Add(e);Row("loot_container_rules","rule_id","crate","target_prefab",e.PrefabName,"pool_id","crate","chance",1f,"location_kind","any","enabled",true);Pool("crate",1);return e;}
+ private LootContainer Crate(bool locked=false){LootContainer e=locked?new HackableLockedCrate():new LootContainer();e.Key="100";e.PrefabName="military";Natural(e);BaseNetworkable.serverEntities.Add(e);Row("loot_container_rules","rule_id","crate","target_prefab",e.PrefabName,"pool_id","crate","chance",1f,"location_kind","any","enabled",true);Pool("crate",1);return e;}
  public static void Main(){var boot=new Plugin();var p=boot.Fresh();var player=p.Player();var pickup=p.Pickup();p.NativePick(pickup,player,true);Check(p.catalystStore.Receipts.Count==0,"cancelled native pickup grants nothing");p.NativePick(pickup,player);Check(player.inventory.containerMain.itemList.Count(i=>i.Id==CatalystId)==1,"successful pickup grants once");p.NativePick(pickup,player,true);Check(p.catalystStore.Receipts.Count==1,"duplicate RPC cannot settle twice");
  p=boot.Fresh();player=p.Player();pickup=p.Pickup();pickup.Components.Clear();p.NativePick(pickup,player);Check(p.catalystStore.Receipts.Count==0,"admin identical prefab lacks native provenance");
  p=boot.Fresh();player=p.Player();pickup=p.Pickup();var relation=(SpawnPointInstance)pickup.Components[typeof(SpawnPointInstance)];((SpawnGroup)relation.parentSpawnPointUser).temporary=true;Check(!p.CatalystNaturalMap(pickup),"temporary activity spawn is closed");((SpawnGroup)relation.parentSpawnPointUser).temporary=false;SingletonComponent<SpawnHandler>.Instance.SpawnGroups.Clear();Check(!p.CatalystNaturalMap(pickup),"unregistered forged spawn group is closed");
@@ -183,6 +185,8 @@ p=boot.Fresh();crate=p.Crate();crate.inventory.Capacity=0;p.CatalystLootGenerati
  p=boot.Fresh();crate=p.Crate();crate.PrefabName="assets/prefabs/npc/patrol helicopter/heli_crate.prefab";
  p.Table.First(r=>S(r,"table")=="loot_container_rules")["target_prefab"]=crate.PrefabName;exact=crate;p.HeliChallenge=new IntegrationPlugin{Handler=(method,args)=>method=="CatalystRewardSource"&&ReferenceEquals(args[0],exact)?"flight":null};p.FailWrite=1;
  Check(!p.ApplyBossCatalyst(crate,"heli","flight")&&crate.inventory.itemList.Count==0&&!Item.All.Any(i=>i.Id==CatalystId),"boss durable reserve failure closes material creation");
+ p=boot.Fresh();player=p.Player();pickup=p.Pickup();p.FailWrite=2;p.NativePick(pickup,player);Check(p.catalystStorageFailed&&p.catalystHeldRewards.Count==1&&!player.inventory.containerMain.itemList.Any(i=>i.Id==CatalystId),"materialization persistence failure never exposes a reward");p.CatalystRetry();Check(!player.inventory.containerMain.itemList.Any(i=>i.Id==CatalystId),"failed storage blocks later retries");
+ p=boot.Fresh();player=p.Player();pickup=p.Pickup();p.FailWrite=3;p.NativePick(pickup,player);Check(p.catalystStorageFailed&&player.inventory.containerMain.itemList.Count(i=>i.Id==CatalystId)==1,"completion write failure keeps already delivered exact item");p.catalystStore=JsonConvert.DeserializeObject<CatalystStore>(p.Durable);p.catalystStorageFailed=false;p.catalystHeldRewards.Clear();p.RecoverCatalystRewards();p.CatalystRetry();Check(p.catalystStore.Receipts.Values.Single().State=="delivered"&&Item.All.Count(i=>i.Id==CatalystId)==1,"reload after completion failure recognizes attached UID and never duplicates");
  Console.WriteLine("PASS: production catalyst pickup, natural provenance, once-only rewards, overflow, durable loss, storage failure, unlock and generation settlement; boss provenance, ordinary loot preservation, duplicate/reload/miss/full/storage and sealed-input boundaries");}
 }
 '''
@@ -196,6 +200,12 @@ def main():
     excluded = ('private void InitCatalyst()', 'private void StartCatalyst()', 'private void CatalystPatch(', 'private void StopCatalyst()')
     for marker in excluded:
         source = source.replace(member(source, marker), '')
+    # Behavior tests inject storage failures; real framed journal/checkpoint I/O is tested separately.
+    start = source.index('// Each delivery transition')
+    end = source.index('private void ResetCatalystState()', start)
+    source = source[:start] + r'''private void SaveCatalystState(){if(catalystStorageFailed)return;try{WriteJsonAtomically("mock",catalystStore);}catch{catalystStorageFailed=true;}}
+private void SaveCatalystReceipt(string key){SaveCatalystState();}
+''' + source[end:]
     source = source.replace('ZaoPills', 'Plugin')
     with tempfile.TemporaryDirectory(prefix='zao-catalyst-test-') as directory:
         work = Path(directory)
