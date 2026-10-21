@@ -53,6 +53,10 @@
 | WipeTitles | 一致 | 实时排名/前十/个人名次及界面玩家增量已修；周期快照和提交并发继续量化 |
 | ZaoPills | 一致 | 活跃回执/采集/重生药/华子/药效增量及华子 CUI 去重已修；在线轮询预算、重生药恢复/重试与快照继续处理 |
 
+## 原生依赖补充核对
+
+- 2026-10-22 只读检查本机 Carbon.Common.dll：CovalencePlugin.PlayerManager.All 返回由账户字典构建的延迟 Select；FindPlayerById 仍对 All 执行 FirstOrDefault。ServerMenu 首页的人数统计不能通过改成该接口获得常数时间查找。后续需保留无身体实体/仅权限账户、当前连接、睡眠/死亡和去重语义，再为统计提供有界刷新；该项尚未修复，不以本次原生接口核对替代行为或性能验收。
+
 ## 首轮确认的问题（修复状态见各批次）
 
 1. TankChallenge/TankChallengeLoot：死亡阶段逐实体全表同步写盘；全局物品移动查找扫描归属表；分片测量遗漏登记和收尾。
