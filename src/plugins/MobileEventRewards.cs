@@ -1,19 +1,24 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using System.Text;
+using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Plugins;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventRewards", "Rust PVE", "0.1.0")]
+    [Info("MobileEventRewards", "Rust PVE", "0.2.0")]
     [Description("At-most-once completion rewards for the independently implemented mobile PVE events.")]
     public class MobileEventRewards : RustPlugin
     {
         [PluginReference] private Plugin OilRigCards, HeliChallenge;
         private const string DataFile = "MobileEventRewards/ledger";
         private Ledger ledger;
-        private bool ready, granting;
+        private bool ready, granting, storageFailed;
+        private RecordJournal rewardJournal;
+        private readonly Dictionary<ulong, string> rewardBindings = new Dictionary<ulong, string>();
         private readonly Dictionary<Item, ItemContainer> insertion = new Dictionary<Item, ItemContainer>();
         private readonly HashSet<string> unresolvedReported = new HashSet<string>();
 
@@ -58,8 +63,53 @@ namespace Oxide.Plugins
         private sealed class Ledger
         {
             public int Version = 1;
+            public long Sequence;
             public string Map;
             public Dictionary<string, Receipt> Events = new Dictionary<string, Receipt>();
+        }
+        private void ValidateRewardLedger()
+        {
+            if (ledger == null || ledger.Version != 1 || ledger.Sequence < 0 || string.IsNullOrEmpty(ledger.Map) || ledger.Events == null) throw new Exception("Invalid receipt ledger");
+            foreach (var pair in ledger.Events)
+            {
+                var receipt = pair.Value;
+                var rule = receipt == null ? null : Rule(receipt.Tier);
+                if (string.IsNullOrWhiteSpace(pair.Key) || rule == null || receipt.Boxes == null || receipt.Items == null ||
+                    receipt.Boxes.Count != rule.MainBoxes || receipt.Boxes.Contains(0) || receipt.Boxes.Distinct().Count() != receipt.Boxes.Count ||
+                    !new[] { "planned", "committed", "delivered", "failed" }.Contains(receipt.State))
+                    throw new Exception("Invalid completion receipt; preserve ledger for review");
+            }
+        }
+        private void RebuildRewardBindings()
+        {
+            rewardBindings.Clear();
+            foreach (var pair in ledger.Events)
+                foreach (ulong box in pair.Value.Boxes)
+                {
+                    if (rewardBindings.ContainsKey(box)) throw new Exception("Duplicate main crate binding; preserve ledger for review");
+                    rewardBindings.Add(box, pair.Key);
+                }
+        }
+        private void WriteRewardSnapshot(string name, Ledger value)
+        {
+            string path = Path.Combine(Interface.Oxide.DataDirectory, name + ".json");
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(value, Formatting.Indented));
+            string temporary = path + ".tmp";
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+            if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path);
+        }
+        private void ReplayRewardRecord(string eventId, Newtonsoft.Json.Linq.JToken value)
+        {
+            var receipt = value.ToObject<Receipt>();
+            if (string.IsNullOrWhiteSpace(eventId) || receipt == null) throw new Exception("Invalid reward journal identity");
+            ledger.Events[eventId] = receipt;
+        }
+        private void OpenRewardJournal()
+        {
+            rewardJournal = new RecordJournal(Path.Combine(Interface.Oxide.DataDirectory, "MobileEventRewards", "ledger.journal"), ledger.Map, ledger.Sequence, ReplayRewardRecord);
+            ValidateRewardLedger(); RebuildRewardBindings();
         }
         private void OnServerInitialized()
         {
@@ -67,33 +117,44 @@ namespace Oxide.Plugins
             {
                 if (SaveRestore.SaveCreatedTime == default(DateTime)) throw new Exception("World identity unavailable");
                 string map = SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o") + ":" + World.Seed + ":" + World.Size;
-                ledger = Interface.Oxide.DataFileSystem.ExistsDatafile(DataFile)
-                    ? Interface.Oxide.DataFileSystem.ReadObject<Ledger>(DataFile) : new Ledger { Map = map };
-                if (ledger == null || ledger.Version != 1 || ledger.Events == null) throw new Exception("Invalid receipt ledger");
+                string path = Path.Combine(Interface.Oxide.DataDirectory, DataFile + ".json");
+                if (!File.Exists(path))
+                {
+                    string journalPath = Path.Combine(Interface.Oxide.DataDirectory, "MobileEventRewards", "ledger.journal");
+                    if (File.Exists(journalPath) && new FileInfo(journalPath).Length > 0) throw new Exception("Snapshot missing for existing reward journal");
+                }
+                ledger = File.Exists(path) ? JsonConvert.DeserializeObject<Ledger>(File.ReadAllText(path)) : new Ledger { Map = map };
+                ValidateRewardLedger(); OpenRewardJournal();
                 if (ledger.Map != map)
                 {
-                    Interface.Oxide.DataFileSystem.WriteObject(DataFile + "-previous-map", ledger);
-                    ledger = new Ledger { Map = map };
+                    // Archive recovered current state, not the migration-time snapshot.
+                    WriteRewardSnapshot(DataFile + "-previous-map", ledger);
+                    ledger = new Ledger { Map = map }; OpenRewardJournal();
                 }
-                foreach (var pair in ledger.Events)
-                {
-                    var receipt = pair.Value;
-                    var rule = receipt == null ? null : Rule(receipt.Tier);
-                    if (string.IsNullOrWhiteSpace(pair.Key) || rule == null || receipt.Boxes == null || receipt.Items == null ||
-                        receipt.Boxes.Count != rule.MainBoxes || receipt.Boxes.Contains(0) || receipt.Boxes.Distinct().Count() != receipt.Boxes.Count ||
-                        !new[] { "planned", "committed", "delivered", "failed" }.Contains(receipt.State))
-                        throw new Exception("Invalid completion receipt; preserve ledger for review");
-                }
+                if (!CheckpointRewards(true)) return;
                 ready = true;
-                Persist();
             }
-            catch (Exception ex) { ready = false; PrintError("Completion rewards locked: " + ex.Message); }
+            catch (Exception ex) { ready = false; storageFailed = true; PrintError("Completion rewards locked: " + ex.Message); }
         }
-        private bool Persist()
+        private bool Persist(string eventId)
         {
-            try { Interface.Oxide.DataFileSystem.WriteObject(DataFile, ledger); return true; }
-            catch (Exception ex) { ready = false; PrintError("Receipt write failed; rewards locked: " + ex.Message); return false; }
+            if (storageFailed || rewardJournal == null) return false;
+            try
+            {
+                var receipt = ledger.Events[eventId];
+                rewardJournal.Append(eventId, receipt);
+                foreach (ulong box in receipt.Boxes) rewardBindings[box] = eventId;
+                return true;
+            }
+            catch (Exception ex) { ready = false; storageFailed = true; PrintError("Receipt write failed; rewards locked: " + ex.Message); return false; }
         }
+        private bool CheckpointRewards(bool force = false)
+        {
+            if (storageFailed || rewardJournal == null) return false;
+            try { rewardJournal.Checkpoint(sequence => { ledger.Sequence = sequence; WriteRewardSnapshot(DataFile, ledger); }, force); return true; }
+            catch (Exception ex) { ready = false; storageFailed = true; PrintError("Reward checkpoint failed; rewards locked: " + ex.Message); return false; }
+        }
+        private void OnServerSave() { CheckpointRewards(); }
         private bool IsReady() => ready && OilRigCards != null && HeliChallenge != null &&
             OilRigCards.Call("IsReady") is bool cards && cards && HeliChallenge.Call("IsRewardReady") is bool signals && signals;
 
@@ -123,13 +184,13 @@ namespace Oxide.Plugins
             {
                 // A caller must not turn a takeover or repeated unlock into a new reward opportunity
                 // merely by supplying another event ID for an already bound main crate.
-                if (ledger.Events.Values.Any(existing => existing != null && existing.Boxes != null && existing.Boxes.Any(boxes.Contains))) return false;
+                if (boxes.Any(rewardBindings.ContainsKey)) return false;
                 // Random.value may return 1; System.Random.NextDouble's half-open range matches Plan.
                 var rng = new System.Random(Guid.NewGuid().GetHashCode());
                 receipt = Plan(tier, boxes, rng.NextDouble(), rng.NextDouble());
                 if (receipt == null) return false;
                 ledger.Events.Add(eventId, receipt);
-                if (!Persist()) return false;
+                if (!Persist(eventId)) return false;
             }
 
             var items = new List<Item>();
@@ -161,7 +222,7 @@ namespace Oxide.Plugins
                 }
                 receipt.Items = items.Select(i => i.uid.ToString()).ToList();
                 receipt.State = "committed";
-                if (!Persist()) return false;
+                if (!Persist(eventId)) return false;
                 committed = true;
                 granting = true;
                 foreach (var pair in placements)
@@ -171,7 +232,7 @@ namespace Oxide.Plugins
                     insertion.Remove(pair.Key);
                 }
                 receipt.State = "delivered";
-                if (!Persist())
+                if (!Persist(eventId))
                 {
                     // Keep the durable committed tombstone. The owner must not unlock ambiguous rewards.
                     receipt.State = "committed";
@@ -182,7 +243,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                if (committed) { receipt.State = "failed"; Persist(); }
+                if (committed) { receipt.State = "failed"; Persist(eventId); }
                 PrintError("Completion grant failed for " + eventId + ": " + ex.Message);
                 return false;
             }
@@ -193,6 +254,101 @@ namespace Oxide.Plugins
                 foreach (var item in items) item?.Remove();
             }
         }
-        private void Unload() { ready = false; insertion.Clear(); }
+        private void Unload() { ready = false; insertion.Clear(); CheckpointRewards(); rewardBindings.Clear(); }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }

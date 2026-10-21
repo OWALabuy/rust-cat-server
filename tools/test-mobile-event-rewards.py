@@ -7,6 +7,7 @@ import argparse
 from pathlib import Path
 import subprocess
 import tempfile
+from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[1]
 STUBS = r'''
@@ -42,9 +43,9 @@ namespace Oxide.Core.Plugins {
 }
 namespace Oxide.Core {
  public static class Interface { public static Host Oxide=new Host(); }
- public class Host { public Store DataFileSystem=new Store(); }
+ public class Host { public string DataDirectory;public Store DataFileSystem=new Store(); }
  public class Store {
-  public Dictionary<string,string> Data=new Dictionary<string,string>();public int Writes,FailWrite;
+  public Dictionary<string,string> Data=new Dictionary<string,string>();public int Writes,FailWrite,Snapshots;
   static JsonSerializerOptions options=new JsonSerializerOptions{IncludeFields=true};
   public bool ExistsDatafile(string key)=>Data.ContainsKey(key);
   public T ReadObject<T>(string key)=>JsonSerializer.Deserialize<T>(Data[key],options);
@@ -68,10 +69,11 @@ namespace Oxide.Plugins {
   }
   static LootContainer[] Boxes(int count=2,ulong first=1)=>Enumerable.Range(0,count).Select(n=>(LootContainer)new HackableLockedCrate{net=new Net{ID=new NetId{Value=first+(ulong)n}}}).ToArray();
   static void Seed(MobileEventRewards p,string id,LootContainer[] boxes,string tier="normal",double card=0,double smoke=0){
-   p.ledger.Events[id]=Plan(tier,boxes.Select(c=>c.net.ID.Value),card,smoke);p.Persist();
+   p.ledger.Events[id]=Plan(tier,boxes.Select(c=>c.net.ID.Value),card,smoke);p.Persist(id);
   }
-  static void Fresh(){Interface.Oxide.DataFileSystem=new Oxide.Core.Store();}
-  public static void Main(){
+  static string FixtureRoot=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"mobile-reward-"+Guid.NewGuid());
+  static void Fresh(){Interface.Oxide.DataDirectory=System.IO.Path.Combine(FixtureRoot,Guid.NewGuid().ToString());Interface.Oxide.DataFileSystem=new Oxide.Core.Store();}
+  public static void Main(){try{
    var names=new[]{"normal","elite","heavy","hell"};var outputs=new[]{"easy","medium","hard","elite"};
    var counts=new[]{2,3,4,6};var cards=new[]{.20,.25,.30,.35};var signals=new[]{.05,.08,.10,.12};
    for(int n=0;n<4;n++){
@@ -107,7 +109,7 @@ namespace Oxide.Plugins {
    var rejected=Boxes(2,60);Seed(hot,"rejected",rejected);Item.FailMove=Item.Moves+2;
    Check(!hot.GrantCompletion("rejected","normal",rejected)&&rejected.Sum(c=>c.inventory.itemList.Count)==0,"second move rejection rolls back first");
    Check(!hot.GrantCompletion("rejected","normal",rejected)&&hot.ledger.Events["rejected"].State=="failed","rejection tombstone no reroll");
-   var commit=Boxes(2,70);Seed(hot,"commit",commit);hot.ledger.Events["commit"].State="committed";hot.Persist();
+   var commit=Boxes(2,70);Seed(hot,"commit",commit);hot.ledger.Events["commit"].State="committed";hot.Persist("commit");
    Check(!Start().GrantCompletion("commit","normal",commit)&&commit.Sum(c=>c.inventory.itemList.Count)==0,"crash intent cannot reissue");
    Fresh();p=Start();boxes=Boxes();Seed(p,"fault",boxes);
    Interface.Oxide.DataFileSystem.FailWrite=Interface.Oxide.DataFileSystem.Writes+1;
@@ -117,10 +119,16 @@ namespace Oxide.Plugins {
    Check(!p.GrantCompletion("finalfault","normal",boxes)&&boxes.Sum(c=>c.inventory.itemList.Count)==0,"final save fault removes locked emissions");
    Interface.Oxide.DataFileSystem.FailWrite=0;p=Start();Check(!p.GrantCompletion("finalfault","normal",boxes),"durable intent after final save failure blocks reissue");
    SaveRestore.SaveCreatedTime=SaveRestore.SaveCreatedTime.AddDays(1);p=Start();Check(p.ledger.Events.Count==0,"new save isolates receipts");
-   Seed(p,"corrupt",Boxes());p.ledger.Events["corrupt"].State="unrecognized";p.Persist();
+   Check(JsonConvert.DeserializeObject<Ledger>(File.ReadAllText(Path.Combine(Interface.Oxide.DataDirectory,DataFile+"-previous-map.json"))).Events["finalfault"].State=="committed","wipe archives replayed intent instead of stale pre-journal snapshot");
+   Seed(p,"corrupt",Boxes());p.ledger.Events["corrupt"].State="unrecognized";p.Persist("corrupt");
    Check(!Start().IsReady(),"corrupt receipt locks service without resetting reward history");
+   Fresh();p=Start();for(int i=0;i<100000;i++){var receipt=Plan("normal",new ulong[]{1000+(ulong)i*2,1001+(ulong)i*2},.99,.99);receipt.State="delivered";p.ledger.Events["history-"+i]=receipt;}p.RebuildRewardBindings();p.CheckpointRewards(true);int snapshots=Interface.Oxide.DataFileSystem.Snapshots;
+   boxes=Boxes(2,1000000);Check(p.GrantCompletion("new-completion","normal",boxes),"new event completes beside 100000 historical receipts");Check(p.rewardJournal.Sequence==3&&p.rewardJournal.Bytes<4096&&Interface.Oxide.DataFileSystem.Snapshots==snapshots,"only current three transitions persist, no historical snapshot");Check(!p.GrantCompletion("new-id-old-box","normal",Boxes(2,1010)),"historical box index prevents a second event from binding old cargo");
+   p=Start();Check(p.ledger.Events.Count==100001&&p.rewardBindings.Count==200002&&p.OilRigCards.Created.Count==0,"real cold recovery restores every binding without minting items");snapshots=Interface.Oxide.DataFileSystem.Snapshots;p.OnServerSave();p.OnServerSave();Check(Interface.Oxide.DataFileSystem.Snapshots==snapshots,"idle saves do not rewrite history");
+   Fresh();p=Start();boxes=Boxes();Seed(p,"actual-failure",boxes);string journal=Path.Combine(Interface.Oxide.DataDirectory,"MobileEventRewards/ledger.journal");string snapshot=Path.Combine(Interface.Oxide.DataDirectory,DataFile+".json");var committedSnapshot=File.ReadAllBytes(snapshot);File.Delete(journal);Directory.CreateDirectory(journal);Check(!p.GrantCompletion("actual-failure","normal",boxes)&&!p.IsReady()&&boxes.Sum(c=>c.inventory.itemList.Count)==0,"actual append I/O failure emits nothing and closes service");p.Unload();Check(File.ReadAllBytes(snapshot).SequenceEqual(committedSnapshot),"failed append cannot overwrite committed checkpoint on unload");
+   Fresh();p=Start();Seed(p,"missing-snapshot",Boxes());File.Delete(Path.Combine(Interface.Oxide.DataDirectory,DataFile+".json"));long bytes=new FileInfo(Path.Combine(Interface.Oxide.DataDirectory,"MobileEventRewards/ledger.journal")).Length;Check(!Start().IsReady()&&new FileInfo(Path.Combine(Interface.Oxide.DataDirectory,"MobileEventRewards/ledger.journal")).Length==bytes,"orphan journal fails closed without treating its payments as fresh history");
    Console.WriteLine("PASS: "+checks+" actual-source mobile reward behavior checks; not game acceptance.");
-  }
+  }finally{if(Directory.Exists(FixtureRoot))Directory.Delete(FixtureRoot,true);}}
  }
 }
 '''
@@ -134,10 +142,12 @@ def main():
         work = Path(directory)
         source = (ROOT / 'src/plugins/MobileEventRewards.cs').read_text().replace(
             'public class MobileEventRewards :', 'public partial class MobileEventRewards :')
+        source=source.replace('byte[] bytes = Encoding.UTF8.GetBytes(', 'Interface.Oxide.DataFileSystem.Snapshots++;byte[] bytes = Encoding.UTF8.GetBytes(')
+        source=source.replace('rewardJournal.Append(eventId, receipt);','Interface.Oxide.DataFileSystem.Writes++;if(Interface.Oxide.DataFileSystem.Writes==Interface.Oxide.DataFileSystem.FailWrite)throw new IOException(\"injected append fault\");rewardJournal.Append(eventId, receipt);')
         (work / 'Plugin.cs').write_text(source + TESTS)
         (work / 'Doubles.cs').write_text(STUBS)
         (work / 'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
-        (work / 'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable></PropertyGroup></Project>')
+        (work / 'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>' + escape(str(ROOT/'RustDedicated_Data/Managed/Newtonsoft.Json.dll')) + '</HintPath></Reference></ItemGroup></Project>')
         subprocess.run([args.dotnet, 'run', '--project', str(work / 'Test.csproj'), '--verbosity', 'quiet'], check=True)
 
 
