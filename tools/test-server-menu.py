@@ -37,7 +37,7 @@ class Plugin {
  public bool IsLoaded=true; public object State, Saved=true, DailyReady=true;
  public int Writes; public ulong LastOwner;
  public Dictionary<string,double> Balances=new Dictionary<string,double>();
- public string Behavior="ok"; public int Transfers, Flushes; public bool FlushFail; public Action Callback;
+ public string Behavior="ok"; public int Transfers, Flushes; public bool FlushFail; public string SavedSuffix=""; public Action Callback;
  public double Balance(string id)=>Balances.ContainsKey(id)?Balances[id]:0;
  public object Call(string name,params object[] args) {
   if(name=="Balance") return Balance((string)args[0]);
@@ -51,7 +51,7 @@ class Plugin {
    return Behavior=="unknown"?null:(object)true;
   }
   if(name=="OnServerSave") {Flushes++;if(FlushFail)throw new Exception("simulated economy write failure");
-   File.WriteAllText(Path.Combine(Interface.Oxide.DataDirectory,"Economics.json"),JsonConvert.SerializeObject(new {Balances}));return null;}
+   File.WriteAllText(Path.Combine(Interface.Oxide.DataDirectory,"Economics.json"),JsonConvert.SerializeObject(new {Balances})+SavedSuffix);return null;}
   if(name=="GetServerMenuState") return State;
   if(name=="IsServerMenuAvailable") return DailyReady;
   if(name=="IsEventGiftAvailable") return DailyReady;
@@ -110,7 +110,7 @@ class Test {
  int draws, closes;
  void Close(BasePlayer p,bool entry=true) {sessions.Remove(p.userID);closes++;}
  void Draw(BasePlayer p,Session s) {draws++;s.Token=Guid.NewGuid().ToString("N");}
-''' + '\n'.join(method(n) for n in ['ToggleClock','GameTime','ClockText','RemoveClock','UpdateClocks','ShowClock','OnPlayerDeath','OnPlayerSleepEnded','Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand','ToggleEntry','PlayerCounts','HumanAccount','OnlineRecipient','RefreshRecipients','ValidAmount','CurrencyBalance','PendingAccount','RecipientLimit','DurableTransfer','ExecuteTransfer','TrimTransfers','SafeName','Init','OnPlayerDisconnected','Unload','ResolveTransfer']) + '\n' + method('SaveMenuData').replace('bool SaveMenuData()', 'bool WriteMenuData()') + '''
+''' + '\n'.join(method(n) for n in ['ToggleClock','GameTime','ClockText','RemoveClock','UpdateClocks','ShowClock','OnPlayerDeath','OnPlayerSleepEnded','Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand','ToggleEntry','PlayerCounts','HumanAccount','OnlineRecipient','RefreshRecipients','ValidAmount','CurrencyBalance','PendingAccount','RecipientLimit','DurableTransfer','ExecuteTransfer','TrimTransfers','SafeName','Init','OnPlayerDisconnected','Unload','ResolveTransfer']) + '\n' + (ROOT / 'src/shared/AccountSnapshot.cs').read_text() + '\n' + method('SaveMenuData').replace('bool SaveMenuData()', 'bool WriteMenuData()') + '''
  static int checks;
  static void Check(bool ok,string label) {if(!ok) throw new Exception(label);checks++;}
  Session New(BasePlayer p,string page="home") {var s=new Session{Page=page};sessions[p.userID]=s;return s;}
@@ -214,6 +214,11 @@ class Test {
   q=fixture();qs=intent(q);qs.TransferAmount=101;q.Click(a,"pay");Check(q.Economics.Transfers==0,"insufficient funds no debit");
   q=fixture();q.ConfigLimit(30);qs=intent(q);q.Click(a,"pay");Check(q.Economics.Transfers==0,"recipient cap no truncation or debit");
   q=fixture();qs=intent(q);File.WriteAllText(Path.Combine(Interface.Oxide.DataDirectory,"Economics.json"),"{}");q.Click(a,"pay");Check(q.Economics.Transfers==0,"unknown economic snapshot schema blocks debit");
+  foreach(string malformed in new[]{"{\\"Balances\\":{}}{}","{\\"Balances\\":{},\\"Balances\\":{}}","{\\"Balances\\":{\\"9\\":{}}}"}) {
+   q=fixture();qs=intent(q);File.WriteAllText(Path.Combine(Interface.Oxide.DataDirectory,"Economics.json"),malformed);q.Click(a,"pay");Check(q.Economics.Transfers==0,"malformed snapshot rejected before debit");
+  }
+  q=fixture();qs=intent(q);q.Economics.SavedSuffix="{}";q.Click(a,"pay");Check(q.saved.Transfers[0].State=="review","trailing bank content cannot confirm successful persistence");
+  q=fixture();qs=intent(q);var stale=new TransferRecord{Sender=1,Recipient=2,SenderBefore=125,RecipientBefore=5,Amount=25};File.WriteAllText(Path.Combine(Interface.Oxide.DataDirectory,"Economics.json"),"{\\"Balances\\":{\\"1\\":100,\\"2\\":30}}");q.Economics.Balances["1"]=125;q.Economics.Balances["2"]=5;Check(!q.DurableTransfer(stale),"matching stale file cannot substitute for live transfer effect");
   q=fixture();qs=intent(q);q.failSaveAt=1;q.Click(a,"pay");Check(q.Economics.Transfers==0&&q.saved.Transfers.Count==0,"intent write failure no debit");
   q=fixture();qs=intent(q);q.Economics.Behavior="reject";q.Click(a,"pay");Check(q.saved.Transfers[0].State=="cancelled"&&!q.PendingAccount(1),"confirmed rejection no account block");
   q=fixture();qs=intent(q);q.Economics.Behavior="partial";q.Click(a,"pay");

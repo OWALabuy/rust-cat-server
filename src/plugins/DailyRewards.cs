@@ -2060,6 +2060,15 @@ private static class AccountSnapshot
     {
         bytes = 0;
         if (expected == null || expected.Count == 0 || expected.Count > 32) return false;
+        return Read(path, expected, out bytes);
+    }
+    public static bool HasBalances(string path, out long bytes)
+    {
+        return Read(path, null, out bytes);
+    }
+    private static bool Read(string path, System.Collections.Generic.IDictionary<string, decimal> expected, out long bytes)
+    {
+        bytes = 0;
         var found = new System.Collections.Generic.HashSet<string>();
         using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.Read))
         {
@@ -2083,14 +2092,14 @@ private static class AccountSnapshot
                         if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName || reader.Depth != 2) return false;
                         string account = (string)reader.Value;
                         if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.Integer && reader.TokenType != Newtonsoft.Json.JsonToken.Float) return false;
-                        if (expected.TryGetValue(account, out decimal wanted))
+                        if (expected != null && expected.TryGetValue(account, out decimal wanted))
                         {
                             if (!found.Add(account) || !TryNumber(reader.Value, out decimal actual) || actual != wanted) return false;
                         }
                     }
                     if (reader.TokenType != Newtonsoft.Json.JsonToken.EndObject || reader.Depth != 1) return false;
                 }
-                return complete && balances && found.Count == expected.Count && !reader.Read();
+                return complete && balances && (expected == null || found.Count == expected.Count) && !reader.Read();
             }
         }
     }
