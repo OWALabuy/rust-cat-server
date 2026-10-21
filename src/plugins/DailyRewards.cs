@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Daily Rewards", "OWALabuy", "0.5.0")]
+    [Info("Daily Rewards", "OWALabuy", "0.5.1")]
     [Description("Daily sign-in, playtime rewards and a free draw in one panel.")]
     public class DailyRewards : RustPlugin
     {
@@ -1341,23 +1341,138 @@ namespace Oxide.Plugins
             else if (pending == 0) notices[player.userID] = Msg("NothingToCollect", player);
         }
 
+        private Plugin checkedEconomics;
+        private bool coinStorageFailed;
+        private decimal? coinBalanceLimit;
+        private long largestCoinSnapshot;
+        private void OnPluginUnloaded(Plugin plugin)
+        {
+            if (!ReferenceEquals(checkedEconomics, plugin)) return;
+            checkedEconomics = null; coinStorageFailed = true; coinBalanceLimit = null;
+        }
+        private void CheckCoinProvider()
+        {
+            if (ReferenceEquals(checkedEconomics, Economics)) return;
+            checkedEconomics = Economics; coinStorageFailed = false; coinBalanceLimit = null;
+        }
+        private static bool CoinNumber(object value, out decimal number)
+        {
+            number = 0;
+            if (!(value is double) && !(value is float) && !(value is decimal) && !(value is long) && !(value is int)) return false;
+            try
+            {
+                double raw = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                if (double.IsNaN(raw) || double.IsInfinity(raw)) return false;
+                if (!decimal.TryParse(raw.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out number)) return false;
+                number = decimal.Round(number, 2); return true;
+            }
+            catch { return false; }
+        }
+        private bool CoinBalance(ulong actor, out decimal balance)
+        {
+            balance = 0;
+            try { return Economics != null && CoinNumber(Economics.Call("Balance", actor.ToString(CultureInfo.InvariantCulture)), out balance); }
+            catch { return false; }
+        }
+        private bool PrepareCoinPayment(BasePlayer player, Claim claim, out decimal before, out decimal expected)
+        {
+            before = expected = 0; CheckCoinProvider();
+            if (coinStorageFailed || !CoinBalance(player.userID, out before)) { DeliveryNotice(player, "EconomicsMissing"); return false; }
+            try
+            {
+                expected = checked(before + claim.Amount);
+                // The provider rounds binary floating-point balances; verify it can represent the full owed amount.
+                if (!CoinNumber(Math.Round((double)before + claim.Amount, 2), out decimal represented) || represented != expected)
+                { DeliveryNotice(player, "EconomicsMissing"); return false; }
+            }
+            catch (OverflowException) { DeliveryNotice(player, "EconomicsMissing"); return false; }
+            try
+            {
+                if (!coinBalanceLimit.HasValue)
+                {
+                    var config = JObject.Parse(File.ReadAllText(Path.Combine(Interface.Oxide.ConfigDirectory, "Economics.json")));
+                    var value = config["Balance limit for accounts (0 to disable)"] ?? config["Maximum balance for accounts (0 to disable)"];
+                    if (value == null) throw new Exception("Unknown Economics balance policy.");
+                    decimal configured = value.Value<decimal>();
+                    if (configured < 0) throw new Exception("Invalid Economics balance policy.");
+                    coinBalanceLimit = configured;
+                }
+                decimal limit = coinBalanceLimit.Value;
+                if (limit > 0 && expected > limit) { DeliveryNotice(player, "CoinLimit"); return false; }
+                return true;
+            }
+            catch (Exception ex) { coinStorageFailed = true; DeliveryNotice(player, "EconomicsMissing"); PrintWarning("Cannot prepare daily currency payment: " + ex.Message); return false; }
+        }
+        private bool CoinSnapshotMatches(ulong actor, decimal expected)
+        {
+            // Follow this server's ServerMenu durable-balance check, using a streaming reader to avoid a full account DOM.
+            // Economics owns the file. Its public save hook writes it; this method only syncs and validates those bytes.
+            string path = Path.Combine(Interface.Oxide.DataDirectory, "Economics.json");
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+            {
+                stream.Flush(true); largestCoinSnapshot = Math.Max(largestCoinSnapshot, stream.Length);
+                using (var text = new StreamReader(stream, Encoding.UTF8))
+                using (var reader = new JsonTextReader(text))
+                {
+                    bool balances = false, found = false, complete = false;
+                    decimal persisted = 0;
+                    string identity = actor.ToString(CultureInfo.InvariantCulture);
+                    if (!reader.Read() || reader.TokenType != JsonToken.StartObject) return false;
+                    while (reader.Read())
+                    {
+                        if (reader.TokenType == JsonToken.EndObject && reader.Depth == 0) { complete = true; break; }
+                        if (reader.TokenType != JsonToken.PropertyName || reader.Depth != 1) return false;
+                        string property = (string)reader.Value;
+                        if (!reader.Read()) return false;
+                        if (property != "Balances") { reader.Skip(); continue; }
+                        if (balances || reader.TokenType != JsonToken.StartObject) return false;
+                        balances = true;
+                        while (reader.Read() && !(reader.TokenType == JsonToken.EndObject && reader.Depth == 1))
+                        {
+                            if (reader.TokenType != JsonToken.PropertyName || reader.Depth != 2) return false;
+                            string account = (string)reader.Value;
+                            if (!reader.Read() || reader.TokenType != JsonToken.Integer && reader.TokenType != JsonToken.Float) return false;
+                            if (account == identity)
+                            {
+                                if (found || !CoinNumber(reader.Value, out persisted)) return false;
+                                found = true;
+                            }
+                        }
+                        if (reader.TokenType != JsonToken.EndObject || reader.Depth != 1) return false;
+                    }
+                    return complete && balances && found && persisted == expected && !reader.Read();
+                }
+            }
+        }
+        private bool ConfirmCoinPayment(ulong actor, decimal expected)
+        {
+            try
+            {
+                if (!CoinBalance(actor, out decimal actual) || actual != expected) throw new Exception("Currency provider did not credit the complete reward.");
+                Economics.Call("OnServerSave");
+                if (!CoinSnapshotMatches(actor, expected)) throw new Exception("Currency snapshot does not confirm the credit.");
+                return true;
+            }
+            catch (Exception ex)
+            { coinStorageFailed = true; PrintError("Daily currency delivery requires review; later currency claims held: " + ex.Message); return false; }
+        }
         private void TryDeliver(BasePlayer player, Claim claim)
         {
-            if (!ready || claim.State != "pending") return;
+            if (!ready || player == null || claim == null || claim.PlayerId != player.userID || !player.IsConnected || player.IsNpc || claim.State != "pending") return;
             if (claim.Shortname.Length == 0)
             {
-                if (Economics == null) { DeliveryNotice(player, "EconomicsMissing"); return; }
+                if (!PrepareCoinPayment(player, claim, out decimal before, out decimal expected)) return;
                 SetClaimState(claim, "delivering");
                 if (!SaveData(player.userID)) return;
                 object result = null;
                 try { result = Economics.Call("Deposit", player.UserIDString, (double)claim.Amount); }
                 catch (Exception ex) { PrintError("Economics deposit claim " + claim.Id + ": " + ex); }
-                if (Equals(result, true)) SetClaimState(claim, "paid");
-                else if (Equals(result, false)) SetClaimState(claim, "pending");
+                if (Equals(result, true) && ConfirmCoinPayment(player.userID, expected)) SetClaimState(claim, "paid");
+                else if (Equals(result, false) && CoinBalance(player.userID, out decimal unchanged) && unchanged == before) SetClaimState(claim, "pending");
                 if (!SaveData(player.userID)) return;
                 if (claim.State == "pending") DeliveryNotice(player, "DeliveryUnavailable");
                 if (claim.State == "delivering")
-                { DeliveryNotice(player, "NeedsReview"); PrintWarning("Unknown Economics result for claim " + claim.Id); }
+                { coinStorageFailed = true; DeliveryNotice(player, "NeedsReview"); PrintWarning("Unconfirmed Economics result for claim " + claim.Id); }
                 return;
             }
 
@@ -1608,7 +1723,7 @@ namespace Oxide.Plugins
                 " claims=" + (data?.Claims.Count ?? 0) +
                 " eventActive=" + (ActiveEvent(DateTime.UtcNow)?.Id ?? "none") +
                 " eventVisible=" + (ready ? VisibleEvents(0, DateTime.UtcNow).Count : 0) +
-                " eventClaims=" + (data?.EventClaims.Count ?? 0));
+                " eventClaims=" + (data?.EventClaims.Count ?? 0) + " coinStorageFailed=" + coinStorageFailed + " largestCoinSnapshot=" + largestCoinSnapshot);
         }
 
         [ConsoleCommand("dailyrewards.claims")]
@@ -1672,6 +1787,7 @@ namespace Oxide.Plugins
                 ["DrawPending"] = "Reward pending. Open Pending to collect.",
                 ["DeliveryUnavailable"] = "Reward delivery failed. Contact an admin; the reward remains pending.",
                 ["EconomicsMissing"] = "Coins could not be delivered. They remain pending; try again later.",
+                ["CoinLimit"] = "Coin balance limit would be exceeded. Spend some coins, then collect again.",
                 ["HeliMissing"] = "The heli signal remains pending. Try collecting it later.",
                 ["InventoryFull"] = "Main inventory is full. Reward remains pending.",
                 ["NeedsReview"] = "Delivery was interrupted. Staff must check this reward.",
@@ -1703,6 +1819,7 @@ namespace Oxide.Plugins
                 ["DrawPending"] = "奖励待领，请到待领页领取。",
                 ["DeliveryUnavailable"] = "奖励暂时无法发放，仍保留待领，请联系管理员。",
                 ["EconomicsMissing"] = "猫币暂时无法发放，奖励保留待领，请稍后领取。",
+                ["CoinLimit"] = "猫币余额将超上限，消费后再领取。",
                 ["HeliMissing"] = "武直烟暂时无法发放，奖励保留待领，请稍后领取。",
                 ["InventoryFull"] = "主物品栏空间不足，奖励保留待领。",
                 ["NeedsReview"] = "发奖中断，须由管理员核对。",
