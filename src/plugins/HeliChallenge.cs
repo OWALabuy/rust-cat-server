@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
@@ -10,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.2.10")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.11")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
@@ -72,16 +73,24 @@ namespace Oxide.Plugins
             public string Tier;
             public ulong Owner;
             public List<ulong> Looters = new List<ulong>();
+            public bool Pending; // Legacy claims default to already available.
         }
 
         private sealed class StoredState
         {
             public string WipeId;
+            public long Sequence;
             public bool CooldownReduced20260929;
             public bool CooldownReduced20261005;
             public Dictionary<ulong, Dictionary<string, long>> Cooldowns = new Dictionary<ulong, Dictionary<string, long>>();
             public List<Flight> Flights = new List<Flight>();
             public Dictionary<ulong, LootClaim> LootEntities = new Dictionary<ulong, LootClaim>();
+        }
+
+        private static StoredState NewHeliState(string wipe)
+        {
+            // A fresh world has no old cooldowns to migrate on the next reload.
+            return new StoredState { WipeId = wipe, CooldownReduced20260929 = true, CooldownReduced20261005 = true };
         }
 
         private sealed class CrashWindow
@@ -103,7 +112,10 @@ namespace Oxide.Plugins
         private Harmony rocketHarmony;
         private const string RocketPatchId = "OWALabuy.HeliChallenge.RocketOwnership";
         private static PatrolHelicopter firingRocketOwner;
-        private bool ready;
+        private bool ready, stateStorageFailed, rewardsStopped;
+        private RecordJournal lootJournal;
+        private string StatePath => System.IO.Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
+        private readonly Dictionary<string, object> nativeLootBatch = new Dictionary<string, object>();
 
         protected override void LoadDefaultConfig()
         {
@@ -152,11 +164,13 @@ namespace Oxide.Plugins
         {
             RegisterMessages();
             permission.RegisterPermission(UsePermission, this);
-            try { state = Interface.Oxide.DataFileSystem.ReadObject<StoredState>(Name) ?? new StoredState(); }
-            catch (Exception ex) { PrintError("Challenge state unreadable; signals disabled: " + ex); return; }
-            if (state.Cooldowns == null) state.Cooldowns = new Dictionary<ulong, Dictionary<string, long>>();
-            if (state.Flights == null) state.Flights = new List<Flight>();
-            if (state.LootEntities == null) state.LootEntities = new Dictionary<ulong, LootClaim>();
+            try
+            {
+                state = System.IO.File.Exists(StatePath) ? JsonConvert.DeserializeObject<StoredState>(System.IO.File.ReadAllText(StatePath)) : NewHeliState(null);
+                ValidateHeliState();
+                if (!string.IsNullOrEmpty(state.WipeId)) OpenLootJournal();
+            }
+            catch (Exception ex) { state = null; stateStorageFailed = true; PrintError("Challenge state unreadable; signals disabled: " + ex); return; }
             if (!state.CooldownReduced20260929 && settings.CooldownSeconds == 900)
             {
                 foreach (var tiers in state.Cooldowns.Values)
@@ -175,10 +189,11 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
-            if (state == null) return;
+            if (state == null || stateStorageFailed) return;
             if (state.WipeId != SaveRestore.WipeId)
             {
-                state = new StoredState { WipeId = SaveRestore.WipeId };
+                state = NewHeliState(SaveRestore.WipeId);
+                try { OpenLootJournal(); } catch (Exception ex) { stateStorageFailed = true; PrintError("New wipe state failed: " + ex.Message); return; }
                 if (!SaveState()) return;
             }
             // A crash or restart must not leave a hostile helicopter running without its owner rules.
@@ -196,7 +211,7 @@ namespace Oxide.Plugins
             PruneLootEntities();
             foreach (var id in state.LootEntities.Keys)
                 CoolChallengeDebris(BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as HelicopterDebris);
-            if (!SaveState()) return;
+            if (!SaveState() || !SealInterruptedHeliRewards()) return;
             if (!InstallRocketOwnershipPatch()) return;
             ready = true;
             timer.Every(5f, CheckFlights);
@@ -204,7 +219,7 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
-            ready = false;
+            ready = false; rewardsStopped = true; heliRewards.Clear(); heliRewardsQueued.Clear();
             rocketHarmony?.UnpatchAll(RocketPatchId);
             rocketHarmony = null;
             firingRocketOwner = null;
@@ -218,17 +233,108 @@ namespace Oxide.Plugins
                 heli.Kill(); // Hooks and protection disappear on unload, so no challenge heli may remain.
             }
             state.Flights.Clear();
-            SaveState();
+            if (SaveState()) SealInterruptedHeliRewards();
         }
 
         private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
+        private void ValidateHeliState()
+        {
+            if (state == null || state.Sequence < 0 || state.Cooldowns == null || state.Flights == null || state.LootEntities == null || state.Flights.Any(flight => flight == null) ||
+                (string.IsNullOrEmpty(state.WipeId) && (state.Flights.Count > 0 || state.Cooldowns.Count > 0 || state.LootEntities.Count > 0)) ||
+                state.Cooldowns.Values.Any(value => value == null) || state.LootEntities.Any(pair => pair.Key == 0 || !ValidHeliClaim(pair.Value))) throw new InvalidOperationException("Invalid helicopter state.");
+        }
+        private bool ValidHeliClaim(LootClaim claim) => claim != null && !string.IsNullOrEmpty(claim.FlightId) && !string.IsNullOrEmpty(claim.Tier) && claim.Owner != 0 && claim.Looters != null && claim.Looters.Count > 0;
+        private void OpenLootJournal()
+        {
+            lootJournal = new RecordJournal(System.IO.Path.Combine(Interface.Oxide.DataDirectory, Name + "/loot.journal"), state.WipeId, state.Sequence, (key, value) =>
+            {
+                if (key == "core")
+                {
+                    var core = value.ToObject<StoredState>();
+                    if (core == null || core.WipeId != state.WipeId || core.Cooldowns == null || core.Flights == null || core.Flights.Any(flight => flight == null) || core.Cooldowns.Values.Any(cooldowns => cooldowns == null)) throw new InvalidOperationException("Invalid helicopter core delta.");
+                    state.Cooldowns = core.Cooldowns; state.Flights = core.Flights;
+                    state.CooldownReduced20260929 = core.CooldownReduced20260929; state.CooldownReduced20261005 = core.CooldownReduced20261005;
+                    return;
+                }
+                ulong id; if (!ulong.TryParse(key, out id) || id == 0) throw new InvalidOperationException("Invalid helicopter claim identity.");
+                if (value.Type == Newtonsoft.Json.Linq.JTokenType.Null) { state.LootEntities.Remove(id); return; }
+                var claim = value.ToObject<LootClaim>();
+                if (!ValidHeliClaim(claim)) throw new InvalidOperationException("Invalid helicopter claim delta.");
+                state.LootEntities[id] = claim;
+            });
+            lootJournal.Checkpoint(WriteHeliSnapshot, true);
+        }
+        private void WriteHeliSnapshot(long sequence)
+        {
+            state.Sequence = sequence;
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(StatePath));
+            string temporary = StatePath + ".new";
+            using (var stream = new System.IO.FileStream(temporary, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.None))
+            using (var writer = new System.IO.StreamWriter(stream))
+            { writer.Write(JsonConvert.SerializeObject(state)); writer.Flush(); stream.Flush(true); }
+            if (System.IO.File.Exists(StatePath)) System.IO.File.Replace(temporary, StatePath, null); else System.IO.File.Move(temporary, StatePath);
+        }
+        private void PruneExpiredCooldowns()
+        {
+            long now = Now;
+            foreach (var entry in state.Cooldowns.ToArray())
+            {
+                foreach (string tier in entry.Value.Where(pair => pair.Value <= now).Select(pair => pair.Key).ToArray()) entry.Value.Remove(tier);
+                if (entry.Value.Count == 0) state.Cooldowns.Remove(entry.Key);
+            }
+        }
         private bool SaveState()
         {
-            try { Interface.Oxide.DataFileSystem.WriteObject(Name, state); return true; }
-            catch (Exception ex) { PrintError("Cannot save challenge state: " + ex); ready = false; return false; }
+            if (state == null || stateStorageFailed) return false;
+            try
+            {
+                PruneExpiredCooldowns();
+                if (lootJournal == null) WriteHeliSnapshot(0);
+                else lootJournal.Append("core", new StoredState { WipeId = state.WipeId, Cooldowns = state.Cooldowns, Flights = state.Flights,
+                    CooldownReduced20260929 = state.CooldownReduced20260929, CooldownReduced20261005 = state.CooldownReduced20261005 });
+                return true;
+            }
+            catch (Exception ex) { stateStorageFailed = true; PrintError("Cannot save challenge state: " + ex); ready = false; return false; }
         }
-
+        private bool SaveHeliClaim(ulong id, LootClaim claim)
+        {
+            if (stateStorageFailed || lootJournal == null) return false;
+            string key = id.ToString(CultureInfo.InvariantCulture);
+            if (settlingCrash != null)
+            {
+                if (nativeLootBatch.Count >= 512 && !nativeLootBatch.ContainsKey(key)) { stateStorageFailed = true; ready = false; PrintError("Helicopter reward batch capacity exceeded."); return false; }
+                nativeLootBatch[key] = claim; return true;
+            }
+            try { lootJournal.Append(key, claim); return true; }
+            catch (Exception ex) { stateStorageFailed = true; ready = false; PrintError("Helicopter reward ownership write failed: " + ex.Message); return false; }
+        }
+        private void CommitHeliLootBatch()
+        {
+            if (settlingCrash != null || nativeLootBatch.Count == 0) return;
+            try { if (!stateStorageFailed) lootJournal.Append(nativeLootBatch); }
+            catch (Exception ex) { stateStorageFailed = true; ready = false; PrintError("Helicopter reward batch write failed: " + ex.Message); }
+            finally { nativeLootBatch.Clear(); }
+        }
+        private bool CheckpointHeliState(bool force = false)
+        {
+            if (state == null || stateStorageFailed || lootJournal == null) return false;
+            try { lootJournal.Checkpoint(WriteHeliSnapshot, force); return true; }
+            catch (Exception ex) { stateStorageFailed = true; ready = false; PrintError("Helicopter checkpoint failed: " + ex.Message); return false; }
+        }
+        private bool SealInterruptedHeliRewards()
+        {
+            var interrupted = state.LootEntities.Where(entry => entry.Value.Pending).ToArray();
+            foreach (var entry in interrupted) entry.Value.Pending = false;
+            if (!CheckpointHeliState(true)) return false;
+            foreach (var entry in interrupted)
+            {
+                var entity = BaseNetworkable.serverEntities.Find(new NetworkableId(entry.Key)) as BaseEntity;
+                if (entity != null && entity.OwnerID == entry.Value.Owner) ExtinguishChallengeCrate(entity);
+            }
+            return true; // Existing loot only. No custom reroll or optional reward replay.
+        }
+        private void OnServerSave() { CheckpointHeliState(); }
         private void PruneLootEntities()
         {
             foreach (var id in state.LootEntities.Keys.ToArray())
@@ -254,7 +360,7 @@ namespace Oxide.Plugins
         private void Status(ConsoleSystem.Arg arg)
         {
             if (!IsAdmin(arg)) return;
-            arg.ReplyWith($"ready={ready} enabled={settings.Enabled} active={state?.Flights.Count ?? 0}/{settings.MaxActive} trackedLoot={state?.LootEntities.Count ?? 0}");
+            arg.ReplyWith($"ready={ready} enabled={settings.Enabled} active={state?.Flights.Count ?? 0}/{settings.MaxActive} trackedLoot={state?.LootEntities.Count ?? 0} queuedLoot={heliRewards.Count} storageFailed={stateStorageFailed} journalSequence={lootJournal?.Sequence ?? 0}");
         }
 
         [ConsoleCommand("helichallenge.give")]
@@ -700,7 +806,7 @@ namespace Oxide.Plugins
             flight.Downed = true;
             flight.DownedAt = Now;
             RegisterCrash(flight, heli.transform.position);
-            SaveState();
+            if (!SaveState()) { Retire(flight); return true; }
             // Die bypasses Hurt/CriticalDamage and runs vanilla OnDied exactly once:
             // explosion, harvestable gibs, physical crates, then removal of the helicopter.
             // Return non-null so vanilla cannot resume Hurt on the removed entity.
@@ -714,7 +820,7 @@ namespace Oxide.Plugins
                 Puts($"Settled {flight.Tier} helicopter challenge: tracked {expected - crash.CratesLeft}/{expected} crates.");
                 if (crash.CratesLeft != 0) PrintError("Helicopter crate count mismatch; inspect before issuing compensation.");
             }
-            finally { settlingCrash = previous; }
+            finally { settlingCrash = previous; CommitHeliLootBatch(); }
             return true;
         }
 
@@ -769,26 +875,64 @@ namespace Oxide.Plugins
             if (isCrate && crash.CratesLeft <= 0) return;
             if (isCrate) crash.CratesLeft--;
             var claim = new LootClaim { FlightId = crash.Flight.Id, Tier = crash.Flight.Tier,
-                Owner = crash.Flight.Owner, Looters = crash.Flight.Looters.ToList() };
+                Owner = crash.Flight.Owner, Looters = crash.Flight.Looters.ToList(), Pending = isCrate };
             entity.OwnerID = claim.Owner;
             state.LootEntities[entity.net.ID.Value] = claim;
-            SaveState();
+            if (!SaveHeliClaim(entity.net.ID.Value, claim)) return;
             if (isDebris) NextTick(() => CoolChallengeDebris(entity as HelicopterDebris));
             if (isCrate)
+                timer.Once(0.2f, () => QueueHeliReward(entity as LootContainer, claim));
+        }
+        private sealed class HeliRewardWork { public LootContainer Crate; public LootClaim Claim; }
+        private readonly Queue<HeliRewardWork> heliRewards = new Queue<HeliRewardWork>();
+        private readonly HashSet<ulong> heliRewardsQueued = new HashSet<ulong>();
+        private bool heliRewardScheduled;
+        private int heliRewardFrame = -1, heliRewardProcessed;
+        private double heliRewardMaxSliceMs;
+        private readonly System.Diagnostics.Stopwatch heliRewardClock = new System.Diagnostics.Stopwatch();
+        private void QueueHeliReward(LootContainer crate, LootClaim claim)
+        {
+            if (rewardsStopped || stateStorageFailed || crate == null || crate.IsDestroyed || crate.net == null || !claim.Pending || crate.OwnerID != claim.Owner || !ReferenceEquals(ClaimFor(crate), claim)) return;
+            if (heliRewardsQueued.Contains(crate.net.ID.Value)) return;
+            if (heliRewards.Count >= 512) { stateStorageFailed = true; ready = false; PrintError("Helicopter reward queue capacity exceeded."); return; }
+            heliRewardsQueued.Add(crate.net.ID.Value); heliRewards.Enqueue(new HeliRewardWork { Crate = crate, Claim = claim });
+            if (!heliRewardScheduled) { heliRewardScheduled = true; heliRewardProcessed = 0; heliRewardMaxSliceMs = 0; heliRewardClock.Restart(); timer.Once(0.01f, ContinueHeliRewards); }
+        }
+        private void ContinueHeliRewards()
+        {
+            if (rewardsStopped || stateStorageFailed || !ready)
+            { heliRewards.Clear(); heliRewardsQueued.Clear(); heliRewardScheduled = false; return; }
+            if (heliRewards.Count == 0) { heliRewardScheduled = false; return; }
+            if (heliRewardFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { timer.Once(0.01f, ContinueHeliRewards); return; }
+            heliRewardFrame = Time.frameCount;
+            var work = heliRewards.Dequeue(); var crate = work.Crate; var claim = work.Claim;
+            if (crate != null && crate.net != null) heliRewardsQueued.Remove(crate.net.ID.Value);
+            if (crate != null && !crate.IsDestroyed && ReferenceEquals(ClaimFor(crate), claim) && crate.OwnerID == claim.Owner && claim.Pending)
             {
-                // Vanilla attaches the locking fire AFTER Spawn returns.
-                NextTick(() => ExtinguishChallengeCrate(entity));
-                timer.Once(0.2f, () =>
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                try
                 {
-                    var crate = entity as LootContainer;
-                    if (crate == null || crate.IsDestroyed) return;
                     FillCustomLoot(crate, claim.Tier);
-                    var result = OilRigCards?.Call("ApplyBossCard", crate, "boss_heli") as Dictionary<string, object>;
-                    if (result != null && result.TryGetValue("ok", out var ok) && ok is bool success && !success)
-                        PrintWarning("Helicopter card overlay skipped: " + result["error"]);
+                    try
+                    {
+                        var result = OilRigCards?.Call("ApplyBossCard", crate, "boss_heli") as Dictionary<string, object>;
+                        if (result != null && result.TryGetValue("ok", out var ok) && ok is bool success && !success)
+                            PrintWarning("Helicopter card overlay skipped: " + result["error"]);
+                    }
+                    catch (Exception ex) { PrintWarning("Helicopter card overlay skipped: " + ex.Message); }
                     try { ZaoPills?.Call("ApplyBossCatalyst", crate, "heli", claim.FlightId); }
                     catch (Exception ex) { PrintWarning("Helicopter catalyst overlay skipped; ordinary loot retained: " + ex.Message); }
-                });
+                }
+                catch (Exception ex) { PrintWarning("Helicopter reward input stopped, no replay: " + ex.Message); }
+                claim.Pending = false;
+                if (SaveHeliClaim(crate.net.ID.Value, claim)) ExtinguishChallengeCrate(crate);
+                heliRewardProcessed++; heliRewardMaxSliceMs = Math.Max(heliRewardMaxSliceMs, clock.Elapsed.TotalMilliseconds);
+            }
+            if (heliRewards.Count > 0) timer.Once(0.01f, ContinueHeliRewards);
+            else
+            {
+                heliRewardScheduled = false;
+                Puts($"Helicopter reward settlement complete: {heliRewardProcessed} crates, max slice {heliRewardMaxSliceMs:F1} ms, elapsed {heliRewardClock.Elapsed.TotalMilliseconds:F0} ms.");
             }
         }
 
@@ -864,19 +1008,19 @@ namespace Oxide.Plugins
         private object CanLootEntity(BasePlayer player, StorageContainer container)
         {
             var claim = ClaimFor(container);
-            return claim == null || (player != null && claim.Looters.Contains(player.userID)) ? null : (object)false;
+            return claim == null || (!stateStorageFailed && !claim.Pending && container.OwnerID == claim.Owner && player != null && claim.Looters.Contains(player.userID)) ? null : (object)false;
         }
 
         private void OnEntityKill(LootContainer container)
         {
             if (container == null || container.net == null || state == null) return;
-            if (state.LootEntities.Remove(container.net.ID.Value)) SaveState();
+            if (state.LootEntities.Remove(container.net.ID.Value)) SaveHeliClaim(container.net.ID.Value, null);
         }
 
         private void OnEntityKill(HelicopterDebris debris)
         {
             if (debris == null || debris.net == null || state == null) return;
-            if (state.LootEntities.Remove(debris.net.ID.Value)) SaveState();
+            if (state.LootEntities.Remove(debris.net.ID.Value)) SaveHeliClaim(debris.net.ID.Value, null);
         }
 
         private string Text(BasePlayer player, string key) => lang.GetMessage(key, this, player.UserIDString);
@@ -933,5 +1077,124 @@ namespace Oxide.Plugins
             lang.RegisterMessages(chinese, this, "zh");
             lang.RegisterMessages(chinese, this, "zh-CN");
         }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }

@@ -109,11 +109,11 @@ def main():
     tank = (ROOT/'src/plugins/TankChallenge.cs').read_text()
     loot = (ROOT/'src/plugins/TankChallengeLoot.cs').read_text()
     # Assert the call lives after actual custom fill, not in a pre-fill hook.
-    callback = heli[heli.index('timer.Once(0.2f, () =>'):heli.index('private static void CoolChallengeDebris')]
+    callback = member(heli, 'private void ContinueHeliRewards(')
     assert callback.index('FillCustomLoot(crate, claim.Tier)') < callback.index('Call("ApplyBossCatalyst"')
     code = STUBS + member(loot,'private bool CanAppendNative(') + member(loot,'private void FinishNative(') + LOOT_TEST
     code += member(heli,'private string CatalystRewardSource(') + HELI_TEST
-    code += member(tank,'private string CatalystRewardSource(') + member(tank,'private sealed class TankSettlement') + '\nprivate readonly Dictionary<Battle,TankSettlement> tankSettlements=new Dictionary<Battle,TankSettlement>();\n' + member(tank,'private void SettleTank(') + member(tank,'private void ContinueTankSettlement(') + member(tank,'private void CloseTankSettlement(') + TANK_TEST
+    code += member(tank,'private string CatalystRewardSource(') + member(tank,'private sealed class TankSettlement') + '\nprivate readonly Dictionary<Battle,TankSettlement> tankSettlements=new Dictionary<Battle,TankSettlement>();\n' + member(tank,'private void SettleTank(') + member(tank,'private void ContinueTankSettlement(') + member(tank,'private void CloseTankSettlement(') + (ROOT/'src/shared/RewardFrameBudget.cs').read_text() + TANK_TEST
     with tempfile.TemporaryDirectory(prefix='boss-catalyst-adapters-') as directory:
         work = Path(directory)
         (work/'Program.cs').write_text(code)

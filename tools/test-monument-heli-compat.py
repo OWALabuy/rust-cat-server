@@ -36,8 +36,9 @@ def main():
         'private bool MobileEventCombatFlag(',
         'private bool TankChallengeFlag(',
         'private bool EventLootUsesVanilla(',
-        'private void OnEntitySpawned(BaseEntity entity)',
+        'private void OnEntitySpawned(BaseEntity entity)', 'private sealed class HeliRewardWork', 'private void QueueHeliReward(', 'private void ContinueHeliRewards(',
     ))
+    handlers += (ROOT/'src/shared/RewardFrameBudget.cs').read_text()
     harness = r'''
 using System;
 using System.Collections.Generic;
@@ -46,7 +47,7 @@ class Net { public Id ID = new(); }
 class Id { public ulong Value; }
 class Transform { public float position; }
 class Vector3 { public static float Distance(float a,float b)=>Math.Abs(a-b); }
-class Time { public static float realtimeSinceStartup=5; }
+class Time { public static float realtimeSinceStartup=5;public static int frameCount; }
 class BaseEntity { public Net net=new(); public Transform transform=new(); public string ShortPrefabName=""; public ulong OwnerID; }
 class BaseCombatEntity:BaseEntity {}
 class BasePlayer:BaseCombatEntity { public ulong userID; }
@@ -59,10 +60,10 @@ class DamageTypes { public int Amount=100; public void Clear()=>Amount=0; }
 class HitInfo { public DamageTypes damageTypes=new(); public bool DidHit=true,DoHitEffects=true,Heli=true; public BasePlayer InitiatorPlayer; public Flight Source; }
 class Plugin { public bool IsLoaded=true; public Func<string,object[],object> Handler; public int Calls; public object Call(string method,params object[] args) {Calls++;return Handler(method,args);} }
 class Flight { public string Id="legacy",Tier="easy"; public ulong Owner=7; public bool Retiring,Downed; public List<ulong> Looters=new(){7}; }
-class LootClaim { public string FlightId,Tier; public ulong Owner; public List<ulong> Looters; }
+class LootClaim { public string FlightId,Tier; public ulong Owner; public List<ulong> Looters; public bool Pending; }
 class StoredState { public Dictionary<ulong,LootClaim> LootEntities=new(); }
 class Crash { public Flight Flight=new(); public float Expires=30,Position; public int CratesLeft=4; }
-class Timer { public void Once(float seconds,Action action)=>action(); }
+class Timer {public Queue<Action> jobs=new(); public void Once(float seconds,Action action)=>jobs.Enqueue(action);public void Drain(){int n=10000;while(jobs.Count>0&&n-->0){Time.frameCount++;jobs.Dequeue()();}if(n<=0)throw new Exception("unbounded callbacks");}}
 class TierSettings { public int CustomItemsPerCrate; }
 class Settings { public Dictionary<string,TierSettings> Tiers=new(); }
 class Test {
@@ -77,6 +78,9 @@ List<Crash> crashes=new();
 Crash settlingCrash;
 Timer timer=new();
 int Saves, Fills;
+ bool ready=true,rewardsStopped,stateStorageFailed,heliRewardScheduled;int heliRewardFrame=-1,heliRewardProcessed;double heliRewardMaxSliceMs;readonly System.Diagnostics.Stopwatch heliRewardClock=new System.Diagnostics.Stopwatch();
+ Queue<HeliRewardWork> heliRewards=new();HashSet<ulong>heliRewardsQueued=new();
+ bool SaveHeliClaim(ulong id,LootClaim claim){Saves++;return true;}void PrintError(string s){}void Puts(string s){}
 Flight FlightFor(PatrolHelicopter heli)=>heli.Flight;
 LootClaim ClaimFor(BaseEntity entity)=>state.LootEntities.GetValueOrDefault(entity.net.ID.Value);
 Flight SourceFlight(HitInfo hit)=>hit.Source;
@@ -133,7 +137,7 @@ var domeGib=new HelicopterDebris();domeGib.net.ID.Value=22;t.OnEntitySpawned(dom
 Check(t.state.LootEntities.Count==0,"nearby Dome debris is not stolen by legacy proximity fallback");
 t.OilRigCards=new Plugin{Handler=(m,a)=>{Check(t.Fills==1,"card overlay runs after ordinary fill");Check(m=="ApplyBossCard" && ReferenceEquals(a[0],domeBox) && (string)a[1]=="boss_heli","challenge sends exact heli crate source");return new Dictionary<string,object>{{"ok",true}};}};
 t.ZaoPills=new Plugin{Handler=(m,a)=>{Check(t.Fills==1,"catalyst follows ordinary heli fill");Check(m=="ApplyBossCatalyst" && ReferenceEquals(a[0],domeBox) && (string)a[1]=="heli" && (string)a[2]=="legacy","catalyst receives registered exact heli reward token");return true;}};
-t.DomeEvent.Handler=(m,a)=>false;t.OnEntitySpawned(domeBox);
+t.DomeEvent.Handler=(m,a)=>false;t.OnEntitySpawned(domeBox);t.timer.Drain();
 Check(t.OilRigCards.Calls==1,"one card adapter call for settled heli crate");
 Check(t.ZaoPills.Calls==1,"one catalyst adapter call for registered heli crate");
 Check(t.crashes[0].CratesLeft==3 && t.state.LootEntities[21].FlightId=="legacy","legacy drop handling resumes outside Dome settlement");

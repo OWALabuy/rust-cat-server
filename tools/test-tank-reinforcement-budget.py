@@ -37,6 +37,7 @@ class Test {
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dotnet',default='dotnet');args=parser.parse_args();source=(ROOT/'src/plugins/TankChallenge.cs').read_text()
     members='\n'.join(member(source,name) for name in ('private sealed class ScientistDeployment','private void CloseScientistDeployment(', 'private void SpawnScientists(', 'private void ContinueScientistDeployment('))
+    members+=(ROOT/'src/shared/RewardFrameBudget.cs').read_text()
     members+='\n'+next(line for line in source.splitlines() if 'private readonly Dictionary<Battle, ScientistDeployment>' in line)
     assert '!scientistDeployments.ContainsKey(r.Battle)' in member(source,'private void OnEntityDeath(')
     with tempfile.TemporaryDirectory(prefix='tank-reinforcement-') as directory:

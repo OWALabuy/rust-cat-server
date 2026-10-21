@@ -985,7 +985,7 @@ namespace Oxide.Plugins
             if(!tankSettlements.TryGetValue(b,out current)||!ReferenceEquals(current,batch))return;
             if(!data.Battles.Contains(b)||b.Phase!="settling") { CloseTankSettlement(b);return; }
             if(!Ready()) { End(b,true,"坦克奖励结算依赖不可用");return; }
-            if(tankSettlementFrame==Time.frameCount) { timer.Once(0.01f,()=>ContinueTankSettlement(batch));return; }
+            if(tankSettlementFrame==Time.frameCount||!RewardFrameBudget.TryTake(Time.frameCount)) { timer.Once(0.01f,()=>ContinueTankSettlement(batch));return; }
             tankSettlementFrame=Time.frameCount;
             if(batch.Index<batch.Rewards.Length)
             {
@@ -1063,7 +1063,7 @@ namespace Oxide.Plugins
             if (!data.Battles.Contains(b) || b.Phase != "scientists") { CloseScientistDeployment(b); return; }
             if (!Ready()) { End(b,true,"增援部署依赖不可用"); return; }
             // Reinforcements and reward boxes share one heavy-work slot across all battles.
-            if (tankSettlementFrame == Time.frameCount) { timer.Once(0.01f, () => ContinueScientistDeployment(deployment)); return; }
+            if (tankSettlementFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { timer.Once(0.01f, () => ContinueScientistDeployment(deployment)); return; }
             tankSettlementFrame = Time.frameCount;
             var slice = System.Diagnostics.Stopwatch.StartNew();
             var tier = Tiers[b.Tier];
@@ -1141,6 +1141,8 @@ namespace Oxide.Plugins
                 if(attempt<20){timer.Once(0.1f,()=>InitializeScientist(b,npc,point,attempt+1));return;}
                 PrintError("Scientist brain failed to initialize: "+b.Id+" npc="+npc.net.ID);return;
             }
+            if (!RewardFrameBudget.TryTake(Time.frameCount))
+            { timer.Once(0.01f,()=>InitializeScientist(b,npc,point,attempt)); return; }
             try
             {
                 // Index 1 is the native stationary after-Bradley-death design; it has no Chase.
@@ -1406,5 +1408,29 @@ namespace Oxide.Plugins
         private void Status(ConsoleSystem.Arg arg)
         {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.6 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} settling={tankSettlements.Count} deploying={scientistDeployments.Count} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
 
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }
