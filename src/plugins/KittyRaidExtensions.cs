@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.2.0")]
+    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.2.1")]
     [Description("Difficulty pools, private raid territories and Economics purchases for the GPL free RaidableBases.")]
     public class KittyRaidExtensions : RustPlugin
     {
@@ -145,7 +145,87 @@ namespace Oxide.Plugins
         }
         protected override void SaveConfig() => Config.WriteObject(settings, true);
         private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        private void SaveLedger() => Interface.Oxide.DataFileSystem.WriteObject(Name, ledger);
+        // BEGIN KITTY LIVE INDEXES
+        private readonly Dictionary<string, Purchase> purchasesById = new Dictionary<string, Purchase>();
+        private readonly Dictionary<string, Purchase> privateOpen = new Dictionary<string, Purchase>(), publicOpen = new Dictionary<string, Purchase>(), refundWork = new Dictionary<string, Purchase>();
+        private readonly Dictionary<ulong, HashSet<string>> memberRaids = new Dictionary<ulong, HashSet<string>>(), ownerReviews = new Dictionary<ulong, HashSet<string>>();
+        private readonly Dictionary<string, List<ulong>> indexedMembers = new Dictionary<string, List<ulong>>();
+        private readonly Dictionary<string, ulong> indexedOwners = new Dictionary<string, ulong>();
+        private readonly Dictionary<string, int> purchaseOrder = new Dictionary<string, int>();
+        private readonly Dictionary<string, Purchase> publicSlots = new Dictionary<string, Purchase>();
+        // END KITTY LIVE INDEXES
+        private void RemoveRaidMember(ulong member, string id)
+        {
+            if (!memberRaids.TryGetValue(member, out var raids)) return;
+            raids.Remove(id); if (raids.Count == 0) memberRaids.Remove(member);
+        }
+        private void IndexPurchase(Purchase purchase)
+        {
+            if (purchase == null || string.IsNullOrEmpty(purchase.Id) || purchase.Members == null || !Policy.ValidPrice(purchase.Price)) throw new Exception("Invalid purchase record.");
+            if (!purchasesById.ContainsKey(purchase.Id)) purchaseOrder.Add(purchase.Id, purchaseOrder.Count);
+            purchasesById[purchase.Id] = purchase;
+            if (indexedMembers.TryGetValue(purchase.Id, out var members)) foreach (ulong member in members) RemoveRaidMember(member, purchase.Id);
+            indexedMembers.Remove(purchase.Id);
+            if (indexedOwners.TryGetValue(purchase.Id, out ulong owner) && ownerReviews.TryGetValue(owner, out var reviews))
+            { reviews.Remove(purchase.Id); if (reviews.Count == 0) ownerReviews.Remove(owner); }
+            indexedOwners[purchase.Id] = purchase.Owner;
+            privateOpen.Remove(purchase.Id); publicOpen.Remove(purchase.Id); refundWork.Remove(purchase.Id);
+            string slot = purchase.Pool + "/" + purchase.Slot;
+            if (publicSlots.TryGetValue(slot, out var existing) && existing.Id == purchase.Id) publicSlots.Remove(slot);
+            if (Policy.IsOpen(purchase.State))
+            {
+                if (purchase.Public)
+                {
+                    if (publicSlots.TryGetValue(slot, out existing) && existing.Id != purchase.Id) throw new Exception("Duplicate open public slot.");
+                    publicSlots[slot] = purchase; publicOpen.Add(purchase.Id, purchase);
+                }
+                else privateOpen.Add(purchase.Id, purchase);
+                members = purchase.Members.Concat(purchase.Owner == 0 ? Array.Empty<ulong>() : new[] { purchase.Owner }).Distinct().ToList();
+                indexedMembers.Add(purchase.Id, members);
+                foreach (ulong member in members)
+                {
+                    if (!memberRaids.TryGetValue(member, out var raids)) memberRaids.Add(member, raids = new HashSet<string>());
+                    raids.Add(purchase.Id);
+                }
+            }
+            if (purchase.State == "refund_due") refundWork.Add(purchase.Id, purchase);
+            if (purchase.State == "review" || Policy.NeedsReview(purchase.State))
+            {
+                if (!ownerReviews.TryGetValue(purchase.Owner, out reviews)) ownerReviews.Add(purchase.Owner, reviews = new HashSet<string>());
+                reviews.Add(purchase.Id);
+            }
+        }
+        private Purchase FindPurchase(string id)
+        { return id != null && purchasesById.TryGetValue(id, out var purchase) ? purchase : null; }
+        private bool HasOpenRaid(ulong member, string except = null)
+        { return memberRaids.TryGetValue(member, out var raids) && raids.Count > (except != null && raids.Contains(except) ? 1 : 0); }
+        private bool HasReview(ulong owner)
+        { return ownerReviews.TryGetValue(owner, out var reviews) && reviews.Any(id => purchasesById[id].State == "review"); }
+        private Purchase LatestUncertain(ulong owner)
+        {
+            if (!ownerReviews.TryGetValue(owner, out var reviews)) return null;
+            Purchase latest = null;
+            foreach (string id in reviews)
+            {
+                var purchase = purchasesById[id];
+                if (Policy.NeedsReview(purchase.State) && (latest == null || purchaseOrder[id] > purchaseOrder[latest.Id])) latest = purchase;
+            }
+            return latest;
+        }
+        private void RebuildPurchaseIndexes()
+        {
+            purchasesById.Clear(); privateOpen.Clear(); publicOpen.Clear(); refundWork.Clear(); memberRaids.Clear(); ownerReviews.Clear(); indexedMembers.Clear(); indexedOwners.Clear(); purchaseOrder.Clear(); publicSlots.Clear();
+            foreach (var purchase in ledger.Purchases)
+            {
+                if (purchase == null || purchasesById.ContainsKey(purchase.Id)) throw new Exception("Invalid/duplicate purchase identity.");
+                IndexPurchase(purchase);
+            }
+        }
+        private void SaveLedger(Purchase purchase = null)
+        {
+            if (purchase != null) IndexPurchase(purchase);
+            Interface.Oxide.DataFileSystem.WriteObject(Name, ledger);
+        }
 
         private void Init()
         {
@@ -162,7 +242,7 @@ namespace Oxide.Plugins
                 PrintWarning("Payment needs review: " + purchase.Id + " " + purchase.Note);
             }
             if (ledger.PublicNext == null) ledger.PublicNext = new Dictionary<string, long>();
-            SaveLedger();
+            RebuildPurchaseIndexes(); SaveLedger();
         }
 
         private void OnServerInitialized()
@@ -219,10 +299,10 @@ namespace Oxide.Plugins
         {
             if (arg.Connection != null && arg.Connection.authLevel < 2) return;
             if (arg.Args == null || arg.Args.Length != 2) { arg.ReplyWith("kittyraid.resolve <id> refund|close (after inspecting Economics logs)"); return; }
-            var purchase = ledger.Purchases.Find(p => p.Id == arg.Args[0] && p.State == "review");
-            if (purchase == null) { arg.ReplyWith("No review entry found"); return; }
-            if (arg.Args[1] == "refund") { purchase.State = "refund_due"; SaveLedger(); Refund(purchase); }
-            else if (arg.Args[1] == "close") { purchase.State = "closed"; SaveLedger(); }
+            var purchase = FindPurchase(arg.Args[0].ToString());
+            if (purchase == null || purchase.State != "review") { arg.ReplyWith("No review entry found"); return; }
+            if (arg.Args[1] == "refund") { purchase.State = "refund_due"; SaveLedger(purchase); Refund(purchase); }
+            else if (arg.Args[1] == "close") { purchase.State = "closed"; SaveLedger(purchase); }
             else { arg.ReplyWith("Expected refund or close"); return; }
             arg.ReplyWith(purchase.State);
         }
@@ -254,8 +334,8 @@ namespace Oxide.Plugins
             try { PurchaseInternal(player, poolKey, free); }
             catch (Exception ex)
             {
-                var uncertain = ledger.Purchases.LastOrDefault(p => p.Owner == player.userID && Policy.NeedsReview(p.State));
-                if (uncertain != null) { uncertain.State = "review"; uncertain.Note = ex.Message; SaveLedger(); }
+                var uncertain = LatestUncertain(player.userID);
+                if (uncertain != null) { uncertain.State = "review"; uncertain.Note = ex.Message; SaveLedger(uncertain); }
                 PrintError(ex.ToString()); Tell(player, "购买结果待核对，请联系管理员，勿重复付款。");
             }
             finally { busyPlayers.Remove(player.userID); }
@@ -266,9 +346,9 @@ namespace Oxide.Plugins
             if (!initialized || stopping || !settings.Enabled || !BridgeReady()) { Tell(player, "突袭服务未就绪。"); return; }
             if (!settings.Pools.TryGetValue(poolKey, out var pool)) { ShowPools(player); return; }
             if (pool.Templates.Count == 0) { Tell(player, "此难度暂不可用，未扣款，请稍后重试。"); return; }
-            if (ledger.Purchases.Any(p => p.Owner == player.userID && p.State == "review")) { Tell(player, "你有待核对的付款记录，请联系管理员。"); return; }
-            if (ledger.Purchases.Count(p => !p.Public && Policy.IsOpen(p.State)) >= settings.MaxConcurrent) { Tell(player, "当前突袭已满，请稍后再试。"); return; }
-            if (ledger.Purchases.Any(p => Policy.IsOpen(p.State) && (p.Owner == player.userID || p.Members.Contains(player.userID))))
+            if (HasReview(player.userID)) { Tell(player, "你有待核对的付款记录，请联系管理员。"); return; }
+            if (privateOpen.Count >= settings.MaxConcurrent) { Tell(player, "当前突袭已满，请稍后再试。"); return; }
+            if (HasOpenRaid(player.userID))
             { Tell(player, "你已经参加了一个突袭，请先完成它。"); return; }
             if (!free && ledger.Cooldowns.TryGetValue(player.userID, out var until) && until > Now)
             { Tell(player, $"购买冷却还剩 {until - Now} 秒。"); return; }
@@ -276,7 +356,7 @@ namespace Oxide.Plugins
             var team = RelationshipManager.ServerInstance.FindPlayersTeam(player.userID);
             if (settings.IncludeTeamAtPurchase && team != null) members.AddRange(team.members);
             members = members.Distinct().ToList();
-            if (ledger.Purchases.Any(p => Policy.IsOpen(p.State) && p.Members.Any(members.Contains)))
+            if (members.Any(member => HasOpenRaid(member)))
             { Tell(player, "队友正在参加其他突袭，请先完成它。"); return; }
             var template = pool.Templates[UnityEngine.Random.Range(0, pool.Templates.Count)];
             var validation = RaidableBases.Call("KittyValidate", template, pool.LootTable) as string;
@@ -286,18 +366,18 @@ namespace Oxide.Plugins
             var purchase = new Purchase { Id = Guid.NewGuid().ToString("N"), Owner = player.userID, Members = members,
                 Pool = poolKey, Template = template, Price = price, State = "debit_intent", Created = Now };
             ledger.Purchases.Add(purchase);
-            SaveLedger();
+            SaveLedger(purchase);
             object debit = price == 0 ? (object)true : Economics.Call("Withdraw", player.UserIDString, price);
             if (!Equals(debit, true))
             {
                 purchase.State = Equals(debit, false) ? "closed" : "review";
                 purchase.Note = Equals(debit, false) ? "Withdraw rejected" : "Withdraw result unknown; inspect Economics log";
-                SaveLedger();
+                SaveLedger(purchase);
                 Tell(player, Equals(debit, false) ? "扣款被拒绝，请检查余额；余额充足时联系管理员。" : "扣款结果待核对，请联系管理员，勿重复付款。");
                 return;
             }
             purchase.State = "queued";
-            SaveLedger();
+            SaveLedger(purchase);
             var error = RaidableBases.Call("KittySpawn", purchase.Id, template, player, pool.Radius, pool.LootTable,
                 members, "Private PVE | " + EnglishDifficulty(poolKey), pool.MarkerColor) as string;
             if (error != null) { CancelAndRefund(purchase, error); PrintWarning("Raid creation failed: " + error); Tell(player, "基地未能生成，请联系管理员核对退款。"); return; }
@@ -310,7 +390,7 @@ namespace Oxide.Plugins
             try
             {
                 TickPublic();
-                foreach (var purchase in ledger.Purchases.ToArray())
+                foreach (var purchase in privateOpen.Values.Concat(refundWork.Values).ToArray())
                 {
                     if (purchase.Public) continue;
                     if (purchase.State == "refund_due") { Refund(purchase); continue; }
@@ -325,7 +405,7 @@ namespace Oxide.Plugins
                         purchase.Delivered = Now;
                         RaidableBases.Call("KittySetDeadline", purchase.Id, purchase.Delivered + settings.MaxRaidMinutes * 60L);
                         ledger.Cooldowns[purchase.Owner] = Now + settings.CooldownSeconds;
-                        SaveLedger();
+                        SaveLedger(purchase);
                         Notify(purchase, $"基地已就绪！{purchase.Pool} / {purchase.Template}，坐标 X={status.X:0} Z={status.Z:0}。地图上可查看基地标记。仅购买时的队友可进入。");
                     }
                     if (status.State == "missing" || status.State == "ended" || status.State == "cancelled")
@@ -349,14 +429,14 @@ namespace Oxide.Plugins
         private void TickPublic()
         {
             if (!BridgeReady()) return;
-            foreach (var raid in ledger.Purchases.Where(p => p.Public && Policy.IsOpen(p.State)).ToArray())
+            foreach (var raid in publicOpen.Values.ToArray())
             {
                 var status = Status(raid);
                 if (status.HasLocation && status.State != "ended" && status.State != "cancelled")
                     zones[raid.Id] = new Zone { Purchase = raid, Center = new Vector3(status.X, status.Y, status.Z), Radius = status.Radius };
                 if (status.Delivered && raid.State == "queued")
                 {
-                    raid.State = "active"; raid.Delivered = Now; SaveLedger();
+                    raid.State = "active"; raid.Delivered = Now; SaveLedger(raid);
                     RaidableBases.Call("KittySetDeadline", raid.Id, raid.Delivered + settings.Public.UnclaimedMinutes * 60L);
                     Puts("Public raid ready: " + raid.Pool + "/" + raid.Slot + " " + raid.Template);
                 }
@@ -367,21 +447,21 @@ namespace Oxide.Plugins
             }
             if (!settings.Enabled || !settings.Public.Enabled || settings.Public.PauseWhenEmpty && BasePlayer.activePlayerList.Count == 0) return;
             // One automatic request at a time; queued requests already occupy a slot.
-            if (ledger.Purchases.Any(p => p.State == "queued")) return;
+            if (privateOpen.Values.Any(p => p.State == "queued") || publicOpen.Values.Any(p => p.State == "queued")) return;
             foreach (var quota in settings.Public.Counts)
             {
                 var pool = settings.Pools[quota.Key];
                 if (pool.Templates.Count == 0) continue;
                 for (int slot = 0; slot < quota.Value; slot++)
                 {
-                    if (ledger.Purchases.Any(p => p.Public && p.Pool == quota.Key && p.Slot == slot && Policy.IsOpen(p.State))) continue;
+                    if (publicSlots.ContainsKey(quota.Key + "/" + slot)) continue;
                     string key = quota.Key + "/" + slot;
                     if (ledger.PublicNext.TryGetValue(key, out var due) && due > Now) continue;
                     var template = pool.Templates[UnityEngine.Random.Range(0, pool.Templates.Count)];
                     if (RaidableBases.Call("KittyValidate", template, pool.LootTable) is string) return;
                     var raid = new Purchase { Id = Guid.NewGuid().ToString("N"), Public = true, Slot = slot, Pool = quota.Key,
                         Template = template, State = "queued", Created = Now };
-                    ledger.Purchases.Add(raid); SaveLedger();
+                    ledger.Purchases.Add(raid); SaveLedger(raid);
                     var error = RaidableBases.Call("KittySpawnPublic", raid.Id, template, pool.Radius, pool.LootTable,
                         "Public PVE | " + EnglishDifficulty(quota.Key), pool.MarkerColor) as string;
                     if (error != null) { PrintWarning("Public spawn: " + error); Close(raid); }
@@ -393,16 +473,16 @@ namespace Oxide.Plugins
         private object OnKittyRaidClaim(string requestId, BasePlayer player)
         {
             if (stopping || player == null || !player.IsConnected) return false;
-            var raid = ledger.Purchases.Find(p => p.Id == requestId && p.Public && Policy.IsOpen(p.State));
-            if (raid == null || raid.Owner != 0) return false;
+            var raid = FindPurchase(requestId);
+            if (raid == null || !raid.Public || !Policy.IsOpen(raid.State) || raid.Owner != 0) return false;
             var members = new List<ulong> { player.userID };
             var team = RelationshipManager.ServerInstance.FindPlayersTeam(player.userID);
             if (team != null) members.AddRange(team.members);
             members = members.Distinct().ToList();
-            if (ledger.Purchases.Any(p => p.Id != requestId && Policy.IsOpen(p.State) && p.Members.Any(members.Contains)))
+            if (members.Any(member => HasOpenRaid(member, requestId)))
             { Tell(player, "你或队友已有进行中的突袭，完成后再开打下一座。"); return false; }
             raid.Owner = player.userID; raid.Members = members; raid.Claimed = Now;
-            SaveLedger();
+            SaveLedger(raid);
             // Core SetOwner follows this callback; refresh on the next tick after ownership is installed.
             NextTick(() => RaidableBases?.Call("KittySetDeadline", raid.Id, raid.Claimed + settings.Public.ClaimedMinutes * 60L));
             Tell(player, "已取得本场公共突袭归属，仅你和此刻的队友可进入和领取奖励。");
@@ -415,8 +495,8 @@ namespace Oxide.Plugins
         {
             if (arg.Connection != null && !arg.IsAdmin) return;
             arg.ReplyWith("Enabled=" + settings.Public.Enabled + "\n" + string.Join("\n", settings.Public.Counts.Select(q =>
-                q.Key + ": " + ledger.Purchases.Count(p => p.Public && p.Pool == q.Key && p.State == "active") + " active, " +
-                ledger.Purchases.Count(p => p.Public && p.Pool == q.Key && p.State == "queued") + " queued / " + q.Value)));
+                q.Key + ": " + publicOpen.Values.Count(p => p.Pool == q.Key && p.State == "active") + " active, " +
+                publicOpen.Values.Count(p => p.Pool == q.Key && p.State == "queued") + " queued / " + q.Value)));
         }
 
         private void Close(Purchase purchase)
@@ -432,7 +512,7 @@ namespace Oxide.Plugins
             purchase.State = "closed";
             zones.Remove(purchase.Id);
             RaidableBases?.Call("KittyForget", purchase.Id);
-            SaveLedger();
+            SaveLedger(purchase);
         }
 
         private void CancelAndRefund(Purchase purchase, string reason)
@@ -443,7 +523,7 @@ namespace Oxide.Plugins
             RaidableBases.Call("KittyForget", purchase.Id);
             purchase.State = "refund_due";
             purchase.Note = reason;
-            SaveLedger();
+            SaveLedger(purchase);
             Refund(purchase);
         }
 
@@ -451,14 +531,14 @@ namespace Oxide.Plugins
         {
             if (purchase.State != "refund_due" || (purchase.Price > 0 && Economics == null)) return;
             purchase.State = "refund_intent";
-            SaveLedger();
+            SaveLedger(purchase);
             object result;
             try { result = purchase.Price == 0 ? (object)true : Economics.Call("Deposit", purchase.Owner.ToString(), purchase.Price); }
             catch (Exception ex) { result = null; purchase.Note += "; " + ex.Message; }
             bool success = Equals(result, true);
             purchase.State = success ? "refunded" : Equals(result, false) ? "refund_due" : "review";
             if (result == null) purchase.Note += "; Deposit result unknown; inspect Economics log";
-            SaveLedger();
+            SaveLedger(purchase);
             if (success) Notify(purchase, $"突袭未生成，已退回 {purchase.Price:0.##} 猫币。原因：{purchase.Note}");
         }
 
@@ -482,8 +562,8 @@ namespace Oxide.Plugins
         private void OnPlayerEnteredRaidableBase(BasePlayer player, Vector3 position) => EnforcePlayer(player);
         private void OnKittyRaidLocation(string requestId, Vector3 position, float radius)
         {
-            var purchase = ledger.Purchases.Find(p => p.Id == requestId && Policy.IsOpen(p.State));
-            if (purchase == null) return;
+            var purchase = FindPurchase(requestId);
+            if (purchase == null || !Policy.IsOpen(purchase.State)) return;
             zones[requestId] = new Zone { Purchase = purchase, Center = position, Radius = radius };
             EnforceZones();
         }
@@ -614,7 +694,7 @@ namespace Oxide.Plugins
             stopping = true;
             if (ledger == null) return;
             // A protection plugin must not leave unprotected private raids behind on unload.
-            foreach (var purchase in ledger.Purchases.Where(p => p.State == "queued" || p.State == "active").ToArray())
+            foreach (var purchase in privateOpen.Values.Concat(publicOpen.Values).Where(p => p.State == "queued" || p.State == "active").ToArray())
             {
                 if (!BridgeReady()) continue;
                 var status = Status(purchase);
