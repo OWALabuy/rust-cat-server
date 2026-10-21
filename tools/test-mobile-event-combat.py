@@ -77,6 +77,8 @@ class Program {
  Dictionary<ulong,Escort> escorts=new();static ClearTargets HeliClearTargets=new();
  static System.Reflection.FieldInfo HeliLastPosition=typeof(PatrolHelicopterAI).GetField("_lastPos"),HeliLastMoveDirection=typeof(PatrolHelicopterAI).GetField("_lastMoveDir"),HeliPush=typeof(PatrolHelicopterAI).GetField("pushVec");
  static double clock=1000;static double Now=>clock;
+ // Injected persistence/batch boundaries for native behavior; real files/batches have a separate test.
+ bool BeginCombatRemovals()=>true;void EndCombatRemovals(bool owner){}
  bool Save(Record record=null,ulong removed=0,bool force=false){writes++;if(record!=null)IndexEntityDeadline(record);return healthy;}
  bool failBatch; bool SaveCombatRecords(IEnumerable<Record> records){if(failBatch)return false;foreach(var r in records)IndexEntityDeadline(r);return Save();}
  bool combatStorageFailed;
@@ -305,6 +307,7 @@ class LifecycleHarness {
  bool BetterLootingReady()=>true;
  bool InstallPatches(){installs++;lastPatched=PreventLooting;harmony??=new();return !failInstall;}
  bool Save(bool force=false)=>healthy;
+ bool BeginCombatRemovals()=>true;void EndCombatRemovals(bool owner){}
  void ClearCombatRecords()=>ledger.Entities.Clear();
  BaseEntity Resolve(BaseEntity e)=>e;
  void EndEvent(string id,bool maintenance)=>events.Remove(id);

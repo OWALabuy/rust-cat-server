@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventCombat", "OWALabuy", "0.2.3")]
+    [Info("MobileEventCombat", "OWALabuy", "0.2.4")]
     [Description("Owned mobile-event bosses, fire sources and independently expiring boss rewards.")]
     public class MobileEventCombat : RustPlugin
     {
@@ -237,6 +237,7 @@ namespace Oxide.Plugins
             if (combatStorageFailed || combatJournal == null) return false;
             try
             {
+                if ((record != null || removed == 0) && !FlushCombatRemovals()) return false;
                 if (record != null)
                 {
                     if (Transient(record)) return true;
@@ -245,7 +246,12 @@ namespace Oxide.Plugins
                     IndexEntityDeadline(record);
                     combatJournal.Append(record.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), record);
                 }
-                else if (removed != 0) combatJournal.Append(removed.ToString(System.Globalization.CultureInfo.InvariantCulture), null);
+                else if (removed != 0)
+                {
+                    string key = removed.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if (combatRemovals == null) combatJournal.Append(key, null);
+                    else { combatRemovals[key] = null; if (combatRemovals.Count >= 128 && !FlushCombatRemovals()) return false; }
+                }
                 else combatJournal.Checkpoint(WriteCombatSnapshot, force);
                 return true;
             }
@@ -254,6 +260,7 @@ namespace Oxide.Plugins
         private bool SaveCombatRecords(IEnumerable<Record> records)
         {
             if (combatStorageFailed || combatJournal == null) return false;
+            if (!FlushCombatRemovals()) return false;
             try
             {
                 var values = new Dictionary<string, object>();
@@ -272,6 +279,23 @@ namespace Oxide.Plugins
             catch (Exception ex) { combatStorageFailed = true; healthy = false; PrintError("Combat batch locked: " + ex.Message); return false; }
         }
         private void OnServerSave() { Save(); }
+        // BEGIN COMBAT REMOVAL BATCH
+        private Dictionary<string, object> combatRemovals;
+        private bool BeginCombatRemovals()
+        { if (combatRemovals != null) return false; combatRemovals = new Dictionary<string, object>(); return true; }
+        private bool FlushCombatRemovals()
+        {
+            if (combatRemovals == null || combatRemovals.Count == 0) return !combatStorageFailed;
+            if (combatStorageFailed || combatJournal == null) return false;
+            try { combatJournal.Append(combatRemovals); combatRemovals.Clear(); return true; }
+            catch (Exception ex) { combatStorageFailed = true; healthy = false; PrintError("Combat removal batch locked: " + ex.Message); return false; }
+        }
+        private void EndCombatRemovals(bool owner)
+        {
+            // A nested EndEvent still commits its completed removals before returning.
+            FlushCombatRemovals(); if (owner) combatRemovals = null;
+        }
+        // END COMBAT REMOVAL BATCH
         // BEGIN COMBAT EVENT INDEXES
         private readonly Dictionary<string, HashSet<ulong>> eventEntityIds = new Dictionary<string, HashSet<ulong>>();
         private readonly Dictionary<string, HashSet<ulong>> eventFireIds = new Dictionary<string, HashSet<ulong>>();
@@ -599,6 +623,7 @@ namespace Oxide.Plugins
         private bool EndEvent(string id, bool maintenance)
         {
             events.Remove(id);
+            bool removalOwner = BeginCombatRemovals();
             bool wasCleaning = cleaning; cleaning = true;
             try
             {
@@ -608,9 +633,9 @@ namespace Oxide.Plugins
                     var entity = Resolve(r); if (entity != null) entity.Kill(); r.LastSeen = Now; if (historyEntities.TryGetValue(r, out var formerEntity)) IndexHistoryDeadline(formerEntity, r); if (RemoveCombatRecord(r.Id, r) && !Transient(r)) Save(removed: r.Id); escorts.Remove(r.Id);
                 }
                 if (eventNpcs.TryGetValue(id, out var members)) foreach (var n in members.ToArray()) ForgetNpc(n);
-                return !combatStorageFailed;
             }
-            finally { cleaning = wasCleaning; }
+            finally { cleaning = wasCleaning; EndCombatRemovals(removalOwner); }
+            return !combatStorageFailed;
         }
         private bool OwnsEntity(BaseEntity entity) => Find(entity) != null;
         private bool IsSpawningRewards() => deathScope != null;
@@ -984,9 +1009,13 @@ namespace Oxide.Plugins
                 foreach (var e in events.Values.ToArray()) { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat protection dependency unloaded"); EndEvent(e.Id, true); }
                 if (initialized && ledger != null)
                 {
-                    foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); }
-                    ClearCombatRecords();
-                    if (healthy) Save(force: true);
+                    bool removalOwner = BeginCombatRemovals();
+                    try
+                    {
+                        foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); }
+                        ClearCombatRecords(); if (healthy) Save(force: true);
+                    }
+                    finally { EndCombatRemovals(removalOwner); }
                 }
             }
         }
@@ -995,7 +1024,12 @@ namespace Oxide.Plugins
             expiryStopped = true; expiryScheduled = false;
             healthy = false; cleaning = true;
             foreach (var e in events.Values.ToArray()) { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat component unloaded"); EndEvent(e.Id, true); }
-            if (initialized && ledger != null) { foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); } ClearCombatRecords(); Save(force: true); }
+            if (initialized && ledger != null)
+            {
+                bool removalOwner = BeginCombatRemovals();
+                try { foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); } ClearCombatRecords(); Save(force: true); }
+                finally { EndCombatRemovals(removalOwner); }
+            }
             harmony?.UnpatchAll(PatchId); npcs.Clear(); npcById.Clear(); eventNpcs.Clear(); history.Clear(); historyEntities.Clear(); historyDeadlines.Clear(); historyDeadlineByEntity.Clear(); pending.Clear(); escorts.Clear(); containerOwners.Clear(); entityContainers.Clear(); instance = null;
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
