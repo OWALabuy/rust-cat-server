@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("DomeEvent", "OWALabuy", "0.2.1")]
+    [Info("DomeEvent", "OWALabuy", "0.2.2")]
     [Description("Opt-in, layout-gated Dome PVE event. Offline first implementation; disabled by default.")]
     public sealed class DomeEvent : RustPlugin
     {
@@ -246,7 +246,7 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
-            unloading = true;
+            unloading = true; StopScientistDeployment();
             if (storageHealthy && Current != null && !Rules.Terminal(Current.Phase) && Current.Phase != Phase.Looting)
                 Finish(false, "插件卸载：未完成活动取消");
             foreach (var id in uiPlayers.ToArray()) HideUi(BasePlayer.FindByID(id));
@@ -472,6 +472,7 @@ namespace Oxide.Plugins
                     PrepareLocalFlight(heli.GetComponent<PatrolHelicopterAI>(), FlightDestination(center));
                 }
                 e.Spawn();
+                if (unloading || Current?.Id != c.EventId || Rules.Terminal(Current.Phase)) throw new Exception("Event closed during entity spawn");
                 if (e is PatrolHelicopter && Vector3.Distance(e.transform.position, pos) > 5f)
                     throw new Exception("Helicopter moved during spawn: expected=" + pos + ", actual=" + e.transform.position);
                 if (Find(e) != null && Find(e).Id == 0) Attach(e, c);
@@ -482,7 +483,7 @@ namespace Oxide.Plugins
             }
             catch
             {
-                if (cardCrate && e is LootContainer box) OilRigCards?.Call("CancelEventCrate", box, Current.Id);
+                if (cardCrate && e is LootContainer box) OilRigCards?.Call("CancelEventCrate", box, c.EventId);
                 pending.Remove(e); c.Killed = true; MarkClaim(c);
                 if (e != null && !e.IsDestroyed) e.Kill();
                 throw;
@@ -629,42 +630,79 @@ namespace Oxide.Plugins
         }
         private void SpawnScientists()
         {
-            if (Current?.Phase != Phase.Scientists) return;
-            generatingNpcs = true;
+            if (Current?.Phase != Phase.Scientists || scientistDeployment != null || Current.Npcs.Count != 0) return;
             try
             {
                 var l = settings.Layout;
+                if (l.GroundNormal == null || l.GroundHeavy == null || l.TopNormal == null || l.TopHeavy == null ||
+                    !Rules.ValidScientistLayout(l.GroundNormal.Count, l.GroundHeavy.Count, l.TopNormal.Count, l.TopHeavy.Count)) throw new Exception("Invalid scientist layout");
+                var work = new ScientistDeployment { EventId = Current.Id };
                 foreach (var group in new[] { Tuple.Create(l.GroundNormal, settings.NormalScientistPrefab), Tuple.Create(l.GroundHeavy, settings.HeavyScientistPrefab),
                     Tuple.Create(l.TopNormal, settings.NormalScientistPrefab), Tuple.Create(l.TopHeavy, settings.HeavyScientistPrefab) })
                     foreach (var point in group.Item1)
-                    {
-                        var npc = Spawn(group.Item2, Pos(point), Kind.Npc) as ScientistNPC;
-                        if (npc == null) throw new Exception("Scientist prefab has wrong type");
-                        Current.Npcs.Add(npc.net.ID.Value);
-                    }
-                if (Current.Npcs.Count != Rules.ScientistCount) throw new Exception("Incomplete scientist group");
-                Save(); var eventId = Current.Id;
-                NextTick(() =>
-                {
-                    if (Current?.Id != eventId || Current.Phase != Phase.Scientists) { generatingNpcs = false; return; }
-                    try
-                    {
-                        foreach (var id in Current.Npcs)
-                        {
-                            var npc = Entity(id) as ScientistNPC;
-                            if (npc?.Brain?.Navigator == null || npc.Brain.Navigator.Agent == null)
-                                throw new Exception("Scientist navigator did not initialize");
-                            if (!npc.Brain.Navigator.SetDestination(npc.transform.position, BaseNavigator.NavigationSpeed.Normal))
-                                throw new Exception("Scientist point has no usable navigation");
-                        }
-                        Say("武直已击落，科学家增援：顶部2名普通＋2名重装。武直战利品现在可领取。");
-                    }
-                    catch (Exception ex) { PrintError(ex.Message); Finish(false, "科学家布点或寻路失败，活动取消"); }
-                    finally { generatingNpcs = false; }
-                });
+                        work.Plans.Add(new ScientistPlan { Prefab = group.Item2, Position = Pos(point) });
+                scientistDeployment = work; generatingNpcs = true; ScheduleScientists(work);
             }
-            catch { generatingNpcs = false; throw; }
+            catch { StopScientistDeployment(); throw; }
         }
+        // BEGIN DOME SCIENTIST WORK
+        private sealed class ScientistPlan { public string Prefab; public Vector3 Position; }
+        private sealed class ScientistDeployment
+        { public string EventId; public readonly List<ScientistPlan> Plans = new List<ScientistPlan>(); public int Index; public ulong PendingId; public ScientistNPC Pending; }
+        private ScientistDeployment scientistDeployment;
+        private int scientistFrame = -1;
+        private double maxScientistSliceMs;
+        private void StopScientistDeployment() { scientistDeployment = null; generatingNpcs = false; }
+        private void ScheduleScientists(ScientistDeployment work) => timer.Once(0.01f, () => ContinueScientists(work));
+        private void ContinueScientists(ScientistDeployment work)
+        {
+            if (!ReferenceEquals(scientistDeployment, work)) return;
+            if (unloading || Current?.Id != work.EventId || Current.Phase != Phase.Scientists) { StopScientistDeployment(); return; }
+            if (!DependenciesReady()) { StopScientistDeployment(); Finish(false, "科学家布点或寻路失败，活动取消"); return; }
+            if (scientistFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleScientists(work); return; }
+            scientistFrame = Time.frameCount;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                if (work.PendingId == 0)
+                {
+                    var plan = work.Plans[work.Index];
+                    var npc = Spawn(plan.Prefab, plan.Position, Kind.Npc) as ScientistNPC;
+                    if (npc == null) throw new Exception("Scientist prefab has wrong type");
+                    Current.Npcs.Add(npc.net.ID.Value);
+                    if (!Save()) throw new Exception("Cannot persist scientist roster");
+                    work.Pending = npc; work.PendingId = npc.net.ID.Value;
+                }
+                else
+                {
+                    var npc = work.Pending;
+                    if (!ledger.Entities.TryGetValue(work.PendingId, out var claim) || claim.Kind != Kind.Npc || claim.EventId != work.EventId) throw new Exception("Scientist identity changed before initialization");
+                    // A legitimate member may kill a newly spawned guard before the next frame.
+                    if (claim.Killed)
+                    { if (!Current.DefeatedNpcs.Contains(work.PendingId)) throw new Exception("Scientist disappeared without an authorized defeat"); }
+                    else
+                    {
+                        if (npc == null || npc.IsDestroyed || !ReferenceEquals(Find(npc), claim) || npc.Brain?.Navigator == null || npc.Brain.Navigator.Agent == null) throw new Exception("Scientist navigator did not initialize");
+                        if (!npc.Brain.Navigator.SetDestination(npc.transform.position, BaseNavigator.NavigationSpeed.Normal)) throw new Exception("Scientist point has no usable navigation");
+                    }
+                    work.Pending = null; work.PendingId = 0; work.Index++;
+                    if (work.Index == work.Plans.Count)
+                    {
+                        if (Current.Npcs.Count != Rules.ScientistCount) throw new Exception("Incomplete scientist group");
+                        StopScientistDeployment(); Say("武直已击落，科学家增援：顶部2名普通＋2名重装。武直战利品现在可领取。"); return;
+                    }
+                }
+                ScheduleScientists(work);
+            }
+            catch (Exception ex)
+            {
+                PrintError(ex.Message);
+                if (ReferenceEquals(scientistDeployment, work))
+                { StopScientistDeployment(); if (Current?.Id == work.EventId) Finish(false, "科学家布点或寻路失败，活动取消"); }
+            }
+            finally { maxScientistSliceMs = Math.Max(maxScientistSliceMs, clock.Elapsed.TotalMilliseconds); }
+        }
+        // END DOME SCIENTIST WORK
         private object OnPatrolHelicopterKill(PatrolHelicopter heli, HitInfo hit)
         {
             var c = Find(heli); if (c?.Kind != Kind.Heli) return null;
@@ -747,6 +785,7 @@ namespace Oxide.Plugins
         private void Finish(bool completed, string message)
         {
             if (Current == null || Rules.Terminal(Current.Phase) || cleaning) return;
+            StopScientistDeployment();
             var s = Current;
             s.Phase = completed && s.Phase == Phase.Looting ? Phase.Ended : Phase.Cancelled;
             ledger.NextOpen = Rules.NextOpening(Now, UnityEngine.Random.value);
@@ -1184,6 +1223,7 @@ namespace Oxide.Plugins
             if (player != null && !player.IsAdmin) return;
             arg.ReplyWith("Read-only. Enabled=" + settings.Enabled + ", testing=" + settings.AllowUnverifiedTesting + ", verified=" + settings.Layout.Verified + ", dependencies=" + DependenciesReady() + ", layout=" + (monument != null) + ", protection=" + patchesReady + ", ledger=" + storageHealthy + ", status=" + Status());
             arg.ReplyWith("Opening gates: online=" + BasePlayer.activePlayerList.Count + ", nearby=" + BasePlayer.activePlayerList.Count(p => Within(p.transform.position)) + ", nextInSeconds=" + Math.Max(0, (ledger?.NextOpen ?? Now) - Now));
+            arg.ReplyWith("Scientist steps remaining=" + (scientistDeployment == null ? 0 : (scientistDeployment.Plans.Count - scientistDeployment.Index) * 2 - (scientistDeployment.PendingId == 0 ? 0 : 1)) + ", maxSliceMs=" + maxScientistSliceMs.ToString("F3", CultureInfo.InvariantCulture));
             var eventHeli = Current == null ? null : Entity(Current.Heli) as PatrolHelicopter;
             if (eventHeli != null)
             {
@@ -1324,5 +1364,29 @@ private sealed class RecordJournal
     }
 }
 // END LOCAL RECORD JOURNAL
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }
