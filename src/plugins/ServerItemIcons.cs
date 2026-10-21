@@ -12,7 +12,7 @@ using Oxide.Core.Plugins;
 
 namespace Oxide.Plugins
 {
-    [Info("ServerItemIcons", "OWALabuy", "0.1.0")]
+    [Info("ServerItemIcons", "OWALabuy", "0.2.0")]
     [Description("Local artwork for explicitly registered custom items; reuses ImageLibrary and changes only icon CRCs.")]
     public class ServerItemIcons : RustPlugin
     {
@@ -93,7 +93,7 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
-            stopped = true; initialized = false; generation++;
+            stopped = true; initialized = false; generation++; CancelRefresh();
             harmony?.UnpatchAll(PatchId);
             if (instance == this) instance = null;
         }
@@ -148,8 +148,7 @@ namespace Oxide.Plugins
                             skins.Add(row.Skin, crc);
                         }
                         icons = loaded;
-                        int changed = RefreshKnownItems();
-                        Puts("Imported " + settings.Bindings.Count + " icons; refreshed " + changed + " existing item stacks. No items granted or moved.");
+                        BeginWorldRefresh();
                     }
                     catch (Exception error) { PrintError("Image registration failed; previous icons retained: " + error.Message); }
                     finally { importing = false; }
@@ -183,7 +182,7 @@ namespace Oxide.Plugins
             instance?.ApplyIcon(__instance);
             instance?.ApplyIcon(item);
         }
-        private void OnItemAddedToContainer(ItemContainer container, Item item) { RefreshItem(item); }
+        private void OnItemAddedToContainer(ItemContainer container, Item item) { ApplyIcon(item); }
         private void OnItemStacked(Item target, Item source, ItemContainer container, int amount) { ApplyIcon(target); }
         private void OnItemCreated(Item item) { ApplyIcon(item); }
         private void OnPlayerConnected(BasePlayer player) { NextTick(() => { if (!stopped) RefreshPlayer(player); }); }
@@ -194,36 +193,113 @@ namespace Oxide.Plugins
             var corpse = entity as LootableCorpse;
             if (corpse?.containers != null) foreach (var container in corpse.containers) RefreshContainer(container);
         }
-        private int RefreshItem(Item item)
+        private readonly Queue<ItemContainer> requestedContainers = new Queue<ItemContainer>();
+        private readonly HashSet<ItemContainer> requestedSet = new HashSet<ItemContainer>();
+        private IEnumerator<Item> requestedScan, worldScan;
+        private ItemContainer requestedContainer;
+        private bool refreshScheduled;
+        private int refreshFrame = int.MinValue, refreshedItems, skippedContainers;
+        private double maximumRefreshMs;
+        private void CancelRefresh()
         {
-            if (item == null) return 0;
-            return (ApplyIcon(item) ? 1 : 0) + RefreshContainer(item.contents);
+            requestedScan?.Dispose(); worldScan?.Dispose(); requestedScan = worldScan = null;
+            requestedContainers.Clear(); requestedSet.Clear(); requestedContainer = null; refreshScheduled = false;
         }
-        private int RefreshContainer(ItemContainer container)
+        private void BeginWorldRefresh()
         {
-            int changed = 0;
-            if (container?.itemList != null) foreach (var item in container.itemList.ToList()) changed += RefreshItem(item);
-            return changed;
+            worldScan?.Dispose(); refreshedItems = skippedContainers = 0;
+            worldScan = ScanKnownItems().GetEnumerator(); ScheduleRefresh();
         }
-        private int RefreshPlayer(BasePlayer player)
+        private void RefreshContainer(ItemContainer container)
         {
-            if (player?.inventory == null) return 0;
-            return RefreshContainer(player.inventory.containerMain) + RefreshContainer(player.inventory.containerBelt) + RefreshContainer(player.inventory.containerWear);
+            if (stopped || !initialized || container?.itemList == null || requestedSet.Contains(container)) return;
+            if (requestedSet.Count >= 256) { skippedContainers++; return; }
+            requestedSet.Add(container); requestedContainers.Enqueue(container); ScheduleRefresh();
         }
-        private int RefreshKnownItems()
+        private void RefreshPlayer(BasePlayer player)
         {
-            int changed = 0;
-            foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList).Distinct()) changed += RefreshPlayer(player);
+            if (player?.inventory == null) return;
+            RefreshContainer(player.inventory.containerMain); RefreshContainer(player.inventory.containerBelt); RefreshContainer(player.inventory.containerWear);
+        }
+        private IEnumerable<Item> ScanContainer(ItemContainer container, HashSet<ItemContainer> path, int depth)
+        {
+            yield return null; // Empty containers and recursive preparation also consume work slots.
+            if (container?.itemList == null || !path.Add(container)) yield break;
+            if (depth >= 32) { path.Remove(container); skippedContainers++; yield break; }
+            var seen = new HashSet<Item>();
+            int index = 0, previousCount = container.itemList.Count;
+            try
+            {
+                while (true)
+                {
+                    if (container.itemList.Count != previousCount) { index = 0; previousCount = container.itemList.Count; }
+                    if (index >= container.itemList.Count) break;
+                    var item = container.itemList[index];
+                    if (item != null && seen.Add(item))
+                    {
+                        yield return item;
+                        if (item.contents != null) foreach (var child in ScanContainer(item.contents, path, depth + 1)) yield return child;
+                        if (seen.Count >= 4096 && index + 1 < container.itemList.Count) { skippedContainers++; yield break; }
+                    }
+                    else yield return null;
+                    if (index < container.itemList.Count && ReferenceEquals(container.itemList[index], item)) index++;
+                }
+            }
+            finally { path.Remove(container); }
+        }
+        private IEnumerable<Item> ScanKnownItems()
+        {
+            var containers = new List<ItemContainer>();
             foreach (var entity in BaseNetworkable.serverEntities)
             {
-                var storage = entity as StorageContainer;
-                if (storage != null) changed += RefreshContainer(storage.inventory);
-                var corpse = entity as LootableCorpse;
-                if (corpse?.containers != null) foreach (var container in corpse.containers) changed += RefreshContainer(container);
+                yield return null; // A scene with few items must still yield between unrelated entities.
+                containers.Clear();
+                var provider = entity as IInventoryProvider;
+                if (provider != null) provider.GetAllInventories(containers);
+                if (containers.Count > 256) { skippedContainers++; continue; }
+                foreach (var container in containers)
+                    foreach (var item in ScanContainer(container, new HashSet<ItemContainer>(), 0)) yield return item;
                 var drop = entity as DroppedItem;
-                if (drop != null) changed += RefreshItem(drop.item);
+                if (drop?.item != null)
+                {
+                    yield return drop.item;
+                    if (drop.item.contents != null) foreach (var child in ScanContainer(drop.item.contents, new HashSet<ItemContainer>(), 0)) yield return child;
+                }
             }
-            return changed;
+        }
+        private void ScheduleRefresh()
+        {
+            if (stopped || !initialized || refreshScheduled || worldScan == null && requestedScan == null && requestedContainers.Count == 0) return;
+            refreshScheduled = true; timer.Once(.02f, ContinueRefresh);
+        }
+        private void ContinueRefresh()
+        {
+            refreshScheduled = false;
+            if (stopped || !initialized) { CancelRefresh(); return; }
+            if (refreshFrame == UnityEngine.Time.frameCount) { ScheduleRefresh(); return; }
+            refreshFrame = UnityEngine.Time.frameCount;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                for (int scanned = 0; scanned < 128 && (scanned == 0 || clock.Elapsed.TotalMilliseconds < 2d); scanned++)
+                {
+                    if (requestedScan == null && requestedContainers.Count > 0)
+                    { requestedContainer = requestedContainers.Dequeue(); requestedScan = ScanContainer(requestedContainer, new HashSet<ItemContainer>(), 0).GetEnumerator(); }
+                    bool world = worldScan != null && (requestedScan == null || scanned % 4 == 0);
+                    var scan = world ? worldScan : requestedScan;
+                    if (scan == null) break;
+                    if (scan.MoveNext()) { if (ApplyIcon(scan.Current)) refreshedItems++; continue; }
+                    scan.Dispose();
+                    if (world)
+                    {
+                        worldScan = null;
+                        Puts("Imported icons; refreshed " + refreshedItems + " existing stacks; deferred oversized/queued containers=" + skippedContainers + ".");
+                    }
+                    else { requestedScan = null; requestedSet.Remove(requestedContainer); requestedContainer = null; }
+                }
+            }
+            catch (Exception error) { CancelRefresh(); PrintWarning("Icon refresh interrupted; existing artwork retained, retry servericons.reload: " + error.Message); }
+            finally { maximumRefreshMs = Math.Max(maximumRefreshMs, clock.Elapsed.TotalMilliseconds); ScheduleRefresh(); }
         }
         private static bool Admin(ConsoleSystem.Arg arg) => arg.Connection == null || arg.Connection.authLevel >= 2;
         [ConsoleCommand("servericons.reload")]
@@ -248,7 +324,7 @@ namespace Oxide.Plugins
                             found++; if (item.iconImageId == crc) matched++;
                         }
             arg.ReplyWith("ServerItemIcons initialized=" + initialized + " importing=" + importing + " icons=" + icons.Values.Sum(x => x.Count) + "/" + (settings?.Bindings.Count ?? 0) +
-                " activeCustomStacks=" + found + " matchingIcons=" + matched + "; client display pending visual verification.");
+                " worldRefresh=" + (worldScan != null) + " queuedContainers=" + requestedSet.Count + " deferredContainers=" + skippedContainers + " maximumRefreshMs=" + maximumRefreshMs.ToString("F2", CultureInfo.InvariantCulture) + " activeCustomStacks=" + found + " matchingIcons=" + matched + "; client display pending visual verification.");
         }
     }
 }
