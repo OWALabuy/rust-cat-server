@@ -18,7 +18,7 @@ public class Harmony {public Harmony(string s){}public void Patch(MethodInfo m,H
 public class HarmonyMethod {public HarmonyMethod(Type t,string s){}}
 public static class AccessTools {public static MethodInfo Method(Type t,string s,Type[] args)=>null;}
 public class Timer {public Timer Every(float s,Action a)=>new Timer(); public void Destroy(){}}
-public static class Interface {public static Root Oxide=new Root();public class Root {public Data DataFileSystem=new Data();}public class Data {public bool ExistsDatafile(string s)=>false;public T ReadObject<T>(string s)=>default(T);}}
+public static class Interface {public static Root Oxide=new Root();public class Root {public string DataDirectory="unused-respawn-behavior-fixture";public Data DataFileSystem=new Data();}public class Data {public bool ExistsDatafile(string s)=>false;public T ReadObject<T>(string s)=>default(T);}}
 namespace Rust {public enum DamageType {Suicide,Generic}}
 public static class Time {public static double realtimeSinceStartupAsDouble=>42;}
 public class HitInfo {public HitInfo(BasePlayer a,BasePlayer b,Rust.DamageType kind,float amount){}}
@@ -138,7 +138,14 @@ def main():
     while depth:
         depth += (effects[end]=='{') - (effects[end]=='}')
         end += 1
-    code = STUBS + fragment + effects[start:end] + TESTS
+    storage=fragment.index('        private bool WriteRespawnState(');storage_end=fragment.index('        private void StartRespawn()',storage)
+    fragment=fragment[:storage]+'''        private bool WriteRespawnState(ulong playerId=0,bool force=false) {
+            if(respawnLoadFailed||respawnStorageFailed)return false;
+            try{WriteJsonAtomically(RespawnStatePath,respawnStore);return true;}
+            catch(Exception){respawnStorageFailed=true;return false;}
+        }
+'''+fragment[storage_end:]
+    code = STUBS + fragment + (ROOT/'src/shared/RecordJournal.cs').read_text() + effects[start:end] + TESTS
     with tempfile.TemporaryDirectory(prefix='zao-respawn-checks-') as directory:
         work = Path(directory)
         (work/'Program.cs').write_text(code)

@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.5.4")]
+    [Info("ZaoPills", "OWALabuy", "0.5.5")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -3984,12 +3984,15 @@ private void PruneHarvestData()
         private Timer respawnRetryTimer;
         private bool respawnStarted, respawnLoadFailed, respawnStorageFailed;
         private bool RespawnReady => respawnStarted && effectPatchesReady && !respawnLoadFailed && !respawnStorageFailed;
+        private RecordJournal respawnJournal;
         private RespawnStore respawnStore = new RespawnStore();
         private readonly Dictionary<ulong, Item> respawnEscrow = new Dictionary<ulong, Item>();
         private readonly Dictionary<ulong, HitInfo> respawnDeaths = new Dictionary<ulong, HitInfo>();
         private readonly HashSet<ulong> respawnTransactions = new HashSet<ulong>();
         private sealed class RespawnStore
         {
+            public string Epoch;
+            public long Sequence;
             [JsonProperty(Required = Required.Always)] public int Version = 2;
             [JsonProperty(Required = Required.Always)] public string Wipe;
             [JsonProperty(Required = Required.Always)] public Dictionary<ulong, RespawnReceipt> Players = new Dictionary<ulong, RespawnReceipt>();
@@ -4005,21 +4008,23 @@ private void PruneHarvestData()
         }
         private JObject RespawnProfile(string id) => id == null ? null : Rows("respawn_profiles").FirstOrDefault(r => S(r, "item_id") == id);
         private bool IsRespawnItem(Item item) => IsCustom(item) && RespawnProfile(ItemId(item)) != null;
+        private static void ValidateRespawnReceipt(ulong player, RespawnReceipt r)
+        {
+            ulong uid;
+            Require(player != 0 && r != null && !string.IsNullOrEmpty(r.LifeId) &&
+                ulong.TryParse(r.ItemUid, NumberStyles.None, CultureInfo.InvariantCulture, out uid) && uid != 0 &&
+                (r.State == "charged" || r.State == "dead" || r.State == "refunding" || r.State == "done" || r.State == "review"), "重生药回执无效");
+            Require(r.ItemId == SodiumId || r.ItemId == GlassId, "重生药物品身份无效");
+            if (r.ItemId == GlassId)
+                Require(ValidRespawnValue(r.SavedHealth) && r.SavedHealth.Value > 0 &&
+                    ValidRespawnValue(r.SavedCalories) && ValidRespawnValue(r.SavedHydration), "碎玻璃保存状态无效");
+            else Require(!r.SavedHealth.HasValue && !r.SavedCalories.HasValue && !r.SavedHydration.HasValue, "亚硝酸钠不能附带保状态数据");
+        }
         private static void ValidateRespawnStore(RespawnStore store)
         {
-            Require(store != null && store.Version == 2 && store.Players != null, "重生药状态版本或字典无效");
-            foreach (var pair in store.Players)
-            {
-                ulong uid; var r = pair.Value;
-                Require(pair.Key != 0 && r != null && !string.IsNullOrEmpty(r.LifeId) &&
-                    ulong.TryParse(r.ItemUid, NumberStyles.None, CultureInfo.InvariantCulture, out uid) && uid != 0 &&
-                    new[] { "charged", "dead", "refunding", "done", "review" }.Contains(r.State), "重生药回执无效");
-                Require(r.ItemId == SodiumId || r.ItemId == GlassId, "重生药物品身份无效");
-                if (r.ItemId == GlassId)
-                    Require(ValidRespawnValue(r.SavedHealth) && r.SavedHealth.Value > 0 &&
-                        ValidRespawnValue(r.SavedCalories) && ValidRespawnValue(r.SavedHydration), "碎玻璃保存状态无效");
-                else Require(!r.SavedHealth.HasValue && !r.SavedCalories.HasValue && !r.SavedHydration.HasValue, "亚硝酸钠不能附带保状态数据");
-            }
+            Require(store != null && store.Version == 2 && store.Players != null && store.Sequence >= 0 &&
+                (!string.IsNullOrEmpty(store.Wipe) || store.Players.Count == 0 && string.IsNullOrEmpty(store.Epoch) && store.Sequence == 0), "重生药状态版本或字典无效");
+            foreach (var pair in store.Players) ValidateRespawnReceipt(pair.Key, pair.Value);
         }
         private static bool ValidRespawnValue(float? value) => value.HasValue && value.Value >= 0 && !float.IsNaN(value.Value) && !float.IsInfinity(value.Value);
         private static void UpgradeRespawnStore(RespawnStore store)
@@ -4038,22 +4043,56 @@ private void PruneHarvestData()
             respawnHost = this;
             try
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(RespawnStatePath))
-                    respawnStore = Interface.Oxide.DataFileSystem.ReadObject<RespawnStore>(RespawnStatePath);
+                string path = System.IO.Path.Combine(Interface.Oxide.DataDirectory, RespawnStatePath + ".json");
+                if (System.IO.File.Exists(path)) respawnStore = JsonConvert.DeserializeObject<RespawnStore>(System.IO.File.ReadAllText(path));
                 UpgradeRespawnStore(respawnStore); ValidateRespawnStore(respawnStore);
+                if (!string.IsNullOrEmpty(respawnStore.Wipe)) OpenRespawnJournal();
             }
             catch (Exception ex) { respawnLoadFailed = true; PrintError("重生药状态读取失败，保留文件并关闭服用：" + ex.Message); }
         }
-        private bool WriteRespawnState()
+        private void WriteRespawnSnapshot(long sequence)
+        { respawnStore.Sequence = sequence; WriteJsonAtomically(RespawnStatePath, respawnStore); }
+        private void OpenRespawnJournal()
+        {
+            ValidateRespawnStore(respawnStore);
+            Require(!string.IsNullOrEmpty(respawnStore.Wipe), "重生药档身份未建立");
+            string path = System.IO.Path.Combine(Interface.Oxide.DataDirectory, RespawnStatePath + ".journal");
+            if (string.IsNullOrEmpty(respawnStore.Epoch))
+            {
+                Require(respawnStore.Sequence == 0 && (!System.IO.File.Exists(path) || new System.IO.FileInfo(path).Length == 0), "重生药日志缺少身份快照");
+                respawnStore.Epoch = Guid.NewGuid().ToString("N"); WriteRespawnSnapshot(0);
+            }
+            Require(Guid.TryParseExact(respawnStore.Epoch, "N", out _), "重生药日志身份无效");
+            respawnJournal = new RecordJournal(path, respawnStore.Epoch, respawnStore.Sequence, (key, value) =>
+            {
+                Require(ulong.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out ulong player) && player != 0 && value != null && value.Type == JTokenType.Object, "重生药日志玩家身份无效");
+                var receipt = value.ToObject<RespawnReceipt>(); ValidateRespawnReceipt(player, receipt); respawnStore.Players[player] = receipt;
+            });
+            ValidateRespawnStore(respawnStore); respawnJournal.Checkpoint(WriteRespawnSnapshot);
+        }
+        private bool WriteRespawnState(ulong playerId = 0, bool force = false)
         {
             if (respawnLoadFailed || respawnStorageFailed) return false;
-            try { WriteJsonAtomically(RespawnStatePath, respawnStore); return true; }
+            if (playerId == 0 && respawnJournal == null && string.IsNullOrEmpty(respawnStore.Wipe) && respawnStore.Players.Count == 0) return true;
+            try
+            {
+                if (respawnJournal == null) OpenRespawnJournal();
+                if (playerId == 0) respawnJournal.Checkpoint(WriteRespawnSnapshot, force);
+                else
+                {
+                    Require(respawnStore.Players.TryGetValue(playerId, out var receipt), "重生药当前回执缺失");
+                    ValidateRespawnReceipt(playerId, receipt);
+                    respawnJournal.Append(playerId.ToString(CultureInfo.InvariantCulture), receipt);
+                }
+                return true;
+            }
             catch (Exception ex) { respawnStorageFailed = true; PrintError("重生药保存失败，暂停新增消费和补给：" + ex.Message); return false; }
         }
         private void StartRespawn()
         {
             if (respawnLoadFailed) return;
-            if (respawnStore.Wipe != CurrentWipe) { respawnStore = new RespawnStore { Wipe = CurrentWipe }; if (!WriteRespawnState()) return; }
+            if (respawnStore.Wipe != CurrentWipe) ResetRespawnState();
+            if (respawnStorageFailed || respawnJournal == null && !WriteRespawnState(force: true)) return;
             try
             {
                 respawnHarmony = new Harmony("kitty.zaopills.respawn");
@@ -4072,12 +4111,13 @@ private void PruneHarvestData()
         }
         private void RecoverRespawnState()
         {
-            var wanted = new HashSet<string>(respawnStore.Players.Values.Where(r => r.State != "done").Select(r => r.ItemUid));
-            var found = ItemManager.GetAllItems().Where(i => i != null && wanted.Contains(i.uid.ToString()))
+            var wanted = new HashSet<string>(respawnStore.Players.Values.Where(r => r.State == "charged" || r.State == "refunding" || r.State == "dead").Select(r => r.ItemUid));
+            var found = wanted.Count == 0 ? new Dictionary<string, Item>() : ItemManager.GetAllItems().Where(i => i != null && wanted.Contains(i.uid.ToString()))
                 .GroupBy(i => i.uid.ToString()).ToDictionary(g => g.Key, g => g.First());
+            bool changed = false;
             foreach (var pair in respawnStore.Players)
             {
-                var r = pair.Value; Item item;
+                var r = pair.Value; if (r.State == "done" || r.State == "review") continue; string before = r.State; Item item;
                 bool exact = found.TryGetValue(r.ItemUid, out item) && Matches(item, r.ItemId) && item.amount == 1;
                 if (r.State == "charged" || r.State == "refunding")
                 {
@@ -4097,8 +4137,9 @@ private void PruneHarvestData()
                         if (player != null && (!player.IsDead() || player.respawnId != r.LifeId)) r.State = "done";
                     }
                 }
+                if (before != r.State) changed = true;
             }
-            WriteRespawnState();
+            if (changed) WriteRespawnState(force: true);
         }
         private object RespawnItemAction(Item item, string action, BasePlayer player)
         {
@@ -4138,7 +4179,7 @@ private void PruneHarvestData()
                 receipt = new RespawnReceipt { State = "charged", ItemUid = paid.uid.ToString(), LifeId = player.respawnId,
                     ItemId = medicine, SavedHealth = health, SavedCalories = calories, SavedHydration = hydration };
                 respawnStore.Players[player.userID] = receipt; respawnEscrow[player.userID] = paid;
-                if (!WriteRespawnState())
+                if (!WriteRespawnState(player.userID))
                 {
                     receipt.State = "refunding";
                     RefundRespawnItem(player, origin, position, true);
@@ -4154,11 +4195,11 @@ private void PruneHarvestData()
                 if (player.IsDead())
                 {
                     if (receipt.State == "dead") return true; // Native finalizer confirmed exact death and payment.
-                    receipt.State = "review"; WriteRespawnState();
+                    receipt.State = "review"; WriteRespawnState(player.userID);
                     Notice(player, "死亡结果待核对，请联系管理员，勿重复服药。"); return false;
                 }
                 receipt.State = "refunding";
-                bool savedRefund = WriteRespawnState();
+                bool savedRefund = WriteRespawnState(player.userID);
                 RefundRespawnItem(player, origin, position, !savedRefund);
                 Notice(player, "死亡被阻止，重生药退回；背包满时保留待退。"); return false;
             }
@@ -4170,7 +4211,7 @@ private void PruneHarvestData()
                     if (receipt == null) receipt = new RespawnReceipt { ItemUid = paid.uid.ToString(), LifeId = player.respawnId,
                         ItemId = medicine, SavedHealth = health, SavedCalories = calories, SavedHydration = hydration };
                     receipt.State = "refunding"; respawnStore.Players[player.userID] = receipt; respawnEscrow[player.userID] = paid;
-                    bool saved = WriteRespawnState(); RefundRespawnItem(player, origin, position, !saved);
+                    bool saved = WriteRespawnState(player.userID); RefundRespawnItem(player, origin, position, !saved);
                 }
                 return false;
             }
@@ -4194,7 +4235,7 @@ private void PruneHarvestData()
                 respawnEscrow.TryGetValue(player.userID, out paid) && paid.uid.ToString() == receipt.ItemUid &&
                 paid.parent == null && paid.GetWorldEntity() == null && paid.amount == 1 && Matches(paid, receipt.ItemId);
             receipt.State = exact ? "dead" : receipt.State == "refunding" ? "refunding" : "done";
-            if (!WriteRespawnState() || !exact) return;
+            if (!WriteRespawnState(player.userID) || !exact) return;
             respawnEscrow[player.userID].ReduceItemOwnership(1);
             respawnEscrow[player.userID].Remove(); respawnEscrow.Remove(player.userID);
         }
@@ -4223,7 +4264,7 @@ private void PruneHarvestData()
             // Commit once before granting. A crash between the journal and metabolism is auditable,
             // but is never replayed onto a later life or converted into a free item.
             receipt.State = "done";
-            if (!WriteRespawnState()) { receipt.State = "dead"; return; }
+            if (!WriteRespawnState(player.userID)) { receipt.State = "dead"; return; }
             if (receipt.ItemId == GlassId)
             {
                 player.health = Math.Min(receipt.SavedHealth.Value, player.MaxHealth());
@@ -4244,9 +4285,9 @@ private void PruneHarvestData()
             Item paid; RespawnReceipt receipt;
             if (player == null || player.IsDead() || !respawnEscrow.TryGetValue(player.userID, out paid) ||
                 !respawnStore.Players.TryGetValue(player.userID, out receipt) || receipt.State != "refunding") return;
-            if (paid.parent != null || paid.GetWorldEntity() != null) { receipt.State = "done"; respawnEscrow.Remove(player.userID); if (!failedWrite) WriteRespawnState(); return; }
+            if (paid.parent != null || paid.GetWorldEntity() != null) { receipt.State = "done"; respawnEscrow.Remove(player.userID); if (!failedWrite) WriteRespawnState(player.userID); return; }
             if (origin != null && paid.MoveToContainer(origin, position) || paid.MoveToContainer(player.inventory.containerMain) || paid.MoveToContainer(player.inventory.containerBelt))
-            { receipt.State = "done"; respawnEscrow.Remove(player.userID); if (!failedWrite) WriteRespawnState(); }
+            { receipt.State = "done"; respawnEscrow.Remove(player.userID); if (!failedWrite) WriteRespawnState(player.userID); }
         }
         private void RetryRespawnRefunds()
         {
@@ -4258,7 +4299,7 @@ private void PruneHarvestData()
             if (!respawnStarted || player == null) return;
             RespawnReceipt receipt;
             if (respawnStore.Players.TryGetValue(player.userID, out receipt) && receipt.State == "dead" &&
-                (!player.IsDead() || player.respawnId != receipt.LifeId)) { receipt.State = "done"; WriteRespawnState(); }
+                (!player.IsDead() || player.respawnId != receipt.LifeId)) { receipt.State = "done"; WriteRespawnState(player.userID); }
             RefundRespawnItem(player, null, -1, false);
         }
         private void ResetRespawnState()
@@ -4266,7 +4307,7 @@ private void PruneHarvestData()
             foreach (var item in respawnEscrow.Values) if (item != null && item.parent == null) item.Remove();
             respawnEscrow.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
             if (respawnLoadFailed || respawnStorageFailed) return;
-            respawnStore = new RespawnStore { Wipe = CurrentWipe }; WriteRespawnState();
+            respawnStore = new RespawnStore { Wipe = CurrentWipe, Epoch = respawnStore.Epoch, Sequence = respawnJournal?.Sequence ?? respawnStore.Sequence }; WriteRespawnState(force: true);
         }
         private void StopRespawn()
         {
