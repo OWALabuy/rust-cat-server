@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Exercise actual deferred formation completion with deterministic timer/AI stand-ins."""
+import argparse
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--dotnet', default='dotnet')
+args = parser.parse_args()
 from pathlib import Path
 import re, subprocess, tempfile
 src=(Path(__file__).resolve().parents[1]/'src/plugins/ArmoredTrainEvent.cs').read_text()
@@ -41,4 +45,4 @@ class Test{
 '''.replace('METHOD',method)
 with tempfile.TemporaryDirectory(prefix='train-ready-') as d:
  p=Path(d);(p/'NuGet.Config').write_text('<configuration><packageSources><clear/></packageSources></configuration>');(p/'Tests.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>');(p/'Program.cs').write_text(code)
- subprocess.run(['/tmp/dotnet-portablemini/dotnet','run','--project',str(p/'Tests.csproj'),'--verbosity','quiet'],check=True)
+ subprocess.run([args.dotnet,'run','--project',str(p/'Tests.csproj'),'--verbosity','quiet'],check=True)

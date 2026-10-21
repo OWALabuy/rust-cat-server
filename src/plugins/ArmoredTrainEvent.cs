@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.13")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.3.0")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
@@ -22,6 +22,11 @@ namespace Oxide.Plugins
         private Harmony harmony;
         private Settings settings;
         private Ledger ledger;
+        private RecordJournal trainJournal;
+        private bool trainStorageFailed;
+        private readonly Dictionary<ulong, Claim> dirtyClaims = new Dictionary<ulong, Claim>();
+        private readonly HashSet<string> dirtyEvents = new HashSet<string>();
+        private string TrainPath => System.IO.Path.Combine(Interface.Oxide.DataDirectory, DataFile + ".json");
         private bool healthy, patched, cleaning, spawning;
         private double lastTick, lastMarker, lastSnapshot, nextMarkerWarning;
         private MapMarkerGenericRadius radiusMarker;
@@ -220,10 +225,13 @@ namespace Oxide.Plugins
             public List<ulong> Members = new List<ulong>();
             public bool Dead, Filled, LootAttempted;
             public ulong Parent;
-            public Vector3 Local;
+            [JsonConverter(typeof(TrainLocalJson))] public Vector3 Local;
         }
         private sealed class Ledger
         {
+            public int Version = 1;
+            public string Epoch;
+            public long Sequence;
             public string Save;
             public string LastEndReason;
             public string NextTier;
@@ -232,6 +240,32 @@ namespace Oxide.Plugins
             public double NextSpawn;
             public bool Announced;
             public Dictionary<ulong, Claim> Entities = new Dictionary<ulong, Claim>();
+        }
+        private sealed class TrainState
+        {
+            [JsonProperty(Required = Required.Always)] public string Save;
+            [JsonProperty(Required = Required.AllowNull)] public string LastEndReason, NextTier;
+            [JsonProperty(Required = Required.AllowNull)] public Session Current;
+            [JsonProperty(Required = Required.Always)] public double NextSpawn;
+            [JsonProperty(Required = Required.Always)] public bool Announced;
+        }
+        // Local reuse of MeteorShower's finite xyz persistence, matching installed Carbon's vector format.
+        private sealed class TrainLocalJson : JsonConverter
+        {
+            public override bool CanConvert(Type type) => type == typeof(Vector3);
+            public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+            {
+                var v = (Vector3)value; writer.WriteStartObject();
+                writer.WritePropertyName("x"); writer.WriteValue(v.x); writer.WritePropertyName("y"); writer.WriteValue(v.y);
+                writer.WritePropertyName("z"); writer.WriteValue(v.z); writer.WriteEndObject();
+            }
+            public override object ReadJson(JsonReader reader, Type type, object existing, JsonSerializer serializer)
+            {
+                var obj = Newtonsoft.Json.Linq.JObject.Load(reader);
+                var v = new Vector3((float)obj["x"], (float)obj["y"], (float)obj["z"]);
+                if (!FiniteTrain(v.x) || !FiniteTrain(v.y) || !FiniteTrain(v.z)) throw new JsonSerializationException("Invalid train local coordinate");
+                return v;
+            }
         }
         protected override void LoadDefaultConfig() { settings = new Settings(); SaveConfig(); }
         protected override void LoadConfig()
@@ -246,19 +280,25 @@ namespace Oxide.Plugins
         private string SaveIdentity() => SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture) + ":" + World.Seed + ":" + World.Size;
         private void OnServerInitialized()
         {
+            bool ownershipValidated = false;
             try
             {
-                ledger = Interface.Oxide.DataFileSystem.ReadObject<Ledger>(DataFile) ?? new Ledger();
+                ledger = System.IO.File.Exists(TrainPath) ? JsonConvert.DeserializeObject<Ledger>(System.IO.File.ReadAllText(TrainPath)) : new Ledger();
+                OpenTrainJournal(); ownershipValidated = true;
                 if (SaveRestore.SaveCreatedTime == default(DateTime)) throw new Exception("World identity unavailable");
-                if (ledger.Save != SaveIdentity()) ledger = new Ledger { Save = SaveIdentity() };
                 healthy = true;
+                if (ledger.Save != SaveIdentity())
+                {
+                    ledger = new Ledger { Save = SaveIdentity(), Epoch = ledger.Epoch, Sequence = trainJournal.Sequence };
+                    dirtyClaims.Clear(); dirtyEvents.Clear(); if (!CheckpointTrain(true)) return;
+                }
                 foreach (var c in ledger.Entities.Values)
                 {
                     var e = BaseNetworkable.serverEntities.Find(new NetworkableId(c.Id)) as BaseEntity;
                     if (e != null && Rules.Identity(ledger.Save, SaveIdentity(), c.Prefab, e.PrefabName, c.Token, e.OwnerID)) { live[c.Id] = e; IndexContainers(e); }
                 }
                 patched = InstallPatches();
-                if(Current!=null) ledger.EventIds.Add(Current.Id);
+                if(Current!=null) RememberTrainEvent(Current.Id);
                 if (Current != null && Current.Phase != Phase.Closed)
                 {
                     // Combat companion deliberately does not resurrect old Bosses. Never recreate a partial four-tier run.
@@ -267,9 +307,9 @@ namespace Oxide.Plugins
                 if (Current?.Phase == Phase.Closed) CleanupOwned(Current.Id);
                 if (ledger.NextSpawn == 0) Schedule();
                 RefreshScheduledTier();
-                Save(); lastTick = Now; timer.Every(1, Tick); timer.Every(.2f, DeckTick);
+                if (!Save()) return; lastTick = Now; timer.Every(1, Tick); timer.Every(.2f, DeckTick);
             }
-            catch (Exception ex) { healthy = false; PrintError("Fail closed: " + ex); }
+            catch (Exception ex) { healthy = false; trainStorageFailed = true; if (!ownershipValidated) ledger = null; PrintError("Fail closed: " + ex); }
         }
         private bool Ready() => Rules.Dependencies(CoreReady(), MobileEventRewards != null && MobileEventRewards.Call("IsReady") is bool rewardsReady && rewardsReady, true);
         private bool CoreReady() => healthy && patched && MobileEventCombat != null && MobileEventCombat.Call("IsReady") is bool combatReady && combatReady &&
@@ -277,9 +317,106 @@ namespace Oxide.Plugins
             AccessTools.Field(BetterLoot.GetType(), "Initialized")?.GetValue(null) is bool initialized && initialized;
         private bool Save()
         {
-            try { Interface.Oxide.DataFileSystem.WriteObject(DataFile, ledger); return true; }
-            catch (Exception ex) { healthy = false; StopTrain(); PrintError("State write failed: " + ex.Message); return false; }
+            if (!healthy || trainStorageFailed || trainJournal == null) return false;
+            try
+            {
+                var state = TrainMetadata(); ValidateTrainState(state);
+                var values = new Dictionary<string, object> { ["state"] = state };
+                foreach (var pair in dirtyClaims)
+                {
+                    if (pair.Value != null)
+                    {
+                        ValidateTrainClaim(pair.Key, pair.Value);
+                        if (!ledger.Entities.TryGetValue(pair.Key, out var current) || !ReferenceEquals(current, pair.Value)) throw new Exception("Replaced train claim");
+                    }
+                    else if (ledger.Entities.ContainsKey(pair.Key)) throw new Exception("Train tombstone still has current claim");
+                    values.Add(pair.Key.ToString(CultureInfo.InvariantCulture), pair.Value);
+                }
+                foreach (string id in dirtyEvents) values.Add("e:" + id, true);
+                trainJournal.Append(values); dirtyClaims.Clear(); dirtyEvents.Clear(); return true;
+            }
+            catch (Exception ex) { FailTrainStorage(ex); return false; }
         }
+        private void FailTrainStorage(Exception ex)
+        {
+            trainStorageFailed = true; healthy = false; PrintError("Train state locked: " + ex.Message);
+            try { StopTrain(); } catch (Exception stop) { PrintError("Train stop also failed: " + stop.Message); }
+        }
+        private void MarkTrainClaim(Claim claim)
+        { if (claim != null && claim.Id != 0 && ledger.Entities.TryGetValue(claim.Id, out var current) && ReferenceEquals(current, claim)) dirtyClaims[claim.Id] = claim; }
+        private void RemoveTrainClaim(ulong id, Claim expected)
+        { if (ledger.Entities.TryGetValue(id, out var current) && ReferenceEquals(current, expected)) { ledger.Entities.Remove(id); dirtyClaims[id] = null; } }
+        private void RememberTrainEvent(string id)
+        { if (string.IsNullOrEmpty(id)) throw new Exception("Missing train event identity"); if (ledger.EventIds.Add(id)) dirtyEvents.Add(id); }
+        private TrainState TrainMetadata()
+        {
+            return new TrainState { Save = ledger.Save, LastEndReason = ledger.LastEndReason, NextTier = ledger.NextTier,
+                Current = Current, NextSpawn = ledger.NextSpawn, Announced = ledger.Announced };
+        }
+        private static bool FiniteTrain(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+        private static void ValidateTrainState(TrainState state)
+        {
+            if (state == null || !FiniteTrain(state.NextSpawn) || state.NextSpawn < 0 || state.NextTier != null && Rules.Spec(state.NextTier) == null) throw new Exception("Invalid train schedule");
+            var s = state.Current;
+            if (s != null && (string.IsNullOrEmpty(s.Id) || Rules.Spec(s.Tier) == null || !Enum.IsDefined(typeof(Phase), s.Phase) || s.Bosses == null || s.DefeatedBosses == null ||
+                s.Members == null || s.Cars == null || s.Enemies == null || s.Defeated == null || s.Crates == null || s.EmptyCrates == null ||
+                !FiniteTrain(s.PatrolSeconds) || !FiniteTrain(s.AbsentSince) || !FiniteTrain(s.LootUntil) || !FiniteTrain(s.BlockedSince) ||
+                !FiniteTrain(s.X) || !FiniteTrain(s.Y) || !FiniteTrain(s.Z))) throw new Exception("Invalid train session");
+        }
+        private static void ValidateTrainClaim(ulong id, Claim claim)
+        {
+            if (id == 0 || claim == null || claim.Id != id || claim.Token == 0 || string.IsNullOrEmpty(claim.EventId) || string.IsNullOrEmpty(claim.Prefab) ||
+                claim.Members == null || !Enum.IsDefined(typeof(Kind), claim.Kind) || !FiniteTrain(claim.Local.x) || !FiniteTrain(claim.Local.y) || !FiniteTrain(claim.Local.z)) throw new Exception("Invalid train claim");
+        }
+        private void ValidateTrainLedger()
+        {
+            if (ledger == null || ledger.Version != 1 || ledger.Sequence < 0 || ledger.Entities == null || ledger.EventIds == null || ledger.EventIds.Any(string.IsNullOrEmpty)) throw new Exception("Invalid train ledger");
+            ValidateTrainState(TrainMetadata()); foreach (var pair in ledger.Entities) ValidateTrainClaim(pair.Key, pair.Value);
+        }
+        private void OpenTrainJournal()
+        {
+            ValidateTrainLedger(); string path = System.IO.Path.ChangeExtension(TrainPath, ".journal");
+            if (string.IsNullOrEmpty(ledger.Epoch))
+            {
+                if (ledger.Sequence != 0 || System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length > 0) throw new Exception("Train journal identity snapshot missing");
+                ledger.Epoch = Guid.NewGuid().ToString("N"); WriteTrainSnapshot(0);
+            }
+            if (!Guid.TryParseExact(ledger.Epoch, "N", out _)) throw new Exception("Invalid train journal identity");
+            trainJournal = new RecordJournal(path, ledger.Epoch, ledger.Sequence, (key, value) =>
+            {
+                if (key == "state")
+                {
+                    var state = value.ToObject<TrainState>(); ValidateTrainState(state);
+                    ledger.Save = state.Save; ledger.LastEndReason = state.LastEndReason; ledger.NextTier = state.NextTier; ledger.Current = state.Current; ledger.NextSpawn = state.NextSpawn; ledger.Announced = state.Announced; return;
+                }
+                if (key.StartsWith("e:", StringComparison.Ordinal))
+                { if (key.Length <= 2 || value.Type != Newtonsoft.Json.Linq.JTokenType.Boolean || !(bool)value) throw new Exception("Invalid train event delta"); ledger.EventIds.Add(key.Substring(2)); return; }
+                if (!ulong.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out ulong id) || id == 0) throw new Exception("Invalid train claim identity");
+                if (value.Type == Newtonsoft.Json.Linq.JTokenType.Null) { ledger.Entities.Remove(id); return; }
+                var claim = value.ToObject<Claim>(); ValidateTrainClaim(id, claim); ledger.Entities[id] = claim;
+            });
+            ValidateTrainLedger(); trainJournal.Checkpoint(WriteTrainSnapshot);
+        }
+        private void WriteTrainSnapshot(long sequence)
+        {
+            ledger.Sequence = sequence; System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(TrainPath));
+            string temporary = TrainPath + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(ledger));
+                using (var stream = new System.IO.FileStream(temporary, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
+                { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+                if (System.IO.File.Exists(TrainPath)) System.IO.File.Replace(temporary, TrainPath, null); else System.IO.File.Move(temporary, TrainPath);
+            }
+            finally { if (System.IO.File.Exists(temporary)) System.IO.File.Delete(temporary); }
+        }
+        private bool CheckpointTrain(bool force = false)
+        {
+            if (!healthy || trainStorageFailed || trainJournal == null) return false;
+            try { trainJournal.Checkpoint(WriteTrainSnapshot, force || dirtyClaims.Count > 0 || dirtyEvents.Count > 0); dirtyClaims.Clear(); dirtyEvents.Clear(); return true; }
+            catch (Exception ex) { FailTrainStorage(ex); return false; }
+        }
+        private void OnServerSave() => CheckpointTrain();
         private void RefreshScheduledTier()
         {
             if (ledger == null || Rules.TierEnabled(settings.AutomaticTierWeights,ledger.NextTier)) return;
@@ -371,6 +508,7 @@ namespace Oxide.Plugins
         {
             if (e.net == null || e.IsDestroyed) throw new Exception("Entity spawn incomplete");
             e.OwnerID = c.Token; c.Id = e.net.ID.Value; ledger.Entities[c.Id] = c; live[c.Id] = e; pending.Remove(e); IndexContainers(e);
+            MarkTrainClaim(c);
             if (!Save()) throw new Exception("Cannot persist entity");
         }
         private BaseEntity Spawn(string prefab, Vector3 position, Quaternion rotation, Kind kind, TrainCar parent = null, Vector3 local = default(Vector3))
@@ -394,11 +532,11 @@ namespace Oxide.Plugins
                 {
                     if(kind==Kind.Crate && e is HackableLockedCrate cargo) BindTrainCargo(cargo,parent,local);
                     else { e.SetParent(parent,true,true); e.transform.localPosition=local; e.SendNetworkUpdateImmediate(); }
-                    c.Parent=parent.net.ID.Value;c.Local=local;
+                    c.Parent=parent.net.ID.Value;c.Local=local; MarkTrainClaim(c);
                 }
                 if (e is LootContainer loot) loot.CancelInvoke(loot.SpawnLoot);
-                if (e is HackableLockedCrate h) { if (h.inventory == null || h.inventory.itemList.Count == 0) throw new Exception("Crate initial loot empty; refusing reward refill"); h.inventory.capacity = Math.Max(h.inventory.capacity,h.inventory.itemList.Count+2); c.Filled = true; LockCrate(h, false); }
-                Save(); return e;
+                if (e is HackableLockedCrate h) { if (h.inventory == null || h.inventory.itemList.Count == 0) throw new Exception("Crate initial loot empty; refusing reward refill"); h.inventory.capacity = Math.Max(h.inventory.capacity,h.inventory.itemList.Count+2); c.Filled = true; MarkTrainClaim(c); LockCrate(h, false); }
+                if (!Save()) throw new Exception("Cannot persist train attachment and loot state"); return e;
             }
             catch { pending.Remove(e); if (e != null && !e.IsDestroyed) e.Kill(); throw; }
         }
@@ -523,7 +661,7 @@ namespace Oxide.Plugins
                     rejected[reason] = rejected.TryGetValue(reason,out var count) ? count+1 : 1;
                 }
                 if (rail == null) throw new Exception("No clear connected surface corridor among " + candidates.Length + " sampled spawn splines: " + string.Join(", ",rejected.Select(x => x.Key+"="+x.Value)) + ". Use armoredtrain.tracks for diagnostics.");
-                ledger.Current = new Session { Tier=spec.Key }; ledger.EventIds.Add(Current.Id); if (!Save()) throw new Exception("Cannot begin event journal");
+                ledger.Current = new Session { Tier=spec.Key }; RememberTrainEvent(Current.Id); if (!Save()) throw new Exception("Cannot begin event journal");
                 var pos = rail.Position; var tangent = rail.Tangent;
                 var engine = Spawn(settings.EnginePrefab, pos, Quaternion.LookRotation(tangent), Kind.Engine) as TrainEngine;
                 if (engine == null || engine.FrontTrackSection == null) throw new Exception("Engine failed track placement");
@@ -728,7 +866,7 @@ namespace Oxide.Plugins
             if (!Rules.Claim(Current, team == null ? new ulong[] { p.userID } : team.members.Concat(new ulong[] { p.userID }))) return false;
             Current.PatrolSeconds += Math.Max(0,Now-lastTick); lastTick = Now;
             StopTrain(); var center = TrainCenter(); Current.X = center.x; Current.Y = center.y; Current.Z = center.z;
-            foreach (var c in ledger.Entities.Values.Where(c => c.EventId == Current.Id && c.Kind != Kind.Corpse && c.Kind != Kind.Bag && !c.Dead)) c.Members = Current.Members.ToList();
+            foreach (var c in ledger.Entities.Values.Where(c => c.EventId == Current.Id && c.Kind != Kind.Corpse && c.Kind != Kind.Bag && !c.Dead)) { c.Members = Current.Members.ToList(); MarkTrainClaim(c); }
             if (!Save()) { Finish("归属保存失败，活动结束"); return false; }
             if(!SyncCombat()) return false; UpdateDefences(); UpdateMarkers(); PrintToChat("装甲列车已被队伍认领；其他玩家可围观。离场5分钟后将保留战斗进度重新巡逻。"); return true;
         }
@@ -951,7 +1089,7 @@ namespace Oxide.Plugins
                     StopTrain(); TrySettlement();
                     if (Rules.ReturnToPatrol(Current, now, BasePlayer.activePlayerList.Any(Fighter), MobileEventCombat?.Call("HasPendingBossDeath",Current.Id) is bool pendingDeath && pendingDeath))
                     {
-                        foreach (var c in ledger.Entities.Values.Where(c => c.EventId == Current.Id && c.Kind != Kind.Corpse && c.Kind != Kind.Bag && !c.Dead)) c.Members.Clear();
+                        foreach (var c in ledger.Entities.Values.Where(c => c.EventId == Current.Id && c.Kind != Kind.Corpse && c.Kind != Kind.Bag && !c.Dead)) { c.Members.Clear(); MarkTrainClaim(c); }
                         Save(); if(!SyncCombat()) return; UpdateDefences(); UpdateMarkers(); PrintToChat("装甲列车解除归属并重新巡逻，剩余守军与炮塔不重生、不回血。");
                     }
                 }
@@ -982,6 +1120,7 @@ namespace Oxide.Plugins
             var c = Find(entity); if (c == null || c.Dead || cleaning || (c.Kind != Kind.Npc && c.Kind != Kind.Turret)) return;
             if (!DefenderAttack(entity,c,hit)) { Finish("守军异常死亡，活动取消"); return; }
             c.Dead = true; c.Members = Current.Members.ToList(); Current.Defeated.Add(c.Id);
+            MarkTrainClaim(c);
             if (entity is AutoTurret turret) turret.inventory.Clear();
             if (!Save()) { Finish("战斗进度保存失败"); return; }
             TrySettlement();
@@ -990,8 +1129,8 @@ namespace Oxide.Plugins
         {
             var e = n as BaseEntity; ForgetContainers(e); var c = Find(e); if (c == null || cleaning) return;
             if (c.Kind == Kind.Crate && Current?.Id == c.EventId && Current.Phase == Phase.Looting && e is StorageContainer box && box.inventory != null && box.inventory.itemList.Count == 0)
-            { Current.EmptyCrates.Add(c.Id); c.Dead = true; Save(); return; }
-            if (c.Kind == Kind.Corpse || c.Kind == Kind.Bag) { NextTick(() => { live.Remove(c.Id); ledger.Entities.Remove(c.Id); Save(); }); return; }
+            { Current.EmptyCrates.Add(c.Id); c.Dead = true; MarkTrainClaim(c); Save(); return; }
+            if (c.Kind == Kind.Corpse || c.Kind == Kind.Bag) { NextTick(() => { RemoveTrainClaim(c.Id, c); if (!ledger.Entities.ContainsKey(c.Id)) live.Remove(c.Id); Save(); }); return; }
             if (!c.Dead && !spawning && Current?.Id == c.EventId && Current.Phase != Phase.Closed)
             {
                 string eventId = c.EventId;
@@ -1217,7 +1356,7 @@ namespace Oxide.Plugins
         private static bool LootPrefix(LootContainer __instance)
         {
             var c = instance?.Find(__instance); if (c?.Kind != Kind.Crate) return true;
-            if (c.LootAttempted || c.Filled) return false; c.LootAttempted = true; return true;
+            if (c.LootAttempted || c.Filled) return false; c.LootAttempted = true; instance.MarkTrainClaim(c); return true;
         }
         private static void NpcCorpsePrefix(NPCPlayer __instance,out NpcCorpseContext __state)
         {
@@ -1404,7 +1543,7 @@ namespace Oxide.Plugins
                                 Find(child) == null && child.OwnerID != 0 && child.OwnerID != c.Token)
                                 child.SetParent(null,true,true);
                         }
-                        e.Kill(); live.Remove(c.Id); ledger.Entities.Remove(c.Id);
+                        e.Kill(); RemoveTrainClaim(c.Id, c); if (!ledger.Entities.ContainsKey(c.Id)) live.Remove(c.Id);
                     }
                 }
             finally { cleaning = false; }
@@ -1423,11 +1562,138 @@ namespace Oxide.Plugins
                     var e = Entity(c.Id); if (e == null || Find(e) != c) continue;
                     if (e is LootableCorpse corpse) { corpse.blockBagDrop = true; if (corpse.containers != null) foreach (var container in corpse.containers) container?.Clear(); }
                     if (e is DroppedItemContainer bag) bag.inventory?.Clear();
-                    e.Kill(); live.Remove(c.Id); ledger.Entities.Remove(c.Id);
+                    e.Kill(); RemoveTrainClaim(c.Id, c); if (!ledger.Entities.ContainsKey(c.Id)) live.Remove(c.Id);
                 }
-                Save();
+                CheckpointTrain(true);
             }
             finally { cleaning = false; harmony?.UnpatchAll(PatchId); instance = null; }
         }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    // Keep encoded decimal digits without sacrificing very small/large game floats.
+    // The default JToken reader also interprets ISO-looking player/item names as dates.
+    private sealed class RecordReader : Newtonsoft.Json.JsonTextReader
+    {
+        private readonly string json;
+        private int line = 1, lineStart;
+        public RecordReader(string value) : base(new System.IO.StringReader(value))
+        { json = value; DateParseHandling = Newtonsoft.Json.DateParseHandling.None; CloseInput = true; }
+        private static bool NumberCharacter(char value)
+        { return value >= '0' && value <= '9' || value == '+' || value == '-' || value == '.' || value == 'e' || value == 'E'; }
+        public override bool Read()
+        {
+            bool result = base.Read();
+            if (!result || TokenType != Newtonsoft.Json.JsonToken.Float || !(Value is double)) return result;
+            while (line < LineNumber && lineStart < json.Length)
+            {
+                while (lineStart < json.Length && json[lineStart] != '\r' && json[lineStart] != '\n') lineStart++;
+                if (lineStart < json.Length && json[lineStart++] == '\r' && lineStart < json.Length && json[lineStart] == '\n') lineStart++;
+                line++;
+            }
+            int end = lineStart + LinePosition, start = end;
+            if (end > json.Length) return result;
+            while (start > lineStart && NumberCharacter(json[start - 1])) start--;
+            if (start < end && decimal.TryParse(json.Substring(start, end - start), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out decimal exact) && exact != 0 && (double)exact == (double)Value)
+                SetToken(Newtonsoft.Json.JsonToken.Float, exact, false);
+            return result;
+        }
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                Frame frame;
+                using (var json = new RecordReader(System.Text.Encoding.UTF8.GetString(payload)))
+                    frame = Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings
+                    { DateParseHandling = Newtonsoft.Json.DateParseHandling.None, CheckAdditionalContent = true }).Deserialize<Frame>(json);
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Run train's actual deck target/state and closed Finish handlers; no game server."""
+import argparse
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--dotnet', default='dotnet')
+args = parser.parse_args()
 from pathlib import Path
 import re, subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
@@ -54,7 +58,7 @@ class Tests{
  h.Current.Phase=Phase.Closed;h.Finish("maintenance",true);Check(h.schedules==0&&h.ledger.LastEndReason=="natural","closed finish preserves original schedule and reason");
  h.Current.Phase=Phase.Combat;h.Finish("done");h.Finish("again");Check(h.schedules==1&&h.ledger.LastEndReason=="done","active finish then repeat idempotent");
  Console.WriteLine("PASS "+count+" production deck AI/lifecycle checks");}
-}'''.replace('METHODS','\n'.join(block(n) for n in ['DeckAttackContainer','ConfigureDeckSenses','DeckTargetMemory','UpdateDeckCombat','Finish']))
+}'''.replace('METHODS','\n'.join(block(n) for n in ['DeckAttackContainer','ConfigureDeckSenses','DeckTargetMemory','UpdateDeckCombat','Finish','PlayerEndMessage']))
 with tempfile.TemporaryDirectory(prefix='train-ai-') as d:
  p=Path(d);(p/'NuGet.Config').write_text('<configuration><packageSources><clear/></packageSources></configuration>');(p/'Tests.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>');(p/'Program.cs').write_text(code)
- subprocess.run(['/tmp/dotnet-portablemini/dotnet','run','--project',str(p/'Tests.csproj'),'--verbosity','quiet'],check=True)
+ subprocess.run([args.dotnet,'run','--project',str(p/'Tests.csproj'),'--verbosity','quiet'],check=True)

@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Production train journal/current claims with real files and native-order doubles."""
+import argparse
+import importlib.util
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('members', ROOT / 'tools/test-zao-pills-rewards.py')
+helper = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(helper)
+
+CODE = r'''
+using System;using System.IO;using System.Linq;using System.Globalization;using System.Collections.Generic;using Newtonsoft.Json;
+struct Vector3{public float x,y,z;public Vector3(float a,float b,float c){x=a;y=b;z=c;}public Vector3 normalized=>throw new Exception("Unity computed vector properties must not be serialized");}
+static class Interface{public static class Oxide{public static string DataDirectory;}}
+static class SaveRestore{public static DateTime SaveCreatedTime=new(2026,10,22,0,0,0,DateTimeKind.Utc);}static class World{public static int Seed=123,Size=4500;}
+struct NetworkableId{public ulong Value;public NetworkableId(ulong value){Value=value;}}
+class BaseNetworkable{public Net net=new();public static Registry serverEntities=new();}class Net{public NetworkableId ID;}
+class Registry{public Dictionary<ulong,BaseEntity> Values=new();public int Finds;public BaseEntity Find(NetworkableId id){Finds++;return Values.GetValueOrDefault(id.Value);}}
+class BaseEntity:BaseNetworkable{public string PrefabName="npc";public ulong OwnerID=7;public bool IsDestroyed;}class BaseCombatEntity:BaseEntity{}class StorageContainer:BaseCombatEntity{public Inventory inventory=new();}class LootContainer:StorageContainer{}class Inventory{public List<int> itemList=new();public void Clear(){itemList.Clear();}}class AutoTurret:StorageContainer{}class HitInfo{}
+class Timer{public int Calls;public void Every(float seconds,Action action){Calls++;}}
+class Test{
+ const string DataFile="ArmoredTrainEvent/state";static Test instance;Ledger ledger;RecordJournal trainJournal;bool healthy,patched,trainStorageFailed,cleaning,spawning,ThrowStop;int Stops,Errors,Indexed,Finishes,Cleanups,Settlements,Installs;double Now=>100;double lastTick;Timer timer=new();Queue<Action> ticks=new();
+ Dictionary<ulong,Claim> dirtyClaims=new();HashSet<string> dirtyEvents=new();Dictionary<ulong,BaseEntity> live=new();Dictionary<BaseEntity,Claim> pending=new();
+ Session Current=>ledger?.Current;string TrainPath=>Path.Combine(Interface.Oxide.DataDirectory,DataFile+".json");
+ void PrintError(string message){Errors++;}void Puts(string message){}void StopTrain(){Stops++;if(ThrowStop)throw new Exception("native stop failure");}void IndexContainers(BaseEntity e){Indexed++;}void ForgetContainers(BaseEntity e){}void NextTick(Action action){ticks.Enqueue(action);}
+ bool InstallPatches(){Installs++;return true;}void Finish(string reason){Finishes++;Current.Phase=Phase.Closed;}void CleanupOwned(string id){Cleanups++;}void Schedule(){ledger.NextSpawn=1000;ledger.NextTier="normal";}void RefreshScheduledTier(){}void Tick(){}void DeckTick(){}void TrySettlement(){Settlements++;}bool DefenderAttack(BaseEntity e,Claim c,HitInfo hit)=>true;
+ MEMBERS
+ static int checks;static void Check(bool yes,string why){if(!yes)throw new Exception(why);checks++;}
+ static Test Boot(){var p=new Test();instance=p;p.ledger=File.Exists(p.TrainPath)?JsonConvert.DeserializeObject<Ledger>(File.ReadAllText(p.TrainPath)):new Ledger();p.OpenTrainJournal();p.healthy=true;return p;}
+ static Test Fresh(string root,string name){Interface.Oxide.DataDirectory=Path.Combine(root,name);Directory.CreateDirectory(Interface.Oxide.DataDirectory);BaseNetworkable.serverEntities=new();var p=Boot();p.ledger.Save=p.SaveIdentity();p.ledger.Current=new Session{Id="scene",Tier="normal",Phase=Phase.Combat,Members=new(){123,456}};p.RememberTrainEvent("scene");p.CheckpointTrain(true);return p;}
+ Claim C(ulong id,Kind kind=Kind.Npc)=>new Claim{Id=id,Token=7,EventId="scene",Prefab="npc",Kind=kind,Local=new Vector3(-1.45f,1.8f,3.25f),Members=new(){123,456}};
+ BaseCombatEntity E(ulong id){var e=new BaseCombatEntity();e.net.ID=new NetworkableId(id);BaseNetworkable.serverEntities.Values[id]=e;return e;}
+ public static void Main(string[]args){string root=args[0];var p=Fresh(root,"large");for(ulong id=1000;id<101000;id++){p.ledger.Entities[id]=p.C(id,Kind.Corpse);p.ledger.EventIds.Add("history-"+id);}p.CheckpointTrain(true);var baseline=File.ReadAllBytes(p.TrainPath);var entity=p.E(1);var claim=p.C(1);p.Attach(entity,claim);claim.Parent=99;claim.Filled=true;p.MarkTrainClaim(claim);p.Save();p.ledger.Current.Enemies.Add(1);p.OnEntityDeath(entity,new HitInfo());p.RememberTrainEvent("second-event");p.ledger.Current.X=400;p.ledger.Current.PatrolSeconds=17;p.Save();
+ Check(p.trainJournal.Bytes<16384&&File.ReadAllBytes(p.TrainPath).SequenceEqual(baseline),"native registration, attachment, death and periodic position append current deltas beside 100000 claims and historical event IDs");var cold=Boot();var restored=cold.ledger.Entities[1];
+ Check(cold.ledger.Entities.Count==100001&&cold.ledger.EventIds.Count==100002&&cold.ledger.EventIds.Contains("second-event")&&restored.Dead&&restored.Filled&&restored.Parent==99&&restored.Local.x==claim.Local.x&&restored.Local.y==claim.Local.y&&cold.Current.Defeated.Contains(1)&&cold.Current.X==400&&cold.Current.PatrolSeconds==17,"cold replay preserves xyz, fixed membership, parent, combat progress, positions and separate event history");
+ Check(!File.ReadAllText(p.TrainPath).Contains("normalized"),"finite vector converter never serializes Unity computed properties");long sequence=cold.trainJournal.Sequence;cold.CheckpointTrain();cold.CheckpointTrain();Check(cold.trainJournal.Sequence==sequence&&cold.trainJournal.Bytes==0,"idle checkpoints produce no additional snapshot frame");
+ p=Fresh(root,"native-empty");var box=new StorageContainer();box.net.ID=new NetworkableId(11);claim=p.C(11,Kind.Crate);p.Attach(box,claim);p.Current.Phase=Phase.Looting;p.OnEntityKill(box);cold=Boot();Check(cold.Current.EmptyCrates.Contains(11)&&cold.ledger.Entities[11].Dead,"actual empty reward destruction preserves coupled depletion proof");
+ p=Fresh(root,"native-populate");var loot=new LootContainer();loot.net.ID=new NetworkableId(12);claim=p.C(0,Kind.Crate);p.pending[loot]=claim;Check(LootPrefix(loot)&&!LootPrefix(loot),"actual native fill prefix records attempted first population and rejects replay");p.Attach(loot,claim);Check(Boot().ledger.Entities[12].LootAttempted,"pre-spawn population intent is captured by actual native registration");
+ p=Fresh(root,"delayed-body");entity=p.E(2);claim=p.C(2,Kind.Corpse);p.Attach(entity,claim);p.OnEntityKill(entity);var newer=p.C(2,Kind.Bag);newer.Token=9;var next=p.E(2);next.OwnerID=9;p.Attach(next,newer);while(p.ticks.Count>0)p.ticks.Dequeue()();Check(ReferenceEquals(p.ledger.Entities[2],newer)&&ReferenceEquals(p.live[2],next)&&Boot().ledger.Entities[2].Token==9,"late corpse removal cannot delete replacement record or live entity reference");
+ p.OnEntityKill(next);while(p.ticks.Count>0)p.ticks.Dequeue()();Check(!Boot().ledger.Entities.ContainsKey(2),"exact native body destruction persists tombstone");
+ p=Fresh(root,"append-failure");baseline=File.ReadAllBytes(p.TrainPath);string journal=Path.ChangeExtension(p.TrainPath,".journal");bool failed=false;using(var held=new FileStream(journal,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){try{p.Attach(p.E(3),p.C(3));}catch{failed=true;}}
+ Check(failed&&p.trainStorageFailed&&!p.healthy&&p.Stops==1&&!p.Save()&&!p.CheckpointTrain(true)&&File.ReadAllBytes(p.TrainPath).SequenceEqual(baseline)&&!Boot().ledger.Entities.ContainsKey(3),"actual append lock stops train and latches storage instead of overwriting uncertain registration on next periodic save");
+ p=Fresh(root,"stop-failure");p.ThrowStop=true;p.ledger.Current.PatrolSeconds=1;using(var held=new FileStream(Path.ChangeExtension(p.TrainPath,".journal"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))Check(!p.Save()&&p.trainStorageFailed&&p.Errors==2,"native stop exception cannot escape storage closure or hide original write failure");
+ p=Fresh(root,"snapshot-failure");p.Attach(p.E(4),p.C(4));baseline=File.ReadAllBytes(p.TrainPath);journal=Path.ChangeExtension(p.TrainPath,".journal");var delta=File.ReadAllBytes(journal);string directory=Interface.Oxide.DataDirectory;Interface.Oxide.DataDirectory=p.TrainPath;bool saved=p.CheckpointTrain(true);Interface.Oxide.DataDirectory=directory;Check(!saved&&p.trainStorageFailed&&File.ReadAllBytes(p.TrainPath).SequenceEqual(baseline)&&File.ReadAllBytes(journal).SequenceEqual(delta)&&Boot().ledger.Entities.ContainsKey(4),"actual snapshot path failure preserves committed entity delta");
+ p=Fresh(root,"legacy-vector");string legacy="{\"Save\":\"legacy-map\",\"Entities\":{\"5\":{\"Id\":5,\"Token\":7,\"EventId\":\"scene\",\"Prefab\":\"npc\",\"Kind\":0,\"Local\":{\"x\":-1.45,\"y\":1.8,\"z\":3.25}}}}";File.WriteAllText(p.TrainPath,legacy);cold=Boot();Check(cold.ledger.Epoch.Length==32&&cold.ledger.Entities[5].Local.z==3.25f&&cold.ledger.Entities[5].Token==7,"legacy installed-Carbon xyz object shape migrates without geometry or token loss");
+ p=Fresh(root,"bad-local");claim=p.C(6);claim.Local.x=float.NaN;p.trainJournal.Append("6",claim);baseline=File.ReadAllBytes(p.TrainPath);journal=Path.ChangeExtension(p.TrainPath,".journal");delta=File.ReadAllBytes(journal);failed=false;try{Boot();}catch{failed=true;}Check(failed&&File.ReadAllBytes(p.TrainPath).SequenceEqual(baseline)&&File.ReadAllBytes(journal).SequenceEqual(delta),"invalid but checksummed vector cannot checkpoint or truncate recovery evidence");
+ p=Fresh(root,"missing-fields");p.trainJournal.Append("state",new object());baseline=File.ReadAllBytes(p.TrainPath);failed=false;try{Boot();}catch{failed=true;}Check(failed&&File.ReadAllBytes(p.TrainPath).SequenceEqual(baseline),"incomplete state delta cannot reset confirmed encounter and scheduler");
+ p=Fresh(root,"bad-event");p.trainJournal.Append("e:other",false);baseline=File.ReadAllBytes(p.TrainPath);failed=false;try{Boot();}catch{failed=true;}Check(failed&&File.ReadAllBytes(p.TrainPath).SequenceEqual(baseline),"unsupported event-history mutation fails closed");
+ p=Fresh(root,"missing");p.Attach(p.E(7),p.C(7));File.Delete(p.TrainPath);failed=false;try{Boot();}catch{failed=true;}Check(failed&&!File.Exists(p.TrainPath),"missing identity snapshot cannot adopt surviving train journal");
+ p=Fresh(root,"wipe");p.Attach(p.E(8),p.C(8));sequence=p.trainJournal.Sequence;p.ledger=new Ledger{Save="new-map",Epoch=p.ledger.Epoch,Sequence=sequence};p.dirtyClaims.Clear();p.dirtyEvents.Clear();p.CheckpointTrain(true);cold=Boot();Check(cold.ledger.Save=="new-map"&&cold.ledger.Entities.Count==0&&cold.ledger.EventIds.Count==0&&cold.ledger.Sequence==sequence,"new-world snapshot cannot replay old claims or event-maintenance IDs");
+ p=Fresh(root,"init-invalid");claim=p.C(9);claim.Token=0;p.ledger.Entities[9]=claim;p.CheckpointTrain(true);baseline=File.ReadAllBytes(p.TrainPath);BaseNetworkable.serverEntities.Finds=0;var init=new Test();init.OnServerInitialized();Check(!init.healthy&&init.trainStorageFailed&&init.ledger==null&&init.Indexed==0&&init.Installs==0&&BaseNetworkable.serverEntities.Finds==0&&File.ReadAllBytes(p.TrainPath).SequenceEqual(baseline),"actual startup never resolves or patches unvalidated ownership");
+ p=Fresh(root,"init-valid");p.Attach(p.E(10),p.C(10));init=new Test();init.OnServerInitialized();Check(init.healthy&&init.patched&&init.Indexed==1&&init.Finishes==1&&init.Cleanups==1&&init.timer.Calls==2&&Boot().Current.Phase==Phase.Closed,"actual startup replays first then invokes existing interrupted-run cancellation without spawning rewards");
+ Console.WriteLine("PASS: "+checks+" production train current-claim/event-history/vector/real-file/startup/failure checks; native callbacks are doubles");
+ }
+}
+'''
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dotnet', default='dotnet')
+    args = parser.parse_args()
+    source = (ROOT / 'src/plugins/ArmoredTrainEvent.cs').read_text()
+    assert 'if (!Save()) throw new Exception("Cannot persist train attachment and loot state")' in helper.member(source, 'private BaseEntity Spawn(')
+    pieces = [source.split('// BEGIN TRAIN PURE RULES')[1].split('\n', 1)[1].split('// END TRAIN PURE RULES')[0]]
+    pieces += [helper.member(source, 'private sealed class ' + name) for name in ('Claim', 'Ledger', 'TrainState', 'TrainLocalJson')]
+    pieces.append('private enum Kind' + source.split('private enum Kind', 1)[1].split('\n', 1)[0])
+    for name in ('SaveIdentity', 'OnServerInitialized', 'Save', 'FailTrainStorage', 'MarkTrainClaim', 'RemoveTrainClaim', 'RememberTrainEvent', 'TrainMetadata', 'FiniteTrain', 'ValidateTrainState', 'ValidateTrainClaim', 'ValidateTrainLedger', 'OpenTrainJournal', 'WriteTrainSnapshot', 'CheckpointTrain', 'Attach', 'Find', 'OnEntityDeath', 'OnEntityKill', 'LootPrefix'):
+        match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
+        pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
+    pieces.append((ROOT / 'src/shared/RecordJournal.cs').read_text())
+    with tempfile.TemporaryDirectory(prefix='train-journal-') as directory:
+        work = Path(directory)
+        (work / 'Program.cs').write_text(CODE.replace(' MEMBERS', '\n'.join(pieces)))
+        (work / 'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
+        dll = ROOT / 'RustDedicated_Data/Managed/Newtonsoft.Json.dll'
+        (work / 'Test.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><NoWarn>0649;0414;0169</NoWarn></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>{dll}</HintPath></Reference></ItemGroup></Project>')
+        subprocess.run([args.dotnet, 'run', '--project', str(work / 'Test.csproj'), '--verbosity', 'quiet', '--', str(work / 'data')], check=True)
+
+
+if __name__ == '__main__':
+    main()

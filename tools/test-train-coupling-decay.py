@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Execute production coupling correction/retry and decay scope with native stand-ins."""
+import argparse
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--dotnet', default='dotnet')
+args = parser.parse_args()
 from pathlib import Path
 import re,subprocess,tempfile
 s=(Path(__file__).resolve().parents[1]/'src/plugins/ArmoredTrainEvent.cs').read_text()
@@ -41,4 +45,4 @@ class Test{
 '''.replace('METHODS','\n'.join(method(n) for n in ['TrainDecayPrefix','AlignFormationCoupling','PrepareFormation']))
 with tempfile.TemporaryDirectory(prefix='train-couple-') as d:
  p=Path(d);(p/'NuGet.Config').write_text('<configuration><packageSources><clear/></packageSources></configuration>');(p/'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>');(p/'Program.cs').write_text(code)
- subprocess.run(['/tmp/dotnet-portablemini/dotnet','run','--project',str(p/'Test.csproj'),'--verbosity','quiet'],check=True)
+ subprocess.run([args.dotnet,'run','--project',str(p/'Test.csproj'),'--verbosity','quiet'],check=True)
