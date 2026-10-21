@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("PlantLink", "OWALabuy", "0.2.2")]
+    [Info("PlantLink", "OWALabuy", "0.2.3")]
     [Description("Manual farm-floor linking and nearby planting assistance for PVE farms.")]
     public class PlantLink : RustPlugin
     {
@@ -545,6 +545,7 @@ namespace Oxide.Plugins
         }
         private const string LinkPatchId = "kitty.plantlink.floor";
         private const float FloorTolerance = .35f;
+        private const float SupportProbeUp = .15f, SupportProbeLength = 2f;
         private const float NeighborGap = .3f;
         private const int MaxLinkedPlanters = 512;
         private const int AttemptsPerTick = 8;
@@ -578,6 +579,7 @@ namespace Oxide.Plugins
         {
             public PlanterBox Planter; public uint Building; public float Height; public Vector2[] Polygon; public Vector3 Position; public Quaternion Rotation;
         }
+        private struct FloorRange { public int MinX, MaxX, MinY, MaxY; }
         private sealed class Work
         {
             public PlanterBox Planter; public GrowableEntity Crop; public Socket_Base Socket; public LinkAction Action;
@@ -930,7 +932,7 @@ namespace Oxide.Plugins
         private static Geometry ReadGeometry(PlanterBox planter, bool polygon = true)
         {
             if (planter == null || planter.IsDestroyed) return null;
-            var hits = Physics.RaycastAll(planter.transform.position + Vector3.up * .15f, Vector3.down, 2f,
+            var hits = Physics.RaycastAll(planter.transform.position + Vector3.up * SupportProbeUp, Vector3.down, SupportProbeLength,
                 ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance);
             foreach (var hit in hits)
             {
@@ -1007,6 +1009,46 @@ namespace Oxide.Plugins
             foreach (var point in b) for (int i = 0; i < a.Length; i++) distance = Math.Min(distance, SegmentDistance(point, a[i], a[(i + 1) % a.Length]));
             return distance;
         }
+        private static bool TryFloorRange(Vector2[] polygon, float padding, out FloorRange range)
+        {
+            range = default(FloorRange);
+            if (polygon == null || polygon.Length < 3) return false;
+            double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+            foreach (var point in polygon)
+            {
+                if (float.IsNaN(point.x) || float.IsNaN(point.y) || float.IsInfinity(point.x) || float.IsInfinity(point.y)) return false;
+                minX = Math.Min(minX, point.x); minY = Math.Min(minY, point.y); maxX = Math.Max(maxX, point.x); maxY = Math.Max(maxY, point.y);
+            }
+            // Conservative broad phase only; the original polygon test still decides adjacency.
+            double margin = padding <= 0 ? 0 : padding + .001d + Math.Max(Math.Max(Math.Abs(minX), Math.Abs(maxX)), Math.Max(Math.Abs(minY), Math.Abs(maxY))) * .000001d;
+            minX = Math.Floor((minX - margin) / 4d); minY = Math.Floor((minY - margin) / 4d);
+            maxX = Math.Floor((maxX + margin) / 4d); maxY = Math.Floor((maxY + margin) / 4d);
+            if (minX <= int.MinValue || minY <= int.MinValue || maxX >= int.MaxValue || maxY >= int.MaxValue) return false;
+            long width = (long)maxX - (long)minX + 1, height = (long)maxY - (long)minY + 1;
+            if (width > 64 || height > 64 || width * height > 64) return false;
+            range = new FloorRange { MinX = (int)minX, MaxX = (int)maxX, MinY = (int)minY, MaxY = (int)maxY }; return true;
+        }
+        private static long FloorCell(int x, int y) => ((long)x << 32) | (uint)y;
+        private static void IndexFloorNode(Dictionary<long, List<Geometry>> cells, List<Geometry> fallback, Geometry node)
+        {
+            if (!TryFloorRange(node.Polygon, 0, out var range)) { fallback.Add(node); return; }
+            for (int x = range.MinX; x <= range.MaxX; x++) for (int y = range.MinY; y <= range.MaxY; y++)
+            {
+                long key = FloorCell(x, y);
+                if (!cells.TryGetValue(key, out var entries)) cells.Add(key, entries = new List<Geometry>());
+                entries.Add(node);
+            }
+        }
+        private static IEnumerable<Geometry> NearbyFloorNodes(Dictionary<long, List<Geometry>> cells, List<Geometry> fallback, List<Geometry> nodes, Geometry current)
+        {
+            if (!TryFloorRange(current.Polygon, NeighborGap + .0001f, out var range))
+            { foreach (var node in nodes) yield return node; yield break; }
+            var visited = new HashSet<Geometry>();
+            foreach (var node in fallback) if (visited.Add(node)) yield return node;
+            for (int x = range.MinX; x <= range.MaxX; x++) for (int y = range.MinY; y <= range.MaxY; y++)
+                if (cells.TryGetValue(FloorCell(x, y), out var entries))
+                    foreach (var node in entries) if (visited.Add(node)) yield return node;
+        }
         private List<Geometry> FindFloor(BasePlayer player, PlanterBox root, out bool tooLarge)
         {
             tooLarge = false; Geometry start = ReadGeometry(root);
@@ -1016,15 +1058,20 @@ namespace Oxide.Plugins
             var candidates = building == null ? Enumerable.Empty<PlanterBox>() : building.decayEntities.OfType<PlanterBox>();
             foreach (var planter in candidates)
             {
-                if (planter == null || planter.buildingID != start.Building || !CanUseFloor(player, planter)) continue;
+                if (planter == null || planter.IsDestroyed || planter.buildingID != start.Building) continue;
+                float probeTop = planter.transform.position.y + SupportProbeUp;
+                if (probeTop + .01f < start.Height - FloorTolerance || probeTop - SupportProbeLength - .01f > start.Height + FloorTolerance) continue;
+                if (!CanUseFloor(player, planter)) continue;
                 Geometry node = planter == root ? start : ReadGeometry(planter);
                 if (node != null && node.Building == start.Building && Math.Abs(node.Height - start.Height) <= FloorTolerance) nodes.Add(node);
             }
+            var cells = new Dictionary<long, List<Geometry>>(); var fallback = new List<Geometry>();
+            foreach (var node in nodes) IndexFloorNode(cells, fallback, node);
             var result = new List<Geometry> { start }; var seen = new HashSet<PlanterBox> { root }; var queue = new Queue<Geometry>(); queue.Enqueue(start);
             while (queue.Count > 0)
             {
                 Geometry current = queue.Dequeue();
-                foreach (Geometry next in nodes)
+                foreach (Geometry next in NearbyFloorNodes(cells, fallback, nodes, current))
                 {
                     if (seen.Contains(next.Planter) || PolygonGap(current.Polygon, next.Polygon) > NeighborGap + .0001f) continue;
                     seen.Add(next.Planter); result.Add(next); queue.Enqueue(next);

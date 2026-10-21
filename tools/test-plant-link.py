@@ -72,7 +72,7 @@ class PlantLink {
 METHODS = ('IsSeedOrCloneType','IsPlantable','SeedKey','CarriedItems','CarriedAmount','CanUseFloor','CropKey','HarvestCount',
            'TouchFloor','ExpireFloorModes','Capture','FruitPre','ClonePre','ClearPre','CollectFinal','BuildPre','BuildFinal','QueueTrigger',
            'GivePre','DropPre','DropPost','DropFinal','ScopedTarget','PlannerLosPre','PlacementLosPre','PlacementPre','PlacementFinal','PlacementDistance',
-           'Cross','ConvexHull','SegmentDistance','PolygonGap','FindFloor','BeginBatch','ValidBatch','ValidWork','RunBatches','CollectLinked',
+           'Cross','ConvexHull','SegmentDistance','PolygonGap','TryFloorRange','FloorCell','IndexFloorNode','NearbyFloorNodes','FindFloor','BeginBatch','ValidBatch','ValidWork','RunBatches','CollectLinked',
            'AcquireSeed','PlantLinked','FloorItemChanged','FinishBatch','RetryDrops','RestoreDropHandoff','StopLinking','DisableFloor')
 DATA = SOURCE[SOURCE.index('        private const string LinkPatchId'):SOURCE.index('        private void InitLinking')]
 
@@ -87,12 +87,13 @@ void NextTick(Action a)=>ticks.Enqueue(a);void Flush(){while(ticks.Count>0)ticks
 void Say(BasePlayer p,string key,params object[] args){if(key=="LinkSummary")Summaries.Add(args);if(key=="LinkOff"&&args[0].ToString()=="Idle")IdleNotices++;}
 string Text(BasePlayer p,string key)=>key;void PrintError(string text){Errors++;}
 static Socket_Base[] FemaleSockets(PlanterBox p)=>p.Sockets.Where(s=>s.female).ToArray();
-static Geometry ReadGeometry(PlanterBox p,bool polygon=true)=>p==null||p.IsDestroyed||!p.Supported||p.buildingID==0?null:new Geometry{Planter=p,Building=p.buildingID,Height=p.Height,Polygon=p.Polygon??Square(p.transform.position.x,p.transform.position.z),Position=p.transform.position,Rotation=p.transform.rotation};
+static Geometry ReadGeometry(PlanterBox p,bool polygon=true){geometryReads++;return p==null||p.IsDestroyed||!p.Supported||p.buildingID==0?null:new Geometry{Planter=p,Building=p.buildingID,Height=p.Height,Polygon=p.Polygon??Square(p.transform.position.x,p.transform.position.z),Position=p.transform.position,Rotation=p.transform.rotation};}
 static Vector2[] Square(float x,float z)=>new[]{new Vector2(x-1.4f,z-1.4f),new Vector2(x+1.4f,z-1.4f),new Vector2(x+1.4f,z+1.4f),new Vector2(x-1.4f,z+1.4f)};
 public static void GiveForTest(BasePlayer p,Item i)=>GivePre(p,i);
 public static int DropBeforeTest(Item i,ref Vector3 p,ref Vector3 v){int s;DropPre(i,ref p,ref v,out s);return s;}
 public static void DropAfterTest(Item i,BaseEntity e,int s)=>DropPost(i,e,s);
 public static void HandForTest(BasePlayer p,Item o,Item n)=>linkInstance?.FloorItemChanged(p,o,n);
+static long polygonTests, geometryReads;
 static int checks;static void Check(bool b,string label){checks++;if(!b)throw new Exception(label);}
 static (PlantLink t,BasePlayer p,PlanterBox root,FloorMode mode) Setup(){BaseNetworkable.serverEntities.Clear();Time.realtimeSinceStartup=100;var t=new PlantLink{linkingReady=true};linkInstance=t;var p=new BasePlayer();var root=AddPlanter(0);var mode=new FloorMode{Player=p,LastActivity=Time.realtimeSinceStartup,Actions=LinkAction.Harvest|LinkAction.Clone|LinkAction.Plant|LinkAction.Clear};t.floors[p.userID]=mode;return(t,p,root,mode);}
 static PlanterBox AddPlanter(float x,float y=0,uint building=1){var p=new PlanterBox{buildingID=building,Height=y};p.transform.position=new Vector3(x,y,0);p.net.ID.Value=(ulong)BaseNetworkable.serverEntities.Count+1;BaseNetworkable.serverEntities.Add(p);return p;}
@@ -101,6 +102,33 @@ static Item Seed(BasePlayer p,int amount=1,int? genes=17,string type="clone.pump
 static Trigger PlantTrigger(BasePlayer p,PlanterBox root,FloorMode mode,Item seed,bool exhausted=false){if(exhausted){seed.amount=0;seed.Removed=true;seed.parent?.itemList.Remove(seed);seed.parent=null;p.Held=null;}else p.Held=seed;root.Occupied.Add(root.Sockets[0]);p.Planner=new Planner{Player=p};return new Trigger{Player=p,Root=root,Mode=mode,Action=LinkAction.Plant,Key=seed.info.shortname+":"+(seed.instanceData==null?"none":"gene:"+seed.instanceData.dataInt),Seed=seed,SeedAmount=seed.amount+1,SelectedAfter=p.Held};}
 static void ManualHarvest(PlantLink t,BasePlayer p,GrowableEntity c){Trigger s;FruitPre(c,p,false,out s);c.PickFruit(p);CollectFinal(c,s,null);t.Flush();}
 static void Drain(PlantLink t){for(int i=0;i<1000&&t.batches.Count>0;i++)t.RunBatches();Check(t.batches.Count==0,"batch eventually stops");}
+        private List<Geometry> FindFloorReference(BasePlayer player, PlanterBox root, out bool tooLarge)
+        {
+            tooLarge = false; Geometry start = ReadGeometry(root);
+            if (start == null || !CanUseFloor(player, root)) return new List<Geometry>();
+            var nodes = new List<Geometry>();
+            var building = BuildingManager.server.GetBuilding(start.Building);
+            var candidates = building == null ? Enumerable.Empty<PlanterBox>() : building.decayEntities.OfType<PlanterBox>();
+            foreach (var planter in candidates)
+            {
+                if (planter == null || planter.buildingID != start.Building || !CanUseFloor(player, planter)) continue;
+                Geometry node = planter == root ? start : ReadGeometry(planter);
+                if (node != null && node.Building == start.Building && Math.Abs(node.Height - start.Height) <= FloorTolerance) nodes.Add(node);
+            }
+            var result = new List<Geometry> { start }; var seen = new HashSet<PlanterBox> { root }; var queue = new Queue<Geometry>(); queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                Geometry current = queue.Dequeue();
+                foreach (Geometry next in nodes)
+                {
+                    if (seen.Contains(next.Planter) || PolygonGap(current.Polygon, next.Polygon) > NeighborGap + .0001f) continue;
+                    seen.Add(next.Planter); result.Add(next); queue.Enqueue(next);
+                    if (result.Count > MaxLinkedPlanters) { tooLarge = true; return new List<Geometry>(); }
+                }
+            }
+            return result.OrderBy(n => Vector3.SqrMagnitude(n.Planter.transform.position - root.transform.position)).ThenBy(n => n.Planter.net.ID.Value).ToList();
+        }
+
 static void Main(){
 var x=Setup();AddPlanter(3);AddPlanter(6);AddPlanter(6,3);AddPlanter(9,0,2);bool huge;Check(x.t.FindFloor(x.p,x.root,out huge).Count==3&&!huge,"BFS follows same-floor chain, excludes upper floor and neighboring building");
 x=Setup();AddPlanter(3,.3f);AddPlanter(6,.6f);Check(x.t.FindFloor(x.p,x.root,out huge).Count==2,"height anchored at root, no stair drift");
@@ -142,6 +170,12 @@ x=Setup();seed=Seed(x.p,10);trigger=PlantTrigger(x.p,x.root,x.mode,seed);x.t.Beg
 x=Setup();manual=Crop(x.root);Time.realtimeSinceStartup=129;FruitPre(manual,x.p,false,out state);manual.PickFruit(x.p);CollectFinal(manual,state,null);x.mode.LastActivity=100;Time.realtimeSinceStartup=130;x.t.RunBatches();x.t.Flush();Check(x.t.pendingTriggers.Count==0&&x.t.batches.Count==0,"idle closure clears deferred trigger");
 x=Setup();manual=Crop(x.root);var second=Crop(x.root);ManualHarvest(x.t,x.p,manual);Time.realtimeSinceStartup=129;ManualHarvest(x.t,x.p,second);Check(x.mode.LastActivity==129&&x.t.batches.Count==1&&x.t.pendingTriggers.Count==0,"manual success during a batch renews timer without queueing another batch");
 x=Setup();var stale=x.mode;x.t.DisableFloor(x.p.userID,"Manual",false);x.t.floors[x.p.userID]=new FloorMode{Player=x.p,LastActivity=100};Time.realtimeSinceStartup=129;x.t.TouchFloor(stale);Check(x.t.floors[x.p.userID].LastActivity==100,"stale callback cannot renew replacement mode");
+
+x=Setup();for(int i=1;i<50;i++)AddPlanter(i*3);for(int i=0;i<10000;i++)AddPlanter(100000+i*10);polygonTests=0;var indexed=x.t.FindFloor(x.p,x.root,out huge);long fast=polygonTests;polygonTests=0;bool slowHuge;var reference=x.t.FindFloorReference(x.p,x.root,out slowHuge);Check(!huge&&!slowHuge&&indexed.Select(g=>g.Planter.net.ID.Value).SequenceEqual(reference.Select(g=>g.Planter.net.ID.Value)),"indexed connectivity matches original order beside 10000 disconnected same-building planters");Check(fast<1000&&polygonTests>400000,"grid avoids unrelated polygon comparisons before execution begins");
+x=Setup();for(int i=1;i<50;i++)AddPlanter(i*3);for(int i=0;i<10000;i++)AddPlanter(100000+i*10,3);geometryReads=0;indexed=x.t.FindFloor(x.p,x.root,out huge);long reads=geometryReads;geometryReads=0;reference=x.t.FindFloorReference(x.p,x.root,out slowHuge);Check(indexed.Select(g=>g.Planter.net.ID.Value).SequenceEqual(reference.Select(g=>g.Planter.net.ID.Value))&&reads<=50&&geometryReads>10000,"existing ray range excludes upper floors before footprint/physics preparation without changing reachability");
+var rng=new Random(741);for(int scenario=0;scenario<50;scenario++){x=Setup();for(int i=0;i<80;i++){var node=AddPlanter(rng.Next(-20,21),rng.Next(4)==0?.5f:0);node.transform.position.z=rng.Next(-20,21);float px=node.transform.position.x,pz=node.transform.position.z;node.Polygon=i%4==0?new[]{new Vector2(px-1,pz-1),new Vector2(px+2,pz-1),new Vector2(px,pz+2)}:Square(px,pz);if(i%9==0)node.TC.Authorized=false;}indexed=x.t.FindFloor(x.p,x.root,out huge);reference=x.t.FindFloorReference(x.p,x.root,out slowHuge);Check(huge==slowHuge&&indexed.Select(g=>g.Planter.net.ID.Value).SequenceEqual(reference.Select(g=>g.Planter.net.ID.Value)),"randomized footprint/permission/floor connectivity preserves original final ordering");}
+x=Setup();var giant=AddPlanter(100);giant.Polygon=new[]{new Vector2(-100,-1),new Vector2(100,-1),new Vector2(100,1),new Vector2(-100,1)};AddPlanter(101.5f);indexed=x.t.FindFloor(x.p,x.root,out huge);reference=x.t.FindFloorReference(x.p,x.root,out slowHuge);Check(indexed.Select(g=>g.Planter.net.ID.Value).SequenceEqual(reference.Select(g=>g.Planter.net.ID.Value)),"oversized footprints fall back without changing graph reachability");
+foreach(float boundary in new[]{-4.3001f,-3.3001f,-.3001f,.3001f,3.3001f,4.3001f}){x=Setup();var edge=AddPlanter(boundary);edge.Polygon=new[]{new Vector2(boundary-.5f,-1),new Vector2(boundary+.5f,-1),new Vector2(boundary+.5f,1),new Vector2(boundary-.5f,1)};indexed=x.t.FindFloor(x.p,x.root,out huge);reference=x.t.FindFloorReference(x.p,x.root,out slowHuge);Check(indexed.Count==reference.Count,"grid-cell edges and negative coordinates preserve original gap decisions");}
 Console.WriteLine(checks+" production PlantLink behavior checks passed (stand-ins, not live acceptance).");
 }
 }
@@ -184,7 +218,9 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dotnet',default='dotnet')
     args=parser.parse_args()
-    run(args.dotnet,STUBS+DATA+'\n'.join(member(n) for n in METHODS)+HARNESS)
+    program=STUBS+DATA+'\n'.join(member(n) for n in METHODS)+HARNESS
+    program=program.replace('private static float PolygonGap(Vector2[] a, Vector2[] b)\n        {','private static float PolygonGap(Vector2[] a, Vector2[] b)\n        { polygonTests++;')
+    run(args.dotnet,program)
     check_native(args.dotnet)
 
 
