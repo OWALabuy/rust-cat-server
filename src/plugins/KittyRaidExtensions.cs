@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.3.1")]
+    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.4.0")]
     [Description("Difficulty pools, private raid territories and Economics purchases for the GPL free RaidableBases.")]
     public class KittyRaidExtensions : RustPlugin
     {
@@ -163,6 +163,26 @@ namespace Oxide.Plugins
         private readonly Dictionary<string, int> purchaseOrder = new Dictionary<string, int>();
         private readonly Dictionary<string, Purchase> publicSlots = new Dictionary<string, Purchase>();
         // END KITTY LIVE INDEXES
+        // BEGIN KITTY POLL STATE
+        private readonly LinkedList<Purchase> openPoll = new LinkedList<Purchase>(), refundPoll = new LinkedList<Purchase>();
+        private readonly Dictionary<string, LinkedListNode<Purchase>> openPollNodes = new Dictionary<string, LinkedListNode<Purchase>>(), refundPollNodes = new Dictionary<string, LinkedListNode<Purchase>>();
+        private bool pollScheduled;
+        private int pollPhase, openRemaining, refundRemaining, queuedPollCount;
+        private IEnumerator<KeyValuePair<string, int>> refillSlots;
+        private readonly Dictionary<string, string> indexedStates = new Dictionary<string, string>();
+        private double maximumPollMs;
+        // END KITTY POLL STATE
+        private void IndexPoll(Purchase purchase)
+        {
+            if (indexedStates.TryGetValue(purchase.Id, out string previous) && previous == "queued") queuedPollCount--;
+            indexedStates[purchase.Id] = purchase.State;
+            if (purchase.State == "queued") queuedPollCount++;
+            bool open = Policy.IsOpen(purchase.State), refund = purchase.State == "refund_due";
+            if (open && !openPollNodes.ContainsKey(purchase.Id)) openPollNodes.Add(purchase.Id, openPoll.AddLast(purchase));
+            else if (!open && openPollNodes.TryGetValue(purchase.Id, out var node)) { openPoll.Remove(node); openPollNodes.Remove(purchase.Id); }
+            if (refund && !refundPollNodes.ContainsKey(purchase.Id)) refundPollNodes.Add(purchase.Id, refundPoll.AddLast(purchase));
+            else if (!refund && refundPollNodes.TryGetValue(purchase.Id, out var due)) { refundPoll.Remove(due); refundPollNodes.Remove(purchase.Id); }
+        }
         private void RemoveRaidMember(ulong member, string id)
         {
             if (!memberRaids.TryGetValue(member, out var raids)) return;
@@ -203,6 +223,7 @@ namespace Oxide.Plugins
                 if (!ownerReviews.TryGetValue(purchase.Owner, out reviews)) ownerReviews.Add(purchase.Owner, reviews = new HashSet<string>());
                 reviews.Add(purchase.Id);
             }
+            IndexPoll(purchase);
         }
         private Purchase FindPurchase(string id)
         { return id != null && purchasesById.TryGetValue(id, out var purchase) ? purchase : null; }
@@ -223,6 +244,7 @@ namespace Oxide.Plugins
         }
         private void RebuildPurchaseIndexes()
         {
+            openPoll.Clear(); refundPoll.Clear(); openPollNodes.Clear(); refundPollNodes.Clear(); indexedStates.Clear(); queuedPollCount = 0;
             purchasesById.Clear(); privateOpen.Clear(); publicOpen.Clear(); refundWork.Clear(); memberRaids.Clear(); ownerReviews.Clear(); indexedMembers.Clear(); indexedOwners.Clear(); purchaseOrder.Clear(); publicSlots.Clear();
             foreach (var purchase in ledger.Purchases)
             {
@@ -547,88 +569,131 @@ namespace Oxide.Plugins
 
         private void Tick()
         {
-            if (!initialized || ledgerFailed || stopping) return;
+            if (!initialized || ledgerFailed || stopping || pollPhase != 0) return;
+            openRemaining = openPoll.Count; refundRemaining = Math.Min(8, refundPoll.Count);
+            pollPhase = 1; SchedulePoll();
+        }
+        private void SchedulePoll()
+        {
+            if (pollScheduled || pollPhase == 0 || !initialized || ledgerFailed || stopping) return;
+            pollScheduled = true; timer.Once(.02f, ContinuePoll);
+        }
+        private void ContinuePoll()
+        {
+            pollScheduled = false;
+            if (!initialized || ledgerFailed || stopping) { pollPhase = 0; return; }
+            if (!RewardFrameBudget.TryTake(Time.frameCount)) { SchedulePoll(); return; }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                TickPublic();
-                foreach (var purchase in privateOpen.Values.Concat(refundWork.Values).ToArray())
+                if (pollPhase == 2)
+                { if (RefillPublic()) { refillSlots?.Dispose(); refillSlots = null; pollPhase = 0; } return; }
+                for (int i = 0; i < 8 && (i == 0 || clock.Elapsed.TotalMilliseconds < 2d); i++)
                 {
-                    if (purchase.Public) continue;
-                    if (purchase.State == "refund_due") { Refund(purchase); continue; }
-                    if (purchase.State != "queued" && purchase.State != "active") continue;
-                    if (!BridgeReady()) continue; // Preserve cached protection until the core returns.
-                    var status = Status(purchase);
-                    if (status.HasLocation && status.State != "ended" && status.State != "cancelled")
-                        zones[purchase.Id] = new Zone { Purchase = purchase, Center = new Vector3(status.X, status.Y, status.Z), Radius = status.Radius };
-                    if (purchase.State == "queued" && status.Delivered)
+                    Purchase purchase;
+                    if (openRemaining > 0 && openPoll.First != null)
                     {
-                        purchase.State = "active";
-                        purchase.Delivered = Now;
-                        RaidableBases.Call("KittySetDeadline", purchase.Id, purchase.Delivered + settings.MaxRaidMinutes * 60L);
-                        ledger.Cooldowns[purchase.Owner] = Now + settings.CooldownSeconds;
-                        SaveLedger(purchase);
-                        Notify(purchase, $"基地已就绪！{purchase.Pool} / {purchase.Template}，坐标 X={status.X:0} Z={status.Z:0}。地图上可查看基地标记。仅购买时的队友可进入。");
+                        var node = openPoll.First; openPoll.RemoveFirst(); openPoll.AddLast(node); openRemaining--; purchase = node.Value;
+                        string previous = purchase.State;
+                        if (purchase.Public) PollPublic(purchase); else PollPrivate(purchase);
+                        if (purchase.State != previous) break;
                     }
-                    if (status.State == "missing" || status.State == "ended" || status.State == "cancelled")
+                    else if (refundRemaining > 0 && refundPoll.First != null)
                     {
-                        if (purchase.State == "queued") CancelAndRefund(purchase, "生成未完成或服务器重启");
-                        else Close(purchase);
+                        openRemaining = 0;
+                        var node = refundPoll.First; refundPoll.RemoveFirst(); refundPoll.AddLast(node); refundRemaining--; purchase = node.Value;
+                        Refund(purchase); break;
                     }
-                    else if (purchase.State == "queued" && Now - purchase.Created >= settings.SpawnTimeoutSeconds)
-                        CancelAndRefund(purchase, "生成超时");
-                    else if (purchase.State == "active" && Now - purchase.Delivered >= settings.MaxRaidMinutes * 60L)
-                    {
-                        if (Equals(RaidableBases.Call("KittyCancel", purchase.Id), true)) Close(purchase);
-                    }
+                    else { openRemaining = refundRemaining = 0; break; }
+                    if (!initialized || ledgerFailed || stopping) { pollPhase = 0; return; }
                 }
+                if (openRemaining <= 0 && refundRemaining <= 0 || openPoll.Count == 0 && refundPoll.Count == 0) pollPhase = 2;
             }
-            catch (Exception ex) { PrintError("Raid tick: " + ex); }
+            catch (Exception ex) { refillSlots?.Dispose(); refillSlots = null; pollPhase = 0; PrintError("Raid polling stopped for this cycle: " + ex); }
+            finally { maximumPollMs = Math.Max(maximumPollMs, clock.Elapsed.TotalMilliseconds); SchedulePoll(); }
         }
+        private void PollPrivate(Purchase purchase)
+        {
+            if (purchase.Public) return;
+            if (purchase.State == "refund_due") { Refund(purchase); return; }
+            if (purchase.State != "queued" && purchase.State != "active") return;
+            if (!BridgeReady()) return; // Preserve cached protection until the core returns.
+            var status = Status(purchase);
+            if (status.HasLocation && status.State != "ended" && status.State != "cancelled")
+                zones[purchase.Id] = new Zone { Purchase = purchase, Center = new Vector3(status.X, status.Y, status.Z), Radius = status.Radius };
+            if (purchase.State == "queued" && status.Delivered)
+            {
+                purchase.State = "active";
+                purchase.Delivered = Now;
+                RaidableBases.Call("KittySetDeadline", purchase.Id, purchase.Delivered + settings.MaxRaidMinutes * 60L);
+                ledger.Cooldowns[purchase.Owner] = Now + settings.CooldownSeconds;
+                SaveLedger(purchase);
+                Notify(purchase, $"基地已就绪！{purchase.Pool} / {purchase.Template}，坐标 X={status.X:0} Z={status.Z:0}。地图上可查看基地标记。仅购买时的队友可进入。");
+            }
+            if (status.State == "missing" || status.State == "ended" || status.State == "cancelled")
+            {
+                if (purchase.State == "queued") CancelAndRefund(purchase, "生成未完成或服务器重启");
+                else Close(purchase);
+            }
+            else if (purchase.State == "queued" && Now - purchase.Created >= settings.SpawnTimeoutSeconds)
+                CancelAndRefund(purchase, "生成超时");
+            else if (purchase.State == "active" && Now - purchase.Delivered >= settings.MaxRaidMinutes * 60L)
+            {
+                if (Equals(RaidableBases.Call("KittyCancel", purchase.Id), true)) Close(purchase);
+            }
+        }
+
 
         private static string EnglishDifficulty(string pool) => pool == "normal" ? "Medium" : pool == "easy" ? "Easy" : pool == "hard" ? "Hard" : pool;
 
-        private void TickPublic()
+        private void PollPublic(Purchase raid)
         {
             if (!BridgeReady()) return;
-            foreach (var raid in publicOpen.Values.ToArray())
+            var status = Status(raid);
+            if (status.HasLocation && status.State != "ended" && status.State != "cancelled")
+                zones[raid.Id] = new Zone { Purchase = raid, Center = new Vector3(status.X, status.Y, status.Z), Radius = status.Radius };
+            if (status.Delivered && raid.State == "queued")
             {
-                var status = Status(raid);
-                if (status.HasLocation && status.State != "ended" && status.State != "cancelled")
-                    zones[raid.Id] = new Zone { Purchase = raid, Center = new Vector3(status.X, status.Y, status.Z), Radius = status.Radius };
-                if (status.Delivered && raid.State == "queued")
-                {
-                    raid.State = "active"; raid.Delivered = Now; SaveLedger(raid);
-                    RaidableBases.Call("KittySetDeadline", raid.Id, raid.Delivered + settings.Public.UnclaimedMinutes * 60L);
-                    Puts("Public raid ready: " + raid.Pool + "/" + raid.Slot + " " + raid.Template);
-                }
-                bool gone = status.State == "missing" || status.State == "ended" || status.State == "cancelled";
-                bool expired = raid.State == "queued" ? Now - raid.Created >= settings.SpawnTimeoutSeconds :
-                    Now - (raid.Claimed > 0 ? raid.Claimed : raid.Delivered) >= (raid.Claimed > 0 ? settings.Public.ClaimedMinutes : settings.Public.UnclaimedMinutes) * 60L;
-                if ((gone || expired) && Equals(RaidableBases.Call("KittyCancel", raid.Id), true)) Close(raid);
+                raid.State = "active"; raid.Delivered = Now; SaveLedger(raid);
+                RaidableBases.Call("KittySetDeadline", raid.Id, raid.Delivered + settings.Public.UnclaimedMinutes * 60L);
+                Puts("Public raid ready: " + raid.Pool + "/" + raid.Slot + " " + raid.Template);
             }
-            if (!settings.Enabled || !settings.Public.Enabled || settings.Public.PauseWhenEmpty && BasePlayer.activePlayerList.Count == 0) return;
-            // One automatic request at a time; queued requests already occupy a slot.
-            if (privateOpen.Values.Any(p => p.State == "queued") || publicOpen.Values.Any(p => p.State == "queued")) return;
+            bool gone = status.State == "missing" || status.State == "ended" || status.State == "cancelled";
+            bool expired = raid.State == "queued" ? Now - raid.Created >= settings.SpawnTimeoutSeconds :
+                Now - (raid.Claimed > 0 ? raid.Claimed : raid.Delivered) >= (raid.Claimed > 0 ? settings.Public.ClaimedMinutes : settings.Public.UnclaimedMinutes) * 60L;
+            if ((gone || expired) && Equals(RaidableBases.Call("KittyCancel", raid.Id), true)) Close(raid);
+        }
+
+
+        private IEnumerable<KeyValuePair<string, int>> PublicSlotCandidates()
+        {
             foreach (var quota in settings.Public.Counts)
+                for (int slot = 0; slot < quota.Value; slot++) yield return new KeyValuePair<string, int>(quota.Key, slot);
+        }
+        private bool RefillPublic()
+        {
+            if (!BridgeReady() || !settings.Enabled || !settings.Public.Enabled || settings.Public.PauseWhenEmpty && BasePlayer.activePlayerList.Count == 0 || queuedPollCount > 0) return true;
+            if (refillSlots == null) refillSlots = PublicSlotCandidates().GetEnumerator();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int scanned = 0; scanned < 32 && (scanned == 0 || clock.Elapsed.TotalMilliseconds < 2d); scanned++)
             {
-                var pool = settings.Pools[quota.Key];
+                if (!refillSlots.MoveNext()) return true;
+                var candidate = refillSlots.Current;
+                var pool = settings.Pools[candidate.Key];
                 if (pool.Templates.Count == 0) continue;
-                for (int slot = 0; slot < quota.Value; slot++)
-                {
-                    if (publicSlots.ContainsKey(quota.Key + "/" + slot)) continue;
-                    string key = quota.Key + "/" + slot;
-                    if (ledger.PublicNext.TryGetValue(key, out var due) && due > Now) continue;
-                    var template = pool.Templates[UnityEngine.Random.Range(0, pool.Templates.Count)];
-                    if (RaidableBases.Call("KittyValidate", template, pool.LootTable) is string) return;
-                    var raid = new Purchase { Id = Guid.NewGuid().ToString("N"), Public = true, Slot = slot, Pool = quota.Key,
-                        Template = template, State = "queued", Created = Now };
-                    ledger.Purchases.Add(raid); SaveLedger(raid);
-                    var error = RaidableBases.Call("KittySpawnPublic", raid.Id, template, pool.Radius, pool.LootTable,
-                        "Public PVE | " + EnglishDifficulty(quota.Key), pool.MarkerColor) as string;
-                    if (error != null) { PrintWarning("Public spawn: " + error); Close(raid); }
-                    return;
-                }
+                string key = candidate.Key + "/" + candidate.Value;
+                if (publicSlots.ContainsKey(key) || ledger.PublicNext.TryGetValue(key, out long due) && due > Now) continue;
+                var template = pool.Templates[UnityEngine.Random.Range(0, pool.Templates.Count)];
+                if (RaidableBases.Call("KittyValidate", template, pool.LootTable) is string) return true;
+                var raid = new Purchase { Id = Guid.NewGuid().ToString("N"), Public = true, Slot = candidate.Value, Pool = candidate.Key,
+                    Template = template, State = "queued", Created = Now };
+                ledger.Purchases.Add(raid); SaveLedger(raid);
+                var error = RaidableBases.Call("KittySpawnPublic", raid.Id, template, pool.Radius, pool.LootTable,
+                    "Public PVE | " + EnglishDifficulty(candidate.Key), pool.MarkerColor) as string;
+                if (error != null) { PrintWarning("Public spawn: " + error); Close(raid); }
+                return true;
             }
+            return false;
         }
 
         private object OnKittyRaidClaim(string requestId, BasePlayer player)
@@ -659,7 +724,7 @@ namespace Oxide.Plugins
         private void PublicStatus(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && !arg.IsAdmin) return;
-            arg.ReplyWith("Enabled=" + settings.Public.Enabled + "\n" + string.Join("\n", settings.Public.Counts.Select(q =>
+            arg.ReplyWith("Enabled=" + settings.Public.Enabled + "; pollOpen=" + openPoll.Count + "; refundWork=" + refundPoll.Count + "; maximumPollMs=" + maximumPollMs.ToString("F2", CultureInfo.InvariantCulture) + "; largestBankSnapshot=" + largestBankSnapshot + "\n" + string.Join("\n", settings.Public.Counts.Select(q =>
                 q.Key + ": " + publicOpen.Values.Count(p => p.Pool == q.Key && p.State == "active") + " active, " +
                 publicOpen.Values.Count(p => p.Pool == q.Key && p.State == "queued") + " queued / " + q.Value)));
         }
@@ -856,7 +921,7 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
-            stopping = true;
+            stopping = true; pollPhase = 0; pollScheduled = false; refillSlots?.Dispose(); refillSlots = null;
             if (ledger == null) return;
             // Cleanup continues even when storage fails. Refunds require a durable intent; cancellation does not.
             foreach (var purchase in privateOpen.Values.Concat(publicOpen.Values).Where(p => p.State == "queued" || p.State == "active").ToArray())
@@ -1038,5 +1103,29 @@ private static class AccountSnapshot
     }
 }
 // END LOCAL ACCOUNT SNAPSHOT
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }
