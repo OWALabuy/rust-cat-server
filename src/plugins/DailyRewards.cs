@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Oxide.Core;
@@ -10,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Daily Rewards", "OWALabuy", "0.4.0")]
+    [Info("Daily Rewards", "OWALabuy", "0.4.1")]
     [Description("Daily sign-in, playtime rewards and a free draw in one panel.")]
     public class DailyRewards : RustPlugin
     {
@@ -173,6 +174,147 @@ namespace Oxide.Plugins
             public HashSet<string> EventClaims = new HashSet<string>();
         }
 
+        // BEGIN DAILY LIVE INDEXES
+        private sealed class ClaimCounts { public int Pending, Review; }
+        private readonly Dictionary<long, Claim> claimsById = new Dictionary<long, Claim>();
+        private readonly Dictionary<ulong, SortedSet<Claim>> unpaidByPlayer = new Dictionary<ulong, SortedSet<Claim>>();
+        private readonly Dictionary<ulong, ClaimCounts> claimCounts = new Dictionary<ulong, ClaimCounts>();
+        private readonly Dictionary<ulong, Dictionary<string, List<Claim>>> claimsBySource = new Dictionary<ulong, Dictionary<string, List<Claim>>>();
+        private readonly Dictionary<string, List<Claim>> eventClaimsIndex = new Dictionary<string, List<Claim>>();
+        private readonly Dictionary<string, HashSet<Ticket>> pendingEventTickets = new Dictionary<string, HashSet<Ticket>>();
+        private readonly Dictionary<ulong, Claim> latestDrawIndex = new Dictionary<ulong, Claim>();
+        private readonly Dictionary<long, Ticket> ticketsById = new Dictionary<long, Ticket>();
+        private readonly Dictionary<ulong, SortedSet<Ticket>> availableByPlayer = new Dictionary<ulong, SortedSet<Ticket>>(), pendingByPlayer = new Dictionary<ulong, SortedSet<Ticket>>();
+        private readonly SortedSet<Ticket> ticketExpiry = new SortedSet<Ticket>(Comparer<Ticket>.Create((a, b) => { int compared = a.ExpiresUtc.CompareTo(b.ExpiresUtc); return compared != 0 ? compared : a.Id.CompareTo(b.Id); }));
+        private DateTime ticketIndexUtc = DateTime.MinValue;
+        // END DAILY LIVE INDEXES
+        private static string EventSourceKey(string source)
+        {
+            if (source == null || !source.StartsWith("event-", StringComparison.Ordinal)) return null;
+            int end = source.EndsWith("-coins", StringComparison.Ordinal) ? source.Length - 6 : Math.Max(source.LastIndexOf("-item-", StringComparison.Ordinal), source.LastIndexOf("-ticket-", StringComparison.Ordinal));
+            return end > 6 ? source.Substring(6, end - 6) : null;
+        }
+        private void IndexNewClaim(Claim claim)
+        {
+            if (claim == null || claim.Id < 1 || claim.PlayerId == 0 || claim.Amount < 1 || claim.Shortname == null ||
+                claim.State != "pending" && claim.State != "delivering" && claim.State != "paid" || claimsById.ContainsKey(claim.Id)) throw new Exception("Invalid/duplicate claim identity or state.");
+            claimsById.Add(claim.Id, claim);
+            if (!claimCounts.ContainsKey(claim.PlayerId)) claimCounts.Add(claim.PlayerId, new ClaimCounts());
+            if (claim.Source != null)
+            {
+                if (!claimsBySource.TryGetValue(claim.PlayerId, out var sources)) claimsBySource.Add(claim.PlayerId, sources = new Dictionary<string, List<Claim>>());
+                if (!sources.TryGetValue(claim.Source, out var matches)) sources.Add(claim.Source, matches = new List<Claim>());
+                matches.Add(claim);
+                if (claim.Source.StartsWith("draw-", StringComparison.Ordinal)) latestDrawIndex[claim.PlayerId] = claim;
+                string eventKey = EventSourceKey(claim.Source);
+                if (eventKey != null)
+                {
+                    if (!eventClaimsIndex.TryGetValue(eventKey, out var claims)) eventClaimsIndex.Add(eventKey, claims = new List<Claim>());
+                    claims.Add(claim);
+                }
+            }
+            AddUnpaidClaim(claim);
+        }
+        private void AddUnpaidClaim(Claim claim)
+        {
+            if (claim.State == "paid") return;
+            if (!unpaidByPlayer.TryGetValue(claim.PlayerId, out var pending)) unpaidByPlayer.Add(claim.PlayerId, pending = new SortedSet<Claim>(Comparer<Claim>.Create((a, b) => b.Id.CompareTo(a.Id))));
+            pending.Add(claim);
+            if (claim.State == "pending") claimCounts[claim.PlayerId].Pending++;
+            else claimCounts[claim.PlayerId].Review++;
+        }
+        private void SetClaimState(Claim claim, string state)
+        {
+            if (claim.State == state) return;
+            var counts = claimCounts[claim.PlayerId];
+            if (claim.State == "pending") counts.Pending--; else if (claim.State == "delivering") counts.Review--;
+            if (unpaidByPlayer.TryGetValue(claim.PlayerId, out var pending))
+            { pending.Remove(claim); if (pending.Count == 0) unpaidByPlayer.Remove(claim.PlayerId); }
+            claim.State = state; AddUnpaidClaim(claim);
+        }
+        private IEnumerable<Claim> UnpaidClaims(ulong player, bool oldestFirst = false)
+        {
+            if (!unpaidByPlayer.TryGetValue(player, out var pending)) return Array.Empty<Claim>();
+            return oldestFirst ? pending.Reverse() : pending;
+        }
+        private IEnumerable<Claim> EventClaims(string key)
+        { return eventClaimsIndex.TryGetValue(key, out var claims) ? claims : (IEnumerable<Claim>)Array.Empty<Claim>(); }
+        private void IndexTicket(Ticket ticket)
+        {
+            ticketsById[ticket.Id] = ticket;
+            if (availableByPlayer.TryGetValue(ticket.PlayerId, out var available)) available.Remove(ticket);
+            if (pendingByPlayer.TryGetValue(ticket.PlayerId, out var pending)) pending.Remove(ticket);
+            ticketExpiry.Remove(ticket);
+            string eventKey = EventSourceKey(ticket.Source);
+            if (eventKey != null)
+            {
+                if (pendingEventTickets.TryGetValue(eventKey, out var events))
+                { events.Remove(ticket); if (events.Count == 0) pendingEventTickets.Remove(eventKey); }
+                if (ticket.DrawClaimId == 0 && ticket.PendingActivation)
+                {
+                    if (!pendingEventTickets.TryGetValue(eventKey, out events)) pendingEventTickets.Add(eventKey, events = new HashSet<Ticket>());
+                    events.Add(ticket);
+                }
+            }
+            if (ticket.DrawClaimId != 0) { TrimTicketSets(ticket.PlayerId); return; }
+            if (ticket.PendingActivation)
+            {
+                if (pending == null) pendingByPlayer.Add(ticket.PlayerId, pending = new SortedSet<Ticket>(Comparer<Ticket>.Create((a, b) => a.Id.CompareTo(b.Id))));
+                pending.Add(ticket);
+            }
+            else if (ticket.ExpiresUtc > ticketIndexUtc)
+            {
+                if (available == null) availableByPlayer.Add(ticket.PlayerId, available = new SortedSet<Ticket>(ticketExpiry.Comparer));
+                available.Add(ticket); ticketExpiry.Add(ticket);
+            }
+            TrimTicketSets(ticket.PlayerId);
+        }
+        private void TrimTicketSets(ulong player)
+        {
+            if (availableByPlayer.TryGetValue(player, out var available) && available.Count == 0) availableByPlayer.Remove(player);
+            if (pendingByPlayer.TryGetValue(player, out var pending) && pending.Count == 0) pendingByPlayer.Remove(player);
+        }
+        private void RebuildTicketIndexes(DateTime now)
+        {
+            availableByPlayer.Clear(); pendingByPlayer.Clear(); ticketExpiry.Clear(); ticketsById.Clear(); pendingEventTickets.Clear(); ticketIndexUtc = now;
+            foreach (var ticket in data.Tickets)
+            {
+                if (ticket == null || ticket.Id < 1 || ticket.PlayerId == 0 || ticketsById.ContainsKey(ticket.Id)) throw new Exception("Invalid/duplicate ticket identity.");
+                IndexTicket(ticket);
+            }
+            if (ticketsById.Count > 0 && data.NextTicketId <= ticketsById.Keys.Max()) throw new Exception("Ticket counter overlaps existing IDs.");
+        }
+        private void RefreshTicketClock(DateTime now)
+        {
+            // A backwards UTC correction rebuilds once to preserve the original expiry rules.
+            if (now < ticketIndexUtc) RebuildTicketIndexes(now);
+            ticketIndexUtc = now;
+        }
+        private SortedSet<Ticket> AvailableTicketSet(ulong player, DateTime now)
+        {
+            RefreshTicketClock(now);
+            if (!availableByPlayer.TryGetValue(player, out var available)) return null;
+            while (available.Count > 0 && available.Min.ExpiresUtc <= now)
+            { var expired = available.Min; available.Remove(expired); ticketExpiry.Remove(expired); }
+            TrimTicketSets(player); return available;
+        }
+        private void PruneTicketIndex(DateTime now)
+        {
+            RefreshTicketClock(now);
+            for (int i = 0; i < 128 && ticketExpiry.Count > 0 && ticketExpiry.Min.ExpiresUtc <= now; i++)
+            {
+                var expired = ticketExpiry.Min; ticketExpiry.Remove(expired);
+                if (availableByPlayer.TryGetValue(expired.PlayerId, out var available)) available.Remove(expired);
+                TrimTicketSets(expired.PlayerId);
+            }
+        }
+        private void RebuildDailyIndexes(DateTime now)
+        {
+            claimsById.Clear(); unpaidByPlayer.Clear(); claimCounts.Clear(); claimsBySource.Clear(); eventClaimsIndex.Clear(); latestDrawIndex.Clear();
+            foreach (var claim in data.Claims) IndexNewClaim(claim);
+            if (claimsById.Count > 0 && data.NextClaimId <= claimsById.Keys.Max()) throw new Exception("Claim counter overlaps existing IDs.");
+            RebuildTicketIndexes(now);
+        }
         private Settings settings;
         private SavedData data;
         private bool ready;
@@ -401,6 +543,9 @@ namespace Oxide.Plugins
                     if (record == null || record.CycleNumber < 1 || record.CycleProgress < 0 ||
                         record.CycleProgress > 7 || record.LastCycleDay < 0 || record.LastCycleDay > 8)
                     { PrintError("Eight-day progress is invalid; disabled to protect rewards."); data = null; break; }
+            if (data != null)
+                try { RebuildDailyIndexes(DateTime.UtcNow); }
+                catch (Exception ex) { PrintError("Daily indexes invalid; original data preserved: " + ex); data = null; }
         }
 
         private void OnServerInitialized()
@@ -423,7 +568,7 @@ namespace Oxide.Plugins
             foreach (var player in BasePlayer.activePlayerList) TrackPlayer(player);
             timer.Every(10f, Tick);
             int interrupted = 0;
-            foreach (var claim in data.Claims) if (claim.State == "delivering") interrupted++;
+            foreach (var counts in claimCounts.Values) interrupted += counts.Review;
             if (interrupted > 0) PrintWarning(interrupted + " daily claim(s) require dailyrewards.claims and dailyrewards.resolve.");
         }
 
@@ -463,8 +608,8 @@ namespace Oxide.Plugins
             if (record.ReminderDay == record.Day) return;
             bool due = !record.Signed && record.Seconds >= settings.SignInMinutes * 60;
             if (!due)
-                foreach (var claim in data.Claims)
-                    if (claim.PlayerId == player.userID && claim.State == "pending") { due = true; break; }
+                foreach (var claim in UnpaidClaims(player.userID))
+                    if (claim.State == "pending") { due = true; break; }
             if (!due)
             {
                 if (ActivateTickets(player.userID, now) && !SaveData()) return;
@@ -518,6 +663,7 @@ namespace Oxide.Plugins
         {
             if (!ready) return;
             var now = DateTime.UtcNow;
+            PruneTicketIndex(now);
             bool bound = false;
             foreach (var gift in settings.EventGifts)
                 if (gift.Enabled && gift.Schedule.WipeScope == "openingWipeOnly" &&
@@ -592,9 +738,10 @@ namespace Oxide.Plugins
         private void AddTicket(ulong id, string source, DateTime now)
         {
             if (AvailableTickets(id, now) >= settings.MaxTickets) return;
-            data.Tickets.Add(new Ticket { Id = data.NextTicketId++, PlayerId = id,
+            var ticket = new Ticket { Id = data.NextTicketId++, PlayerId = id,
                 Source = source, PoolId = "daily", EarnedUtc = now,
-                ExpiresUtc = NextResetUtc(now).AddDays(settings.TicketDays - 1) });
+                ExpiresUtc = NextResetUtc(now).AddDays(settings.TicketDays - 1) };
+            data.Tickets.Add(ticket); IndexTicket(ticket);
         }
 
         private void GrantEventTicket(ulong id, string source, DrawGrant grant, DateTime now)
@@ -602,7 +749,7 @@ namespace Oxide.Plugins
             var ticket = new Ticket { Id = data.NextTicketId++, PlayerId = id, Source = source,
                 PoolId = grant.PoolId, EarnedUtc = now, LifetimeResetCycles = grant.LifetimeResetCycles,
                 PendingActivation = true };
-            data.Tickets.Add(ticket);
+            data.Tickets.Add(ticket); IndexTicket(ticket);
             ActivateTickets(id, now);
         }
 
@@ -611,12 +758,12 @@ namespace Oxide.Plugins
             int slots = settings.MaxTickets - AvailableTickets(id, now);
             bool changed = false;
             if (slots <= 0) return false;
-            foreach (var ticket in data.Tickets)
+            if (!pendingByPlayer.TryGetValue(id, out var pending)) return false;
+            foreach (var ticket in pending.Take(slots).ToArray())
             {
-                if (slots == 0) break;
-                if (ticket.PlayerId != id || ticket.DrawClaimId != 0 || !ticket.PendingActivation) continue;
                 ticket.PendingActivation = false;
                 ticket.ExpiresUtc = NextResetUtc(now).AddDays(ticket.LifetimeResetCycles - 1);
+                IndexTicket(ticket);
                 changed = true;
                 slots--;
             }
@@ -624,29 +771,15 @@ namespace Oxide.Plugins
         }
 
         private int PendingTickets(ulong id)
-        {
-            int count = 0;
-            foreach (var ticket in data.Tickets)
-                if (ticket.PlayerId == id && ticket.DrawClaimId == 0 && ticket.PendingActivation) count++;
-            return count;
-        }
-
+        { return pendingByPlayer.TryGetValue(id, out var pending) ? pending.Count : 0; }
         private int AvailableTickets(ulong id, DateTime now)
-        {
-            int count = 0;
-            foreach (var ticket in data.Tickets)
-                if (ticket.PlayerId == id && ticket.DrawClaimId == 0 && !ticket.PendingActivation && ticket.ExpiresUtc > now) count++;
-            return count;
-        }
-
+        { return AvailableTicketSet(id, now)?.Count ?? 0; }
         private Ticket OldestTicket(ulong id, DateTime now)
         {
-            Ticket oldest = null;
-            foreach (var ticket in data.Tickets)
-                if (ticket.PlayerId == id && ticket.DrawClaimId == 0 && !ticket.PendingActivation && ticket.ExpiresUtc > now &&
-                    (ticket.PoolId == null || ticket.PoolId == "daily") &&
-                    (oldest == null || ticket.ExpiresUtc < oldest.ExpiresUtc)) oldest = ticket;
-            return oldest;
+            var available = AvailableTicketSet(id, now);
+            if (available != null) foreach (var ticket in available)
+                if (ticket.PoolId == null || ticket.PoolId == "daily") return ticket;
+            return null;
         }
 
         private Claim CreateClaim(ulong id, string source, Reward reward, DateTime now)
@@ -655,7 +788,7 @@ namespace Oxide.Plugins
                 Shortname = reward.Shortname, Amount = reward.Amount, NameZh = reward.NameZh,
                 NameEn = reward.NameEn, HeliTier = reward.HeliTier,
                 State = "pending", CreatedUtc = now };
-            data.Claims.Add(claim);
+            data.Claims.Add(claim); IndexNewClaim(claim);
             return claim;
         }
 
@@ -769,13 +902,9 @@ namespace Oxide.Plugins
         private int EventPendingCount(EventGift gift, ulong playerId)
         {
             int count = 0;
-            string source = "event-" + EventKey(gift, playerId) + "-";
-            foreach (var claim in data.Claims)
-                if (claim.PlayerId == playerId && claim.Source != null && claim.Source.StartsWith(source, StringComparison.Ordinal) &&
-                    claim.State != "paid") count++;
-            foreach (var ticket in data.Tickets)
-                if (ticket.PlayerId == playerId && ticket.PendingActivation && ticket.Source != null &&
-                    ticket.Source.StartsWith(source, StringComparison.Ordinal)) count++;
+            foreach (var claim in EventClaims(EventKey(gift, playerId)))
+                if (claim.State != "paid") count++;
+            if (pendingEventTickets.TryGetValue(EventKey(gift, playerId), out var pending)) count += pending.Count;
             return count;
         }
 
@@ -921,12 +1050,9 @@ namespace Oxide.Plugins
         private string EventDeliverySummary(EventGift gift, BasePlayer player)
         {
             bool english = English(player);
-            string source = "event-" + EventKey(gift, player.userID) + "-";
             var parts = new List<string>();
-            foreach (var claim in data.Claims)
+            foreach (var claim in EventClaims(EventKey(gift, player.userID)))
             {
-                if (claim.PlayerId != player.userID || claim.Source == null ||
-                    !claim.Source.StartsWith(source, StringComparison.Ordinal)) continue;
                 string state = claim.State == "paid" ? (english ? "delivered" : "已到账") :
                     claim.State == "delivering" ? (english ? "review" : "需核对") : (english ? "pending" : "待发");
                 parts.Add(RewardName(claim, player) + ": " + state);
@@ -1022,7 +1148,7 @@ namespace Oxide.Plugins
             if (ticket == null) { notices[player.userID] = Msg("NoTickets", player); return; }
             var prize = DrawReward();
             var claim = CreateClaim(player.userID, "draw-" + ticket.Id, prize, now);
-            ticket.DrawClaimId = claim.Id;
+            ticket.DrawClaimId = claim.Id; IndexTicket(ticket);
             ActivateTickets(player.userID, now);
             if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
             TryDeliver(player, claim);
@@ -1034,14 +1160,14 @@ namespace Oxide.Plugins
         {
             notices.Remove(player.userID);
             int pending = 0;
-            foreach (var claim in data.Claims)
+            foreach (var claim in UnpaidClaims(player.userID, true).ToArray())
             {
-                if (claim.PlayerId != player.userID || claim.State != "pending") continue;
+                if (claim.State != "pending") continue;
                 pending++;
                 TryDeliver(player, claim);
                 if (!ready) break;
             }
-            if (data.Claims.Exists(claim => claim.PlayerId == player.userID && claim.State == "delivering"))
+            if ((claimCounts.TryGetValue(player.userID, out var counts) && counts.Review > 0))
                 DeliveryNotice(player, "NeedsReview");
             else if (pending == 0) notices[player.userID] = Msg("NothingToCollect", player);
         }
@@ -1052,13 +1178,13 @@ namespace Oxide.Plugins
             if (claim.Shortname.Length == 0)
             {
                 if (Economics == null) { DeliveryNotice(player, "EconomicsMissing"); return; }
-                claim.State = "delivering";
+                SetClaimState(claim, "delivering");
                 if (!SaveData()) return;
                 object result = null;
                 try { result = Economics.Call("Deposit", player.UserIDString, (double)claim.Amount); }
                 catch (Exception ex) { PrintError("Economics deposit claim " + claim.Id + ": " + ex); }
-                if (Equals(result, true)) claim.State = "paid";
-                else if (Equals(result, false)) claim.State = "pending";
+                if (Equals(result, true)) SetClaimState(claim, "paid");
+                else if (Equals(result, false)) SetClaimState(claim, "pending");
                 if (!SaveData()) return;
                 if (claim.State == "pending") DeliveryNotice(player, "DeliveryUnavailable");
                 if (claim.State == "delivering")
@@ -1074,7 +1200,7 @@ namespace Oxide.Plugins
             { DeliveryNotice(player, "HeliMissing"); return; }
             var main = player.inventory?.containerMain;
             int stackSize = Math.Max(1, definition.stackable);
-            int needed = (claim.Amount + stackSize - 1) / stackSize;
+            int needed = (int)(((long)claim.Amount + stackSize - 1) / stackSize);
             if (main == null || main.capacity - main.itemList.Count < needed)
             { DeliveryNotice(player, "InventoryFull"); return; }
 
@@ -1103,14 +1229,14 @@ namespace Oxide.Plugins
                 items.Add(item);
                 left -= amount;
             }
-            claim.State = "delivering";
+            SetClaimState(claim, "delivering");
             if (!SaveData()) { foreach (var item in items) item.Remove(); return; }
             int moved = 0;
             foreach (var item in items)
             { if (!item.MoveToContainer(main)) break; moved++; }
             for (int i = moved; i < items.Count; i++) items[i].Remove();
-            if (moved == 0) claim.State = "pending";
-            else if (moved == items.Count) claim.State = "paid";
+            if (moved == 0) SetClaimState(claim, "pending");
+            else if (moved == items.Count) SetClaimState(claim, "paid");
             if (!SaveData()) return;
             if (claim.State == "pending") DeliveryNotice(player, "InventoryFull");
             if (claim.State == "delivering")
@@ -1208,13 +1334,8 @@ namespace Oxide.Plugins
                     oldest == null ? "0.27 0.29 0.31 1" : "0.47 0.34 0.17 1");
             Button(ui, root, Msg("CollectButton", player), "dailyrewards.action collect", "0.36 0.10", "0.76 0.18", "0.20 0.41 0.50 1");
             Button(ui, root, "↻", "dailyrewards.action refresh", "0.80 0.10", "0.96 0.18", "0.27 0.29 0.31 1");
-            int pending = 0, review = 0;
-            foreach (var claim in data.Claims)
-            {
-                if (claim.PlayerId != player.userID) continue;
-                if (claim.State == "pending") pending++;
-                if (claim.State == "delivering") review++;
-            }
+            claimCounts.TryGetValue(player.userID, out var counts);
+            int pending = counts?.Pending ?? 0, review = counts?.Review ?? 0;
             Label(ui, root, string.Format(Msg("Claims", player), pending, review), 11, "0.04 0.03", "0.96 0.09");
             string message = "";
             if (!pendingView && !cycleView && !results.ContainsKey(player.userID))
@@ -1244,10 +1365,8 @@ namespace Oxide.Plugins
         {
             Label(ui, root, Msg("PendingTitle", player), 14, "0.04 0.76", "0.96 0.83");
             int shown = 0;
-            for (int i = data.Claims.Count - 1; i >= 0 && shown < 8; i--)
+            foreach (var claim in UnpaidClaims(player.userID).Take(8))
             {
-                var claim = data.Claims[i];
-                if (claim.PlayerId != player.userID || claim.State == "paid") continue;
                 float top = 0.74f - shown * 0.07f;
                 string state = Msg(claim.State == "pending" ? "Pending" : "Review", player);
                 string line = RewardName(claim, player) + " × " + claim.Amount + "    " + state;
@@ -1285,22 +1404,12 @@ namespace Oxide.Plugins
         }
 
         private Claim LatestDrawClaim(ulong id)
-        {
-            for (int i = data.Claims.Count - 1; i >= 0; i--)
-            {
-                var claim = data.Claims[i];
-                if (claim.PlayerId == id && claim.Source != null && claim.Source.StartsWith("draw-", StringComparison.Ordinal))
-                    return claim;
-            }
-            return null;
-        }
-
+        { return latestDrawIndex.TryGetValue(id, out var claim) ? claim : null; }
         private string FixedClaimState(ulong id, string day, int minute, BasePlayer player)
         {
             string source = "playtime-" + minute + "-" + day;
-            foreach (var claim in data.Claims)
-                if (claim.PlayerId == id && claim.Source == source)
-                    return Msg(claim.State == "paid" ? "Paid" : claim.State == "pending" ? "Pending" : "Review", player);
+            if (claimsBySource.TryGetValue(id, out var sources) && sources.TryGetValue(source, out var claims) && claims.Count > 0)
+                return Msg(claims[0].State == "paid" ? "Paid" : claims[0].State == "pending" ? "Pending" : "Review", player);
             return Msg("Review", player);
         }
 
@@ -1338,7 +1447,7 @@ namespace Oxide.Plugins
         {
             if (arg.Connection != null || data == null) return;
             int count = 0;
-            foreach (var claim in data.Claims)
+            foreach (var pending in unpaidByPlayer.Values) foreach (var claim in pending)
             {
                 if (claim.State != "delivering") continue;
                 arg.ReplyWith("id=" + claim.Id + " player=" + claim.PlayerId + " reward=" +
@@ -1355,12 +1464,11 @@ namespace Oxide.Plugins
             if (arg.Args == null || arg.Args.Length != 2 || !long.TryParse(arg.Args[0].ToString(), out var id) ||
                 (arg.Args[1].ToString() != "paid" && arg.Args[1].ToString() != "retry"))
             { arg.ReplyWith("Usage: dailyrewards.resolve <claim-id> paid|retry (verify inventory or Economics first)"); return; }
-            foreach (var claim in data.Claims)
+            if (claimsById.TryGetValue(id, out var claim) && claim.State == "delivering")
             {
-                if (claim.Id != id || claim.State != "delivering") continue;
                 string old = claim.State;
-                claim.State = arg.Args[1].ToString() == "paid" ? "paid" : "pending";
-                if (!SaveData()) { claim.State = old; arg.ReplyWith("Save failed; no delivery attempted."); return; }
+                SetClaimState(claim, arg.Args[1].ToString() == "paid" ? "paid" : "pending");
+                if (!SaveData()) { SetClaimState(claim, old); arg.ReplyWith("Save failed; no delivery attempted."); return; }
                 arg.ReplyWith("Claim " + id + " set to " + claim.State + ".");
                 return;
             }
