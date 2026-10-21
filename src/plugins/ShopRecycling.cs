@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.3.0")]
+    [Info("Shop Recycling", "OWALabuy", "0.3.1")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -374,10 +374,19 @@ namespace Oxide.Plugins
             queuedInventoryRefresh.Clear();
             // Paid/Done receipts survive hot reload. Never re-credit during recovery.
         }
+        private Plugin reviewedBank;
+        private bool bankFailed;
+        private long largestBankSnapshot;
+        private bool BankReady()
+        {
+            if (Economics == null || !Economics.IsLoaded) return false;
+            if (!ReferenceEquals(reviewedBank, Economics)) { reviewedBank = Economics; bankFailed = false; }
+            return !bankFailed;
+        }
         private string CheckPlayer(BasePlayer player)
         {
             if (player == null || !player.IsConnected || player.IsDead() || player.inventory?.containerMain == null) return Msg("Unavailable", player);
-            if (!settings.Enabled || !ready || !healthy || GUIShop == null || !GUIShop.IsLoaded || Economics == null || !Economics.IsLoaded)
+            if (!settings.Enabled || !ready || !healthy || GUIShop == null || !GUIShop.IsLoaded || !BankReady())
                 return Msg("ServiceUnavailable", player);
             if (!permission.UserHasPermission(player.UserIDString, settings.Permission)) return Msg("NoPermission", player);
             if (SaveRestore.IsSaving || busy.Contains(player.userID)) return Msg("Busy", player);
@@ -558,28 +567,30 @@ namespace Oxide.Plugins
             Transaction tx = null;
             try
             {
-                object raw = Economics.Call("Balance", player.UserIDString);
-                if (!(raw is double) || double.IsNaN((double)raw) || double.IsInfinity((double)raw)) return Msg("BalanceUnavailable", player);
-                double before = (double)raw;
-                if (double.IsInfinity(before + amount)) return Msg("BalanceOverflow", player);
+                if (!BankReady()) return Msg("ServiceUnavailable", player);
+                if (!AccountSnapshot.TryNumber(Economics.Call("Balance", player.UserIDString), out decimal before) ||
+                    !AccountSnapshot.TryNumber(amount, out decimal credit)) return Msg("BalanceUnavailable", player);
+                decimal expected;
+                try { expected = checked(before + credit); } catch { return Msg("BalanceOverflow", player); }
+                if (credit <= 0 || !AccountSnapshot.TryNumber((double)expected, out decimal represented) || represented != expected)
+                    return Msg("BalanceOverflow", player);
                 if (!GUIShop.Call<bool>("CanRecyclingCredit", player, amount)) return Msg("BalanceCap", player);
                 tx = new Transaction { Id = Guid.NewGuid().ToString("N"), Player = player.UserIDString, Phase = "Prepared", Amount = amount,
-                    Before = before, After = Math.Round(before + amount, 2), Lines = lines };
+                    Before = (double)before, After = (double)expected, Lines = lines };
                 ledger.Transactions.Add(tx); SaveLedger(tx);
                 tx.Phase = "Crediting"; SaveLedger(tx);
                 object deposited = Economics.Call("Deposit", player.UserIDString, amount);
-                double after = Economics.Call<double>("Balance", player.UserIDString);
-                if (!(deposited is bool && (bool)deposited) || Math.Abs(after - tx.After) > 0.000001d)
+                bool known = AccountSnapshot.TryNumber(Economics.Call("Balance", player.UserIDString), out decimal after);
+                if (!Equals(deposited, true) || !known || after != expected)
                 {
-                    if (Math.Abs(after - before) < 0.000001d) { RemoveTransaction(tx); return Msg("DepositFailed", player); }
-                    PrintError("Recycling credit needs review: " + tx.Id); return Msg("CreditReview", player);
+                    if (Equals(deposited, false) && known && after == before) { RemoveTransaction(tx); return Msg("DepositFailed", player); }
+                    bankFailed = true; PrintError("Recycling credit needs review: " + tx.Id); return Msg("CreditReview", player);
                 }
-                Economics.Call("SaveData");
-                // Verify the authoritative balance reached disk before destroying anything.
-                var disk = JsonConvert.DeserializeObject<Dictionary<string, Dictionary<string, double>>>(File.ReadAllText(Path.Combine(Interface.Oxide.DataDirectory, "Economics.json")));
-                double saved;
-                if (disk == null || !disk.ContainsKey("Balances") || !disk["Balances"].TryGetValue(tx.Player, out saved) || Math.Abs(saved - tx.After) > 0.000001d)
+                Economics.Call("OnServerSave");
+                if (!AccountSnapshot.Matches(Path.Combine(Interface.Oxide.DataDirectory, "Economics.json"),
+                    new Dictionary<string, decimal> { [tx.Player] = expected }, out long bytes))
                     throw new Exception("Economics durable credit could not be verified");
+                largestBankSnapshot = Math.Max(largestBankSnapshot, bytes);
                 tx.Phase = "Paid"; SaveLedger(tx);
                 Finish(player, tx); tx.Phase = "Done"; SaveLedger(tx);
                 foreach (var line in lines) GUIShop.Call("RecordRecyclingSale", player, line.Shortname, line.Unit, line.Amount);
@@ -587,6 +598,7 @@ namespace Oxide.Plugins
             }
             catch (Exception e)
             {
+                if (tx?.Phase == "Crediting") bankFailed = true;
                 PrintError("Recycling transaction paused " + (tx?.Id ?? "before preparation") + ": " + e.Message);
                 return Msg("TransactionReview", player);
             }
@@ -725,7 +737,7 @@ namespace Oxide.Plugins
             arg.ReplyWith("Recycling enabled=" + settings.Enabled + " ready=" + ready + " healthy=" + healthy
                 + " default_access=" + permission.GroupHasPermission("default", settings.Permission)
                 + " inventory_button=" + settings.InventoryButton.Enabled + " button_viewers=" + inventoryButtons.Count
-                + " defaults=" + settings.DefaultSellShortnames.Count + " pending=" + pendingPlayers.Sum(x => x.Value.Count));
+                + " bankHeld=" + bankFailed + " largestBankSnapshot=" + largestBankSnapshot + " defaults=" + settings.DefaultSellShortnames.Count + " pending=" + pendingPlayers.Sum(x => x.Value.Count));
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
@@ -822,5 +834,63 @@ private sealed class RecordJournal
     }
 }
 // END LOCAL RECORD JOURNAL
+// BEGIN LOCAL ACCOUNT SNAPSHOT (generated; edit src/shared/AccountSnapshot.cs)
+// Local account-file confirmation, independently implemented for standard Economics snapshots.
+// Call the account owner's save API first. This helper syncs/reads bytes; it never edits balances.
+private static class AccountSnapshot
+{
+    public static bool TryNumber(object value, out decimal number)
+    {
+        number = 0;
+        if (!(value is double) && !(value is float) && !(value is decimal) && !(value is long) && !(value is int)) return false;
+        try
+        {
+            double raw = System.Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
+            if (double.IsNaN(raw) || double.IsInfinity(raw)) return false;
+            if (!decimal.TryParse(raw.ToString("R", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out number)) return false;
+            number = decimal.Round(number, 2); return true;
+        }
+        catch { return false; }
+    }
+    public static bool Matches(string path, System.Collections.Generic.IDictionary<string, decimal> expected, out long bytes)
+    {
+        bytes = 0;
+        if (expected == null || expected.Count == 0 || expected.Count > 32) return false;
+        var found = new System.Collections.Generic.HashSet<string>();
+        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.Read))
+        {
+            stream.Flush(true); bytes = stream.Length;
+            using (var text = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8))
+            using (var reader = new Newtonsoft.Json.JsonTextReader(text))
+            {
+                bool balances = false, complete = false;
+                if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.StartObject) return false;
+                while (reader.Read())
+                {
+                    if (reader.TokenType == Newtonsoft.Json.JsonToken.EndObject && reader.Depth == 0) { complete = true; break; }
+                    if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName || reader.Depth != 1) return false;
+                    string property = (string)reader.Value;
+                    if (!reader.Read()) return false;
+                    if (property != "Balances") { reader.Skip(); continue; }
+                    if (balances || reader.TokenType != Newtonsoft.Json.JsonToken.StartObject) return false;
+                    balances = true;
+                    while (reader.Read() && !(reader.TokenType == Newtonsoft.Json.JsonToken.EndObject && reader.Depth == 1))
+                    {
+                        if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName || reader.Depth != 2) return false;
+                        string account = (string)reader.Value;
+                        if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.Integer && reader.TokenType != Newtonsoft.Json.JsonToken.Float) return false;
+                        if (expected.TryGetValue(account, out decimal wanted))
+                        {
+                            if (!found.Add(account) || !TryNumber(reader.Value, out decimal actual) || actual != wanted) return false;
+                        }
+                    }
+                    if (reader.TokenType != Newtonsoft.Json.JsonToken.EndObject || reader.Depth != 1) return false;
+                }
+                return complete && balances && found.Count == expected.Count && !reader.Read();
+            }
+        }
+    }
+}
+// END LOCAL ACCOUNT SNAPSHOT
     }
 }
