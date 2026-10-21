@@ -77,7 +77,9 @@ def main():
     declarations = ''.join(member(source, marker) for marker in (
         'private sealed class CatalystStore', 'private sealed class CatalystReceipt',
         'private sealed class CatalystJournalRecord', 'private static void ValidateCatalystStore(',
+        'private void ClearCatalystIndex()', 'private void RebuildCatalystIndex()', 'private void IndexCatalystReceipt(',
         'private void LoadCatalystState()', 'private void SaveCatalystState()', 'private void SaveCatalystReceipt('))
+    declarations += '\n'.join(line for line in source.splitlines() if line.startswith('private readonly LinkedList<string> catalystPending') or line.startswith('private readonly Dictionary<string, LinkedListNode<string>> catalystPendingNodes') or line.startswith('private readonly Dictionary<string, HashSet<string>> catalystPendingContainers'))+'\n'
     for name in ('CatalystSnapshotPath', 'CatalystJournalPath'):
         declarations += next(line for line in source.splitlines() if line.startswith('private string '+name))+'\n'
     writer = member(core, 'private void WriteJsonAtomically(')

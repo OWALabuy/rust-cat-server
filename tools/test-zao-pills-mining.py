@@ -90,6 +90,9 @@ public class ZaoPills {
   public HashSet<string> Settled=new HashSet<string>(); public Dictionary<string,CorpseSource> Corpses=new Dictionary<string,CorpseSource>();
  }
  private HarvestData harvestData=new HarvestData(); private bool harvestDirty;
+ private readonly Dictionary<string,HashSet<string>> harvestSettledByEntity=new Dictionary<string,HashSet<string>>();
+ private readonly LinkedList<string> harvestTracked=new LinkedList<string>();
+ private readonly Dictionary<string,LinkedListNode<string>> harvestTrackedNodes=new Dictionary<string,LinkedListNode<string>>();
  private Dictionary<ResourceDispenser,HarvestGather> activeGathers=new Dictionary<ResourceDispenser,HarvestGather>();
  private bool HarvestReady=>ready&&harvestData!=null;
  private JObject cfg; private JObject Settings=> (JObject)cfg["settings"];
@@ -136,7 +139,7 @@ TESTS = r'''
   Require(!activeGathers.ContainsKey(d),"gather context leaked");
  }
  private void Reset() {
-  Rewards.Clear(); harvestData=new HarvestData(); activeGathers.Clear(); FailSave=false;
+  Rewards.Clear(); harvestData=new HarvestData(); harvestSettledByEntity.Clear(); harvestTracked.Clear(); harvestTrackedNodes.Clear(); activeGathers.Clear(); FailSave=false;
   TruePVE=new PvePlugin(); PreventLooting=new LootPlugin(); ready=true;
   Interface.DamageDecision=null; Interface.LootDecision=null; RelationshipManager.ServerInstance.CurrentTeam=null;
  }
@@ -212,7 +215,7 @@ def main():
     core = (ROOT/'src/zao-pills/ZaoPills.Core.cs').read_text()
     code = FIXTURE
     for marker in ('private sealed class CorpseSource', 'private sealed class HarvestGather',
-                   'private bool HarvestOnce(', 'private List<JObject> SourceRules(',
+                   'private bool HarvestOnce(', 'private string HarvestSettlementEntity(', 'private void TrackHarvestEntity(', 'private void IndexHarvestSettlement(', 'private void RemoveHarvestSettlement(', 'private List<JObject> SourceRules(',
                    'private bool NativeNatural(', 'private static object HarvestMember(',
                    'private void SourceGive(', 'private static void HarvestGatherPre(',
                    'private void OnDispenserGathered(', 'private void OnDispenserBonusReceived(',

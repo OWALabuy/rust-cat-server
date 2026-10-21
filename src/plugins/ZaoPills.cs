@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.5.2")]
+    [Info("ZaoPills", "OWALabuy", "0.5.3")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -1423,6 +1423,60 @@ private sealed class HarvestAttack { public BasePlayer Player; public BaseCombat
 private sealed class HarvestGather { public BasePlayer Player; public HitInfo Hit; public BaseEntity Entity; public string Key; public string Prefab; public bool Natural; public ResourceDispenser.GatherType Kind; public float Before; public bool Yield; }
 private sealed class PlantHarvest { public BasePlayer Player; public GrowableEntity Plant; public string Key; public int Quantity; public int Grade; public int Harvests; }
 private sealed class FishHarvest { public Item Fish; public BasePlayer Player; public JObject Rule; public int Before; }
+// Track only entities participating in this module, including persisted records restored at startup.
+private readonly Dictionary<string, HashSet<string>> harvestSettledByEntity = new Dictionary<string, HashSet<string>>();
+private readonly LinkedList<string> harvestTracked = new LinkedList<string>();
+private readonly Dictionary<string, LinkedListNode<string>> harvestTrackedNodes = new Dictionary<string, LinkedListNode<string>>();
+private readonly Dictionary<string, HashSet<string>> organProgressByEntity = new Dictionary<string, HashSet<string>>();
+private string HarvestSettlementEntity(string key)
+{
+    int start = key.IndexOf(':'); if (start < 0) return "";
+    int end = key.IndexOf(':', start + 1);
+    return end < 0 ? key.Substring(start + 1) : key.Substring(start + 1, end - start - 1);
+}
+private void TrackHarvestEntity(string key)
+{
+    if (!string.IsNullOrEmpty(key) && !harvestTrackedNodes.ContainsKey(key)) harvestTrackedNodes[key] = harvestTracked.AddLast(key);
+}
+private void IndexHarvestSettlement(string key)
+{
+    string entity = HarvestSettlementEntity(key); if (string.IsNullOrEmpty(entity)) return;
+    HashSet<string> keys;
+    if (!harvestSettledByEntity.TryGetValue(entity, out keys)) harvestSettledByEntity[entity] = keys = new HashSet<string>();
+    keys.Add(key); TrackHarvestEntity(entity);
+}
+private void RemoveHarvestSettlement(string key)
+{
+    harvestData.Settled.Remove(key);
+    string entity = HarvestSettlementEntity(key); HashSet<string> keys;
+    if (harvestSettledByEntity.TryGetValue(entity, out keys))
+    { keys.Remove(key); if (keys.Count == 0) harvestSettledByEntity.Remove(entity); }
+}
+private void RebuildHarvestIndex()
+{
+    harvestSettledByEntity.Clear(); harvestTracked.Clear(); harvestTrackedNodes.Clear();
+    if (harvestData == null) return;
+    foreach (string key in harvestData.Settled) IndexHarvestSettlement(key);
+    foreach (string key in harvestData.Cultivated) TrackHarvestEntity(key);
+    foreach (string key in harvestData.Corpses.Keys) TrackHarvestEntity(key);
+}
+private void RemoveOrganProgress(string key)
+{
+    OrganProgress progress; HashSet<string> keys;
+    if (!organProgress.TryGetValue(key, out progress)) return;
+    int separator = key.IndexOf(':');
+    string entity = separator < 0 ? "" : key.Substring(separator + 1);
+    organProgress.Remove(key);
+    if (organProgressByEntity.TryGetValue(entity, out keys))
+    { keys.Remove(key); if (keys.Count == 0) organProgressByEntity.Remove(entity); }
+}
+private void ClearOrganProgress()
+{ organProgress.Clear(); organProgressByEntity.Clear(); }
+private void ClearOrganEntity(string entity)
+{
+    HashSet<string> keys;
+    if (organProgressByEntity.TryGetValue(entity, out keys)) foreach (string key in keys.ToArray()) RemoveOrganProgress(key);
+}
 private void InitHarvesting()
 {
     harvestInstance = this;
@@ -1447,7 +1501,7 @@ private void StartHarvesting()
     HarvestPatch(typeof(BaseMelee), "UpdateItemCondition", nameof(HarvestConditionPre), null);
     HarvestPatch(typeof(Rust.Ai.Gen2.Sheep), "WouldShear", nameof(HarvestShearPre), null);
     timer.Every(30f, () => { PruneHarvestData(); if (harvestDirty) SaveHarvestState(); HarvestPrune(); });
-    PruneHarvestData();
+    RebuildHarvestIndex(); PruneHarvestData();
     // Old corpses can be recovered only if their parent is still available. Missing shared NPC identity remains closed.
     foreach (BaseNetworkable entity in BaseNetworkable.serverEntities)
     {
@@ -1467,16 +1521,16 @@ private void StopHarvesting()
     finally
     {
         try { harvestHarmony?.UnpatchAll("kitty.zaopills.harvesting"); }
-        finally { harvestInstance = null; activeGathers.Clear(); organAttacks.Clear(); organProgress.Clear(); pendingLoot.Clear(); }
+        finally { harvestInstance = null; activeGathers.Clear(); organAttacks.Clear(); ClearOrganProgress(); pendingLoot.Clear(); harvestSettledByEntity.Clear(); harvestTracked.Clear(); harvestTrackedNodes.Clear(); }
     }
 }
 private void SaveHarvestState()
 { if (harvestData != null) { WriteJsonAtomically("ZaoPills/harvesting", harvestData); harvestDirty = false; } }
-private void ResetHarvestState() { harvestData = new HarvestData { Wipe = CurrentWipe }; harvestDirty = true; SaveHarvestState(); organProgress.Clear(); }
+private void ResetHarvestState() { harvestData = new HarvestData { Wipe = CurrentWipe }; harvestDirty = true; RebuildHarvestIndex(); SaveHarvestState(); ClearOrganProgress(); }
 private void HarvestPlayerDisconnected(BasePlayer p) { HarvestClearPlayer(p); }
 private void HarvestPlayerDied(BasePlayer p) { HarvestClearPlayer(p); }
 private void HarvestClearPlayer(BasePlayer p)
-{ if (p != null) foreach (string key in organProgress.Keys.Where(k => k.StartsWith(p.userID + ":", StringComparison.Ordinal)).ToList()) organProgress.Remove(key); }
+{ if (p != null) foreach (string key in organProgress.Keys.Where(k => k.StartsWith(p.userID + ":", StringComparison.Ordinal)).ToList()) RemoveOrganProgress(key); }
 private void HarvestPrune()
 {
     float now = Time.realtimeSinceStartup; float keep = F(Settings, "organ_progress_seconds", 300f);
@@ -1492,10 +1546,10 @@ private bool HarvestReady => ready && harvestData != null;
 private bool HarvestOnce(string key)
 {
     if (!HarvestReady || harvestData.Settled.Contains(key)) return false;
-    harvestData.Settled.Add(key); harvestDirty = true;
+    harvestData.Settled.Add(key); IndexHarvestSettlement(key); harvestDirty = true;
     // Persist before delivering: crash recovery never blindly replays a previously settled reward.
     try { SaveHarvestState(); return true; }
-    catch (Exception e) { harvestData.Settled.Remove(key); PrintError("Reward settlement not persisted: " + e.Message); return false; }
+    catch (Exception e) { RemoveHarvestSettlement(key); PrintError("Reward settlement not persisted: " + e.Message); return false; }
 }
 private List<JObject> SourceRules(string kind, string prefab)
 { return Rows("material_sources").Where(r => B(r, "enabled", true) && S(r, "event_kind") == kind && S(r, "target_key").Equals(prefab, StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(S(r, "monument_key"))).ToList(); }
@@ -1525,7 +1579,7 @@ private static void HarvestDeployedPost(GrowableEntity __instance, BasePlayer de
 {
     var p = harvestInstance;
     if (!__runOriginal || p == null || !p.HarvestReady || deployedBy == null || deployedBy.IsNpc || fromItem == null) return;
-    p.harvestData.Cultivated.Add(p.EntityKey(__instance)); p.harvestDirty = true; p.SaveHarvestState();
+    p.harvestData.Cultivated.Add(p.EntityKey(__instance)); p.TrackHarvestEntity(p.EntityKey(__instance)); p.harvestDirty = true; p.SaveHarvestState();
 }
 private static void HarvestPlantPre(GrowableEntity __instance, BasePlayer player, bool eat, out PlantHarvest __state)
 {
@@ -1579,7 +1633,7 @@ private static void HarvestCollectPre(CollectibleEntity __instance, BasePlayer r
     __state = null; var p = harvestInstance;
     if (p == null || !p.HarvestReady || reciever == null || !p.NativeNatural(__instance) || __instance.itemList == null ||
         __instance.itemList.Length == 0 || !p.CanUseEntity(reciever, __instance)) return;
-    __state = p.EntityKey(__instance);
+    __state = p.EntityKey(__instance); p.TrackHarvestEntity(__state);
 }
 private static void HarvestCollectPost(CollectibleEntity __instance, BasePlayer reciever, string __state, bool __runOriginal)
 {
@@ -1601,7 +1655,7 @@ private static void HarvestGatherPre(ResourceDispenser __instance, HitInfo info,
     if (p.harvestData.Corpses.TryGetValue(p.EntityKey(entity), out origin) && origin.Owner != 0 && origin.Owner != player.userID &&
         !(player.currentTeam != 0 && RelationshipManager.ServerInstance.FindTeam(player.currentTeam)?.members.Contains(origin.Owner) == true)) return;
     __state = new HarvestGather { Player = player, Hit = info, Entity = entity, Key = p.EntityKey(entity), Prefab = entity.PrefabName, Natural = p.NativeNatural(entity), Kind = __instance.gatherType, Before = __instance.fractionRemaining };
-    p.activeGathers[__instance] = __state;
+    p.activeGathers[__instance] = __state; p.TrackHarvestEntity(__state.Key);
 }
 // Post hooks are emitted only after the native cancellation point. Merely swinging or destroying ore does not count as yield.
 private void OnDispenserGathered(ResourceDispenser dispenser, BasePlayer player, Item item) { HarvestObservedYield(dispenser, player, item); }
@@ -1653,7 +1707,7 @@ private void StoreCorpseSource(BaseCorpse corpse, CorpseSource source)
 {
     if (!HarvestReady || corpse == null || corpse.IsDestroyed) return;
     string key = EntityKey(corpse); if (string.IsNullOrEmpty(key)) return;
-    harvestData.Corpses[key] = source; harvestDirty = true; SaveHarvestState();
+    harvestData.Corpses[key] = source; TrackHarvestEntity(key); harvestDirty = true; SaveHarvestState();
 }
 private static void HarvestFishPre(ItemModSwap __instance, Item item, BasePlayer player, out FishHarvest __state)
 {
@@ -1699,7 +1753,7 @@ private static void HarvestAttackPre(BaseMelee __instance, HitInfo info)
     JObject rule = p.OrganRule(target); if (rule == null) return;
     if (B(rule, "adult_only") && (!(target is Rust.Ai.Gen2.LivestockAnimal animal) || !animal.IsAdult())) return;
     if (!p.CanHarvestEntity(player, target))
-    { p.organProgress.Remove(player.userID + ":" + p.EntityKey(target)); return; }
+    { p.RemoveOrganProgress(player.userID + ":" + p.EntityKey(target)); return; }
     p.organAttacks[info] = new HarvestAttack { Player = player, Target = target, Tool = tool, Rule = rule };
 }
 private static void HarvestAttackStatsPost(BaseMelee __instance, HitInfo info)
@@ -1735,19 +1789,24 @@ private static void HarvestAttackPost(BaseMelee __instance, HitInfo info, bool _
     p.organAttacks.Remove(info);
     if (!__runOriginal || !attack.HurtObserved || attack.Target.IsDestroyed || attack.Target.IsDead()) return;
     if (!p.CanHarvestEntity(attack.Player, attack.Target))
-    { p.organProgress.Remove(attack.Player.userID + ":" + p.EntityKey(attack.Target)); return; }
+    { p.RemoveOrganProgress(attack.Player.userID + ":" + p.EntityKey(attack.Target)); return; }
     string entity = p.EntityKey(attack.Target); string key = attack.Player.userID + ":" + entity;
     if (p.harvestData.Settled.Contains("organ:" + entity)) return;
     OrganProgress progress; float now = Time.realtimeSinceStartup;
     if (!p.organProgress.TryGetValue(key, out progress) || now - progress.LastHit > F(p.Settings, "organ_progress_seconds", 300f))
+    {
         p.organProgress[key] = progress = new OrganProgress { Player = attack.Player, Target = attack.Target };
+        HashSet<string> keys;
+        if (!p.organProgressByEntity.TryGetValue(entity, out keys)) p.organProgressByEntity[entity] = keys = new HashSet<string>();
+        keys.Add(key);
+    }
     progress.LastHit = now; progress.Hits++;
     attack.Tool.LoseCondition(F(p.Settings, "tool_hit_condition_cost", 1f));
     int required = I(attack.Rule, "required_hits");
     p.Notice(attack.Player, S(p.items[S(attack.Rule, "heart_item_id")], "display_name") + "：" + progress.Hits + "/" + required);
     if (progress.Hits < required) return;
     if (!p.HarvestOnce("organ:" + entity)) return;
-    foreach (string playerKey in p.organProgress.Keys.Where(k => k.EndsWith(":" + entity, StringComparison.Ordinal)).ToList()) p.organProgress.Remove(playerKey);
+    p.ClearOrganEntity(entity);
     // Die uses the native corpse path without introducing a damaging PVE bypass against another entity.
     attack.Target.Die(new HitInfo(attack.Player, attack.Target, Rust.DamageType.Generic, 0f));
     p.GiveReward(attack.Player, S(attack.Rule, "heart_item_id"), 1);
@@ -1838,28 +1897,42 @@ private static Item HarvestOwnerItem(HeldEntity held) { return held == null ? nu
 
 private void OnEntityKill(BaseNetworkable entity)
 {
+    if (entity is LootContainer loot) catalystBossCrates.Remove(loot);
     if (harvestData == null) return;
     string key = EntityKey(entity); if (string.IsNullOrEmpty(key)) return;
-    if (entity is LootContainer loot) catalystBossCrates.Remove(loot);
-    // A last mining/harvest hit finishes before this cleanup, even if Kill occurs in its native stack.
+    if (!harvestTrackedNodes.ContainsKey(key) && !pendingLoot.Contains(key) && !organProgressByEntity.ContainsKey(key)) return;
+    // A final native gather may still add a settlement in this same call stack.
     NextTick(() => HarvestForgetEntity(key));
 }
 private void HarvestForgetEntity(string entityKey)
 {
     if (harvestData == null) return;
-    harvestData.Settled.RemoveWhere(k => k.Split(':').Length >= 2 && k.Split(':')[1] == entityKey);
-    harvestData.Cultivated.Remove(entityKey); harvestData.Corpses.Remove(entityKey); pendingLoot.Remove(entityKey);
-    foreach (string key in organProgress.Keys.Where(k => k.EndsWith(":" + entityKey, StringComparison.Ordinal)).ToList()) organProgress.Remove(key);
-    harvestDirty = true;
+    bool changed = false; HashSet<string> keys;
+    if (harvestSettledByEntity.TryGetValue(entityKey, out keys))
+    {
+        foreach (string key in keys) changed |= harvestData.Settled.Remove(key);
+        harvestSettledByEntity.Remove(entityKey);
+    }
+    changed |= harvestData.Cultivated.Remove(entityKey);
+    changed |= harvestData.Corpses.Remove(entityKey);
+    pendingLoot.Remove(entityKey); ClearOrganEntity(entityKey);
+    LinkedListNode<string> node;
+    if (harvestTrackedNodes.TryGetValue(entityKey, out node))
+    { harvestTracked.Remove(node); harvestTrackedNodes.Remove(entityKey); }
+    if (changed) harvestDirty = true;
 }
 private void PruneHarvestData()
 {
     if (harvestData == null) return;
-    var live = new HashSet<string>(BaseNetworkable.serverEntities.Select(EntityKey).Where(k => !string.IsNullOrEmpty(k)));
-    harvestData.Settled.RemoveWhere(k => { string[] parts = k.Split(':'); return parts.Length < 2 || !live.Contains(parts[1]); });
-    harvestData.Cultivated.RemoveWhere(k => !live.Contains(k));
-    foreach (string key in harvestData.Corpses.Keys.Where(k => !live.Contains(k)).ToList()) harvestData.Corpses.Remove(key);
-    harvestDirty = true;
+    int remaining = Math.Min(128, harvestTracked.Count);
+    while (remaining-- > 0 && harvestTracked.First != null)
+    {
+        var node = harvestTracked.First;
+        harvestTracked.RemoveFirst(); harvestTracked.AddLast(node);
+        ulong id;
+        if (!ulong.TryParse(node.Value, NumberStyles.None, CultureInfo.InvariantCulture, out id) ||
+            BaseNetworkable.serverEntities.Find(new NetworkableId(id)) == null) HarvestForgetEntity(node.Value);
+    }
 }
 
         // --- Effects ---
@@ -4069,6 +4142,36 @@ private static readonly Dictionary<string, string> CatalystPickupPrefabs = new D
     ["assets/prefabs/resource/blueprint fragment/basicblueprintfragment_pickup.entity.prefab"] = "basicblueprintfragment",
     ["assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab"] = "advancedblueprintfragment"
 };
+// Only unresolved receipts participate in live delivery. Historical receipts remain durable tombstones.
+private readonly LinkedList<string> catalystPending = new LinkedList<string>();
+private readonly Dictionary<string, LinkedListNode<string>> catalystPendingNodes = new Dictionary<string, LinkedListNode<string>>();
+private readonly Dictionary<string, HashSet<string>> catalystPendingContainers = new Dictionary<string, HashSet<string>>();
+private void ClearCatalystIndex()
+{ catalystPending.Clear(); catalystPendingNodes.Clear(); catalystPendingContainers.Clear(); }
+private void RebuildCatalystIndex()
+{
+    ClearCatalystIndex();
+    if (catalystStore != null) foreach (string key in catalystStore.Receipts.Keys) IndexCatalystReceipt(key);
+}
+private void IndexCatalystReceipt(string key)
+{
+    CatalystReceipt receipt;
+    if (catalystStore == null || !catalystStore.Receipts.TryGetValue(key, out receipt)) return;
+    bool pending = receipt.State == "reserved" || receipt.State == "materialized";
+    LinkedListNode<string> node;
+    if (pending && !catalystPendingNodes.ContainsKey(key)) catalystPendingNodes[key] = catalystPending.AddLast(key);
+    else if (!pending && catalystPendingNodes.TryGetValue(key, out node))
+    { catalystPending.Remove(node); catalystPendingNodes.Remove(key); }
+    if (string.IsNullOrEmpty(receipt.Container)) return;
+    HashSet<string> keys;
+    if (pending)
+    {
+        if (!catalystPendingContainers.TryGetValue(receipt.Container, out keys)) catalystPendingContainers[receipt.Container] = keys = new HashSet<string>();
+        keys.Add(key);
+    }
+    else if (catalystPendingContainers.TryGetValue(receipt.Container, out keys))
+    { keys.Remove(key); if (keys.Count == 0) catalystPendingContainers.Remove(receipt.Container); }
+}
 private bool CatalystReady => ready && catalystStore != null && !catalystStorageFailed;
 private void InitCatalyst()
 {
@@ -4115,7 +4218,7 @@ private void StartCatalyst()
         try { catalystHarmony?.UnpatchAll("kitty.zaopills.catalyst"); } catch (Exception cleanup) { PrintError("催化剂补丁清理失败：" + cleanup.Message); }
         PrintError("催化剂待交付恢复失败，仅关闭新来源，保留原记录：" + e.Message); return;
     }
-    if (sources || catalystStore.Receipts.Any(pair => pair.Value.State == "reserved" || pair.Value.State == "materialized")) catalystTimer = timer.Every(5f, CatalystRetry);
+    if (sources || catalystPending.Count > 0) catalystTimer = timer.Every(5f, CatalystRetry);
 }
 private static void ValidateCatalystStore(CatalystStore store)
 {
@@ -4165,7 +4268,7 @@ private void StopCatalyst()
     finally
     {
         try { catalystHarmony?.UnpatchAll("kitty.zaopills.catalyst"); }
-        finally { catalystInstance = null; catalystBossDeathScope = null; catalystPickups.Clear(); catalystBossCrates.Clear(); }
+        finally { catalystInstance = null; catalystBossDeathScope = null; catalystPickups.Clear(); catalystBossCrates.Clear(); ClearCatalystIndex(); }
     }
 }
 // Each delivery transition is a small durable record, not a rewrite of all historical receipts.
@@ -4185,7 +4288,7 @@ private void LoadCatalystState()
     catalystStore = System.IO.File.Exists(CatalystSnapshotPath)
         ? JsonConvert.DeserializeObject<CatalystStore>(System.IO.File.ReadAllText(CatalystSnapshotPath)) : new CatalystStore();
     ValidateCatalystStore(catalystStore);
-    if (!System.IO.File.Exists(CatalystJournalPath)) return;
+    if (!System.IO.File.Exists(CatalystJournalPath)) { RebuildCatalystIndex(); return; }
     long checkpoint = catalystStore.Sequence;
     using (var stream = System.IO.File.OpenRead(CatalystJournalPath))
     using (var reader = new System.IO.BinaryReader(stream))
@@ -4224,10 +4327,11 @@ private void LoadCatalystState()
             catalystStore.Sequence = record.Sequence;
         }
     }
-    ValidateCatalystStore(catalystStore);
+    ValidateCatalystStore(catalystStore); RebuildCatalystIndex();
 }
 private void SaveCatalystReceipt(string key)
 {
+    IndexCatalystReceipt(key);
     if (catalystStore == null || catalystStorageFailed) return;
     try
     {
@@ -4261,7 +4365,7 @@ private void SaveCatalystState()
 }
 private void ResetCatalystState()
 {
-    catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); catalystBossCrates.Clear(); SaveCatalystState();
+    catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); catalystBossCrates.Clear(); ClearCatalystIndex(); SaveCatalystState();
 }
 private bool CatalystNaturalMap(BaseEntity entity)
 {
@@ -4518,12 +4622,23 @@ private void CatalystLootAvailable(LootContainer container)
 {
     if (container == null || container.IsDestroyed || !CatalystReady) return;
     string key = EntityKey(container);
-    foreach (var pair in catalystStore.Receipts.Where(pair => pair.Value.Container == key && pair.Value.State != "delivered" && pair.Value.State != "superseded" && pair.Value.State != "skipped").ToList()) CatalystDeliver(pair.Key);
+    HashSet<string> keys;
+    if (catalystPendingContainers.TryGetValue(key, out keys))
+        foreach (string receiptKey in keys.Take(16).ToArray()) CatalystDeliver(receiptKey);
 }
 private void CatalystRetry()
 {
     if (!CatalystReady) return;
-    foreach (string key in catalystStore.Receipts.Where(pair => pair.Value.State == "reserved" || pair.Value.State == "materialized" && catalystHeldRewards.ContainsKey(pair.Key)).Select(pair => pair.Key).ToList()) CatalystDeliver(key);
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    int remaining = Math.Min(16, catalystPending.Count);
+    while (remaining-- > 0 && catalystPending.First != null)
+    {
+        var node = catalystPending.First;
+        catalystPending.RemoveFirst(); catalystPending.AddLast(node); // Rotate before delivery can remove it.
+        CatalystReceipt receipt = catalystStore.Receipts[node.Value];
+        if (receipt.State == "reserved" || catalystHeldRewards.ContainsKey(node.Value)) CatalystDeliver(node.Value);
+        if (clock.Elapsed.TotalMilliseconds >= 2) break; // A single durable write remains non-preemptible.
+    }
 }
 private void CatalystDeliver(string key)
 {

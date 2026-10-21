@@ -186,7 +186,7 @@ p=boot.Fresh();crate=p.Crate();crate.inventory.Capacity=0;p.CatalystLootGenerati
  p.Table.First(r=>S(r,"table")=="loot_container_rules")["target_prefab"]=crate.PrefabName;exact=crate;p.HeliChallenge=new IntegrationPlugin{Handler=(method,args)=>method=="CatalystRewardSource"&&ReferenceEquals(args[0],exact)?"flight":null};p.FailWrite=1;
  Check(!p.ApplyBossCatalyst(crate,"heli","flight")&&crate.inventory.itemList.Count==0&&!Item.All.Any(i=>i.Id==CatalystId),"boss durable reserve failure closes material creation");
  p=boot.Fresh();player=p.Player();pickup=p.Pickup();p.FailWrite=2;p.NativePick(pickup,player);Check(p.catalystStorageFailed&&p.catalystHeldRewards.Count==1&&!player.inventory.containerMain.itemList.Any(i=>i.Id==CatalystId),"materialization persistence failure never exposes a reward");p.CatalystRetry();Check(!player.inventory.containerMain.itemList.Any(i=>i.Id==CatalystId),"failed storage blocks later retries");
- p=boot.Fresh();player=p.Player();pickup=p.Pickup();p.FailWrite=3;p.NativePick(pickup,player);Check(p.catalystStorageFailed&&player.inventory.containerMain.itemList.Count(i=>i.Id==CatalystId)==1,"completion write failure keeps already delivered exact item");p.catalystStore=JsonConvert.DeserializeObject<CatalystStore>(p.Durable);p.catalystStorageFailed=false;p.catalystHeldRewards.Clear();p.RecoverCatalystRewards();p.CatalystRetry();Check(p.catalystStore.Receipts.Values.Single().State=="delivered"&&Item.All.Count(i=>i.Id==CatalystId)==1,"reload after completion failure recognizes attached UID and never duplicates");
+ p=boot.Fresh();player=p.Player();pickup=p.Pickup();p.FailWrite=3;p.NativePick(pickup,player);Check(p.catalystStorageFailed&&player.inventory.containerMain.itemList.Count(i=>i.Id==CatalystId)==1,"completion write failure keeps already delivered exact item");p.catalystStore=JsonConvert.DeserializeObject<CatalystStore>(p.Durable);p.catalystStorageFailed=false;p.catalystHeldRewards.Clear();p.RebuildCatalystIndex();p.RecoverCatalystRewards();p.CatalystRetry();Check(p.catalystStore.Receipts.Values.Single().State=="delivered"&&Item.All.Count(i=>i.Id==CatalystId)==1,"reload after completion failure recognizes attached UID and never duplicates");
  Console.WriteLine("PASS: production catalyst pickup, natural provenance, once-only rewards, overflow, durable loss, storage failure, unlock and generation settlement; boss provenance, ordinary loot preservation, duplicate/reload/miss/full/storage and sealed-input boundaries");}
 }
 '''
@@ -204,7 +204,7 @@ def main():
     start = source.index('// Each delivery transition')
     end = source.index('private void ResetCatalystState()', start)
     source = source[:start] + r'''private void SaveCatalystState(){if(catalystStorageFailed)return;try{WriteJsonAtomically("mock",catalystStore);}catch{catalystStorageFailed=true;}}
-private void SaveCatalystReceipt(string key){SaveCatalystState();}
+private void SaveCatalystReceipt(string key){IndexCatalystReceipt(key);SaveCatalystState();}
 ''' + source[end:]
     source = source.replace('ZaoPills', 'Plugin')
     with tempfile.TemporaryDirectory(prefix='zao-catalyst-test-') as directory:

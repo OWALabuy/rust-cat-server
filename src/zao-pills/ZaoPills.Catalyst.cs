@@ -53,6 +53,36 @@ private static readonly Dictionary<string, string> CatalystPickupPrefabs = new D
     ["assets/prefabs/resource/blueprint fragment/basicblueprintfragment_pickup.entity.prefab"] = "basicblueprintfragment",
     ["assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab"] = "advancedblueprintfragment"
 };
+// Only unresolved receipts participate in live delivery. Historical receipts remain durable tombstones.
+private readonly LinkedList<string> catalystPending = new LinkedList<string>();
+private readonly Dictionary<string, LinkedListNode<string>> catalystPendingNodes = new Dictionary<string, LinkedListNode<string>>();
+private readonly Dictionary<string, HashSet<string>> catalystPendingContainers = new Dictionary<string, HashSet<string>>();
+private void ClearCatalystIndex()
+{ catalystPending.Clear(); catalystPendingNodes.Clear(); catalystPendingContainers.Clear(); }
+private void RebuildCatalystIndex()
+{
+    ClearCatalystIndex();
+    if (catalystStore != null) foreach (string key in catalystStore.Receipts.Keys) IndexCatalystReceipt(key);
+}
+private void IndexCatalystReceipt(string key)
+{
+    CatalystReceipt receipt;
+    if (catalystStore == null || !catalystStore.Receipts.TryGetValue(key, out receipt)) return;
+    bool pending = receipt.State == "reserved" || receipt.State == "materialized";
+    LinkedListNode<string> node;
+    if (pending && !catalystPendingNodes.ContainsKey(key)) catalystPendingNodes[key] = catalystPending.AddLast(key);
+    else if (!pending && catalystPendingNodes.TryGetValue(key, out node))
+    { catalystPending.Remove(node); catalystPendingNodes.Remove(key); }
+    if (string.IsNullOrEmpty(receipt.Container)) return;
+    HashSet<string> keys;
+    if (pending)
+    {
+        if (!catalystPendingContainers.TryGetValue(receipt.Container, out keys)) catalystPendingContainers[receipt.Container] = keys = new HashSet<string>();
+        keys.Add(key);
+    }
+    else if (catalystPendingContainers.TryGetValue(receipt.Container, out keys))
+    { keys.Remove(key); if (keys.Count == 0) catalystPendingContainers.Remove(receipt.Container); }
+}
 private bool CatalystReady => ready && catalystStore != null && !catalystStorageFailed;
 private void InitCatalyst()
 {
@@ -99,7 +129,7 @@ private void StartCatalyst()
         try { catalystHarmony?.UnpatchAll("kitty.zaopills.catalyst"); } catch (Exception cleanup) { PrintError("催化剂补丁清理失败：" + cleanup.Message); }
         PrintError("催化剂待交付恢复失败，仅关闭新来源，保留原记录：" + e.Message); return;
     }
-    if (sources || catalystStore.Receipts.Any(pair => pair.Value.State == "reserved" || pair.Value.State == "materialized")) catalystTimer = timer.Every(5f, CatalystRetry);
+    if (sources || catalystPending.Count > 0) catalystTimer = timer.Every(5f, CatalystRetry);
 }
 private static void ValidateCatalystStore(CatalystStore store)
 {
@@ -149,7 +179,7 @@ private void StopCatalyst()
     finally
     {
         try { catalystHarmony?.UnpatchAll("kitty.zaopills.catalyst"); }
-        finally { catalystInstance = null; catalystBossDeathScope = null; catalystPickups.Clear(); catalystBossCrates.Clear(); }
+        finally { catalystInstance = null; catalystBossDeathScope = null; catalystPickups.Clear(); catalystBossCrates.Clear(); ClearCatalystIndex(); }
     }
 }
 // Each delivery transition is a small durable record, not a rewrite of all historical receipts.
@@ -169,7 +199,7 @@ private void LoadCatalystState()
     catalystStore = System.IO.File.Exists(CatalystSnapshotPath)
         ? JsonConvert.DeserializeObject<CatalystStore>(System.IO.File.ReadAllText(CatalystSnapshotPath)) : new CatalystStore();
     ValidateCatalystStore(catalystStore);
-    if (!System.IO.File.Exists(CatalystJournalPath)) return;
+    if (!System.IO.File.Exists(CatalystJournalPath)) { RebuildCatalystIndex(); return; }
     long checkpoint = catalystStore.Sequence;
     using (var stream = System.IO.File.OpenRead(CatalystJournalPath))
     using (var reader = new System.IO.BinaryReader(stream))
@@ -208,10 +238,11 @@ private void LoadCatalystState()
             catalystStore.Sequence = record.Sequence;
         }
     }
-    ValidateCatalystStore(catalystStore);
+    ValidateCatalystStore(catalystStore); RebuildCatalystIndex();
 }
 private void SaveCatalystReceipt(string key)
 {
+    IndexCatalystReceipt(key);
     if (catalystStore == null || catalystStorageFailed) return;
     try
     {
@@ -245,7 +276,7 @@ private void SaveCatalystState()
 }
 private void ResetCatalystState()
 {
-    catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); catalystBossCrates.Clear(); SaveCatalystState();
+    catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); catalystBossCrates.Clear(); ClearCatalystIndex(); SaveCatalystState();
 }
 private bool CatalystNaturalMap(BaseEntity entity)
 {
@@ -502,12 +533,23 @@ private void CatalystLootAvailable(LootContainer container)
 {
     if (container == null || container.IsDestroyed || !CatalystReady) return;
     string key = EntityKey(container);
-    foreach (var pair in catalystStore.Receipts.Where(pair => pair.Value.Container == key && pair.Value.State != "delivered" && pair.Value.State != "superseded" && pair.Value.State != "skipped").ToList()) CatalystDeliver(pair.Key);
+    HashSet<string> keys;
+    if (catalystPendingContainers.TryGetValue(key, out keys))
+        foreach (string receiptKey in keys.Take(16).ToArray()) CatalystDeliver(receiptKey);
 }
 private void CatalystRetry()
 {
     if (!CatalystReady) return;
-    foreach (string key in catalystStore.Receipts.Where(pair => pair.Value.State == "reserved" || pair.Value.State == "materialized" && catalystHeldRewards.ContainsKey(pair.Key)).Select(pair => pair.Key).ToList()) CatalystDeliver(key);
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    int remaining = Math.Min(16, catalystPending.Count);
+    while (remaining-- > 0 && catalystPending.First != null)
+    {
+        var node = catalystPending.First;
+        catalystPending.RemoveFirst(); catalystPending.AddLast(node); // Rotate before delivery can remove it.
+        CatalystReceipt receipt = catalystStore.Receipts[node.Value];
+        if (receipt.State == "reserved" || catalystHeldRewards.ContainsKey(node.Value)) CatalystDeliver(node.Value);
+        if (clock.Elapsed.TotalMilliseconds >= 2) break; // A single durable write remains non-preemptible.
+    }
 }
 private void CatalystDeliver(string key)
 {
