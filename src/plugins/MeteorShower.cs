@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShower", "OWALabuy", "1.0.5")]
+    [Info("MeteorShower", "OWALabuy", "1.1.0")]
     [Description("PVE meteor showers with giant finite ore, diagonal flight and public reward crates.")]
     public sealed partial class MeteorShower : RustPlugin
     {
@@ -176,7 +176,7 @@ namespace Oxide.Plugins
             public string PowderState;
             public Vector3 PowderPosition;
         }
-        private sealed class Audit { public int Seed, Size; public double Created; public List<Receipt> Receipts = new List<Receipt>(); public List<ChargeTicket> Tickets = new List<ChargeTicket>(); }
+        private sealed class Audit { public string Epoch; public long Sequence; public int Seed, Size; public double Created; public List<Receipt> Receipts = new List<Receipt>(); public List<ChargeTicket> Tickets = new List<ChargeTicket>(); }
         private struct Delivery { public int Delivered; public bool Uncertain; }
         protected override void LoadDefaultMessages()
         {
@@ -449,6 +449,7 @@ namespace Oxide.Plugins
             // Cancel/refund known pending C4 before removing the patches; never invoke native explosions.
             foreach (var node in nodes.Values.ToArray()) RemoveNode(node);
             if (eventLoaded) SaveEventState(); // Keep already-earned crates alive until their original deadline on a normal reload.
+            OnServerSave();
             actors.Clear();
             harmony?.UnpatchAll(PatchId);
             if (ReferenceEquals(instance, this)) instance = null;
@@ -626,7 +627,7 @@ namespace Oxide.Plugins
             {
                 var ticket = new ChargeTicket { Id = Guid.NewGuid().ToString("N"), Owner = charge.Owner, Position = charge.LastPosition, State = "Reserved" };
                 charge.Ticket = ticket.Id; plugin.audit.Tickets.Add(ticket);
-                if (!plugin.SaveAudit()) { node.Faulted = true; plugin.ReleaseReservation(charge); }
+                if (!plugin.SaveAudit(null, ticket)) { node.Faulted = true; plugin.ReleaseReservation(charge); }
             }
             if (charge.ReservedAmount > 0)
             {
@@ -681,6 +682,110 @@ namespace Oxide.Plugins
             finally { if (__instance != null && !__instance.IsDestroyed) __instance.Kill(); }
             return false;
         }
+        // BEGIN METEOR AUDIT INDEXES
+        private RecordJournal auditJournal;
+        private bool auditStorageFailed;
+        private readonly Dictionary<string, Receipt> receiptIndex = new Dictionary<string, Receipt>();
+        private readonly Dictionary<string, ChargeTicket> ticketIndex = new Dictionary<string, ChargeTicket>();
+        private readonly Dictionary<string, int> receiptPositions = new Dictionary<string, int>(), ticketPositions = new Dictionary<string, int>();
+        private readonly LinkedList<Receipt> powderPending = new LinkedList<Receipt>();
+        private readonly Dictionary<string, LinkedListNode<Receipt>> powderPendingNodes = new Dictionary<string, LinkedListNode<Receipt>>();
+        private readonly LinkedList<ChargeTicket> refundsPending = new LinkedList<ChargeTicket>();
+        private readonly Dictionary<string, LinkedListNode<ChargeTicket>> refundsPendingNodes = new Dictionary<string, LinkedListNode<ChargeTicket>>();
+        // END METEOR AUDIT INDEXES
+        private void ValidateAudit()
+        {
+            if (audit.Receipts == null || audit.Tickets == null || audit.Sequence < 0 ||
+                audit.Receipts.Any(r => r == null || string.IsNullOrEmpty(r.Id) || r.Requested < 1 || r.Delivered < 0 || r.Delivered > r.Requested || !ValidPowderReceipt(r)) ||
+                audit.Tickets.Any(t => t == null || string.IsNullOrEmpty(t.Id) || t.Owner == 0 || !Rules.Finite(t.Position.x) || !Rules.Finite(t.Position.y) || !Rules.Finite(t.Position.z) ||
+                    !new[] { "Reserved", "RefundDue", "Settling", "Refunding", "Settled", "Refunded", "Reviewed", "Uncertain" }.Contains(t.State)))
+                throw new Exception("Invalid persisted settlement record.");
+        }
+        private void IndexReceipt(Receipt receipt)
+        {
+            receiptIndex[receipt.Id] = receipt;
+            if (receipt.PowderState == "Pending" && receipt.State == "Committed")
+            {
+                if (!powderPendingNodes.ContainsKey(receipt.Id)) powderPendingNodes.Add(receipt.Id, powderPending.AddLast(receipt));
+            }
+            else if (powderPendingNodes.TryGetValue(receipt.Id, out var node))
+            { powderPending.Remove(node); powderPendingNodes.Remove(receipt.Id); }
+        }
+        private void IndexTicket(ChargeTicket ticket)
+        {
+            ticketIndex[ticket.Id] = ticket;
+            if (ticket.State == "RefundDue")
+            {
+                if (!refundsPendingNodes.ContainsKey(ticket.Id)) refundsPendingNodes.Add(ticket.Id, refundsPending.AddLast(ticket));
+            }
+            else if (refundsPendingNodes.TryGetValue(ticket.Id, out var node))
+            { refundsPending.Remove(node); refundsPendingNodes.Remove(ticket.Id); }
+        }
+        private void RebuildAuditIndexes()
+        {
+            receiptIndex.Clear(); ticketIndex.Clear(); receiptPositions.Clear(); ticketPositions.Clear(); powderPending.Clear(); powderPendingNodes.Clear(); refundsPending.Clear(); refundsPendingNodes.Clear();
+            foreach (var receipt in audit.Receipts)
+            {
+                if (receiptIndex.ContainsKey(receipt.Id)) throw new Exception("Duplicate receipt identity.");
+                receiptPositions.Add(receipt.Id, receiptPositions.Count); IndexReceipt(receipt);
+            }
+            foreach (var ticket in audit.Tickets)
+            {
+                if (ticketIndex.ContainsKey(ticket.Id)) throw new Exception("Duplicate ticket identity.");
+                ticketPositions.Add(ticket.Id, ticketPositions.Count); IndexTicket(ticket);
+            }
+        }
+        private ChargeTicket FindTicket(string id)
+        { return id != null && ticketIndex.TryGetValue(id, out var ticket) ? ticket : null; }
+        private void ReplayAuditRecord(string key, Newtonsoft.Json.Linq.JToken value)
+        {
+            var serializer = JsonSerializer.Create(SnapshotJson);
+            if (key.StartsWith("r:", StringComparison.Ordinal))
+            {
+                var receipt = value.ToObject<Receipt>(serializer);
+                if (receipt == null || key != "r:" + receipt.Id) throw new Exception("Invalid journal receipt identity.");
+                if (receiptPositions.TryGetValue(receipt.Id, out int position)) audit.Receipts[position] = receipt;
+                else { receiptPositions.Add(receipt.Id, audit.Receipts.Count); audit.Receipts.Add(receipt); }
+                receiptIndex[receipt.Id] = receipt;
+            }
+            else if (key.StartsWith("t:", StringComparison.Ordinal))
+            {
+                var ticket = value.ToObject<ChargeTicket>(serializer);
+                if (ticket == null || key != "t:" + ticket.Id) throw new Exception("Invalid journal ticket identity.");
+                if (ticketPositions.TryGetValue(ticket.Id, out int position)) audit.Tickets[position] = ticket;
+                else { ticketPositions.Add(ticket.Id, audit.Tickets.Count); audit.Tickets.Add(ticket); }
+                ticketIndex[ticket.Id] = ticket;
+            }
+            else throw new Exception("Unknown audit journal record.");
+        }
+        private void OpenAuditJournal()
+        {
+            RebuildAuditIndexes();
+            if (string.IsNullOrEmpty(audit.Epoch))
+            {
+                string journalPath = Path.Combine(Interface.Oxide.DataDirectory, Name, "settlements.journal");
+                if (File.Exists(journalPath) && new FileInfo(journalPath).Length > 0) throw new Exception("Unbound audit journal; original files preserved.");
+                audit.Epoch = Guid.NewGuid().ToString("N"); audit.Sequence = 0;
+                // Commit the migration identity before any delta; do not derive it from imprecise save timestamps.
+                AtomicWrite(Name + "/settlements", audit);
+            }
+            if (!Guid.TryParseExact(audit.Epoch, "N", out _)) throw new Exception("Invalid audit epoch.");
+            auditJournal = new RecordJournal(Path.Combine(Interface.Oxide.DataDirectory, Name, "settlements.journal"), audit.Epoch, audit.Sequence, ReplayAuditRecord);
+            ValidateAudit(); RebuildAuditIndexes();
+            auditJournal.Checkpoint(WriteAuditSnapshot); // Merge recovered frames/torn tail before a new payment can start.
+        }
+        private void WriteAuditSnapshot(long sequence)
+        {
+            // Retain the newest resolved history independently of older unpaid debts.
+            int receiptsToRemove = Math.Max(0, audit.Receipts.Count(ReceiptResolved) - 1000);
+            if (audit.Receipts.Count > 2000) audit.Receipts.RemoveAll(r => receiptsToRemove > 0 && ReceiptResolved(r) && --receiptsToRemove >= 0);
+            int ticketsToRemove = Math.Max(0, audit.Tickets.Count(TicketResolved) - 1000);
+            if (audit.Tickets.Count > 2000) audit.Tickets.RemoveAll(t => ticketsToRemove > 0 && TicketResolved(t) && --ticketsToRemove >= 0);
+            RebuildAuditIndexes(); audit.Sequence = sequence;
+            AtomicWrite(Name + "/settlements", audit);
+        }
+        private static bool TicketResolved(ChargeTicket ticket)
+        { return ticket.State == "Settled" || ticket.State == "Refunded" || ticket.State == "Reviewed"; }
         private void LoadAudit()
         {
             auditReady = !settings.Rewards;
@@ -688,29 +793,43 @@ namespace Oxide.Plugins
             try
             {
                 audit = ReadSnapshot<Audit>(Name + "/settlements") ?? new Audit();
-                if (audit.Receipts == null || audit.Tickets == null) throw new Exception("Missing receipt/ticket list.");
-                if (audit.Receipts.Any(r => r == null || string.IsNullOrEmpty(r.Id) || r.Requested < 1 || r.Delivered < 0 || r.Delivered > r.Requested || !ValidPowderReceipt(r)) ||
-                    audit.Tickets.Any(t => t == null || string.IsNullOrEmpty(t.Id) || t.Owner == 0 || !Rules.Finite(t.Position.x) || !Rules.Finite(t.Position.y) || !Rules.Finite(t.Position.z) ||
-                        !new[] { "Reserved", "RefundDue", "Settling", "Refunding", "Settled", "Refunded", "Reviewed", "Uncertain" }.Contains(t.State)))
-                    throw new Exception("Invalid persisted settlement record.");
+                ValidateAudit(); OpenAuditJournal();
+                auditStorageFailed = false;
                 auditReady = audit.Receipts.All(ReceiptCertain) && audit.Tickets.All(t => t.State != "Uncertain");
             }
-            catch (Exception ex) { auditReady = false; throw new Exception("Cannot read reward audit; original file preserved.", ex); }
+            catch (Exception ex) { auditReady = false; auditStorageFailed = true; throw new Exception("Cannot read reward audit; original file preserved.", ex); }
         }
-        private bool SaveAudit()
+        private bool SaveAudit(Receipt receipt = null, ChargeTicket ticket = null)
         {
             if (!settings.Rewards) return true;
+            if (auditStorageFailed) return false;
             try
             {
-                // Bound successful history; uncertain/started entries are never silently erased.
-                if (audit.Receipts.Count > 2000)
-                    audit.Receipts.RemoveRange(0, Math.Max(0, audit.Receipts.TakeWhile(ReceiptResolved).Count() - 1000));
-                if (audit.Tickets.Count > 2000)
-                    audit.Tickets.RemoveRange(0, Math.Max(0, audit.Tickets.TakeWhile(t => t.State == "Settled" || t.State == "Refunded" || t.State == "Reviewed").Count() - 1000));
-                AtomicWrite(Name + "/settlements", audit);
+                if (receipt == null && ticket == null)
+                {
+                    if (auditJournal == null) WriteAuditSnapshot(audit.Sequence);
+                    else auditJournal.Checkpoint(WriteAuditSnapshot, true);
+                }
+                else
+                {
+                    if (auditJournal == null) throw new Exception("Audit journal is unavailable.");
+                    var values = new Dictionary<string, object>();
+                    // Serialize using the existing finite Vector3 converter, never Unity's computed properties.
+                    if (receipt != null) values.Add("r:" + receipt.Id, Newtonsoft.Json.Linq.JToken.Parse(JsonConvert.SerializeObject(receipt, SnapshotJson)));
+                    if (ticket != null) values.Add("t:" + ticket.Id, Newtonsoft.Json.Linq.JToken.Parse(JsonConvert.SerializeObject(ticket, SnapshotJson)));
+                    auditJournal.Append(values);
+                    if (receipt != null) IndexReceipt(receipt);
+                    if (ticket != null) IndexTicket(ticket);
+                }
                 return true;
             }
-            catch (Exception ex) { auditReady = false; PrintError("Reward audit write failed: " + ex.Message); return false; }
+            catch (Exception ex) { auditReady = false; auditStorageFailed = true; PrintError("Reward audit write failed: " + ex.Message); return false; }
+        }
+        private void OnServerSave()
+        {
+            if (!settings.Rewards || auditJournal == null || auditStorageFailed) return;
+            try { auditJournal.Checkpoint(WriteAuditSnapshot); }
+            catch (Exception ex) { auditReady = false; auditStorageFailed = true; PrintError("Reward audit checkpoint failed: " + ex.Message); }
         }
         private Actor TrackActor(BasePlayer player)
         {
@@ -797,18 +916,21 @@ namespace Oxide.Plugins
         {
             if (!auditReady || receipt.State != "Committed" || receipt.PowderState != "Pending" || PowderStackLimit() <= 0) return;
             receipt.PowderState = "Started";
-            if (!SaveAudit()) { receipt.PowderState = "Pending"; return; }
+            if (!SaveAudit(receipt)) { receipt.PowderState = "Pending"; return; }
             Delivery payment = DeliverItems(PowderItem, receipt.PowderRequested - receipt.PowderDelivered, actor);
             receipt.PowderDelivered += payment.Delivered;
             receipt.PowderState = payment.Uncertain ? "Uncertain" : receipt.PowderDelivered == receipt.PowderRequested ? "Committed" : "Pending";
-            if (!SaveAudit() || payment.Uncertain) auditReady = false;
+            if (!SaveAudit(receipt) || payment.Uncertain) auditReady = false;
             if (payment.Delivered > 0) Say(actor.Player, "PowderReceived", payment.Delivered);
         }
         private void ProcessPendingPowder()
         {
             if (!settings.Rewards || !auditReady || PowderStackLimit() <= 0) return;
-            foreach (var receipt in audit.Receipts.Where(r => r.PowderState == "Pending").Take(8).ToArray())
+            int count = Math.Min(8, powderPending.Count);
+            for (int i = 0; i < count && powderPending.First != null; i++)
             {
+                var pending = powderPending.First; powderPending.RemoveFirst(); powderPending.AddLast(pending);
+                var receipt = pending.Value;
                 // Survives node cleanup/reload; original resource receipt can never be replayed.
                 var actor = ActorFor(new Charge { Owner = receipt.Actor, LastPosition = receipt.PowderPosition });
                 ProcessPowderReceipt(receipt, actor);
@@ -825,10 +947,10 @@ namespace Oxide.Plugins
                 receipt.OreBefore = node.Stock.Total - node.Stock.Remaining - amount;
                 receipt.PowderPosition = DeliveryPosition(actor);
             }
-            var ticket = audit.Tickets.FirstOrDefault(t => t.Id == currentTicket);
+            var ticket = FindTicket(currentTicket);
             if (ticket != null) ticket.State = itemName == "explosive.timed" ? "Refunding" : "Settling";
             audit.Receipts.Add(receipt);
-            if (!SaveAudit()) { audit.Receipts.Remove(receipt); if (ticket != null) ticket.State = "RefundDue"; return new Delivery(); }
+            if (!SaveAudit(receipt, ticket)) { audit.Receipts.Remove(receipt); if (ticket != null) ticket.State = "RefundDue"; return new Delivery(); }
             Delivery result = DeliverItems(itemName, amount, actor);
             receipt.Delivered = result.Delivered; receipt.State = result.Uncertain ? "Uncertain" : "Committed";
             if (receipt.PowderBudget > 0)
@@ -837,7 +959,7 @@ namespace Oxide.Plugins
                 receipt.PowderState = result.Uncertain ? "Uncertain" : receipt.PowderRequested > 0 ? "Pending" : "Committed";
             }
             if (ticket != null) ticket.State = result.Uncertain ? "Uncertain" : result.Delivered == 0 ? "RefundDue" : itemName == "explosive.timed" ? "Refunded" : "Settled";
-            if (!SaveAudit()) result.Uncertain = true;
+            if (!SaveAudit(receipt, ticket)) result.Uncertain = true;
             if (result.Uncertain) auditReady = false; // no automatic replay can mint a second reward.
             if (!result.Uncertain && receipt.PowderState == "Pending") ProcessPowderReceipt(receipt, actor);
             return result;
@@ -1452,7 +1574,8 @@ namespace Oxide.Plugins
             if (!sameAuditWorld)
             {
                 AtomicWrite(Name + "/archive/settlements-" + ((long)audit.Created).ToString(CultureInfo.InvariantCulture), audit);
-                audit = new Audit(); auditReady = true; // Wipe never pays old-world refunds into the new economy.
+                audit = new Audit { Epoch = Guid.NewGuid().ToString("N") };
+                AtomicWrite(Name + "/settlements", audit); OpenAuditJournal(); auditReady = true; // Wipe never pays old-world refunds into the new economy.
             }
             audit.Seed = ConVar.Server.seed; audit.Size = ConVar.Server.worldsize; audit.Created = created;
             bool sameWorld = loaded.Seed == ConVar.Server.seed && loaded.Size == ConVar.Server.worldsize && Math.Abs(loaded.Created - created) <= 2d;
@@ -1500,9 +1623,9 @@ namespace Oxide.Plugins
         private void QueueRefund(Charge charge)
         {
             if (!settings.Rewards || string.IsNullOrEmpty(charge.Ticket)) return;
-            var ticket = audit.Tickets.FirstOrDefault(t => t.Id == charge.Ticket);
+            var ticket = FindTicket(charge.Ticket);
             if (ticket == null || ticket.State != "Reserved") return;
-            ticket.Position = DeliveryPosition(ActorFor(charge)); ticket.State = "RefundDue"; SaveAudit();
+            ticket.Position = DeliveryPosition(ActorFor(charge)); ticket.State = "RefundDue"; SaveAudit(null, ticket);
         }
         private void ProcessRefunds()
         {
@@ -1510,8 +1633,11 @@ namespace Oxide.Plugins
             processingRefunds = true;
             try
             {
-                foreach (var ticket in audit.Tickets.Where(t => t.State == "RefundDue").Take(8).ToArray())
+                int count = Math.Min(8, refundsPending.Count);
+                for (int i = 0; i < count && refundsPending.First != null; i++)
                 {
+                    var pending = refundsPending.First; refundsPending.RemoveFirst(); refundsPending.AddLast(pending);
+                    var ticket = pending.Value;
                     var actor = ActorFor(new Charge { Owner = ticket.Owner, LastPosition = ticket.Position, OwnerBound = true });
                     currentTicket = ticket.Id;
                     DeliverAudited("explosive.timed", 1, ticket.Owner, actor);
@@ -1837,9 +1963,9 @@ namespace Oxide.Plugins
                 // Operator has reviewed native inventory/world evidence; acknowledgement never replays payment.
                 receipt.State = "Committed";
                 if (receipt.PowderBudget > 0) receipt.PowderState = "Committed"; // reviewed, never silently reissue medicine
-                var ticket = audit.Tickets.FirstOrDefault(t => t.Id == receipt.Ticket); if (ticket != null) ticket.State = "Reviewed";
+                var ticket = FindTicket(receipt.Ticket); if (ticket != null) ticket.State = "Reviewed";
                 auditReady = audit.Receipts.All(ReceiptCertain) && audit.Tickets.All(t => t.State != "Uncertain");
-                SaveAudit(); Reply(arg, "ReviewRecorded"); return;
+                SaveAudit(receipt, ticket); Reply(arg, "ReviewRecorded"); return;
             }
             arg.ReplyWith("Receipts=" + audit.Receipts.Count + "; pendingRefunds=" + audit.Tickets.Count(t => t.State == "RefundDue") +
                 "\n" + string.Join("\n", audit.Receipts.Where(r => !ReceiptResolved(r)).Select(r => r.Id + ": " + r.Item + " " + r.Delivered + "/" + r.Requested + " " + r.State + "; powder=" + r.PowderDelivered + "/" + r.PowderRequested + " " + r.PowderState)) +
@@ -1904,15 +2030,108 @@ namespace Oxide.Plugins
         private void UpdateTicketPositions()
         {
             if (!settings.Rewards || !auditReady) return;
-            bool changed = false;
             foreach (var charge in charges.Values.Where(c => !c.Consumed && c.OwnerBound && !string.IsNullOrEmpty(c.Ticket)))
             {
-                var ticket = audit.Tickets.FirstOrDefault(t => t.Id == charge.Ticket && t.State == "Reserved");
-                if (ticket == null) continue;
+                var ticket = FindTicket(charge.Ticket);
+                if (ticket == null || ticket.State != "Reserved") continue;
                 var position = DeliveryPosition(ActorFor(charge));
-                if (ticket.Position != position) { ticket.Position = position; changed = true; }
+                if (ticket.Position != position) { ticket.Position = position; if (!SaveAudit(null, ticket)) return; }
             }
-            if (changed) SaveAudit();
         }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }

@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('prototype_tests', ROOT / 'tools/test-meteor-prototype.py')
@@ -37,7 +38,7 @@ parts.append(extract(r'^        private sealed partial class Settings'))
 base.SOURCE = SOURCE
 for name in ('MedicinePowderSettings', 'MapMarkerSettings', 'PointOverride', 'PointPlan', 'EventState', 'CrateRecord', 'CrateDebt', 'ChargeTicket', 'Corridor'):
     parts.append(extract(r'^        private (?:sealed )?(?:class|struct) ' + name + r'\b'))
-for name in ('PowderStackLimit', 'ValidPowderReceipt', 'ProcessPowderReceipt', 'ProcessPendingPowder', 'ValidateEventConfig', 'LoadEventState', 'RandomInterval', 'SaveEventState', 'TrackCrate', 'QueueRefund', 'ProcessRefunds',
+for name in ('ValidateAudit', 'IndexReceipt', 'IndexTicket', 'RebuildAuditIndexes', 'FindTicket', 'ReplayAuditRecord', 'OpenAuditJournal', 'WriteAuditSnapshot', 'TicketResolved', 'OnServerSave', 'PowderStackLimit', 'ValidPowderReceipt', 'ProcessPowderReceipt', 'ProcessPendingPowder', 'ValidateEventConfig', 'LoadEventState', 'RandomInterval', 'SaveEventState', 'TrackCrate', 'QueueRefund', 'ProcessRefunds',
              'RefreshScene', 'SegmentDistance', 'ValidateEventSite', 'PickMineral', 'BeginWave', 'TickEvent', 'PlanTick', 'PostponeWave', 'StartLaunches',
              'FlightClear', 'CreateEventOre', 'Launch', 'ValidateLanding', 'CancelWave', 'Admin', 'EventStatus', 'EventStart',
              'WantsMapMarker', 'MapMarkerLabel', 'RemoveMapMarkers', 'RefreshMapMarkers', 'MapMarkersCommand', 'EventPreview', 'EventStop', 'EventAuto', 'EventAudit', 'OverlapsNoBuild', 'FulfillCrate', 'MarkCrateOpened', 'UpdateTicketPositions'):
@@ -52,6 +53,10 @@ for name in ('PowderBudget', 'PowderAvailable', 'ReceiptCertain', 'ReceiptResolv
 for marker_const in ('PowderItem', 'NameMarkerPrefab', 'RadiusMarkerPrefab'):
     parts.append(re.search(r'^        private const string ' + marker_const + r' = [^;]+;', SOURCE, re.M).group())
 
+parts.append(extract(r'^        private sealed class VectorJson'))
+parts.append(re.search(r'^        private static readonly JsonSerializerSettings SnapshotJson[^;]+;', SOURCE, re.M).group())
+parts.append((ROOT/'src/shared/RecordJournal.cs').read_text())
+parts.append(SOURCE.split('// BEGIN METEOR AUDIT INDEXES')[1].split('// END METEOR AUDIT INDEXES')[0])
 # Exercise the actual i18n helpers with per-player language and English fallback.
 parts.append(extract(r'^        protected override void LoadDefaultMessages\(').replace('protected override', 'private'))
 parts.append(extract(r'^        private string Reason\('))
@@ -60,6 +65,9 @@ for helper in ('Say', 'Broadcast'):
 for helper in ('Text', 'Reply'):
     parts.append(re.search(r'^        private (?:string|void) ' + helper + r'\([^;]+;', SOURCE, re.M).group())
 stubs = base.STUBS.replace('MeteorShowerPrototype', 'MeteorShower')
+stubs = stubs.replace('using System;', 'using System;using System.IO;')
+stubs = stubs.replace('public Store DataFileSystem=', 'public string DataDirectory;public Store DataFileSystem=')
+stubs = stubs.replace('namespace Newtonsoft.Json { class JsonPropertyAttribute : Attribute { public JsonPropertyAttribute(string s) {} } }', '')
 stubs = stubs.replace('public ulong userID=123;', 'public ulong userID=123;public string UserIDString=>userID.ToString();')
 stubs = stubs.replace('class MeteorShower {', 'class MeteorShower {private FakeLang lang=new FakeLang();private void SendReply(BasePlayer player,string text){player.ChatMessage(text);Chats.Add(text);}')
 stubs += r'''
@@ -73,7 +81,7 @@ class VendingMachineMapMarker:BaseEntity {public string markerShopName;public st
 class ResourceEntity :''')
 stubs = stubs.replace('public string GetMessage(string key,object plugin,string userId)', 'public string GetMessageByLanguage(string key,object plugin,string locale){return Tables.TryGetValue(locale,out var t)&&t.TryGetValue(key,out var value)?value:Tables["en"].TryGetValue(key,out var fallback)?fallback:key;}public string GetMessage(string key,object plugin,string userId)')
 stubs = stubs.replace('class Plugin {', 'class Plugin {public Func<string,object[],object> Handler;public object Call(string name,params object[] args)=>Handler!=null?Handler(name,args):name=="GetZoneIDs"?Array.Empty<string>():null;')
-stubs = stubs.replace('class JsonPropertyAttribute', 'class PluginReferenceAttribute:Attribute {} class JsonPropertyAttribute')
+stubs += '\nclass PluginReferenceAttribute:Attribute {}\n'
 stubs = stubs.replace('struct Bounds {public Vector3 center,size;}', '''struct Bounds {public Vector3 center,size;public Bounds(Vector3 c,Vector3 s){center=c;size=s;}public Vector3 min=>center-size*.5f;public Vector3 max=>center+size*.5f;public void Expand(float n){size+=Vector3.one*n;}public bool Contains(Vector3 p)=>p.x>=min.x&&p.x<=max.x&&p.y>=min.y&&p.y<=max.y&&p.z>=min.z&&p.z<=max.z;public bool IntersectRay(Ray ray,out float distance){distance=0;return false;}}''')
 stubs = stubs.replace('enum QueryTriggerInteraction {Ignore}', 'enum QueryTriggerInteraction {Ignore,Collide}')
 stubs = stubs.replace('public static void SyncTransforms() {}', 'public static bool NoBuildHits;public static float LastRadius;public static int LastMask;public static QueryTriggerInteraction LastInteraction;public static bool CheckCapsule(Vector3 from,Vector3 to,float radius,int mask,QueryTriggerInteraction interaction){LastRadius=radius;LastMask=mask;LastInteraction=interaction;return NoBuildHits;}public static void SyncTransforms() {}')
@@ -95,14 +103,16 @@ stubs += '''
  private int searchAttempts,planningIndex;private Dictionary<string,int> rejectedSites=new Dictionary<string,int>();private bool processingRefunds,eventLoaded,eventStorageReady=true;private string currentTicket,currentCrateDebt;private const string ImpactEffect="impact";
  private double Now=>1000000+Time.realtimeSinceStartup;
  private void SaveConfig(){}private List<string> Chats=new List<string>();private void PrintToChat(string text){Chats.Add(text);}
+ private static readonly string FixtureRoot=Path.Combine(Path.GetTempPath(),"meteor-fixture-"+Guid.NewGuid());
  private static readonly Dictionary<string,object> Snapshots=new Dictionary<string,object>();
- private T ReadSnapshot<T>(string name){if(Interface.Oxide.DataFileSystem.FailRead)throw new Exception("read failed");return Snapshots.TryGetValue(name,out var v)?(T)v:default(T);}
- private void AtomicWrite(string name,object value){var store=Interface.Oxide.DataFileSystem;store.Writes++;if(store.FailWrite)throw new Exception("write failed");Snapshots[name]=value;}
+ private T ReadSnapshot<T>(string name){if(Interface.Oxide.DataFileSystem.FailRead)throw new Exception("read failed");return Snapshots.TryGetValue(name,out var v)?JsonConvert.DeserializeObject<T>((string)v,SnapshotJson):default(T);}
+ private void AtomicWrite(string name,object value){var store=Interface.Oxide.DataFileSystem;store.Writes++;if(store.FailWrite)throw new Exception("write failed");Snapshots[name]=JsonConvert.SerializeObject(value,SnapshotJson);}
 '''
 stubs = stubs.replace('class MeteorShower {', 'static class ConVar {public static class Server {public static int seed=42,worldsize=4000;}}static class SaveRestore {public static DateTime SaveCreatedTime=new DateTime(2026,10,3,0,0,0,DateTimeKind.Utc);}\nclass MeteorShower {')
 # Reuse actual-core regression scenarios; fixture reset is isolated from live data.
 tests = base.TESTS[:base.TESTS.index(' static void Main(){')].replace('MeteorShowerPrototype', 'MeteorShower')
 tests = tests.replace('Time.realtimeSinceStartup=0;Interface.', 'Time.realtimeSinceStartup=0;BasePlayer.activePlayerList.Clear();VendingMachineMapMarker.FailSpawn=false;Snapshots.Clear();BaseNetworkable.serverEntities.Clear();GameManager.server.AutoFactory=false;Interface.')
+tests = tests.replace('Time.realtimeSinceStartup=0;', 'Interface.Oxide.DataDirectory=Path.Combine(FixtureRoot,Guid.NewGuid().ToString());Time.realtimeSinceStartup=0;')
 tests = tests.replace('模拟返还', 'simulated refund')
 tests = tests.replace('t.settings.Enabled=true;', 't.LoadDefaultMessages();t.settings.Enabled=true;')
 # Formal unload preserves earned crates; each isolated Boot starts a new fake world.
@@ -132,10 +142,10 @@ tests += r'''
   x=PowderBoot();node=NewNode(x,"hqm",10);a=new BasePlayer();c=Attach(x,node,a);x.ZaoPills=null;ExplodePrefix(c,new Vector3());x.ProcessRefunds();Check(node.Stock.Remaining==node.Stock.Total&&a.inventory.Delivered.Sum(i=>i.amount)==1,"provider unload before explosion releases reservation and refunds C4");x.Unload();
   x=PowderBoot();node=NewNode(x,"stone",10);a=new BasePlayer();var provider=x.ZaoPills;bool fail=true;provider.Handler=(name,args)=>name=="ZaoPills_GetMeteorPowderStackLimit"?(object)2000:name=="ZaoPills_CreateMeteorPowder"?(fail?null:ItemManager.CreateByName("coal",(int)args[0])):null;
   x.Settle(node,x.TrackActor(a),node.Stock.Claim(40000,false));var receipt=x.audit.Receipts.Last();Check(receipt.PowderState=="Pending"&&receipt.PowderRequested==8&&node.Stock.Remaining==160000&&x.auditReady,"known factory failure retains powder debt and only pays ore once");
-  x.Unload();var y=new MeteorShower();y.settings.Enabled=true;y.settings.Rewards=true;y.LoadAudit();y.LoadDefaultMessages();y.ZaoPills=provider;BasePlayer.activePlayerList.Add(a);fail=false;y.ProcessPendingPowder();Check(PowderPaid(a)==8&&receipt.PowderState=="Committed"&&y.auditReady,"powder debt survives unload and audit load without original ore replay");int made=ItemManager.Created.Count;y.ProcessPendingPowder();Check(made==ItemManager.Created.Count,"recovery never repeats powder");y.Unload();
+  x.Unload();var y=new MeteorShower();y.settings.Enabled=true;y.settings.Rewards=true;y.LoadAudit();y.LoadDefaultMessages();y.ZaoPills=provider;BasePlayer.activePlayerList.Add(a);fail=false;y.ProcessPendingPowder();Check(PowderPaid(a)==8&&y.audit.Receipts.Last().PowderState=="Committed"&&y.auditReady,"powder debt survives unload and audit load without original ore replay");int made=ItemManager.Created.Count;y.ProcessPendingPowder();Check(made==ItemManager.Created.Count,"recovery never repeats powder");y.Unload();
   x=PowderBoot();node=NewNode(x,"hqm",10);a=new BasePlayer();a.inventory.Full=true;x.Settle(node,x.TrackActor(a),node.Stock.Claim(500,false));Check(ItemManager.Drops.Any(w=>w.item.info.shortname=="coal"&&w.item.amount==16&&w.OwnerID==0&&w.DroppedBy==0),"full bag powder uses public drop");x.Unload();
   x=PowderBoot();node=NewNode(x,"hqm",10);a=new BasePlayer();a.inventory.Callback=()=>{if(ItemManager.Created.Last().info.shortname=="coal")a.inventory.ThrowGive=true;};x.Settle(node,x.TrackActor(a),node.Stock.Claim(500,false));receipt=x.audit.Receipts.Last();Check(receipt.State=="Committed"&&receipt.PowderState=="Uncertain"&&!x.auditReady&&node.Faulted,"ambiguous powder transfer quarantines without ore refund");made=ItemManager.Created.Count;x.ProcessPendingPowder();Check(made==ItemManager.Created.Count,"ambiguous medicine payment never retried");x.Unload();
-  x=PowderBoot();node=NewNode(x,"hqm",10);a=new BasePlayer();provider=x.ZaoPills;provider.Handler=(name,args)=>name=="ZaoPills_GetMeteorPowderStackLimit"?(object)2000:null;x.Settle(node,x.TrackActor(a),node.Stock.Claim(500,false));receipt=x.audit.Receipts.Last();receipt.PowderState="Started";bool failed=false;try{x.LoadAudit();}catch{failed=true;}Check(!x.auditReady,"crash during powder delivery not automatically replayed");receipt.PowderState="Pending";receipt.PowderRequested++;failed=false;try{x.LoadAudit();}catch{failed=true;}Check(failed,"corrupt medicine entitlement fails closed");x.Unload();
+  x=PowderBoot();node=NewNode(x,"hqm",10);a=new BasePlayer();provider=x.ZaoPills;provider.Handler=(name,args)=>name=="ZaoPills_GetMeteorPowderStackLimit"?(object)2000:null;x.Settle(node,x.TrackActor(a),node.Stock.Claim(500,false));receipt=x.audit.Receipts.Last();receipt.PowderState="Started";x.SaveAudit(receipt);bool failed=false;try{x.LoadAudit();}catch{failed=true;}Check(!x.auditReady,"crash during powder delivery not automatically replayed");receipt=x.audit.Receipts.Last();receipt.PowderState="Pending";receipt.PowderRequested++;x.SaveAudit(receipt);failed=false;try{x.LoadAudit();}catch{failed=true;}Check(failed,"corrupt medicine entitlement fails closed");x.Unload();
   x=PowderBoot();node=NewNode(x,"hqm",10);a=new BasePlayer();a.inventory.Callback=()=>{if(ItemManager.Created.Last().info.shortname=="coal"){a.inventory.Full=true;a.inventory.Partial=3;ItemManager.FailDrop=true;}};
   x.Settle(node,x.TrackActor(a),node.Stock.Claim(500,false));receipt=x.audit.Receipts.Last();Check(receipt.PowderState=="Pending"&&receipt.PowderDelivered==3&&receipt.PowderRequested==16&&node.Stock.Remaining==2000,"known partial powder payment retains only unpaid 13");a.inventory.Callback=null;a.inventory.Full=false;ItemManager.FailDrop=false;x.ProcessPendingPowder();Check(receipt.PowderDelivered==16&&receipt.PowderState=="Committed"&&a.inventory.PartialDelivered+a.inventory.Delivered.Where(i=>i.info.shortname=="coal").Sum(i=>i.amount)==16,"partial powder retry does not duplicate paid fraction");x.Unload();
   x=PowderBoot();node=NewNode(x,"hqm",10);a=new BasePlayer();a.inventory.Full=true;a.inventory.Partial=100;ItemManager.FailDrop=true;x.Settle(node,x.TrackActor(a),node.Stock.Claim(500,false));receipt=x.audit.Receipts.Last();Check(node.Stock.Remaining==2400&&receipt.PowderRequested==3&&receipt.PowderState=="Pending","powder follows actual raw delivery, not claimed amount");ItemManager.FailDrop=false;a.inventory.Full=false;x.ProcessPendingPowder();Check(PowderPaid(a)==3,"known partial raw payment does not award full C4 powder");x.Unload();
@@ -251,7 +261,7 @@ tests += r'''
   x=Boot(true);Interface.Oxide.DataFileSystem.FailRead=true;int writes=Interface.Oxide.DataFileSystem.Writes;invalid=false;try{x.LoadAudit();}catch{invalid=true;}Check(invalid&&Interface.Oxide.DataFileSystem.Writes==writes,"corrupt financial input never overwritten");Interface.Oxide.DataFileSystem.FailRead=false;x.Unload();
   x=Boot(true);for(int c=1;c<=10;c++){var n=NewNode(x,"hqm",10);n.C4Count=c;n.Stock=new Stock(31);var owner=new BasePlayer();var bombs=new List<TimedExplosive>();for(int i=0;i<c;i++)bombs.Add(Attach(x,n,owner));Check(n.Stock.Reserved==31,"custom uneven budget reserves exact C4 count");foreach(var b in bombs)ExplodePrefix(b,Vector3.zero);Check(owner.inventory.Delivered.Sum(i=>i.amount)==31&&n.Stock.Remaining==0,"custom count settles exact budget");}x.Unload();
  }
- static void Main(){SettlementChecks();WearChecks();FinishChecks();EventChecks();PowderChecks();ToolHintChecks();Console.WriteLine(checks+" production meteor shower checks passed (stand-ins; not game acceptance).");}
+ static void Main(){try{SettlementChecks();WearChecks();FinishChecks();EventChecks();PowderChecks();ToolHintChecks();Console.WriteLine(checks+" production meteor shower checks passed (stand-ins; not game acceptance).");}finally{if(Directory.Exists(FixtureRoot))Directory.Delete(FixtureRoot,true);}}
 }
 '''
 
@@ -296,15 +306,16 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='meteor-shower-tests-') as folder:
         work = Path(folder)
-        (work / 'Program.cs').write_text(stubs + '\n'.join(parts) + tests)
-        (work / 'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><NoWarn>0649;0169;8981;0108</NoWarn></PropertyGroup></Project>')
+        program=stubs + '\n'.join(parts) + tests
+        program=program.replace('auditJournal.Append(values);','Interface.Oxide.DataFileSystem.Writes++;if(Interface.Oxide.DataFileSystem.FailWrite)throw new IOException(\"write failed\");auditJournal.Append(values);')
+        (work / 'Program.cs').write_text(program)
+        (work / 'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><NoWarn>0649;0169;8981;0108;0436</NoWarn></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>' + escape(str(ROOT / 'RustDedicated_Data/Managed/Newtonsoft.Json.dll')) + '</HintPath></Reference></ItemGroup></Project>')
         (work / 'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
         subprocess.run([args.dotnet, 'run', '--project', str(work / 'Test.csproj'), '--verbosity', 'quiet'], check=True)
         (work / 'Program.cs').write_text(atomic_program())
         newtonsoft = ROOT / 'RustDedicated_Data/Managed/Newtonsoft.Json.dll'
         if not newtonsoft.is_file():
             raise SystemExit('Installed Newtonsoft.Json.dll is required for the atomic storage check.')
-        from xml.sax.saxutils import escape
         (work / 'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>' + escape(str(newtonsoft)) + '</HintPath></Reference></ItemGroup></Project>')
         subprocess.run([args.dotnet, 'run', '--project', str(work / 'Test.csproj'), '--verbosity', 'quiet'], check=True)
 
