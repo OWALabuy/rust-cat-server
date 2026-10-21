@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("DomeEvent", "OWALabuy", "0.1.5")]
+    [Info("DomeEvent", "OWALabuy", "0.1.6")]
     [Description("Opt-in, layout-gated Dome PVE event. Offline first implementation; disabled by default.")]
     public sealed class DomeEvent : RustPlugin
     {
@@ -31,6 +31,9 @@ namespace Oxide.Plugins
         private static readonly FieldInfo MonumentsField = typeof(TerrainPath).GetField("Monuments", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private MonumentInfo monument;
         private Vector3 center;
+        // Local reuse of ConvoyEvent's exact container-owner index; no global movement scans.
+        private readonly Dictionary<ItemContainer, BaseEntity> containerOwners = new Dictionary<ItemContainer, BaseEntity>();
+        private readonly Dictionary<BaseEntity, HashSet<ItemContainer>> entityContainers = new Dictionary<BaseEntity, HashSet<ItemContainer>>();
         private readonly Dictionary<BaseEntity, Claim> pending = new Dictionary<BaseEntity, Claim>();
         private readonly HashSet<ulong> uiPlayers = new HashSet<ulong>();
                 private readonly Dictionary<ulong, BaseEntity> live = new Dictionary<ulong, BaseEntity>();
@@ -233,7 +236,7 @@ namespace Oxide.Plugins
             foreach (var id in uiPlayers.ToArray()) HideUi(BasePlayer.FindByID(id));
             if (Current != null) RemoveZone();
             QuarantineRetained(); KillMarkers(); Save();
-            harmony?.UnpatchAll(PatchId); instance = null;
+            harmony?.UnpatchAll(PatchId); containerOwners.Clear(); entityContainers.Clear(); instance = null;
         }
         private bool Save()
         {
@@ -248,7 +251,7 @@ namespace Oxide.Plugins
                 var e = BaseNetworkable.serverEntities.Find(new NetworkableId(entry.Key)) as BaseEntity;
                 if (e == null || e.IsDestroyed || !Rules.SameIdentity(ledger.SaveIdentity, CurrentSaveIdentity(), entry.Value.Prefab, e.PrefabName, entry.Value.Token, e.OwnerID))
                 { ledger.Entities.Remove(entry.Key); continue; }
-                live[entry.Key] = e;
+                live[entry.Key] = e; IndexContainers(e);
                 if (entry.Value.Kind == Kind.Debris || entry.Value.Kind == Kind.Fire || entry.Value.Kind == Kind.Projectile) sourceHistory[e] = entry.Value;
             }
         }
@@ -318,7 +321,7 @@ namespace Oxide.Plugins
         {
             if (e.net == null || e.IsDestroyed) throw new Exception("Entity has no live network identity");
             if (c.Token == 0) c.Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63);
-            e.OwnerID = c.Token; c.Id = e.net.ID.Value; ledger.Entities[c.Id] = c; live[c.Id] = e; pending.Remove(e);
+            e.OwnerID = c.Token; c.Id = e.net.ID.Value; ledger.Entities[c.Id] = c; live[c.Id] = e; pending.Remove(e); IndexContainers(e);
             if (!Save()) throw new Exception("Cannot persist entity registration");
         }
         private BaseEntity Spawn(string prefab, Vector3 pos, Kind kind, bool cardCrate = false)
@@ -712,7 +715,7 @@ namespace Oxide.Plugins
         }
         private void OnEntityKill(BaseNetworkable networkable)
         {
-            var e = networkable as BaseEntity; var c = Find(e); if (c == null || c.Id == 0) return;
+            var e = networkable as BaseEntity; ForgetContainers(e); var c = Find(e); if (c == null || c.Id == 0) return;
             if (IsBox(c.Kind))
             {
                 if (e is LootContainer box && c.Ready && box.inventory != null && box.inventory.itemList.Count == 0) c.Empty = true;
@@ -778,12 +781,39 @@ namespace Oxide.Plugins
         private object CanLootEntity(BasePlayer player, StorageContainer box) => LootDecision(player, box);
         private object CanLootEntity(BasePlayer player, LootableCorpse corpse) => LootDecision(player, corpse);
         private object CanLootEntity(BasePlayer player, DroppedItemContainer box) => LootDecision(player, box);
+        private bool OwnsIndexedContainer(BaseEntity owner, ItemContainer container)
+        {
+            if (owner == null || owner.IsDestroyed || Find(owner) == null) return false;
+            if (owner is LootContainer box && ReferenceEquals(box.inventory, container)) return true;
+            return owner is LootableCorpse corpse && corpse.containers != null && Array.IndexOf(corpse.containers, container) >= 0;
+        }
+        private void ForgetContainers(BaseEntity owner)
+        {
+            if (ReferenceEquals(owner, null) || !entityContainers.TryGetValue(owner, out var containers)) return;
+            foreach (var container in containers)
+                if (containerOwners.TryGetValue(container, out var registered) && ReferenceEquals(registered, owner)) containerOwners.Remove(container);
+            entityContainers.Remove(owner);
+        }
+        private void IndexContainers(BaseEntity owner)
+        {
+            ForgetContainers(owner);
+            if (owner == null || owner.IsDestroyed || Find(owner) == null) return;
+            var containers = new HashSet<ItemContainer>();
+            if (owner is LootContainer box && box.inventory != null) containers.Add(box.inventory);
+            if (owner is LootableCorpse corpse && corpse.containers != null)
+                foreach (var container in corpse.containers) if (container != null) containers.Add(container);
+            if (containers.Count == 0) return;
+            entityContainers[owner] = containers;
+            foreach (var container in containers) containerOwners[container] = owner;
+        }
         private BaseEntity ContainerEntity(ItemContainer container)
         {
             if (container == null) return null;
             if (container.entityOwner != null) return container.entityOwner;
-            return live.Values.FirstOrDefault(e => e is LootContainer l && ReferenceEquals(l.inventory, container) ||
-                e is LootableCorpse corpse && corpse.containers != null && corpse.containers.Any(x => ReferenceEquals(x, container)));
+            if (!containerOwners.TryGetValue(container, out var owner)) return null;
+            if (OwnsIndexedContainer(owner, container)) return owner;
+            IndexContainers(owner);
+            return containerOwners.TryGetValue(container, out owner) && OwnsIndexedContainer(owner, container) ? owner : null;
         }
         private bool CanTransfer(Item item, ItemContainer destination)
         {

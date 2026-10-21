@@ -60,6 +60,7 @@ class FireBall:BaseEntity {public bool canMerge,ignoreNPC;}
 class Item {public ItemContainer parent;}
 class ItemContainer {public List<Item> itemList=new();public BasePlayer playerOwner;public BaseEntity entityOwner;public Item parent;
  public BaseEntity GetEntityOwner(){var c=this;for(int i=0;i<10;i++){if(c.entityOwner!=null)return c.entityOwner;if(c.playerOwner!=null)return c.playerOwner;var next=c.parent?.parent;if(next==null||next==c)return null;c=next;}return null;}}
+class LootableCorpse:BaseEntity {public ItemContainer[] containers;}
 class LootContainer:BaseEntity {public ItemContainer inventory=new();public float minSecondsBetweenRefresh,maxSecondsBetweenRefresh;public void SpawnLoot(){}public void CancelInvoke(Action a){} }
 class LockedByEntCrate:LootContainer {public BaseEntity lockingEnt;public void SetLockingEnt(BaseEntity e){lockingEnt=e;} }
 class HelicopterDebris:BaseEntity {public bool Cooled;public void OnCooledDown(){Cooled=true;}public void RemoveMe(){}public void CancelInvoke(Action a){} }
@@ -81,7 +82,8 @@ class Program {
  BaseEntity Resolve(Record r)=>world.TryGetValue(r.Id,out var e)&&!e.IsDestroyed?e:null;
  Record Find(BaseEntity e)=>e!=null&&history.TryGetValue(e,out var r)?r:e!=null&&pending.TryGetValue(e,out var p)?p:null;
 
- void Attach(BaseEntity e,Record r){r.Id=e.net.ID.Value;ledger.Entities[r.Id]=r;history[e]=r;world[r.Id]=e;pending.Remove(e);}
+ Dictionary<ItemContainer,BaseEntity> containerOwners=new();Dictionary<BaseEntity,HashSet<ItemContainer>> entityContainers=new();
+ void Attach(BaseEntity e,Record r){r.Id=e.net.ID.Value;ledger.Entities[r.Id]=r;history[e]=r;world[r.Id]=e;pending.Remove(e);IndexContainers(e);}
  Record NewRecord(BaseEntity e,string id,string kind,Record source=null){var r=new Record{EventId=id,Kind=kind,SourceId=source==null?0:source.SourceId!=0?source.SourceId:source.Id,Members=source?.Members.ToList()??Get(id).Members.ToList(),Prefab=e.PrefabName};pending[e]=r;return r;}
  void PrintError(string s){}
  void NextTick(Action a)=>a();
@@ -239,7 +241,7 @@ def main():
     assert 'InitializeEscortPosition(' not in member(source, 'TickEscort')
     names = ['TankAttackPrefix', 'InitializeEscortPosition', 'Escort', 'AdvanceEscort', 'RestoreEscort', 'TickEscort', 'DestinationPrefix', 'EscortOrbitPrefix', 'Event', 'NpcSource', 'Record', 'Ledger', 'Rules', 'DeathState', 'Reward', 'Boss',
              'CompleteEvent', 'EndEvent', 'ClearFire', 'LiveEmitter', 'Damage', 'OnEntitySpawned',
-             'FinalizeDeath', 'DeathPrefix', 'DeathFinalizer', 'UpdateEvent', 'CanComplete', 'HasPendingBossDeath', 'CheckCrashTimeout', 'Transfer', 'Container', 'Source', 'FlameTickPrefix']
+             'FinalizeDeath', 'DeathPrefix', 'DeathFinalizer', 'UpdateEvent', 'CanComplete', 'HasPendingBossDeath', 'CheckCrashTimeout', 'Transfer', 'Container', 'OwnsIndexedContainer', 'ForgetContainers', 'IndexContainers', 'ContainerEntity', 'Source', 'FlameTickPrefix']
     code = STUBS + '\n'.join(member(source, name) for name in names) + '\n}'
     code += LIFECYCLE + '\n'.join(member(source, name) for name in ['RestoreProtection', 'OnPluginLoaded', 'OnPluginUnloaded', 'IsReady']) + '\n}'
     with tempfile.TemporaryDirectory(prefix='mobile-combat-test-') as directory:

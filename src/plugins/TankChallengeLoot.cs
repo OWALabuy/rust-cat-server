@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallengeLoot", "OWALabuy", "1.0.2")]
+    [Info("TankChallengeLoot", "OWALabuy", "1.0.3")]
     [Description("Persistent snapshot ownership for summoned tank rewards, independent of active battles.")]
     public class TankChallengeLoot : RustPlugin
     {
@@ -21,6 +21,9 @@ namespace Oxide.Plugins
         private Harmony harmony;
         private bool healthy, patched;
         private Dictionary<ulong, Claim> claims = new Dictionary<ulong, Claim>();
+        // Local reuse of ConvoyEvent's exact container-owner index; no global movement scans.
+        private readonly Dictionary<ItemContainer, BaseEntity> containerOwners = new Dictionary<ItemContainer, BaseEntity>();
+        private readonly Dictionary<BaseEntity, HashSet<ItemContainer>> entityContainers = new Dictionary<BaseEntity, HashSet<ItemContainer>>();
         private readonly Dictionary<BaseEntity, Claim> pending = new Dictionary<BaseEntity, Claim>();
         private readonly HashSet<BaseEntity> creating = new HashSet<BaseEntity>();
         private static Claim bagScope;
@@ -38,7 +41,9 @@ namespace Oxide.Plugins
             {
                 if (File.Exists(DataPath)) claims = JsonConvert.DeserializeObject<Dictionary<ulong, Claim>>(File.ReadAllText(DataPath));
                 if (claims == null || claims.Values.Any(c => c.Members == null || c.Prefab == null)) throw new Exception("Invalid reward ledger");
-                healthy = true; Install();
+                healthy = true;
+                foreach (var claim in claims.Values) IndexContainers(Resolve(claim));
+                Install();
                 timer.Every(60, Sweep);
                 NextTick(()=>{foreach(var corpse in claims.Values.Select(Resolve).OfType<NPCPlayerCorpse>().ToArray())ConvertCorpseToBag(corpse);});
             }
@@ -80,7 +85,7 @@ namespace Oxide.Plugins
             }
             if (nativeCreation) creating.Add(e);
             if (e.net == null) return true;
-            c.Id = e.net.ID.Value; claims[c.Id] = c; pending.Remove(e);
+            c.Id = e.net.ID.Value; claims[c.Id] = c; pending.Remove(e); IndexContainers(e);
             return Save();
         }
         // Read-only proof of the existing native input window; never grants a bypass.
@@ -134,11 +139,39 @@ namespace Oxide.Plugins
             if (!(CanEntityTakeDamage(e, hit) is bool ok) || ok) return null;
             hit.damageTypes.Clear(); return true;
         }
-        private BaseEntity ContainerEntity(ItemContainer c)
+        private bool OwnsIndexedContainer(BaseEntity owner, ItemContainer container)
         {
-            if (c == null) return null;
-            if (c.entityOwner != null) return c.entityOwner;
-            return claims.Values.Select(Resolve).FirstOrDefault(e => e is LootableCorpse corpse && corpse.containers != null && corpse.containers.Contains(c));
+            if (owner == null || owner.IsDestroyed || Find(owner) == null) return false;
+            if (owner is LootContainer box && ReferenceEquals(box.inventory, container)) return true;
+            return owner is LootableCorpse corpse && corpse.containers != null && Array.IndexOf(corpse.containers, container) >= 0;
+        }
+        private void ForgetContainers(BaseEntity owner)
+        {
+            if (ReferenceEquals(owner, null) || !entityContainers.TryGetValue(owner, out var containers)) return;
+            foreach (var container in containers)
+                if (containerOwners.TryGetValue(container, out var registered) && ReferenceEquals(registered, owner)) containerOwners.Remove(container);
+            entityContainers.Remove(owner);
+        }
+        private void IndexContainers(BaseEntity owner)
+        {
+            ForgetContainers(owner);
+            if (owner == null || owner.IsDestroyed || Find(owner) == null) return;
+            var containers = new HashSet<ItemContainer>();
+            if (owner is LootContainer box && box.inventory != null) containers.Add(box.inventory);
+            if (owner is LootableCorpse corpse && corpse.containers != null)
+                foreach (var container in corpse.containers) if (container != null) containers.Add(container);
+            if (containers.Count == 0) return;
+            entityContainers[owner] = containers;
+            foreach (var container in containers) containerOwners[container] = owner;
+        }
+        private BaseEntity ContainerEntity(ItemContainer container)
+        {
+            if (container == null) return null;
+            if (container.entityOwner != null) return container.entityOwner;
+            if (!containerOwners.TryGetValue(container, out var owner)) return null;
+            if (OwnsIndexedContainer(owner, container)) return owner;
+            IndexContainers(owner);
+            return containerOwners.TryGetValue(container, out owner) && OwnsIndexedContainer(owner, container) ? owner : null;
         }
         private bool Transfer(Item item, ItemContainer destination, BasePlayer actor)
         {
@@ -160,6 +193,9 @@ namespace Oxide.Plugins
             else if (bagScope != null && e is DroppedItemContainer)
                 if (!Register(e, bagScope.Members.ToArray(), true)) PrintError("Bag ownership could not be persisted; access stays closed");
         }
+        private void OnCorpsePopulate(BaseEntity npc, LootableCorpse corpse)
+        { if (Find(corpse) != null) IndexContainers(corpse); }
+        private void OnEntityKill(BaseNetworkable entity) { ForgetContainers(entity as BaseEntity); }
         private void Sweep()
         {
             if (!healthy) return;
@@ -247,6 +283,6 @@ namespace Oxide.Plugins
         }
         private void OnPluginLoaded(Plugin p) { if (p.Name == "PreventLooting") NextTick(Install); }
         private void OnPluginUnloaded(Plugin p) { if (p.Name == "PreventLooting") patched = false; }
-        private void Unload() { if (healthy) Save(); harmony?.UnpatchAll(PatchId); instance = null; }
+        private void Unload() { if (healthy) Save(); harmony?.UnpatchAll(PatchId); containerOwners.Clear(); entityContainers.Clear(); instance = null; }
     }
 }

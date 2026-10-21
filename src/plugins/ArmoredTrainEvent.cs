@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.12")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.2.13")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
@@ -26,6 +26,9 @@ namespace Oxide.Plugins
         private double lastTick, lastMarker, lastSnapshot, nextMarkerWarning;
         private MapMarkerGenericRadius radiusMarker;
         private VendingMachineMapMarker nameMarker;
+        // Local reuse of ConvoyEvent's exact container-owner index; no global movement scans.
+        private readonly Dictionary<ItemContainer, BaseEntity> containerOwners = new Dictionary<ItemContainer, BaseEntity>();
+        private readonly Dictionary<BaseEntity, HashSet<ItemContainer>> entityContainers = new Dictionary<BaseEntity, HashSet<ItemContainer>>();
         private readonly Dictionary<ulong, BaseEntity> live = new Dictionary<ulong, BaseEntity>();
         private readonly Dictionary<BaseEntity, Claim> pending = new Dictionary<BaseEntity, Claim>();
         private static Claim corpseScope, npcDeathScope;
@@ -252,7 +255,7 @@ namespace Oxide.Plugins
                 foreach (var c in ledger.Entities.Values)
                 {
                     var e = BaseNetworkable.serverEntities.Find(new NetworkableId(c.Id)) as BaseEntity;
-                    if (e != null && Rules.Identity(ledger.Save, SaveIdentity(), c.Prefab, e.PrefabName, c.Token, e.OwnerID)) live[c.Id] = e;
+                    if (e != null && Rules.Identity(ledger.Save, SaveIdentity(), c.Prefab, e.PrefabName, c.Token, e.OwnerID)) { live[c.Id] = e; IndexContainers(e); }
                 }
                 patched = InstallPatches();
                 if(Current!=null) ledger.EventIds.Add(Current.Id);
@@ -367,7 +370,7 @@ namespace Oxide.Plugins
         private void Attach(BaseEntity e, Claim c)
         {
             if (e.net == null || e.IsDestroyed) throw new Exception("Entity spawn incomplete");
-            e.OwnerID = c.Token; c.Id = e.net.ID.Value; ledger.Entities[c.Id] = c; live[c.Id] = e; pending.Remove(e);
+            e.OwnerID = c.Token; c.Id = e.net.ID.Value; ledger.Entities[c.Id] = c; live[c.Id] = e; pending.Remove(e); IndexContainers(e);
             if (!Save()) throw new Exception("Cannot persist entity");
         }
         private BaseEntity Spawn(string prefab, Vector3 position, Quaternion rotation, Kind kind, TrainCar parent = null, Vector3 local = default(Vector3))
@@ -985,7 +988,7 @@ namespace Oxide.Plugins
         }
         private void OnEntityKill(BaseNetworkable n)
         {
-            var e = n as BaseEntity; var c = Find(e); if (c == null || cleaning) return;
+            var e = n as BaseEntity; ForgetContainers(e); var c = Find(e); if (c == null || cleaning) return;
             if (c.Kind == Kind.Crate && Current?.Id == c.EventId && Current.Phase == Phase.Looting && e is StorageContainer box && box.inventory != null && box.inventory.itemList.Count == 0)
             { Current.EmptyCrates.Add(c.Id); c.Dead = true; Save(); return; }
             if (c.Kind == Kind.Corpse || c.Kind == Kind.Bag) { NextTick(() => { live.Remove(c.Id); ledger.Entities.Remove(c.Id); Save(); }); return; }
@@ -1000,7 +1003,7 @@ namespace Oxide.Plugins
         private object OnCorpsePopulate(NPCPlayer npc, NPCPlayerCorpse corpse)
         {
             var c = Find(npc); if (c?.Kind != Kind.Npc || corpse == null) return null;
-            var copy = Prepare(corpse,Kind.Corpse); copy.EventId = c.EventId; copy.Members = c.Members.ToList();
+            var copy = Prepare(corpse,Kind.Corpse); copy.EventId = c.EventId; copy.Members = c.Members.ToList(); IndexContainers(corpse);
             if (corpse.net != null) Attach(corpse,copy); return null;
         }
         private bool EnemyInZone(Claim claim)
@@ -1118,12 +1121,39 @@ namespace Oxide.Plugins
         private object CanLootEntity(BasePlayer p, LootableCorpse e) => LootDecision(p,e);
         private object CanLootEntity(BasePlayer p, DroppedItemContainer e) => LootDecision(p,e);
         private object ShouldBLPopulate_Container(ulong id) => ledger != null && ledger.Entities.TryGetValue(id,out var c) && c.Kind == Kind.Crate && c.Filled ? (object)false : null;
-        private BaseEntity ContainerEntity(ItemContainer c)
+        private bool OwnsIndexedContainer(BaseEntity owner, ItemContainer container)
         {
-            if (c == null) return null;
-            if (c.entityOwner != null) return c.entityOwner;
-            if (c.playerOwner != null) return c.playerOwner;
-            return live.Values.FirstOrDefault(e => e is LootableCorpse corpse && corpse.containers != null && corpse.containers.Any(x => ReferenceEquals(x,c)));
+            if (owner == null || owner.IsDestroyed || Find(owner) == null) return false;
+            if (owner is LootContainer box && ReferenceEquals(box.inventory, container)) return true;
+            return owner is LootableCorpse corpse && corpse.containers != null && Array.IndexOf(corpse.containers, container) >= 0;
+        }
+        private void ForgetContainers(BaseEntity owner)
+        {
+            if (ReferenceEquals(owner, null) || !entityContainers.TryGetValue(owner, out var containers)) return;
+            foreach (var container in containers)
+                if (containerOwners.TryGetValue(container, out var registered) && ReferenceEquals(registered, owner)) containerOwners.Remove(container);
+            entityContainers.Remove(owner);
+        }
+        private void IndexContainers(BaseEntity owner)
+        {
+            ForgetContainers(owner);
+            if (owner == null || owner.IsDestroyed || Find(owner) == null) return;
+            var containers = new HashSet<ItemContainer>();
+            if (owner is LootContainer box && box.inventory != null) containers.Add(box.inventory);
+            if (owner is LootableCorpse corpse && corpse.containers != null)
+                foreach (var container in corpse.containers) if (container != null) containers.Add(container);
+            if (containers.Count == 0) return;
+            entityContainers[owner] = containers;
+            foreach (var container in containers) containerOwners[container] = owner;
+        }
+        private BaseEntity ContainerEntity(ItemContainer container)
+        {
+            if (container == null) return null;
+            if (container.entityOwner != null) return container.entityOwner;
+            if (!containerOwners.TryGetValue(container, out var owner)) return null;
+            if (OwnsIndexedContainer(owner, container)) return owner;
+            IndexContainers(owner);
+            return containerOwners.TryGetValue(container, out owner) && OwnsIndexedContainer(owner, container) ? owner : null;
         }
         private bool CanTransfer(Item item, ItemContainer dest, BasePlayer sourcePlayer)
         {
@@ -1380,6 +1410,7 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
+            containerOwners.Clear(); entityContainers.Clear();
             // Owner-approved maintenance policy: abort, delete unclaimed event loot, never delete player belongings.
             Finish("装甲列车插件维护：本场撤离，未取活动物资清除",true); RemoveMarkers();
             cleaning = true;

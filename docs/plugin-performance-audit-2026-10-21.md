@@ -14,10 +14,10 @@
 
 | 插件 | 运行文件对比（修复前） | 审计/修复进展 |
 | --- | --- | --- |
-| ArmoredTrainEvent | 一致 | 待逐项审查 |
+| ArmoredTrainEvent | 一致 | 物品移动索引已修复/离线验证；其余路径继续审查 |
 | ConvoyEvent | 一致 | 待逐项审查 |
 | DailyRewards | 一致 | 待逐项审查 |
-| DomeEvent | 一致 | 待逐项审查 |
+| DomeEvent | 一致 | 物品移动索引已修复/离线验证；其余路径继续审查 |
 | GuessNumber | 一致 | 待逐项审查 |
 | HeliChallenge | 一致 | 待逐项审查 |
 | KittyRaidExtensions | 一致 | 待逐项审查 |
@@ -27,7 +27,7 @@
 | MeteorShowerAdminView | 一致 | 待逐项审查 |
 | MeteorShowerPrototype | 无运行文件 | 历史/替代源码，待归档检查 |
 | MeteorShowerTestView | 无运行文件 | 历史/替代源码，待归档检查 |
-| MobileEventCombat | 存在差异 | 待逐项审查 |
+| MobileEventCombat | 存在差异 | 物品移动索引已修复/离线验证；其余路径继续审查 |
 | MobileEventRewards | 一致 | 待逐项审查 |
 | MonumentEventSurvey | 一致 | 待逐项审查 |
 | NightGather | 一致 | 待逐项审查 |
@@ -46,7 +46,7 @@
 | ServerMenu | 一致 | 待逐项审查 |
 | ShopRecycling | 一致 | 待逐项审查 |
 | TankChallenge | 一致 | 待逐项审查 |
-| TankChallengeLoot | 一致 | 待逐项审查 |
+| TankChallengeLoot | 一致 | 物品移动索引已修复/离线验证；其余路径继续审查 |
 | TcBatchUpgrade | 一致 | 待逐项审查 |
 | WipeTitles | 一致 | 待逐项审查 |
 | ZaoPills | 一致 | 待逐项审查 |
@@ -60,4 +60,11 @@
 
 ## 验证与交付记录
 
-待随每批修复更新。尚未部署或完成游戏内验收。
+### 批次一：全局物品移动
+
+- TankChallengeLoot 1.0.3、ArmoredTrainEvent 0.2.13、DomeEvent 0.1.6、MobileEventCombat 0.1.7 移除容器查找中的归属/活动记录线性扫描，局部复用本服 ConvoyEvent 的精确容器索引设计。索引覆盖登记、已有实体恢复、尸体容器初始化、销毁及卸载；查询时复核当前容器身份与归属，退休槽位重建仅限已知主人。
+- `tools/test-event-container-indexes.py`：四份生产索引方法分别在 10000 个无关主人下执行 10000 组普通/嵌套容器查找，断言归属查询次数为 0；已知容器只查对应主人。替换、销毁、归属变更、重复恢复和卸载清理通过。
+- 本机 Rust/Carbon API 编译四个修改插件通过。移动战斗 92 项生产行为检查、大铁球 82 项、列车 100 项规则及 12 项处理器检查、Boss 适配器 32 项通过；这些替身检查不等于游戏内验收或真实网络/磁盘性能测量。
+- 保留 MobileEventCombat 仓库既有 0.1.6 背包支持，没有导入运行端较旧版本。未改变物品归属、角色权限或奖励规则。其他初始化/结算/写盘成本尚在后续批次审查。
+
+尚未部署或完成游戏内验收。

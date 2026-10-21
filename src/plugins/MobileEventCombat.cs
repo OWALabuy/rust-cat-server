@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventCombat", "OWALabuy", "0.1.6")]
+    [Info("MobileEventCombat", "OWALabuy", "0.1.7")]
     [Description("Owned mobile-event bosses, fire sources and independently expiring boss rewards.")]
     public class MobileEventCombat : RustPlugin
     {
@@ -23,6 +23,9 @@ namespace Oxide.Plugins
         private bool healthy, cleaning, initialized, patched;
         private Settings settings;
         private Ledger ledger;
+        // Local reuse of ConvoyEvent's exact container-owner index; no global movement scans.
+        private readonly Dictionary<ItemContainer, BaseEntity> containerOwners = new Dictionary<ItemContainer, BaseEntity>();
+        private readonly Dictionary<BaseEntity, HashSet<ItemContainer>> entityContainers = new Dictionary<BaseEntity, HashSet<ItemContainer>>();
         private readonly Dictionary<string, Event> events = new Dictionary<string, Event>();
         private readonly Dictionary<BaseEntity, Record> pending = new Dictionary<BaseEntity, Record>();
         private readonly Dictionary<BaseEntity, Record> history = new Dictionary<BaseEntity, Record>();
@@ -227,7 +230,7 @@ namespace Oxide.Plugins
         {
             if (e.net == null) throw new Exception("Entity has no network identity");
             r.Id = e.net.ID.Value; e.OwnerID = r.Token; ledger.Entities[r.Id] = r;
-            history[e] = r; pending.Remove(e); if (!Transient(r) && !Save()) throw new Exception("Entity ledger write failed");
+            history[e] = r; pending.Remove(e); IndexContainers(e); if (!Transient(r) && !Save()) throw new Exception("Entity ledger write failed");
         }
         private bool RegisterEvent(string id, Plugin owner, string tier, Vector3 center)
         {
@@ -452,7 +455,7 @@ namespace Oxide.Plugins
         { if (npcs.TryGetValue(npc, out var n)) ClearFire(n.EventId, n.Id); }
         private void OnEntityKill(BaseNetworkable n)
         {
-            var e = n as BaseEntity; if (e == null) return;
+            var e = n as BaseEntity; ForgetContainers(e); if (e == null) return;
             if (npcs.TryGetValue(e, out var npc)) { ClearFire(npc.EventId, npc.Id); npcs.Remove(e); }
             var r = Find(e); if (r == null) return;
             r.LastSeen = Now; pending.Remove(e); ledger.Entities.Remove(r.Id); escorts.Remove(r.Id);
@@ -515,11 +518,45 @@ namespace Oxide.Plugins
         private object CanMountEntity(BasePlayer p, BaseMountable m) => Find(m?.GetParentEntity()) != null ? (object)false : null;
         private object CanLootSpawn(LootContainer box) => Find(box)?.Filled == true ? (object)false : null;
         private object ShouldBLPopulate_Container(ulong id) => ledger != null && ledger.Entities.TryGetValue(id, out var r) && r.Kind == "box" && r.Filled ? (object)false : null;
+        private bool OwnsIndexedContainer(BaseEntity owner, ItemContainer container)
+        {
+            if (owner == null || owner.IsDestroyed || Find(owner) == null) return false;
+            if (owner is LootContainer box && ReferenceEquals(box.inventory, container)) return true;
+            return owner is LootableCorpse corpse && corpse.containers != null && Array.IndexOf(corpse.containers, container) >= 0;
+        }
+        private void ForgetContainers(BaseEntity owner)
+        {
+            if (ReferenceEquals(owner, null) || !entityContainers.TryGetValue(owner, out var containers)) return;
+            foreach (var container in containers)
+                if (containerOwners.TryGetValue(container, out var registered) && ReferenceEquals(registered, owner)) containerOwners.Remove(container);
+            entityContainers.Remove(owner);
+        }
+        private void IndexContainers(BaseEntity owner)
+        {
+            ForgetContainers(owner);
+            if (owner == null || owner.IsDestroyed || Find(owner) == null) return;
+            var containers = new HashSet<ItemContainer>();
+            if (owner is LootContainer box && box.inventory != null) containers.Add(box.inventory);
+            if (owner is LootableCorpse corpse && corpse.containers != null)
+                foreach (var container in corpse.containers) if (container != null) containers.Add(container);
+            if (containers.Count == 0) return;
+            entityContainers[owner] = containers;
+            foreach (var container in containers) containerOwners[container] = owner;
+        }
+        private BaseEntity ContainerEntity(ItemContainer container)
+        {
+            if (container == null) return null;
+            if (container.entityOwner != null) return container.entityOwner;
+            if (!containerOwners.TryGetValue(container, out var owner)) return null;
+            if (OwnsIndexedContainer(owner, container)) return owner;
+            IndexContainers(owner);
+            return containerOwners.TryGetValue(container, out owner) && OwnsIndexedContainer(owner, container) ? owner : null;
+        }
         private Record Container(ItemContainer container)
         {
-            if (container == null || ledger == null) return null;
-            foreach (var r in ledger.Entities.Values.Where(x => x.Kind == "box")) if (Resolve(r) is LootContainer box && ReferenceEquals(box.inventory, container)) return r;
-            return null;
+            var owner = ContainerEntity(container);
+            var record = Find(owner);
+            return record != null && record.Kind == "box" && owner is LootContainer box && ReferenceEquals(box.inventory, container) ? record : null;
         }
         private bool Transfer(Item item, ItemContainer destination)
         {
@@ -694,7 +731,7 @@ namespace Oxide.Plugins
             healthy = false; cleaning = true;
             foreach (var e in events.Values.ToArray()) { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat component unloaded"); EndEvent(e.Id, true); }
             if (ledger != null) { foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); } ledger.Entities.Clear(); Save(); }
-            harmony?.UnpatchAll(PatchId); npcs.Clear(); history.Clear(); pending.Clear(); escorts.Clear(); instance = null;
+            harmony?.UnpatchAll(PatchId); npcs.Clear(); history.Clear(); pending.Clear(); escorts.Clear(); containerOwners.Clear(); entityContainers.Clear(); instance = null;
         }
     }
 }
