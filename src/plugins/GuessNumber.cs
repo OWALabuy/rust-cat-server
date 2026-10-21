@@ -1,5 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Libraries.Covalence;
@@ -8,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Guess Number", "OWALabuy", "0.1.0")]
+    [Info("Guess Number", "OWALabuy", "0.2.0")]
     [Description("Timed public-chat number game with a weighted item prize pool.")]
     public class GuessNumber : RustPlugin
     {
@@ -45,13 +49,24 @@ namespace Oxide.Plugins
 
         private sealed class SavedData
         {
+            public string Epoch;
+            public long Sequence;
             public long NextClaimId = 1;
             public List<Claim> Claims = new List<Claim>();
         }
 
         private Settings settings;
         private SavedData data;
-        private bool ready;
+        private bool ready, claimStorageFailed, collectionScheduled;
+        private const int MaximumCollections = 256, MaximumQueuedClaims = 4096;
+        private int queuedClaims;
+        private sealed class ClaimCollection { public ulong PlayerId; public BasePlayer Player; public readonly Queue<Claim> Claims = new Queue<Claim>(); public readonly HashSet<long> Seen = new HashSet<long>(); }
+        private readonly Queue<ClaimCollection> collections = new Queue<ClaimCollection>();
+        private readonly Dictionary<ulong, ClaimCollection> collecting = new Dictionary<ulong, ClaimCollection>();
+        private RecordJournal claimJournal;
+        private readonly Dictionary<long, Claim> claimsById = new Dictionary<long, Claim>(), openClaims = new Dictionary<long, Claim>();
+        private readonly Dictionary<long, int> claimPositions = new Dictionary<long, int>();
+        private readonly Dictionary<ulong, SortedDictionary<long, Claim>> claimsByPlayer = new Dictionary<ulong, SortedDictionary<long, Claim>>();
         private bool roundOpen;
         private int answer;
         private DateTime nextRoundUtc;
@@ -115,14 +130,27 @@ namespace Oxide.Plugins
         private void Init()
         {
             RegisterMessages();
-            try { data = Interface.Oxide.DataFileSystem.ReadObject<SavedData>(Name) ?? new SavedData(); }
+            try
+            {
+                string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
+                data = File.Exists(path) ? JsonConvert.DeserializeObject<SavedData>(File.ReadAllText(path)) : new SavedData();
+                ValidateClaims(); RebuildClaimIndexes();
+                string journalPath = Path.Combine(Interface.Oxide.DataDirectory, Name + ".journal");
+                if (string.IsNullOrEmpty(data.Epoch))
+                {
+                    if (File.Exists(journalPath) && new FileInfo(journalPath).Length > 0) throw new Exception("Unbound claim journal; preserve original files.");
+                    data.Epoch = Guid.NewGuid().ToString("N"); WriteClaimSnapshot(0);
+                }
+                if (!Guid.TryParseExact(data.Epoch, "N", out _)) throw new Exception("Invalid claim epoch.");
+                claimJournal = new RecordJournal(journalPath, data.Epoch, data.Sequence, ReplayClaimRecord);
+                ValidateClaims(); RebuildClaimIndexes();
+                claimJournal.Checkpoint(WriteClaimSnapshot);
+            }
             catch (Exception e)
             {
+                claimStorageFailed = true; data = null;
                 PrintError("Unable to read claims; activity disabled to protect rewards: " + e);
-                return;
             }
-            if (data.Claims == null) data.Claims = new List<Claim>();
-            if (data.NextClaimId < 1) data.NextClaimId = 1;
         }
 
         private void OnServerInitialized()
@@ -138,7 +166,7 @@ namespace Oxide.Plugins
             nextRoundUtc = DateTime.UtcNow.AddMinutes(settings.IntervalMinutes);
             timer.Every(1f, Tick);
             int reviewCount = 0;
-            foreach (var claim in data.Claims)
+            foreach (var claim in openClaims.Values)
                 if (claim.State == "delivering") reviewCount++;
             if (reviewCount > 0) PrintWarning(reviewCount + " interrupted claim(s) require guessnumber.claims and guessnumber.resolve.");
         }
@@ -146,7 +174,8 @@ namespace Oxide.Plugins
         private void Unload()
         {
             if (roundOpen) Announce("Cancelled");
-            roundOpen = false;
+            ready = false; roundOpen = false;
+            ClearCollections();
             SaveData();
         }
 
@@ -176,7 +205,7 @@ namespace Oxide.Plugins
         // can be hidden while unrelated chat remains untouched.
         private object OnBetterChat(Dictionary<string, object> messageData)
         {
-            if (!roundOpen || messageData == null ||
+            if (!ready || claimStorageFailed || !roundOpen || messageData == null ||
                 !messageData.TryGetValue("ChatChannel", out var channel) || channel.ToString() != "Global" ||
                 !messageData.TryGetValue("Player", out var author) || !(author is IPlayer iPlayer) ||
                 !(iPlayer.Object is BasePlayer player) || !player.IsConnected || player.IsNpc ||
@@ -209,7 +238,7 @@ namespace Oxide.Plugins
                 Shortname = prize.Shortname, Amount = prize.Amount, State = "pending"
             };
             data.Claims.Add(claim);
-            if (!SaveData())
+            if (!SaveData(claim))
             {
                 ready = false;
                 PrintError("Prize claim could not be saved; activity stopped before item delivery.");
@@ -217,7 +246,7 @@ namespace Oxide.Plugins
                 return null;
             }
             AnnounceWinner(player, prize);
-            TryDeliver(player, claim);
+            QueueClaims(player, new[] { claim });
             return null;
         }
 
@@ -243,36 +272,81 @@ namespace Oxide.Plugins
         [ChatCommand("guessclaim")]
         private void GuessClaim(BasePlayer player, string command, string[] args)
         {
-            if (player == null || !player.IsConnected || player.IsNpc || data == null) return;
-            bool found = false;
-            foreach (var claim in data.Claims)
+            if (!ready || claimStorageFailed || player == null || !player.IsConnected || player.IsNpc || data == null || collecting.ContainsKey(player.userID)) return;
+            var claims = PlayerClaims(player.userID);
+            if (claims.Length == 0) { Say(player, "NoClaim"); return; }
+            QueueClaims(player, claims);
+        }
+        private void QueueClaims(BasePlayer player, IEnumerable<Claim> claims)
+        {
+            if (queuedClaims >= MaximumQueuedClaims || !collecting.ContainsKey(player.userID) && collecting.Count >= MaximumCollections)
+            { Say(player, "ClaimBusy"); return; }
+            if (!collecting.TryGetValue(player.userID, out var work))
             {
-                if (claim.PlayerId != player.userID || claim.State == "paid") continue;
-                found = true;
-                if (claim.State == "pending") TryDeliver(player, claim);
-                else Say(player, "NeedsReview", claim.Id);
+                work = new ClaimCollection { PlayerId = player.userID, Player = player }; collecting.Add(player.userID, work); collections.Enqueue(work);
             }
-            if (!found) Say(player, "NoClaim");
+            foreach (var claim in claims)
+            {
+                if (queuedClaims >= MaximumQueuedClaims) { Say(player, "ClaimBusy"); break; }
+                if (work.Seen.Add(claim.Id)) { work.Claims.Enqueue(claim); queuedClaims++; }
+            }
+            ScheduleCollection();
+        }
+        private void ClearCollections()
+        { collections.Clear(); collecting.Clear(); collectionScheduled = false; queuedClaims = 0; }
+        private void ScheduleCollection()
+        {
+            if (collectionScheduled || !ready || claimStorageFailed || collections.Count == 0) return;
+            collectionScheduled = true; timer.Once(.02f, ContinueCollection);
+        }
+        private void ContinueCollection()
+        {
+            collectionScheduled = false;
+            if (!ready || claimStorageFailed || collections.Count == 0) return;
+            if (!RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleCollection(); return; }
+            var work = collections.Dequeue();
+            var player = work.Player;
+            var claim = work.Claims.Dequeue(); queuedClaims--;
+            if (player != null && player.IsConnected)
+            {
+                if (claimsById.TryGetValue(claim.Id, out var current) && ReferenceEquals(current, claim))
+                {
+                    try
+                    {
+                        if (claim.State == "pending") TryDeliver(player, claim);
+                        else if (claim.State == "delivering") Say(player, "NeedsReview");
+                    }
+                    catch (Exception ex) { PrintError("Claim collection interrupted for " + claim.Id + ": " + ex); }
+                }
+            }
+            if (!ready || claimStorageFailed) { ClearCollections(); return; }
+            bool inventoryFull = claim.State == "pending" && player != null && (player.inventory?.containerMain == null ||
+                player.inventory.containerMain.capacity <= player.inventory.containerMain.itemList.Count);
+            if (player != null && player.IsConnected && work.Claims.Count > 0 && !inventoryFull) collections.Enqueue(work);
+            else
+            {
+                queuedClaims -= work.Claims.Count; work.Claims.Clear();
+                collecting.Remove(work.PlayerId);
+            }
+            ScheduleCollection();
         }
 
         private void OnPlayerConnected(BasePlayer player)
         {
-            if (player == null || data == null) return;
-            foreach (var claim in data.Claims)
-                if (claim.PlayerId == player.userID && claim.State != "paid")
-                {
-                    timer.Once(3f, () => { if (player != null && player.IsConnected) Say(player, "ClaimReminder"); });
-                    return;
-                }
+            if (player == null || data == null || !claimsByPlayer.ContainsKey(player.userID)) return;
+            timer.Once(3f, () =>
+            {
+                if (ready && player != null && player.IsConnected && claimsByPlayer.ContainsKey(player.userID)) Say(player, "ClaimReminder");
+            });
         }
 
         private void TryDeliver(BasePlayer player, Claim claim)
         {
-            if (claim.State != "pending") return;
+            if (!ready || claimStorageFailed || claim.State != "pending") return;
             var definition = ItemManager.FindItemDefinition(claim.Shortname);
             if (definition == null) { PrintError("Claim " + claim.Id + " has unknown item " + claim.Shortname); return; }
             int stackSize = Math.Max(1, definition.stackable);
-            int needed = (claim.Amount + stackSize - 1) / stackSize;
+            int needed = (int)(((long)claim.Amount + stackSize - 1) / stackSize);
             var main = player.inventory?.containerMain;
             if (main == null || main.capacity - main.itemList.Count < needed)
             {
@@ -281,58 +355,67 @@ namespace Oxide.Plugins
             }
 
             var items = new List<Item>();
-            int remaining = claim.Amount;
-            while (remaining > 0)
+            try
             {
-                int amount = Math.Min(remaining, stackSize);
-                var item = ItemManager.CreateByName(claim.Shortname, amount);
-                if (item == null)
+                int remaining = claim.Amount;
+                while (remaining > 0)
                 {
-                    foreach (var created in items) created.Remove();
-                    PrintError("Could not create prize item for claim " + claim.Id);
+                    int amount = Math.Min(remaining, stackSize);
+                    var item = ItemManager.CreateByName(claim.Shortname, amount);
+                    if (item == null)
+                    {
+                        foreach (var created in items) created.Remove();
+                        PrintError("Could not create prize item for claim " + claim.Id);
+                        return;
+                    }
+                    items.Add(item);
+                    remaining -= amount;
+                }
+
+                claim.State = "delivering";
+                if (!SaveData(claim))
+                {
+                    claim.State = "pending";
+                    foreach (var item in items) item.Remove();
+                    Say(player, "SaveFailed");
                     return;
                 }
-                items.Add(item);
-                remaining -= amount;
-            }
 
-            claim.State = "delivering";
-            if (!SaveData())
-            {
-                claim.State = "pending";
-                foreach (var item in items) item.Remove();
-                Say(player, "SaveFailed");
-                return;
-            }
-
-            int moved = 0;
-            foreach (var item in items)
-            {
-                if (!item.MoveToContainer(main)) break;
-                moved++;
-            }
-            for (int i = moved; i < items.Count; i++) items[i].Remove();
-            if (moved != items.Count)
-            {
-                // Some stacks may already be in the inventory. Never auto-retry an
-                // uncertain payment; console staff can inspect and resolve its ID.
-                if (moved == 0) claim.State = "pending";
-                if (!SaveData()) PrintError("Could not save failed delivery for claim " + claim.Id);
-                if (moved == 0) Say(player, "InventoryFull", needed);
-                else { Say(player, "NeedsReview", claim.Id); PrintError("Partial delivery of claim " + claim.Id); }
-                return;
-            }
-
-            claim.State = "paid";
-            if (!SaveData()) PrintError("Paid claim " + claim.Id + " was not saved; inspect before resolving after restart.");
-            string displayName = definition.displayName.english;
-            foreach (var prize in settings.Prizes)
-                if (prize.Shortname == claim.Shortname)
+                int moved = 0;
+                foreach (var item in items)
                 {
-                    displayName = lang.GetLanguage(player.UserIDString) == "en" ? prize.NameEn : prize.NameZh;
-                    break;
+                    if (!item.MoveToContainer(main)) break;
+                    moved++;
                 }
-            Say(player, "Delivered", claim.Amount, displayName);
+                for (int i = moved; i < items.Count; i++) items[i].Remove();
+                if (moved != items.Count)
+                {
+                    // Some stacks may already be in the inventory. Never auto-retry an
+                    // uncertain payment; console staff can inspect and resolve its ID.
+                    if (moved == 0) claim.State = "pending";
+                    if (!SaveData(claim)) PrintError("Could not save failed delivery for claim " + claim.Id);
+                    if (moved == 0) Say(player, "InventoryFull", needed);
+                    else { Say(player, "NeedsReview", claim.Id); PrintError("Partial delivery of claim " + claim.Id); }
+                    return;
+                }
+
+                claim.State = "paid";
+                if (!SaveData(claim)) PrintError("Paid claim " + claim.Id + " was not saved; inspect before resolving after restart.");
+                string displayName = definition.displayName.english;
+                foreach (var prize in settings.Prizes)
+                    if (prize.Shortname == claim.Shortname)
+                    {
+                        displayName = lang.GetLanguage(player.UserIDString) == "en" ? prize.NameEn : prize.NameZh;
+                        break;
+                    }
+                Say(player, "Delivered", claim.Amount, displayName);
+            }
+            catch (Exception ex)
+            {
+                foreach (var item in items) if (item != null && item.parent == null) item.Remove();
+                PrintError("Claim " + claim.Id + " delivery interrupted: " + ex);
+                if (claim.State == "delivering") Say(player, "NeedsReview");
+            }
         }
 
         [ConsoleCommand("guessnumber.claims")]
@@ -340,9 +423,8 @@ namespace Oxide.Plugins
         {
             if (arg.Connection != null || data == null) return;
             int count = 0;
-            foreach (var claim in data.Claims)
+            foreach (var claim in openClaims.Values)
             {
-                if (claim.State == "paid") continue;
                 arg.ReplyWith("id=" + claim.Id + " player=" + claim.PlayerId + " item=" + claim.Shortname +
                     " amount=" + claim.Amount + " state=" + claim.State);
                 count++;
@@ -359,13 +441,7 @@ namespace Oxide.Plugins
                 " outstanding=" + OutstandingCount());
         }
 
-        private int OutstandingCount()
-        {
-            if (data == null || data.Claims == null) return 0;
-            int count = 0;
-            foreach (var claim in data.Claims) if (claim.State != "paid") count++;
-            return count;
-        }
+        private int OutstandingCount() { return openClaims.Count; }
 
         [ConsoleCommand("guessnumber.resolve")]
         private void ResolveCommand(ConsoleSystem.Arg arg)
@@ -377,12 +453,11 @@ namespace Oxide.Plugins
                 arg.ReplyWith("Usage: guessnumber.resolve <claim-id> paid|retry (inspect inventory first)");
                 return;
             }
-            foreach (var claim in data.Claims)
+            if (claimsById.TryGetValue(id, out var claim) && claim.State == "delivering")
             {
-                if (claim.Id != id || claim.State != "delivering") continue;
                 string old = claim.State;
                 claim.State = arg.Args[1].ToString() == "paid" ? "paid" : "pending";
-                if (!SaveData()) { claim.State = old; arg.ReplyWith("Save failed; unchanged on disk."); return; }
+                if (!SaveData(claim)) { claim.State = old; arg.ReplyWith("Save failed; unchanged on disk."); return; }
                 arg.ReplyWith("Claim " + id + " set to " + claim.State + ".");
                 return;
             }
@@ -397,11 +472,74 @@ namespace Oxide.Plugins
             return count;
         }
 
-        private bool SaveData()
+        private void ValidateClaims()
         {
-            if (data == null) return false;
-            try { Interface.Oxide.DataFileSystem.WriteObject(Name, data); return true; }
-            catch (Exception e) { PrintError("Unable to save GuessNumber data: " + e); return false; }
+            if (data == null || data.Claims == null || data.Sequence < 0 || data.NextClaimId < 1 || data.NextClaimId == long.MaxValue) throw new Exception("Invalid claim ledger.");
+            foreach (var claim in data.Claims)
+                if (claim == null || claim.Id < 1 || claim.Id >= data.NextClaimId || claim.PlayerId == 0 || claim.Amount < 1 || claim.Amount > 100000 ||
+                    string.IsNullOrWhiteSpace(claim.Shortname) || claim.State != "pending" && claim.State != "delivering" && claim.State != "paid")
+                    throw new Exception("Invalid claim record; preserve original files.");
+        }
+        private void IndexClaim(Claim claim)
+        {
+            claimsById[claim.Id] = claim;
+            if (claim.State == "paid")
+            {
+                openClaims.Remove(claim.Id);
+                if (claimsByPlayer.TryGetValue(claim.PlayerId, out var player))
+                { player.Remove(claim.Id); if (player.Count == 0) claimsByPlayer.Remove(claim.PlayerId); }
+            }
+            else
+            {
+                openClaims[claim.Id] = claim;
+                if (!claimsByPlayer.TryGetValue(claim.PlayerId, out var player)) claimsByPlayer.Add(claim.PlayerId, player = new SortedDictionary<long, Claim>());
+                player[claim.Id] = claim;
+            }
+        }
+        private void RebuildClaimIndexes()
+        {
+            claimsById.Clear(); openClaims.Clear(); claimsByPlayer.Clear(); claimPositions.Clear();
+            for (int i = 0; i < data.Claims.Count; i++)
+            {
+                var claim = data.Claims[i];
+                if (claimsById.ContainsKey(claim.Id)) throw new Exception("Duplicate claim identity.");
+                claimPositions.Add(claim.Id, i); IndexClaim(claim);
+            }
+        }
+        private Claim[] PlayerClaims(ulong player)
+        { return claimsByPlayer.TryGetValue(player, out var claims) ? claims.Values.Take(MaximumQueuedClaims + 1).ToArray() : Array.Empty<Claim>(); }
+        private void ReplayClaimRecord(string key, Newtonsoft.Json.Linq.JToken value)
+        {
+            if (key == "next") { data.NextClaimId = value.ToObject<long>(); return; }
+            var claim = value.ToObject<Claim>();
+            if (claim == null || key != "claim:" + claim.Id.ToString(CultureInfo.InvariantCulture)) throw new Exception("Invalid claim journal identity.");
+            if (claimPositions.TryGetValue(claim.Id, out int position)) data.Claims[position] = claim;
+            else { claimPositions.Add(claim.Id, data.Claims.Count); data.Claims.Add(claim); }
+        }
+        private void WriteClaimSnapshot(long sequence)
+        {
+            data.Sequence = sequence;
+            string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json"), temporary = path + ".tmp";
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(data, Formatting.Indented));
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+            if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path);
+        }
+        private bool SaveData(Claim claim = null)
+        {
+            if (data == null || claimStorageFailed || claimJournal == null) return false;
+            try
+            {
+                if (claim == null) claimJournal.Checkpoint(WriteClaimSnapshot);
+                else
+                {
+                    claimJournal.Append(new Dictionary<string, object> { ["next"] = data.NextClaimId, ["claim:" + claim.Id.ToString(CultureInfo.InvariantCulture)] = claim });
+                    IndexClaim(claim);
+                }
+                return true;
+            }
+            catch (Exception e) { ready = false; claimStorageFailed = true; ClearCollections(); PrintError("Unable to save GuessNumber data; rewards closed until repaired: " + e); return false; }
         }
 
         private void AnnounceWinner(BasePlayer winner, Prize prize)
@@ -438,6 +576,7 @@ namespace Oxide.Plugins
                 ["InventoryFull"] = "Prize saved. Free at least {0} main-inventory slot(s), then type /guessclaim.",
                 ["ClaimReminder"] = "You have an unclaimed number-game prize. Type /guessclaim.",
                 ["NoClaim"] = "You have no outstanding number-game prize.",
+                ["ClaimBusy"] = "Prize collection is busy. Type /guessclaim again shortly.",
                 ["NeedsReview"] = "Prize delivery was interrupted. Contact an admin; do not claim again.",
                 ["SaveFailed"] = "Prize storage is unavailable. Staff have been notified; no item was granted."
             }, this, "en");
@@ -452,11 +591,131 @@ namespace Oxide.Plugins
                 ["InventoryFull"] = "奖励已保存。请在主物品栏腾出至少 {0} 格，再输入 /guessclaim。",
                 ["ClaimReminder"] = "你有待领取的猜数字奖励，输入 /guessclaim 领取。",
                 ["NoClaim"] = "你没有待领取的猜数字奖励。",
+                ["ClaimBusy"] = "领奖繁忙，请稍后输入 /guessclaim。",
                 ["NeedsReview"] = "奖励发放中断，请联系管理员核对，勿重复领取。",
                 ["SaveFailed"] = "奖励记录暂时无法保存，已通知管理员；没有发放物品。"
             };
             lang.RegisterMessages(zh, this, "zh");
             lang.RegisterMessages(zh, this, "zh-CN");
         }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }

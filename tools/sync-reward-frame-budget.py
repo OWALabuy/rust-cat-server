@@ -10,7 +10,7 @@ END='// END SHARED REWARD FRAME BUDGET'
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true');args=parser.parse_args()
     block=START+'\n'+(ROOT/'src/shared/RewardFrameBudget.cs').read_text()+END
-    for name in ('TankChallenge','HeliChallenge'):
+    for name in ('TankChallenge','HeliChallenge','GuessNumber'):
         path=ROOT/'src/plugins'/f'{name}.cs';source=path.read_text()
         if START in source:
             a=source.index(START);b=source.index(END,a)+len(END);expected=source[:a]+block+source[b:]
