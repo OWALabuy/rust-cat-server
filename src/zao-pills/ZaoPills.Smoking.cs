@@ -11,6 +11,7 @@
         private bool smokingStorageFailed;
         private SmokingStore smokingStore = new SmokingStore();
         private readonly Dictionary<ulong, double> smokingClocks = new Dictionary<ulong, double>();
+        private readonly HashSet<ulong> smokingDizzyShown = new HashSet<ulong>();
         private readonly Dictionary<ulong, string> smokingUiKeys = new Dictionary<ulong, string>();
         private readonly HashSet<ulong> smokingImmunePlayers = new HashSet<ulong>();
         private readonly HashSet<ulong> smokingTransactions = new HashSet<ulong>();
@@ -149,7 +150,7 @@
                 smokingHarmony?.UnpatchAll("kitty.zaopills.smoking");
                 smokingIdentityHarmony?.UnpatchAll("kitty.zaopills.smoking.identity");
                 foreach (BasePlayer player in BasePlayer.activePlayerList) DestroySmokingUi(player);
-                smokingClocks.Clear(); smokingTransactions.Clear(); smokingImmunePlayers.Clear(); smokingHost = null;
+                smokingClocks.Clear(); smokingTransactions.Clear(); smokingImmunePlayers.Clear(); smokingUiKeys.Clear(); smokingDizzyShown.Clear(); smokingHost = null;
             }
         }
         private static bool ValidSmokingClock(SmokingClock state) => state != null && state.Cooldown >= 0 && state.Dizziness >= 0 &&
@@ -240,7 +241,7 @@
         private void SmokingPlayerConnected(BasePlayer player)
         {
             if (player == null || !smokingReady) return;
-            smokingClocks[player.userID] = SmokingNow(); RenderSmokingUi(player);
+            smokingClocks[player.userID] = SmokingNow(); DestroySmokingUi(player, true); RenderSmokingUi(player);
         }
         private void SmokingProtectionPaused()
         {
@@ -252,7 +253,7 @@
         private void SmokingPlayerDisconnected(BasePlayer player)
         {
             if (player == null) return;
-            AdvanceSmokingPlayer(player.userID); smokingClocks.Remove(player.userID); smokingUiKeys.Remove(player.userID); DestroySmokingUi(player);
+            AdvanceSmokingPlayer(player.userID); smokingClocks.Remove(player.userID); DestroySmokingUi(player);
             if (smokingLoadFailed || smokingStorageFailed || !Rows("smoking_profiles").Any()) return;
             try { WriteSmokingState(player.userID); } catch (Exception ex) { smokingReady = false; PrintError("华子计时保存失败，使用保持关闭：" + ex.Message); }
         }
@@ -286,7 +287,7 @@
             double before = state.Dizziness; state.Dizziness = 0;
             try { WriteSmokingState(player.userID); }
             catch (Exception ex) { state.Dizziness = before; PrintError("眩晕状态保存失败：" + ex.Message); return false; }
-            smokingUiKeys.Remove(player.userID); RenderSmokingUi(player); return true;
+            RenderSmokingUi(player); return true;
         }
 
         private static bool SmokingRepairPrefix(Item itemToRepair) => smokingHost?.IsSmokingItem(itemToRepair) != true;
@@ -394,7 +395,7 @@
                 player.health = nextHealth; player.SendNetworkUpdateImmediate();
                 if (SmokingPuffsLeft(consumed, profile) == 0) consumed.Remove();
                 else { OnItemAddedToContainer(consumed.parent, consumed); consumed.MarkDirty(); }
-                smokingUiKeys.Remove(player.userID); RenderSmokingUi(player);
+                RenderSmokingUi(player);
                 return true;
             }
             finally { smokingTransactions.Remove(player.userID); }
@@ -406,34 +407,37 @@
             foreach (BasePlayer player in BasePlayer.activePlayerList)
             {
                 if (player == null || !player.IsConnected) continue;
-                AdvanceSmokingPlayer(player.userID); RenderSmokingUi(player);
+                SmokingClock state = AdvanceSmokingPlayer(player.userID); RenderSmokingUi(player, state, true);
             }
         }
         private bool ShowSmokingDizziness(BasePlayer player)
         {
-            CuiHelper.DestroyUi(player, SmokingDizzyPanel);
+            if (smokingDizzyShown.Contains(player.userID)) return true;
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel { Image = { Color = "0.23 0.17 0.07 0.38", Sprite = "assets/content/ui/ui.background.tile.psd", BlocksRaycast = false },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" }, CursorEnabled = false, KeyboardEnabled = false }, "Overlay", SmokingDizzyPanel);
             // Noticeable static tint and dark edges; no claim of native blur, smoking model or animation.
             ui.Add(new CuiPanel { Image = { Color = "0.05 0.025 0.01 0.5", BlocksRaycast = false }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0.12" } }, SmokingDizzyPanel);
             ui.Add(new CuiPanel { Image = { Color = "0.05 0.025 0.01 0.5", BlocksRaycast = false }, RectTransform = { AnchorMin = "0 0.88", AnchorMax = "1 1" } }, SmokingDizzyPanel);
-            return CuiHelper.AddUi(player, ui);
+            bool shown = CuiHelper.AddUi(player, ui);
+            if (shown) smokingDizzyShown.Add(player.userID);
+            return shown;
         }
-        private void RenderSmokingUi(BasePlayer player)
+        private void RenderSmokingUi(BasePlayer player, SmokingClock settled = null, bool alreadyAdvanced = false)
         {
             if (!ready || !smokingReady || player == null || !player.IsConnected || player.IsDead() || player.IsSleeping()) { DestroySmokingUi(player); return; }
-            SmokingClock state = AdvanceSmokingPlayer(player.userID);
+            SmokingClock state = alreadyAdvanced ? settled : AdvanceSmokingPlayer(player.userID);
             Item active = player.GetActiveItem(); JObject profile = SmokingProfile(active);
+            if (profile == null && (state == null || state.Cooldown <= 0 && state.Dizziness <= 0)) { DestroySmokingUi(player); return; }
             string text = profile == null ? "" : S(items[ItemId(active)], "display_name") + " · 剩余 " + SmokingPuffsLeft(active, profile) + "/" + I(profile, "puffs_per_item") + " 口 · 右键抽一口";
             int cooldown = (int)Math.Ceiling(state?.Cooldown ?? 0), dizzy = (int)Math.Ceiling(state?.Dizziness ?? 0);
             if (cooldown > 0) text += (text.Length > 0 ? "\n" : "") + "再次使用：" + cooldown + " 秒";
             if (dizzy > 0) text += " · 眩晕，不能攻击：" + dizzy + " 秒";
             string key = text + ":" + (dizzy > 0); string prior;
             if (smokingUiKeys.TryGetValue(player.userID, out prior) && prior == key) return;
-            if (dizzy <= 0) CuiHelper.DestroyUi(player, SmokingDizzyPanel);
+            if (dizzy <= 0) { if (smokingDizzyShown.Remove(player.userID)) CuiHelper.DestroyUi(player, SmokingDizzyPanel); }
             else if (prior == null && !ShowSmokingDizziness(player)) return;
-            CuiHelper.DestroyUi(player, SmokingStatusPanel);
+            if (smokingUiKeys.Remove(player.userID)) CuiHelper.DestroyUi(player, SmokingStatusPanel);
             if (text.Length > 0)
             {
                 var ui = new CuiElementContainer();
@@ -445,8 +449,10 @@
             }
             smokingUiKeys[player.userID] = key;
         }
-        private void DestroySmokingUi(BasePlayer player)
+        private void DestroySmokingUi(BasePlayer player, bool force = false)
         {
             if (player == null) return;
-            CuiHelper.DestroyUi(player, SmokingStatusPanel); CuiHelper.DestroyUi(player, SmokingDizzyPanel); smokingUiKeys.Remove(player.userID);
+            bool status = smokingUiKeys.Remove(player.userID), dizzy = smokingDizzyShown.Remove(player.userID);
+            if (force || status) CuiHelper.DestroyUi(player, SmokingStatusPanel);
+            if (force || dizzy) CuiHelper.DestroyUi(player, SmokingDizzyPanel);
         }

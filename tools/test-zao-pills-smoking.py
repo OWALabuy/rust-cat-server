@@ -87,7 +87,7 @@ class ZaoPills {
  private void PrintError(string message){Errors++;}
  private bool ShowSmokingDizziness(BasePlayer player){Draws++;return !FailUi;}
  private void RenderSmokingUi(BasePlayer player){Draws++;}
- private void DestroySmokingUi(BasePlayer player){Destroyed++;smokingUiKeys.Remove(player.userID);}
+ private void DestroySmokingUi(BasePlayer player,bool force=false){Destroyed++;smokingUiKeys.Remove(player.userID);}
  private void OnItemAddedToContainer(ItemContainer parent,Item item){item.name=SmokingDisplayName(item,items[item.Id]);}
  private void WriteJsonAtomically(string path,object state){if(FailWrite)throw new Exception("disk unavailable");Writes++;Persisted=JsonConvert.SerializeObject(state);}
  private static int checks;
