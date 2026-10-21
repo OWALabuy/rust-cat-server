@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("DomeEvent", "OWALabuy", "0.2.0")]
+    [Info("DomeEvent", "OWALabuy", "0.2.1")]
     [Description("Opt-in, layout-gated Dome PVE event. Offline first implementation; disabled by default.")]
     public sealed class DomeEvent : RustPlugin
     {
@@ -39,6 +39,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<BaseEntity, HashSet<ItemContainer>> entityContainers = new Dictionary<BaseEntity, HashSet<ItemContainer>>();
         private readonly Dictionary<BaseEntity, Claim> pending = new Dictionary<BaseEntity, Claim>();
         private readonly HashSet<ulong> uiPlayers = new HashSet<ulong>();
+        private readonly Dictionary<ulong, string> uiTexts = new Dictionary<ulong, string>();
                 private readonly Dictionary<ulong, BaseEntity> live = new Dictionary<ulong, BaseEntity>();
                 private readonly Dictionary<ulong, double> boundarySince = new Dictionary<ulong, double>();
         private double Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -199,7 +200,7 @@ namespace Oxide.Plugins
             try
             {
                 ledger = System.IO.File.Exists(DomePath) ? JsonConvert.DeserializeObject<Ledger>(System.IO.File.ReadAllText(DomePath)) : new Ledger();
-                OpenDomeJournal();
+                OpenDomeJournal(); RebuildDomeIndexes();
                 storageHealthy = true;
             }
             catch (Exception ex) { ledger = new Ledger(); storageHealthy = false; PrintError("Unreadable ledger; closed without overwrite: " + ex.Message); }
@@ -215,6 +216,7 @@ namespace Oxide.Plugins
                 // A wipe can reuse both net IDs and prefabs: NEVER bind or delete old records.
                 ledger = new Ledger { SaveIdentity = saveIdentity, NextOpen = Now, ScheduleVersion = 1, Epoch = ledger.Epoch, Sequence = domeJournal.Sequence };
                 dirtyClaims.Clear();
+                RebuildDomeIndexes();
                 if (!CheckpointDome(true)) return;
             }
             if (ledger.ScheduleVersion < 1)
@@ -250,7 +252,7 @@ namespace Oxide.Plugins
             foreach (var id in uiPlayers.ToArray()) HideUi(BasePlayer.FindByID(id));
             if (Current != null) RemoveZone();
             QuarantineRetained(); CheckpointDome(true); KillMarkers(); CheckpointDome();
-            harmony?.UnpatchAll(PatchId); containerOwners.Clear(); entityContainers.Clear(); instance = null;
+            harmony?.UnpatchAll(PatchId); containerOwners.Clear(); entityContainers.Clear(); eventClaimIds.Clear(); eventMarkerIds.Clear(); uiTexts.Clear(); instance = null;
         }
         private bool Save()
         {
@@ -281,8 +283,34 @@ namespace Oxide.Plugins
         private void RemoveClaim(ulong id, Claim expected)
         {
             if (!ledger.Entities.TryGetValue(id, out var current) || !ReferenceEquals(current, expected)) return;
+            UnindexDomeClaim(current);
             ledger.Entities.Remove(id); dirtyClaims[id] = null;
         }
+        // BEGIN DOME EVENT INDEXES -- local reuse of MobileEventCombat's exact event view.
+        private readonly Dictionary<string, HashSet<ulong>> eventClaimIds = new Dictionary<string, HashSet<ulong>>();
+        private readonly Dictionary<string, HashSet<ulong>> eventMarkerIds = new Dictionary<string, HashSet<ulong>>();
+        private static void AddDomeIndex(Dictionary<string, HashSet<ulong>> index, string eventId, ulong id)
+        { if (!index.TryGetValue(eventId, out var ids)) index[eventId] = ids = new HashSet<ulong>(); ids.Add(id); }
+        private static void RemoveDomeIndex(Dictionary<string, HashSet<ulong>> index, string eventId, ulong id)
+        { if (!index.TryGetValue(eventId, out var ids)) return; ids.Remove(id); if (ids.Count == 0) index.Remove(eventId); }
+        private void UnindexDomeClaim(Claim claim)
+        { RemoveDomeIndex(eventClaimIds, claim.EventId, claim.Id); RemoveDomeIndex(eventMarkerIds, claim.EventId, claim.Id); }
+        private void IndexDomeClaim(Claim claim)
+        { AddDomeIndex(eventClaimIds, claim.EventId, claim.Id); if (claim.Kind == Kind.Marker) AddDomeIndex(eventMarkerIds, claim.EventId, claim.Id); }
+        private void TrackDomeClaim(Claim claim)
+        {
+            if (ledger.Entities.TryGetValue(claim.Id, out var old)) UnindexDomeClaim(old);
+            ledger.Entities[claim.Id] = claim; IndexDomeClaim(claim); MarkClaim(claim);
+        }
+        private void RebuildDomeIndexes()
+        { eventClaimIds.Clear(); eventMarkerIds.Clear(); foreach (var claim in ledger.Entities.Values) IndexDomeClaim(claim); }
+        private IEnumerable<Claim> DomeClaims(string eventId, bool markersOnly = false)
+        {
+            if (eventId == null || !(markersOnly ? eventMarkerIds : eventClaimIds).TryGetValue(eventId, out var ids)) yield break;
+            foreach (ulong id in ids)
+                if (ledger.Entities.TryGetValue(id, out var claim) && claim.EventId == eventId && (!markersOnly || claim.Kind == Kind.Marker)) yield return claim;
+        }
+        // END DOME EVENT INDEXES
         private static bool FiniteTime(double value) => value >= 0 && !double.IsNaN(value) && !double.IsInfinity(value);
         private static void ValidateSessionState(SessionState state)
         {
@@ -422,8 +450,7 @@ namespace Oxide.Plugins
         {
             if (e.net == null || e.IsDestroyed) throw new Exception("Entity has no live network identity");
             if (c.Token == 0) c.Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63);
-            e.OwnerID = c.Token; c.Id = e.net.ID.Value; ledger.Entities[c.Id] = c; live[c.Id] = e; pending.Remove(e); IndexContainers(e);
-            MarkClaim(c);
+            e.OwnerID = c.Token; c.Id = e.net.ID.Value; TrackDomeClaim(c); live[c.Id] = e; pending.Remove(e); IndexContainers(e);
             if (!Save()) throw new Exception("Cannot persist entity registration");
         }
         private BaseEntity Spawn(string prefab, Vector3 pos, Kind kind, bool cardCrate = false)
@@ -530,7 +557,7 @@ namespace Oxide.Plugins
             if (!settings.Enabled || !DependenciesReady() || Current == null || c.EventId != Current.Id || c.Kind != Kind.InsideBox ||
                 player == null || player.IsDead() || !player.IsConnected || !Inside(player)) return false;
             if (!Rules.Claim(Current, Now, Team(player.userID))) return false;
-            foreach (var claim in ledger.Entities.Values.Where(x => x.EventId == Current.Id)) { claim.Members = Current.Members.ToList(); MarkClaim(claim); }
+            foreach (var claim in DomeClaims(Current.Id)) { claim.Members = Current.Members.ToList(); MarkClaim(claim); }
             SetCrate(crate, false, true);
             if (!Save()) { Finish(false, "归属保存失败"); return false; }
             try
@@ -726,7 +753,7 @@ namespace Oxide.Plugins
             Save(); Puts("Dome ended: " + message); Say(PlayerEndMessage(message)); cleaning = true;
             try
             {
-                foreach (var c in ledger.Entities.Values.Where(c => c.EventId == s.Id).ToArray())
+                foreach (var c in DomeClaims(s.Id).ToArray())
                 {
                     if (c.Kind == Kind.Debris || c.Kind == Kind.Corpse) continue;
                     var e = Entity(c.Id);
@@ -1079,7 +1106,7 @@ namespace Oxide.Plugins
         private void RefreshMarkers()
         {
             if (Current == null || Rules.Terminal(Current.Phase)) return;
-            var claims = ledger.Entities.Values.Where(c => c.EventId == Current.Id && c.Kind == Kind.Marker).ToArray();
+            var claims = DomeClaims(Current.Id, true).ToArray();
             var vending = claims.Select(c => Entity(c.Id)).OfType<VendingMachineMapMarker>().FirstOrDefault();
             var radius = claims.Select(c => Entity(c.Id)).OfType<MapMarkerGenericRadius>().FirstOrDefault();
             if (vending == null)
@@ -1094,7 +1121,8 @@ namespace Oxide.Plugins
                 radius.radius = settings.Layout.Radius / 150f; radius.color1 = Color.yellow;
                 radius.color2 = Color.black; radius.alpha = 0.35f; radius.SendUpdate();
             }
-            vending.markerShopName = settings.MarkerName + " | " + Status(); vending.SendNetworkUpdate();
+            string name = settings.MarkerName + " | " + Status();
+            if (vending.markerShopName != name) { vending.markerShopName = name; vending.SendNetworkUpdate(); }
         }
         private string Status()
         {
@@ -1114,22 +1142,25 @@ namespace Oxide.Plugins
         private void RefreshUi()
         {
             if (Current == null) return;
+            string text = "大铁球 | " + Status();
             foreach (var p in BasePlayer.activePlayerList)
             {
                 if (!Member(p)) { if (uiPlayers.Contains(p.userID)) HideUi(p); continue; }
+                if (uiTexts.TryGetValue(p.userID, out var prior) && prior == text) continue;
+                uiTexts.Remove(p.userID); uiPlayers.Remove(p.userID);
                 CuiHelper.DestroyUi(p, UiName);
                 var ui = new CuiElementContainer();
                 ui.Add(new CuiPanel { Image = { Color = "0.04 0.06 0.09 0.85" }, RectTransform = { AnchorMin = "0.35 0.93", AnchorMax = "0.65 0.975" }, CursorEnabled = false }, "Hud", UiName);
-                ui.Add(new CuiLabel { Text = { Text = "大铁球 | " + Status(), FontSize = 13, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" } }, UiName);
-                CuiHelper.AddUi(p, ui); uiPlayers.Add(p.userID);
+                ui.Add(new CuiLabel { Text = { Text = text, FontSize = 13, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" } }, UiName);
+                if (CuiHelper.AddUi(p, ui)) { uiPlayers.Add(p.userID); uiTexts[p.userID] = text; }
             }
         }
-        private void HideUi(BasePlayer p) { if (p == null) return; CuiHelper.DestroyUi(p, UiName); uiPlayers.Remove(p.userID); }
+        private void HideUi(BasePlayer p) { if (p == null) return; CuiHelper.DestroyUi(p, UiName); uiPlayers.Remove(p.userID); uiTexts.Remove(p.userID); }
         private void OnPlayerDisconnected(BasePlayer p, string reason) { HideUi(p); }
         private void KillMarkers()
         {
             if (ledger == null) return;
-            foreach (var c in ledger.Entities.Values.Where(c => c.Kind == Kind.Marker).ToArray()) Entity(c.Id)?.Kill();
+            foreach (ulong id in eventMarkerIds.Values.SelectMany(ids => ids).ToArray()) Entity(id)?.Kill();
         }
         private void Say(string message)
         {

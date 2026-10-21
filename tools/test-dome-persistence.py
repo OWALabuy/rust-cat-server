@@ -73,6 +73,7 @@ def main():
     for name in ('Init', 'Save', 'MarkClaim', 'RemoveClaim', 'FiniteTime', 'ValidateSessionState', 'ValidateClaim', 'ValidateDomeLedger', 'OpenDomeJournal', 'WriteDomeSnapshot', 'CheckpointDome', 'Attach', 'Find', 'OnEntityKill', 'LootSpawnPrefix', 'LootDecision'):
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
+    pieces.append(source.split('// BEGIN DOME EVENT INDEXES')[1].split('\n', 1)[1].split('// END DOME EVENT INDEXES')[0])
     pieces.append((ROOT / 'src/shared/RecordJournal.cs').read_text())
     with tempfile.TemporaryDirectory(prefix='dome-journal-') as directory:
         work = Path(directory)
