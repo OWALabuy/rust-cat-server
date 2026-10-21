@@ -16,7 +16,8 @@ if args.compile:
     spec = importlib.util.spec_from_file_location('event_compile', ROOT / 'tools/compile-monument-events.py')
     compiler = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(compiler)
-    compiler.PLUGINS += ('OilRigSpawnRestore',)
+    if 'OilRigSpawnRestore' not in compiler.PLUGINS:
+        compiler.PLUGINS += ('OilRigSpawnRestore',)
     sys.argv = ['compile', '--dotnet', args.dotnet, 'OilRigSpawnRestore']
     compiler.main()
 source = (ROOT / 'src/plugins/OilRigSpawnRestore.cs').read_text()
@@ -66,7 +67,11 @@ class SpawnGroup {
  public void ObjectSpawned(SpawnPointInstance link)=>SpawnInstances.Add(link);
  public void ObjectRetired(SpawnPointInstance link)=>SpawnInstances.Remove(link);
 }
-static class BaseNetworkable {public static List<HackableLockedCrate> serverEntities=new List<HackableLockedCrate>();}
+class CountingCrates:System.Collections.Generic.IEnumerable<HackableLockedCrate>{
+ List<HackableLockedCrate> values=new();public int Enumerations;public void Add(HackableLockedCrate c){values.Add(c);}public void Clear(){values.Clear();Enumerations=0;}
+ public IEnumerator<HackableLockedCrate> GetEnumerator(){Enumerations++;return values.GetEnumerator();}System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
+}
+static class BaseNetworkable {public static CountingCrates serverEntities=new CountingCrates();}
 static class Rust {public static class Application {public static bool isLoadingSave;}}
 namespace UnityEngine {static class Object {public static void DestroyImmediate(SpawnPointInstance link){link.OnDestroy();link.crate.link=null;}}}
 class Program {
@@ -96,7 +101,9 @@ REPAIR
  Check(s.group.currentPopulation==1&&Complete(s.crate.link,s.crate,s.group,s.point),"bidirectional registration and native respawn blocking");
  Check(s.crate.Items==12&&!s.crate.Hacking&&!s.crate.Hacked&&!s.crate.Looted&&s.crate.Deadline==456,"loot/hack/deadline untouched");
  Check(!s.point.spawningActive&&s.point.SpawnEvents==0,"availability restored without replaying spawn events");
+ int worldScans=BaseNetworkable.serverEntities.Enumerations;
  for(int i=0;i<5;i++)Check(s.p.BeforeSpawn(s.group)&&s.group.currentPopulation==1&&s.p.restored==1,"repeat/reload idempotent");
+ Check(BaseNetworkable.serverEntities.Enumerations==worldScans,"repeated native checks do not enumerate global entities");
  s.crate.Kill();Check(s.group.currentPopulation==0&&s.point.spawningActive&&s.point.RetireEvents==1,"native death retires once");
  Check(s.p.BeforeSpawn(s.group),"ordinary respawn allowed after removal");
  s=Setup();s.p.BeforeSpawn(s.group);var saved=s.crate.SavedClone();
@@ -110,9 +117,9 @@ REPAIR
  s=Setup(false);Check(s.p.BeforeSpawn(s.group)&&s.group.currentPopulation==0,"fresh wipe/no box leaves native spawn enabled");
  s=Setup();BaseNetworkable.serverEntities.Add(new HackableLockedCrate{PrefabName=Native});
  Check(!s.p.BeforeSpawn(s.group)&&s.group.currentPopulation==0&&BaseNetworkable.serverEntities.All(c=>c.link==null&&!c.IsDestroyed&&c.Items==12),"duplicates block refill without deletion or selection");
- s=Setup();s.p.BeforeSpawn(s.group);var original=s.crate.link;var legacy=new HackableLockedCrate{PrefabName=Native};BaseNetworkable.serverEntities.Add(legacy);
+ s=Setup();s.p.BeforeSpawn(s.group);var original=s.crate.link;var legacy=new HackableLockedCrate{PrefabName=Native};BaseNetworkable.serverEntities.Add(legacy);s.p.OnEntitySpawned(legacy);
  Check(!s.p.BeforeSpawn(s.group)&&s.group.currentPopulation==1&&s.crate.link==original&&legacy.link==null&&!legacy.IsDestroyed,"existing linked main and legacy duplicate retained on conflict");
- legacy.Kill();Check(s.p.BeforeSpawn(s.group)&&s.group.currentPopulation==1&&s.crate.Items==12,"explicit legacy cleanup clears conflict without changing main");
+ legacy.Kill();s.p.OnEntityKill(legacy);Check(s.p.BeforeSpawn(s.group)&&s.group.currentPopulation==1&&s.crate.Items==12,"explicit legacy cleanup clears conflict without changing main");
  s=Setup();s.crate.OwnerID=42;Check(!s.p.BeforeSpawn(s.group)&&s.crate.link==null,"owned crate fails closed");
  s=Setup();s.crate.enableSaving=false;Check(!s.p.BeforeSpawn(s.group)&&s.crate.link==null,"unsaved crate fails closed");
  s=Setup();s.crate.transform.parent=new Transform();Check(!s.p.BeforeSpawn(s.group)&&s.crate.link==null,"parented foreign crate fails closed");

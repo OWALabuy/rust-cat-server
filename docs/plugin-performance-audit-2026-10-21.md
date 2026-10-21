@@ -12,44 +12,46 @@
 
 ## 插件台账
 
+入口初筛覆盖全部源码，列出下一项具体调用链；“入口初筛”不代表完成逐行审计或性能验收。修复、技术验证与现场测量按行分别推进。
+
 | 插件 | 运行文件对比（修复前） | 审计/修复进展 |
 | --- | --- | --- |
-| ArmoredTrainEvent | 一致 | 物品移动索引已修复/离线验证；其余路径继续审查 |
-| ConvoyEvent | 一致 | 待逐项审查 |
-| DailyRewards | 一致 | 待逐项审查 |
-| DomeEvent | 一致 | 物品移动索引已修复/离线验证；其余路径继续审查 |
-| GuessNumber | 一致 | 待逐项审查 |
-| HeliChallenge | 一致 | 待逐项审查 |
-| KittyRaidExtensions | 一致 | 待逐项审查 |
-| LocalLab | 无运行文件 | 历史/替代源码，待归档检查 |
-| MainInventorySort | 一致 | 待逐项审查 |
-| MeteorShower | 一致 | 待逐项审查 |
-| MeteorShowerAdminView | 一致 | 待逐项审查 |
-| MeteorShowerPrototype | 无运行文件 | 历史/替代源码，待归档检查 |
-| MeteorShowerTestView | 无运行文件 | 历史/替代源码，待归档检查 |
-| MobileEventCombat | 存在差异 | 物品移动索引已修复/离线验证；其余路径继续审查 |
-| MobileEventRewards | 一致 | 待逐项审查 |
-| MonumentEventSurvey | 一致 | 待逐项审查 |
-| NightGather | 一致 | 待逐项审查 |
-| NightVote | 一致 | 待逐项审查 |
-| OilRigCards | 一致 | 首轮调用链/持久化修复已验证；线上耗时待测 |
-| OilRigDiagnostics | 一致 | 待逐项审查 |
-| OilRigLootHookBridge | 无运行文件 | 历史/替代源码，待归档检查 |
-| OilRigSpawnRestore | 一致 | 待逐项审查 |
-| OilRigWaves | 一致 | 待逐项审查 |
-| PlantAura | 无运行文件 | 历史/替代源码，待归档检查 |
-| PlantLink | 一致 | 待逐项审查 |
-| PlantationSurvey | 无运行文件 | 历史/替代源码，待归档检查 |
-| PortableMini | 一致 | 待逐项审查 |
-| PublicUtilities | 一致 | 待逐项审查 |
-| ServerItemIcons | 一致 | 待逐项审查 |
-| ServerMenu | 一致 | 待逐项审查 |
-| ShopRecycling | 一致 | 待逐项审查 |
-| TankChallenge | 一致 | 奖励登记/收尾/增援分帧已修复；运动/恢复继续审查 |
-| TankChallengeLoot | 一致 | 物品移动及归属持久化已修复；启动/周期快照待量化 |
-| TcBatchUpgrade | 一致 | 待逐项审查 |
-| WipeTitles | 一致 | 待逐项审查 |
-| ZaoPills | 一致 | 活跃回执/采集实体索引已修复；持久化及其他模块继续审查 |
+| ArmoredTrainEvent | 一致 | 物品移动已修；继续查 StartEvent/FormTrain 批量生成、DeckTick 和整表保存 |
+| ConvoyEvent | 一致 | 入口初筛：DrivePatrol/绕行/部署/Finish；已有容器索引与巡逻缓存，待放大场景验证 |
+| DailyRewards | 一致 | 待修：Claims/Tickets 按玩家查询反复扫历史，Tick 每分钟及领奖阶段全表保存 |
+| DomeEvent | 一致 | 物品移动已修；继续查生成/Settle/Finish 的逐实体整表保存 |
+| GuessNumber | 一致 | 入口初筛：Tick 为当前轮次检查；待测历史 Claims 查询及领奖/保存成本 |
+| HeliChallenge | 一致 | 待修：同次坠毁多个箱子的登记/0.2 秒回调集中结算，未共享帧预算 |
+| KittyRaidExtensions | 一致 | 待修：Tick/TickPublic 遍历 Purchases 历史；归属区检查与退款持久化需分别验证 |
+| LocalLab | 无运行文件 | 历史调试源码：Init/连接/命令提示，无周期扫描或账本；不重新启用 |
+| MainInventorySort | 一致 | 已读：仅命令触发本玩家主背包排序，保留 Item 实例；未见全服规模热路径 |
+| MeteorShower | 一致 | 待修：PlanTick 的候选数乘全场景实体、每次资源/C4 结算整表审计；优先后续批次 |
+| MeteorShowerAdminView | 一致 | 入口初筛：服务器管理员查看/传送诊断；无周期任务，反射留在手动命令 |
+| MeteorShowerPrototype | 无运行文件 | 历史原型：全场景选址及整表审计风险由正式 MeteorShower 优先修复；不自动部署原型 |
+| MeteorShowerTestView | 无运行文件 | 历史管理员查看工具：手动命令/只读选择后传送；不重新启用 |
+| MobileEventCombat | 存在差异 | 物品移动已修；继续查 Source 分配、Boss 批量结算、Tick 和逐实体保存 |
+| MobileEventRewards | 一致 | 待测：只产最多两件稀有品，但每次提交仍整表保存历史 Events，需增量化 |
+| MonumentEventSurvey | 一致 | 已读：管理员手动全场景/反射诊断并写调查文件；无玩家热钩子，不按日常帧预算判断 |
+| NightGather | 一致 | 已读：采集钩子用 HashSet 精确筛选，1 秒任务只检查昼夜状态；未见全服扫描 |
+| NightVote | 一致 | 入口初筛：5 秒查时刻、开启/结束才统计在线玩家；待多人投票行为回归 |
+| OilRigCards | 一致 | 首轮完整调用链/增量持久化已验证；线上耗时及大快照待测 |
+| OilRigDiagnostics | 一致 | 已读：精确原生箱出生记录上限 128，检查为服务器命令；低频诊断写入可合并，暂不动运行 |
+| OilRigLootHookBridge | 无运行文件 | 历史临时桥接：全局移动时反射转发，仅认旧版油井；禁止与正式修复并装 |
+| OilRigSpawnRestore | 一致 | 原生箱候选索引已修；启动/显式重核允许一次全局扫描，刷新检查不再扫描实体表 |
+| OilRigWaves | 一致 | 待修：Tick/原生刷新/激活全场景查询与历史 Runs，结算逐实体保存需保留原生主箱恢复保证 |
+| PlantAura | 无运行文件 | 历史光环源码：会话定时附近查询/批量种收；现用 PlantLink，保留回退参考 |
+| PlantLink | 一致 | 建筑内候选查询及批处理时间预算已修；大建筑连通片准备/光环扫描继续量化 |
+| PlantationSurvey | 无运行文件 | 历史手动花盆/楼层调查：管理员命令内全局/几何查询；不重新启用 |
+| PortableMini | 一致 | 待测：PollAircraft 仅查 live 字典，但多机同次收回逐次重写玩家快照；库存恢复须守恒 |
+| PublicUtilities | 一致 | 已读：启动一次全局发现，之后 HashSet 维护水箱/原生电网；仅变化时改压力/模拟值 |
+| ServerItemIcons | 一致 | 已读日常钩子：身份字典/CRC 去重；导入时全场景刷新仍同步，待分帧 |
+| ServerMenu | 一致 | 已读时钟/会话入口：2 秒按在线玩家更新且文本去重；待查金币操作调用下游保存 |
+| ShopRecycling | 一致 | 待测：按钮按在线背包检查且去重 UI；回收逐阶段全账本保存/恢复查询需增量化 |
+| TankChallenge | 一致 | 奖励登记/收尾/增援分帧已修；继续查选点/运动/冷启动及全场次快照 |
+| TankChallengeLoot | 一致 | 物品移动及归属持久化已修；启动/周期归属快照待量化 |
+| TcBatchUpgrade | 一致 | 全场建筑任务共享每帧数量/时间预算已修；升级/维修资源守恒回归通过 |
+| WipeTitles | 一致 | 已读：采集/死亡仅精确字典更新，排名/历史主要在 UI；周期快照及排名缓存待测 |
+| ZaoPills | 一致 | 活跃回执/采集索引及增量保存已修；Effects/Smoking/Respawn 与周期大快照继续审查 |
 
 ## 首轮确认的问题（修复状态见各批次）
 
@@ -83,6 +85,13 @@
 - 新的 `src/shared/RecordJournal.cs` 为本服独立实现，参考既有催化剂日志的长度/反码、SHA-256、连续序号和快照先于截断策略。通过 `tools/sync-record-journal.py` 嵌入上述三个独立插件，ZaoPills 再由原生成器拼装。单条 1 MiB、单批 4096 个键、单增量文件 64 MiB，达到上限关闭写入并保留文件，不丢记录。物品/Unity 操作仍在主线程，没有无序后台写入。
 - 真实临时文件：共用日志 323 项，包含末条每个截断位置、损坏/跳号、快照替换后未截断、写入失败、跨档和空闲保存；10 万历史记录下，27 项纯数值批次只写 370 字节/1 个提交。实际坦克归属迁移/27 箱登记/封箱/取消/失败 68 项检查通过。油井卡 89 项生产行为检查，包含 1 万历史记录下 4 个状态转换不重写快照、冷重载防重及损坏关闭。采集 13 项真实文件检查包含 10 万历史结算下单实体增量、旧数据迁移、清理、种植来源、写入失败及跨档。生产增援调度/预算 138 项通过。
 - 同步小增量的磁盘提交和单个原生实体生成仍不可抢占，不能保证任意硬件都小于 2 ms；周期合并、启动/卸载的全快照仍有历史规模成本，需继续量化，不将其标成已经消除。寻路/选址、其他活动及经济组件仍按台账继续审查。
+
+### 批次四：油井原生刷新与种植/建筑减负
+
+- OilRigSpawnRestore 0.1.1：原生箱按精确 prefab 建立集合，启动/加载重核一次，生成/销毁维护。刷新前仅核对该集合，保留多箱冲突、归属、双向 SpawnPoint 关联和原生掉落/破解状态检查。40 项生产行为断言与 API 编译通过，重复刷新检查不枚举全服实体。
+- PlantLink 0.2.2：同层候选由原生 BuildingManager 当前建筑的 decayEntities 提供，仍逐花盆检查建筑 ID、权限、支撑面、楼层和连通性。保留每玩家 8 次/全局 64 次尝试上限，并在操作间检查 2 ms 预算；未执行工作仍留在原队列，材料只随实际成功操作消耗。76 项生产种植/收获/克隆/容量/取消/并发回归、9 项原生签名/IL 及 API 编译通过。大建筑内候选预处理和连通性计算仍待量化，不将范围缩小等同完整分帧。
+- TcBatchUpgrade 0.5.1：各建筑的任务共享每帧 BlocksPerBatch 数量及 2 ms 时间预算，包含跳过和维修尝试，不再给每个并发任务各一份预算。原有单任务数量、材料、归属、建筑权限不变。生产预算方法在 100 个同时任务下验证共享数量上限、跨帧恢复和慢操作后让出；原维修扣费/回滚回归通过。编译时另外发现旧 PlayerLoot.baseEntity 受保护，改用公共 GetComponent<BasePlayer>()，API 编译通过。
+- 启动扫描、管理员诊断和历史源码分别标注，未把所有 LINQ/全局遍历都当成同一风险。台账仍包含未完成项，下一优先为武直/流星结算与选址、其他活动历史/批量保存，然后经济/回收/日常成长账本。
 
 ### 部署与回滚边界
 

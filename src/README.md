@@ -67,3 +67,7 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 [MeteorShower.cs](plugins/MeteorShower.cs) 1.0.0 沿用上面的已部分实机验收单矿后端，接入 7～10 颗预告、安全选点、巨大矿体斜向坠落、90～120 分钟随机刷新、逐枚 C4 耐久返还票据及独立奖励箱期限。正式配置启用有限库存和正式奖励，睡前自动刷新关闭；完整波次仍待次日游戏内验收。原型及查看工具运行端卸载并归档，历史源码与审计保留；旧管理员命令迁移为 `meteor.node.*`，整波用 `meteor.start`、`meteor.status`、`meteor.auto` 和 `meteor.stop`。
 
 实现、恢复边界、技术验证与待验清单见[交付记录](../docs/meteor-shower-development-2026-10-03.md)，配置与故障核对命令见[模板说明](../config-templates/meteor-shower/README.md)，本服后端复用和 MIT 缩放桥接许可见[来源声明](plugins/MeteorShower.NOTICE.md)。
+
+## 本服共用增量日志
+
+`shared/RecordJournal.cs` 是本服独立实现的纯数据日志，不单独作为插件加载。`python3 tools/sync-record-journal.py` 将其嵌入 TankChallengeLoot、OilRigCards 和 ZaoPills.Storage；药丸再执行 `python3 tools/build-zao-pills.py`。修改共用实现后须同时生成并审阅所有使用方，仓库检查会核对生成结果。文件格式、迁移、恢复、回滚及逐插件性能状态见[性能审计](../docs/plugin-performance-audit-2026-10-21.md)。

@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigSpawnRestore", "OWALabuy", "0.1.0")]
+    [Info("OilRigSpawnRestore", "OWALabuy", "0.1.1")]
     [Description("Restores saved native oil-rig crate spawn membership without spawning, deleting or refilling crates.")]
     public sealed class OilRigSpawnRestore : RustPlugin
     {
@@ -87,8 +87,25 @@ namespace Oxide.Plugins
             link != null && ReferenceEquals(EntityField.GetValue(link), crate) && ReferenceEquals(UserField.GetValue(link), group) &&
             ReferenceEquals(PointField.GetValue(link), point) && (bool)NotifiedField.GetValue(link) &&
             link.blockSpawnHandlerRespawns && group.SpawnInstances.Count(x => ReferenceEquals(x, link)) == 1;
-        private HackableLockedCrate[] Candidates(BaseSpawnPoint point) => BaseNetworkable.serverEntities.OfType<HackableLockedCrate>()
-            .Where(c => !c.IsDestroyed && c.PrefabName == Native && Near(c, point)).ToArray();
+        private readonly HashSet<HackableLockedCrate> nativeCrates = new HashSet<HackableLockedCrate>();
+        private bool cratesIndexed;
+        private void RebuildCrateIndex()
+        {
+            nativeCrates.Clear();
+            foreach (var crate in BaseNetworkable.serverEntities.OfType<HackableLockedCrate>())
+                if (crate != null && !crate.IsDestroyed && crate.PrefabName == Native) nativeCrates.Add(crate);
+            cratesIndexed = true;
+        }
+        private void OnEntitySpawned(HackableLockedCrate crate)
+        { if (crate != null && crate.PrefabName == Native) nativeCrates.Add(crate); }
+        private void OnEntityKill(HackableLockedCrate crate)
+        { if (!ReferenceEquals(crate, null)) nativeCrates.Remove(crate); }
+        private HackableLockedCrate[] Candidates(BaseSpawnPoint point)
+        {
+            if (!cratesIndexed) RebuildCrateIndex();
+            nativeCrates.RemoveWhere(crate => crate == null || crate.IsDestroyed);
+            return nativeCrates.Where(crate => crate.PrefabName == Native && Near(crate, point)).ToArray();
+        }
         private bool Repair(SpawnGroup group)
         {
             var point = Point(group);
@@ -153,6 +170,7 @@ namespace Oxide.Plugins
 
         private void Reconcile()
         {
+            RebuildCrateIndex(); // Startup/load or explicit administrator reconciliation only.
             foreach (var group in Monuments.Where(Official).SelectMany(m => m.GetComponentsInChildren<SpawnGroup>(true)).Where(Target).ToArray())
                 BeforeSpawn(group); // Reconciliation never invokes Spawn, Clear, loot or hack APIs.
         }
@@ -183,7 +201,7 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
-            patchReady = false;
+            patchReady = false; nativeCrates.Clear(); cratesIndexed = false;
             patches?.UnpatchAll(PatchId);
             if (ReferenceEquals(instance, this)) instance = null;
             // Restored native components remain: destroying them would retire live crates.

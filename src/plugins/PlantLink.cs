@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("PlantLink", "OWALabuy", "0.2.1")]
+    [Info("PlantLink", "OWALabuy", "0.2.2")]
     [Description("Manual farm-floor linking and nearby planting assistance for PVE farms.")]
     public class PlantLink : RustPlugin
     {
@@ -1012,9 +1012,11 @@ namespace Oxide.Plugins
             tooLarge = false; Geometry start = ReadGeometry(root);
             if (start == null || !CanUseFloor(player, root)) return new List<Geometry>();
             var nodes = new List<Geometry>();
-            foreach (var planter in BaseNetworkable.serverEntities.OfType<PlanterBox>())
+            var building = BuildingManager.server.GetBuilding(start.Building);
+            var candidates = building == null ? Enumerable.Empty<PlanterBox>() : building.decayEntities.OfType<PlanterBox>();
+            foreach (var planter in candidates)
             {
-                if (!CanUseFloor(player, planter) || planter.buildingID != start.Building) continue;
+                if (planter == null || planter.buildingID != start.Building || !CanUseFloor(player, planter)) continue;
                 Geometry node = planter == root ? start : ReadGeometry(planter);
                 if (node != null && node.Building == start.Building && Math.Abs(node.Height - start.Height) <= FloorTolerance) nodes.Add(node);
             }
@@ -1128,12 +1130,13 @@ namespace Oxide.Plugins
             var active = batches.Values.ToArray();
             if (active.Length == 0) return;
             int start = nextBatch++ % active.Length, globalAttempts = 0;
+            var workClock = System.Diagnostics.Stopwatch.StartNew();
             foreach (var batch in active.Skip(start).Concat(active.Take(start)))
             {
-                if (globalAttempts >= GlobalAttemptsPerTick) break;
+                if (globalAttempts >= GlobalAttemptsPerTick || workClock.Elapsed.TotalMilliseconds >= 2) break;
                 if (!ValidBatch(batch)) { FinishBatch(batch, batch.StopReason ?? "AreaChanged"); continue; }
                 int attempts = 0;
-                while (batch.Cursor < batch.Work.Count && attempts++ < AttemptsPerTick && globalAttempts < GlobalAttemptsPerTick && batch.StopReason == null)
+                while (batch.Cursor < batch.Work.Count && attempts++ < AttemptsPerTick && globalAttempts < GlobalAttemptsPerTick && batch.StopReason == null && workClock.Elapsed.TotalMilliseconds < 2)
                 {
                     globalAttempts++;
                     Work work = batch.Work[batch.Cursor++];

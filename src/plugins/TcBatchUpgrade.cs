@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("TcBatchUpgrade", "OWALabuy", "0.5.0")]
+    [Info("TcBatchUpgrade", "OWALabuy", "0.5.1")]
     [Description("Upgrade owned or native-team building blocks with resources from their tool cupboard.")]
     public class TcBatchUpgrade : RustPlugin
     {
@@ -27,6 +27,8 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> collapsedPanels = new HashSet<ulong>();
         private readonly Dictionary<uint, Job> jobs = new Dictionary<uint, Job>();
         private Settings settings;
+        private int batchFrame = -1, blocksThisFrame;
+        private readonly System.Diagnostics.Stopwatch batchClock = new System.Diagnostics.Stopwatch();
 
         private class Settings
         {
@@ -247,7 +249,7 @@ namespace Oxide.Plugins
 
         private void OnPlayerLootEnd(PlayerLoot loot)
         {
-            var player = loot?.baseEntity as BasePlayer;
+            var player = loot?.GetComponent<BasePlayer>();
             if (player == null) return;
             openCupboards.Remove(player.userID);
             selections.Remove(player.userID);
@@ -812,6 +814,13 @@ namespace Oxide.Plugins
             }
         }
 
+        private bool TrySpendBatchBudget()
+        {
+            if (batchFrame != Time.frameCount)
+            { batchFrame = Time.frameCount; blocksThisFrame = 0; batchClock.Restart(); }
+            if (blocksThisFrame >= settings.BlocksPerBatch || blocksThisFrame > 0 && batchClock.Elapsed.TotalMilliseconds >= 2) return false;
+            blocksThisFrame++; return true;
+        }
         private void Tick(Job job)
         {
             if (!jobs.TryGetValue(job.Building.ID, out var current) || current != job) return;
@@ -824,7 +833,7 @@ namespace Oxide.Plugins
                 return;
             }
             int processed = 0;
-            while (processed++ < settings.BlocksPerBatch && job.Blocks.Count > 0)
+            while (processed++ < settings.BlocksPerBatch && job.Blocks.Count > 0 && TrySpendBatchBudget())
             {
                 var block = job.Blocks.Dequeue();
                 if (job.RepairOnly)

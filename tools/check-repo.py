@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import struct
+import sys
 import zlib
 from pathlib import Path
 
@@ -102,9 +103,16 @@ def main():
                     continue
                 if target_name not in tracked and not any(p.startswith(target_name + '/') for p in tracked):
                     errors.append(f'Link target not tracked: {name} -> {target_name}')
+    for generator in ('tools/sync-record-journal.py', 'tools/build-zao-pills.py'):
+        if generator not in tracked:
+            continue
+        result = subprocess.run([sys.executable, str(ROOT / generator), '--check'], cwd=ROOT,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if result.returncode:
+            errors.append(f'Generated source differs from canonical inputs; run {generator} and review: ' + result.stdout.strip())
     if errors:
         raise SystemExit('\n'.join(errors))
-    print(f'PASS: {len(tracked)} tracked files; boundaries, text, JSON and local links checked.')
+    print(f'PASS: {len(tracked)} tracked files; boundaries, text, JSON, local links and generated source checked.')
     print('This is a lightweight repository check, not a comprehensive secret scan or runtime test.')
 
 
