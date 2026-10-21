@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventCombat", "OWALabuy", "0.1.7")]
+    [Info("MobileEventCombat", "OWALabuy", "0.1.8")]
     [Description("Owned mobile-event bosses, fire sources and independently expiring boss rewards.")]
     public class MobileEventCombat : RustPlugin
     {
@@ -30,6 +30,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<BaseEntity, Record> pending = new Dictionary<BaseEntity, Record>();
         private readonly Dictionary<BaseEntity, Record> history = new Dictionary<BaseEntity, Record>();
         private readonly Dictionary<BaseEntity, NpcSource> npcs = new Dictionary<BaseEntity, NpcSource>();
+        private readonly Dictionary<ulong, NpcSource> npcById = new Dictionary<ulong, NpcSource>();
         private readonly Dictionary<ulong, Escort> escorts = new Dictionary<ulong, Escort>();
         private static Record fireScope, rocketScope, deathScope;
         private static PatrolHelicopter hurtHeli;
@@ -57,7 +58,7 @@ namespace Oxide.Plugins
             public HashSet<ulong> Members = new HashSet<ulong>();
             public HashSet<ulong> Bosses = new HashSet<ulong>();
         }
-        private sealed class NpcSource { public string EventId; public ulong Id; }
+        private sealed class NpcSource { public string EventId; public ulong Id; public BaseEntity Entity; public Record DamageSource; }
         private sealed class Escort
         {
             public Vector3 Center, Target;
@@ -210,7 +211,7 @@ namespace Oxide.Plugins
             for (int i = 0; !ReferenceEquals(e, null) && i < 8; i++)
             {
                 var r = Find(e); if (r != null) return r;
-                if (npcs.TryGetValue(e, out var n)) return new Record { EventId = n.EventId, Kind = "npc", SourceId = n.Id, Id = n.Id };
+                if (npcs.TryGetValue(e, out var n)) return n.DamageSource;
                 if (e == null || ReferenceEquals(e.creatorEntity, e)) break;
                 e = e.creatorEntity;
             }
@@ -257,8 +258,18 @@ namespace Oxide.Plugins
         }
         private bool RegisterNpc(string id, BaseEntity npc)
         {
-            if (!IsReady() || Get(id) == null || !(npc is ScientistNPC) || npc.net == null || npc.IsDestroyed) return false;
-            npcs[npc] = new NpcSource { EventId = id, Id = npc.net.ID.Value }; return true;
+            if (!IsReady() || Get(id) == null || !(npc is ScientistNPC) || npc.net == null || npc.net.ID.Value == 0 || npc.IsDestroyed) return false;
+            ForgetNpc(npc);
+            if (npcById.TryGetValue(npc.net.ID.Value, out var previous)) ForgetNpc(previous.Entity);
+            var source = new NpcSource { EventId = id, Id = npc.net.ID.Value, Entity = npc,
+                DamageSource = new Record { EventId = id, Kind = "npc", SourceId = npc.net.ID.Value, Id = npc.net.ID.Value } };
+            npcs[npc] = source; npcById[source.Id] = source; return true;
+        }
+        private void ForgetNpc(BaseEntity npc)
+        {
+            if (ReferenceEquals(npc, null) || !npcs.TryGetValue(npc, out var source)) return;
+            npcs.Remove(npc);
+            if (npcById.TryGetValue(source.Id, out var indexed) && ReferenceEquals(indexed, source)) npcById.Remove(source.Id);
         }
         private BaseEntity SpawnTank(string id, Vector3 pos, Quaternion rot, BaseEntity parent)
         {
@@ -348,7 +359,7 @@ namespace Oxide.Plugins
                     if (Rules.KeepOnEnd(maintenance, Reward(r), r.Expires, Now)) continue;
                     var entity = Resolve(r); if (entity != null) entity.Kill(); r.LastSeen = Now; ledger.Entities.Remove(r.Id); escorts.Remove(r.Id);
                 }
-                foreach (var n in npcs.Where(x => x.Value.EventId == id).Select(x => x.Key).ToArray()) npcs.Remove(n);
+                foreach (var n in npcs.Where(x => x.Value.EventId == id).Select(x => x.Key).ToArray()) ForgetNpc(n);
                 return Save();
             }
             finally { cleaning = wasCleaning; }
@@ -372,9 +383,10 @@ namespace Oxide.Plugins
         private bool LiveEmitter(Record source)
         {
             ulong id = source.SourceId != 0 ? source.SourceId : source.Id;
-            if (ledger.Entities.TryGetValue(id, out var boss) && Boss(boss)) return !boss.Dead && !boss.Downed && Resolve(boss) != null;
+            if (ledger.Entities.TryGetValue(id, out var boss) && Boss(boss)) return boss.EventId == source.EventId && !boss.Dead && !boss.Downed && Resolve(boss) != null;
             var ev = Get(source.EventId);
-            return ev != null && npcs.Any(x => x.Value.EventId == source.EventId && x.Value.Id == id && x.Key is ScientistNPC npc && !npc.IsDestroyed && !npc.IsDead() && Within(npc.transform.position, ev.Center, 150));
+            return ev != null && npcById.TryGetValue(id, out var emitter) && emitter.EventId == source.EventId &&
+                emitter.Entity is ScientistNPC npc && !npc.IsDestroyed && npc.net != null && npc.net.ID.Value == id && !npc.IsDead() && Within(npc.transform.position, ev.Center, 150);
         }
         private void Tick()
         {
@@ -444,19 +456,18 @@ namespace Oxide.Plugins
         private object OnHelicopterTarget(HelicopterTurret turret, BasePlayer player)
         {
             if (turret == null || ledger == null) return null;
-            foreach (var r in ledger.Entities.Values.Where(x => x.Kind == "heli"))
-            {
-                var ai = Resolve(r)?.GetComponent<PatrolHelicopterAI>();
-                if (ai != null && (ReferenceEquals(ai.leftGun, turret) || ReferenceEquals(ai.rightGun, turret)) && !Fighter(Get(r.EventId), player)) return true;
-            }
-            return null;
+            var ai = turret._heliAI;
+            var r = Find(ai?.helicopterBase);
+            return r != null && r.Kind == "heli" && ai != null &&
+                (ReferenceEquals(ai.leftGun, turret) || ReferenceEquals(ai.rightGun, turret)) && !Fighter(Get(r.EventId), player) ? (object)true : null;
         }
+
         private void OnEntityDeath(ScientistNPC npc, HitInfo hit)
         { if (npcs.TryGetValue(npc, out var n)) ClearFire(n.EventId, n.Id); }
         private void OnEntityKill(BaseNetworkable n)
         {
             var e = n as BaseEntity; ForgetContainers(e); if (e == null) return;
-            if (npcs.TryGetValue(e, out var npc)) { ClearFire(npc.EventId, npc.Id); npcs.Remove(e); }
+            if (npcs.TryGetValue(e, out var npc)) { ClearFire(npc.EventId, npc.Id); ForgetNpc(e); }
             var r = Find(e); if (r == null) return;
             r.LastSeen = Now; pending.Remove(e); ledger.Entities.Remove(r.Id); escorts.Remove(r.Id);
             if (!cleaning && Boss(r) && !r.Dead) NextTick(() => Fail(r.EventId, "Boss removed without native death"));
@@ -731,7 +742,7 @@ namespace Oxide.Plugins
             healthy = false; cleaning = true;
             foreach (var e in events.Values.ToArray()) { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat component unloaded"); EndEvent(e.Id, true); }
             if (ledger != null) { foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); } ledger.Entities.Clear(); Save(); }
-            harmony?.UnpatchAll(PatchId); npcs.Clear(); history.Clear(); pending.Clear(); escorts.Clear(); containerOwners.Clear(); entityContainers.Clear(); instance = null;
+            harmony?.UnpatchAll(PatchId); npcs.Clear(); npcById.Clear(); history.Clear(); pending.Clear(); escorts.Clear(); containerOwners.Clear(); entityContainers.Clear(); instance = null;
         }
     }
 }

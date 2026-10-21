@@ -51,7 +51,8 @@ class PatrolHelicopter:BaseEntity{}
 static class Time {public static float realtimeSinceStartup;}
 static class Mathf {public const float PI=MathF.PI;public static float Min(float a,float b)=>MathF.Min(a,b);public static float Max(float a,float b)=>MathF.Max(a,b);public static float Clamp(float v,float a,float b)=>Math.Clamp(v,a,b);public static float Sin(float v)=>MathF.Sin(v);public static float Cos(float v)=>MathF.Cos(v);}
 class Animation {public int updates;public void UpdateLastPosition(){updates++;}}
-class PatrolHelicopterAI {public bool hasInterestZone;public float throttleSpeed;public Vector3 _lastPos,_lastMoveDir,pushVec;public Animation anim=new();public bool IsDead;public PatrolHelicopter helicopterBase; public enum aiState {IDLE,MOVE,ORBIT,STRAFE,DEATH} public aiState _currentState;public float maxSpeed=25,maxRotationSpeed=90,rotationSpeed=90,courseAdjustLerpTime=2,windForce=5,targetThrottleSpeed,moveSpeed;public Vector3 interestZoneOrigin,destination;public int exits,enters,clears; public void ExitCurrentState(){exits++;}public void State_Orbit_Enter(float radius){enters++;_currentState=aiState.ORBIT;}public void State_Move_Enter(Vector3 v){enters++;_currentState=aiState.MOVE;destination=v;}public void SetTargetDestination(Vector3 v,float a=5,float b=30){destination=v;}public void ClearAimTarget(){} }
+class HelicopterTurret {public PatrolHelicopterAI _heliAI;}
+class PatrolHelicopterAI {public HelicopterTurret leftGun,rightGun;public bool hasInterestZone;public float throttleSpeed;public Vector3 _lastPos,_lastMoveDir,pushVec;public Animation anim=new();public bool IsDead;public PatrolHelicopter helicopterBase; public enum aiState {IDLE,MOVE,ORBIT,STRAFE,DEATH} public aiState _currentState;public float maxSpeed=25,maxRotationSpeed=90,rotationSpeed=90,courseAdjustLerpTime=2,windForce=5,targetThrottleSpeed,moveSpeed;public Vector3 interestZoneOrigin,destination;public int exits,enters,clears; public void ExitCurrentState(){exits++;}public void State_Orbit_Enter(float radius){enters++;_currentState=aiState.ORBIT;}public void State_Move_Enter(Vector3 v){enters++;_currentState=aiState.MOVE;destination=v;}public void SetTargetDestination(Vector3 v,float a=5,float b=30){destination=v;}public void ClearAimTarget(){} }
 class ClearTargets {public void Invoke(PatrolHelicopterAI ai,object unused){ai.clears++;}}
 class MapMarker:BaseEntity{}
 class TimedExplosive:BaseEntity{}
@@ -68,7 +69,7 @@ class HitInfo {public float Amount=20;public BaseEntity Initiator,WeaponPrefab;p
 static class Identity {public static bool IsSteamId(this ulong id)=>id>0;}
 class Program {
  static Program instance;static Record fireScope,rocketScope,deathScope;static PatrolHelicopter hurtHeli;static BasePlayer hurtPlayer;
- Dictionary<string,Event> events=new();Dictionary<BaseEntity,NpcSource> npcs=new();Dictionary<BaseEntity,Record> pending=new(),history=new();Dictionary<ulong,BaseEntity> world=new();Ledger ledger=new();bool healthy=true,cleaning;int writes;Settings settings=new();
+ Dictionary<string,Event> events=new();Dictionary<BaseEntity,NpcSource> npcs=new();Dictionary<ulong,NpcSource> npcById=new();Dictionary<BaseEntity,Record> pending=new(),history=new();Dictionary<ulong,BaseEntity> world=new();Ledger ledger=new();bool healthy=true,cleaning;int writes;Settings settings=new();
  class Settings{public float FireLifetime=12,EscortHeight=55;}
  Dictionary<ulong,Escort> escorts=new();static ClearTargets HeliClearTargets=new();
  static System.Reflection.FieldInfo HeliLastPosition=typeof(PatrolHelicopterAI).GetField("_lastPos"),HeliLastMoveDirection=typeof(PatrolHelicopterAI).GetField("_lastMoveDir"),HeliPush=typeof(PatrolHelicopterAI).GetField("pushVec");
@@ -136,7 +137,7 @@ class Program {
    member.transform.position=new Vector3();Check(p.Damage(outsider,new HitInfo{Initiator=boss}) is false,"boss cannot hurt spectator");Check(p.Damage(new BaseEntity(),new HitInfo{Initiator=boss}) is false,"boss cannot hurt buildings");Check(p.Damage(new BaseVehicle{OwnerID=1},new HitInfo{Initiator=boss}) is true,"participant vehicle admitted");
    var debris=new HelicopterDebris();var dr=p.Add(debris,"debris");dr.Expires=2200;Check(p.Damage(debris,new HitInfo{Initiator=member}) is false,"explosive or gun damage cannot harvest");Check(p.Damage(debris,new HitInfo{Initiator=member,WeaponPrefab=new BaseMelee()}) is true,"owned native melee harvest admitted");
    r.Downed=true;Check(p.HasPendingBossDeath("e"),"native falling helicopter gate exposed");p.UpdateEvent("e",new Vector3(),true,new ulong[]{2});Check(r.Members.SequenceEqual(new ulong[]{1}),"downed credit cannot transfer before impact");p.UpdateEvent("e",new Vector3(),true,new ulong[]{1});
-   var npc=new ScientistNPC();p.npcs[npc]=new NpcSource{EventId="e",Id=npc.net.ID.Value};var fire=new FireBall();var fr=p.Add(fire,"fire",npc.net.ID.Value);fr.Expires=1012;
+   var npc=new ScientistNPC();p.RegisterNpc("e",npc);var fire=new FireBall();var fr=p.Add(fire,"fire",npc.net.ID.Value);fr.Expires=1012;
    Check(p.Damage(member,new HitInfo{Initiator=fire}) is true,"live NPC owned flame hurts participant");
    var flamethrower=new FlameThrower{Owner=npc};instance=p;
    npc.transform.position=new Vector3(151);Check(p.Damage(member,new HitInfo{Initiator=fire}) is false,"out-of-zone NPC cannot hurt players with existing fire");
@@ -189,6 +190,33 @@ class Program {
    ev.Combat=false;ev.Members.Clear();hit.Amount=20;Check(TankAttackPrefix(tank,hit)&&ev.Combat,"direct native Hurt entry also claims without OnAttacked");
   }
   LifecycleHarness.Run();
+  {
+   var p=new Program();ScientistNPC emitter=null;
+   for(int i=0;i<100000;i++){emitter=new ScientistNPC();p.RegisterNpc("e",emitter);}
+   var source=p.Source(emitter);Check(source!=null&&source.Kind=="npc"&&source.Id==emitter.net.ID.Value,"registered NPC exposes one cached source record");
+   for(int i=0;i<100;i++){p.Source(emitter);p.LiveEmitter(source);}
+   long allocated=GC.GetAllocatedBytesForCurrentThread();bool exact=true;
+   for(int i=0;i<10000;i++)exact &= ReferenceEquals(p.Source(emitter),source)&&p.LiveEmitter(source);
+   long used=GC.GetAllocatedBytesForCurrentThread()-allocated;Check(exact&&used==0,"10000 exact source/emitter queries beside 100000 NPCs allocate no source records or LINQ iterators");
+   var oldId=emitter.net.ID.Value;var replacement=new ScientistNPC();replacement.net.ID.Value=oldId;Check(p.RegisterNpc("e",replacement)&&p.Source(emitter)==null&&p.LiveEmitter(source),"same-ID replacement retires prior exact NPC registration");
+   p.ForgetNpc(emitter);Check(p.LiveEmitter(source),"late old-object removal cannot evict replacement");
+   replacement.net.ID.Value++;Check(!p.LiveEmitter(source),"changed network identity cannot emit through stale index");replacement.net.ID.Value=oldId;
+   p.events["other"]=new Event{Id="other",Owner=new Plugin(),Combat=true};p.RegisterNpc("other",replacement);Check(!p.LiveEmitter(source)&&p.Source(replacement).EventId=="other","event reassignment cannot authorize previous event fire");
+   p.ForgetNpc(replacement);Check(p.Source(replacement)==null&&!p.npcById.ContainsKey(oldId),"explicit removal clears both exact-object and network indexes");
+   var cycle=new BaseEntity();cycle.creatorEntity=cycle;Check(p.Source(cycle)==null,"self-creating foreign entity terminates lookup");
+   var invalid=new ScientistNPC();invalid.net.ID.Value=0;Check(!p.RegisterNpc("e",invalid),"zero network identity is not registered");
+   p.EndEvent("e",true);p.EndEvent("other",true);Check(p.npcs.Count==0&&p.npcById.Count==0,"maintenance clears all NPC source registrations");
+  }
+  {
+   var p=new Program();var heli=new PatrolHelicopter();var record=p.Add(heli,"heli");var ai=new PatrolHelicopterAI{helicopterBase=heli};heli.Component=ai;
+   var left=new HelicopterTurret{_heliAI=ai};ai.leftGun=left;var outsider=new BasePlayer{userID=2};var member=new BasePlayer{userID=1};
+   p.ledger.Entities=null;Check(p.OnHelicopterTarget(left,outsider) is true&&p.OnHelicopterTarget(left,member)==null,"turret protection resolves exact native owner without visiting entity ledger");
+   p.Get("e").Members=new HashSet<ulong>{2};Check(p.OnHelicopterTarget(left,member) is true&&p.OnHelicopterTarget(left,outsider)==null,"turret reads current roster after ownership handoff");
+   var next=new HelicopterTurret{_heliAI=ai};ai.leftGun=next;Check(p.OnHelicopterTarget(left,member)==null&&p.OnHelicopterTarget(next,member) is true,"replaced native gun is immediately checked without a cache refresh gap");
+   Check(p.OnHelicopterTarget(new HelicopterTurret(),member)==null,"unrelated native turret is ignored");
+   record.Kind="tank";Check(p.OnHelicopterTarget(next,member)==null,"non-helicopter record cannot capture turret targeting");
+   p.ledger.Entities=new Dictionary<ulong,Record>{{record.Id,record}};Check(!p.LiveEmitter(new Record{EventId="other",SourceId=record.Id}),"a reused boss ID cannot authorize another event source");
+  }
   Console.WriteLine("PASS: "+checks+" production combat/settlement handler checks; Unity physics and native HP/death remain game acceptance.");
  }
 '''
@@ -241,7 +269,7 @@ def main():
     assert 'InitializeEscortPosition(' not in member(source, 'TickEscort')
     names = ['TankAttackPrefix', 'InitializeEscortPosition', 'Escort', 'AdvanceEscort', 'RestoreEscort', 'TickEscort', 'DestinationPrefix', 'EscortOrbitPrefix', 'Event', 'NpcSource', 'Record', 'Ledger', 'Rules', 'DeathState', 'Reward', 'Boss',
              'CompleteEvent', 'EndEvent', 'ClearFire', 'LiveEmitter', 'Damage', 'OnEntitySpawned',
-             'FinalizeDeath', 'DeathPrefix', 'DeathFinalizer', 'UpdateEvent', 'CanComplete', 'HasPendingBossDeath', 'CheckCrashTimeout', 'Transfer', 'Container', 'OwnsIndexedContainer', 'ForgetContainers', 'IndexContainers', 'ContainerEntity', 'Source', 'FlameTickPrefix']
+             'FinalizeDeath', 'DeathPrefix', 'DeathFinalizer', 'UpdateEvent', 'CanComplete', 'HasPendingBossDeath', 'CheckCrashTimeout', 'Transfer', 'Container', 'OwnsIndexedContainer', 'ForgetContainers', 'IndexContainers', 'ContainerEntity', 'Source', 'FlameTickPrefix', 'RegisterNpc', 'ForgetNpc', 'OnHelicopterTarget']
     code = STUBS + '\n'.join(member(source, name) for name in names) + '\n}'
     code += LIFECYCLE + '\n'.join(member(source, name) for name in ['RestoreProtection', 'OnPluginLoaded', 'OnPluginUnloaded', 'IsReady']) + '\n}'
     with tempfile.TemporaryDirectory(prefix='mobile-combat-test-') as directory:
