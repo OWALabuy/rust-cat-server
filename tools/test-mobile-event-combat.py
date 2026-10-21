@@ -74,7 +74,9 @@ class Program {
  Dictionary<ulong,Escort> escorts=new();static ClearTargets HeliClearTargets=new();
  static System.Reflection.FieldInfo HeliLastPosition=typeof(PatrolHelicopterAI).GetField("_lastPos"),HeliLastMoveDirection=typeof(PatrolHelicopterAI).GetField("_lastMoveDir"),HeliPush=typeof(PatrolHelicopterAI).GetField("pushVec");
  static double clock=1000;static double Now=>clock;
- bool Save(){writes++;return healthy;}
+ bool Save(Record record=null,ulong removed=0,bool force=false){writes++;return healthy;}
+ bool failBatch; bool SaveCombatRecords(IEnumerable<Record> records)=>!failBatch&&Save();
+ bool combatStorageFailed;
  bool IsReady()=>healthy;
  static bool Real(BasePlayer p)=>p!=null&&p is not ScientistNPC&&!p.dead;
  static bool Within(Vector3 p,Vector3 c,float d)=>Vector3.Distance(p,c)<=d;
@@ -217,6 +219,12 @@ class Program {
    record.Kind="tank";Check(p.OnHelicopterTarget(next,member)==null,"non-helicopter record cannot capture turret targeting");
    p.ledger.Entities=new Dictionary<ulong,Record>{{record.Id,record}};Check(!p.LiveEmitter(new Record{EventId="other",SourceId=record.Id}),"a reused boss ID cannot authorize another event source");
   }
+  {
+   var p=new Program();var boss=new BaseEntity();var record=p.Add(boss,"tank");p.Get("e").Bosses.Add(record.Id);var owner=p.Get("e").Owner;p.healthy=false;
+   NativeDeath(p,boss,3);Check(p.Get("e")==null&&p.ledger.Entities.Values.All(x=>!Reward(x))&&owner.Calls.Contains("OnMobileCombatFailure")&&!owner.Calls.Contains("OnMobileBossDefeated"),"failed durable death intent blocks native output and reports failure");
+   p=new Program();boss=new BaseEntity();record=p.Add(boss,"tank");p.Get("e").Bosses.Add(record.Id);owner=p.Get("e").Owner;p.failBatch=true;
+   NativeDeath(p,boss,3);Check(p.Get("e")==null&&!owner.Calls.Contains("OnMobileBossDefeated")&&owner.Calls.Contains("OnMobileCombatFailure"),"failed reward ownership batch never reports successful boss completion");
+  }
   Console.WriteLine("PASS: "+checks+" production combat/settlement handler checks; Unity physics and native HP/death remain game acceptance.");
  }
 '''
@@ -239,7 +247,7 @@ class LifecycleHarness {
  void Drain(){while(callbacks.Count>0)callbacks.Dequeue()();}
  bool BetterLootingReady()=>true;
  bool InstallPatches(){installs++;lastPatched=PreventLooting;harmony??=new();return !failInstall;}
- bool Save()=>healthy;
+ bool Save(bool force=false)=>healthy;
  BaseEntity Resolve(BaseEntity e)=>e;
  void EndEvent(string id,bool maintenance)=>events.Remove(id);
  static void Check(bool condition,string label){if(!condition)throw new Exception(label);Console.WriteLine("PASS lifecycle "+label);}
@@ -269,7 +277,7 @@ def main():
     assert 'InitializeEscortPosition(' not in member(source, 'TickEscort')
     names = ['TankAttackPrefix', 'InitializeEscortPosition', 'Escort', 'AdvanceEscort', 'RestoreEscort', 'TickEscort', 'DestinationPrefix', 'EscortOrbitPrefix', 'Event', 'NpcSource', 'Record', 'Ledger', 'Rules', 'DeathState', 'Reward', 'Boss',
              'CompleteEvent', 'EndEvent', 'ClearFire', 'LiveEmitter', 'Damage', 'OnEntitySpawned',
-             'FinalizeDeath', 'DeathPrefix', 'DeathFinalizer', 'UpdateEvent', 'CanComplete', 'HasPendingBossDeath', 'CheckCrashTimeout', 'Transfer', 'Container', 'OwnsIndexedContainer', 'ForgetContainers', 'IndexContainers', 'ContainerEntity', 'Source', 'FlameTickPrefix', 'RegisterNpc', 'ForgetNpc', 'OnHelicopterTarget']
+             'Transient', 'FinalizeDeath', 'DeathPrefix', 'DeathFinalizer', 'UpdateEvent', 'CanComplete', 'HasPendingBossDeath', 'CheckCrashTimeout', 'Transfer', 'Container', 'OwnsIndexedContainer', 'ForgetContainers', 'IndexContainers', 'ContainerEntity', 'Source', 'FlameTickPrefix', 'RegisterNpc', 'ForgetNpc', 'OnHelicopterTarget']
     code = STUBS + '\n'.join(member(source, name) for name in names) + '\n}'
     code += LIFECYCLE + '\n'.join(member(source, name) for name in ['RestoreProtection', 'OnPluginLoaded', 'OnPluginUnloaded', 'IsReady']) + '\n}'
     with tempfile.TemporaryDirectory(prefix='mobile-combat-test-') as directory:
