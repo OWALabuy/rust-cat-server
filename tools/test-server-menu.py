@@ -95,22 +95,27 @@ class Test {
  Dictionary<ulong,float> lastOpen=new Dictionary<ulong,float>();
  const decimal MaxCurrency=9999999999.99m;
  class TransferRecord {public string Id,State; public ulong Sender,Recipient;public decimal Amount,SenderBefore,RecipientBefore;public DateTime CreatedUtc;}
- class MenuData {public HashSet<ulong> HiddenEntries=new HashSet<ulong>();public HashSet<ulong> HiddenClocks=new HashSet<ulong>();public List<TransferRecord> Transfers=new List<TransferRecord>();}
+ class MenuData {public HashSet<ulong> HiddenEntries=new HashSet<ulong>();public HashSet<ulong> HiddenClocks=new HashSet<ulong>();public List<TransferRecord> Transfers=new List<TransferRecord>();public string Epoch="";public long Sequence;}
+ class MenuPreference {[JsonProperty(Required = Required.Always)] public bool EntryHidden, ClockHidden;}
+ RecordJournal menuJournal;
+ Dictionary<string,int> replayPositions=new Dictionary<string,int>();
+ Dictionary<string,TransferRecord> transferById=new Dictionary<string,TransferRecord>();
+ HashSet<string> pendingTransfers=new HashSet<string>();Dictionary<ulong,int> pendingAccounts=new Dictionary<ulong,int>();
  MenuData saved=new MenuData();bool dataReady=true;HashSet<ulong> hiddenEntry=>saved.HiddenEntries;
  string DataPath; int saveCalls, failSaveAt; string lastWarning;
  Test() {string directory=Path.Combine(Environment.GetEnvironmentVariable("SERVER_MENU_TEST_ROOT")??Path.GetTempPath(),"server-menu-fixture-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
   Interface.Oxide.DataDirectory=directory;Interface.Oxide.ConfigDirectory=directory;DataPath=Path.Combine(directory,"ServerMenu.json");
-  File.WriteAllText(Path.Combine(directory,"Economics.json"),"{\"Balances\":{}}");
+  File.WriteAllText(Path.Combine(directory,"Economics.json"),"{\"Balances\":{}}");Init();
  }
  // ConfigDirectory must differ from DataDirectory, as on the actual server.
  void ConfigLimit(int limit) {string dir=Path.Combine(Interface.Oxide.DataDirectory,"config");Directory.CreateDirectory(dir);Interface.Oxide.ConfigDirectory=dir;
   File.WriteAllText(Path.Combine(dir,"Economics.json"),"{\"Balance limit for accounts (0 to disable)\":"+limit+"}");}
- bool SaveMenuData(){saveCalls++;return saveCalls==failSaveAt?false:WriteMenuData();}
+ bool SaveMenuData(ulong playerId=0,TransferRecord record=null){saveCalls++;return saveCalls==failSaveAt?false:WriteMenuData(playerId,record);}
  void PrintError(string message){lastWarning=message;}void PrintWarning(string message){lastWarning=message;}
  int draws, closes;
  void Close(BasePlayer p,bool entry=true) {sessions.Remove(p.userID);closes++;}
  void Draw(BasePlayer p,Session s) {draws++;s.Token=Guid.NewGuid().ToString("N");}
-''' + '\n'.join(method(n) for n in ['ToggleClock','GameTime','ClockText','RemoveClock','UpdateClocks','ShowClock','OnPlayerDeath','OnPlayerSleepEnded','Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand','ToggleEntry','PlayerCounts','HumanAccount','OnlineRecipient','RefreshRecipients','ValidAmount','CurrencyBalance','PendingAccount','RecipientLimit','DurableTransfer','ExecuteTransfer','TrimTransfers','SafeName','Init','OnPlayerDisconnected','Unload','ResolveTransfer']) + '\n' + (ROOT / 'src/shared/AccountSnapshot.cs').read_text() + '\n' + method('SaveMenuData').replace('bool SaveMenuData()', 'bool WriteMenuData()') + '''
+''' + '\n'.join(method(n) for n in ['ToggleClock','GameTime','ClockText','RemoveClock','UpdateClocks','ShowClock','OnPlayerDeath','OnPlayerSleepEnded','Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand','ToggleEntry','PlayerCounts','HumanAccount','OnlineRecipient','RefreshRecipients','ValidAmount','CurrencyBalance','PendingAccount','RecipientLimit','DurableTransfer','ExecuteTransfer','TrimTransfers','SafeName','Init','OnPlayerDisconnected','Unload','ResolveTransfer','PendingDelta','IndexTransfer','RebuildTransferIndexes','SetTransferState','ValidateMenuData','ReplayMenuRecord','WriteMenuSnapshot','OnServerSave']) + '\n' + (ROOT / 'src/shared/RecordJournal.cs').read_text() + '\n' + (ROOT / 'src/shared/AccountSnapshot.cs').read_text() + '\n' + method('SaveMenuData').replace('bool SaveMenuData(', 'bool WriteMenuData(') + '''
  static int checks;
  static void Check(bool ok,string label) {if(!ok) throw new Exception(label);checks++;}
  Session New(BasePlayer p,string page="home") {var s=new Session{Page=page};sessions[p.userID]=s;return s;}
@@ -127,7 +132,7 @@ class Test {
   int adds=CuiHelper.Adds;t.ShowClock(a);t.ShowClock(a);Check(CuiHelper.Adds==adds+1,"unchanged clock not resent");
   TOD_Sky.Instance.Cycle.Hour=12.5f;t.ShowClock(a);Check(CuiHelper.Adds==adds+2,"minute change updates HUD");
   t.New(a);t.Click(a,"clock");Check(t.saved.HiddenClocks.Contains(1)&&!t.clockTexts.ContainsKey(1),"menu hides HUD immediately");
-  var clockReload=new Test();clockReload.DataPath=t.DataPath;clockReload.Init();Check(clockReload.saved.HiddenClocks.Contains(1),"HUD preference survives Init");
+  var clockReload=new Test();clockReload.DataPath=t.DataPath;clockReload.Init();Check(clockReload.saved.HiddenClocks.Contains(1),"HUD preference survives Init");t.Init();
   t.Click(a,"clock");Check(!t.saved.HiddenClocks.Contains(1)&&t.clockTexts.ContainsKey(1),"menu restores HUD");
   t.failSaveAt=t.saveCalls+1;Check(!t.ToggleClock(1)&&!t.saved.HiddenClocks.Contains(1),"failed HUD preference save rolls back");
   t.settings.ShowClock=false;Check(!t.ToggleClock(1),"global clock switch rejects toggle");t.ShowClock(a);Check(!t.clockTexts.ContainsKey(1),"global switch removes HUD");t.settings.ShowClock=true;
@@ -180,7 +185,7 @@ class Test {
   Check(reloaded.HiddenEntries.Contains(1),"preference survives disk reload");
   u.saved=reloaded;Check(u.ToggleEntry(1)&&!u.hiddenEntry.Contains(1),"show preference persisted");
   u.failSaveAt=u.saveCalls+1;Check(!u.ToggleEntry(1)&&!u.hiddenEntry.Contains(1),"preference save failure rolls back");u.failSaveAt=0;
-  string goodPath=u.DataPath;u.DataPath=Interface.Oxide.DataDirectory;Check(!u.ToggleEntry(1)&&!u.hiddenEntry.Contains(1),"actual filesystem failure rolls back");u.DataPath=goodPath;
+  using(var locked=new FileStream(Path.ChangeExtension(u.DataPath,".journal"),FileMode.Open,FileAccess.ReadWrite,FileShare.None)) Check(!u.ToggleEntry(1)&&!u.hiddenEntry.Contains(1)&&!u.dataReady,"actual filesystem failure rolls back and locks storage");u.Init();
   u.dataReady=false;Check(!u.ToggleEntry(1)&&!u.Available(a,"transfer"),"data failure prevents overwriting preferences or money");u.dataReady=true;
   int online,sleeping;var c=new BasePlayer{userID=3,IsConnected=false,Sleeping=true};var npc=new BasePlayer{userID=4,IsNpc=true};
   BasePlayer.activePlayerList.Add(a);BasePlayer.activePlayerList.Add(npc);b.Sleeping=true;
@@ -224,20 +229,47 @@ class Test {
   q=fixture();qs=intent(q);q.Economics.Behavior="partial";q.Click(a,"pay");
   Check(q.saved.Transfers[0].State=="review"&&q.Economics.Balance("1")==75&&q.Economics.Balance("2")==20,"partial native failure preserved for review without refund or repeat");
   int paid=q.Economics.Transfers;qs=intent(q);q.Click(a,"pay");Check(q.Economics.Transfers==paid,"unresolved sender or recipient blocks another transfer");
-  var restart=JsonConvert.DeserializeObject<MenuData>(File.ReadAllText(q.DataPath));Check(restart.Transfers[0].State=="review","pending review survives restart");
+  var restartMenu=new Test();restartMenu.DataPath=q.DataPath;restartMenu.Init();var restart=restartMenu.saved;Check(restart.Transfers[0].State=="review","pending review survives restart");
   q=fixture();qs=intent(q);q.Economics.FlushFail=true;q.Click(a,"pay");Check(q.saved.Transfers[0].State=="review"&&q.Economics.Transfers==1,"economy persistence failure not retried");
   q=fixture();qs=intent(q);q.failSaveAt=2;q.Click(a,"pay");
   Check(q.saved.Transfers[0].State=="review"&&q.Economics.Transfers==1&&q.DurableTransfer(q.saved.Transfers[0]),"receipt write failure keeps delivered funds and blocks retry");
-  restart=JsonConvert.DeserializeObject<MenuData>(File.ReadAllText(q.DataPath));Check(restart.Transfers[0].State=="processing","durable pre-call intent retained on failed receipt write");
+  restartMenu=new Test();restartMenu.DataPath=q.DataPath;restartMenu.Init();restart=restartMenu.saved;Check(restart.Transfers[0].State=="processing","durable pre-call intent retained on failed receipt write");
   q=fixture();qs=intent(q);q.Economics.Behavior="throw";q.Click(a,"pay");Check(q.saved.Transfers[0].State=="review","API exception preserves pending review");
   q=fixture();qs=intent(q);q.Economics.Behavior="unknown";q.Click(a,"pay");Check(q.saved.Transfers[0].State=="review","unknown API result freezes review");
   q=fixture();qs=intent(q);string nonce=qs.Token;var held=q;
   q.Economics.Callback=()=>held.Action(new ConsoleSystem.Arg{P=a,Args=new[]{nonce,"pay"}});q.Click(a,"pay");Check(q.Economics.Transfers==1,"economy callback cannot reenter confirmation");
-  q=fixture();qs=intent(q);q.saved.Transfers.Add(new TransferRecord{Id=qs.TransferId,State="complete",Sender=1,Recipient=2});q.Click(a,"pay");Check(q.Economics.Transfers==0,"persisted operation id prevents duplicate");
+  q=fixture();qs=intent(q);q.saved.Transfers.Add(new TransferRecord{Id=qs.TransferId,State="complete",Sender=1,Recipient=2});q.RebuildTransferIndexes();q.Click(a,"pay");Check(q.Economics.Transfers==0,"persisted operation id prevents duplicate");
   q=fixture();File.WriteAllText(q.DataPath,"bad JSON");q.dataReady=false;q.Init();Check(!q.dataReady&&!q.ToggleEntry(1)&&File.ReadAllText(q.DataPath)=="bad JSON","invalid data not overwritten");
   q=fixture();qs=intent(q);q.Economics.Behavior="partial";q.Click(a,"pay");string reviewId=q.saved.Transfers[0].Id;
   q.ResolveTransfer(new ConsoleSystem.Arg{Connection=new object(),Args=new[]{reviewId,"cancelled"}});Check(q.PendingAccount(1),"players cannot resolve transfers");
   q.ResolveTransfer(new ConsoleSystem.Arg{Args=new[]{reviewId,"cancelled"}});Check(!q.PendingAccount(1)&&q.Economics.Balance("1")==75&&q.Economics.Balance("2")==20,"admin resolution changes journal only");
+  q=fixture();
+  for(int i=0;i<100000;i++) {q.saved.HiddenEntries.Add((ulong)i+400000);q.saved.Transfers.Add(new TransferRecord{Id=Guid.NewGuid().ToString("N"),State="complete",Sender=(ulong)i+1000,Recipient=(ulong)i+200000,Amount=1,SenderBefore=10,RecipientBefore=10});}
+  var debt=new TransferRecord{Id=Guid.NewGuid().ToString("N"),State="review",Sender=300001,Recipient=300002,Amount=1};
+  var debt2=new TransferRecord{Id=Guid.NewGuid().ToString("N"),State="processing",Sender=300001,Recipient=300003,Amount=1};q.saved.Transfers.Add(debt);q.saved.Transfers.Add(debt2);
+  q.RebuildTransferIndexes();q.WriteMenuSnapshot(0);string baseline=Convert.ToBase64String(File.ReadAllBytes(q.DataPath));
+  Check(q.ToggleClock(1),"current preference commits beside 100000 historical profiles");qs=intent(q);string transferResult=q.ExecuteTransfer(a,qs);
+  Check(q.transferById[qs.TransferId].State=="complete"&&q.Economics.Transfers==1&&q.menuJournal.Bytes<4096,"full current transfer and preference append under 4 KiB beside 100000 records");
+  Check(Convert.ToBase64String(File.ReadAllBytes(q.DataPath))==baseline,"ordinary preference and transfer leave historical snapshot bytes untouched");
+  var history=q.saved.Transfers;q.saved.Transfers=null;
+  Check(q.PendingAccount(300001)&&!q.PendingAccount(1)&&q.ExecuteTransfer(a,qs).Contains("已处理"),"pending and duplicate lookup do not enumerate or access history");q.saved.Transfers=history;
+  q.SetTransferState(debt,"settled");Check(q.PendingAccount(300001)&&!q.PendingAccount(300002),"one settled receipt cannot clear another pending receipt on the same account");q.SetTransferState(debt,"review");
+  restartMenu=new Test();restartMenu.DataPath=q.DataPath;restartMenu.Init();
+  Check(restartMenu.dataReady&&restartMenu.saved.HiddenClocks.Contains(1)&&restartMenu.transferById[qs.TransferId].State=="complete"&&restartMenu.PendingAccount(300001),"cold replay restores both preference and exact current receipt with pending indexes");
+  Check(restartMenu.ToggleClock(2),"new cold instance can append after checkpoint");restartMenu.OnServerSave();
+  Check(restartMenu.saved.Transfers.Count==500&&restartMenu.PendingAccount(300001)&&restartMenu.transferById.ContainsKey(debt.Id)&&restartMenu.transferById.ContainsKey(qs.TransferId)&&new FileInfo(Path.ChangeExtension(q.DataPath,".journal")).Length==0,"checkpoint retires only oldest terminal history and preserves every unresolved receipt");
+  string checkpoint=Convert.ToBase64String(File.ReadAllBytes(q.DataPath));restartMenu.OnServerSave();Check(Convert.ToBase64String(File.ReadAllBytes(q.DataPath))==checkpoint,"idle periodic save does not rewrite snapshot");
+  q=fixture();qs=intent(q);string beforeFailure=Convert.ToBase64String(File.ReadAllBytes(q.DataPath));
+  using(var locked=new FileStream(Path.ChangeExtension(q.DataPath,".journal"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)) q.ExecuteTransfer(a,qs);
+  Check(!q.dataReady&&q.Economics.Transfers==0&&q.saved.Transfers.Count==0,"actual intent append failure blocks bank call and closes storage");q.OnServerSave();q.Unload();Check(Convert.ToBase64String(File.ReadAllBytes(q.DataPath))==beforeFailure,"failure cannot overwrite original snapshot through save or unload");
+  q=fixture();var invalid=new TransferRecord{Id=Guid.NewGuid().ToString("N"),State="bad",Sender=1,Recipient=2,Amount=1};q.menuJournal.Append("t:"+invalid.Id,invalid);string evidence=Convert.ToBase64String(File.ReadAllBytes(Path.ChangeExtension(q.DataPath,".journal")));beforeFailure=Convert.ToBase64String(File.ReadAllBytes(q.DataPath));q.Init();q.OnServerSave();
+  Check(!q.dataReady&&Convert.ToBase64String(File.ReadAllBytes(q.DataPath))==beforeFailure&&Convert.ToBase64String(File.ReadAllBytes(Path.ChangeExtension(q.DataPath,".journal")))==evidence,"semantic invalid replay retains both files without checkpoint");
+  q=fixture();q.ToggleEntry(1);string missingJournal=Path.ChangeExtension(q.DataPath,".journal");File.Delete(q.DataPath);q.Init();Check(!q.dataReady&&!File.Exists(q.DataPath)&&new FileInfo(missingJournal).Length>0,"missing identity snapshot cannot bind existing preference or transfer journal");
+  q=fixture();q.ToggleEntry(1);beforeFailure=Convert.ToBase64String(File.ReadAllBytes(q.DataPath));evidence=Convert.ToBase64String(File.ReadAllBytes(Path.ChangeExtension(q.DataPath,".journal")));
+  using(var locked=new FileStream(q.DataPath+".tmp",FileMode.Create,FileAccess.ReadWrite,FileShare.None)) q.OnServerSave();q.Unload();
+  Check(!q.dataReady&&Convert.ToBase64String(File.ReadAllBytes(q.DataPath))==beforeFailure&&Convert.ToBase64String(File.ReadAllBytes(Path.ChangeExtension(q.DataPath,".journal")))==evidence,"failed checkpoint never truncates journal or overwrites committed snapshot");
+  q=fixture();q.menuJournal.Append("p:1",new{EntryHidden=true});beforeFailure=Convert.ToBase64String(File.ReadAllBytes(q.DataPath));q.Init();Check(!q.dataReady&&Convert.ToBase64String(File.ReadAllBytes(q.DataPath))==beforeFailure,"missing preference fields fail closed before checkpoint");
+  q=fixture();var duplicate=new TransferRecord{Id=Guid.NewGuid().ToString("N"),State="complete",Sender=1,Recipient=2,Amount=1};q.saved.Transfers.Add(duplicate);q.saved.Transfers.Add(duplicate);q.WriteMenuSnapshot(0);q.Init();Check(!q.dataReady,"duplicate snapshot identities cannot build an ambiguous index");
   Console.WriteLine(checks+" ServerMenu behavior checks passed (player/plugin stand-ins).");
  }
 }

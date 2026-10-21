@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Server Menu", "OWALabuy", "0.3.6")]
+    [Info("Server Menu", "OWALabuy", "0.4.0")]
     [Description("A bilingual player menu connecting existing server features.")]
     public class ServerMenu : RustPlugin
     {
@@ -57,6 +57,8 @@ namespace Oxide.Plugins
         }
         private sealed class MenuData
         {
+            public string Epoch = "";
+            public long Sequence;
             public HashSet<ulong> HiddenEntries = new HashSet<ulong>();
             public HashSet<ulong> HiddenClocks = new HashSet<ulong>();
             public List<TransferRecord> Transfers = new List<TransferRecord>();
@@ -66,45 +68,123 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, string> clockTexts = new Dictionary<ulong, string>();
         private HashSet<ulong> hiddenEntry => saved.HiddenEntries;
         private string DataPath => Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
+        private sealed class MenuPreference { [JsonProperty(Required = Required.Always)] public bool EntryHidden, ClockHidden; }
+        private RecordJournal menuJournal;
+        private readonly Dictionary<string, int> replayPositions = new Dictionary<string, int>();
+        private readonly Dictionary<string, TransferRecord> transferById = new Dictionary<string, TransferRecord>();
+        private readonly HashSet<string> pendingTransfers = new HashSet<string>();
+        private readonly Dictionary<ulong, int> pendingAccounts = new Dictionary<ulong, int>();
+        private void PendingDelta(ulong id, int change)
+        {
+            pendingAccounts.TryGetValue(id, out int count); count += change;
+            if (count == 0) pendingAccounts.Remove(id); else pendingAccounts[id] = count;
+        }
+        private void IndexTransfer(TransferRecord record)
+        {
+            if (pendingTransfers.Remove(record.Id))
+            {
+                var old = transferById[record.Id]; PendingDelta(old.Sender, -1); PendingDelta(old.Recipient, -1);
+            }
+            transferById[record.Id] = record;
+            if (record.State == "processing" || record.State == "review")
+            { pendingTransfers.Add(record.Id); PendingDelta(record.Sender, 1); PendingDelta(record.Recipient, 1); }
+        }
+        private void RebuildTransferIndexes()
+        {
+            transferById.Clear(); pendingTransfers.Clear(); pendingAccounts.Clear();
+            foreach (var record in saved.Transfers) IndexTransfer(record);
+        }
+        private void SetTransferState(TransferRecord record, string state)
+        { record.State = state; IndexTransfer(record); }
+        private void ValidateMenuData()
+        {
+            if (saved == null || saved.HiddenEntries == null || saved.HiddenClocks == null || saved.Transfers == null || saved.Sequence < 0 ||
+                saved.HiddenEntries.Contains(0) || saved.HiddenClocks.Contains(0)) throw new InvalidDataException("Invalid menu data.");
+            var ids = new HashSet<string>();
+            foreach (var r in saved.Transfers)
+            {
+                Guid id;
+                if (r == null || !Guid.TryParseExact(r.Id, "N", out id) || !ids.Add(r.Id) || r.Sender == 0 || r.Recipient == 0 || r.Sender == r.Recipient ||
+                    r.Amount <= 0 || r.Amount > MaxCurrency || decimal.Round(r.Amount, 2) != r.Amount ||
+                    (r.State != "processing" && r.State != "review" && r.State != "complete" && r.State != "cancelled" && r.State != "settled"))
+                    throw new InvalidDataException("Invalid transfer record; data retained for review.");
+            }
+        }
+        private void ReplayMenuRecord(string key, JToken value)
+        {
+            if (key.StartsWith("p:", StringComparison.Ordinal))
+            {
+                if (!ulong.TryParse(key.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out ulong id) || id == 0 || value == null || value.Type != JTokenType.Object)
+                    throw new InvalidDataException("Invalid menu preference delta.");
+                var preference = value.ToObject<MenuPreference>();
+                if (preference.EntryHidden) saved.HiddenEntries.Add(id); else saved.HiddenEntries.Remove(id);
+                if (preference.ClockHidden) saved.HiddenClocks.Add(id); else saved.HiddenClocks.Remove(id);
+            }
+            else if (key.StartsWith("t:", StringComparison.Ordinal))
+            {
+                var record = value == null || value.Type != JTokenType.Object ? null : value.ToObject<TransferRecord>();
+                if (record == null || record.Id != key.Substring(2)) throw new InvalidDataException("Invalid menu transfer delta.");
+                if (replayPositions.TryGetValue(record.Id, out int position)) saved.Transfers[position] = record;
+                else { replayPositions.Add(record.Id, saved.Transfers.Count); saved.Transfers.Add(record); }
+                IndexTransfer(record);
+            }
+            else throw new InvalidDataException("Unknown menu delta.");
+        }
         private void Init()
         {
-            permission.RegisterPermission("servermenu.transfer", this);
+            permission.RegisterPermission("servermenu.transfer", this); dataReady = false;
             try
             {
                 saved = File.Exists(DataPath) ? JsonConvert.DeserializeObject<MenuData>(File.ReadAllText(DataPath)) : new MenuData();
-                if (saved == null || saved.HiddenEntries == null || saved.HiddenClocks == null || saved.Transfers == null) throw new Exception("Invalid menu data.");
-                foreach (var r in saved.Transfers)
+                ValidateMenuData(); RebuildTransferIndexes(); replayPositions.Clear();
+                for (int i = 0; i < saved.Transfers.Count; i++) replayPositions.Add(saved.Transfers[i].Id, i);
+                string path = Path.ChangeExtension(DataPath, ".journal");
+                if (string.IsNullOrEmpty(saved.Epoch))
                 {
-                    Guid id;
-                    if (r == null || !Guid.TryParseExact(r.Id, "N", out id) || r.Sender == 0 || r.Recipient == 0 || r.Sender == r.Recipient ||
-                        r.Amount <= 0 || r.Amount > MaxCurrency || (r.State != "processing" && r.State != "review" && r.State != "complete" && r.State != "cancelled" && r.State != "settled"))
-                        throw new Exception("Invalid transfer record; data retained for review.");
+                    if (saved.Sequence != 0 || File.Exists(path) && new FileInfo(path).Length != 0) throw new InvalidDataException("Unbound menu journal.");
+                    saved.Epoch = Guid.NewGuid().ToString("N"); WriteMenuSnapshot(0);
                 }
+                if (!Guid.TryParseExact(saved.Epoch, "N", out _)) throw new InvalidDataException("Invalid menu epoch.");
+                menuJournal = new RecordJournal(path, saved.Epoch, saved.Sequence, ReplayMenuRecord);
+                ValidateMenuData(); RebuildTransferIndexes(); replayPositions.Clear(); menuJournal.Checkpoint(WriteMenuSnapshot);
                 dataReady = true;
             }
             catch (Exception e) { PrintError("Menu data unavailable; preferences and transfers disabled: " + e.Message); }
         }
-        private bool SaveMenuData()
+        private void WriteMenuSnapshot(long sequence)
         {
-            if (!dataReady) return false;
+            saved.Sequence = sequence;
             string temporary = DataPath + ".tmp";
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(saved, Formatting.Indented));
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+            if (File.Exists(DataPath)) File.Replace(temporary, DataPath, null);
+            else File.Move(temporary, DataPath);
+        }
+        private bool SaveMenuData(ulong playerId = 0, TransferRecord record = null)
+        {
+            if (!dataReady || menuJournal == null) return false;
             try
             {
-                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(saved, Formatting.Indented));
-                using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-                { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
-                if (File.Exists(DataPath)) File.Replace(temporary, DataPath, null);
-                else File.Move(temporary, DataPath);
+                if (record != null) menuJournal.Append("t:" + record.Id, record);
+                else if (playerId != 0) menuJournal.Append("p:" + playerId.ToString(CultureInfo.InvariantCulture),
+                    new MenuPreference { EntryHidden = hiddenEntry.Contains(playerId), ClockHidden = saved.HiddenClocks.Contains(playerId) });
+                else menuJournal.Checkpoint(WriteMenuSnapshot);
                 return true;
             }
-            catch (Exception e) { PrintError("Unable to save menu data: " + e.Message); return false; }
+            catch (Exception e) { dataReady = false; PrintError("Menu storage locked; original files retained: " + e.Message); return false; }
+        }
+        private void OnServerSave()
+        {
+            if (!dataReady || menuJournal == null || menuJournal.Bytes == 0) return;
+            TrimTransfers(); SaveMenuData();
         }
         private bool ToggleEntry(ulong id)
         {
             if (!dataReady) return false;
             bool wasHidden = hiddenEntry.Contains(id);
             if (wasHidden) hiddenEntry.Remove(id); else hiddenEntry.Add(id);
-            if (SaveMenuData()) return true;
+            if (SaveMenuData(id)) return true;
             if (wasHidden) hiddenEntry.Add(id); else hiddenEntry.Remove(id);
             return false;
         }
@@ -113,7 +193,7 @@ namespace Oxide.Plugins
             if (!dataReady || !settings.ShowClock) return false;
             bool wasHidden = saved.HiddenClocks.Contains(id);
             if (wasHidden) saved.HiddenClocks.Remove(id); else saved.HiddenClocks.Add(id);
-            if (SaveMenuData()) return true;
+            if (SaveMenuData(id)) return true;
             if (wasHidden) saved.HiddenClocks.Add(id); else saved.HiddenClocks.Remove(id);
             return false;
         }
@@ -189,6 +269,7 @@ namespace Oxide.Plugins
         private void Unload()
         {
             foreach (var p in BasePlayer.activePlayerList) { Close(p, false); CuiHelper.DestroyUi(p, Entry); RemoveClock(p); }
+            OnServerSave();
             sessions.Clear(); languages.Clear(); lastOpen.Clear(); clockTexts.Clear();
         }
         private void OnPluginUnloaded(Plugin plugin)
@@ -552,12 +633,7 @@ namespace Oxide.Plugins
             }
             catch { return false; }
         }
-        private bool PendingAccount(ulong id)
-        {
-            foreach (var r in saved.Transfers)
-                if ((r.State == "processing" || r.State == "review") && (r.Sender == id || r.Recipient == id)) return true;
-            return false;
-        }
+        private bool PendingAccount(ulong id) => pendingAccounts.ContainsKey(id);
         private bool RecipientLimit(decimal after)
         {
             if (after > MaxCurrency) return false;
@@ -594,8 +670,7 @@ namespace Oxide.Plugins
             var target = OnlineRecipient(p, s.Recipient);
             if (target == null) return T(s, "对方已离线，未扣款。", "Recipient is offline; nothing charged.");
             if (s.TransferAmount <= 0 || s.TransferAmount > MaxCurrency || decimal.Round(s.TransferAmount, 2) != s.TransferAmount || string.IsNullOrEmpty(s.TransferId)) return T(s, "无效的转账确认。", "Invalid transfer confirmation.");
-            foreach (var existing in saved.Transfers)
-                if (existing.Id == s.TransferId) return T(s, "该转账已处理或待核对，未重复执行。", "Transfer already handled or under review; not repeated.");
+            if (transferById.ContainsKey(s.TransferId)) return T(s, "该转账已处理或待核对，未重复执行。", "Transfer already handled or under review; not repeated.");
             if (PendingAccount(p.userID) || PendingAccount(target.userID)) return T(s, "账户有待核对的转账，请联系管理员。", "An account has a transfer under review. Contact an admin.");
             decimal before, targetBefore;
             if (!CurrencyBalance(p.userID, out before) || !CurrencyBalance(target.userID, out targetBefore)) return T(s, "余额暂不可查询，未扣款。", "Balance unavailable; nothing charged.");
@@ -603,8 +678,13 @@ namespace Oxide.Plugins
             if (!RecipientLimit(targetBefore + s.TransferAmount)) return T(s, "对方余额上限或经济配置不允许本次转账，未扣款。", "Recipient balance limit or economy config prevents transfer; nothing charged.");
             var record = new TransferRecord { Id = s.TransferId, State = "processing", Sender = p.userID, Recipient = target.userID,
                 Amount = s.TransferAmount, SenderBefore = before, RecipientBefore = targetBefore, CreatedUtc = DateTime.UtcNow };
-            saved.Transfers.Add(record);
-            if (!SaveMenuData()) { saved.Transfers.Remove(record); return T(s, "转账记录保存失败，未扣款。", "Cannot save transfer record; nothing charged."); }
+            saved.Transfers.Add(record); IndexTransfer(record);
+            if (!SaveMenuData(record: record))
+            {
+                saved.Transfers.RemoveAt(saved.Transfers.Count - 1); pendingTransfers.Remove(record.Id);
+                PendingDelta(record.Sender, -1); PendingDelta(record.Recipient, -1); transferById.Remove(record.Id);
+                return T(s, "转账记录保存失败，未扣款。", "Cannot save transfer record; nothing charged.");
+            }
             try
             {
                 object result = Economics.Call("Transfer", p.UserIDString, target.UserIDString, (double)record.Amount);
@@ -614,13 +694,12 @@ namespace Oxide.Plugins
                     if (Loaded(Economics)) Economics.Call("OnServerSave");
                     if (DurableTransfer(record))
                     {
-                        record.State = "complete";
-                        if (SaveMenuData())
+                        SetTransferState(record, "complete");
+                        if (SaveMenuData(record: record))
                         {
-                            TrimTransfers();
                             return T(s, "转账成功：", "Transferred ") + record.Amount.ToString("0.00", CultureInfo.InvariantCulture) + T(s, " 猫币给 ", " coins to ") + SafeName(target.displayName) + ".";
                         }
-                        record.State = "review";
+                        SetTransferState(record, "review");
                         return T(s, "猫币已到账，但记录保存失败；请联系管理员核对，勿重复转账。", "Coins delivered, but receipt save failed. Contact an admin; do not repeat.");
                     }
                 }
@@ -629,26 +708,26 @@ namespace Oxide.Plugins
                     decimal now, targetNow;
                     if (CurrencyBalance(p.userID, out now) && CurrencyBalance(target.userID, out targetNow) && now == before && targetNow == targetBefore)
                     {
-                        record.State = "cancelled";
-                        if (SaveMenuData()) return T(s, "转账被拒绝，双方余额未变。", "Transfer rejected; balances unchanged.");
+                        SetTransferState(record, "cancelled");
+                        if (SaveMenuData(record: record)) return T(s, "转账被拒绝，双方余额未变。", "Transfer rejected; balances unchanged.");
                     }
                 }
             }
             catch (Exception e) { PrintError("Transfer " + record.Id + " needs review: " + e.Message); }
-            record.State = "review"; SaveMenuData();
+            SetTransferState(record, "review"); SaveMenuData(record: record);
             PrintWarning("Transfer " + record.Id + " requires manual review; no automatic retry or refund.");
             return T(s, "转账结果待管理员核对，请勿重复操作。编号：", "Transfer needs admin review; do not repeat. ID: ") + record.Id.Substring(0, 8);
         }
         private void TrimTransfers()
         {
-            // Retain all unresolved intents; bound completed history without holding account balances.
+            // Checkpoint-only retirement keeps ordinary operations independent of history size.
             if (saved.Transfers.Count <= 500) return;
-            var old = saved.Transfers;
-            var next = new List<TransferRecord>(old);
-            for (int i = 0; i < next.Count && next.Count > 500;)
-                if (next[i].State == "complete" || next[i].State == "cancelled" || next[i].State == "settled") next.RemoveAt(i); else i++;
+            int retire = saved.Transfers.Count - 500;
+            var next = new List<TransferRecord>();
+            foreach (var r in saved.Transfers)
+                if (retire > 0 && r.State != "processing" && r.State != "review") { retire--; transferById.Remove(r.Id); }
+                else next.Add(r);
             saved.Transfers = next;
-            if (!SaveMenuData()) saved.Transfers = old;
         }
         private static string SafeName(string value)
         {
@@ -717,14 +796,14 @@ namespace Oxide.Plugins
             if (!dataReady || arg.Connection != null || arg.Args == null || arg.Args.Length != 2) return;
             string id = arg.Args[0].ToString(), result = arg.Args[1].ToString();
             if (result != "settled" && result != "cancelled") return;
-            foreach (var r in saved.Transfers)
-                if (r.Id == id && (r.State == "processing" || r.State == "review"))
-                {
-                    string old = r.State; r.State = result;
-                    if (!SaveMenuData()) { r.State = old; arg.ReplyWith("Save failed; review retained."); return; }
-                    arg.ReplyWith("Review closed; no balances modified. Confirm actual Economics outcome before resolving."); return;
-                }
+            if (transferById.TryGetValue(id, out var r) && (r.State == "processing" || r.State == "review"))
+            {
+                string old = r.State; SetTransferState(r, result);
+                if (!SaveMenuData(record: r)) { SetTransferState(r, old); arg.ReplyWith("Save failed; review retained."); return; }
+                arg.ReplyWith("Review closed; no balances modified. Confirm actual Economics outcome before resolving.");
+            }
         }
+
         private static void Panel(CuiElementContainer ui, string min, string max) => ui.Add(new CuiPanel
         { Image = { Color = "0.12 0.16 0.20 1" }, RectTransform = { AnchorMin = min, AnchorMax = max } }, Root);
         private static void Label(CuiElementContainer ui, string text, int size, string min, string max, string color = "0.88 0.90 0.92 1") => ui.Add(new CuiLabel
@@ -807,5 +886,132 @@ private static class AccountSnapshot
     }
 }
 // END LOCAL ACCOUNT SNAPSHOT
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    // Keep encoded decimal digits without sacrificing very small/large game floats.
+    // The default JToken reader also interprets ISO-looking player/item names as dates.
+    private sealed class RecordReader : Newtonsoft.Json.JsonTextReader
+    {
+        private readonly string json;
+        private int line = 1, lineStart;
+        public RecordReader(string value) : base(new System.IO.StringReader(value))
+        { json = value; DateParseHandling = Newtonsoft.Json.DateParseHandling.None; CloseInput = true; }
+        private static bool NumberCharacter(char value)
+        { return value >= '0' && value <= '9' || value == '+' || value == '-' || value == '.' || value == 'e' || value == 'E'; }
+        public override bool Read()
+        {
+            bool result = base.Read();
+            if (!result || TokenType != Newtonsoft.Json.JsonToken.Float || !(Value is double)) return result;
+            while (line < LineNumber && lineStart < json.Length)
+            {
+                while (lineStart < json.Length && json[lineStart] != '\r' && json[lineStart] != '\n') lineStart++;
+                if (lineStart < json.Length && json[lineStart++] == '\r' && lineStart < json.Length && json[lineStart] == '\n') lineStart++;
+                line++;
+            }
+            int end = lineStart + LinePosition, start = end;
+            if (end > json.Length) return result;
+            while (start > lineStart && NumberCharacter(json[start - 1])) start--;
+            if (start < end && decimal.TryParse(json.Substring(start, end - start), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out decimal exact) && exact != 0 && (double)exact == (double)Value)
+                SetToken(Newtonsoft.Json.JsonToken.Float, exact, false);
+            return result;
+        }
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                Frame frame;
+                using (var json = new RecordReader(System.Text.Encoding.UTF8.GetString(payload)))
+                    frame = Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings
+                    { DateParseHandling = Newtonsoft.Json.DateParseHandling.None, CheckAdditionalContent = true }).Deserialize<Frame>(json);
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }
