@@ -4,7 +4,7 @@ using Newtonsoft.Json;
 
 namespace Oxide.Plugins
 {
-    [Info("Night Vote", "OWALabuy", "0.2.0")]
+    [Info("Night Vote", "OWALabuy", "0.2.1")]
     [Description("Vote before sunset to immediately advance to the following morning.")]
     public class NightVote : RustPlugin
     {
@@ -25,6 +25,8 @@ namespace Oxide.Plugins
         private DateTime voteDate = DateTime.MinValue;
         private bool voteOpen;
         private bool skySubscribed;
+        private bool countScheduled;
+        private int voteGeneration;
 
         protected override void LoadDefaultConfig()
         {
@@ -75,8 +77,7 @@ namespace Oxide.Plugins
         {
             if (skySubscribed && TOD_Sky.Instance?.Components?.Time != null)
                 TOD_Sky.Instance.Components.Time.OnSunset -= AtSunset;
-            yesVotes.Clear();
-            voteOpen = false;
+            CloseVote();
         }
 
         private void CheckTime()
@@ -102,7 +103,7 @@ namespace Oxide.Plugins
             if (OnlineCount() == 0) return;
 
             voteDate = day;
-            voteOpen = true;
+            voteOpen = true; voteGeneration++; countScheduled = false;
             yesVotes.Clear();
             Announce("OpenV2", RequiredVotes());
         }
@@ -124,9 +125,8 @@ namespace Oxide.Plugins
             if (!voteOpen) { Say(player, "NoVote"); return; }
             if (!yesVotes.Add(player.userID)) { Say(player, "AlreadyVoted"); return; }
 
-            int needed = RequiredVotes();
-            Announce("Count", yesVotes.Count, needed);
             CheckMajority();
+            ScheduleCount();
         }
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
@@ -134,13 +134,25 @@ namespace Oxide.Plugins
             if (player == null || !voteOpen) return;
             yesVotes.Remove(player.userID);
             // Recount after the disconnect is removed from activePlayerList.
+            ScheduleCount();
+        }
+
+        private void ScheduleCount()
+        {
+            if (!voteOpen || countScheduled) return;
+            countScheduled = true; int generation = voteGeneration;
             timer.Once(0.1f, () =>
             {
+                if (generation != voteGeneration) return;
+                countScheduled = false;
                 if (!voteOpen) return;
-                Announce("Count", yesVotes.Count, RequiredVotes());
                 CheckMajority();
+                if (voteOpen) Announce("Count", yesVotes.Count, RequiredVotes());
             });
         }
+
+        private void CloseVote()
+        { voteOpen = false; countScheduled = false; voteGeneration++; yesVotes.Clear(); }
 
         private void OnPlayerConnected(BasePlayer player)
         {
@@ -158,8 +170,7 @@ namespace Oxide.Plugins
             var sky = TOD_Sky.Instance;
             if (sky == null || sky.Cycle == null) return;
             // Close before changing time: a synchronous sunset callback must not fail this vote.
-            voteOpen = false;
-            yesVotes.Clear();
+            CloseVote();
             sky.Cycle.DateTime = sky.Cycle.DateTime.Date.AddDays(1).AddHours(settings.MorningHour);
             Announce("SkippedV2", settings.MorningHour);
             Puts("Vote passed; immediately advanced game date to next morning.");
@@ -168,8 +179,7 @@ namespace Oxide.Plugins
         private void AtSunset()
         {
             if (!voteOpen) return;
-            voteOpen = false;
-            yesVotes.Clear();
+            CloseVote();
             Announce("Failed");
         }
 
