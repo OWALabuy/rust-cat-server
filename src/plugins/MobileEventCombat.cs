@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventCombat", "OWALabuy", "0.2.0")]
+    [Info("MobileEventCombat", "OWALabuy", "0.2.1")]
     [Description("Owned mobile-event bosses, fire sources and independently expiring boss rewards.")]
     public class MobileEventCombat : RustPlugin
     {
@@ -30,6 +30,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<BaseEntity, Record> pending = new Dictionary<BaseEntity, Record>();
         private readonly Dictionary<BaseEntity, Record> history = new Dictionary<BaseEntity, Record>();
         private readonly Dictionary<BaseEntity, NpcSource> npcs = new Dictionary<BaseEntity, NpcSource>();
+        private readonly Dictionary<string, HashSet<BaseEntity>> eventNpcs = new Dictionary<string, HashSet<BaseEntity>>();
         private readonly Dictionary<ulong, NpcSource> npcById = new Dictionary<ulong, NpcSource>();
         private readonly Dictionary<ulong, Escort> escorts = new Dictionary<ulong, Escort>();
         private static Record fireScope, rocketScope, deathScope;
@@ -171,11 +172,11 @@ namespace Oxide.Plugins
             try
             {
                 ledger = System.IO.File.Exists(CombatPath) ? JsonConvert.DeserializeObject<Ledger>(System.IO.File.ReadAllText(CombatPath)) : new Ledger();
-                OpenCombatJournal(); ownershipValidated = true;
+                OpenCombatJournal(); ownershipValidated = true; RebuildCombatIndexes();
                 // A reload is maintenance, never a chance to resurrect bosses or reroll loot.
                 cleaning = true;
                 foreach (var r in ledger.Entities.Values.ToArray()) { var e = Resolve(r); if (e != null) e.Kill(); }
-                ledger.Entities.Clear(); cleaning = false;
+                ClearCombatRecords(); cleaning = false;
                 healthy = Save(force: true);
                 if (!healthy) return;
                 initialized = true;
@@ -215,7 +216,7 @@ namespace Oxide.Plugins
             {
                 if (!ulong.TryParse(key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out ulong id) || id == 0)
                     throw new System.IO.InvalidDataException("Invalid combat delta identity.");
-                if (value.Type == Newtonsoft.Json.Linq.JTokenType.Null) { ledger.Entities.Remove(id); return; }
+                if (value.Type == Newtonsoft.Json.Linq.JTokenType.Null) { RemoveCombatRecord(id); return; }
                 var record = value.ToObject<Record>(); ValidateCombatRecord(id, record); ledger.Entities[id] = record;
             });
             ValidateCombatLedger(); combatJournal.Checkpoint(WriteCombatSnapshot);
@@ -269,6 +270,56 @@ namespace Oxide.Plugins
             catch (Exception ex) { combatStorageFailed = true; healthy = false; PrintError("Combat batch locked: " + ex.Message); return false; }
         }
         private void OnServerSave() { Save(); }
+        // BEGIN COMBAT EVENT INDEXES
+        private readonly Dictionary<string, HashSet<ulong>> eventEntityIds = new Dictionary<string, HashSet<ulong>>();
+        private readonly Dictionary<string, HashSet<ulong>> eventFireIds = new Dictionary<string, HashSet<ulong>>();
+        private static void AddCombatIndex(Dictionary<string, HashSet<ulong>> index, string eventId, ulong id)
+        {
+            if (!index.TryGetValue(eventId, out var ids)) index[eventId] = ids = new HashSet<ulong>();
+            ids.Add(id);
+        }
+        private static void RemoveCombatIndex(Dictionary<string, HashSet<ulong>> index, string eventId, ulong id)
+        {
+            if (!index.TryGetValue(eventId, out var ids)) return;
+            ids.Remove(id); if (ids.Count == 0) index.Remove(eventId);
+        }
+        private void UnindexCombatRecord(Record record)
+        {
+            RemoveCombatIndex(eventEntityIds, record.EventId, record.Id);
+            RemoveCombatIndex(eventFireIds, record.EventId, record.Id);
+        }
+        private void IndexCombatRecord(Record record)
+        {
+            AddCombatIndex(eventEntityIds, record.EventId, record.Id);
+            if (record.Kind == "fire" || record.Kind == "projectile") AddCombatIndex(eventFireIds, record.EventId, record.Id);
+        }
+        private void TrackCombatRecord(Record record)
+        {
+            if (ledger.Entities.TryGetValue(record.Id, out var previous)) UnindexCombatRecord(previous);
+            ledger.Entities[record.Id] = record; IndexCombatRecord(record);
+        }
+        private bool RemoveCombatRecord(ulong id)
+        {
+            if (!ledger.Entities.TryGetValue(id, out var record)) return false;
+            UnindexCombatRecord(record); return ledger.Entities.Remove(id);
+        }
+        private void ClearCombatRecords()
+        { ledger.Entities.Clear(); eventEntityIds.Clear(); eventFireIds.Clear(); }
+        private void RebuildCombatIndexes()
+        {
+            eventEntityIds.Clear(); eventFireIds.Clear();
+            foreach (var record in ledger.Entities.Values) IndexCombatRecord(record);
+        }
+        private IEnumerable<Record> CombatRecords(string eventId, bool fireOnly = false)
+        {
+            if (eventId == null || ledger == null || !(fireOnly ? eventFireIds : eventEntityIds).TryGetValue(eventId, out var ids)) yield break;
+            foreach (ulong id in ids)
+            {
+                if (ledger.Entities.TryGetValue(id, out var record) && record.EventId == eventId &&
+                    (!fireOnly || record.Kind == "fire" || record.Kind == "projectile")) yield return record;
+            }
+        }
+        // END COMBAT EVENT INDEXES
         private bool IsReady() => healthy && initialized && patched && settings != null && settings.Enabled && harmony != null &&
             TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded && BetterLootingReady();
         private bool BetterLootingReady()
@@ -312,7 +363,7 @@ namespace Oxide.Plugins
         private void Attach(BaseEntity e, Record r)
         {
             if (e.net == null) throw new Exception("Entity has no network identity");
-            r.Id = e.net.ID.Value; e.OwnerID = r.Token; ledger.Entities[r.Id] = r;
+            r.Id = e.net.ID.Value; e.OwnerID = r.Token; TrackCombatRecord(r);
             history[e] = r; pending.Remove(e); IndexContainers(e); if (!Transient(r) && !Save(r)) throw new Exception("Entity ledger write failed");
         }
         private bool RegisterEvent(string id, Plugin owner, string tier, Vector3 center)
@@ -335,9 +386,12 @@ namespace Oxide.Plugins
                 if (escorts.TryGetValue(bossId, out var escort) && ledger.Entities.TryGetValue(bossId, out var boss))
                 { var ai = Resolve(boss)?.GetComponent<PatrolHelicopterAI>(); if (ai != null && !ai.IsDead) RestoreEscort(ai, escort); }
             }
-            if (changed) foreach (var r in ledger.Entities.Values.Where(x => x.EventId == id && Boss(x) && !x.Dead && !x.Downed)) r.Members = ev.Members.ToList();
-            return !changed || SaveCombatRecords(ledger.Entities.Values.Where(x => x.EventId == id && Boss(x) && !x.Dead && !x.Downed));
+            if (!changed) return true;
+            var changedBosses = CombatRecords(id).Where(x => Boss(x) && !x.Dead && !x.Downed).ToArray();
+            foreach (var r in changedBosses) r.Members = ev.Members.ToList();
+            return SaveCombatRecords(changedBosses);
         }
+
         private bool RegisterNpc(string id, BaseEntity npc)
         {
             if (!IsReady() || Get(id) == null || !(npc is ScientistNPC) || npc.net == null || npc.net.ID.Value == 0 || npc.IsDestroyed) return false;
@@ -345,12 +399,16 @@ namespace Oxide.Plugins
             if (npcById.TryGetValue(npc.net.ID.Value, out var previous)) ForgetNpc(previous.Entity);
             var source = new NpcSource { EventId = id, Id = npc.net.ID.Value, Entity = npc,
                 DamageSource = new Record { EventId = id, Kind = "npc", SourceId = npc.net.ID.Value, Id = npc.net.ID.Value } };
-            npcs[npc] = source; npcById[source.Id] = source; return true;
+            npcs[npc] = source; npcById[source.Id] = source;
+            if (!eventNpcs.TryGetValue(id, out var members)) eventNpcs[id] = members = new HashSet<BaseEntity>();
+            members.Add(npc); return true;
         }
         private void ForgetNpc(BaseEntity npc)
         {
             if (ReferenceEquals(npc, null) || !npcs.TryGetValue(npc, out var source)) return;
             npcs.Remove(npc);
+            if (eventNpcs.TryGetValue(source.EventId, out var members))
+            { members.Remove(npc); if (members.Count == 0) eventNpcs.Remove(source.EventId); }
             if (npcById.TryGetValue(source.Id, out var indexed) && ReferenceEquals(indexed, source)) npcById.Remove(source.Id);
         }
         private BaseEntity SpawnTank(string id, Vector3 pos, Quaternion rot, BaseEntity parent)
@@ -412,7 +470,7 @@ namespace Oxide.Plugins
             ai.anim?.UpdateLastPosition();
         }
         private bool CanComplete(string id) { var e = Get(id); return IsReady() && e != null && !e.Failed && e.Bosses.Count == 0; }
-        private bool HasPendingBossDeath(string id) => ledger != null && ledger.Entities.Values.Any(x => x.EventId == id && x.Downed && !x.Dead);
+        private bool HasPendingBossDeath(string id) => ledger != null && CombatRecords(id).Any(x => x.Downed && !x.Dead);
         private bool CheckCrashTimeout(Record r)
         {
             if (r.Kind != "heli" || !Rules.CrashTimedOut(r.Downed, r.Dead, r.DownedAt, Now)) return false;
@@ -423,12 +481,12 @@ namespace Oxide.Plugins
             var e = Get(id); if (!CanComplete(id)) return false;
             if (e.Complete) return true;
             e.Complete = true; e.Combat = false; ClearFire(id);
-            foreach (var r in ledger.Entities.Values.Where(x => x.EventId == id && Reward(x)))
+            foreach (var r in CombatRecords(id).Where(Reward))
             {
                 var entity = Resolve(r); var box = entity as LootContainer;
                 r.Expires = Rules.ExtendedExpiry(r.Expires, Now, entity != null, box == null || (box.inventory != null && box.inventory.itemList.Count > 0));
             }
-            return SaveCombatRecords(ledger.Entities.Values.Where(x => x.EventId == id && Reward(x)));
+            return SaveCombatRecords(CombatRecords(id).Where(Reward));
         }
         private bool EndEvent(string id, bool maintenance)
         {
@@ -436,12 +494,12 @@ namespace Oxide.Plugins
             bool wasCleaning = cleaning; cleaning = true;
             try
             {
-                foreach (var r in ledger.Entities.Values.Where(x => x.EventId == id).ToArray())
+                foreach (var r in CombatRecords(id).ToArray())
                 {
                     if (Rules.KeepOnEnd(maintenance, Reward(r), r.Expires, Now)) continue;
-                    var entity = Resolve(r); if (entity != null) entity.Kill(); r.LastSeen = Now; if (ledger.Entities.Remove(r.Id) && !Transient(r)) Save(removed: r.Id); escorts.Remove(r.Id);
+                    var entity = Resolve(r); if (entity != null) entity.Kill(); r.LastSeen = Now; if (RemoveCombatRecord(r.Id) && !Transient(r)) Save(removed: r.Id); escorts.Remove(r.Id);
                 }
-                foreach (var n in npcs.Where(x => x.Value.EventId == id).Select(x => x.Key).ToArray()) ForgetNpc(n);
+                if (eventNpcs.TryGetValue(id, out var members)) foreach (var n in members.ToArray()) ForgetNpc(n);
                 return !combatStorageFailed;
             }
             finally { cleaning = wasCleaning; }
@@ -459,7 +517,7 @@ namespace Oxide.Plugins
         }
         private void ClearFire(string id, ulong sourceId = 0)
         {
-            foreach (var r in ledger.Entities.Values.Where(x => x.EventId == id && (x.Kind == "fire" || x.Kind == "projectile") && (sourceId == 0 || x.SourceId == sourceId)).ToArray())
+            foreach (var r in CombatRecords(id, true).Where(x => sourceId == 0 || x.SourceId == sourceId).ToArray())
             { var entity = Resolve(r); if (entity != null) entity.Kill(); }
         }
         private bool LiveEmitter(Record source)
@@ -497,7 +555,7 @@ namespace Oxide.Plugins
                 }
             }
             foreach (var r in ledger.Entities.Values.Where(x => x.Expires > 0 && x.Expires <= Now).ToArray())
-            { var entity = Resolve(r); if (entity != null) entity.Kill(); if (ledger.Entities.Remove(r.Id) && !Transient(r)) Save(removed: r.Id); }
+            { var entity = Resolve(r); if (entity != null) entity.Kill(); if (RemoveCombatRecord(r.Id) && !Transient(r)) Save(removed: r.Id); }
             foreach (var pair in history.Where(x => x.Value.LastSeen != 0 && Now - x.Value.LastSeen > 90).ToArray()) history.Remove(pair.Key);
         }
         private object Damage(BaseEntity victim, HitInfo hit)
@@ -551,7 +609,7 @@ namespace Oxide.Plugins
             var e = n as BaseEntity; ForgetContainers(e); if (e == null) return;
             if (npcs.TryGetValue(e, out var npc)) { ClearFire(npc.EventId, npc.Id); ForgetNpc(e); }
             var r = Find(e); if (r == null) return;
-            r.LastSeen = Now; pending.Remove(e); ledger.Entities.Remove(r.Id); escorts.Remove(r.Id);
+            r.LastSeen = Now; pending.Remove(e); RemoveCombatRecord(r.Id); escorts.Remove(r.Id);
             if (!cleaning && Boss(r) && !r.Dead) NextTick(() => Fail(r.EventId, "Boss removed without native death"));
             if (initialized && r.Id != 0 && !Transient(r)) Save(removed: r.Id);
         }
@@ -589,7 +647,7 @@ namespace Oxide.Plugins
         {
             var ev = Get(r.EventId); if (ev == null || ev.Failed) return;
             ClearFire(r.EventId, r.Id);
-            var rewards = ledger.Entities.Values.Where(x => x.EventId == r.EventId && x.SourceId == r.Id && Reward(x)).ToArray();
+            var rewards = CombatRecords(r.EventId).Where(x => x.SourceId == r.Id && Reward(x)).ToArray();
             var boxes = rewards.Where(x => x.Kind == "box").ToArray();
             if (boxes.Length != (r.Kind == "tank" ? 3 : 4) || boxes.Any(x => !x.Filled)) { Fail(r.EventId, "Native boss reward count/fill failed"); return; }
             foreach (var reward in rewards)
@@ -817,7 +875,7 @@ namespace Oxide.Plugins
                 if (initialized && ledger != null)
                 {
                     foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); }
-                    ledger.Entities.Clear();
+                    ClearCombatRecords();
                     if (healthy) Save(force: true);
                 }
             }
@@ -826,8 +884,8 @@ namespace Oxide.Plugins
         {
             healthy = false; cleaning = true;
             foreach (var e in events.Values.ToArray()) { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat component unloaded"); EndEvent(e.Id, true); }
-            if (initialized && ledger != null) { foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); } ledger.Entities.Clear(); Save(force: true); }
-            harmony?.UnpatchAll(PatchId); npcs.Clear(); npcById.Clear(); history.Clear(); pending.Clear(); escorts.Clear(); containerOwners.Clear(); entityContainers.Clear(); instance = null;
+            if (initialized && ledger != null) { foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); } ClearCombatRecords(); Save(force: true); }
+            harmony?.UnpatchAll(PatchId); npcs.Clear(); npcById.Clear(); eventNpcs.Clear(); history.Clear(); pending.Clear(); escorts.Clear(); containerOwners.Clear(); entityContainers.Clear(); instance = null;
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.

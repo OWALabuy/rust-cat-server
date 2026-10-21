@@ -5,6 +5,7 @@ The real Unity HP/physics/death chain still requires game acceptance; this harne
 injects native spawn results and verifies ownership, callbacks, expiry and failures.
 """
 import argparse
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -69,7 +70,7 @@ class HitInfo {public float Amount=20;public BaseEntity Initiator,WeaponPrefab;p
 static class Identity {public static bool IsSteamId(this ulong id)=>id>0;}
 class Program {
  static Program instance;static Record fireScope,rocketScope,deathScope;static PatrolHelicopter hurtHeli;static BasePlayer hurtPlayer;
- Dictionary<string,Event> events=new();Dictionary<BaseEntity,NpcSource> npcs=new();Dictionary<ulong,NpcSource> npcById=new();Dictionary<BaseEntity,Record> pending=new(),history=new();Dictionary<ulong,BaseEntity> world=new();Ledger ledger=new();bool healthy=true,cleaning;int writes;Settings settings=new();
+ Dictionary<string,Event> events=new();Dictionary<BaseEntity,NpcSource> npcs=new();Dictionary<ulong,NpcSource> npcById=new();Dictionary<string,HashSet<BaseEntity>> eventNpcs=new();int indexVisits;Dictionary<BaseEntity,Record> pending=new(),history=new();Dictionary<ulong,BaseEntity> world=new();Ledger ledger=new();bool healthy=true,cleaning;int writes;Settings settings=new();
  class Settings{public float FireLifetime=12,EscortHeight=55;}
  Dictionary<ulong,Escort> escorts=new();static ClearTargets HeliClearTargets=new();
  static System.Reflection.FieldInfo HeliLastPosition=typeof(PatrolHelicopterAI).GetField("_lastPos"),HeliLastMoveDirection=typeof(PatrolHelicopterAI).GetField("_lastMoveDir"),HeliPush=typeof(PatrolHelicopterAI).GetField("pushVec");
@@ -86,7 +87,7 @@ class Program {
  Record Find(BaseEntity e)=>e!=null&&history.TryGetValue(e,out var r)?r:e!=null&&pending.TryGetValue(e,out var p)?p:null;
 
  Dictionary<ItemContainer,BaseEntity> containerOwners=new();Dictionary<BaseEntity,HashSet<ItemContainer>> entityContainers=new();
- void Attach(BaseEntity e,Record r){r.Id=e.net.ID.Value;ledger.Entities[r.Id]=r;history[e]=r;world[r.Id]=e;pending.Remove(e);IndexContainers(e);}
+ void Attach(BaseEntity e,Record r){r.Id=e.net.ID.Value;TrackCombatRecord(r);history[e]=r;world[r.Id]=e;pending.Remove(e);IndexContainers(e);}
  Record NewRecord(BaseEntity e,string id,string kind,Record source=null){var r=new Record{EventId=id,Kind=kind,SourceId=source==null?0:source.SourceId!=0?source.SourceId:source.Id,Members=source?.Members.ToList()??Get(id).Members.ToList(),Prefab=e.PrefabName};pending[e]=r;return r;}
  void PrintError(string s){}
  void NextTick(Action a)=>a();
@@ -199,7 +200,7 @@ class Program {
    for(int i=0;i<100;i++){p.Source(emitter);p.LiveEmitter(source);}
    long allocated=GC.GetAllocatedBytesForCurrentThread();bool exact=true;
    for(int i=0;i<10000;i++)exact &= ReferenceEquals(p.Source(emitter),source)&&p.LiveEmitter(source);
-   long used=GC.GetAllocatedBytesForCurrentThread()-allocated;Check(exact&&used==0,"10000 exact source/emitter queries beside 100000 NPCs allocate no source records or LINQ iterators");
+   long used=GC.GetAllocatedBytesForCurrentThread()-allocated;Check(exact&&used==0,"10000 exact source/emitter queries beside 100000 NPCs allocate no source records or LINQ iterators; allocated="+used+" exact="+exact);
    var oldId=emitter.net.ID.Value;var replacement=new ScientistNPC();replacement.net.ID.Value=oldId;Check(p.RegisterNpc("e",replacement)&&p.Source(emitter)==null&&p.LiveEmitter(source),"same-ID replacement retires prior exact NPC registration");
    p.ForgetNpc(emitter);Check(p.LiveEmitter(source),"late old-object removal cannot evict replacement");
    replacement.net.ID.Value++;Check(!p.LiveEmitter(source),"changed network identity cannot emit through stale index");replacement.net.ID.Value=oldId;
@@ -225,6 +226,24 @@ class Program {
    p=new Program();boss=new BaseEntity();record=p.Add(boss,"tank");p.Get("e").Bosses.Add(record.Id);owner=p.Get("e").Owner;p.failBatch=true;
    NativeDeath(p,boss,3);Check(p.Get("e")==null&&!owner.Calls.Contains("OnMobileBossDefeated")&&owner.Calls.Contains("OnMobileCombatFailure"),"failed reward ownership batch never reports successful boss completion");
   }
+  {
+   var p=new Program();p.events["other"]=new Event{Id="other",Owner=new Plugin(),Combat=true};
+   for(ulong i=1000000;i<1100000;i++)p.TrackCombatRecord(new Record{Id=i,EventId="other",Kind="box"});
+   var local=p.Add(new LootContainer(),"box");local.Expires=2200;p.indexVisits=0;
+   Check(p.CombatRecords("e").Single()==local&&p.indexVisits==1,"local query visits one indexed record beside 100000 foreign records");
+   var first=new FireBall();var firstRecord=p.Add(first,"fire",1);var second=new FireBall();p.Add(second,"projectile",2);var marker=new MapMarker();p.Add(marker,"marker",1);p.indexVisits=0;p.ClearFire("e",1);
+   Check(first.IsDestroyed&&!second.IsDestroyed&&!marker.IsDestroyed&&p.indexVisits==2,"source cleanup visits only current event fire/projectile candidates");
+   p.RemoveCombatRecord(firstRecord.Id);Check(p.CombatRecords("e",true).Count()==1,"removal retires fire candidate immediately");
+   var oldNpc=new ScientistNPC();var otherNpc=new ScientistNPC();p.RegisterNpc("e",oldNpc);p.RegisterNpc("other",otherNpc);p.indexVisits=0;
+   Check(p.EndEvent("e",false)&&p.indexVisits==3&&p.ledger.Entities.Count==100001&&p.CombatRecords("e").Single()==local,"ordinary end visits current records and keeps independent unexpired reward");
+   Check(p.Source(oldNpc)==null&&p.Source(otherNpc)!=null&&!p.eventNpcs.ContainsKey("e")&&p.eventNpcs["other"].Count==1,"event cleanup removes only its NPC source set");
+   p.indexVisits=0;p.EndEvent("e",true);Check(p.indexVisits==1&&!p.eventEntityIds.ContainsKey("e")&&!p.eventFireIds.ContainsKey("e"),"maintenance can later clean retained reward after event registration ended");
+   var replacement=new Record{Id=1000000,EventId="next",Kind="fire"};p.TrackCombatRecord(replacement);p.indexVisits=0;
+   Check(p.CombatRecords("next",true).Single()==replacement&&p.indexVisits==1&&p.CombatRecords("other").Count()==99999,"same-ID replacement moves exact event and kind indexes");
+   p.RebuildCombatIndexes();Check(p.CombatRecords("other").Count()==99999&&p.CombatRecords("next",true).Single()==replacement,"cold rebuild reconstructs precise event views");
+   p.RemoveCombatRecord(replacement.Id);Check(!p.eventEntityIds.ContainsKey("next")&&!p.eventFireIds.ContainsKey("next"),"last indexed record retires empty event buckets");
+   p.ClearCombatRecords();Check(p.ledger.Entities.Count==0&&p.eventEntityIds.Count==0&&p.eventFireIds.Count==0,"global maintenance clears ledger and both entity views together");
+  }
   Console.WriteLine("PASS: "+checks+" production combat/settlement handler checks; Unity physics and native HP/death remain game acceptance.");
  }
 '''
@@ -248,6 +267,7 @@ class LifecycleHarness {
  bool BetterLootingReady()=>true;
  bool InstallPatches(){installs++;lastPatched=PreventLooting;harmony??=new();return !failInstall;}
  bool Save(bool force=false)=>healthy;
+ void ClearCombatRecords()=>ledger.Entities.Clear();
  BaseEntity Resolve(BaseEntity e)=>e;
  void EndEvent(string id,bool maintenance)=>events.Remove(id);
  static void Check(bool condition,string label){if(!condition)throw new Exception(label);Console.WriteLine("PASS lifecycle "+label);}
@@ -278,14 +298,15 @@ def main():
     names = ['TankAttackPrefix', 'InitializeEscortPosition', 'Escort', 'AdvanceEscort', 'RestoreEscort', 'TickEscort', 'DestinationPrefix', 'EscortOrbitPrefix', 'Event', 'NpcSource', 'Record', 'Ledger', 'Rules', 'DeathState', 'Reward', 'Boss',
              'CompleteEvent', 'EndEvent', 'ClearFire', 'LiveEmitter', 'Damage', 'OnEntitySpawned',
              'Transient', 'FinalizeDeath', 'DeathPrefix', 'DeathFinalizer', 'UpdateEvent', 'CanComplete', 'HasPendingBossDeath', 'CheckCrashTimeout', 'Transfer', 'Container', 'OwnsIndexedContainer', 'ForgetContainers', 'IndexContainers', 'ContainerEntity', 'Source', 'FlameTickPrefix', 'RegisterNpc', 'ForgetNpc', 'OnHelicopterTarget']
-    code = STUBS + '\n'.join(member(source, name) for name in names) + '\n}'
+    indexes=source.split('// BEGIN COMBAT EVENT INDEXES')[1].split('// END COMBAT EVENT INDEXES')[0].replace('foreach (ulong id in ids)\n            {', 'foreach (ulong id in ids)\n            { indexVisits++;')
+    code = STUBS + indexes + '\n'.join(member(source, name) for name in names) + '\n}'
     code += LIFECYCLE + '\n'.join(member(source, name) for name in ['RestoreProtection', 'OnPluginLoaded', 'OnPluginUnloaded', 'IsReady']) + '\n}'
     with tempfile.TemporaryDirectory(prefix='mobile-combat-test-') as directory:
         work = Path(directory)
         (work / 'Program.cs').write_text(code)
         (work / 'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
         (work / 'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><NoWarn>0649</NoWarn></PropertyGroup></Project>')
-        subprocess.run([args.dotnet, 'run', '--project', str(work / 'Test.csproj'), '--verbosity', 'quiet'], check=True)
+        subprocess.run([args.dotnet, 'run', '--project', str(work / 'Test.csproj'), '--verbosity', 'quiet'], check=True, env={**os.environ,'DOTNET_TieredCompilation':'0'})
 
 
 if __name__ == '__main__':
