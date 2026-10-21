@@ -13,7 +13,7 @@ using Rust.Ai.Gen2;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallenge", "OWALabuy", "1.1.5")]
+    [Info("TankChallenge", "OWALabuy", "1.1.6")]
     [Description("Four-tier smoke summoned PVE tank challenges with scientists, owned loot and durable refunds.")]
     public class TankChallenge : RustPlugin
     {
@@ -29,6 +29,8 @@ namespace Oxide.Plugins
         private static TankChallenge instance;
         private Harmony harmony;
         private bool healthy, patched, cleaning, initialized;
+        private Plugin verifiedLootPlugin;
+        private bool lootBatchProtocol;
         private Settings settings;
         private Ledger data;
         private int groundMask, obstacleMask, navigationObstacleMask, geometryBudget;
@@ -138,7 +140,16 @@ namespace Oxide.Plugins
         protected override void SaveConfig() => Config.WriteObject(settings,true);
         private void Init() { instance = this; }
         private bool Ready() => healthy && patched && initialized && TruePVE != null && TruePVE.IsLoaded &&
-            PreventLooting != null && PreventLooting.IsLoaded && BetterLoot != null && BetterLoot.IsLoaded && TankChallengeLoot?.Call("IsReady") is bool ok && ok;
+            PreventLooting != null && PreventLooting.IsLoaded && BetterLoot != null && BetterLoot.IsLoaded && TankChallengeLoot?.Call("IsReady") is bool ok && ok && RewardBatchProtocolReady();
+        private bool RewardBatchProtocolReady()
+        {
+            if (!ReferenceEquals(verifiedLootPlugin, TankChallengeLoot))
+            {
+                verifiedLootPlugin = TankChallengeLoot;
+                lootBatchProtocol = TankChallengeLoot != null && TankChallengeLoot.Call("RewardBatchProtocol") is int protocol && protocol == 1;
+            }
+            return lootBatchProtocol;
+        }
         private bool Save()
         {
             try
@@ -470,7 +481,7 @@ namespace Oxide.Plugins
         private void End(Battle b,bool systemFailure,string reason)
         {
             if(!data.Battles.Contains(b))return;
-            CloseTankSettlement(b);
+            CloseTankSettlement(b); CloseScientistDeployment(b);
             if(Rules.Refundable(b.Phase,systemFailure,b.Test))
             {
                 string key="battle-"+b.Id;
@@ -911,7 +922,7 @@ namespace Oxide.Plugins
         {
             var r=Find(npc);if(r?.Kind!="npc"||r.Dead||cleaning)return;
             r.Dead=true;r.Battle.Npcs.Remove(r.Id);Save();
-            NextTick(()=>{if(data.Battles.Contains(r.Battle)&&r.Battle.Phase=="scientists"&&r.Battle.Npcs.Count==0)End(r.Battle,false,"挑战完成");});
+            NextTick(()=>{if(data.Battles.Contains(r.Battle)&&r.Battle.Phase=="scientists"&&!scientistDeployments.ContainsKey(r.Battle)&&r.Battle.Npcs.Count==0)End(r.Battle,false,"挑战完成");});
         }
         private void OnEntityKill(BaseNetworkable n)
         {
@@ -949,13 +960,22 @@ namespace Oxide.Plugins
             tankSettlements.Remove(b);
             // Cold restart has no in-memory batch; use only the reward IDs persisted before the first slice.
             var rewards=active?batch.Rewards:b.Rewards.Select(id=>BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as BaseEntity).ToArray();
-            // Cancellation/reload preserves existing native loot, closes every remaining append window, never rerolls.
-            foreach(var e in rewards)
+            // Cancellation/reload seals the exact remainder in one durable ownership batch.
+            bool grouped = TankChallengeLoot?.Call("BeginNativeCleanup") is bool began && began;
+            try
             {
-                bool pending=nativeRewards.Remove(e);
-                if(active&&!pending||e==null||e.IsDestroyed)continue;
-                try { TankChallengeLoot?.Call("FinishNative",e); }
-                catch(Exception ex) { PrintError("Interrupted tank reward input cleanup failed: "+ex.Message); }
+                foreach(var e in rewards)
+                {
+                    bool pending=nativeRewards.Remove(e);
+                    if(active&&!pending||e==null||e.IsDestroyed)continue;
+                    try { TankChallengeLoot?.Call("FinishNative",e); }
+                    catch(Exception ex) { PrintError("Interrupted tank reward input cleanup failed: "+ex.Message); }
+                }
+            }
+            finally
+            {
+                if (grouped && !(TankChallengeLoot.Call("EndNativeRewards") is bool committed && committed))
+                    PrintError("Interrupted tank reward ownership could not be committed; access stays closed pending review.");
             }
         }
         private void ContinueTankSettlement(TankSettlement batch)
@@ -965,11 +985,10 @@ namespace Oxide.Plugins
             if(!tankSettlements.TryGetValue(b,out current)||!ReferenceEquals(current,batch))return;
             if(!data.Battles.Contains(b)||b.Phase!="settling") { CloseTankSettlement(b);return; }
             if(!Ready()) { End(b,true,"坦克奖励结算依赖不可用");return; }
+            if(tankSettlementFrame==Time.frameCount) { timer.Once(0.01f,()=>ContinueTankSettlement(batch));return; }
+            tankSettlementFrame=Time.frameCount;
             if(batch.Index<batch.Rewards.Length)
             {
-                // Shared across all active battles, not one budget per battle.
-                if(tankSettlementFrame==Time.frameCount) { timer.Once(0.01f,()=>ContinueTankSettlement(batch));return; }
-                tankSettlementFrame=Time.frameCount;
                 var slice=System.Diagnostics.Stopwatch.StartNew();
                 var e=batch.Rewards[batch.Index++];
                 try
@@ -1010,9 +1029,7 @@ namespace Oxide.Plugins
             Puts($"Tank reward settlement complete: {batch.Crates} crates, max slice {batch.MaxSliceMs:F1} ms, elapsed {batch.Clock.Elapsed.TotalMilliseconds:F0} ms.");
             b.Phase="scientists";
             if(!Save()) { End(b,true,"坦克奖励阶段保存失败");return; }
-            try {SpawnScientists(b,batch.Source);}catch(Exception ex){PrintError("Partial scientist deployment, no refund/replay: "+ex);}
-            if(b.Npcs.Count==0)End(b,false,"坦克结算完成，增援无有效落点");
-            else Save();
+            try {SpawnScientists(b,batch.Source);}catch(Exception ex){PrintError("Scientist queue failed, no refund/replay: "+ex);End(b,false,"增援部署失败");}
         }
         private string CatalystRewardSource(LootContainer crate)
         {
@@ -1022,37 +1039,99 @@ namespace Oxide.Plugins
             var battle = data.Battles.FirstOrDefault(b => !b.Test && b.Phase == "settling" && b.Rewards.Contains(crate.net.ID.Value));
             return battle?.Id;
         }
+        private sealed class ScientistDeployment
+        {
+            public Battle Battle;
+            public int Index, Attempts;
+            public readonly List<Vector3> Positions = new List<Vector3>();
+            public readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+            public double MaxSliceMs;
+        }
+        private readonly Dictionary<Battle, ScientistDeployment> scientistDeployments = new Dictionary<Battle, ScientistDeployment>();
+        private void CloseScientistDeployment(Battle b) { scientistDeployments.Remove(b); }
         private void SpawnScientists(Battle b,Record source)
         {
-            var t=Tiers[b.Tier];var center=b.LastProgressPosition;
-            var positions=new List<Vector3>();
-            for(int i=0;i<t.Normal+t.Heavy;i++)
+            if (scientistDeployments.ContainsKey(b)) return;
+            var deployment = new ScientistDeployment { Battle = b };
+            scientistDeployments.Add(b, deployment);
+            timer.Once(0.01f, () => ContinueScientistDeployment(deployment));
+        }
+        private void ContinueScientistDeployment(ScientistDeployment deployment)
+        {
+            var b = deployment.Battle; ScientistDeployment current;
+            if (!scientistDeployments.TryGetValue(b, out current) || !ReferenceEquals(current, deployment)) return;
+            if (!data.Battles.Contains(b) || b.Phase != "scientists") { CloseScientistDeployment(b); return; }
+            if (!Ready()) { End(b,true,"增援部署依赖不可用"); return; }
+            // Reinforcements and reward boxes share one heavy-work slot across all battles.
+            if (tankSettlementFrame == Time.frameCount) { timer.Once(0.01f, () => ContinueScientistDeployment(deployment)); return; }
+            tankSettlementFrame = Time.frameCount;
+            var slice = System.Diagnostics.Stopwatch.StartNew();
+            var tier = Tiers[b.Tier];
+            try
             {
-                bool found=false;Vector3 point=default(Vector3);
-                for(int attempt=0;attempt<48;attempt++)
+                int probes = 0;
+                while (deployment.Index < tier.Normal + tier.Heavy && probes++ < 8)
                 {
-                    float a=UnityEngine.Random.Range(0f,Mathf.PI*2);float d=UnityEngine.Random.Range(7f,22f);
-                    var requested=center+new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*d;
-                    if(FlatDistance(requested,b.Center)>Radius-8)continue;
-                    if(!Physics.Raycast(requested+Vector3.up*10,Vector3.down,out var hit,30,groundMask,QueryTriggerInteraction.Ignore)||hit.collider.ToBaseEntity()!=null)continue;
-                    if(TerrainMeta.WaterMap.GetHeight(hit.point)>hit.point.y-0.1f||Vector3.Angle(hit.normal,Vector3.up)>35)continue;
-                    if(!RustNavMeshHelpers.SamplePosition(hit.point+Vector3.up*0.3f,out var nav,3f,1<<NavMesh.GetAreaFromName("Walkable")))continue;
-                    point=nav.position;
-                    if(positions.Any(p=>FlatDistance(p,point)<2)||Physics.CheckCapsule(point+Vector3.up*0.5f,point+Vector3.up*1.5f,0.4f,obstacleMask,QueryTriggerInteraction.Ignore))continue;
-                    found=true;break;
+                    Vector3 point; deployment.Attempts++;
+                    if (TryScientistPoint(deployment, out point))
+                    {
+                        deployment.Positions.Add(point);
+                        SpawnScientist(b, deployment.Index, point);
+                        deployment.Index++; deployment.Attempts = 0;
+                        break; // At most one native NPC Spawn in any shared work slot.
+                    }
+                    if (deployment.Attempts >= 48)
+                    {
+                        PrintError($"{b.Id}: no safe scientist point {deployment.Index+1}");
+                        deployment.Index++; deployment.Attempts = 0; break;
+                    }
+                    if (slice.Elapsed.TotalMilliseconds >= 2) break;
                 }
-                if(!found){PrintError($"{b.Id}: no safe scientist point {i+1}");continue;}
-                var npc=GameManager.server.CreateEntity(i<t.Normal?NormalNpc:HeavyNpc,point) as ScientistNPC;
-                if(npc==null)throw new Exception("Scientist prefab not found");
-                positions.Add(point);entities[npc]=new Record{Battle=b,Kind="npc",Home=point};npc.OwnerID=b.Token;npc.enableSaving=true;
-
-                var agent=npc.GetComponent<RustNavMeshAgent>();if(agent!=null)agent.agentTypeID=BaseNavigator.GetNavMeshAgentID("Animal");
-                var navigator=npc.GetComponent<NPCPlayerNavigator>();if(navigator!=null)navigator.DefaultArea="Walkable";
-                npc.Spawn();npc.EquipTest();if(b.Test)b.Issued.AddRange(npc.inventory.containerBelt.itemList.Concat(npc.inventory.containerWear.itemList).Select(item=>item.uid.Value));npc.InitializeHealth(i<t.Normal?150:300,i<t.Normal?150:300);
-                var r=entities[npc];r.Id=npc.net.ID.Value;b.Npcs.Add(r.Id);
-                var spawned=npc;var spawnPoint=point;
-                timer.Once(0.1f,()=>InitializeScientist(b,spawned,spawnPoint,0));
             }
+            catch (Exception ex)
+            {
+                // Preserve already spawned enemies; never rerun a partially completed native spawn.
+                PrintError("Partial scientist deployment, no refund/replay: " + ex);
+                deployment.Index = tier.Normal + tier.Heavy;
+            }
+            if (deployment.Index >= tier.Normal + tier.Heavy)
+            {
+                CloseScientistDeployment(b);
+                if (b.Npcs.Count == 0) End(b,false,"坦克结算完成，增援无有效落点");
+                else if (!Save()) End(b,true,"增援阶段保存失败");
+                deployment.MaxSliceMs = Math.Max(deployment.MaxSliceMs, slice.Elapsed.TotalMilliseconds);
+                Puts($"Tank reinforcement deployment complete: max slice {deployment.MaxSliceMs:F1} ms, elapsed {deployment.Clock.Elapsed.TotalMilliseconds:F0} ms.");
+                return;
+            }
+            deployment.MaxSliceMs = Math.Max(deployment.MaxSliceMs, slice.Elapsed.TotalMilliseconds);
+            timer.Once(0.01f, () => ContinueScientistDeployment(deployment));
+        }
+        private bool TryScientistPoint(ScientistDeployment deployment, out Vector3 point)
+        {
+            var b = deployment.Battle; point = default(Vector3);
+            float a=UnityEngine.Random.Range(0f,Mathf.PI*2), d=UnityEngine.Random.Range(7f,22f);
+            var requested=b.LastProgressPosition+new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*d;
+            if(FlatDistance(requested,b.Center)>Radius-8)return false;
+            if(!Physics.Raycast(requested+Vector3.up*10,Vector3.down,out var hit,30,groundMask,QueryTriggerInteraction.Ignore)||hit.collider.ToBaseEntity()!=null)return false;
+            if(TerrainMeta.WaterMap.GetHeight(hit.point)>hit.point.y-0.1f||Vector3.Angle(hit.normal,Vector3.up)>35)return false;
+            if(!RustNavMeshHelpers.SamplePosition(hit.point+Vector3.up*0.3f,out var nav,3f,1<<NavMesh.GetAreaFromName("Walkable")))return false;
+            point=nav.position;
+            var sampled = point;
+            return !deployment.Positions.Any(p=>FlatDistance(p,sampled)<2) && !Physics.CheckCapsule(point+Vector3.up*0.5f,point+Vector3.up*1.5f,0.4f,obstacleMask,QueryTriggerInteraction.Ignore);
+        }
+        private void SpawnScientist(Battle b, int index, Vector3 point)
+        {
+            var t = Tiers[b.Tier];
+            var npc=GameManager.server.CreateEntity(index<t.Normal?NormalNpc:HeavyNpc,point) as ScientistNPC;
+            if(npc==null)throw new Exception("Scientist prefab not found");
+            entities[npc]=new Record{Battle=b,Kind="npc",Home=point};npc.OwnerID=b.Token;npc.enableSaving=true;
+
+            var agent=npc.GetComponent<RustNavMeshAgent>();if(agent!=null)agent.agentTypeID=BaseNavigator.GetNavMeshAgentID("Animal");
+            var navigator=npc.GetComponent<NPCPlayerNavigator>();if(navigator!=null)navigator.DefaultArea="Walkable";
+            npc.Spawn();npc.EquipTest();if(b.Test)b.Issued.AddRange(npc.inventory.containerBelt.itemList.Concat(npc.inventory.containerWear.itemList).Select(item=>item.uid.Value));npc.InitializeHealth(index<t.Normal?150:300,index<t.Normal?150:300);
+            var r=entities[npc];r.Id=npc.net.ID.Value;b.Npcs.Add(r.Id);
+            var spawned=npc;var spawnPoint=point;
+            timer.Once(0.1f,()=>InitializeScientist(b,spawned,spawnPoint,0));
         }
         private void InitializeScientist(Battle b,ScientistNPC npc,Vector3 point,int attempt)
         {
@@ -1186,7 +1265,7 @@ namespace Oxide.Plugins
             catch(Exception ex){instance.PrintError(ex.ToString());instance.End(r.Battle,true,"坦克运行故障");}
             return false;
         }
-        private sealed class DeathState { public Record Previous,Current; }
+        private sealed class DeathState { public Record Previous,Current; public bool RewardsBatch; public System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew(); }
         private static bool DeathPrefix(BradleyAPC __instance,out DeathState __state)
         {
             __state=new DeathState{Previous=deathScope};deathScope=null;
@@ -1195,14 +1274,20 @@ namespace Oxide.Plugins
             if(r.Battle.Phase!="tank"){instance.End(r.Battle,true,"落地前坦克异常死亡");return false;}
             r.Dead=true;r.Battle.LastProgressPosition=__instance.transform.position;r.Battle.Phase="settling";
             if(!instance.Save()){r.Battle.Phase="tank";instance.End(r.Battle,true,"死亡结算写入失败");return false;}
-            deathScope=r;__state.Current=r;return true;
+            if (!(instance.TankChallengeLoot.Call("BeginNativeRewards") is bool started) || !started)
+            { instance.End(r.Battle,true,"奖励登记暂不可用"); return false; }
+            deathScope=r;__state.Current=r;__state.RewardsBatch=true;return true;
         }
         private static void DeathFinalizer(DeathState __state,Exception __exception)
         {
             if(__state==null)return;deathScope=__state.Previous;
             if(__state.Current==null||instance==null)return;
+            bool committed = !__state.RewardsBatch;
+            try { if (__state.RewardsBatch) committed = instance.TankChallengeLoot.Call("EndNativeRewards") is bool ok && ok; }
+            catch (Exception ex) { instance.PrintError("Native reward commit failed: " + ex.Message); }
+            if (!committed) { instance.End(__state.Current.Battle,false,"奖励归属保存失败，记录待核查"); return; }
             if(__exception!=null){instance.PrintError("Native tank settlement failed; no replay: "+__exception);instance.End(__state.Current.Battle,false,"坦克结算异常，记录待核查");}
-            else instance.SettleTank(__state.Current);
+            else { instance.Puts($"Tank native reward registration complete: {__state.Clock.Elapsed.TotalMilliseconds:F1} ms."); instance.SettleTank(__state.Current); }
         }
         private static void EmissionPrefix(BaseEntity __instance,out Record __state){__state=emission;emission=instance?.Source(__instance);}
         private static void EmissionFinalizer(Record __state){emission=__state;}
@@ -1224,7 +1309,7 @@ namespace Oxide.Plugins
         }
         private static void NavigationPrefix(BaseNavigator __instance,ref Vector3 __0)
         {var npc=__instance.GetComponent<ScientistNPC>();var r=instance?.Find(npc);if(r!=null&&FlatDistance(__0,r.Battle.Center)>Radius-5)__0=r.Home;}
-        private void OnPluginLoaded(Plugin p){if(p.Name=="TruePVE"||p.Name=="TankChallengeLoot")NextTick(RestorePatches);}
+        private void OnPluginLoaded(Plugin p){if(p.Name=="TankChallengeLoot")verifiedLootPlugin=null;if(p.Name=="TruePVE"||p.Name=="TankChallengeLoot")NextTick(RestorePatches);}
         private void OnPluginUnloaded(Plugin p)
         {if(p==TruePVE||p==TankChallengeLoot||p==PreventLooting||p==BetterLoot)foreach(var b in data?.Battles.ToArray()??new Battle[0])End(b,true,"依赖插件卸载");}
         private void Unload()
@@ -1319,7 +1404,7 @@ namespace Oxide.Plugins
         }
         [ConsoleCommand("tankchallenge.status")]
         private void Status(ConsoleSystem.Arg arg)
-        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.5 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} settling={tankSettlements.Count} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
+        {if(arg.Connection!=null&&arg.Connection.authLevel<2)return;arg.ReplyWith($"TankChallenge 1.1.6 ready={Ready()} enabled={settings.Enabled} active={data?.Battles.Count??0} settling={tankSettlements.Count} deploying={scientistDeployments.Count} pendingRefunds={data?.Refunds.Values.Count(x=>!x.Delivered)??0} ownedEntities={BaseNetworkable.serverEntities.OfType<BaseEntity>().Count(e=>(e.OwnerID>>48)==0x7A12)}");}
 
     }
 }

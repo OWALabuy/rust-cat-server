@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Oil Rig Cards", "OWALabuy", "0.1.1")]
+    [Info("Oil Rig Cards", "OWALabuy", "0.2.0")]
     [Description("Explicit-source, at-most-once card overlays for PVE events. Disabled by default.")]
     public class OilRigCards : RustPlugin
     {
@@ -18,6 +18,8 @@ namespace Oxide.Plugins
         private const string TestPermission = "oilrigcards.test";
         private Settings settings;
         private Ledger ledger;
+        private RecordJournal cardJournal;
+        private string LedgerPath => System.IO.Path.Combine(Interface.Oxide.DataDirectory, DataFile + ".json");
         private string map;
         private bool ready;
         private readonly Dictionary<LootContainer, string> observedNative = new Dictionary<LootContainer, string>();
@@ -46,6 +48,7 @@ namespace Oxide.Plugins
         {
             public int Version = 1;
             public string Map;
+            public long Sequence;
             public Dictionary<string, Record> Records = new Dictionary<string, Record>();
         }
         private sealed class Record
@@ -77,16 +80,27 @@ namespace Oxide.Plugins
                     throw new InvalidOperationException("Exactly four distinct nonzero skin identities required.");
                 if (SaveRestore.SaveCreatedTime == default(DateTime)) throw new InvalidOperationException("Save identity unavailable.");
                 map = SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture) + ":" + World.Seed + ":" + World.Size;
-                ledger = Interface.Oxide.DataFileSystem.ExistsDatafile(DataFile)
-                    ? Interface.Oxide.DataFileSystem.ReadObject<Ledger>(DataFile) : new Ledger { Map = map };
-                if (ledger == null || ledger.Version != 1 || ledger.Records == null) throw new InvalidOperationException("Unsupported/corrupt ledger.");
+                ledger = System.IO.File.Exists(LedgerPath)
+                    ? Newtonsoft.Json.JsonConvert.DeserializeObject<Ledger>(System.IO.File.ReadAllText(LedgerPath)) : new Ledger { Map = map };
+                if (ledger == null || ledger.Version != 1 || ledger.Sequence < 0 || ledger.Records == null) throw new InvalidOperationException("Unsupported/corrupt ledger.");
+                ValidateCardLedger();
+                cardJournal = new RecordJournal(System.IO.Path.Combine(Interface.Oxide.DataDirectory, "OilRigCards/ledger.journal"), ledger.Map, ledger.Sequence, (key, value) =>
+                {
+                    var record = value.ToObject<Record>();
+                    if (record == null || record.Key != key || string.IsNullOrEmpty(record.Fingerprint) ||
+                        record.Roll < 0 || record.Roll > 1 || double.IsNaN(record.Roll) ||
+                        !(record.State == "reserved" || record.State == "committed" || record.State == "delivered" || record.State == "miss" || record.State == "full" || record.State == "cancelled")) throw new InvalidOperationException("Invalid card delta.");
+                    ledger.Records[key] = record;
+                });
                 // Keep old-map data on disk for inspection; never resolve its net IDs on the new map.
                 if (ledger.Map != map)
                 {
+                    ledger.Sequence = cardJournal.Sequence;
                     Interface.Oxide.DataFileSystem.WriteObject(DataFile + "-previous-map", ledger);
                     ledger = new Ledger { Map = map };
+                    cardJournal = new RecordJournal(System.IO.Path.Combine(Interface.Oxide.DataDirectory, "OilRigCards/ledger.journal"), map, 0, (key, value) => { throw new InvalidOperationException("Unexpected new-map delta."); });
                 }
-                Save();
+                Save(true);
                 ready = true;
                 if (Enabled)
                 {
@@ -100,11 +114,40 @@ namespace Oxide.Plugins
             }
             catch (Exception ex) { ready = false; PrintError("Card operations locked for review: " + ex.Message); }
         }
-        private void Save() { Interface.Oxide.DataFileSystem.WriteObject(DataFile, ledger); }
-        private bool Persist()
+        private void ValidateCardLedger()
         {
-            try { Save(); return true; }
+            if (string.IsNullOrEmpty(ledger.Map)) throw new InvalidOperationException("Invalid card world identity.");
+            foreach (var entry in ledger.Records)
+            {
+                var record = entry.Value;
+                if (record == null || record.Key != entry.Key || string.IsNullOrEmpty(record.Fingerprint) || record.Roll < 0 || record.Roll > 1 || double.IsNaN(record.Roll) ||
+                    !(record.State == "reserved" || record.State == "committed" || record.State == "delivered" || record.State == "miss" || record.State == "full" || record.State == "cancelled"))
+                    throw new InvalidOperationException("Invalid card receipt.");
+            }
+        }
+        private void Save(bool force = false)
+        {
+            if (cardJournal == null) return;
+            cardJournal.Checkpoint(sequence =>
+            {
+                ledger.Sequence = sequence;
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(LedgerPath));
+                string temporary = LedgerPath + ".new";
+                using (var stream = new System.IO.FileStream(temporary, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.None))
+                using (var writer = new System.IO.StreamWriter(stream))
+                { writer.Write(Newtonsoft.Json.JsonConvert.SerializeObject(ledger)); writer.Flush(); stream.Flush(true); }
+                if (System.IO.File.Exists(LedgerPath)) System.IO.File.Replace(temporary, LedgerPath, null); else System.IO.File.Move(temporary, LedgerPath);
+            }, force);
+        }
+        private bool PersistRecord(Record record)
+        {
+            try { cardJournal.Append(record.Key, record); return true; }
             catch (Exception ex) { ready = false; PrintError("Ledger write failed; locked: " + ex.Message); return false; }
+        }
+        private void OnServerSave()
+        {
+            if (!ready) return;
+            try { Save(); } catch (Exception ex) { ready = false; PrintError("Card checkpoint failed; locked: " + ex.Message); }
         }
         private bool Enabled => ready && settings.Enabled;
         private bool IsReady() => Enabled;
@@ -319,7 +362,7 @@ namespace Oxide.Plugins
                 var replacement = new Record { Key = key, Fingerprint = record.Fingerprint, Source = source, Difficulty = difficulty, EventId = eventId, Roll = record.Roll, Previous = record };
                 ledger.Records[key] = replacement;
                 live[crate] = replacement;
-                if (!Persist()) return Result(false, "write_failed");
+                if (!PersistRecord(replacement)) return Result(false, "write_failed");
                 return Result(true);
             }
             record = new Record { Source = source, Difficulty = difficulty, EventId = eventId, Roll = UnityEngine.Random.value };
@@ -334,7 +377,7 @@ namespace Oxide.Plugins
             if (ledger.Records.ContainsKey(key)) return Result(false, "entity_id_already_recorded");
             record.Key = key; record.Fingerprint = Fingerprint(crate);
             ledger.Records.Add(key, record); live[crate] = record; pending.Remove(crate);
-            return Persist() ? Result(true) : Result(false, "write_failed");
+            return PersistRecord(record) ? Result(true) : Result(false, "write_failed");
         }
         private bool CanRemovePrevious(LootContainer crate, Record previous)
         {
@@ -359,18 +402,18 @@ namespace Oxide.Plugins
             if (record.Previous != null && !CanRemovePrevious(crate, record.Previous)) return Result(false, "prior_card_missing_or_changed");
             // Durable intent precedes removal and insertion: interruption never retries or refunds automatically.
             record.State = "committed";
-            if (!Persist()) return Result(false, "write_failed");
+            if (!PersistRecord(record)) return Result(false, "write_failed");
             if (record.Previous?.State == "delivered")
             {
                 var previousItem = crate.inventory.itemList.First(i => i.uid.ToString() == record.Previous.ItemUid);
                 previousItem.RemoveFromContainer(); previousItem.Remove();
             }
-            if (!Wins(record)) { record.State = "miss"; return Persist() ? Finalized(record) : Result(false, "write_failed"); }
+            if (!Wins(record)) { record.State = "miss"; return PersistRecord(record) ? Finalized(record) : Result(false, "write_failed"); }
             var item = CreateCard(OutputTier(record.Source, record.Difficulty));
             if (item == null) return Result(false, "creation_failed_requires_review");
             // Do not stack: conversion can subsequently target exactly this UID and exactly one card.
             record.ItemUid = item.uid.ToString();
-            if (!Persist()) { item.Remove(); return Result(false, "write_failed"); }
+            if (!PersistRecord(record)) { item.Remove(); return Result(false, "write_failed"); }
             // BetterLoot intentionally shrinks capacity to the ordinary item count. Reserve exactly
             // one additional empty slot for this overlay, never remove or replace ordinary loot.
             if (crate.inventory.itemList.Count == crate.inventory.capacity && crate.inventory.capacity < 48)
@@ -381,12 +424,12 @@ namespace Oxide.Plugins
             if (!item.MoveToContainer(crate.inventory, -1, false))
             {
                 item.Remove(); record.State = "full";
-                if (!Persist()) return Result(false, "write_failed");
+                if (!PersistRecord(record)) return Result(false, "write_failed");
                 PrintWarning("Card overlay committed without delivery: full container " + record.Key + ". Ordinary loot kept; event may unlock, no retry.");
                 return Finalized(record);
             }
             record.State = "delivered";
-            return Persist() ? Finalized(record) : Result(false, "write_failed");
+            return PersistRecord(record) ? Finalized(record) : Result(false, "write_failed");
         }
         private object CancelEventCrate(LootContainer crate, string eventId)
         {
@@ -401,7 +444,7 @@ namespace Oxide.Plugins
             if (record.State != "reserved") return Result(false, "already_committed");
             if (record.Previous != null) { ledger.Records[record.Key] = record.Previous; live[crate] = record.Previous; }
             else { record.State = "cancelled"; record.EventId = null; }
-            return Persist() ? Result(true) : Result(false, "write_failed");
+            return PersistRecord(ledger.Records[record.Key]) ? Result(true) : Result(false, "write_failed");
         }
         private object ReleaseEventCrate(LootContainer crate, string eventId)
         {
@@ -443,7 +486,7 @@ namespace Oxide.Plugins
             else QueueNativeOverlay(crate, source);
         }
         private void OnEntityKill(LootContainer crate) { if (crate != null) { pending.Remove(crate); live.Remove(crate); observedNative.Remove(crate); queuedNative.Remove(crate); } }
-        private void Unload() { ready = false; pending.Clear(); live.Clear(); observedNative.Clear(); queuedNative.Clear(); }
+        private void Unload() { OnServerSave(); ready = false; pending.Clear(); live.Clear(); observedNative.Clear(); queuedNative.Clear(); }
         [ChatCommand("oilrigcard.test")]
         private void TestCard(BasePlayer player, string command, string[] args)
         {
@@ -455,5 +498,100 @@ namespace Oxide.Plugins
             if (!item.MoveToContainer(player.inventory.containerMain, -1, false)) { item.Remove(); SendReply(player, "背包已满，未发卡。"); return; }
             SendReply(player, "测试卡已放入背包；测试产物不得进入正式经济。");
         }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }

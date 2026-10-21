@@ -22,7 +22,7 @@ using System.Globalization; using System.Diagnostics; using Newtonsoft.Json;
 public static class Interface { public static class Oxide { public static string DataDirectory; } }
 public class Program {
  private const string CatalystId="neural_catalyst";
- private CatalystStore catalystStore;private bool catalystStorageFailed;
+ private CatalystStore catalystStore;private bool catalystStorageFailed,catalystCheckpointDirty;private long catalystCheckpointSequence=-1;
  private int Snapshots;private bool FailSnapshot;
  private void PrintError(string text){}
  private static int Checks;
@@ -44,7 +44,7 @@ public class Program {
  r=Reload();Check(r.catalystStore.Receipts["new"].State=="delivered","crash after delivery replays completion");
  // Every byte boundary in the last frame: earlier committed frames survive, incomplete final append is ignored.
  for(int n=beforeLast.Length;n<complete.Length;n++){File.WriteAllBytes(p.CatalystJournalPath,complete.Take(n).ToArray());r=Reload();Check(r.catalystStore.Sequence==reserve+1&&r.catalystStore.Receipts["new"].State=="materialized","partial tail never loses earlier commits or invents completion");}
- File.WriteAllBytes(p.CatalystJournalPath,complete);p=Reload();p.SaveCatalystState();Check(new FileInfo(p.CatalystJournalPath).Length==0,"checkpoint truncates only after snapshot succeeds");
+ File.WriteAllBytes(p.CatalystJournalPath,complete);p=Reload();p.SaveCatalystState();Check(new FileInfo(p.CatalystJournalPath).Length==0,"checkpoint truncates only after snapshot succeeds");int idleSnapshots=p.Snapshots;p.SaveCatalystState();Check(p.Snapshots==idleSnapshots,"idle checkpoint does not rewrite historical receipts");
  // Crash after checkpoint replace, before journal truncate: old frames must not regress the newer snapshot.
  File.WriteAllBytes(p.CatalystJournalPath,complete);r=Reload();Check(r.catalystStore.Receipts["new"].State=="delivered"&&r.catalystStore.Sequence==reserve+2,"old journal below checkpoint is idempotent");
  var corrupt=(byte[])complete.Clone();corrupt[9]^=1;Reject(corrupt,"complete corrupt frame fails closed");

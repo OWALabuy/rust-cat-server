@@ -1150,6 +1150,7 @@ namespace Oxide.Plugins
         {
             if (container == null) return null;
             if (container.entityOwner != null) return container.entityOwner;
+            if (container.playerOwner != null) return container.playerOwner;
             if (!containerOwners.TryGetValue(container, out var owner)) return null;
             if (OwnsIndexedContainer(owner, container)) return owner;
             IndexContainers(owner);

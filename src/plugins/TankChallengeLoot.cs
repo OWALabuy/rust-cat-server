@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallengeLoot", "OWALabuy", "1.0.3")]
+    [Info("TankChallengeLoot", "OWALabuy", "1.1.0")]
     [Description("Persistent snapshot ownership for summoned tank rewards, independent of active battles.")]
     public class TankChallengeLoot : RustPlugin
     {
@@ -28,6 +28,12 @@ namespace Oxide.Plugins
         private readonly HashSet<BaseEntity> creating = new HashSet<BaseEntity>();
         private static Claim bagScope;
         private sealed class Claim { public ulong Id, Token; public string Prefab; public List<ulong> Members; public bool Filled; }
+        private sealed class ClaimStore { public int Version = 1; public long Sequence; public Dictionary<ulong, Claim> Claims = new Dictionary<ulong, Claim>(); }
+        private ClaimStore claimStore;
+        private RecordJournal claimJournal;
+        private int nativeBatchDepth;
+        private readonly Dictionary<string, object> nativeBatchRecords = new Dictionary<string, object>();
+        private string StatePath => Path.Combine(Interface.Oxide.DataDirectory, Name, "claims.json");
         private string DataPath => Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
         private static bool Tagged(BaseEntity e) => e != null && (e.OwnerID >> 48) == 0x7A11;
         private static bool EnemyTag(BaseEntity e)=>e!=null&&(e.OwnerID>>48)==0x7A12;
@@ -39,9 +45,21 @@ namespace Oxide.Plugins
         {
             try
             {
-                if (File.Exists(DataPath)) claims = JsonConvert.DeserializeObject<Dictionary<ulong, Claim>>(File.ReadAllText(DataPath));
-                if (claims == null || claims.Values.Any(c => c.Members == null || c.Prefab == null)) throw new Exception("Invalid reward ledger");
-                healthy = true;
+                if (File.Exists(StatePath)) claimStore = JsonConvert.DeserializeObject<ClaimStore>(File.ReadAllText(StatePath));
+                else claimStore = new ClaimStore { Claims = File.Exists(DataPath) ? JsonConvert.DeserializeObject<Dictionary<ulong, Claim>>(File.ReadAllText(DataPath)) : new Dictionary<ulong, Claim>() };
+                if (claimStore == null || claimStore.Version != 1 || claimStore.Sequence < 0 || claimStore.Claims == null) throw new Exception("Invalid reward ledger");
+                claims = claimStore.Claims;
+                ValidateClaims();
+                claimJournal = new RecordJournal(Path.Combine(Interface.Oxide.DataDirectory, Name, "claims.journal"), "TankChallengeLoot/v1", claimStore.Sequence, (key, value) =>
+                {
+                    ulong id;
+                    if (!ulong.TryParse(key, out id) || id == 0) throw new Exception("Invalid claim identity");
+                    var claim = value.ToObject<Claim>();
+                    if (claim == null || claim.Id != id || claim.Token == 0 || claim.Members == null || claim.Members.Count == 0 || string.IsNullOrEmpty(claim.Prefab)) throw new Exception("Invalid claim delta");
+                    claims[id] = claim;
+                });
+                ValidateClaims(); healthy = true;
+                claimJournal.Checkpoint(WriteClaimSnapshot, true);
                 foreach (var claim in claims.Values) IndexContainers(Resolve(claim));
                 Install();
                 timer.Every(60, Sweep);
@@ -49,18 +67,56 @@ namespace Oxide.Plugins
             }
             catch (Exception ex) { healthy = false; PrintError("Reward protection closed: " + ex.Message); }
         }
-        private bool Save()
+        private void ValidateClaims()
         {
-            try
+            if (claims.Any(entry => entry.Value == null || entry.Value.Id != entry.Key || entry.Value.Id == 0 || entry.Value.Token == 0 || entry.Value.Members == null || entry.Value.Members.Count == 0 || string.IsNullOrEmpty(entry.Value.Prefab))) throw new Exception("Invalid reward claims");
+        }
+        private void WriteClaimSnapshot(long sequence)
+        {
+            claimStore.Sequence = sequence;
+            Directory.CreateDirectory(Path.GetDirectoryName(StatePath));
+            string temp = StatePath + ".new";
+            using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(file)) { writer.Write(JsonConvert.SerializeObject(claimStore)); writer.Flush(); file.Flush(true); }
+            if (File.Exists(StatePath)) File.Replace(temp, StatePath, null); else File.Move(temp, StatePath);
+        }
+        private bool Save(bool force = false)
+        {
+            if (!healthy || claimJournal == null) return false;
+            try { claimJournal.Checkpoint(WriteClaimSnapshot, force); return true; }
+            catch (Exception ex) { healthy = false; PrintError("Cannot checkpoint reward ownership: " + ex.Message); return false; }
+        }
+        private bool SaveClaim(Claim claim)
+        {
+            if (!healthy || claimJournal == null) return false;
+            string key = claim.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (nativeBatchDepth > 0)
             {
-                string temp = DataPath + ".new";
-                using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
-                using (var writer = new StreamWriter(file)) { writer.Write(JsonConvert.SerializeObject(claims)); writer.Flush(); file.Flush(true); }
-                if (File.Exists(DataPath)) File.Replace(temp, DataPath, null); else File.Move(temp, DataPath);
-                return true;
+                if (nativeBatchRecords.Count >= 512 && !nativeBatchRecords.ContainsKey(key)) { healthy = false; PrintError("Native reward batch capacity exceeded"); return false; }
+                nativeBatchRecords[key] = claim; return true;
             }
+            try { claimJournal.Append(key, claim); return true; }
             catch (Exception ex) { healthy = false; PrintError("Cannot persist reward ownership: " + ex.Message); return false; }
         }
+        private int RewardBatchProtocol() => 1;
+        private bool BeginNativeRewards()
+        { if (!IsReady()) return false; nativeBatchDepth++; return true; }
+        private bool BeginNativeCleanup()
+        { if (!healthy || claimJournal == null) return false; nativeBatchDepth++; return true; }
+        private bool EndNativeRewards()
+        {
+            if (nativeBatchDepth <= 0) return false;
+            if (--nativeBatchDepth > 0) return healthy;
+            try
+            {
+                if (!healthy) return false;
+                if (nativeBatchRecords.Count > 0) claimJournal.Append(nativeBatchRecords);
+                return true;
+            }
+            catch (Exception ex) { healthy = false; PrintError("Cannot commit native reward ownership: " + ex.Message); return false; }
+            finally { nativeBatchRecords.Clear(); }
+        }
+        private void OnServerSave() { Save(); }
         private Claim Find(BaseEntity e)
         {
             if (ReferenceEquals(e, null)) return null;
@@ -86,7 +142,7 @@ namespace Oxide.Plugins
             if (nativeCreation) creating.Add(e);
             if (e.net == null) return true;
             c.Id = e.net.ID.Value; claims[c.Id] = c; pending.Remove(e); IndexContainers(e);
-            return Save();
+            return SaveClaim(c);
         }
         // Read-only proof of the existing native input window; never grants a bypass.
         private bool CanAppendNative(BaseEntity e)
@@ -97,7 +153,7 @@ namespace Oxide.Plugins
         private void FinishNative(BaseEntity e)
         {
             creating.Remove(e);
-            var c = Find(e); if (c != null) { c.Filled = true; Save(); }
+            var c = Find(e); if (c != null && !c.Filled) { c.Filled = true; SaveClaim(c); }
             if(e is NPCPlayerCorpse corpse)NextTick(()=>ConvertCorpseToBag(corpse));
         }
         private void ConvertCorpseToBag(NPCPlayerCorpse corpse)
@@ -122,7 +178,7 @@ namespace Oxide.Plugins
         private object LootDecision(BasePlayer player, BaseEntity entity)
         {
             var c = Find(entity); if (c == null && !Tagged(entity)) return null;
-            return IsReady() && c != null && c.Filled && player != null && !player.IsNpc && c.Members.Contains(player.userID) ? null : (object)false;
+            return IsReady() && c != null && c.Filled && nativeBatchDepth == 0 && player != null && !player.IsNpc && c.Members.Contains(player.userID) ? null : (object)false;
         }
         private object CanLootEntity(BasePlayer p, StorageContainer e) => LootDecision(p, e);
         private object CanLootEntity(BasePlayer p, LootableCorpse e) => LootDecision(p, e);
@@ -201,7 +257,7 @@ namespace Oxide.Plugins
             if (!healthy) return;
             bool changed = false;
             foreach (var c in claims.Values.ToArray()) if (Resolve(c) == null) { claims.Remove(c.Id); changed = true; }
-            if (changed) Save();
+            if (changed) Save(true);
         }
         private void Install()
         {
@@ -251,7 +307,7 @@ namespace Oxide.Plugins
             bagScope = __state;
         }
         private void CleanupTestRewards()
-        {foreach(var c in claims.Values.Where(c=>c.Members.SequenceEqual(new ulong[]{1})).ToArray()){var e=Resolve(c);if(e!=null)e.Kill();claims.Remove(c.Id);}Save();}
+        {foreach(var c in claims.Values.Where(c=>c.Members.SequenceEqual(new ulong[]{1})).ToArray()){var e=Resolve(c);if(e!=null)e.Kill();claims.Remove(c.Id);}Save(true);}
         [ConsoleCommand("tankloot.test")]
         private void Test(ConsoleSystem.Arg arg)
         {
@@ -284,5 +340,100 @@ namespace Oxide.Plugins
         private void OnPluginLoaded(Plugin p) { if (p.Name == "PreventLooting") NextTick(Install); }
         private void OnPluginUnloaded(Plugin p) { if (p.Name == "PreventLooting") patched = false; }
         private void Unload() { if (healthy) Save(); harmony?.UnpatchAll(PatchId); containerOwners.Clear(); entityContainers.Clear(); instance = null; }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }

@@ -2,13 +2,19 @@
 private static ZaoPills harvestInstance;
 private Harmony harvestHarmony;
 private HarvestData harvestData = new HarvestData();
-private bool harvestDirty;
+private bool harvestDirty, harvestStorageFailed;
+private RecordJournal harvestJournal;
+private string HarvestStatePath => System.IO.Path.Combine(Interface.Oxide.DataDirectory, "ZaoPills/harvesting.json");
+private sealed class HarvestEntityRecord
+{ public string[] Settled; public bool Cultivated; public CorpseSource Corpse; }
 private readonly Dictionary<HitInfo, HarvestAttack> organAttacks = new Dictionary<HitInfo, HarvestAttack>();
 private readonly Dictionary<string, OrganProgress> organProgress = new Dictionary<string, OrganProgress>();
 private readonly Dictionary<ResourceDispenser, HarvestGather> activeGathers = new Dictionary<ResourceDispenser, HarvestGather>();
 private readonly HashSet<string> pendingLoot = new HashSet<string>();
 private sealed class HarvestData
 {
+    public int Version = 1;
+    public long Sequence;
     public string Wipe;
     public HashSet<string> Settled = new HashSet<string>();
     public HashSet<string> Cultivated = new HashSet<string>();
@@ -77,13 +83,19 @@ private void ClearOrganEntity(string entity)
 private void InitHarvesting()
 {
     harvestInstance = this;
-    try { harvestData = Interface.Oxide.DataFileSystem.ReadObject<HarvestData>("ZaoPills/harvesting") ?? new HarvestData(); }
+    try
+    {
+        harvestData = System.IO.File.Exists(HarvestStatePath) ? JsonConvert.DeserializeObject<HarvestData>(System.IO.File.ReadAllText(HarvestStatePath)) : new HarvestData();
+        ValidateHarvestData(); RebuildHarvestIndex();
+        if (!string.IsNullOrEmpty(harvestData.Wipe)) OpenHarvestJournal();
+    }
     catch (Exception e) { PrintWarning("Harvest state unreadable; sources disabled until corrected: " + e.Message); harvestData = null; }
 }
 private void StartHarvesting()
 {
     if (harvestData == null) return;
     if (harvestData.Wipe != CurrentWipe) ResetHarvestState();
+    if (harvestStorageFailed) return;
     harvestHarmony = new Harmony("kitty.zaopills.harvesting");
     HarvestPatch(typeof(GrowableEntity), "OnDeployed", null, nameof(HarvestDeployedPost));
     HarvestPatch(typeof(GrowableEntity), "PickFruit", nameof(HarvestPlantPre), nameof(HarvestPlantPost));
@@ -121,9 +133,59 @@ private void StopHarvesting()
         finally { harvestInstance = null; activeGathers.Clear(); organAttacks.Clear(); ClearOrganProgress(); pendingLoot.Clear(); harvestSettledByEntity.Clear(); harvestTracked.Clear(); harvestTrackedNodes.Clear(); }
     }
 }
+private void ValidateHarvestData()
+{
+    if (harvestData == null || harvestData.Version != 1 || harvestData.Sequence < 0 || harvestData.Settled == null || harvestData.Cultivated == null || harvestData.Corpses == null)
+        throw new InvalidOperationException("Invalid harvest state.");
+    foreach (string key in harvestData.Settled)
+        if (string.IsNullOrEmpty(HarvestSettlementEntity(key))) throw new InvalidOperationException("Invalid harvest settlement.");
+}
+private void OpenHarvestJournal()
+{
+    harvestJournal = new RecordJournal(System.IO.Path.Combine(Interface.Oxide.DataDirectory, "ZaoPills/harvesting.journal"), harvestData.Wipe, harvestData.Sequence, (entity, token) =>
+    {
+        ulong id; var record = token.ToObject<HarvestEntityRecord>();
+        if (!ulong.TryParse(entity, out id) || id == 0 || record == null || record.Settled == null || record.Settled.Length > 256 ||
+            record.Settled.Any(key => string.IsNullOrEmpty(key) || HarvestSettlementEntity(key) != entity)) throw new InvalidOperationException("Invalid harvest delta.");
+        HarvestForgetEntity(entity);
+        foreach (string key in record.Settled) { harvestData.Settled.Add(key); IndexHarvestSettlement(key); }
+        if (record.Cultivated) harvestData.Cultivated.Add(entity);
+        if (record.Corpse != null) harvestData.Corpses[entity] = record.Corpse;
+        TrackHarvestEntity(entity);
+    });
+    harvestJournal.Checkpoint(sequence => { harvestData.Sequence = sequence; WriteJsonAtomically("ZaoPills/harvesting", harvestData); }, true);
+    harvestDirty = false;
+}
+private bool SaveHarvestEntity(string entity)
+{
+    if (harvestData == null || harvestStorageFailed || harvestJournal == null) return false;
+    try
+    {
+        HashSet<string> keys; CorpseSource corpse;
+        harvestSettledByEntity.TryGetValue(entity, out keys); harvestData.Corpses.TryGetValue(entity, out corpse);
+        if (keys != null && keys.Count > 256) throw new InvalidOperationException("Harvest entity settlement limit exceeded.");
+        harvestJournal.Append(entity, new HarvestEntityRecord { Settled = keys == null ? new string[0] : keys.ToArray(), Cultivated = harvestData.Cultivated.Contains(entity), Corpse = corpse });
+        return true;
+    }
+    catch (Exception e) { harvestStorageFailed = true; PrintError("采集状态保存失败，材料来源已暂停：" + e.Message); return false; }
+}
 private void SaveHarvestState()
-{ if (harvestData != null) { WriteJsonAtomically("ZaoPills/harvesting", harvestData); harvestDirty = false; } }
-private void ResetHarvestState() { harvestData = new HarvestData { Wipe = CurrentWipe }; harvestDirty = true; RebuildHarvestIndex(); SaveHarvestState(); ClearOrganProgress(); }
+{
+    if (harvestData == null || harvestStorageFailed || harvestJournal == null) return;
+    try
+    {
+        harvestJournal.Checkpoint(sequence => { harvestData.Sequence = sequence; WriteJsonAtomically("ZaoPills/harvesting", harvestData); }, harvestDirty);
+        harvestDirty = false;
+    }
+    catch (Exception e) { harvestStorageFailed = true; PrintError("采集状态合并失败，材料来源已暂停：" + e.Message); }
+}
+private void ResetHarvestState()
+{
+    if (harvestStorageFailed) return;
+    harvestData = new HarvestData { Wipe = CurrentWipe }; harvestDirty = true; RebuildHarvestIndex(); ClearOrganProgress();
+    try { OpenHarvestJournal(); }
+    catch (Exception e) { harvestStorageFailed = true; PrintError("采集新档状态保存失败，材料来源已暂停：" + e.Message); }
+}
 private void HarvestPlayerDisconnected(BasePlayer p) { HarvestClearPlayer(p); }
 private void HarvestPlayerDied(BasePlayer p) { HarvestClearPlayer(p); }
 private void HarvestClearPlayer(BasePlayer p)
@@ -139,14 +201,14 @@ private void HarvestPrune()
             organProgress.Remove(pair.Key);
     }
 }
-private bool HarvestReady => ready && harvestData != null;
+private bool HarvestReady => ready && harvestData != null && !harvestStorageFailed;
 private bool HarvestOnce(string key)
 {
     if (!HarvestReady || harvestData.Settled.Contains(key)) return false;
     harvestData.Settled.Add(key); IndexHarvestSettlement(key); harvestDirty = true;
     // Persist before delivering: crash recovery never blindly replays a previously settled reward.
-    try { SaveHarvestState(); return true; }
-    catch (Exception e) { RemoveHarvestSettlement(key); PrintError("Reward settlement not persisted: " + e.Message); return false; }
+    if (SaveHarvestEntity(HarvestSettlementEntity(key))) return true;
+    RemoveHarvestSettlement(key); return false;
 }
 private List<JObject> SourceRules(string kind, string prefab)
 { return Rows("material_sources").Where(r => B(r, "enabled", true) && S(r, "event_kind") == kind && S(r, "target_key").Equals(prefab, StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(S(r, "monument_key"))).ToList(); }
@@ -176,7 +238,7 @@ private static void HarvestDeployedPost(GrowableEntity __instance, BasePlayer de
 {
     var p = harvestInstance;
     if (!__runOriginal || p == null || !p.HarvestReady || deployedBy == null || deployedBy.IsNpc || fromItem == null) return;
-    p.harvestData.Cultivated.Add(p.EntityKey(__instance)); p.TrackHarvestEntity(p.EntityKey(__instance)); p.harvestDirty = true; p.SaveHarvestState();
+    p.harvestData.Cultivated.Add(p.EntityKey(__instance)); p.TrackHarvestEntity(p.EntityKey(__instance)); p.harvestDirty = true; p.SaveHarvestEntity(p.EntityKey(__instance));
 }
 private static void HarvestPlantPre(GrowableEntity __instance, BasePlayer player, bool eat, out PlantHarvest __state)
 {
@@ -304,7 +366,7 @@ private void StoreCorpseSource(BaseCorpse corpse, CorpseSource source)
 {
     if (!HarvestReady || corpse == null || corpse.IsDestroyed) return;
     string key = EntityKey(corpse); if (string.IsNullOrEmpty(key)) return;
-    harvestData.Corpses[key] = source; TrackHarvestEntity(key); harvestDirty = true; SaveHarvestState();
+    harvestData.Corpses[key] = source; TrackHarvestEntity(key); harvestDirty = true; SaveHarvestEntity(key);
 }
 private static void HarvestFishPre(ItemModSwap __instance, Item item, BasePlayer player, out FishHarvest __state)
 {

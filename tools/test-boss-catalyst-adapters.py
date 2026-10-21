@@ -39,12 +39,12 @@ public class LootProof {
  public class Claim { public bool Filled; }
  public Dictionary<BaseEntity,Claim> claims=new Dictionary<BaseEntity,Claim>(); public HashSet<BaseEntity> creating=new HashSet<BaseEntity>();
  public bool ready=true; private bool IsReady()=>ready; private Claim Find(BaseEntity e)=>e!=null&&claims.TryGetValue(e,out var c)?c:null;
- private bool Save()=>true; private void NextTick(Action a){a();} private void ConvertCorpseToBag(NPCPlayerCorpse corpse){}
+ private bool SaveClaim(Claim c)=>true; private void NextTick(Action a){a();} private void ConvertCorpseToBag(NPCPlayerCorpse corpse){}
 '''
 
 LOOT_TEST = r'''
  public void Register(BaseEntity e){claims[e]=new Claim();creating.Add(e);}
- public object Call(string method,object[] args){if(method=="CanAppendNative")return CanAppendNative((BaseEntity)args[0]);if(method=="FinishNative"){FinishNative((BaseEntity)args[0]);return null;}throw new Exception(method);}
+ public object Call(string method,object[] args){if(method=="BeginNativeCleanup")return false;if(method=="CanAppendNative")return CanAppendNative((BaseEntity)args[0]);if(method=="FinishNative"){FinishNative((BaseEntity)args[0]);return null;}throw new Exception(method);}
  public void Test(){var a=new LootContainer();Check.That(!CanAppendNative(a),"unknown reward cannot open input window");Register(a);Check.That(CanAppendNative(a),"registered native creation permits append");FinishNative(a);Check.That(!CanAppendNative(a),"finish closes creation permanently");var b=new LootContainer();Register(b);ready=false;Check.That(!CanAppendNative(b),"unhealthy protection cannot approve append");ready=true;b.IsDestroyed=true;Check.That(!CanAppendNative(b),"destroyed reward refused");}
 }
 public class HeliProof {

@@ -103,7 +103,7 @@ public class ZaoPills {
  private static float F(JToken row,string k,float fallback=0)=>row[k]==null?fallback:float.Parse(row[k].ToString(Newtonsoft.Json.Formatting.None),CultureInfo.InvariantCulture);
  private string EntityKey(BaseEntity e)=>e.Key;
  private bool IsCustom(Item item)=>item.Custom;
- private void SaveHarvestState() { if(FailSave) throw new Exception("simulated persistence failure"); }
+ private bool SaveHarvestEntity(string entity) { return !FailSave; }
  private void PrintError(string msg){} private void PrintWarning(string msg){}
  private Dictionary<string,int> Rewards=new Dictionary<string,int>();
  private void GiveReward(BasePlayer p,string id,int n) { Rewards[id]=Rewards.TryGetValue(id,out var before)?before+n:n; }

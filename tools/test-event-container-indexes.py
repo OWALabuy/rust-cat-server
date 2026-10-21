@@ -41,6 +41,7 @@ class Test {
  METHODS
  static void Main(){var h=new Test();for(int i=0;i<10000;i++)h.Register(new LootContainer());h.lookups=0;
  var ordinary=new ItemContainer{playerOwner=new BasePlayer()};var nested=new ItemContainer();
+ var npcInventory=new ItemContainer{playerOwner=new BasePlayer()};Check(h.ContainerEntity(npcInventory)==null,"native NPC inventory owner contract");
  for(int i=0;i<10000;i++){Check(h.ContainerEntity(ordinary)==null,"ordinary inventory");Check(h.ContainerEntity(nested)==null,"nested/unowned inventory");}
  Check(h.lookups==0,"unrelated moves perform zero owned-entity lookups at 10000-owner scale");
  var corpse=new LootableCorpse{containers=new[]{new ItemContainer(),new ItemContainer(),new ItemContainer()}};h.Register(corpse);
@@ -74,7 +75,10 @@ def main():
         assert 'containerOwners.Clear(); entityContainers.Clear();' in source
         with tempfile.TemporaryDirectory(prefix='event-container-index-') as directory:
             work = Path(directory)
-            (work/'Program.cs').write_text(FIXTURE.replace(' METHODS',methods))
+            fixture=FIXTURE
+            if plugin=='ArmoredTrainEvent':
+                fixture=fixture.replace('h.ContainerEntity(ordinary)==null','h.ContainerEntity(ordinary)==ordinary.playerOwner').replace('h.ContainerEntity(npcInventory)==null','h.ContainerEntity(npcInventory)==npcInventory.playerOwner')
+            (work/'Program.cs').write_text(fixture.replace(' METHODS',methods))
             (work/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
             (work/'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><WarningLevel>0</WarningLevel></PropertyGroup></Project>')
             subprocess.run([args.dotnet,'run','--project',str(work/'Test.csproj'),'--verbosity','quiet'],check=True)

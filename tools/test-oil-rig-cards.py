@@ -3,6 +3,7 @@
 No deployment or runtime data touched. Requires .NET 8 SDK; --dotnet overrides executable.
 """
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -75,13 +76,14 @@ namespace Oxide.Core.Plugins {
 }
 namespace Oxide.Core {
  public static class Interface { public static OxideApi Oxide=new OxideApi(); }
- public class OxideApi { public Store DataFileSystem=new Store(); }
+ public class OxideApi { public Store DataFileSystem=new Store(); public string DataDirectory=>DataFileSystem.Directory; }
  public class Store {
-  public Dictionary<string,string> Data=new Dictionary<string,string>(); public bool Fail;
+  public string Directory=System.IO.Path.Combine(Environment.GetEnvironmentVariable("PLUGIN_TEST_DATA"),Guid.NewGuid().ToString("N")); public bool Fail;
+  string PathFor(string key)=>System.IO.Path.Combine(Directory,key+".json");
   static JsonSerializerOptions options=new JsonSerializerOptions{IncludeFields=true};
-  public bool ExistsDatafile(string key)=>Data.ContainsKey(key);
-  public T ReadObject<T>(string key)=>JsonSerializer.Deserialize<T>(Data[key],options);
-  public void WriteObject<T>(string key,T data) { if(Fail)throw new Exception("injected write failure"); Data[key]=JsonSerializer.Serialize(data,options); }
+  public bool ExistsDatafile(string key)=>System.IO.File.Exists(PathFor(key));
+  public T ReadObject<T>(string key)=>JsonSerializer.Deserialize<T>(System.IO.File.ReadAllText(PathFor(key)),options);
+  public void WriteObject<T>(string key,T data) { if(Fail)throw new Exception("injected write failure"); System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(PathFor(key)));System.IO.File.WriteAllText(PathFor(key),JsonSerializer.Serialize(data,options)); }
  }
 }
 namespace Oxide.Plugins {
@@ -260,6 +262,15 @@ namespace Oxide.Plugins {
    var cardBeforeRefresh=locked.inventory.itemList.Single();cardBeforeRefresh.Remove();
    Check(!Ok(p.RegisterEventCrate(locked,"after_betterloot_refill","oilrig","hard")),"BetterLoot reload removed overlay: UID conversion refuses");
    group.Spawn(()=>p.OnEntitySpawned(locked));p.FlushTicks();Check(locked.inventory.itemList.Count==0,"BetterLoot refill does not reissue consumed roll");
+   Fresh();p=Start();
+   for(int n=100000;n<110000;n++){string key=n.ToString();p.ledger.Records[key]=new Record{Key=key,Fingerprint="retired",State="miss",Source="wild_locked",Roll=.9};}
+   p.Save(true);var scaleSnapshot=System.IO.File.ReadAllBytes(p.LedgerPath);var scale=Crate(900);
+   Check(Ok(p.RegisterEventCrate(scale,"scale","oilrig","hard"))&&Ok(p.FinalizeEventCrate(scale)),"large history event settlement");
+   Check(p.cardJournal.Sequence==4&&p.cardJournal.Bytes<4096&&System.IO.File.ReadAllBytes(p.LedgerPath).SequenceEqual(scaleSnapshot),"four reward transitions append current record without rewriting 10000 historical records");
+   var recovered=Start();Check(recovered.ledger.Records["900"].State=="delivered"&&recovered.ledger.Records.Count==10001&&!Ok(recovered.FinalizeEventCrate(scale)),"real journal replay retains delivered tombstone and prevents reload reissue");
+   var corrupt=Crate(901);recovered.RegisterEventCrate(corrupt,"corrupt","oilrig","hard");
+   string journal=System.IO.Path.Combine(Oxide.Core.Interface.Oxide.DataDirectory,"OilRigCards/ledger.journal");var bytes=System.IO.File.ReadAllBytes(journal);bytes[9]^=1;System.IO.File.WriteAllBytes(journal,bytes);
+   var corruptSnapshotBytes=System.IO.File.ReadAllBytes(recovered.LedgerPath);Check(!Start().IsReady()&&System.IO.File.ReadAllBytes(recovered.LedgerPath).SequenceEqual(corruptSnapshotBytes),"complete corrupt journal closes service without overwriting snapshot");
    Console.WriteLine("PASS "+checks+" production-source behavior checks (game doubles; not live acceptance)");
   }
  }
@@ -273,11 +284,16 @@ def main():
     with tempfile.TemporaryDirectory(prefix='oilrig-cards-test-') as td:
         d = Path(td)
         source = (ROOT / 'src/plugins/OilRigCards.cs').read_text().replace('public class OilRigCards :', 'public partial class OilRigCards :')
+        # Inject the same pre-write disk refusal into the real append method. All framing/replay I/O remains production code.
+        marker='public void Append(System.Collections.Generic.Dictionary<string, object> values)'
+        at=source.index('        try\n        {',source.index(marker))+len('        try\n        {')
+        source=source[:at]+'\n            if (Interface.Oxide.DataFileSystem.Fail) throw new System.IO.IOException("injected write failure");'+source[at:]
         (d / 'OilRigCards.cs').write_text(source)
         (d / 'Doubles.cs').write_text(STUBS)
         (d / 'Tests.cs').write_text(TESTS)
-        (d / 'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><NoWarn>0649</NoWarn></PropertyGroup></Project>')
-        subprocess.run([args.dotnet, 'run', '--project', str(d / 'Test.csproj'), '--verbosity', 'quiet'], check=True)
+        dll=ROOT/'RustDedicated_Data/Managed/Newtonsoft.Json.dll'
+        (d / 'Test.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><NoWarn>0649</NoWarn></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>{dll}</HintPath></Reference></ItemGroup></Project>')
+        subprocess.run([args.dotnet, 'run', '--project', str(d / 'Test.csproj'), '--verbosity', 'quiet'], check=True, env={**os.environ,'PLUGIN_TEST_DATA':str(d/'data')})
 
 if __name__ == '__main__':
     main()

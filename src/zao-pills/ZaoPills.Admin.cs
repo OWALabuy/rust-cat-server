@@ -49,6 +49,7 @@ private void AdminStatus(ConsoleSystem.Arg arg)
         " sleepBagReady=" + sleepBagReady +
         " smokingReady=" + smokingReady + " respawnReady=" + RespawnReady +
         " respawnProfiles=" + Rows("respawn_profiles").Count() + " respawnReview=" + (respawnStore?.Players?.Values.Count(r => r != null && r.State == "review") ?? 0) +
+        " harvestStorageFailed=" + harvestStorageFailed +
         " catalystSourcesReady=" + catalystSourcesReady + " catalystStorageFailed=" + catalystStorageFailed +
         " catalystSequence=" + (catalystStore?.Sequence ?? 0) + " catalystReceipts=" + (catalystStore?.Receipts.Count ?? 0) +
         " pickupRewards=" + Rows("pickup_reward_rules").Count(row => B(row, "enabled")));

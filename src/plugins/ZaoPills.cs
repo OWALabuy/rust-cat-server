@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.5.3")]
+    [Info("ZaoPills", "OWALabuy", "0.5.4")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -549,6 +549,103 @@ namespace Oxide.Plugins
             catch { return false; }
         }
         private string EntityKey(BaseNetworkable entity) => entity?.net == null ? "" : entity.net.ID.Value.ToString(CultureInfo.InvariantCulture);
+
+        // --- Storage ---
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
 
         // --- Validation ---
         // Runtime JSON is independently checked. Importing a hand-edited file must
@@ -1405,13 +1502,19 @@ private string CraftFamilyTitle(string family)
 private static ZaoPills harvestInstance;
 private Harmony harvestHarmony;
 private HarvestData harvestData = new HarvestData();
-private bool harvestDirty;
+private bool harvestDirty, harvestStorageFailed;
+private RecordJournal harvestJournal;
+private string HarvestStatePath => System.IO.Path.Combine(Interface.Oxide.DataDirectory, "ZaoPills/harvesting.json");
+private sealed class HarvestEntityRecord
+{ public string[] Settled; public bool Cultivated; public CorpseSource Corpse; }
 private readonly Dictionary<HitInfo, HarvestAttack> organAttacks = new Dictionary<HitInfo, HarvestAttack>();
 private readonly Dictionary<string, OrganProgress> organProgress = new Dictionary<string, OrganProgress>();
 private readonly Dictionary<ResourceDispenser, HarvestGather> activeGathers = new Dictionary<ResourceDispenser, HarvestGather>();
 private readonly HashSet<string> pendingLoot = new HashSet<string>();
 private sealed class HarvestData
 {
+    public int Version = 1;
+    public long Sequence;
     public string Wipe;
     public HashSet<string> Settled = new HashSet<string>();
     public HashSet<string> Cultivated = new HashSet<string>();
@@ -1480,13 +1583,19 @@ private void ClearOrganEntity(string entity)
 private void InitHarvesting()
 {
     harvestInstance = this;
-    try { harvestData = Interface.Oxide.DataFileSystem.ReadObject<HarvestData>("ZaoPills/harvesting") ?? new HarvestData(); }
+    try
+    {
+        harvestData = System.IO.File.Exists(HarvestStatePath) ? JsonConvert.DeserializeObject<HarvestData>(System.IO.File.ReadAllText(HarvestStatePath)) : new HarvestData();
+        ValidateHarvestData(); RebuildHarvestIndex();
+        if (!string.IsNullOrEmpty(harvestData.Wipe)) OpenHarvestJournal();
+    }
     catch (Exception e) { PrintWarning("Harvest state unreadable; sources disabled until corrected: " + e.Message); harvestData = null; }
 }
 private void StartHarvesting()
 {
     if (harvestData == null) return;
     if (harvestData.Wipe != CurrentWipe) ResetHarvestState();
+    if (harvestStorageFailed) return;
     harvestHarmony = new Harmony("kitty.zaopills.harvesting");
     HarvestPatch(typeof(GrowableEntity), "OnDeployed", null, nameof(HarvestDeployedPost));
     HarvestPatch(typeof(GrowableEntity), "PickFruit", nameof(HarvestPlantPre), nameof(HarvestPlantPost));
@@ -1524,9 +1633,59 @@ private void StopHarvesting()
         finally { harvestInstance = null; activeGathers.Clear(); organAttacks.Clear(); ClearOrganProgress(); pendingLoot.Clear(); harvestSettledByEntity.Clear(); harvestTracked.Clear(); harvestTrackedNodes.Clear(); }
     }
 }
+private void ValidateHarvestData()
+{
+    if (harvestData == null || harvestData.Version != 1 || harvestData.Sequence < 0 || harvestData.Settled == null || harvestData.Cultivated == null || harvestData.Corpses == null)
+        throw new InvalidOperationException("Invalid harvest state.");
+    foreach (string key in harvestData.Settled)
+        if (string.IsNullOrEmpty(HarvestSettlementEntity(key))) throw new InvalidOperationException("Invalid harvest settlement.");
+}
+private void OpenHarvestJournal()
+{
+    harvestJournal = new RecordJournal(System.IO.Path.Combine(Interface.Oxide.DataDirectory, "ZaoPills/harvesting.journal"), harvestData.Wipe, harvestData.Sequence, (entity, token) =>
+    {
+        ulong id; var record = token.ToObject<HarvestEntityRecord>();
+        if (!ulong.TryParse(entity, out id) || id == 0 || record == null || record.Settled == null || record.Settled.Length > 256 ||
+            record.Settled.Any(key => string.IsNullOrEmpty(key) || HarvestSettlementEntity(key) != entity)) throw new InvalidOperationException("Invalid harvest delta.");
+        HarvestForgetEntity(entity);
+        foreach (string key in record.Settled) { harvestData.Settled.Add(key); IndexHarvestSettlement(key); }
+        if (record.Cultivated) harvestData.Cultivated.Add(entity);
+        if (record.Corpse != null) harvestData.Corpses[entity] = record.Corpse;
+        TrackHarvestEntity(entity);
+    });
+    harvestJournal.Checkpoint(sequence => { harvestData.Sequence = sequence; WriteJsonAtomically("ZaoPills/harvesting", harvestData); }, true);
+    harvestDirty = false;
+}
+private bool SaveHarvestEntity(string entity)
+{
+    if (harvestData == null || harvestStorageFailed || harvestJournal == null) return false;
+    try
+    {
+        HashSet<string> keys; CorpseSource corpse;
+        harvestSettledByEntity.TryGetValue(entity, out keys); harvestData.Corpses.TryGetValue(entity, out corpse);
+        if (keys != null && keys.Count > 256) throw new InvalidOperationException("Harvest entity settlement limit exceeded.");
+        harvestJournal.Append(entity, new HarvestEntityRecord { Settled = keys == null ? new string[0] : keys.ToArray(), Cultivated = harvestData.Cultivated.Contains(entity), Corpse = corpse });
+        return true;
+    }
+    catch (Exception e) { harvestStorageFailed = true; PrintError("采集状态保存失败，材料来源已暂停：" + e.Message); return false; }
+}
 private void SaveHarvestState()
-{ if (harvestData != null) { WriteJsonAtomically("ZaoPills/harvesting", harvestData); harvestDirty = false; } }
-private void ResetHarvestState() { harvestData = new HarvestData { Wipe = CurrentWipe }; harvestDirty = true; RebuildHarvestIndex(); SaveHarvestState(); ClearOrganProgress(); }
+{
+    if (harvestData == null || harvestStorageFailed || harvestJournal == null) return;
+    try
+    {
+        harvestJournal.Checkpoint(sequence => { harvestData.Sequence = sequence; WriteJsonAtomically("ZaoPills/harvesting", harvestData); }, harvestDirty);
+        harvestDirty = false;
+    }
+    catch (Exception e) { harvestStorageFailed = true; PrintError("采集状态合并失败，材料来源已暂停：" + e.Message); }
+}
+private void ResetHarvestState()
+{
+    if (harvestStorageFailed) return;
+    harvestData = new HarvestData { Wipe = CurrentWipe }; harvestDirty = true; RebuildHarvestIndex(); ClearOrganProgress();
+    try { OpenHarvestJournal(); }
+    catch (Exception e) { harvestStorageFailed = true; PrintError("采集新档状态保存失败，材料来源已暂停：" + e.Message); }
+}
 private void HarvestPlayerDisconnected(BasePlayer p) { HarvestClearPlayer(p); }
 private void HarvestPlayerDied(BasePlayer p) { HarvestClearPlayer(p); }
 private void HarvestClearPlayer(BasePlayer p)
@@ -1542,14 +1701,14 @@ private void HarvestPrune()
             organProgress.Remove(pair.Key);
     }
 }
-private bool HarvestReady => ready && harvestData != null;
+private bool HarvestReady => ready && harvestData != null && !harvestStorageFailed;
 private bool HarvestOnce(string key)
 {
     if (!HarvestReady || harvestData.Settled.Contains(key)) return false;
     harvestData.Settled.Add(key); IndexHarvestSettlement(key); harvestDirty = true;
     // Persist before delivering: crash recovery never blindly replays a previously settled reward.
-    try { SaveHarvestState(); return true; }
-    catch (Exception e) { RemoveHarvestSettlement(key); PrintError("Reward settlement not persisted: " + e.Message); return false; }
+    if (SaveHarvestEntity(HarvestSettlementEntity(key))) return true;
+    RemoveHarvestSettlement(key); return false;
 }
 private List<JObject> SourceRules(string kind, string prefab)
 { return Rows("material_sources").Where(r => B(r, "enabled", true) && S(r, "event_kind") == kind && S(r, "target_key").Equals(prefab, StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(S(r, "monument_key"))).ToList(); }
@@ -1579,7 +1738,7 @@ private static void HarvestDeployedPost(GrowableEntity __instance, BasePlayer de
 {
     var p = harvestInstance;
     if (!__runOriginal || p == null || !p.HarvestReady || deployedBy == null || deployedBy.IsNpc || fromItem == null) return;
-    p.harvestData.Cultivated.Add(p.EntityKey(__instance)); p.TrackHarvestEntity(p.EntityKey(__instance)); p.harvestDirty = true; p.SaveHarvestState();
+    p.harvestData.Cultivated.Add(p.EntityKey(__instance)); p.TrackHarvestEntity(p.EntityKey(__instance)); p.harvestDirty = true; p.SaveHarvestEntity(p.EntityKey(__instance));
 }
 private static void HarvestPlantPre(GrowableEntity __instance, BasePlayer player, bool eat, out PlantHarvest __state)
 {
@@ -1707,7 +1866,7 @@ private void StoreCorpseSource(BaseCorpse corpse, CorpseSource source)
 {
     if (!HarvestReady || corpse == null || corpse.IsDestroyed) return;
     string key = EntityKey(corpse); if (string.IsNullOrEmpty(key)) return;
-    harvestData.Corpses[key] = source; TrackHarvestEntity(key); harvestDirty = true; SaveHarvestState();
+    harvestData.Corpses[key] = source; TrackHarvestEntity(key); harvestDirty = true; SaveHarvestEntity(key);
 }
 private static void HarvestFishPre(ItemModSwap __instance, Item item, BasePlayer player, out FishHarvest __state)
 {
@@ -4094,7 +4253,8 @@ private Harmony catalystHarmony;
 private Timer catalystTimer;
 private bool catalystSourcesReady;
 private CatalystStore catalystStore;
-private bool catalystStorageFailed;
+private bool catalystStorageFailed, catalystCheckpointDirty;
+private long catalystCheckpointSequence = -1;
 private readonly Dictionary<WorldItem, CatalystPickup> catalystPickups = new Dictionary<WorldItem, CatalystPickup>();
 private readonly Dictionary<string, Item> catalystHeldRewards = new Dictionary<string, Item>();
 private sealed class CatalystBossBirth { public string Source, EventId; public bool Native; }
@@ -4287,13 +4447,15 @@ private void LoadCatalystState()
 {
     catalystStore = System.IO.File.Exists(CatalystSnapshotPath)
         ? JsonConvert.DeserializeObject<CatalystStore>(System.IO.File.ReadAllText(CatalystSnapshotPath)) : new CatalystStore();
-    ValidateCatalystStore(catalystStore);
+    ValidateCatalystStore(catalystStore); catalystCheckpointSequence = catalystStore.Sequence; catalystCheckpointDirty = false;
     if (!System.IO.File.Exists(CatalystJournalPath)) { RebuildCatalystIndex(); return; }
     long checkpoint = catalystStore.Sequence;
     using (var stream = System.IO.File.OpenRead(CatalystJournalPath))
     using (var reader = new System.IO.BinaryReader(stream))
     using (var hash = System.Security.Cryptography.SHA256.Create())
     {
+        if (stream.Length > 64L * 1024 * 1024) throw new InvalidOperationException("催化剂增量文件超过容量上限");
+        catalystCheckpointDirty = stream.Length > 0;
         while (stream.Position < stream.Length)
         {
             // Only an incomplete final frame can be an interrupted append. Complete corrupt records fail closed.
@@ -4345,27 +4507,29 @@ private void SaveCatalystReceipt(string key)
         using (var writer = new System.IO.BinaryWriter(stream))
         using (var hash = System.Security.Cryptography.SHA256.Create())
         {
+            if (stream.Length + payload.Length + 40 > 64L * 1024 * 1024) throw new InvalidOperationException("催化剂增量文件超过容量上限");
             writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
             writer.Flush(); stream.Flush(true);
         }
-        catalystStore.Sequence = record.Sequence;
+        catalystStore.Sequence = record.Sequence; catalystCheckpointDirty = true;
     }
     catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂增量保存失败，已暂停全部交付，保留待交付记录：" + e.Message); }
 }
 private void SaveCatalystState()
 {
-    if (catalystStore == null || catalystStorageFailed) return;
+    if (catalystStore == null || catalystStorageFailed || catalystCheckpointSequence == catalystStore.Sequence && !catalystCheckpointDirty) return;
     try
     {
         // Checkpoint first. If truncation fails/crashes, Sequence makes old journal entries harmless on replay.
         WriteJsonAtomically("ZaoPills/catalyst", catalystStore);
         using (var stream = new System.IO.FileStream(CatalystJournalPath, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+        catalystCheckpointSequence = catalystStore.Sequence; catalystCheckpointDirty = false;
     }
     catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂状态保存失败，已暂停全部交付，保留待交付记录：" + e.Message); }
 }
 private void ResetCatalystState()
 {
-    catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); catalystBossCrates.Clear(); ClearCatalystIndex(); SaveCatalystState();
+    catalystCheckpointSequence = -1; catalystCheckpointDirty = true; catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); catalystBossCrates.Clear(); ClearCatalystIndex(); SaveCatalystState();
 }
 private bool CatalystNaturalMap(BaseEntity entity)
 {
@@ -4791,6 +4955,7 @@ private void AdminStatus(ConsoleSystem.Arg arg)
         " sleepBagReady=" + sleepBagReady +
         " smokingReady=" + smokingReady + " respawnReady=" + RespawnReady +
         " respawnProfiles=" + Rows("respawn_profiles").Count() + " respawnReview=" + (respawnStore?.Players?.Values.Count(r => r != null && r.State == "review") ?? 0) +
+        " harvestStorageFailed=" + harvestStorageFailed +
         " catalystSourcesReady=" + catalystSourcesReady + " catalystStorageFailed=" + catalystStorageFailed +
         " catalystSequence=" + (catalystStore?.Sequence ?? 0) + " catalystReceipts=" + (catalystStore?.Receipts.Count ?? 0) +
         " pickupRewards=" + Rows("pickup_reward_rules").Count(row => B(row, "enabled")));
