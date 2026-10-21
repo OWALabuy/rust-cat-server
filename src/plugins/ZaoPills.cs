@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.5.5")]
+    [Info("ZaoPills", "OWALabuy", "0.5.6")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -3590,6 +3590,9 @@ private void PruneHarvestData()
         private Harmony smokingHarmony;
         private Harmony smokingIdentityHarmony;
         private Timer smokingTimer;
+        private RecordJournal smokingJournal;
+        private readonly HashSet<ulong> smokingDirtyPlayers = new HashSet<ulong>();
+        private bool smokingStorageFailed;
         private SmokingStore smokingStore = new SmokingStore();
         private readonly Dictionary<ulong, double> smokingClocks = new Dictionary<ulong, double>();
         private readonly Dictionary<ulong, string> smokingUiKeys = new Dictionary<ulong, string>();
@@ -3599,6 +3602,8 @@ private void PruneHarvestData()
 
         private sealed class SmokingStore
         {
+            public string Epoch;
+            public long Sequence;
             public int Version = 1;
             public string WipeIdentity;
             public Dictionary<ulong, SmokingClock> Players = new Dictionary<ulong, SmokingClock>();
@@ -3682,22 +3687,21 @@ private void PruneHarvestData()
                 smokingIdentityHarmony.Patch(AccessTools.Method(typeof(Item), "SplitItem"), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingSplitPrefix)),
                     postfix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingSplitPostfix)));
                 smokingIdentityHarmony.Patch(AccessTools.Method(typeof(ItemContainer), "CanAcceptItem"), prefix: new HarmonyMethod(typeof(ZaoPills), nameof(SmokingAcceptPrefix)));
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(SmokingStatePath)) smokingStore = Interface.Oxide.DataFileSystem.ReadObject<SmokingStore>(SmokingStatePath);
-                if (smokingStore == null || smokingStore.Version != 1 || smokingStore.Players == null) throw new InvalidOperationException("华子计时存档结构无效");
-                foreach (SmokingClock state in smokingStore.Players.Values)
-                    if (state == null || double.IsNaN(state.Cooldown) || double.IsInfinity(state.Cooldown) || state.Cooldown < 0 ||
-                        double.IsNaN(state.Dizziness) || double.IsInfinity(state.Dizziness) || state.Dizziness < 0)
-                        throw new InvalidOperationException("华子计时存档数值无效");
+                string path = System.IO.Path.Combine(Interface.Oxide.DataDirectory, SmokingStatePath + ".json");
+                if (System.IO.File.Exists(path)) smokingStore = JsonConvert.DeserializeObject<SmokingStore>(System.IO.File.ReadAllText(path));
+                ValidateSmokingStore();
+                if (!string.IsNullOrEmpty(smokingStore.WipeIdentity)) OpenSmokingJournal();
             }
             catch (Exception ex) { smokingLoadFailed = true; PrintError("华子使用保持关闭，未覆盖原存档：" + ex.Message); }
         }
         private void StartSmoking()
         {
-            if (smokingLoadFailed || !Rows("smoking_profiles").Any()) return;
+            if (smokingLoadFailed || smokingStorageFailed || !Rows("smoking_profiles").Any()) return;
             smokingHost = this;
             try
             {
-                if (smokingStore.WipeIdentity != CurrentWipe) { smokingStore = new SmokingStore { WipeIdentity = CurrentWipe }; WriteSmokingState(); }
+                if (smokingStore.WipeIdentity != CurrentWipe) ResetSmokingState();
+                if (smokingJournal == null) OpenSmokingJournal();
                 smokingHarmony = new Harmony("kitty.zaopills.smoking");
                 // Patch all weapon dispatchers, but reject only the six verified attack RPC IDs.
                 // Reload, ammo switching, aiming and unrelated RPCs continue normally.
@@ -3732,8 +3736,61 @@ private void PruneHarvestData()
                 smokingClocks.Clear(); smokingTransactions.Clear(); smokingImmunePlayers.Clear(); smokingHost = null;
             }
         }
-        private void WriteSmokingState() => WriteJsonAtomically(SmokingStatePath, smokingStore);
-        private static double SmokingNow() => UnityEngine.Time.realtimeSinceStartup;
+        private static bool ValidSmokingClock(SmokingClock state) => state != null && state.Cooldown >= 0 && state.Dizziness >= 0 &&
+            !double.IsNaN(state.Cooldown) && !double.IsInfinity(state.Cooldown) && !double.IsNaN(state.Dizziness) && !double.IsInfinity(state.Dizziness);
+        private void ValidateSmokingStore()
+        {
+            Require(smokingStore != null && smokingStore.Version == 1 && smokingStore.Sequence >= 0 && smokingStore.Players != null &&
+                (!string.IsNullOrEmpty(smokingStore.WipeIdentity) || smokingStore.Players.Count == 0 && string.IsNullOrEmpty(smokingStore.Epoch) && smokingStore.Sequence == 0), "华子计时存档结构无效");
+            foreach (var pair in smokingStore.Players) Require(pair.Key != 0 && ValidSmokingClock(pair.Value), "华子计时存档数值无效");
+        }
+        private void WriteSmokingSnapshot(long sequence)
+        { smokingStore.Sequence = sequence; WriteJsonAtomically(SmokingStatePath, smokingStore); }
+        private void OpenSmokingJournal()
+        {
+            ValidateSmokingStore(); Require(!string.IsNullOrEmpty(smokingStore.WipeIdentity), "华子档身份未建立");
+            bool removed = false;
+            foreach (ulong id in smokingStore.Players.Where(pair => pair.Value.Cooldown <= 0 && pair.Value.Dizziness <= 0).Select(pair => pair.Key).ToArray())
+            { smokingStore.Players.Remove(id); removed = true; }
+            string path = System.IO.Path.Combine(Interface.Oxide.DataDirectory, SmokingStatePath + ".journal");
+            if (string.IsNullOrEmpty(smokingStore.Epoch))
+            {
+                Require(smokingStore.Sequence == 0 && (!System.IO.File.Exists(path) || new System.IO.FileInfo(path).Length == 0), "华子日志缺少身份快照");
+                smokingStore.Epoch = Guid.NewGuid().ToString("N"); WriteSmokingSnapshot(0); removed = false;
+            }
+            Require(Guid.TryParseExact(smokingStore.Epoch, "N", out _), "华子日志身份无效");
+            smokingJournal = new RecordJournal(path, smokingStore.Epoch, smokingStore.Sequence, (key, value) =>
+            {
+                Require(ulong.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out ulong player) && player != 0 && value != null, "华子日志玩家身份无效");
+                if (value.Type == JTokenType.Null) { smokingStore.Players.Remove(player); return; }
+                var clock = value.Type == JTokenType.Object ? value.ToObject<SmokingClock>() : null;
+                Require(ValidSmokingClock(clock), "华子日志计时无效");
+                if (clock.Cooldown <= 0 && clock.Dizziness <= 0) smokingStore.Players.Remove(player); else smokingStore.Players[player] = clock;
+            });
+            ValidateSmokingStore(); smokingJournal.Checkpoint(WriteSmokingSnapshot, removed);
+        }
+        private void WriteSmokingState(ulong playerId = 0, bool force = false)
+        {
+            if (smokingLoadFailed || smokingStorageFailed) throw new InvalidOperationException("华子计时存储已关闭");
+            if (playerId == 0 && smokingJournal == null && string.IsNullOrEmpty(smokingStore.WipeIdentity) && smokingStore.Players.Count == 0) return;
+            if (playerId != 0 && !smokingStore.Players.ContainsKey(playerId) && !smokingDirtyPlayers.Contains(playerId)) return;
+            try
+            {
+                if (smokingJournal == null) OpenSmokingJournal();
+                if (playerId == 0) { smokingJournal.Checkpoint(WriteSmokingSnapshot, force || smokingDirtyPlayers.Count > 0); smokingDirtyPlayers.Clear(); }
+                else
+                {
+                    smokingStore.Players.TryGetValue(playerId, out var clock);
+                    Require(playerId != 0 && (clock == null || ValidSmokingClock(clock)), "华子当前计时无效");
+                    bool empty = clock == null || clock.Cooldown <= 0 && clock.Dizziness <= 0;
+                    smokingJournal.Append(playerId.ToString(CultureInfo.InvariantCulture), empty ? null : clock);
+                    if (empty) { smokingStore.Players.Remove(playerId); smokingClocks.Remove(playerId); }
+                    smokingDirtyPlayers.Remove(playerId);
+                }
+            }
+            catch { smokingStorageFailed = true; smokingReady = false; throw; }
+        }
+        private static double SmokingNow() => UnityEngine.Time.realtimeSinceStartupAsDouble;
         private SmokingClock AdvanceSmokingPlayer(ulong playerId)
         {
             SmokingClock state; double prior;
@@ -3741,24 +3798,28 @@ private void PruneHarvestData()
             if (smokingClocks.TryGetValue(playerId, out prior))
             {
                 double now = SmokingNow(), elapsed = Math.Max(0, now - prior);
+                double cooldown = state.Cooldown, dizziness = state.Dizziness;
                 state.Cooldown = Math.Max(0, state.Cooldown - elapsed); state.Dizziness = Math.Max(0, state.Dizziness - elapsed);
+                if (state.Cooldown != cooldown || state.Dizziness != dizziness) smokingDirtyPlayers.Add(playerId);
                 smokingClocks[playerId] = now;
             }
             return state;
         }
         private void SaveSmokingState()
         {
-            if (smokingLoadFailed || !Rows("smoking_profiles").Any()) return;
+            if (smokingLoadFailed || smokingStorageFailed || !Rows("smoking_profiles").Any()) return;
             foreach (ulong playerId in smokingClocks.Keys.ToArray()) AdvanceSmokingPlayer(playerId);
-            foreach (ulong playerId in smokingStore.Players.Where(pair => pair.Value.Cooldown <= 0 && pair.Value.Dizziness <= 0).Select(pair => pair.Key).ToArray())
-            { smokingStore.Players.Remove(playerId); smokingClocks.Remove(playerId); }
-            WriteSmokingState();
+            foreach (ulong playerId in smokingDirtyPlayers.ToArray())
+                if (smokingStore.Players.TryGetValue(playerId, out var clock) && clock.Cooldown <= 0 && clock.Dizziness <= 0)
+                { smokingStore.Players.Remove(playerId); smokingClocks.Remove(playerId); }
+            try { WriteSmokingState(); }
+            catch (Exception ex) { smokingReady = false; PrintError("华子计时保存失败，使用保持关闭：" + ex.Message); }
         }
         private void ResetSmokingState()
         {
-            smokingStore = new SmokingStore { WipeIdentity = CurrentWipe }; smokingClocks.Clear(); smokingImmunePlayers.Clear();
+            smokingStore = new SmokingStore { WipeIdentity = CurrentWipe, Epoch = smokingStore.Epoch, Sequence = smokingJournal?.Sequence ?? smokingStore.Sequence }; smokingClocks.Clear(); smokingDirtyPlayers.Clear(); smokingImmunePlayers.Clear();
             foreach (BasePlayer player in BasePlayer.activePlayerList) DestroySmokingUi(player);
-            if (!smokingLoadFailed && Rows("smoking_profiles").Any()) WriteSmokingState();
+            if (!smokingLoadFailed && !smokingStorageFailed && Rows("smoking_profiles").Any()) WriteSmokingState(force: true);
         }
         private void SmokingPlayerConnected(BasePlayer player)
         {
@@ -3776,7 +3837,8 @@ private void PruneHarvestData()
         {
             if (player == null) return;
             AdvanceSmokingPlayer(player.userID); smokingClocks.Remove(player.userID); smokingUiKeys.Remove(player.userID); DestroySmokingUi(player);
-            try { SaveSmokingState(); } catch (Exception ex) { smokingReady = false; PrintError("华子计时保存失败，使用保持关闭：" + ex.Message); }
+            if (smokingLoadFailed || smokingStorageFailed || !Rows("smoking_profiles").Any()) return;
+            try { WriteSmokingState(player.userID); } catch (Exception ex) { smokingReady = false; PrintError("华子计时保存失败，使用保持关闭：" + ex.Message); }
         }
         // Death preserves the remaining online clock, it does not refresh it or heal on respawn.
         private void SmokingPlayerDied(BasePlayer player) { if (player != null) { AdvanceSmokingPlayer(player.userID); DestroySmokingUi(player); } }
@@ -3806,7 +3868,7 @@ private void PruneHarvestData()
             SmokingClock state = AdvanceSmokingPlayer(player.userID);
             if (state == null) return true;
             double before = state.Dizziness; state.Dizziness = 0;
-            try { WriteSmokingState(); }
+            try { WriteSmokingState(player.userID); }
             catch (Exception ex) { state.Dizziness = before; PrintError("眩晕状态保存失败：" + ex.Message); return false; }
             smokingUiKeys.Remove(player.userID); RenderSmokingUi(player); return true;
         }
@@ -3903,7 +3965,7 @@ private void PruneHarvestData()
                 // Make the visible penalty available before committing any resource or health change.
                 if (next.Dizziness > 0 && !ShowSmokingDizziness(player)) { SmokingUndoSplit(original, remainder); return false; }
                 smokingStore.Players[player.userID] = next; smokingClocks[player.userID] = SmokingNow();
-                try { WriteSmokingState(); }
+                try { WriteSmokingState(player.userID); }
                 catch (Exception ex)
                 {
                     if (before == null) smokingStore.Players.Remove(player.userID); else smokingStore.Players[player.userID] = before;

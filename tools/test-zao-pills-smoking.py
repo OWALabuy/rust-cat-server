@@ -29,7 +29,7 @@ FIXTURE = r'''
 using System; using System.Linq; using System.Collections.Generic; using System.Globalization;
 using Newtonsoft.Json; using Newtonsoft.Json.Linq;
 class HookMethodAttribute : Attribute { public HookMethodAttribute(string name){} }
-namespace UnityEngine { public static class Time { public static float realtimeSinceStartup; } }
+namespace UnityEngine { public static class Time { public static float realtimeSinceStartup;public static double realtimeSinceStartupAsDouble=>realtimeSinceStartup; } }
 enum BUTTON { FIRE_PRIMARY=1, FIRE_SECONDARY=2, FIRE_THIRD=4 }
 class InputState {
  public int Current, Previous, Swallowed;
@@ -72,7 +72,7 @@ class BasePlayer {
 }
 class ZaoPills {
  private static ZaoPills smokingHost; private bool ready=true,smokingReady=true,smokingLoadFailed;
- private SmokingStore smokingStore=new SmokingStore(); private Dictionary<ulong,double> smokingClocks=new Dictionary<ulong,double>();
+ private HashSet<ulong> smokingDirtyPlayers=new();private bool smokingStorageFailed;private SmokingStore smokingStore=new SmokingStore(); private Dictionary<ulong,double> smokingClocks=new Dictionary<ulong,double>();
  private HashSet<ulong> smokingImmunePlayers=new HashSet<ulong>(),smokingTransactions=new HashSet<ulong>();
  private Dictionary<ulong,string> smokingUiKeys=new Dictionary<ulong,string>();
  private JObject cfg; private Dictionary<string,JObject> items=new Dictionary<string,JObject>();
@@ -97,7 +97,7 @@ class ZaoPills {
   var p=new BasePlayer{Maximum=max};var i=new Item{Id=id,amount=amount};i.MoveToContainer(p.inventory.containerBelt,0);p.Active=i;smokingClocks[p.userID]=SmokingNow();return p;
  }
  private int Count(BasePlayer p)=>p.inventory.containerMain.itemList.Concat(p.inventory.containerBelt.itemList).Sum(item=>item.amount);
- private void Reset(){smokingStore=new SmokingStore();smokingClocks.Clear();smokingImmunePlayers.Clear();smokingTransactions.Clear();smokingReady=ready=true;FailWrite=FailUi=false;UnityEngine.Time.realtimeSinceStartup=0;Writes=Errors=0;}
+ private void Reset(){smokingStore=new SmokingStore();smokingClocks.Clear();smokingDirtyPlayers.Clear();smokingStorageFailed=false;smokingImmunePlayers.Clear();smokingTransactions.Clear();smokingReady=ready=true;FailWrite=FailUi=false;UnityEngine.Time.realtimeSinceStartup=0;Writes=Errors=0;}
 '''
 
 TESTS = r'''
@@ -176,12 +176,8 @@ TESTS = r'''
 '''
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dotnet', default='dotnet')
-    args = parser.parse_args()
-    source = (ROOT / 'src/zao-pills/ZaoPills.Smoking.cs').read_text()
-    code = FIXTURE
+def production_members(source):
+    code = member(source,'private void WriteSmokingState(')
     for marker in ('private sealed class SmokingStore', 'private sealed class SmokingClock',
                    'private int SmokingPuffsLeft(', 'private float SmokingConditionForPuffs(', 'private bool SmokingUnused(', 'private int SmokingStackLimit(',
                    'private bool SmokingCanStack(', 'private string SmokingDisplayName(', 'private void InitializeSmokingItem(',
@@ -192,12 +188,23 @@ def main():
                    'private void OnPlayerInput(', 'private bool SmokingPrepareOne(', 'private void SmokingUndoSplit(', 'private bool TrySmokingPuff('):
         code += member(source, marker)
     for marker in ('private JObject SmokingProfile(string', 'private JObject SmokingProfile(Item', 'private bool IsSmokingItem(',
-                   'private void WriteSmokingState()', 'private static double SmokingNow()', 'private void SmokingPlayerDied(',
+                   'private static double SmokingNow()', 'private void SmokingPlayerDied(',
                    'private bool SmokingAttackBlocked(', 'private static bool SmokingRepairPrefix(', 'private static bool SmokingDoRepairPrefix('):
         start = source.index(marker)
         code += source[start:source.index('\n', start)] + '\n'
     start = source.index('private static bool SmokingIsAttackRpc(')
     code += source[start:source.index(';', start) + 1] + '\n'
+    return code
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dotnet', default='dotnet')
+    args = parser.parse_args()
+    source = (ROOT / 'src/zao-pills/ZaoPills.Smoking.cs').read_text()
+    write=member(source,'private void WriteSmokingState(')
+    source=source.replace(write,'private void WriteSmokingState(ulong playerId=0,bool force=false)=>WriteJsonAtomically(SmokingStatePath,smokingStore);\n')
+    code = FIXTURE + production_members(source)
     with tempfile.TemporaryDirectory(prefix='zao-smoking-') as directory:
         work = Path(directory)
         (work / 'Program.cs').write_text(code + TESTS)
