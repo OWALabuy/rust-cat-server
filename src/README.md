@@ -70,6 +70,6 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 ## 本服共用增量日志
 
-`shared/RecordJournal.cs` 是本服独立实现的纯数据日志，不单独作为插件加载。`python3 tools/sync-record-journal.py` 将其嵌入 TankChallengeLoot、OilRigCards、HeliChallenge、MeteorShower、MobileEventRewards、GuessNumber 和 ZaoPills.Storage；药丸再执行 `python3 tools/build-zao-pills.py`。修改共用实现后须同时生成并审阅所有使用方，仓库检查会核对生成结果。文件格式、迁移、恢复、回滚及逐插件性能状态见[性能审计](../docs/plugin-performance-audit-2026-10-21.md)。
+`shared/RecordJournal.cs` 是本服独立实现的纯数据日志，不单独作为插件加载。`python3 tools/sync-record-journal.py` 将其嵌入 TankChallengeLoot、OilRigCards、HeliChallenge、MeteorShower、MobileEventRewards、GuessNumber、DailyRewards 和 ZaoPills.Storage；药丸再执行 `python3 tools/build-zao-pills.py`。修改共用实现后须同时生成并审阅所有使用方，仓库检查会核对生成结果。文件格式、迁移、恢复、回滚及逐插件性能状态见[性能审计](../docs/plugin-performance-audit-2026-10-21.md)。
 
-`shared/RewardFrameBudget.cs` 通过主线程 AppDomain 中的整数数组让坦克奖励、科学家生成/初始化、武直与猜数字奖励共享帧槽，跨插件重载保留同一帧占用，不持有旧插件或游戏对象。修改后执行 `python3 tools/sync-reward-frame-budget.py`；它限制相关工作每帧处理量，不能限制 Rust 原生死亡流程或单次磁盘同步的耗时。
+`shared/RewardFrameBudget.cs` 通过主线程 AppDomain 中的整数数组让坦克奖励、科学家生成/初始化、武直/猜数字奖励与每日被动进度写入共享帧槽，跨插件重载保留同一帧占用，不持有旧插件或游戏对象。修改后执行 `python3 tools/sync-reward-frame-budget.py`；它限制相关工作每帧处理量，不能限制 Rust 原生死亡流程或单次磁盘同步的耗时。

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.IO;
+using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Oxide.Core;
@@ -11,7 +13,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Daily Rewards", "OWALabuy", "0.4.1")]
+    [Info("Daily Rewards", "OWALabuy", "0.5.0")]
     [Description("Daily sign-in, playtime rewards and a free draw in one panel.")]
     public class DailyRewards : RustPlugin
     {
@@ -165,6 +167,8 @@ namespace Oxide.Plugins
 
         private sealed class SavedData
         {
+            public string Epoch;
+            public long Sequence;
             public long NextTicketId = 1;
             public long NextClaimId = 1;
             public Dictionary<ulong, PlayerRecord> Players = new Dictionary<ulong, PlayerRecord>();
@@ -230,7 +234,7 @@ namespace Oxide.Plugins
             if (claim.State == "pending") counts.Pending--; else if (claim.State == "delivering") counts.Review--;
             if (unpaidByPlayer.TryGetValue(claim.PlayerId, out var pending))
             { pending.Remove(claim); if (pending.Count == 0) unpaidByPlayer.Remove(claim.PlayerId); }
-            claim.State = state; AddUnpaidClaim(claim);
+            claim.State = state; AddUnpaidClaim(claim); DirtyClaim(claim);
         }
         private IEnumerable<Claim> UnpaidClaims(ulong player, bool oldestFirst = false)
         {
@@ -276,11 +280,11 @@ namespace Oxide.Plugins
         }
         private void RebuildTicketIndexes(DateTime now)
         {
-            availableByPlayer.Clear(); pendingByPlayer.Clear(); ticketExpiry.Clear(); ticketsById.Clear(); pendingEventTickets.Clear(); ticketIndexUtc = now;
+            availableByPlayer.Clear(); pendingByPlayer.Clear(); ticketExpiry.Clear(); ticketsById.Clear(); ticketPositions.Clear(); pendingEventTickets.Clear(); ticketIndexUtc = now;
             foreach (var ticket in data.Tickets)
             {
                 if (ticket == null || ticket.Id < 1 || ticket.PlayerId == 0 || ticketsById.ContainsKey(ticket.Id)) throw new Exception("Invalid/duplicate ticket identity.");
-                IndexTicket(ticket);
+                ticketPositions.Add(ticket.Id, ticketPositions.Count); IndexTicket(ticket);
             }
             if (ticketsById.Count > 0 && data.NextTicketId <= ticketsById.Keys.Max()) throw new Exception("Ticket counter overlaps existing IDs.");
         }
@@ -311,9 +315,184 @@ namespace Oxide.Plugins
         private void RebuildDailyIndexes(DateTime now)
         {
             claimsById.Clear(); unpaidByPlayer.Clear(); claimCounts.Clear(); claimsBySource.Clear(); eventClaimsIndex.Clear(); latestDrawIndex.Clear();
-            foreach (var claim in data.Claims) IndexNewClaim(claim);
+            claimPositions.Clear();
+            foreach (var claim in data.Claims) { claimPositions.Add(claim.Id, claimPositions.Count); IndexNewClaim(claim); }
             if (claimsById.Count > 0 && data.NextClaimId <= claimsById.Keys.Max()) throw new Exception("Claim counter overlaps existing IDs.");
             RebuildTicketIndexes(now);
+        }
+        // BEGIN DAILY JOURNAL STATE
+        private RecordJournal dailyJournal;
+        private bool dailyStorageFailed, dailyFlushScheduled;
+        private const int MaximumDirtyActors = 4096;
+        private readonly HashSet<ulong> dirtyActors = new HashSet<ulong>(), dirtyRecords = new HashSet<ulong>();
+        private readonly Dictionary<ulong, HashSet<long>> dirtyClaims = new Dictionary<ulong, HashSet<long>>(), dirtyTickets = new Dictionary<ulong, HashSet<long>>();
+        private readonly Dictionary<ulong, HashSet<string>> dirtyEventClaims = new Dictionary<ulong, HashSet<string>>();
+        private readonly HashSet<string> dirtyEventWipes = new HashSet<string>();
+        private readonly Dictionary<long, int> claimPositions = new Dictionary<long, int>(), ticketPositions = new Dictionary<long, int>();
+        // END DAILY JOURNAL STATE
+        private sealed class DailyDelta
+        {
+            public PlayerRecord Record;
+            public List<Claim> Claims = new List<Claim>();
+            public List<Ticket> Tickets = new List<Ticket>();
+            public List<string> EventClaims = new List<string>();
+        }
+        private sealed class DailyMeta
+        {
+            public long NextClaimId, NextTicketId;
+            public Dictionary<string, string> EventWipes = new Dictionary<string, string>();
+        }
+        private void FailDailyStorage(Exception ex)
+        { ready = false; dailyStorageFailed = true; dailyFlushScheduled = false; PrintError("Daily storage closed; original files preserved: " + ex); }
+        private bool DirtyActor(ulong actor)
+        {
+            if (dailyStorageFailed) return false;
+            if (actor == 0 || !dirtyActors.Contains(actor) && dirtyActors.Count >= MaximumDirtyActors)
+            { FailDailyStorage(new Exception("Dirty player capacity exceeded.")); return false; }
+            dirtyActors.Add(actor); return true;
+        }
+        private void DirtyRecord(ulong actor)
+        { if (DirtyActor(actor)) dirtyRecords.Add(actor); }
+        private void DirtyClaim(Claim claim)
+        {
+            if (!DirtyActor(claim.PlayerId)) return;
+            if (!dirtyClaims.TryGetValue(claim.PlayerId, out var ids)) dirtyClaims.Add(claim.PlayerId, ids = new HashSet<long>());
+            ids.Add(claim.Id);
+        }
+        private void DirtyTicket(Ticket ticket)
+        {
+            if (!DirtyActor(ticket.PlayerId)) return;
+            if (!dirtyTickets.TryGetValue(ticket.PlayerId, out var ids)) dirtyTickets.Add(ticket.PlayerId, ids = new HashSet<long>());
+            ids.Add(ticket.Id);
+        }
+        private void DirtyEventClaim(ulong actor, string key)
+        {
+            if (!DirtyActor(actor)) return;
+            if (!dirtyEventClaims.TryGetValue(actor, out var keys)) dirtyEventClaims.Add(actor, keys = new HashSet<string>());
+            keys.Add(key);
+        }
+        private DailyDelta PlayerDelta(ulong actor)
+        {
+            var delta = new DailyDelta();
+            if (dirtyRecords.Contains(actor)) delta.Record = data.Players[actor];
+            if (dirtyClaims.TryGetValue(actor, out var claims)) foreach (long id in claims.OrderBy(id => id)) delta.Claims.Add(claimsById[id]);
+            if (dirtyTickets.TryGetValue(actor, out var tickets)) foreach (long id in tickets.OrderBy(id => id)) delta.Tickets.Add(ticketsById[id]);
+            if (dirtyEventClaims.TryGetValue(actor, out var keys)) delta.EventClaims.AddRange(keys);
+            return delta;
+        }
+        private void ClearActorDirty(ulong actor)
+        { dirtyActors.Remove(actor); dirtyRecords.Remove(actor); dirtyClaims.Remove(actor); dirtyTickets.Remove(actor); dirtyEventClaims.Remove(actor); }
+        private void ReplayDailyRecord(string key, JToken value)
+        {
+            if (key == "meta")
+            {
+                var meta = value.ToObject<DailyMeta>();
+                if (meta == null || meta.EventWipes == null || meta.NextClaimId < data.NextClaimId || meta.NextTicketId < data.NextTicketId) throw new Exception("Invalid daily journal counters.");
+                data.NextClaimId = meta.NextClaimId; data.NextTicketId = meta.NextTicketId;
+                foreach (var wipe in meta.EventWipes)
+                { if (string.IsNullOrEmpty(wipe.Key) || string.IsNullOrEmpty(wipe.Value)) throw new Exception("Invalid event binding."); data.EventWipes[wipe.Key] = wipe.Value; }
+                return;
+            }
+            if (!key.StartsWith("p:", StringComparison.Ordinal) || !ulong.TryParse(key.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out ulong actor) || actor == 0 || key != "p:" + actor.ToString(CultureInfo.InvariantCulture)) throw new Exception("Invalid daily journal player.");
+            var delta = value.ToObject<DailyDelta>();
+            if (delta == null || delta.Claims == null || delta.Tickets == null || delta.EventClaims == null) throw new Exception("Missing daily journal records.");
+            if (delta.Record != null) data.Players[actor] = delta.Record;
+            foreach (var claim in delta.Claims)
+            {
+                if (claim == null || claim.Id < 1 || claim.PlayerId != actor) throw new Exception("Daily claim/player mismatch.");
+                if (claimPositions.TryGetValue(claim.Id, out int position))
+                { if (data.Claims[position].PlayerId != actor) throw new Exception("Claim owner changed in journal."); data.Claims[position] = claim; }
+                else { claimPositions.Add(claim.Id, data.Claims.Count); data.Claims.Add(claim); }
+            }
+            foreach (var ticket in delta.Tickets)
+            {
+                if (ticket == null || ticket.Id < 1 || ticket.PlayerId != actor) throw new Exception("Daily ticket/player mismatch.");
+                if (ticketPositions.TryGetValue(ticket.Id, out int position))
+                { if (data.Tickets[position].PlayerId != actor) throw new Exception("Ticket owner changed in journal."); data.Tickets[position] = ticket; }
+                else { ticketPositions.Add(ticket.Id, data.Tickets.Count); data.Tickets.Add(ticket); }
+            }
+            foreach (string eventClaim in delta.EventClaims)
+            {
+                if (string.IsNullOrEmpty(eventClaim) || !eventClaim.EndsWith("|" + actor.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)) throw new Exception("Daily event/player mismatch.");
+                data.EventClaims.Add(eventClaim);
+            }
+        }
+        private void ValidateDailyData()
+        {
+            if (data == null || data.Players == null || data.Tickets == null || data.Claims == null || data.EventWipes == null || data.EventClaims == null ||
+                data.Sequence < 0 || data.NextClaimId < 1 || data.NextTicketId < 1) throw new Exception("Invalid daily ledger.");
+            foreach (var pair in data.Players)
+            {
+                var record = pair.Value;
+                if (pair.Key == 0 || record == null || record.CycleNumber < 1 || record.CycleProgress < 0 || record.CycleProgress > 7 ||
+                    record.LastCycleDay < 0 || record.LastCycleDay > 8 || double.IsNaN(record.Seconds) || double.IsInfinity(record.Seconds) || record.Seconds < 0)
+                    throw new Exception("Invalid daily player progress.");
+            }
+        }
+        private void WriteDailySnapshot(long sequence)
+        {
+            data.Sequence = sequence;
+            string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json"), temporary = path + ".tmp";
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(data, Formatting.Indented));
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+            if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path);
+        }
+        private void OpenDailyJournal()
+        {
+            ValidateDailyData(); RebuildDailyIndexes(DateTime.UtcNow);
+            string journalPath = Path.Combine(Interface.Oxide.DataDirectory, Name + ".journal");
+            if (string.IsNullOrEmpty(data.Epoch))
+            {
+                if (File.Exists(journalPath) && new FileInfo(journalPath).Length > 0) throw new Exception("Unbound daily journal.");
+                data.Epoch = Guid.NewGuid().ToString("N"); WriteDailySnapshot(0);
+            }
+            if (!Guid.TryParseExact(data.Epoch, "N", out _)) throw new Exception("Invalid daily ledger epoch.");
+            dailyJournal = new RecordJournal(journalPath, data.Epoch, data.Sequence, ReplayDailyRecord);
+            ValidateDailyData(); RebuildDailyIndexes(DateTime.UtcNow);
+            dailyJournal.Checkpoint(WriteDailySnapshot);
+        }
+        private bool CommitDailyActors(ulong[] actors)
+        {
+            if (dailyStorageFailed || dailyJournal == null || data == null) return false;
+            try
+            {
+                var values = new Dictionary<string, object>();
+                foreach (ulong actor in actors) if (dirtyActors.Contains(actor)) values.Add("p:" + actor.ToString(CultureInfo.InvariantCulture), PlayerDelta(actor));
+                if (values.Count == 0 && dirtyEventWipes.Count == 0) return true;
+                var meta = new DailyMeta { NextClaimId = data.NextClaimId, NextTicketId = data.NextTicketId };
+                foreach (string key in dirtyEventWipes) meta.EventWipes.Add(key, data.EventWipes[key]);
+                values.Add("meta", meta);
+                dailyJournal.Append(values);
+                foreach (ulong actor in actors) ClearActorDirty(actor);
+                dirtyEventWipes.Clear(); return true;
+            }
+            catch (Exception ex) { FailDailyStorage(ex); return false; }
+        }
+        private bool SaveData(ulong actor) { return CommitDailyActors(new[] { actor }); }
+        private bool SaveDailyMeta() { return CommitDailyActors(Array.Empty<ulong>()); }
+        private void ScheduleDailyFlush()
+        {
+            if (!ready || dailyStorageFailed || dailyFlushScheduled || dirtyActors.Count == 0) return;
+            dailyFlushScheduled = true; timer.Once(.02f, ContinueDailyFlush);
+        }
+        private void ContinueDailyFlush()
+        {
+            dailyFlushScheduled = false;
+            if (!ready || dailyStorageFailed || dirtyActors.Count == 0) return;
+            if (!RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleDailyFlush(); return; }
+            // Passive playtime progress only. Reward/currency operations synchronously commit their own player first.
+            if (!CommitDailyActors(dirtyActors.Take(32).ToArray())) return;
+            ScheduleDailyFlush();
+        }
+        private void CheckpointDaily()
+        {
+            if (dailyStorageFailed || dailyJournal == null || data == null) return;
+            while (dirtyActors.Count > 0) if (!CommitDailyActors(dirtyActors.Take(32).ToArray())) return;
+            if (!SaveDailyMeta()) return;
+            try { dailyJournal.Checkpoint(WriteDailySnapshot); }
+            catch (Exception ex) { FailDailyStorage(ex); }
         }
         private Settings settings;
         private SavedData data;
@@ -530,9 +709,9 @@ namespace Oxide.Plugins
         private void Init()
         {
             RegisterMessages();
-            try { data = Interface.Oxide.DataFileSystem.ReadObject<SavedData>(Name) ?? new SavedData(); }
-            catch (Exception ex) { PrintError("Daily data unreadable; disabled to protect rewards: " + ex); return; }
-            if (data.Players == null || data.Tickets == null || data.Claims == null)
+            try { string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json"); data = File.Exists(path) ? JsonConvert.DeserializeObject<SavedData>(File.ReadAllText(path)) : new SavedData(); }
+            catch (Exception ex) { data = null; FailDailyStorage(ex); return; }
+            if (data == null || data.Players == null || data.Tickets == null || data.Claims == null)
             { PrintError("Daily data is incomplete; disabled to protect rewards."); data = null; return; }
             if (data.EventWipes == null) data.EventWipes = new Dictionary<string, string>();
             if (data.EventClaims == null) data.EventClaims = new HashSet<string>();
@@ -544,8 +723,8 @@ namespace Oxide.Plugins
                         record.CycleProgress > 7 || record.LastCycleDay < 0 || record.LastCycleDay > 8)
                     { PrintError("Eight-day progress is invalid; disabled to protect rewards."); data = null; break; }
             if (data != null)
-                try { RebuildDailyIndexes(DateTime.UtcNow); }
-                catch (Exception ex) { PrintError("Daily indexes invalid; original data preserved: " + ex); data = null; }
+                try { OpenDailyJournal(); }
+                catch (Exception ex) { FailDailyStorage(ex); data = null; }
         }
 
         private void OnServerInitialized()
@@ -562,8 +741,8 @@ namespace Oxide.Plugins
                     DateTime.UtcNow >= EventTime(gift.Schedule.StartUtc, DateTime.MinValue) &&
                     DateTime.UtcNow < EventTime(gift.Schedule.EndUtc, DateTime.MaxValue) &&
                     !data.EventWipes.ContainsKey(gift.Id))
-                { data.EventWipes[gift.Id] = wipe; bound = true; }
-            if (bound && !SaveData()) return;
+                { data.EventWipes[gift.Id] = wipe; dirtyEventWipes.Add(gift.Id); bound = true; }
+            if (bound && !SaveDailyMeta()) return;
             ready = true;
             foreach (var player in BasePlayer.activePlayerList) TrackPlayer(player);
             timer.Every(10f, Tick);
@@ -589,10 +768,11 @@ namespace Oxide.Plugins
         {
             foreach (var player in BasePlayer.activePlayerList) if (player != null)
             { CuiHelper.DestroyUi(player, Panel); CuiHelper.DestroyUi(player, EventPanel); }
-            SaveData();
+            CheckpointDaily();
+            ready = false; dailyFlushScheduled = false;
         }
 
-        private void OnServerSave() => SaveData();
+        private void OnServerSave() => CheckpointDaily();
 
         private void OnPlayerConnected(BasePlayer player)
         {
@@ -612,20 +792,20 @@ namespace Oxide.Plugins
                     if (claim.State == "pending") { due = true; break; }
             if (!due)
             {
-                if (ActivateTickets(player.userID, now) && !SaveData()) return;
+                if (ActivateTickets(player.userID, now) && !SaveData(player.userID)) return;
                 var ticket = OldestTicket(player.userID, now);
                 due = ticket != null && (ticket.ExpiresUtc - now).TotalHours <= 24;
             }
             if (!due) return;
-            record.ReminderDay = record.Day;
-            if (SaveData()) SendReply(player, Msg("Reminder", player));
+            record.ReminderDay = record.Day; DirtyRecord(player.userID);
+            if (SaveData(player.userID)) SendReply(player, Msg("Reminder", player));
         }
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null) return;
             Sample(player, DateTime.UtcNow, true);
-            if (ready) SaveData();
+            if (ready) SaveData(player.userID);
             lastActivity.Remove(player.userID);
             lastSample.Remove(player.userID);
             openPanels.Remove(player.userID);
@@ -670,11 +850,11 @@ namespace Oxide.Plugins
                     now >= EventTime(gift.Schedule.StartUtc, DateTime.MinValue) &&
                     now < EventTime(gift.Schedule.EndUtc, DateTime.MaxValue) &&
                     !data.EventWipes.ContainsKey(gift.Id))
-                { data.EventWipes[gift.Id] = SaveRestore.WipeId; bound = true; }
-            if (bound && !SaveData()) return;
+                { data.EventWipes[gift.Id] = SaveRestore.WipeId; dirtyEventWipes.Add(gift.Id); bound = true; }
+            if (bound && !SaveDailyMeta()) return;
             foreach (var player in BasePlayer.activePlayerList) Sample(player, now);
             ticks++;
-            if (ticks % 6 == 0) SaveData();
+            if (ticks % 6 == 0) ScheduleDailyFlush();
             if (ticks % 3 == 0)
                 foreach (var player in BasePlayer.activePlayerList)
                     if (player != null && openPanels.Contains(player.userID)) ShowPanel(player);
@@ -691,7 +871,7 @@ namespace Oxide.Plugins
             if (player.IsSleeping() || player.IsDead() || player.IsFlying) return;
             if (!lastActivity.TryGetValue(player.userID, out var active) ||
                 (now - active).TotalMinutes >= settings.IdleMinutes) return;
-            record.Seconds += elapsed;
+            record.Seconds += elapsed; if (elapsed > 0d) DirtyRecord(player.userID);
             bool changed = false;
             if (!record.LoginCounted && record.Seconds >= settings.SignInMinutes * 60)
             { record.LoginCounted = true; record.LifetimeLoginDays++; changed = true; }
@@ -706,7 +886,7 @@ namespace Oxide.Plugins
                 if (i > 0) AddTicket(player.userID, "playtime-" + thresholds[i] + "-" + record.Day, now);
                 changed = true;
             }
-            if (changed) SaveData();
+            if (changed) { DirtyRecord(player.userID); SaveData(player.userID); }
         }
 
         private string DayKey(DateTime utc) => utc.AddHours(ShanghaiOffsetHours - settings.ResetHour).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
@@ -722,7 +902,7 @@ namespace Oxide.Plugins
         private PlayerRecord Record(ulong id, DateTime now)
         {
             if (!data.Players.TryGetValue(id, out var record))
-            { record = new PlayerRecord(); data.Players[id] = record; }
+            { record = new PlayerRecord(); data.Players[id] = record; DirtyRecord(id); }
             string day = DayKey(now);
             if (record.Day != day)
             {
@@ -730,7 +910,7 @@ namespace Oxide.Plugins
                 record.Seconds = 0;
                 record.Signed = false;
                 record.LoginCounted = false;
-                record.Milestones = 0;
+                record.Milestones = 0; DirtyRecord(id);
             }
             return record;
         }
@@ -741,7 +921,7 @@ namespace Oxide.Plugins
             var ticket = new Ticket { Id = data.NextTicketId++, PlayerId = id,
                 Source = source, PoolId = "daily", EarnedUtc = now,
                 ExpiresUtc = NextResetUtc(now).AddDays(settings.TicketDays - 1) };
-            data.Tickets.Add(ticket); IndexTicket(ticket);
+            data.Tickets.Add(ticket); IndexTicket(ticket); DirtyTicket(ticket);
         }
 
         private void GrantEventTicket(ulong id, string source, DrawGrant grant, DateTime now)
@@ -749,7 +929,7 @@ namespace Oxide.Plugins
             var ticket = new Ticket { Id = data.NextTicketId++, PlayerId = id, Source = source,
                 PoolId = grant.PoolId, EarnedUtc = now, LifetimeResetCycles = grant.LifetimeResetCycles,
                 PendingActivation = true };
-            data.Tickets.Add(ticket); IndexTicket(ticket);
+            data.Tickets.Add(ticket); IndexTicket(ticket); DirtyTicket(ticket);
             ActivateTickets(id, now);
         }
 
@@ -763,7 +943,7 @@ namespace Oxide.Plugins
             {
                 ticket.PendingActivation = false;
                 ticket.ExpiresUtc = NextResetUtc(now).AddDays(ticket.LifetimeResetCycles - 1);
-                IndexTicket(ticket);
+                IndexTicket(ticket); DirtyTicket(ticket);
                 changed = true;
                 slots--;
             }
@@ -788,7 +968,7 @@ namespace Oxide.Plugins
                 Shortname = reward.Shortname, Amount = reward.Amount, NameZh = reward.NameZh,
                 NameEn = reward.NameEn, HeliTier = reward.HeliTier,
                 State = "pending", CreatedUtc = now };
-            data.Claims.Add(claim); IndexNewClaim(claim);
+            data.Claims.Add(claim); IndexNewClaim(claim); DirtyClaim(claim);
             return claim;
         }
 
@@ -798,18 +978,6 @@ namespace Oxide.Plugins
             foreach (var reward in settings.DrawPool)
             { roll -= reward.Weight; if (roll < 0) return reward; }
             return settings.DrawPool[settings.DrawPool.Count - 1];
-        }
-
-        private bool SaveData()
-        {
-            if (data == null) return false;
-            try { Interface.Oxide.DataFileSystem.WriteObject(Name, data); return true; }
-            catch (Exception ex)
-            {
-                ready = false;
-                PrintError("Unable to save DailyRewards data; disabled until repaired: " + ex);
-                return false;
-            }
         }
 
         private bool IsServerMenuAvailable() => ready && settings != null && settings.Enabled;
@@ -963,8 +1131,8 @@ namespace Oxide.Plugins
             int grantIndex = 0;
             foreach (var grant in gift.Rewards.DrawGrants)
                 for (int i = 0; i < grant.Count; i++) GrantEventTicket(player.userID, source + "-ticket-" + grantIndex++, grant, now);
-            data.EventClaims.Add(key);
-            if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
+            data.EventClaims.Add(key); DirtyEventClaim(player.userID, key);
+            if (!SaveData(player.userID)) { notices[player.userID] = Msg("Unavailable", player); return; }
             foreach (var claim in claims) { TryDeliver(player, claim); if (!ready) break; }
             if (ready && !notices.ContainsKey(player.userID))
                 notices[player.userID] = English(player) ? "Claim recorded. Pending rewards remain available." : "领取已登记，待发奖励可继续领取。";
@@ -976,7 +1144,7 @@ namespace Oxide.Plugins
             if (player == null || !player.IsConnected || !eventSessions.TryGetValue(player.userID, out session)) return;
             CuiHelper.DestroyUi(player, EventPanel);
             var now = DateTime.UtcNow;
-            if (ActivateTickets(player.userID, now)) SaveData();
+            if (ActivateTickets(player.userID, now)) SaveData(player.userID);
             var list = VisibleEvents(player.userID, now);
             bool english = English(player);
             session.Token = UnityEngine.Random.Range(100000, 999999999);
@@ -1134,7 +1302,8 @@ namespace Oxide.Plugins
             record.LastCycleDay = cycleDay;
             if (cycleDay == 8) { record.CycleProgress = 0; record.CycleNumber++; }
             else record.CycleProgress = cycleDay;
-            if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
+            DirtyRecord(player.userID);
+            if (!SaveData(player.userID)) { notices[player.userID] = Msg("Unavailable", player); return; }
             foreach (var claim in claims) { TryDeliver(player, claim); if (!ready) break; }
         }
 
@@ -1143,14 +1312,14 @@ namespace Oxide.Plugins
             if (lastDrawRequest.TryGetValue(player.userID, out var last) && (now - last).TotalSeconds < 2)
             { notices[player.userID] = Msg("DrawBusy", player); return; }
             lastDrawRequest[player.userID] = now;
-            if (ActivateTickets(player.userID, now) && !SaveData()) return;
+            if (ActivateTickets(player.userID, now) && !SaveData(player.userID)) return;
             var ticket = OldestTicket(player.userID, now);
             if (ticket == null) { notices[player.userID] = Msg("NoTickets", player); return; }
             var prize = DrawReward();
             var claim = CreateClaim(player.userID, "draw-" + ticket.Id, prize, now);
-            ticket.DrawClaimId = claim.Id; IndexTicket(ticket);
+            ticket.DrawClaimId = claim.Id; IndexTicket(ticket); DirtyTicket(ticket);
             ActivateTickets(player.userID, now);
-            if (!SaveData()) { notices[player.userID] = Msg("Unavailable", player); return; }
+            if (!SaveData(player.userID)) { notices[player.userID] = Msg("Unavailable", player); return; }
             TryDeliver(player, claim);
             results[player.userID] = string.Format(Msg("DrawResult", player), claim.Amount, RewardName(claim, player)) +
                 (claim.State == "paid" && ready ? "" : "\n" + Msg(claim.State == "delivering" || !ready ? "NeedsReview" : "DrawPending", player));
@@ -1179,13 +1348,13 @@ namespace Oxide.Plugins
             {
                 if (Economics == null) { DeliveryNotice(player, "EconomicsMissing"); return; }
                 SetClaimState(claim, "delivering");
-                if (!SaveData()) return;
+                if (!SaveData(player.userID)) return;
                 object result = null;
                 try { result = Economics.Call("Deposit", player.UserIDString, (double)claim.Amount); }
                 catch (Exception ex) { PrintError("Economics deposit claim " + claim.Id + ": " + ex); }
                 if (Equals(result, true)) SetClaimState(claim, "paid");
                 else if (Equals(result, false)) SetClaimState(claim, "pending");
-                if (!SaveData()) return;
+                if (!SaveData(player.userID)) return;
                 if (claim.State == "pending") DeliveryNotice(player, "DeliveryUnavailable");
                 if (claim.State == "delivering")
                 { DeliveryNotice(player, "NeedsReview"); PrintWarning("Unknown Economics result for claim " + claim.Id); }
@@ -1230,14 +1399,14 @@ namespace Oxide.Plugins
                 left -= amount;
             }
             SetClaimState(claim, "delivering");
-            if (!SaveData()) { foreach (var item in items) item.Remove(); return; }
+            if (!SaveData(player.userID)) { foreach (var item in items) item.Remove(); return; }
             int moved = 0;
             foreach (var item in items)
             { if (!item.MoveToContainer(main)) break; moved++; }
             for (int i = moved; i < items.Count; i++) items[i].Remove();
             if (moved == 0) SetClaimState(claim, "pending");
             else if (moved == items.Count) SetClaimState(claim, "paid");
-            if (!SaveData()) return;
+            if (!SaveData(player.userID)) return;
             if (claim.State == "pending") DeliveryNotice(player, "InventoryFull");
             if (claim.State == "delivering")
             { DeliveryNotice(player, "NeedsReview"); PrintWarning("Partial item delivery for claim " + claim.Id); }
@@ -1468,7 +1637,7 @@ namespace Oxide.Plugins
             {
                 string old = claim.State;
                 SetClaimState(claim, arg.Args[1].ToString() == "paid" ? "paid" : "pending");
-                if (!SaveData()) { SetClaimState(claim, old); arg.ReplyWith("Save failed; no delivery attempted."); return; }
+                if (!SaveData(claim.PlayerId)) { SetClaimState(claim, old); arg.ReplyWith("Save failed; no delivery attempted."); return; }
                 arg.ReplyWith("Claim " + id + " set to " + claim.State + ".");
                 return;
             }
@@ -1543,5 +1712,124 @@ namespace Oxide.Plugins
             lang.RegisterMessages(zh, this, "zh");
             lang.RegisterMessages(zh, this, "zh-CN");
         }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }

@@ -13,6 +13,8 @@ using System;using System.Linq;using System.Collections.Generic;using System.Glo
 class BasePlayer{}static class SaveRestore{public static string WipeId="wipe-A";}
 class CountingList<T>:List<T>{public static int Visits;public new IEnumerator<T> GetEnumerator(){foreach(var item in (List<T>)this){Visits++;yield return item;}}}
 class Test{
+ private readonly Dictionary<long,int> claimPositions=new(),ticketPositions=new();
+ void DirtyClaim(Claim c){}void DirtyTicket(Ticket t){}void DirtyRecord(ulong id){}
  const int ShanghaiOffsetHours=8;Settings settings=new();SavedData data=new();string Msg(string key,BasePlayer p)=>key;
  MEMBERS
  static int checks;static void Check(bool yes,string message){checks++;if(!yes)throw new Exception(message);}
