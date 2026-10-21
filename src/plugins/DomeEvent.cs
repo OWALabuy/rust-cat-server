@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("DomeEvent", "OWALabuy", "0.1.6")]
+    [Info("DomeEvent", "OWALabuy", "0.2.0")]
     [Description("Opt-in, layout-gated Dome PVE event. Offline first implementation; disabled by default.")]
     public sealed class DomeEvent : RustPlugin
     {
@@ -27,6 +27,9 @@ namespace Oxide.Plugins
         private Harmony harmony;
         private Settings settings;
         private Ledger ledger;
+        private RecordJournal domeJournal;
+        private readonly Dictionary<ulong, Claim> dirtyClaims = new Dictionary<ulong, Claim>();
+        private string DomePath => System.IO.Path.Combine(Interface.Oxide.DataDirectory, DataName + ".json");
         private bool storageHealthy, patchesReady, unloading, cleaning, spawningRewards, generatingNpcs;
         private static readonly FieldInfo MonumentsField = typeof(TerrainPath).GetField("Monuments", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private MonumentInfo monument;
@@ -167,12 +170,21 @@ namespace Oxide.Plugins
         }
         private sealed class Ledger
         {
+            public string Epoch;
+            public long Sequence;
             public int Version = 1;
             public string SaveIdentity;
             public Session Current;
             public double NextOpen;
             public int ScheduleVersion;
             public Dictionary<ulong, Claim> Entities = new Dictionary<ulong, Claim>();
+        }
+        private sealed class SessionState
+        {
+            [JsonProperty(Required = Required.Always)] public string SaveIdentity;
+            [JsonProperty(Required = Required.AllowNull)] public Session Current;
+            [JsonProperty(Required = Required.Always)] public double NextOpen;
+            [JsonProperty(Required = Required.Always)] public int ScheduleVersion;
         }
         protected override void LoadDefaultConfig() { settings = new Settings(); Config.WriteObject(settings, true); }
         protected override void LoadConfig()
@@ -186,8 +198,8 @@ namespace Oxide.Plugins
             instance = this;
             try
             {
-                ledger = Interface.Oxide.DataFileSystem.ReadObject<Ledger>(DataName) ?? new Ledger();
-                if (ledger.Version != 1 || ledger.Entities == null) throw new Exception("Unsupported or invalid ledger");
+                ledger = System.IO.File.Exists(DomePath) ? JsonConvert.DeserializeObject<Ledger>(System.IO.File.ReadAllText(DomePath)) : new Ledger();
+                OpenDomeJournal();
                 storageHealthy = true;
             }
             catch (Exception ex) { ledger = new Ledger(); storageHealthy = false; PrintError("Unreadable ledger; closed without overwrite: " + ex.Message); }
@@ -201,8 +213,9 @@ namespace Oxide.Plugins
             if (ledger.SaveIdentity != saveIdentity)
             {
                 // A wipe can reuse both net IDs and prefabs: NEVER bind or delete old records.
-                ledger = new Ledger { SaveIdentity = saveIdentity, NextOpen = Now, ScheduleVersion = 1 };
-                Save();
+                ledger = new Ledger { SaveIdentity = saveIdentity, NextOpen = Now, ScheduleVersion = 1, Epoch = ledger.Epoch, Sequence = domeJournal.Sequence };
+                dirtyClaims.Clear();
+                if (!CheckpointDome(true)) return;
             }
             if (ledger.ScheduleVersion < 1)
             {
@@ -213,6 +226,7 @@ namespace Oxide.Plugins
                 if (!Save()) return;
             }
             RestoreClaims();
+            if (!CheckpointDome(true)) return;
             patchesReady = InstallPatches();
             ResolveLayout();
             if (patchesReady) RestoreQuarantine();
@@ -235,22 +249,109 @@ namespace Oxide.Plugins
                 Finish(false, "插件卸载：未完成活动取消");
             foreach (var id in uiPlayers.ToArray()) HideUi(BasePlayer.FindByID(id));
             if (Current != null) RemoveZone();
-            QuarantineRetained(); KillMarkers(); Save();
+            QuarantineRetained(); CheckpointDome(true); KillMarkers(); CheckpointDome();
             harmony?.UnpatchAll(PatchId); containerOwners.Clear(); entityContainers.Clear(); instance = null;
         }
         private bool Save()
         {
             if (!storageHealthy) return false;
-            try { Interface.Oxide.DataFileSystem.WriteObject(DataName, ledger); return true; }
+            try
+            {
+                var state = new SessionState { SaveIdentity = ledger.SaveIdentity, Current = Current, NextOpen = ledger.NextOpen, ScheduleVersion = ledger.ScheduleVersion };
+                ValidateSessionState(state);
+                var values = new Dictionary<string, object> { ["state"] = state };
+                foreach (var pair in dirtyClaims)
+                {
+                    if (pair.Value != null)
+                    {
+                        ValidateClaim(pair.Key, pair.Value);
+                        if (!ledger.Entities.TryGetValue(pair.Key, out var current) || !ReferenceEquals(current, pair.Value)) throw new Exception("Replaced Dome claim");
+                    }
+                    else if (ledger.Entities.ContainsKey(pair.Key)) throw new Exception("Dome tombstone still has a live claim");
+                    values.Add(pair.Key.ToString(CultureInfo.InvariantCulture), pair.Value);
+                }
+                domeJournal.Append(values); dirtyClaims.Clear(); return true;
+            }
             catch (Exception ex) { storageHealthy = false; PrintError("Ledger write failed; fail closed: " + ex.Message); return false; }
         }
+        private void MarkClaim(Claim claim)
+        {
+            if (claim != null && claim.Id != 0 && ledger.Entities.TryGetValue(claim.Id, out var current) && ReferenceEquals(current, claim)) dirtyClaims[claim.Id] = claim;
+        }
+        private void RemoveClaim(ulong id, Claim expected)
+        {
+            if (!ledger.Entities.TryGetValue(id, out var current) || !ReferenceEquals(current, expected)) return;
+            ledger.Entities.Remove(id); dirtyClaims[id] = null;
+        }
+        private static bool FiniteTime(double value) => value >= 0 && !double.IsNaN(value) && !double.IsInfinity(value);
+        private static void ValidateSessionState(SessionState state)
+        {
+            if (state == null || !FiniteTime(state.NextOpen) || state.ScheduleVersion < 0) throw new Exception("Invalid Dome schedule");
+            var s = state.Current;
+            if (s != null && (string.IsNullOrEmpty(s.Id) || !Enum.IsDefined(typeof(Phase), s.Phase) || s.Members == null || s.Npcs == null || s.HeliBoxes == null ||
+                s.DefeatedNpcs == null || !FiniteTime(s.OpenUntil) || !FiniteTime(s.AbsentUntil) || !FiniteTime(s.LootUntil))) throw new Exception("Invalid Dome session");
+        }
+        private static void ValidateClaim(ulong id, Claim claim)
+        {
+            if (id == 0 || claim == null || claim.Id != id || claim.Token == 0 || string.IsNullOrEmpty(claim.EventId) || string.IsNullOrEmpty(claim.Prefab) ||
+                claim.Members == null || !Enum.IsDefined(typeof(Kind), claim.Kind)) throw new Exception("Invalid Dome claim");
+        }
+        private void ValidateDomeLedger()
+        {
+            if (ledger == null || ledger.Version != 1 || ledger.Sequence < 0 || ledger.Entities == null) throw new Exception("Invalid Dome ledger");
+            ValidateSessionState(new SessionState { SaveIdentity = ledger.SaveIdentity, Current = Current, NextOpen = ledger.NextOpen, ScheduleVersion = ledger.ScheduleVersion });
+            foreach (var pair in ledger.Entities) ValidateClaim(pair.Key, pair.Value);
+        }
+        private void OpenDomeJournal()
+        {
+            ValidateDomeLedger(); string path = System.IO.Path.ChangeExtension(DomePath, ".journal");
+            if (string.IsNullOrEmpty(ledger.Epoch))
+            {
+                if (ledger.Sequence != 0 || System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length > 0) throw new Exception("Dome journal identity snapshot missing");
+                ledger.Epoch = Guid.NewGuid().ToString("N"); WriteDomeSnapshot(0);
+            }
+            if (!Guid.TryParseExact(ledger.Epoch, "N", out _)) throw new Exception("Invalid Dome journal identity");
+            domeJournal = new RecordJournal(path, ledger.Epoch, ledger.Sequence, (key, value) =>
+            {
+                if (key == "state")
+                {
+                    var state = value.ToObject<SessionState>(); ValidateSessionState(state);
+                    ledger.SaveIdentity = state.SaveIdentity; ledger.Current = state.Current; ledger.NextOpen = state.NextOpen; ledger.ScheduleVersion = state.ScheduleVersion; return;
+                }
+                if (!ulong.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out ulong id) || id == 0) throw new Exception("Invalid Dome claim identity");
+                if (value.Type == Newtonsoft.Json.Linq.JTokenType.Null) { ledger.Entities.Remove(id); return; }
+                var claim = value.ToObject<Claim>(); ValidateClaim(id, claim); ledger.Entities[id] = claim;
+            });
+            ValidateDomeLedger(); domeJournal.Checkpoint(WriteDomeSnapshot);
+        }
+        private void WriteDomeSnapshot(long sequence)
+        {
+            ledger.Sequence = sequence;
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(DomePath));
+            string temporary = DomePath + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(ledger));
+                using (var stream = new System.IO.FileStream(temporary, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
+                { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+                if (System.IO.File.Exists(DomePath)) System.IO.File.Replace(temporary, DomePath, null); else System.IO.File.Move(temporary, DomePath);
+            }
+            finally { if (System.IO.File.Exists(temporary)) System.IO.File.Delete(temporary); }
+        }
+        private bool CheckpointDome(bool force = false)
+        {
+            if (!storageHealthy) return false;
+            try { domeJournal.Checkpoint(WriteDomeSnapshot, force || dirtyClaims.Count > 0); dirtyClaims.Clear(); return true; }
+            catch (Exception ex) { storageHealthy = false; PrintError("Ledger checkpoint failed; fail closed: " + ex.Message); return false; }
+        }
+        private void OnServerSave() => CheckpointDome();
         private void RestoreClaims()
         {
             foreach (var entry in ledger.Entities.ToArray())
             {
                 var e = BaseNetworkable.serverEntities.Find(new NetworkableId(entry.Key)) as BaseEntity;
                 if (e == null || e.IsDestroyed || !Rules.SameIdentity(ledger.SaveIdentity, CurrentSaveIdentity(), entry.Value.Prefab, e.PrefabName, entry.Value.Token, e.OwnerID))
-                { ledger.Entities.Remove(entry.Key); continue; }
+                { RemoveClaim(entry.Key, entry.Value); continue; }
                 live[entry.Key] = e; IndexContainers(e);
                 if (entry.Value.Kind == Kind.Debris || entry.Value.Kind == Kind.Fire || entry.Value.Kind == Kind.Projectile) sourceHistory[e] = entry.Value;
             }
@@ -322,6 +423,7 @@ namespace Oxide.Plugins
             if (e.net == null || e.IsDestroyed) throw new Exception("Entity has no live network identity");
             if (c.Token == 0) c.Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63);
             e.OwnerID = c.Token; c.Id = e.net.ID.Value; ledger.Entities[c.Id] = c; live[c.Id] = e; pending.Remove(e); IndexContainers(e);
+            MarkClaim(c);
             if (!Save()) throw new Exception("Cannot persist entity registration");
         }
         private BaseEntity Spawn(string prefab, Vector3 pos, Kind kind, bool cardCrate = false)
@@ -354,7 +456,7 @@ namespace Oxide.Plugins
             catch
             {
                 if (cardCrate && e is LootContainer box) OilRigCards?.Call("CancelEventCrate", box, Current.Id);
-                pending.Remove(e); c.Killed = true;
+                pending.Remove(e); c.Killed = true; MarkClaim(c);
                 if (e != null && !e.IsDestroyed) e.Kill();
                 throw;
             }
@@ -402,9 +504,9 @@ namespace Oxide.Plugins
             // Defer if ordinary visitors are already using the monument. Never evict them.
             if (BasePlayer.activePlayerList.Any(p => Within(p.transform.position))) return;
             Current?.Members.ForEach(id => HideUi(BasePlayer.FindByID(id)));
-            foreach (var old in ledger.Entities.Values.Where(c => Entity(c.Id) == null).ToArray()) ledger.Entities.Remove(old.Id);
+            foreach (var old in ledger.Entities.Values.Where(c => Entity(c.Id) == null).ToArray()) RemoveClaim(old.Id, old);
             ledger.Current = new Session { Id = Guid.NewGuid().ToString("N"), Phase = Phase.Waiting, OpenUntil = Now + Rules.IdleSeconds };
-            if (!Save() || !MakeZone()) { Finish(false, "活动区域创建失败"); return; }
+            if (!CheckpointDome(true) || !MakeZone()) { Finish(false, "活动区域创建失败"); return; }
             try
             {
                 var crate = Spawn(settings.CratePrefab, Pos(settings.Layout.InsideBox), Kind.InsideBox, true) as HackableLockedCrate;
@@ -428,7 +530,7 @@ namespace Oxide.Plugins
             if (!settings.Enabled || !DependenciesReady() || Current == null || c.EventId != Current.Id || c.Kind != Kind.InsideBox ||
                 player == null || player.IsDead() || !player.IsConnected || !Inside(player)) return false;
             if (!Rules.Claim(Current, Now, Team(player.userID))) return false;
-            foreach (var claim in ledger.Entities.Values.Where(x => x.EventId == Current.Id)) claim.Members = Current.Members.ToList();
+            foreach (var claim in ledger.Entities.Values.Where(x => x.EventId == Current.Id)) { claim.Members = Current.Members.ToList(); MarkClaim(claim); }
             SetCrate(crate, false, true);
             if (!Save()) { Finish(false, "归属保存失败"); return false; }
             try
@@ -456,7 +558,7 @@ namespace Oxide.Plugins
             var box = Entity(id) as LootContainer;
             if (box == null || box.inventory == null || !c.Ready) return false;
             if (box.inventory.itemList.Count != 0) return false;
-            c.Empty = true; Save(); return true;
+            c.Empty = true; MarkClaim(c); Save(); return true;
         }
         private void CheckEnemies()
         {
@@ -544,7 +646,7 @@ namespace Oxide.Plugins
             if (spawningRewards) return true;
             try
             {
-                c.Killed = true;
+                c.Killed = true; MarkClaim(c);
                 spawningRewards = true;
                 heli.Die(hit);
                 if (!Rules.HeliComplete(Current, Current.HeliBoxes.Count)) throw new Exception("Helicopter did not produce exactly four registered boxes");
@@ -560,7 +662,7 @@ namespace Oxide.Plugins
             var c = Find(npc); if (c?.Kind != Kind.Npc) return;
             if (Current?.Phase != Phase.Scientists || c.EventId != Current.Id || cleaning || c.Killed) return;
             if (!Fighter(hit?.InitiatorPlayer)) { Finish(false, "科学家异常死亡，活动取消"); return; }
-            c.Killed = true;
+            c.Killed = true; MarkClaim(c);
             Current.DefeatedNpcs.Add(c.Id); Save();
             if (Rules.BeginSettlement(Current)) { Save(); NextTick(Settle); }
         }
@@ -595,7 +697,9 @@ namespace Oxide.Plugins
                             throw new Exception("Card finalization rejected");
                         Current.CardsFinalized = true;
                         if (!Rules.CommitSettlement(Current, Now) || !Save()) throw new Exception("Settlement commit failed");
-                        Find(inside).Ready = true; Find(top).Ready = true; Save();
+                        var insideClaim = Find(inside); var topClaim = Find(top);
+                        insideClaim.Ready = true; topClaim.Ready = true; MarkClaim(insideClaim); MarkClaim(topClaim);
+                        if (!Save()) throw new Exception("Cannot commit reward access");
                         SetCrate(inside, true, false); SetCrate(top, true, false);
                         Say("大铁球通关！球内和球顶密码箱已开放。20分钟后清理活动箱，未取物品损失。");
                     }
@@ -629,9 +733,9 @@ namespace Oxide.Plugins
                     if (e is LootContainer box && (c.Kind == Kind.InsideBox || c.Kind == Kind.TopBox))
                         OilRigCards?.Call("ReleaseEventCrate", box, s.Id);
                     if (e is PatrolHelicopter h) h.maxCratesToSpawn = 0;
-                    c.Killed = true;
+                    c.Killed = true; MarkClaim(c);
                     if (e != null) e.Kill();
-                    if (!IsBox(c.Kind)) { ledger.Entities.Remove(c.Id); live.Remove(c.Id); }
+                    if (!IsBox(c.Kind)) { RemoveClaim(c.Id, c); live.Remove(c.Id); }
                 }
                 RemoveZone(); foreach (var id in s.Members) HideUi(BasePlayer.FindByID(id));
             }
@@ -682,7 +786,7 @@ namespace Oxide.Plugins
                     {
                         c = Prepare(e, kind.Value); Attach(e, c); sourceHistory[e] = c;
                         if (e is FireBall) e.creatorEntity = e;
-                        if (e is LootContainer generatedLoot) { generatedLoot.minSecondsBetweenRefresh = 0; generatedLoot.maxSecondsBetweenRefresh = 0; generatedLoot.CancelInvoke(generatedLoot.SpawnLoot); c.Populated = true; }
+                        if (e is LootContainer generatedLoot) { generatedLoot.minSecondsBetweenRefresh = 0; generatedLoot.maxSecondsBetweenRefresh = 0; generatedLoot.CancelInvoke(generatedLoot.SpawnLoot); c.Populated = true; MarkClaim(c); }
                         if (kind == Kind.HeliBox)
                         {
                             Current.HeliBoxes.Add(c.Id); Save();
@@ -694,7 +798,7 @@ namespace Oxide.Plugins
                                 {
                                     var fire = box.lockingEnt; box.SetLockingEnt(null);
                                     if (fire != null && Find(fire)?.EventId == eventId) fire.Kill();
-                                    c.Ready = true; Save();
+                                    c.Ready = true; MarkClaim(c); Save();
                                 }
                                 else Finish(false, "武直箱类型不支持即时搜刮");
                             });
@@ -724,10 +828,10 @@ namespace Oxide.Plugins
             }
             else if ((c.Kind == Kind.Heli || c.Kind == Kind.Npc) && !c.Killed && !cleaning && Current?.Id == c.EventId)
                 NextTick(() => Finish(false, "活动敌人异常消失，活动取消"));
-            c.Killed = true; live.Remove(c.Id);
+            c.Killed = true; MarkClaim(c); live.Remove(c.Id);
             if (sourceHistory.ContainsKey(e)) sourceRemovalAfter[e] = Now + 60;
             if (c.Kind == Kind.Debris || c.Kind == Kind.Corpse || c.Kind == Kind.Fire || c.Kind == Kind.Projectile || c.Kind == Kind.Marker)
-                ledger.Entities.Remove(c.Id);
+                RemoveClaim(c.Id, c);
             Save();
         }
         private bool? DamageDecision(BaseEntity victim, HitInfo hit)
@@ -867,7 +971,7 @@ namespace Oxide.Plugins
             var c = instance?.Find(__instance);
             if (c == null || !IsBox(c.Kind)) return true;
             if (c.Populated) return false;
-            c.Populated = true; return true;
+            c.Populated = true; instance.MarkClaim(c); return true;
         }
         private static bool MoveItemPrefix(Item __instance, ItemContainer __0, ref bool __result)
         {
@@ -943,7 +1047,7 @@ namespace Oxide.Plugins
             foreach (var c in ledger.Entities.Values.Where(c => IsBox(c.Kind) || c.Kind == Kind.Debris))
             {
                 var e = Entity(c.Id); if (e == null) continue;
-                c.Quarantined = true;
+                c.Quarantined = true; MarkClaim(c);
                 if (e is HackableLockedCrate h)
                 {
                     SetCrate(h, false, true);
@@ -968,9 +1072,9 @@ namespace Oxide.Plugins
                     if (e is HackableLockedCrate h) SetCrate(h, true, false);
                     if (e is LockedByEntCrate box) box.SetLockingEnt(null);
                 }
-                c.Quarantined = false;
+                c.Quarantined = false; MarkClaim(c);
             }
-            Save();
+            CheckpointDome();
         }
         private void RefreshMarkers()
         {
@@ -1062,5 +1166,132 @@ namespace Oxide.Plugins
             arg.ReplyWith("No spawning/config changes. Monument=" + near.name + "; world=" + near.transform.position.ToString("F2") +
                 "; local point=" + offset.ToString("F2") + "; seed=" + World.Seed + "; size=" + World.Size);
         }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    // Keep encoded decimal digits without sacrificing very small/large game floats.
+    // The default JToken reader also interprets ISO-looking player/item names as dates.
+    private sealed class RecordReader : Newtonsoft.Json.JsonTextReader
+    {
+        private readonly string json;
+        private int line = 1, lineStart;
+        public RecordReader(string value) : base(new System.IO.StringReader(value))
+        { json = value; DateParseHandling = Newtonsoft.Json.DateParseHandling.None; CloseInput = true; }
+        private static bool NumberCharacter(char value)
+        { return value >= '0' && value <= '9' || value == '+' || value == '-' || value == '.' || value == 'e' || value == 'E'; }
+        public override bool Read()
+        {
+            bool result = base.Read();
+            if (!result || TokenType != Newtonsoft.Json.JsonToken.Float || !(Value is double)) return result;
+            while (line < LineNumber && lineStart < json.Length)
+            {
+                while (lineStart < json.Length && json[lineStart] != '\r' && json[lineStart] != '\n') lineStart++;
+                if (lineStart < json.Length && json[lineStart++] == '\r' && lineStart < json.Length && json[lineStart] == '\n') lineStart++;
+                line++;
+            }
+            int end = lineStart + LinePosition, start = end;
+            if (end > json.Length) return result;
+            while (start > lineStart && NumberCharacter(json[start - 1])) start--;
+            if (start < end && decimal.TryParse(json.Substring(start, end - start), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out decimal exact) && exact != 0 && (double)exact == (double)Value)
+                SetToken(Newtonsoft.Json.JsonToken.Float, exact, false);
+            return result;
+        }
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                Frame frame;
+                using (var json = new RecordReader(System.Text.Encoding.UTF8.GetString(payload)))
+                    frame = Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings
+                    { DateParseHandling = Newtonsoft.Json.DateParseHandling.None, CheckAdditionalContent = true }).Deserialize<Frame>(json);
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }
