@@ -32,26 +32,27 @@ struct Vector3{public float x;public Vector3(float v){x=v;}}
 class Transform{public Vector3 position;}
 class NetId{public ulong Value;}
 class Net{public NetId ID=new();}
-class Color{public static Color yellow=new(),black=new();}
+struct Color{public int Value;public static Color yellow=new(){Value=1},black=new(){Value=2};}
 class BaseEntity{public Net net=new();public ulong OwnerID;public string PrefabName;public bool IsDestroyed,FailUpdate;public int Kills,Updates;public Transform transform=new();public void Kill(){Kills++;IsDestroyed=true;}public void SendNetworkUpdate(){Updates++;if(FailUpdate)throw new Exception("injected send error");}}
 class VendingMachineMapMarker:BaseEntity{public string markerShopName;}
-class MapMarkerGenericRadius:BaseEntity{public float radius,alpha;public Color color1,color2;public void SendUpdate(){}}
+class MapMarkerGenericRadius:BaseEntity{public float radius,alpha;public Color color1,color2;public int RadiusUpdates;public void SendUpdate(){RadiusUpdates++;}}
+class GuardedDictionary<K,V>:Dictionary<K,V>,IEnumerable<KeyValuePair<K,V>>{public bool Full=true;public new ValueCollection Values{get{if(!Full)throw new Exception("full history values");return base.Values;}}public new IEnumerator<KeyValuePair<K,V>> GetEnumerator(){if(!Full)throw new Exception("full history enumeration");return base.GetEnumerator();}IEnumerator<KeyValuePair<K,V>> IEnumerable<KeyValuePair<K,V>>.GetEnumerator()=>GetEnumerator();}
 class Test{
  enum Phase{Preparing,Patrol,Returning,Battle,Settling,Looting}
  class Run{public string Id="event-a";public Phase Phase=Phase.Battle;public int ExpectedNpcs=8;public HashSet<ulong> Defeated=new(){7};public double LootUntil=300;}
  class Tier{public string Name="普通";}
- class Record{public string Event="event-a",Kind,Prefab;public ulong Token=99;}
- class Ledger{public Dictionary<ulong,Record> Entities=new();}
+ class Record{public string Event="event-a",Kind,Prefab;public ulong Id,Token=99;}
+ class Ledger{public GuardedDictionary<ulong,Record> Entities=new();}
  Run Current=new();Tier CurrentTier=new();Ledger ledger=new();Dictionary<ulong,BaseEntity> live=new();
- bool healthy=true,boardingRecovery,FailSave,TransitActive;double Now=100,nextMarkerRecovery,nextMarkerWarning;Vector3 center=new(20);int Warnings,Attempts;ulong serial=100;HashSet<string> FailSpawns=new();
+ bool healthy=true,boardingRecovery,FailSave,TransitActive;double Now=100,nextMarkerRecovery,nextMarkerWarning;Vector3 center=new(20);int Warnings,Attempts,Finds;Dictionary<ulong,Record> dirtyRecords=new();ulong serial=100;HashSet<string> FailSpawns=new();
  const string NameMarkerPrefab="assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab";
  const string RadiusMarkerPrefab="assets/prefabs/tools/map/genericradiusmarker.prefab";
- BaseEntity Entity(ulong id)=>live.TryGetValue(id,out var e)?e:null;
+ BaseEntity Entity(ulong id){Finds++;return live.TryGetValue(id,out var e)?e:null;}
  void PrintWarning(string m){Warnings++;}
  bool Save(){if(FailSave)healthy=false;return healthy;}
- void RemoveConvoyRecord(ulong id,Record expected){if(ledger.Entities.TryGetValue(id,out var current)&&ReferenceEquals(current,expected))ledger.Entities.Remove(id);}
+ void MarkConvoyRecord(Record record){}
  BaseEntity Spawn(string prefab,Vector3 position,string kind){Attempts++;if(FailSpawns.Contains(prefab))throw new Exception("injected spawn error");return Add(prefab);}
- BaseEntity Add(string prefab){BaseEntity e=prefab==NameMarkerPrefab?new VendingMachineMapMarker():new MapMarkerGenericRadius();e.PrefabName=prefab;e.OwnerID=99;e.net.ID.Value=++serial;live[serial]=e;ledger.Entities[serial]=new Record{Kind="marker",Prefab=prefab};return e;}
+ BaseEntity Add(string prefab){BaseEntity e=prefab==NameMarkerPrefab?new VendingMachineMapMarker():new MapMarkerGenericRadius();e.PrefabName=prefab;e.OwnerID=99;e.net.ID.Value=++serial;live[serial]=e;TrackConvoyRecord(new Record{Id=serial,Kind="marker",Prefab=prefab});return e;}
  PRODUCTION_HANDLERS
  static int checks;static void Check(bool v,string m){checks++;if(!v)throw new Exception(m);}
  static void Main(){
@@ -68,7 +69,7 @@ class Test{
   Check(p.Attempts==4,"foreign circle replaced with own type once");
   var other=new BaseEntity{OwnerID=99,PrefabName=NameMarkerPrefab};other.net.ID.Value=777;p.live[777]=other;p.ledger.Entities[777]=new Record{Event="different-event",Kind="marker",Prefab=NameMarkerPrefab};
   p.Now=115;p.UpdateMarkers();Check(p.live[777]==other&&other.Kills==0&&other.Updates==0,"other event marker untouched");
-  var n=p.live.Values.OfType<VendingMachineMapMarker>().Single();n.FailUpdate=true;p.Now=120;p.UpdateMarkers();Check(p.Current==run&&p.Current.Phase==Phase.Battle&&p.Warnings==1,"send failure warns without escaping handler or ending combat");
+  var n=p.live.Values.OfType<VendingMachineMapMarker>().Single();n.FailUpdate=true;p.center=new Vector3(21);p.Now=120;p.UpdateMarkers();Check(p.Current==run&&p.Current.Phase==Phase.Battle&&p.Warnings==1,"send failure warns without escaping handler or ending combat");
   p.Now=121;p.UpdateMarkers();Check(p.Warnings==1,"update warnings rate limited");
   p=new Test();p.FailSpawns.Add(NameMarkerPrefab);p.UpdateMarkers();Check(p.Attempts==2&&p.live.Values.OfType<MapMarkerGenericRadius>().Count()==1,"one creation failure does not prevent other marker");
   p.Now=101;p.UpdateMarkers();Check(p.Attempts==2&&p.Warnings==1,"rapid callbacks do not hammer failed spawn");
@@ -81,7 +82,19 @@ class Test{
   p=new Test();p.Current.Phase=Phase.Patrol;p.TransitActive=true;p.UpdateMarkers();
   Check(p.live.Values.OfType<VendingMachineMapMarker>().Single().markerShopName.Contains("首击认领"),"retired obstacle transit state cannot block patrol claim marker");
   p.TransitActive=false;p.UpdateMarkers();Check(p.live.Values.OfType<VendingMachineMapMarker>().Single().markerShopName.Contains("首击认领"),"patrol claim marker remains stable without replacing entities");
-  Console.WriteLine("PASS: "+checks+" actual marker recovery handler checks; no runtime plugin load.");
+  p=new Test();for(ulong i=1000;i<101000;i++)p.TrackConvoyRecord(new Record{Id=i,Event="history-"+i,Kind=i%2==0?"corpse":"npc"});p.TrackConvoyRecord(new Record{Id=1,Kind="npc"});p.ledger.Entities.Full=false;p.UpdateMarkers();name=p.live.Values.OfType<VendingMachineMapMarker>().Single();circle=p.live.Values.OfType<MapMarkerGenericRadius>().Single();int updates=name.Updates+circle.Updates,radial=circle.RadiusUpdates;p.Finds=0;
+  for(int i=0;i<10000;i++){p.UpdateMarkers();if(p.ConvoyRecords("event-a").Count()!=3||p.ConvoyRecords("missing").Any())throw new Exception("scope");}
+  Check(p.Finds==40000&&p.Attempts==2&&name.Updates+circle.Updates==updates&&circle.RadiusUpdates==radial,"10000 actual marker refreshes and event queries beside 100000 historical records perform only two current-marker checks per loop and zero duplicate network messages");
+  Check(p.convoyBodies.Count==50000&&p.ConvoyBodyRecords().Count()==50000,"maintenance body index excludes all NPC and marker history");
+  Check(circle.radius==.25f&&circle.alpha==.65f&&circle.color1.Equals(Color.yellow)&&circle.color2.Equals(Color.black),"radius, opacity and colors preserve original marker appearance");
+  p.center=new Vector3(20.001f);p.UpdateMarkers();Check(name.Updates+circle.Updates==updates+2&&circle.RadiusUpdates==radial+1,"small actual position changes update both marker types with original radius protocol");updates=name.Updates+circle.Updates;
+  p.Current.Defeated.Add(8);p.UpdateMarkers();Check(name.Updates+circle.Updates==updates+1&&name.markerShopName.Contains("剩余6人"),"progress change updates only marker name and preserves visible text");
+  name.FailUpdate=true;p.center=new Vector3(22);p.Now=110;p.UpdateMarkers();Check(p.pendingMarkerUpdates.SetEquals(new[]{name.net.ID.Value}),"failed network send remains pending after native position/text values change");int failedAttempts=name.Updates;name.FailUpdate=false;p.UpdateMarkers();Check(name.Updates==failedAttempts+1&&p.pendingMarkerUpdates.Count==0,"unchanged native fields still retry a failed send once, then retire pending state");p.UpdateMarkers();Check(name.Updates==failedAttempts+1,"successful retry is not resent");
+  var old=new Record{Id=2,Event="event-a",Kind="corpse"};p.TrackConvoyRecord(old);var newer=new Record{Id=2,Event="replacement",Kind="marker"};p.pendingMarkerUpdates.Add(2);p.TrackConvoyRecord(newer);p.RemoveConvoyRecord(2,old);Check(p.ConvoyRecords("replacement").Single().Value==newer&&!p.convoyBodies.Contains(2)&&!p.pendingMarkerUpdates.Contains(2),"same-ID replacement moves views, clears old pending network work and ignores stale deletion");p.RemoveConvoyRecord(2,newer);Check(!p.convoyEventRecords.ContainsKey("replacement"),"last exact deletion retires empty event bucket");
+  var staleView=new Record{Id=3,Kind="npc"};p.TrackConvoyRecord(staleView);p.ledger.Entities[3]=new Record{Id=3,Event="foreign",Kind="npc"};Check(!p.ConvoyRecords("event-a").Any(x=>x.Key==3),"final event identity check rejects stale view entries");p.ledger.Entities.Remove(3);
+  p.ledger.Entities.Full=true;p.RebuildConvoyViews();p.ledger.Entities.Full=false;Check(p.ConvoyRecords("event-a").Count()==3&&p.convoyBodies.Count==50000&&p.pendingMarkerUpdates.Count==0,"cold rebuild uses current records and exact body kinds, clears transient send state");
+  p.convoyEventRecords.Clear();p.convoyBodies.Clear();p.pendingMarkerUpdates.Clear();Check(!p.ConvoyRecords("event-a").Any()&&p.convoyBodies.Count==0,"unload release leaves no historical references in views");
+  Console.WriteLine("PASS: "+checks+" production marker recovery/view/scale/network handler checks; no runtime plugin load.");
  }
 }
 '''
@@ -98,7 +111,8 @@ def main():
     for prefab in ('assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab', 'assets/prefabs/tools/map/genericradiusmarker.prefab'):
         if 'Spawn("' + prefab + '", center, "marker")' in initial:
             raise AssertionError('Initial marker creation must use the recovery handler')
-    code = PROGRAM.replace('PRODUCTION_HANDLERS', '\n'.join(member(source, m) for m in ('ValidMarker', 'MarkerWarning', 'UpdateMarkers')))
+    views = source.split('// BEGIN CONVOY EVENT VIEWS')[1].split('\n', 1)[1].split('// END CONVOY EVENT VIEWS')[0]
+    code = PROGRAM.replace('PRODUCTION_HANDLERS', views + '\n' + '\n'.join(member(source, m) for m in ('RemoveConvoyRecord', 'ValidMarker', 'MarkerWarning', 'UpdateMarkers')))
     with tempfile.TemporaryDirectory(prefix='convoy-marker-test-') as directory:
         work = Path(directory)
         (work / 'Program.cs').write_text(code)

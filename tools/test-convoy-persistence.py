@@ -72,6 +72,7 @@ def main():
     for name in names:
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
+    pieces.append(source.split('// BEGIN CONVOY EVENT VIEWS')[1].split('\n', 1)[1].split('// END CONVOY EVENT VIEWS')[0])
     pieces.append((ROOT / 'src/shared/RecordJournal.cs').read_text())
     with tempfile.TemporaryDirectory(prefix='convoy-journal-') as directory:
         work = Path(directory)

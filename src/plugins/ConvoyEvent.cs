@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("ConvoyEvent", "PVE Server", "0.3.0")]
+    [Info("ConvoyEvent", "PVE Server", "0.3.1")]
     [Description("Independent road convoy prototype; automatic scheduling defaults off; requires in-game acceptance.")]
     public class ConvoyEvent : RustPlugin
     {
@@ -312,7 +312,7 @@ namespace Oxide.Plugins
             instance = this;
             try { settings = Config.ReadObject<Settings>(); if (settings == null || settings.SpeedMetresPerSecond < 1 || settings.SpeedMetresPerSecond > 6) throw new Exception("Invalid config"); Rules.ValidateTierWeights(settings.AutomaticTierWeights); }
             catch (Exception ex) { PrintError(ex.Message); settings = new Settings(); }
-            try { ledger = System.IO.File.Exists(ConvoyPath) ? JsonConvert.DeserializeObject<Ledger>(System.IO.File.ReadAllText(ConvoyPath)) : new Ledger(); OpenConvoyJournal(); healthy = true; }
+            try { ledger = System.IO.File.Exists(ConvoyPath) ? JsonConvert.DeserializeObject<Ledger>(System.IO.File.ReadAllText(ConvoyPath)) : new Ledger(); OpenConvoyJournal(); RebuildConvoyViews(); healthy = true; }
             catch (Exception ex) { ledger = null; healthy = false; PrintError("Ledger unreadable; fail closed: " + ex.Message); }
         }
         private bool Save()
@@ -340,7 +340,36 @@ namespace Oxide.Plugins
         private void MarkConvoyRecord(Record record)
         { if (record != null && record.Id != 0 && ledger.Entities.TryGetValue(record.Id, out var current) && ReferenceEquals(current, record)) dirtyRecords[record.Id] = record; }
         private void RemoveConvoyRecord(ulong id, Record expected)
-        { if (ledger.Entities.TryGetValue(id, out var current) && ReferenceEquals(current, expected)) { ledger.Entities.Remove(id); dirtyRecords[id] = null; } }
+        { if (ledger.Entities.TryGetValue(id, out var current) && ReferenceEquals(current, expected)) { UnindexConvoyRecord(current); ledger.Entities.Remove(id); dirtyRecords[id] = null; } }
+        // BEGIN CONVOY EVENT VIEWS -- local reuse of ArmoredTrainEvent/DomeEvent's exact event view.
+        private readonly Dictionary<string, HashSet<ulong>> convoyEventRecords = new Dictionary<string, HashSet<ulong>>();
+        private readonly HashSet<ulong> convoyBodies = new HashSet<ulong>();
+        private readonly HashSet<ulong> pendingMarkerUpdates = new HashSet<ulong>();
+        private void UnindexConvoyRecord(Record record)
+        {
+            if (convoyEventRecords.TryGetValue(record.Event, out var ids)) { ids.Remove(record.Id); if (ids.Count == 0) convoyEventRecords.Remove(record.Event); }
+            convoyBodies.Remove(record.Id); pendingMarkerUpdates.Remove(record.Id);
+        }
+        private void IndexConvoyRecord(Record record)
+        {
+            if (!convoyEventRecords.TryGetValue(record.Event, out var ids)) convoyEventRecords[record.Event] = ids = new HashSet<ulong>(); ids.Add(record.Id);
+            if (record.Kind == "corpse") convoyBodies.Add(record.Id);
+        }
+        private void TrackConvoyRecord(Record record)
+        {
+            if (ledger.Entities.TryGetValue(record.Id, out var previous)) UnindexConvoyRecord(previous);
+            ledger.Entities[record.Id] = record; IndexConvoyRecord(record); MarkConvoyRecord(record);
+        }
+        private void RebuildConvoyViews()
+        { convoyEventRecords.Clear(); convoyBodies.Clear(); pendingMarkerUpdates.Clear(); foreach (var record in ledger.Entities.Values) IndexConvoyRecord(record); }
+        private IEnumerable<KeyValuePair<ulong, Record>> ConvoyRecords(string eventId)
+        {
+            if (eventId == null || !convoyEventRecords.TryGetValue(eventId, out var ids)) yield break;
+            foreach (ulong id in ids) if (ledger.Entities.TryGetValue(id, out var record) && record.Event == eventId) yield return new KeyValuePair<ulong, Record>(id, record);
+        }
+        private IEnumerable<KeyValuePair<ulong, Record>> ConvoyBodyRecords()
+        { foreach (ulong id in convoyBodies) if (ledger.Entities.TryGetValue(id, out var record) && record.Kind == "corpse") yield return new KeyValuePair<ulong, Record>(id, record); }
+        // END CONVOY EVENT VIEWS
         private void SetCombatEvent(string id, double? time)
         {
             if (!healthy) return;
@@ -902,7 +931,7 @@ namespace Oxide.Plugins
             StopPatrolDriver();
             if (!ApplyDeployment(landings)) { player.ChatMessage("守军本次下车未成功，活动保留，请稍后重试。"); return false; }
             ResetPatrolWaits();
-            foreach (var record in ledger.Entities.Values.Where(x => x.Event == Current.Id && x.Kind != "corpse")) { record.Members = members.ToList(); MarkConvoyRecord(record); }
+            foreach (var record in ConvoyRecords(Current.Id).Select(x => x.Value).Where(x => x.Kind != "corpse")) { record.Members = members.ToList(); MarkConvoyRecord(record); }
             if (!Save() || !SyncCombat(true)) { Finish("无法保存或同步认领"); return false; }
             UpdateMarkers(); PrintToChat(CurrentTier.Name + "装甲车队已被队伍认领，战区150米；守军和Boss全清后开主箱。"); return true;
         }
@@ -1001,8 +1030,7 @@ namespace Oxide.Plugins
         {
             if (e.net == null) throw new Exception("Missing entity ID");
             record.Id = e.net.ID.Value; e.OwnerID = record.Token;
-            ledger.Entities[record.Id] = record; live[record.Id] = e; IndexContainers(e);
-            MarkConvoyRecord(record);
+            TrackConvoyRecord(record); live[record.Id] = e; IndexContainers(e);
             if (record.Kind == "npc") npcHistory[e] = record;
             if (record.Kind == "npc" || record.Kind == "car" || record.Kind == "part" || record.Kind == "box") nextContactRefresh = 0;
             if (!Save()) throw new Exception("Entity registration not durable");
@@ -2798,7 +2826,7 @@ namespace Oxide.Plugins
         {
             if (Current == null || !healthy) return;
             bool changed = false;
-            foreach (var pair in ledger.Entities.Where(x => x.Value.Event == Current.Id && x.Value.Kind == "marker").ToArray())
+            foreach (var pair in ConvoyRecords(Current.Id).Where(x => x.Value.Kind == "marker").ToArray())
             {
                 if (ValidMarker(pair.Key, pair.Value, Entity(pair.Key))) continue;
                 // A reused ID or changed owner is not ours to destroy.
@@ -2811,22 +2839,28 @@ namespace Oxide.Plugins
                 foreach (string prefab in new[] { NameMarkerPrefab, RadiusMarkerPrefab })
                 {
                     if (!healthy || Current == null) return;
-                    if (ledger.Entities.Any(x => x.Value.Event == Current.Id && x.Value.Kind == "marker" && x.Value.Prefab == prefab && ValidMarker(x.Key, x.Value, Entity(x.Key)))) continue;
+                    if (ConvoyRecords(Current.Id).Any(x => x.Value.Kind == "marker" && x.Value.Prefab == prefab && ValidMarker(x.Key, x.Value, Entity(x.Key)))) continue;
                     try { Spawn(prefab, center, "marker"); }
                     catch (Exception ex) { MarkerWarning(prefab + ": " + ex.Message); }
                 }
             }
             if (!healthy || Current == null) return;
             string state = boardingRecovery ? "停车恢复归车" : Current.Phase == Phase.Settling ? "奖励结算中" : Current.Phase == Phase.Preparing ? "准备出发" : Current.Phase == Phase.Patrol ? "巡逻 · 首击认领" : Current.Phase == Phase.Returning ? "守军回车" : Current.Phase == Phase.Battle ? "队伍交战 · 剩余" + (Current.ExpectedNpcs - Current.Defeated.Count) + "人" : "搜刮 · 剩余" + Math.Ceiling(Math.Max(0, Current.LootUntil - Now) / 60) + "分钟";
-            foreach (var pair in ledger.Entities.Where(x => x.Value.Event == Current.Id && x.Value.Kind == "marker").ToArray())
+            string text = CurrentTier.Name + "装甲车队 | " + state + " | 战区150米";
+            foreach (var pair in ConvoyRecords(Current.Id).Where(x => x.Value.Kind == "marker").ToArray())
             {
                 var e = Entity(pair.Key); if (!ValidMarker(pair.Key, pair.Value, e)) continue;
                 try
                 {
-                    e.transform.position = center;
-                    if (e is VendingMachineMapMarker name) name.markerShopName = CurrentTier.Name + "装甲车队 | " + state + " | 战区150米";
-                    if (e is MapMarkerGenericRadius radius) { radius.radius = 0.25f; radius.alpha = 0.65f; radius.color1 = Color.yellow; radius.color2 = Color.black; radius.SendUpdate(); }
-                    e.SendNetworkUpdate();
+                    bool moved = !e.transform.position.Equals(center), needsUpdate = moved || pendingMarkerUpdates.Contains(pair.Key);
+                    if (e is VendingMachineMapMarker name) needsUpdate |= !string.Equals(name.markerShopName, text, StringComparison.Ordinal);
+                    if (e is MapMarkerGenericRadius radius) needsUpdate |= radius.radius != 0.25f || radius.alpha != 0.65f || !radius.color1.Equals(Color.yellow) || !radius.color2.Equals(Color.black);
+                    if (!needsUpdate) continue;
+                    pendingMarkerUpdates.Add(pair.Key);
+                    if (moved) e.transform.position = center;
+                    if (e is VendingMachineMapMarker updateName) updateName.markerShopName = text;
+                    if (e is MapMarkerGenericRadius updateRadius) { updateRadius.radius = 0.25f; updateRadius.alpha = 0.65f; updateRadius.color1 = Color.yellow; updateRadius.color2 = Color.black; updateRadius.SendUpdate(); }
+                    e.SendNetworkUpdate(); pendingMarkerUpdates.Remove(pair.Key);
                 }
                 catch (Exception ex) { MarkerWarning("update: " + ex.Message); }
             }
@@ -3024,7 +3058,7 @@ namespace Oxide.Plugins
                     if (NavMesh.SamplePosition(pos + Vector3.right * 5, out var safe, 8, NavMesh.AllAreas)) player.Teleport(safe.position + Vector3.up * 0.2f);
                     else player.Teleport(pos + Vector3.up);
                 }
-                foreach (var pair in ledger.Entities.Where(x => x.Value.Event == id && x.Value.Kind != "corpse").ToArray())
+                foreach (var pair in ConvoyRecords(id).Where(x => x.Value.Kind != "corpse").ToArray())
                 {
                     var e = Entity(pair.Key);
                     if (e != null && !e.IsDestroyed && e.OwnerID == pair.Value.Token && e.PrefabName == pair.Value.Prefab)
@@ -3136,7 +3170,7 @@ namespace Oxide.Plugins
                     foreach (string id in ledger.CombatEvents.Keys.ToArray()) SetCombatEvent(id, null);
                     // Confirmed maintenance rule: clear registered NPC corpses and derived bags before their protection disappears.
                     cleaning = true;
-                    foreach (var pair in ledger.Entities.Where(x => x.Value.Kind == "corpse").ToArray())
+                    foreach (var pair in ConvoyBodyRecords().ToArray())
                     {
                         var e = Entity(pair.Key);
                         if (e != null && !e.IsDestroyed && e.OwnerID == pair.Value.Token && e.PrefabName == pair.Value.Prefab)
@@ -3156,7 +3190,7 @@ namespace Oxide.Plugins
             {
                 StopPatrolDriver();
                 try { RestoreOwnedContacts(); }
-                finally { pushes.Clear(); try { harmony?.UnpatchAll(PatchId); } finally { instance=null; } }
+                finally { pushes.Clear(); try { harmony?.UnpatchAll(PatchId); } finally { convoyEventRecords.Clear(); convoyBodies.Clear(); pendingMarkerUpdates.Clear(); instance=null; } }
             }
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
