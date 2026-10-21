@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("ConvoyEvent", "PVE Server", "0.3.2")]
+    [Info("ConvoyEvent", "PVE Server", "0.4.0")]
     [Description("Independent road convoy prototype; automatic scheduling defaults off; requires in-game acceptance.")]
     public class ConvoyEvent : RustPlugin
     {
@@ -533,6 +533,7 @@ namespace Oxide.Plugins
                     return;
                 }
                 if (!CoreReady()) { Finish("保护、存储或战斗依赖失效"); return; }
+                if (convoyDeployment != null) return;
                 if (boardingRecovery)
                 {
                     if (boardingEvent != Current.Id) { ResetBoarding(); }
@@ -666,84 +667,169 @@ namespace Oxide.Plugins
             center = RoadPoint(road,distance - travelDirection * (tier.Vehicles.Length - 1) * 6);
             if (!(MobileEventCombat.Call("RegisterEvent", Current.Id, this, tier.Key, center) is bool registered && registered)) { Finish("战斗组件拒绝登记"); return; }
             SetCombatEvent(Current.Id, Now); if (!Save()) { Finish("战斗组件登记保存失败"); return; }
-            spawning = true;
+            try { BeginConvoyDeployment(tier); }
+            catch (Exception ex) { PrintError(ex.ToString()); Finish("生成失败"); }
+        }
+        // BEGIN CONVOY DEPLOYMENT -- bounded generation, main thread only.
+        private sealed class ConvoyDeployment
+        {
+            public Run Run;
+            public TierSpec Tier;
+            public readonly Queue<Action> Steps = new Queue<Action>(), Parts = new Queue<Action>();
+            public int Remaining => Steps.Count + Parts.Count;
+            public bool Scheduled;
+            public double Deadline;
+        }
+        private ConvoyDeployment convoyDeployment;
+        private bool unloading;
+        private int lastDeploymentFrame = -1;
+        private double maxDeploymentMilliseconds, deploymentPreparationMilliseconds;
+        private void BeginConvoyDeployment(TierSpec source)
+        {
+            var preparationWatch = System.Diagnostics.Stopwatch.StartNew();
+            if (convoyDeployment != null || Current?.Phase != Phase.Preparing || unloading) throw new Exception("Convoy deployment already active or unavailable");
+            if (source == null || source.Vehicles == null || source.Regular == null || source.Heavy == null || source.Vehicles.Length < 1 || source.Vehicles.Length > 9 ||
+                source.Regular.Length != source.Vehicles.Length || source.Heavy.Length != source.Vehicles.Length || source.Regular.Any(n => n < 0 || n > 8) || source.Heavy.Any(n => n < 0 || n > 8) ||
+                source.Npcs > 32 || source.Boxes < 1 || source.Boxes > 6 || source.Helis < 0 || source.Helis > 2) throw new Exception("Invalid bounded convoy layout");
+            var tier = new TierSpec { Key = source.Key, Name = source.Name, Vehicles = (string[])source.Vehicles.Clone(), Regular = (int[])source.Regular.Clone(), Heavy = (int[])source.Heavy.Clone(), Boxes = source.Boxes, Tanks = source.Tanks, Helis = source.Helis };
+            if (tier.Vehicles.Any(k => k != "bike" && k != "sidecar" && k != "vendor" && k != "transport" && k != "escort" && k != "tank") ||
+                !tier.Vehicles.Any(k => k == "transport" || k == "vendor") || tier.Npcs != Current.ExpectedNpcs) throw new Exception("Unsupported convoy layout");
+            var plan = new ConvoyDeployment { Run = Current, Tier = tier, Deadline = Now + 120 };
+            for (int i = 0; i < tier.Vehicles.Length; i++)
+            {
+                int index = i; string kind = tier.Vehicles[i];
+                Vector3 pos = RoadPoint(road, Rules.CarDistance(distance, travelDirection, i)) + Vector3.up * 0.4f;
+                Quaternion rotation = Quaternion.LookRotation(RoadTangent(road, Rules.CarDistance(distance, travelDirection, i)) * travelDirection);
+                plan.Steps.Enqueue(() => DeployConvoyCar(plan, index, pos, rotation));
+                if (kind == "transport" || kind == "escort")
+                {
+                    plan.Steps.Enqueue(() => DeployConvoyModule(plan, index, "vehicle.1mod.cockpit.armored", 0));
+                    plan.Steps.Enqueue(() => DeployConvoyModule(plan, index, kind == "transport" ? "vehicle.2mod.flatbed" : "vehicle.2mod.passengers", 1));
+                }
+            }
+            int heavyIndex = 0;
+            for (int i = 0; i < tier.Vehicles.Length; i++)
+            for (int slot = 0; slot < tier.Regular[i] + tier.Heavy[i]; slot++)
+            {
+                int carIndex = i, seat = slot; bool heavy = slot >= tier.Regular[i]; string weapon = heavy ? Rules.HeavyWeapon(heavyIndex++) : "rifle.ak";
+                plan.Steps.Enqueue(() => DeployConvoyGuard(plan, carIndex, seat, heavy, weapon));
+            }
+            for (int i = 0; i < tier.Boxes; i++) { int index = i; plan.Steps.Enqueue(() => DeployConvoyCargo(plan, index)); }
+            for (int i = 0; i < tier.Boxes; i++) { int index = i; plan.Steps.Enqueue(() => SpawnMilitaryCargo(tier, index)); }
+            plan.Steps.Enqueue(ReserveConvoyRewardSpace);
+            for (int i = 0; i < tier.Helis; i++) { int index = i; plan.Steps.Enqueue(() => DeployConvoyHeli(plan, index)); }
+            for (int i = 0; i < tier.Vehicles.Length; i++) { int index = i; plan.Steps.Enqueue(() => RegisterChildren(plan, Entity(plan.Run.Cars[index]))); }
+            plan.Steps.Enqueue(() => { if (!SyncCombat(true)) throw new Exception("Initial combat sync failed"); });
+            plan.Steps.Enqueue(UpdateMarkers);
+            if (plan.Steps.Count > 128) throw new Exception("Convoy deployment queue limit exceeded");
+            convoyDeployment = plan; deploymentPreparationMilliseconds = preparationWatch.Elapsed.TotalMilliseconds; maxDeploymentMilliseconds = 0; ContinueConvoyDeployment(plan);
+        }
+        private void EnsureConvoyDeployment(ConvoyDeployment plan)
+        {
+            if (unloading || cleaning || !ReferenceEquals(convoyDeployment, plan) || !ReferenceEquals(Current, plan.Run) || Current.Phase != Phase.Preparing || !CoreReady())
+                throw new Exception("Convoy deployment context unavailable");
+        }
+        private void ScheduleConvoyDeployment(ConvoyDeployment plan)
+        {
+            if (plan.Scheduled || !ReferenceEquals(convoyDeployment, plan)) return;
+            plan.Scheduled = true;
+            timer.Once(0.01f, () => { plan.Scheduled = false; ContinueConvoyDeployment(plan); });
+        }
+        private void ContinueConvoyDeployment(ConvoyDeployment plan)
+        {
+            if (!ReferenceEquals(convoyDeployment, plan)) return;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                for (int i = 0; i < tier.Vehicles.Length; i++)
-                {
-                    var pos = RoadPoint(road,Rules.CarDistance(distance, travelDirection, i)) + Vector3.up * 0.4f;
-                    var rotation = Quaternion.LookRotation(RoadTangent(road,Rules.CarDistance(distance, travelDirection, i)) * travelDirection);
-                    string kind = tier.Vehicles[i]; BaseEntity vehicle;
-                    if (kind == "tank")
-                    {
-                        vehicle = MobileEventCombat.Call("SpawnTank", Current.Id, pos, rotation, null) as BaseEntity;
-                        if (vehicle == null || vehicle.net == null) throw new Exception("Combat component did not spawn tank");
-                        Current.Bosses.Add(vehicle.net.ID.Value);
-                    }
-                    else
-                    {
-                        string prefab = kind == "bike" ? "assets/content/vehicles/bikes/motorbike.prefab" : kind == "sidecar" ? "assets/content/vehicles/bikes/motorbike_sidecar.prefab" :
-                            kind == "vendor" ? TravellingVendor.PREFAB_PATH : kind == "transport" ? "assets/content/vehicles/modularcar/4module_car_spawned.entity.prefab" : "assets/content/vehicles/modularcar/3module_car_spawned.entity.prefab";
-                        vehicle = Spawn(prefab, pos, "car", rotation);
-                        if (kind == "bike" || kind == "sidecar") { if (!(vehicle is Bike)) throw new Exception("Bike prefab mismatch"); }
-                        else if (kind == "vendor") { if (!(vehicle is TravellingVendor)) throw new Exception("Vendor prefab mismatch"); DisableVendor((TravellingVendor)vehicle); }
-                        else
-                        {
-                            var car = vehicle as ModularCar; if (car == null) throw new Exception("Car prefab mismatch");
-                            PrepareEmptyCar(car); AddModule(car, "vehicle.1mod.cockpit.armored", 0);
-                            AddModule(car, kind == "transport" ? "vehicle.2mod.flatbed" : "vehicle.2mod.passengers", 1);
-                        }
-                    }
-                    Current.Cars.Add(vehicle.net.ID.Value);
-                    carOrigins[vehicle.net.ID.Value] = vehicle.transform.position; carObservedPositions[vehicle.net.ID.Value] = vehicle.transform.position; carTravelled[vehicle.net.ID.Value] = 0;
-                    foreach (var body in vehicle.GetComponentsInChildren<Rigidbody>()) body.isKinematic = true;
-                }
-                int heavyIndex = 0;
-                for (int i = 0; i < tier.Vehicles.Length; i++)
-                for (int slot = 0; slot < tier.Regular[i] + tier.Heavy[i]; slot++)
-                {
-                    bool heavy = slot >= tier.Regular[i];
-                    var npc = Spawn(heavy ? HeavyNpcPrefab : NpcPrefab, Entity(Current.Cars[i]).transform.position + Vector3.up, "npc") as ScientistNPC;
-                    if (npc == null) throw new Exception("Scientist prefab invalid");
-                    npc.startHealth = heavy ? 300 : 150; npc.InitializeHealth(npc.startHealth, npc.startHealth);
-                    foreach (var oldItem in npc.inventory.containerBelt.itemList.ToArray()) { oldItem.RemoveFromContainer(); oldItem.Remove(); }
-                    string weapon = heavy ? Rules.HeavyWeapon(heavyIndex++) : "rifle.ak";
-                    var gun = ItemManager.CreateByName(weapon);
-                    if (gun == null || !gun.MoveToContainer(npc.inventory.containerBelt)) throw new Exception("NPC weapon unavailable: " + weapon);
-                    npc.UpdateActiveItem(gun.uid);
-                    if (gun.GetHeldEntity() is BaseProjectile projectile) { projectile.primaryMagazine.contents = projectile.primaryMagazine.capacity; projectile.SendNetworkUpdate(); }
-                    else if (!(gun.GetHeldEntity() is FlameThrower)) throw new Exception("NPC weapon class mismatch");
-                    Current.Npcs.Add(npc.net.ID.Value); Current.NpcCar[npc.net.ID.Value] = Current.Cars[i]; Current.NpcSlot[npc.net.ID.Value] = slot;
-                    if (!(MobileEventCombat.Call("RegisterNpc", Current.Id, npc) is bool ok && ok)) throw new Exception("NPC combat registration failed");
-                }
-                var cargoCars = Enumerable.Range(0, tier.Vehicles.Length).Where(i => tier.Vehicles[i] == "transport" || tier.Vehicles[i] == "vendor").Select(i => Current.Cars[i]).ToArray();
-                for (int i = 0; i < tier.Boxes; i++)
-                {
-                    var box = Spawn(CratePrefab, center + Vector3.up * 2, "box") as HackableLockedCrate;
-                    if (box == null) throw new Exception("Cargo prefab invalid");
-                    Current.Boxes.Add(box.net.ID.Value);
-                    int slot = i / cargoCars.Length;
-                    BindCargo(box,Entity(cargoCars[i % cargoCars.Length]),new Vector3(slot % 2 == 0 ? -0.7f : 0.7f,1.5f,-1.4f-slot/2*1.5f));
-                    SetCrate(box, false);
-                }
-                SpawnMilitaryCargo(tier);
-                int free = Current.Boxes.Select(Entity).OfType<LootContainer>().Sum(b => b.inventory.capacity - b.inventory.itemList.Count);
-                if (free < 2) { var first = (LootContainer)Entity(Current.Boxes[0]); first.inventory.capacity += 2 - free; first.inventory.MarkDirty(); }
-                for (int i = 0; i < tier.Helis; i++)
-                {
-                    var heli = MobileEventCombat.Call("SpawnHeli", Current.Id, center + new Vector3(i * 40 - 20, 45, 30)) as BaseEntity;
-                    if (heli?.net == null) throw new Exception("Combat component did not spawn helicopter");
-                    Current.Bosses.Add(heli.net.ID.Value);
-                }
-                if (!SyncCombat(true)) throw new Exception("Initial combat sync failed");
-                RegisterChildren();
-                UpdateMarkers(); Save();
-                // NPC brains/navigators initialize asynchronously. Tick waits at most 30 seconds for this same run.
-                // No detached callback can accidentally board a later event after cancellation/reload.
+                EnsureConvoyDeployment(plan);
+                if (Now >= plan.Deadline) throw new Exception("Convoy deployment timed out");
+                int frame = Time.frameCount;
+                if (lastDeploymentFrame == frame || !RewardFrameBudget.TryTake(frame)) { ScheduleConvoyDeployment(plan); return; }
+                lastDeploymentFrame = frame;
+                spawning = true;
+                (plan.Parts.Count > 0 ? plan.Parts.Dequeue() : plan.Steps.Dequeue())(); EnsureConvoyDeployment(plan);
+                if (plan.Remaining > 0) { ScheduleConvoyDeployment(plan); return; }
+                // Keep the existing full navigator grace period AFTER the final deployment step.
+                plan.Run.PrepareUntil = Now + 30;
+                if (!Save()) throw new Exception("Convoy deployment final state not durable");
+                convoyDeployment = null;
             }
-            catch (Exception ex) { PrintError(ex.ToString()); Finish("生成失败"); }
-            finally { spawning = false; }
+            catch (Exception ex)
+            {
+                if (ReferenceEquals(convoyDeployment, plan)) convoyDeployment = null;
+                plan.Steps.Clear(); plan.Parts.Clear(); PrintError("Convoy deployment stopped: " + ex.Message);
+                if (ReferenceEquals(Current, plan.Run)) Finish("生成失败");
+            }
+            finally { spawning = false; if (Current == null || ReferenceEquals(Current, plan.Run)) maxDeploymentMilliseconds = Math.Max(maxDeploymentMilliseconds, watch.Elapsed.TotalMilliseconds); }
         }
+        private void CancelConvoyDeployment()
+        { var plan = convoyDeployment; convoyDeployment = null; if (plan != null) { plan.Steps.Clear(); plan.Parts.Clear(); } }
+        private void FreezeConvoyVehicle(BaseEntity vehicle)
+        { foreach (var body in vehicle.GetComponentsInChildren<Rigidbody>()) body.isKinematic = true; }
+        private void DeployConvoyCar(ConvoyDeployment plan, int index, Vector3 position, Quaternion rotation)
+        {
+            string kind = plan.Tier.Vehicles[index]; BaseEntity vehicle;
+            if (kind == "tank")
+            {
+                vehicle = MobileEventCombat.Call("SpawnTank", plan.Run.Id, position, rotation, null) as BaseEntity;
+                EnsureConvoyDeployment(plan);
+                if (vehicle == null || vehicle.net == null) throw new Exception("Combat component did not spawn tank");
+                plan.Run.Bosses.Add(vehicle.net.ID.Value);
+            }
+            else
+            {
+                string prefab = kind == "bike" ? "assets/content/vehicles/bikes/motorbike.prefab" : kind == "sidecar" ? "assets/content/vehicles/bikes/motorbike_sidecar.prefab" :
+                    kind == "vendor" ? TravellingVendor.PREFAB_PATH : kind == "transport" ? "assets/content/vehicles/modularcar/4module_car_spawned.entity.prefab" : "assets/content/vehicles/modularcar/3module_car_spawned.entity.prefab";
+                vehicle = Spawn(prefab, position, "car", rotation); EnsureConvoyDeployment(plan);
+                if (kind == "bike" || kind == "sidecar") { if (!(vehicle is Bike)) throw new Exception("Bike prefab mismatch"); }
+                else if (kind == "vendor") { if (!(vehicle is TravellingVendor)) throw new Exception("Vendor prefab mismatch"); DisableVendor((TravellingVendor)vehicle); }
+                else { var car = vehicle as ModularCar; if (car == null) throw new Exception("Car prefab mismatch"); PrepareEmptyCar(car); }
+            }
+            if (plan.Run.Cars.Count != index) throw new Exception("Convoy vehicle order changed");
+            plan.Run.Cars.Add(vehicle.net.ID.Value);
+            carOrigins[vehicle.net.ID.Value] = vehicle.transform.position; carObservedPositions[vehicle.net.ID.Value] = vehicle.transform.position; carTravelled[vehicle.net.ID.Value] = 0;
+            FreezeConvoyVehicle(vehicle);
+        }
+        private void DeployConvoyModule(ConvoyDeployment plan, int carIndex, string module, int socket)
+        {
+            var car = Entity(plan.Run.Cars[carIndex]) as ModularCar; if (car == null || car.IsDestroyed) throw new Exception("Convoy chassis unavailable");
+            AddModule(car, module, socket); EnsureConvoyDeployment(plan); FreezeConvoyVehicle(car);
+        }
+        private void DeployConvoyGuard(ConvoyDeployment plan, int carIndex, int seat, bool heavy, string weapon)
+        {
+            var car = Entity(plan.Run.Cars[carIndex]); if (car == null || car.IsDestroyed) throw new Exception("Guard vehicle unavailable");
+            var npc = Spawn(heavy ? HeavyNpcPrefab : NpcPrefab, car.transform.position + Vector3.up, "npc") as ScientistNPC;
+            EnsureConvoyDeployment(plan); if (npc == null) throw new Exception("Scientist prefab invalid");
+            npc.startHealth = heavy ? 300 : 150; npc.InitializeHealth(npc.startHealth, npc.startHealth);
+            foreach (var oldItem in npc.inventory.containerBelt.itemList.ToArray()) { oldItem.RemoveFromContainer(); oldItem.Remove(); }
+            var gun = ItemManager.CreateByName(weapon);
+            if (gun == null) throw new Exception("NPC weapon unavailable: " + weapon);
+            if (!gun.MoveToContainer(npc.inventory.containerBelt)) { gun.Remove(); throw new Exception("NPC weapon insert refused: " + weapon); }
+            npc.UpdateActiveItem(gun.uid);
+            if (gun.GetHeldEntity() is BaseProjectile projectile) { projectile.primaryMagazine.contents = projectile.primaryMagazine.capacity; projectile.SendNetworkUpdate(); }
+            else if (!(gun.GetHeldEntity() is FlameThrower)) throw new Exception("NPC weapon class mismatch");
+            plan.Run.Npcs.Add(npc.net.ID.Value); plan.Run.NpcCar[npc.net.ID.Value] = plan.Run.Cars[carIndex]; plan.Run.NpcSlot[npc.net.ID.Value] = seat;
+            if (!(MobileEventCombat.Call("RegisterNpc", plan.Run.Id, npc) is bool ok && ok)) throw new Exception("NPC combat registration failed");
+        }
+        private void DeployConvoyCargo(ConvoyDeployment plan, int index)
+        {
+            var cars = Enumerable.Range(0, plan.Tier.Vehicles.Length).Where(i => plan.Tier.Vehicles[i] == "transport" || plan.Tier.Vehicles[i] == "vendor").Select(i => plan.Run.Cars[i]).ToArray();
+            var box = Spawn(CratePrefab, center + Vector3.up * 2, "box") as HackableLockedCrate;
+            EnsureConvoyDeployment(plan); if (box == null) throw new Exception("Cargo prefab invalid");
+            plan.Run.Boxes.Add(box.net.ID.Value); int slot = index / cars.Length;
+            BindCargo(box, Entity(cars[index % cars.Length]), new Vector3(slot % 2 == 0 ? -0.7f : 0.7f, 1.5f, -1.4f - slot / 2 * 1.5f)); SetCrate(box, false);
+        }
+        private void ReserveConvoyRewardSpace()
+        {
+            int free = Current.Boxes.Select(Entity).OfType<LootContainer>().Sum(b => b.inventory.capacity - b.inventory.itemList.Count);
+            if (free < 2) { var first = (LootContainer)Entity(Current.Boxes[0]); first.inventory.capacity += 2 - free; first.inventory.MarkDirty(); }
+        }
+        private void DeployConvoyHeli(ConvoyDeployment plan, int index)
+        {
+            var heli = MobileEventCombat.Call("SpawnHeli", plan.Run.Id, center + new Vector3(index * 40 - 20, 45, 30)) as BaseEntity;
+            EnsureConvoyDeployment(plan); if (heli?.net == null) throw new Exception("Combat component did not spawn helicopter"); plan.Run.Bosses.Add(heli.net.ID.Value);
+        }
+        // END CONVOY DEPLOYMENT
         private void BindCargo(LootContainer box,BaseEntity vehicle,Vector3 local)
         {
             var record=FindExact(box);
@@ -892,26 +978,23 @@ namespace Oxide.Plugins
             if (candidates.Count == 0) throw new Exception("no clear supported roof for " + car.ShortPrefabName);
             return candidates.OrderByDescending(p => p.y).ThenBy(p => Math.Abs(p.z)).First();
         }
-        private void SpawnMilitaryCargo(TierSpec tier)
+        private void SpawnMilitaryCargo(TierSpec tier, int i)
         {
             var cars = Enumerable.Range(0, tier.Vehicles.Length).Where(i => tier.Vehicles[i] == "transport" || tier.Vehicles[i] == "vendor" || tier.Vehicles[i] == "escort")
                 .OrderBy(i => tier.Vehicles[i] == "escort" ? 0 : tier.Vehicles[i] == "vendor" ? 1 : 2).Select(i => Current.Cars[i]).ToArray();
             if (cars.Length == 0 || tier.Boxes > cars.Length * 2) throw new Exception("Military roof allocation unavailable");
-            for (int i = 0; i < tier.Boxes; i++)
+            var box = Spawn(MilitaryPrefab, center + Vector3.up * 3, "box") as LootContainer;
+            if (box == null) throw new Exception("Military crate prefab invalid");
+            Current.MilitaryBoxes.Add(box.net.ID.Value);
+            bool bound = false; var reasons = new List<string>();
+            for (int attempt = 0; attempt < cars.Length; attempt++)
             {
-                var box = Spawn(MilitaryPrefab, center + Vector3.up * 3, "box") as LootContainer;
-                if (box == null) throw new Exception("Military crate prefab invalid");
-                Current.MilitaryBoxes.Add(box.net.ID.Value);
-                bool bound = false; var reasons = new List<string>();
-                for (int attempt = 0; attempt < cars.Length; attempt++)
-                {
-                    int index = (i + attempt) % cars.Length; var car = Entity(cars[index]);
-                    try { BindCargo(box, car, MilitaryRoof(car, box)); bound = true; break; }
-                    catch (Exception ex) { reasons.Add("carSlot=" + Current.Cars.IndexOf(cars[index]) + ":" + ex.Message); }
-                }
-                if (!bound) throw new Exception("Military crate " + (i + 1) + "/" + tier.Boxes + " cannot attach: " + string.Join("; ", reasons));
-                box.isLootable = false; FillMilitaryBonus(box); box.SendNetworkUpdate();
+                int index = (i + attempt) % cars.Length; var car = Entity(cars[index]);
+                try { BindCargo(box, car, MilitaryRoof(car, box)); bound = true; break; }
+                catch (Exception ex) { reasons.Add("carSlot=" + Current.Cars.IndexOf(cars[index]) + ":" + ex.Message); }
             }
+            if (!bound) throw new Exception("Military crate " + (i + 1) + "/" + tier.Boxes + " cannot attach: " + string.Join("; ", reasons));
+            box.isLootable = false; FillMilitaryBonus(box); box.SendNetworkUpdate();
         }
         private void DisableVendor(TravellingVendor vendor)
         {
@@ -1015,7 +1098,8 @@ namespace Oxide.Plugins
         {
             var e = GameManager.server.CreateEntity(prefab, pos, rotation ?? Quaternion.identity);
             if (e == null) throw new Exception(prefab);
-            var record = new Record { Event = Current.Id, Prefab = e.PrefabName, Kind = kind, Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63) };
+            var run = Current;
+            var record = new Record { Event = run.Id, Prefab = e.PrefabName, Kind = kind, Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63) };
             e.OwnerID = record.Token; e.enableSaving = true; pending[e] = record;
             try
             {
@@ -1031,7 +1115,9 @@ namespace Oxide.Plugins
                 if (e is LootContainer loot) { loot.minSecondsBetweenRefresh = 0; loot.maxSecondsBetweenRefresh = 0; }
                 if (e is HackableLockedCrate crate) { crate.shouldDecay = false; crate.shouldParent = false; }
                 if (kind == "marker") { e.enableSaving = false; if (e is VendingMachineMapMarker vending) vending.enabled = false; }
-                e.Spawn(); Attach(e, record);
+                e.Spawn();
+                if (!ReferenceEquals(Current, run) || cleaning || unloading || !healthy || e.IsDestroyed) throw new Exception("Convoy spawn context changed");
+                if (record.Id == 0 || !ledger.Entities.TryGetValue(record.Id, out var attached) || !ReferenceEquals(attached, record)) Attach(e, record);
                 if (e is LootContainer box)
                 {
                     box.CancelInvoke(box.SpawnLoot);
@@ -1052,16 +1138,29 @@ namespace Oxide.Plugins
             if (record.Kind == "npc" || record.Kind == "car" || record.Kind == "part" || record.Kind == "box") nextContactRefresh = 0;
             if (!Save()) throw new Exception("Entity registration not durable");
         }
-        private void RegisterChildren()
+        private void RegisterChildren(ConvoyDeployment plan, BaseEntity car)
         {
-            foreach (var id in Current.Cars)
-            foreach (var e in (IsOurBoss(Entity(id)) ? new BaseEntity[0] : Entity(id).GetComponentsInChildren<BaseEntity>()))
+            if (car == null || car.IsDestroyed) throw new Exception("Convoy child registration vehicle missing");
+            if (IsOurBoss(car)) return;
+            if (FindExact(car)?.Event != plan.Run.Id) throw new Exception("Convoy registration carrier ownership changed");
+            var children = car.GetComponentsInChildren<BaseEntity>();
+            if (children.Length > 128 || plan.Remaining + children.Length > 128) throw new Exception("Convoy child registration queue limit exceeded");
+            foreach (var child in children)
             {
-                if (e == null || e.net == null || FindExact(e) != null) continue;
-                var playerParent=e.GetComponentInParent<BasePlayer>();
-                if(playerParent!=null && !playerParent.IsNpc || e is HeldEntity held && held.GetOwnerPlayer()!=null && !held.GetOwnerPlayer().IsNpc)continue;
-                Attach(e, new Record { Event = Current.Id, Kind = "part", Prefab = e.PrefabName, Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63) });
+                if (child == null || child.net == null || FindExact(child) != null) continue;
+                ulong id = child.net.ID.Value; string prefab = child.PrefabName;
+                plan.Parts.Enqueue(() => RegisterConvoyChild(plan, car, child, id, prefab));
             }
+        }
+        private void RegisterConvoyChild(ConvoyDeployment plan, BaseEntity car, BaseEntity child, ulong id, string prefab)
+        {
+            EnsureConvoyDeployment(plan);
+            if (child == null || child.IsDestroyed || child.net == null || child.net.ID.Value != id || child.PrefabName != prefab) throw new Exception("Convoy child identity changed");
+            if (car == null || car.IsDestroyed || FindExact(car)?.Event != plan.Run.Id || !child.transform.IsChildOf(car.transform)) throw new Exception("Convoy child detached before registration");
+            if (FindExact(child) != null) return;
+            var playerParent = child.GetComponentInParent<BasePlayer>();
+            if (playerParent != null && !playerParent.IsNpc || child is HeldEntity held && held.GetOwnerPlayer() != null && !held.GetOwnerPlayer().IsNpc) return;
+            Attach(child, new Record { Event = plan.Run.Id, Kind = "part", Prefab = prefab, Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63) });
         }
         private BaseEntity Entity(ulong id) { if (live.TryGetValue(id, out var e)) return e; return Current?.Bosses.Contains(id) == true ? BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as BaseEntity : null; }
         private bool IsOurBoss(BaseEntity e) => e?.net != null && Current?.Bosses.Contains(e.net.ID.Value) == true;
@@ -3054,6 +3153,7 @@ namespace Oxide.Plugins
         }
         private void Finish(string reason, bool maintenance = false)
         {
+            CancelConvoyDeployment();
             if (Current == null || cleaning) return;
             StopPatrolDriver();
             SampleMotion();
@@ -3114,7 +3214,7 @@ namespace Oxide.Plugins
             if (!Tiers.Any(t => t.Key == key)) { arg.ReplyWith("Tier must be normal/elite/heavy/hell."); return; }
             string mode=arg.GetString(1,"");
             if(mode!="" && mode!="seam"){arg.ReplyWith("Optional mode is seam: admin Circular road seam validation with normal real event rewards.");return;}
-            StartRun(key,mode=="seam"); arg.ReplyWith(Current == null ? "Convoy not started: no valid unoccupied road spawn or initialization failed; lastBlock=" + (ledger.LastBlockReason ?? "none") + "; lastEnd=" + (ledger.LastEndReason ?? "none") : "Convoy initializing navigators (up to 30 seconds) with real normal rewards; inspect status before acceptance.");
+            StartRun(key,mode=="seam"); arg.ReplyWith(Current == null ? "Convoy not started: no valid unoccupied road spawn or initialization failed; lastBlock=" + (ledger.LastBlockReason ?? "none") + "; lastEnd=" + (ledger.LastEndReason ?? "none") : "Convoy deploying in bounded steps, then initializing navigators (up to 30 seconds); real normal rewards; inspect status before acceptance.");
         }
         [ConsoleCommand("convoyevent.stop")]
         private void StopCommand(ConsoleSystem.Arg arg)
@@ -3137,7 +3237,7 @@ namespace Oxide.Plugins
             string summary = Current.Tier + " " + Current.Phase + " mainCrates=" + Current.Boxes.Count + " militaryCrates=" + Current.MilitaryBoxes.Count + " guards=" + (Current.ExpectedNpcs - Current.Defeated.Count) +
                 " direction=" + travelDirection + " routeStart=" + startDistance.ToString("F1") + " remainingRoad=" + (road == null ? "unavailable" : IsLoopRoad(road) ? "loop" : Math.Max(0, travelDirection > 0 ? road.Length - 10 - distance : distance - 10).ToString("F1")+"m") + " roadCircular="+IsLoopRoad(road)+" distance=" + distance.ToString("F1") + "/" + (road == null ? "unavailable" : road.Length.ToString("F1")) +
                 "m blockedSeconds=" + (blockedSince <= 0 ? "0" : Math.Max(0, Now - blockedSince).ToString("F1")) +
-                " coverRecoveries=" + coverRecoveryCount + " coverRecovery=" + (coverRecoveryStatus ?? "none") + " aiZoneMoves=" + (combatZone?.movePoints.Count ?? 0) + " aiZoneCover=" + (combatZone?.coverPoints.Count ?? 0) + " boardingRecovery=" + boardingRecovery + " boardingStatus=" + (boardingStatus ?? "none") + " patrolSeconds=" + Current.PatrolSeconds.ToString("F1") + " lastBlock=" + (ledger.LastBlockReason ?? "none") + " drive="+(driveArmed?"fixed-step":"parked")+" ownedContacts="+ownedContacts.Count+" contactAudits="+contactRefreshes+" planBuilds="+motionPlanBuilds+" settlement=" + (settlementStatus ?? "none") + " bossesAlive=" + (Current.Bosses.Count - Current.DefeatedBosses.Count) + " turretRepairs=" + turretCandidateRepairs + " turretRevocations=" + turretCandidateRemovals;
+                " coverRecoveries=" + coverRecoveryCount + " coverRecovery=" + (coverRecoveryStatus ?? "none") + " aiZoneMoves=" + (combatZone?.movePoints.Count ?? 0) + " aiZoneCover=" + (combatZone?.coverPoints.Count ?? 0) + " boardingRecovery=" + boardingRecovery + " boardingStatus=" + (boardingStatus ?? "none") + " patrolSeconds=" + Current.PatrolSeconds.ToString("F1") + " lastBlock=" + (ledger.LastBlockReason ?? "none") + " drive="+(driveArmed?"fixed-step":"parked")+" ownedContacts="+ownedContacts.Count+" contactAudits="+contactRefreshes+" planBuilds="+motionPlanBuilds+" settlement=" + (settlementStatus ?? "none") + " deploymentRemaining=" + (convoyDeployment?.Remaining ?? 0) + " deploymentPrepareMs=" + deploymentPreparationMilliseconds.ToString("F2") + " deploymentMaxMs=" + maxDeploymentMilliseconds.ToString("F2") + " bossesAlive=" + (Current.Bosses.Count - Current.DefeatedBosses.Count) + " turretRepairs=" + turretCandidateRepairs + " turretRevocations=" + turretCandidateRemovals;
             for (int i = 0; i < Current.Cars.Count; i++)
             {
                 ulong id = Current.Cars[i]; var car = Entity(id);
@@ -3176,6 +3276,7 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
+            unloading = true; CancelConvoyDeployment();
             try
             {
                 StopPatrolDriver();
@@ -3338,5 +3439,29 @@ private sealed class RecordJournal
     }
 }
 // END LOCAL RECORD JOURNAL
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }
