@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.3.3")]
+    [Info("OilRigWaves", "OWALabuy", "0.3.4")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -36,7 +36,8 @@ namespace Oxide.Plugins
             public HashSet<Item> Items;
         }
         private static CorpseDropContext corpseDrop;
-        private readonly Dictionary<ulong, Run> owned = new Dictionary<ulong, Run>();
+        private sealed class OwnedEntity { public Run Run; public EntityRecord Record; }
+        private readonly Dictionary<ulong, OwnedEntity> owned = new Dictionary<ulong, OwnedEntity>();
         private readonly HashSet<string> startingSites = new HashSet<string>();
         private readonly Dictionary<string, Run> sites = new Dictionary<string, Run>();
         private readonly HashSet<ulong> displayed = new HashSet<ulong>();
@@ -617,7 +618,7 @@ namespace Oxide.Plugins
             if (delivery == null) return true;
             bool mayDescend = Rules.CanDescend(delivery, r.Progress.Deliveries, r.Progress.PerWave, id =>
             {
-                var record = r.Entities.FirstOrDefault(x => x.Id == id && x.Kind == "plane");
+                var record = plugin.OwnedRecord(r, id, "plane");
                 var earlier = record == null ? null : plugin.Matching(r, record);
                 return earlier == null || Vector3.Distance(earlier.transform.position, plugin.World(r, r.Layout.Landing)) >= 40f;
             });
@@ -670,7 +671,7 @@ namespace Oxide.Plugins
                         if (entity == null) continue;
                         entity.Kill();
                         if (Matching(r, record) != null) throw new Exception("Owned enemy still present after cleanup");
-                        owned.Remove(record.Id);
+                        ForgetOwned(r, record.Id);
                     }
                 }
                 finally { r.Closing = false; }
@@ -695,19 +696,32 @@ namespace Oxide.Plugins
         }
         private Run Claim(BaseEntity e)
         {
-            Run r;
-            if (e == null || e.net == null || !owned.TryGetValue(e.net.ID.Value, out r)) return null;
-            var rec = r.Entities.FirstOrDefault(x => x.Id == e.net.ID.Value);
-            return rec != null && Matching(r, rec) == e ? r : null;
+            if (e == null || e.net == null || !owned.TryGetValue(e.net.ID.Value, out var owner)) return null;
+            return Matching(owner.Run, owner.Record) == e ? owner.Run : null;
+        }
+        private EntityRecord OwnedRecord(Run r, ulong id, string kind = null)
+        { return owned.TryGetValue(id, out var owner) && ReferenceEquals(owner.Run, r) && (kind == null || owner.Record.Kind == kind) ? owner.Record : null; }
+        private void RememberOwned(Run r, EntityRecord record)
+        { owned[record.Id] = new OwnedEntity { Run = r, Record = record }; }
+        private void ForgetOwned(Run r, ulong id)
+        { if (owned.TryGetValue(id, out var owner) && ReferenceEquals(owner.Run, r)) owned.Remove(id); }
+        private void RestoreOwnedRecords()
+        {
+            owned.Clear();
+            foreach (var r in data.Runs)
+                if (Rules.SameMap(r.MapId, SaveRestore.WipeId))
+                    foreach (var record in r.Entities) if (Matching(r, record) != null) RememberOwned(r, record);
         }
         private EntityRecord Record(Run r, BaseEntity e, string kind)
         {
             if (e == null || e.net == null) throw new Exception("Spawn did not establish network identity");
+            var registered = OwnedRecord(r, e.net.ID.Value);
+            if (registered != null) return registered;
             var existing = r.Entities.FirstOrDefault(x => x.Id == e.net.ID.Value);
             if (existing != null) return existing;
             if (kind != "main") e.OwnerID = r.Token;
             var rec = new EntityRecord { Id = e.net.ID.Value, Prefab = e.PrefabName, Kind = kind, Position = new Point(e.transform.position) };
-            r.Entities.Add(rec); owned[rec.Id] = r; return rec;
+            r.Entities.Add(rec); RememberOwned(r, rec); return rec;
         }
         private bool PositionIn(Run r, Vector3 position)
         {
@@ -919,10 +933,11 @@ namespace Oxide.Plugins
                 if (r.Progress.IsUnfinished) reserved += Math.Max(0L, (long)r.Progress.Waves * r.Progress.PerWave);
             foreach (var pair in owned)
             {
-                var r = pair.Value;
+                var r = pair.Value.Run;
                 if (!Rules.SameMap(r.MapId, SaveRestore.WipeId) || r.Progress.IsUnfinished) continue;
                 var npc = Find(pair.Key) as HumanNPC;
-                if (npc != null && !npc.IsDead() && r.Entities.Any(x => x.Id == pair.Key && x.Kind == "npc" && Matching(r, x) == npc)) reserved++;
+                var record = pair.Value.Record;
+                if (npc != null && !npc.IsDead() && record.Kind == "npc" && Matching(r, record) == npc) reserved++;
             }
             return (int)Math.Min(int.MaxValue, reserved);
         }
@@ -995,8 +1010,8 @@ namespace Oxide.Plugins
         private void OnCorpsePopulate(BaseEntity npc, LootableCorpse corpse)
         {
             if (npc?.net == null || corpse == null) return;
-            Run r;
-            if (!owned.TryGetValue(npc.net.ID.Value, out r) || !Rules.SameMap(r.MapId, SaveRestore.WipeId) || !r.Entities.Any(x => x.Id == npc.net.ID.Value && x.Kind == "npc")) return;
+            if (!owned.TryGetValue(npc.net.ID.Value, out var owner) || !Rules.SameMap(owner.Run.MapId, SaveRestore.WipeId) || owner.Record.Kind != "npc") return;
+            var r = owner.Run;
             Record(r, corpse, "corpse"); Save(r);
             // Preserve ordinary scientist population (including BetterLoot); no manual inventory copy.
         }
@@ -1016,7 +1031,8 @@ namespace Oxide.Plugins
             var r = Claim(e);
             if (r == null || r.Closing) return;
             var id = e.net.ID.Value;
-            var reward = r.Entities.FirstOrDefault(x => x.Id == id && (x.Kind == "crate" || x.Kind == "main"));
+            var reward = OwnedRecord(r, id);
+            if (reward != null && reward.Kind != "crate" && reward.Kind != "main") reward = null;
             if (reward != null && r.RewardsApplied && (r.Progress.Phase == Phase.Looting || r.Progress.Phase == Phase.AwaitingLoot))
             {
                 reward.EmptyOnRemoval = (e as StorageContainer)?.inventory?.itemList?.Count == 0;
@@ -1026,7 +1042,7 @@ namespace Oxide.Plugins
             // Once delivery is proven, missing or wandering soldiers cannot hold rewards hostage.
             if (r.Progress.Expected.Contains(id) && !r.Progress.Landed.Contains(id)) Cancel(r, true, "Passenger disappeared before verified delivery");
             else if (r.Progress.Deliveries.Any(x => x.PlaneId == id && !x.Arrived(r.Progress.PerWave))) Cancel(r, true, "Transport disappeared before all passengers landed");
-            else if (r.Entities.Any(x => x.Id == id && (x.Kind == "crate" || x.Kind == "main"))) Cancel(r, true, "Locked reward crate disappeared");
+            else if (reward != null) Cancel(r, true, "Locked reward crate disappeared");
         }
         private int? RemainingRewardItems(Run r, EntityRecord record)
         {
@@ -1048,7 +1064,7 @@ namespace Oxide.Plugins
             foreach (var id in r.Progress.Expected.ToArray())
             {
                 if (r.Progress.Killed.Contains(id)) continue;
-                var record = r.Entities.FirstOrDefault(x => x.Id == id && x.Kind == "npc");
+                var record = OwnedRecord(r, id, "npc");
                 var npc = record == null ? null : Matching(r, record) as HumanNPC;
                 if (npc == null || npc.IsDestroyed || npc.IsDead())
                 {
@@ -1197,7 +1213,7 @@ namespace Oxide.Plugins
             using (var flags = c.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate)) { flags.Set(HackableLockedCrate.Flag_Hacking, r.NativeHacking); flags.Set(HackableLockedCrate.Flag_FullyHacked, r.NativeHacked); }
             c.isLootable = r.NativeLootable; c.shouldDecay = r.NativeDecay; c.RefreshDecay(); ResumeOrdinaryRefresh(r, c);
             // Startup accepted only an untouched crate: never re-broadcast HackingStarted on restore.
-            r.NativeReleased = true; owned.Remove(c.net.ID.Value);
+            r.NativeReleased = true; ForgetOwned(r, c.net.ID.Value);
         }
         private void Cancel(Run r, bool fault, string reason)
         {
@@ -1241,7 +1257,7 @@ namespace Oxide.Plugins
                     if (success && r.Progress.TimedSurvival && (record.Kind == "corpse" || !r.RadiationCleaned && (record.Kind == "npc" || record.Kind == "plane"))) continue;
                     // Only unclaimed event corpses are cleaned; items already taken by players are never touched.
                     if (record.Kind == "crate" && OilRigCards != null && OilRigCards.IsLoaded) OilRigCards.Call("ReleaseEventCrate", e, r.Id);
-                    e.Kill(); owned.Remove(record.Id);
+                    e.Kill(); ForgetOwned(r, record.Id);
                 }
                 if (!success || !r.Progress.TimedSurvival || r.RadiationCleaned) { EraseZone(r); sites.Remove(r.SiteId); }
                 foreach (var uid in r.Members) { var p = BasePlayer.FindByID(uid); if (p != null) CuiHelper.DestroyUi(p, UiName); displayed.Remove(uid); }
@@ -1251,10 +1267,10 @@ namespace Oxide.Plugins
         private void Recover()
         {
             ReconcileNativeReservations();
+            RestoreOwnedRecords();
             foreach (var r in data.Runs.ToArray())
             {
                 if (!Rules.SameMap(r.MapId, SaveRestore.WipeId)) continue;
-                foreach (var record in r.Entities) if (Matching(r, record) != null) owned[record.Id] = r;
                 if (r.Progress.IsUnfinished)
                 {
                     if (!r.Progress.Consumed) { r.Progress.Phase = Phase.Cancelled; r.Refund = RefundStatus.Review; r.Reason = "Interrupted debit requires review"; Cleanup(r, false); }
@@ -1400,11 +1416,10 @@ namespace Oxide.Plugins
             corpseDrop = null;
             var plugin = instance;
             var corpse = __instance as NPCPlayerCorpse;
-            Run r;
             // Native destruction can already mark the corpse destroyed; verify its recorded identity directly.
-            if (plugin == null || corpse?.net == null || !plugin.owned.TryGetValue(corpse.net.ID.Value, out r) ||
-                !Rules.SameMap(r.MapId, SaveRestore.WipeId) || corpse.OwnerID != r.Token ||
-                !r.Entities.Any(x => x.Id == corpse.net.ID.Value && x.Kind == "corpse" && x.Prefab == corpse.PrefabName)) return;
+            if (plugin == null || corpse?.net == null || !plugin.owned.TryGetValue(corpse.net.ID.Value, out var owner)) return;
+            var r = owner.Run; var record = owner.Record;
+            if (!Rules.SameMap(r.MapId, SaveRestore.WipeId) || corpse.OwnerID != r.Token || record.Kind != "corpse" || record.Prefab != corpse.PrefabName) return;
             corpseDrop = new CorpseDropContext { Corpse = corpse, Run = r,
                 Items = new HashSet<Item>((corpse.containers ?? new ItemContainer[0]).Where(c => c != null).SelectMany(c => c.itemList)) };
         }
@@ -1422,7 +1437,8 @@ namespace Oxide.Plugins
                 scope.Bag != null && destination != null && destination == scope.Bag.inventory;
         }
         // END CORPSE FIRE
-        private bool Enemy(Run r, BaseEntity e) => e?.net != null && r.Entities.Any(x => x.Id == e.net.ID.Value && (x.Kind == "npc" || x.Kind == "plane"));
+        private bool Enemy(Run r, BaseEntity e)
+        { var record = e?.net == null ? null : OwnedRecord(r, e.net.ID.Value); return record != null && (record.Kind == "npc" || record.Kind == "plane"); }
         private static object Block(HitInfo hit) { hit.damageTypes.ScaleAll(0); hit.HitMaterial = 0; hit.DoHitEffects = false; return true; }
         private object DamageRule(BaseCombatEntity victim, HitInfo hit, bool truePve)
         {
@@ -1432,7 +1448,7 @@ namespace Oxide.Plugins
             {
                 if (Enemy(target, victim))
                 {
-                    var record = target.Entities.First(x => x.Id == victim.net.ID.Value);
+                    var record = OwnedRecord(target, victim.net.ID.Value);
                     if (record.Kind == "plane") { Block(hit); return truePve ? (object)false : true; } // transport is not a combat target
                     var n = victim as HumanNPC;
                     if (n == null || n.GetMounted() != null || n.GetParentEntity() != null) { Block(hit); return truePve ? (object)false : true; }
@@ -1509,7 +1525,7 @@ namespace Oxide.Plugins
         {
             var r = Claim(entity); if (r == null) return null;
             if (player == null || !r.Members.Contains(player.userID) || r.LootSuspended || r.Progress.Phase == Phase.Review) return false;
-            var rec = r.Entities.First(x => x.Id == entity.net.ID.Value);
+            var rec = OwnedRecord(r, entity.net.ID.Value);
             if ((rec.Kind == "crate" || rec.Kind == "main") && (!r.RewardsApplied || (r.Progress.Phase != Phase.AwaitingLoot && r.Progress.Phase != Phase.Looting && r.Progress.Phase != Phase.Finished))) return false;
             if (rec.Kind == "npc" || rec.Kind == "plane" || rec.Kind == "marker") return false;
             return null;
@@ -1526,7 +1542,7 @@ namespace Oxide.Plugins
         {
             var r = Claim(entity);
             if (r == null || r.Closing || r.Progress.Phase != Phase.AwaitingLoot || !r.RewardsApplied || !ProtectionDependencies() || !MemberIn(r, player) || LootRule(player, entity) != null) return;
-            var record = r.Entities.FirstOrDefault(x => x.Id == entity.net.ID.Value);
+            var record = OwnedRecord(r, entity.net.ID.Value);
             if (record == null || (record.Kind != "main" && record.Kind != "crate")) return;
             var storage = entity as StorageContainer;
             var loot = player.inventory?.loot;
@@ -1551,7 +1567,8 @@ namespace Oxide.Plugins
             // This runs the same guarded, durable transition; probes without actual attachment still do nothing.
             StartActualLoot(player, entity);
             if (LootRule(player, entity) != null) return false;
-            return r.Progress.Phase != Phase.AwaitingLoot || !r.Entities.Any(x => x.Id == entity.net.ID.Value && (x.Kind == "main" || x.Kind == "crate"));
+            var record = OwnedRecord(r, entity.net.ID.Value);
+            return r.Progress.Phase != Phase.AwaitingLoot || record == null || record.Kind != "main" && record.Kind != "crate";
         }
         // END ACTUAL LOOT OPEN
         private object CanLootEntity(BasePlayer player, StorageContainer entity) => LootRule(player, entity);
@@ -1732,6 +1749,7 @@ namespace Oxide.Plugins
             foreach (var p in BasePlayer.activePlayerList) CuiHelper.DestroyUi(p, UiName);
             ClearNativeCandidates();
             patches?.UnpatchAll(PatchId); patches = null; patchReady = false; instance = null;
+            owned.Clear();
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.

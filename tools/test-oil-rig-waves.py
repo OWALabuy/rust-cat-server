@@ -166,6 +166,7 @@ sealed class CleanupHarness {
  public Dictionary<ulong,Run> owned=new Dictionary<ulong,Run>();public Dictionary<string,Run> sites=new Dictionary<string,Run>();
  public int Saves,Errors,Notices,ZonesErased;
  Entity Matching(Run r,EntityRecord e)=>e.Entity.Owned&&!e.Entity.Destroyed?e.Entity:null;
+ void ForgetOwned(Run r,ulong id){if(owned.TryGetValue(id,out var owner)&&ReferenceEquals(owner,r))owned.Remove(id);}
  void Cancel(Run r,bool fault,string why){r.Progress.Cancel(fault);}
  void Finish(Run r){r.Progress.Phase=Phase.Finished;}
  void Save(Run r=null){Saves++;} void Tell(Run r,string notice){Notices++;}void PrintError(string e){Errors++;}void EraseZone(Run r){ZonesErased++;}
@@ -191,6 +192,7 @@ sealed class OpenHarness {
  public sealed class Run {public ActivationHarness.Layout Layout=new ActivationHarness.Layout();public string Tier="easy";public bool Closing,RewardsApplied=true,LootSuspended;public string Reason;public List<ulong> Members=new List<ulong>{1,2};public Progress Progress=new Progress{Phase=Phase.AwaitingLoot,TimedSurvival=true,SettlementCommitted=true};public List<EntityRecord> Entities=new List<EntityRecord>();}
  public Run Current=new Run();public double Now=1000;public bool Ready=true,Persist=true;public int Saves,Notices,Locks,Displays;public Queue<Action> ticks=new Queue<Action>();
  public HackableLockedCrate Add(string kind,ulong id=1){var c=new HackableLockedCrate();c.net.ID.Value=id;Current.Entities.Add(new EntityRecord{Id=id,Kind=kind,Entity=c});return c;}
+ EntityRecord OwnedRecord(Run r,ulong id)=>r.Entities.FirstOrDefault(x=>x.Id==id);
  Run Claim(BaseEntity e)=>e!=null&&!e.IsDestroyed&&Current.Entities.Any(x=>x.Id==e.net.ID.Value&&ReferenceEquals(x.Entity,e))?Current:null;
  BaseEntity Matching(Run r,EntityRecord rec)=>rec.Entity.IsDestroyed?null:rec.Entity;
  bool ProtectionDependencies()=>Ready;bool MemberIn(Run r,BasePlayer p)=>p!=null&&p.Member&&p.Connected&&!p.Dead&&p.Inside&&r.Members.Contains(p.userID);
@@ -207,6 +209,7 @@ sealed class RemovalHarness {
  public sealed class Run {public bool Closing,RewardsApplied=true;public double EndedAt;public string Reason;public Progress Progress=new Progress{Phase=Phase.Looting,LootUntil=9000,TimedSurvival=true};public List<EntityRecord> Entities=new List<EntityRecord>();}
  public Run Current=new Run();public double Now=1000;public bool Persist=true,Identity=true,Hud=true;public int Saves,Finishes,Notices,Cancels;
  public StorageContainer Add(string kind,int count=0,ulong id=1){var c=new StorageContainer();c.net.ID.Value=id;for(int i=0;i<count;i++)c.inventory.itemList.Add(1);Current.Entities.Add(new EntityRecord{Id=id,Kind=kind,Entity=c});return c;}
+ EntityRecord OwnedRecord(Run r,ulong id)=>r.Entities.FirstOrDefault(x=>x.Id==id);
  Run Claim(BaseEntity e)=>Identity&&e!=null&&!e.IsDestroyed&&Current.Entities.Any(x=>x.Id==e.net.ID.Value&&ReferenceEquals(e,x.Entity))?Current:null;
  BaseEntity Matching(Run r,EntityRecord x)=>Identity&&x.Entity!=null&&!x.Entity.IsDestroyed?x.Entity:null;
  bool ChangeNativeCandidate(BaseNetworkable entity,bool add)=>true;bool Save(Run r=null){Saves++;return Persist;}void Tell(Run r,string t){Notices++;}void Cleanup(Run r,bool success){Finishes++;Hud=false;}

@@ -40,13 +40,14 @@ static class Rules { public static bool SameMap(string a,string b)=>a==b; }
 static class SaveRestore { public static string WipeId="map"; }
 class Harness {
 static Harness instance; static CorpseDropContext corpseDrop; bool ioFailed,saveOK=true; int saves;
-Dictionary<ulong,Run> owned=new();
+class OwnedEntity {public Run Run;public EntityRecord Record;}
+Dictionary<ulong,OwnedEntity> owned=new();
 bool CombatEnabled(Run r)=>r.Open&&!r.LootSuspended;
 bool PositionIn(Run r,bool p)=>p;
 bool MemberIn(Run r,BasePlayer p)=>p!=null&&p.Member;
 object LootRule(BasePlayer p,BaseEntity e)=>rLootBlocked?(object)false:null;
 bool rLootBlocked;
-void Record(Run r,BaseEntity e,string kind) { e.OwnerID=r.Token; owned[e.net.ID.Value]=r; r.Entities.Add(new(){Id=e.net.ID.Value,Kind=kind,Prefab=e.PrefabName}); }
+void Record(Run r,BaseEntity e,string kind) { e.OwnerID=r.Token; var rec=new EntityRecord{Id=e.net.ID.Value,Kind=kind,Prefab=e.PrefabName};r.Entities.Add(rec);owned[rec.Id]=new OwnedEntity{Run=r,Record=rec}; }
 bool ChangeNativeCandidate(BaseNetworkable entity,bool add)=>true;bool Save(Run r=null){saves++;return saveOK;}
 CONTEXT
 METHODS
@@ -82,7 +83,7 @@ Check(!h.NativeCorpseBagTransfer(bag.inventory,item,p),"player cannot use scope"
 Check(!h.NativeCorpseBagTransfer(new ItemContainer(),item,null),"wrong destination blocked");
 Check(!h.NativeCorpseBagTransfer(bag.inventory,new Item(),null),"foreign item blocked");
 var unrelated=new DroppedItemContainer();unrelated.net.ID.Value=12;h.OnEntitySpawned(unrelated);Check(!h.owned.ContainsKey(12),"unrelated spawn untouched");
-h.OnEntitySpawned(bag);Check(h.owned[11]==r&&bag.OwnerID==7&&h.saves==1,"bag claimed and saved");
+h.OnEntitySpawned(bag);Check(h.owned[11].Run==r&&bag.OwnerID==7&&h.saves==1,"bag claimed and saved");
 Check(r.Entities.Last().Kind=="corpse","bag shares corpse lifecycle");
 BeforeCorpseDrop(new PlayerCorpse(),out var nested);Check(corpseDrop==null,"nested foreign drop isolated");AfterCorpseDrop(nested);Check(corpseDrop.Bag==bag,"nested finalizer restores scope");
 AfterCorpseDrop(previous);Check(corpseDrop==null,"outer finalizer restores scope");
