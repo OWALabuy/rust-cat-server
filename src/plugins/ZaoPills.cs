@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.5.7")]
+    [Info("ZaoPills", "OWALabuy", "0.5.8")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -2141,6 +2141,8 @@ private void PruneHarvestData()
         private static ZaoPills effectHost;
         private Harmony effectHarmony;
         private EffectStore effectStore = new EffectStore();
+        private RecordJournal effectJournal;
+        private readonly HashSet<ulong> effectDirtyPlayers = new HashSet<ulong>();
         private readonly Dictionary<ulong, double> effectOnlineClocks = new Dictionary<ulong, double>();
         private readonly HashSet<ulong> effectOpenPanels = new HashSet<ulong>();
         private readonly Dictionary<ulong, string> effectCancelRequests = new Dictionary<ulong, string>();
@@ -2158,6 +2160,8 @@ private void PruneHarvestData()
 
         private sealed class EffectStore
         {
+            public string Epoch;
+            public long Sequence;
             public int Version = 1;
             public string WipeIdentity;
             public Dictionary<ulong, Dictionary<string, ActiveDrug>> Players = new Dictionary<ulong, Dictionary<string, ActiveDrug>>();
@@ -2199,10 +2203,16 @@ private void PruneHarvestData()
             effectHost = this;
             try
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(EffectDataPath))
-                    effectStore = Interface.Oxide.DataFileSystem.ReadObject<EffectStore>(EffectDataPath);
+                string path = System.IO.Path.Combine(Interface.Oxide.DataDirectory, EffectDataPath + ".json");
+                if (System.IO.File.Exists(path))
+                    effectStore = JsonConvert.DeserializeObject<EffectStore>(System.IO.File.ReadAllText(path));
                 if (effectStore == null || effectStore.Version != 1 || effectStore.Players == null)
                     throw new InvalidOperationException("Unsupported or incomplete saved drug state");
+                if (string.IsNullOrEmpty(effectStore.Epoch)) NormalizeLegacyEffects();
+                ValidateEffectStore();
+                if (!string.IsNullOrEmpty(effectStore.WipeIdentity)) OpenEffectJournal();
+                else Require(!System.IO.File.Exists(System.IO.Path.ChangeExtension(path, ".journal")) ||
+                    new System.IO.FileInfo(System.IO.Path.ChangeExtension(path, ".journal")).Length == 0, "Drug journal identity snapshot is missing");
             }
             catch (Exception exception)
             {
@@ -2274,30 +2284,9 @@ private void PruneHarvestData()
             string wipe = EffectWipeIdentity();
             if (!string.Equals(effectStore.WipeIdentity, wipe, StringComparison.Ordinal))
             {
-                effectStore = new EffectStore { WipeIdentity = wipe };
-                WriteEffectState();
-            }
-            foreach (ulong playerId in effectStore.Players.Keys.ToArray())
-            {
-                var groups = effectStore.Players[playerId];
-                if (groups == null) { effectStore.Players.Remove(playerId); continue; }
-                foreach (string group in groups.Keys.ToArray())
-                {
-                    ActiveDrug active = groups[group];
-                if (active == null || string.IsNullOrEmpty(active.InstanceId) || active.Remaining <= 0 ||
-                        double.IsNaN(active.Remaining) || double.IsInfinity(active.Remaining) ||
-                        active.MaxHealth < 0 || float.IsNaN(active.MaxHealth) || float.IsInfinity(active.MaxHealth) ||
-                        !string.Equals(group, active.GroupId, StringComparison.Ordinal) ||
-                        active.DurabilityReduction < 0 || active.DurabilityReduction > 1 || float.IsNaN(active.DurabilityReduction) ||
-                        active.DurabilityRepairFraction < 0 || active.DurabilityRepairFraction > 1 || float.IsNaN(active.DurabilityRepairFraction) ||
-                        active.DurabilityRepairPhase < 0 || active.DurabilityRepairPhase >= 5 || double.IsNaN(active.DurabilityRepairPhase) ||
-                        (group == "sleep_bag" && !active.FreeSleepBags) || (active.FreeSleepBags && group != "sleep_bag") ||
-                        (group == "durability" && active.DurabilityReduction <= 0) ||
-                        (active.DurabilityRepairFraction > 0 && (group != "durability" || active.Quality != 4 || active.DurabilityReduction != 1)))
-                        groups.Remove(group);
-                    else if (active.RemindersSent == null) active.RemindersSent = new HashSet<string>();
-                }
-                if (groups.Count == 0) effectStore.Players.Remove(playerId);
+                effectStore = new EffectStore { WipeIdentity = wipe, Epoch = effectStore.Epoch, Sequence = effectJournal?.Sequence ?? effectStore.Sequence };
+                effectDirtyPlayers.Clear();
+                if (!WriteEffectState(force: true)) return;
             }
             effectEnvironment = BaseNetworkable.serverEntities.OfType<EnvSync>().FirstOrDefault();
             try
@@ -2384,7 +2373,7 @@ private void PruneHarvestData()
             effectVisionShown.Remove(player.userID);
             effectButtonShown.Remove(player.userID);
             DestroyEffectUi(player);
-            WriteEffectState();
+            WriteEffectState(player.userID);
         }
 
         private void EffectPlayerDied(BasePlayer player)
@@ -2398,7 +2387,7 @@ private void PruneHarvestData()
             effectButtonShown.Remove(player.userID);
             // Preserve the original instance and remaining ONLINE time. TickEffects
             // continues counting a connected player on the death/respawn screen.
-            WriteEffectState();
+            WriteEffectState(player.userID);
         }
 
         private void SaveEffectState()
@@ -2436,13 +2425,80 @@ private void PruneHarvestData()
             }
         }
 
-        private bool WriteEffectState()
+        private static bool ValidActiveDrug(string group, ActiveDrug active) =>
+            !string.IsNullOrEmpty(group) && active != null && !string.IsNullOrEmpty(active.InstanceId) &&
+            string.Equals(group, active.GroupId, StringComparison.Ordinal) && active.Remaining > 0 &&
+            !double.IsNaN(active.Remaining) && !double.IsInfinity(active.Remaining) &&
+            active.MaxHealth >= 0 && !float.IsNaN(active.MaxHealth) && !float.IsInfinity(active.MaxHealth) &&
+            active.DurabilityReduction >= 0 && active.DurabilityReduction <= 1 &&
+            active.DurabilityRepairFraction >= 0 && active.DurabilityRepairFraction <= 1 &&
+            active.DurabilityRepairPhase >= 0 && active.DurabilityRepairPhase < 5 &&
+            (group != "sleep_bag" || active.FreeSleepBags) && (!active.FreeSleepBags || group == "sleep_bag") &&
+            (group != "durability" || active.DurabilityReduction > 0) &&
+            (active.DurabilityRepairFraction <= 0 || group == "durability" && active.Quality == 4 && active.DurabilityReduction == 1);
+        private void NormalizeLegacyEffects()
         {
-            if (effectLoadingFailed) return false;
+            foreach (ulong id in effectStore.Players.Keys.ToArray())
+            {
+                var groups = effectStore.Players[id];
+                if (groups == null) { effectStore.Players.Remove(id); continue; }
+                foreach (string group in groups.Keys.ToArray())
+                {
+                    ActiveDrug active = groups[group];
+                    if (!ValidActiveDrug(group, active)) groups.Remove(group);
+                    else if (active.RemindersSent == null) active.RemindersSent = new HashSet<string>();
+                }
+                if (groups.Count == 0) effectStore.Players.Remove(id);
+            }
+        }
+        private static bool ValidEffectGroups(Dictionary<string, ActiveDrug> groups) => groups != null && groups.Count > 0 &&
+            groups.All(pair => ValidActiveDrug(pair.Key, pair.Value) && pair.Value.RemindersSent != null);
+        private void ValidateEffectStore()
+        {
+            Require(effectStore != null && effectStore.Version == 1 && effectStore.Sequence >= 0 && effectStore.Players != null &&
+                (!string.IsNullOrEmpty(effectStore.WipeIdentity) || effectStore.Players.Count == 0 && string.IsNullOrEmpty(effectStore.Epoch) && effectStore.Sequence == 0), "Drug snapshot structure is invalid");
+            foreach (var pair in effectStore.Players) Require(pair.Key != 0 && ValidEffectGroups(pair.Value), "Drug snapshot player state is invalid");
+        }
+        private void WriteEffectSnapshot(long sequence)
+        { effectStore.Sequence = sequence; WriteJsonAtomically(EffectDataPath, effectStore); }
+        private void OpenEffectJournal()
+        {
+            ValidateEffectStore(); Require(!string.IsNullOrEmpty(effectStore.WipeIdentity), "Drug wipe identity is missing");
+            string path = System.IO.Path.Combine(Interface.Oxide.DataDirectory, EffectDataPath + ".journal");
+            if (string.IsNullOrEmpty(effectStore.Epoch))
+            {
+                Require(effectStore.Sequence == 0 && (!System.IO.File.Exists(path) || new System.IO.FileInfo(path).Length == 0), "Drug journal identity snapshot is missing");
+                effectStore.Epoch = Guid.NewGuid().ToString("N"); WriteEffectSnapshot(0);
+            }
+            Require(Guid.TryParseExact(effectStore.Epoch, "N", out _), "Drug journal identity is invalid");
+            effectJournal = new RecordJournal(path, effectStore.Epoch, effectStore.Sequence, (key, value) =>
+            {
+                Require(ulong.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out ulong player) && player != 0 && value != null, "Drug journal player identity is invalid");
+                if (value.Type == JTokenType.Null) { effectStore.Players.Remove(player); return; }
+                var groups = value.Type == JTokenType.Object ? value.ToObject<Dictionary<string, ActiveDrug>>() : null;
+                Require(ValidEffectGroups(groups), "Drug journal effects are invalid"); effectStore.Players[player] = groups;
+            });
+            ValidateEffectStore(); effectJournal.Checkpoint(WriteEffectSnapshot);
+        }
+        private bool WriteEffectState(ulong playerId = 0, bool force = false)
+        {
+            if (effectLoadingFailed || effectPersistenceFailed) return false;
+            if (playerId != 0 && !effectDirtyPlayers.Contains(playerId)) return true;
+            if (playerId == 0 && effectJournal == null && string.IsNullOrEmpty(effectStore.WipeIdentity) && effectStore.Players.Count == 0) return true;
             try
             {
-                WriteJsonAtomically(EffectDataPath, effectStore);
-                effectPersistenceFailed = false;
+                if (effectJournal == null) OpenEffectJournal();
+                if (playerId == 0)
+                { effectJournal.Checkpoint(WriteEffectSnapshot, force || effectDirtyPlayers.Count > 0); effectDirtyPlayers.Clear(); }
+                else
+                {
+                    effectStore.Players.TryGetValue(playerId, out var groups);
+                    bool empty = groups == null || groups.Count == 0;
+                    Require(empty || ValidEffectGroups(groups), "Current drug effects are invalid");
+                    effectJournal.Append(playerId.ToString(CultureInfo.InvariantCulture), empty ? null : groups);
+                    if (empty) effectStore.Players.Remove(playerId);
+                    effectDirtyPlayers.Remove(playerId);
+                }
                 return true;
             }
             catch (Exception exception)
@@ -2455,8 +2511,9 @@ private void PruneHarvestData()
 
         private void ResetEffectState()
         {
-            effectStore = new EffectStore { WipeIdentity = EffectWipeIdentity() };
-            effectLoadingFailed = false;
+            if (effectLoadingFailed || effectPersistenceFailed) return;
+            effectStore = new EffectStore { WipeIdentity = EffectWipeIdentity(), Epoch = effectStore.Epoch, Sequence = effectJournal?.Sequence ?? effectStore.Sequence };
+            effectDirtyPlayers.Clear();
             foreach (BasePlayer player in BasePlayer.activePlayerList)
             {
                 DestroyEffectUi(player);
@@ -2470,7 +2527,7 @@ private void PruneHarvestData()
             effectCancelRequests.Clear();
             effectVisionShown.Clear();
             effectButtonShown.Clear();
-            WriteEffectState();
+            WriteEffectState(force: true);
         }
 
         private Dictionary<string, ActiveDrug> PlayerEffects(ulong playerId, bool create = false)
@@ -2567,10 +2624,11 @@ private void PruneHarvestData()
                 Notice(player, "已有更强的同类药效，本次未服用。");
                 return false;
             }
-            // Durable state must succeed BEFORE touching the item. A failed atomic
-            // write rolls back the group, so it cannot charge for a lost buff.
+            // Durable state must succeed BEFORE touching the item. A failed commit
+            // rolls back the group, so it cannot charge for a lost buff.
             groups[next.GroupId] = next;
-            if (!WriteEffectState())
+            effectDirtyPlayers.Add(player.userID);
+            if (!WriteEffectState(player.userID))
             {
                 if (current == null) groups.Remove(next.GroupId); else groups[next.GroupId] = current;
                 if (groups.Count == 0) effectStore.Players.Remove(player.userID);
@@ -2805,6 +2863,7 @@ private void PruneHarvestData()
             double elapsed = Math.Max(0, now - previous);
             Dictionary<string, ActiveDrug> groups = PlayerEffects(player.userID);
             if (groups == null || elapsed == 0) return;
+            effectDirtyPlayers.Add(player.userID);
             bool expired = false;
             bool reminderStateChanged = false;
             foreach (string group in groups.Keys.ToArray())
@@ -2845,10 +2904,10 @@ private void PruneHarvestData()
                 SendRealEnvironment(player);
                 RefreshEffectAttire(player);
                 player.SendNetworkUpdate();
-                WriteEffectState();
+                WriteEffectState(player.userID);
                 RefreshSleepBagOptions(player);
             }
-            else if (reminderStateChanged) WriteEffectState();
+            else if (reminderStateChanged) WriteEffectState(player.userID);
         }
 
         private enum EffectReminderDecision { Ignore, RecordSilently, Notify }
@@ -3195,7 +3254,8 @@ private void PruneHarvestData()
             ActiveDrug current;
             if (groups == null || !groups.TryGetValue(active.GroupId, out current) || current.InstanceId != active.InstanceId) return;
             groups.Remove(active.GroupId);
-            if (!WriteEffectState())
+            effectDirtyPlayers.Add(player.userID);
+            if (!WriteEffectState(player.userID))
             {
                 groups[active.GroupId] = current;
                 Notice(player, "未能结束药效，请稍后再试。");
@@ -3209,7 +3269,6 @@ private void PruneHarvestData()
             SendRealEnvironment(player);
             RefreshEffectAttire(player);
             player.SendNetworkUpdate();
-            WriteEffectState();
             if (effectOpenPanels.Contains(player.userID)) ShowEffectPanel(player);
         }
 

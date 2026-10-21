@@ -73,6 +73,7 @@ public class ZaoPills {
  private bool ready=true,effectPatchesReady=true,effectPaused,effectLoadingFailed,effectPersistenceFailed,durabilityReady=true;
  private EnvSync effectEnvironment;
  private EffectStore effectStore=new EffectStore();
+ private HashSet<ulong> effectDirtyPlayers=new HashSet<ulong>();
  private Dictionary<ulong,double> effectOnlineClocks=new Dictionary<ulong,double>();
  private Dictionary<ulong,string> effectCancelRequests=new Dictionary<ulong,string>();
  private HashSet<ulong> effectOpenPanels=new HashSet<ulong>(),effectVisionShown=new HashSet<ulong>(),effectButtonShown=new HashSet<ulong>();
@@ -81,6 +82,12 @@ public class ZaoPills {
  private bool failWrite;private string saved;private int writes,notices;
  private void PrintError(string s){}
  private void WriteJsonAtomically(string p,object data){if(failWrite)throw new IOException("fixture write failure");saved=JsonConvert.SerializeObject(data);writes++;}
+ // Injected writer for native bag behavior; actual journal/files run in test-zao-effects-persistence.py.
+ private bool WriteEffectState(ulong playerId=0,bool force=false){
+  if(effectLoadingFailed||effectPersistenceFailed)return false;
+  try{WriteJsonAtomically(EffectDataPath,effectStore);effectDirtyPlayers.Clear();return true;}
+  catch{effectPersistenceFailed=true;return false;}
+ }
  private IEnumerable<JObject> Rows(string n)=>package[n].OfType<JObject>();
  private bool IsCustom(Item i)=>i!=null&&items.ContainsKey(i.Id);private string ItemId(Item i)=>i.Id;
  private void Notice(BasePlayer p,string text){notices++;}
@@ -169,7 +176,8 @@ public class ZaoPills {
   Reset(p);old=Buff(p,1,70);failWrite=true;var failed=Pill(p,4);
   Check(!TryConsumeEffect(failed,p,drugs[failed.Id])&&failed.amount==3&&PlayerEffects(1)["sleep_bag"]==old,"failed persistence rolls back and preserves item");
   Check(effectPersistenceFailed&&bag.GetUnlockSeconds(1)==290,"storage outage removes cooldown bypass");
-  failWrite=false;WriteEffectState();Check(bag.GetUnlockSeconds(1)==0,"saved state recovery restores remaining effect");
+  failWrite=false;Check(!WriteEffectState()&&bag.GetUnlockSeconds(1)==290,"uncertain storage stays closed until reload rather than overwriting evidence");
+  effectPersistenceFailed=false;Check(WriteEffectState()&&bag.GetUnlockSeconds(1)==0,"simulated healthy reload restores remaining effect");
   Reset(p);sleepBagReady=false;var unavailable=Pill(p);
   Check(!TryConsumeEffect(unavailable,p,drugs[unavailable.Id])&&unavailable.amount==3,"patch outage prevents medicine consumption");sleepBagReady=true;
   Reset(p);Buff(p);bag.unlockTime=300;bed.unlockTime=300;foreign.unlockTime=300;p.Dead=true;p.CanRespawnNow=false;
@@ -231,7 +239,7 @@ def main():
     core = (ROOT / 'src/zao-pills/ZaoPills.Core.cs').read_text()
     members = (ROOT / 'src/zao-pills/ZaoPills.SleepBags.cs').read_text()
     members += ''.join(runtime.block(effects, n, True) for n in ('ActiveDrug', 'EffectStore'))
-    members += ''.join(runtime.block(effects, n) for n in ('PlayerEffects', 'AdvancePlayerEffects', 'DecideEffectReminder', 'EffectFromDefinition', 'EffectRendererAvailable', 'EffectPriority', 'EffectItemAction', 'TryConsumeEffect', 'EffectDisplayName', 'WriteEffectState', 'EndEffect', 'EffectPlayerDied', 'EffectPlayerConnected', 'EffectPlayerDisconnected'))
+    members += ''.join(runtime.block(effects, n) for n in ('PlayerEffects', 'AdvancePlayerEffects', 'DecideEffectReminder', 'EffectFromDefinition', 'EffectRendererAvailable', 'EffectPriority', 'EffectItemAction', 'TryConsumeEffect', 'EffectDisplayName', 'EndEffect', 'EffectPlayerDied', 'EffectPlayerConnected', 'EffectPlayerDisconnected'))
     members += 'private enum EffectReminderDecision { Ignore, RecordSilently, Notify }\n'
     members += ''.join(runtime.block(core, n) for n in ('S', 'I', 'F'))
     with tempfile.TemporaryDirectory(prefix='zao-menghan-tests-') as folder:
