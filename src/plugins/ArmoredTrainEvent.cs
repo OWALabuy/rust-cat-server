@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.3.0")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.3.1")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
@@ -28,6 +28,9 @@ namespace Oxide.Plugins
         private readonly HashSet<string> dirtyEvents = new HashSet<string>();
         private string TrainPath => System.IO.Path.Combine(Interface.Oxide.DataDirectory, DataFile + ".json");
         private bool healthy, patched, cleaning, spawning;
+        private Plugin maintenanceComponent, lootComponent;
+        private bool maintenanceSupported;
+        private FieldInfo lootInitializedField;
         private double lastTick, lastMarker, lastSnapshot, nextMarkerWarning;
         private MapMarkerGenericRadius radiusMarker;
         private VendingMachineMapMarker nameMarker;
@@ -284,13 +287,13 @@ namespace Oxide.Plugins
             try
             {
                 ledger = System.IO.File.Exists(TrainPath) ? JsonConvert.DeserializeObject<Ledger>(System.IO.File.ReadAllText(TrainPath)) : new Ledger();
-                OpenTrainJournal(); ownershipValidated = true;
+                OpenTrainJournal(); RebuildTrainViews(); ownershipValidated = true;
                 if (SaveRestore.SaveCreatedTime == default(DateTime)) throw new Exception("World identity unavailable");
                 healthy = true;
                 if (ledger.Save != SaveIdentity())
                 {
                     ledger = new Ledger { Save = SaveIdentity(), Epoch = ledger.Epoch, Sequence = trainJournal.Sequence };
-                    dirtyClaims.Clear(); dirtyEvents.Clear(); if (!CheckpointTrain(true)) return;
+                    dirtyClaims.Clear(); dirtyEvents.Clear(); RebuildTrainViews(); if (!CheckpointTrain(true)) return;
                 }
                 foreach (var c in ledger.Entities.Values)
                 {
@@ -313,8 +316,23 @@ namespace Oxide.Plugins
         }
         private bool Ready() => Rules.Dependencies(CoreReady(), MobileEventRewards != null && MobileEventRewards.Call("IsReady") is bool rewardsReady && rewardsReady, true);
         private bool CoreReady() => healthy && patched && MobileEventCombat != null && MobileEventCombat.Call("IsReady") is bool combatReady && combatReady &&
-            TruePVE != null && PreventLooting != null && BetterLoot != null &&
-            AccessTools.Field(BetterLoot.GetType(), "Initialized")?.GetValue(null) is bool initialized && initialized;
+            MaintenanceReady() && TruePVE != null && PreventLooting != null && LootReady();
+        private bool MaintenanceReady()
+        {
+            if (!ReferenceEquals(maintenanceComponent, MobileEventCombat))
+            {
+                maintenanceComponent = MobileEventCombat;
+                maintenanceSupported = MobileEventCombat?.Call("MaintenanceIndexVersion") is int version && version >= 1;
+            }
+            return maintenanceSupported;
+        }
+        private bool LootReady()
+        {
+            if (BetterLoot == null || !BetterLoot.IsLoaded) return false;
+            if (!ReferenceEquals(lootComponent, BetterLoot))
+            { lootComponent = BetterLoot; lootInitializedField = AccessTools.Field(BetterLoot.GetType(), "Initialized"); }
+            return lootInitializedField != null && lootInitializedField.IsStatic && lootInitializedField.GetValue(null) is bool initialized && initialized;
+        }
         private bool Save()
         {
             if (!healthy || trainStorageFailed || trainJournal == null) return false;
@@ -345,7 +363,41 @@ namespace Oxide.Plugins
         private void MarkTrainClaim(Claim claim)
         { if (claim != null && claim.Id != 0 && ledger.Entities.TryGetValue(claim.Id, out var current) && ReferenceEquals(current, claim)) dirtyClaims[claim.Id] = claim; }
         private void RemoveTrainClaim(ulong id, Claim expected)
-        { if (ledger.Entities.TryGetValue(id, out var current) && ReferenceEquals(current, expected)) { ledger.Entities.Remove(id); dirtyClaims[id] = null; } }
+        { if (ledger.Entities.TryGetValue(id, out var current) && ReferenceEquals(current, expected)) { UnindexTrainClaim(current); ledger.Entities.Remove(id); dirtyClaims[id] = null; } }
+        // BEGIN TRAIN EVENT VIEWS -- local reuse of DomeEvent/MobileEventCombat's exact event view.
+        private readonly Dictionary<string, HashSet<ulong>> trainEventClaims = new Dictionary<string, HashSet<ulong>>();
+        private readonly HashSet<ulong> trainBodies = new HashSet<ulong>();
+        private void UnindexTrainClaim(Claim claim)
+        {
+            if (trainEventClaims.TryGetValue(claim.EventId, out var ids)) { ids.Remove(claim.Id); if (ids.Count == 0) trainEventClaims.Remove(claim.EventId); }
+            trainBodies.Remove(claim.Id);
+        }
+        private void IndexTrainClaim(Claim claim)
+        {
+            if (!trainEventClaims.TryGetValue(claim.EventId, out var ids)) trainEventClaims[claim.EventId] = ids = new HashSet<ulong>(); ids.Add(claim.Id);
+            if (claim.Kind == Kind.Corpse || claim.Kind == Kind.Bag) trainBodies.Add(claim.Id);
+        }
+        private void TrackTrainClaim(Claim claim)
+        {
+            if (ledger.Entities.TryGetValue(claim.Id, out var previous)) UnindexTrainClaim(previous);
+            ledger.Entities[claim.Id] = claim; IndexTrainClaim(claim); MarkTrainClaim(claim);
+        }
+        private void RebuildTrainViews()
+        { trainEventClaims.Clear(); trainBodies.Clear(); foreach (var claim in ledger.Entities.Values) IndexTrainClaim(claim); }
+        private IEnumerable<Claim> TrainClaims(string eventId)
+        {
+            if (eventId == null || !trainEventClaims.TryGetValue(eventId, out var ids)) yield break;
+            foreach (ulong id in ids) if (ledger.Entities.TryGetValue(id, out var claim) && claim.EventId == eventId) yield return claim;
+        }
+        private string[] TrainMaintenanceEvents()
+        {
+            if (MobileEventCombat == null || !MobileEventCombat.IsLoaded) return new string[0];
+            var ownedIds = MobileEventCombat?.Call("GetOwnedEventIds") as string[];
+            if (ownedIds != null) return ownedIds.Where(id => id != null && (ledger.EventIds.Contains(id) || trainEventClaims.ContainsKey(id) || Current?.Id == id)).Distinct().ToArray();
+            // Compatibility for an older component during upgrade: preserve its original maintenance scope.
+            return ledger.EventIds.Concat(trainEventClaims.Keys).Distinct().ToArray();
+        }
+        // END TRAIN EVENT VIEWS
         private void RememberTrainEvent(string id)
         { if (string.IsNullOrEmpty(id)) throw new Exception("Missing train event identity"); if (ledger.EventIds.Add(id)) dirtyEvents.Add(id); }
         private TrainState TrainMetadata()
@@ -444,7 +496,7 @@ namespace Oxide.Plugins
         private void Status(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && !arg.IsAdmin) return;
-            arg.ReplyWith($"Ready={Ready()} Auto={settings.AutomaticScheduling} NextTier={ledger?.NextTier} Tier={Current?.Tier ?? ledger?.NextTier} Phase={Current?.Phase.ToString() ?? "none"} Bosses={Current?.Bosses.Count(x => !Current.DefeatedBosses.Contains(x)) ?? 0} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} TurretRepairs={turretCandidateRepairs} TurretRevocations={turretCandidateRemovals} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
+            arg.ReplyWith($"Ready={Ready()} MaintenanceIndex={MaintenanceReady()} Auto={settings.AutomaticScheduling} NextTier={ledger?.NextTier} Tier={Current?.Tier ?? ledger?.NextTier} Phase={Current?.Phase.ToString() ?? "none"} Bosses={Current?.Bosses.Count(x => !Current.DefeatedBosses.Contains(x)) ?? 0} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} TurretRepairs={turretCandidateRepairs} TurretRevocations={turretCandidateRemovals} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
         }
         [ConsoleCommand("armoredtrain.inspect")]
         private void Inspect(ConsoleSystem.Arg arg)
@@ -507,8 +559,7 @@ namespace Oxide.Plugins
         private void Attach(BaseEntity e, Claim c)
         {
             if (e.net == null || e.IsDestroyed) throw new Exception("Entity spawn incomplete");
-            e.OwnerID = c.Token; c.Id = e.net.ID.Value; ledger.Entities[c.Id] = c; live[c.Id] = e; pending.Remove(e); IndexContainers(e);
-            MarkTrainClaim(c);
+            e.OwnerID = c.Token; c.Id = e.net.ID.Value; TrackTrainClaim(c); live[c.Id] = e; pending.Remove(e); IndexContainers(e);
             if (!Save()) throw new Exception("Cannot persist entity");
         }
         private BaseEntity Spawn(string prefab, Vector3 position, Quaternion rotation, Kind kind, TrainCar parent = null, Vector3 local = default(Vector3))
@@ -866,7 +917,7 @@ namespace Oxide.Plugins
             if (!Rules.Claim(Current, team == null ? new ulong[] { p.userID } : team.members.Concat(new ulong[] { p.userID }))) return false;
             Current.PatrolSeconds += Math.Max(0,Now-lastTick); lastTick = Now;
             StopTrain(); var center = TrainCenter(); Current.X = center.x; Current.Y = center.y; Current.Z = center.z;
-            foreach (var c in ledger.Entities.Values.Where(c => c.EventId == Current.Id && c.Kind != Kind.Corpse && c.Kind != Kind.Bag && !c.Dead)) { c.Members = Current.Members.ToList(); MarkTrainClaim(c); }
+            foreach (var c in TrainClaims(Current.Id).Where(c => c.Kind != Kind.Corpse && c.Kind != Kind.Bag && !c.Dead)) { c.Members = Current.Members.ToList(); MarkTrainClaim(c); }
             if (!Save()) { Finish("归属保存失败，活动结束"); return false; }
             if(!SyncCombat()) return false; UpdateDefences(); UpdateMarkers(); PrintToChat("装甲列车已被队伍认领；其他玩家可围观。离场5分钟后将保留战斗进度重新巡逻。"); return true;
         }
@@ -1089,7 +1140,7 @@ namespace Oxide.Plugins
                     StopTrain(); TrySettlement();
                     if (Rules.ReturnToPatrol(Current, now, BasePlayer.activePlayerList.Any(Fighter), MobileEventCombat?.Call("HasPendingBossDeath",Current.Id) is bool pendingDeath && pendingDeath))
                     {
-                        foreach (var c in ledger.Entities.Values.Where(c => c.EventId == Current.Id && c.Kind != Kind.Corpse && c.Kind != Kind.Bag && !c.Dead)) { c.Members.Clear(); MarkTrainClaim(c); }
+                        foreach (var c in TrainClaims(Current.Id).Where(c => c.Kind != Kind.Corpse && c.Kind != Kind.Bag && !c.Dead)) { c.Members.Clear(); MarkTrainClaim(c); }
                         Save(); if(!SyncCombat()) return; UpdateDefences(); UpdateMarkers(); PrintToChat("装甲列车解除归属并重新巡逻，剩余守军与炮塔不重生、不回血。");
                     }
                 }
@@ -1488,6 +1539,8 @@ namespace Oxide.Plugins
         }
         private void OnPluginLoaded(Plugin plugin)
         {
+            if (plugin?.Name == "MobileEventCombat") { maintenanceComponent = null; maintenanceSupported = false; }
+            if (plugin?.Name == "BetterLoot") { lootComponent = null; lootInitializedField = null; }
             if (plugin?.Name != "PreventLooting") return;
             NextTick(() =>
             {
@@ -1497,6 +1550,8 @@ namespace Oxide.Plugins
         }
         private void OnPluginUnloaded(Plugin plugin)
         {
+            if (plugin == maintenanceComponent) { maintenanceComponent = null; maintenanceSupported = false; }
+            if (plugin == lootComponent) { lootComponent = null; lootInitializedField = null; }
             if (plugin == TruePVE || plugin == PreventLooting || plugin == BetterLoot || plugin == MobileEventCombat) Finish("保护或奖池依赖卸载，活动结束");
             if (plugin == PreventLooting) patched = false;
         }
@@ -1530,7 +1585,7 @@ namespace Oxide.Plugins
             try
             {
                     // Registered NPC corpses/bags outlive the encounter; never delete player remains.
-                    foreach (var c in ledger.Entities.Values.Where(c => c.EventId == eventId && c.Kind != Kind.Corpse && c.Kind != Kind.Bag).OrderBy(c => c.Kind == Kind.Engine || c.Kind == Kind.Wagon ? 1 : 0).ToArray())
+                    foreach (var c in TrainClaims(eventId).Where(c => c.Kind != Kind.Corpse && c.Kind != Kind.Bag).OrderBy(c => c.Kind == Kind.Engine || c.Kind == Kind.Wagon ? 1 : 0).ToArray())
                     {
                         var e = Entity(c.Id); if (e == null || Find(e) != c) continue;
                         if (e is AutoTurret t) t.inventory.Clear();
@@ -1556,8 +1611,8 @@ namespace Oxide.Plugins
             cleaning = true;
             try
             {
-                if(ledger!=null) foreach(var eventId in ledger.EventIds.Concat(ledger.Entities.Values.Select(c=>c.EventId)).Distinct()) MobileEventCombat?.Call("EndEvent",eventId,true);
-                if (ledger != null) foreach (var c in ledger.Entities.Values.Where(c => c.Kind == Kind.Corpse || c.Kind == Kind.Bag).ToArray())
+                if(ledger!=null) foreach(var eventId in TrainMaintenanceEvents()) MobileEventCombat?.Call("EndEvent",eventId,true);
+                if (ledger != null) foreach (var c in trainBodies.Select(id => ledger.Entities.TryGetValue(id, out var claim) ? claim : null).Where(c => c != null && (c.Kind == Kind.Corpse || c.Kind == Kind.Bag)).ToArray())
                 {
                     var e = Entity(c.Id); if (e == null || Find(e) != c) continue;
                     if (e is LootableCorpse corpse) { corpse.blockBagDrop = true; if (corpse.containers != null) foreach (var container in corpse.containers) container?.Clear(); }
@@ -1566,7 +1621,7 @@ namespace Oxide.Plugins
                 }
                 CheckpointTrain(true);
             }
-            finally { cleaning = false; harmony?.UnpatchAll(PatchId); instance = null; }
+            finally { cleaning = false; harmony?.UnpatchAll(PatchId); trainEventClaims.Clear(); trainBodies.Clear(); instance = null; }
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.

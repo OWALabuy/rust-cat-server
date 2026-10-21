@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventCombat", "OWALabuy", "0.2.2")]
+    [Info("MobileEventCombat", "OWALabuy", "0.2.3")]
     [Description("Owned mobile-event bosses, fire sources and independently expiring boss rewards.")]
     public class MobileEventCombat : RustPlugin
     {
@@ -324,6 +324,12 @@ namespace Oxide.Plugins
             }
         }
         // END COMBAT EVENT INDEXES
+        private int MaintenanceIndexVersion() => 1;
+        private string[] GetOwnedEventIds()
+        {
+            var ids = new HashSet<string>(eventEntityIds.Keys);
+            ids.UnionWith(events.Keys); ids.UnionWith(eventNpcs.Keys); return ids.ToArray();
+        }
         // BEGIN COMBAT EXPIRY WORK
         private sealed class EntityDeadline { public double At; public ulong Id; public Record Record; }
         private sealed class HistoryDeadline { public double At; public long Order; public BaseEntity Entity; public Record Record; }

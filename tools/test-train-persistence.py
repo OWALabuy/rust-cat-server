@@ -24,6 +24,7 @@ class BaseEntity:BaseNetworkable{public string PrefabName="npc";public ulong Own
 class Timer{public int Calls;public void Every(float seconds,Action action){Calls++;}}
 class Test{
  const string DataFile="ArmoredTrainEvent/state";static Test instance;Ledger ledger;RecordJournal trainJournal;bool healthy,patched,trainStorageFailed,cleaning,spawning,ThrowStop;int Stops,Errors,Indexed,Finishes,Cleanups,Settlements,Installs;double Now=>100;double lastTick;Timer timer=new();Queue<Action> ticks=new();
+ class CombatStub{public bool IsLoaded=true;public object Call(string method)=>null;}CombatStub MobileEventCombat;
  Dictionary<ulong,Claim> dirtyClaims=new();HashSet<string> dirtyEvents=new();Dictionary<ulong,BaseEntity> live=new();Dictionary<BaseEntity,Claim> pending=new();
  Session Current=>ledger?.Current;string TrainPath=>Path.Combine(Interface.Oxide.DataDirectory,DataFile+".json");
  void PrintError(string message){Errors++;}void Puts(string message){}void StopTrain(){Stops++;if(ThrowStop)throw new Exception("native stop failure");}void IndexContainers(BaseEntity e){Indexed++;}void ForgetContainers(BaseEntity e){}void NextTick(Action action){ticks.Enqueue(action);}
@@ -72,6 +73,7 @@ def main():
     for name in ('SaveIdentity', 'OnServerInitialized', 'Save', 'FailTrainStorage', 'MarkTrainClaim', 'RemoveTrainClaim', 'RememberTrainEvent', 'TrainMetadata', 'FiniteTrain', 'ValidateTrainState', 'ValidateTrainClaim', 'ValidateTrainLedger', 'OpenTrainJournal', 'WriteTrainSnapshot', 'CheckpointTrain', 'Attach', 'Find', 'OnEntityDeath', 'OnEntityKill', 'LootPrefix'):
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
+    pieces.append(source.split('// BEGIN TRAIN EVENT VIEWS')[1].split('\n', 1)[1].split('// END TRAIN EVENT VIEWS')[0])
     pieces.append((ROOT / 'src/shared/RecordJournal.cs').read_text())
     with tempfile.TemporaryDirectory(prefix='train-journal-') as directory:
         work = Path(directory)
