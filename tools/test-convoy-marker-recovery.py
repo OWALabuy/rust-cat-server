@@ -14,10 +14,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def member(source, name):
-    match = re.search(r'        private (?:bool|void) ' + name + r'\(', source)
+    match = re.search(r'        private (?:bool|void|string\[\]) ' + name + r'\(', source)
     if not match:
         raise AssertionError('Missing production handler: ' + name)
     opening = source.index('{', match.end())
+    arrow = source.find('=>', match.end(), opening)
+    if arrow >= 0:
+        return source[match.start():source.index(';', arrow) + 1]
     depth = 0
     for end in range(opening, len(source)):
         depth += (source[end] == '{') - (source[end] == '}')
@@ -36,13 +39,18 @@ struct Color{public int Value;public static Color yellow=new(){Value=1},black=ne
 class BaseEntity{public Net net=new();public ulong OwnerID;public string PrefabName;public bool IsDestroyed,FailUpdate;public int Kills,Updates;public Transform transform=new();public void Kill(){Kills++;IsDestroyed=true;}public void SendNetworkUpdate(){Updates++;if(FailUpdate)throw new Exception("injected send error");}}
 class VendingMachineMapMarker:BaseEntity{public string markerShopName;}
 class MapMarkerGenericRadius:BaseEntity{public float radius,alpha;public Color color1,color2;public int RadiusUpdates;public void SendUpdate(){RadiusUpdates++;}}
-class GuardedDictionary<K,V>:Dictionary<K,V>,IEnumerable<KeyValuePair<K,V>>{public bool Full=true;public new ValueCollection Values{get{if(!Full)throw new Exception("full history values");return base.Values;}}public new IEnumerator<KeyValuePair<K,V>> GetEnumerator(){if(!Full)throw new Exception("full history enumeration");return base.GetEnumerator();}IEnumerator<KeyValuePair<K,V>> IEnumerable<KeyValuePair<K,V>>.GetEnumerator()=>GetEnumerator();}
+class GuardedDictionary<K,V>:Dictionary<K,V>,IEnumerable<KeyValuePair<K,V>>{public bool Full=true;public new KeyCollection Keys{get{if(!Full)throw new Exception("full history keys");return base.Keys;}}public new ValueCollection Values{get{if(!Full)throw new Exception("full history values");return base.Values;}}public new IEnumerator<KeyValuePair<K,V>> GetEnumerator(){if(!Full)throw new Exception("full history enumeration");return base.GetEnumerator();}IEnumerator<KeyValuePair<K,V>> IEnumerable<KeyValuePair<K,V>>.GetEnumerator()=>GetEnumerator();}
+class Plugin{public bool IsLoaded=true;public string Name;public virtual object Call(string name)=>null;}
+class CombatStub:Plugin{public bool Ready=true;public string[] Owned;public int Queries;public override object Call(string name){if(name=="IsReady")return Ready;if(name=="GetOwnedEventIds"){Queries++;return Owned;}return null;}}
+class LootStub:Plugin{public static bool Initialized=true;}class MissingLoot:Plugin{}class InstanceLoot:Plugin{public bool Initialized=true;}
+static class AccessTools{public static int Searches;public static System.Reflection.FieldInfo Field(Type type,string name){Searches++;return type.GetField(name,System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.FlattenHierarchy);}}
 class Test{
+ Plugin TruePVE=new(),PreventLooting=new(),BetterLoot=new LootStub(),lootComponent;CombatStub MobileEventCombat=new();System.Reflection.FieldInfo lootInitializedField;bool patched=true;
  enum Phase{Preparing,Patrol,Returning,Battle,Settling,Looting}
  class Run{public string Id="event-a";public Phase Phase=Phase.Battle;public int ExpectedNpcs=8;public HashSet<ulong> Defeated=new(){7};public double LootUntil=300;}
  class Tier{public string Name="普通";}
  class Record{public string Event="event-a",Kind,Prefab;public ulong Id,Token=99;}
- class Ledger{public GuardedDictionary<ulong,Record> Entities=new();}
+ class Ledger{public GuardedDictionary<ulong,Record> Entities=new();public GuardedDictionary<string,double> CombatEvents=new();}
  Run Current=new();Tier CurrentTier=new();Ledger ledger=new();Dictionary<ulong,BaseEntity> live=new();
  bool healthy=true,boardingRecovery,FailSave,TransitActive;double Now=100,nextMarkerRecovery,nextMarkerWarning;Vector3 center=new(20);int Warnings,Attempts,Finds;Dictionary<ulong,Record> dirtyRecords=new();ulong serial=100;HashSet<string> FailSpawns=new();
  const string NameMarkerPrefab="assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab";
@@ -93,6 +101,10 @@ class Test{
   var old=new Record{Id=2,Event="event-a",Kind="corpse"};p.TrackConvoyRecord(old);var newer=new Record{Id=2,Event="replacement",Kind="marker"};p.pendingMarkerUpdates.Add(2);p.TrackConvoyRecord(newer);p.RemoveConvoyRecord(2,old);Check(p.ConvoyRecords("replacement").Single().Value==newer&&!p.convoyBodies.Contains(2)&&!p.pendingMarkerUpdates.Contains(2),"same-ID replacement moves views, clears old pending network work and ignores stale deletion");p.RemoveConvoyRecord(2,newer);Check(!p.convoyEventRecords.ContainsKey("replacement"),"last exact deletion retires empty event bucket");
   var staleView=new Record{Id=3,Kind="npc"};p.TrackConvoyRecord(staleView);p.ledger.Entities[3]=new Record{Id=3,Event="foreign",Kind="npc"};Check(!p.ConvoyRecords("event-a").Any(x=>x.Key==3),"final event identity check rejects stale view entries");p.ledger.Entities.Remove(3);
   p.ledger.Entities.Full=true;p.RebuildConvoyViews();p.ledger.Entities.Full=false;Check(p.ConvoyRecords("event-a").Count()==3&&p.convoyBodies.Count==50000&&p.pendingMarkerUpdates.Count==0,"cold rebuild uses current records and exact body kinds, clears transient send state");
+  p.ledger.CombatEvents["owned-history"]=1;p.ledger.CombatEvents.Full=false;p.MobileEventCombat.Owned=new[]{"owned-history","history-1000","event-a","foreign","event-a",null};var maintenance=p.ConvoyMaintenanceEvents();Check(maintenance.ToHashSet().SetEquals(new[]{"owned-history","history-1000","event-a"})&&p.MobileEventCombat.Queries==1,"maintenance queries component once and filters by exact original event/record/current ownership without historical enumeration");
+  p.MobileEventCombat.Owned=Array.Empty<string>();Check(p.ConvoyMaintenanceEvents().Length==0,"empty companion ownership does not call historical events");p.MobileEventCombat.IsLoaded=false;int queries=p.MobileEventCombat.Queries;Check(p.ConvoyMaintenanceEvents().Length==0&&p.MobileEventCombat.Queries==queries,"unloaded companion performs no calls or historical fallback");p.MobileEventCombat.IsLoaded=true;
+  p.ledger.CombatEvents.Full=true;p.MobileEventCombat.Owned=null;Check(p.ConvoyMaintenanceEvents().SequenceEqual(new[]{"owned-history"}),"older loaded component retains original historical scope");p.ledger.CombatEvents.Full=false;
+  for(int i=0;i<1000;i++)if(!p.CoreReady())throw new Exception("dependency");Check(AccessTools.Searches==1,"1000 live readiness probes find BetterLoot field once");LootStub.Initialized=false;Check(!p.CoreReady()&&AccessTools.Searches==1,"cached field observes initialization changes");LootStub.Initialized=true;p.BetterLoot=new MissingLoot();Check(!p.CoreReady()&&AccessTools.Searches==2,"new component without field fails closed");for(int i=0;i<100;i++)p.CoreReady();Check(AccessTools.Searches==2,"missing field result is cached");p.BetterLoot=new InstanceLoot();Check(!p.CoreReady(),"wrong instance field cannot satisfy expected static initialization contract");p.BetterLoot=new LootStub();Check(p.CoreReady()&&AccessTools.Searches==4,"new valid component refreshes cached field");p.lootComponent=null;p.lootInitializedField=null;p.CoreReady();Check(AccessTools.Searches==5,"explicit lifecycle invalidation also supports reused component references");p.BetterLoot.IsLoaded=false;Check(!p.CoreReady()&&AccessTools.Searches==5,"unloaded loot component cannot reuse healthy cached value");p.BetterLoot.IsLoaded=true;p.MobileEventCombat.Ready=false;Check(!p.CoreReady(),"combat health remains live despite metadata caching");
   p.convoyEventRecords.Clear();p.convoyBodies.Clear();p.pendingMarkerUpdates.Clear();Check(!p.ConvoyRecords("event-a").Any()&&p.convoyBodies.Count==0,"unload release leaves no historical references in views");
   Console.WriteLine("PASS: "+checks+" production marker recovery/view/scale/network handler checks; no runtime plugin load.");
  }
@@ -112,7 +124,9 @@ def main():
         if 'Spawn("' + prefab + '", center, "marker")' in initial:
             raise AssertionError('Initial marker creation must use the recovery handler')
     views = source.split('// BEGIN CONVOY EVENT VIEWS')[1].split('\n', 1)[1].split('// END CONVOY EVENT VIEWS')[0]
-    code = PROGRAM.replace('PRODUCTION_HANDLERS', views + '\n' + '\n'.join(member(source, m) for m in ('RemoveConvoyRecord', 'ValidMarker', 'MarkerWarning', 'UpdateMarkers')))
+    assert 'lootInitializedField = null' in source.split('private void OnPluginLoaded(', 1)[1].split('private void Unload(', 1)[0]
+    assert 'lootInitializedField = null' in source.split('private void OnPluginUnloaded(', 1)[1].split('// Read-only', 1)[0]
+    code = PROGRAM.replace('PRODUCTION_HANDLERS', views + '\n' + '\n'.join(member(source, m) for m in ('RemoveConvoyRecord', 'ValidMarker', 'MarkerWarning', 'UpdateMarkers', 'CoreReady', 'LootReady', 'ConvoyMaintenanceEvents')))
     with tempfile.TemporaryDirectory(prefix='convoy-marker-test-') as directory:
         work = Path(directory)
         (work / 'Program.cs').write_text(code)

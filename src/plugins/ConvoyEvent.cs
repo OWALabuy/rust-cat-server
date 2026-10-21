@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("ConvoyEvent", "PVE Server", "0.3.1")]
+    [Info("ConvoyEvent", "PVE Server", "0.3.2")]
     [Description("Independent road convoy prototype; automatic scheduling defaults off; requires in-game acceptance.")]
     public class ConvoyEvent : RustPlugin
     {
@@ -22,6 +22,8 @@ namespace Oxide.Plugins
         private const string HeavyNpcPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab";
         private const string NpcPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab";
         private static ConvoyEvent instance;
+        private Plugin lootComponent;
+        private FieldInfo lootInitializedField;
         private RecordJournal convoyJournal;
         private readonly Dictionary<ulong, Record> dirtyRecords = new Dictionary<ulong, Record>();
         private readonly Dictionary<string, object> dirtyCombatEvents = new Dictionary<string, object>();
@@ -468,7 +470,7 @@ namespace Oxide.Plugins
             { if (Current != null) Finish("存储故障，恢复清理中断场次", true); return; }
             // Interrupted runs abort without replacing guards or rerolling cargo. Historical NPC corpses remain protected.
             if (Current != null) Finish("重载后本场安全撤离，不补发奖励", true);
-            foreach (var eventId in ledger.CombatEvents.Keys.ToArray()) MobileEventCombat?.Call("EndEvent", eventId, true);
+            foreach (var eventId in ConvoyMaintenanceEvents()) MobileEventCombat.Call("EndEvent", eventId, true);
             foreach (string id in ledger.CombatEvents.Keys.ToArray()) SetCombatEvent(id, null);
             if (!Save()) return;
             patched = InstallPatches();
@@ -476,8 +478,23 @@ namespace Oxide.Plugins
             RefreshScheduledTier();
             StartPhysicsDriver(); lastTick = Now; timer.Every(0.25f, Tick);
         }
-        private bool CoreReady() => healthy && patched && TruePVE != null && PreventLooting != null && BetterLoot != null && MobileEventCombat != null && MobileEventCombat.Call("IsReady") is bool combatReady && combatReady &&
-            AccessTools.Field(BetterLoot.GetType(), "Initialized")?.GetValue(BetterLoot) is bool initialized && initialized;
+        private bool CoreReady() => healthy && patched && TruePVE != null && PreventLooting != null && MobileEventCombat != null && MobileEventCombat.Call("IsReady") is bool combatReady && combatReady && LootReady();
+        // Local reuse of ArmoredTrainEvent's per-instance field cache; the value stays live.
+        private bool LootReady()
+        {
+            if (BetterLoot == null || !BetterLoot.IsLoaded) return false;
+            if (!ReferenceEquals(lootComponent, BetterLoot))
+            { lootComponent = BetterLoot; lootInitializedField = AccessTools.Field(BetterLoot.GetType(), "Initialized"); }
+            return lootInitializedField != null && lootInitializedField.IsStatic && lootInitializedField.GetValue(null) is bool initialized && initialized;
+        }
+        private string[] ConvoyMaintenanceEvents()
+        {
+            if (MobileEventCombat == null || !MobileEventCombat.IsLoaded) return new string[0];
+            var ownedIds = MobileEventCombat.Call("GetOwnedEventIds") as string[];
+            if (ownedIds != null) return ownedIds.Where(id => id != null && (ledger.CombatEvents.ContainsKey(id) || convoyEventRecords.ContainsKey(id) || Current?.Id == id)).Distinct().ToArray();
+            // Older loaded components retain their original maintenance scope during upgrade.
+            return ledger.CombatEvents.Keys.ToArray();
+        }
         private bool RewardsReady() => MobileEventRewards?.Call("IsReady") is bool b && b;
         private bool Ready() => CoreReady() && RewardsReady();
         private void RefreshScheduledTier()
@@ -3080,7 +3097,7 @@ namespace Oxide.Plugins
             finally { cleaning = false; Save(); }
         }
         private void OnServerSave() => CheckpointConvoy(Current != null);
-        private void OnPluginUnloaded(Plugin p) { if (p == PreventLooting || p == TruePVE || p == BetterLoot || p == MobileEventCombat) { patched = false; Finish("依赖卸载"); } }
+        private void OnPluginUnloaded(Plugin p) { if (p == lootComponent) { lootComponent = null; lootInitializedField = null; } if (p == PreventLooting || p == TruePVE || p == BetterLoot || p == MobileEventCombat) { patched = false; Finish("依赖卸载"); } }
         // Read-only native scene validation. Explicit dimensions must match the intended whole-formation hull.
         [ConsoleCommand("convoyevent.plantransit")]
         private void PlanTransitCommand(ConsoleSystem.Arg arg)
@@ -3154,6 +3171,7 @@ namespace Oxide.Plugins
         private void OnPluginLoaded(Plugin p)
         {
             if (p?.Name != "PreventLooting" && p?.Name != "TruePVE" && p?.Name != "BetterLoot" && p?.Name != "MobileEventCombat") return;
+            if (p.Name == "BetterLoot") { lootComponent = null; lootInitializedField = null; }
             NextTick(() => { patched = InstallPatches(); });
         }
         private void Unload()
@@ -3166,7 +3184,7 @@ namespace Oxide.Plugins
                 if (ledger != null)
                 {
                     Finish("插件卸载", true);
-                    foreach (var eventId in ledger.CombatEvents.Keys.ToArray()) MobileEventCombat?.Call("EndEvent", eventId, true);
+                    foreach (var eventId in ConvoyMaintenanceEvents()) MobileEventCombat.Call("EndEvent", eventId, true);
                     foreach (string id in ledger.CombatEvents.Keys.ToArray()) SetCombatEvent(id, null);
                     // Confirmed maintenance rule: clear registered NPC corpses and derived bags before their protection disappears.
                     cleaning = true;
