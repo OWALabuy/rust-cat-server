@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShower", "OWALabuy", "1.1.0")]
+    [Info("MeteorShower", "OWALabuy", "1.1.1")]
     [Description("PVE meteor showers with giant finite ore, diagonal flight and public reward crates.")]
     public sealed partial class MeteorShower : RustPlugin
     {
@@ -445,7 +445,7 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
-            unloading = true; ready = false;
+            unloading = true; ready = false; planningGrid = null; planningQuota = 0;
             // Cancel/refund known pending C4 before removing the patches; never invoke native explosions.
             foreach (var node in nodes.Values.ToArray()) RemoveNode(node);
             if (eventLoaded) SaveEventState(); // Keep already-earned crates alive until their original deadline on a normal reload.
@@ -1336,7 +1336,7 @@ namespace Oxide.Plugins
                 if (Math.Abs(y - point.y) > groundTolerance) return "Test footprint crosses uneven terrain.";
             }
             if (OverlapsNoBuild(point, width)) return "Footprint intersects a native no-build volume.";
-            foreach (var entity in siteEntities ?? BaseNetworkable.serverEntities.OfType<BaseEntity>())
+            foreach (var entity in SiteCandidates(point, radius))
             {
                 if (entity == null || entity.IsDestroyed || entity is BasePlayer || ignoredSiteOre.Contains(entity)) continue;
                 bool owned = entity is BuildingBlock || entity.OwnerID != 0;
@@ -1517,6 +1517,68 @@ namespace Oxide.Plugins
         private readonly HashSet<BaseEntity> ignoredSiteOre = new HashSet<BaseEntity>();
         private readonly List<Corridor> roads = new List<Corridor>();
         private readonly List<Bounds> zones = new List<Bounds>();
+        // BEGIN METEOR PLANNING STATE
+        private SiteGrid planningGrid;
+        private bool selectingPlannedSite, planningScheduled;
+        private int planningQuota, planningFrame = int.MinValue;
+        private readonly System.Diagnostics.Stopwatch planningClock = new System.Diagnostics.Stopwatch();
+        private double planningMaxSliceMs;
+        private int planningSlices;
+        // END METEOR PLANNING STATE
+        private sealed class SiteGrid
+        {
+            private const float Cell = 128f;
+            private readonly BaseEntity[] source;
+            private readonly Dictionary<long, List<BaseEntity>> cells = new Dictionary<long, List<BaseEntity>>();
+            private readonly List<BaseEntity> moving = new List<BaseEntity>(), candidates = new List<BaseEntity>();
+            private readonly HashSet<BaseEntity> seen = new HashSet<BaseEntity>();
+            private int cursor;
+            public bool Complete => cursor >= source.Length;
+            public SiteGrid(BaseEntity[] entities) { source = entities ?? Array.Empty<BaseEntity>(); }
+            private static long Key(int x, int z) { return ((long)x << 32) | (uint)z; }
+            public void BuildOne()
+            {
+                if (Complete) return;
+                var entity = source[cursor++];
+                if (entity == null || entity.IsDestroyed) return;
+                // Only root building/resource entities enter the provisional grid. Vehicles and movable/owned
+                // deployables retain live bounds checks. Final launch/landing never use this planning cache.
+                if (!(entity is BuildingBlock) && !(entity is ResourceEntity) || entity.GetParentEntity() != null)
+                { moving.Add(entity); return; }
+                Bounds bounds = entity.WorldSpaceBounds().ToBounds();
+                if (!Rules.Finite(bounds.min.x) || !Rules.Finite(bounds.max.x) || !Rules.Finite(bounds.min.z) || !Rules.Finite(bounds.max.z) ||
+                    Math.Abs(bounds.min.x) > 100000f || Math.Abs(bounds.max.x) > 100000f || Math.Abs(bounds.min.z) > 100000f || Math.Abs(bounds.max.z) > 100000f)
+                { moving.Add(entity); return; }
+                int minX = (int)Math.Floor(bounds.min.x / Cell), maxX = (int)Math.Floor(bounds.max.x / Cell);
+                int minZ = (int)Math.Floor(bounds.min.z / Cell), maxZ = (int)Math.Floor(bounds.max.z / Cell);
+                if (maxX < minX || maxZ < minZ || (long)(maxX - minX + 1) * (maxZ - minZ + 1) > 64)
+                { moving.Add(entity); return; }
+                for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++)
+                {
+                    long key = Key(x, z);
+                    if (!cells.TryGetValue(key, out var entries)) cells.Add(key, entries = new List<BaseEntity>());
+                    entries.Add(entity);
+                }
+            }
+            public IEnumerable<BaseEntity> Query(Vector3 point, float clearance)
+            {
+                if (!Complete || !Rules.Finite(point.x) || !Rules.Finite(point.z) || !Rules.Finite(clearance) || clearance < 0f || clearance > 4096f || Math.Abs(point.x) > 100000f || Math.Abs(point.z) > 100000f) return source;
+                candidates.Clear(); seen.Clear();
+                int minX = (int)Math.Floor((point.x - clearance) / Cell), maxX = (int)Math.Floor((point.x + clearance) / Cell);
+                int minZ = (int)Math.Floor((point.z - clearance) / Cell), maxZ = (int)Math.Floor((point.z + clearance) / Cell);
+                for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++)
+                    if (cells.TryGetValue(Key(x, z), out var entries))
+                        foreach (var entity in entries) if (seen.Add(entity)) candidates.Add(entity);
+                foreach (var entity in moving) if (seen.Add(entity)) candidates.Add(entity);
+                return candidates;
+            }
+        }
+        private IEnumerable<BaseEntity> SiteCandidates(Vector3 point, float radius)
+        {
+            if (selectingPlannedSite && planningGrid != null && planningGrid.Complete)
+                return planningGrid.Query(point, radius + Math.Max(5f, settings.BuildingGap));
+            return siteEntities ?? BaseNetworkable.serverEntities.OfType<BaseEntity>();
+        }
         private int searchAttempts, planningIndex;
         private readonly Dictionary<string, int> rejectedSites = new Dictionary<string, int>();
 
@@ -1728,7 +1790,9 @@ namespace Oxide.Plugins
             }
             // Hardest footprint first; fixed coordinates retain their matching plan.
             eventState.Points = eventState.Points.OrderByDescending(p => p.Width).ToList();
-            planningIndex = searchAttempts = 0; rejectedSites.Clear(); eventState.Phase = "Planning";
+            planningIndex = searchAttempts = 0; rejectedSites.Clear();
+            planningGrid = new SiteGrid(siteEntities); planningQuota = 0; planningScheduled = false; planningFrame = int.MinValue;
+            planningMaxSliceMs = 0d; planningSlices = 0; eventState.Phase = "Planning";
             if (!SaveEventState()) throw new Exception("Wave schedule could not be persisted.");
             if (!preview) Broadcast(immediate ? "IncomingNow" : "IncomingWarning", Math.Ceiling(settings.WarningSeconds / 60f));
         }
@@ -1741,7 +1805,7 @@ namespace Oxide.Plugins
                 if (eventState.Crates.RemoveAll(c => c.Expires <= Now || !live.Contains(c.Net)) > 0) SaveEventState();
                 if (eventState.OwedCrates.Count > 1000) eventState.OwedCrates.RemoveAll(d => d.State == "Done");
                 foreach (var debt in eventState.OwedCrates.Where(d => d.State == "Pending" && d.RetryUtc <= Now).Take(1).ToArray()) FulfillCrate(debt);
-                if (eventState.Phase == "Planning") PlanTick();
+                if (eventState.Phase == "Planning") { planningQuota = settings.CandidatesPerTick; PlanTick(); }
                 if (eventState.Phase == "Announced" && Now >= eventState.DueUtc) StartLaunches();
                 if (eventState.Phase == "Falling")
                 {
@@ -1756,36 +1820,71 @@ namespace Oxide.Plugins
         }
         private void PlanTick()
         {
-            for (int attempt = 0; attempt < settings.CandidatesPerTick && planningIndex < eventState.Points.Count; attempt++)
+            if (!ready || unloading || !eventStorageReady || eventState.Phase != "Planning") return;
+            if (planningFrame == Time.frameCount) { SchedulePlanning(); return; }
+            planningFrame = Time.frameCount; planningClock.Restart(); planningSlices++;
+            try
             {
-                var plan = eventState.Points[planningIndex];
-                Vector3 point;
-                bool fixedPoint = plan.Fixed;
-                if (fixedPoint) point = plan.Landing;
-                else
+                int indexed = 0;
+                while (planningGrid != null && !planningGrid.Complete && indexed < 128 && (indexed == 0 || planningClock.Elapsed.TotalMilliseconds < 2d))
+                { planningGrid.BuildOne(); indexed++; }
+                if (planningGrid != null && !planningGrid.Complete) return;
+                for (int attempt = 0; planningQuota > 0 && planningIndex < eventState.Points.Count && (attempt == 0 && indexed == 0 || planningClock.Elapsed.TotalMilliseconds < 2d); attempt++)
                 {
-                    Vector3 min = TerrainMeta.Position, max = TerrainMeta.Max;
-                    point = new Vector3(UnityEngine.Random.Range(min.x + 40f, max.x - 40f), 0, UnityEngine.Random.Range(min.z + 40f, max.z - 40f));
+                    planningQuota--;
+                    var plan = eventState.Points[planningIndex];
+                    Vector3 point;
+                    bool fixedPoint = plan.Fixed;
+                    if (fixedPoint) point = plan.Landing;
+                    else
+                    {
+                        Vector3 min = TerrainMeta.Position, max = TerrainMeta.Max;
+                        point = new Vector3(UnityEngine.Random.Range(min.x + 40f, max.x - 40f), 0, UnityEngine.Random.Range(min.z + 40f, max.z - 40f));
+                    }
+                    searchAttempts++;
+                    string problem;
+                    selectingPlannedSite = true;
+                    try { problem = ValidateEventSite(ref point, plan.Width, true, plan); }
+                    finally { selectingPlannedSite = false; }
+                    if (problem == null) { plan.Landing = point; planningIndex++; }
+                    else
+                    {
+                        rejectedSites[problem] = rejectedSites.TryGetValue(problem, out int rejected) ? rejected + 1 : 1;
+                        if (!fixedPoint && searchAttempts < settings.SearchAttempts) continue;
+                        PostponeWave("Safe site search failed: " + problem); return;
+                    }
                 }
-                searchAttempts++;
-                string problem = ValidateEventSite(ref point, plan.Width, true, plan);
-                if (problem == null) { plan.Landing = point; planningIndex++; }
-                else
-                {
-                    rejectedSites[problem] = rejectedSites.TryGetValue(problem, out int rejected) ? rejected + 1 : 1;
-                    if (!fixedPoint && searchAttempts < settings.SearchAttempts) continue;
-                    PostponeWave("Safe site search failed: " + problem); return;
-                }
+                if (planningIndex >= eventState.Points.Count)
+                { eventState.Phase = "Announced"; SaveEventState(); planningGrid = null; }
             }
-            if (planningIndex >= eventState.Points.Count)
-            { eventState.Phase = "Announced"; SaveEventState(); }
+            finally
+            {
+                planningMaxSliceMs = Math.Max(planningMaxSliceMs, planningClock.Elapsed.TotalMilliseconds);
+                if (eventState.Phase != "Planning")
+                    Puts("Meteor planning: attempts=" + searchAttempts + "; slices=" + planningSlices + "; maxSliceMs=" + planningMaxSliceMs.ToString("F2", CultureInfo.InvariantCulture));
+                else SchedulePlanning();
+            }
+        }
+        private void SchedulePlanning()
+        {
+            if (planningScheduled || unloading || !ready || eventState.Phase != "Planning" || planningQuota <= 0 && (planningGrid == null || planningGrid.Complete)) return;
+            planningScheduled = true;
+            string wave = eventState.Wave;
+            timer.Once(.02f, () =>
+            {
+                if (wave != eventState.Wave || unloading || !ready || eventState.Phase != "Planning") return;
+                planningScheduled = false;
+                try { PlanTick(); }
+                catch (Exception ex)
+                { PrintError("Planning stopped: " + ex.Message); CancelWave(false); settings.Automatic = false; SaveConfig(); }
+            });
         }
         private void PostponeWave(string reason)
         {
             PrintWarning("Wave postponed: " + reason + "; attempts=" + searchAttempts + "; no clearance was relaxed.");
             if (!eventState.Preview) Broadcast("Postponed");
             eventState.Phase = "Idle"; eventState.Points.Clear(); eventState.NextUtc = Now + settings.RetryMinutes * 60d + settings.WarningSeconds;
-            siteEntities = null; SaveEventState();
+            siteEntities = null; planningGrid = null; planningQuota = 0; SaveEventState();
         }
         private void StartLaunches()
         {
@@ -1899,8 +1998,9 @@ namespace Oxide.Plugins
         }
         private void CancelWave(bool clearOre)
         {
+            planningGrid = null; planningQuota = 0;
             foreach (var node in nodes.Values.Where(n => n.Falling || clearOre).ToArray()) RemoveNode(node);
-            eventState.Phase = "Idle"; eventState.Points.Clear(); eventState.NextUtc = Now + RandomInterval(); siteEntities = null; SaveEventState();
+            eventState.Phase = "Idle"; eventState.Points.Clear(); eventState.NextUtc = Now + RandomInterval(); siteEntities = null; planningGrid = null; planningQuota = 0; SaveEventState();
         }
         private bool Admin(ConsoleSystem.Arg arg)
         {

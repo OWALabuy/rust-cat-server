@@ -36,10 +36,10 @@ parts[1] = parts[1].replace('sealed class Settings', 'sealed partial class Setti
 base.SOURCE = SOURCE[SOURCE.rindex('        private sealed partial class Settings'):]
 parts.append(extract(r'^        private sealed partial class Settings'))
 base.SOURCE = SOURCE
-for name in ('MedicinePowderSettings', 'MapMarkerSettings', 'PointOverride', 'PointPlan', 'EventState', 'CrateRecord', 'CrateDebt', 'ChargeTicket', 'Corridor'):
+for name in ('MedicinePowderSettings', 'MapMarkerSettings', 'PointOverride', 'PointPlan', 'EventState', 'CrateRecord', 'CrateDebt', 'ChargeTicket', 'Corridor', 'SiteGrid'):
     parts.append(extract(r'^        private (?:sealed )?(?:class|struct) ' + name + r'\b'))
 for name in ('ValidateAudit', 'IndexReceipt', 'IndexTicket', 'RebuildAuditIndexes', 'FindTicket', 'ReplayAuditRecord', 'OpenAuditJournal', 'WriteAuditSnapshot', 'TicketResolved', 'OnServerSave', 'PowderStackLimit', 'ValidPowderReceipt', 'ProcessPowderReceipt', 'ProcessPendingPowder', 'ValidateEventConfig', 'LoadEventState', 'RandomInterval', 'SaveEventState', 'TrackCrate', 'QueueRefund', 'ProcessRefunds',
-             'RefreshScene', 'SegmentDistance', 'ValidateEventSite', 'PickMineral', 'BeginWave', 'TickEvent', 'PlanTick', 'PostponeWave', 'StartLaunches',
+             'RefreshScene', 'SegmentDistance', 'ValidateEventSite', 'PickMineral', 'BeginWave', 'TickEvent', 'PlanTick', 'SchedulePlanning', 'SiteCandidates', 'PostponeWave', 'StartLaunches',
              'FlightClear', 'CreateEventOre', 'Launch', 'ValidateLanding', 'CancelWave', 'Admin', 'EventStatus', 'EventStart',
              'WantsMapMarker', 'MapMarkerLabel', 'RemoveMapMarkers', 'RefreshMapMarkers', 'MapMarkersCommand', 'EventPreview', 'EventStop', 'EventAuto', 'EventAudit', 'OverlapsNoBuild', 'FulfillCrate', 'MarkCrateOpened', 'UpdateTicketPositions'):
     pattern = r'^        (?:private|public) (?:static )?[^\n]+\b' + name + r'\('
@@ -57,6 +57,7 @@ parts.append(extract(r'^        private sealed class VectorJson'))
 parts.append(re.search(r'^        private static readonly JsonSerializerSettings SnapshotJson[^;]+;', SOURCE, re.M).group())
 parts.append((ROOT/'src/shared/RecordJournal.cs').read_text())
 parts.append(SOURCE.split('// BEGIN METEOR AUDIT INDEXES')[1].split('// END METEOR AUDIT INDEXES')[0])
+parts.append(SOURCE.split('// BEGIN METEOR PLANNING STATE')[1].split('// END METEOR PLANNING STATE')[0])
 # Exercise the actual i18n helpers with per-player language and English fallback.
 parts.append(extract(r'^        protected override void LoadDefaultMessages\(').replace('protected override', 'private'))
 parts.append(extract(r'^        private string Reason\('))
@@ -86,21 +87,23 @@ stubs = stubs.replace('struct Bounds {public Vector3 center,size;}', '''struct B
 stubs = stubs.replace('enum QueryTriggerInteraction {Ignore}', 'enum QueryTriggerInteraction {Ignore,Collide}')
 stubs = stubs.replace('public static void SyncTransforms() {}', 'public static bool NoBuildHits;public static float LastRadius;public static int LastMask;public static QueryTriggerInteraction LastInteraction;public static bool CheckCapsule(Vector3 from,Vector3 to,float radius,int mask,QueryTriggerInteraction interaction){LastRadius=radius;LastMask=mask;LastInteraction=interaction;return NoBuildHits;}public static void SyncTransforms() {}')
 stubs = stubs.replace('namespace Rust {class DamageTypeEntry {}}','namespace Rust {class DamageTypeEntry {}static class Layers {public static class Mask {public const int Prevent_Building=1<<29;}}}')
+stubs = stubs.replace('public static float realtimeSinceStartup;', 'public static int frameCount;public static float realtimeSinceStartup;')
 stubs = stubs.replace('static class Time', 'static class Random {public static System.Random Generator=new System.Random(41);public static int Range(int a,int b)=>Generator.Next(a,b);public static float Range(float a,float b)=>(float)(a+Generator.NextDouble()*(b-a));}\n static class Time')
 stubs = stubs.replace('class TerrainPath {', 'class PathList {public PathData Path=new PathData();}class PathData {public Vector3[] Points=Array.Empty<Vector3>();}\nclass TerrainPath {public List<PathList> Roads=new List<PathList>(),Rails=new List<PathList>();')
 stubs = stubs.replace('public static Height HeightMap=', 'public static TerrainPath Path=new TerrainPath();public static Vector3 Position=new Vector3(-2000,0,-2000),Max=new Vector3(2000,0,2000);public static Height HeightMap=')
 stubs = stubs.replace('public bool IsDestroyed;', 'public static List<BaseNetworkable> serverEntities=new List<BaseNetworkable>();public bool IsDestroyed;')
-stubs = stubs.replace('public virtual void Spawn() {} public BaseEntity', 'public bool globalBroadcast,syncPosition;public void UpdateNetworkGroup(){}public void Invoke(Action a,float d){}public string ShortPrefabName=>PrefabName;public WorldBounds WorldSpaceBounds()=>new WorldBounds{Bounds=new Bounds(transform.position,new Vector3(4,4,4))};public virtual void Spawn() {} public BaseEntity')
+stubs = stubs.replace('public virtual void Spawn() {} public BaseEntity', 'public bool globalBroadcast,syncPosition;public void UpdateNetworkGroup(){}public void Invoke(Action a,float d){}public string ShortPrefabName=>PrefabName;public static int BoundsReads;public WorldBounds WorldSpaceBounds(){BoundsReads++;return new WorldBounds{Bounds=new Bounds(transform.position,new Vector3(4,4,4))};}public virtual void Spawn() {} public BaseEntity')
 stubs = stubs.replace('class ResourceEntity :', 'class WorldBounds {public Bounds Bounds;public Bounds ToBounds()=>Bounds;}class BuildingBlock:BaseEntity {}class BaseVehicle:BaseEntity {}\nclass ResourceEntity :')
 stubs = stubs.replace('public ItemContainer inventory=new ItemContainer();', 'public bool isLootable=true;public ItemContainer inventory=new ItemContainer();')
 stubs = stubs.replace('public FlagScope StartSetFlags', 'public bool IsFullyHacked()=>Flags.TryGetValue(Flag_FullyHacked,out var f)&&f;public FlagScope StartSetFlags')
 stubs = stubs.replace('var n=Next;Next=null;', 'var n=Next;Next=null;if(n==null&&AutoFactory)n=prefab.Contains("genericradiusmarker")?(BaseEntity)new MapMarkerGenericRadius():prefab.Contains("vending_mapmarker")?new VendingMachineMapMarker():prefab.Contains("crate")?(prefab.Contains("hackable")?(BaseEntity)new HackableLockedCrate():new LootContainer()):new OreResourceEntity();if(n!=null)BaseNetworkable.serverEntities.Add(n);')
 stubs = stubs.replace('public BaseEntity Next;public int Calls;', 'public bool AutoFactory;public BaseEntity Next;public int Calls;')
-stubs = stubs.replace('class Timers {public void Every(float delay,Action a) {}}', 'class Timers {public List<Action> Repeats=new List<Action>();public void Every(float delay,Action a) {}public void Repeat(float d,int count,Action a){Repeats.Add(a);}public void Step(){foreach(var a in Repeats.ToArray())a();}}')
+stubs = stubs.replace('class Timers {public void Every(float delay,Action a) {}}', 'class Timers {public List<Action> OnceQueue=new List<Action>();public void Once(float d,Action a){OnceQueue.Add(a);}public void Frame(bool advance=true){if(advance)Time.frameCount++;var tasks=OnceQueue.ToArray();OnceQueue.Clear();foreach(var a in tasks)a();}public List<Action> Repeats=new List<Action>();public void Every(float delay,Action a) {}public void Repeat(float d,int count,Action a){Repeats.Add(a);}public void Step(){foreach(var a in Repeats.ToArray())a();}}')
 stubs += '''
  private Plugin ZaoPills;private Plugin ZoneManager;private EventState eventState=new EventState();private BaseEntity[] siteEntities;
  private readonly HashSet<BaseEntity> ignoredSiteOre=new HashSet<BaseEntity>();private readonly List<Corridor> roads=new List<Corridor>();private readonly List<Bounds> zones=new List<Bounds>();
  private int searchAttempts,planningIndex;private Dictionary<string,int> rejectedSites=new Dictionary<string,int>();private bool processingRefunds,eventLoaded,eventStorageReady=true;private string currentTicket,currentCrateDebt;private const string ImpactEffect="impact";
+ private void TickFrame(){Time.frameCount++;TickEvent();}
  private double Now=>1000000+Time.realtimeSinceStartup;
  private void SaveConfig(){}private List<string> Chats=new List<string>();private void PrintToChat(string text){Chats.Add(text);}
  private static readonly string FixtureRoot=Path.Combine(Path.GetTempPath(),"meteor-fixture-"+Guid.NewGuid());
@@ -225,24 +228,24 @@ tests += r'''
   policy.roads.Add(new Corridor{A=new Vector3(200,0,300),B=new Vector3(400,0,300)});Check(policy.ValidateEventSite(ref site,10)=="Road/rail corridor.","road and railway clearance retained when rivers and natural resources allowed");policy.Unload();
   var x=Boot(true);x.settings.MineralWeights["unknown"]=1;bool invalid=false;try{x.ValidateEventConfig();}catch{invalid=true;}Check(invalid,"unknown weight rejected");x.Unload();
   x=Boot(true);x.settings.MaximumMeteors=33;invalid=false;try{x.ValidateEventConfig();}catch{invalid=true;}Check(invalid,"invalid cap rejected");x.Unload();
-  x=Boot(true);x.BeginWave(true,true);x.SiteProblem="unsafe";for(int i=0;i<200&&x.eventState.Phase=="Planning";i++)x.TickEvent();
+  x=Boot(true);x.BeginWave(true,true);x.SiteProblem="unsafe";for(int i=0;i<2000&&x.eventState.Phase=="Planning";i++)x.TickFrame();
   Check(x.searchAttempts==12000&&x.eventState.Phase=="Idle"&&x.nodes.Count==0&&ItemManager.Created.Count==0,"bounded failed planning emits no items");x.Unload();
-  x=Boot(true);var old=NewNode(x,"stone",10);old.Wave="old";x.settings.CandidatesPerTick=1;x.BeginWave(false,false);x.SiteProblem="unsafe";x.TickEvent();
+  x=Boot(true);var old=NewNode(x,"stone",10);old.Wave="old";x.settings.CandidatesPerTick=1;x.BeginWave(false,false);x.SiteProblem="unsafe";x.TickFrame();
   Check(x.searchAttempts==1&&!old.Ore.IsDestroyed,"warning/planning retains previous ore and tick cap");x.SiteProblem=null;
   // deterministic spread prevents stand-in candidates from colliding.
-  for(int i=0;i<500&&x.eventState.Phase=="Planning";i++)x.TickEvent();Check(x.eventState.Phase=="Announced","safe search plans all nodes");
-  x.settings.Automatic=true;x.SiteProblem="built after planning";Time.realtimeSinceStartup=300;x.TickEvent();Check(!old.Ore.IsDestroyed&&x.eventState.Phase=="Idle"&&x.settings.Automatic,"prelaunch recheck preserves old ore");x.Unload();
-  x=Boot(true);GameManager.server.AutoFactory=true;x.BeginWave(true,true);for(int i=0;i<500&&x.eventState.Phase=="Planning";i++)x.TickEvent();
+  for(int i=0;i<500&&x.eventState.Phase=="Planning";i++)x.TickFrame();Check(x.eventState.Phase=="Announced","safe search plans all nodes");
+  x.settings.Automatic=true;x.SiteProblem="built after planning";Time.realtimeSinceStartup=300;x.TickFrame();Check(!old.Ore.IsDestroyed&&x.eventState.Phase=="Idle"&&x.settings.Automatic,"prelaunch recheck preserves old ore");x.Unload();
+  x=Boot(true);GameManager.server.AutoFactory=true;x.BeginWave(true,true);for(int i=0;i<500&&x.eventState.Phase=="Planning";i++)x.TickFrame();
   var all=x.eventState.Points.ToArray();Check(x.eventState.Phase=="Falling"&&x.nodes.Count==1,"first launch follows full planning");
   var air=x.nodes.Values.Single();Check(air.Falling&&air.Preview&&air.Ore.Colliders.All(c=>!c.enabled)&&Near(air.Ore.transform.localScale.x,Rules.Scale(30)),"full-scale harmless airborne preview");
   var miner=new BasePlayer();int total=air.Stock.Remaining;OreAttackPrefix(air.Ore,Pick(miner));Check(air.Stock.Remaining==total&&ItemManager.Created.Count==0,"airborne preview mining closed");
-  Time.realtimeSinceStartup=2;x.TickEvent();Check(x.nodes.Count==1,"launch spacing prevents early second meteor");Time.realtimeSinceStartup=3;x.TickEvent();Check(x.nodes.Count==2,"next meteor starts three seconds later");
-  for(int s=4;s<=45;s++){Time.realtimeSinceStartup=s;x.timer.Step();x.TickEvent();}
+  Time.realtimeSinceStartup=2;x.TickFrame();Check(x.nodes.Count==1,"launch spacing prevents early second meteor");Time.realtimeSinceStartup=3;x.TickFrame();Check(x.nodes.Count==2,"next meteor starts three seconds later");
+  for(int s=4;s<=45;s++){Time.realtimeSinceStartup=s;x.timer.Step();x.TickFrame();}
   Check(x.eventState.Phase=="Active"&&x.nodes.Count==all.Length&&x.nodes.Values.All(n=>!n.Falling&&n.Ore.Colliders.All(c=>c.enabled)),"entire wave lands and re-enables colliders");
   Check(x.eventState.NextUtc-x.Now>=90*60&&x.eventState.NextUtc-x.Now<=120*60,"next wave randomized after final landing");
   foreach(var n in x.nodes.Values.ToArray()){OreAttackPrefix(n.Ore,Pick(miner));Check(n.Stock.Remaining==n.Stock.Total,"landed preview cannot harvest");}
   Check(ItemManager.Created.Count==0&&x.audit.Receipts.Count==0&&x.crates.Count==0,"preview has no economic outputs");x.EventStop(Command(null));Check(x.nodes.Count==0&&!x.settings.Automatic,"stop cleans all preview ore");x.Unload();
-  x=Boot(true);GameManager.server.AutoFactory=true;x.BeginWave(true,true);while(x.eventState.Phase=="Planning")x.TickEvent();air=x.nodes.Values.Single();x.SiteProblem="player moved in";Time.realtimeSinceStartup=8;x.timer.Step();Check(air.Ore.IsDestroyed&&air.Plan.State=="Cancelled"&&ItemManager.Created.Count==0,"unsafe landing cancels harmlessly");x.Unload();
+  x=Boot(true);GameManager.server.AutoFactory=true;x.BeginWave(true,true);while(x.eventState.Phase=="Planning")x.TickFrame();air=x.nodes.Values.Single();x.SiteProblem="player moved in";Time.realtimeSinceStartup=8;x.timer.Step();Check(air.Ore.IsDestroyed&&air.Plan.State=="Cancelled"&&ItemManager.Created.Count==0,"unsafe landing cancels harmlessly");x.Unload();
   x=Boot(true);var p=new PointPlan{Start=new Vector3(0,250,0),Landing=new Vector3(300,0,300)};var mid=FlightPoint(p,.5f);Check(Near(mid.x,150)&&Near(mid.y,187.5f)&&FlightPoint(p,1)==p.Landing,"diagonal accelerating curve endpoints");
   Check(Near(SegmentDistance(new Vector3(5,0,5),Vector3.zero,new Vector3(10,0,0)),5)&&Near(SegmentDistance(new Vector3(20,0,0),Vector3.zero,new Vector3(10,0,0)),10),"road segment and endpoint clearance");
   var earned=new LootContainer();GameManager.server.Next=earned;x.CreateRewardCrate(new Vector3(10,1,10),false);double deadline=x.eventState.Crates.Single().Expires;
@@ -261,7 +264,15 @@ tests += r'''
   x=Boot(true);Interface.Oxide.DataFileSystem.FailRead=true;int writes=Interface.Oxide.DataFileSystem.Writes;invalid=false;try{x.LoadAudit();}catch{invalid=true;}Check(invalid&&Interface.Oxide.DataFileSystem.Writes==writes,"corrupt financial input never overwritten");Interface.Oxide.DataFileSystem.FailRead=false;x.Unload();
   x=Boot(true);for(int c=1;c<=10;c++){var n=NewNode(x,"hqm",10);n.C4Count=c;n.Stock=new Stock(31);var owner=new BasePlayer();var bombs=new List<TimedExplosive>();for(int i=0;i<c;i++)bombs.Add(Attach(x,n,owner));Check(n.Stock.Reserved==31,"custom uneven budget reserves exact C4 count");foreach(var b in bombs)ExplodePrefix(b,Vector3.zero);Check(owner.inventory.Delivered.Sum(i=>i.amount)==31&&n.Stock.Remaining==0,"custom count settles exact budget");}x.Unload();
  }
- static void Main(){try{SettlementChecks();WearChecks();FinishChecks();EventChecks();PowderChecks();ToolHintChecks();Console.WriteLine(checks+" production meteor shower checks passed (stand-ins; not game acceptance).");}finally{if(Directory.Exists(FixtureRoot))Directory.Delete(FixtureRoot,true);}}
+ static void PlanningBudgetChecks(){
+  var x=Boot(true);for(int i=0;i<1000;i++)BaseNetworkable.serverEntities.Add(new BuildingBlock());x.BeginWave(true,true);int before=BaseEntity.BoundsReads;x.TickFrame();Check(BaseEntity.BoundsReads>before&&BaseEntity.BoundsReads-before<=128&&x.searchAttempts==0,"spatial preparation yields after at most 128 native bounds reads");
+  before=BaseEntity.BoundsReads;x.PlanTick();x.timer.Frame(false);Check(BaseEntity.BoundsReads==before&&x.timer.OnceQueue.Count==1,"same-frame timer catchup cannot build another slice or duplicate pump");
+  for(int i=0;i<100&&x.eventState.Phase=="Planning";i++){before=BaseEntity.BoundsReads;x.timer.Frame();Check(BaseEntity.BoundsReads-before<=128,"remaining grid preparation keeps per-frame item cap");}
+  Check(x.eventState.Phase=="Announced"&&x.searchAttempts>0,"deferred preparation resumes and completes without extra per-second candidate quota");x.Unload();
+  x=Boot(true);x.BeginWave(true,true);x.SiteFilter=point=>{System.Threading.Thread.Sleep(4);return false;};x.TickFrame();Check(x.searchAttempts==1,"slow native candidate prevents a second candidate in the same slice");x.PlanTick();x.timer.Frame(false);Check(x.searchAttempts==1,"slow candidate budget cannot reset in the same frame");x.timer.Frame();Check(x.searchAttempts==2,"pending candidate resumes on next frame");
+  for(int i=0;i<100;i++)x.timer.Frame();Check(x.searchAttempts==x.settings.CandidatesPerTick&&x.timer.OnceQueue.Count==0,"deferred slices preserve configured per-tick candidate ceiling");x.TickFrame();Check(x.searchAttempts==x.settings.CandidatesPerTick+1,"next event tick replenishes quota once");int attempts=x.searchAttempts;x.Unload();x.timer.Frame();Check(x.searchAttempts==attempts&&x.planningGrid==null,"unload retires cached scene and pending planning callbacks");
+ }
+ static void Main(){try{SettlementChecks();WearChecks();FinishChecks();EventChecks();PowderChecks();ToolHintChecks();PlanningBudgetChecks();Console.WriteLine(checks+" production meteor shower checks passed (stand-ins; not game acceptance).");}finally{if(Directory.Exists(FixtureRoot))Directory.Delete(FixtureRoot,true);}}
 }
 '''
 
