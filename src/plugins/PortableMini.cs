@@ -3,13 +3,15 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Text;
 using Newtonsoft.Json;
 using Oxide.Core;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Portable Mini", "OWALabuy", "0.3.0")]
+    [Info("Portable Mini", "OWALabuy", "0.4.0")]
     [Description("Personal minicopters with owner recall and persistent stowed contents.")]
     public class PortableMini : RustPlugin
     {
@@ -64,7 +66,8 @@ namespace Oxide.Plugins
 
         private sealed class SaveData
         {
-            public string WipeId;
+            public string WipeId, Epoch;
+            public long Sequence;
             public Dictionary<ulong, int> StowPreferences = new Dictionary<ulong, int>();
             public Dictionary<ulong, MiniState> Players = new Dictionary<ulong, MiniState>();
         }
@@ -119,19 +122,53 @@ namespace Oxide.Plugins
 
         protected override void SaveConfig() => Config.WriteObject(settings, true);
 
+        private string dataPath;
+        private RecordJournal stateJournal;
+        private bool storageFailed;
+        private void ValidateMiniData()
+        {
+            if (data == null || data.Players == null || data.StowPreferences == null || data.Sequence < 0) throw new InvalidDataException("Invalid aircraft data.");
+            foreach (var pair in data.Players)
+                if (pair.Key == 0 || pair.Value == null || pair.Value.Containers == null) throw new InvalidDataException("Invalid aircraft owner/state.");
+            foreach (var pair in data.StowPreferences)
+                if (pair.Key == 0 || !ValidStowSeconds(pair.Value)) throw new InvalidDataException("Invalid stow preference.");
+        }
+        private void ReplayMiniRecord(string key, Newtonsoft.Json.Linq.JToken value)
+        {
+            if (key.Length < 3 || key[1] != ':' || !ulong.TryParse(key.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out ulong owner) || owner == 0)
+                throw new InvalidDataException("Invalid aircraft journal key.");
+            bool missing = value == null || value.Type == Newtonsoft.Json.Linq.JTokenType.Null;
+            if (key[0] == 'p') { if (missing) data.Players.Remove(owner); else data.Players[owner] = value.ToObject<MiniState>(); }
+            else if (key[0] == 's') { if (missing) data.StowPreferences.Remove(owner); else data.StowPreferences[owner] = value.ToObject<int>(); }
+            else throw new InvalidDataException("Unknown aircraft journal key.");
+        }
+        private void OpenMiniJournal()
+        {
+            ValidateMiniData();
+            string path = Path.ChangeExtension(dataPath, ".journal");
+            if (string.IsNullOrEmpty(data.Epoch))
+            {
+                if (data.Sequence != 0 || File.Exists(path) && new FileInfo(path).Length != 0) throw new InvalidDataException("Unbound aircraft journal.");
+                data.Epoch = Guid.NewGuid().ToString("N"); WriteMiniSnapshot(0);
+            }
+            if (!Guid.TryParseExact(data.Epoch, "N", out _)) throw new InvalidDataException("Invalid aircraft epoch.");
+            stateJournal = new RecordJournal(path, data.Epoch, data.Sequence, ReplayMiniRecord);
+            ValidateMiniData(); stateJournal.Checkpoint(WriteMiniSnapshot);
+        }
         private void Init()
         {
             RegisterMessages();
-            try { data = Interface.Oxide.DataFileSystem.ReadObject<SaveData>(Name) ?? new SaveData(); }
+            try
+            {
+                dataPath = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
+                data = File.Exists(dataPath) ? JsonConvert.DeserializeObject<SaveData>(File.ReadAllText(dataPath)) : new SaveData();
+                OpenMiniJournal();
+            }
             catch (Exception e)
             {
+                storageFailed = true; data = null;
                 PrintError("Unable to read aircraft data; /mini disabled to prevent item loss: " + e);
-                return;
             }
-            if (data.StowPreferences == null) data.StowPreferences = new Dictionary<ulong, int>();
-            if (data.Players == null) data.Players = new Dictionary<ulong, MiniState>();
-            foreach (var state in data.Players.Values)
-                if (state.Containers == null) state.Containers = new List<ContainerState>();
         }
 
         private void OnServerInitialized()
@@ -139,8 +176,8 @@ namespace Oxide.Plugins
             if (data == null) return;
             if (data.WipeId != SaveRestore.WipeId)
             {
-                data = new SaveData { WipeId = SaveRestore.WipeId, StowPreferences = data.StowPreferences };
-                if (!SaveDataNow()) return;
+                data = new SaveData { WipeId = SaveRestore.WipeId, Epoch = data.Epoch, StowPreferences = data.StowPreferences };
+                if (!SaveDataNow(0, true)) return;
             }
 
             // After a restart the same world entity may still exist. Prefer the world entity
@@ -181,7 +218,7 @@ namespace Oxide.Plugins
                     reconciled = true;
                 }
             }
-            if (reconciled && !SaveDataNow()) return;
+            if (reconciled && !SaveDataNow(0, true)) return;
             serverReady = true;
             timer.Every(PollSeconds, PollAircraft);
         }
@@ -189,10 +226,10 @@ namespace Oxide.Plugins
         private void OnNewSave(string filename)
         {
             if (data == null) return;
-            data = new SaveData { WipeId = SaveRestore.WipeId, StowPreferences = data.StowPreferences };
+            data = new SaveData { WipeId = SaveRestore.WipeId, Epoch = data.Epoch, StowPreferences = data.StowPreferences };
             ClearMinis();
             emptySince.Clear();
-            SaveDataNow();
+            SaveDataNow(0, true);
         }
 
         private void OnServerSave()
@@ -205,7 +242,7 @@ namespace Oxide.Plugins
                 if (!data.Players.TryGetValue(pair.Key, out state)) continue;
                 Capture(pair.Value, state);
             }
-            SaveDataNow();
+            SaveDataNow(0, live.Count > 0);
         }
 
         private void Unload()
@@ -282,7 +319,7 @@ namespace Oxide.Plugins
             Capture(mini, state);
             state.InWorld = true;
             state.LastEntityId = mini.net.ID.Value;
-            if (!SaveDataNow())
+            if (!SaveDataNow(player.userID))
             {
                 // Do not expose a newly fueled aircraft if its entitlement was not durably saved.
                 KillIntentionally(mini);
@@ -362,7 +399,7 @@ namespace Oxide.Plugins
             bool hadPrevious = data.StowPreferences.TryGetValue(player.userID, out previous);
             if (reset) data.StowPreferences.Remove(player.userID);
             else data.StowPreferences[player.userID] = seconds;
-            if (!SaveDataNow())
+            if (!SaveDataNow(player.userID))
             {
                 if (hadPrevious) data.StowPreferences[player.userID] = previous;
                 else data.StowPreferences.Remove(player.userID);
@@ -440,7 +477,7 @@ namespace Oxide.Plugins
                     if (!data.Players.TryGetValue(owner, out var state)) continue;
                     Capture(mini, state); state.InWorld = false;
                     // Persist identity/contents before removing the world copy; one aircraft per shared frame.
-                    if (!SaveDataNow()) { state.InWorld = true; break; }
+                    if (!SaveDataNow(owner)) { state.InWorld = true; break; }
                     UntrackMini(owner); emptySince.Remove(owner); KillIntentionally(mini); break;
                 }
             }
@@ -499,7 +536,7 @@ namespace Oxide.Plugins
             state.InWorld = false;
             state.LastEntityId = 0;
             state.Health = 0f;
-            SaveDataNow();
+            SaveDataNow(mini.OwnerID);
         }
 
         private static void GetPlacement(BasePlayer player, out Vector3 position, out Quaternion rotation)
@@ -674,10 +711,30 @@ namespace Oxide.Plugins
             return item;
         }
 
-        private bool SaveDataNow()
+        private void WriteMiniSnapshot(long sequence)
         {
-            try { Interface.Oxide.DataFileSystem.WriteObject(Name, data); return true; }
-            catch (Exception e) { PrintError("Aircraft data save failed: " + e); return false; }
+            data.Sequence = sequence;
+            string temporary = dataPath + ".tmp";
+            Directory.CreateDirectory(Path.GetDirectoryName(dataPath));
+            byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(data, Formatting.Indented));
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+            if (File.Exists(dataPath)) File.Replace(temporary, dataPath, dataPath + ".bak"); else File.Move(temporary, dataPath);
+        }
+        private bool SaveDataNow(ulong owner = 0, bool force = false)
+        {
+            if (storageFailed || stateJournal == null || data == null) return false;
+            try
+            {
+                if (owner == 0) stateJournal.Checkpoint(WriteMiniSnapshot, force);
+                else stateJournal.Append(new Dictionary<string, object>
+                {
+                    ["p:" + owner] = data.Players.TryGetValue(owner, out var state) ? state : null,
+                    ["s:" + owner] = data.StowPreferences.TryGetValue(owner, out int seconds) ? (object)seconds : null
+                });
+                return true;
+            }
+            catch (Exception e) { storageFailed = true; serverReady = false; PrintError("Aircraft data save failed: " + e); return false; }
         }
 
         private void KillIntentionally(Minicopter mini)
@@ -752,5 +809,100 @@ private static class RewardFrameBudget
     }
 }
 // END SHARED REWARD FRAME BUDGET
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }

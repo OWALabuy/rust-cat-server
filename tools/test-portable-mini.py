@@ -36,7 +36,7 @@ static class Time { public static float realtimeSinceStartup; public static int 
 static class SaveRestore { public static string WipeId = "new"; }
 class MiniState { public bool InWorld = true; }
 class SaveData {
-    public string WipeId;
+    public string WipeId, Epoch;
     public Dictionary<ulong,int> StowPreferences = new Dictionary<ulong,int>();
     public Dictionary<ulong,MiniState> Players = new Dictionary<ulong,MiniState>();
 }
@@ -53,7 +53,7 @@ class Test { Timer timer=new Timer();void PrintError(string s){}
     int saves, captures, kills;
     string message, persisted;
     static JsonSerializerOptions json = new JsonSerializerOptions { IncludeFields = true };
-    bool SaveDataNow() { saves++; if(saveOk) persisted = JsonSerializer.Serialize(data,json); return saveOk; }
+    bool SaveDataNow(ulong owner=0,bool force=false) { saves++; if(saveOk) persisted = JsonSerializer.Serialize(data,json); return saveOk; }
     void Say(BasePlayer player,string key,params object[] args) { message=key; }
     void Capture(Minicopter mini,MiniState state) { captures++; }
     void KillIntentionally(Minicopter mini) { kills++; mini.IsDestroyed=true; }
