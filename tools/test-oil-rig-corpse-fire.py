@@ -47,7 +47,7 @@ bool MemberIn(Run r,BasePlayer p)=>p!=null&&p.Member;
 object LootRule(BasePlayer p,BaseEntity e)=>rLootBlocked?(object)false:null;
 bool rLootBlocked;
 void Record(Run r,BaseEntity e,string kind) { e.OwnerID=r.Token; owned[e.net.ID.Value]=r; r.Entities.Add(new(){Id=e.net.ID.Value,Kind=kind,Prefab=e.PrefabName}); }
-bool Save(){saves++;return saveOK;}
+bool Save(Run r=null){saves++;return saveOK;}
 CONTEXT
 METHODS
 SPAWN

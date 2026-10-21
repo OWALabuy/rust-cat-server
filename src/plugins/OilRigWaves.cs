@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
@@ -12,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.2.6")]
+    [Info("OilRigWaves", "OWALabuy", "0.3.0")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -171,7 +173,7 @@ namespace Oxide.Plugins
             public float X, Y, Z;
             public Point() { }
             public Point(Vector3 v) { X = v.x; Y = v.y; Z = v.z; }
-            public Vector3 Vector => new Vector3(X, Y, Z);
+            [JsonIgnore] public Vector3 Vector => new Vector3(X, Y, Z);
         }
         private sealed class Layout
         {
@@ -228,7 +230,8 @@ namespace Oxide.Plugins
         }
         private sealed class State
         {
-            public string MapId;
+            public string MapId, Epoch;
+            public long Sequence;
             // Exact source defaults are a fallback identity list, not proof of this server's configured skins.
             public Dictionary<ulong, string> KnownCardSkins = new Dictionary<ulong, string>
             { [910260901UL] = "easy", [910260902UL] = "medium", [910260903UL] = "hard", [910260904UL] = "elite" };
@@ -247,10 +250,67 @@ namespace Oxide.Plugins
             catch (Exception e) { settings = new Settings(); PrintError("Disabled: " + e.Message); }
         }
         protected override void SaveConfig() => Config.WriteObject(settings, true);
+        private readonly Dictionary<string, int> runPositions = new Dictionary<string, int>();
+        private RecordJournal runJournal;
+        private string statePath;
+        private void ValidateState()
+        {
+            if (data == null || data.Runs == null || data.KnownCardSkins == null || data.Sequence < 0) throw new InvalidDataException("Invalid rig state.");
+            runPositions.Clear();
+            foreach (var r in data.Runs)
+            {
+                if (r == null || string.IsNullOrEmpty(r.Id) || runPositions.ContainsKey(r.Id) || string.IsNullOrEmpty(r.MapId) || r.Owner == 0 ||
+                    r.Progress == null || !Enum.IsDefined(typeof(Phase), r.Progress.Phase) || !Enum.IsDefined(typeof(RefundStatus), r.Refund) ||
+                    r.Members == null || r.Entities == null || r.Layout == null || r.Origin == null || r.Progress.Expected == null || r.Progress.Landed == null ||
+                    r.Progress.Killed == null || r.Progress.Deliveries == null || r.NpcHomes == null || r.OutsideSince == null ||
+                    r.Entities.Any(x => x == null || x.Id == 0 || string.IsNullOrEmpty(x.Prefab) || string.IsNullOrEmpty(x.Kind) || x.Position == null) ||
+                    r.Progress.Deliveries.Any(x => x == null || x.Expected == null || x.Landed == null) || r.NpcHomes.Values.Any(x => x == null))
+                    throw new InvalidDataException("Invalid/duplicate rig run.");
+                runPositions.Add(r.Id, runPositions.Count);
+            }
+            if (data.KnownCardSkins.Any(x => x.Key == 0 || Rules.TierIndex(x.Value) < 0)) throw new InvalidDataException("Invalid saved card identity.");
+        }
+        private void ReplayRun(string key, Newtonsoft.Json.Linq.JToken value)
+        {
+            if (key == "cards") { data.KnownCardSkins = value.ToObject<Dictionary<ulong, string>>(); return; }
+            if (!key.StartsWith("r:", StringComparison.Ordinal)) throw new InvalidDataException("Unknown rig journal key.");
+            var r = value.ToObject<Run>();
+            if (r == null || key != "r:" + r.Id) throw new InvalidDataException("Invalid rig journal identity.");
+            if (runPositions.TryGetValue(r.Id, out int index)) data.Runs[index] = r;
+            else { runPositions.Add(r.Id, data.Runs.Count); data.Runs.Add(r); }
+        }
+        private void WriteStateSnapshot(long sequence)
+        {
+            data.Sequence = sequence;
+            Directory.CreateDirectory(Path.GetDirectoryName(statePath));
+            string temporary = statePath + ".tmp";
+            byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(data, Formatting.Indented));
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+            if (File.Exists(statePath)) File.Replace(temporary, statePath, statePath + ".bak"); else File.Move(temporary, statePath);
+        }
+        private void OpenRunJournal()
+        {
+            ValidateState();
+            string path = Path.ChangeExtension(statePath, ".journal");
+            if (string.IsNullOrEmpty(data.Epoch))
+            {
+                if (data.Sequence != 0 || File.Exists(path) && new FileInfo(path).Length > 0) throw new InvalidDataException("Unbound rig journal.");
+                data.Epoch = Guid.NewGuid().ToString("N"); WriteStateSnapshot(0);
+            }
+            if (!Guid.TryParseExact(data.Epoch, "N", out _)) throw new InvalidDataException("Invalid rig epoch.");
+            runJournal = new RecordJournal(path, data.Epoch, data.Sequence, ReplayRun);
+            ValidateState(); runJournal.Checkpoint(WriteStateSnapshot);
+        }
         private void Init()
         {
             instance = this;
-            try { data = Interface.Oxide.DataFileSystem.ReadObject<State>(DataName) ?? new State(); }
+            try
+            {
+                statePath = Path.Combine(Interface.Oxide.DataDirectory, DataName + ".json");
+                data = File.Exists(statePath) ? JsonConvert.DeserializeObject<State>(File.ReadAllText(statePath)) : new State();
+                OpenRunJournal();
+            }
             catch (Exception e) { ioFailed = true; data = new State(); PrintError("State unreadable; disabled, no automatic compensation: " + e.Message); }
         }
         private void OnServerInitialized()
@@ -263,7 +323,7 @@ namespace Oxide.Plugins
                 // Never apply old net IDs or refund old-wipe tickets into a new economy.
                 foreach (var r in data.Runs) { r.Progress.Phase = Phase.Review; r.Refund = RefundStatus.Review; r.Reason = "different map; retained for review"; }
                 data.MapId = SaveRestore.WipeId;
-                Save();
+                Save(null, true);
             }
             BindCurrentMap();
             CacheCardSkins();
@@ -360,10 +420,24 @@ namespace Oxide.Plugins
             }
         }
         // END AUTOMATIC MAP BINDING
-        private bool Save()
+        private bool Save(Run r = null, bool force = false)
         {
-            if (ioFailed) return false;
-            try { Interface.Oxide.DataFileSystem.WriteObject(DataName, data); return true; }
+            if (ioFailed || runJournal == null) return false;
+            try
+            {
+                if (r == null) runJournal.Checkpoint(WriteStateSnapshot, force);
+                else
+                {
+                    if (!runPositions.TryGetValue(r.Id, out int index))
+                    {
+                        if (data.Runs.Count == 0 || !ReferenceEquals(data.Runs[data.Runs.Count - 1], r)) throw new InvalidDataException("Unregistered rig run.");
+                        runPositions.Add(r.Id, data.Runs.Count - 1);
+                    }
+                    else if (!ReferenceEquals(data.Runs[index], r)) throw new InvalidDataException("Replaced rig run identity.");
+                    runJournal.Append("r:" + r.Id, r);
+                }
+                return true;
+            }
             catch (Exception e) { ioFailed = true; PrintError("Persistence unavailable, new activity blocked: " + e.Message); return false; }
         }
         private bool ProtectionDependencies() => initialized && !unloading && patchReady && ZoneManager != null && ZoneManager.IsLoaded && TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded;
@@ -375,8 +449,11 @@ namespace Oxide.Plugins
         {
             var skins = OilRigCards?.Call("GetCardSkins") as Dictionary<string, ulong>;
             if (skins == null || skins.Count != 4 || skins.Any(x => Rules.TierIndex(x.Key) < 0 || x.Value == 0) || skins.Values.Distinct().Count() != 4) return;
-            foreach (var pair in skins) data.KnownCardSkins[pair.Value] = pair.Key;
-            Save();
+            bool changed = false;
+            foreach (var pair in skins)
+                if (!data.KnownCardSkins.TryGetValue(pair.Value, out string known) || known != pair.Key) { data.KnownCardSkins[pair.Value] = pair.Key; changed = true; }
+            if (changed && !ioFailed) try { runJournal.Append("cards", data.KnownCardSkins); }
+                catch (Exception e) { ioFailed = true; PrintError("Card identity persistence failed: " + e.Message); }
         }
         private void OnPluginLoaded(Plugin plugin)
         {
@@ -468,7 +545,7 @@ namespace Oxide.Plugins
             if (data == null || unloading) return;
             foreach (var r in data.Runs.Where(r => r.Progress.TimedSurvival && (!r.RadiationCleaned || r.Progress.Phase == Phase.AwaitingLoot) && ResetBelongsTo(reset, r)).ToArray())
             {
-                r.NativeResetObserved = true; r.RadiationCleanupPending = true; Save();
+                r.NativeResetObserved = true; r.RadiationCleanupPending = true; Save(r);
                 CleanupRetainedEnemies(r, "原生油井刷新（辐射开始或实际重置），残留活动科学家已清理。");
             }
         }
@@ -480,7 +557,7 @@ namespace Oxide.Plugins
                 if (r.NativeResetObserved && r.Progress.Phase == Phase.AwaitingLoot) Finish(r);
                 if (r.RadiationCleaned)
                 {
-                    if (r.RadiationCleanupPending) { r.RadiationCleanupPending = false; Save(); }
+                    if (r.RadiationCleanupPending) { r.RadiationCleanupPending = false; Save(r); }
                     return;
                 }
                 if (r.Progress.IsUnfinished) Cancel(r, true, "native radiation/reset interrupted scheduled deliveries");
@@ -500,7 +577,7 @@ namespace Oxide.Plugins
                 // Commit only after every exact owned identity is gone; interrupted cleanup retries.
                 r.RadiationCleaned = true; r.RadiationCleanupPending = false;
                 if (r.Progress.Phase == Phase.Finished || r.Progress.Phase == Phase.Cancelled) { EraseZone(r); sites.Remove(r.SiteId); }
-                Save(); Tell(r, notice);
+                Save(r); Tell(r, notice);
             }
             catch (Exception e) { PrintError("Owned oil-rig enemy cleanup will retry: " + e.Message); }
         }
@@ -630,16 +707,16 @@ namespace Oxide.Plugins
             r.NativeHacking = main.IsBeingHacked(); r.NativeHacked = main.IsFullyHacked(); r.NativeLootable = main.isLootable; r.NativeDecay = main.shouldDecay;
             Record(r, main, "main");
             sites[r.SiteId] = r; data.Runs.Add(r);
-            if (!Save()) { Cancel(r, false, "pre-consume persistence fault"); return; }
+            if (!Save(r)) { Cancel(r, false, "pre-consume persistence fault"); return; }
             try
             {
                 item.UseItem(1);
                 if (item.amount != Math.Max(0, r.BeforeAmount - 1)) throw new Exception("Card debit amount cannot be proven");
                 r.Progress.Consumed = true;
-                if (!Save()) throw new Exception("Card debit persistence fault");
+                if (!Save(r)) throw new Exception("Card debit persistence fault");
                 LockCrate(main);
                 reader.GrantCard();
-                if (!Save()) throw new Exception("Scene persistence fault");
+                if (!Save(r)) throw new Exception("Scene persistence fault");
                 Tell(r, TierName(tier) + "活动卡已消耗，固定队伍预留20分钟。队员开始破解主箱才开战；预留到期放弃不退卡。");
                 Display(r);
             }
@@ -749,7 +826,7 @@ namespace Oxide.Plugins
                 if (zone == null || Vector3.Distance(zone.transform.position, World(r, r.Layout.Landing)) > r.Layout.MatchTolerance) throw new Exception("Landing zone no longer matches layout");
                 if (!r.Progress.Dispatch(Now, settings.DeliveryTimeoutSeconds)) return;
                 var delivery = r.Progress.Deliveries.Last();
-                if (!Save()) throw new Exception("Wave state could not be persisted");
+                if (!Save(r)) throw new Exception("Wave state could not be persisted");
                 // Distinct horizontal holding positions avoid spawning every minute into a waiting aircraft.
                 var approach = r.Layout.Approach.Vector - r.Layout.Landing.Vector;
                 var horizontal = new Vector3(approach.x, 0, approach.z);
@@ -783,7 +860,7 @@ namespace Oxide.Plugins
                     var npc = Find(id) as HumanNPC;
                     if (npc == null || npc.GetMountedVehicle() != heli) throw new Exception("Passenger did not board; no teleport fallback");
                 }
-                if (!Save()) throw new Exception("Passenger identities could not be persisted");
+                if (!Save(r)) throw new Exception("Passenger identities could not be persisted");
                 Tell(r, "第 " + r.Progress.Wave + "/" + r.Progress.Waves + " 波运输机已派出。" + (r.Progress.Wave < r.Progress.Waves ? "60秒后继续增援，无需清完本波。" : "全部波次到场后解锁密码箱。"));
             }
             catch (Exception e) { Cancel(r, true, "delivery fault: " + e.Message); }
@@ -794,7 +871,7 @@ namespace Oxide.Plugins
             {
                 // Bags use the same loot/cleanup lifecycle as their source corpses.
                 Record(corpseDrop.Run, bag, "corpse");
-                if (!Save()) corpseDrop.Run.LootSuspended = true;
+                if (!Save(corpseDrop.Run)) corpseDrop.Run.LootSuspended = true;
                 return;
             }
             var npc = entity as HumanNPC;
@@ -808,7 +885,7 @@ namespace Oxide.Plugins
             if (npc?.net == null || corpse == null) return;
             Run r;
             if (!owned.TryGetValue(npc.net.ID.Value, out r) || !Rules.SameMap(r.MapId, SaveRestore.WipeId) || !r.Entities.Any(x => x.Id == npc.net.ID.Value && x.Kind == "npc")) return;
-            Record(r, corpse, "corpse"); Save();
+            Record(r, corpse, "corpse"); Save(r);
             // Preserve ordinary scientist population (including BetterLoot); no manual inventory copy.
         }
         private void OnEntityDeath(BaseCombatEntity entity, HitInfo info)
@@ -817,7 +894,7 @@ namespace Oxide.Plugins
             if (r == null || r.Closing || !CombatEnabled(r) || !r.Progress.Expected.Contains(entity.net.ID.Value)) return;
             var npc = entity as HumanNPC;
             if (npc != null && npc.GetMounted() == null && npc.GetParentEntity() == null && PositionIn(r, npc.transform.position)) r.Progress.Land(entity.net.ID.Value);
-            if (r.Progress.Death(entity.net.ID.Value, MemberIn(r, info?.InitiatorPlayer), Now)) Save();
+            if (r.Progress.Death(entity.net.ID.Value, MemberIn(r, info?.InitiatorPlayer), Now)) Save(r);
         }
         // BEGIN REWARD REMOVAL -- native empty-container destruction participates in settlement.
         private void OnEntityKill(BaseNetworkable entity)
@@ -830,7 +907,7 @@ namespace Oxide.Plugins
             if (reward != null && r.RewardsApplied && (r.Progress.Phase == Phase.Looting || r.Progress.Phase == Phase.AwaitingLoot))
             {
                 reward.EmptyOnRemoval = (e as StorageContainer)?.inventory?.itemList?.Count == 0;
-                if (!Save()) reward.EmptyOnRemoval = false; // Unknown durable state must not prove depletion after recovery.
+                if (!Save(r)) reward.EmptyOnRemoval = false; // Unknown durable state must not prove depletion after recovery.
             }
             if (!r.Progress.IsUnfinished) return;
             // Once delivery is proven, missing or wandering soldiers cannot hold rewards hostage.
@@ -893,14 +970,14 @@ namespace Oxide.Plugins
                         {
                             r.LootSuspended = true;
                             foreach (var rec in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate")) { var c = Matching(r, rec) as HackableLockedCrate; if (c != null) LockCrate(c); }
-                            Tell(r, "活动维护中，箱子暂停领取；搜刮截止时间不延长。"); Save();
+                            Tell(r, "活动维护中，箱子暂停领取；搜刮截止时间不延长。"); Save(r);
                         }
                         if (r.Progress.Phase == Phase.Looting && Now >= r.Progress.LootUntil) Finish(r);
                         else if (r.Progress.Phase == Phase.AwaitingLoot)
                         {
                             double before = r.Progress.EmptySince;
                             if (r.Progress.Tick(Now, r.Members.Any(id => MemberIn(r, BasePlayer.FindByID(id)))) != null) Finish(r);
-                            else if (before != r.Progress.EmptySince) Save();
+                            else if (before != r.Progress.EmptySince) Save(r);
                         }
                     }
                     continue;
@@ -908,7 +985,7 @@ namespace Oxide.Plugins
                 if (r.LootSuspended && (r.Progress.Phase == Phase.Looting || r.Progress.Phase == Phase.AwaitingLoot))
                 {
                     foreach (var rec in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate")) { var c = Matching(r, rec) as HackableLockedCrate; if (c != null) UnlockCrate(c); }
-                    r.LootSuspended = false; Save();
+                    r.LootSuspended = false; Save(r);
                 }
                 try
                 {
@@ -927,11 +1004,11 @@ namespace Oxide.Plugins
                     {
                         double before = r.Progress.EmptySince;
                         if (r.Progress.Tick(Now, r.Members.Any(id => MemberIn(r, BasePlayer.FindByID(id)))) != null) Finish(r);
-                        else if (before != r.Progress.EmptySince) Save();
+                        else if (before != r.Progress.EmptySince) Save(r);
                     }
                     if (r.Progress.Phase == Phase.Looting)
                     {
-                        if (!r.Warned && r.Progress.LootUntil - Now <= settings.LootWarningSeconds) { r.Warned = true; Tell(r, "搜刮即将结束，活动新增箱及未取物品到时清理；原生主箱保留。"); Save(); }
+                        if (!r.Warned && r.Progress.LootUntil - Now <= settings.LootWarningSeconds) { r.Warned = true; Tell(r, "搜刮即将结束，活动新增箱及未取物品到时清理；原生主箱保留。"); Save(r); }
                         FinishLootIfReady(r);
                     }
                     if (IsActive(r)) Display(r);
@@ -949,7 +1026,7 @@ namespace Oxide.Plugins
                     }
                     var rec = r.Entities.FirstOrDefault(x => x.Kind == "main"); var c = rec == null ? null : Matching(r, rec) as HackableLockedCrate;
                     if (c != null) { UnlockCrate(c); ResumeOrdinaryRefresh(r, c); }
-                    r.LootSuspended = false; Save();
+                    r.LootSuspended = false; Save(r);
                 }
             }
             foreach (var uid in displayed.ToArray())
@@ -960,7 +1037,7 @@ namespace Oxide.Plugins
         private void Settle(Run r)
         {
             if (r.Progress.Phase != Phase.Settling || !r.Progress.SettlementCommitted) return;
-            if (!Save()) { r.Progress.Phase = Phase.Review; return; }
+            if (!Save(r)) { r.Progress.Phase = Phase.Review; return; }
             try
             {
                 if (!Dependencies()) throw new Exception("Settlement dependencies unavailable");
@@ -971,13 +1048,13 @@ namespace Oxide.Plugins
                     if (!CardsOk(OilRigCards.Call("FinalizeEventCrate", c))) throw new Exception("Card overlay settlement refused");
                 }
                 r.RewardsApplied = true;
-                if (!r.Progress.CommitLoot(Now) || !Save()) throw new Exception("Settlement commit persistence failed");
+                if (!r.Progress.CommitLoot(Now) || !Save(r)) throw new Exception("Settlement commit persistence failed");
                 foreach (var record in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate")) UnlockCrate((HackableLockedCrate)Matching(r, record));
                 Tell(r, $"最后一波增援已到场！密码箱已解锁，首次实际打开任一奖励箱才开始全场{Rules.LootSeconds(r.Layout.Large, Rules.TierIndex(r.Tier)) / 60}分钟搜刮；科学家仍会战斗。无人留场超过20分钟或原生刷新将结束待领取。");
             }
             catch (Exception e)
             {
-                r.Progress.Phase = Phase.Review; r.Reason = "Settlement review: " + e.Message; Save();
+                r.Progress.Phase = Phase.Review; r.Reason = "Settlement review: " + e.Message; Save(r);
                 Tell(r, "战斗已完成，奖励结果待核对，请联系管理员，勿重复领取。");
                 PrintError(r.Id + " " + r.Reason);
             }
@@ -989,7 +1066,7 @@ namespace Oxide.Plugins
             {
                 var rec = r.Entities.FirstOrDefault(x => x.Kind == "main");
                 var c = Find(r.MainId) as HackableLockedCrate;
-                if (rec != null && c != null && c.PrefabName == rec.Prefab && Vector3.Distance(c.transform.position, rec.Position.Vector) <= 1f && CardsOk(OilRigCards.Call("CancelEventCrate", c, r.Id))) r.NativeRegistered = false;
+                if (rec != null && c != null && c.PrefabName == rec.Prefab && Vector3.Distance(c.transform.position, rec.Position.Vector) <= 1f && CardsOk(OilRigCards.Call("CancelEventCrate", c, r.Id))) { r.NativeRegistered = false; Save(r); }
             }
             Save();
         }
@@ -1017,14 +1094,14 @@ namespace Oxide.Plugins
             if (refund) r.Refund = ioFailed ? RefundStatus.Review : RefundStatus.Pending;
             // If the debit write was ambiguous, do not claim a provable refund.
             if (!r.Progress.Consumed && r.CardUid != 0 && fault) r.Refund = RefundStatus.Review;
-            Save(); Cleanup(r, false); Save();
+            Save(r); Cleanup(r, false); Save(r);
             Tell(r, fault ? "活动因技术问题取消。可核验的门票将退还一次；背包满可稍后 /oilrig claim。" : "活动已结束：超过预留、战斗或离场时限，正常使用的活动卡不退还。");
             if (refund && !ioFailed) TryRefund(r, BasePlayer.FindByID(r.Owner));
         }
         private void Finish(Run r, string reason = "reward scene ended")
         {
             if (r.Progress.Phase != Phase.Looting && r.Progress.Phase != Phase.AwaitingLoot) return;
-            r.Progress.Phase = Phase.Finished; r.EndedAt = Now; r.Reason = reason; Save(); Cleanup(r, true); Save(); Tell(r, "搜刮已结束。");
+            r.Progress.Phase = Phase.Finished; r.EndedAt = Now; r.Reason = reason; Save(r); Cleanup(r, true); Save(r); Tell(r, "搜刮已结束。");
         }
         private void Cleanup(Run r, bool success)
         {
@@ -1095,7 +1172,7 @@ namespace Oxide.Plugins
                 else if (r.Progress.Phase == Phase.Settling)
                 { r.Progress.Phase = Phase.Review; r.Reason = "Interrupted reward overlay: inspect existing crates, never refill"; }
             }
-            Save();
+            Save(null, true);
         }
         private void TryRefund(Run r, BasePlayer player)
         {
@@ -1105,19 +1182,19 @@ namespace Oxide.Plugins
                 var held = new List<Item>(); player.inventory.GetAllItems(held);
                 if (held.Any(x => x.uid.Value == r.RefundUid)) r.Refund = RefundStatus.Delivered;
                 else { r.Refund = RefundStatus.Review; r.Reason += "; refund delivery uncertain, no second card"; }
-                Save(); return;
+                Save(r); return;
             }
             if (!Rules.CanRefund(r.Progress, r.Refund)) return;
             var item = OilRigCards.Call("CreateCard", r.Tier) as Item;
             if (item == null) return;
             r.RefundUid = item.uid.Value; r.Refund = RefundStatus.Prepared;
-            if (!Save()) { item.Remove(); r.Refund = RefundStatus.Review; return; }
+            if (!Save(r)) { item.Remove(); r.Refund = RefundStatus.Review; return; }
             if (!item.MoveToContainer(player.inventory.containerMain))
             {
-                item.Remove(); r.RefundUid = 0; r.Refund = RefundStatus.Pending; Save(); Notice(player, "背包空间不足，门票仍待领取。"); return;
+                item.Remove(); r.RefundUid = 0; r.Refund = RefundStatus.Pending; Save(r); Notice(player, "背包空间不足，门票仍待领取。"); return;
             }
             r.Refund = RefundStatus.Delivered;
-            if (!Save()) { r.Refund = RefundStatus.Review; return; }
+            if (!Save(r)) { r.Refund = RefundStatus.Review; return; }
             SendReply(player, "已退还一张" + TierName(r.Tier) + "油井活动卡。");
         }
 
@@ -1229,11 +1306,11 @@ namespace Oxide.Plugins
                 ValidateActivation(r, crate);
                 if (!r.Progress.Activate(Now)) return false;
                 // Persist the one-way transition before any reward entities or delivery are created.
-                if (!Save()) throw new Exception("Activation persistence fault");
+                if (!Save(r)) throw new Exception("Activation persistence fault");
                 int count = Rules.Crates(r.Layout.Large, Rules.TierIndex(r.Tier));
                 for (int i = 0; i < count; i++) CreateCrate(r, r.Layout.Crates[i]);
                 CreateMarker(r);
-                if (!Save()) throw new Exception("Activation scene persistence fault");
+                if (!Save(r)) throw new Exception("Activation scene persistence fault");
                 Tell(r, "主箱破解已触发活动。60秒准备后派出首波，之后每60秒增援；全部波次到场即解锁，无需清完科学家。全员离场宽限20分钟。");
             }
             catch (Exception e) { Cancel(r, true, "activation fault: " + e.Message); }
@@ -1281,7 +1358,7 @@ namespace Oxide.Plugins
             var loot = player.inventory?.loot;
             if (storage?.inventory == null || loot == null || loot.entitySource != entity || !loot.containers.Contains(storage.inventory)) return;
             if (!r.Progress.StartLoot(Now, Rules.LootSeconds(r.Layout.Large, Rules.TierIndex(r.Tier)))) return;
-            if (!Save())
+            if (!Save(r))
             {
                 r.LootSuspended = true; r.Progress.Phase = Phase.Review; r.Reason = "First loot-open persistence requires review";
                 foreach (var rec in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate"))
@@ -1448,7 +1525,7 @@ namespace Oxide.Plugins
         {
             timer.Once(2f, () => { if (player == null || !player.IsConnected) return; foreach (var r in data.Runs.Where(x => x.Owner == player.userID && Rules.SameMap(x.MapId, SaveRestore.WipeId)).ToArray()) TryRefund(r, player); });
         }
-        private void OnServerSave() => Save();
+        private void OnServerSave() => Save(null, true);
         private void Unload()
         {
             unloading = true;
@@ -1470,13 +1547,108 @@ namespace Oxide.Plugins
                 // Maintenance is an explicit exception: never leave hostile NPCs after our PVE hooks disappear.
                 foreach (var r in data.Runs.Where(x => x.Progress.TimedSurvival && !x.RadiationCleaned && Rules.SameMap(x.MapId, SaveRestore.WipeId)).ToArray())
                 {
-                    r.RadiationCleanupPending = true; Save();
+                    r.RadiationCleanupPending = true; Save(r);
                     CleanupRetainedEnemies(r, "活动插件维护，残留活动科学家已安全清理；已结算箱子不重复生成。");
                 }
-                Save();
+                Save(null, true);
             }
             foreach (var p in BasePlayer.activePlayerList) CuiHelper.DestroyUi(p, UiName);
             patches?.UnpatchAll(PatchId); patches = null; patchReady = false; instance = null;
         }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }
