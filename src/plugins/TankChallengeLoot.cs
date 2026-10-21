@@ -358,6 +358,35 @@ private sealed class RecordJournal
         [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
         [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
     }
+    // Keep encoded decimal digits without sacrificing very small/large game floats.
+    // The default JToken reader also interprets ISO-looking player/item names as dates.
+    private sealed class RecordReader : Newtonsoft.Json.JsonTextReader
+    {
+        private readonly string json;
+        private int line = 1, lineStart;
+        public RecordReader(string value) : base(new System.IO.StringReader(value))
+        { json = value; DateParseHandling = Newtonsoft.Json.DateParseHandling.None; CloseInput = true; }
+        private static bool NumberCharacter(char value)
+        { return value >= '0' && value <= '9' || value == '+' || value == '-' || value == '.' || value == 'e' || value == 'E'; }
+        public override bool Read()
+        {
+            bool result = base.Read();
+            if (!result || TokenType != Newtonsoft.Json.JsonToken.Float || !(Value is double)) return result;
+            while (line < LineNumber && lineStart < json.Length)
+            {
+                while (lineStart < json.Length && json[lineStart] != '\r' && json[lineStart] != '\n') lineStart++;
+                if (lineStart < json.Length && json[lineStart++] == '\r' && lineStart < json.Length && json[lineStart] == '\n') lineStart++;
+                line++;
+            }
+            int end = lineStart + LinePosition, start = end;
+            if (end > json.Length) return result;
+            while (start > lineStart && NumberCharacter(json[start - 1])) start--;
+            if (start < end && decimal.TryParse(json.Substring(start, end - start), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out decimal exact) && exact != 0 && (double)exact == (double)Value)
+                SetToken(Newtonsoft.Json.JsonToken.Float, exact, false);
+            return result;
+        }
+    }
     public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
     {
         if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
@@ -379,7 +408,10 @@ private sealed class RecordJournal
                 if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
                 byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
                 for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
-                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                Frame frame;
+                using (var json = new RecordReader(System.Text.Encoding.UTF8.GetString(payload)))
+                    frame = Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings
+                    { DateParseHandling = Newtonsoft.Json.DateParseHandling.None, CheckAdditionalContent = true }).Deserialize<Frame>(json);
                 if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
                     frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
                 foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
