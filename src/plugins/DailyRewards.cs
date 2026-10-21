@@ -1448,18 +1448,7 @@ namespace Oxide.Plugins
             checkedEconomics = Economics; coinStorageFailed = false; coinBalanceLimit = null;
         }
         private static bool CoinNumber(object value, out decimal number)
-        {
-            number = 0;
-            if (!(value is double) && !(value is float) && !(value is decimal) && !(value is long) && !(value is int)) return false;
-            try
-            {
-                double raw = Convert.ToDouble(value, CultureInfo.InvariantCulture);
-                if (double.IsNaN(raw) || double.IsInfinity(raw)) return false;
-                if (!decimal.TryParse(raw.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out number)) return false;
-                number = decimal.Round(number, 2); return true;
-            }
-            catch { return false; }
-        }
+        { return AccountSnapshot.TryNumber(value, out number); }
         private bool CoinBalance(ulong actor, out decimal balance)
         {
             balance = 0;
@@ -1497,44 +1486,9 @@ namespace Oxide.Plugins
         }
         private bool CoinSnapshotMatches(ulong actor, decimal expected)
         {
-            // Follow this server's ServerMenu durable-balance check, using a streaming reader to avoid a full account DOM.
-            // Economics owns the file. Its public save hook writes it; this method only syncs and validates those bytes.
-            string path = Path.Combine(Interface.Oxide.DataDirectory, "Economics.json");
-            using (var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
-            {
-                stream.Flush(true); largestCoinSnapshot = Math.Max(largestCoinSnapshot, stream.Length);
-                using (var text = new StreamReader(stream, Encoding.UTF8))
-                using (var reader = new JsonTextReader(text))
-                {
-                    bool balances = false, found = false, complete = false;
-                    decimal persisted = 0;
-                    string identity = actor.ToString(CultureInfo.InvariantCulture);
-                    if (!reader.Read() || reader.TokenType != JsonToken.StartObject) return false;
-                    while (reader.Read())
-                    {
-                        if (reader.TokenType == JsonToken.EndObject && reader.Depth == 0) { complete = true; break; }
-                        if (reader.TokenType != JsonToken.PropertyName || reader.Depth != 1) return false;
-                        string property = (string)reader.Value;
-                        if (!reader.Read()) return false;
-                        if (property != "Balances") { reader.Skip(); continue; }
-                        if (balances || reader.TokenType != JsonToken.StartObject) return false;
-                        balances = true;
-                        while (reader.Read() && !(reader.TokenType == JsonToken.EndObject && reader.Depth == 1))
-                        {
-                            if (reader.TokenType != JsonToken.PropertyName || reader.Depth != 2) return false;
-                            string account = (string)reader.Value;
-                            if (!reader.Read() || reader.TokenType != JsonToken.Integer && reader.TokenType != JsonToken.Float) return false;
-                            if (account == identity)
-                            {
-                                if (found || !CoinNumber(reader.Value, out persisted)) return false;
-                                found = true;
-                            }
-                        }
-                        if (reader.TokenType != JsonToken.EndObject || reader.Depth != 1) return false;
-                    }
-                    return complete && balances && found && persisted == expected && !reader.Read();
-                }
-            }
+            bool matches = AccountSnapshot.Matches(Path.Combine(Interface.Oxide.DataDirectory, "Economics.json"),
+                new Dictionary<string, decimal> { [actor.ToString(CultureInfo.InvariantCulture)] = expected }, out long bytes);
+            largestCoinSnapshot = Math.Max(largestCoinSnapshot, bytes); return matches;
         }
         private bool ConfirmCoinPayment(ulong actor, decimal expected)
         {
@@ -2052,5 +2006,63 @@ private static class RewardFrameBudget
     }
 }
 // END SHARED REWARD FRAME BUDGET
+// BEGIN LOCAL ACCOUNT SNAPSHOT (generated; edit src/shared/AccountSnapshot.cs)
+// Local account-file confirmation, independently implemented for standard Economics snapshots.
+// Call the account owner's save API first. This helper syncs/reads bytes; it never edits balances.
+private static class AccountSnapshot
+{
+    public static bool TryNumber(object value, out decimal number)
+    {
+        number = 0;
+        if (!(value is double) && !(value is float) && !(value is decimal) && !(value is long) && !(value is int)) return false;
+        try
+        {
+            double raw = System.Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
+            if (double.IsNaN(raw) || double.IsInfinity(raw)) return false;
+            if (!decimal.TryParse(raw.ToString("R", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out number)) return false;
+            number = decimal.Round(number, 2); return true;
+        }
+        catch { return false; }
+    }
+    public static bool Matches(string path, System.Collections.Generic.IDictionary<string, decimal> expected, out long bytes)
+    {
+        bytes = 0;
+        if (expected == null || expected.Count == 0 || expected.Count > 32) return false;
+        var found = new System.Collections.Generic.HashSet<string>();
+        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.Read))
+        {
+            stream.Flush(true); bytes = stream.Length;
+            using (var text = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8))
+            using (var reader = new Newtonsoft.Json.JsonTextReader(text))
+            {
+                bool balances = false, complete = false;
+                if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.StartObject) return false;
+                while (reader.Read())
+                {
+                    if (reader.TokenType == Newtonsoft.Json.JsonToken.EndObject && reader.Depth == 0) { complete = true; break; }
+                    if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName || reader.Depth != 1) return false;
+                    string property = (string)reader.Value;
+                    if (!reader.Read()) return false;
+                    if (property != "Balances") { reader.Skip(); continue; }
+                    if (balances || reader.TokenType != Newtonsoft.Json.JsonToken.StartObject) return false;
+                    balances = true;
+                    while (reader.Read() && !(reader.TokenType == Newtonsoft.Json.JsonToken.EndObject && reader.Depth == 1))
+                    {
+                        if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName || reader.Depth != 2) return false;
+                        string account = (string)reader.Value;
+                        if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.Integer && reader.TokenType != Newtonsoft.Json.JsonToken.Float) return false;
+                        if (expected.TryGetValue(account, out decimal wanted))
+                        {
+                            if (!found.Add(account) || !TryNumber(reader.Value, out decimal actual) || actual != wanted) return false;
+                        }
+                    }
+                    if (reader.TokenType != Newtonsoft.Json.JsonToken.EndObject || reader.Depth != 1) return false;
+                }
+                return complete && balances && found.Count == expected.Count && !reader.Read();
+            }
+        }
+    }
+}
+// END LOCAL ACCOUNT SNAPSHOT
     }
 }

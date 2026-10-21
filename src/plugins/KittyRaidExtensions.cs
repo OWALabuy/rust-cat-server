@@ -8,13 +8,14 @@ using System.Text;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Oxide.Core;
 using Oxide.Core.Plugins;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.3.0")]
+    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.3.1")]
     [Description("Difficulty pools, private raid territories and Economics purchases for the GPL free RaidableBases.")]
     public class KittyRaidExtensions : RustPlugin
     {
@@ -84,6 +85,9 @@ namespace Oxide.Plugins
             public long Created;
             public long Delivered;
             public string Note;
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string BankOperation;
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public decimal? BalanceBefore;
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public decimal? BalanceExpected;
         }
 
         public class Ledger
@@ -140,7 +144,7 @@ namespace Oxide.Plugins
             {
                 var pool = pair.Value;
                 if (!Regex.IsMatch(pair.Key, "^[a-z0-9_-]+$") || pool == null || pool.Templates == null ||
-                    !Policy.ValidPrice(pool.Price) || pool.Radius < 25 || pool.Radius > 150 || float.IsNaN(pool.Radius) ||
+                    !Policy.ValidPrice(pool.Price) || Math.Round(pool.Price, 2) != pool.Price || pool.Radius < 25 || pool.Radius > 150 || float.IsNaN(pool.Radius) ||
                     string.IsNullOrEmpty(pool.LootTable) || !Regex.IsMatch(pool.LootTable, "^[a-zA-Z0-9_-]+$") ||
                     string.IsNullOrWhiteSpace(pool.DisplayName) || pool.DisplayName.Length > 24 ||
                     string.IsNullOrEmpty(pool.MarkerColor) || !Regex.IsMatch(pool.MarkerColor, "^#?[0-9a-fA-F]{6}$") ||
@@ -426,6 +430,74 @@ namespace Oxide.Plugins
             finally { busyPlayers.Remove(player.userID); }
         }
 
+        private Plugin bankInstance;
+        private bool bankFailed;
+        private decimal? bankLimit;
+        private long largestBankSnapshot;
+        private void RefreshBank()
+        {
+            if (ReferenceEquals(bankInstance, Economics)) return;
+            bankInstance = Economics; bankFailed = false; bankLimit = null;
+        }
+        private void OnPluginUnloaded(Plugin plugin)
+        {
+            if (!ReferenceEquals(bankInstance, plugin)) return;
+            bankInstance = null; bankFailed = true; bankLimit = null;
+        }
+        private bool BankBalance(ulong owner, out decimal balance)
+        {
+            balance = 0;
+            try { return Economics != null && Economics.IsLoaded && AccountSnapshot.TryNumber(Economics.Call("Balance", owner.ToString(CultureInfo.InvariantCulture)), out balance); }
+            catch { return false; }
+        }
+        private bool PrepareBank(ulong owner, double price, bool credit, out decimal before, out decimal expected)
+        {
+            before = expected = 0;
+            if (price == 0) return true;
+            RefreshBank();
+            if (bankFailed || !Policy.ValidPrice(price) || Math.Round(price, 2) != price || !AccountSnapshot.TryNumber(price, out decimal amount) || !BankBalance(owner, out before)) return false;
+            try
+            {
+                expected = checked(before + (credit ? amount : -amount));
+                if (!AccountSnapshot.TryNumber(Math.Round((double)before + (credit ? price : -price), 2), out decimal represented) || represented != expected) return false;
+                if (credit)
+                {
+                    if (!bankLimit.HasValue)
+                    {
+                        var config = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(Interface.Oxide.ConfigDirectory, "Economics.json")));
+                        var value = config["Balance limit for accounts (0 to disable)"] ?? config["Maximum balance for accounts (0 to disable)"];
+                        if (value == null || value.Value<decimal>() < 0) throw new Exception("Unknown Economics balance limit.");
+                        bankLimit = value.Value<decimal>();
+                    }
+                    if (bankLimit > 0 && expected > bankLimit) return false;
+                }
+                return true;
+            }
+            catch (OverflowException) { return false; }
+            catch (Exception ex) { bankFailed = true; PrintError("Raid payment provider unavailable: " + ex.Message); return false; }
+        }
+        private object CallBank(string operation, ulong owner, double amount)
+        {
+            if (amount == 0) return true;
+            try { return Economics.Call(operation, owner.ToString(CultureInfo.InvariantCulture), amount); }
+            catch (Exception ex) { bankFailed = true; PrintError("Raid payment requires review: " + ex.Message); return null; }
+        }
+        private bool ConfirmBank(ulong owner, decimal expected)
+        {
+            try
+            {
+                if (!BankBalance(owner, out decimal balance) || balance != expected) throw new Exception("Actual balance does not match full payment.");
+                Economics.Call("OnServerSave");
+                bool matches = AccountSnapshot.Matches(Path.Combine(Interface.Oxide.DataDirectory, "Economics.json"),
+                    new Dictionary<string, decimal> { [owner.ToString(CultureInfo.InvariantCulture)] = expected }, out long bytes);
+                largestBankSnapshot = Math.Max(largestBankSnapshot, bytes);
+                if (!matches) throw new Exception("Persisted balance does not confirm payment.");
+                return true;
+            }
+            catch (Exception ex) { bankFailed = true; PrintError("Raid payment requires persisted balance review: " + ex.Message); return false; }
+        }
+        private bool BankUnchanged(ulong owner, decimal before)
+        { return BankBalance(owner, out decimal balance) && balance == before; }
         private void PurchaseInternal(BasePlayer player, string poolKey, bool free)
         {
             if (!initialized || ledgerFailed || stopping || !settings.Enabled || !BridgeReady()) { Tell(player, "突袭服务未就绪。"); return; }
@@ -447,18 +519,22 @@ namespace Oxide.Plugins
             var validation = RaidableBases.Call("KittyValidate", template, pool.LootTable) as string;
             if (validation != null) { PrintWarning("Raid template unavailable: " + validation); Tell(player, "此难度暂不可用，请联系管理员。"); return; }
             double price = free ? 0 : pool.Price;
-            if (price > 0 && Economics == null) { Tell(player, "购买暂不可用，未扣款，请稍后重试。"); return; }
+            if (!PrepareBank(player.userID, price, false, out decimal before, out decimal expected)) { Tell(player, "购买暂不可用，未扣款，请稍后重试。"); return; }
             var purchase = new Purchase { Id = Guid.NewGuid().ToString("N"), Owner = player.userID, Members = members,
-                Pool = poolKey, Template = template, Price = price, State = "debit_intent", Created = Now };
+                Pool = poolKey, Template = template, Price = price, State = "debit_intent", Created = Now,
+                BankOperation = "withdraw", BalanceBefore = before, BalanceExpected = expected };
             ledger.Purchases.Add(purchase);
             SaveLedger(purchase);
-            object debit = price == 0 ? (object)true : Economics.Call("Withdraw", player.UserIDString, price);
-            if (!Equals(debit, true))
+            object debit = CallBank("Withdraw", purchase.Owner, price);
+            bool paid = Equals(debit, true) && (price == 0 || ConfirmBank(purchase.Owner, expected));
+            if (!paid)
             {
-                purchase.State = Equals(debit, false) ? "closed" : "review";
-                purchase.Note = Equals(debit, false) ? "Withdraw rejected" : "Withdraw result unknown; inspect Economics log";
+                bool rejected = Equals(debit, false) && (price == 0 || BankUnchanged(purchase.Owner, before));
+                purchase.State = rejected ? "closed" : "review";
+                if (!rejected) bankFailed = true;
+                purchase.Note = rejected ? "Withdraw rejected without balance change" : "Withdraw not durably confirmed; inspect Economics log";
                 SaveLedger(purchase);
-                Tell(player, Equals(debit, false) ? "扣款被拒绝，请检查余额；余额充足时联系管理员。" : "扣款结果待核对，请联系管理员，勿重复付款。");
+                Tell(player, purchase.State == "closed" ? "扣款被拒绝，请检查余额；余额充足时联系管理员。" : "扣款结果待核对，请联系管理员，勿重复付款。");
                 return;
             }
             purchase.State = "queued";
@@ -618,15 +694,15 @@ namespace Oxide.Plugins
 
         private void Refund(Purchase purchase)
         {
-            if (purchase.State != "refund_due" || (purchase.Price > 0 && Economics == null)) return;
-            purchase.State = "refund_intent";
+            if (purchase.State != "refund_due" || !PrepareBank(purchase.Owner, purchase.Price, true, out decimal before, out decimal expected)) return;
+            purchase.State = "refund_intent"; purchase.BankOperation = "deposit";
+            purchase.BalanceBefore = before; purchase.BalanceExpected = expected;
             SaveLedger(purchase);
-            object result;
-            try { result = purchase.Price == 0 ? (object)true : Economics.Call("Deposit", purchase.Owner.ToString(), purchase.Price); }
-            catch (Exception ex) { result = null; purchase.Note += "; " + ex.Message; }
-            bool success = Equals(result, true);
-            purchase.State = success ? "refunded" : Equals(result, false) ? "refund_due" : "review";
-            if (result == null) purchase.Note += "; Deposit result unknown; inspect Economics log";
+            object result = CallBank("Deposit", purchase.Owner, purchase.Price);
+            bool success = Equals(result, true) && (purchase.Price == 0 || ConfirmBank(purchase.Owner, expected));
+            bool rejected = Equals(result, false) && BankUnchanged(purchase.Owner, before);
+            purchase.State = success ? "refunded" : rejected ? "refund_due" : "review";
+            if (!success && !rejected) { bankFailed = true; purchase.Note += "; Refund not durably confirmed; inspect Economics log"; }
             SaveLedger(purchase);
             if (success) Notify(purchase, $"突袭未生成，已退回 {purchase.Price:0.##} 猫币。原因：{purchase.Note}");
         }
@@ -904,5 +980,63 @@ private sealed class RecordJournal
     }
 }
 // END LOCAL RECORD JOURNAL
+// BEGIN LOCAL ACCOUNT SNAPSHOT (generated; edit src/shared/AccountSnapshot.cs)
+// Local account-file confirmation, independently implemented for standard Economics snapshots.
+// Call the account owner's save API first. This helper syncs/reads bytes; it never edits balances.
+private static class AccountSnapshot
+{
+    public static bool TryNumber(object value, out decimal number)
+    {
+        number = 0;
+        if (!(value is double) && !(value is float) && !(value is decimal) && !(value is long) && !(value is int)) return false;
+        try
+        {
+            double raw = System.Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
+            if (double.IsNaN(raw) || double.IsInfinity(raw)) return false;
+            if (!decimal.TryParse(raw.ToString("R", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out number)) return false;
+            number = decimal.Round(number, 2); return true;
+        }
+        catch { return false; }
+    }
+    public static bool Matches(string path, System.Collections.Generic.IDictionary<string, decimal> expected, out long bytes)
+    {
+        bytes = 0;
+        if (expected == null || expected.Count == 0 || expected.Count > 32) return false;
+        var found = new System.Collections.Generic.HashSet<string>();
+        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.Read))
+        {
+            stream.Flush(true); bytes = stream.Length;
+            using (var text = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8))
+            using (var reader = new Newtonsoft.Json.JsonTextReader(text))
+            {
+                bool balances = false, complete = false;
+                if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.StartObject) return false;
+                while (reader.Read())
+                {
+                    if (reader.TokenType == Newtonsoft.Json.JsonToken.EndObject && reader.Depth == 0) { complete = true; break; }
+                    if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName || reader.Depth != 1) return false;
+                    string property = (string)reader.Value;
+                    if (!reader.Read()) return false;
+                    if (property != "Balances") { reader.Skip(); continue; }
+                    if (balances || reader.TokenType != Newtonsoft.Json.JsonToken.StartObject) return false;
+                    balances = true;
+                    while (reader.Read() && !(reader.TokenType == Newtonsoft.Json.JsonToken.EndObject && reader.Depth == 1))
+                    {
+                        if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName || reader.Depth != 2) return false;
+                        string account = (string)reader.Value;
+                        if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.Integer && reader.TokenType != Newtonsoft.Json.JsonToken.Float) return false;
+                        if (expected.TryGetValue(account, out decimal wanted))
+                        {
+                            if (!found.Add(account) || !TryNumber(reader.Value, out decimal actual) || actual != wanted) return false;
+                        }
+                    }
+                    if (reader.TokenType != Newtonsoft.Json.JsonToken.EndObject || reader.Depth != 1) return false;
+                }
+                return complete && balances && found.Count == expected.Count && !reader.Read();
+            }
+        }
+    }
+}
+// END LOCAL ACCOUNT SNAPSHOT
     }
 }
