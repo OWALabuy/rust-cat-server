@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Daily Rewards", "OWALabuy", "0.5.1")]
+    [Info("Daily Rewards", "OWALabuy", "0.6.0")]
     [Description("Daily sign-in, playtime rewards and a free draw in one panel.")]
     public class DailyRewards : RustPlugin
     {
@@ -182,6 +182,7 @@ namespace Oxide.Plugins
         private sealed class ClaimCounts { public int Pending, Review; }
         private readonly Dictionary<long, Claim> claimsById = new Dictionary<long, Claim>();
         private readonly Dictionary<ulong, SortedSet<Claim>> unpaidByPlayer = new Dictionary<ulong, SortedSet<Claim>>();
+        private readonly Dictionary<ulong, SortedSet<Claim>> pendingDelivery = new Dictionary<ulong, SortedSet<Claim>>();
         private readonly Dictionary<ulong, ClaimCounts> claimCounts = new Dictionary<ulong, ClaimCounts>();
         private readonly Dictionary<ulong, Dictionary<string, List<Claim>>> claimsBySource = new Dictionary<ulong, Dictionary<string, List<Claim>>>();
         private readonly Dictionary<string, List<Claim>> eventClaimsIndex = new Dictionary<string, List<Claim>>();
@@ -224,7 +225,12 @@ namespace Oxide.Plugins
             if (claim.State == "paid") return;
             if (!unpaidByPlayer.TryGetValue(claim.PlayerId, out var pending)) unpaidByPlayer.Add(claim.PlayerId, pending = new SortedSet<Claim>(Comparer<Claim>.Create((a, b) => b.Id.CompareTo(a.Id))));
             pending.Add(claim);
-            if (claim.State == "pending") claimCounts[claim.PlayerId].Pending++;
+            if (claim.State == "pending")
+            {
+                claimCounts[claim.PlayerId].Pending++;
+                if (!pendingDelivery.TryGetValue(claim.PlayerId, out var deliveries)) pendingDelivery.Add(claim.PlayerId, deliveries = new SortedSet<Claim>(Comparer<Claim>.Create((a, b) => a.Id.CompareTo(b.Id))));
+                deliveries.Add(claim);
+            }
             else claimCounts[claim.PlayerId].Review++;
         }
         private void SetClaimState(Claim claim, string state)
@@ -234,6 +240,8 @@ namespace Oxide.Plugins
             if (claim.State == "pending") counts.Pending--; else if (claim.State == "delivering") counts.Review--;
             if (unpaidByPlayer.TryGetValue(claim.PlayerId, out var pending))
             { pending.Remove(claim); if (pending.Count == 0) unpaidByPlayer.Remove(claim.PlayerId); }
+            if (pendingDelivery.TryGetValue(claim.PlayerId, out var deliveries))
+            { deliveries.Remove(claim); if (deliveries.Count == 0) pendingDelivery.Remove(claim.PlayerId); }
             claim.State = state; AddUnpaidClaim(claim); DirtyClaim(claim);
         }
         private IEnumerable<Claim> UnpaidClaims(ulong player, bool oldestFirst = false)
@@ -314,7 +322,7 @@ namespace Oxide.Plugins
         }
         private void RebuildDailyIndexes(DateTime now)
         {
-            claimsById.Clear(); unpaidByPlayer.Clear(); claimCounts.Clear(); claimsBySource.Clear(); eventClaimsIndex.Clear(); latestDrawIndex.Clear();
+            claimsById.Clear(); unpaidByPlayer.Clear(); pendingDelivery.Clear(); claimCounts.Clear(); claimsBySource.Clear(); eventClaimsIndex.Clear(); latestDrawIndex.Clear();
             claimPositions.Clear();
             foreach (var claim in data.Claims) { claimPositions.Add(claim.Id, claimPositions.Count); IndexNewClaim(claim); }
             if (claimsById.Count > 0 && data.NextClaimId <= claimsById.Keys.Max()) throw new Exception("Claim counter overlaps existing IDs.");
@@ -343,7 +351,7 @@ namespace Oxide.Plugins
             public Dictionary<string, string> EventWipes = new Dictionary<string, string>();
         }
         private void FailDailyStorage(Exception ex)
-        { ready = false; dailyStorageFailed = true; dailyFlushScheduled = false; PrintError("Daily storage closed; original files preserved: " + ex); }
+        { ready = false; dailyStorageFailed = true; dailyFlushScheduled = false; ClearDailyDeliveries(); PrintError("Daily storage closed; original files preserved: " + ex); }
         private bool DirtyActor(ulong actor)
         {
             if (dailyStorageFailed) return false;
@@ -769,7 +777,7 @@ namespace Oxide.Plugins
             foreach (var player in BasePlayer.activePlayerList) if (player != null)
             { CuiHelper.DestroyUi(player, Panel); CuiHelper.DestroyUi(player, EventPanel); }
             CheckpointDaily();
-            ready = false; dailyFlushScheduled = false;
+            ready = false; dailyFlushScheduled = false; ClearDailyDeliveries(); checkedEconomics = null;
         }
 
         private void OnServerSave() => CheckpointDaily();
@@ -1133,7 +1141,7 @@ namespace Oxide.Plugins
                 for (int i = 0; i < grant.Count; i++) GrantEventTicket(player.userID, source + "-ticket-" + grantIndex++, grant, now);
             data.EventClaims.Add(key); DirtyEventClaim(player.userID, key);
             if (!SaveData(player.userID)) { notices[player.userID] = Msg("Unavailable", player); return; }
-            foreach (var claim in claims) { TryDeliver(player, claim); if (!ready) break; }
+            QueueDailyClaims(player, claims);
             if (ready && !notices.ContainsKey(player.userID))
                 notices[player.userID] = English(player) ? "Claim recorded. Pending rewards remain available." : "领取已登记，待发奖励可继续领取。";
         }
@@ -1304,7 +1312,7 @@ namespace Oxide.Plugins
             else record.CycleProgress = cycleDay;
             DirtyRecord(player.userID);
             if (!SaveData(player.userID)) { notices[player.userID] = Msg("Unavailable", player); return; }
-            foreach (var claim in claims) { TryDeliver(player, claim); if (!ready) break; }
+            QueueDailyClaims(player, claims);
         }
 
         private void Draw(BasePlayer player, DateTime now)
@@ -1320,25 +1328,109 @@ namespace Oxide.Plugins
             ticket.DrawClaimId = claim.Id; IndexTicket(ticket); DirtyTicket(ticket);
             ActivateTickets(player.userID, now);
             if (!SaveData(player.userID)) { notices[player.userID] = Msg("Unavailable", player); return; }
-            TryDeliver(player, claim);
-            results[player.userID] = string.Format(Msg("DrawResult", player), claim.Amount, RewardName(claim, player)) +
-                (claim.State == "paid" && ready ? "" : "\n" + Msg(claim.State == "delivering" || !ready ? "NeedsReview" : "DrawPending", player));
+            QueueDailyClaims(player, new[] { claim });
+            results[player.userID] = DrawResultText(claim, player);
         }
 
+        private const int MaximumCollectors = 256, MaximumDeliveryQueue = 4096;
+        private sealed class DailyCollection
+        {
+            public ulong PlayerId;
+            public BasePlayer Player;
+            public readonly Queue<Claim> Claims = new Queue<Claim>();
+            public readonly HashSet<long> Seen = new HashSet<long>();
+            public bool FullNotified, BankNotified;
+        }
+        private readonly Queue<DailyCollection> deliveries = new Queue<DailyCollection>();
+        private readonly Dictionary<ulong, DailyCollection> collectors = new Dictionary<ulong, DailyCollection>();
+        private int queuedDeliveries, deliveryAttempts;
+        private bool deliveryScheduled;
+        private double maximumDeliveryMs;
         private void Collect(BasePlayer player)
         {
             notices.Remove(player.userID);
-            int pending = 0;
-            foreach (var claim in UnpaidClaims(player.userID, true).ToArray())
+            if (collectors.ContainsKey(player.userID)) return;
+            if (pendingDelivery.TryGetValue(player.userID, out var pending) && pending.Count > 0)
+                QueueDailyClaims(player, pending.Take(MaximumDeliveryQueue + 1));
+            else if (claimCounts.TryGetValue(player.userID, out var counts) && counts.Review > 0) DeliveryNotice(player, "NeedsReview");
+            else notices[player.userID] = Msg("NothingToCollect", player);
+        }
+        private void QueueDailyClaims(BasePlayer player, IEnumerable<Claim> claims)
+        {
+            if (!ready || dailyStorageFailed || player == null || player.userID == 0 || !player.IsConnected || player.IsNpc) return;
+            bool fresh = !collectors.TryGetValue(player.userID, out var work);
+            if (fresh) work = new DailyCollection { PlayerId = player.userID, Player = player };
+            foreach (var claim in claims.Take(MaximumDeliveryQueue + 1))
             {
-                if (claim.State != "pending") continue;
-                pending++;
-                TryDeliver(player, claim);
-                if (!ready) break;
+                if (claim == null || claim.PlayerId != work.PlayerId || claim.State != "pending" || work.Seen.Contains(claim.Id)) continue;
+                if (queuedDeliveries >= MaximumDeliveryQueue || fresh && collectors.Count >= MaximumCollectors)
+                { DeliveryNotice(player, "CollectBusy"); break; }
+                if (fresh) { collectors.Add(player.userID, work); deliveries.Enqueue(work); fresh = false; }
+                work.Seen.Add(claim.Id); work.Claims.Enqueue(claim); queuedDeliveries++;
             }
-            if ((claimCounts.TryGetValue(player.userID, out var counts) && counts.Review > 0))
-                DeliveryNotice(player, "NeedsReview");
-            else if (pending == 0) notices[player.userID] = Msg("NothingToCollect", player);
+            ScheduleDelivery();
+        }
+        private void ClearDailyDeliveries()
+        { deliveries.Clear(); collectors.Clear(); queuedDeliveries = 0; deliveryScheduled = false; }
+        private void ScheduleDelivery()
+        {
+            if (deliveryScheduled || !ready || dailyStorageFailed || deliveries.Count == 0) return;
+            deliveryScheduled = true; timer.Once(.02f, ContinueDelivery);
+        }
+        private string DrawResultText(Claim claim, BasePlayer player)
+        {
+            return string.Format(Msg("DrawResult", player), claim.Amount, RewardName(claim, player)) +
+                (claim.State == "paid" && ready ? "" : "\n" + Msg(claim.State == "delivering" || !ready ? "NeedsReview" : "DrawPending", player));
+        }
+        private void ContinueDelivery()
+        {
+            deliveryScheduled = false;
+            if (!ready || dailyStorageFailed || deliveries.Count == 0) return;
+            if (!RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleDelivery(); return; }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var work = deliveries.Dequeue();
+            var player = work.Player;
+            try
+            {
+                if (player != null && player.IsConnected && !player.IsDead() && !player.IsSleeping())
+                {
+                    CheckCoinProvider();
+                    for (int skipped = 0; skipped < 32 && work.Claims.Count > 0; skipped++)
+                    {
+                        var claim = work.Claims.Dequeue(); queuedDeliveries--; work.Seen.Remove(claim.Id);
+                        if (!claimsById.TryGetValue(claim.Id, out var current) || !ReferenceEquals(current, claim) || claim.PlayerId != work.PlayerId || claim.State != "pending") continue;
+                        var main = player.inventory?.containerMain;
+                        if (claim.Shortname.Length > 0 && (main == null || main.capacity <= main.itemList.Count))
+                        { if (!work.FullNotified) { DeliveryNotice(player, "InventoryFull"); work.FullNotified = true; } continue; }
+                        if (claim.Shortname.Length == 0 && (Economics == null || !Economics.IsLoaded || coinStorageFailed))
+                        { if (!work.BankNotified) { DeliveryNotice(player, "EconomicsMissing"); work.BankNotified = true; } continue; }
+                        deliveryAttempts++; TryDeliver(player, claim);
+                        if (results.ContainsKey(work.PlayerId) && ReferenceEquals(LatestDrawClaim(work.PlayerId), claim))
+                        { results[work.PlayerId] = DrawResultText(claim, player); if (openPanels.Contains(work.PlayerId) && work.Claims.Count > 0) ShowPanel(player); }
+                        break; // One complete native/inventory/bank operation shares the global frame slot.
+                    }
+                }
+                if (!ready || dailyStorageFailed) { ClearDailyDeliveries(); return; }
+                if (player != null && player.IsConnected && !player.IsDead() && !player.IsSleeping() && work.Claims.Count > 0) deliveries.Enqueue(work);
+                else
+                {
+                    queuedDeliveries -= work.Claims.Count; work.Claims.Clear(); collectors.Remove(work.PlayerId);
+                    if (player != null && player.IsConnected)
+                    {
+                        if (claimCounts.TryGetValue(work.PlayerId, out var counts) && counts.Review > 0) DeliveryNotice(player, "NeedsReview");
+                        if (openPanels.Contains(work.PlayerId)) ShowPanel(player);
+                        if (eventSessions.ContainsKey(work.PlayerId)) ShowEventPanel(player);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                if (ready && !dailyStorageFailed)
+                { queuedDeliveries -= work.Claims.Count; collectors.Remove(work.PlayerId); }
+                else ClearDailyDeliveries();
+                PrintError("Daily collection stopped for current player: " + ex);
+            }
+            finally { maximumDeliveryMs = Math.Max(maximumDeliveryMs, clock.Elapsed.TotalMilliseconds); ScheduleDelivery(); }
         }
 
         private Plugin checkedEconomics;
@@ -1371,7 +1463,7 @@ namespace Oxide.Plugins
         private bool CoinBalance(ulong actor, out decimal balance)
         {
             balance = 0;
-            try { return Economics != null && CoinNumber(Economics.Call("Balance", actor.ToString(CultureInfo.InvariantCulture)), out balance); }
+            try { return Economics != null && Economics.IsLoaded && CoinNumber(Economics.Call("Balance", actor.ToString(CultureInfo.InvariantCulture)), out balance); }
             catch { return false; }
         }
         private bool PrepareCoinPayment(BasePlayer player, Claim claim, out decimal before, out decimal expected)
@@ -1488,43 +1580,53 @@ namespace Oxide.Plugins
             if (main == null || main.capacity - main.itemList.Count < needed)
             { DeliveryNotice(player, "InventoryFull"); return; }
 
+            if (needed > 64) { DeliveryNotice(player, "DeliveryUnavailable"); PrintWarning("Claim " + claim.Id + " exceeds the per-delivery stack budget; retained pending."); return; }
             var items = new List<Item>();
-            int left = claim.Amount;
-            while (left > 0)
+            try
             {
-                int amount = Math.Min(left, stackSize);
-                Item item = null;
-                if (!string.IsNullOrEmpty(claim.HeliTier))
+                int left = claim.Amount;
+                while (left > 0)
                 {
-                    try { item = HeliChallenge.Call("CreateSignal", claim.HeliTier) as Item; }
-                    catch (Exception ex) { PrintError("Heli signal claim " + claim.Id + ": " + ex); }
+                    int amount = Math.Min(left, stackSize);
+                    Item item = null;
+                    if (!string.IsNullOrEmpty(claim.HeliTier))
+                    {
+                        try { item = HeliChallenge.Call("CreateSignal", claim.HeliTier) as Item; }
+                        catch (Exception ex) { PrintError("Heli signal claim " + claim.Id + ": " + ex); }
+                    }
+                    else item = ItemManager.CreateByName(claim.Shortname, amount);
+                    if (item != null && (item.info == null || item.info.shortname != claim.Shortname ||
+                        item.amount != amount || (!string.IsNullOrEmpty(claim.HeliTier) && item.skin == 0)))
+                    { item.Remove(); item = null; }
+                    if (item == null)
+                    {
+                        foreach (var created in items) created.Remove();
+                        DeliveryNotice(player, "DeliveryUnavailable");
+                        PrintError("Unable to create item for claim " + claim.Id);
+                        return;
+                    }
+                    items.Add(item);
+                    left -= amount;
                 }
-                else item = ItemManager.CreateByName(claim.Shortname, amount);
-                if (item != null && (item.info == null || item.info.shortname != claim.Shortname ||
-                    item.amount != amount || (!string.IsNullOrEmpty(claim.HeliTier) && item.skin == 0)))
-                { item.Remove(); item = null; }
-                if (item == null)
-                {
-                    foreach (var created in items) created.Remove();
-                    DeliveryNotice(player, "DeliveryUnavailable");
-                    PrintError("Unable to create item for claim " + claim.Id);
-                    return;
-                }
-                items.Add(item);
-                left -= amount;
+                SetClaimState(claim, "delivering");
+                if (!SaveData(player.userID)) { foreach (var item in items) item.Remove(); return; }
+                int moved = 0;
+                foreach (var item in items)
+                { if (!item.MoveToContainer(main)) break; moved++; }
+                for (int i = moved; i < items.Count; i++) items[i].Remove();
+                if (moved == 0) SetClaimState(claim, "pending");
+                else if (moved == items.Count) SetClaimState(claim, "paid");
+                if (!SaveData(player.userID)) return;
+                if (claim.State == "pending") DeliveryNotice(player, "InventoryFull");
+                if (claim.State == "delivering")
+                { DeliveryNotice(player, "NeedsReview"); PrintWarning("Partial item delivery for claim " + claim.Id); }
             }
-            SetClaimState(claim, "delivering");
-            if (!SaveData(player.userID)) { foreach (var item in items) item.Remove(); return; }
-            int moved = 0;
-            foreach (var item in items)
-            { if (!item.MoveToContainer(main)) break; moved++; }
-            for (int i = moved; i < items.Count; i++) items[i].Remove();
-            if (moved == 0) SetClaimState(claim, "pending");
-            else if (moved == items.Count) SetClaimState(claim, "paid");
-            if (!SaveData(player.userID)) return;
-            if (claim.State == "pending") DeliveryNotice(player, "InventoryFull");
-            if (claim.State == "delivering")
-            { DeliveryNotice(player, "NeedsReview"); PrintWarning("Partial item delivery for claim " + claim.Id); }
+            catch (Exception ex)
+            {
+                foreach (var item in items) if (item != null && item.parent == null) item.Remove();
+                PrintError("Daily claim " + claim.Id + " native delivery interrupted: " + ex);
+                DeliveryNotice(player, claim.State == "delivering" ? "NeedsReview" : "DeliveryUnavailable");
+            }
         }
 
         private void DeliveryNotice(BasePlayer player, string key)
@@ -1723,7 +1825,7 @@ namespace Oxide.Plugins
                 " claims=" + (data?.Claims.Count ?? 0) +
                 " eventActive=" + (ActiveEvent(DateTime.UtcNow)?.Id ?? "none") +
                 " eventVisible=" + (ready ? VisibleEvents(0, DateTime.UtcNow).Count : 0) +
-                " eventClaims=" + (data?.EventClaims.Count ?? 0) + " coinStorageFailed=" + coinStorageFailed + " largestCoinSnapshot=" + largestCoinSnapshot);
+                " eventClaims=" + (data?.EventClaims.Count ?? 0) + " coinStorageFailed=" + coinStorageFailed + " largestCoinSnapshot=" + largestCoinSnapshot + " queuedDeliveries=" + queuedDeliveries + " deliveryAttempts=" + deliveryAttempts + " maximumDeliveryMs=" + maximumDeliveryMs.ToString("F2", CultureInfo.InvariantCulture));
         }
 
         [ConsoleCommand("dailyrewards.claims")]
@@ -1773,6 +1875,7 @@ namespace Oxide.Plugins
                 ["Locked"] = "Locked", ["Paid"] = "Received", ["Pending"] = "Ready to collect",
                 ["Review"] = "Staff review", ["Ticket"] = "draw", ["Tickets"] = "Draws: {0}     Earliest expiry: {1} CST",
                 ["DrawButton"] = "Draw once", ["CollectButton"] = "Collect available rewards",
+                ["CollectBusy"] = "Reward collection is busy. Try Collect again shortly.",
                 ["PendingButton"] = "Pending", ["BackButton"] = "Back", ["PendingTitle"] = "Rewards waiting for delivery",
                 ["LatestEight"] = "Showing the latest eight; Collect processes all pending rewards.",
                 ["Claims"] = "Pending rewards: {0}     Needs staff review: {1}",
@@ -1805,6 +1908,7 @@ namespace Oxide.Plugins
                 ["Locked"] = "未解锁", ["Paid"] = "已领取", ["Pending"] = "待领取",
                 ["Review"] = "待管理员核对", ["Ticket"] = "抽", ["Tickets"] = "抽奖次数：{0}    最近到期：{1} 北京时间",
                 ["DrawButton"] = "抽一次", ["CollectButton"] = "领取可领的奖励",
+                ["CollectBusy"] = "领奖繁忙，请稍后再点领取。",
                 ["PendingButton"] = "待领", ["BackButton"] = "返回", ["PendingTitle"] = "待发放的奖励",
                 ["LatestEight"] = "仅显示最近八笔；领取按钮会处理全部待领奖励。",
                 ["Claims"] = "待领取：{0}    待管理员核对：{1}",
