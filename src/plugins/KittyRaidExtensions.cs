@@ -3,6 +3,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using System.Text;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Oxide.Core;
@@ -11,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.2.1")]
+    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.3.0")]
     [Description("Difficulty pools, private raid territories and Economics purchases for the GPL free RaidableBases.")]
     public class KittyRaidExtensions : RustPlugin
     {
@@ -85,6 +88,8 @@ namespace Oxide.Plugins
 
         public class Ledger
         {
+            public string Epoch;
+            public long Sequence;
             public Dictionary<string, long> PublicNext = new Dictionary<string, long>();
             public List<Purchase> Purchases = new List<Purchase>();
             public Dictionary<ulong, long> Cooldowns = new Dictionary<ulong, long>();
@@ -221,10 +226,81 @@ namespace Oxide.Plugins
                 IndexPurchase(purchase);
             }
         }
+        private RecordJournal purchaseJournal;
+        private bool ledgerFailed;
+        private readonly Dictionary<string, int> purchasePositions = new Dictionary<string, int>();
+        private void ReplayPurchaseRecord(string key, Newtonsoft.Json.Linq.JToken value)
+        {
+            if (key.StartsWith("p:", StringComparison.Ordinal))
+            {
+                var purchase = value.ToObject<Purchase>();
+                if (purchase == null || key != "p:" + purchase.Id) throw new Exception("Invalid purchase journal identity.");
+                if (purchasePositions.TryGetValue(purchase.Id, out int position)) ledger.Purchases[position] = purchase;
+                else { purchasePositions.Add(purchase.Id, ledger.Purchases.Count); ledger.Purchases.Add(purchase); }
+            }
+            else if (key.StartsWith("c:", StringComparison.Ordinal))
+            {
+                if (!ulong.TryParse(key.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out ulong owner) || owner == 0) throw new Exception("Invalid cooldown owner.");
+                ledger.Cooldowns[owner] = value.ToObject<long>();
+            }
+            else if (key.StartsWith("s:", StringComparison.Ordinal)) ledger.PublicNext[key.Substring(2)] = value.ToObject<long>();
+            else throw new Exception("Unknown purchase journal key.");
+        }
+        private void WritePurchaseSnapshot(long sequence)
+        {
+            ledger.Sequence = sequence;
+            string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json"), temporary = path + ".tmp";
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(ledger, Formatting.Indented));
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+            if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path);
+        }
+        private void ValidatePurchaseLedger()
+        {
+            if (ledger == null || ledger.Sequence < 0 || ledger.Purchases == null || ledger.Cooldowns == null || ledger.PublicNext == null) throw new Exception("Invalid purchase ledger.");
+            var ids = new HashSet<string>();
+            foreach (var purchase in ledger.Purchases)
+                if (purchase == null || string.IsNullOrEmpty(purchase.Id) || !ids.Add(purchase.Id) || purchase.Members == null || !Policy.ValidPrice(purchase.Price) ||
+                    !new[] { "debit_intent", "queued", "active", "refund_due", "refund_intent", "refunded", "review", "closed" }.Contains(purchase.State))
+                    throw new Exception("Invalid persisted purchase record.");
+            if (ledger.Cooldowns.Any(entry => entry.Key == 0 || entry.Value < 0) || ledger.PublicNext.Any(entry => string.IsNullOrEmpty(entry.Key) || entry.Value < 0)) throw new Exception("Invalid cooldown deadline.");
+        }
+        private void OpenPurchaseJournal()
+        {
+            ValidatePurchaseLedger(); RebuildPurchaseIndexes(); purchasePositions.Clear();
+            for (int i = 0; i < ledger.Purchases.Count; i++) purchasePositions.Add(ledger.Purchases[i].Id, i);
+            string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".journal");
+            if (string.IsNullOrEmpty(ledger.Epoch))
+            {
+                if (File.Exists(path) && new FileInfo(path).Length > 0) throw new Exception("Unbound purchase journal.");
+                ledger.Epoch = Guid.NewGuid().ToString("N"); WritePurchaseSnapshot(0);
+            }
+            if (!Guid.TryParseExact(ledger.Epoch, "N", out _)) throw new Exception("Invalid purchase epoch.");
+            purchaseJournal = new RecordJournal(path, ledger.Epoch, ledger.Sequence, ReplayPurchaseRecord);
+            ValidatePurchaseLedger(); RebuildPurchaseIndexes();
+        }
         private void SaveLedger(Purchase purchase = null)
         {
-            if (purchase != null) IndexPurchase(purchase);
-            Interface.Oxide.DataFileSystem.WriteObject(Name, ledger);
+            if (ledgerFailed || purchaseJournal == null) throw new IOException("Purchase storage unavailable; uncertain memory cannot be saved.");
+            try
+            {
+                if (purchase == null) purchaseJournal.Checkpoint(WritePurchaseSnapshot);
+                else
+                {
+                    var values = new Dictionary<string, object> { ["p:" + purchase.Id] = purchase };
+                    if (purchase.Owner != 0 && ledger.Cooldowns.TryGetValue(purchase.Owner, out long cooldown)) values.Add("c:" + purchase.Owner.ToString(CultureInfo.InvariantCulture), cooldown);
+                    string slot = purchase.Pool + "/" + purchase.Slot;
+                    if (purchase.Public && ledger.PublicNext.TryGetValue(slot, out long due)) values.Add("s:" + slot, due);
+                    purchaseJournal.Append(values); IndexPurchase(purchase);
+                }
+            }
+            catch { ledgerFailed = true; initialized = false; throw; } // Existing zones keep enforcing protection.
+        }
+        private void OnServerSave()
+        {
+            if (ledgerFailed || purchaseJournal == null) return;
+            try { SaveLedger(); } catch (Exception ex) { PrintError("Purchase checkpoint failed: " + ex); }
         }
 
         private void Init()
@@ -232,28 +308,37 @@ namespace Oxide.Plugins
             permission.RegisterPermission(UsePermission, this);
             permission.RegisterPermission(AdminPermission, this);
             permission.RegisterPermission(BypassPermission, this);
-            // Corrupt data must stop loading: resetting a ledger could duplicate charges/refunds.
-            ledger = Interface.Oxide.DataFileSystem.ReadObject<Ledger>(Name) ?? new Ledger();
-            if (ledger.Purchases == null || ledger.Cooldowns == null) throw new Exception("Invalid purchase ledger");
-            foreach (var purchase in ledger.Purchases.Where(p => Policy.NeedsReview(p.State)))
+            try
             {
-                purchase.Note = "Interrupted " + purchase.State + ": inspect Economics transaction log before resolving.";
-                purchase.State = "review";
-                PrintWarning("Payment needs review: " + purchase.Id + " " + purchase.Note);
+                // Corrupt data must stop loading: resetting a ledger could duplicate charges/refunds.
+                string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
+                ledger = File.Exists(path) ? JsonConvert.DeserializeObject<Ledger>(File.ReadAllText(path)) : new Ledger();
+                if (ledger == null) throw new Exception("Null purchase ledger; preserve original file.");
+                if (ledger.PublicNext == null) ledger.PublicNext = new Dictionary<string, long>();
+                OpenPurchaseJournal();
+                foreach (var purchase in ledger.Purchases.Where(p => Policy.NeedsReview(p.State)))
+                {
+                    purchase.Note = "Interrupted " + purchase.State + ": inspect Economics transaction log before resolving.";
+                    purchase.State = "review";
+                    PrintWarning("Payment needs review: " + purchase.Id + " " + purchase.Note);
+                }
+                RebuildPurchaseIndexes();
+                // Recovery is a cold checkpoint: persist every reviewed interrupted intent before accepting new requests.
+                purchaseJournal.Checkpoint(WritePurchaseSnapshot, true);
             }
-            if (ledger.PublicNext == null) ledger.PublicNext = new Dictionary<string, long>();
-            RebuildPurchaseIndexes(); SaveLedger();
+            catch { ledgerFailed = true; initialized = false; throw; }
         }
 
         private void OnServerInitialized()
         {
+            if (ledgerFailed || purchaseJournal == null) return;
             initialized = true;
             timer.Every(1f, Tick);
             timer.Every(settings.ZoneCheckSeconds, EnforceZones);
             Tick();
         }
 
-        private bool BridgeReady() => RaidableBases != null && Equals(RaidableBases.Call("KittyApiVersion"), 6);
+        private bool BridgeReady() => RaidableBases != null && RaidableBases.IsLoaded && Equals(RaidableBases.Call("KittyApiVersion"), 6);
         private Snapshot Status(Purchase purchase)
         {
             var json = RaidableBases.Call("KittyStatus", purchase.Id) as string;
@@ -343,7 +428,7 @@ namespace Oxide.Plugins
 
         private void PurchaseInternal(BasePlayer player, string poolKey, bool free)
         {
-            if (!initialized || stopping || !settings.Enabled || !BridgeReady()) { Tell(player, "突袭服务未就绪。"); return; }
+            if (!initialized || ledgerFailed || stopping || !settings.Enabled || !BridgeReady()) { Tell(player, "突袭服务未就绪。"); return; }
             if (!settings.Pools.TryGetValue(poolKey, out var pool)) { ShowPools(player); return; }
             if (pool.Templates.Count == 0) { Tell(player, "此难度暂不可用，未扣款，请稍后重试。"); return; }
             if (HasReview(player.userID)) { Tell(player, "你有待核对的付款记录，请联系管理员。"); return; }
@@ -386,7 +471,7 @@ namespace Oxide.Plugins
 
         private void Tick()
         {
-            if (!initialized || stopping) return;
+            if (!initialized || ledgerFailed || stopping) return;
             try
             {
                 TickPublic();
@@ -472,17 +557,21 @@ namespace Oxide.Plugins
 
         private object OnKittyRaidClaim(string requestId, BasePlayer player)
         {
-            if (stopping || player == null || !player.IsConnected) return false;
+            if (ledgerFailed || stopping || player == null || !player.IsConnected) return false;
             var raid = FindPurchase(requestId);
-            if (raid == null || !raid.Public || !Policy.IsOpen(raid.State) || raid.Owner != 0) return false;
+            if (raid == null || !raid.Public || !Policy.IsOpen(raid.State)) return false;
+            // The core may retry after the durable ownership frame but before its own SetOwner.
+            if (raid.Owner != 0) return raid.Owner == player.userID ? (object)new List<ulong>(raid.Members) : false;
             var members = new List<ulong> { player.userID };
             var team = RelationshipManager.ServerInstance.FindPlayersTeam(player.userID);
             if (team != null) members.AddRange(team.members);
             members = members.Distinct().ToList();
             if (members.Any(member => HasOpenRaid(member, requestId)))
             { Tell(player, "你或队友已有进行中的突袭，完成后再开打下一座。"); return false; }
+            ulong previousOwner = raid.Owner; var previousMembers = raid.Members; long previousClaimed = raid.Claimed;
             raid.Owner = player.userID; raid.Members = members; raid.Claimed = Now;
-            SaveLedger(raid);
+            try { SaveLedger(raid); }
+            catch { raid.Owner = previousOwner; raid.Members = previousMembers; raid.Claimed = previousClaimed; throw; }
             // Core SetOwner follows this callback; refresh on the next tick after ownership is installed.
             NextTick(() => RaidableBases?.Call("KittySetDeadline", raid.Id, raid.Claimed + settings.Public.ClaimedMinutes * 60L));
             Tell(player, "已取得本场公共突袭归属，仅你和此刻的队友可进入和领取奖励。");
@@ -693,23 +782,127 @@ namespace Oxide.Plugins
         {
             stopping = true;
             if (ledger == null) return;
-            // A protection plugin must not leave unprotected private raids behind on unload.
+            // Cleanup continues even when storage fails. Refunds require a durable intent; cancellation does not.
             foreach (var purchase in privateOpen.Values.Concat(publicOpen.Values).Where(p => p.State == "queued" || p.State == "active").ToArray())
             {
-                if (!BridgeReady()) continue;
-                var status = Status(purchase);
-                if (purchase.Public)
+                try
                 {
-                    if (Equals(RaidableBases.Call("KittyCancel", purchase.Id), true)) Close(purchase);
-                    continue;
+                    if (!BridgeReady()) continue;
+                    var status = Status(purchase);
+                    if (!ledgerFailed && !purchase.Public && Policy.Refundable(purchase.State, status.Delivered))
+                        CancelAndRefund(purchase, "扩展卸载或重载");
+                    else if (Equals(RaidableBases.Call("KittyCancel", purchase.Id), true))
+                    {
+                        if (!ledgerFailed) Close(purchase);
+                        else { zones.Remove(purchase.Id); RaidableBases.Call("KittyForget", purchase.Id); }
+                    }
                 }
-                if (Policy.Refundable(purchase.State, status.Delivered)) CancelAndRefund(purchase, "扩展卸载或重载");
-                else if (Equals(RaidableBases.Call("KittyCancel", purchase.Id), true)) Close(purchase);
+                catch (Exception ex)
+                {
+                    PrintError("Raid unload cleanup failed for " + purchase.Id + ": " + ex.Message);
+                    try { if (BridgeReady()) RaidableBases.Call("KittyCancel", purchase.Id); }
+                    catch (Exception cancel) { PrintError("Raid cancellation requires operator cleanup: " + purchase.Id + " " + cancel.Message); }
+                }
             }
             foreach (var entity in protectedDrops.Keys.ToArray())
                 if (entity != null && !entity.IsDestroyed) entity.Kill();
             protectedDrops.Clear();
-            SaveLedger();
+            OnServerSave();
         }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }

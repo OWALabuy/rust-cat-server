@@ -14,12 +14,14 @@ using System;using System.Linq;using System.Collections.Generic;using Newtonsoft
 class CountingList<T>:List<T>{public static int Visits;public new IEnumerator<T> GetEnumerator(){foreach(var item in (List<T>)this){Visits++;yield return item;}}}
 struct Vector3{public float x,y,z;public Vector3(float a,float b,float c){x=a;y=b;z=c;}}
 class BaseEntity{public bool IsDestroyed;public void Kill(){IsDestroyed=true;}}
-class BasePlayer{public static List<BasePlayer> activePlayerList=new();}
+class BasePlayer{public ulong userID;public bool IsConnected=true;public static List<BasePlayer> activePlayerList=new();}
+class Team{public List<ulong> members=new();}class RelationshipManager{public static RelationshipManager ServerInstance=new();public Team Team=new();public Team FindPlayersTeam(ulong id)=>Team;}
 static class Random{public static int Range(int a,int b)=>a;}
-class Plugin{public int StatusCalls;public object Call(string name,params object[] args){if(name=="KittyApiVersion")return 6;if(name=="KittyStatus"){StatusCalls++;return JsonConvert.SerializeObject(new{State="active",HasLocation=true,Delivered=true,X=1,Y=2,Z=3,Radius=50});}return true;}}
+class Plugin{public bool IsLoaded=true;public string FailStatus;public List<string> Cancelled=new();public int StatusCalls;public object Call(string name,params object[] args){if(name=="KittyApiVersion")return 6;if(name=="KittyCancel"){Cancelled.Add((string)args[0]);return true;}if(name=="KittyStatus"){if((string)args[0]==FailStatus)throw new Exception("status unavailable");StatusCalls++;return JsonConvert.SerializeObject(new{State="active",HasLocation=true,Delivered=true,X=1,Y=2,Z=3,Radius=50});}return true;}}
 class Test{
- Settings settings=new();Ledger ledger=new();bool initialized=true,stopping;Plugin RaidableBases=new();Dictionary<string,Zone> zones=new();Dictionary<BaseEntity,Purchase> protectedDrops=new();const long Now=100000;int saves;
- void SaveLedger(Purchase p=null){if(p!=null)IndexPurchase(p);saves++;}void Refund(Purchase p){}void CancelAndRefund(Purchase p,string reason){}void Notify(Purchase p,string message){}void PrintError(string message){throw new Exception(message);}void PrintWarning(string message){}void Puts(string message){}
+ Settings settings=new();Ledger ledger=new();bool initialized=true,stopping,ledgerFailed;Plugin RaidableBases=new();Dictionary<string,Zone> zones=new();Dictionary<BaseEntity,Purchase> protectedDrops=new();const long Now=100000;int saves;bool FailSave;
+ void Tell(BasePlayer p,string s){}void NextTick(Action action){}void EnforceZones(){}
+ void SaveLedger(Purchase p=null){if(FailSave){ledgerFailed=true;throw new Exception("storage failed");}if(p!=null)IndexPurchase(p);saves++;}void Refund(Purchase p){}void CancelAndRefund(Purchase p,string reason){}void Notify(Purchase p,string message){}void OnServerSave(){}void PrintError(string message){}void PrintWarning(string message){}void Puts(string message){}
  MEMBERS
  static int checks;static void Check(bool yes,string message){checks++;if(!yes)throw new Exception(message);}
  Purchase Add(string id,ulong owner,string state="queued",bool pub=false,int slot=0){var p=new Purchase{Id=id,Owner=owner,Members=owner==0?new():new(){owner},State=state,Public=pub,Pool="easy",Slot=slot,Price=pub?0:100,Created=Now,Delivered=Now};ledger.Purchases.Add(p);IndexPurchase(p);return p;}
@@ -32,6 +34,8 @@ class Test{
  var drop=new BaseEntity();publicRaid.Owner=0;publicRaid.Members.Clear();t.IndexPurchase(publicRaid);t.protectedDrops.Add(drop,publicRaid);t.Close(publicRaid);Check(drop.IsDestroyed&&t.publicOpen.Count==0&&!t.publicSlots.ContainsKey("easy/0")&&t.ledger.PublicNext["easy/0"]==Now+300,"unclaimed public close cleans owned drops, releases slot and retains refill cooldown");
  Check(Policy.HasAccess(10,10,new(){10,11},false)&&Policy.HasAccess(11,10,new(){10,11},false)&&!Policy.HasAccess(12,10,new(){10,11},false)&&Policy.HasAccess(12,10,new(){10,11},true),"owner/team snapshot and explicit bypass policy remain unchanged");
  var restored=JsonConvert.DeserializeObject<Ledger>(JsonConvert.SerializeObject(t.ledger));var hot=new Test{ledger=restored};hot.RebuildPurchaseIndexes();Check(hot.HasOpenRaid(1)&&!hot.HasOpenRaid(10)&&hot.HasReview(20)&&hot.FindPurchase("history-0").State=="closed","JSON reload rebuilds exact active and historical identity lookups");hot.ledger.Purchases.Add(hot.ledger.Purchases[0]);bool duplicate=false;try{hot.RebuildPurchaseIndexes();}catch{duplicate=true;}Check(duplicate,"duplicate persisted record IDs cannot silently replace an indexed owner");
+ var cleanup=new Test();cleanup.Add("a",1,"active");cleanup.Add("b",2,"active");cleanup.Add("c",3,"active");cleanup.RaidableBases.FailStatus="a";cleanup.ledgerFailed=true;cleanup.Unload();Check(cleanup.RaidableBases.Cancelled.Count==3&&cleanup.RaidableBases.Cancelled.Distinct().Count()==3,"unload still cancels every exact request after ledger failure and one status exception");
+ var claims=new Test();var request=claims.Add("claim",0,pub:true);RelationshipManager.ServerInstance.Team.members=new(){55,56};var result=claims.OnKittyRaidClaim("claim",new BasePlayer{userID=55}) as List<ulong>;Check(result.SequenceEqual(new ulong[]{55,56})&&request.Owner==55&&claims.HasOpenRaid(56),"claim records exact initial owner and team snapshot");int writes=claims.saves;RelationshipManager.ServerInstance.Team.members.Add(99);result=claims.OnKittyRaidClaim("claim",new BasePlayer{userID=55}) as List<ulong>;Check(result.SequenceEqual(new ulong[]{55,56})&&claims.saves==writes&&!claims.HasOpenRaid(99),"same owner retry resumes durable snapshot without a second write or new teammates");Check(claims.OnKittyRaidClaim("claim",new BasePlayer{userID=56}) is bool denied&&!denied,"teammate retry cannot silently replace recorded first owner");var failed=claims.Add("failed-claim",0,pub:true,slot:1);RelationshipManager.ServerInstance.Team.members=new(){70,71};claims.FailSave=true;bool aborted=false;try{claims.OnKittyRaidClaim("failed-claim",new BasePlayer{userID=70});}catch{aborted=true;}Check(aborted&&failed.Owner==0&&failed.Members.Count==0&&!claims.HasOpenRaid(70),"failed owner persistence restores cached public access and cannot bind an unauthorized team");
  Console.WriteLine("PASS: "+checks+" production raid index/polling/team/refill/reload checks with 100000 historical records");}
 }
 '''
@@ -41,7 +45,7 @@ def main():
         pieces.append(helper.member(source,'public class '+name))
     for name in ('Snapshot','Zone'):pieces.append(helper.member(source,'private class '+name))
     pieces.append(helper.member(source,'public static class Policy'))
-    for name in ('RemoveRaidMember','IndexPurchase','FindPurchase','HasOpenRaid','HasReview','LatestUncertain','RebuildPurchaseIndexes','Status','Tick','TickPublic','Close'):
+    for name in ('RemoveRaidMember','IndexPurchase','FindPurchase','HasOpenRaid','HasReview','LatestUncertain','RebuildPurchaseIndexes','Status','Tick','TickPublic','Close','Unload','OnKittyRaidClaim'):
         match=re.search(r'^        private [^\n]+\b'+name+r'\(',source,re.M);pieces.append(helper.member(source,source[match.start():source.index('(',match.start())+1].strip()))
     for name in ('BridgeReady','EnglishDifficulty'):
         pieces.append(re.search(r'^        private (?:static )?[^\n]+\b'+name+r'\([^;]+;',source,re.M).group())
