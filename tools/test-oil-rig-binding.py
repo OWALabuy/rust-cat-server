@@ -64,6 +64,7 @@ class Layout {
 }
 class Settings {public List<Layout> Layouts=new List<Layout>();}
 class Program {
+ IEnumerable<HackableLockedCrate> nativeCrates=>BaseNetworkable.serverEntities.OfType<HackableLockedCrate>();
  Settings settings=new Settings(); List<MonumentInfo> Monuments=new List<MonumentInfo>();
  bool FailSave;int saves;
  void SaveConfig(){if(FailSave)throw new Exception("disk error");saves++;}

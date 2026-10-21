@@ -194,7 +194,7 @@ sealed class OpenHarness {
  Run Claim(BaseEntity e)=>e!=null&&!e.IsDestroyed&&Current.Entities.Any(x=>x.Id==e.net.ID.Value&&ReferenceEquals(x.Entity,e))?Current:null;
  BaseEntity Matching(Run r,EntityRecord rec)=>rec.Entity.IsDestroyed?null:rec.Entity;
  bool ProtectionDependencies()=>Ready;bool MemberIn(Run r,BasePlayer p)=>p!=null&&p.Member&&p.Connected&&!p.Dead&&p.Inside&&r.Members.Contains(p.userID);
- bool Save(Run r=null){Saves++;return Persist;}void Tell(Run r,string t){Notices++;}void Display(Run r){Displays++;}void LockCrate(HackableLockedCrate c){Locks++;}void NextTick(Action a){ticks.Enqueue(a);}
+ bool ChangeNativeCandidate(BaseNetworkable entity,bool add)=>true;bool Save(Run r=null){Saves++;return Persist;}void Tell(Run r,string t){Notices++;}void Display(Run r){Displays++;}void LockCrate(HackableLockedCrate c){Locks++;}void NextTick(Action a){ticks.Enqueue(a);}
 LOOT_RULE
 OPEN_METHOD
  public object Probe(BasePlayer p,BaseEntity e)=>LootRule(p,e);public bool Move(BasePlayer p,BaseEntity e)=>TransferAllowed(p,e);
@@ -209,7 +209,7 @@ sealed class RemovalHarness {
  public StorageContainer Add(string kind,int count=0,ulong id=1){var c=new StorageContainer();c.net.ID.Value=id;for(int i=0;i<count;i++)c.inventory.itemList.Add(1);Current.Entities.Add(new EntityRecord{Id=id,Kind=kind,Entity=c});return c;}
  Run Claim(BaseEntity e)=>Identity&&e!=null&&!e.IsDestroyed&&Current.Entities.Any(x=>x.Id==e.net.ID.Value&&ReferenceEquals(e,x.Entity))?Current:null;
  BaseEntity Matching(Run r,EntityRecord x)=>Identity&&x.Entity!=null&&!x.Entity.IsDestroyed?x.Entity:null;
- bool Save(Run r=null){Saves++;return Persist;}void Tell(Run r,string t){Notices++;}void Cleanup(Run r,bool success){Finishes++;Hud=false;}
+ bool ChangeNativeCandidate(BaseNetworkable entity,bool add)=>true;bool Save(Run r=null){Saves++;return Persist;}void Tell(Run r,string t){Notices++;}void Cleanup(Run r,bool success){Finishes++;Hud=false;}
  void Cancel(Run r,bool fault,string reason){Cancels++;}
 REMOVAL_METHOD
 FINISH_METHOD

@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.3.1")]
+    [Info("OilRigWaves", "OWALabuy", "0.3.2")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -250,6 +250,48 @@ namespace Oxide.Plugins
             catch (Exception e) { settings = new Settings(); PrintError("Disabled: " + e.Message); }
         }
         protected override void SaveConfig() => Config.WriteObject(settings, true);
+        // BEGIN RIG NATIVE CANDIDATES
+        private readonly HashSet<HackableLockedCrate> nativeCrates = new HashSet<HackableLockedCrate>();
+        private readonly HashSet<HumanNPC> nativeNpcs = new HashSet<HumanNPC>();
+        private readonly HashSet<BaseVehicle> nativeVehicles = new HashSet<BaseVehicle>();
+        private readonly HashSet<CardReader> nativeReaders = new HashSet<CardReader>();
+        private readonly HashSet<Door> nativeDoors = new HashSet<Door>();
+        private bool nativeCandidatesReady;
+        // END RIG NATIVE CANDIDATES
+        private bool ChangeNativeCandidate(BaseNetworkable entity, bool add)
+        {
+            try
+            {
+                if (add && entity is BaseEntity existing && existing.IsDestroyed) return true;
+                if (entity is HackableLockedCrate crate) { if (add) nativeCrates.Add(crate); else nativeCrates.Remove(crate); }
+                if (entity is HumanNPC npc) { if (add) nativeNpcs.Add(npc); else nativeNpcs.Remove(npc); }
+                if (entity is BaseVehicle vehicle) { if (add) nativeVehicles.Add(vehicle); else nativeVehicles.Remove(vehicle); }
+                if (entity is CardReader reader) { if (add) nativeReaders.Add(reader); else nativeReaders.Remove(reader); }
+                if (entity is Door door) { if (add) nativeDoors.Add(door); else nativeDoors.Remove(door); }
+                return true;
+            }
+            catch (Exception error) { nativeCandidatesReady = false; PrintError("Rig candidate index unavailable; new activities blocked: " + error.Message); return false; }
+        }
+        private void ClearNativeCandidates()
+        {
+            nativeCandidatesReady = false; nativeCrates.Clear(); nativeNpcs.Clear(); nativeVehicles.Clear(); nativeReaders.Clear(); nativeDoors.Clear();
+        }
+        private void RebuildNativeCandidates()
+        {
+            ClearNativeCandidates();
+            try
+            {
+                foreach (var entity in BaseNetworkable.serverEntities) if (!ChangeNativeCandidate(entity, true)) return;
+                nativeCandidatesReady = true;
+            }
+            catch (Exception error) { PrintError("Rig candidate scan failed; new activities blocked: " + error.Message); }
+        }
+        private IEnumerable<T> NativeCandidates<T>() where T : BaseEntity
+        {
+            if (typeof(T) == typeof(Door)) return nativeDoors.Cast<T>();
+            if (typeof(T) == typeof(CardReader)) return nativeReaders.Cast<T>();
+            throw new InvalidOperationException("Unindexed rig candidate type: " + typeof(T).Name);
+        }
         // BEGIN RIG LIVE VIEWS
         private readonly Dictionary<string, Run> activeRuns = new Dictionary<string, Run>(), retainedRuns = new Dictionary<string, Run>(), pendingCleanup = new Dictionary<string, Run>(), suspendedFinished = new Dictionary<string, Run>(), releasedNative = new Dictionary<string, Run>();
         private readonly Dictionary<ulong, HashSet<string>> memberRuns = new Dictionary<ulong, HashSet<string>>(), refundRuns = new Dictionary<ulong, HashSet<string>>();
@@ -370,6 +412,7 @@ namespace Oxide.Plugins
         {
             initialized = true;
             if (ioFailed) return;
+            RebuildNativeCandidates();
             if (data.MapId == null) data.MapId = SaveRestore.WipeId;
             if (!Rules.SameMap(data.MapId, SaveRestore.WipeId))
             {
@@ -379,7 +422,7 @@ namespace Oxide.Plugins
                 Save(null, true);
             }
             RebuildRunViews();
-            BindCurrentMap();
+            if (nativeCandidatesReady) BindCurrentMap();
             CacheCardSkins();
             InstallAdapters();
             Recover();
@@ -440,7 +483,7 @@ namespace Oxide.Plugins
                     var landing = CH47LandingZone.GetClosest(monument.transform.TransformPoint(candidate.Landing.Vector));
                     if (landing == null || Vector3.Distance(landing.transform.position, monument.transform.TransformPoint(candidate.Landing.Vector)) > candidate.MatchTolerance)
                         throw new Exception("Landing zone does not match local geometry");
-                    var mains = BaseNetworkable.serverEntities.OfType<HackableLockedCrate>()
+                    var mains = nativeCrates
                         .Where(c => !c.IsDestroyed && c.PrefabName == candidate.NativeMainPrefab && HasMapSpawnLink(c, monument, monuments)).ToArray();
                     if (mains.Length > 1) throw new Exception("Ambiguous native main crates");
                     // The native crate may be absent while awaiting respawn; entry still requires it at swipe time.
@@ -497,7 +540,7 @@ namespace Oxide.Plugins
         private bool ProtectionDependencies() => initialized && !unloading && patchReady && ZoneManager != null && ZoneManager.IsLoaded && TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded;
         private bool Dependencies()
         {
-            return !ioFailed && initialized && !unloading && patchReady && AutoPassengers != null && MonumentsField != null && SpawnInstanceEntity != null && SpawnInstanceUser != null && SpawnInstancePoint != null && CancelLootTimer != null && StartLootTimer != null && LootTimerLength != null && LootTimerStart != null && ZoneManager != null && ZoneManager.IsLoaded && TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded && BetterLoot != null && BetterLoot.IsLoaded && OilRigCards != null && OilRigCards.IsLoaded && OilRigCards.Call("IsReady") is bool cardsReady && cardsReady;
+            return !ioFailed && nativeCandidatesReady && initialized && !unloading && patchReady && AutoPassengers != null && MonumentsField != null && SpawnInstanceEntity != null && SpawnInstanceUser != null && SpawnInstancePoint != null && CancelLootTimer != null && StartLootTimer != null && LootTimerLength != null && LootTimerStart != null && ZoneManager != null && ZoneManager.IsLoaded && TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded && BetterLoot != null && BetterLoot.IsLoaded && OilRigCards != null && OilRigCards.IsLoaded && OilRigCards.Call("IsReady") is bool cardsReady && cardsReady;
         }
         private void CacheCardSkins()
         {
@@ -738,7 +781,7 @@ namespace Oxide.Plugins
             r.Members = team == null ? new List<ulong> { player.userID } : team.members.ToList();
             if (!r.Members.Contains(player.userID)) r.Members.Add(player.userID);
             if (BasePlayer.activePlayerList.Any(p => !p.IsNpc && !r.Members.Contains(p.userID) && BoxContains(r, p.transform.position))) { Notice(player, "油井上还有其他玩家，卡未消耗；请等他们离开后再试。"); return; }
-            var boxes = BaseNetworkable.serverEntities.OfType<HackableLockedCrate>().Where(c => !c.IsDestroyed && c.PrefabName == layout.NativeMainPrefab).ToArray();
+            var boxes = nativeCrates.Where(c => !c.IsDestroyed && c.PrefabName == layout.NativeMainPrefab).ToArray();
             var mapMonuments = Monuments.ToArray();
             var main = FindNativeMain(boxes, monument, mapMonuments, layout.NativeMainPrefab, World(r, layout.MainCrate), layout.MatchTolerance);
             if (main == null)
@@ -747,7 +790,7 @@ namespace Oxide.Plugins
             { Notice(player, "油井箱子状态异常，卡未消耗，请联系管理员。"); return; }
             var door = NearEntity<Door>(World(r, layout.Door), layout.MatchTolerance);
             if (main == null || main.IsBeingHacked() || main.IsFullyHacked() || main.HasBeenLooted() || main.inventory == null || door == null || door.IsOpen()) { Notice(player, "主箱或红卡房尚未就绪，卡未消耗，请等待油井刷新。"); return; }
-            if (BaseNetworkable.serverEntities.OfType<HumanNPC>().Any(n => !n.IsDestroyed && !n.IsDead() && n.PrefabName == layout.HeavyPassengerPrefab && BoxContains(r, n.transform.position))) { Notice(player, "油井上还有重装科学家，卡未消耗，请清理后再试。"); return; }
+            if (nativeNpcs.Any(n => !n.IsDestroyed && !n.IsDead() && n.PrefabName == layout.HeavyPassengerPrefab && BoxContains(r, n.transform.position))) { Notice(player, "油井上还有重装科学家，卡未消耗，请清理后再试。"); return; }
             if (CH47HelicopterAIController.activeScientistCH47s.Any(h => h != null && !h.IsDestroyed && (Vector3.Distance(h.landingTarget, World(r, layout.Landing)) < 100 || BoxContains(r, h.transform.position)))) { Notice(player, "已有运输机正在增援，卡未消耗，请等待增援结束。"); return; }
             // All reversible reservations precede card consumption. No main-crate loot population here.
             if (!Rules.Reserve(startingSites, r.SiteId)) { Notice(player, "油井正在开场，卡未消耗，请稍后查看 /oilrig。"); return; }
@@ -815,7 +858,7 @@ namespace Oxide.Plugins
 
         private T NearEntity<T>(Vector3 point, float tolerance) where T : BaseEntity
         {
-            var found = BaseNetworkable.serverEntities.OfType<T>().Where(e => !e.IsDestroyed && Vector3.Distance(e.transform.position, point) <= tolerance).Take(2).ToArray();
+            var found = NativeCandidates<T>().Where(e => !e.IsDestroyed && Vector3.Distance(e.transform.position, point) <= tolerance).Take(2).ToArray();
             return found.Length == 1 ? found[0] : null;
         }
         private void ValidateLayout(Layout l, int people, int crates)
@@ -886,7 +929,7 @@ namespace Oxide.Plugins
             if (!Dependencies()) { Cancel(r, true, "dependencies unavailable before dispatch"); return; }
             try
             {
-                if (BaseNetworkable.serverEntities.OfType<BaseVehicle>().Any(v => !v.IsDestroyed && Claim(v) != r && Vector3.Distance(v.transform.position, World(r, r.Layout.Landing)) < r.Layout.LandingClearance)) throw new Exception("Landing pad occupied by unrelated vehicle");
+                if (nativeVehicles.Any(v => !v.IsDestroyed && Claim(v) != r && Vector3.Distance(v.transform.position, World(r, r.Layout.Landing)) < r.Layout.LandingClearance)) throw new Exception("Landing pad occupied by unrelated vehicle");
                 var zone = CH47LandingZone.GetClosest(World(r, r.Layout.Landing));
                 if (zone == null || Vector3.Distance(zone.transform.position, World(r, r.Layout.Landing)) > r.Layout.MatchTolerance) throw new Exception("Landing zone no longer matches layout");
                 if (!r.Progress.Dispatch(Now, settings.DeliveryTimeoutSeconds)) return;
@@ -932,6 +975,7 @@ namespace Oxide.Plugins
         }
         private void OnEntitySpawned(BaseNetworkable entity)
         {
+            ChangeNativeCandidate(entity, true);
             if (corpseDrop != null && entity is DroppedItemContainer bag && ReferenceEquals(bag, corpseDrop.Bag))
             {
                 // Bags use the same loot/cleanup lifecycle as their source corpses.
@@ -964,6 +1008,7 @@ namespace Oxide.Plugins
         // BEGIN REWARD REMOVAL -- native empty-container destruction participates in settlement.
         private void OnEntityKill(BaseNetworkable entity)
         {
+            ChangeNativeCandidate(entity, false);
             var e = entity as BaseEntity;
             var r = Claim(e);
             if (r == null || r.Closing) return;
@@ -1390,10 +1435,10 @@ namespace Oxide.Plugins
             if (crate.IsBeingHacked() || crate.IsFullyHacked() || crate.HasBeenLooted() || crate.inventory == null) throw new Exception("Native crate changed during reservation");
             var monuments = Monuments.ToArray();
             var monument = monuments.FirstOrDefault(m => m.name == r.Layout.MonumentPrefab && Vector3.Distance(m.transform.position, r.Origin.Vector) < 1f);
-            var boxes = BaseNetworkable.serverEntities.OfType<HackableLockedCrate>().ToArray();
+            var boxes = nativeCrates.ToArray();
             if (FindNativeMain(boxes, monument, monuments, r.Layout.NativeMainPrefab, World(r, r.Layout.MainCrate), r.Layout.MatchTolerance) != crate ||
                 HasExtraCrate(boxes, crate, r.Layout.NativeMainPrefab, c => BoxContains(r, c.transform.position) || HasMapSpawnLink(c, monument, monuments))) throw new Exception("Native main or extra-crate conflict changed during reservation");
-            if (BaseNetworkable.serverEntities.OfType<HumanNPC>().Any(n => !n.IsDestroyed && !n.IsDead() && n.PrefabName == r.Layout.HeavyPassengerPrefab && BoxContains(r, n.transform.position)) ||
+            if (nativeNpcs.Any(n => !n.IsDestroyed && !n.IsDead() && n.PrefabName == r.Layout.HeavyPassengerPrefab && BoxContains(r, n.transform.position)) ||
                 CH47HelicopterAIController.activeScientistCH47s.Any(h => h != null && !h.IsDestroyed && (Vector3.Distance(h.landingTarget, World(r, r.Layout.Landing)) < 100 || BoxContains(r, h.transform.position)))) throw new Exception("Native reinforcement conflict during reservation");
         }
         private object LootRule(BasePlayer player, BaseEntity entity)
@@ -1518,7 +1563,7 @@ namespace Oxide.Plugins
         private object[] EntryDiagnostics()
         {
             var monuments = Monuments.ToArray();
-            var boxes = BaseNetworkable.serverEntities.OfType<HackableLockedCrate>().Where(c => !c.IsDestroyed).ToArray();
+            var boxes = nativeCrates.Where(c => !c.IsDestroyed).ToArray();
             return settings.Layouts.Where(l => l != null).Select(l => {
                 var matches = monuments.Where(m => m.name == l.MonumentPrefab && Vector3.Distance(m.transform.position, l.MonumentPosition.Vector) < 1f).ToArray();
                 var monument = matches.Length == 1 ? matches[0] : null;
@@ -1557,6 +1602,8 @@ namespace Oxide.Plugins
                 patchReady,
                 initialized,
                 persistenceFault = ioFailed,
+                nativeCandidatesReady,
+                indexedCrates = nativeCrates.Count, indexedNpcs = nativeNpcs.Count, indexedVehicles = nativeVehicles.Count,
                 configuredLayouts = settings?.Layouts?.Count ?? 0,
                 boundLayouts = settings?.Layouts?.Count(l => l != null && l.RuntimeBound) ?? 0,
                 entries = EntryDiagnostics(),
@@ -1618,6 +1665,7 @@ namespace Oxide.Plugins
                 Save(null, true);
             }
             foreach (var p in BasePlayer.activePlayerList) CuiHelper.DestroyUi(p, UiName);
+            ClearNativeCandidates();
             patches?.UnpatchAll(PatchId); patches = null; patchReady = false; instance = null;
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
