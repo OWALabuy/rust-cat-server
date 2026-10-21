@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Wipe Titles", "OWALabuy", "0.1.1")]
+    [Info("Wipe Titles", "OWALabuy", "0.1.2")]
     [Description("Per-wipe PVE statistics, localized champion titles and a personal panel.")]
     public class WipeTitles : RustPlugin
     {
@@ -70,14 +70,31 @@ namespace Oxide.Plugins
             public readonly Dictionary<string, long> Minimums;
             public readonly Dictionary<string, ulong> Leaders = new Dictionary<string, ulong>();
 
+            private readonly struct RankingRow
+            {
+                public readonly ulong Player;
+                public readonly long Value, Order;
+                public RankingRow(ulong player, long value, long order) { Player = player; Value = value; Order = order; }
+            }
+            private static readonly IComparer<RankingRow> RankingOrder = Comparer<RankingRow>.Create((a, b) =>
+            {
+                int value = b.Value.CompareTo(a.Value); if (value != 0) return value;
+                int order = a.Order.CompareTo(b.Order); return order != 0 ? order : a.Player.CompareTo(b.Player);
+            });
+            private readonly Dictionary<string, SortedSet<RankingRow>> rankings = new Dictionary<string, SortedSet<RankingRow>>(StringComparer.Ordinal);
+
             public Ledger(SavedData data, Dictionary<string, long> minimums)
             {
                 Validate(data);
                 Data = data;
                 Minimums = minimums;
+                foreach (string id in Ids) rankings.Add(id, new SortedSet<RankingRow>(RankingOrder));
+                foreach (var player in Data.Players)
+                    foreach (var score in player.Value.Scores)
+                        rankings[score.Key].Add(new RankingRow(player.Key, score.Value.Value, score.Value.Order));
                 foreach (string id in Ids)
                 {
-                    ulong winner = Ranked(id).FirstOrDefault();
+                    ulong winner = rankings[id].Count == 0 ? 0 : rankings[id].Min.Player;
                     if (winner != 0 && Value(winner, id) >= Minimums[id]) Leaders[id] = winner;
                 }
                 foreach (var pair in Data.Players)
@@ -131,12 +148,16 @@ namespace Oxide.Plugins
                 return Data.Players.TryGetValue(playerId, out player) && player.Scores.TryGetValue(id, out score) ? score.Value : 0;
             }
 
-            public List<ulong> Ranked(string id)
+            public List<ulong> Ranked(string id, int limit = int.MaxValue)
             {
-                return Data.Players.Where(p => p.Value.Scores.ContainsKey(id))
-                    .OrderByDescending(p => p.Value.Scores[id].Value)
-                    .ThenBy(p => p.Value.Scores[id].Order).ThenBy(p => p.Key)
-                    .Select(p => p.Key).ToList();
+                return rankings.TryGetValue(id, out var ranking) ? ranking.Take(Math.Max(0, limit)).Select(row => row.Player).ToList() : new List<ulong>();
+            }
+
+            public int RankOf(ulong playerId, string id)
+            {
+                if (!rankings.TryGetValue(id, out var ranking) || !Data.Players.TryGetValue(playerId, out var player) || !player.Scores.TryGetValue(id, out var score)) return 0;
+                var row = new RankingRow(playerId, score.Value, score.Order);
+                return ranking.GetViewBetween(new RankingRow(0, long.MaxValue, 0), row).Count;
             }
 
             public bool Owns(ulong playerId, string id)
@@ -154,16 +175,18 @@ namespace Oxide.Plugins
 
             public bool Add(ulong playerId, string name, string id, long amount)
             {
-                if (playerId == 0 || !Minimums.ContainsKey(id) || amount <= 0 || Data.Sequence == long.MaxValue) return false;
+                if (playerId == 0 || !Minimums.ContainsKey(id) || !rankings.ContainsKey(id) || amount <= 0 || Data.Sequence == long.MaxValue) return false;
                 PlayerData player = Player(playerId);
                 Score score;
                 if (!player.Scores.TryGetValue(id, out score)) score = new Score();
                 long next = score.Value + Math.Min(amount, MaxScore - score.Value);
                 if (next == score.Value) return false;
+                rankings[id].Remove(new RankingRow(playerId, score.Value, score.Order));
                 player.Name = name ?? "";
                 score.Value = next;
                 score.Order = ++Data.Sequence;
                 player.Scores[id] = score;
+                rankings[id].Add(new RankingRow(playerId, score.Value, score.Order));
                 ulong old;
                 Leaders.TryGetValue(id, out old);
                 if (next >= Minimums[id] && (old == 0 || next > Value(old, id)))
@@ -210,6 +233,7 @@ namespace Oxide.Plugins
                     player.Wearing = "";
                 }
                 Leaders.Clear();
+                foreach (var ranking in rankings.Values) ranking.Clear();
                 Data.ExcludedEntities.Clear();
                 Data.Sequence = 0;
                 Data.Wipe = wipe;
@@ -743,7 +767,7 @@ namespace Oxide.Plugins
                 string id = Ids[i];
                 int y = 410 - 30 * i;
                 long score = ledger.Value(player.userID, id);
-                int rank = ledger.Ranked(id).IndexOf(player.userID) + 1;
+                int rank = ledger.RankOf(player.userID, id);
                 ulong leader;
                 ledger.Leaders.TryGetValue(id, out leader);
                 Label(ui, Text(player, "Title." + id), 13, 25, y, 180, 28);
@@ -781,7 +805,7 @@ namespace Oxide.Plugins
             Label(ui, Text(player, "Title." + id), 20, 240, 428, 380, 33, "0.93 0.78 0.48 1");
             Label(ui, Text(player, "Minimum", Number(settings.Minimums[id])), 12, 670, 428, 300, 33);
             Label(ui, Text(player, "Scope." + id), 12, 240, 397, 700, 25);
-            var ranking = ledger.Ranked(id);
+            var ranking = ledger.Ranked(id, 10);
             for (int i = 0; i < Math.Min(10, ranking.Count); i++)
             {
                 ulong user = ranking[i];
@@ -789,7 +813,7 @@ namespace Oxide.Plugins
                 Label(ui, Plain(ledger.Data.Players[user].Name), 14, 295, 362 - i * 28, 375, 27);
                 Label(ui, Number(ledger.Value(user, id)) + " " + Text(player, "Unit." + id), 13, 685, 362 - i * 28, 290, 27);
             }
-            int rank = ranking.IndexOf(player.userID) + 1;
+            int rank = ledger.RankOf(player.userID, id);
             Label(ui, Text(player, "MyRank", Number(ledger.Value(player.userID, id)), rank == 0 ? "—" : rank.ToString()), 14, 240, 54, 730, 28);
         }
 

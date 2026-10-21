@@ -42,7 +42,7 @@ members = '\n'.join(extract(marker) for marker in (
     'private string ChatTitle(', 'private object OnBetterChat(', 'private void UiCommand(',
     'private bool AllowRequest(',
 )).replace('protected override void LoadDefaultMessages', 'private void LoadDefaultMessages')
-domain = SOURCE.split('#region Domain', 1)[1].split('#endregion', 1)[0]
+domain = SOURCE.split('#region Domain', 1)[1].split('#endregion', 1)[0].replace('public Dictionary<ulong, PlayerData> Players = new Dictionary<ulong, PlayerData>();','public CountingDictionary<ulong, PlayerData> Players = new CountingDictionary<ulong, PlayerData>();')
 constants = '\n'.join(re.search(r'^        private (?:const|static readonly).*\b' + key + r'\b.*$', SOURCE, re.M).group(0)
                       for key in ('MaxScore', 'Ids', 'ExcludePermission', 'Panel'))
 
@@ -81,6 +81,10 @@ class Languages {
  public string GetLanguage(string id) => "en";
  public string GetMessageByLanguage(string key, object plugin, string language) => Messages.TryGetValue(language,out var m) && m.TryGetValue(key,out var s) ? s : key;
  public void RegisterMessages(Dictionary<string,string> messages, object plugin, string language) { Messages[language]=messages; }
+}
+class CountingDictionary<K,V>:Dictionary<K,V>,IEnumerable<KeyValuePair<K,V>> {
+ public static long Visits; public new IEnumerator<KeyValuePair<K,V>> GetEnumerator(){foreach(var pair in (Dictionary<K,V>)this){Visits++;yield return pair;}}
+ IEnumerator<KeyValuePair<K,V>> IEnumerable<KeyValuePair<K,V>>.GetEnumerator()=>GetEnumerator();System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
 }
 class Harness {
  private Settings settings = new Settings(); private Ledger ledger; private bool ready=true; private string dataPath;
@@ -195,6 +199,10 @@ TESTS = r'''
   h.dataPath=Path.Combine(args[0],"directory-as-file");Directory.CreateDirectory(h.dataPath);Check(!h.SaveData()&&!h.ready,"write failure fails closed");
   long before=h.ledger.Value(1,"wood");h.ObserveGather("wood",100,tree,p);Check(h.ledger.Value(1,"wood")==before,"no counting after persistence failure");
 
+
+  var largeData=new SavedData{Wipe="2026-09-01T00:00:00Z"};for(ulong uid=1;uid<=100000;uid++)largeData.Players.Add(uid,new PlayerData());var indexed=new Ledger(largeData,new Settings().Minimums);CountingDictionary<ulong,PlayerData>.Visits=0;for(ulong uid=100001;uid<=100100;uid++)indexed.Add(uid,"current","wood",100101-(long)uid);for(int i=0;i<100;i++){Check(indexed.Ranked("wood").Count==100&&indexed.Ranked("wood")[0]==100001,"ranking contains only current participants beside 100000 historical names");foreach(string metric in Ids)indexed.Ranked(metric);}Check(CountingDictionary<ulong,PlayerData>.Visits==0,"score updates and repeated twelve-metric views never enumerate historical player records");Check(indexed.RankOf(1,"wood")==0&&indexed.RankOf(100001,"wood")==1&&indexed.Ranked("wood",0).Count==0,"rank lookup distinguishes old nonparticipants and current leaders without constructing a full list");var isolated=indexed.Ranked("wood");isolated.Clear();Check(indexed.Ranked("wood").Count==100,"caller cannot mutate the internal ranking by editing a returned list");
+  var random=new Random(1137);for(int round=0;round<100;round++){for(int j=0;j<20;j++){ulong uid=(ulong)random.Next(100001,100301);string metric=Ids[random.Next(Ids.Length)];indexed.Add(uid,"current",metric,random.Next(1,1000));}foreach(string metric in Ids){var expected=indexed.Data.Players.Where(pair=>pair.Value.Scores.ContainsKey(metric)).OrderByDescending(pair=>pair.Value.Scores[metric].Value).ThenBy(pair=>pair.Value.Scores[metric].Order).ThenBy(pair=>pair.Key).Select(pair=>pair.Key).ToList();ulong selected=(ulong)random.Next(100001,100301);Check(indexed.Ranked(metric).SequenceEqual(expected)&&indexed.Ranked(metric,10).SequenceEqual(expected.Take(10))&&indexed.RankOf(selected,metric)==expected.IndexOf(selected)+1,"incremental ordering/top ten/personal rank equal the original comparator after interleaved metrics");}}
+  var coldRank=new Ledger(JsonConvert.DeserializeObject<SavedData>(JsonConvert.SerializeObject(indexed.Data)),new Settings().Minimums);foreach(string metric in Ids)Check(coldRank.Ranked(metric).SequenceEqual(indexed.Ranked(metric)),"cold reconstruction retains exact ranking and tie order");indexed.Rotate("2026-09-02T00:00:00Z","now",12);CountingDictionary<ulong,PlayerData>.Visits=0;foreach(string metric in Ids)Check(indexed.Ranked(metric).Count==0,"wipe clears ranking nodes while retaining player preferences");indexed.Add(100001,"after wipe","wood",1);Check(indexed.Ranked("wood").SequenceEqual(new ulong[]{100001})&&CountingDictionary<ulong,PlayerData>.Visits==0,"new wipe ranking cannot resurrect old scores or scan retained profiles");
   var defaults=JObject.FromObject(new Settings());var example=JObject.Parse(File.ReadAllText(args[1]));Check(JToken.DeepEquals(defaults,example),"config template matches implementation defaults");
   Console.WriteLine("PASS: "+checks+" assertions; ranking, persistence, adapters, UI authorization, chat and i18n.");
  }
