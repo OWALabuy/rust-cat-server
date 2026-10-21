@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventCombat", "OWALabuy", "0.2.1")]
+    [Info("MobileEventCombat", "OWALabuy", "0.2.2")]
     [Description("Owned mobile-event bosses, fire sources and independently expiring boss rewards.")]
     public class MobileEventCombat : RustPlugin
     {
@@ -242,6 +242,7 @@ namespace Oxide.Plugins
                     if (Transient(record)) return true;
                     ValidateCombatRecord(record.Id, record);
                     if (!ledger.Entities.TryGetValue(record.Id, out var current) || !ReferenceEquals(current, record)) throw new System.IO.InvalidDataException("Combat record is no longer current.");
+                    IndexEntityDeadline(record);
                     combatJournal.Append(record.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), record);
                 }
                 else if (removed != 0) combatJournal.Append(removed.ToString(System.Globalization.CultureInfo.InvariantCulture), null);
@@ -262,6 +263,7 @@ namespace Oxide.Plugins
                     ValidateCombatRecord(record.Id, record);
                     if (!ledger.Entities.TryGetValue(record.Id, out var current) || !ReferenceEquals(current, record)) throw new System.IO.InvalidDataException("Combat batch is no longer current.");
                     if (values.Count >= 4096) throw new System.IO.InvalidDataException("Combat batch capacity exceeded.");
+                    IndexEntityDeadline(record);
                     values[record.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)] = record;
                 }
                 if (values.Count > 0) combatJournal.Append(values);
@@ -285,11 +287,13 @@ namespace Oxide.Plugins
         }
         private void UnindexCombatRecord(Record record)
         {
+            ForgetEntityDeadline(record.Id);
             RemoveCombatIndex(eventEntityIds, record.EventId, record.Id);
             RemoveCombatIndex(eventFireIds, record.EventId, record.Id);
         }
         private void IndexCombatRecord(Record record)
         {
+            IndexEntityDeadline(record);
             AddCombatIndex(eventEntityIds, record.EventId, record.Id);
             if (record.Kind == "fire" || record.Kind == "projectile") AddCombatIndex(eventFireIds, record.EventId, record.Id);
         }
@@ -298,16 +302,16 @@ namespace Oxide.Plugins
             if (ledger.Entities.TryGetValue(record.Id, out var previous)) UnindexCombatRecord(previous);
             ledger.Entities[record.Id] = record; IndexCombatRecord(record);
         }
-        private bool RemoveCombatRecord(ulong id)
+        private bool RemoveCombatRecord(ulong id, Record expected = null)
         {
-            if (!ledger.Entities.TryGetValue(id, out var record)) return false;
+            if (!ledger.Entities.TryGetValue(id, out var record) || expected != null && !ReferenceEquals(expected, record)) return false;
             UnindexCombatRecord(record); return ledger.Entities.Remove(id);
         }
         private void ClearCombatRecords()
-        { ledger.Entities.Clear(); eventEntityIds.Clear(); eventFireIds.Clear(); }
+        { ledger.Entities.Clear(); eventEntityIds.Clear(); eventFireIds.Clear(); entityDeadlines.Clear(); entityDeadlineById.Clear(); }
         private void RebuildCombatIndexes()
         {
-            eventEntityIds.Clear(); eventFireIds.Clear();
+            eventEntityIds.Clear(); eventFireIds.Clear(); entityDeadlines.Clear(); entityDeadlineById.Clear();
             foreach (var record in ledger.Entities.Values) IndexCombatRecord(record);
         }
         private IEnumerable<Record> CombatRecords(string eventId, bool fireOnly = false)
@@ -320,6 +324,104 @@ namespace Oxide.Plugins
             }
         }
         // END COMBAT EVENT INDEXES
+        // BEGIN COMBAT EXPIRY WORK
+        private sealed class EntityDeadline { public double At; public ulong Id; public Record Record; }
+        private sealed class HistoryDeadline { public double At; public long Order; public BaseEntity Entity; public Record Record; }
+        private readonly SortedSet<EntityDeadline> entityDeadlines = new SortedSet<EntityDeadline>(Comparer<EntityDeadline>.Create((a, b) => { int order = a.At.CompareTo(b.At); return order != 0 ? order : a.Id.CompareTo(b.Id); }));
+        private readonly Dictionary<ulong, EntityDeadline> entityDeadlineById = new Dictionary<ulong, EntityDeadline>();
+        private readonly SortedSet<HistoryDeadline> historyDeadlines = new SortedSet<HistoryDeadline>(Comparer<HistoryDeadline>.Create((a, b) => { int order = a.At.CompareTo(b.At); return order != 0 ? order : a.Order.CompareTo(b.Order); }));
+        private readonly Dictionary<BaseEntity, HistoryDeadline> historyDeadlineByEntity = new Dictionary<BaseEntity, HistoryDeadline>();
+        private readonly Dictionary<Record, BaseEntity> historyEntities = new Dictionary<Record, BaseEntity>();
+        private long historyDeadlineOrder;
+        private bool expiryScheduled, expiryStopped;
+        private int expiryFrame = -1;
+        private double expiryMaxMs;
+        private readonly System.Diagnostics.Stopwatch expiryClock = new System.Diagnostics.Stopwatch();
+        private void ForgetEntityDeadline(ulong id)
+        {
+            if (!entityDeadlineById.TryGetValue(id, out var deadline)) return;
+            entityDeadlines.Remove(deadline); entityDeadlineById.Remove(id);
+        }
+        private void IndexEntityDeadline(Record record)
+        {
+            ForgetEntityDeadline(record.Id);
+            if (!(record.Expires > 0)) return;
+            var deadline = new EntityDeadline { At = record.Expires, Id = record.Id, Record = record };
+            entityDeadlineById[record.Id] = deadline; entityDeadlines.Add(deadline);
+        }
+        private void RememberHistory(BaseEntity entity, Record record)
+        {
+            ForgetHistoryDeadline(entity);
+            if (history.TryGetValue(entity, out var previous)) historyEntities.Remove(previous);
+            history[entity] = record; historyEntities[record] = entity;
+        }
+        private void ForgetHistoryDeadline(BaseEntity entity)
+        {
+            if (!historyDeadlineByEntity.TryGetValue(entity, out var deadline)) return;
+            historyDeadlines.Remove(deadline); historyDeadlineByEntity.Remove(entity);
+        }
+        private void IndexHistoryDeadline(BaseEntity entity, Record record)
+        {
+            if (!history.TryGetValue(entity, out var current) || !ReferenceEquals(current, record) || !(record.LastSeen > 0)) return;
+            ForgetHistoryDeadline(entity);
+            var deadline = new HistoryDeadline { At = record.LastSeen + 90, Order = ++historyDeadlineOrder, Entity = entity, Record = record };
+            historyDeadlineByEntity[entity] = deadline; historyDeadlines.Add(deadline);
+        }
+        private bool HasDueExpiry() => entityDeadlines.Count > 0 && entityDeadlines.Min.At <= Now || historyDeadlines.Count > 0 && historyDeadlines.Min.At < Now;
+        private void ScheduleExpiry()
+        {
+            if (expiryStopped || expiryScheduled || ledger == null || !HasDueExpiry()) return;
+            expiryScheduled = true; timer.Once(0.02f, ExpireSlice);
+        }
+        private bool RemoveOneHistory()
+        {
+            if (historyDeadlines.Count == 0 || historyDeadlines.Min.At >= Now) return false;
+            var deadline = historyDeadlines.Min; ForgetHistoryDeadline(deadline.Entity);
+            if (history.TryGetValue(deadline.Entity, out var current) && ReferenceEquals(current, deadline.Record))
+            {
+                if (current.LastSeen > 0 && Now - current.LastSeen > 90) { history.Remove(deadline.Entity); historyEntities.Remove(current); }
+                else IndexHistoryDeadline(deadline.Entity, current);
+            }
+            return true;
+        }
+        private void ExpireSlice()
+        {
+            expiryScheduled = false;
+            if (expiryStopped || ledger == null) return;
+            if (expiryFrame == Time.frameCount) { ScheduleExpiry(); return; }
+            expiryFrame = Time.frameCount; expiryClock.Restart();
+            try
+            {
+                int historyWork = 0;
+                while (historyWork < 32 && expiryClock.Elapsed.TotalMilliseconds < 2 && RemoveOneHistory()) historyWork++;
+                if (expiryClock.Elapsed.TotalMilliseconds < 2 && entityDeadlines.Count > 0 && entityDeadlines.Min.At <= Now && RewardFrameBudget.TryTake(Time.frameCount))
+                {
+                    var deadline = entityDeadlines.Min; ForgetEntityDeadline(deadline.Id);
+                    if (ledger.Entities.TryGetValue(deadline.Id, out var record) && ReferenceEquals(record, deadline.Record))
+                    {
+                        if (record.Expires > 0 && record.Expires <= Now)
+                        {
+                            var entity = Resolve(record); if (entity != null) entity.Kill();
+                            if (RemoveCombatRecord(record.Id, record) && !Transient(record)) Save(removed: record.Id);
+                        }
+                        else IndexEntityDeadline(record);
+                    }
+                }
+                while (historyWork < 128 && expiryClock.Elapsed.TotalMilliseconds < 2 && RemoveOneHistory()) historyWork++;
+            }
+            catch (Exception ex) { healthy = false; expiryStopped = true; PrintError("Combat expiry stopped: " + ex.Message); }
+            finally { expiryClock.Stop(); expiryMaxMs = Math.Max(expiryMaxMs, expiryClock.Elapsed.TotalMilliseconds); }
+            ScheduleExpiry();
+        }
+        [ConsoleCommand("mobilecombat.perf")]
+        private void ExpiryPerformance(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null) return;
+            arg.ReplyWith("entities=" + (ledger?.Entities.Count ?? 0) + " deadlines=" + entityDeadlines.Count +
+                " retainedHistory=" + historyDeadlines.Count + " scheduled=" + expiryScheduled + " stopped=" + expiryStopped +
+                " maxExpirySliceMs=" + expiryMaxMs.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+        }
+        // END COMBAT EXPIRY WORK
         private bool IsReady() => healthy && initialized && patched && settings != null && settings.Enabled && harmony != null &&
             TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded && BetterLootingReady();
         private bool BetterLootingReady()
@@ -364,7 +466,7 @@ namespace Oxide.Plugins
         {
             if (e.net == null) throw new Exception("Entity has no network identity");
             r.Id = e.net.ID.Value; e.OwnerID = r.Token; TrackCombatRecord(r);
-            history[e] = r; pending.Remove(e); IndexContainers(e); if (!Transient(r) && !Save(r)) throw new Exception("Entity ledger write failed");
+            RememberHistory(e, r); pending.Remove(e); IndexContainers(e); if (!Transient(r) && !Save(r)) throw new Exception("Entity ledger write failed");
         }
         private bool RegisterEvent(string id, Plugin owner, string tier, Vector3 center)
         {
@@ -497,7 +599,7 @@ namespace Oxide.Plugins
                 foreach (var r in CombatRecords(id).ToArray())
                 {
                     if (Rules.KeepOnEnd(maintenance, Reward(r), r.Expires, Now)) continue;
-                    var entity = Resolve(r); if (entity != null) entity.Kill(); r.LastSeen = Now; if (RemoveCombatRecord(r.Id) && !Transient(r)) Save(removed: r.Id); escorts.Remove(r.Id);
+                    var entity = Resolve(r); if (entity != null) entity.Kill(); r.LastSeen = Now; if (historyEntities.TryGetValue(r, out var formerEntity)) IndexHistoryDeadline(formerEntity, r); if (RemoveCombatRecord(r.Id, r) && !Transient(r)) Save(removed: r.Id); escorts.Remove(r.Id);
                 }
                 if (eventNpcs.TryGetValue(id, out var members)) foreach (var n in members.ToArray()) ForgetNpc(n);
                 return !combatStorageFailed;
@@ -522,6 +624,7 @@ namespace Oxide.Plugins
         }
         private bool LiveEmitter(Record source)
         {
+            if (Transient(source) && source.Expires > 0 && source.Expires <= Now) return false;
             ulong id = source.SourceId != 0 ? source.SourceId : source.Id;
             if (ledger.Entities.TryGetValue(id, out var boss) && Boss(boss)) return boss.EventId == source.EventId && !boss.Dead && !boss.Downed && Resolve(boss) != null;
             var ev = Get(source.EventId);
@@ -554,10 +657,9 @@ namespace Oxide.Plugins
                     }
                 }
             }
-            foreach (var r in ledger.Entities.Values.Where(x => x.Expires > 0 && x.Expires <= Now).ToArray())
-            { var entity = Resolve(r); if (entity != null) entity.Kill(); if (RemoveCombatRecord(r.Id) && !Transient(r)) Save(removed: r.Id); }
-            foreach (var pair in history.Where(x => x.Value.LastSeen != 0 && Now - x.Value.LastSeen > 90).ToArray()) history.Remove(pair.Key);
+            ScheduleExpiry();
         }
+
         private object Damage(BaseEntity victim, HitInfo hit)
         {
             if (victim == null || hit == null) return null;
@@ -609,9 +711,10 @@ namespace Oxide.Plugins
             var e = n as BaseEntity; ForgetContainers(e); if (e == null) return;
             if (npcs.TryGetValue(e, out var npc)) { ClearFire(npc.EventId, npc.Id); ForgetNpc(e); }
             var r = Find(e); if (r == null) return;
-            r.LastSeen = Now; pending.Remove(e); RemoveCombatRecord(r.Id); escorts.Remove(r.Id);
-            if (!cleaning && Boss(r) && !r.Dead) NextTick(() => Fail(r.EventId, "Boss removed without native death"));
-            if (initialized && r.Id != 0 && !Transient(r)) Save(removed: r.Id);
+            r.LastSeen = Now; IndexHistoryDeadline(e, r); pending.Remove(e); bool wasTracked = RemoveCombatRecord(r.Id, r);
+            if (wasTracked) escorts.Remove(r.Id);
+            if (wasTracked && !cleaning && Boss(r) && !r.Dead) NextTick(() => Fail(r.EventId, "Boss removed without native death"));
+            if (initialized && wasTracked && !Transient(r)) Save(removed: r.Id);
         }
         private void OnEntitySpawned(BaseEntity entity)
         {
@@ -635,10 +738,11 @@ namespace Oxide.Plugins
                 Record source = entity is FireBall && fireScope != null ? fireScope : entity is TimedExplosive && rocketScope != null ? rocketScope : Source(entity.creatorEntity);
                 if (source == null || (!(entity is FireBall) && !(entity is TimedExplosive))) return;
                 var generated = NewRecord(entity, source.EventId, entity is FireBall ? "fire" : "projectile", source);
-                generated.Expires = Now + (entity is FireBall ? settings.FireLifetime : 30f);
+                bool liveSource = LiveEmitter(source);
+                generated.Expires = liveSource ? Now + (entity is FireBall ? settings.FireLifetime : 30f) : Now;
                 Attach(entity, generated); entity.creatorEntity = entity;
                 if (entity is FireBall fire) { fire.canMerge = false; fire.ignoreNPC = true; }
-                if (!LiveEmitter(generated)) NextTick(() => { if (entity != null && !entity.IsDestroyed) entity.Kill(); });
+                if (!liveSource || !LiveEmitter(generated)) NextTick(() => { if (entity != null && !entity.IsDestroyed) entity.Kill(); });
             }
             catch (Exception ex)
             { string id = deathScope?.EventId ?? fireScope?.EventId ?? rocketScope?.EventId ?? Source(entity.creatorEntity)?.EventId; if (id != null) NextTick(() => Fail(id, "Spawn registration: " + ex.Message)); }
@@ -882,10 +986,11 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
+            expiryStopped = true; expiryScheduled = false;
             healthy = false; cleaning = true;
             foreach (var e in events.Values.ToArray()) { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat component unloaded"); EndEvent(e.Id, true); }
             if (initialized && ledger != null) { foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); } ClearCombatRecords(); Save(force: true); }
-            harmony?.UnpatchAll(PatchId); npcs.Clear(); npcById.Clear(); eventNpcs.Clear(); history.Clear(); pending.Clear(); escorts.Clear(); containerOwners.Clear(); entityContainers.Clear(); instance = null;
+            harmony?.UnpatchAll(PatchId); npcs.Clear(); npcById.Clear(); eventNpcs.Clear(); history.Clear(); historyEntities.Clear(); historyDeadlines.Clear(); historyDeadlineByEntity.Clear(); pending.Clear(); escorts.Clear(); containerOwners.Clear(); entityContainers.Clear(); instance = null;
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
@@ -1014,5 +1119,29 @@ private sealed class RecordJournal
     }
 }
 // END LOCAL RECORD JOURNAL
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }

@@ -39,9 +39,11 @@ struct Vector3 {public float x,y,z;public Vector3(float x,float y=0,float z=0){t
 class Transform {public Vector3 position;}
 class NetId {public ulong Value;}
 class Net {public NetId ID=new();}
-class BaseEntity {
+static class ConsoleSystem{public class Arg{public object Connection;public string Reply;public void ReplyWith(string value){Reply=value;}}}
+class BaseNetworkable {}
+class BaseEntity:BaseNetworkable {
  static ulong sequence; public Net net=new(){ID=new(){Value=++sequence}};public ulong OwnerID;public string PrefabName="test";public bool enableSaving,IsDestroyed;public BaseEntity creatorEntity;public Transform transform=new();
- public object Component;public virtual void Kill(){IsDestroyed=true;} public T GetComponent<T>() where T:new()=>Component is T value?value:new T();
+ public Action KillAction;public object Component;public virtual void Kill(){IsDestroyed=true;KillAction?.Invoke();} public T GetComponent<T>() where T:new()=>Component is T value?value:new T();
 }
 class BasePlayer:BaseEntity {public ulong userID;public bool dead;}
 class ScientistNPC:BasePlayer {public bool IsDead()=>dead;}
@@ -49,7 +51,7 @@ class BaseVehicle:BaseEntity{}
 class BradleyAPC:BaseEntity{}
 class BaseMelee:BaseEntity{}
 class PatrolHelicopter:BaseEntity{}
-static class Time {public static float realtimeSinceStartup;}
+static class Time {public static float realtimeSinceStartup;public static int frameCount;}
 static class Mathf {public const float PI=MathF.PI;public static float Min(float a,float b)=>MathF.Min(a,b);public static float Max(float a,float b)=>MathF.Max(a,b);public static float Clamp(float v,float a,float b)=>Math.Clamp(v,a,b);public static float Sin(float v)=>MathF.Sin(v);public static float Cos(float v)=>MathF.Cos(v);}
 class Animation {public int updates;public void UpdateLastPosition(){updates++;}}
 class HelicopterTurret {public PatrolHelicopterAI _heliAI;}
@@ -70,13 +72,13 @@ class HitInfo {public float Amount=20;public BaseEntity Initiator,WeaponPrefab;p
 static class Identity {public static bool IsSteamId(this ulong id)=>id>0;}
 class Program {
  static Program instance;static Record fireScope,rocketScope,deathScope;static PatrolHelicopter hurtHeli;static BasePlayer hurtPlayer;
- Dictionary<string,Event> events=new();Dictionary<BaseEntity,NpcSource> npcs=new();Dictionary<ulong,NpcSource> npcById=new();Dictionary<string,HashSet<BaseEntity>> eventNpcs=new();int indexVisits;Dictionary<BaseEntity,Record> pending=new(),history=new();Dictionary<ulong,BaseEntity> world=new();Ledger ledger=new();bool healthy=true,cleaning;int writes;Settings settings=new();
+ Dictionary<string,Event> events=new();Dictionary<BaseEntity,NpcSource> npcs=new();Dictionary<ulong,NpcSource> npcById=new();Dictionary<string,HashSet<BaseEntity>> eventNpcs=new();int indexVisits;Dictionary<BaseEntity,Record> pending=new(),history=new();Dictionary<ulong,BaseEntity> world=new();Ledger ledger=new();bool healthy=true,cleaning,initialized=true;int writes;Settings settings=new();
  class Settings{public float FireLifetime=12,EscortHeight=55;}
  Dictionary<ulong,Escort> escorts=new();static ClearTargets HeliClearTargets=new();
  static System.Reflection.FieldInfo HeliLastPosition=typeof(PatrolHelicopterAI).GetField("_lastPos"),HeliLastMoveDirection=typeof(PatrolHelicopterAI).GetField("_lastMoveDir"),HeliPush=typeof(PatrolHelicopterAI).GetField("pushVec");
  static double clock=1000;static double Now=>clock;
- bool Save(Record record=null,ulong removed=0,bool force=false){writes++;return healthy;}
- bool failBatch; bool SaveCombatRecords(IEnumerable<Record> records)=>!failBatch&&Save();
+ bool Save(Record record=null,ulong removed=0,bool force=false){writes++;if(record!=null)IndexEntityDeadline(record);return healthy;}
+ bool failBatch; bool SaveCombatRecords(IEnumerable<Record> records){if(failBatch)return false;foreach(var r in records)IndexEntityDeadline(r);return Save();}
  bool combatStorageFailed;
  bool IsReady()=>healthy;
  static bool Real(BasePlayer p)=>p!=null&&p is not ScientistNPC&&!p.dead;
@@ -87,8 +89,9 @@ class Program {
  Record Find(BaseEntity e)=>e!=null&&history.TryGetValue(e,out var r)?r:e!=null&&pending.TryGetValue(e,out var p)?p:null;
 
  Dictionary<ItemContainer,BaseEntity> containerOwners=new();Dictionary<BaseEntity,HashSet<ItemContainer>> entityContainers=new();
- void Attach(BaseEntity e,Record r){r.Id=e.net.ID.Value;TrackCombatRecord(r);history[e]=r;world[r.Id]=e;pending.Remove(e);IndexContainers(e);}
+ void Attach(BaseEntity e,Record r){r.Id=e.net.ID.Value;TrackCombatRecord(r);RememberHistory(e,r);world[r.Id]=e;pending.Remove(e);IndexContainers(e);}
  Record NewRecord(BaseEntity e,string id,string kind,Record source=null){var r=new Record{EventId=id,Kind=kind,SourceId=source==null?0:source.SourceId!=0?source.SourceId:source.Id,Members=source?.Members.ToList()??Get(id).Members.ToList(),Prefab=e.PrefabName};pending[e]=r;return r;}
+ class Scheduler {public Queue<Action> Jobs=new();public void Once(float n,Action a){Jobs.Enqueue(a);}public void Step(bool next=true){if(next)Time.frameCount++;Jobs.Dequeue()();}public void Drain(){int guard=10000;while(Jobs.Count>0&&guard-->0)Step();if(guard<=0)throw new Exception("unbounded expiry");}}Scheduler timer=new();
  void PrintError(string s){}
  void NextTick(Action a)=>a();
  void Fail(string id,string reason){var e=Get(id);if(e==null)return;e.Failed=true;e.Owner.Call("OnMobileCombatFailure",id,reason);EndEvent(id,false);}
@@ -244,6 +247,41 @@ class Program {
    p.RemoveCombatRecord(replacement.Id);Check(!p.eventEntityIds.ContainsKey("next")&&!p.eventFireIds.ContainsKey("next"),"last indexed record retires empty event buckets");
    p.ClearCombatRecords();Check(p.ledger.Entities.Count==0&&p.eventEntityIds.Count==0&&p.eventFireIds.Count==0,"global maintenance clears ledger and both entity views together");
   }
+  {
+   var p=new Program();clock=1000;
+   for(ulong id=3000000;id<3100000;id++)p.TrackCombatRecord(new Record{Id=id,EventId="future",Kind="box",Expires=2000});
+   p.ScheduleExpiry();Check(p.timer.Jobs.Count==0&&p.entityDeadlines.Count==100000,"100000 future deadlines create no due work or complete-ledger array");
+   var killed=new Dictionary<int,int>();for(int i=0;i<100;i++){var entity=new LootContainer();var record=p.Add(entity,"box");record.Expires=999;p.IndexEntityDeadline(record);entity.KillAction=()=>{killed[Time.frameCount]=killed.TryGetValue(Time.frameCount,out var old)?old+1:1;p.OnEntityKill(entity);};}
+   p.ScheduleExpiry();p.ScheduleExpiry();Check(p.timer.Jobs.Count==1,"expiry schedules one continuation for all due entities");Time.frameCount++;RewardFrameBudget.TryTake(Time.frameCount);p.timer.Step(false);
+   Check(killed.Count==0&&p.timer.Jobs.Count==1,"other plugin's shared slot postpones native destruction without losing work");p.timer.Step(false);Check(killed.Count==0,"same-frame callback cannot renew expiry budget");p.timer.Drain();
+   Check(killed.Values.Sum()==100&&killed.Values.All(value=>value<=1)&&p.ledger.Entities.Count==100000&&p.entityDeadlines.Count==100000,"100 due crates clean at most one per shared frame and preserve all future records");
+   Check(p.historyDeadlineByEntity.Count==100&&p.historyDeadlines.Count==100,"each destroyed entity retains one indexed late-source deadline");
+   clock=1090;p.ScheduleExpiry();Check(p.timer.Jobs.Count==0,"90 second history boundary remains inclusive");clock=1090.001;p.ScheduleExpiry();p.timer.Drain();Check(p.history.Count==0&&p.historyEntities.Count==0&&p.historyDeadlines.Count==0&&p.historyDeadlineByEntity.Count==0,"history cleanup releases exact dead references after original retention");clock=1000;
+  }
+  {
+   var p=new Program();var entity=new LootContainer();var record=p.Add(entity,"box");record.Expires=999;p.IndexEntityDeadline(record);p.ScheduleExpiry();record.Expires=1200;p.SaveCombatRecords(new[]{record});p.timer.Drain();
+   Check(!entity.IsDestroyed&&p.entityDeadlineById[record.Id].At==1200,"extended reward deadline invalidates queued old expiration before destruction");clock=1200;p.ScheduleExpiry();p.timer.Drain();Check(entity.IsDestroyed,"entity expiry uses inclusive deadline");clock=1000;
+   p=new Program();entity=new LootContainer();record=p.Add(entity,"box");record.Expires=999;p.IndexEntityDeadline(record);p.ScheduleExpiry();var newer=new Record{Id=record.Id,Kind="box",EventId="new",Expires=2000};p.TrackCombatRecord(newer);p.escorts[record.Id]=new Escort();int writes=p.writes;entity.IsDestroyed=true;p.OnEntityKill(entity);p.timer.Drain();
+   Check(ReferenceEquals(p.ledger.Entities[record.Id],newer)&&p.entityDeadlineById[record.Id].At==2000&&p.escorts.ContainsKey(record.Id)&&p.writes==writes,"late old-object kill cannot erase replacement record, deadline, escort or append its tombstone");
+   p=new Program();clock=1;for(int i=0;i<1000;i++){var retained=new BaseEntity();p.Add(retained,"marker");retained.IsDestroyed=true;p.OnEntityKill(retained);}clock=1000;p.ScheduleExpiry();int frames=0;
+   while(p.timer.Jobs.Count>0){int before=p.history.Count;p.timer.Step();Check(before-p.history.Count<=128,"history cleanup stays within 128 cheap operations per frame");frames++;}
+   Check(p.history.Count==0&&frames>=8,"large historical cleanup continues across bounded slices");
+   p=new Program();entity=new LootContainer();record=p.Add(entity,"box");record.Expires=999;p.IndexEntityDeadline(record);p.ScheduleExpiry();p.expiryStopped=true;p.timer.Drain();Check(!entity.IsDestroyed&&p.ledger.Entities.ContainsKey(record.Id),"stopped/unloaded continuation cannot touch entities");
+   p=new Program();var npc=new ScientistNPC();p.RegisterNpc("e",npc);var fire=new FireBall();var flame=p.Add(fire,"fire",npc.net.ID.Value);flame.Expires=999;p.IndexEntityDeadline(flame);Check(!p.LiveEmitter(flame)&&p.Damage(new BasePlayer{userID=1},new HitInfo{Initiator=fire}) is false,"expired fire cannot keep damaging players while native removal awaits frame budget");
+  }
+  {
+   var p=new Program();p.TrackCombatRecord(new Record{Id=6000000,EventId="bad-clock",Kind="fire",Expires=double.NaN});p.TrackCombatRecord(new Record{Id=6000001,EventId="due",Kind="fire",Expires=999});p.ScheduleExpiry();p.timer.Drain();Check(p.ledger.Entities.ContainsKey(6000000)&&!p.ledger.Entities.ContainsKey(6000001),"nonfinite transient expiry cannot block the ordered queue");
+   p=new Program();clock=1;for(int i=0;i<50;i++){var dead=new BaseEntity();p.Add(dead,"marker");dead.IsDestroyed=true;p.OnEntityKill(dead);}clock=1000;
+   var slow=new LootContainer();var record=p.Add(slow,"box");record.Expires=999;p.IndexEntityDeadline(record);slow.KillAction=()=>{System.Threading.Thread.Sleep(4);p.OnEntityKill(slow);};p.ScheduleExpiry();int before=0,after=0;
+   while(!slow.IsDestroyed&&p.timer.Jobs.Count>0){before=p.history.Count;p.timer.Step();after=p.history.Count;}
+   Check(slow.IsDestroyed&&before-after<=32&&p.expiryMaxMs>=2,"slow native removal yields before the second history phase and records actual maximum slice");
+   var request=new ConsoleSystem.Arg{Connection=new object()};p.ExpiryPerformance(request);Check(request.Reply==null,"client cannot read server-only performance command");request.Connection=null;p.ExpiryPerformance(request);Check(request.Reply.Contains("maxExpirySliceMs=")&&request.Reply.Contains("deadlines="),"server-only diagnostics report queue and measured slice cost");p.timer.Drain();
+   p=new Program();var failedEntity=new LootContainer();var failedRecord=p.Add(failedEntity,"box");failedRecord.Expires=999;p.IndexEntityDeadline(failedRecord);failedEntity.KillAction=()=>throw new InvalidOperationException("simulated native removal failure");p.ScheduleExpiry();p.timer.Drain();Check(p.expiryStopped&&!p.healthy&&p.ledger.Entities.ContainsKey(failedRecord.Id)&&p.timer.Jobs.Count==0,"native cleanup exception stops work without dropping ownership proof or retrying indefinitely");
+   p=new Program();var oldBoss=new BaseEntity();record=p.Add(oldBoss,"tank");p.Get("e").Bosses.Add(record.Id);var replacement=new Record{Id=record.Id,Kind="tank",EventId="e"};p.TrackCombatRecord(replacement);p.OnEntityKill(oldBoss);Check(p.Get("e")!=null&&ReferenceEquals(p.ledger.Entities[record.Id],replacement),"late old boss hook cannot fail the replacement's active event");
+  }
+  {
+   var p=new Program();var missing=new BaseEntity();var record=p.Add(missing,"fire");p.world.Remove(record.Id);p.EndEvent("e",true);Check(p.historyDeadlines.Count==1,"end schedules exact old-source retention even when native entity no longer resolves");clock=1090.001;p.ScheduleExpiry();p.timer.Drain();Check(p.history.Count==0&&p.historyEntities.Count==0,"missing or ownership-changed native entity cannot leak old history indefinitely");clock=1000;
+  }
   Console.WriteLine("PASS: "+checks+" production combat/settlement handler checks; Unity physics and native HP/death remain game acceptance.");
  }
 '''
@@ -297,9 +335,10 @@ def main():
     assert 'InitializeEscortPosition(' not in member(source, 'TickEscort')
     names = ['TankAttackPrefix', 'InitializeEscortPosition', 'Escort', 'AdvanceEscort', 'RestoreEscort', 'TickEscort', 'DestinationPrefix', 'EscortOrbitPrefix', 'Event', 'NpcSource', 'Record', 'Ledger', 'Rules', 'DeathState', 'Reward', 'Boss',
              'CompleteEvent', 'EndEvent', 'ClearFire', 'LiveEmitter', 'Damage', 'OnEntitySpawned',
-             'Transient', 'FinalizeDeath', 'DeathPrefix', 'DeathFinalizer', 'UpdateEvent', 'CanComplete', 'HasPendingBossDeath', 'CheckCrashTimeout', 'Transfer', 'Container', 'OwnsIndexedContainer', 'ForgetContainers', 'IndexContainers', 'ContainerEntity', 'Source', 'FlameTickPrefix', 'RegisterNpc', 'ForgetNpc', 'OnHelicopterTarget']
+             'Transient', 'FinalizeDeath', 'DeathPrefix', 'DeathFinalizer', 'UpdateEvent', 'CanComplete', 'HasPendingBossDeath', 'CheckCrashTimeout', 'Transfer', 'Container', 'OwnsIndexedContainer', 'ForgetContainers', 'IndexContainers', 'ContainerEntity', 'Source', 'FlameTickPrefix', 'RegisterNpc', 'ForgetNpc', 'OnHelicopterTarget', 'OnEntityKill']
     indexes=source.split('// BEGIN COMBAT EVENT INDEXES')[1].split('// END COMBAT EVENT INDEXES')[0].replace('foreach (ulong id in ids)\n            {', 'foreach (ulong id in ids)\n            { indexVisits++;')
-    code = STUBS + indexes + '\n'.join(member(source, name) for name in names) + '\n}'
+    expiry=source.split('// BEGIN COMBAT EXPIRY WORK')[1].split('// END COMBAT EXPIRY WORK')[0].replace('[ConsoleCommand("mobilecombat.perf")]', '')+(ROOT/'src/shared/RewardFrameBudget.cs').read_text()
+    code = STUBS + indexes + expiry + '\n'.join(member(source, name) for name in names) + '\n}'
     code += LIFECYCLE + '\n'.join(member(source, name) for name in ['RestoreProtection', 'OnPluginLoaded', 'OnPluginUnloaded', 'IsReady']) + '\n}'
     with tempfile.TemporaryDirectory(prefix='mobile-combat-test-') as directory:
         work = Path(directory)

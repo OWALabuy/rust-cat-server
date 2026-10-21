@@ -10,11 +10,14 @@ spec=importlib.util.spec_from_file_location('members',Path(__file__).with_name('
 helper=importlib.util.module_from_spec(spec);spec.loader.exec_module(helper)
 CODE=r'''
 using System;using System.IO;using System.Linq;using System.Collections.Generic;using Newtonsoft.Json;
+static class ConsoleSystem{public class Arg{public object Connection;public void ReplyWith(string value){}}}
 static class Interface{public static class Oxide{public static string DataDirectory;}}
 class Test{
  const string Name="MobileEventCombat"; Ledger ledger;RecordJournal combatJournal;bool combatStorageFailed,healthy=true,cleaning,initialized;int snapshots,resolutions,protection;
- class Entity{public void Kill(){}}Entity Resolve(Record r){resolutions++;return null;}
- class Timer{public int Calls;public void Every(float interval,Action action){Calls++;}}Timer timer=new Timer();void Tick(){}void RestoreProtection(){protection++;}
+ class BaseEntity{public void Kill(){}}BaseEntity Resolve(Record r){resolutions++;return null;}
+ static double Now=>1000;
+ static class Time{public static int frameCount;}Dictionary<BaseEntity,Record> history=new();
+ class Timer{public void Once(float interval,Action callback){}public int Calls;public void Every(float interval,Action action){Calls++;}}Timer timer=new Timer();void Tick(){}void RestoreProtection(){protection++;}
  void PrintError(string value){}
  MEMBERS
  static int checks;static void Check(bool yes,string why){checks++;if(!yes)throw new Exception(why);}
@@ -56,7 +59,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dotnet',default='dotnet');args=parser.parse_args()
     source=(ROOT/'src/plugins/MobileEventCombat.cs').read_text()
     names=('private sealed class Record','private sealed class Ledger','private static bool Reward(','private static bool Boss(','private static bool Transient(','private string CombatPath','private void ValidateCombatRecord(','private void ValidateCombatLedger(','private void OpenCombatJournal(','private void WriteCombatSnapshot(','private bool Save(','private bool SaveCombatRecords(','private void OnServerInitialized(')
-    members=source.split('// BEGIN COMBAT EVENT INDEXES')[1].split('// END COMBAT EVENT INDEXES')[0]+'\n'.join(helper.member(source,name) for name in names)+(ROOT/'src/shared/RecordJournal.cs').read_text()
+    expiry=source.split('// BEGIN COMBAT EXPIRY WORK')[1].split('// END COMBAT EXPIRY WORK')[0].replace('[ConsoleCommand("mobilecombat.perf")]', '')+(ROOT/'src/shared/RewardFrameBudget.cs').read_text()
+    members=expiry+source.split('// BEGIN COMBAT EVENT INDEXES')[1].split('// END COMBAT EVENT INDEXES')[0]+'\n'.join(helper.member(source,name) for name in names)+(ROOT/'src/shared/RecordJournal.cs').read_text()
     members=members.replace('ledger.Sequence = sequence;','snapshots++; ledger.Sequence = sequence;')
     with tempfile.TemporaryDirectory(prefix='combat-persistence-tests-')as folder:
         work=Path(folder);(work/'Program.cs').write_text(CODE.replace(' MEMBERS',members));(work/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>');dll=ROOT/'RustDedicated_Data/Managed/Newtonsoft.Json.dll';(work/'Test.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><NoWarn>0649</NoWarn></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>{dll}</HintPath></Reference></ItemGroup></Project>');subprocess.run([args.dotnet,'run','--project',str(work/'Test.csproj'),'--verbosity','quiet','--',str(work/'data')],check=True)
