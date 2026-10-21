@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.2.3")]
+    [Info("Shop Recycling", "OWALabuy", "0.3.0")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -50,7 +50,8 @@ namespace Oxide.Plugins
         }
         private class Ledger
         {
-            public string Map, Process;
+            public string Map, Process, Epoch;
+            public long Sequence;
             public List<Transaction> Transactions = new List<Transaction>();
         }
         private class Transaction
@@ -174,44 +175,136 @@ namespace Oxide.Plugins
             cmd.AddChatCommand(settings.ChatCommand, this, nameof(OpenChat));
             ledgerPath = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
         }
+        private readonly Dictionary<string, Transaction> transactionsById = new Dictionary<string, Transaction>();
+        private readonly Dictionary<string, int> transactionPositions = new Dictionary<string, int>();
+        private readonly Dictionary<string, HashSet<string>> pendingPlayers = new Dictionary<string, HashSet<string>>(), paidPlayers = new Dictionary<string, HashSet<string>>();
+        private readonly Dictionary<ulong, string> lockedItems = new Dictionary<ulong, string>();
+        private readonly Dictionary<string, List<ulong>> indexedItems = new Dictionary<string, List<ulong>>();
+        private readonly HashSet<string> completedTransactions = new HashSet<string>();
+        private RecordJournal transactionJournal;
+        private static bool Completed(Transaction tx) => tx.Phase == "Done" || tx.Phase == "SavedInProcess";
+        private void UnindexTransaction(Transaction tx)
+        {
+            if (pendingPlayers.TryGetValue(tx.Player, out var pending)) { pending.Remove(tx.Id); if (pending.Count == 0) pendingPlayers.Remove(tx.Player); }
+            if (paidPlayers.TryGetValue(tx.Player, out var paid)) { paid.Remove(tx.Id); if (paid.Count == 0) paidPlayers.Remove(tx.Player); }
+            if (indexedItems.TryGetValue(tx.Id, out var items)) foreach (ulong uid in items)
+                if (lockedItems.TryGetValue(uid, out var id) && id == tx.Id) lockedItems.Remove(uid);
+            indexedItems.Remove(tx.Id); completedTransactions.Remove(tx.Id);
+        }
+        private void IndexTransaction(Transaction tx)
+        {
+            UnindexTransaction(tx);
+            transactionsById[tx.Id] = tx;
+            if (Completed(tx)) { completedTransactions.Add(tx.Id); return; }
+            if (!pendingPlayers.TryGetValue(tx.Player, out var pending)) pendingPlayers.Add(tx.Player, pending = new HashSet<string>());
+            pending.Add(tx.Id);
+            if (tx.Phase == "Paid")
+            { if (!paidPlayers.TryGetValue(tx.Player, out var paid)) paidPlayers.Add(tx.Player, paid = new HashSet<string>()); paid.Add(tx.Id); }
+            var items = new List<ulong>();
+            foreach (var line in tx.Lines)
+            {
+                if (lockedItems.TryGetValue(line.Uid, out var existing) && existing != tx.Id) throw new Exception("Duplicate unsettled item identity.");
+                lockedItems[line.Uid] = tx.Id; items.Add(line.Uid);
+            }
+            indexedItems[tx.Id] = items;
+        }
+        private void RebuildTransactions()
+        {
+            transactionsById.Clear(); transactionPositions.Clear(); pendingPlayers.Clear(); paidPlayers.Clear(); lockedItems.Clear(); indexedItems.Clear(); completedTransactions.Clear();
+            foreach (var tx in ledger.Transactions)
+            {
+                if (tx == null || string.IsNullOrEmpty(tx.Id) || transactionsById.ContainsKey(tx.Id) || !ulong.TryParse(tx.Player, out ulong player) || player == 0 ||
+                    tx.Lines == null || tx.Lines.Any(x => x == null || x.Uid == 0 || x.Amount <= 0 || x.OriginalAmount < x.Amount || string.IsNullOrEmpty(x.Shortname)) ||
+                    !new[] { "Prepared", "Crediting", "Paid", "Done", "SavedInProcess", "Review" }.Contains(tx.Phase) ||
+                    double.IsNaN(tx.Amount) || double.IsInfinity(tx.Amount) || tx.Amount <= 0 || double.IsNaN(tx.Before) || double.IsInfinity(tx.Before) || double.IsNaN(tx.After) || double.IsInfinity(tx.After))
+                    throw new Exception("Invalid transaction ledger identity or value.");
+                transactionPositions.Add(tx.Id, transactionPositions.Count); IndexTransaction(tx);
+            }
+        }
+        private void RemoveTransactionMemory(string id)
+        {
+            if (!transactionPositions.TryGetValue(id, out int index)) return;
+            var tx = ledger.Transactions[index]; UnindexTransaction(tx); transactionsById.Remove(id); transactionPositions.Remove(id);
+            int last = ledger.Transactions.Count - 1;
+            if (index != last) { var moved = ledger.Transactions[last]; ledger.Transactions[index] = moved; transactionPositions[moved.Id] = index; }
+            ledger.Transactions.RemoveAt(last);
+        }
+        private void ReplayTransaction(string key, Newtonsoft.Json.Linq.JToken value)
+        {
+            if (!key.StartsWith("t:", StringComparison.Ordinal)) throw new Exception("Unknown recycling journal key.");
+            string id = key.Substring(2);
+            if (value == null || value.Type == Newtonsoft.Json.Linq.JTokenType.Null) { RemoveTransactionMemory(id); return; }
+            var tx = value.ToObject<Transaction>();
+            if (tx == null || tx.Id != id) throw new Exception("Invalid recycling journal identity.");
+            if (transactionPositions.TryGetValue(id, out int index)) ledger.Transactions[index] = tx;
+            else { transactionPositions.Add(id, ledger.Transactions.Count); ledger.Transactions.Add(tx); }
+        }
         private void OnServerInitialized()
         {
+            ready = healthy = false;
             try
             {
                 string map = SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);
                 if (SaveRestore.SaveCreatedTime == default(DateTime)) throw new Exception("World identity unavailable");
+                string journalPath = Path.ChangeExtension(ledgerPath, ".journal");
                 ledger = File.Exists(ledgerPath) ? JsonConvert.DeserializeObject<Ledger>(File.ReadAllText(ledgerPath)) : new Ledger();
                 if (ledger == null || ledger.Transactions == null) throw new Exception("Invalid transaction ledger");
-                if (ledger.Map != null && ledger.Map != map && ledger.Transactions.Any(x => x.Phase == "Crediting"))
+                RebuildTransactions();
+                if (string.IsNullOrEmpty(ledger.Epoch))
+                {
+                    if (ledger.Sequence != 0 || File.Exists(journalPath) && new FileInfo(journalPath).Length > 0) throw new Exception("Unbound recycling journal.");
+                    ledger.Epoch = Guid.NewGuid().ToString("N"); WriteTransactionSnapshot(0);
+                }
+                if (!Guid.TryParseExact(ledger.Epoch, "N", out _)) throw new Exception("Invalid recycling epoch.");
+                transactionJournal = new RecordJournal(journalPath, ledger.Epoch, ledger.Sequence, ReplayTransaction);
+                RebuildTransactions();
+                if (ledger.Map != null && ledger.Map != map && ledger.Transactions.Any(x => x.Phase == "Crediting" || x.Phase == "Review"))
                     throw new Exception("Unresolved previous-world credit; operator review required");
-                if (ledger.Map != map) ledger = new Ledger { Map = map };
+                if (ledger.Map != map)
+                {
+                    if (ledger.Map != null) File.WriteAllText(ledgerPath + ".previous-world", JsonConvert.SerializeObject(ledger));
+                    ledger = new Ledger { Map = map, Epoch = Guid.NewGuid().ToString("N") };
+                    // Publish the new epoch before old frames can be ignored during replay.
+                    WriteTransactionSnapshot(0);
+                    transactionJournal = new RecordJournal(journalPath, ledger.Epoch, 0, ReplayTransaction);
+                }
                 bool restarted = ledger.Process != System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime().ToString("o");
-                if (!restarted) foreach (var tx in ledger.Transactions.Where(x => x.Phase == "Done")) tx.Phase = "SavedInProcess";
-                else foreach (var tx in ledger.Transactions.Where(x => x.Phase == "Done")) tx.Phase = "Paid";
+                foreach (var tx in ledger.Transactions) if (tx.Phase == "Done") tx.Phase = restarted ? "Paid" : "SavedInProcess";
                 ledger.Process = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime().ToString("o");
-                healthy = true;
-                // Prepared is durable before the credit-attempt state. No money or items changed yet.
                 ledger.Transactions.RemoveAll(x => x.Phase == "Prepared");
-                SaveLedger(); ready = true;
+                RebuildTransactions(); transactionJournal.Checkpoint(WriteTransactionSnapshot, true);
+                healthy = ready = true;
                 foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList).ToArray()) Recover(player);
                 foreach (var player in BasePlayer.activePlayerList) RefreshInventoryButton(player);
                 if (settings.InventoryButton.Enabled) timer.Every(settings.InventoryButton.RefreshSeconds, RefreshInventoryButtons);
             }
             catch (Exception e) { healthy = false; PrintError("Recycling closed: " + e.Message); }
         }
-        private void SaveLedger()
+        private void WriteTransactionSnapshot(long sequence)
         {
+            ledger.Sequence = sequence;
+            string temporary = ledgerPath + ".tmp";
+            using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                var bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(ledger, Formatting.Indented));
+                file.Write(bytes, 0, bytes.Length); file.Flush(true);
+            }
+            if (File.Exists(ledgerPath)) File.Replace(temporary, ledgerPath, ledgerPath + ".bak"); else File.Move(temporary, ledgerPath);
+        }
+        private void SaveLedger(Transaction tx)
+        {
+            if (!healthy || transactionJournal == null) throw new IOException("Recycling storage closed.");
             try
             {
-                string temporary = ledgerPath + ".tmp";
-                using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    var bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(ledger, Formatting.Indented));
-                    file.Write(bytes, 0, bytes.Length); file.Flush(true);
-                }
-                if (File.Exists(ledgerPath)) File.Replace(temporary, ledgerPath, ledgerPath + ".bak");
-                else File.Move(temporary, ledgerPath);
+                if (!transactionPositions.ContainsKey(tx.Id)) transactionPositions.Add(tx.Id, ledger.Transactions.Count - 1);
+                IndexTransaction(tx); transactionJournal.Append("t:" + tx.Id, tx);
             }
+            catch { healthy = false; throw; }
+        }
+        private void RemoveTransaction(Transaction tx)
+        {
+            if (!healthy) throw new IOException("Recycling storage closed.");
+            try { transactionJournal.Append("t:" + tx.Id, null); RemoveTransactionMemory(tx.Id); }
             catch { healthy = false; throw; }
         }
         private void OnPlayerConnected(BasePlayer player) { NextTick(() => { Recover(player); RefreshInventoryButton(player); }); }
@@ -261,19 +354,21 @@ namespace Oxide.Plugins
         {
             if (!ready || !healthy) return;
             // Retain completed receipts until a later world save has captured item removal.
-            var captured = ledger.Transactions.Where(x => (x.Phase == "Done" || x.Phase == "SavedInProcess")).Select(x => x.Id).ToHashSet();
+            var captured = new HashSet<string>(completedTransactions);
             timer.Once(2f, () => RetireSaved(captured));
         }
         private void RetireSaved(HashSet<string> captured)
         {
             if (!ready || !healthy) return;
             if (SaveRestore.IsSaving) { timer.Once(2f, () => RetireSaved(captured)); return; }
-            ledger.Transactions.RemoveAll(x => captured.Contains(x.Id) && (x.Phase == "Done" || x.Phase == "SavedInProcess"));
-            try { SaveLedger(); } catch (Exception e) { PrintError(e.Message); }
+            bool removed = false;
+            foreach (string id in captured) if (transactionsById.TryGetValue(id, out var tx) && Completed(tx)) { RemoveTransactionMemory(id); removed = true; }
+            try { transactionJournal.Checkpoint(WriteTransactionSnapshot, removed); } catch (Exception e) { healthy = false; PrintError(e.Message); }
         }
         private void Unload()
         {
             ready = false;
+            if (healthy) try { transactionJournal?.Checkpoint(WriteTransactionSnapshot); } catch (Exception e) { healthy = false; PrintError(e.Message); }
             foreach (var player in BasePlayer.activePlayerList)
             { CuiHelper.DestroyUi(player, Panel); HideInventoryButton(player); }
             queuedInventoryRefresh.Clear();
@@ -286,7 +381,7 @@ namespace Oxide.Plugins
                 return Msg("ServiceUnavailable", player);
             if (!permission.UserHasPermission(player.UserIDString, settings.Permission)) return Msg("NoPermission", player);
             if (SaveRestore.IsSaving || busy.Contains(player.userID)) return Msg("Busy", player);
-            if (ledger.Transactions.Any(x => x.Player == player.UserIDString && x.Phase != "Done" && x.Phase != "SavedInProcess")) return Msg("Pending", player);
+            if (pendingPlayers.ContainsKey(player.UserIDString)) return Msg("Pending", player);
             return GUIShop.Call<string>("CheckRecyclingAccess", player);
         }
         private static double Payable(double value) { return Math.Floor(value * 100d + 0.00000001d) / 100d; }
@@ -470,13 +565,13 @@ namespace Oxide.Plugins
                 if (!GUIShop.Call<bool>("CanRecyclingCredit", player, amount)) return Msg("BalanceCap", player);
                 tx = new Transaction { Id = Guid.NewGuid().ToString("N"), Player = player.UserIDString, Phase = "Prepared", Amount = amount,
                     Before = before, After = Math.Round(before + amount, 2), Lines = lines };
-                ledger.Transactions.Add(tx); SaveLedger();
-                tx.Phase = "Crediting"; SaveLedger();
+                ledger.Transactions.Add(tx); SaveLedger(tx);
+                tx.Phase = "Crediting"; SaveLedger(tx);
                 object deposited = Economics.Call("Deposit", player.UserIDString, amount);
                 double after = Economics.Call<double>("Balance", player.UserIDString);
                 if (!(deposited is bool && (bool)deposited) || Math.Abs(after - tx.After) > 0.000001d)
                 {
-                    if (Math.Abs(after - before) < 0.000001d) { ledger.Transactions.Remove(tx); SaveLedger(); return Msg("DepositFailed", player); }
+                    if (Math.Abs(after - before) < 0.000001d) { RemoveTransaction(tx); return Msg("DepositFailed", player); }
                     PrintError("Recycling credit needs review: " + tx.Id); return Msg("CreditReview", player);
                 }
                 Economics.Call("SaveData");
@@ -485,8 +580,8 @@ namespace Oxide.Plugins
                 double saved;
                 if (disk == null || !disk.ContainsKey("Balances") || !disk["Balances"].TryGetValue(tx.Player, out saved) || Math.Abs(saved - tx.After) > 0.000001d)
                     throw new Exception("Economics durable credit could not be verified");
-                tx.Phase = "Paid"; SaveLedger();
-                Finish(player, tx); tx.Phase = "Done"; SaveLedger();
+                tx.Phase = "Paid"; SaveLedger(tx);
+                Finish(player, tx); tx.Phase = "Done"; SaveLedger(tx);
                 foreach (var line in lines) GUIShop.Call("RecordRecyclingSale", player, line.Shortname, line.Unit, line.Amount);
                 return null;
             }
@@ -573,22 +668,22 @@ namespace Oxide.Plugins
         private void Recover(BasePlayer player)
         {
             if (!ready || !healthy || player?.inventory?.containerMain == null) return;
-            var pending = ledger.Transactions.Where(x => x.Player == player.UserIDString && x.Phase == "Paid").ToArray();
+            var pending = paidPlayers.TryGetValue(player.UserIDString, out var paid) ? paid.Select(id => transactionsById[id]).ToArray() : Array.Empty<Transaction>();
             if (pending.Length == 0) return;
             var ids = new HashSet<ulong>(pending.SelectMany(x => x.Lines).Select(x => x.Uid));
             var restored = ItemManager.GetAllItems().Where(x => x != null && ids.Contains(x.uid.Value)).GroupBy(x => x.uid.Value).ToDictionary(x => x.Key, x => x.First());
             busy.Add(player.userID);
             foreach (var tx in pending)
             {
-                try { Finish(player, tx, restored); tx.Phase = "Done"; SaveLedger(); }
-                catch (Exception e) { tx.Phase = "Review"; try { SaveLedger(); } catch { } PrintError("Recovery paused " + tx.Id + ": " + e.Message); }
+                try { Finish(player, tx, restored); tx.Phase = "Done"; SaveLedger(tx); }
+                catch (Exception e) { tx.Phase = "Review"; try { SaveLedger(tx); } catch { } PrintError("Recovery paused " + tx.Id + ": " + e.Message); if (!healthy) break; }
             }
             busy.Remove(player.userID);
         }
         private object CanMoveItem(Item item, PlayerInventory inventory, ItemContainerId target, int slot, int amount)
         {
-            if (!ready || item == null || inventory == null || busy.Count > 0) return null;
-            if (ledger.Transactions.Any(x => x.Phase != "Done" && x.Phase != "SavedInProcess" && x.Lines.Any(y => y.Uid == item.uid.Value))) return false;
+            if (!ready || item == null || inventory == null) return null;
+            if (lockedItems.TryGetValue(item.uid.Value, out var id) && transactionsById.TryGetValue(id, out var tx) && !busy.Contains(ulong.Parse(tx.Player))) return false;
             return null;
         }
         [ConsoleCommand("recycling.catalogcheck")]
@@ -603,13 +698,13 @@ namespace Oxide.Plugins
         {
             if (arg.Player() != null && !arg.Player().IsAdmin) return;
             if (!healthy || ledger == null) { arg.ReplyWith("Ledger unhealthy; restore storage first."); return; }
-            var tx = ledger.Transactions.FirstOrDefault(x => x.Id == arg.GetString(0));
+            var tx = transactionsById.TryGetValue(arg.GetString(0), out var found) ? found : null;
             if (tx == null || (tx.Phase != "Crediting" && tx.Phase != "Review")) { arg.ReplyWith("No reviewable transaction."); return; }
             string action = arg.GetString(1);
             var player = BasePlayer.FindByID(ulong.Parse(tx.Player)) ?? BasePlayer.FindSleeping(ulong.Parse(tx.Player));
             if (action == "paid")
             {
-                tx.Phase = "Paid"; SaveLedger(); if (player != null) Recover(player);
+                tx.Phase = "Paid"; SaveLedger(tx); if (player != null) Recover(player);
                 arg.ReplyWith("Recorded operator-confirmed paid credit. No currency added.");
             }
             else if (action == "cancel" && Math.Abs(Economics.Call<double>("Balance", tx.Player) - tx.Before) < .000001d)
@@ -617,7 +712,7 @@ namespace Oxide.Plugins
                 if (player == null || tx.Lines.Any(x => !new[] { player.inventory.containerMain, player.inventory.containerBelt, player.inventory.containerWear }
                     .Where(y => y != null).SelectMany(y => y.itemList).Any(y => y.uid.Value == x.Uid && y.amount == x.OriginalAmount && y.info.shortname == x.Shortname)))
                 { arg.ReplyWith("Cannot cancel: original inventory not intact."); return; }
-                ledger.Transactions.Remove(tx); SaveLedger(); arg.ReplyWith("Cancelled operator-reviewed unchanged credit/inventory.");
+                RemoveTransaction(tx); arg.ReplyWith("Cancelled operator-reviewed unchanged credit/inventory.");
             }
             else { arg.ReplyWith("Use recycling.resolve <transaction> paid|cancel after checking Economics logs."); return; }
             PrintWarning("Operator reconciled recycling transaction " + tx.Id + " as " + action);
@@ -630,7 +725,102 @@ namespace Oxide.Plugins
             arg.ReplyWith("Recycling enabled=" + settings.Enabled + " ready=" + ready + " healthy=" + healthy
                 + " default_access=" + permission.GroupHasPermission("default", settings.Permission)
                 + " inventory_button=" + settings.InventoryButton.Enabled + " button_viewers=" + inventoryButtons.Count
-                + " defaults=" + settings.DefaultSellShortnames.Count + " pending=" + (ledger?.Transactions.Count(x => x.Phase != "Done" && x.Phase != "SavedInProcess") ?? 0));
+                + " defaults=" + settings.DefaultSellShortnames.Count + " pending=" + pendingPlayers.Sum(x => x.Value.Count));
         }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                var frame = Newtonsoft.Json.JsonConvert.DeserializeObject<Frame>(System.Text.Encoding.UTF8.GetString(payload));
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }
