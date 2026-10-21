@@ -49,6 +49,7 @@ class Test{
  BaseEntity Entity(ulong id)=>live.TryGetValue(id,out var e)?e:null;
  void PrintWarning(string m){Warnings++;}
  bool Save(){if(FailSave)healthy=false;return healthy;}
+ void RemoveConvoyRecord(ulong id,Record expected){if(ledger.Entities.TryGetValue(id,out var current)&&ReferenceEquals(current,expected))ledger.Entities.Remove(id);}
  BaseEntity Spawn(string prefab,Vector3 position,string kind){Attempts++;if(FailSpawns.Contains(prefab))throw new Exception("injected spawn error");return Add(prefab);}
  BaseEntity Add(string prefab){BaseEntity e=prefab==NameMarkerPrefab?new VendingMachineMapMarker():new MapMarkerGenericRadius();e.PrefabName=prefab;e.OwnerID=99;e.net.ID.Value=++serial;live[serial]=e;ledger.Entities[serial]=new Record{Kind="marker",Prefab=prefab};return e;}
  PRODUCTION_HANDLERS

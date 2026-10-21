@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
+using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Plugins;
 using UnityEngine;
@@ -10,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("ConvoyEvent", "PVE Server", "0.2.23")]
+    [Info("ConvoyEvent", "PVE Server", "0.3.0")]
     [Description("Independent road convoy prototype; automatic scheduling defaults off; requires in-game acceptance.")]
     public class ConvoyEvent : RustPlugin
     {
@@ -21,6 +22,10 @@ namespace Oxide.Plugins
         private const string HeavyNpcPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab";
         private const string NpcPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab";
         private static ConvoyEvent instance;
+        private RecordJournal convoyJournal;
+        private readonly Dictionary<ulong, Record> dirtyRecords = new Dictionary<ulong, Record>();
+        private readonly Dictionary<string, object> dirtyCombatEvents = new Dictionary<string, object>();
+        private string ConvoyPath => System.IO.Path.Combine(Interface.Oxide.DataDirectory, DataFile + ".json");
         private static Record corpseDrop, npcDeathScope;
         private sealed class NpcCorpseContext
         {
@@ -246,12 +251,15 @@ namespace Oxide.Plugins
             public bool Dead, Populated, Filled;
             public bool HasCargoMount;
             public ulong CargoParent;
-            public Vector3 CargoLocalPosition;
-            public Quaternion CargoLocalRotation;
+            [JsonConverter(typeof(CargoJson))] public Vector3 CargoLocalPosition;
+            [JsonConverter(typeof(CargoJson))] public Quaternion CargoLocalRotation;
             public List<ulong> Members = new List<ulong>();
         }
         public sealed class Ledger
         {
+            public int Version = 1;
+            public string Epoch;
+            public long Sequence;
             public Run Current;
             public Dictionary<string, double> CombatEvents = new Dictionary<string, double>();
             public Dictionary<ulong, Record> Entities = new Dictionary<ulong, Record>();
@@ -260,6 +268,33 @@ namespace Oxide.Plugins
             public bool Announced;
             public string LastEndReason, LastEndMovement, LastBlockReason;
             public double LastEndTime;
+        }
+        private sealed class ConvoyState
+        {
+            [JsonProperty(Required = Required.AllowNull)] public Run Current;
+            [JsonProperty(Required = Required.Always)] public double NextStart, LastEndTime;
+            [JsonProperty(Required = Required.Always)] public string NextTier;
+            [JsonProperty(Required = Required.Always)] public bool Announced;
+            [JsonProperty(Required = Required.AllowNull)] public string LastEndReason, LastEndMovement, LastBlockReason;
+        }
+        // Local reuse of the train/MeteorShower finite-coordinate format; no Unity computed properties.
+        private sealed class CargoJson : JsonConverter
+        {
+            public override bool CanConvert(Type type) => type == typeof(Vector3) || type == typeof(Quaternion);
+            public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+            {
+                Vector3 v; Quaternion q = default(Quaternion); bool rotation = value is Quaternion;
+                if (rotation) { q = (Quaternion)value; v = new Vector3(q.x, q.y, q.z); } else v = (Vector3)value;
+                writer.WriteStartObject(); writer.WritePropertyName("x"); writer.WriteValue(v.x); writer.WritePropertyName("y"); writer.WriteValue(v.y);
+                writer.WritePropertyName("z"); writer.WriteValue(v.z); if (rotation) { writer.WritePropertyName("w"); writer.WriteValue(q.w); } writer.WriteEndObject();
+            }
+            public override object ReadJson(JsonReader reader, Type type, object existing, JsonSerializer serializer)
+            {
+                var obj = Newtonsoft.Json.Linq.JObject.Load(reader); float x = (float)obj["x"], y = (float)obj["y"], z = (float)obj["z"];
+                if (!FiniteConvoy(x) || !FiniteConvoy(y) || !FiniteConvoy(z)) throw new JsonSerializationException("Invalid cargo coordinate");
+                if (type == typeof(Vector3)) return new Vector3(x, y, z);
+                float w = (float)obj["w"]; if (!FiniteConvoy(w)) throw new JsonSerializationException("Invalid cargo rotation"); return new Quaternion(x, y, z, w);
+            }
         }
         public sealed class Settings
         {
@@ -277,14 +312,119 @@ namespace Oxide.Plugins
             instance = this;
             try { settings = Config.ReadObject<Settings>(); if (settings == null || settings.SpeedMetresPerSecond < 1 || settings.SpeedMetresPerSecond > 6) throw new Exception("Invalid config"); Rules.ValidateTierWeights(settings.AutomaticTierWeights); }
             catch (Exception ex) { PrintError(ex.Message); settings = new Settings(); }
-            try { ledger = Interface.Oxide.DataFileSystem.ReadObject<Ledger>(DataFile) ?? new Ledger(); healthy = ledger.Entities != null; }
-            catch (Exception ex) { PrintError("Ledger unreadable; fail closed: " + ex.Message); }
+            try { ledger = System.IO.File.Exists(ConvoyPath) ? JsonConvert.DeserializeObject<Ledger>(System.IO.File.ReadAllText(ConvoyPath)) : new Ledger(); OpenConvoyJournal(); healthy = true; }
+            catch (Exception ex) { ledger = null; healthy = false; PrintError("Ledger unreadable; fail closed: " + ex.Message); }
         }
         private bool Save()
         {
-            if (!healthy) return false;
-            try { Interface.Oxide.DataFileSystem.WriteObject(DataFile, ledger); return true; }
+            if (!healthy || convoyJournal == null) return false;
+            try
+            {
+                var state = ConvoyMetadata(); ValidateConvoyState(state);
+                var values = new Dictionary<string, object> { ["state"] = state };
+                foreach (var pair in dirtyRecords)
+                {
+                    if (pair.Value != null)
+                    {
+                        ValidateConvoyRecord(pair.Key, pair.Value);
+                        if (!ledger.Entities.TryGetValue(pair.Key, out var current) || !ReferenceEquals(current, pair.Value)) throw new Exception("Replaced convoy record");
+                    }
+                    else if (ledger.Entities.ContainsKey(pair.Key)) throw new Exception("Convoy tombstone still has current record");
+                    values.Add(pair.Key.ToString(System.Globalization.CultureInfo.InvariantCulture), pair.Value);
+                }
+                foreach (var pair in dirtyCombatEvents) values.Add("e:" + pair.Key, pair.Value);
+                convoyJournal.Append(values); dirtyRecords.Clear(); dirtyCombatEvents.Clear(); return true;
+            }
             catch (Exception ex) { healthy = false; PrintError("Storage failure: " + ex.Message); return false; }
+        }
+        private void MarkConvoyRecord(Record record)
+        { if (record != null && record.Id != 0 && ledger.Entities.TryGetValue(record.Id, out var current) && ReferenceEquals(current, record)) dirtyRecords[record.Id] = record; }
+        private void RemoveConvoyRecord(ulong id, Record expected)
+        { if (ledger.Entities.TryGetValue(id, out var current) && ReferenceEquals(current, expected)) { ledger.Entities.Remove(id); dirtyRecords[id] = null; } }
+        private void SetCombatEvent(string id, double? time)
+        {
+            if (!healthy) return;
+            if (string.IsNullOrEmpty(id) || time.HasValue && (!FiniteConvoy(time.Value) || time.Value < 0)) throw new Exception("Invalid convoy combat event");
+            if (time.HasValue) ledger.CombatEvents[id] = time.Value; else ledger.CombatEvents.Remove(id);
+            dirtyCombatEvents[id] = time.HasValue ? (object)time.Value : null;
+            if (dirtyCombatEvents.Count >= 128) Save();
+        }
+        private ConvoyState ConvoyMetadata()
+        {
+            return new ConvoyState { Current = Current, NextStart = ledger.NextStart, NextTier = ledger.NextTier, Announced = ledger.Announced,
+                LastEndReason = ledger.LastEndReason, LastEndMovement = ledger.LastEndMovement, LastBlockReason = ledger.LastBlockReason, LastEndTime = ledger.LastEndTime };
+        }
+        private static bool FiniteConvoy(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+        private static bool ConvoyTier(string tier) => tier == "normal" || tier == "elite" || tier == "heavy" || tier == "hell";
+        private static void ValidateConvoyState(ConvoyState state)
+        {
+            if (state == null || !ConvoyTier(state.NextTier) || !FiniteConvoy(state.NextStart) || state.NextStart < 0 || !FiniteConvoy(state.LastEndTime) || state.LastEndTime < 0) throw new Exception("Invalid convoy schedule");
+            var r = state.Current;
+            if (r != null && (string.IsNullOrEmpty(r.Id) || !ConvoyTier(r.Tier) || !Enum.IsDefined(typeof(Phase), r.Phase) || r.ExpectedNpcs < 0 ||
+                r.Bosses == null || r.DefeatedBosses == null || r.NpcCar == null || r.NpcSlot == null || r.Members == null || r.Defeated == null || r.MilitaryBoxes == null ||
+                r.Npcs == null || r.Cars == null || r.Boxes == null || !FiniteConvoy(r.PatrolSeconds) || !FiniteConvoy(r.AbsentSince) || !FiniteConvoy(r.LootUntil) ||
+                !FiniteConvoy(r.ReturnUntil) || !FiniteConvoy(r.PrepareUntil))) throw new Exception("Invalid convoy run");
+        }
+        private static void ValidateConvoyRecord(ulong id, Record record)
+        {
+            if (id == 0 || record == null || record.Id != id || record.Token == 0 || string.IsNullOrEmpty(record.Event) || string.IsNullOrEmpty(record.Prefab) || record.Members == null ||
+                record.Kind != "npc" && record.Kind != "car" && record.Kind != "part" && record.Kind != "box" && record.Kind != "corpse" && record.Kind != "marker" ||
+                !FiniteConvoy(record.CargoLocalPosition.x) || !FiniteConvoy(record.CargoLocalPosition.y) || !FiniteConvoy(record.CargoLocalPosition.z) ||
+                !FiniteConvoy(record.CargoLocalRotation.x) || !FiniteConvoy(record.CargoLocalRotation.y) || !FiniteConvoy(record.CargoLocalRotation.z) || !FiniteConvoy(record.CargoLocalRotation.w)) throw new Exception("Invalid convoy record");
+        }
+        private void ValidateConvoyLedger()
+        {
+            if (ledger == null || ledger.Version != 1 || ledger.Sequence < 0 || ledger.Entities == null || ledger.CombatEvents == null ||
+                ledger.CombatEvents.Any(pair => string.IsNullOrEmpty(pair.Key) || !FiniteConvoy(pair.Value) || pair.Value < 0)) throw new Exception("Invalid convoy ledger");
+            ValidateConvoyState(ConvoyMetadata()); foreach (var pair in ledger.Entities) ValidateConvoyRecord(pair.Key, pair.Value);
+        }
+        private void OpenConvoyJournal()
+        {
+            ValidateConvoyLedger(); string path = System.IO.Path.ChangeExtension(ConvoyPath, ".journal");
+            if (string.IsNullOrEmpty(ledger.Epoch))
+            {
+                if (ledger.Sequence != 0 || System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length > 0) throw new Exception("Convoy journal identity snapshot missing");
+                ledger.Epoch = Guid.NewGuid().ToString("N"); WriteConvoySnapshot(0);
+            }
+            if (!Guid.TryParseExact(ledger.Epoch, "N", out _)) throw new Exception("Invalid convoy journal identity");
+            convoyJournal = new RecordJournal(path, ledger.Epoch, ledger.Sequence, (key, value) =>
+            {
+                if (key == "state")
+                {
+                    var state = value.ToObject<ConvoyState>(); ValidateConvoyState(state);
+                    ledger.Current = state.Current; ledger.NextStart = state.NextStart; ledger.NextTier = state.NextTier; ledger.Announced = state.Announced;
+                    ledger.LastEndReason = state.LastEndReason; ledger.LastEndMovement = state.LastEndMovement; ledger.LastBlockReason = state.LastBlockReason; ledger.LastEndTime = state.LastEndTime; return;
+                }
+                if (key.StartsWith("e:", StringComparison.Ordinal))
+                {
+                    if (key.Length <= 2) throw new Exception("Invalid convoy event key");
+                    if (value.Type == Newtonsoft.Json.Linq.JTokenType.Null) ledger.CombatEvents.Remove(key.Substring(2));
+                    else { if (value.Type != Newtonsoft.Json.Linq.JTokenType.Integer && value.Type != Newtonsoft.Json.Linq.JTokenType.Float) throw new Exception("Invalid convoy event time type"); double time = value.ToObject<double>(); if (!FiniteConvoy(time) || time < 0) throw new Exception("Invalid convoy event time"); ledger.CombatEvents[key.Substring(2)] = time; } return;
+                }
+                if (!ulong.TryParse(key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out ulong id) || id == 0) throw new Exception("Invalid convoy record key");
+                if (value.Type == Newtonsoft.Json.Linq.JTokenType.Null) { ledger.Entities.Remove(id); return; }
+                var record = value.ToObject<Record>(); ValidateConvoyRecord(id, record); ledger.Entities[id] = record;
+            });
+            ValidateConvoyLedger(); convoyJournal.Checkpoint(WriteConvoySnapshot);
+        }
+        private void WriteConvoySnapshot(long sequence)
+        {
+            ledger.Sequence = sequence; System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ConvoyPath));
+            string temporary = ConvoyPath + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(ledger));
+                using (var stream = new System.IO.FileStream(temporary, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
+                { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+                if (System.IO.File.Exists(ConvoyPath)) System.IO.File.Replace(temporary, ConvoyPath, null); else System.IO.File.Move(temporary, ConvoyPath);
+            }
+            finally { if (System.IO.File.Exists(temporary)) System.IO.File.Delete(temporary); }
+        }
+        private bool CheckpointConvoy(bool force = false)
+        {
+            if (!healthy || convoyJournal == null) return false;
+            try { convoyJournal.Checkpoint(WriteConvoySnapshot, force || dirtyRecords.Count > 0 || dirtyCombatEvents.Count > 0); dirtyRecords.Clear(); dirtyCombatEvents.Clear(); return true; }
+            catch (Exception ex) { healthy = false; PrintError("Convoy snapshot locked: " + ex.Message); return false; }
         }
         private void OnServerInitialized()
         {
@@ -293,12 +433,15 @@ namespace Oxide.Plugins
             {
                 var entity = BaseNetworkable.serverEntities.Find(new NetworkableId(pair.Key)) as BaseEntity;
                 if (entity != null && entity.OwnerID == pair.Value.Token && entity.PrefabName == pair.Value.Prefab) { live[pair.Key] = entity; IndexContainers(entity); }
-                else ledger.Entities.Remove(pair.Key);
+                else RemoveConvoyRecord(pair.Key, pair.Value);
             }
+            if (!CheckpointConvoy(true))
+            { if (Current != null) Finish("存储故障，恢复清理中断场次", true); return; }
             // Interrupted runs abort without replacing guards or rerolling cargo. Historical NPC corpses remain protected.
             if (Current != null) Finish("重载后本场安全撤离，不补发奖励", true);
             foreach (var eventId in ledger.CombatEvents.Keys.ToArray()) MobileEventCombat?.Call("EndEvent", eventId, true);
-            ledger.CombatEvents.Clear(); Save();
+            foreach (string id in ledger.CombatEvents.Keys.ToArray()) SetCombatEvent(id, null);
+            if (!Save()) return;
             patched = InstallPatches();
             if (ledger.NextStart <= 0) Schedule();
             RefreshScheduledTier();
@@ -476,7 +619,7 @@ namespace Oxide.Plugins
             ledger.Current = new Run { Tier = tier.Key, ExpectedNpcs = tier.Npcs, PrepareUntil = Now + 30 }; if (!Save()) return;
             center = RoadPoint(road,distance - travelDirection * (tier.Vehicles.Length - 1) * 6);
             if (!(MobileEventCombat.Call("RegisterEvent", Current.Id, this, tier.Key, center) is bool registered && registered)) { Finish("战斗组件拒绝登记"); return; }
-            ledger.CombatEvents[Current.Id] = Now; Save();
+            SetCombatEvent(Current.Id, Now); if (!Save()) { Finish("战斗组件登记保存失败"); return; }
             spawning = true;
             try
             {
@@ -579,6 +722,7 @@ namespace Oxide.Plugins
             {
                 record.HasCargoMount=true; record.CargoParent=vehicle.net.ID.Value;
                 record.CargoLocalPosition=local; record.CargoLocalRotation=Quaternion.identity;
+                MarkConvoyRecord(record);
                 if (!Save()) throw new Exception("Cargo mount could not be persisted");
             }
         }
@@ -758,7 +902,7 @@ namespace Oxide.Plugins
             StopPatrolDriver();
             if (!ApplyDeployment(landings)) { player.ChatMessage("守军本次下车未成功，活动保留，请稍后重试。"); return false; }
             ResetPatrolWaits();
-            foreach (var record in ledger.Entities.Values.Where(x => x.Event == Current.Id && x.Kind != "corpse")) record.Members = members.ToList();
+            foreach (var record in ledger.Entities.Values.Where(x => x.Event == Current.Id && x.Kind != "corpse")) { record.Members = members.ToList(); MarkConvoyRecord(record); }
             if (!Save() || !SyncCombat(true)) { Finish("无法保存或同步认领"); return false; }
             UpdateMarkers(); PrintToChat(CurrentTier.Name + "装甲车队已被队伍认领，战区150米；守军和Boss全清后开主箱。"); return true;
         }
@@ -846,7 +990,7 @@ namespace Oxide.Plugins
                 {
                     box.CancelInvoke(box.SpawnLoot);
                     if (box.inventory == null || box.inventory.itemList.Count == 0) throw new Exception("Reward pool produced empty cargo; attempted=" + record.Populated + "; inventory=" + (box.inventory != null) + "; capacity=" + (box.inventory?.capacity ?? -1) + "; initialLoot=" + box.initialLootSpawn);
-                    record.Filled = true; Save();
+                    record.Filled = true; MarkConvoyRecord(record); if (!Save()) throw new Exception("Cargo population state was not committed");
                 }
                 return e;
             }
@@ -858,6 +1002,7 @@ namespace Oxide.Plugins
             if (e.net == null) throw new Exception("Missing entity ID");
             record.Id = e.net.ID.Value; e.OwnerID = record.Token;
             ledger.Entities[record.Id] = record; live[record.Id] = e; IndexContainers(e);
+            MarkConvoyRecord(record);
             if (record.Kind == "npc") npcHistory[e] = record;
             if (record.Kind == "npc" || record.Kind == "car" || record.Kind == "part" || record.Kind == "box") nextContactRefresh = 0;
             if (!Save()) throw new Exception("Entity registration not durable");
@@ -2575,9 +2720,10 @@ namespace Oxide.Plugins
         private object OnNpcTarget(BaseEntity npc, BaseEntity target) => Find(npc)?.Kind == "npc" && (!Fighter(target as BasePlayer) || !Rules.GuardInZone(Vector3.Distance(npc.transform.position, center)) || npc is ScientistNPC scientist && !scientist.CanSeeTarget(target)) ? (object)true : null;
         private void OnEntityDeath(ScientistNPC npc, HitInfo hit)
         {
-            var r = FindExact(npc); if (r?.Kind != "npc" || cleaning) return;
+            var r = FindExact(npc); if (r?.Kind != "npc" || cleaning || r.Event != Current?.Id) return;
             if (!GuardAttack(npc,r,hit)) { Finish("守军异常死亡"); return; }
             r.Dead = true; r.Members = Current.Members.ToList();
+            MarkConvoyRecord(r);
             if (!Rules.Defeat(Current, r.Id, Now) || !Save()) return;
             TryComplete();
         }
@@ -2587,7 +2733,7 @@ namespace Oxide.Plugins
             var copy = new Record { Event = r.Event, Kind = "corpse", Prefab = corpse.PrefabName, Members = r.Members.ToList(), Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63) };
             pending[corpse] = copy; corpse.OwnerID = copy.Token; IndexContainers(corpse);
             if (corpse.net != null) { Attach(corpse, copy); pending.Remove(corpse); }
-            NextTick(() => { copy.Filled = true; Save(); });
+            NextTick(() => { copy.Filled = true; MarkConvoyRecord(copy); Save(); });
             return null;
         }
         private void OnEntitySpawned(BaseEntity e)
@@ -2596,18 +2742,18 @@ namespace Oxide.Plugins
             if (corpseDrop != null && e is DroppedItemContainer)
             {
                 var copy = new Record { Event = corpseDrop.Event, Kind = "corpse", Prefab = e.PrefabName, Members = corpseDrop.Members.ToList(), Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63) };
-                Attach(e, copy); NextTick(() => { copy.Filled = true; Save(); });
+                Attach(e, copy); NextTick(() => { copy.Filled = true; MarkConvoyRecord(copy); Save(); });
             }
         }
         private void OnEntityKill(BaseNetworkable e)
         {
             var entity = e as BaseEntity; var r = FindExact(entity); if (r == null) return;
-            ForgetContainers(entity); live.Remove(r.Id);
+            ForgetContainers(entity); if (live.TryGetValue(r.Id, out var tracked) && ReferenceEquals(tracked, entity)) live.Remove(r.Id);
             bool emptyCargo = r.Kind == "box" && Current?.Phase == Phase.Looting && entity is LootContainer cargo && cargo.inventory != null && cargo.inventory.itemList.Count == 0;
             if (!cleaning && !spawning && Current?.Id == r.Event && !r.Dead && !emptyCargo && (r.Kind == "npc" || r.Kind == "car" || r.Kind == "box"))
                 { string eventId = r.Event; NextTick(() => { if (Rules.SameEvent(eventId, Current?.Id, cleaning)) Finish("活动实体异常消失"); }); }
             // Dead NPC record remains until corpse creation completes.
-            if (r.Kind != "npc") ledger.Entities.Remove(r.Id);
+            if (r.Kind != "npc") RemoveConvoyRecord(r.Id, r);
             if (!cleaning) Save();
         }
         private void SetCrate(HackableLockedCrate box, bool unlocked)
@@ -2656,7 +2802,7 @@ namespace Oxide.Plugins
             {
                 if (ValidMarker(pair.Key, pair.Value, Entity(pair.Key))) continue;
                 // A reused ID or changed owner is not ours to destroy.
-                ledger.Entities.Remove(pair.Key); live.Remove(pair.Key); changed = true;
+                RemoveConvoyRecord(pair.Key, pair.Value); if (!ledger.Entities.ContainsKey(pair.Key)) live.Remove(pair.Key); changed = true;
             }
             if (changed && !Save()) return;
             if (Now >= nextMarkerRecovery)
@@ -2831,7 +2977,7 @@ namespace Oxide.Plugins
         private static bool PushedHurtTriggerPrefix(TriggerHurtNotChild __instance)
         { return instance == null || instance.ProtectedPushedCar(__instance.SourceEntity) == null; }
         private static bool SpawnLootPrefix(LootContainer __instance)
-        { var r = instance?.Find(__instance); if (r?.Kind != "box") return true; if (r.Populated) return false; r.Populated = true; return true; }
+        { var r = instance?.Find(__instance); if (r?.Kind != "box") return true; if (r.Populated) return false; r.Populated = true; instance.MarkConvoyRecord(r); return true; }
         private static void DestinationPrefix(BaseNavigator __instance, ref Vector3 __0)
         {
             if (instance?.Find(__instance.BaseEntity)?.Kind != "npc") return;
@@ -2867,8 +3013,8 @@ namespace Oxide.Plugins
             {
                 ClearCombatZone(); ResetBoarding(); ResetCoverRecovery();
                 MobileEventCombat?.Call("EndEvent", id, maintenance);
-                ledger.CombatEvents[id] = Now;
-                foreach (var old in ledger.CombatEvents.Where(p => Now - p.Value > 86400).Select(p => p.Key).ToArray()) ledger.CombatEvents.Remove(old);
+                SetCombatEvent(id, Now);
+                foreach (var old in ledger.CombatEvents.Where(p => Now - p.Value > 86400).Select(p => p.Key).ToArray()) SetCombatEvent(old, null);
                 // Player entities may become children while standing on moving vehicles. Never kill them with a parent.
                 foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList).Where(p => p != null && !p.IsNpc).ToArray())
                 {
@@ -2889,7 +3035,7 @@ namespace Oxide.Plugins
                         if (e is DroppedItemContainer bag) bag.inventory?.Clear();
                         e.Kill();
                     }
-                    ForgetContainers(e); live.Remove(pair.Key); ledger.Entities.Remove(pair.Key);
+                    ForgetContainers(e); RemoveConvoyRecord(pair.Key, pair.Value); if (!ledger.Entities.ContainsKey(pair.Key)) live.Remove(pair.Key);
                 }
                 RestoreOwnedContacts();
                 ledger.Current = null; road = null; localDetour=null; npcHistory.Clear();
@@ -2899,7 +3045,7 @@ namespace Oxide.Plugins
             }
             finally { cleaning = false; Save(); }
         }
-        private void OnServerSave() => Save();
+        private void OnServerSave() => CheckpointConvoy(Current != null);
         private void OnPluginUnloaded(Plugin p) { if (p == PreventLooting || p == TruePVE || p == BetterLoot || p == MobileEventCombat) { patched = false; Finish("依赖卸载"); } }
         // Read-only native scene validation. Explicit dimensions must match the intended whole-formation hull.
         [ConsoleCommand("convoyevent.plantransit")]
@@ -2987,7 +3133,7 @@ namespace Oxide.Plugins
                 {
                     Finish("插件卸载", true);
                     foreach (var eventId in ledger.CombatEvents.Keys.ToArray()) MobileEventCombat?.Call("EndEvent", eventId, true);
-                    ledger.CombatEvents.Clear();
+                    foreach (string id in ledger.CombatEvents.Keys.ToArray()) SetCombatEvent(id, null);
                     // Confirmed maintenance rule: clear registered NPC corpses and derived bags before their protection disappears.
                     cleaning = true;
                     foreach (var pair in ledger.Entities.Where(x => x.Value.Kind == "corpse").ToArray())
@@ -3001,9 +3147,9 @@ namespace Oxide.Plugins
                             if (e is DroppedItemContainer bag) bag.inventory?.Clear();
                             e.Kill();
                         }
-                        ledger.Entities.Remove(pair.Key);
+                        RemoveConvoyRecord(pair.Key, pair.Value);
                     }
-                    cleaning = false; Save();
+                    cleaning = false; CheckpointConvoy(true);
                 }
             }
             finally
@@ -3013,5 +3159,132 @@ namespace Oxide.Plugins
                 finally { pushes.Clear(); try { harmony?.UnpatchAll(PatchId); } finally { instance=null; } }
             }
         }
+// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
+// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
+// Only plain record values cross this boundary; no game objects or background threads.
+private sealed class RecordJournal
+{
+    private const int MaximumRecordBytes = 1024 * 1024;
+    private const long MaximumJournalBytes = 64L * 1024 * 1024;
+    private readonly string path, scope;
+    private bool dirty, faulted, incompleteTail;
+    public long Sequence { get; private set; }
+    public long Bytes { get; private set; }
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    // Keep encoded decimal digits without sacrificing very small/large game floats.
+    // The default JToken reader also interprets ISO-looking player/item names as dates.
+    private sealed class RecordReader : Newtonsoft.Json.JsonTextReader
+    {
+        private readonly string json;
+        private int line = 1, lineStart;
+        public RecordReader(string value) : base(new System.IO.StringReader(value))
+        { json = value; DateParseHandling = Newtonsoft.Json.DateParseHandling.None; CloseInput = true; }
+        private static bool NumberCharacter(char value)
+        { return value >= '0' && value <= '9' || value == '+' || value == '-' || value == '.' || value == 'e' || value == 'E'; }
+        public override bool Read()
+        {
+            bool result = base.Read();
+            if (!result || TokenType != Newtonsoft.Json.JsonToken.Float || !(Value is double)) return result;
+            while (line < LineNumber && lineStart < json.Length)
+            {
+                while (lineStart < json.Length && json[lineStart] != '\r' && json[lineStart] != '\n') lineStart++;
+                if (lineStart < json.Length && json[lineStart++] == '\r' && lineStart < json.Length && json[lineStart] == '\n') lineStart++;
+                line++;
+            }
+            int end = lineStart + LinePosition, start = end;
+            if (end > json.Length) return result;
+            while (start > lineStart && NumberCharacter(json[start - 1])) start--;
+            if (start < end && decimal.TryParse(json.Substring(start, end - start), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out decimal exact) && exact != 0 && (double)exact == (double)Value)
+                SetToken(Newtonsoft.Json.JsonToken.Float, exact, false);
+            return result;
+        }
+    }
+    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
+    {
+        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
+        path = file; scope = identity; Sequence = checkpoint;
+        if (!System.IO.File.Exists(path)) return;
+        using (var stream = System.IO.File.OpenRead(path))
+        using (var reader = new System.IO.BinaryReader(stream))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            Bytes = stream.Length;
+            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
+            dirty = Bytes > 0;
+            while (stream.Position < stream.Length)
+            {
+                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
+                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
+                int length = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
+                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
+                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
+                Frame frame;
+                using (var json = new RecordReader(System.Text.Encoding.UTF8.GetString(payload)))
+                    frame = Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings
+                    { DateParseHandling = Newtonsoft.Json.DateParseHandling.None, CheckAdditionalContent = true }).Deserialize<Frame>(json);
+                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
+                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
+                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
+                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                Sequence = frame.Sequence;
+            }
+        }
+    }
+    public void Append(string key, object value)
+    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
+    public void Append(System.Collections.Generic.Dictionary<string, object> values)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
+        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
+        try
+        {
+            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
+            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
+            foreach (var entry in values)
+            {
+                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
+                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
+            }
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
+            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
+            using (var writer = new System.IO.BinaryWriter(stream))
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
+                writer.Flush(); stream.Flush(true);
+            }
+            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
+        }
+        catch { faulted = true; throw; }
+    }
+    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
+    {
+        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
+        if (!dirty && !force) return;
+        try
+        {
+            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
+            writeSnapshot(Sequence);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
+            Bytes = 0; dirty = false; incompleteTail = false;
+        }
+        catch { faulted = true; throw; }
+    }
+}
+// END LOCAL RECORD JOURNAL
     }
 }

@@ -25,6 +25,7 @@ enum Phase{Patrol,Battle,Looting}
 class Run{public List<ulong> Boxes=new List<ulong>(),MilitaryBoxes=new List<ulong>();public Dictionary<ulong,ulong> NpcCar=new Dictionary<ulong,ulong>();public Dictionary<ulong,int> NpcSlot=new Dictionary<ulong,int>();public HashSet<ulong> Defeated=new HashSet<ulong>();public string Id="run";public Phase Phase;public double LootUntil=100;}
 class Record{public string Kind="box",Event="run";public List<ulong> Members=new List<ulong>{1};public bool Populated;}
 class Test{
+ void MarkConvoyRecord(Record r){}
  Dictionary<ulong,BaseEntity> live=new Dictionary<ulong,BaseEntity>();BaseEntity Entity(ulong id)=>live.TryGetValue(id,out var e)?e:null;
  static Test instance;bool healthy=true,patched=true;Run Current=new Run();double Now=10;Dictionary<BaseEntity,Record> records=new Dictionary<BaseEntity,Record>();Record Find(BaseEntity e)=>e!=null&&records.TryGetValue(e,out var r)?r:null;
 '''+field+method('MilitarySelection')+method('FillMilitaryBonus')+method('InsertMilitaryItem')+method('Loot')+method('SpawnLootPrefix')+method('MilitaryClearLocal')+r'''

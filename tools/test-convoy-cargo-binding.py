@@ -22,7 +22,7 @@ class LootContainer:BaseEntity{public bool syncPosition;public int Sends;public 
 class HackableLockedCrate:LootContainer{}
 class Tests{
  class Run{public string Id="run";public List<ulong> Cars=new(){42},Boxes=new(),MilitaryBoxes=new();}class Record{public string Kind="box",Event="run";public bool HasCargoMount;public ulong CargoParent;public Vector3 CargoLocalPosition;public Quaternion CargoLocalRotation;}
- bool Save()=>true;BaseEntity Entity(ulong id)=>records.Keys.FirstOrDefault(x=>x.net.ID.Value==id);
+ void MarkConvoyRecord(Record record){}bool Save()=>true;BaseEntity Entity(ulong id)=>records.Keys.FirstOrDefault(x=>x.net.ID.Value==id);
  Run Current=new();Dictionary<BaseEntity,Record> records=new();Record FindExact(BaseEntity b)=>b!=null&&records.TryGetValue(b,out var r)?r:null;
  static int count;static void Check(bool ok,string name){if(!ok)throw new Exception(name);count++;Console.WriteLine("PASS "+name);}
  static void ExpectFailure(Action action,string name){try{action();throw new Exception("not rejected");}catch(Exception ex){Check(ex.Message=="Cargo attachment identity mismatch",name);}}
