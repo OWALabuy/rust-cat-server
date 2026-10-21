@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Portable Mini", "OWALabuy", "0.2.3")]
+    [Info("Portable Mini", "OWALabuy", "0.3.0")]
     [Description("Personal minicopters with owner recall and persistent stowed contents.")]
     public class PortableMini : RustPlugin
     {
@@ -72,6 +72,24 @@ namespace Oxide.Plugins
         private Settings settings;
         private SaveData data;
         private readonly Dictionary<ulong, Minicopter> live = new Dictionary<ulong, Minicopter>();
+        // BEGIN MINI POLL STATE
+        private readonly LinkedList<ulong> pollOwners = new LinkedList<ulong>();
+        private readonly Dictionary<ulong, LinkedListNode<ulong>> pollOwnerNodes = new Dictionary<ulong, LinkedListNode<ulong>>();
+        private int pollRemaining;
+        private bool pollScheduled, stopping;
+        // END MINI POLL STATE
+        private void TrackMini(ulong owner, Minicopter mini)
+        {
+            live[owner] = mini;
+            if (!pollOwnerNodes.ContainsKey(owner)) pollOwnerNodes.Add(owner, pollOwners.AddLast(owner));
+        }
+        private void UntrackMini(ulong owner)
+        {
+            live.Remove(owner);
+            if (pollOwnerNodes.TryGetValue(owner, out var node)) { pollOwners.Remove(node); pollOwnerNodes.Remove(owner); }
+        }
+        private void ClearMinis()
+        { live.Clear(); pollOwners.Clear(); pollOwnerNodes.Clear(); pollRemaining = 0; }
         private readonly Dictionary<ulong, float> emptySince = new Dictionary<ulong, float>();
         private readonly HashSet<ulong> intentionalKills = new HashSet<ulong>();
         private readonly HashSet<ulong> ambiguousOwners = new HashSet<ulong>();
@@ -155,7 +173,7 @@ namespace Oxide.Plugins
                     }
                     continue;
                 }
-                live[pair.Key] = match;
+                TrackMini(pair.Key, match);
                 state.InWorld = true;
                 if (state.LastEntityId != match.net.ID.Value)
                 {
@@ -172,7 +190,7 @@ namespace Oxide.Plugins
         {
             if (data == null) return;
             data = new SaveData { WipeId = SaveRestore.WipeId, StowPreferences = data.StowPreferences };
-            live.Clear();
+            ClearMinis();
             emptySince.Clear();
             SaveDataNow();
         }
@@ -192,6 +210,7 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
+            stopping = true; pollRemaining = 0;
             // Leave active aircraft in the world on plugin reload. Server saves preserve them.
             OnServerSave();
         }
@@ -212,7 +231,7 @@ namespace Oxide.Plugins
             live.TryGetValue(player.userID, out current);
             if (current != null && current.IsDestroyed)
             {
-                live.Remove(player.userID);
+                UntrackMini(player.userID);
                 current = null;
             }
 
@@ -276,7 +295,7 @@ namespace Oxide.Plugins
                 Say(player, "Unavailable");
                 return;
             }
-            live[player.userID] = mini;
+            TrackMini(player.userID, mini);
             MountDriver(player, mini);
             Say(player, "Ready");
             Say(player, "StowTime", StowSecondsFor(player.userID));
@@ -394,31 +413,39 @@ namespace Oxide.Plugins
 
         private void PollAircraft()
         {
-            foreach (var pair in new List<KeyValuePair<ulong, Minicopter>>(live))
+            if (stopping || !serverReady || pollScheduled || pollRemaining > 0) return;
+            pollRemaining = pollOwners.Count; SchedulePoll();
+        }
+        private void SchedulePoll()
+        {
+            if (stopping || !serverReady || pollScheduled || pollRemaining <= 0) return;
+            pollScheduled = true; timer.Once(.02f, ContinuePoll);
+        }
+        private void ContinuePoll()
+        {
+            pollScheduled = false;
+            if (stopping || !serverReady || pollRemaining <= 0) return;
+            if (!RewardFrameBudget.TryTake(Time.frameCount)) { SchedulePoll(); return; }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
             {
-                var mini = pair.Value;
-                if (mini == null || mini.IsDestroyed) { live.Remove(pair.Key); emptySince.Remove(pair.Key); continue; }
-                if (mini.AnyMounted()) { emptySince.Remove(pair.Key); continue; }
-                float since;
-                if (!emptySince.TryGetValue(pair.Key, out since))
+                for (int scanned = 0; scanned < 32 && pollRemaining > 0 && pollOwners.First != null && (scanned == 0 || clock.Elapsed.TotalMilliseconds < 2d); scanned++)
                 {
-                    emptySince[pair.Key] = Time.realtimeSinceStartup;
-                    continue;
+                    var node = pollOwners.First; pollOwners.RemoveFirst(); pollOwners.AddLast(node); pollRemaining--;
+                    ulong owner = node.Value;
+                    if (!live.TryGetValue(owner, out var mini) || mini == null || mini.IsDestroyed) { UntrackMini(owner); emptySince.Remove(owner); continue; }
+                    if (mini.AnyMounted()) { emptySince.Remove(owner); continue; }
+                    if (!emptySince.TryGetValue(owner, out float since)) { emptySince[owner] = Time.realtimeSinceStartup; continue; }
+                    if (Time.realtimeSinceStartup - since < StowSecondsFor(owner)) continue;
+                    if (!data.Players.TryGetValue(owner, out var state)) continue;
+                    Capture(mini, state); state.InWorld = false;
+                    // Persist identity/contents before removing the world copy; one aircraft per shared frame.
+                    if (!SaveDataNow()) { state.InWorld = true; break; }
+                    UntrackMini(owner); emptySince.Remove(owner); KillIntentionally(mini); break;
                 }
-                if (Time.realtimeSinceStartup - since < StowSecondsFor(pair.Key)) continue;
-
-                MiniState state;
-                if (!data.Players.TryGetValue(pair.Key, out state)) continue;
-                Capture(mini, state);
-                state.InWorld = false;
-                // Keep the last network ID in the snapshot until a new aircraft is made.
-                // If the server crashes between this write and Kill(), a world-save copy
-                // can be recognized and adopted instead of duplicating its contents.
-                if (!SaveDataNow()) continue; // Keep loaded aircraft and contents in-world.
-                live.Remove(pair.Key);
-                emptySince.Remove(pair.Key);
-                KillIntentionally(mini);
             }
+            catch (Exception ex) { pollRemaining = 0; PrintError("Aircraft polling stopped for this cycle: " + ex); }
+            finally { if (pollOwners.Count == 0) pollRemaining = 0; SchedulePoll(); }
         }
 
         // The fuel tank is a child StorageContainer. Its own OwnerID is not a
@@ -463,7 +490,7 @@ namespace Oxide.Plugins
             if (intentionalKills.Remove(id)) return;
             Minicopter active;
             if (!live.TryGetValue(mini.OwnerID, out active) || active != mini) return;
-            live.Remove(mini.OwnerID);
+            UntrackMini(mini.OwnerID);
             emptySince.Remove(mini.OwnerID);
             MiniState state;
             if (!data.Players.TryGetValue(mini.OwnerID, out state)) return;
@@ -701,5 +728,29 @@ namespace Oxide.Plugins
             lang.RegisterMessages(chinese, this, "zh");
             lang.RegisterMessages(chinese, this, "zh-CN");
         }
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }

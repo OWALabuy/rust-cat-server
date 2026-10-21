@@ -32,7 +32,7 @@ using System.Globalization;
 using System.Text.Json;
 class BasePlayer { public ulong userID; public bool IsConnected = true, IsNpc; }
 class Minicopter { public bool IsDestroyed, Mounted; public bool AnyMounted() => Mounted; }
-static class Time { public static float realtimeSinceStartup; }
+static class Time { public static float realtimeSinceStartup; public static int frameCount; }
 static class SaveRestore { public static string WipeId = "new"; }
 class MiniState { public bool InWorld = true; }
 class SaveData {
@@ -41,7 +41,8 @@ class SaveData {
     public Dictionary<ulong,MiniState> Players = new Dictionary<ulong,MiniState>();
 }
 class Settings { public float StowSeconds = 30f; public bool Enabled = true; }
-class Test {
+class Timer { readonly Queue<Action> work=new Queue<Action>();public void Once(float delay,Action callback){work.Enqueue(callback);}public void Frame(){Time.frameCount++;int n=work.Count;for(int i=0;i<n;i++)work.Dequeue()();}public void Drain(){for(int i=0;work.Count>0&&i<10000;i++)Frame();if(work.Count>0)throw new Exception("poll did not drain");}}
+class Test { Timer timer=new Timer();void PrintError(string s){}
     SaveData data = new SaveData();
     Settings settings = new Settings();
     bool serverReady = true;
@@ -56,7 +57,7 @@ class Test {
     void Say(BasePlayer player,string key,params object[] args) { message=key; }
     void Capture(Minicopter mini,MiniState state) { captures++; }
     void KillIntentionally(Minicopter mini) { kills++; mini.IsDestroyed=true; }
-''' + '\n'.join(method(n) for n in ['ValidStowSeconds', 'StowSecondsFor', 'GetServerMenuState', 'SetServerMenuStowTime', 'StowTimeCommand', 'SetStowPreference', 'PollAircraft', 'OnNewSave']) + '''
+''' + SOURCE.split('// BEGIN MINI POLL STATE')[1].split('// END MINI POLL STATE')[0] + (ROOT/'src/shared/RewardFrameBudget.cs').read_text() + '\n'.join(method(n) for n in ['ValidStowSeconds', 'StowSecondsFor', 'GetServerMenuState', 'SetServerMenuStowTime', 'StowTimeCommand', 'SetStowPreference', 'TrackMini', 'UntrackMini', 'ClearMinis', 'PollAircraft', 'SchedulePoll', 'ContinuePoll', 'OnNewSave']) + '''
     static int checks;
     static void Check(bool value,string label) { if(!value) throw new Exception(label); checks++; }
     static void Main() {
@@ -71,7 +72,7 @@ class Test {
         t.StowTimeCommand(a,new[]{"other"}); Check(t.saves==0,"invalid syntax read only");
         t.StowTimeCommand(a,new[]{"time","1"}); Check(t.StowSecondsFor(1)==1,"lower boundary");
         t.StowTimeCommand(a,new[]{"time","3600"}); Check(t.StowSecondsFor(1)==3600 && t.StowSecondsFor(2)==30,"upper boundary and owner isolation");
-        var mini=new Minicopter(); t.live[1]=mini; t.data.Players[1]=new MiniState();
+        var mini=new Minicopter(); t.TrackMini(1,mini); t.data.Players[1]=new MiniState();
         t.emptySince[1]=10; Time.realtimeSinceStartup=100;
         t.StowTimeCommand(a,new[]{"time","60"}); Check(t.emptySince[1]==100,"unoccupied change restarts countdown");
         t.data=JsonSerializer.Deserialize<SaveData>(t.persisted,json); Check(t.StowSecondsFor(1)==60,"saved preference roundtrip");
@@ -84,11 +85,11 @@ class Test {
         t.StowTimeCommand(a,new[]{"time","60"});
         mini.Mounted=true; t.StowTimeCommand(a,new[]{"time","90"});
         Check(!t.emptySince.ContainsKey(1),"occupied setting does not start countdown");
-        t.emptySince[1]=0; t.PollAircraft(); Check(!t.emptySince.ContainsKey(1) && t.kills==0,"rider cancels timer");
-        mini.Mounted=false; Time.realtimeSinceStartup=200; t.PollAircraft();
-        Time.realtimeSinceStartup=289; t.PollAircraft(); Check(t.kills==0,"owner delay overrides shorter default");
-        t.saveOk=false; Time.realtimeSinceStartup=290; t.PollAircraft(); Check(t.kills==0 && t.live.ContainsKey(1),"stow save failure keeps aircraft");
-        t.saveOk=true; t.PollAircraft(); Check(t.kills==1 && !t.live.ContainsKey(1),"stow only after persistence");
+        t.emptySince[1]=0; t.PollAircraft();t.timer.Drain(); Check(!t.emptySince.ContainsKey(1) && t.kills==0,"rider cancels timer");
+        mini.Mounted=false; Time.realtimeSinceStartup=200; t.PollAircraft();t.timer.Drain();
+        Time.realtimeSinceStartup=289; t.PollAircraft();t.timer.Drain(); Check(t.kills==0,"owner delay overrides shorter default");
+        t.saveOk=false; Time.realtimeSinceStartup=290; t.PollAircraft();t.timer.Drain(); Check(t.kills==0 && t.live.ContainsKey(1),"stow save failure keeps aircraft");
+        t.saveOk=true; t.PollAircraft();t.timer.Drain(); Check(t.kills==1 && !t.live.ContainsKey(1),"stow only after persistence");
         t.data.Players[1]=new MiniState(); t.OnNewSave("unused");
         Check(t.StowSecondsFor(1)==90 && t.data.Players.Count==0,"wipe retains preferences but clears aircraft");
         t.data.StowPreferences[2]=0; Check(t.StowSecondsFor(2)==45,"invalid stored preference falls back");
@@ -104,6 +105,10 @@ class Test {
         t.settings.Enabled=true;t.serverReady=false;Check(t.GetServerMenuState(a)==null,"menu not ready");
         t.serverReady=true;t.ambiguousOwners.Add(1);Check(t.GetServerMenuState(a)==null,"menu ambiguous owner");
         b.IsConnected=false;Check(t.GetServerMenuState(b)==null&&!t.SetServerMenuStowTime(b,"12"),"menu disconnected player");
+        var many=new Test();Time.realtimeSinceStartup=500;for(ulong id=1;id<=1000;id++){many.TrackMini(id,new Minicopter());many.data.Players[id]=new MiniState();many.emptySince[id]=0;}many.PollAircraft();Check(many.kills==0,"poll setup does not copy or reclaim the active fleet");for(int i=0;i<1000;i++){int beforeKills=many.kills;many.timer.Frame();Check(many.kills-beforeKills<=1,"one persisted reclaim per shared frame");}many.timer.Drain();Check(many.kills==1000&&many.live.Count==0&&many.pollOwners.Count==0,"large fleet is eventually persisted and retired without lost owners");
+        var hold=new Test();hold.TrackMini(1,new Minicopter());hold.data.Players[1]=new MiniState();hold.emptySince[1]=0;hold.PollAircraft();RewardFrameBudget.TryTake(Time.frameCount+1);hold.timer.Frame();Check(hold.kills==0,"another plugin shared slot defers aircraft reclaim");hold.timer.Drain();Check(hold.kills==1,"deferred reclaim survives");
+        var removed=new Test();removed.TrackMini(1,new Minicopter());removed.PollAircraft();removed.UntrackMini(1);removed.timer.Drain();Check(removed.pollRemaining==0,"externally removed final owner cannot leave a rescheduling loop");
+        var stop=new Test();stop.TrackMini(1,new Minicopter());stop.PollAircraft();stop.stopping=true;stop.timer.Drain();Check(stop.captures==0&&stop.kills==0,"delayed callback stops after unload");
         Console.WriteLine(checks+" PortableMini behavior checks passed (stand-in entities/storage).");
     }
 }
