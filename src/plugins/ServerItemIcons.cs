@@ -12,7 +12,7 @@ using Oxide.Core.Plugins;
 
 namespace Oxide.Plugins
 {
-    [Info("ServerItemIcons", "OWALabuy", "0.2.0")]
+    [Info("ServerItemIcons", "OWALabuy", "0.3.0")]
     [Description("Local artwork for explicitly registered custom items; reuses ImageLibrary and changes only icon CRCs.")]
     public class ServerItemIcons : RustPlugin
     {
@@ -88,12 +88,12 @@ namespace Oxide.Plugins
         {
             if (plugin?.Name != "ImageLibrary") return;
             generation++;
-            importing = false;
+            importing = false; importWork = null;
             // Existing CRCs remain in FileStorage. Keep images already applied to items.
         }
         private void Unload()
         {
-            stopped = true; initialized = false; generation++; CancelRefresh();
+            stopped = true; initialized = false; generation++; importWork = null; importing = false; CancelRefresh();
             harmony?.UnpatchAll(PatchId);
             if (instance == this) instance = null;
         }
@@ -113,49 +113,111 @@ namespace Oxide.Plugins
             if (width == 0 || height == 0 || width > 512 || height > 512 || bytes[24] != 8 || bytes[25] != 6)
                 throw new InvalidOperationException("Expected 8-bit RGBA PNG no larger than 512x512");
         }
+        private sealed class IconImport
+        {
+            public int Token, ReadIndex, BindIndex, Frame = int.MinValue;
+            public bool Scheduled, Waiting, Submitted;
+            public Binding[] Rows;
+            public Plugin Library;
+            public readonly Dictionary<string, string> Aliases = new Dictionary<string, string>(StringComparer.Ordinal), Urls = new Dictionary<string, string>(StringComparer.Ordinal);
+            public readonly Dictionary<string, uint> Crcs = new Dictionary<string, uint>(StringComparer.Ordinal);
+            public readonly Dictionary<string, Dictionary<ulong, uint>> Loaded = new Dictionary<string, Dictionary<ulong, uint>>(StringComparer.Ordinal);
+        }
+        private IconImport importWork;
+        private double maximumImportMs;
+        private int budgetFrame = int.MinValue;
+        private double frameSpentMs;
+        private bool FrameBudgetAvailable()
+        {
+            if (budgetFrame != UnityEngine.Time.frameCount) { budgetFrame = UnityEngine.Time.frameCount; frameSpentMs = 0; }
+            return frameSpentMs < 2d;
+        }
+        private bool ActiveImport(IconImport work)
+        {
+            return !stopped && initialized && ReferenceEquals(importWork, work) && work.Token == generation &&
+                ReferenceEquals(ImageLibrary, work.Library) && work.Library != null && work.Library.IsLoaded;
+        }
         private void ImportIcons()
         {
             if (stopped || !initialized || settings == null || importing) return;
             if (ImageLibrary == null || !ImageLibrary.IsLoaded) { PrintWarning("ImageLibrary unavailable; existing item icons retained."); return; }
             if (settings.Bindings.Count == 0) { Puts("No custom item bindings configured."); return; }
+            var work = new IconImport { Token = ++generation, Rows = settings.Bindings.ToArray(), Library = ImageLibrary };
+            importWork = work; importing = true; ScheduleImport(work);
+            timer.Once(60f, () => { if (ReferenceEquals(importWork, work) && importing) FailImport(work, "ImageLibrary import timed out; retry servericons.reload when ready."); });
+        }
+        private void FailImport(IconImport work, string reason)
+        {
+            if (!ReferenceEquals(importWork, work)) return;
+            importWork = null; importing = false; generation++;
+            PrintError("Icon import rejected; previous icons retained: " + reason);
+        }
+        private byte[] ReadIcon(string icon)
+        {
+            using (var stream = new FileStream(Path.Combine(Interface.Oxide.DataDirectory, Name, "icons", icon + ".png"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (stream.Length < 33 || stream.Length > 2 * 1024 * 1024) throw new InvalidOperationException("PNG file size limit exceeded");
+                byte[] bytes = new byte[(int)stream.Length];
+                for (int read = 0; read < bytes.Length;)
+                { int count = stream.Read(bytes, read, bytes.Length - read); if (count == 0) throw new EndOfStreamException("Incomplete PNG"); read += count; }
+                if (stream.ReadByte() != -1) throw new InvalidOperationException("PNG changed while reading");
+                ValidatePng(bytes); return bytes;
+            }
+        }
+        private void ScheduleImport(IconImport work)
+        {
+            if (!ActiveImport(work) || work.Scheduled || work.Waiting) return;
+            work.Scheduled = true; timer.Once(.02f, () => ContinueImport(work));
+        }
+        private void ContinueImport(IconImport work)
+        {
+            work.Scheduled = false;
+            if (!ActiveImport(work) || work.Waiting) return;
+            if (work.Frame == UnityEngine.Time.frameCount || !FrameBudgetAvailable()) { ScheduleImport(work); return; }
+            work.Frame = UnityEngine.Time.frameCount;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                var payload = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-                var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var row in settings.Bindings)
+                for (int scanned = 0; scanned < 32 && work.ReadIndex < work.Rows.Length && (scanned == 0 || frameSpentMs + clock.Elapsed.TotalMilliseconds < 2d); scanned++)
                 {
-                    if (aliases.ContainsKey(row.Icon)) continue;
-                    byte[] bytes = File.ReadAllBytes(Path.Combine(Interface.Oxide.DataDirectory, Name, "icons", row.Icon + ".png"));
-                    ValidatePng(bytes);
+                    var row = work.Rows[work.ReadIndex++];
+                    if (work.Aliases.ContainsKey(row.Icon)) continue;
+                    byte[] bytes = ReadIcon(row.Icon);
                     string alias = "serveritemicons." + row.Icon + "." + Hash(bytes);
-                    payload.Add(alias, bytes); aliases.Add(row.Icon, alias);
+                    work.Aliases.Add(row.Icon, alias);
+                    string path = Path.GetFullPath(Path.Combine(Interface.Oxide.DataDirectory, Name, "icons", row.Icon + ".png"));
+                    work.Urls.Add(alias, new Uri(path).AbsoluteUri);
+                    return; // Never read/hash two files in the same frame.
                 }
-                int token = ++generation; importing = true;
-                ImageLibrary.Call("ImportImageData", Name, payload, 0UL, false, new Action(() =>
+                if (work.ReadIndex < work.Rows.Length) return;
+                if (!work.Submitted)
                 {
-                    if (stopped || token != generation || ImageLibrary == null || !ImageLibrary.IsLoaded) return;
-                    try
+                    work.Submitted = work.Waiting = true;
+                    // ImageLibrary's byte-array API stores the whole batch synchronously.
+                    // Its URL path yields through UnityWebRequest, then saves its index once per batch.
+                    work.Library.Call("ImportImageList", Name, work.Urls, 0UL, false, new Action(() =>
+                    { if (ActiveImport(work) && work.Waiting) { work.Waiting = false; ScheduleImport(work); } }));
+                    return;
+                }
+                for (int scanned = 0; scanned < 32 && work.BindIndex < work.Rows.Length && (scanned == 0 || frameSpentMs + clock.Elapsed.TotalMilliseconds < 2d); scanned++)
+                {
+                    var row = work.Rows[work.BindIndex++];
+                    if (!work.Crcs.TryGetValue(row.Icon, out uint crc))
                     {
-                        var loaded = new Dictionary<string, Dictionary<ulong, uint>>(StringComparer.Ordinal);
-                        foreach (var row in settings.Bindings)
-                        {
-                            string alias = aliases[row.Icon]; uint crc;
-                            if (!ImageLibrary.Call<bool>("HasImage", alias, 0UL) ||
-                                !uint.TryParse(ImageLibrary.Call<string>("GetImage", alias, 0UL, false), out crc) || crc == 0)
-                                throw new InvalidOperationException("ImageLibrary did not import " + row.Icon);
-                            Dictionary<ulong, uint> skins;
-                            if (!loaded.TryGetValue(row.Shortname, out skins)) loaded.Add(row.Shortname, skins = new Dictionary<ulong, uint>());
-                            skins.Add(row.Skin, crc);
-                        }
-                        icons = loaded;
-                        BeginWorldRefresh();
+                        string alias = work.Aliases[row.Icon];
+                        if (!work.Library.Call<bool>("HasImage", alias, 0UL) ||
+                            !uint.TryParse(work.Library.Call<string>("GetImage", alias, 0UL, false), out crc) || crc == 0)
+                            throw new InvalidOperationException("ImageLibrary did not import " + row.Icon);
+                        work.Crcs.Add(row.Icon, crc);
                     }
-                    catch (Exception error) { PrintError("Image registration failed; previous icons retained: " + error.Message); }
-                    finally { importing = false; }
-                }));
-                timer.Once(60f, () => { if (!stopped && generation == token && importing) { generation++; importing = false; PrintWarning("ImageLibrary import timed out; previous icons retained. Retry servericons.reload when ready."); } });
+                    if (!work.Loaded.TryGetValue(row.Shortname, out var skins)) work.Loaded.Add(row.Shortname, skins = new Dictionary<ulong, uint>());
+                    skins.Add(row.Skin, crc);
+                }
+                if (work.BindIndex == work.Rows.Length)
+                { icons = work.Loaded; importWork = null; importing = false; BeginWorldRefresh(); }
             }
-            catch (Exception error) { importing = false; PrintError("Icon import rejected; previous icons retained: " + error.Message); }
+            catch (Exception error) { FailImport(work, error.Message); }
+            finally { frameSpentMs += clock.Elapsed.TotalMilliseconds; maximumImportMs = Math.Max(maximumImportMs, clock.Elapsed.TotalMilliseconds); ScheduleImport(work); }
         }
 
         private uint Lookup(string shortname, ulong skin)
@@ -276,12 +338,12 @@ namespace Oxide.Plugins
         {
             refreshScheduled = false;
             if (stopped || !initialized) { CancelRefresh(); return; }
-            if (refreshFrame == UnityEngine.Time.frameCount) { ScheduleRefresh(); return; }
+            if (refreshFrame == UnityEngine.Time.frameCount || !FrameBudgetAvailable()) { ScheduleRefresh(); return; }
             refreshFrame = UnityEngine.Time.frameCount;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                for (int scanned = 0; scanned < 128 && (scanned == 0 || clock.Elapsed.TotalMilliseconds < 2d); scanned++)
+                for (int scanned = 0; scanned < 128 && (scanned == 0 || frameSpentMs + clock.Elapsed.TotalMilliseconds < 2d); scanned++)
                 {
                     if (requestedScan == null && requestedContainers.Count > 0)
                     { requestedContainer = requestedContainers.Dequeue(); requestedScan = ScanContainer(requestedContainer, new HashSet<ItemContainer>(), 0).GetEnumerator(); }
@@ -299,7 +361,7 @@ namespace Oxide.Plugins
                 }
             }
             catch (Exception error) { CancelRefresh(); PrintWarning("Icon refresh interrupted; existing artwork retained, retry servericons.reload: " + error.Message); }
-            finally { maximumRefreshMs = Math.Max(maximumRefreshMs, clock.Elapsed.TotalMilliseconds); ScheduleRefresh(); }
+            finally { frameSpentMs += clock.Elapsed.TotalMilliseconds; maximumRefreshMs = Math.Max(maximumRefreshMs, clock.Elapsed.TotalMilliseconds); ScheduleRefresh(); }
         }
         private static bool Admin(ConsoleSystem.Arg arg) => arg.Connection == null || arg.Connection.authLevel >= 2;
         [ConsoleCommand("servericons.reload")]
@@ -324,7 +386,7 @@ namespace Oxide.Plugins
                             found++; if (item.iconImageId == crc) matched++;
                         }
             arg.ReplyWith("ServerItemIcons initialized=" + initialized + " importing=" + importing + " icons=" + icons.Values.Sum(x => x.Count) + "/" + (settings?.Bindings.Count ?? 0) +
-                " worldRefresh=" + (worldScan != null) + " queuedContainers=" + requestedSet.Count + " deferredContainers=" + skippedContainers + " maximumRefreshMs=" + maximumRefreshMs.ToString("F2", CultureInfo.InvariantCulture) + " activeCustomStacks=" + found + " matchingIcons=" + matched + "; client display pending visual verification.");
+                " maximumImportMs=" + maximumImportMs.ToString("F2", CultureInfo.InvariantCulture) + " worldRefresh=" + (worldScan != null) + " queuedContainers=" + requestedSet.Count + " deferredContainers=" + skippedContainers + " maximumRefreshMs=" + maximumRefreshMs.ToString("F2", CultureInfo.InvariantCulture) + " activeCustomStacks=" + found + " matchingIcons=" + matched + "; client display pending visual verification.");
         }
     }
 }

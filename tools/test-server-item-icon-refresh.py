@@ -23,6 +23,7 @@ class DroppedItem:BaseNetworkable{public Item item;}
 class Timer{readonly Queue<Action> work=new();public void Once(float delay,Action action){work.Enqueue(action);}public void Frame(){UnityEngine.Time.frameCount++;int n=work.Count;for(int i=0;i<n;i++)work.Dequeue()();}public void Drain(){for(int i=0;work.Count>0&&i<10000;i++)Frame();if(work.Count>0)throw new Exception("queue failed to finish");}}
 class Test{
  bool initialized=true,stopped;Timer timer=new();Dictionary<string,Dictionary<ulong,uint>> icons=new(){{"signal",new(){{1,123}}}};void Puts(string s){}void PrintWarning(string s){}
+ int budgetFrame=int.MinValue;double frameSpentMs;
  MEMBERS
  static int checks;static void Check(bool yes,string message){checks++;if(!yes)throw new Exception(message);}
  static Test Fresh(){BaseNetworkable.serverEntities.Clear();return new Test();}
@@ -31,6 +32,7 @@ class Test{
  p=Fresh();var mutable=new ItemContainer();for(int i=0;i<1000;i++)mutable.itemList.Add(new());p.RefreshContainer(mutable);p.timer.Frame();mutable.itemList.RemoveRange(0,900);p.timer.Drain();Check(mutable.itemList.All(x=>x.dirty==1),"container shrink between slices revisits shifted unprocessed items without double updates");
  p=Fresh();var cycle=new ItemContainer();cycle.itemList.Add(new Item{contents=cycle});p.RefreshContainer(cycle);p.timer.Drain();Check(cycle.itemList[0].dirty==1&&p.requestedSet.Count==0,"container cycles cannot recurse indefinitely or retain a queued identity");
  p=Fresh();for(int i=0;i<300;i++)p.RefreshContainer(new ItemContainer());Check(p.requestedSet.Count==256&&p.skippedContainers==44,"local requests are deduplicated and bounded to 256 containers");p.timer.Drain();Check(p.requestedSet.Count==0,"completed local jobs release capacity");
+ p=Fresh();var budgeted=new ItemContainer();budgeted.itemList.Add(new());p.RefreshContainer(budgeted);p.budgetFrame=UnityEngine.Time.frameCount+1;p.frameSpentMs=2;p.timer.Frame();Check(budgeted.itemList[0].dirty==0,"PNG preparation that spent the shared plugin frame defers item refresh");p.timer.Drain();Check(budgeted.itemList[0].dirty==1,"deferred refresh resumes with next frame budget");
  p=Fresh();var root=new Item{contents=new()};root.contents.itemList.Add(new());for(int i=0;i<10000;i++)p.OnItemAddedToContainer(new(),root);Check(root.dirty==1&&root.contents.itemList[0].dirty==0&&p.requestedSet.Count==0,"global add hook only updates exact item and never walks a moved bag");
  p=Fresh();for(int i=0;i<1000;i++)BaseNetworkable.serverEntities.Add(new());p.BeginWorldRefresh();p.timer.Frame();int prior=Scene.Visits;p.ContinueRefresh();Check(Scene.Visits==prior,"same-frame callbacks cannot reset work budget");p.stopped=true;p.initialized=false;p.CancelRefresh();p.timer.Drain();Check(p.worldScan==null&&p.requestedScan==null&&p.requestedSet.Count==0,"unload disposes world and local cursors and leaves delayed callback inert");
  Console.WriteLine("PASS: "+checks+" production icon scene/container/hot-hook/frame/lifecycle checks");}
@@ -38,7 +40,7 @@ class Test{
 '''
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dotnet',default='dotnet');args=parser.parse_args()
-    source=(ROOT/'src/plugins/ServerItemIcons.cs').read_text();names=('Lookup','ApplyIcon','OnItemAddedToContainer','CancelRefresh','BeginWorldRefresh','RefreshContainer','RefreshPlayer','ScanContainer','ScanKnownItems','ScheduleRefresh','ContinueRefresh')
+    source=(ROOT/'src/plugins/ServerItemIcons.cs').read_text();names=('Lookup','ApplyIcon','OnItemAddedToContainer','CancelRefresh','BeginWorldRefresh','RefreshContainer','RefreshPlayer','ScanContainer','ScanKnownItems','FrameBudgetAvailable','ScheduleRefresh','ContinueRefresh')
     fields=source[source.index('        private readonly Queue<ItemContainer> requestedContainers'):source.index('        private void CancelRefresh')]
     program=CODE.replace(' MEMBERS',fields+'\n'+''.join(helper.method(source,n) for n in names))
     with tempfile.TemporaryDirectory(prefix='icon-refresh-tests-') as directory:
