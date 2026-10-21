@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.3.0")]
+    [Info("OilRigWaves", "OWALabuy", "0.3.1")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -250,6 +250,59 @@ namespace Oxide.Plugins
             catch (Exception e) { settings = new Settings(); PrintError("Disabled: " + e.Message); }
         }
         protected override void SaveConfig() => Config.WriteObject(settings, true);
+        // BEGIN RIG LIVE VIEWS
+        private readonly Dictionary<string, Run> activeRuns = new Dictionary<string, Run>(), retainedRuns = new Dictionary<string, Run>(), pendingCleanup = new Dictionary<string, Run>(), suspendedFinished = new Dictionary<string, Run>(), releasedNative = new Dictionary<string, Run>();
+        private readonly Dictionary<ulong, HashSet<string>> memberRuns = new Dictionary<ulong, HashSet<string>>(), refundRuns = new Dictionary<ulong, HashSet<string>>();
+        private readonly Dictionary<string, List<ulong>> indexedMembers = new Dictionary<string, List<ulong>>();
+        private readonly Dictionary<string, ulong> indexedRefundOwners = new Dictionary<string, ulong>();
+        // END RIG LIVE VIEWS
+        private void SetRunView(Dictionary<string, Run> view, Run r, bool include)
+        { if (include) view[r.Id] = r; else view.Remove(r.Id); }
+        private void IndexRunViews(Run r)
+        {
+            bool current = Rules.SameMap(r.MapId, SaveRestore.WipeId), active = current && IsActive(r);
+            SetRunView(activeRuns, r, active);
+            SetRunView(retainedRuns, r, current && r.Progress.TimedSurvival && (!r.RadiationCleaned || r.Progress.Phase == Phase.AwaitingLoot));
+            SetRunView(pendingCleanup, r, current && r.RadiationCleanupPending);
+            SetRunView(suspendedFinished, r, current && r.Progress.Phase == Phase.Finished && r.LootSuspended);
+            SetRunView(releasedNative, r, current && r.NativeRegistered && r.NativeReleased);
+            if (indexedMembers.TryGetValue(r.Id, out var members))
+            {
+                foreach (ulong member in members) if (memberRuns.TryGetValue(member, out var runs)) { runs.Remove(r.Id); if (runs.Count == 0) memberRuns.Remove(member); }
+                indexedMembers.Remove(r.Id);
+            }
+            if (active)
+            {
+                members = r.Members.Distinct().ToList(); indexedMembers[r.Id] = members;
+                foreach (ulong member in members)
+                { if (!memberRuns.TryGetValue(member, out var runs)) memberRuns.Add(member, runs = new HashSet<string>()); runs.Add(r.Id); }
+            }
+            if (indexedRefundOwners.TryGetValue(r.Id, out ulong owner) && refundRuns.TryGetValue(owner, out var refunds))
+            { refunds.Remove(r.Id); if (refunds.Count == 0) refundRuns.Remove(owner); }
+            indexedRefundOwners.Remove(r.Id);
+            if (current && (r.Refund == RefundStatus.Pending || r.Refund == RefundStatus.Prepared))
+            {
+                if (!refundRuns.TryGetValue(r.Owner, out refunds)) refundRuns.Add(r.Owner, refunds = new HashSet<string>());
+                refunds.Add(r.Id); indexedRefundOwners[r.Id] = r.Owner;
+            }
+        }
+        private void RebuildRunViews()
+        {
+            activeRuns.Clear(); retainedRuns.Clear(); pendingCleanup.Clear(); suspendedFinished.Clear(); releasedNative.Clear(); memberRuns.Clear(); refundRuns.Clear(); indexedMembers.Clear(); indexedRefundOwners.Clear();
+            foreach (var r in data.Runs) IndexRunViews(r);
+        }
+        private IEnumerable<Run> PlayerRefunds(ulong owner)
+        {
+            if (!refundRuns.TryGetValue(owner, out var ids)) return Enumerable.Empty<Run>();
+            return ids.Select(id => data.Runs[runPositions[id]]).ToArray();
+        }
+        private Run LatestMemberRun(ulong player)
+        {
+            if (!memberRuns.TryGetValue(player, out var ids)) return null;
+            Run latest = null; int position = -1;
+            foreach (string id in ids) if (runPositions[id] > position) { position = runPositions[id]; latest = data.Runs[position]; }
+            return latest;
+        }
         private readonly Dictionary<string, int> runPositions = new Dictionary<string, int>();
         private RecordJournal runJournal;
         private string statePath;
@@ -325,6 +378,7 @@ namespace Oxide.Plugins
                 data.MapId = SaveRestore.WipeId;
                 Save(null, true);
             }
+            RebuildRunViews();
             BindCurrentMap();
             CacheCardSkins();
             InstallAdapters();
@@ -434,7 +488,7 @@ namespace Oxide.Plugins
                         runPositions.Add(r.Id, data.Runs.Count - 1);
                     }
                     else if (!ReferenceEquals(data.Runs[index], r)) throw new InvalidDataException("Replaced rig run identity.");
-                    runJournal.Append("r:" + r.Id, r);
+                    IndexRunViews(r); runJournal.Append("r:" + r.Id, r);
                 }
                 return true;
             }
@@ -465,7 +519,7 @@ namespace Oxide.Plugins
         {
             if (plugin == null || !(new[] { "OilRigCards", "ZoneManager", "TruePVE", "PreventLooting", "BetterLoot" }).Contains(plugin.Name)) return;
             if (plugin.Name == "PreventLooting") patchReady = false;
-            foreach (var r in data.Runs.Where(x => x.Progress.IsUnfinished).ToArray()) Cancel(r, true, "dependency unloaded: " + plugin.Name);
+            foreach (var r in activeRuns.Values.Where(x => x.Progress.IsUnfinished).ToArray()) Cancel(r, true, "dependency unloaded: " + plugin.Name);
         }
         private void InstallAdapters()
         {
@@ -543,7 +597,7 @@ namespace Oxide.Plugins
         private void NativeRadiationCleanup(PuzzleReset reset)
         {
             if (data == null || unloading) return;
-            foreach (var r in data.Runs.Where(r => r.Progress.TimedSurvival && (!r.RadiationCleaned || r.Progress.Phase == Phase.AwaitingLoot) && ResetBelongsTo(reset, r)).ToArray())
+            foreach (var r in retainedRuns.Values.Where(r => ResetBelongsTo(reset, r)).ToArray())
             {
                 r.NativeResetObserved = true; r.RadiationCleanupPending = true; Save(r);
                 CleanupRetainedEnemies(r, "原生油井刷新（辐射开始或实际重置），残留活动科学家已清理。");
@@ -669,7 +723,7 @@ namespace Oxide.Plugins
             }
             if (layout == null) { Notice(player, "此入口暂不能开启活动，卡未消耗，请联系管理员。"); return; }
             if (sites.ContainsKey(layout.Id)) { Notice(player, "这座油井已有活动，卡未消耗，请等待活动结束。"); return; }
-            if (data.Runs.Count(IsActive) >= settings.MaxConcurrent) { Notice(player, "全服油井活动已满，卡未消耗，请稍后再试。"); return; }
+            if (activeRuns.Count >= settings.MaxConcurrent) { Notice(player, "全服油井活动已满，卡未消耗，请稍后再试。"); return; }
             int perWave = layout.Large ? 10 : 6, crates = Rules.Crates(layout.Large, tierIndex);
             ValidateLayout(layout, perWave, crates);
             // Reserve the entire finite payload before debit; dispatch never silently omits a wave.
@@ -725,7 +779,7 @@ namespace Oxide.Plugins
             finally
             {
                 startingSites.Remove(r.SiteId);
-                if (!data.Runs.Contains(r))
+                if (!runPositions.ContainsKey(r.Id))
                 {
                     if (r.NativeRegistered) OilRigCards?.Call("CancelEventCrate", main, r.Id);
                     EraseZone(r);
@@ -812,9 +866,20 @@ namespace Oxide.Plugins
             m.OwnerID = r.Token; m.markerShopName = "油井活动 · " + TierName(r.Tier); m.Spawn(); Record(r, m, "marker"); m.SendNetworkUpdate();
         }
 
-        private int ReservedNpcCapacity() => data.Runs.Where(r => Rules.SameMap(r.MapId, SaveRestore.WipeId)).Sum(r =>
-            r.Progress.IsUnfinished ? r.Progress.Waves * r.Progress.PerWave :
-            r.Entities.Count(x => x.Kind == "npc" && Matching(r, x) is HumanNPC n && !n.IsDead()));
+        private int ReservedNpcCapacity()
+        {
+            long reserved = 0;
+            foreach (var r in activeRuns.Values)
+                if (r.Progress.IsUnfinished) reserved += Math.Max(0L, (long)r.Progress.Waves * r.Progress.PerWave);
+            foreach (var pair in owned)
+            {
+                var r = pair.Value;
+                if (!Rules.SameMap(r.MapId, SaveRestore.WipeId) || r.Progress.IsUnfinished) continue;
+                var npc = Find(pair.Key) as HumanNPC;
+                if (npc != null && !npc.IsDead() && r.Entities.Any(x => x.Id == pair.Key && x.Kind == "npc" && Matching(r, x) == npc)) reserved++;
+            }
+            return (int)Math.Min(int.MaxValue, reserved);
+        }
         private bool CombatEnabled(Run r) => !r.RadiationCleaned && !r.LootSuspended && ProtectionDependencies() && r.Progress.CombatOpen;
         private void Dispatch(Run r)
         {
@@ -955,10 +1020,10 @@ namespace Oxide.Plugins
         private void Tick()
         {
             if (data == null || unloading) return;
-            foreach (var r in data.Runs.Where(x => x.RadiationCleanupPending && Rules.SameMap(x.MapId, SaveRestore.WipeId)).ToArray())
+            foreach (var r in pendingCleanup.Values.ToArray())
                 CleanupRetainedEnemies(r, "原生油井刷新后的活动科学家清理已完成。");
             foreach (var reset in PuzzleReset.AllResets.Where(x => x != null && x.lastNormalizedRadiation > 0f).ToArray()) NativeRadiationCleanup(reset);
-            foreach (var r in data.Runs.Where(IsActive).ToArray())
+            foreach (var r in activeRuns.Values.ToArray())
             {
                 if (!Rules.SameMap(r.MapId, SaveRestore.WipeId)) continue;
                 if (!((r.Progress.Phase == Phase.Looting || r.Progress.Phase == Phase.AwaitingLoot) ? ProtectionDependencies() : Dependencies()))
@@ -1017,7 +1082,7 @@ namespace Oxide.Plugins
             }
             if (ProtectionDependencies())
             {
-                foreach (var r in data.Runs.Where(x => x.Progress.Phase == Phase.Finished && x.LootSuspended && Rules.SameMap(x.MapId, SaveRestore.WipeId)))
+                foreach (var r in suspendedFinished.Values.ToArray())
                 {
                     if (r.Progress.TimedSurvival && !r.RadiationCleaned)
                     {
@@ -1030,7 +1095,7 @@ namespace Oxide.Plugins
                 }
             }
             foreach (var uid in displayed.ToArray())
-                if (!data.Runs.Any(r => IsActive(r) && r.Members.Contains(uid))) { var p = BasePlayer.FindByID(uid); if (p != null) CuiHelper.DestroyUi(p, UiName); displayed.Remove(uid); }
+                if (!memberRuns.ContainsKey(uid)) { var p = BasePlayer.FindByID(uid); if (p != null) CuiHelper.DestroyUi(p, UiName); displayed.Remove(uid); }
             // Tombstones and corpse claims survive scene end until entities disappear naturally.
             foreach (var pair in owned.ToArray()) if (Find(pair.Key) == null) owned.Remove(pair.Key);
         }
@@ -1062,7 +1127,7 @@ namespace Oxide.Plugins
         private void ReconcileNativeReservations()
         {
             if (OilRigCards == null || !OilRigCards.IsLoaded) return;
-            foreach (var r in data.Runs.Where(x => x.NativeRegistered && x.NativeReleased && Rules.SameMap(x.MapId, SaveRestore.WipeId)))
+            foreach (var r in releasedNative.Values.ToArray())
             {
                 var rec = r.Entities.FirstOrDefault(x => x.Kind == "main");
                 var c = Find(r.MainId) as HackableLockedCrate;
@@ -1172,7 +1237,7 @@ namespace Oxide.Plugins
                 else if (r.Progress.Phase == Phase.Settling)
                 { r.Progress.Phase = Phase.Review; r.Reason = "Interrupted reward overlay: inspect existing crates, never refill"; }
             }
-            Save(null, true);
+            RebuildRunViews(); Save(null, true);
         }
         private void TryRefund(Run r, BasePlayer player)
         {
@@ -1443,10 +1508,10 @@ namespace Oxide.Plugins
         {
             if (args.Length > 0 && args[0] == "claim")
             {
-                foreach (var r in data.Runs.Where(x => x.Owner == player.userID && Rules.SameMap(x.MapId, SaveRestore.WipeId)).ToArray()) TryRefund(r, player);
+                foreach (var r in PlayerRefunds(player.userID)) TryRefund(r, player);
                 return;
             }
-            var run = data.Runs.LastOrDefault(x => x.Members.Contains(player.userID) && IsActive(x));
+            var run = LatestMemberRun(player.userID);
             if (run != null) { SendReply(player, "油井 " + TierName(run.Tier) + " · " + PlayerPhase(run.Progress.Phase) + " · 波次 " + run.Progress.Wave + "/" + run.Progress.Waves); return; }
             SendReply(player, "持活动卡到油井红卡房刷卡开场，再由队员开始破解主箱。卡在开场时消耗；待退卡用 /oilrig claim 领取。");
         }
@@ -1523,7 +1588,7 @@ namespace Oxide.Plugins
         private void OnPlayerDisconnected(BasePlayer player, string reason) { CuiHelper.DestroyUi(player, UiName); displayed.Remove(player.userID); }
         private void OnPlayerConnected(BasePlayer player)
         {
-            timer.Once(2f, () => { if (player == null || !player.IsConnected) return; foreach (var r in data.Runs.Where(x => x.Owner == player.userID && Rules.SameMap(x.MapId, SaveRestore.WipeId)).ToArray()) TryRefund(r, player); });
+            timer.Once(2f, () => { if (player == null || !player.IsConnected) return; foreach (var r in PlayerRefunds(player.userID)) TryRefund(r, player); });
         }
         private void OnServerSave() => Save(null, true);
         private void Unload()

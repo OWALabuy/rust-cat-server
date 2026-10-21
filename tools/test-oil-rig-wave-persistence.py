@@ -11,6 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('members',ROOT/'tools/test-zao-pills-rewards.py');helper=importlib.util.module_from_spec(spec);spec.loader.exec_module(helper)
 CODE=r'''
 using System;using System.IO;using System.Text;using System.Globalization;using System.Linq;using System.Collections.Generic;using Newtonsoft.Json;
+static class SaveRestore{public static string WipeId="world-a";}
 static class Interface{public static class Oxide{public static string DataDirectory;}}
 struct Vector3{public float x,y,z;public Vector3(float a,float b,float c){x=a;y=b;z=c;}public string Computed=>throw new Exception("Unity computed properties must not be serialized");}
 class Test{
@@ -32,9 +33,9 @@ class Test{
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dotnet',default='dotnet');args=parser.parse_args();source=(ROOT/'src/plugins/OilRigWaves.cs').read_text();pieces=[source.split('// BEGIN PURE EVENT RULES')[1].split('\n',1)[1].split('// END PURE EVENT RULES')[0]]
     pieces += [helper.member(source,'private sealed class '+n)for n in ('Point','Layout','EntityRecord','Run','State')]
-    for name in ('ValidateState','ReplayRun','WriteStateSnapshot','OpenRunJournal','Init','Save'):
+    for name in ('SetRunView','IndexRunViews','RebuildRunViews','PlayerRefunds','LatestMemberRun','ValidateState','ReplayRun','WriteStateSnapshot','OpenRunJournal','Init','Save'):
         match=re.search(r'^        private [^\n]+\b'+name+r'\(',source,re.M);pieces.append(helper.member(source,source[match.start():source.index('(',match.start())+1].strip()))
-    pieces.append((ROOT/'src/shared/RecordJournal.cs').read_text());program=CODE.replace(' MEMBERS','\n'.join(pieces)).replace('data.Sequence = sequence;','snapshots++;data.Sequence = sequence;')
+    pieces.append(source.split('// BEGIN RIG LIVE VIEWS')[1].split('// END RIG LIVE VIEWS')[0]);pieces.append(re.search(r'^        private bool IsActive[^\n]+',source,re.M).group());pieces.append((ROOT/'src/shared/RecordJournal.cs').read_text());program=CODE.replace(' MEMBERS','\n'.join(pieces)).replace('data.Sequence = sequence;','snapshots++;data.Sequence = sequence;')
     with tempfile.TemporaryDirectory(prefix='rig-journal-tests-') as directory:
         work=Path(directory);(work/'Program.cs').write_text(program);(work/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>');dll=escape(str(ROOT/'RustDedicated_Data/Managed/Newtonsoft.Json.dll'));(work/'Test.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><NoWarn>0649</NoWarn></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>{dll}</HintPath></Reference></ItemGroup></Project>');subprocess.run([args.dotnet,'run','--project',str(work/'Test.csproj'),'--verbosity','quiet','--',str(work/'data')],check=True)
 if __name__=='__main__':main()
