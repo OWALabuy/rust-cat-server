@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.3.2")]
+    [Info("OilRigWaves", "OWALabuy", "0.3.3")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -294,7 +294,9 @@ namespace Oxide.Plugins
         }
         // BEGIN RIG LIVE VIEWS
         private readonly Dictionary<string, Run> activeRuns = new Dictionary<string, Run>(), retainedRuns = new Dictionary<string, Run>(), pendingCleanup = new Dictionary<string, Run>(), suspendedFinished = new Dictionary<string, Run>(), releasedNative = new Dictionary<string, Run>();
-        private readonly Dictionary<ulong, HashSet<string>> memberRuns = new Dictionary<ulong, HashSet<string>>(), refundRuns = new Dictionary<ulong, HashSet<string>>();
+        private readonly Dictionary<ulong, HashSet<string>> memberRuns = new Dictionary<ulong, HashSet<string>>();
+        private readonly Dictionary<ulong, LinkedList<string>> refundRuns = new Dictionary<ulong, LinkedList<string>>();
+        private readonly Dictionary<string, LinkedListNode<string>> refundNodes = new Dictionary<string, LinkedListNode<string>>();
         private readonly Dictionary<string, List<ulong>> indexedMembers = new Dictionary<string, List<ulong>>();
         private readonly Dictionary<string, ulong> indexedRefundOwners = new Dictionary<string, ulong>();
         // END RIG LIVE VIEWS
@@ -320,23 +322,23 @@ namespace Oxide.Plugins
                 { if (!memberRuns.TryGetValue(member, out var runs)) memberRuns.Add(member, runs = new HashSet<string>()); runs.Add(r.Id); }
             }
             if (indexedRefundOwners.TryGetValue(r.Id, out ulong owner) && refundRuns.TryGetValue(owner, out var refunds))
-            { refunds.Remove(r.Id); if (refunds.Count == 0) refundRuns.Remove(owner); }
+            { if (refundNodes.TryGetValue(r.Id, out var node)) refunds.Remove(node); refundNodes.Remove(r.Id); if (refunds.Count == 0) refundRuns.Remove(owner); }
             indexedRefundOwners.Remove(r.Id);
             if (current && (r.Refund == RefundStatus.Pending || r.Refund == RefundStatus.Prepared))
             {
-                if (!refundRuns.TryGetValue(r.Owner, out refunds)) refundRuns.Add(r.Owner, refunds = new HashSet<string>());
-                refunds.Add(r.Id); indexedRefundOwners[r.Id] = r.Owner;
+                if (!refundRuns.TryGetValue(r.Owner, out refunds)) refundRuns.Add(r.Owner, refunds = new LinkedList<string>());
+                refundNodes[r.Id] = refunds.AddLast(r.Id); indexedRefundOwners[r.Id] = r.Owner;
             }
         }
         private void RebuildRunViews()
         {
-            activeRuns.Clear(); retainedRuns.Clear(); pendingCleanup.Clear(); suspendedFinished.Clear(); releasedNative.Clear(); memberRuns.Clear(); refundRuns.Clear(); indexedMembers.Clear(); indexedRefundOwners.Clear();
+            activeRuns.Clear(); retainedRuns.Clear(); pendingCleanup.Clear(); suspendedFinished.Clear(); releasedNative.Clear(); memberRuns.Clear(); refundRuns.Clear(); refundNodes.Clear(); indexedMembers.Clear(); indexedRefundOwners.Clear();
             foreach (var r in data.Runs) IndexRunViews(r);
         }
         private IEnumerable<Run> PlayerRefunds(ulong owner)
         {
             if (!refundRuns.TryGetValue(owner, out var ids)) return Enumerable.Empty<Run>();
-            return ids.Select(id => data.Runs[runPositions[id]]).ToArray();
+            return ids.Select(id => data.Runs[runPositions[id]]);
         }
         private Run LatestMemberRun(ulong player)
         {
@@ -426,6 +428,7 @@ namespace Oxide.Plugins
             CacheCardSkins();
             InstallAdapters();
             Recover();
+            foreach (var player in BasePlayer.activePlayerList) if (player != null && player.IsConnected && !player.IsNpc) QueueRefunds(player.userID);
             timer.Every(1f, Tick);
         }
         // BEGIN AUTOMATIC MAP BINDING
@@ -1206,7 +1209,8 @@ namespace Oxide.Plugins
             if (!r.Progress.Consumed && r.CardUid != 0 && fault) r.Refund = RefundStatus.Review;
             Save(r); Cleanup(r, false); Save(r);
             Tell(r, fault ? "活动因技术问题取消。可核验的门票将退还一次；背包满可稍后 /oilrig claim。" : "活动已结束：超过预留、战斗或离场时限，正常使用的活动卡不退还。");
-            if (refund && !ioFailed) TryRefund(r, BasePlayer.FindByID(r.Owner));
+            if (refund && !ioFailed)
+            { if (unloading) TryRefund(r, BasePlayer.FindByID(r.Owner)); else QueueRefunds(r.Owner); }
         }
         private void Finish(Run r, string reason = "reward scene ended")
         {
@@ -1284,9 +1288,69 @@ namespace Oxide.Plugins
             }
             RebuildRunViews(); Save(null, true);
         }
+        // BEGIN RIG REFUND WORK
+        private sealed class RefundWork { public ulong Owner; public int Remaining; }
+        private readonly Queue<RefundWork> refundQueue = new Queue<RefundWork>();
+        private readonly Dictionary<ulong, RefundWork> refundQueuedOwners = new Dictionary<ulong, RefundWork>();
+        private bool refundScheduled;
+        private int refundFrame = -1, refundsCompleted;
+        private double refundMaxMs;
+        private readonly System.Diagnostics.Stopwatch refundClock = new System.Diagnostics.Stopwatch();
+        private bool QueueRefunds(ulong owner)
+        {
+            if (unloading || ioFailed || owner == 0) return false;
+            if (!refundRuns.TryGetValue(owner, out var refunds) || refunds.Count == 0) return true;
+            if (refundQueuedOwners.TryGetValue(owner, out var pending)) pending.Remaining = Math.Max(pending.Remaining, refunds.Count);
+            else
+            {
+                if (refundQueuedOwners.Count >= 256) return false;
+                var work = new RefundWork { Owner = owner, Remaining = refunds.Count };
+                refundQueuedOwners.Add(owner, work); refundQueue.Enqueue(work);
+            }
+            ScheduleRefunds(); return true;
+        }
+        private void ScheduleRefunds()
+        {
+            if (unloading || ioFailed || refundScheduled || refundQueue.Count == 0) return;
+            refundScheduled = true; timer.Once(0.02f, ContinueRefunds);
+        }
+        private void ContinueRefunds()
+        {
+            refundScheduled = false;
+            if (unloading || ioFailed) { refundQueue.Clear(); refundQueuedOwners.Clear(); return; }
+            if (refundFrame == Time.frameCount) { ScheduleRefunds(); return; }
+            refundFrame = Time.frameCount;
+            var watch = refundClock; watch.Restart();
+            try
+            {
+                int skipped = 0;
+                while (refundQueue.Count > 0 && skipped < 32 && watch.Elapsed.TotalMilliseconds < 2)
+                {
+                    var work = refundQueue.Peek(); var player = BasePlayer.FindByID(work.Owner);
+                    if (player == null || !player.IsConnected || work.Remaining <= 0 || !refundRuns.TryGetValue(work.Owner, out var refunds) || refunds.Count == 0)
+                    { refundQueue.Dequeue(); refundQueuedOwners.Remove(work.Owner); skipped++; continue; }
+                    if (!RewardFrameBudget.TryTake(Time.frameCount)) break;
+                    refundQueue.Dequeue(); work.Remaining--;
+                    // Dispose the live-list iterator before persistence updates its membership.
+                    var r = PlayerRefunds(work.Owner).First(); var node = refundNodes[r.Id];
+                    refunds.Remove(node); refunds.AddLast(node);
+                    TryRefund(r, player);
+                    if (r.Refund == RefundStatus.Delivered) refundsCompleted++;
+                    if (!ioFailed && r.Refund != RefundStatus.Pending && work.Remaining > 0 && refundRuns.TryGetValue(work.Owner, out refunds) && refunds.Count > 0)
+                        refundQueue.Enqueue(work);
+                    else refundQueuedOwners.Remove(work.Owner);
+                    break; // A native card attempt, verification and synchronous saves share one frame slot.
+                }
+            }
+            catch (Exception e) { ioFailed = true; PrintError("Refund work closed for review: " + e.Message); }
+            finally { watch.Stop(); refundMaxMs = Math.Max(refundMaxMs, watch.Elapsed.TotalMilliseconds); }
+            if (ioFailed) { refundQueue.Clear(); refundQueuedOwners.Clear(); }
+            ScheduleRefunds();
+        }
+        // END RIG REFUND WORK
         private void TryRefund(Run r, BasePlayer player)
         {
-            if (player == null || !player.IsConnected || player.userID != r.Owner || OilRigCards == null || !(OilRigCards.Call("IsReady") is bool ready) || !ready || ioFailed) return;
+            if (!Rules.SameMap(r.MapId, SaveRestore.WipeId) || player == null || !player.IsConnected || player.userID != r.Owner || OilRigCards == null || !(OilRigCards.Call("IsReady") is bool ready) || !ready || ioFailed) return;
             if (r.Refund == RefundStatus.Prepared)
             {
                 var held = new List<Item>(); player.inventory.GetAllItems(held);
@@ -1553,7 +1617,7 @@ namespace Oxide.Plugins
         {
             if (args.Length > 0 && args[0] == "claim")
             {
-                foreach (var r in PlayerRefunds(player.userID)) TryRefund(r, player);
+                if (!QueueRefunds(player.userID)) Notice(player, ioFailed ? "退票暂不可用，请联系管理员。" : "操作繁忙，请稍后重试。");
                 return;
             }
             var run = LatestMemberRun(player.userID);
@@ -1618,7 +1682,8 @@ namespace Oxide.Plugins
                     .Select(r => new { site = r.SiteId, tier = r.Tier, secondsRemaining = Math.Max(0, r.Progress.LootUntil - Now),
                         crates = r.Entities.Where(x => x.Kind == "crate" || x.Kind == "main").Select(x => new { kind = x.Kind, emptyOnRemoval = x.EmptyOnRemoval, remainingItems = RemainingRewardItems(r, x) }).ToArray() }).ToArray(),
                 retainedEnemyScenes = data?.Runs?.Count(r => r.Progress.TimedSurvival && !r.RadiationCleaned && r.Progress.Phase == Phase.Finished) ?? 0,
-                pendingEnemyCleanup = data?.Runs?.Count(r => r.RadiationCleanupPending) ?? 0
+                pendingEnemyCleanup = data?.Runs?.Count(r => r.RadiationCleanupPending) ?? 0,
+                refundQueuedOwners = refundQueuedOwners.Count, refundsCompleted, refundMaxSliceMs = refundMaxMs
             }));
         }
 
@@ -1635,12 +1700,12 @@ namespace Oxide.Plugins
         private void OnPlayerDisconnected(BasePlayer player, string reason) { CuiHelper.DestroyUi(player, UiName); displayed.Remove(player.userID); }
         private void OnPlayerConnected(BasePlayer player)
         {
-            timer.Once(2f, () => { if (player == null || !player.IsConnected) return; foreach (var r in PlayerRefunds(player.userID)) TryRefund(r, player); });
+            timer.Once(2f, () => { if (player == null || !player.IsConnected) return; QueueRefunds(player.userID); });
         }
         private void OnServerSave() => Save(null, true);
         private void Unload()
         {
-            unloading = true;
+            unloading = true; refundScheduled = false; refundQueue.Clear(); refundQueuedOwners.Clear();
             if (data != null)
             {
                 foreach (var r in data.Runs.Where(x => x.Progress.IsUnfinished).ToArray()) Cancel(r, true, "plugin unload");
@@ -1795,5 +1860,29 @@ private sealed class RecordJournal
     }
 }
 // END LOCAL RECORD JOURNAL
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }
