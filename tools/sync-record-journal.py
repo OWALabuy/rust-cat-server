@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
-TARGETS=('src/plugins/TankChallengeLoot.cs','src/plugins/OilRigCards.cs','src/plugins/HeliChallenge.cs','src/plugins/MeteorShower.cs','src/plugins/MobileEventRewards.cs','src/plugins/GuessNumber.cs','src/plugins/DailyRewards.cs','src/plugins/KittyRaidExtensions.cs','src/plugins/ShopRecycling.cs','src/plugins/PortableMini.cs','src/plugins/OilRigWaves.cs','src/zao-pills/ZaoPills.Storage.cs')
+TARGETS=('src/plugins/TankChallengeLoot.cs','src/plugins/OilRigCards.cs','src/plugins/HeliChallenge.cs','src/plugins/MeteorShower.cs','src/plugins/MobileEventRewards.cs','src/plugins/GuessNumber.cs','src/plugins/DailyRewards.cs','src/plugins/KittyRaidExtensions.cs','src/plugins/ShopRecycling.cs','src/plugins/PortableMini.cs','src/plugins/OilRigWaves.cs','src/plugins/WipeTitles.cs','src/zao-pills/ZaoPills.Storage.cs')
 START='// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)'
 END='// END LOCAL RECORD JOURNAL'
 
