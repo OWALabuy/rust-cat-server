@@ -11,6 +11,11 @@
         private RecordJournal respawnJournal;
         private RespawnStore respawnStore = new RespawnStore();
         private readonly Dictionary<ulong, Item> respawnEscrow = new Dictionary<ulong, Item>();
+        // One node per live detached refund; terminal history never enters the retry queue.
+        private readonly LinkedList<ulong> respawnRefunds = new LinkedList<ulong>();
+        private readonly Dictionary<ulong, LinkedListNode<ulong>> respawnRefundNodes = new Dictionary<ulong, LinkedListNode<ulong>>();
+        private const int RespawnRefundBatch = 16;
+        private const double RespawnRefundSliceMs = 2;
         private readonly Dictionary<ulong, HitInfo> respawnDeaths = new Dictionary<ulong, HitInfo>();
         private readonly HashSet<ulong> respawnTransactions = new HashSet<ulong>();
         private sealed class RespawnStore
@@ -163,6 +168,7 @@
                 }
                 if (before != r.State) changed = true;
             }
+            foreach (ulong id in respawnEscrow.Keys) TrackRespawnRefund(id);
             if (changed) WriteRespawnState(force: true);
         }
         private object RespawnItemAction(Item item, string action, BasePlayer player)
@@ -304,23 +310,50 @@
             player.SendNetworkUpdate();
             Notice(player, S(cfg["messages"], S(RespawnProfile(receipt.ItemId), "respawn_message_key")));
         }
+        private void TrackRespawnRefund(ulong id)
+        {
+            bool pending = respawnEscrow.ContainsKey(id) && respawnStore.Players.TryGetValue(id, out var receipt) && receipt.State == "refunding";
+            if (pending)
+            {
+                if (!respawnRefundNodes.ContainsKey(id)) respawnRefundNodes[id] = respawnRefunds.AddLast(id);
+            }
+            else if (respawnRefundNodes.TryGetValue(id, out var node))
+            { respawnRefunds.Remove(node); respawnRefundNodes.Remove(id); }
+        }
         private void RefundRespawnItem(BasePlayer player, ItemContainer origin, int position, bool failedWrite)
         {
+            if (player == null || respawnStorageFailed && !failedWrite) return;
+            TrackRespawnRefund(player.userID);
             Item paid; RespawnReceipt receipt;
-            if (player == null || player.IsDead() || !respawnEscrow.TryGetValue(player.userID, out paid) ||
+            if (player.IsDead() || !respawnEscrow.TryGetValue(player.userID, out paid) ||
                 !respawnStore.Players.TryGetValue(player.userID, out receipt) || receipt.State != "refunding") return;
-            if (paid.parent != null || paid.GetWorldEntity() != null) { receipt.State = "done"; respawnEscrow.Remove(player.userID); if (!failedWrite) WriteRespawnState(player.userID); return; }
+            if (paid.parent != null || paid.GetWorldEntity() != null) { receipt.State = "done"; respawnEscrow.Remove(player.userID); TrackRespawnRefund(player.userID); if (!failedWrite) WriteRespawnState(player.userID); return; }
             if (origin != null && paid.MoveToContainer(origin, position) || paid.MoveToContainer(player.inventory.containerMain) || paid.MoveToContainer(player.inventory.containerBelt))
-            { receipt.State = "done"; respawnEscrow.Remove(player.userID); if (!failedWrite) WriteRespawnState(player.userID); }
+            { receipt.State = "done"; respawnEscrow.Remove(player.userID); TrackRespawnRefund(player.userID); if (!failedWrite) WriteRespawnState(player.userID); }
         }
         private void RetryRespawnRefunds()
         {
-            if (!respawnStarted || respawnStorageFailed) return;
-            foreach (ulong id in respawnEscrow.Keys.ToList()) RefundRespawnItem(BasePlayer.FindByID(id), null, -1, false);
+            if (!respawnStarted || respawnStorageFailed || respawnRefunds.Count == 0) return;
+            int remaining = Math.Min(RespawnRefundBatch, respawnRefunds.Count);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (remaining-- > 0 && respawnRefunds.First != null && !respawnStorageFailed)
+            {
+                var node = respawnRefunds.First;
+                // Advance before native inventory callbacks: full/offline/erroring players cannot starve the tail.
+                respawnRefunds.RemoveFirst(); respawnRefunds.AddLast(node);
+                TrackRespawnRefund(node.Value);
+                if (respawnRefundNodes.ContainsKey(node.Value))
+                {
+                    try { RefundRespawnItem(BasePlayer.FindByID(node.Value), null, -1, false); }
+                    catch (Exception ex) { PrintWarning("重生药待退重试失败，保留原物品继续轮转：" + ex.Message); }
+                }
+                // A single native move or durable append cannot be preempted. Do not start another item after the slice.
+                if (watch.Elapsed.TotalMilliseconds >= RespawnRefundSliceMs) break;
+            }
         }
         private void RespawnPlayerConnected(BasePlayer player)
         {
-            if (!respawnStarted || player == null) return;
+            if (!respawnStarted || respawnStorageFailed || player == null) return;
             RespawnReceipt receipt;
             if (respawnStore.Players.TryGetValue(player.userID, out receipt) && receipt.State == "dead" &&
                 (!player.IsDead() || player.respawnId != receipt.LifeId)) { receipt.State = "done"; WriteRespawnState(player.userID); }
@@ -329,7 +362,7 @@
         private void ResetRespawnState()
         {
             foreach (var item in respawnEscrow.Values) if (item != null && item.parent == null) item.Remove();
-            respawnEscrow.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
+            respawnEscrow.Clear(); respawnRefunds.Clear(); respawnRefundNodes.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
             if (respawnLoadFailed || respawnStorageFailed) return;
             respawnStore = new RespawnStore { Wipe = CurrentWipe, Epoch = respawnStore.Epoch, Sequence = respawnJournal?.Sequence ?? respawnStore.Sequence }; WriteRespawnState(force: true);
         }
@@ -337,7 +370,7 @@
         {
             respawnStarted = false; respawnRetryTimer?.Destroy();
             respawnHarmony?.UnpatchAll("kitty.zaopills.respawn");
-            WriteRespawnState(); respawnDeaths.Clear(); respawnTransactions.Clear();
+            WriteRespawnState(); respawnRefunds.Clear(); respawnRefundNodes.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
             if (ReferenceEquals(respawnHost, this)) respawnHost = null;
             // Actual detached refund items remain in ItemManager for exact-UID recovery.
         }

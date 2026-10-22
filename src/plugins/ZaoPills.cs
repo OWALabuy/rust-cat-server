@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.5.9")]
+    [Info("ZaoPills", "OWALabuy", "0.5.10")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -1548,6 +1548,14 @@ private readonly Dictionary<string, HashSet<string>> harvestSettledByEntity = ne
 private readonly LinkedList<string> harvestTracked = new LinkedList<string>();
 private readonly Dictionary<string, LinkedListNode<string>> harvestTrackedNodes = new Dictionary<string, LinkedListNode<string>>();
 private readonly Dictionary<string, HashSet<string>> organProgressByEntity = new Dictionary<string, HashSet<string>>();
+private readonly Dictionary<ulong, HashSet<string>> organProgressByPlayer = new Dictionary<ulong, HashSet<string>>();
+private void IndexOrganProgress(string key, ulong player, string entity)
+{
+    if (!organProgressByEntity.TryGetValue(entity, out var entityKeys)) organProgressByEntity[entity] = entityKeys = new HashSet<string>();
+    entityKeys.Add(key);
+    if (!organProgressByPlayer.TryGetValue(player, out var playerKeys)) organProgressByPlayer[player] = playerKeys = new HashSet<string>();
+    playerKeys.Add(key);
+}
 private string HarvestSettlementEntity(string key)
 {
     int start = key.IndexOf(':'); if (start < 0) return "";
@@ -1589,9 +1597,12 @@ private void RemoveOrganProgress(string key)
     organProgress.Remove(key);
     if (organProgressByEntity.TryGetValue(entity, out keys))
     { keys.Remove(key); if (keys.Count == 0) organProgressByEntity.Remove(entity); }
+    if (separator > 0 && ulong.TryParse(key.Substring(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out var player) &&
+        organProgressByPlayer.TryGetValue(player, out keys))
+    { keys.Remove(key); if (keys.Count == 0) organProgressByPlayer.Remove(player); }
 }
 private void ClearOrganProgress()
-{ organProgress.Clear(); organProgressByEntity.Clear(); }
+{ organProgress.Clear(); organProgressByEntity.Clear(); organProgressByPlayer.Clear(); }
 private void ClearOrganEntity(string entity)
 {
     HashSet<string> keys;
@@ -1706,7 +1717,10 @@ private void ResetHarvestState()
 private void HarvestPlayerDisconnected(BasePlayer p) { HarvestClearPlayer(p); }
 private void HarvestPlayerDied(BasePlayer p) { HarvestClearPlayer(p); }
 private void HarvestClearPlayer(BasePlayer p)
-{ if (p != null) foreach (string key in organProgress.Keys.Where(k => k.StartsWith(p.userID + ":", StringComparison.Ordinal)).ToList()) RemoveOrganProgress(key); }
+{
+    if (p != null && organProgressByPlayer.TryGetValue(p.userID, out var keys))
+        foreach (string key in keys.ToArray()) RemoveOrganProgress(key);
+}
 private void HarvestPrune()
 {
     float now = Time.realtimeSinceStartup; float keep = F(Settings, "organ_progress_seconds", 300f);
@@ -1715,7 +1729,7 @@ private void HarvestPrune()
         OrganProgress progress = pair.Value;
         if (now - progress.LastHit > keep || progress.Player == null || progress.Target == null ||
             progress.Player.IsWounded() || progress.Target.IsDead() || !CanHarvestEntity(progress.Player, progress.Target))
-            organProgress.Remove(pair.Key);
+            RemoveOrganProgress(pair.Key);
     }
 }
 private bool HarvestReady => ready && harvestData != null && !harvestStorageFailed;
@@ -1972,9 +1986,7 @@ private static void HarvestAttackPost(BaseMelee __instance, HitInfo info, bool _
     if (!p.organProgress.TryGetValue(key, out progress) || now - progress.LastHit > F(p.Settings, "organ_progress_seconds", 300f))
     {
         p.organProgress[key] = progress = new OrganProgress { Player = attack.Player, Target = attack.Target };
-        HashSet<string> keys;
-        if (!p.organProgressByEntity.TryGetValue(entity, out keys)) p.organProgressByEntity[entity] = keys = new HashSet<string>();
-        keys.Add(key);
+        p.IndexOrganProgress(key, attack.Player.userID, entity);
     }
     progress.LastHit = now; progress.Hits++;
     attack.Tool.LoseCondition(F(p.Settings, "tool_hit_condition_cost", 1f));
@@ -4088,6 +4100,11 @@ private void PruneHarvestData()
         private RecordJournal respawnJournal;
         private RespawnStore respawnStore = new RespawnStore();
         private readonly Dictionary<ulong, Item> respawnEscrow = new Dictionary<ulong, Item>();
+        // One node per live detached refund; terminal history never enters the retry queue.
+        private readonly LinkedList<ulong> respawnRefunds = new LinkedList<ulong>();
+        private readonly Dictionary<ulong, LinkedListNode<ulong>> respawnRefundNodes = new Dictionary<ulong, LinkedListNode<ulong>>();
+        private const int RespawnRefundBatch = 16;
+        private const double RespawnRefundSliceMs = 2;
         private readonly Dictionary<ulong, HitInfo> respawnDeaths = new Dictionary<ulong, HitInfo>();
         private readonly HashSet<ulong> respawnTransactions = new HashSet<ulong>();
         private sealed class RespawnStore
@@ -4240,6 +4257,7 @@ private void PruneHarvestData()
                 }
                 if (before != r.State) changed = true;
             }
+            foreach (ulong id in respawnEscrow.Keys) TrackRespawnRefund(id);
             if (changed) WriteRespawnState(force: true);
         }
         private object RespawnItemAction(Item item, string action, BasePlayer player)
@@ -4381,23 +4399,50 @@ private void PruneHarvestData()
             player.SendNetworkUpdate();
             Notice(player, S(cfg["messages"], S(RespawnProfile(receipt.ItemId), "respawn_message_key")));
         }
+        private void TrackRespawnRefund(ulong id)
+        {
+            bool pending = respawnEscrow.ContainsKey(id) && respawnStore.Players.TryGetValue(id, out var receipt) && receipt.State == "refunding";
+            if (pending)
+            {
+                if (!respawnRefundNodes.ContainsKey(id)) respawnRefundNodes[id] = respawnRefunds.AddLast(id);
+            }
+            else if (respawnRefundNodes.TryGetValue(id, out var node))
+            { respawnRefunds.Remove(node); respawnRefundNodes.Remove(id); }
+        }
         private void RefundRespawnItem(BasePlayer player, ItemContainer origin, int position, bool failedWrite)
         {
+            if (player == null || respawnStorageFailed && !failedWrite) return;
+            TrackRespawnRefund(player.userID);
             Item paid; RespawnReceipt receipt;
-            if (player == null || player.IsDead() || !respawnEscrow.TryGetValue(player.userID, out paid) ||
+            if (player.IsDead() || !respawnEscrow.TryGetValue(player.userID, out paid) ||
                 !respawnStore.Players.TryGetValue(player.userID, out receipt) || receipt.State != "refunding") return;
-            if (paid.parent != null || paid.GetWorldEntity() != null) { receipt.State = "done"; respawnEscrow.Remove(player.userID); if (!failedWrite) WriteRespawnState(player.userID); return; }
+            if (paid.parent != null || paid.GetWorldEntity() != null) { receipt.State = "done"; respawnEscrow.Remove(player.userID); TrackRespawnRefund(player.userID); if (!failedWrite) WriteRespawnState(player.userID); return; }
             if (origin != null && paid.MoveToContainer(origin, position) || paid.MoveToContainer(player.inventory.containerMain) || paid.MoveToContainer(player.inventory.containerBelt))
-            { receipt.State = "done"; respawnEscrow.Remove(player.userID); if (!failedWrite) WriteRespawnState(player.userID); }
+            { receipt.State = "done"; respawnEscrow.Remove(player.userID); TrackRespawnRefund(player.userID); if (!failedWrite) WriteRespawnState(player.userID); }
         }
         private void RetryRespawnRefunds()
         {
-            if (!respawnStarted || respawnStorageFailed) return;
-            foreach (ulong id in respawnEscrow.Keys.ToList()) RefundRespawnItem(BasePlayer.FindByID(id), null, -1, false);
+            if (!respawnStarted || respawnStorageFailed || respawnRefunds.Count == 0) return;
+            int remaining = Math.Min(RespawnRefundBatch, respawnRefunds.Count);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (remaining-- > 0 && respawnRefunds.First != null && !respawnStorageFailed)
+            {
+                var node = respawnRefunds.First;
+                // Advance before native inventory callbacks: full/offline/erroring players cannot starve the tail.
+                respawnRefunds.RemoveFirst(); respawnRefunds.AddLast(node);
+                TrackRespawnRefund(node.Value);
+                if (respawnRefundNodes.ContainsKey(node.Value))
+                {
+                    try { RefundRespawnItem(BasePlayer.FindByID(node.Value), null, -1, false); }
+                    catch (Exception ex) { PrintWarning("重生药待退重试失败，保留原物品继续轮转：" + ex.Message); }
+                }
+                // A single native move or durable append cannot be preempted. Do not start another item after the slice.
+                if (watch.Elapsed.TotalMilliseconds >= RespawnRefundSliceMs) break;
+            }
         }
         private void RespawnPlayerConnected(BasePlayer player)
         {
-            if (!respawnStarted || player == null) return;
+            if (!respawnStarted || respawnStorageFailed || player == null) return;
             RespawnReceipt receipt;
             if (respawnStore.Players.TryGetValue(player.userID, out receipt) && receipt.State == "dead" &&
                 (!player.IsDead() || player.respawnId != receipt.LifeId)) { receipt.State = "done"; WriteRespawnState(player.userID); }
@@ -4406,7 +4451,7 @@ private void PruneHarvestData()
         private void ResetRespawnState()
         {
             foreach (var item in respawnEscrow.Values) if (item != null && item.parent == null) item.Remove();
-            respawnEscrow.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
+            respawnEscrow.Clear(); respawnRefunds.Clear(); respawnRefundNodes.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
             if (respawnLoadFailed || respawnStorageFailed) return;
             respawnStore = new RespawnStore { Wipe = CurrentWipe, Epoch = respawnStore.Epoch, Sequence = respawnJournal?.Sequence ?? respawnStore.Sequence }; WriteRespawnState(force: true);
         }
@@ -4414,7 +4459,7 @@ private void PruneHarvestData()
         {
             respawnStarted = false; respawnRetryTimer?.Destroy();
             respawnHarmony?.UnpatchAll("kitty.zaopills.respawn");
-            WriteRespawnState(); respawnDeaths.Clear(); respawnTransactions.Clear();
+            WriteRespawnState(); respawnRefunds.Clear(); respawnRefundNodes.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
             if (ReferenceEquals(respawnHost, this)) respawnHost = null;
             // Actual detached refund items remain in ItemManager for exact-UID recovery.
         }
@@ -5127,7 +5172,7 @@ private void AdminStatus(ConsoleSystem.Arg arg)
         " smokingProfiles=" + Rows("smoking_profiles").Count() +
         " durabilityReady=" + durabilityReady + " durabilityTargets=" + durabilityTargets.Count +
         " sleepBagReady=" + sleepBagReady +
-        " smokingReady=" + smokingReady + " respawnReady=" + RespawnReady +
+        " smokingReady=" + smokingReady + " respawnReady=" + RespawnReady + " respawnPendingRefunds=" + respawnRefunds.Count +
         " respawnProfiles=" + Rows("respawn_profiles").Count() + " respawnReview=" + (respawnStore?.Players?.Values.Count(r => r != null && r.State == "review") ?? 0) +
         " harvestStorageFailed=" + harvestStorageFailed +
         " catalystSourcesReady=" + catalystSourcesReady + " catalystStorageFailed=" + catalystStorageFailed +

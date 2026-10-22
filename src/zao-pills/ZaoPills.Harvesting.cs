@@ -31,6 +31,14 @@ private readonly Dictionary<string, HashSet<string>> harvestSettledByEntity = ne
 private readonly LinkedList<string> harvestTracked = new LinkedList<string>();
 private readonly Dictionary<string, LinkedListNode<string>> harvestTrackedNodes = new Dictionary<string, LinkedListNode<string>>();
 private readonly Dictionary<string, HashSet<string>> organProgressByEntity = new Dictionary<string, HashSet<string>>();
+private readonly Dictionary<ulong, HashSet<string>> organProgressByPlayer = new Dictionary<ulong, HashSet<string>>();
+private void IndexOrganProgress(string key, ulong player, string entity)
+{
+    if (!organProgressByEntity.TryGetValue(entity, out var entityKeys)) organProgressByEntity[entity] = entityKeys = new HashSet<string>();
+    entityKeys.Add(key);
+    if (!organProgressByPlayer.TryGetValue(player, out var playerKeys)) organProgressByPlayer[player] = playerKeys = new HashSet<string>();
+    playerKeys.Add(key);
+}
 private string HarvestSettlementEntity(string key)
 {
     int start = key.IndexOf(':'); if (start < 0) return "";
@@ -72,9 +80,12 @@ private void RemoveOrganProgress(string key)
     organProgress.Remove(key);
     if (organProgressByEntity.TryGetValue(entity, out keys))
     { keys.Remove(key); if (keys.Count == 0) organProgressByEntity.Remove(entity); }
+    if (separator > 0 && ulong.TryParse(key.Substring(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out var player) &&
+        organProgressByPlayer.TryGetValue(player, out keys))
+    { keys.Remove(key); if (keys.Count == 0) organProgressByPlayer.Remove(player); }
 }
 private void ClearOrganProgress()
-{ organProgress.Clear(); organProgressByEntity.Clear(); }
+{ organProgress.Clear(); organProgressByEntity.Clear(); organProgressByPlayer.Clear(); }
 private void ClearOrganEntity(string entity)
 {
     HashSet<string> keys;
@@ -189,7 +200,10 @@ private void ResetHarvestState()
 private void HarvestPlayerDisconnected(BasePlayer p) { HarvestClearPlayer(p); }
 private void HarvestPlayerDied(BasePlayer p) { HarvestClearPlayer(p); }
 private void HarvestClearPlayer(BasePlayer p)
-{ if (p != null) foreach (string key in organProgress.Keys.Where(k => k.StartsWith(p.userID + ":", StringComparison.Ordinal)).ToList()) RemoveOrganProgress(key); }
+{
+    if (p != null && organProgressByPlayer.TryGetValue(p.userID, out var keys))
+        foreach (string key in keys.ToArray()) RemoveOrganProgress(key);
+}
 private void HarvestPrune()
 {
     float now = Time.realtimeSinceStartup; float keep = F(Settings, "organ_progress_seconds", 300f);
@@ -198,7 +212,7 @@ private void HarvestPrune()
         OrganProgress progress = pair.Value;
         if (now - progress.LastHit > keep || progress.Player == null || progress.Target == null ||
             progress.Player.IsWounded() || progress.Target.IsDead() || !CanHarvestEntity(progress.Player, progress.Target))
-            organProgress.Remove(pair.Key);
+            RemoveOrganProgress(pair.Key);
     }
 }
 private bool HarvestReady => ready && harvestData != null && !harvestStorageFailed;
@@ -455,9 +469,7 @@ private static void HarvestAttackPost(BaseMelee __instance, HitInfo info, bool _
     if (!p.organProgress.TryGetValue(key, out progress) || now - progress.LastHit > F(p.Settings, "organ_progress_seconds", 300f))
     {
         p.organProgress[key] = progress = new OrganProgress { Player = attack.Player, Target = attack.Target };
-        HashSet<string> keys;
-        if (!p.organProgressByEntity.TryGetValue(entity, out keys)) p.organProgressByEntity[entity] = keys = new HashSet<string>();
-        keys.Add(key);
+        p.IndexOrganProgress(key, attack.Player.userID, entity);
     }
     progress.LastHit = now; progress.Hits++;
     attack.Tool.LoseCondition(F(p.Settings, "tool_hit_condition_cost", 1f));

@@ -24,12 +24,16 @@ struct NetworkableId {public ulong Value;public NetworkableId(ulong n){Value=n;}
 class BaseNetworkable{public static Registry serverEntities=new();}
 class Registry{public HashSet<ulong> live=new();public int Lookups;public BaseNetworkable Find(NetworkableId id){Lookups++;return live.Contains(id.Value)?new BaseNetworkable():null;}}
 class BaseEntity:BaseNetworkable{}
-class BasePlayer:BaseEntity{}
+class BaseCombatEntity:BaseEntity{public bool Dead;public bool IsDead()=>Dead;}
+class BasePlayer:BaseCombatEntity{public ulong userID;public bool Wounded;public bool IsWounded()=>Wounded;}
+static class Time{public static float realtimeSinceStartup=1000;}
 class LootContainer:BaseEntity{}
 class Test {
  const string CatalystId="neural_catalyst";bool catalystStorageFailed,ready=true;bool CatalystReady=>ready&&catalystStore!=null&&!catalystStorageFailed;
  CatalystStore catalystStore=new();HarvestData harvestData=new();bool harvestDirty;
- class OrganProgress{public BaseEntity Target;}Dictionary<string,OrganProgress> organProgress=new();
+ class OrganProgress{public BasePlayer Player;public BaseCombatEntity Target;public float LastHit;}
+ class ProgressMap:Dictionary<string,OrganProgress>{public int Lookups;public bool GuardKeys;public new KeyCollection Keys{get{if(GuardKeys)throw new Exception("unrelated progress key scan");return base.Keys;}}public new bool TryGetValue(string key,out OrganProgress value){Lookups++;return base.TryGetValue(key,out value);}}
+ ProgressMap organProgress=new();object Settings;static float F(object row,string key,float fallback)=>fallback;bool CanHarvestEntity(BasePlayer player,BaseCombatEntity target)=>true;
  Dictionary<LootContainer,object> catalystBossCrates=new();HashSet<string> pendingLoot=new();
  Dictionary<string,object> catalystHeldRewards=new();List<string> deliveries=new();Queue<Action> ticks=new();
  string EntityKey(BaseNetworkable e)=>"unrelated";void NextTick(Action a){ticks.Enqueue(a);}
@@ -56,7 +60,19 @@ class Test {
  h.organProgress["1:77"]=new OrganProgress();h.organProgress["2:77"]=new OrganProgress();h.organProgressByEntity["77"]=new HashSet<string>{"1:77","2:77"};h.ClearOrganEntity("77");Check(h.organProgress.Count==0&&h.organProgressByEntity.Count==0,"dead target progress cleans without resolving destroyed Unity object");
  BaseNetworkable.serverEntities.live.Remove(200);h.PruneHarvestData();Check(!h.harvestSettledByEntity.ContainsKey("200")&&h.harvestDirty,"bounded sweep repairs missed destruction");
  h.RebuildHarvestIndex();Check(!h.harvestSettledByEntity.ContainsKey("5000"),"reload index rebuilt from remaining durable records");
- Console.WriteLine("PASS: "+checks+" production live-index behavior/scale checks; 100000 historical receipts and 10000 tracked entities");}
+ h.ClearOrganProgress();var actor=new BasePlayer{userID=7};
+ for(ulong i=1000;i<101000;i++){string entity=(i+500000).ToString();string key=i+":"+entity;h.organProgress[key]=new OrganProgress();h.IndexOrganProgress(key,i,entity);}
+ foreach(string entity in new[]{"91","92","93"}){string key="7:"+entity;h.organProgress[key]=new OrganProgress{Player=actor};h.IndexOrganProgress(key,7,entity);h.IndexOrganProgress(key,7,entity);}
+ Check(h.organProgressByPlayer[7].Count==3,"repeated player/entity index updates are idempotent");
+ h.organProgress.GuardKeys=true;h.organProgress.Lookups=0;h.HarvestClearPlayer(actor);h.HarvestClearPlayer(actor);
+ Check(h.organProgress.Count==100000&&h.organProgress.Lookups==3&&!h.organProgressByPlayer.ContainsKey(7)&&!h.organProgressByEntity.ContainsKey("91"),"death/disconnect cleanup touches only this player's three targets beside 100000 unrelated progress entries");
+ h.organProgress.GuardKeys=false;h.ClearOrganProgress();Check(h.organProgress.Count==0&&h.organProgressByPlayer.Count==0&&h.organProgressByEntity.Count==0,"wipe/unload clears all three indexes");
+ foreach(ulong id in new ulong[]{7,8})foreach(string entity in new[]{"91","92"}){string key=id+":"+entity;h.organProgress[key]=new OrganProgress{Player=new BasePlayer{userID=id},Target=new BaseCombatEntity(),LastHit=1000};h.IndexOrganProgress(key,id,entity);}
+ h.ClearOrganEntity("91");h.ClearOrganEntity("91");Check(h.organProgress.Count==2&&h.organProgressByPlayer[7].SetEquals(new[]{"7:92"})&&h.organProgressByPlayer[8].SetEquals(new[]{"8:92"})&&h.organProgressByEntity.Count==1,"destroying shared target removes only it from both players and is repeatable");
+ h.HarvestClearPlayer(actor);Check(h.organProgress.Count==1&&h.organProgressByEntity["92"].SetEquals(new[]{"8:92"})&&!h.organProgressByPlayer.ContainsKey(7),"death after target destruction preserves the other player's progress");
+ h.organProgress["8:92"].LastHit=0;h.HarvestPrune();h.HarvestPrune();h.HarvestClearPlayer(new BasePlayer{userID=8});h.ClearOrganEntity("92");Check(h.organProgress.Count==0&&h.organProgressByPlayer.Count==0&&h.organProgressByEntity.Count==0,"expiration uses unified deletion and repeated expiry/death/destruction leaves no stale index");
+ h.organProgress["7:93"]=new OrganProgress{Player=actor,Target=new BaseCombatEntity{Dead=true},LastHit=1000};h.IndexOrganProgress("7:93",7,"93");h.HarvestPrune();Check(h.organProgressByEntity.Count==0&&h.organProgressByPlayer.Count==0,"dead target sweep clears player and entity membership together");
+ Console.WriteLine("PASS: "+checks+" production live-index behavior/scale checks; 100000 historical receipts, 100000 unrelated organ progress and 10000 tracked entities");}
 }
 '''
 
@@ -68,9 +84,9 @@ def main():
     catalyst=(ROOT/'src/zao-pills/ZaoPills.Catalyst.cs').read_text()
     harvest=(ROOT/'src/zao-pills/ZaoPills.Harvesting.cs').read_text()
     pieces=[]
-    for source, markers in ((catalyst,('private sealed class CatalystStore','private sealed class CatalystReceipt','private void ClearCatalystIndex(', 'private void RebuildCatalystIndex(', 'private void IndexCatalystReceipt(', 'private void CatalystRetry(')),(harvest,('private sealed class HarvestData','private sealed class CorpseSource','private string HarvestSettlementEntity(', 'private void TrackHarvestEntity(', 'private void IndexHarvestSettlement(', 'private void RebuildHarvestIndex(', 'private void RemoveOrganProgress(', 'private void ClearOrganProgress(', 'private void ClearOrganEntity(', 'private void OnEntityKill(', 'private void HarvestForgetEntity(', 'private void PruneHarvestData('))):
+    for source, markers in ((catalyst,('private sealed class CatalystStore','private sealed class CatalystReceipt','private void ClearCatalystIndex(', 'private void RebuildCatalystIndex(', 'private void IndexCatalystReceipt(', 'private void CatalystRetry(')),(harvest,('private sealed class HarvestData','private sealed class CorpseSource','private string HarvestSettlementEntity(', 'private void TrackHarvestEntity(', 'private void IndexHarvestSettlement(', 'private void RebuildHarvestIndex(', 'private void IndexOrganProgress(', 'private void RemoveOrganProgress(', 'private void HarvestClearPlayer(', 'private void HarvestPrune(', 'private void ClearOrganProgress(', 'private void ClearOrganEntity(', 'private void OnEntityKill(', 'private void HarvestForgetEntity(', 'private void PruneHarvestData('))):
         pieces.extend(member(source,marker) for marker in markers)
-        pieces.extend(line for line in source.splitlines() if line.startswith('private readonly ') and any(name in line for name in ('catalystPending','harvestSettledByEntity','harvestTracked','organProgressByEntity')))
+        pieces.extend(line for line in source.splitlines() if line.startswith('private readonly ') and any(name in line for name in ('catalystPending','harvestSettledByEntity','harvestTracked','organProgressByEntity','organProgressByPlayer')))
     code=FIXTURE.replace(' MEMBERS','\n'.join(pieces))
     with tempfile.TemporaryDirectory(prefix='zao-live-index-') as directory:
         work=Path(directory)

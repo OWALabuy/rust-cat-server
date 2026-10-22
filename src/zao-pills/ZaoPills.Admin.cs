@@ -47,7 +47,7 @@ private void AdminStatus(ConsoleSystem.Arg arg)
         " smokingProfiles=" + Rows("smoking_profiles").Count() +
         " durabilityReady=" + durabilityReady + " durabilityTargets=" + durabilityTargets.Count +
         " sleepBagReady=" + sleepBagReady +
-        " smokingReady=" + smokingReady + " respawnReady=" + RespawnReady +
+        " smokingReady=" + smokingReady + " respawnReady=" + RespawnReady + " respawnPendingRefunds=" + respawnRefunds.Count +
         " respawnProfiles=" + Rows("respawn_profiles").Count() + " respawnReview=" + (respawnStore?.Players?.Values.Count(r => r != null && r.State == "review") ?? 0) +
         " harvestStorageFailed=" + harvestStorageFailed +
         " catalystSourcesReady=" + catalystSourcesReady + " catalystStorageFailed=" + catalystStorageFailed +
