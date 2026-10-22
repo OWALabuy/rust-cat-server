@@ -32,7 +32,7 @@ class Tests{
  enum Phase{Combat,Patrol,Closed}class Run{public Phase Phase=Phase.Combat;public string Id="x";public List<int> Cars=new(),Enemies=new(),Crates=new();}
  class Ledger{public string LastEndReason="natural";}class Claim{public ulong Id=1;}
  class Plugin{public void Call(string s,params object[] p){}}
- Plugin MobileEventCombat=new();Ledger ledger=new();Run Current=new();bool cleaning;double Now;int schedules,saves;void Schedule(){schedules++;}void Save(){saves++;}void StopTrain(){}void RemoveMarkers(){}void CleanupOwned(string s){}void PrintToChat(string s){}void Puts(string s){}
+ Plugin MobileEventCombat=new();Ledger ledger=new();Run Current=new();bool cleaning;double Now;int schedules,saves;void Schedule(){schedules++;}void Save(){saves++;}void StopTrain(){}void CancelTrainDeployment(){}bool TrainDeploymentWorldSafeToEnd()=>true;void RemoveMarkers(){}void CleanupOwned(string s){}void PrintToChat(string s){}void Puts(string s){}
  static FieldInfo SenseListenRange=typeof(AIBrainSenses).GetField("listenRange",BindingFlags.NonPublic|BindingFlags.Instance);
  Dictionary<ulong,double> nextDeckCombatState=new();Dictionary<ulong,BasePlayer> deckCombatTargets=new();
  bool Fighter(BasePlayer p)=>p.Legal;bool EnemyInZone(Claim c)=>true;

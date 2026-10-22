@@ -159,10 +159,10 @@ class TrainCar:BaseEntity {} class HackableLockedCrate:BaseEntity { public bool 
 class Vector3 { public static Vector3 zero=>new Vector3(); public float x; public static float Distance(Vector3 a,Vector3 b)=>Math.Abs(a.x-b.x); }
 class Transform { public Vector3 position=new Vector3(),localPosition; public Quaternion rotation=new Quaternion(),localRotation; }
 class Color { public Color(float a,float b,float c){} public static Color black=new Color(0,0,0); }
-class BaseEntity { public bool syncPosition; public BaseEntity Parent; public Rigidbody body; public T GetComponent<T>() where T:class=>body as T; public void SetParent(BaseEntity parent,bool a,bool b){Parent=parent;} public void SendNetworkUpdateImmediate(){} public object net; public bool IsDestroyed,enableSaving; public Transform transform=new Transform(); public void Kill(){IsDestroyed=true;} public virtual void Spawn(){ if(GameManager.server.FailSpawn)throw new Exception("spawn"); net=new object(); } public void SendNetworkUpdate(){} }
+class BaseEntity { public bool syncPosition; public BaseEntity Parent; public Rigidbody body; public T GetComponent<T>() where T:class=>body as T; public void SetParent(BaseEntity parent,bool a,bool b){Parent=parent;} public void SendNetworkUpdateImmediate(){} public object net; public bool IsDestroyed,enableSaving; public Transform transform=new Transform(); public void Kill(){IsDestroyed=true;} public virtual void Spawn(){ if(GameManager.server.FailSpawn)throw new Exception("spawn"); net=new object(); GameManager.server.Callback?.Invoke("spawn"); } public void SendNetworkUpdate(){} }
 class MapMarkerGenericRadius:BaseEntity { public float alpha,radius; public Color color1,color2; public void SendUpdate(){} }
 class VendingMachineMapMarker:BaseEntity { public bool enabled; public string markerShopName; }
-class Factory { public bool FailCreate,FailSpawn; public int Created; public BaseEntity CreateEntity(string p,Vector3 v){if(FailCreate)return null; Created++; return p.Contains("genericradius")?(BaseEntity)new MapMarkerGenericRadius():new VendingMachineMapMarker();} }
+class Factory { public Action<string> Callback; public bool FailCreate,FailSpawn; public int Created; public BaseEntity CreateEntity(string p,Vector3 v){if(FailCreate)return null; Created++; var entity=p.Contains("genericradius")?(BaseEntity)new MapMarkerGenericRadius():new VendingMachineMapMarker(); Callback?.Invoke("create"); return entity;} }
 static class GameManager { public static Factory server=new Factory(); }
 class Handlers {
  enum Phase { Patrol,Forming,Combat,Settling,Looting,Closed }
@@ -188,7 +188,8 @@ class Handlers {
  Check(cargo.body.isKinematic && !cargo.body.useGravity && ReferenceEquals(cargo.Parent,wagon) && ReferenceEquals(cargo.transform.localPosition,position) && cargo.syncPosition,"cargo root physics frozen at registered local position");
  Check(!wagon.body.isKinematic && wagon.body.useGravity,"cargo attachment never freezes parent wagon physics");
  var unknown=new HackableLockedCrate{Registered=false,body=new Rigidbody()};bool rejected=false;try{h.BindTrainCargo(unknown,wagon,position);}catch(InvalidOperationException){rejected=true;}Check(rejected && !unknown.body.isKinematic,"unregistered crate cannot be frozen by cargo helper");
- Console.WriteLine("PASS 12 production handler checks"); }
+ foreach(var stage in new[]{"create","spawn"}) { GameManager.server=new Factory();var guarded=new Handlers();bool invalid=false;GameManager.server.Callback=s=>{if(s==stage)invalid=true;};guarded.UpdateMarkers(()=>{if(invalid)throw new InvalidOperationException("context lost");});Check(GameManager.server.Created==1 && guarded.nameMarker==null && (stage!="create" || guarded.radiusMarker.net==null),"marker native "+stage+" return validates before next entity/action"); }
+ Console.WriteLine("PASS 14 production handler checks"); }
 }
 '''.replace('METHODS', '\n'.join(method(n) for n in ['UpdateMarkers','UpdateMarkerEntities','EnemyInZone','BindTrainCargo']))
     with tempfile.TemporaryDirectory(prefix='armored-train-rules-') as temp:

@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.3.1")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.3.2")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
@@ -496,7 +496,7 @@ namespace Oxide.Plugins
         private void Status(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && !arg.IsAdmin) return;
-            arg.ReplyWith($"Ready={Ready()} MaintenanceIndex={MaintenanceReady()} Auto={settings.AutomaticScheduling} NextTier={ledger?.NextTier} Tier={Current?.Tier ?? ledger?.NextTier} Phase={Current?.Phase.ToString() ?? "none"} Bosses={Current?.Bosses.Count(x => !Current.DefeatedBosses.Contains(x)) ?? 0} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} TurretRepairs={turretCandidateRepairs} TurretRevocations={turretCandidateRemovals} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
+            arg.ReplyWith($"Ready={Ready()} MaintenanceIndex={MaintenanceReady()} Auto={settings.AutomaticScheduling} NextTier={ledger?.NextTier} Tier={Current?.Tier ?? ledger?.NextTier} Phase={Current?.Phase.ToString() ?? "none"} Bosses={Current?.Bosses.Count(x => !Current.DefeatedBosses.Contains(x)) ?? 0} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} TurretRepairs={turretCandidateRepairs} TurretRevocations={turretCandidateRemovals} DeploymentActive={trainDeployment != null} DeploymentSteps={trainDeployment?.Steps ?? 0} DeploymentPrepareMs={deploymentPreparationMilliseconds:F2} DeploymentMaxMs={maxDeploymentMilliseconds:F2} DeploymentNativeScanMs={deploymentNativeScanMilliseconds:F2} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
         }
         [ConsoleCommand("armoredtrain.inspect")]
         private void Inspect(ConsoleSystem.Arg arg)
@@ -562,19 +562,23 @@ namespace Oxide.Plugins
             e.OwnerID = c.Token; c.Id = e.net.ID.Value; TrackTrainClaim(c); live[c.Id] = e; pending.Remove(e); IndexContainers(e);
             if (!Save()) throw new Exception("Cannot persist entity");
         }
-        private BaseEntity Spawn(string prefab, Vector3 position, Quaternion rotation, Kind kind, TrainCar parent = null, Vector3 local = default(Vector3))
+        private BaseEntity Spawn(string prefab, Vector3 position, Quaternion rotation, Kind kind, TrainCar parent = null, Vector3 local = default(Vector3), TrainDeployment deployment = null)
         {
             var e = GameManager.server.CreateEntity(prefab, position, rotation);
             if (e == null) throw new Exception("Unavailable prefab: " + prefab);
-            if (e is TrainCarUnloadable) { e.Kill(); throw new Exception("Unloadable cargo wagons are not supported: unexpected native resources"); }
-            var c = Prepare(e, kind);
+            Claim c = null;
             try
             {
+                if (deployment != null) EnsureTrainDeployment(deployment);
+                if (e is TrainCarUnloadable) { e.Kill(); throw new Exception("Unloadable cargo wagons are not supported: unexpected native resources"); }
+                c = Prepare(e, kind);
                 if (e is HackableLockedCrate crate) { crate.shouldDecay = false; crate.shouldParent = false; }
                 if (e is LootContainer lc) { lc.minSecondsBetweenRefresh = 0; lc.maxSecondsBetweenRefresh = 0; }
                 var oldSpawning = spawningEntity; spawningEntity = e;
                 try { e.Spawn(); } finally { spawningEntity = oldSpawning; }
+                if (deployment != null) EnsureTrainDeployment(deployment);
                 if (c.Id == 0) Attach(e, c);
+                if (deployment != null) EnsureTrainDeployment(deployment);
                 if (e is TrainCar debugCar && Current?.Phase == Phase.Forming)
                     Puts("Formation spawned " + kind + " pos=" + debugCar.transform.position + " frontWheel=" + debugCar.FrontWheelSplineDist +
                         " frontToFrontCoupling=" + debugCar.DistFrontWheelToFrontCoupling + " frontToRearCoupling=" + debugCar.DistFrontWheelToBackCoupling +
@@ -582,14 +586,26 @@ namespace Oxide.Plugins
                 if (parent != null)
                 {
                     if(kind==Kind.Crate && e is HackableLockedCrate cargo) BindTrainCargo(cargo,parent,local);
-                    else { e.SetParent(parent,true,true); e.transform.localPosition=local; e.SendNetworkUpdateImmediate(); }
+                    else { e.SetParent(parent,true,true); if (deployment != null) EnsureTrainDeployment(deployment); e.transform.localPosition=local; e.SendNetworkUpdateImmediate(); }
+                    if (deployment != null) EnsureTrainDeployment(deployment);
                     c.Parent=parent.net.ID.Value;c.Local=local; MarkTrainClaim(c);
                 }
                 if (e is LootContainer loot) loot.CancelInvoke(loot.SpawnLoot);
                 if (e is HackableLockedCrate h) { if (h.inventory == null || h.inventory.itemList.Count == 0) throw new Exception("Crate initial loot empty; refusing reward refill"); h.inventory.capacity = Math.Max(h.inventory.capacity,h.inventory.itemList.Count+2); c.Filled = true; MarkTrainClaim(c); LockCrate(h, false); }
-                if (!Save()) throw new Exception("Cannot persist train attachment and loot state"); return e;
+                if (deployment != null) EnsureTrainDeployment(deployment);
+                if (!Save()) throw new Exception("Cannot persist train attachment and loot state");
+                if (deployment != null) EnsureTrainDeployment(deployment); return e;
             }
-            catch { pending.Remove(e); if (e != null && !e.IsDestroyed) e.Kill(); throw; }
+            catch
+            {
+                if (deployment != null && !TrainDeploymentWorldMatches(deployment))
+                {
+                    LockTrainDeploymentWorld(deployment);
+                    PrintError("Train native spawn returned across worlds; no removal: event=" + deployment.Run.Id + "; prefab=" + prefab + "; id=" + (e?.net?.ID.Value ?? 0) + "; token=" + (c?.Token ?? 0));
+                }
+                else { pending.Remove(e); if (e != null && !e.IsDestroyed) e.Kill(); }
+                throw;
+            }
         }
         private void BindTrainCargo(HackableLockedCrate box,TrainCar parent,Vector3 local)
         {
@@ -607,7 +623,15 @@ namespace Oxide.Plugins
         private void OnEntitySpawned(BaseNetworkable n)
         {
             var e = n as BaseEntity; if (e == null) return;
-            if (pending.TryGetValue(e, out var c)) { Attach(e, c); return; }
+            if (pending.TryGetValue(e, out var c))
+            {
+                if (deploymentWorldFailed) return;
+                var plan = trainDeployment;
+                if (plan != null && c.EventId == plan.Run.Id && !TrainDeploymentWorldMatches(plan)) { LockTrainDeploymentWorld(plan); return; }
+                if (c.Kind != Kind.Corpse && c.Kind != Kind.Bag && (Current?.Id != c.EventId || Current.Phase != Phase.Forming || unloading))
+                { pending.Remove(e); if (!e.IsDestroyed) e.Kill(); return; }
+                Attach(e, c); return;
+            }
             if (corpseScope != null && e is DroppedItemContainer)
             {
                 var copy = Prepare(e, Kind.Bag); copy.EventId = corpseScope.EventId; copy.Members = corpseScope.Members.ToList(); Attach(e, copy);
@@ -694,75 +718,300 @@ namespace Oxide.Plugins
             }
             arg.ReplyWith(summary + "\nSingle-spline formation diagnostics (up to128 seed splines, both directions, tier-sized rear/front30m): " + string.Join(", ",counts.Select(x => x.Key+"="+x.Value)));
         }
+        private sealed class TrainDeployment
+        {
+            public Session Run;
+            public string Save, Wipe;
+            public long SaveBirth;
+            public uint Seed, Size;
+            public TierSpec Tier;
+            public Plugin Combat;
+            public IEnumerator<int> Work;
+            public bool Scheduled, Running;
+            public double Deadline, ResumeAfter;
+            public int Steps;
+        }
+        private TrainDeployment trainDeployment;
+        private bool unloading, deploymentWorldFailed;
+        private int lastDeploymentFrame = -1;
+        private double deploymentPreparationMilliseconds, maxDeploymentMilliseconds, deploymentNativeScanMilliseconds;
         private void StartEvent(string tier = null)
         {
-            if (!Ready() || Current != null && Current.Phase != Phase.Closed) return;
-            var spec=Rules.Spec(tier ?? ledger.NextTier ?? "normal"); if(spec==null) return;
-            spawning = true;
+            if (unloading || spawning || trainDeployment != null || !Ready() || Current != null && Current.Phase != Phase.Closed) return;
+            var spec = Rules.Spec(tier ?? ledger.NextTier ?? "normal"); if (spec == null) return;
             try
             {
-                var surfaceTracks = SurfaceTracks();
-                var obstacles = UnityEngine.Object.FindObjectsOfType<TrainCar>();
-                var candidates = surfaceTracks.Where(s => s.GetLength() > 1).OrderBy(s => UnityEngine.Random.value).Take(128).ToArray();
-                RailStart rail = null;
-                var rejected = new Dictionary<string,int>();
-                foreach (var candidate in candidates)
-                {
-                    if (TryRailStart(candidate, surfaceTracks, obstacles,20*(spec.Roles.Length+1)+10, out rail, out var reason)) break;
-                    rejected[reason] = rejected.TryGetValue(reason,out var count) ? count+1 : 1;
-                }
-                if (rail == null) throw new Exception("No clear connected surface corridor among " + candidates.Length + " sampled spawn splines: " + string.Join(", ",rejected.Select(x => x.Key+"="+x.Value)) + ". Use armoredtrain.tracks for diagnostics.");
-                ledger.Current = new Session { Tier=spec.Key }; RememberTrainEvent(Current.Id); if (!Save()) throw new Exception("Cannot begin event journal");
-                var pos = rail.Position; var tangent = rail.Tangent;
-                var engine = Spawn(settings.EnginePrefab, pos, Quaternion.LookRotation(tangent), Kind.Engine) as TrainEngine;
-                if (engine == null || engine.FrontTrackSection == null) throw new Exception("Engine failed track placement");
-                Current.Cars.Add(engine.net.ID.Value);
-                TrainCar previous = engine;
-                for (int i = 0; i < spec.Roles.Length; i++)
-                {
-                    string wagonPrefab=spec.Roles[i]=="tank" ? settings.TankWagonPrefab : settings.WagonPrefab;
-                    var prefab = GameManager.server.FindPrefab(wagonPrefab)?.GetComponent<TrainCar>();
-                    var offsetField = AccessTools.Field(typeof(TrainCar),"frontBogieLocalOffset");
-                    if (prefab == null || offsetField == null || !(offsetField.GetValue(prefab) is Vector3 frontOffset))
-                        throw new Exception("Wagon wheel/coupling geometry unavailable");
-                    // TrainCar.Spawn checks SpaceIsClear before returning. Place the body correctly BEFORE Spawn;
-                    // moving an overlapping car afterwards does not cancel Rust's queued native KillMessage.
-                    float wheelSeparation = previous.DistFrontWheelToBackCoupling + prefab.DistFrontWheelToFrontCoupling + .25f;
-                    var back = previous.FrontTrackSection.MoveAlongSpline(previous.FrontWheelSplineDist, previous.transform.forward, -wheelSeparation);
-                    if (back.atEndOfLine || back.spline == null || !surfaceTracks.Contains(back.spline)) throw new Exception("Wagon placement left validated surface railway");
-                    Vector3 wagonTangent;
-                    var wheelPos = back.spline.GetPositionAndTangent(back.distAlongSpline,previous.transform.forward,out wagonTangent);
-                    var wagonRotation = Quaternion.LookRotation(wagonTangent);
-                    var wagonPos = wheelPos - wagonRotation * frontOffset;
-                    TrainCar wagon;
-                    spawnCouplingPartner = previous;
-                    try { wagon = Spawn(wagonPrefab,wagonPos,wagonRotation,Kind.Wagon) as TrainCar; }
-                    finally { spawnCouplingPartner = null; }
-                    if (wagon == null || wagon.FrontTrackSection == null) throw new Exception("Wagon failed track placement");
-                    Current.Cars.Add(wagon.net.ID.Value);
-                    AlignFormationCoupling(previous, wagon, surfaceTracks);
-                    StopTrain();
-                    previous.coupling.TryCouple(wagon,TriggerTrainCollisions.Location.Rear);
-                    Puts("Formation wagon geometry: frontOffset=" + frontOffset + "; requestedWheelSeparation=" + wheelSeparation +
-                        "; actualCouplingGap=" + Vector3.Distance(previous.rearCoupling.position,wagon.frontCoupling.position) +
-                        "; headingDifference=" + Vector3.Angle(previous.transform.forward,wagon.transform.forward));
-                    previous = wagon;
-                }
-                StopTrain(); Save();
-                if (!(MobileEventCombat.Call("RegisterEvent",Current.Id,this,Current.Tier,TrainCenter()) is bool registered) || !registered)
-                    throw new Exception("Combat companion registration failed");
-                string id = Current.Id;
-                timer.Once(2, () => PrepareFormation(id, 8));
+                string save = SaveIdentity(), wipe = SaveRestore.WipeId;
+                if (ledger.Save != save || SaveRestore.SaveCreatedTime == default(DateTime) || string.IsNullOrEmpty(wipe)) { LockTrainDeploymentWorld(null); return; }
+                // Layouts are fixed by Rules.Spec: at most 7 cars, 24 NPCs, 4 turrets,
+                // 6 crates and 4 companion bosses. No entity-sized Action queue is built.
+                ledger.Current = new Session { Tier = spec.Key }; RememberTrainEvent(Current.Id);
+                if (!Save()) throw new Exception("Cannot begin event journal");
+                var plan = new TrainDeployment { Run = Current, Save = save, Wipe = wipe, SaveBirth = SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks, Seed = World.Seed, Size = World.Size, Tier = spec, Combat = MobileEventCombat, Deadline = Time.realtimeSinceStartupAsDouble + 180 };
+                trainDeployment = plan; plan.Work = DeployTrain(plan).GetEnumerator();
+                deploymentPreparationMilliseconds = maxDeploymentMilliseconds = deploymentNativeScanMilliseconds = 0;
+                ContinueTrainDeployment(plan);
             }
             catch (Exception ex) { PrintError(ex.ToString()); Finish("装甲列车无法生成，本轮取消"); }
-            finally { spawning = false; }
         }
-        private void AlignFormationCoupling(TrainCar previous, TrainCar wagon, HashSet<TrainTrackSpline> surfaceTracks)
+        private bool TrainDeploymentWorldMatches(TrainDeployment plan)
+            => plan != null && !deploymentWorldFailed && ledger != null && ledger.Save == plan.Save &&
+                SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks == plan.SaveBirth && World.Seed == plan.Seed && World.Size == plan.Size &&
+                !string.IsNullOrEmpty(plan.Wipe) && SaveRestore.WipeId == plan.Wipe;
+        private void LockTrainDeploymentWorld(TrainDeployment plan)
+        {
+            if (!deploymentWorldFailed) PrintError("Train deployment world changed; event=" + (plan?.Run?.Id ?? Current?.Id) +
+                "; expected=" + plan?.Save + ":" + plan?.Wipe + "; current=" + SaveIdentity() + ":" + SaveRestore.WipeId +
+                "; queue locked without entity cleanup or further writes; retain ledger for review");
+            deploymentWorldFailed = true; healthy = false; trainStorageFailed = true; CancelTrainDeployment();
+        }
+        private bool TrainDeploymentWorldSafeToEnd()
+        {
+            if (deploymentWorldFailed) return false;
+            var plan = trainDeployment;
+            if (plan == null || TrainDeploymentWorldMatches(plan)) return true;
+            LockTrainDeploymentWorld(plan); return false;
+        }
+        private void EnsureTrainDeployment(TrainDeployment plan, bool dependencies = true, Phase phase = Phase.Forming)
+        {
+            if (!TrainDeploymentWorldMatches(plan)) { LockTrainDeploymentWorld(plan); throw new InvalidOperationException("Train deployment world unavailable"); }
+            bool ready = !dependencies || CoreReady(); // A plugin call can synchronously cancel this plan.
+            if (!TrainDeploymentWorldMatches(plan)) { LockTrainDeploymentWorld(plan); throw new InvalidOperationException("Train deployment world unavailable"); }
+            if (!ready || unloading || cleaning || !ReferenceEquals(trainDeployment, plan) || !ReferenceEquals(Current, plan.Run) ||
+                Current.Phase != phase || !ReferenceEquals(MobileEventCombat, plan.Combat))
+                throw new InvalidOperationException("Train deployment context unavailable");
+        }
+        private void ScheduleTrainDeployment(TrainDeployment plan)
+        {
+            if (plan.Scheduled || !ReferenceEquals(trainDeployment, plan)) return;
+            plan.Scheduled = true;
+            float delay = (float)Math.Max(.01, Math.Min(2, plan.ResumeAfter - Time.realtimeSinceStartupAsDouble));
+            timer.Once(delay, () => { plan.Scheduled = false; ContinueTrainDeployment(plan); });
+        }
+        private void ContinueTrainDeployment(TrainDeployment plan)
+        {
+            if (!ReferenceEquals(trainDeployment, plan) || plan.Running) return;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                EnsureTrainDeployment(plan);
+                if (Time.realtimeSinceStartupAsDouble >= plan.Deadline) throw new Exception("Train deployment timed out");
+                int frame = Time.frameCount;
+                if (Time.realtimeSinceStartupAsDouble < plan.ResumeAfter || lastDeploymentFrame == frame || !RewardFrameBudget.TryTake(frame))
+                { ScheduleTrainDeployment(plan); return; }
+                lastDeploymentFrame = frame; plan.Running = true; spawning = true;
+                // Pure preparation shares the same slot: 128 elements or 1ms. A native
+                // spawn/claim+Flush/attachment, coupling pair or AI setup ends the slot.
+                for (int i = 0; i < 128; i++)
+                {
+                    EnsureTrainDeployment(plan, false);
+                    bool more = plan.Work.MoveNext();
+                    if (!ReferenceEquals(trainDeployment, plan)) return;
+                    if (!more) { trainDeployment = null; return; }
+                    EnsureTrainDeployment(plan, false); plan.Steps++;
+                    if (plan.Work.Current != 0 || watch.Elapsed.TotalMilliseconds >= 1) break;
+                }
+                ScheduleTrainDeployment(plan);
+            }
+            catch (Exception ex)
+            {
+                if (ReferenceEquals(trainDeployment, plan)) trainDeployment = null;
+                PrintError("Train deployment stopped: " + ex.Message);
+                if (!deploymentWorldFailed && ReferenceEquals(Current, plan.Run) && Current.Phase != Phase.Closed) Finish("编组或守军创建失败，活动取消");
+            }
+            finally
+            {
+                plan.Running = false; spawning = false;
+                maxDeploymentMilliseconds = Math.Max(maxDeploymentMilliseconds, watch.Elapsed.TotalMilliseconds);
+                if (!ReferenceEquals(trainDeployment, plan)) { plan.Work?.Dispose(); plan.Work = null; }
+            }
+        }
+        private void CancelTrainDeployment()
+        {
+            var plan = trainDeployment; trainDeployment = null;
+            if (plan != null && !plan.Running) { plan.Work?.Dispose(); plan.Work = null; }
+        }
+        private sealed class RailPreparation
+        {
+            public readonly HashSet<TrainTrackSpline> Surface = new HashSet<TrainTrackSpline>();
+            public readonly List<TrainTrackSpline> Candidates = new List<TrainTrackSpline>();
+            public readonly List<float> Keys = new List<float>();
+            public RailStart Start;
+        }
+        private IEnumerable<int> PrepareTrainRail(TrainDeployment plan, RailPreparation result)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            // Terrain paths are immutable after map generation. Do not hold an iterator
+            // over active players, entities or another plugin's mutable collection.
+            var paths = new Dictionary<string, HashSet<Vector3>>();
+            var rails = TerrainMeta.Path == null ? null : AccessTools.Field(typeof(TerrainPath), "Rails")?.GetValue(TerrainMeta.Path) as List<PathList>;
+            if (rails != null) for (int r = 0; r < rails.Count; r++)
+            {
+                var rail = rails[r];
+                if (!paths.TryGetValue(rail.Name, out var points)) paths[rail.Name] = points = new HashSet<Vector3>();
+                for (int p = 0; p < rail.Path.Points.Length; p++) { points.Add(rail.Path.Points[p] + Vector3.up * .41f); yield return 0; }
+            }
+            var scan = System.Diagnostics.Stopwatch.StartNew();
+            var splines = UnityEngine.Object.FindObjectsOfType<TrainTrackSpline>();
+            deploymentNativeScanMilliseconds = Math.Max(deploymentNativeScanMilliseconds, scan.Elapsed.TotalMilliseconds);
+            yield return 1;
+            foreach (var spline in splines)
+            {
+                if (spline == null) { yield return 0; continue; }
+                bool known = paths.TryGetValue(spline.gameObject.name, out var points);
+                bool identity = spline.transform.position.sqrMagnitude <= .0001f && spline.transform.rotation == Quaternion.identity;
+                bool geometry = known && spline.points != null;
+                if (geometry) foreach (var point in spline.points) { if (!points.Contains(point)) geometry = false; yield return 0; }
+                if (Rules.SurfacePath(known, identity, spline.points?.Length ?? 0, geometry))
+                {
+                    result.Surface.Add(spline);
+                    if (spline.GetLength() > 1)
+                    {
+                        // Same uniformly random top-128 sample as OrderBy(Random.value),
+                        // without sorting/materializing all map splines before yielding.
+                        float key = UnityEngine.Random.value; int at = result.Keys.BinarySearch(key); if (at < 0) at = ~at; else while (at < result.Keys.Count && result.Keys[at] == key) at++;
+                        if (at < 128) { result.Keys.Insert(at, key); result.Candidates.Insert(at, spline); if (result.Keys.Count > 128) { result.Keys.RemoveAt(128); result.Candidates.RemoveAt(128); } }
+                    }
+                }
+                yield return 0;
+            }
+            // Candidate geometry is unchanged. Each bounded candidate has at most 74
+            // native rail samples; its occupancy checks use current native collections.
+            // FindObjectsOfType and one candidate's native calls cannot be preempted.
+            scan.Restart(); var obstacles = UnityEngine.Object.FindObjectsOfType<TrainCar>();
+            deploymentNativeScanMilliseconds = Math.Max(deploymentNativeScanMilliseconds, scan.Elapsed.TotalMilliseconds);
+            yield return 1;
+            var rejected = new Dictionary<string, int>();
+            foreach (var candidate in result.Candidates)
+            {
+                if (TryRailStart(candidate, result.Surface, obstacles, 20 * (plan.Tier.Roles.Length + 1) + 10, out var rail, out var reason)) result.Start = rail;
+                yield return 1;
+                if (result.Start != null)
+                {
+                    // Recheck after the yield; players and trains can move/spawn while
+                    // preparing. Engine creation immediately follows the fresh check.
+                    scan.Restart(); obstacles = UnityEngine.Object.FindObjectsOfType<TrainCar>();
+                    deploymentNativeScanMilliseconds = Math.Max(deploymentNativeScanMilliseconds, scan.Elapsed.TotalMilliseconds);
+                    if (TryRailStart(candidate, result.Surface, obstacles, 20 * (plan.Tier.Roles.Length + 1) + 10, out rail, out reason))
+                    { result.Start = rail; deploymentPreparationMilliseconds = watch.Elapsed.TotalMilliseconds; yield break; }
+                    result.Start = null; yield return 1;
+                }
+                rejected[reason] = rejected.TryGetValue(reason, out var count) ? count + 1 : 1;
+            }
+            throw new Exception("No clear connected surface corridor among " + result.Candidates.Count + " sampled spawn splines: " + string.Join(", ", rejected.Select(x => x.Key + "=" + x.Value)) + ". Use armoredtrain.tracks for diagnostics.");
+        }
+        private IEnumerable<int> DeployTrain(TrainDeployment plan)
+        {
+            var spec = plan.Tier; var rail = new RailPreparation();
+            foreach (int step in PrepareTrainRail(plan, rail)) yield return step;
+            EnsureTrainDeployment(plan);
+            var engine = Spawn(settings.EnginePrefab, rail.Start.Position, Quaternion.LookRotation(rail.Start.Tangent), Kind.Engine, deployment: plan) as TrainEngine;
+            EnsureTrainDeployment(plan);
+            if (engine == null || engine.FrontTrackSection == null) throw new Exception("Engine failed track placement");
+            plan.Run.Cars.Add(engine.net.ID.Value); StopTrain(); if (!Save()) throw new Exception("Cannot persist formation engine");
+            yield return 1;
+            TrainCar previous = engine;
+            for (int i = 0; i < spec.Roles.Length; i++)
+            {
+                string wagonPrefab = spec.Roles[i] == "tank" ? settings.TankWagonPrefab : settings.WagonPrefab;
+                var prefab = GameManager.server.FindPrefab(wagonPrefab)?.GetComponent<TrainCar>();
+                var offsetField = AccessTools.Field(typeof(TrainCar), "frontBogieLocalOffset");
+                if (prefab == null || offsetField == null || !(offsetField.GetValue(prefab) is Vector3 frontOffset)) throw new Exception("Wagon wheel/coupling geometry unavailable");
+                // Position the bogie before native Spawn; overlap rejection queues KillMessage.
+                float separation = previous.DistFrontWheelToBackCoupling + prefab.DistFrontWheelToFrontCoupling + .25f;
+                var back = previous.FrontTrackSection.MoveAlongSpline(previous.FrontWheelSplineDist, previous.transform.forward, -separation);
+                if (back.atEndOfLine || back.spline == null || !rail.Surface.Contains(back.spline)) throw new Exception("Wagon placement left validated surface railway");
+                Vector3 tangent; var wheelPos = back.spline.GetPositionAndTangent(back.distAlongSpline, previous.transform.forward, out tangent);
+                var rotation = Quaternion.LookRotation(tangent); var position = wheelPos - rotation * frontOffset;
+                TrainCar wagon; spawnCouplingPartner = previous;
+                try { wagon = Spawn(wagonPrefab, position, rotation, Kind.Wagon, deployment: plan) as TrainCar; }
+                finally { spawnCouplingPartner = null; }
+                EnsureTrainDeployment(plan);
+                if (wagon == null || wagon.FrontTrackSection == null) throw new Exception("Wagon failed track placement");
+                plan.Run.Cars.Add(wagon.net.ID.Value);
+                AlignFormationCoupling(previous, wagon, rail.Surface, () => EnsureTrainDeployment(plan)); EnsureTrainDeployment(plan);
+                StopTrain(); previous.coupling.TryCouple(wagon, TriggerTrainCollisions.Location.Rear); EnsureTrainDeployment(plan);
+                if (!Save()) throw new Exception("Cannot persist formation wagon");
+                previous = wagon; yield return 1;
+            }
+            if (!(CallTrainDeployment(plan, "RegisterEvent", plan.Run.Id, this, plan.Run.Tier, TrainCenter()) is bool registered) || !registered) throw new Exception("Combat companion registration failed");
+            EnsureTrainDeployment(plan); plan.ResumeAfter = Time.realtimeSinceStartupAsDouble + 2; yield return 1;
+            for (int pair = 1; pair < plan.Run.Cars.Count; pair++)
+            {
+                for (int attempts = 8; ; attempts--)
+                {
+                    StopTrain(); var a = Entity(plan.Run.Cars[pair - 1]) as TrainCar; var b = Entity(plan.Run.Cars[pair]) as TrainCar;
+                    if (a == null || b == null) throw new Exception("Formation car missing");
+                    bool coupled = a.coupling.IsCoupledTo(b) || a.coupling.TryCouple(b, TriggerTrainCollisions.Location.Rear);
+                    EnsureTrainDeployment(plan);
+                    if (!coupled && attempts <= 0) throw new Exception("Native coupling rejected after bounded retry: pair=" + pair);
+                    if (!coupled) plan.ResumeAfter = Time.realtimeSinceStartupAsDouble + .25;
+                    yield return 1;
+                    if (coupled) break;
+                }
+            }
+            // Recheck the entire seven-car composition before creating any enemy/loot.
+            if (!FormationCoupled(plan)) throw new Exception("Native coupling lost before combat deployment");
+            foreach (int step in FormTrain(plan)) yield return step;
+            if (!ValidateEntities()) throw new Exception("Incomplete or cancelled train");
+            plan.ResumeAfter = Time.realtimeSinceStartupAsDouble + .25; yield return 1;
+            double aiDeadline = Time.realtimeSinceStartupAsDouble + 10;
+            for (int attempts = 40; ; attempts--)
+            {
+                bool waiting = false;
+                foreach (var id in plan.Run.Enemies)
+                {
+                    if (!(Entity(id) is ScientistNPC npc)) continue;
+                    bool ready = npc.Brain?.Senses != null && npc.Brain.Events != null && npc.Brain.Navigator != null && DeckAttackContainer(npc.Brain) != null;
+                    waiting |= !ready; yield return 0;
+                }
+                if (!waiting) break;
+                if (Time.realtimeSinceStartupAsDouble >= aiDeadline || attempts <= 0) throw new InvalidOperationException("Deck AI initialization timeout");
+                plan.ResumeAfter = Time.realtimeSinceStartupAsDouble + .25; yield return 1;
+            }
+            foreach (var id in plan.Run.Enemies)
+            {
+                if (!(Entity(id) is ScientistNPC npc)) continue;
+                ConfigureDeckSenses(npc); EnsureTrainDeployment(plan);
+                if (npc.Brain.Navigator.Agent != null) npc.Brain.Navigator.Agent.enabled = false;
+                yield return 1;
+            }
+            if (!ValidateEntities() || !FormationCoupled(plan)) throw new Exception("Formation lost during AI initialization");
+            EnsureTrainDeployment(plan);
+            plan.Run.Phase = Phase.Patrol; lastTick = Now;
+            if (!Save() || !SyncCombat()) throw new Exception("Initial train combat state not durable");
+            // SyncCombat may reenter Finish, switch worlds or unload the owning plugin.
+            if (!TrainDeploymentWorldMatches(plan)) { LockTrainDeploymentWorld(plan); yield break; }
+            if (unloading || !ReferenceEquals(trainDeployment, plan) || !ReferenceEquals(Current, plan.Run) || Current.Phase != Phase.Patrol) yield break;
+            UpdateMarkers(() => ValidateTrainMarkers(plan));
+            if (!TrainDeploymentWorldMatches(plan)) { LockTrainDeploymentWorld(plan); yield break; }
+            if (!ReferenceEquals(trainDeployment, plan) || !ReferenceEquals(Current, plan.Run) || Current.Phase != Phase.Patrol) yield break;
+            EnsureTrainDeployment(plan, phase: Phase.Patrol);
+            Puts("Formation AI ready: " + spec.NpcCount + " guards; event=" + plan.Run.Id);
+            PrintToChat("[" + spec.Name + "]装甲列车开始地表巡逻：清除全部守军、炮塔与陆空护卫后开放" + spec.BoxCount + "个主箱。");
+        }
+        private void ValidateTrainMarkers(TrainDeployment plan)
+        {
+            try { EnsureTrainDeployment(plan, phase: Phase.Patrol); }
+            catch { if (TrainDeploymentWorldMatches(plan)) RemoveMarkers(); throw; }
+        }
+        private bool FormationCoupled(TrainDeployment plan)
+        {
+            if (plan.Run.Cars.Count != plan.Tier.Roles.Length + 1) return false;
+            for (int i = 1; i < plan.Run.Cars.Count; i++)
+            {
+                var a = Entity(plan.Run.Cars[i - 1]) as TrainCar; var b = Entity(plan.Run.Cars[i]) as TrainCar;
+                if (a == null || b == null || !a.coupling.IsCoupledTo(b)) return false;
+            }
+            return true;
+        }
+        private void AlignFormationCoupling(TrainCar previous, TrainCar wagon, HashSet<TrainTrackSpline> surfaceTracks, Action validate = null)
         {
             // Native Spawn rotates the body using BOTH bogies; its final coupler can differ
             // from the tangent-based estimate. Correct only this empty, same-event wagon.
             for (int step = 0; step < 12; step++)
             {
+                validate?.Invoke();
                 if (previous.coupling.IsCoupledTo(wagon)) return;
                 var delta = previous.rearCoupling.position - wagon.frontCoupling.position;
                 if (delta.sqrMagnitude <= .25f) return;
@@ -771,129 +1020,93 @@ namespace Oxide.Plugins
                 float shift = Mathf.Clamp(Vector3.Dot(delta,wagon.transform.forward),-.15f,.15f);
                 if (Mathf.Abs(shift) < .005f) throw new Exception("Coupling lateral/vertical mismatch cannot be corrected along rail");
                 var next = wagon.FrontTrackSection.MoveAlongSpline(wagon.FrontWheelSplineDist,wagon.transform.forward,shift);
+                validate?.Invoke();
                 if (next.atEndOfLine || next.spline == null || !surfaceTracks.Contains(next.spline))
                     throw new Exception("Coupling correction left validated surface rail");
                 wagon.OtherTrainCarTick(wagon.FrontTrackSection,wagon.FrontWheelSplineDist,shift);
+                validate?.Invoke();
                 if (!surfaceTracks.Contains(wagon.FrontTrackSection) || !surfaceTracks.Contains(wagon.RearTrackSection))
                     throw new Exception("Coupling correction bogie left surface rail");
             }
             if (Vector3.SqrMagnitude(previous.rearCoupling.position-wagon.frontCoupling.position) > .25f)
                 throw new Exception("Coupling correction exhausted");
         }
-        private void PrepareFormation(string eventId, int attempts)
+        private object CallTrainDeployment(TrainDeployment plan, string method, params object[] args)
         {
-            if (Current?.Id != eventId || Current.Phase != Phase.Forming) return;
-            try
+            var result = plan.Combat.Call(method, args);
+            try { EnsureTrainDeployment(plan); }
+            catch
             {
-                StopTrain();
-                for (int i=1;i<Current.Cars.Count;i++)
-                {
-                    var a=Entity(Current.Cars[i-1]) as TrainCar; var b=Entity(Current.Cars[i]) as TrainCar;
-                    if(a==null || b==null) throw new Exception("Formation car missing");
-                    if(a.coupling.IsCoupledTo(b) || a.coupling.TryCouple(b,TriggerTrainCollisions.Location.Rear)) continue;
-                    if(attempts<=0) throw new Exception("Native coupling rejected after bounded retry: pair="+i+
-                        " gap="+Vector3.Distance(a.rearCoupling.position,b.frontCoupling.position)+
-                        " angle="+Vector3.Angle(a.transform.forward,b.transform.forward));
-                    timer.Once(.25f,()=>PrepareFormation(eventId,attempts-1)); return;
-                }
-                FormTrain(); // Spawn combatants/rewards only after every connection succeeded.
+                // The companion can finish this event from a native Spawn hook and
+                // then complete its own stack. End the exact old event again so late
+                // registrations cannot outlive the cancelled owner or touch a new run.
+                if (TrainDeploymentWorldMatches(plan)) plan.Combat.Call("EndEvent", plan.Run.Id, true); throw;
             }
-            catch(Exception ex) { PrintError(ex.ToString()); Finish("编组或守军创建失败，活动取消"); }
+            return result;
         }
-        private void FormTrain()
+        private IEnumerable<int> FormTrain(TrainDeployment plan)
         {
-            for (int i = 1; i < Current.Cars.Count; i++)
+            var spec = plan.Tier; int heavyIndex = 0;
+            for (int wagonIndex = 0; wagonIndex < spec.Roles.Length; wagonIndex++)
             {
-                var a = Entity(Current.Cars[i-1]) as TrainCar; var b = Entity(Current.Cars[i]) as TrainCar;
-                if (a == null || b == null || (!a.coupling.IsCoupledTo(b) && !a.coupling.TryCouple(b, TriggerTrainCollisions.Location.Rear))) throw new Exception("Native coupling rejected");
+                var wagon = Entity(plan.Run.Cars[wagonIndex + 1]) as TrainCar;
+                if (wagon == null) throw new Exception("Formation wagon missing");
+                string role = spec.Roles[wagonIndex];
+                if (role == "tank")
+                {
+                    var tank = CallTrainDeployment(plan, "SpawnTank", plan.Run.Id, wagon.transform.TransformPoint(settings.TankLocalPosition), wagon.transform.rotation, (BaseEntity)wagon) as BaseEntity;
+                    if (tank?.net == null) throw new Exception("Tank cargo creation failed");
+                    plan.Run.Bosses.Add(tank.net.ID.Value); if (!Save()) throw new Exception("Cannot persist tank cargo");
+                    yield return 1; continue;
+                }
+                var slots = role == "guard" ? settings.GuardNpcPositions : settings.CargoNpcPositions;
+                int count = spec.Normal[wagonIndex] + spec.Heavy[wagonIndex];
+                for (int slot = 0; slot < count; slot++)
+                {
+                    bool heavy = slot >= spec.Normal[wagonIndex]; string weapon = heavy ? Rules.HeavyWeapon(heavyIndex++) : "rifle.ak";
+                    var local = slots[slot];
+                    var npc = Spawn(heavy ? settings.HeavyScientistPrefab : settings.ScientistPrefab, wagon.transform.TransformPoint(local), wagon.transform.rotation, Kind.Npc, wagon, local, plan) as ScientistNPC;
+                    EnsureTrainDeployment(plan); if (npc == null) throw new Exception("Invalid scientist prefab");
+                    npc.startHealth = heavy ? 300 : 150; npc.InitializeHealth(npc.startHealth, npc.startHealth); npc.inventory.containerBelt.Clear();
+                    var gun = Supply(npc.inventory.containerBelt, weapon, 1, plan); EnsureTrainDeployment(plan);
+                    if (gun == null) throw new Exception("NPC weapon failed: " + weapon);
+                    npc.UpdateActiveItem(gun.uid); npc.EquipWeapon(); EnsureTrainDeployment(plan);
+                    plan.Run.Enemies.Add(npc.net.ID.Value);
+                    if (!(CallTrainDeployment(plan, "RegisterNpc", plan.Run.Id, npc) is bool npcRegistered) || !npcRegistered) throw new Exception("NPC fire/mounted compatibility registration failed");
+                    if (npc.Brain?.Navigator?.Agent != null) npc.Brain.Navigator.Agent.enabled = false;
+                    if (!Save()) throw new Exception("Cannot persist train NPC roster");
+                    yield return 1;
+                }
+                for (int turretIndex = 0; turretIndex < spec.Turrets[wagonIndex]; turretIndex++)
+                {
+                    var turret = Spawn(settings.TurretPrefab, wagon.transform.TransformPoint(settings.TurretLocalPosition), wagon.transform.rotation, Kind.Turret, wagon, settings.TurretLocalPosition, plan) as AutoTurret;
+                    EnsureTrainDeployment(plan); if (turret == null) throw new Exception("Invalid turret prefab");
+                    turret.InitializeHealth(1000, 1000); turret.inventory.Clear();
+                    var gun = Supply(turret.inventory, "rifle.ak", 1, plan); EnsureTrainDeployment(plan);
+                    if (gun == null) throw new Exception("Turret AK insertion failed");
+                    turret.UpdateAttachedWeapon(); EnsureTrainDeployment(plan);
+                    if (turret.GetAttachedWeapon() == null) throw new Exception("Turret AK entity attachment failed");
+                    var ammo = Supply(turret.inventory, "ammo.rifle", 128, plan); EnsureTrainDeployment(plan);
+                    if (ammo == null) throw new Exception("Turret ammunition insertion failed after attachment");
+                    turret.EnsureReloaded(); turret.SetIsOnline(false); EnsureTrainDeployment(plan);
+                    plan.Run.Enemies.Add(turret.net.ID.Value); if (!Save()) throw new Exception("Cannot persist train turret roster");
+                    yield return 1;
+                }
+                for (int boxIndex = 0; boxIndex < spec.Crates[wagonIndex]; boxIndex++)
+                {
+                    var local = settings.CargoCratePositions[boxIndex];
+                    var box = Spawn(settings.CratePrefab, wagon.transform.TransformPoint(local), wagon.transform.rotation, Kind.Crate, wagon, local, plan) as HackableLockedCrate;
+                    EnsureTrainDeployment(plan); if (box == null) throw new Exception("Invalid crate prefab");
+                    plan.Run.Crates.Add(box.net.ID.Value); if (!Save()) throw new Exception("Cannot persist train cargo roster");
+                    yield return 1;
+                }
             }
-            var spec=Rules.Spec(Current.Tier); string formingId=Current.Id; int heavyIndex=0;
-            for(int wagonIndex=0;wagonIndex<spec.Roles.Length;wagonIndex++)
+            for (int h = 0; h < spec.Helis; h++)
             {
-                if(Current?.Id!=formingId || Current.Phase!=Phase.Forming) throw new Exception("Formation cancelled by companion");
-                var wagon=(TrainCar)Entity(Current.Cars[wagonIndex+1]); string role=spec.Roles[wagonIndex];
-                if(role=="tank")
-                {
-                    var tank=MobileEventCombat.Call("SpawnTank",Current.Id,wagon.transform.TransformPoint(settings.TankLocalPosition),wagon.transform.rotation,(BaseEntity)wagon) as BaseEntity;
-                    if(tank?.net==null) throw new Exception("Tank cargo creation failed");
-                    Current.Bosses.Add(tank.net.ID.Value); Save(); continue;
-                }
-                var slots=role=="guard" ? settings.GuardNpcPositions : settings.CargoNpcPositions;
-                int count=spec.Normal[wagonIndex]+spec.Heavy[wagonIndex];
-                for(int slot=0;slot<count;slot++)
-                {
-                    bool heavy=slot>=spec.Normal[wagonIndex]; string weapon=heavy ? Rules.HeavyWeapon(heavyIndex++) : "rifle.ak";
-                    var local=slots[slot];
-                    var npc=Spawn(heavy ? settings.HeavyScientistPrefab : settings.ScientistPrefab,wagon.transform.TransformPoint(local),wagon.transform.rotation,Kind.Npc,wagon,local) as ScientistNPC;
-                    if(npc==null) throw new Exception("Invalid scientist prefab");
-                    npc.startHealth=heavy ? 300 : 150; npc.InitializeHealth(npc.startHealth,npc.startHealth); npc.inventory.containerBelt.Clear();
-                    var gun=Supply(npc.inventory.containerBelt,weapon,1); if(gun==null) throw new Exception("NPC weapon failed: "+weapon);
-                    npc.UpdateActiveItem(gun.uid); npc.EquipWeapon(); Current.Enemies.Add(npc.net.ID.Value);
-                    if(!(MobileEventCombat.Call("RegisterNpc",Current.Id,npc) is bool npcRegistered) || !npcRegistered) throw new Exception("NPC fire/mounted compatibility registration failed");
-                    if(npc.Brain?.Navigator?.Agent!=null) npc.Brain.Navigator.Agent.enabled=false;
-                }
-                for(int turretIndex=0;turretIndex<spec.Turrets[wagonIndex];turretIndex++)
-                {
-                    var turret=Spawn(settings.TurretPrefab,wagon.transform.TransformPoint(settings.TurretLocalPosition),wagon.transform.rotation,Kind.Turret,wagon,settings.TurretLocalPosition) as AutoTurret;
-                    if(turret==null) throw new Exception("Invalid turret prefab");
-                    turret.InitializeHealth(1000,1000); turret.inventory.Clear();
-                    if(Supply(turret.inventory,"rifle.ak",1)==null) throw new Exception("Turret AK insertion failed");
-                    turret.UpdateAttachedWeapon();
-                    if(turret.GetAttachedWeapon()==null) throw new Exception("Turret AK entity attachment failed");
-                    if(Supply(turret.inventory,"ammo.rifle",128)==null) throw new Exception("Turret ammunition insertion failed after attachment");
-                    turret.EnsureReloaded(); turret.SetIsOnline(false); Current.Enemies.Add(turret.net.ID.Value);
-                }
-                for(int boxIndex=0;boxIndex<spec.Crates[wagonIndex];boxIndex++)
-                {
-                    var local=settings.CargoCratePositions[boxIndex];
-                    var box=Spawn(settings.CratePrefab,wagon.transform.TransformPoint(local),wagon.transform.rotation,Kind.Crate,wagon,local) as HackableLockedCrate;
-                    if(box==null) throw new Exception("Invalid crate prefab"); Current.Crates.Add(box.net.ID.Value);
-                }
-            }
-            for(int h=0;h<spec.Helis;h++)
-            {
-                var heli=MobileEventCombat.Call("SpawnHeli",Current.Id,TrainCenter()+new Vector3(h==0 ? -45 : 45,45,0)) as BaseEntity;
-                if(heli?.net==null) throw new Exception("Escort helicopter creation failed"); Current.Bosses.Add(heli.net.ID.Value); Save();
-            }
-            if(Current?.Id!=formingId || Current.Phase!=Phase.Forming || !ValidateEntities()) throw new Exception("Incomplete or cancelled train");
-            // Spawn/ServerInit assigns Brain, but Unity Start initializes its design later.
-            // Do not call Start/InitializeAI manually: Unity must initialize each brain exactly once.
-            timer.Once(.25f, () => CompleteFormation(formingId, Now + 10, 40));
-        }
-        private void CompleteFormation(string eventId, double deadline, int attempts)
-        {
-            if (Current?.Id != eventId || Current.Phase != Phase.Forming) return;
-            try
-            {
-                if (!CoreReady() || !ValidateEntities()) throw new InvalidOperationException("Formation entities or dependencies lost while waiting for AI");
-                var npcs = Current.Enemies.Select(Entity).OfType<ScientistNPC>().ToArray();
-                var waiting = npcs.FirstOrDefault(n => n.Brain?.Senses == null || n.Brain.Events == null ||
-                    n.Brain.Navigator == null || DeckAttackContainer(n.Brain) == null);
-                if (waiting != null)
-                {
-                    if (Now >= deadline || attempts <= 0)
-                        throw new InvalidOperationException("Deck AI initialization timeout: " + waiting.ShortPrefabName +
-                            " brain=" + (waiting.Brain != null) + " design=" + (waiting.Brain?.AIDesign != null) +
-                            " senses=" + (waiting.Brain?.Senses != null) + " attack=" + (DeckAttackContainer(waiting.Brain) != null));
-                    timer.Once(.25f, () => CompleteFormation(eventId, deadline, attempts - 1));
-                    return;
-                }
-                foreach (var npc in npcs)
-                {
-                    ConfigureDeckSenses(npc);
-                    if (npc.Brain.Navigator.Agent != null) npc.Brain.Navigator.Agent.enabled = false;
-                }
-                var spec = Rules.Spec(Current.Tier);
-                Current.Phase = Phase.Patrol; lastTick = Now;
-                if (!Save() || !SyncCombat()) return;
-                UpdateMarkers();
-                Puts("Formation AI ready: " + npcs.Length + " guards; event=" + eventId);
-                PrintToChat("["+spec.Name+"]装甲列车开始地表巡逻：清除全部守军、炮塔与陆空护卫后开放"+spec.BoxCount+"个主箱。");
-            }
-            catch (Exception ex)
-            {
-                PrintError(ex.ToString());
-                if (Current?.Id == eventId && Current.Phase != Phase.Closed) Finish("列车守军初始化失败，活动取消");
+                var heli = CallTrainDeployment(plan, "SpawnHeli", plan.Run.Id, TrainCenter() + new Vector3(h == 0 ? -45 : 45, 45, 0)) as BaseEntity;
+                if (heli?.net == null) throw new Exception("Escort helicopter creation failed");
+                plan.Run.Bosses.Add(heli.net.ID.Value); if (!Save()) throw new Exception("Cannot persist escort roster");
+                yield return 1;
             }
         }
         private bool ValidateEntities()
@@ -1091,6 +1304,7 @@ namespace Oxide.Plugins
         }
         private void Tick()
         {
+            if (deploymentWorldFailed) return;
             double now = Now, elapsed = Math.Max(0, now-lastTick); lastTick = now;
             if (!healthy) { StopTrain(); return; }
             try
@@ -1360,11 +1574,23 @@ namespace Oxide.Plugins
             return Rules.Transfer(c != null, d != null, same, corpseTransfer, serverCreation,
                 dest?.playerOwner != null && LootDecision(dest.playerOwner,e) == null);
         }
-        private Item Supply(ItemContainer container, string name, int count)
+        private Item Supply(ItemContainer container, string name, int count, TrainDeployment deployment = null)
         {
             var item = ItemManager.CreateByName(name,count); if (item == null) return null;
             supplyContainers.Add(container);
-            try { if (item.MoveToContainer(container)) return item; item.Remove(); return null; }
+            try
+            {
+                if (deployment != null) EnsureTrainDeployment(deployment);
+                if (!item.MoveToContainer(container)) { item.Remove(); return null; }
+                if (deployment != null) EnsureTrainDeployment(deployment);
+                return item;
+            }
+            catch
+            {
+                if (deployment == null || TrainDeploymentWorldMatches(deployment)) item.Remove();
+                else { LockTrainDeploymentWorld(deployment); PrintError("Train supply crossed worlds; no removal: event=" + deployment.Run.Id + "; item=" + name + "; uid=" + item.uid); }
+                throw;
+            }
             finally { supplyContainers.Remove(container); }
         }
         private bool InstallPatches()
@@ -1495,41 +1721,49 @@ namespace Oxide.Plugins
         private static bool TrainRpcPrefix(TrainCar __instance) => instance?.Find(__instance) == null;
         private static bool TurretControlPrefix(AutoTurret __instance, ref bool __result) { if (instance?.Find(__instance) == null) return true; __result = false; return false; }
         private static bool NavigationPrefix(BaseNavigator __instance, ref bool __result) { if (instance?.Find(__instance.BaseEntity)?.Kind != Kind.Npc) return true; __result = false; return false; }
-        private void UpdateMarkers()
+        private void UpdateMarkers(Action validate = null)
         {
             // UI failure must not cancel a valid battle or erase its cargo. Retry on the next map interval.
             lastMarker = Now;
-            try { UpdateMarkerEntities(); }
+            try { UpdateMarkerEntities(validate); }
             catch (Exception ex)
             {
                 if(Now >= nextMarkerWarning) { nextMarkerWarning=Now+30; PrintWarning("列车地图标记暂不可用，将重试："+ex.Message); }
             }
         }
-        private void UpdateMarkerEntities()
+        private void UpdateMarkerEntities(Action validate = null)
         {
+            validate?.Invoke();
             if (Current == null || Current.Phase == Phase.Closed || Current.Cars.Count == 0) return;
             var pos = Current.Phase == Phase.Patrol || Current.Phase == Phase.Forming ? TrainCenter() : Center;
             if (radiusMarker == null || radiusMarker.IsDestroyed || radiusMarker.net == null)
             {
                 if(radiusMarker!=null && !radiusMarker.IsDestroyed) radiusMarker.Kill();
+                validate?.Invoke();
                 radiusMarker = GameManager.server.CreateEntity("assets/prefabs/tools/map/genericradiusmarker.prefab",pos) as MapMarkerGenericRadius;
+                validate?.Invoke();
                 if (radiusMarker == null) throw new Exception("Map radius prefab missing");
                 radiusMarker.enableSaving = false; radiusMarker.alpha = .65f; radiusMarker.radius = .25f;
                 radiusMarker.color1 = new Color(.9f,.45f,.05f); radiusMarker.color2 = Color.black; radiusMarker.Spawn();
+                validate?.Invoke();
                 if(radiusMarker.net==null || radiusMarker.IsDestroyed) throw new Exception("Map radius spawn failed");
             }
             if (nameMarker == null || nameMarker.IsDestroyed || nameMarker.net == null)
             {
                 if(nameMarker!=null && !nameMarker.IsDestroyed) nameMarker.Kill();
+                validate?.Invoke();
                 nameMarker = GameManager.server.CreateEntity("assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab",pos) as VendingMachineMapMarker;
+                validate?.Invoke();
                 if (nameMarker == null) throw new Exception("Map name prefab missing");
                 nameMarker.enableSaving = false; nameMarker.enabled = false; nameMarker.Spawn();
+                validate?.Invoke();
                 if(nameMarker.net==null || nameMarker.IsDestroyed) throw new Exception("Map name spawn failed");
             }
             string label = Current.Phase == Phase.Patrol ? "巡逻·可认领" : Current.Phase == Phase.Looting ? "搜刮 " + Math.Ceiling(Math.Max(0,Current.LootUntil-Now)/60) + "分钟" : Current.Phase==Phase.Settling ? "结算中·主箱锁定" : "已认领交战";
             nameMarker.markerShopName = "["+Rules.Spec(Current.Tier).Name+"]装甲列车 | " + label + " | 战区150米";
             radiusMarker.transform.position = pos; radiusMarker.SendUpdate(); radiusMarker.SendNetworkUpdate();
-            nameMarker.transform.position = pos; nameMarker.SendNetworkUpdate(); lastMarker = Now;
+            validate?.Invoke();
+            nameMarker.transform.position = pos; nameMarker.SendNetworkUpdate(); lastMarker = Now; validate?.Invoke();
         }
         private void RemoveMarkers()
         {
@@ -1567,6 +1801,8 @@ namespace Oxide.Plugins
         }
         private void Finish(string reason, bool maintenance = false)
         {
+            if (!TrainDeploymentWorldSafeToEnd()) return;
+            CancelTrainDeployment();
             if (ledger == null || Current?.Phase == Phase.Closed) return;
             nextDeckCombatState.Clear(); deckCombatTargets.Clear();
             ledger.LastEndReason = reason;
@@ -1605,6 +1841,9 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
+            unloading = true;
+            if (!TrainDeploymentWorldSafeToEnd()) { harmony?.UnpatchAll(PatchId); instance = null; return; }
+            CancelTrainDeployment();
             containerOwners.Clear(); entityContainers.Clear();
             // Owner-approved maintenance policy: abort, delete unclaimed event loot, never delete player belongings.
             Finish("装甲列车插件维护：本场撤离，未取活动物资清除",true); RemoveMarkers();
@@ -1750,5 +1989,29 @@ private sealed class RecordJournal
     }
 }
 // END LOCAL RECORD JOURNAL
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Execute production coupling correction/retry and decay scope with native stand-ins."""
+"""Execute production coupling correction and decay scope with native stand-ins.
+
+Cooldown/retry/stale-callback coverage follows the production deployment iterator in
+test-armored-train-deployment.py; no obsolete synchronous PrepareFormation is copied.
+"""
 import argparse
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--dotnet', default='dotnet')
@@ -37,12 +41,9 @@ class Test{
  b.frontCoupling.position=new(-.3f);int moves=b.Moves;t.AlignFormationCoupling(a,b,new(){b.FrontTrackSection});Check(b.Moves==moves,"good gap does not move");
  b.frontCoupling.position=new(0,1);bool rejected=false;try{t.AlignFormationCoupling(a,b,new(){b.FrontTrackSection});}catch{rejected=true;}Check(rejected,"lateral mismatch not forced into coupling");
  b.frontCoupling.position=new(-.85f);b.FrontTrackSection.End=true;rejected=false;try{t.AlignFormationCoupling(a,b,new(){b.FrontTrackSection});}catch{rejected=true;}Check(rejected,"end of line rejected before motion");
- t=new Test();t.entities[1].coupling.Reject=2;t.PrepareFormation("a",8);Check(t.formed==0,"cooldown cannot spawn rewards early");t.timer.Calls.Dequeue()();t.timer.Calls.Dequeue()();Check(t.formed==1&&t.finished==0,"cooldown retry succeeds once");
- t=new Test();t.entities[1].coupling.Reject=100;t.PrepareFormation("a",2);while(t.timer.Calls.Count>0)t.timer.Calls.Dequeue()();Check(t.finished==1&&t.formed==0,"bounded retry cleans failed formation");
- t=new Test();t.entities[1].coupling.Reject=1;t.PrepareFormation("a",8);t.Current.Id="b";t.timer.Calls.Dequeue()();Check(t.formed==0&&t.finished==0,"stale callback ignores replacement event");
  }
 }
-'''.replace('METHODS','\n'.join(method(n) for n in ['TrainDecayPrefix','AlignFormationCoupling','PrepareFormation']))
+'''.replace('METHODS','\n'.join(method(n) for n in ['TrainDecayPrefix','AlignFormationCoupling']))
 with tempfile.TemporaryDirectory(prefix='train-couple-') as d:
  p=Path(d);(p/'NuGet.Config').write_text('<configuration><packageSources><clear/></packageSources></configuration>');(p/'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>');(p/'Program.cs').write_text(code)
  subprocess.run([args.dotnet,'run','--project',str(p/'Test.csproj'),'--verbosity','quiet'],check=True)
