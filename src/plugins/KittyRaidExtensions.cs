@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.4.1")]
+    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.4.2")]
     [Description("Difficulty pools, private raid territories and Economics purchases for the GPL free RaidableBases.")]
     public class KittyRaidExtensions : RustPlugin
     {
@@ -903,10 +903,12 @@ namespace Oxide.Plugins
         private object CanEntityTakeDamage(BaseCombatEntity entity, HitInfo hit) => BlockDamage(entity, hit);
         private object BlockDamage(BaseCombatEntity entity, HitInfo hit)
         {
-            if (entity == null || hit == null) return null;
+            if (entity == null || hit == null || zones.Count == 0) return null;
             var attacker = hit.InitiatorPlayer;
             ulong owner = attacker != null ? attacker.userID : hit.Initiator != null ? hit.Initiator.OwnerID : 0;
-            if (owner == 0) return null; // Preserve NPC/environmental damage.
+            // NPCs have nonzero virtual user IDs; some integrations even assign Steam-shaped IDs.
+            // Enforce player ownership only. NPC/environmental policy remains with the raid core/PVE plugins.
+            if (attacker != null && attacker.IsNpc || !owner.IsSteamId()) return null;
             bool bypass = permission.UserHasPermission(owner.ToString(), BypassPermission);
             foreach (var zone in zones.Values)
             {
