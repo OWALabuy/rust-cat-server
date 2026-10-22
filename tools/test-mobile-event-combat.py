@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def member(source, name):
-    match = re.search(r'^        (?:private|public).*\b' + re.escape(name) + r'(?:\s*\(|\s*$|\s*\{)', source, re.M)
+    match = re.search(r'^        (?:private|public)[^(){};=\n]*\b' + re.escape(name) + r'(?:\s*\(|\s*$|\s*\{)', source, re.M)
     if not match:
         raise AssertionError(name)
     start = match.start()
@@ -35,22 +35,32 @@ STUBS = r'''
 using System;using System.Collections.Generic;using System.Linq;
 class JsonIgnoreAttribute:Attribute{}
 class Plugin { public string Name="ConvoyEvent";public bool IsLoaded=true;public List<string> Calls=new();public Action<string,object[]> Action;public object Call(string n,params object[] a){Calls.Add(n);Action?.Invoke(n,a);return true;} }
-struct Vector3 {public float x,y,z;public Vector3(float x,float y=0,float z=0){this.x=x;this.y=y;this.z=z;}public float sqrMagnitude=>x*x+y*y+z*z; public static Vector3 zero=>new(); public static Vector3 up=>new(0,1,0); public static Vector3 operator +(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z); public static Vector3 operator -(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z); public static Vector3 operator *(Vector3 a,float f)=>new(a.x*f,a.y*f,a.z*f); public static Vector3 MoveTowards(Vector3 a,Vector3 b,float d){var v=b-a;var m=MathF.Sqrt(v.sqrMagnitude);return m<=d?b:a+v*(d/m);} public static float Distance(Vector3 a,Vector3 b)=>MathF.Sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z));}
+struct Vector3 {public float x,y,z;public Vector3(float x,float y=0,float z=0){this.x=x;this.y=y;this.z=z;}public float sqrMagnitude=>x*x+y*y+z*z; public static Vector3 zero=>new(); public static Vector3 up=>new(0,1,0);public static Vector3 right=>new(1); public static Vector3 operator +(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z); public static Vector3 operator -(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z); public static Vector3 operator *(Vector3 a,float f)=>new(a.x*f,a.y*f,a.z*f); public static Vector3 MoveTowards(Vector3 a,Vector3 b,float d){var v=b-a;var m=MathF.Sqrt(v.sqrMagnitude);return m<=d?b:a+v*(d/m);} public static float Distance(Vector3 a,Vector3 b)=>MathF.Sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z));}
+namespace UnityEngine.AI{struct NavMeshHit{public Vector3 position;}static class NavMesh{public const int AllAreas=-1;public static bool SamplePosition(Vector3 p,out NavMeshHit h,float n,int a){h=new NavMeshHit{position=p};return true;}}}
 class Transform {public Vector3 position;}
+struct Quaternion{}
+static class GameManager{public static Manager server=new();public class Manager{public Func<string,Vector3,Quaternion,BaseEntity> Factory;public BaseEntity CreateEntity(string prefab,Vector3 p,Quaternion q=default)=>Factory(prefab,p,q);}}
+class Rigidbody{public bool isKinematic;}
+class WheelCollider{public bool enabled;}
+class Collider{public bool isTrigger,enabled;}
+class TriggerHurtEx{public bool damageEnabled,enabled;public void CancelInvoke(){}public T[] GetComponents<T>()=>Array.Empty<T>();}
+class TriggerHurtNotChild{public bool enabled;public Collider triggerCollider;public void CancelInvoke(){}}
 class NetId {public ulong Value;}
 class Net {public NetId ID=new();}
 static class ConsoleSystem{public class Arg{public object Connection;public string Reply;public void ReplyWith(string value){Reply=value;}}}
 class BaseNetworkable {}
 class BaseEntity:BaseNetworkable {
  static ulong sequence; public Net net=new(){ID=new(){Value=++sequence}};public ulong OwnerID;public string PrefabName="test";public bool enableSaving,IsDestroyed;public BaseEntity creatorEntity;public Transform transform=new();
+ public Action SpawnAction,HealthAction,ParentAction,NetworkAction;public void Spawn()=>SpawnAction?.Invoke();public void InitializeHealth(float a,float b)=>HealthAction?.Invoke();public void CancelInvoke(Action a){}public void StopAllCoroutines(){}public void SendNetworkUpdateImmediate()=>NetworkAction?.Invoke();
+ public BaseEntity Parent;public BaseEntity GetParentEntity()=>Parent;public List<BaseEntity> Children=new();public void SetParent(BaseEntity parent,bool world=true,bool send=true){Parent?.Children.Remove(this);Parent=parent;parent?.Children.Add(this);ParentAction?.Invoke();}public T[] GetComponentsInChildren<T>(bool inactive=false){var all=new List<object>();var work=new Queue<BaseEntity>();work.Enqueue(this);while(work.Count>0){var e=work.Dequeue();all.Add(e);foreach(var child in e.Children)work.Enqueue(child);}return all.OfType<T>().ToArray();}
  public Action KillAction;public object Component;public virtual void Kill(){IsDestroyed=true;KillAction?.Invoke();} public T GetComponent<T>() where T:new()=>Component is T value?value:new T();
 }
-class BasePlayer:BaseEntity {public ulong userID;public bool dead;}
+class BasePlayer:BaseEntity {public ulong userID;public bool dead,IsNpc,Mounted,RefuseDismount;public bool isMounted=>Mounted;public int Dismounts;public Action TeleportAction;public void EnsureDismounted(){if(!RefuseDismount)Mounted=false;Dismounts++;}public void Teleport(Vector3 p){if(Mounted)throw new Exception("teleport before dismount");transform.position=p;TeleportAction?.Invoke();}}
 class ScientistNPC:BasePlayer {public bool IsDead()=>dead;}
 class BaseVehicle:BaseEntity{}
-class BradleyAPC:BaseEntity{}
+class BradleyAPC:BaseEntity{public class ScientistSpawnGroup{}public int ScientistSpawnCount,maxCratesToSpawn;public List<ScientistSpawnGroup> ScientistSpawns;public bool DoAI;public Rigidbody myRigidBody=new();public void BuildingCheck(){}public void UpdateTargetList(){}public void UpdateTargetVisibilities(){}}
 class BaseMelee:BaseEntity{}
-class PatrolHelicopter:BaseEntity{}
+class PatrolHelicopter:BaseEntity{public int maxCratesToSpawn;public class Weakspot{public float health,maxHealth;}public Weakspot[] weakspots=new[]{new Weakspot(),new Weakspot()};}
 static class Time {public static float realtimeSinceStartup;public static int frameCount;}
 static class Mathf {public const float PI=MathF.PI;public static float Min(float a,float b)=>MathF.Min(a,b);public static float Max(float a,float b)=>MathF.Max(a,b);public static float Clamp(float v,float a,float b)=>Math.Clamp(v,a,b);public static float Sin(float v)=>MathF.Sin(v);public static float Cos(float v)=>MathF.Cos(v);}
 class Animation {public int updates;public void UpdateLastPosition(){updates++;}}
@@ -282,7 +292,7 @@ class Program {
    p=new Program();var oldBoss=new BaseEntity();record=p.Add(oldBoss,"tank");p.Get("e").Bosses.Add(record.Id);var replacement=new Record{Id=record.Id,Kind="tank",EventId="e"};p.TrackCombatRecord(replacement);p.OnEntityKill(oldBoss);Check(p.Get("e")!=null&&ReferenceEquals(p.ledger.Entities[record.Id],replacement),"late old boss hook cannot fail the replacement's active event");
   }
   {
-   var p=new Program();var missing=new BaseEntity();var record=p.Add(missing,"fire");p.world.Remove(record.Id);p.EndEvent("e",true);Check(p.historyDeadlines.Count==1,"end schedules exact old-source retention even when native entity no longer resolves");clock=1090.001;p.ScheduleExpiry();p.timer.Drain();Check(p.history.Count==0&&p.historyEntities.Count==0,"missing or ownership-changed native entity cannot leak old history indefinitely");clock=1000;
+   var p=new Program();var missing=new BaseEntity();var record=p.Add(missing,"fire");missing.IsDestroyed=true;p.world.Remove(record.Id);p.EndEvent("e",true);Check(p.historyDeadlines.Count==1,"end schedules exact old-source retention after confirmed native destruction");clock=1090.001;p.ScheduleExpiry();p.timer.Drain();Check(p.history.Count==0&&p.historyEntities.Count==0,"destroyed native entity cannot leak old history indefinitely");clock=1000;
   }
   Console.WriteLine("PASS: "+checks+" production combat/settlement handler checks; Unity physics and native HP/death remain game acceptance.");
  }
@@ -291,6 +301,7 @@ class Program {
 
 LIFECYCLE = r"""
 class LifecycleHarness {
+ void PrintError(string message){}
  const string PatchId="test";
  bool healthy=true,initialized,patched;
  class Settings {public bool Enabled=true;}
@@ -309,6 +320,7 @@ class LifecycleHarness {
  bool Save(bool force=false)=>healthy;
  bool BeginCombatRemovals()=>true;void EndCombatRemovals(bool owner){}
  void ClearCombatRecords()=>ledger.Entities.Clear();
+ bool DrainCombatMaintenance(){foreach(var entity in ledger.Entities.Values.ToArray())entity.Kill();ClearCombatRecords();return true;}
  BaseEntity Resolve(BaseEntity e)=>e;
  void EndEvent(string id,bool maintenance)=>events.Remove(id);
  static void Check(bool condition,string label){if(!condition)throw new Exception(label);Console.WriteLine("PASS lifecycle "+label);}
@@ -341,7 +353,10 @@ def main():
              'Transient', 'FinalizeDeath', 'DeathPrefix', 'DeathFinalizer', 'UpdateEvent', 'CanComplete', 'HasPendingBossDeath', 'CheckCrashTimeout', 'Transfer', 'Container', 'OwnsIndexedContainer', 'ForgetContainers', 'IndexContainers', 'ContainerEntity', 'Source', 'FlameTickPrefix', 'RegisterNpc', 'ForgetNpc', 'OnHelicopterTarget', 'OnEntityKill']
     indexes=source.split('// BEGIN COMBAT EVENT INDEXES')[1].split('// END COMBAT EVENT INDEXES')[0].replace('foreach (ulong id in ids)\n            {', 'foreach (ulong id in ids)\n            { indexVisits++;')
     expiry=source.split('// BEGIN COMBAT EXPIRY WORK')[1].split('// END COMBAT EXPIRY WORK')[0].replace('[ConsoleCommand("mobilecombat.perf")]', '')+(ROOT/'src/shared/RewardFrameBudget.cs').read_text()
-    code = STUBS + indexes + expiry + '\n'.join(member(source, name) for name in names) + '\n}'
+    cleanup=source.split('// BEGIN COMBAT CLEANUP WORK')[1].split('// END COMBAT CLEANUP WORK')[0]
+    cleanup=cleanup.replace(member(source,'CleanupMapMatches'), 'private bool CleanupMapMatches()=>true;')
+    cleanup=cleanup.replace('BaseNetworkable.serverEntities.Find(new NetworkableId(captured.Id)) as BaseEntity','world.GetValueOrDefault(captured.Id)')
+    code = STUBS + indexes + expiry + cleanup + '\n'.join(member(source, name) for name in names) + member(source, 'CurrentRecordEvent') + '\n}'
     code += LIFECYCLE + '\n'.join(member(source, name) for name in ['RestoreProtection', 'OnPluginLoaded', 'OnPluginUnloaded', 'IsReady']) + '\n}'
     with tempfile.TemporaryDirectory(prefix='mobile-combat-test-') as directory:
         work = Path(directory)

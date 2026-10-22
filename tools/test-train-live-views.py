@@ -19,7 +19,7 @@ static class AccessTools{public static int Searches;public static System.Reflect
 class GuardedDictionary<K,V>:Dictionary<K,V>{public static bool Full=true;public new ValueCollection Values{get{if(!Full)throw new Exception("full entity history access");return base.Values;}}}
 class GuardedSet<T>:HashSet<T>,IEnumerable<T>{public static bool Full=true;public new IEnumerator<T> GetEnumerator(){if(!Full)throw new Exception("full event history access");return base.GetEnumerator();}IEnumerator<T> IEnumerable<T>.GetEnumerator()=>GetEnumerator();}
 class CombatMaintenance{
- public Dictionary<string,HashSet<ulong>> eventEntityIds=new();public Dictionary<string,object> events=new(),eventNpcs=new();
+ public Dictionary<string,HashSet<ulong>> eventEntityIds=new();public Dictionary<string,object> events=new(),eventNpcs=new(),cleanupPlans=new();
  COMBAT_METHODS
  public string[] Snapshot()=>GetOwnedEventIds();public int Protocol=>MaintenanceIndexVersion();
 }
@@ -40,6 +40,7 @@ TESTS = r'''
  GuardedSet<string>.Full=true;p.MobileEventCombat.Owned=null;var legacy=p.TrainMaintenanceEvents();Check(legacy.Contains("history-1000")&&legacy.Contains("old-bag"),"older loaded component retains original maintenance scope during an upgrade");GuardedSet<string>.Full=false;
  GuardedDictionary<ulong,Claim>.Full=true;GuardedSet<string>.Full=true;p.ledger=JsonConvert.DeserializeObject<Ledger>(JsonConvert.SerializeObject(p.ledger));p.RebuildTrainViews();GuardedDictionary<ulong,Claim>.Full=GuardedSet<string>.Full=false;Check(p.TrainClaims("current").Single().Id==1&&p.trainBodies.SetEquals(new ulong[]{3}),"cold reconstruction uses restored record instances and exact body kinds");
  var combat=new CombatMaintenance();combat.eventEntityIds["reward-only"]=new(){1};combat.events["active"]=new();combat.eventNpcs["npc-only"]=new();combat.eventNpcs["active"]=new();var snapshot=combat.Snapshot();Check(combat.Protocol==1&&snapshot.ToHashSet().SetEquals(new[]{"reward-only","active","npc-only"}),"production component API includes retained rewards, active empty events and NPC-only sources once");combat.events.Clear();combat.eventNpcs.Clear();combat.eventEntityIds.Clear();Check(snapshot.Length==3&&combat.Snapshot().Length==0,"maintenance API returns independent immutable-in-time IDs rather than mutable dictionaries");
+ combat.cleanupPlans["pending-only"]=new();Check(combat.Snapshot().SequenceEqual(new[]{"pending-only"}),"pending cleanup remains visible even after its last physical record retired");combat.cleanupPlans.Clear();
  Console.WriteLine("PASS: "+checks+" production train live-view/maintenance/dependency-cache/reload checks beside 100000 historical records and event IDs");
  }
 }

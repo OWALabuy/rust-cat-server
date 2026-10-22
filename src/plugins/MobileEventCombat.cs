@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventCombat", "OWALabuy", "0.2.5")]
+    [Info("MobileEventCombat", "OWALabuy", "0.3.0")]
     [Description("Owned mobile-event bosses, fire sources and independently expiring boss rewards.")]
     public class MobileEventCombat : RustPlugin
     {
@@ -55,7 +55,8 @@ namespace Oxide.Plugins
             public string Id, Tier;
             public Plugin Owner;
             public Vector3 Center;
-            public bool Combat, Failed, Complete;
+            public bool Combat, Failed, Complete, Closing;
+            public readonly object RuntimeKey = new object();
             public HashSet<ulong> Members = new HashSet<ulong>();
             public HashSet<ulong> Bosses = new HashSet<ulong>();
         }
@@ -139,6 +140,7 @@ namespace Oxide.Plugins
             public double Expires, DownedAt;
             public bool Dead, Downed, Filled;
             [JsonIgnore] public double LastSeen;
+            [JsonIgnore] public object RuntimeEventKey;
         }
         private sealed class Ledger { public string SaveIdentity; public string Epoch = ""; public long Sequence; public Dictionary<ulong, Record> Entities = new Dictionary<ulong, Record>(); }
         private static double Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
@@ -168,6 +170,7 @@ namespace Oxide.Plugins
         private void Init() { instance = this; }
         private void OnServerInitialized()
         {
+            StopEventCleanups();
             bool ownershipValidated = false;
             try
             {
@@ -175,8 +178,8 @@ namespace Oxide.Plugins
                 OpenCombatJournal(); BindCombatMap(); ownershipValidated = true; RebuildCombatIndexes();
                 // A reload is maintenance, never a chance to resurrect bosses or reroll loot.
                 cleaning = true;
-                foreach (var r in ledger.Entities.Values.ToArray()) { var e = Resolve(r); if (e != null) e.Kill(); }
-                ClearCombatRecords(); cleaning = false;
+                if (!DrainCombatMaintenance()) throw new InvalidOperationException("Ownership maintenance retained unresolved records");
+                cleaning = false;
                 healthy = Save(force: true);
                 if (!healthy) return;
                 initialized = true;
@@ -295,7 +298,11 @@ namespace Oxide.Plugins
         {
             if (combatRemovals == null || combatRemovals.Count == 0) return !combatStorageFailed;
             if (combatStorageFailed || combatJournal == null) return false;
-            try { combatJournal.Append(combatRemovals); combatRemovals.Clear(); return true; }
+            try
+            {
+                if (!CleanupMapMatches()) throw new InvalidOperationException("World identity changed before removal commit");
+                combatJournal.Append(combatRemovals); combatRemovals.Clear(); return true;
+            }
             catch (Exception ex) { combatStorageFailed = true; healthy = false; PrintError("Combat removal batch locked: " + ex.Message); return false; }
         }
         private void EndCombatRemovals(bool owner)
@@ -333,6 +340,7 @@ namespace Oxide.Plugins
         {
             if (ledger.Entities.TryGetValue(record.Id, out var previous)) UnindexCombatRecord(previous);
             ledger.Entities[record.Id] = record; IndexCombatRecord(record);
+            EnrollCleanupRecord(record);
         }
         private bool RemoveCombatRecord(ulong id, Record expected = null)
         {
@@ -360,7 +368,7 @@ namespace Oxide.Plugins
         private string[] GetOwnedEventIds()
         {
             var ids = new HashSet<string>(eventEntityIds.Keys);
-            ids.UnionWith(events.Keys); ids.UnionWith(eventNpcs.Keys); return ids.ToArray();
+            ids.UnionWith(events.Keys); ids.UnionWith(eventNpcs.Keys); ids.UnionWith(cleanupPlans.Keys); return ids.ToArray();
         }
         // BEGIN COMBAT EXPIRY WORK
         private sealed class EntityDeadline { public double At; public ulong Id; public Record Record; }
@@ -457,7 +465,10 @@ namespace Oxide.Plugins
             if (arg.Connection != null) return;
             arg.ReplyWith("entities=" + (ledger?.Entities.Count ?? 0) + " deadlines=" + entityDeadlines.Count +
                 " retainedHistory=" + historyDeadlines.Count + " scheduled=" + expiryScheduled + " stopped=" + expiryStopped +
-                " maxExpirySliceMs=" + expiryMaxMs.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+                " maxExpirySliceMs=" + expiryMaxMs.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) +
+                " cleanupPlans=" + cleanupPlans.Count + " cleanupQueued=" + cleanupOrder.Count + " cleanupSteps=" + cleanupSteps +
+                " maxCleanupPrepareMs=" + cleanupPrepareMs.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) +
+                " maxCleanupSliceMs=" + cleanupSliceMs.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
         }
         // END COMBAT EXPIRY WORK
         private bool IsReady() => healthy && initialized && patched && settings != null && settings.Enabled && harmony != null &&
@@ -465,6 +476,12 @@ namespace Oxide.Plugins
         private bool BetterLootingReady()
         { try { return BetterLoot != null && BetterLoot.IsLoaded && AccessTools.Field(BetterLoot.GetType(), "Initialized")?.GetValue(null) is bool b && b; } catch { return false; } }
         private Event Get(string id) => id != null && events.TryGetValue(id, out var e) ? e : null;
+        private Event CurrentRecordEvent(Record record)
+        {
+            if (record == null) return null;
+            var ev = Get(record.EventId);
+            return ev != null && !ev.Closing && (record.RuntimeEventKey == null || ReferenceEquals(record.RuntimeEventKey, ev.RuntimeKey)) ? ev : null;
+        }
         private BaseEntity Resolve(Record r)
         {
             var e = BaseNetworkable.serverEntities.Find(new NetworkableId(r.Id)) as BaseEntity;
@@ -494,6 +511,7 @@ namespace Oxide.Plugins
         {
             var ev = Get(id);
             var r = new Record { EventId = id, Kind = kind, Prefab = e.PrefabName,
+                RuntimeEventKey = source?.RuntimeEventKey ?? ev?.RuntimeKey,
                 Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63),
                 SourceId = source == null ? 0 : (source.SourceId != 0 ? source.SourceId : source.Id),
                 Members = source != null && source.Members.Count > 0 ? source.Members.ToList() : ev?.Members.ToList() ?? new List<ulong>() };
@@ -508,13 +526,13 @@ namespace Oxide.Plugins
         }
         private bool RegisterEvent(string id, Plugin owner, string tier, Vector3 center)
         {
-            if (!IsReady() || string.IsNullOrEmpty(id) || owner == null || !owner.IsLoaded || events.ContainsKey(id)) return false;
+            if (!IsReady() || string.IsNullOrEmpty(id) || owner == null || !owner.IsLoaded || events.ContainsKey(id) || cleanupPlans.ContainsKey(id)) return false;
             if (owner.Name != "ConvoyEvent" && owner.Name != "ArmoredTrainEvent") return false;
             events[id] = new Event { Id = id, Owner = owner, Tier = tier, Center = center }; return true;
         }
         private bool UpdateEvent(string id, Vector3 center, bool combat, ulong[] members)
         {
-            var ev = Get(id); if (!IsReady() || ev == null || ev.Failed) return false;
+            var ev = Get(id); if (!IsReady() || ev == null || ev.Failed || ev.Closing) return false;
             if (ev.Complete) return true;
             var nextMembers = new HashSet<ulong>((members ?? new ulong[0]).Where(x => x.IsSteamId()));
             bool changed = !ev.Members.SetEquals(nextMembers);
@@ -534,11 +552,12 @@ namespace Oxide.Plugins
 
         private bool RegisterNpc(string id, BaseEntity npc)
         {
-            if (!IsReady() || Get(id) == null || !(npc is ScientistNPC) || npc.net == null || npc.net.ID.Value == 0 || npc.IsDestroyed) return false;
+            if (!IsReady() || Get(id) == null || Get(id).Closing || !(npc is ScientistNPC) || npc.net == null || npc.net.ID.Value == 0 || npc.IsDestroyed) return false;
             ForgetNpc(npc);
             if (npcById.TryGetValue(npc.net.ID.Value, out var previous)) ForgetNpc(previous.Entity);
             var source = new NpcSource { EventId = id, Id = npc.net.ID.Value, Entity = npc,
                 DamageSource = new Record { EventId = id, Kind = "npc", SourceId = npc.net.ID.Value, Id = npc.net.ID.Value } };
+            source.DamageSource.RuntimeEventKey = Get(id).RuntimeKey;
             npcs[npc] = source; npcById[source.Id] = source;
             if (!eventNpcs.TryGetValue(id, out var members)) eventNpcs[id] = members = new HashSet<BaseEntity>();
             members.Add(npc); return true;
@@ -553,15 +572,18 @@ namespace Oxide.Plugins
         }
         private BaseEntity SpawnTank(string id, Vector3 pos, Quaternion rot, BaseEntity parent)
         {
-            var ev = Get(id); if (!IsReady() || ev == null || ev.Failed || ev.Complete) return null;
+            var ev = Get(id); if (!IsReady() || ev == null || ev.Failed || ev.Complete || ev.Closing) return null;
             var tank = GameManager.server.CreateEntity(TankPrefab, pos, rot) as BradleyAPC;
             if (tank == null) return null;
+            if (!SpawnEventCurrent(ev, tank)) { RejectUnspawnedEntity(tank); return null; }
             var r = NewRecord(tank, id, "tank");
             try
             {
                 tank.ScientistSpawnCount = 0; tank.ScientistSpawns = new List<BradleyAPC.ScientistSpawnGroup>();
                 tank.DoAI = false; tank.maxCratesToSpawn = 3;
-                tank.Spawn(); if (r.Id == 0) Attach(tank, r);
+                tank.Spawn(); if (!SpawnEventCurrent(ev, tank)) throw new InvalidOperationException("Event changed during tank spawn");
+                if (r.Id == 0) Attach(tank, r);
+                if (!SpawnEventCurrent(ev, tank)) throw new InvalidOperationException("Event changed during tank registration");
                 tank.InitializeHealth(1000, 1000); tank.CancelInvoke(tank.BuildingCheck); tank.CancelInvoke(tank.UpdateTargetList);
                 tank.CancelInvoke(tank.UpdateTargetVisibilities); tank.StopAllCoroutines();
                 tank.myRigidBody.isKinematic = true;
@@ -571,15 +593,22 @@ namespace Oxide.Plugins
                 foreach (var trigger in tank.GetComponentsInChildren<TriggerHurtNotChild>())
                 { trigger.enabled = false; trigger.CancelInvoke(); if (trigger.triggerCollider != null) trigger.triggerCollider.enabled = false; }
                 if (parent != null) tank.SetParent(parent, true, true);
+                if (!SpawnEventCurrent(ev, tank)) throw new InvalidOperationException("Event changed during tank initialization");
                 ev.Bosses.Add(r.Id); return tank;
             }
-            catch (Exception ex) { if (tank != null && !tank.IsDestroyed) tank.Kill(); Fail(id, "Tank creation: " + ex.Message); return null; }
+            catch (Exception ex)
+            {
+                CleanupRejectedSpawn(tank, r);
+                if (pending.TryGetValue(tank, out var waiting) && ReferenceEquals(waiting, r)) pending.Remove(tank);
+                if (ReferenceEquals(Get(id), ev) && !ev.Closing) Fail(id, "Tank creation: " + ex.Message); return null;
+            }
         }
         private BaseEntity SpawnHeli(string id, Vector3 pos)
         {
-            var ev = Get(id); if (!IsReady() || ev == null || ev.Failed || ev.Complete) return null;
+            var ev = Get(id); if (!IsReady() || ev == null || ev.Failed || ev.Complete || ev.Closing) return null;
             var heli = GameManager.server.CreateEntity(HeliPrefab, pos) as PatrolHelicopter;
             if (heli == null) return null;
+            if (!SpawnEventCurrent(ev, heli)) { RejectUnspawnedEntity(heli); return null; }
             var r = NewRecord(heli, id, "heli");
             try
             {
@@ -587,14 +616,38 @@ namespace Oxide.Plugins
                 if (ai == null) throw new Exception("Helicopter AI missing");
                 // ServerInit otherwise ignores CreateEntity(pos) and selects a random offshore spawn.
                 ai.hasInterestZone = true; ai.interestZoneOrigin = ev.Center;
-                heli.maxCratesToSpawn = 4; heli.Spawn(); if (r.Id == 0) Attach(heli, r);
+                heli.maxCratesToSpawn = 4; heli.Spawn(); if (!SpawnEventCurrent(ev, heli)) throw new InvalidOperationException("Event changed during helicopter spawn");
+                if (r.Id == 0) Attach(heli, r);
+                if (!SpawnEventCurrent(ev, heli)) throw new InvalidOperationException("Event changed during helicopter registration");
                 InitializeEscortPosition(ev, r, heli, ai, pos);
                 heli.InitializeHealth(10000, 10000);
                 if (heli.weakspots == null || heli.weakspots.Length != 2) throw new Exception("Unexpected weakspot layout");
                 for (int i = 0; i < heli.weakspots.Length; i++) heli.weakspots[i].health = heli.weakspots[i].maxHealth = i == 0 ? 750 : 375;
-                ev.Bosses.Add(r.Id); TickEscort(ev, r, heli, ai); heli.SendNetworkUpdateImmediate(); return heli;
+                if (!SpawnEventCurrent(ev, heli)) throw new InvalidOperationException("Event changed during helicopter initialization");
+                ev.Bosses.Add(r.Id); TickEscort(ev, r, heli, ai); heli.SendNetworkUpdateImmediate();
+                if (!SpawnEventCurrent(ev, heli)) throw new InvalidOperationException("Event changed during helicopter escort initialization"); return heli;
             }
-            catch (Exception ex) { if (heli != null && !heli.IsDestroyed) heli.Kill(); Fail(id, "Helicopter creation: " + ex.Message); return null; }
+            catch (Exception ex)
+            {
+                CleanupRejectedSpawn(heli, r);
+                if (pending.TryGetValue(heli, out var waiting) && ReferenceEquals(waiting, r)) pending.Remove(heli);
+                if (ReferenceEquals(Get(id), ev) && !ev.Closing) Fail(id, "Helicopter creation: " + ex.Message); return null;
+            }
+        }
+        private bool SpawnEventCurrent(Event ev, BaseEntity entity) => !entity.IsDestroyed && IsReady() && ReferenceEquals(Get(ev.Id), ev) && !ev.Closing && !ev.Failed && !ev.Complete && CleanupMapMatches();
+        private void RejectUnspawnedEntity(BaseEntity entity)
+        {
+            if (entity == null || entity.IsDestroyed || entity.OwnerID != 0 || !CleanupMapMatches()) return;
+            DetachCleanupPlayers(entity);
+            if (entity.OwnerID == 0 && CleanupMapMatches()) entity.Kill();
+        }
+        private void CleanupRejectedSpawn(BaseEntity entity, Record record)
+        {
+            if (entity == null || entity.IsDestroyed || entity.OwnerID != record.Token || entity.PrefabName != record.Prefab) return;
+            DetachKeptRewards(entity, false); DetachCleanupPlayers(entity);
+            if (!CleanupMapMatches() || entity.OwnerID != record.Token || entity.PrefabName != record.Prefab) throw new InvalidOperationException("Rejected spawn ownership changed during cleanup");
+            entity.Kill();
+            if (!entity.IsDestroyed) throw new InvalidOperationException("Rejected native spawn could not be removed");
         }
         private void InitializeEscortPosition(Event ev, Record record, PatrolHelicopter heli, PatrolHelicopterAI ai, Vector3 position)
         {
@@ -609,7 +662,7 @@ namespace Oxide.Plugins
             ai.moveSpeed = ai.throttleSpeed = ai.targetThrottleSpeed = 0f;
             ai.anim?.UpdateLastPosition();
         }
-        private bool CanComplete(string id) { var e = Get(id); return IsReady() && e != null && !e.Failed && e.Bosses.Count == 0; }
+        private bool CanComplete(string id) { var e = Get(id); return IsReady() && e != null && !e.Failed && !e.Closing && e.Bosses.Count == 0; }
         private bool HasPendingBossDeath(string id) => ledger != null && CombatRecords(id).Any(x => x.Downed && !x.Dead);
         private bool CheckCrashTimeout(Record r)
         {
@@ -628,8 +681,219 @@ namespace Oxide.Plugins
             }
             return SaveCombatRecords(CombatRecords(id).Where(Reward));
         }
+        // BEGIN COMBAT CLEANUP WORK
+        private const int MaximumCleanupPlans = 64, MaximumCleanupRecords = 8192, MaximumCleanupNpcs = 1024;
+        private sealed class CleanupRecord
+        {
+            public Record Record;
+            public ulong Id, Token;
+            public string EventId, Kind, Prefab;
+            public BaseEntity Entity;
+        }
+        private sealed class CleanupNpc { public NpcSource Source; public BaseEntity Entity; public ulong Id; public string EventId; }
+        private sealed class CleanupPlan
+        {
+            public string Id;
+            public Event Event;
+            public bool Maintenance, Failed, Halted;
+            public int RecordCursor, NpcCursor;
+            public readonly List<CleanupRecord> Records = new List<CleanupRecord>();
+            public readonly HashSet<Record> Seen = new HashSet<Record>();
+            public readonly List<CleanupNpc> Npcs = new List<CleanupNpc>();
+            public LinkedListNode<CleanupPlan> Node;
+        }
+        private readonly Dictionary<string, CleanupPlan> cleanupPlans = new Dictionary<string, CleanupPlan>();
+        private readonly LinkedList<CleanupPlan> cleanupOrder = new LinkedList<CleanupPlan>();
+        private int cleanupGeneration;
+        private bool cleanupScheduled;
+        private long cleanupSteps;
+        private double cleanupPrepareMs, cleanupSliceMs;
+        private int CleanupApiVersion() => 1;
+        private bool CleanupMapMatches() => ledger != null && ledger.SaveIdentity == MapIdentity.Current(SaveRestore.SaveCreatedTime,
+            unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
+        private int EventCleanupStatus(string id) => id != null && cleanupPlans.TryGetValue(id, out var plan) ? plan.Failed ? -1 : 1 : Get(id)?.Closing == true ? -1 : 0;
+        private void StopEventCleanups()
+        { cleanupGeneration++; cleanupScheduled = false; cleanupOrder.Clear(); cleanupPlans.Clear(); }
+        private void CancelEventCleanup(string id)
+        {
+            if (id == null || !cleanupPlans.TryGetValue(id, out var plan)) return;
+            if (plan.Node != null) cleanupOrder.Remove(plan.Node);
+            plan.Node = null; cleanupPlans.Remove(id);
+        }
+        private bool CurrentCleanup(CleanupPlan plan) => cleanupPlans.TryGetValue(plan.Id, out var current) && ReferenceEquals(plan, current);
+        private void FailCleanup(CleanupPlan plan, string reason, bool halt)
+        {
+            plan.Failed = true; plan.Halted |= halt;
+            if (plan.Halted && plan.Node != null) { cleanupOrder.Remove(plan.Node); plan.Node = null; }
+            PrintError("Event cleanup " + plan.Id + " retained for maintenance: " + reason);
+        }
+        private void EnrollCleanupRecord(Record record)
+        {
+            if (!cleanupPlans.TryGetValue(record.EventId, out var plan) || plan.Halted || !plan.Seen.Add(record)) return;
+            if (plan.Records.Count >= MaximumCleanupRecords) { FailCleanup(plan, "Record capacity exceeded", true); return; }
+            plan.Records.Add(CaptureCleanupRecord(record));
+            if (plan.Node == null) { plan.Node = cleanupOrder.AddLast(plan); ScheduleEventCleanup(); }
+        }
+        private CleanupRecord CaptureCleanupRecord(Record record)
+        {
+            if (!historyEntities.TryGetValue(record, out var entity)) entity = Resolve(record);
+            return new CleanupRecord { Record = record, Id = record.Id, Token = record.Token, EventId = record.EventId,
+                Kind = record.Kind, Prefab = record.Prefab, Entity = entity };
+        }
+        private static void ValidateCleanupIdentity(CleanupRecord captured)
+        {
+            var record = captured.Record;
+            if (record.Id != captured.Id || record.Token != captured.Token || record.EventId != captured.EventId || record.Kind != captured.Kind || record.Prefab != captured.Prefab)
+                throw new InvalidOperationException("Queued ownership identity changed");
+        }
+        private BaseEntity ResolveCleanupEntity(CleanupRecord captured)
+        {
+            var entity = BaseNetworkable.serverEntities.Find(new NetworkableId(captured.Id)) as BaseEntity;
+            if (entity != null && !entity.IsDestroyed)
+            {
+                if (!ReferenceEquals(entity, captured.Entity) || entity.OwnerID != captured.Token || entity.PrefabName != captured.Prefab)
+                    throw new InvalidOperationException("Native ownership object or proof changed");
+                return entity;
+            }
+            if (!ReferenceEquals(captured.Entity, null) && !captured.Entity.IsDestroyed) throw new InvalidOperationException("Live owned object no longer resolves");
+            return null;
+        }
+        private static void DetachCleanupPlayers(BaseEntity root)
+        {
+            foreach (var player in root.GetComponentsInChildren<BasePlayer>(true))
+            {
+                if (player == null || player.IsNpc) continue;
+                var position = player.transform.position; player.EnsureDismounted();
+                if (player.isMounted) throw new InvalidOperationException("Player dismount failed");
+                player.SetParent(null, true);
+                UnityEngine.AI.NavMeshHit safe;
+                if (UnityEngine.AI.NavMesh.SamplePosition(position + Vector3.right * 5, out safe, 8, UnityEngine.AI.NavMesh.AllAreas)) player.Teleport(safe.position + Vector3.up * .2f);
+                else player.Teleport(position + Vector3.up);
+                if (player.isMounted || player.GetParentEntity() != null) throw new InvalidOperationException("Player detachment failed");
+            }
+            foreach (var player in root.GetComponentsInChildren<BasePlayer>(true))
+                if (player != null && !player.IsNpc) throw new InvalidOperationException("Player entered cleanup subtree during detachment");
+        }
+        private void DetachKeptRewards(BaseEntity root, bool maintenance)
+        {
+            if (maintenance) return;
+            foreach (var entity in root.GetComponentsInChildren<BaseEntity>(true))
+            {
+                if (entity == null || ReferenceEquals(entity, root)) continue;
+                var record = Find(entity);
+                if (record == null || !Rules.KeepOnEnd(false, Reward(record), record.Expires, Now) || entity.net == null || entity.net.ID.Value != record.Id ||
+                    entity.OwnerID != record.Token || entity.PrefabName != record.Prefab || !ledger.Entities.TryGetValue(record.Id, out var current) || !ReferenceEquals(current, record)) continue;
+                entity.SetParent(null, true);
+                if (entity.GetParentEntity() != null) throw new InvalidOperationException("Retained reward detachment failed");
+            }
+        }
+        private bool QueueEventCleanup(string id, bool maintenance)
+        {
+            if (string.IsNullOrEmpty(id) || ledger == null || !initialized) return false;
+            if (cleanupPlans.TryGetValue(id, out var existing))
+            {
+                if (maintenance && !existing.Maintenance) { existing.Maintenance = true; existing.RecordCursor = 0; }
+                return !existing.Halted;
+            }
+            var ev = Get(id);
+            if (ev != null) { ev.Closing = true; ev.Combat = false; }
+            if (cleanupPlans.Count >= MaximumCleanupPlans) return false;
+            var plan = new CleanupPlan { Id = id, Event = ev, Maintenance = maintenance };
+            cleanupPlans.Add(id, plan);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                if (!CleanupMapMatches()) throw new InvalidOperationException("World identity changed");
+                if (eventEntityIds.TryGetValue(id, out var ids) && ids.Count > MaximumCleanupRecords ||
+                    eventNpcs.TryGetValue(id, out var npcsForEvent) && npcsForEvent.Count > MaximumCleanupNpcs)
+                    throw new InvalidOperationException("Current event metadata capacity exceeded");
+                foreach (var record in CombatRecords(id)) { plan.Seen.Add(record); plan.Records.Add(CaptureCleanupRecord(record)); }
+                if (eventNpcs.TryGetValue(id, out var members)) foreach (var entity in members)
+                    if (npcs.TryGetValue(entity, out var npc) && npc.EventId == id) plan.Npcs.Add(new CleanupNpc { Source = npc, Entity = entity, Id = npc.Id, EventId = npc.EventId });
+                plan.Node = cleanupOrder.AddLast(plan); ScheduleEventCleanup(); return true;
+            }
+            catch (Exception ex) { FailCleanup(plan, ex.Message, true); return false; }
+            finally { cleanupPrepareMs = Math.Max(cleanupPrepareMs, clock.Elapsed.TotalMilliseconds); }
+        }
+        private void ScheduleEventCleanup()
+        {
+            if (cleanupScheduled || cleanupOrder.Count == 0) return;
+            cleanupScheduled = true; int generation = cleanupGeneration;
+            timer.Once(.02f, () => EventCleanupSlice(generation));
+        }
+        private void ProcessCleanupRecord(CleanupPlan plan, CleanupRecord captured)
+        {
+            var record = captured.Record;
+            if (!ledger.Entities.TryGetValue(captured.Id, out var current) || !ReferenceEquals(record, current)) return;
+            ValidateCleanupIdentity(captured);
+            if (Rules.KeepOnEnd(plan.Maintenance, Reward(record), record.Expires, Now)) return;
+            var entity = ResolveCleanupEntity(captured);
+            if (entity != null)
+            {
+                DetachKeptRewards(entity, plan.Maintenance); DetachCleanupPlayers(entity);
+                if (!CurrentCleanup(plan) || plan.Halted) return;
+                if (!CleanupMapMatches()) throw new InvalidOperationException("World identity changed while detaching players");
+                if (!ledger.Entities.TryGetValue(captured.Id, out current) || !ReferenceEquals(record, current)) return;
+                ValidateCleanupIdentity(captured);
+                if (!ReferenceEquals(ResolveCleanupEntity(captured), entity)) throw new InvalidOperationException("Native ownership changed while detaching players");
+                entity.Kill(); if (!entity.IsDestroyed) throw new InvalidOperationException("Native cleanup did not destroy entity");
+                if (!CurrentCleanup(plan)) return;
+                if (!CleanupMapMatches()) throw new InvalidOperationException("World identity changed during native cleanup");
+            }
+            record.LastSeen = Now;
+            if (historyEntities.TryGetValue(record, out var former)) IndexHistoryDeadline(former, record);
+            if (RemoveCombatRecord(record.Id, record)) { escorts.Remove(record.Id); if (!Transient(record)) Save(removed: record.Id); }
+        }
+        private void EventCleanupSlice(int generation)
+        {
+            if (generation != cleanupGeneration) return;
+            cleanupScheduled = false;
+            if (cleanupOrder.Count == 0) return;
+            var plan = cleanupOrder.First.Value;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                if (!CleanupMapMatches()) { healthy = false; FailCleanup(plan, "World identity changed before cleanup", true); return; }
+                if (!RewardFrameBudget.TryTake(Time.frameCount)) return;
+                bool wasCleaning = cleaning; bool removalOwner = BeginCombatRemovals(); cleaning = true;
+                try
+                {
+                    cleanupSteps++;
+                    if (plan.RecordCursor < plan.Records.Count)
+                    {
+                        ProcessCleanupRecord(plan, plan.Records[plan.RecordCursor++]);
+                    }
+                    else if (plan.NpcCursor < plan.Npcs.Count)
+                    {
+                        var captured = plan.Npcs[plan.NpcCursor++]; var source = captured.Source;
+                        if (source.Id != captured.Id || source.Entity != captured.Entity || source.EventId != captured.EventId) throw new InvalidOperationException("Queued NPC identity changed");
+                        if (npcs.TryGetValue(captured.Entity, out var current) && ReferenceEquals(source, current)) ForgetNpc(captured.Entity);
+                    }
+                }
+                finally { cleaning = wasCleaning; EndCombatRemovals(removalOwner); }
+                if (!CurrentCleanup(plan)) return; // Native hooks may synchronously EndEvent and register a replacement.
+                if (combatStorageFailed && !plan.Failed) FailCleanup(plan, "Storage failed; continuing physical stop without overwriting evidence", false);
+                if (plan.Halted) return;
+                if (plan.RecordCursor >= plan.Records.Count && plan.NpcCursor >= plan.Npcs.Count)
+                {
+                    if (plan.Node != null) cleanupOrder.Remove(plan.Node); plan.Node = null;
+                    if (!plan.Failed)
+                    {
+                        if (events.TryGetValue(plan.Id, out var ev) && ReferenceEquals(ev, plan.Event)) events.Remove(plan.Id);
+                        cleanupPlans.Remove(plan.Id);
+                    }
+                }
+                else if (plan.Node != null) { cleanupOrder.Remove(plan.Node); plan.Node = cleanupOrder.AddLast(plan); }
+            }
+            catch (Exception ex) { healthy = false; if (CurrentCleanup(plan)) FailCleanup(plan, ex.Message, true); }
+            finally { cleanupSliceMs = Math.Max(cleanupSliceMs, clock.Elapsed.TotalMilliseconds); ScheduleEventCleanup(); }
+        }
+        // END COMBAT CLEANUP WORK
         private bool EndEvent(string id, bool maintenance)
         {
+            CancelEventCleanup(id);
+            if (ledger == null || !CleanupMapMatches()) return false;
+            var ownedNpcs = eventNpcs.TryGetValue(id, out var oldNpcs) ? oldNpcs.Select(n => npcs.TryGetValue(n, out var source) ? source : null).Where(n => n != null).ToArray() : new NpcSource[0];
             events.Remove(id);
             bool removalOwner = BeginCombatRemovals();
             bool wasCleaning = cleaning; cleaning = true;
@@ -637,13 +901,32 @@ namespace Oxide.Plugins
             {
                 foreach (var r in CombatRecords(id).ToArray())
                 {
+                    if (!ledger.Entities.TryGetValue(r.Id, out var current) || !ReferenceEquals(current, r)) continue;
                     if (Rules.KeepOnEnd(maintenance, Reward(r), r.Expires, Now)) continue;
-                    var entity = Resolve(r); if (entity != null) entity.Kill(); r.LastSeen = Now; if (historyEntities.TryGetValue(r, out var formerEntity)) IndexHistoryDeadline(formerEntity, r); if (RemoveCombatRecord(r.Id, r) && !Transient(r)) Save(removed: r.Id); escorts.Remove(r.Id);
+                    var captured = CaptureCleanupRecord(r); var entity = ResolveCleanupEntity(captured);
+                    if (entity != null)
+                    {
+                        DetachKeptRewards(entity, maintenance); DetachCleanupPlayers(entity); if (!CleanupMapMatches()) return false;
+                        if (!ledger.Entities.TryGetValue(captured.Id, out current) || !ReferenceEquals(current, r)) continue;
+                        ValidateCleanupIdentity(captured); if (!ReferenceEquals(ResolveCleanupEntity(captured), entity)) return false;
+                        entity.Kill(); if (!entity.IsDestroyed || !CleanupMapMatches()) return false;
+                    }
+                    r.LastSeen = Now; if (historyEntities.TryGetValue(r, out var formerEntity)) IndexHistoryDeadline(formerEntity, r);
+                    if (RemoveCombatRecord(r.Id, r)) { escorts.Remove(r.Id); if (!Transient(r)) Save(removed: r.Id); }
                 }
-                if (eventNpcs.TryGetValue(id, out var members)) foreach (var n in members.ToArray()) ForgetNpc(n);
+                foreach (var source in ownedNpcs) if (npcs.TryGetValue(source.Entity, out var current) && ReferenceEquals(source, current)) ForgetNpc(source.Entity);
             }
+            catch (Exception ex) { healthy = false; PrintError("Synchronous cleanup retained " + id + ": " + ex.Message); return false; }
             finally { cleaning = wasCleaning; EndCombatRemovals(removalOwner); }
             return !combatStorageFailed;
+        }
+        private bool DrainCombatMaintenance()
+        {
+            bool complete = true;
+            foreach (string id in GetOwnedEventIds())
+                try { if (!EndEvent(id, true)) complete = false; }
+                catch (Exception ex) { complete = false; PrintError("Combat maintenance retained " + id + ": " + ex.Message); }
+            return complete && ledger != null && ledger.Entities.Count == 0;
         }
         private bool OwnsEntity(BaseEntity entity) => Find(entity) != null;
         private bool IsSpawningRewards() => deathScope != null;
@@ -663,10 +946,11 @@ namespace Oxide.Plugins
         }
         private bool LiveEmitter(Record source)
         {
+            var ev = Get(source.EventId);
+            if (ev == null || ev.Closing || source.RuntimeEventKey != null && !ReferenceEquals(source.RuntimeEventKey, ev.RuntimeKey)) return false;
             if (Transient(source) && source.Expires > 0 && source.Expires <= Now) return false;
             ulong id = source.SourceId != 0 ? source.SourceId : source.Id;
             if (ledger.Entities.TryGetValue(id, out var boss) && Boss(boss)) return boss.EventId == source.EventId && !boss.Dead && !boss.Downed && Resolve(boss) != null;
-            var ev = Get(source.EventId);
             return ev != null && npcById.TryGetValue(id, out var emitter) && emitter.EventId == source.EventId &&
                 emitter.Entity is ScientistNPC npc && !npc.IsDestroyed && npc.net != null && npc.net.ID.Value == id && !npc.IsDead() && Within(npc.transform.position, ev.Center, 150);
         }
@@ -675,6 +959,7 @@ namespace Oxide.Plugins
             if (ledger == null) return;
             foreach (var ev in events.Values.ToArray())
             {
+                if (ev.Closing) continue;
                 if (!IsReady() || ev.Owner == null || !ev.Owner.IsLoaded) { Fail(ev.Id, "Combat dependency unavailable"); continue; }
                 foreach (var id in ev.Bosses.ToArray())
                 {
@@ -707,8 +992,8 @@ namespace Oxide.Plugins
             {
                 if (Boss(target))
                 {
-                    var ev = Get(target.EventId);
-                    if (target.Dead || ev == null || ev.Failed) return false;
+                    var ev = CurrentRecordEvent(target);
+                    if (target.Dead || ev == null || ev.Failed || ev.Closing) return false;
                     var p = hit.InitiatorPlayer ?? (ReferenceEquals(victim, hurtHeli) ? hurtPlayer : null);
                     if (victim is PatrolHelicopter h && h.GetComponent<PatrolHelicopterAI>() != null && h.GetComponent<PatrolHelicopterAI>().IsDead && ReferenceEquals(victim, hurtHeli)) return true;
                     if (ev != null && !ev.Combat && Rules.Claim(Real(p), p == null ? float.MaxValue : Vector3.Distance(p.transform.position, ev.Center), p == null ? float.MaxValue : Vector3.Distance(p.transform.position, victim.transform.position)) && ReferenceEquals(hit.Initiator, p))
@@ -722,7 +1007,7 @@ namespace Oxide.Plugins
             if (Reward(source) || source.Kind == "marker") return false;
             if (source.Kind == "npc" && !LiveEmitter(source)) return false;
             if ((source.Kind == "fire" || source.Kind == "projectile") && !LiveEmitter(source)) return false;
-            var e = Get(source.EventId);
+            var e = CurrentRecordEvent(source);
             if (victim is BasePlayer player) return Fighter(e, player);
             return e != null && IsReady() && e.Combat && !e.Failed && victim is BaseVehicle && victim.OwnerID != 0 && e.Members.Contains(victim.OwnerID) && Within(victim.transform.position, e.Center, 150);
         }
@@ -732,7 +1017,7 @@ namespace Oxide.Plugins
             if (!(Damage(victim, hit) is bool result) || result) return null;
             hit.damageTypes.Clear(); hit.DidHit = false; hit.DoHitEffects = false; return true;
         }
-        private object CanHelicopterTarget(PatrolHelicopterAI ai, BasePlayer player) => Find(ai?.helicopterBase) is Record r && r.Kind == "heli" && !Fighter(Get(r.EventId), player) ? (object)false : null;
+        private object CanHelicopterTarget(PatrolHelicopterAI ai, BasePlayer player) => Find(ai?.helicopterBase) is Record r && r.Kind == "heli" && !Fighter(CurrentRecordEvent(r), player) ? (object)false : null;
         private object CanHelicopterStrafeTarget(PatrolHelicopterAI ai, BasePlayer player) => CanHelicopterTarget(ai, player);
         private object OnHelicopterTarget(HelicopterTurret turret, BasePlayer player)
         {
@@ -740,19 +1025,21 @@ namespace Oxide.Plugins
             var ai = turret._heliAI;
             var r = Find(ai?.helicopterBase);
             return r != null && r.Kind == "heli" && ai != null &&
-                (ReferenceEquals(ai.leftGun, turret) || ReferenceEquals(ai.rightGun, turret)) && !Fighter(Get(r.EventId), player) ? (object)true : null;
+                (ReferenceEquals(ai.leftGun, turret) || ReferenceEquals(ai.rightGun, turret)) && !Fighter(CurrentRecordEvent(r), player) ? (object)true : null;
         }
 
         private void OnEntityDeath(ScientistNPC npc, HitInfo hit)
-        { if (npcs.TryGetValue(npc, out var n)) ClearFire(n.EventId, n.Id); }
+        { if (npcs.TryGetValue(npc, out var n) && !cleanupPlans.ContainsKey(n.EventId) && Get(n.EventId)?.Closing != true) ClearFire(n.EventId, n.Id); }
         private void OnEntityKill(BaseNetworkable n)
         {
             var e = n as BaseEntity; ForgetContainers(e); if (e == null) return;
-            if (npcs.TryGetValue(e, out var npc)) { ClearFire(npc.EventId, npc.Id); ForgetNpc(e); }
+            if (npcs.TryGetValue(e, out var npc)) { if (!cleanupPlans.ContainsKey(npc.EventId) && Get(npc.EventId)?.Closing != true) ClearFire(npc.EventId, npc.Id); ForgetNpc(e); }
             var r = Find(e); if (r == null) return;
             r.LastSeen = Now; IndexHistoryDeadline(e, r); pending.Remove(e); bool wasTracked = RemoveCombatRecord(r.Id, r);
             if (wasTracked) escorts.Remove(r.Id);
-            if (wasTracked && !cleaning && Boss(r) && !r.Dead) NextTick(() => Fail(r.EventId, "Boss removed without native death"));
+            var affected = Get(r.EventId);
+            if (wasTracked && !cleaning && Boss(r) && !r.Dead && affected != null && !affected.Closing && (r.RuntimeEventKey == null || ReferenceEquals(r.RuntimeEventKey, affected.RuntimeKey)))
+                NextTick(() => { if (ReferenceEquals(Get(r.EventId), affected) && !affected.Closing) Fail(r.EventId, "Boss removed without native death"); });
             if (initialized && wasTracked && !Transient(r)) Save(removed: r.Id);
         }
         private void OnEntitySpawned(BaseEntity entity)
@@ -781,15 +1068,37 @@ namespace Oxide.Plugins
                 generated.Expires = liveSource ? Now + (entity is FireBall ? settings.FireLifetime : 30f) : Now;
                 Attach(entity, generated); entity.creatorEntity = entity;
                 if (entity is FireBall fire) { fire.canMerge = false; fire.ignoreNPC = true; }
-                if (!liveSource || !LiveEmitter(generated)) NextTick(() => { if (entity != null && !entity.IsDestroyed) entity.Kill(); });
+                if ((!liveSource || !LiveEmitter(generated)) && (!cleanupPlans.TryGetValue(generated.EventId, out var cleanup) || cleanup.Halted))
+                {
+                    var captured = CaptureCleanupRecord(generated);
+                    NextTick(() =>
+                    {
+                        if (!CleanupMapMatches() || cleanupPlans.TryGetValue(captured.EventId, out var queued) && !queued.Halted ||
+                            !ledger.Entities.TryGetValue(captured.Id, out var current) || !ReferenceEquals(current, captured.Record)) return;
+                        try
+                        {
+                            ValidateCleanupIdentity(captured); var rejected = ResolveCleanupEntity(captured); if (rejected == null) return;
+                            DetachKeptRewards(rejected, false); DetachCleanupPlayers(rejected);
+                            if (!CleanupMapMatches() || cleanupPlans.TryGetValue(captured.EventId, out queued) && !queued.Halted ||
+                                !ledger.Entities.TryGetValue(captured.Id, out current) || !ReferenceEquals(current, captured.Record)) return;
+                            ValidateCleanupIdentity(captured); if (!ReferenceEquals(ResolveCleanupEntity(captured), rejected)) return;
+                            rejected.Kill(); if (!rejected.IsDestroyed) throw new InvalidOperationException("Rejected emitter could not be removed");
+                        }
+                        catch (Exception ex) { healthy = false; PrintError("Rejected emitter retained: " + ex.Message); }
+                    });
+                }
             }
             catch (Exception ex)
-            { string id = deathScope?.EventId ?? fireScope?.EventId ?? rocketScope?.EventId ?? Source(entity.creatorEntity)?.EventId; if (id != null) NextTick(() => Fail(id, "Spawn registration: " + ex.Message)); }
+            {
+                var origin = deathScope ?? fireScope ?? rocketScope ?? Source(entity.creatorEntity); var affected = CurrentRecordEvent(origin);
+                if (affected != null) NextTick(() => { if (ReferenceEquals(CurrentRecordEvent(origin), affected)) Fail(affected.Id, "Spawn registration: " + ex.Message); });
+            }
         }
         private void FinalizeDeath(Record r)
         {
-            var ev = Get(r.EventId); if (ev == null || ev.Failed) return;
+            var ev = CurrentRecordEvent(r); if (ev == null || ev.Failed) return;
             ClearFire(r.EventId, r.Id);
+            if (!ReferenceEquals(CurrentRecordEvent(r), ev)) return;
             var rewards = CombatRecords(r.EventId).Where(x => x.SourceId == r.Id && Reward(x)).ToArray();
             var boxes = rewards.Where(x => x.Kind == "box").ToArray();
             if (boxes.Length != (r.Kind == "tank" ? 3 : 4) || boxes.Any(x => !x.Filled)) { Fail(r.EventId, "Native boss reward count/fill failed"); return; }
@@ -798,6 +1107,7 @@ namespace Oxide.Plugins
                 var entity = Resolve(reward);
                 if (entity is LockedByEntCrate box) { var fire = box.lockingEnt; box.SetLockingEnt(null); if (fire != null && Find(fire) != null) fire.Kill(); }
                 if (entity is HelicopterDebris debris) { debris.CancelInvoke(debris.RemoveMe); debris.OnCooledDown(); }
+                if (!ReferenceEquals(CurrentRecordEvent(r), ev)) return;
             }
             ev.Bosses.Remove(r.Id);
             if (!SaveCombatRecords(rewards)) { Fail(r.EventId, "Boss reward ownership could not be committed"); return; }
@@ -929,7 +1239,7 @@ namespace Oxide.Plugins
         {
             __state = new DeathState { Previous = deathScope };
             var r = instance?.Find(__instance); if (!Boss(r)) { deathScope = null; return true; }
-            if (r.Dead || instance.cleaning) return false;
+            if (r.Dead || instance.cleaning || instance.CurrentRecordEvent(r) == null) return false;
             r.Dead = true;
             if (!instance.Save(r)) { instance.Fail(r.EventId, "Boss death intent could not be committed"); return false; }
             __state.Current = r; deathScope = r; return true;
@@ -938,6 +1248,7 @@ namespace Oxide.Plugins
         {
             if (__state == null) return; deathScope = __state.Previous;
             if (__state.Current == null || instance == null) return;
+            if (instance.CurrentRecordEvent(__state.Current) == null) return;
             if (__exception != null) instance.Fail(__state.Current.EventId, "Native boss settlement exception");
             else instance.FinalizeDeath(__state.Current);
         }
@@ -955,15 +1266,15 @@ namespace Oxide.Plugins
             if (instance != null && hurtHeli != null && hurtHeli.GetComponent<PatrolHelicopterAI>()?.IsDead == true)
             {
                 var r = instance.Find(hurtHeli);
-                if (r != null && !r.Downed) { r.Downed = true; r.DownedAt = Now; instance.ClearFire(r.EventId, r.Id); if (!instance.Save(r)) instance.Fail(r.EventId, "Helicopter downing could not be committed"); }
+                if (r != null && !r.Downed && instance.CurrentRecordEvent(r) != null) { r.Downed = true; r.DownedAt = Now; instance.ClearFire(r.EventId, r.Id); if (!instance.Save(r)) instance.Fail(r.EventId, "Helicopter downing could not be committed"); }
             }
             if (__state != null) { hurtHeli = __state.Heli; hurtPlayer = __state.Player; }
         }
-        private static void RocketPrefix(PatrolHelicopterAI __instance, out Record __state)
-        { __state = rocketScope; rocketScope = instance?.Find(__instance.helicopterBase); }
+        private static bool RocketPrefix(PatrolHelicopterAI __instance, out Record __state)
+        { __state = rocketScope; rocketScope = instance?.Find(__instance.helicopterBase); return rocketScope == null || instance.Get(rocketScope.EventId) is Event ev && !ev.Closing && (rocketScope.RuntimeEventKey == null || ReferenceEquals(rocketScope.RuntimeEventKey, ev.RuntimeKey)); }
         private static void RocketFinalizer(Record __state) { rocketScope = __state; }
-        private static void FirePrefix(BaseEntity __instance, out Record __state)
-        { __state = fireScope; fireScope = instance?.Source(__instance); }
+        private static bool FirePrefix(BaseEntity __instance, out Record __state)
+        { __state = fireScope; fireScope = instance?.Source(__instance); return fireScope == null || instance.Get(fireScope.EventId) is Event ev && !ev.Closing && (fireScope.RuntimeEventKey == null || ReferenceEquals(fireScope.RuntimeEventKey, ev.RuntimeKey)); }
         private static void FireFinalizer(Record __state) { fireScope = __state; }
         private static void DestinationPrefix(PatrolHelicopterAI __instance, ref Vector3 __0)
         {
@@ -991,7 +1302,7 @@ namespace Oxide.Plugins
             var npc = __instance.GetOwnerPlayer();
             if (instance == null || npc == null || !instance.npcs.TryGetValue(npc, out var n)) return true;
             var e = instance.Get(n.EventId);
-            if (instance.IsReady() && e != null && e.Combat && !e.Failed && !npc.IsDead() && Within(npc.transform.position, e.Center, 150)) { fireScope = instance.Source(npc); return true; }
+            if (instance.IsReady() && e != null && e.Combat && !e.Failed && !e.Closing && !npc.IsDead() && Within(npc.transform.position, e.Center, 150)) { fireScope = instance.Source(npc); return true; }
             __instance.SetFlameState(false); return false;
         }
         // A missing/reloaded dependency may recover; a storage fault must remain closed.
@@ -1014,14 +1325,17 @@ namespace Oxide.Plugins
             if (plugin == TruePVE || plugin == PreventLooting || plugin == BetterLoot)
             {
                 patched = false;
-                foreach (var e in events.Values.ToArray()) { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat protection dependency unloaded"); EndEvent(e.Id, true); }
+                foreach (var e in events.Values.ToArray())
+                {
+                    try { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat protection dependency unloaded"); } catch (Exception ex) { PrintError(ex.Message); }
+                    EndEvent(e.Id, true);
+                }
                 if (initialized && ledger != null)
                 {
                     bool removalOwner = BeginCombatRemovals();
                     try
                     {
-                        foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); }
-                        ClearCombatRecords(); if (healthy) Save(force: true);
+                        if (DrainCombatMaintenance() && healthy) Save(force: true);
                     }
                     finally { EndCombatRemovals(removalOwner); }
                 }
@@ -1029,16 +1343,28 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
+            StopEventCleanups();
             expiryStopped = true; expiryScheduled = false;
             healthy = false; cleaning = true;
-            foreach (var e in events.Values.ToArray()) { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat component unloaded"); EndEvent(e.Id, true); }
-            if (initialized && ledger != null)
+            try
             {
-                bool removalOwner = BeginCombatRemovals();
-                try { foreach (var r in ledger.Entities.Values.ToArray()) { var entity = Resolve(r); if (entity != null) entity.Kill(); } ClearCombatRecords(); Save(force: true); }
-                finally { EndCombatRemovals(removalOwner); }
+                foreach (var e in events.Values.ToArray())
+                {
+                    try { e.Owner?.Call("OnMobileCombatFailure", e.Id, "Combat component unloaded"); } catch (Exception ex) { PrintError(ex.Message); }
+                    EndEvent(e.Id, true);
+                }
+                if (initialized && ledger != null)
+                {
+                    bool removalOwner = BeginCombatRemovals();
+                    try { if (DrainCombatMaintenance()) Save(force: true); }
+                    finally { EndCombatRemovals(removalOwner); }
+                }
             }
-            harmony?.UnpatchAll(PatchId); npcs.Clear(); npcById.Clear(); eventNpcs.Clear(); history.Clear(); historyEntities.Clear(); historyDeadlines.Clear(); historyDeadlineByEntity.Clear(); pending.Clear(); escorts.Clear(); containerOwners.Clear(); entityContainers.Clear(); instance = null;
+            finally
+            {
+                try { harmony?.UnpatchAll(PatchId); }
+                finally { npcs.Clear(); npcById.Clear(); eventNpcs.Clear(); history.Clear(); historyEntities.Clear(); historyDeadlines.Clear(); historyDeadlineByEntity.Clear(); pending.Clear(); escorts.Clear(); containerOwners.Clear(); entityContainers.Clear(); instance = null; }
+            }
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
