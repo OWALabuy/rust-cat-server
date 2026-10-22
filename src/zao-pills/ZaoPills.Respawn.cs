@@ -3,6 +3,8 @@
         private const string RespawnStatePath = "ZaoPills/Respawn";
         private const string SodiumId = "sodium_nitrite";
         private const string GlassId = "broken_glass";
+        private const string RespawnRefundHandoff = "kitty.zaopills.respawn-refunds";
+        private const string RespawnRefundReview = "kitty.zaopills.respawn-refunds-review";
         private static ZaoPills respawnHost;
         private Harmony respawnHarmony;
         private Timer respawnRetryTimer;
@@ -140,9 +142,14 @@
         }
         private void RecoverRespawnState()
         {
+            RestoreRespawnRefundHandoff();
             var wanted = new HashSet<string>(respawnStore.Players.Values.Where(r => r.State == "charged" || r.State == "refunding" || r.State == "dead").Select(r => r.ItemUid));
             var found = wanted.Count == 0 ? new Dictionary<string, Item>() : ItemManager.GetAllItems().Where(i => i != null && wanted.Contains(i.uid.ToString()))
                 .GroupBy(i => i.uid.ToString()).ToDictionary(g => g.Key, g => g.First());
+            // Detached escrow is not reachable through native ItemManager.GetAllItems().
+            // Only the validated cross-instance carrier can supply these exact objects.
+            foreach (var item in respawnEscrow.Values)
+                if (item != null && !item.IsRemoved() && wanted.Contains(item.uid.ToString())) found[item.uid.ToString()] = item;
             bool changed = false;
             foreach (var pair in respawnStore.Players)
             {
@@ -310,6 +317,80 @@
             player.SendNetworkUpdate();
             Notice(player, S(cfg["messages"], S(RespawnProfile(receipt.ItemId), "respawn_message_key")));
         }
+        private static bool SameRespawnHandoff(object[] first, object[] second)
+        {
+            return ReferenceEquals(first, second) || first != null && second != null && first.Length == 7 && second.Length == 7 &&
+                ReferenceEquals(first[6], second[6]) && Equals(first[0], second[0]) && Equals(first[1], second[1]) &&
+                Equals(first[2], second[2]) && Equals(first[3], second[3]) && Equals(first[4], second[4]) && Equals(first[5], second[5]);
+        }
+        private void ReviewRespawnHandoff(object[] row, string reason)
+        {
+            // Keep original objects and metadata available for an administrator; never auto-pay review rows.
+            var retained = AppDomain.CurrentDomain.GetData(RespawnRefundReview) as object[][] ?? new object[0][];
+            if (!retained.Any(entry => entry != null && entry.Length == 2 && SameRespawnHandoff(entry[0] as object[], row)))
+            {
+                var next = new List<object[]>(retained) { new object[] { row, reason } };
+                AppDomain.CurrentDomain.SetData(RespawnRefundReview, next.ToArray());
+                PrintWarning("重生药交接需人工核对，请在进程重启前处理保留物品：" + reason +
+                    "; owner=" + (row != null && row.Length > 2 ? row[2] : null) + "; uid=" + (row != null && row.Length > 3 ? row[3] : null));
+            }
+        }
+        private bool ValidRespawnHandoff(object[] row, out ulong owner, out Item item)
+        {
+            owner = 0; item = null;
+            if (row == null || row.Length != 7 || !(row[2] is ulong) || !(row[6] is Item)) return false;
+            owner = (ulong)row[2]; item = (Item)row[6];
+            if (respawnLoadFailed || respawnStorageFailed || respawnStore.Wipe != CurrentWipe || !Equals(row[0], CurrentWipe) ||
+                string.IsNullOrEmpty(respawnStore.Epoch) || !Equals(row[1], respawnStore.Epoch) ||
+                !respawnStore.Players.TryGetValue(owner, out var receipt) || receipt.State != "refunding" ||
+                !Equals(row[3], receipt.ItemUid) || !Equals(row[4], receipt.LifeId) || !Equals(row[5], receipt.ItemId) ||
+                item.IsRemoved() || item.parent != null || item.GetWorldEntity() != null || item.amount != 1 ||
+                item.uid.ToString() != receipt.ItemUid || !Matches(item, receipt.ItemId)) return false;
+            return !respawnEscrow.TryGetValue(owner, out var existing) || ReferenceEquals(existing, item);
+        }
+        private void RestoreRespawnRefundHandoff()
+        {
+            // An unreadable ledger cannot authorize transfer; leave the carrier intact for a later load.
+            if (respawnLoadFailed || respawnStorageFailed) return;
+            var retained = AppDomain.CurrentDomain.GetData(RespawnRefundHandoff) as object[][];
+            if (retained == null) return;
+            foreach (var row in retained)
+            {
+                if (ValidRespawnHandoff(row, out var owner, out var item)) respawnEscrow[owner] = item;
+                else ReviewRespawnHandoff(row, "档身份、回执或物品不一致");
+            }
+            // Accepted objects now have an instance owner; rejected ones have the review carrier.
+            AppDomain.CurrentDomain.SetData(RespawnRefundHandoff, null);
+        }
+        private void RetainRespawnRefundHandoff()
+        {
+            var retained = new List<object[]>(AppDomain.CurrentDomain.GetData(RespawnRefundHandoff) as object[][] ?? new object[0][]);
+            var byItem = new Dictionary<Item, List<object[]>>();
+            foreach (var row in retained)
+                if (row != null && row.Length == 7 && row[6] is Item held)
+                {
+                    if (!byItem.TryGetValue(held, out var rows)) byItem[held] = rows = new List<object[]>();
+                    rows.Add(row);
+                }
+            foreach (var pair in respawnEscrow)
+            {
+                Item item = pair.Value;
+                if (item == null || item.IsRemoved() || item.parent != null || item.GetWorldEntity() != null) continue;
+                respawnStore.Players.TryGetValue(pair.Key, out var receipt);
+                var row = new object[] { respawnStore.Wipe, respawnStore.Epoch, pair.Key, receipt?.ItemUid,
+                    receipt?.LifeId, receipt?.ItemId, item };
+                // Even after a write failure, retain the real object. The next instance must still
+                // match it against the durable refunding receipt before it may retry delivery.
+                if (receipt?.State == "refunding" && respawnStore.Wipe == CurrentWipe && item.amount == 1 &&
+                    item.uid.ToString() == receipt.ItemUid && Matches(item, receipt.ItemId))
+                {
+                    if (!byItem.TryGetValue(item, out var rows)) byItem[item] = rows = new List<object[]>();
+                    if (!rows.Any(existing => SameRespawnHandoff(existing, row))) { retained.Add(row); rows.Add(row); }
+                }
+                else ReviewRespawnHandoff(row, "卸载时物品不属于可自动退款的当前回执");
+            }
+            AppDomain.CurrentDomain.SetData(RespawnRefundHandoff, retained.Count == 0 ? null : retained.ToArray());
+        }
         private void TrackRespawnRefund(ulong id)
         {
             bool pending = respawnEscrow.ContainsKey(id) && respawnStore.Players.TryGetValue(id, out var receipt) && receipt.State == "refunding";
@@ -370,7 +451,9 @@
         {
             respawnStarted = false; respawnRetryTimer?.Destroy();
             respawnHarmony?.UnpatchAll("kitty.zaopills.respawn");
-            WriteRespawnState(); respawnRefunds.Clear(); respawnRefundNodes.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
+            WriteRespawnState();
+            RetainRespawnRefundHandoff(); respawnEscrow.Clear();
+            respawnRefunds.Clear(); respawnRefundNodes.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
             if (ReferenceEquals(respawnHost, this)) respawnHost = null;
-            // Actual detached refund items remain in ItemManager for exact-UID recovery.
+            // AppDomain holds the original detached refund items until a validated load or manual review.
         }

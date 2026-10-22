@@ -37,13 +37,14 @@ public class Definition {public ItemModConsume Mod=new ItemModConsume();public T
 public class ItemContainer {public BasePlayer Owner;public int capacity=24;public bool Reject;public List<Item> Items=new List<Item>();}
 public class Item {
  public static List<Item> All=new List<Item>();static ulong Next;public ulong uid=++Next;public string Id="sodium_nitrite";public int amount=1,position=0;public bool Removed;public ItemContainer parent;public object World;public Definition info=new Definition();
- public Item(){All.Add(this);}public BasePlayer GetOwnerPlayer()=>parent?.Owner;public object GetWorldEntity()=>World;public void MarkDirty(){}public void ReduceItemOwnership(int n){}
+ public Item(){All.Add(this);}public BasePlayer GetOwnerPlayer()=>parent?.Owner;public object GetWorldEntity()=>World;public bool IsRemoved()=>Removed;public void MarkDirty(){}public void ReduceItemOwnership(int n){}
  public void RemoveFromContainer(){parent?.Items.Remove(this);parent=null;}public void Remove(){RemoveFromContainer();Removed=true;All.Remove(this);}
  public bool MoveToContainer(ItemContainer target,int position=-1){if(target==null||target.Reject||target.Items.Count>=target.capacity)return false;RemoveFromContainer();parent=target;target.Items.Add(this);return true;}
 }
-public static class ItemManager {public static IEnumerable<Item> GetAllItems()=>Item.All;}
+// Installed Rust walks IInventoryProvider inventories and DroppedItem roots, never a global detached-item list.
+public static class ItemManager {public static IEnumerable<Item> GetAllItems()=>Item.All.Where(i=>i.World!=null||i.parent!=null&&BasePlayer.All.Values.Any(p=>ReferenceEquals(i.parent,p.inventory.containerMain)||ReferenceEquals(i.parent,p.inventory.containerBelt)));}
 public partial class ZaoPills {
- private bool ready=true,effectPatchesReady=true;private string CurrentWipe=>"fixture";private Timer timer=new Timer();
+ private bool ready=true,effectPatchesReady=true;private string TestWipe="fixture";private string CurrentWipe=>TestWipe;private Timer timer=new Timer();
  private JObject cfg=new JObject{["respawn_profiles"]=new JArray(new JObject{["item_id"]="sodium_nitrite",["use_message_key"]="use",["respawn_message_key"]="respawn"},new JObject{["item_id"]="broken_glass",["use_message_key"]="glass.use",["respawn_message_key"]="glass.respawn"}),["messages"]=new JObject{["use"]="好咸好苦喵",["respawn"]="吃饱喝足重新做猫",["glass.use"]="glass consume",["glass.respawn"]="glass restored"}};
  private static string S(JToken row,string key)=>row?[key]?.ToString()??"";
  private IEnumerable<JObject> Rows(string t)=>(cfg[t] as JArray??new JArray()).OfType<JObject>();
@@ -57,14 +58,14 @@ public partial class ZaoPills {
  private static ZaoPills effectHost;private Dictionary<string,JObject> drugs=new Dictionary<string,JObject>();private bool TryConsumeEffect(Item i,BasePlayer p,JObject d)=>false;
  private static int checks;private static void Check(bool b,string text){checks++;if(!b)throw new Exception(text);}
  private static void Attach(Item item,ItemContainer box){item.parent=box;box.Items.Add(item);}
- private static (ZaoPills p,BasePlayer player,Item item) Fresh(int amount=1,string id=SodiumId){Item.All.Clear();BasePlayer.All.Clear();var p=new ZaoPills();var player=new BasePlayer();var item=new Item{amount=amount,Id=id};Attach(item,player.inventory.containerMain);p.respawnStore.Wipe=p.CurrentWipe;p.Durable=JsonConvert.SerializeObject(p.respawnStore);p.Activate();return(p,player,item);}
+ private static (ZaoPills p,BasePlayer player,Item item) Fresh(int amount=1,string id=SodiumId){AppDomain.CurrentDomain.SetData(RespawnRefundHandoff,null);AppDomain.CurrentDomain.SetData(RespawnRefundReview,null);Item.All.Clear();BasePlayer.All.Clear();var p=new ZaoPills();var player=new BasePlayer();var item=new Item{amount=amount,Id=id};Attach(item,player.inventory.containerMain);p.respawnStore.Wipe=p.CurrentWipe;p.Durable=JsonConvert.SerializeObject(p.respawnStore);p.Activate();return(p,player,item);}
  private void Activate(){respawnHost=this;effectHost=this;respawnStarted=true;BasePlayer.NativeDie=(player,hit)=>{
   RespawnDeathPre(player,out var before);Exception error=null;
   try{player.BeforeDeath?.Invoke();if(player.ThrowBefore)throw new Exception("before native death");if(!player.Cancel){player.Dead=true;player.health=0;player.DuringDeath?.Invoke();}if(player.ThrowAfter)throw new Exception("after native death");}
   catch(Exception ex){error=ex;}finally{Check(ReferenceEquals(RespawnDeathFinal(player,hit,before,error),error),"native exception object preserved");}
   if(error!=null)throw error;
  };}
- private ZaoPills Reload(){var next=new ZaoPills();next.respawnStore=JsonConvert.DeserializeObject<RespawnStore>(Durable);UpgradeRespawnStore(next.respawnStore);ValidateRespawnStore(next.respawnStore);next.Activate();next.RecoverRespawnState();return next;}
+ private ZaoPills Reload(bool stopCurrent=true){if(stopCurrent)StopRespawn();var next=new ZaoPills();next.respawnStore=JsonConvert.DeserializeObject<RespawnStore>(Durable);UpgradeRespawnStore(next.respawnStore);ValidateRespawnStore(next.respawnStore);next.Activate();next.RecoverRespawnState();return next;}
  private int Count(BasePlayer p,string id=SodiumId)=>p.inventory.containerMain.Items.Concat(p.inventory.containerBelt.Items).Where(i=>i.Id==id&&!i.Removed).Sum(i=>i.amount);
  private static void Revive(ZaoPills p,BasePlayer player){player.Dead=false;player.health=50;player.respawnId=Guid.NewGuid().ToString("N");player.metabolism.calories.value=10;player.metabolism.hydration.value=20;p.RespawnPlayerRespawned(player);}
 '''
@@ -116,7 +117,7 @@ TESTS = r'''
  (p,player,item)=Fresh(1,GlassId);p.TryConsumeRespawn(item,player);p.FailOn=p.Writes+1;Revive(p,player);Check(player.health==50&&player.metabolism.calories.value==10,"glass claim journal failure restores nothing");
  (p,player,item)=Fresh(1,GlassId);p.TryConsumeRespawn(item,player);player.Dead=false;player.respawnId="later.life";player.Die(new HitInfo(player,player,Rust.DamageType.Generic,1));Revive(p,player);Check(player.health==50&&player.metabolism.calories.value==10,"unrelated later death cannot recover old glass snapshot");
  (p,player,item)=Fresh(1,GlassId);p.TryConsumeRespawn(item,player);var sodium=new Item{Id=SodiumId};player.Dead=false;player.respawnId="interrupted.life";Attach(sodium,player.inventory.containerMain);Check(!p.TryConsumeRespawn(sodium,player)&&p.Count(player)==1,"pending glass receipt cannot be replaced by sodium charge");
- (p,player,item)=Fresh();p.TryConsumeRespawn(item,player);var legacy=JObject.Parse(p.Durable);legacy["Version"]=1;var old=(JObject)legacy["Players"]["1"];foreach(var key in new[]{"ItemId","SavedHealth","SavedCalories","SavedHydration"})old.Remove(key);p.Durable=legacy.ToString();p=p.Reload();Revive(p,player);Check(p.respawnStore.Version==2&&player.health==50&&player.metabolism.calories.value==500,"version-1 dead sodium receipt migrates without preserving health");
+ (p,player,item)=Fresh();p.TryConsumeRespawn(item,player);var legacy=JObject.Parse(p.Durable);legacy["Version"]=1;var old=(JObject)legacy["Players"]["1"];foreach(var key in new[]{"ItemId","SavedHealth","SavedCalories","SavedHydration"})old.Remove(key);p.Durable=legacy.ToString();p=p.Reload(false);Revive(p,player);Check(p.respawnStore.Version==2&&player.health==50&&player.metabolism.calories.value==500,"version-1 dead sodium receipt migrates without preserving health");
  bool rejected=false;try{ValidateRespawnStore(new RespawnStore{Version=99});}catch{rejected=true;}Check(rejected,"unknown storage version fails closed");
  (p,player,item)=Fresh(1,GlassId);p.TryConsumeRespawn(item,player);p.respawnStore.Players[1].SavedHealth=null;rejected=false;try{ValidateRespawnStore(p.respawnStore);}catch{rejected=true;}Check(rejected,"missing glass snapshot fails closed");
  p.respawnStore.Players[1].SavedHealth=float.PositiveInfinity;rejected=false;try{ValidateRespawnStore(p.respawnStore);}catch{rejected=true;}Check(rejected,"nonfinite glass snapshot fails closed");
@@ -141,7 +142,7 @@ def main():
     storage=fragment.index('        private bool WriteRespawnState(');storage_end=fragment.index('        private void StartRespawn()',storage)
     fragment=fragment[:storage]+'''        private bool WriteRespawnState(ulong playerId=0,bool force=false) {
             if(respawnLoadFailed||respawnStorageFailed)return false;
-            try{WriteJsonAtomically(RespawnStatePath,respawnStore);return true;}
+            try{if(string.IsNullOrEmpty(respawnStore.Epoch))respawnStore.Epoch=Guid.NewGuid().ToString("N");WriteJsonAtomically(RespawnStatePath,respawnStore);return true;}
             catch(Exception){respawnStorageFailed=true;return false;}
         }
 '''+fragment[storage_end:]
