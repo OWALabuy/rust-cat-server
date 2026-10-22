@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventCombat", "OWALabuy", "0.3.0")]
+    [Info("MobileEventCombat", "OWALabuy", "0.3.1")]
     [Description("Owned mobile-event bosses, fire sources and independently expiring boss rewards.")]
     public class MobileEventCombat : RustPlugin
     {
@@ -191,7 +191,12 @@ namespace Oxide.Plugins
         private void BindCombatMap()
         {
             string current = MapIdentity.Current(SaveRestore.SaveCreatedTime, unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
-            if (ledger.SaveIdentity == current) return;
+            if (MapIdentity.SameSave(ledger.SaveIdentity, current))
+            {
+                if (ledger.SaveIdentity != current)
+                { ledger.SaveIdentity = current; combatJournal.Checkpoint(WriteCombatSnapshot, true); }
+                return;
+            }
             if (ledger.Entities.Count > 0) MapIdentity.Archive(CombatPath, ledger);
             ledger = new Ledger { SaveIdentity = current, Epoch = ledger.Epoch, Sequence = combatJournal.Sequence };
             combatJournal.Checkpoint(WriteCombatSnapshot, true);
@@ -1527,6 +1532,33 @@ private static class MapIdentity
             throw new System.InvalidOperationException("Current save identity unavailable");
         return wipe + ":" + created.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) + ":" +
             seed.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+    // Startup binding only: Rust saves its birth time as Epoch integer seconds.
+    // Keep Current raw precision for live work/cleanup fences; never use this for a running plan.
+    public static bool SameSave(string left, string right)
+    {
+        return Parse(left, out var leftWipe, out var leftCreated, out var leftSeed, out var leftSize) &&
+            Parse(right, out var rightWipe, out var rightCreated, out var rightSeed, out var rightSize) &&
+            string.Equals(leftWipe, rightWipe, System.StringComparison.Ordinal) && leftSeed == rightSeed && leftSize == rightSize &&
+            leftCreated.Ticks / System.TimeSpan.TicksPerSecond == rightCreated.Ticks / System.TimeSpan.TicksPerSecond;
+    }
+    private static bool Parse(string value, out string wipe, out System.DateTime created, out int seed, out int size)
+    {
+        wipe = null; created = default(System.DateTime); seed = size = 0;
+        if (string.IsNullOrEmpty(value) || value != value.Trim()) return false;
+        int first = value.IndexOf(':'), last = value.LastIndexOf(':');
+        if (first <= 0 || last <= first) return false;
+        int beforeSize = value.LastIndexOf(':', last - 1);
+        if (beforeSize <= first) return false;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        string birth = value.Substring(first + 1, beforeSize - first - 1);
+        string rawSeed = value.Substring(beforeSize + 1, last - beforeSize - 1), rawSize = value.Substring(last + 1);
+        if (!System.DateTime.TryParseExact(birth, "o", culture, System.Globalization.DateTimeStyles.RoundtripKind, out created) ||
+            created == default(System.DateTime) || created.Kind != System.DateTimeKind.Utc || created.ToString("o", culture) != birth ||
+            !int.TryParse(rawSeed, System.Globalization.NumberStyles.Integer, culture, out seed) || seed.ToString(culture) != rawSeed ||
+            !int.TryParse(rawSize, System.Globalization.NumberStyles.Integer, culture, out size) || size <= 0 || size.ToString(culture) != rawSize) return false;
+        wipe = value.Substring(0, first);
+        return true;
     }
     public static void Archive(string statePath, object state)
     {
