@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("DomeEvent", "OWALabuy", "0.2.2")]
+    [Info("DomeEvent", "OWALabuy", "0.2.3")]
     [Description("Opt-in, layout-gated Dome PVE event. Offline first implementation; disabled by default.")]
     public sealed class DomeEvent : RustPlugin
     {
@@ -1221,21 +1221,27 @@ namespace Oxide.Plugins
         {
             var player = arg.Player();
             if (player != null && !player.IsAdmin) return;
-            arg.ReplyWith("Read-only. Enabled=" + settings.Enabled + ", testing=" + settings.AllowUnverifiedTesting + ", verified=" + settings.Layout.Verified + ", dependencies=" + DependenciesReady() + ", layout=" + (monument != null) + ", protection=" + patchesReady + ", ledger=" + storageHealthy + ", status=" + Status());
-            arg.ReplyWith("Opening gates: online=" + BasePlayer.activePlayerList.Count + ", nearby=" + BasePlayer.activePlayerList.Count(p => Within(p.transform.position)) + ", nextInSeconds=" + Math.Max(0, (ledger?.NextOpen ?? Now) - Now));
-            arg.ReplyWith("Scientist steps remaining=" + (scientistDeployment == null ? 0 : (scientistDeployment.Plans.Count - scientistDeployment.Index) * 2 - (scientistDeployment.PendingId == 0 ? 0 : 1)) + ", maxSliceMs=" + maxScientistSliceMs.ToString("F3", CultureInfo.InvariantCulture));
+            var lines = new List<string>();
+            lines.Add("Read-only. Enabled=" + settings.Enabled + ", testing=" + settings.AllowUnverifiedTesting + ", verified=" + settings.Layout.Verified + ", dependencies=" + DependenciesReady() + ", layout=" + (monument != null) + ", protection=" + patchesReady + ", ledger=" + storageHealthy + ", status=" + Status());
+            lines.Add("Opening gates: online=" + BasePlayer.activePlayerList.Count + ", nearby=" + BasePlayer.activePlayerList.Count(p => Within(p.transform.position)) + ", nextInSeconds=" + Math.Max(0, (ledger?.NextOpen ?? Now) - Now));
+            lines.Add("Scientist steps remaining=" + (scientistDeployment == null ? 0 : (scientistDeployment.Plans.Count - scientistDeployment.Index) * 2 - (scientistDeployment.PendingId == 0 ? 0 : 1)) + ", maxSliceMs=" + maxScientistSliceMs.ToString("F3", CultureInfo.InvariantCulture));
             var eventHeli = Current == null ? null : Entity(Current.Heli) as PatrolHelicopter;
             if (eventHeli != null)
             {
                 var ai = eventHeli.GetComponent<PatrolHelicopterAI>();
-                arg.ReplyWith("Helicopter position=" + eventHeli.transform.position + ", distance=" + Vector3.Distance(eventHeli.transform.position, center) + ", state=" + ai?._currentState + ", target=" + ai?.destination);
+                lines.Add("Helicopter position=" + eventHeli.transform.position + ", distance=" + Vector3.Distance(eventHeli.transform.position, center) + ", state=" + ai?._currentState + ", target=" + ai?.destination);
             }
-            if (player == null) return;
-            var near = Monuments()?.OrderBy(m => Vector3.Distance(m.transform.position, player.transform.position)).FirstOrDefault();
-            if (near == null) return;
-            var offset = near.transform.InverseTransformPoint(player.transform.position);
-            arg.ReplyWith("No spawning/config changes. Monument=" + near.name + "; world=" + near.transform.position.ToString("F2") +
-                "; local point=" + offset.ToString("F2") + "; seed=" + World.Seed + "; size=" + World.Size);
+            if (player != null)
+            {
+                var near = Monuments()?.OrderBy(m => Vector3.Distance(m.transform.position, player.transform.position)).FirstOrDefault();
+                if (near != null)
+                {
+                    var offset = near.transform.InverseTransformPoint(player.transform.position);
+                    lines.Add("No spawning/config changes. Monument=" + near.name + "; world=" + near.transform.position.ToString("F2") +
+                        "; local point=" + offset.ToString("F2") + "; seed=" + World.Seed + "; size=" + World.Size);
+                }
+            }
+            arg.ReplyWith(string.Join("\n", lines));
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
