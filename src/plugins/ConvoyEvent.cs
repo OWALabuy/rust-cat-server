@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("ConvoyEvent", "PVE Server", "0.4.1")]
+    [Info("ConvoyEvent", "PVE Server", "0.4.2")]
     [Description("Independent road convoy prototype; automatic scheduling defaults off; requires in-game acceptance.")]
     public class ConvoyEvent : RustPlugin
     {
@@ -493,7 +493,7 @@ namespace Oxide.Plugins
             if (!CheckpointConvoy(true)) throw new System.IO.IOException("Cannot commit current-map convoy state");
             mapBound = true;
         }
-        private bool CoreReady() => mapBound && healthy && patched && TruePVE != null && PreventLooting != null && MobileEventCombat != null && MobileEventCombat.Call("IsReady") is bool combatReady && combatReady && LootReady();
+        private bool CoreReady() => mapBound && healthy && patched && TruePVE != null && PreventLooting != null && MobileEventCombat != null && MobileEventCombat.Call("CleanupApiVersion") is int cleanupVersion && cleanupVersion == 1 && MobileEventCombat.Call("IsReady") is bool combatReady && combatReady && LootReady();
         // Local reuse of ArmoredTrainEvent's per-instance field cache; the value stays live.
         private bool LootReady()
         {
@@ -538,6 +538,7 @@ namespace Oxide.Plugins
         private void Tick()
         {
             double now = Now, delta = Math.Min(1, Math.Max(0, now - lastTick)); lastTick = now;
+            if (cleaning) return;
             try
             {
                 if (Current == null)
@@ -672,7 +673,7 @@ namespace Oxide.Plugins
         }
         private void StartRun(string requestedTier = null,bool seamTest=false)
         {
-            if (!Ready() || Current != null) return;
+            if (cleaning || !Ready() || Current != null) return;
             var tier = Tiers.FirstOrDefault(t => t.Key == (requestedTier ?? ledger.NextTier));
             if (tier == null) throw new ArgumentException("Unknown convoy tier");
             if (!SelectStart(tier.Vehicles.Length,seamTest)) { PrintWarning("No valid unoccupied convoy road spawn in bounded candidate search; lastBlock=" + (ledger.LastBlockReason ?? "none")); Schedule(); return; }
@@ -1037,7 +1038,7 @@ namespace Oxide.Plugins
         }
         private bool ClaimActor(BasePlayer player, BaseEntity target, HitInfo hit)
         {
-            if (Current == null || boardingRecovery || Now < nextDismountAttempt || Current.Phase != Phase.Patrol || Current.PatrolSeconds >= 3600 || target == null || !Direct(player, hit) ||
+            if (cleaning || Current == null || boardingRecovery || Now < nextDismountAttempt || Current.Phase != Phase.Patrol || Current.PatrolSeconds >= 3600 || target == null || !Direct(player, hit) ||
                 Vector3.Distance(player.transform.position, target.transform.position) > 100 || Vector3.Distance(player.transform.position, center) > 150) return false;
             nextDismountAttempt = Now + 2;
             if (!PlanDeployment(out var landings)) { if (Now >= nextDismountReport) { nextDismountReport = Now + 30; PrintWarning("Dismount preflight deferred; " + dismountStatus); } player.ChatMessage("当前路段无法让全部守军安全下车，车队继续巡逻；请稍后再攻击认领。"); return false; }
@@ -1058,21 +1059,21 @@ namespace Oxide.Plugins
         }
         private void OnMobileBossDefeated(string eventId, ulong entityId)
         {
-            if (Current?.Id != eventId || !Current.Bosses.Contains(entityId) || !Current.DefeatedBosses.Add(entityId)) return;
+            if (cleaning || Current?.Id != eventId || !Current.Bosses.Contains(entityId) || !Current.DefeatedBosses.Add(entityId)) return;
             Save(); TryComplete();
         }
         private void OnMobileCombatFailure(string eventId, string reason)
         { if (Current?.Id == eventId && !cleaning) Finish("战斗组件失败：" + reason); }
         private void TryComplete()
         {
-            if (Current == null || !Rules.BeginSettlement(Current, MobileEventCombat?.Call("CanComplete", Current.Id) is bool done && done)) return;
+            if (cleaning || Current == null || !Rules.BeginSettlement(Current, MobileEventCombat?.Call("CanComplete", Current.Id) is bool done && done)) return;
             Save(); if (!SyncCombat(true)) { Finish("无法同步结算状态"); return; } CompleteMainRewards();
         }
         private double nextSettlementAttempt;
         private string settlementStatus;
         private void CompleteMainRewards()
         {
-            if (Current?.Phase != Phase.Settling || Now < nextSettlementAttempt) return;
+            if (cleaning || Current?.Phase != Phase.Settling || Now < nextSettlementAttempt) return;
             nextSettlementAttempt = Now + 5;
             if (!RewardsReady()) { settlementStatus = "奖励接口暂不可用，货箱保留锁定"; return; }
             var boxes = Current.Boxes.Select(Entity).OfType<LootContainer>().ToArray();
@@ -2783,14 +2784,14 @@ namespace Oxide.Plugins
                 if (instance.TacticalPath(npc, __0, point.transform.position, path)) { __result = point; break; }
             return false;
         }
-        private bool Fighter(BasePlayer p) => healthy && Current != null && Current.Phase == Phase.Battle && p != null && !p.IsNpc && p.IsConnected && !p.IsDead() && Current.Members.Contains(p.userID) && Vector3.Distance(p.transform.position, center) <= 150;
+        private bool Fighter(BasePlayer p) => !cleaning && healthy && Current != null && Current.Phase == Phase.Battle && p != null && !p.IsNpc && p.IsConnected && !p.IsDead() && Current.Members.Contains(p.userID) && Vector3.Distance(p.transform.position, center) <= 150;
         // Native ThrownWeapon/BaseLauncher set creatorEntity=player; TimedExplosive passes that player as HitInfo.Initiator.
         // Thus this includes native player rockets/grenades/C4, while rejecting automated/unknown sources without OwnerID guessing.
         private bool Direct(BasePlayer p, HitInfo hit) => p != null && !p.IsNpc && p.IsConnected && !p.IsDead() && ReferenceEquals(hit.Initiator, p) && !(hit.WeaponPrefab is BaseVehicle) && !(hit.WeaponPrefab is HotAirBalloon) && hit.damageTypes.Total() > 0;
         private bool TeamTurret(AutoTurret turret)
         {
             // Native turret bullets carry the actual turret as Initiator. Never infer its owner from creatorEntity.
-            return healthy && patched && Current?.Phase==Phase.Battle && turret!=null && !turret.IsDestroyed &&
+            return !cleaning && healthy && patched && Current?.Phase==Phase.Battle && turret!=null && !turret.IsDestroyed &&
                 !(turret is NPCAutoTurret) && turret.OwnerID!=0 && Current.Members.Contains(turret.OwnerID) && Find(turret)==null;
         }
         private bool GuardAttack(BaseEntity victim,Record record,HitInfo hit)
@@ -2867,7 +2868,7 @@ namespace Oxide.Plugins
             }
             var source = Find(hit.Initiator) ?? Find(hit.Initiator?.creatorEntity);
             if (source == null) return null;
-            if (source.Kind != "npc" || Current?.Id != source.Event || Current.Phase != Phase.Battle || !(Entity(source.Id) is ScientistNPC sourceNpc) || !Rules.GuardInZone(Vector3.Distance(sourceNpc.transform.position, center))) return false;
+            if (cleaning || source.Kind != "npc" || Current?.Id != source.Event || Current.Phase != Phase.Battle || !(Entity(source.Id) is ScientistNPC sourceNpc) || !Rules.GuardInZone(Vector3.Distance(sourceNpc.transform.position, center))) return false;
             if (victim is BasePlayer player) return Fighter(player);
             return victim is BaseVehicle && victim.OwnerID != 0 && Current.Members.Contains(victim.OwnerID) && Vector3.Distance(victim.transform.position, center) <= 150;
         }
@@ -2929,7 +2930,7 @@ namespace Oxide.Plugins
         private object Loot(BasePlayer p, BaseEntity e)
         {
             var r = Find(e); if (r == null) return null;
-            if (!healthy || !patched || p == null || !r.Members.Contains(p.userID)) return false;
+            if (!healthy || !patched || p == null || !r.Members.Contains(p.userID) || cleaning && r.Kind != "corpse") return false;
             if (r.Kind == "corpse") return null;
             if (r.Kind == "box" && Current?.Id == r.Event && Current.Phase == Phase.Looting && Now < Current.LootUntil) return null;
             return false;
@@ -3167,7 +3168,183 @@ namespace Oxide.Plugins
                 default: return "装甲车队因故结束，未取主箱与车上物资已清理；有奖励疑问请联系管理员。";
             }
         }
+        private sealed class ConvoyCleanupItem
+        {
+            public Record Record;
+            public BaseEntity Entity, Parent;
+            public ulong Id, Token;
+            public string Prefab;
+            public int Depth;
+        }
+        private sealed class ConvoyCleanup
+        {
+            public Run Run;
+            public string Reason, Map;
+            public int Generation;
+            public bool Scheduled, Failed;
+            public readonly Queue<ConvoyCleanupItem> Items = new Queue<ConvoyCleanupItem>();
+        }
+        private const int MaximumCleanupRecords = 2048;
+        private ConvoyCleanup convoyCleanup;
+        private int cleanupGeneration;
+        private double cleanupPreparationMs, maximumCleanupMs;
+        private long cleanupSteps;
+        private string cleanupStatus;
+        private bool CleanupWorldMatches(string expected) => mapBound && ledger.SaveIdentity == expected && expected ==
+            MapIdentity.Current(SaveRestore.SaveCreatedTime, unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
+        private void DetachCleanupPlayers(BaseEntity root = null)
+        {
+            // A player can step onto a parked carrier between slices. Recheck its current subtree
+            // immediately before Kill, in addition to the initial whole-player detach.
+            var players = root == null ? BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList).ToArray() : root.GetComponentsInChildren<BasePlayer>(true);
+            foreach (var player in players)
+            {
+                if (player == null || player.IsNpc || root == null && Find(player.GetParentEntity())?.Event != Current?.Id) continue;
+                Vector3 pos = player.transform.position;
+                player.SetParent(null, true);
+                if (NavMesh.SamplePosition(pos + Vector3.right * 5, out var safe, 8, NavMesh.AllAreas)) player.Teleport(safe.position + Vector3.up * .2f);
+                else player.Teleport(pos + Vector3.up);
+            }
+        }
         private void Finish(string reason, bool maintenance = false)
+        {
+            CancelConvoyDeployment();
+            if (maintenance || unloading)
+            {
+                cleanupGeneration++; convoyCleanup = null; cleaning = false;
+                if (Current != null && !CleanupWorldMatches(ledger.SaveIdentity)) { cleaning = true; PrintError("Convoy synchronous cleanup stopped: world identity changed"); return; }
+                FinishImmediately(reason, maintenance); return;
+            }
+            if (Current == null || cleaning) return;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var plan = new ConvoyCleanup { Run = Current, Reason = reason, Map = ledger.SaveIdentity, Generation = ++cleanupGeneration };
+            convoyCleanup = plan; cleaning = true; StopPatrolDriver();
+            try
+            {
+                if (!CleanupWorldMatches(plan.Map)) throw new Exception("Cleanup world identity changed");
+                SampleMotion(); ledger.LastEndReason = reason; ledger.LastEndTime = Now; ledger.LastEndMovement = MovementSummary();
+                ClearCombatZone(); ResetBoarding(); ResetCoverRecovery();
+                foreach (ulong id in plan.Run.Npcs)
+                    if (Entity(id) is ScientistNPC npc && !npc.IsDestroyed && npc.Brain != null)
+                    { npc.Brain.SetEnabled(false); npc.Brain.enabled = false; npc.Brain.Navigator?.Stop(); }
+                DetachCleanupPlayers();
+                // Revoke combat before yielding; the old synchronous EndEvent remains maintenance-only.
+                if (!(MobileEventCombat?.Call("QueueEventCleanup", plan.Run.Id, false) is bool accepted && accepted)) throw new Exception("Combat cleanup was not accepted");
+                EnsureConvoyCleanup(plan);
+                SetCombatEvent(plan.Run.Id, Now);
+                var records = ConvoyRecords(plan.Run.Id).Where(p => p.Value.Kind != "corpse").Take(MaximumCleanupRecords + 1).ToArray();
+                if (records.Length > MaximumCleanupRecords) throw new Exception("Convoy cleanup record limit exceeded; retained for maintenance");
+                var items = new List<ConvoyCleanupItem>(records.Length);
+                foreach (var pair in records)
+                {
+                    var entity = Entity(pair.Key); int depth = 0;
+                    for (var parent = entity == null ? null : entity.GetParentEntity(); parent != null; parent = parent.GetParentEntity())
+                        if (++depth > 16) throw new Exception("Convoy cleanup hierarchy too deep");
+                    items.Add(new ConvoyCleanupItem { Record = pair.Value, Entity = entity, Parent = entity == null ? null : entity.GetParentEntity(), Id = pair.Key, Token = pair.Value.Token, Prefab = pair.Value.Prefab, Depth = depth });
+                }
+                // Remove registered leaves before their carrier, avoiding one root Kill recursively
+                // consuming the entire registered assembly. An individual native Kill remains synchronous.
+                foreach (var item in items.OrderByDescending(i => i.Depth)) plan.Items.Enqueue(item);
+                if (!Save()) throw new Exception("Cleanup start was not durable");
+                cleanupStatus = "removing current event"; ScheduleConvoyCleanup(plan);
+            }
+            catch (Exception ex) { FailConvoyCleanup(plan, ex); }
+            finally { cleanupPreparationMs = watch.Elapsed.TotalMilliseconds; }
+        }
+        private void ScheduleConvoyCleanup(ConvoyCleanup plan)
+        {
+            if (plan.Scheduled || plan.Failed || unloading || !ReferenceEquals(convoyCleanup, plan)) return;
+            plan.Scheduled = true;
+            timer.Once(.01f, () => { plan.Scheduled = false; ContinueConvoyCleanup(plan); });
+        }
+        private void EnsureConvoyCleanup(ConvoyCleanup plan)
+        {
+            if (unloading || plan.Generation != cleanupGeneration || !ReferenceEquals(convoyCleanup, plan) || !ReferenceEquals(Current, plan.Run) || !CleanupWorldMatches(plan.Map))
+                throw new Exception("Cleanup context changed");
+        }
+        private BaseEntity ValidateCleanupEntity(ConvoyCleanup plan, ConvoyCleanupItem item)
+        {
+            EnsureConvoyCleanup(plan);
+            if (!ledger.Entities.TryGetValue(item.Id, out var record) || !ReferenceEquals(record, item.Record) || record.Event != plan.Run.Id ||
+                record.Id != item.Id || record.Token != item.Token || record.Prefab != item.Prefab) throw new Exception("Cleanup record replaced");
+            var entity = Entity(item.Id);
+            if (!ReferenceEquals(entity, item.Entity) && !(ReferenceEquals(entity, null) && !ReferenceEquals(item.Entity, null) && item.Entity.IsDestroyed))
+                throw new Exception("Cleanup entity replaced");
+            if (entity != null && !entity.IsDestroyed && (entity.net == null || entity.net.ID.Value != item.Id || entity.OwnerID != item.Token ||
+                entity.PrefabName != item.Prefab || entity is BasePlayer real && !real.IsNpc || !ReferenceEquals(entity.GetParentEntity(), item.Parent)))
+                throw new Exception("Cleanup entity identity or hierarchy changed");
+            return entity;
+        }
+        private void FailConvoyCleanup(ConvoyCleanup plan, Exception error)
+        {
+            plan.Failed = true;
+            if (!ReferenceEquals(convoyCleanup, plan) || plan.Generation != cleanupGeneration) return;
+            cleanupStatus = error.Message;
+            PrintError("Convoy cleanup paused; event and remaining ownership retained: " + error.Message);
+        }
+        private void ContinueConvoyCleanup(ConvoyCleanup plan)
+        {
+            if (unloading || plan.Failed || plan.Generation != cleanupGeneration || !ReferenceEquals(convoyCleanup, plan) || !ReferenceEquals(Current, plan.Run)) return;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                EnsureConvoyCleanup(plan);
+                if (!healthy) throw new Exception("Cleanup storage unavailable");
+                if (SaveRestore.IsSaving) { ScheduleConvoyCleanup(plan); return; }
+                // Polling the other component takes no shared work slot: reserving it while waiting
+                // would starve that very component's cleanup on every physics frame.
+                if (plan.Items.Count == 0)
+                {
+                    object result = MobileEventCombat?.Call("EventCleanupStatus", plan.Run.Id);
+                    if (!(result is int status) || status < 0) throw new Exception("Combat cleanup failed or unavailable");
+                    if (status > 0) { cleanupStatus = "waiting for combat cleanup"; ScheduleConvoyCleanup(plan); return; }
+                }
+                if (!RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleConvoyCleanup(plan); return; }
+                if (plan.Items.Count > 0)
+                {
+                    var item = plan.Items.Peek(); var record = item.Record;
+                    if (ledger.Entities.TryGetValue(item.Id, out var current))
+                    {
+                        var entity = ValidateCleanupEntity(plan, item);
+                        if (entity != null && !entity.IsDestroyed)
+                        {
+                            DetachCleanupPlayers(entity);
+                            EnsureConvoyCleanup(plan);
+                            if (entity is StorageContainer storage) storage.inventory?.Clear();
+                            if (entity is ModularCar car) { car.Inventory.ModuleContainer.Clear(); car.Inventory.ChassisContainer.Clear(); }
+                            if (entity is LootableCorpse corpse) corpse.blockBagDrop = true;
+                            if (entity is DroppedItemContainer bag) bag.inventory?.Clear();
+                            ValidateCleanupEntity(plan, item); // Inventory/teleport hooks can reenter and replace ownership.
+                            entity.Kill();
+                            EnsureConvoyCleanup(plan);
+                            if (!entity.IsDestroyed) throw new Exception("Native cleanup Kill did not complete");
+                        }
+                        ForgetContainers(entity); RemoveConvoyRecord(record.Id, record);
+                        if (!ledger.Entities.ContainsKey(record.Id)) live.Remove(record.Id);
+                    }
+                    if (!Save()) throw new Exception("Cleanup removal was not durable");
+                    plan.Items.Dequeue(); cleanupSteps++;
+                    ScheduleConvoyCleanup(plan); return; // Exactly one registered item per shared frame slot.
+                }
+                if (ConvoyRecords(plan.Run.Id).Any(p => p.Value.Kind != "corpse")) throw new Exception("Unplanned convoy records remain");
+                RestoreOwnedContacts();
+                foreach (var old in ledger.CombatEvents.Where(p => Now - p.Value > 86400).Select(p => p.Key).ToArray()) SetCombatEvent(old, null);
+                // Current is released only after both components have finished and the new schedule is durable.
+                double previousStart = ledger.NextStart; string previousTier = ledger.NextTier; bool previousAnnounced = ledger.Announced;
+                ledger.Current = null;
+                Schedule();
+                if (!healthy)
+                { ledger.Current = plan.Run; ledger.NextStart = previousStart; ledger.NextTier = previousTier; ledger.Announced = previousAnnounced; throw new Exception("Cleanup completion was not durable"); }
+                road = null; localDetour = null; npcHistory.Clear();
+                var oldPushes = pushes.ToArray();
+                timer.Once(2.1f, () => { foreach (var pair in oldPushes) if (pushes.TryGetValue(pair.Key, out var current) && ReferenceEquals(current, pair.Value)) pushes.Remove(pair.Key); });
+                convoyCleanup = null; cleaning = false; cleanupStatus = "complete";
+                Puts("Finished convoy: " + plan.Reason + "; " + ledger.LastEndMovement); PrintToChat(PlayerEndMessage(plan.Reason));
+            }
+            catch (Exception ex) { FailConvoyCleanup(plan, ex); }
+            finally { maximumCleanupMs = Math.Max(maximumCleanupMs, watch.Elapsed.TotalMilliseconds); }
+        }
+        private void FinishImmediately(string reason, bool maintenance = false)
         {
             CancelConvoyDeployment();
             if (Current == null || cleaning) return;
@@ -3196,6 +3373,7 @@ namespace Oxide.Plugins
                     var e = Entity(pair.Key);
                     if (e != null && !e.IsDestroyed && e.OwnerID == pair.Value.Token && e.PrefabName == pair.Value.Prefab)
                     {
+                        DetachCleanupPlayers(e);
                         if (e is StorageContainer storage) storage.inventory?.Clear();
                         if (e is ModularCar car) { car.Inventory.ModuleContainer.Clear(); car.Inventory.ChassisContainer.Clear(); }
                         if (e is LootableCorpse corpse) corpse.blockBagDrop = true;
@@ -3234,7 +3412,7 @@ namespace Oxide.Plugins
         }
         [ConsoleCommand("convoyevent.stop")]
         private void StopCommand(ConsoleSystem.Arg arg)
-        { if (arg.Connection != null && !arg.IsAdmin) return; Finish("管理员停止"); arg.ReplyWith("Stopped; historical NPC loot remains protected until expiry or plugin unload."); }
+        { if (arg.Connection != null && !arg.IsAdmin) return; Finish("管理员停止"); arg.ReplyWith(convoyCleanup?.Failed == true ? "Convoy cleanup paused; inspect status and restore the failed dependency or reload for maintenance." : cleaning ? "Convoy cleanup queued; historical NPC loot remains protected until expiry or plugin unload." : "No active convoy; historical NPC loot remains protected until expiry or plugin unload."); }
         private void SampleMotion()
         {
             if (Current == null) return;
@@ -3253,7 +3431,7 @@ namespace Oxide.Plugins
             string summary = Current.Tier + " " + Current.Phase + " mainCrates=" + Current.Boxes.Count + " militaryCrates=" + Current.MilitaryBoxes.Count + " guards=" + (Current.ExpectedNpcs - Current.Defeated.Count) +
                 " direction=" + travelDirection + " routeStart=" + startDistance.ToString("F1") + " remainingRoad=" + (road == null ? "unavailable" : IsLoopRoad(road) ? "loop" : Math.Max(0, travelDirection > 0 ? road.Length - 10 - distance : distance - 10).ToString("F1")+"m") + " roadCircular="+IsLoopRoad(road)+" distance=" + distance.ToString("F1") + "/" + (road == null ? "unavailable" : road.Length.ToString("F1")) +
                 "m blockedSeconds=" + (blockedSince <= 0 ? "0" : Math.Max(0, Now - blockedSince).ToString("F1")) +
-                " coverRecoveries=" + coverRecoveryCount + " coverRecovery=" + (coverRecoveryStatus ?? "none") + " aiZoneMoves=" + (combatZone?.movePoints.Count ?? 0) + " aiZoneCover=" + (combatZone?.coverPoints.Count ?? 0) + " boardingRecovery=" + boardingRecovery + " boardingStatus=" + (boardingStatus ?? "none") + " patrolSeconds=" + Current.PatrolSeconds.ToString("F1") + " lastBlock=" + (ledger.LastBlockReason ?? "none") + " drive="+(driveArmed?"fixed-step":"parked")+" ownedContacts="+ownedContacts.Count+" contactAudits="+contactRefreshes+" planBuilds="+motionPlanBuilds+" settlement=" + (settlementStatus ?? "none") + " deploymentRemaining=" + (convoyDeployment?.Remaining ?? 0) + " deploymentPrepareMs=" + deploymentPreparationMilliseconds.ToString("F2") + " deploymentMaxMs=" + maxDeploymentMilliseconds.ToString("F2") + " bossesAlive=" + (Current.Bosses.Count - Current.DefeatedBosses.Count) + " turretRepairs=" + turretCandidateRepairs + " turretRevocations=" + turretCandidateRemovals;
+                " coverRecoveries=" + coverRecoveryCount + " coverRecovery=" + (coverRecoveryStatus ?? "none") + " aiZoneMoves=" + (combatZone?.movePoints.Count ?? 0) + " aiZoneCover=" + (combatZone?.coverPoints.Count ?? 0) + " boardingRecovery=" + boardingRecovery + " boardingStatus=" + (boardingStatus ?? "none") + " patrolSeconds=" + Current.PatrolSeconds.ToString("F1") + " lastBlock=" + (ledger.LastBlockReason ?? "none") + " drive="+(driveArmed?"fixed-step":"parked")+" ownedContacts="+ownedContacts.Count+" contactAudits="+contactRefreshes+" planBuilds="+motionPlanBuilds+" settlement=" + (settlementStatus ?? "none") + " cleanupRemaining=" + (convoyCleanup?.Items.Count ?? 0) + " cleanupSteps=" + cleanupSteps + " cleanupState=" + (cleanupStatus ?? "none") + " cleanupPrepareMs=" + cleanupPreparationMs.ToString("F2") + " cleanupMaxMs=" + maximumCleanupMs.ToString("F2") + " deploymentRemaining=" + (convoyDeployment?.Remaining ?? 0) + " deploymentPrepareMs=" + deploymentPreparationMilliseconds.ToString("F2") + " deploymentMaxMs=" + maxDeploymentMilliseconds.ToString("F2") + " bossesAlive=" + (Current.Bosses.Count - Current.DefeatedBosses.Count) + " turretRepairs=" + turretCandidateRepairs + " turretRevocations=" + turretCandidateRemovals;
             for (int i = 0; i < Current.Cars.Count; i++)
             {
                 ulong id = Current.Cars[i]; var car = Entity(id);
@@ -3281,7 +3459,7 @@ namespace Oxide.Plugins
         private void Inspect(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && !arg.IsAdmin) return;
-            bool ready = Current?.Phase == Phase.Patrol && !boardingRecovery && PlanDeployment(out _);
+            bool ready = !cleaning && Current?.Phase == Phase.Patrol && !boardingRecovery && PlanDeployment(out _);
             arg.ReplyWith(DiagnosticStatus() + "; boardingRecovery=" + boardingRecovery + "; DismountReady=" + ready + "; " + dismountStatus);
         }
         private void OnPluginLoaded(Plugin p)
@@ -3298,7 +3476,7 @@ namespace Oxide.Plugins
                 StopPatrolDriver();
                 if(driveObject!=null)UnityEngine.Object.Destroy(driveObject);
                 ClearCombatZone();
-                if (ledger != null && mapBound)
+                if (ledger != null && mapBound && CleanupWorldMatches(ledger.SaveIdentity))
                 {
                     Finish("插件卸载", true);
                     foreach (var eventId in ConvoyMaintenanceEvents()) MobileEventCombat.Call("EndEvent", eventId, true);
@@ -3310,6 +3488,7 @@ namespace Oxide.Plugins
                         var e = Entity(pair.Key);
                         if (e != null && !e.IsDestroyed && e.OwnerID == pair.Value.Token && e.PrefabName == pair.Value.Prefab)
                         {
+                            DetachCleanupPlayers(e);
                             if (e is StorageContainer storage) storage.inventory?.Clear();
                             if (e is ModularCar car) { car.Inventory.ModuleContainer.Clear(); car.Inventory.ChassisContainer.Clear(); }
                             if (e is LootableCorpse corpse) corpse.blockBagDrop = true;
