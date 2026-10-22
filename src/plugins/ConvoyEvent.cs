@@ -3201,10 +3201,41 @@ namespace Oxide.Plugins
             {
                 if (player == null || player.IsNpc || root == null && Find(player.GetParentEntity())?.Event != Current?.Id) continue;
                 Vector3 pos = player.transform.position;
+                player.EnsureDismounted();
+                if (player.isMounted) throw new Exception("Cleanup rider could not dismount");
                 player.SetParent(null, true);
                 if (NavMesh.SamplePosition(pos + Vector3.right * 5, out var safe, 8, NavMesh.AllAreas)) player.Teleport(safe.position + Vector3.up * .2f);
                 else player.Teleport(pos + Vector3.up);
+                if (player.isMounted || player.GetParentEntity() != null) throw new Exception("Cleanup rider reattached");
             }
+            if (root != null)
+                foreach (var player in root.GetComponentsInChildren<BasePlayer>(true))
+                    if (player != null && !player.IsNpc) throw new Exception("Cleanup rider entered subtree during detachment");
+        }
+        private void DetachRetainedCorpses(BaseEntity root)
+        {
+            foreach (var entity in root.GetComponentsInChildren<BaseEntity>(true))
+            {
+                if (entity == null || entity.IsDestroyed || ReferenceEquals(entity, root)) continue;
+                var record = FindExact(entity);
+                if (record?.Kind != "corpse" || entity.net == null || entity.net.ID.Value != record.Id || entity.OwnerID != record.Token || entity.PrefabName != record.Prefab ||
+                    !ledger.Entities.TryGetValue(record.Id, out var current) || !ReferenceEquals(record, current)) continue;
+                // A native parenting trigger may have picked up an already-owned corpse/bag.
+                // Keep its world pose and existing loot/protection; never infer ownership from the carrier.
+                entity.SetParent(null, true);
+                if (entity.GetParentEntity() != null) throw new Exception("Retained corpse reattached");
+            }
+        }
+        private void StopCleanupGuards(Run run)
+        {
+            foreach (ulong id in run.Npcs)
+                if (Entity(id) is ScientistNPC npc && !npc.IsDestroyed && npc.Brain != null)
+                {
+                    var record = FindExact(npc);
+                    if (record?.Kind != "npc" || record.Event != run.Id || npc.net == null || npc.net.ID.Value != id || record.Id != id || npc.OwnerID != record.Token ||
+                        npc.PrefabName != record.Prefab || !ledger.Entities.TryGetValue(id, out var current) || !ReferenceEquals(record, current)) continue;
+                    npc.Brain.SetEnabled(false); npc.Brain.enabled = false; npc.Brain.Navigator?.Stop();
+                }
         }
         private void Finish(string reason, bool maintenance = false)
         {
@@ -3224,9 +3255,7 @@ namespace Oxide.Plugins
                 if (!CleanupWorldMatches(plan.Map)) throw new Exception("Cleanup world identity changed");
                 SampleMotion(); ledger.LastEndReason = reason; ledger.LastEndTime = Now; ledger.LastEndMovement = MovementSummary();
                 ClearCombatZone(); ResetBoarding(); ResetCoverRecovery();
-                foreach (ulong id in plan.Run.Npcs)
-                    if (Entity(id) is ScientistNPC npc && !npc.IsDestroyed && npc.Brain != null)
-                    { npc.Brain.SetEnabled(false); npc.Brain.enabled = false; npc.Brain.Navigator?.Stop(); }
+                StopCleanupGuards(plan.Run);
                 DetachCleanupPlayers();
                 // Revoke combat before yielding; the old synchronous EndEvent remains maintenance-only.
                 if (!(MobileEventCombat?.Call("QueueEventCleanup", plan.Run.Id, false) is bool accepted && accepted)) throw new Exception("Combat cleanup was not accepted");
@@ -3310,10 +3339,13 @@ namespace Oxide.Plugins
                         {
                             DetachCleanupPlayers(entity);
                             EnsureConvoyCleanup(plan);
+                            DetachRetainedCorpses(entity);
+                            EnsureConvoyCleanup(plan);
                             if (entity is StorageContainer storage) storage.inventory?.Clear();
                             if (entity is ModularCar car) { car.Inventory.ModuleContainer.Clear(); car.Inventory.ChassisContainer.Clear(); }
                             if (entity is LootableCorpse corpse) corpse.blockBagDrop = true;
                             if (entity is DroppedItemContainer bag) bag.inventory?.Clear();
+                            DetachCleanupPlayers(entity); // Inventory removal hooks can introduce a new rider.
                             ValidateCleanupEntity(plan, item); // Inventory/teleport hooks can reenter and replace ownership.
                             entity.Kill();
                             EnsureConvoyCleanup(plan);
@@ -3352,32 +3384,29 @@ namespace Oxide.Plugins
             SampleMotion();
             ledger.LastEndReason = reason; ledger.LastEndTime = Now; ledger.LastEndMovement = MovementSummary();
             Save(); Puts("Finished convoy: " + reason + "; " + ledger.LastEndMovement);
-            string id = Current.Id; cleaning = true;
+            Run run = Current; string id = run.Id; cleaning = true;
             try
             {
-                ClearCombatZone(); ResetBoarding(); ResetCoverRecovery();
+                ClearCombatZone(); ResetBoarding(); ResetCoverRecovery(); StopCleanupGuards(run);
                 MobileEventCombat?.Call("EndEvent", id, maintenance);
                 SetCombatEvent(id, Now);
                 foreach (var old in ledger.CombatEvents.Where(p => Now - p.Value > 86400).Select(p => p.Key).ToArray()) SetCombatEvent(old, null);
                 // Player entities may become children while standing on moving vehicles. Never kill them with a parent.
-                foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList).Where(p => p != null && !p.IsNpc).ToArray())
-                {
-                    if (Find(player.GetParentEntity())?.Event != id) continue;
-                    Vector3 pos = player.transform.position;
-                    player.SetParent(null, true);
-                    if (NavMesh.SamplePosition(pos + Vector3.right * 5, out var safe, 8, NavMesh.AllAreas)) player.Teleport(safe.position + Vector3.up * 0.2f);
-                    else player.Teleport(pos + Vector3.up);
-                }
+                DetachCleanupPlayers();
                 foreach (var pair in ConvoyRecords(id).Where(x => x.Value.Kind != "corpse").ToArray())
                 {
                     var e = Entity(pair.Key);
                     if (e != null && !e.IsDestroyed && e.OwnerID == pair.Value.Token && e.PrefabName == pair.Value.Prefab)
                     {
                         DetachCleanupPlayers(e);
+                        DetachRetainedCorpses(e);
+                        if (!ReferenceEquals(Current, run) || !CleanupWorldMatches(ledger.SaveIdentity)) throw new Exception("Synchronous cleanup context changed");
                         if (e is StorageContainer storage) storage.inventory?.Clear();
                         if (e is ModularCar car) { car.Inventory.ModuleContainer.Clear(); car.Inventory.ChassisContainer.Clear(); }
                         if (e is LootableCorpse corpse) corpse.blockBagDrop = true;
                         if (e is DroppedItemContainer bag) bag.inventory?.Clear();
+                        DetachCleanupPlayers(e);
+                        if (!ReferenceEquals(Current, run) || !CleanupWorldMatches(ledger.SaveIdentity)) throw new Exception("Synchronous cleanup context changed");
                         e.Kill();
                     }
                     ForgetContainers(e); RemoveConvoyRecord(pair.Key, pair.Value); if (!ledger.Entities.ContainsKey(pair.Key)) live.Remove(pair.Key);
@@ -3388,7 +3417,7 @@ namespace Oxide.Plugins
                 timer.Once(2.1f, () => { foreach (var pair in oldPushes) if (pushes.TryGetValue(pair.Key, out var current) && ReferenceEquals(current, pair.Value)) pushes.Remove(pair.Key); });
                 Schedule(); PrintToChat(PlayerEndMessage(reason));
             }
-            finally { cleaning = false; Save(); }
+            finally { cleaning = ReferenceEquals(Current, run); Save(); }
         }
         private void OnServerSave() => CheckpointConvoy(Current != null);
         private void OnPluginUnloaded(Plugin p) { if (p == lootComponent) { lootComponent = null; lootInitializedField = null; } if (p == PreventLooting || p == TruePVE || p == BetterLoot || p == MobileEventCombat) { patched = false; Finish("依赖卸载"); } }
@@ -3412,7 +3441,7 @@ namespace Oxide.Plugins
         }
         [ConsoleCommand("convoyevent.stop")]
         private void StopCommand(ConsoleSystem.Arg arg)
-        { if (arg.Connection != null && !arg.IsAdmin) return; Finish("管理员停止"); arg.ReplyWith(convoyCleanup?.Failed == true ? "Convoy cleanup paused; inspect status and restore the failed dependency or reload for maintenance." : cleaning ? "Convoy cleanup queued; historical NPC loot remains protected until expiry or plugin unload." : "No active convoy; historical NPC loot remains protected until expiry or plugin unload."); }
+        { if (arg.Connection != null && !arg.IsAdmin) return; Finish("管理员停止"); arg.ReplyWith("Cleanup requested; inspect convoyevent.status."); }
         private void SampleMotion()
         {
             if (Current == null) return;
@@ -3489,10 +3518,14 @@ namespace Oxide.Plugins
                         if (e != null && !e.IsDestroyed && e.OwnerID == pair.Value.Token && e.PrefabName == pair.Value.Prefab)
                         {
                             DetachCleanupPlayers(e);
+                            DetachRetainedCorpses(e);
+                            if (!CleanupWorldMatches(ledger.SaveIdentity)) throw new Exception("Maintenance cleanup world changed");
                             if (e is StorageContainer storage) storage.inventory?.Clear();
                             if (e is ModularCar car) { car.Inventory.ModuleContainer.Clear(); car.Inventory.ChassisContainer.Clear(); }
                             if (e is LootableCorpse corpse) corpse.blockBagDrop = true;
                             if (e is DroppedItemContainer bag) bag.inventory?.Clear();
+                            DetachCleanupPlayers(e);
+                            if (!CleanupWorldMatches(ledger.SaveIdentity)) throw new Exception("Maintenance cleanup world changed");
                             e.Kill();
                         }
                         RemoveConvoyRecord(pair.Key, pair.Value);
