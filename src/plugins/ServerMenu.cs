@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Server Menu", "OWALabuy", "0.4.1")]
+    [Info("Server Menu", "OWALabuy", "0.4.2")]
     [Description("A bilingual player menu connecting existing server features.")]
     public class ServerMenu : RustPlugin
     {
@@ -537,8 +537,7 @@ namespace Oxide.Plugins
             if (settings.Balance) Label(ui, T(s, "猫币：", "Coins: ") + balance, 17, "0.04 0.785", "0.60 0.85");
             if (Available(p, "transfer")) Button(ui, s, T(s, "转账", "Transfer"), "transfer", "0.62 0.79", "0.78 0.85");
             Button(ui, s, T(s, "刷新", "Refresh"), "refresh", "0.80 0.79", "0.96 0.85");
-            int online, offline; PlayerCounts(out online, out offline);
-            Label(ui, T(s, "在线：", "Online: ") + online + T(s, "   离线：", "   Offline: ") + offline, 14, "0.04 0.735", "0.96 0.785");
+            Label(ui, PlayerCountText(s), 14, "0.04 0.735", "0.96 0.785");
             Panel(ui, "0.035 0.32", "0.48 0.73"); Panel(ui, "0.50 0.32", "0.965 0.73");
             Label(ui, T(s, "商店与奖励", "Shop & rewards"), 18, "0.055 0.63", "0.46 0.71", "0.94 0.86 0.70 1");
             Label(ui, T(s, "个人出行", "Personal travel"), 18, "0.52 0.63", "0.945 0.71", "0.94 0.86 0.70 1");
@@ -639,6 +638,12 @@ namespace Oxide.Plugins
                 NextTick(() => ContinueAccountRefresh(generation));
             }
             catch (Exception e) { FailAccountRefresh(e); }
+        }
+        private string PlayerCountText(Session session)
+        {
+            int online, offline; PlayerCounts(out online, out offline);
+            string offlineText = accountRefreshReady ? offline.ToString(CultureInfo.InvariantCulture) : T(session, "统计中", "Counting");
+            return T(session, "在线：", "Online: ") + online + T(session, "   离线：", "   Offline: ") + offlineText;
         }
         private void PlayerCounts(out int online, out int offline)
         {

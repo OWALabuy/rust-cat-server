@@ -24,6 +24,8 @@ def method(name):
         end += 1
     return SOURCE[start:end]
 
+assert 'Label(ui, PlayerCountText(s), 14, "0.04 0.735", "0.96 0.785")' in method('DrawHome')
+
 CODE = r'''using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -261,6 +263,20 @@ class Test {
   coldCounter.covalence.Players.All=null;coldCounter.RefreshCounts();
   Check(coldCounter.accountRefreshReady&&coldCounter.knownAccounts.Count==0,"null registry clears stale history on completed refresh while retaining live body counting");
   Console.WriteLine("Historical registry=100003, maxVisits="+maxVisits+", slices="+slices+", measuredMaxContinuationMs="+maxSliceMs.ToString("0.000",CultureInfo.InvariantCulture)+" (stand-ins, not online frame measurement)");
+  var displayCounter=new Test();var displayRegistry=new TrackedAccounts();
+  for(int i=0;i<1000;i++)displayRegistry.Items.Add(new KnownPlayer{Id=(76561198020000000UL+(ulong)i).ToString()});
+  displayCounter.covalence.Players.All=displayRegistry;displayCounter.knownAccounts.Add(historical);
+  var chineseCounts=new Session{Chinese=true};var englishCounts=new Session{Chinese=false};
+  Check(displayCounter.PlayerCountText(chineseCounts).EndsWith("离线：统计中")&&displayCounter.PlayerCountText(englishCounts).EndsWith("Offline: Counting"),"cold homepage text labels incomplete history instead of displaying a partial count");
+  displayCounter.StartAccountRefresh();
+  Check(displayCounter.PlayerCountText(chineseCounts).EndsWith("离线：统计中"),"in-progress first slice keeps actual generated homepage text in counting state");
+  displayRegistry.Items.RemoveAt(0);while(displayCounter.nextCounts.Count>0)displayCounter.nextCounts.Dequeue()();
+  Check(!displayCounter.accountRefreshReady&&displayCounter.accountRefreshError.Length>0&&displayCounter.PlayerCountText(chineseCounts).EndsWith("离线：统计中"),"cold invalidation keeps homepage counting rather than publishing partial history");
+  displayCounter.RefreshCounts();
+  Check(displayCounter.PlayerCountText(chineseCounts).EndsWith("离线：999")&&displayCounter.PlayerCountText(englishCounts).EndsWith("Offline: 999"),"first successful full pass publishes actual bilingual homepage count text");
+  string lastCompleteCounts=displayCounter.PlayerCountText(chineseCounts);displayCounter.StartAccountRefresh();displayRegistry.Items.RemoveAt(0);
+  while(displayCounter.nextCounts.Count>0)displayCounter.nextCounts.Dequeue()();
+  Check(displayCounter.accountRefreshReady&&displayCounter.accountRefreshError.Length>0&&displayCounter.PlayerCountText(chineseCounts)==lastCompleteCounts,"warm invalidation preserves last complete homepage count instead of reverting to counting");
   Interface.Oxide.DataDirectory=countDataDirectory;Interface.Oxide.ConfigDirectory=countConfigDirectory;
   decimal money;
   foreach(var v in new[]{"0","-1","+1","NaN","Infinity","1e2","1,25"," 1","1.001",".1","1.","999999999999.99"}) Check(!ValidAmount(v,out money),"bad coin amount "+v);
