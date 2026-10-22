@@ -12,7 +12,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("CarbonCrateHackFix", "OWALabuy", "0.1.0")]
+    [Info("CarbonCrateHackFix", "OWALabuy", "0.1.1")]
     [Description("Fingerprint-scoped process fix for Carbon's outdated CanHackCrate insertion point.")]
     public sealed class CarbonCrateHackFix : RustPlugin
     {
@@ -23,6 +23,7 @@ namespace Oxide.Plugins
         private const string RpcModule = "616082a0-36f4-4680-a1ab-efc5766796cc";
         private const string BadModule = "2272330c-8142-40dd-8a56-3a1c8bfec0d9";
         private const string RpcHash = "46b5486e7e1e6c615da7f6c8917c17847d3454ace3c1cd8189540bbbfd610902";
+        private const string RpcInstructionsHash = "451f5b4f52e72ba338e586b75e18fbad85bee4720363d623537db0b25a25c202";
         private const string BadHash = "d6c28f856d30a87fb7d19cb09d0313963916ad2d1607e36db45bcb6c9cabc16c";
         private const string BadType = "Carbon.Hooks.Category_Player+Player_HackableLockedCrate+Player_HackableLockedCrate_8f72d184a1264437b2cd2f477d970868";
         private static readonly MethodInfo Rpc = AccessTools.Method(typeof(HackableLockedCrate), "RPC_Hack", new[] { typeof(BaseEntity.RPCMessage) });
@@ -36,6 +37,29 @@ namespace Oxide.Plugins
             byte[] bytes = method?.GetMethodBody()?.GetILAsByteArray();
             if (bytes == null) return "missing";
             using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+        }
+        private static string InstructionText(IList<CodeInstruction> code)
+        {
+            var labels = new Dictionary<Label, int>();
+            for (int i = 0; i < code.Count; i++) foreach (var label in code[i].labels) labels[label] = i;
+            var text = new StringBuilder();
+            for (int i = 0; i < code.Count; i++)
+            {
+                var instruction = code[i]; var operand = instruction.operand;
+                text.Append(i).Append(':').Append(instruction.opcode.Name).Append(' ');
+                if (operand is Label branch) text.Append('@').Append(labels[branch]);
+                else if (operand is Label[] targets) foreach (var target in targets) text.Append('@').Append(labels[target]).Append(',');
+                else if (operand is MemberInfo member) text.Append(member.Module.ModuleVersionId).Append('/').Append(member.MetadataToken.ToString("x8")).Append(' ').Append(member.DeclaringType?.FullName).Append(' ').Append(member);
+                else if (operand is LocalVariableInfo local) text.Append(local.LocalIndex).Append(' ').Append(local.LocalType.FullName);
+                else text.Append(operand);
+                foreach (var block in instruction.blocks) text.Append(' ').Append(block.blockType).Append(' ').Append(block.catchType?.FullName);
+                text.Append('\n');
+            }
+            return text.ToString();
+        }
+        private static string TextHash(string text)
+        {
+            using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "").ToLowerInvariant();
         }
         private static HookEx CurrentHook()
         {
@@ -204,6 +228,30 @@ namespace Oxide.Plugins
                     " CarbonState=" + hook?.Status + " Installed=" + hook?.IsInstalled + " ProcessRetained=" + patches.Any(p => p.owner == Owner) + " Result=" + outcome);
             }
             catch (Exception ex) { arg.ReplyWith("Compatibility diagnostics failed: " + ex.Message); }
+        }
+        [ConsoleCommand("cratehackfix.native")]
+        private void NativeStatus(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null && !arg.IsAdmin) return;
+            try
+            {
+                if (Rpc == null)
+                {
+                    arg.ReplyWith("RPC=missing Expected=HackableLockedCrate.RPC_Hack(BaseEntity.RPCMessage) TypeSource=" + typeof(HackableLockedCrate).Assembly.Location + " ExpectedMVID=" + RpcModule + " ExpectedRawHash=" + RpcHash);
+                    return;
+                }
+                var bytes = Rpc.GetMethodBody()?.GetILAsByteArray();
+                var code = PatchProcessor.GetOriginalInstructions(Rpc);
+                var text = InstructionText(code);
+                arg.ReplyWith("RPC=" + Rpc?.DeclaringType?.FullName + "." + Rpc?.Name + " Token=" + Rpc?.MetadataToken.ToString("x8") +
+                    " Assembly=" + Rpc?.Module.Assembly.FullName + " Module=" + Rpc?.Module.Name + " Source=" + Rpc?.Module.Assembly.Location);
+                arg.ReplyWith("MVID=" + Rpc?.Module.ModuleVersionId + " ExpectedMVID=" + RpcModule + " RawHash=" + Fingerprint(Rpc) + " ExpectedRawHash=" + RpcHash +
+                    " Bytes=" + bytes?.Length + " ExpectedBytes=88 Instructions=" + code.Count + " ExpectedInstructions=32 InstructionsHash=" + TextHash(text) + " ExpectedInstructionsHash=" + RpcInstructionsHash);
+                arg.ReplyWith("RawIL=" + (bytes == null ? "missing" : BitConverter.ToString(bytes).Replace("-", "")));
+                // Separate diagnostic replies keep the resolved method operands readable.
+                foreach (var line in text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)) arg.ReplyWith(line);
+            }
+            catch (Exception ex) { arg.ReplyWith("Native diagnostics failed: " + ex.Message); }
         }
         [ConsoleCommand("cratehackfix.retry")]
         private void Retry(ConsoleSystem.Arg arg)
