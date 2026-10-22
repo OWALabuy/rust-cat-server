@@ -46,7 +46,7 @@ class Test{
 }
 '''
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dotnet',default='dotnet');args=parser.parse_args();source=(ROOT/'src/plugins/MeteorShower.cs').read_text();names=('public static class Rules','private sealed class SiteGrid','private IEnumerable<BaseEntity> SiteCandidates(','private string ValidateSite(','private static bool OverlapsNoBuild(');pieces='\n'.join(helper.member(source,n)for n in names);pieces+='\n'+re.search(r'private static float Gap\([^;]+;',source).group()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dotnet',default='dotnet');args=parser.parse_args();source=(ROOT/'src/plugins/MeteorShower.cs').read_text();names=('public static class Rules','private sealed class SiteGrid','private IEnumerable<BaseEntity> SiteCandidates(','private string ValidateSite(','private static bool OverlapsNoBuild(');pieces='\n'.join(helper.member(source,n)for n in names);pieces+='\n'+source.split('// BEGIN METEOR LIVE SAFETY')[1].split('\n',1)[1].split('// END METEOR LIVE SAFETY')[0];pieces+='\n'+re.search(r'private static float Gap\([^;]+;',source).group()
     with tempfile.TemporaryDirectory(prefix='meteor-site-tests-')as directory:
         work=Path(directory);(work/'Program.cs').write_text(CODE.replace(' MEMBERS',pieces));(work/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>');(work/'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><NoWarn>0649</NoWarn></PropertyGroup></Project>');subprocess.run([args.dotnet,'run','--project',str(work/'Test.csproj'),'--verbosity','quiet'],check=True)
 if __name__=='__main__':main()

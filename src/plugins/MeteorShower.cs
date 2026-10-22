@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShower", "OWALabuy", "1.1.2")]
+    [Info("MeteorShower", "OWALabuy", "1.1.3")]
     [Description("PVE meteor showers with giant finite ore, diagonal flight and public reward crates.")]
     public sealed partial class MeteorShower : RustPlugin
     {
@@ -1342,7 +1342,7 @@ namespace Oxide.Plugins
                 bool owned = entity is BuildingBlock || entity.OwnerID != 0;
                 bool vehicle = entity is BaseVehicle, resource = avoidNaturalResources && entity is ResourceEntity;
                 if (!owned && !vehicle && !resource) continue;
-                Bounds occupied = entity.WorldSpaceBounds().ToBounds();
+                Bounds occupied = CurrentSiteBounds(entity);
                 if (entity is BaseVehicle && occupied.max.y >= point.y - 3f && occupied.min.y <= point.y + width * 1.2f && Gap(point, occupied, radius) < 3f)
                     return "Vehicle inside landing footprint.";
                 if ((entity is BuildingBlock || entity.OwnerID != 0) && Gap(point, occupied, radius) < settings.BuildingGap)
@@ -1575,6 +1575,24 @@ namespace Oxide.Plugins
                 return candidates;
             }
         }
+        // BEGIN METEOR LIVE SAFETY
+        // This memo exists only during one synchronous, read-only launch validation. Never reuse across frames/spawns.
+        private const int MaximumSafetyBounds = 65536;
+        private Dictionary<BaseEntity, Bounds> safetyBounds;
+        private int launchSafetyBoundsReads;
+        private double maximumLaunchSafetyMs;
+        private Bounds CurrentSiteBounds(BaseEntity entity)
+        {
+            if (safetyBounds != null && safetyBounds.TryGetValue(entity, out var cached)) return cached;
+            Bounds bounds = entity.WorldSpaceBounds().ToBounds();
+            if (safetyBounds != null)
+            {
+                launchSafetyBoundsReads++;
+                if (safetyBounds.Count < MaximumSafetyBounds) safetyBounds.Add(entity, bounds);
+            }
+            return bounds;
+        }
+        // END METEOR LIVE SAFETY
         private IEnumerable<BaseEntity> SiteCandidates(Vector3 point, float radius)
         {
             if (selectingPlannedSite && planningGrid != null && planningGrid.Complete)
@@ -1894,22 +1912,33 @@ namespace Oxide.Plugins
         }
         private void StartLaunches()
         {
-            RefreshScene();
-            foreach (var plan in eventState.Points)
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            safetyBounds = new Dictionary<BaseEntity, Bounds>(); launchSafetyBoundsReads = 0;
+            try
             {
-                var point = plan.Landing;
-                if (ValidateEventSite(ref point, plan.Width, true, plan) != null) { PostponeWave("A planned site became unsafe."); return; }
-                plan.Landing = point;
+                RefreshScene();
+                foreach (var plan in eventState.Points)
+                {
+                    var point = plan.Landing;
+                    if (ValidateEventSite(ref point, plan.Width, true, plan) != null) { PostponeWave("A planned site became unsafe."); return; }
+                    plan.Landing = point;
+                }
+                // Only now retire the previous ore. Its earned crates retain independent deadlines.
+                // Retirement happens after every site/path has passed, immediately before the first launch.
+                float heading = UnityEngine.Random.Range(0f, 360f) * (float)Math.PI / 180f;
+                Vector3 direction = new Vector3((float)Math.Sin(heading), 0, (float)Math.Cos(heading));
+                for (int i = 0; i < eventState.Points.Count; i++)
+                {
+                    var plan = eventState.Points[i]; plan.Start = plan.Landing + Vector3.up * settings.FlightHeight - direction * settings.FlightTravel;
+                    plan.LaunchUtc = Now + i * settings.LaunchSpacingSeconds;
+                    if (!FlightClear(plan)) { PostponeWave("Diagonal flight path became unsafe."); return; }
+                }
             }
-            // Only now retire the previous ore. Its earned crates retain independent deadlines.
-            // Retirement happens after every site/path has passed, immediately before the first launch.
-            float heading = UnityEngine.Random.Range(0f, 360f) * (float)Math.PI / 180f;
-            Vector3 direction = new Vector3((float)Math.Sin(heading), 0, (float)Math.Cos(heading));
-            for (int i = 0; i < eventState.Points.Count; i++)
+            finally
             {
-                var plan = eventState.Points[i]; plan.Start = plan.Landing + Vector3.up * settings.FlightHeight - direction * settings.FlightTravel;
-                plan.LaunchUtc = Now + i * settings.LaunchSpacingSeconds;
-                if (!FlightClear(plan)) { PostponeWave("Diagonal flight path became unsafe."); return; }
+                // Cleanup/native spawn callbacks may mutate geometry. They must never observe this memo.
+                safetyBounds = null;
+                maximumLaunchSafetyMs = Math.Max(maximumLaunchSafetyMs, clock.Elapsed.TotalMilliseconds);
             }
             foreach (var node in nodes.Values.Where(n => n.Wave != eventState.Wave).ToArray()) RemoveNode(node);
             eventState.Phase = "Falling"; SaveEventState(); siteEntities = null;
@@ -1921,17 +1950,34 @@ namespace Oxide.Plugins
         private bool FlightClear(PointPlan plan)
         {
             float radius = Rules.Radius(plan.Width);
+            var samples = new Vector3[25]; var rays = new Ray[24]; var lengths = new float[24];
+            Vector3 min = FlightPoint(plan, 0f), max = min;
+            samples[0] = min;
+            for (int i = 1; i <= 24; i++)
+            {
+                Vector3 point = samples[i] = FlightPoint(plan, i / 24f), direction = point - samples[i - 1];
+                min = new Vector3(Math.Min(min.x, point.x), Math.Min(min.y, point.y), Math.Min(min.z, point.z));
+                max = new Vector3(Math.Max(max.x, point.x), Math.Max(max.y, point.y), Math.Max(max.z, point.z));
+                rays[i - 1] = new Ray(samples[i - 1], direction.normalized); lengths[i - 1] = direction.magnitude;
+            }
+            // Normalizing a float ray can round a hit distance back onto the segment endpoint.
+            // Inflate only the broad-phase envelope; original exact native tests still decide every candidate.
+            float coordinate = Math.Max(Math.Max(Math.Abs(min.x), Math.Abs(max.x)),
+                Math.Max(Math.Max(Math.Abs(min.y), Math.Abs(max.y)), Math.Max(Math.Abs(min.z), Math.Abs(max.z))));
+            float margin = Math.Max(0.01f, coordinate * 0.000001f);
+            min = new Vector3(min.x - margin, min.y - margin, min.z - margin);
+            max = new Vector3(max.x + margin, max.y + margin, max.z + margin);
             var entities = siteEntities ?? BaseNetworkable.serverEntities.OfType<BaseEntity>();
             foreach (var entity in entities)
             {
                 if (entity == null || entity.IsDestroyed || entity is BasePlayer) continue;
                 if (!(entity is BuildingBlock) && entity.OwnerID == 0) continue;
-                var bounds = entity.WorldSpaceBounds().ToBounds(); bounds.Expand(radius * 2f + 4f);
-                for (int i = 1; i <= 24; i++)
-                {
-                    Vector3 a = FlightPoint(plan, (i - 1) / 24f), b = FlightPoint(plan, i / 24f), direction = b - a;
-                    if (bounds.Contains(a) || bounds.IntersectRay(new Ray(a, direction.normalized), out float distance) && distance <= direction.magnitude) return false;
-                }
+                var bounds = CurrentSiteBounds(entity); bounds.Expand(radius * 2f + 4f);
+                // Broad phase uses the actual sampled segments and inclusive bounds; exact native ray tests remain authoritative.
+                Vector3 low = bounds.min, high = bounds.max;
+                if (high.x < min.x || low.x > max.x || high.y < min.y || low.y > max.y || high.z < min.z || low.z > max.z) continue;
+                for (int i = 0; i < 24; i++)
+                    if (bounds.Contains(samples[i]) || bounds.IntersectRay(rays[i], out float distance) && distance <= lengths[i]) return false;
             }
             return true;
         }
@@ -2020,6 +2066,7 @@ namespace Oxide.Plugins
             arg.ReplyWith("ready=" + ready + "; auditReady=" + auditReady + "; storageReady=" + eventStorageReady + "; automatic=" + settings.Automatic + "; rewards=" + settings.Rewards + "; phase=" + eventState.Phase +
                 "; planned=" + eventState.Points.Count + "; nodes=" + nodes.Count + "; markers=" + nodes.Values.Sum(n => (n.NameMarker != null && !n.NameMarker.IsDestroyed ? 1 : 0) + (n.RadiusMarker != null && !n.RadiusMarker.IsDestroyed ? 1 : 0)) + "; crates=" + crates.Count + "; attempts=" + searchAttempts +
                 "; chosen=" + eventState.Points.Count(p => p.Landing != Vector3.zero) + "; pendingRefunds=" + audit.Tickets.Count(t => t.State == "RefundDue") + "; powderEnabled=" + settings.MedicinePowder.Enabled + "; powderReady=" + (PowderStackLimit() > 0) + "; pendingPowder=" + audit.Receipts.Count(r => r.PowderState == "Pending") + "; unresolved=" + audit.Receipts.Count(r => !ReceiptCertain(r)) +
+                "; launchSafetyBoundsReads=" + launchSafetyBoundsReads + "; maximumLaunchSafetyMs=" + maximumLaunchSafetyMs.ToString("F2", CultureInfo.InvariantCulture) +
                 "; nextUtc=" + DateTimeOffset.FromUnixTimeSeconds((long)eventState.NextUtc).UtcDateTime.ToString("u") +
                 (arg.Args != null && arg.Args.Length == 1 && arg.Args[0] == "details" ? "\nrejected=" + string.Join(" | ", rejectedSites.Select(pair => pair.Key + "=" + pair.Value)) + "\n" + string.Join("\n", nodes.Values.Select(Report)) + "\n" + string.Join("\n", crates.Keys.Where(c => c != null && !c.IsDestroyed).Select(c => c.ShortPrefabName + "; public=" + (c.OwnerID == 0) + "; lootable=" + c.isLootable + "; stacks=" + (c.inventory?.itemList.Count ?? -1) + (c is HackableLockedCrate h ? "; unlocked=" + h.IsFullyHacked() : ""))) : ""));
         }

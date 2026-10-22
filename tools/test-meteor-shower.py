@@ -57,6 +57,7 @@ parts.append(extract(r'^        private sealed class VectorJson'))
 parts.append(re.search(r'^        private static readonly JsonSerializerSettings SnapshotJson[^;]+;', SOURCE, re.M).group())
 parts.append((ROOT/'src/shared/RecordJournal.cs').read_text())
 parts.append(SOURCE.split('// BEGIN METEOR AUDIT INDEXES')[1].split('// END METEOR AUDIT INDEXES')[0])
+parts.append(SOURCE.split('// BEGIN METEOR LIVE SAFETY')[1].split('\n',1)[1].split('// END METEOR LIVE SAFETY')[0])
 parts.append(SOURCE.split('// BEGIN METEOR PLANNING STATE')[1].split('// END METEOR PLANNING STATE')[0])
 # Exercise the actual i18n helpers with per-player language and English fallback.
 parts.append(extract(r'^        protected override void LoadDefaultMessages\(').replace('protected override', 'private'))
