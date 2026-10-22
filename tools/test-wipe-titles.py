@@ -37,7 +37,7 @@ members = '\n'.join(extract(marker) for marker in (
     'private void OnEntityDeath(', 'private void OnEntityKill(', 'private bool API_ExcludeEntity(',
     'private void ObserveGather(', 'private static string CropMetric(', 'private static string ResourceMetric(',
     'private static string Plain(', 'private static string StripChatFormatting(',
-    'private sealed class ProfileMeta', 'private void OpenProfileJournal(', 'private bool SaveData(', 'private void OnServerSave(', 'private string Language(', 'private string Message(',
+    'private sealed class ProfileMeta', 'private static void ApplyProfileRecord(', 'private void OpenProfileJournal(', 'private bool SaveData(', 'private void OnServerSave(', 'private string Language(', 'private string Message(',
     'private string Text(', 'protected override void LoadDefaultMessages(',
     'private string ChatTitle(', 'private object OnBetterChat(', 'private void UiCommand(',
     'private bool AllowRequest(',
@@ -106,6 +106,7 @@ TESTS = r'''
  static int checks;
  static void Check(bool condition,string description) { if(!condition) throw new Exception(description); checks++; }
  static void Reject(Action action,string description) { bool failed=false;try{action();}catch{failed=true;}Check(failed,description); }
+ static SavedData Committed(string path) { var data=ReadState(path);new RecordJournal(Path.ChangeExtension(path,".journal"),data.Epoch,data.JournalSequence,(key,value)=>ApplyProfileRecord(data,key,value));Ledger.Validate(data);return data; }
  static Ledger Fresh() { var d=new SavedData { Wipe="2026-09-01T00:00:00Z" };return new Ledger(d,new Settings().Minimums); }
  static BasePlayer Player(ulong id) => new BasePlayer { userID=id, displayName="Player"+id };
  void Ui(BasePlayer p,params string[] args) { Time.realtimeSinceStartup+=1;UiCommand(new ConsoleSystem.Arg { Who=p,Args=args }); }
@@ -165,8 +166,9 @@ TESTS = r'''
   h.permission.Excluded.Add("1");h.OnEntityDeath(boar,new HitInfo{InitiatorPlayer=p});h.permission.Excluded.Clear();Check(h.ledger.Value(1,"boar")==1,"test permission exclusion");
   p2.ShortPrefabName="scientistnpc_heavy";p2.net.ID.Value=200;h.OnEntityDeath(p2,new HitInfo{InitiatorPlayer=p});Check(h.ledger.Value(1,"scientist")==0,"real player never scientist credit");
   boar.OwnerID=8;h.OnEntityDeath(boar,new HitInfo{InitiatorPlayer=p});boar.OwnerID=0;Check(h.ledger.Value(1,"boar")==1,"owned entity excluded");
+  Check(!h.API_ExcludeEntity(new BaseEntity()),"unspawned network id cannot create invalid exclusion journal");
   Check(h.API_ExcludeEntity(boar),"exclude API persists");h.OnEntityDeath(boar,new HitInfo{InitiatorPlayer=p});Check(h.ledger.Value(1,"boar")==1,"excluded spawn no credit");
-  Check(ReadState(h.dataPath).ExcludedEntities.Contains(boar.net.ID.Value),"exclusion survives restart");
+  Check(Committed(h.dataPath).ExcludedEntities.Contains(boar.net.ID.Value),"exclusion survives restart");
   h.OnEntityKill(boar);while(h.ticks.Count>0)h.ticks.Dequeue()();Check(!h.ledger.Data.ExcludedEntities.Contains(boar.net.ID.Value),"despawn cleans exclusion");
   var wolf=new BaseCombatEntity { ShortPrefabName="wolf2" };wolf.net.ID.Value=250;h.OnEntityDeath(wolf,new HitInfo{InitiatorPlayer=p});Check(h.ledger.Value(1,"wolf")==1,"modern wolf compatibility entry");
   var tree=new TreeEntity();tree.net.ID.Value=300;
@@ -198,7 +200,7 @@ TESTS = r'''
   Check(Plain("<color=red>Bad</color>\n[#FFFF00]Name")=="BadName","name formatting stripped");
   h.ledger.Wear(1,"");Check(h.ChatTitle(chat)=="","no title falls back to BetterChat");
   h.Ui(p,"close");h.Ui(p,"wear","wood");Check(h.ledger.Player(1).Wearing=="","closed UI cannot mutate selection");
-  h.dataPath=Path.Combine(args[0],"directory-as-file");Directory.CreateDirectory(h.dataPath);Check(!h.SaveData()&&!h.ready,"write failure fails closed");
+  h.ledger.SnapshotRequired=true;h.dataPath=Path.Combine(args[0],"directory-as-file");Directory.CreateDirectory(h.dataPath);Check(!h.SaveData()&&!h.ready,"write failure fails closed");
   long before=h.ledger.Value(1,"wood");h.ObserveGather("wood",100,tree,p);Check(h.ledger.Value(1,"wood")==before,"no counting after persistence failure");
 
 
@@ -211,33 +213,58 @@ TESTS = r'''
   string profileLog=Path.ChangeExtension(store.dataPath,".journal");snapshot=File.ReadAllBytes(store.dataPath);using(var held=new FileStream(profileLog,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){choiceCold.ledger.Player(100001).Language="en";Check(!choiceCold.SaveData(100001)&&!choiceCold.ready,"actual journal lock failure closes title updates");Check(!choiceCold.SaveData(),"failed append cannot checkpoint uncertain preference memory");}Check(File.ReadAllBytes(store.dataPath).SequenceEqual(snapshot),"write failure preserves original title checkpoint");
   var beforeRotate=ReadState(store.dataPath);var rotating=new Harness{dataPath=store.dataPath};rotating.OpenProfileJournal(beforeRotate);rotating.ledger=new Ledger(beforeRotate,new Settings().Minimums);rotating.ledger.Rotate("2026-09-03T00:00:00Z","now",12);Check(rotating.SaveData(),"new wipe checkpoints all cleared scores before journal truncation");var afterRotate=ReadState(store.dataPath);var rotateCold=new Harness{dataPath=store.dataPath};rotateCold.OpenProfileJournal(afterRotate);rotateCold.ledger=new Ledger(afterRotate,new Settings().Minimums);Check(rotateCold.ledger.Ranked("wood").Count==0&&rotateCold.ledger.Player(100001).Language=="zh-CN"&&new FileInfo(profileLog).Length==0,"new wipe retains stored language without reviving prior scores or the failed preference change");
 
-  // Count entries into the real production snapshot writer, which still validates, serializes and fsyncs.
-  // Equal file bytes alone would not detect repeated writes of an unchanged snapshot.
+  // Execute real journal + snapshot methods. Count actual snapshot entries, not equal bytes.
   int beforeIdleWrites=SnapshotWrites;CountingDictionary<ulong,PlayerData>.Visits=0;
   var idleClock=System.Diagnostics.Stopwatch.StartNew();for(int i=0;i<1000;i++){Check(rotateCold.SaveData(),"unchanged periodic title save stays healthy");rotateCold.OnServerSave();}idleClock.Stop();
-  Check(SnapshotWrites==beforeIdleWrites&&CountingDictionary<ulong,PlayerData>.Visits==0&&new FileInfo(profileLog).Length==0,"100000 retained profiles and 2000 idle timer/server saves cause zero snapshot entries, profile visits or journal bytes");
+  Check(SnapshotWrites==beforeIdleWrites&&CountingDictionary<ulong,PlayerData>.Visits==0&&new FileInfo(profileLog).Length==0,"100000 retained profiles and 2000 idle saves cause zero snapshot entries, profile visits or journal bytes");
   var scorer=Player(100001);scorer.displayName="2026-10-02T02:38:42Z";rotateCold.Record(scorer,"boar",3);rotateCold.Record(scorer,"boar",2);
-  Check(rotateCold.ledger.Changed&&SnapshotWrites==beforeIdleWrites,"subthreshold score changes remain pending until the original save boundary");var changedClock=System.Diagnostics.Stopwatch.StartNew();rotateCold.OnServerSave();changedClock.Stop();long changedSnapshotBytes=new FileInfo(store.dataPath).Length;
-  var scoreSaved=ReadState(store.dataPath);Check(SnapshotWrites==beforeIdleWrites+1&&!rotateCold.ledger.Changed&&scoreSaved.Players[100001].Scores["boar"].Value==5&&scoreSaved.Players[100001].Name==scorer.displayName,"one changed save persists exact score and date-shaped name then retires its dirty flag");
-  rotateCold.Record(scorer,"boar",long.MaxValue);rotateCold.OnServerSave();int afterSaturation=SnapshotWrites;rotateCold.Record(scorer,"boar",long.MaxValue);rotateCold.OnServerSave();
-  Check(!rotateCold.ledger.Changed&&SnapshotWrites==afterSaturation,"saturated/rejected score updates do not trigger unchanged snapshots");
-  var excluded=new BaseCombatEntity();excluded.net.ID.Value=9922;Check(rotateCold.API_ExcludeEntity(excluded)&&ReadState(store.dataPath).ExcludedEntities.Contains(9922),"new exclusion is durable before its API reports success");int exclusionWrites=SnapshotWrites;
-  Check(rotateCold.API_ExcludeEntity(excluded)&&SnapshotWrites==exclusionWrites,"duplicate exclusion does not reserialize historical profiles");rotateCold.OnEntityKill(excluded);while(rotateCold.ticks.Count>0)rotateCold.ticks.Dequeue()();rotateCold.OnServerSave();
-  Check(SnapshotWrites==exclusionWrites+1&&!ReadState(store.dataPath).ExcludedEntities.Contains(9922),"deferred exclusion retirement marks the next snapshot dirty");
-  rotateCold.ledger.Player(100001).Language="en";Check(rotateCold.SaveData(100001),"preference journal remains durable without a domain dirty flag");int beforePreferenceCheckpoint=SnapshotWrites;rotateCold.OnServerSave();
-  Check(SnapshotWrites==beforePreferenceCheckpoint+1&&ReadState(store.dataPath).Players[100001].Language=="en"&&new FileInfo(profileLog).Length==0,"existing journal dirty state still checkpoints explicit choices");
-  var normalizedData=ReadState(store.dataPath);normalizedData.Players[100002].Wearing="boar";WriteState(store.dataPath,normalizedData);var normalized=new Harness{dataPath=store.dataPath};normalized.OpenProfileJournal(normalizedData);normalized.ledger=new Ledger(normalizedData,new Settings().Minimums);int beforeNormalize=SnapshotWrites;
-  Check(normalized.ledger.Changed&&normalized.SaveData()&&SnapshotWrites==beforeNormalize+1&&ReadState(store.dataPath).Players[100002].Wearing=="","cold reconstruction marks invalid historical wearing removal dirty");
-  normalized.ledger.Player(999999);Check(normalized.SaveData()&&ReadState(store.dataPath).Players.ContainsKey(999999),"creating a default profile through browsing is retained by the next normal save");
-  normalized.Record(Player(100002),"wood",7);snapshot=File.ReadAllBytes(store.dataPath);var checkpointLog=File.ReadAllBytes(profileLog);
-  using(var held=new FileStream(store.dataPath+".tmp",FileMode.Create,FileAccess.ReadWrite,FileShare.None)){Check(!normalized.SaveData()&&!normalized.ready&&normalized.ledger.Changed,"real snapshot-file lock keeps unsaved change marked and fails closed");}
-  Check(File.ReadAllBytes(store.dataPath).SequenceEqual(snapshot)&&File.ReadAllBytes(profileLog).SequenceEqual(checkpointLog)&&!normalized.SaveData(),"failed dirty snapshot retains committed files and cannot be overwritten by a later timer");
+  Check(rotateCold.ledger.Changed&&SnapshotWrites==beforeIdleWrites,"score changes keep original periodic durability boundary");snapshot=File.ReadAllBytes(store.dataPath);CountingDictionary<ulong,PlayerData>.Visits=0;
+  var changedClock=System.Diagnostics.Stopwatch.StartNew();rotateCold.OnServerSave();changedClock.Stop();long changedJournalBytes=new FileInfo(profileLog).Length;long changedVisits=CountingDictionary<ulong,PlayerData>.Visits;
+  var scoreSaved=Committed(store.dataPath);Check(SnapshotWrites==beforeIdleWrites&&!rotateCold.ledger.Changed&&scoreSaved.Players[100001].Scores["boar"].Value==5&&scoreSaved.Players[100001].Name==scorer.displayName,"one changed save commits exact score/date-shaped name and retires dirty state without snapshot");
+  Check(File.ReadAllBytes(store.dataPath).SequenceEqual(snapshot)&&changedJournalBytes<4096&&changedVisits==0,"one changed player beside 100000 historical profiles writes below4KiB and never scans full player table");
+  long savedSequence=rotateCold.profileJournal.Sequence;for(int i=0;i<1000;i++)rotateCold.OnServerSave();Check(rotateCold.profileJournal.Sequence==savedSequence&&new FileInfo(profileLog).Length==changedJournalBytes,"committed nonempty journal does not cause idle rewrites or truncation");
+  rotateCold.Record(scorer,"boar",long.MaxValue);rotateCold.OnServerSave();long afterSaturation=rotateCold.profileJournal.Sequence;rotateCold.Record(scorer,"boar",long.MaxValue);rotateCold.OnServerSave();
+  Check(!rotateCold.ledger.Changed&&rotateCold.profileJournal.Sequence==afterSaturation,"saturated score updates do not append again");
+  var excluded=new BaseCombatEntity();excluded.net.ID.Value=9922;Check(rotateCold.API_ExcludeEntity(excluded)&&Committed(store.dataPath).ExcludedEntities.Contains(9922),"new exclusion durable in journal before API success");long exclusionSequence=rotateCold.profileJournal.Sequence;
+  Check(rotateCold.API_ExcludeEntity(excluded)&&rotateCold.profileJournal.Sequence==exclusionSequence,"duplicate exclusion produces no writes");rotateCold.OnEntityKill(excluded);while(rotateCold.ticks.Count>0)rotateCold.ticks.Dequeue()();rotateCold.OnServerSave();
+  Check(rotateCold.profileJournal.Sequence==exclusionSequence+1&&!Committed(store.dataPath).ExcludedEntities.Contains(9922)&&SnapshotWrites==beforeIdleWrites,"exclusion retirement is one incremental boolean tombstone, no historical serialization");
+  rotateCold.ledger.Player(100001).Language="en";Check(rotateCold.SaveData(100001),"preference retains synchronous journal guarantee");long preferenceSequence=rotateCold.profileJournal.Sequence;rotateCold.OnServerSave();
+  Check(rotateCold.profileJournal.Sequence==preferenceSequence&&Committed(store.dataPath).Players[100001].Language=="en"&&SnapshotWrites==beforeIdleWrites,"periodic save does not rewrite committed preferences");
+  // Champion replacement dirties both the scorer and prior wearing holder.
+  rotateCold.ledger.Wear(100001,"boar");rotateCold.SaveData(100001);rotateCold.Record(Player(100002),"boar",long.MaxValue); // Tie cannot replace saturated champion.
+  Check(rotateCold.ledger.Player(100001).Wearing=="boar","equal maximum score retains first champion");rotateCold.OnServerSave();
+  rotateCold.Record(Player(100001),"wood",10000);rotateCold.ledger.Wear(100001,"wood");rotateCold.SaveData(100001);rotateCold.Record(Player(100002),"wood",10001);
+  Check(rotateCold.ledger.DirtyPlayers.SetEquals(new ulong[]{100001,100002}),"overtake tracks old wearer plus new scorer");rotateCold.OnServerSave();var revoke=Committed(store.dataPath);var revokeLedger=new Ledger(revoke,new Settings().Minimums);
+  Check(revoke.Players[100001].Wearing==""&&revokeLedger.Owns(100002,"wood"),"one periodic batch durably retains ownership and old-wear revocation");
+  var normalizedData=Committed(store.dataPath);normalizedData.Players[100003].Wearing="boar";normalizedData.JournalSequence=rotateCold.profileJournal.Sequence;WriteState(store.dataPath,normalizedData);var normalized=new Harness{dataPath=store.dataPath};normalized.OpenProfileJournal(normalizedData);normalized.ledger=new Ledger(normalizedData,new Settings().Minimums);int beforeNormalize=SnapshotWrites;
+  Check(normalized.ledger.Changed&&normalized.SaveData()&&SnapshotWrites==beforeNormalize&&Committed(store.dataPath).Players[100003].Wearing=="","cold invalid wearing correction journals only affected profile");
+  normalized.ledger.Player(999999);Check(normalized.SaveData()&&Committed(store.dataPath).Players.ContainsKey(999999),"new browse profile saved incrementally");
+  // At128 dirty keys retain one current-record batch.129 keys use old atomic full snapshot.
+  for(ulong uid=200000;uid<200128;uid++)normalized.ledger.Add(uid,"batch","bear",1);int beforeBound=SnapshotWrites;long beforeBatch=normalized.profileJournal.Sequence;normalized.SaveData();
+  Check(SnapshotWrites==beforeBound&&normalized.profileJournal.Sequence==beforeBatch+1&&Committed(store.dataPath).Players.ContainsKey(200127),"128 changed profiles commit in one bounded journal frame");
+  for(ulong uid=200000;uid<200129;uid++)normalized.ledger.Add(uid,"batch","bear",1);Check(normalized.SaveData()&&SnapshotWrites==beforeBound+1&&new FileInfo(profileLog).Length==0,"129 changed keys retain one snapshot instead of an unbounded append loop");
+  normalized.ledger.Add(200000,new string('名',30000),"bear",1);int beforeLarge=SnapshotWrites;Check(normalized.SaveData()&&SnapshotWrites==beforeLarge+1&&Committed(store.dataPath).Players[200000].Name.Length==30000,"legitimate oversized UTF8 profile falls back to snapshot without poisoning journal");
+  normalized.ledger.Player(200000).Name="batch";normalized.ledger.DirtyPlayers.Add(200000);normalized.SaveData();
+  // Real bytes threshold compacts even when no domain mutation remains.
+  string padding=new string('x',70000);while(normalized.profileJournal.Bytes<4*1024*1024){normalized.ledger.Player(200000).Name=padding;Check(normalized.SaveData(200000),"production explicit profile append fills compaction watermark");}int beforeCompact=SnapshotWrites;
+  Check(normalized.SaveData()&&SnapshotWrites==beforeCompact+1&&new FileInfo(profileLog).Length==0,"journal4MiB watermark performs atomic compaction, not every timer");
+  normalized.Record(Player(100004),"wood",7);snapshot=File.ReadAllBytes(store.dataPath);var checkpointLog=File.ReadAllBytes(profileLog);
+  using(var held=new FileStream(profileLog,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){Check(!normalized.SaveData()&&!normalized.ready&&normalized.ledger.Changed,"actual append lock preserves pending dirty set and fails closed");}
+  Check(File.ReadAllBytes(store.dataPath).SequenceEqual(snapshot)&&File.ReadAllBytes(profileLog).SequenceEqual(checkpointLog)&&!normalized.SaveData(),"failed incremental save preserves committed files and cannot retry uncertain writes");
   var failedReloadData=ReadState(store.dataPath);var failedReload=new Harness{dataPath=store.dataPath};failedReload.OpenProfileJournal(failedReloadData);failedReload.ledger=new Ledger(failedReloadData,new Settings().Minimums);
-  Check(failedReload.ledger.Value(100002,"wood")==0&&failedReload.SaveData(),"reload uses committed state and does not resurrect an uncommitted score after snapshot failure");
-  Console.WriteLine("Idle snapshot runtime=net8.0/Linux; retainedProfiles="+rotateCold.ledger.Data.Players.Count+"; saveCalls=2000; snapshotWrites=0; profileVisits=0; journalBytes=0; totalMs="+idleClock.Elapsed.TotalMilliseconds+"; changedFullSnapshotBytes="+changedSnapshotBytes+"; changedFullSnapshotMs="+changedClock.Elapsed.TotalMilliseconds+" (stand-ins and real temporary files)");
+  Check(failedReload.ledger.Value(100004,"wood")==0&&failedReload.SaveData(),"cold reload cannot resurrect uncommitted dirty score");
+  // Full-snapshot failure retains rotation evidence and never truncates old journal.
+  failedReload.Record(Player(100004),"wood",9);failedReload.ledger.SnapshotRequired=true;var oldPrimary=File.ReadAllBytes(store.dataPath);var oldJournal=File.ReadAllBytes(profileLog);
+  using(var held=new FileStream(store.dataPath+".tmp",FileMode.Create,FileAccess.ReadWrite,FileShare.None)){Check(!failedReload.SaveData()&&!failedReload.ready&&failedReload.ledger.SnapshotRequired,"actual fallback snapshot lock preserves required snapshot flag");}
+  Check(File.ReadAllBytes(store.dataPath).SequenceEqual(oldPrimary)&&File.ReadAllBytes(profileLog).SequenceEqual(oldJournal),"failed fallback snapshot does not truncate journal");
+  var cleanData=ReadState(store.dataPath);failedReload=new Harness{dataPath=store.dataPath};failedReload.OpenProfileJournal(cleanData);failedReload.ledger=new Ledger(cleanData,new Settings().Minimums);
+  Console.WriteLine("Incremental snapshot runtime=net8.0/Linux; retainedProfiles="+rotateCold.ledger.Data.Players.Count+"; idleSaveCalls=2000; idleSnapshotWrites=0; changedProfileVisits=0; changedJournalBytes="+changedJournalBytes+"; idleTotalMs="+idleClock.Elapsed.TotalMilliseconds+"; changedSaveMs="+changedClock.Elapsed.TotalMilliseconds+" (stand-ins and real temporary files)");
 
-  rotateCold.profileJournal.Append("player:100001",new PlayerData{Language="invalid"});var validSnapshot=File.ReadAllBytes(store.dataPath);var invalidJournal=File.ReadAllBytes(profileLog);var invalidData=ReadState(store.dataPath);var invalidBoot=new Harness{dataPath=store.dataPath};bool badProfile=false;try{invalidBoot.OpenProfileJournal(invalidData);}catch(Exception ex){badProfile=true;invalidBoot.FailClosed(ex);}Check(badProfile&&!invalidBoot.SaveData()&&File.ReadAllBytes(store.dataPath).SequenceEqual(validSnapshot)&&File.ReadAllBytes(profileLog).SequenceEqual(invalidJournal),"invalid profile replay cannot checkpoint uncertain data or truncate original evidence");
+  failedReload.profileJournal.Append("player:100001",new PlayerData{Language="invalid"});var validSnapshot=File.ReadAllBytes(store.dataPath);var invalidJournal=File.ReadAllBytes(profileLog);var invalidData=ReadState(store.dataPath);var invalidBoot=new Harness{dataPath=store.dataPath};bool badProfile=false;try{invalidBoot.OpenProfileJournal(invalidData);}catch(Exception ex){badProfile=true;invalidBoot.FailClosed(ex);}Check(badProfile&&!invalidBoot.SaveData()&&File.ReadAllBytes(store.dataPath).SequenceEqual(validSnapshot)&&File.ReadAllBytes(profileLog).SequenceEqual(invalidJournal),"invalid profile replay cannot checkpoint uncertain data or truncate original evidence");
   File.Delete(store.dataPath);bool unbound=false;try{var missing=new Harness{dataPath=store.dataPath};missing.OpenProfileJournal(new SavedData());}catch{unbound=true;}Check(unbound&&!File.Exists(store.dataPath)&&File.ReadAllBytes(profileLog).SequenceEqual(invalidJournal),"missing profile snapshot with retained journal cannot manufacture a fresh title ledger");
+  var journalRules=Fresh().Data;ApplyProfileRecord(journalRules,"excluded:99",new JValue(true));Check(journalRules.ExcludedEntities.Contains(99),"production exclusion replay adds exact id");ApplyProfileRecord(journalRules,"excluded:99",new JValue(false));Check(!journalRules.ExcludedEntities.Contains(99),"production exclusion replay retires exact id");
+  foreach(string key in new[]{"excluded:0","excluded:-1","excluded:not-id","excluded:","different:99"})Reject(()=>ApplyProfileRecord(journalRules,key,new JValue(true)),"reject malformed exclusion journal key "+key);
+  foreach(JToken value in new JToken[]{new JValue("true"),new JValue(1),JValue.CreateNull(),new JObject()})Reject(()=>ApplyProfileRecord(journalRules,"excluded:99",value),"reject nonboolean exclusion journal value");
   var defaults=JObject.FromObject(new Settings());var example=JObject.Parse(File.ReadAllText(args[1]));Check(JToken.DeepEquals(defaults,example),"config template matches implementation defaults");
   Console.WriteLine("PASS: "+checks+" assertions; ranking, persistence, adapters, UI authorization, chat and i18n.");
  }

@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Wipe Titles", "OWALabuy", "0.1.4")]
+    [Info("Wipe Titles", "OWALabuy", "0.1.5")]
     [Description("Per-wipe PVE statistics, localized champion titles and a personal panel.")]
     public class WipeTitles : RustPlugin
     {
@@ -69,8 +69,11 @@ namespace Oxide.Plugins
             public readonly SavedData Data;
             public readonly Dictionary<string, long> Minimums;
             public readonly Dictionary<string, ulong> Leaders = new Dictionary<string, ulong>();
-            // Mutations not necessarily covered by a current-player journal append need a snapshot.
-            public bool Changed;
+            public readonly HashSet<ulong> DirtyPlayers = new HashSet<ulong>();
+            public readonly HashSet<ulong> DirtyExclusions = new HashSet<ulong>();
+            public bool SnapshotRequired;
+            public bool Changed => SnapshotRequired || DirtyPlayers.Count != 0 || DirtyExclusions.Count != 0;
+            public void Saved() { DirtyPlayers.Clear(); DirtyExclusions.Clear(); SnapshotRequired = false; }
 
             private readonly struct RankingRow
             {
@@ -100,7 +103,7 @@ namespace Oxide.Plugins
                     if (winner != 0 && Value(winner, id) >= Minimums[id]) Leaders[id] = winner;
                 }
                 foreach (var pair in Data.Players)
-                    if (pair.Value.Wearing != "" && !Owns(pair.Key, pair.Value.Wearing)) { pair.Value.Wearing = ""; Changed = true; }
+                    if (pair.Value.Wearing != "" && !Owns(pair.Key, pair.Value.Wearing)) { pair.Value.Wearing = ""; DirtyPlayers.Add(pair.Key); }
             }
 
             public static void Validate(SavedData data)
@@ -139,7 +142,7 @@ namespace Oxide.Plugins
             {
                 PlayerData player;
                 if (!Data.Players.TryGetValue(playerId, out player))
-                { Data.Players[playerId] = player = new PlayerData(); Changed = true; }
+                { Data.Players[playerId] = player = new PlayerData(); DirtyPlayers.Add(playerId); }
                 return player;
             }
 
@@ -172,7 +175,7 @@ namespace Oxide.Plugins
             {
                 if (id != "" && !Owns(playerId, id)) return false;
                 var player = Player(playerId);
-                if (player.Wearing != id) { player.Wearing = id; Changed = true; }
+                if (player.Wearing != id) { player.Wearing = id; DirtyPlayers.Add(playerId); }
                 return true;
             }
 
@@ -184,7 +187,7 @@ namespace Oxide.Plugins
                 if (!player.Scores.TryGetValue(id, out score)) score = new Score();
                 long next = score.Value + Math.Min(amount, MaxScore - score.Value);
                 if (next == score.Value) return false;
-                Changed = true;
+                DirtyPlayers.Add(playerId);
                 rankings[id].Remove(new RankingRow(playerId, score.Value, score.Order));
                 player.Name = name ?? "";
                 score.Value = next;
@@ -197,7 +200,7 @@ namespace Oxide.Plugins
                 {
                     Leaders[id] = playerId;
                     if (old != 0 && old != playerId && Data.Players[old].Wearing == id)
-                        Data.Players[old].Wearing = "";
+                    { Data.Players[old].Wearing = ""; DirtyPlayers.Add(old); }
                 }
                 return true;
             }
@@ -241,7 +244,7 @@ namespace Oxide.Plugins
                 Data.ExcludedEntities.Clear();
                 Data.Sequence = 0;
                 Data.Wipe = wipe;
-                Changed = true;
+                SnapshotRequired = true;
                 return true;
             }
         }
@@ -383,6 +386,27 @@ namespace Oxide.Plugins
 
         private sealed class ProfileMeta { public string Wipe; public long Sequence; }
         private RecordJournal profileJournal;
+        private static void ApplyProfileRecord(SavedData data, string key, JToken value)
+        {
+            if (key == "meta")
+            {
+                var meta = value.ToObject<ProfileMeta>();
+                if (meta == null || meta.Wipe != data.Wipe || meta.Sequence < data.Sequence) throw new InvalidDataException("Invalid titles journal counter/wipe.");
+                data.Sequence = meta.Sequence;
+            }
+            else if (key.StartsWith("player:", StringComparison.Ordinal) && ulong.TryParse(key.Substring(7), NumberStyles.None, CultureInfo.InvariantCulture, out ulong player) && player != 0)
+            {
+                var record = value.ToObject<PlayerData>();
+                if (record == null) throw new InvalidDataException("Invalid titles journal player.");
+                data.Players[player] = record;
+            }
+            else if (key.StartsWith("excluded:", StringComparison.Ordinal) && ulong.TryParse(key.Substring(9), NumberStyles.None, CultureInfo.InvariantCulture, out ulong entity) && entity != 0 && value.Type == JTokenType.Boolean)
+            {
+                if (value.Value<bool>()) data.ExcludedEntities.Add(entity);
+                else data.ExcludedEntities.Remove(entity);
+            }
+            else throw new InvalidDataException("Unknown titles journal key.");
+        }
         private void OpenProfileJournal(SavedData data)
         {
             string path = Path.ChangeExtension(dataPath, ".journal");
@@ -392,22 +416,7 @@ namespace Oxide.Plugins
                 data.Epoch = Guid.NewGuid().ToString("N"); WriteState(dataPath, data);
             }
             if (!Guid.TryParseExact(data.Epoch, "N", out _)) throw new InvalidDataException("Invalid titles epoch.");
-            profileJournal = new RecordJournal(path, data.Epoch, data.JournalSequence, (key, value) =>
-            {
-                if (key == "meta")
-                {
-                    var meta = value.ToObject<ProfileMeta>();
-                    if (meta == null || meta.Wipe != data.Wipe || meta.Sequence < data.Sequence) throw new InvalidDataException("Invalid titles journal counter/wipe.");
-                    data.Sequence = meta.Sequence;
-                }
-                else if (key.StartsWith("player:", StringComparison.Ordinal) && ulong.TryParse(key.Substring(7), NumberStyles.None, CultureInfo.InvariantCulture, out ulong player) && player != 0)
-                {
-                    var record = value.ToObject<PlayerData>();
-                    if (record == null) throw new InvalidDataException("Invalid titles journal player.");
-                    data.Players[player] = record;
-                }
-                else throw new InvalidDataException("Unknown titles journal key.");
-            });
+            profileJournal = new RecordJournal(path, data.Epoch, data.JournalSequence, (key, value) => ApplyProfileRecord(data, key, value));
             Ledger.Validate(data);
             profileJournal.Checkpoint(sequence => { data.JournalSequence = sequence; WriteState(dataPath, data); });
         }
@@ -418,14 +427,36 @@ namespace Oxide.Plugins
             {
                 if (playerId == 0)
                 {
-                    profileJournal.Checkpoint(sequence => { ledger.Data.JournalSequence = sequence; WriteState(dataPath, ledger.Data); }, ledger.Changed);
-                    ledger.Changed = false;
+                    // One bounded current-record batch at the original save boundary. Large
+                    // change sets, map rotation and journal compaction retain atomic snapshots.
+                    // Never enumerate historical profiles to discover current changes.
+                    bool checkpoint = ledger.SnapshotRequired || profileJournal.Bytes >= 4 * 1024 * 1024 ||
+                        ledger.DirtyPlayers.Count > 128 || ledger.DirtyExclusions.Count > 128 ||
+                        ledger.DirtyPlayers.Count + ledger.DirtyExclusions.Count > 128;
+                    Dictionary<string, object> changes = null;
+                    if (!checkpoint && ledger.Changed)
+                    {
+                        changes = new Dictionary<string, object> { ["meta"] = new ProfileMeta { Wipe = ledger.Data.Wipe, Sequence = ledger.Data.Sequence } };
+                        foreach (ulong id in ledger.DirtyPlayers) changes.Add("player:" + id.ToString(CultureInfo.InvariantCulture), ledger.Data.Players[id]);
+                        foreach (ulong id in ledger.DirtyExclusions) changes.Add("excluded:" + id.ToString(CultureInfo.InvariantCulture), ledger.Data.ExcludedEntities.Contains(id));
+                        // Leave room for the shared journal's envelope. Oversized legitimate
+                        // profiles keep their old snapshot path rather than faulting Append.
+                        checkpoint = System.Text.Encoding.UTF8.GetByteCount(JsonConvert.SerializeObject(changes, Formatting.None)) > 63 * 1024;
+                    }
+                    if (checkpoint)
+                        profileJournal.Checkpoint(sequence => { ledger.Data.JournalSequence = sequence; WriteState(dataPath, ledger.Data); }, true);
+                    else if (changes != null) profileJournal.Append(changes);
+                    ledger.Saved();
                 }
-                else profileJournal.Append(new Dictionary<string, object>
+                else
                 {
-                    ["meta"] = new ProfileMeta { Wipe = ledger.Data.Wipe, Sequence = ledger.Data.Sequence },
-                    ["player:" + playerId] = ledger.Data.Players[playerId]
-                });
+                    profileJournal.Append(new Dictionary<string, object>
+                    {
+                        ["meta"] = new ProfileMeta { Wipe = ledger.Data.Wipe, Sequence = ledger.Data.Sequence },
+                        ["player:" + playerId.ToString(CultureInfo.InvariantCulture)] = ledger.Data.Players[playerId]
+                    });
+                    ledger.DirtyPlayers.Remove(playerId);
+                }
                 return true;
             }
             catch (Exception ex) { FailClosed(ex); return false; }
@@ -490,8 +521,8 @@ namespace Oxide.Plugins
         // Persisted per-wipe exclusion for admin/test/third-party spawners. Call before making the entity available.
         private bool API_ExcludeEntity(BaseEntity entity)
         {
-            if (!ready || entity?.net == null) return false;
-            if (ledger.Data.ExcludedEntities.Add(entity.net.ID.Value)) ledger.Changed = true;
+            if (!ready || entity?.net == null || entity.net.ID.Value == 0) return false;
+            if (ledger.Data.ExcludedEntities.Add(entity.net.ID.Value)) ledger.DirtyExclusions.Add(entity.net.ID.Value);
             return SaveData();
         }
 
@@ -521,7 +552,7 @@ namespace Oxide.Plugins
             ulong entityId = entity.net.ID.Value;
             if (!countedDeaths.Contains(entityId) && (!ready || !ledger.Data.ExcludedEntities.Contains(entityId))) return;
             // Retain for the rest of this frame, so nested death callbacks cannot score twice.
-            NextTick(() => { countedDeaths.Remove(entityId); if (ready && ledger.Data.ExcludedEntities.Remove(entityId)) ledger.Changed = true; });
+            NextTick(() => { countedDeaths.Remove(entityId); if (ready && ledger.Data.ExcludedEntities.Remove(entityId)) ledger.DirtyExclusions.Add(entityId); });
         }
 
         private static string ResourceMetric(string shortname)
