@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Server Menu", "OWALabuy", "0.4.2")]
+    [Info("Server Menu", "OWALabuy", "0.4.3")]
     [Description("A bilingual player menu connecting existing server features.")]
     public class ServerMenu : RustPlugin
     {
@@ -786,7 +786,7 @@ namespace Oxide.Plugins
         private void TrimTransfers()
         {
             // Checkpoint-only retirement keeps ordinary operations independent of history size.
-            if (saved.Transfers.Count <= 500) return;
+            if (saved.Transfers.Count <= 500 || saved.Transfers.Count == pendingTransfers.Count) return;
             int retire = saved.Transfers.Count - 500;
             var next = new List<TransferRecord>();
             foreach (var r in saved.Transfers)

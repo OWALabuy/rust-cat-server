@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Wipe Titles", "OWALabuy", "0.1.3")]
+    [Info("Wipe Titles", "OWALabuy", "0.1.4")]
     [Description("Per-wipe PVE statistics, localized champion titles and a personal panel.")]
     public class WipeTitles : RustPlugin
     {
@@ -69,6 +69,8 @@ namespace Oxide.Plugins
             public readonly SavedData Data;
             public readonly Dictionary<string, long> Minimums;
             public readonly Dictionary<string, ulong> Leaders = new Dictionary<string, ulong>();
+            // Mutations not necessarily covered by a current-player journal append need a snapshot.
+            public bool Changed;
 
             private readonly struct RankingRow
             {
@@ -98,7 +100,7 @@ namespace Oxide.Plugins
                     if (winner != 0 && Value(winner, id) >= Minimums[id]) Leaders[id] = winner;
                 }
                 foreach (var pair in Data.Players)
-                    if (!Owns(pair.Key, pair.Value.Wearing)) pair.Value.Wearing = "";
+                    if (pair.Value.Wearing != "" && !Owns(pair.Key, pair.Value.Wearing)) { pair.Value.Wearing = ""; Changed = true; }
             }
 
             public static void Validate(SavedData data)
@@ -137,7 +139,7 @@ namespace Oxide.Plugins
             {
                 PlayerData player;
                 if (!Data.Players.TryGetValue(playerId, out player))
-                    Data.Players[playerId] = player = new PlayerData();
+                { Data.Players[playerId] = player = new PlayerData(); Changed = true; }
                 return player;
             }
 
@@ -169,7 +171,8 @@ namespace Oxide.Plugins
             public bool Wear(ulong playerId, string id)
             {
                 if (id != "" && !Owns(playerId, id)) return false;
-                Player(playerId).Wearing = id;
+                var player = Player(playerId);
+                if (player.Wearing != id) { player.Wearing = id; Changed = true; }
                 return true;
             }
 
@@ -181,6 +184,7 @@ namespace Oxide.Plugins
                 if (!player.Scores.TryGetValue(id, out score)) score = new Score();
                 long next = score.Value + Math.Min(amount, MaxScore - score.Value);
                 if (next == score.Value) return false;
+                Changed = true;
                 rankings[id].Remove(new RankingRow(playerId, score.Value, score.Order));
                 player.Name = name ?? "";
                 score.Value = next;
@@ -237,6 +241,7 @@ namespace Oxide.Plugins
                 Data.ExcludedEntities.Clear();
                 Data.Sequence = 0;
                 Data.Wipe = wipe;
+                Changed = true;
                 return true;
             }
         }
@@ -411,7 +416,11 @@ namespace Oxide.Plugins
             if (!ready || ledger == null || profileJournal == null) return false;
             try
             {
-                if (playerId == 0) profileJournal.Checkpoint(sequence => { ledger.Data.JournalSequence = sequence; WriteState(dataPath, ledger.Data); }, true);
+                if (playerId == 0)
+                {
+                    profileJournal.Checkpoint(sequence => { ledger.Data.JournalSequence = sequence; WriteState(dataPath, ledger.Data); }, ledger.Changed);
+                    ledger.Changed = false;
+                }
                 else profileJournal.Append(new Dictionary<string, object>
                 {
                     ["meta"] = new ProfileMeta { Wipe = ledger.Data.Wipe, Sequence = ledger.Data.Sequence },
@@ -482,7 +491,7 @@ namespace Oxide.Plugins
         private bool API_ExcludeEntity(BaseEntity entity)
         {
             if (!ready || entity?.net == null) return false;
-            ledger.Data.ExcludedEntities.Add(entity.net.ID.Value);
+            if (ledger.Data.ExcludedEntities.Add(entity.net.ID.Value)) ledger.Changed = true;
             return SaveData();
         }
 
@@ -512,7 +521,7 @@ namespace Oxide.Plugins
             ulong entityId = entity.net.ID.Value;
             if (!countedDeaths.Contains(entityId) && (!ready || !ledger.Data.ExcludedEntities.Contains(entityId))) return;
             // Retain for the rest of this frame, so nested death callbacks cannot score twice.
-            NextTick(() => { countedDeaths.Remove(entityId); if (ready) ledger.Data.ExcludedEntities.Remove(entityId); });
+            NextTick(() => { countedDeaths.Remove(entityId); if (ready && ledger.Data.ExcludedEntities.Remove(entityId)) ledger.Changed = true; });
         }
 
         private static string ResourceMetric(string shortname)

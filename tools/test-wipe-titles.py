@@ -37,12 +37,13 @@ members = '\n'.join(extract(marker) for marker in (
     'private void OnEntityDeath(', 'private void OnEntityKill(', 'private bool API_ExcludeEntity(',
     'private void ObserveGather(', 'private static string CropMetric(', 'private static string ResourceMetric(',
     'private static string Plain(', 'private static string StripChatFormatting(',
-    'private sealed class ProfileMeta', 'private void OpenProfileJournal(', 'private bool SaveData(', 'private string Language(', 'private string Message(',
+    'private sealed class ProfileMeta', 'private void OpenProfileJournal(', 'private bool SaveData(', 'private void OnServerSave(', 'private string Language(', 'private string Message(',
     'private string Text(', 'protected override void LoadDefaultMessages(',
     'private string ChatTitle(', 'private object OnBetterChat(', 'private void UiCommand(',
     'private bool AllowRequest(',
 )).replace('protected override void LoadDefaultMessages', 'private void LoadDefaultMessages')
 domain = SOURCE.split('#region Domain', 1)[1].split('#endregion', 1)[0].replace('public Dictionary<ulong, PlayerData> Players = new Dictionary<ulong, PlayerData>();','public CountingDictionary<ulong, PlayerData> Players = new CountingDictionary<ulong, PlayerData>();')
+domain = domain.replace('private static void WriteState(string path, SavedData data)\n        {', 'private static void WriteState(string path, SavedData data)\n        {\n            SnapshotWrites++;')
 constants = '\n'.join(re.search(r'^        private (?:const|static readonly).*\b' + key + r'\b.*$', SOURCE, re.M).group(0)
                       for key in ('MaxScore', 'Ids', 'ExcludePermission', 'Panel'))
 
@@ -87,6 +88,7 @@ class CountingDictionary<K,V>:Dictionary<K,V>,IEnumerable<KeyValuePair<K,V>> {
  IEnumerator<KeyValuePair<K,V>> IEnumerable<KeyValuePair<K,V>>.GetEnumerator()=>GetEnumerator();System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
 }
 class Harness {
+ private static int SnapshotWrites;
  private RecordJournal profileJournal;private Settings settings = new Settings(); private Ledger ledger; private bool ready=true; private string dataPath;
  private readonly HashSet<ulong> countedDeaths = new HashSet<ulong>();
  private readonly Dictionary<ulong,View> views = new Dictionary<ulong,View>();
@@ -208,6 +210,31 @@ TESTS = r'''
   profileCold.ledger.Add(100001,"new champion","wood",new Settings().Minimums["wood"]);profileCold.ledger.Wear(100001,"wood");Check(profileCold.SaveData(100001),"explicit current-player choice commits that player's current score and ordering before UI success");var choiceData=ReadState(store.dataPath);var choiceCold=new Harness{dataPath=store.dataPath};choiceCold.OpenProfileJournal(choiceData);choiceCold.ledger=new Ledger(choiceData,new Settings().Minimums);Check(choiceCold.ledger.Owns(100001,"wood")&&choiceCold.ledger.Player(100001).Wearing=="wood","cold replay does not separate a wearing choice from its required current score");
   string profileLog=Path.ChangeExtension(store.dataPath,".journal");snapshot=File.ReadAllBytes(store.dataPath);using(var held=new FileStream(profileLog,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){choiceCold.ledger.Player(100001).Language="en";Check(!choiceCold.SaveData(100001)&&!choiceCold.ready,"actual journal lock failure closes title updates");Check(!choiceCold.SaveData(),"failed append cannot checkpoint uncertain preference memory");}Check(File.ReadAllBytes(store.dataPath).SequenceEqual(snapshot),"write failure preserves original title checkpoint");
   var beforeRotate=ReadState(store.dataPath);var rotating=new Harness{dataPath=store.dataPath};rotating.OpenProfileJournal(beforeRotate);rotating.ledger=new Ledger(beforeRotate,new Settings().Minimums);rotating.ledger.Rotate("2026-09-03T00:00:00Z","now",12);Check(rotating.SaveData(),"new wipe checkpoints all cleared scores before journal truncation");var afterRotate=ReadState(store.dataPath);var rotateCold=new Harness{dataPath=store.dataPath};rotateCold.OpenProfileJournal(afterRotate);rotateCold.ledger=new Ledger(afterRotate,new Settings().Minimums);Check(rotateCold.ledger.Ranked("wood").Count==0&&rotateCold.ledger.Player(100001).Language=="zh-CN"&&new FileInfo(profileLog).Length==0,"new wipe retains stored language without reviving prior scores or the failed preference change");
+
+  // Count entries into the real production snapshot writer, which still validates, serializes and fsyncs.
+  // Equal file bytes alone would not detect repeated writes of an unchanged snapshot.
+  int beforeIdleWrites=SnapshotWrites;CountingDictionary<ulong,PlayerData>.Visits=0;
+  var idleClock=System.Diagnostics.Stopwatch.StartNew();for(int i=0;i<1000;i++){Check(rotateCold.SaveData(),"unchanged periodic title save stays healthy");rotateCold.OnServerSave();}idleClock.Stop();
+  Check(SnapshotWrites==beforeIdleWrites&&CountingDictionary<ulong,PlayerData>.Visits==0&&new FileInfo(profileLog).Length==0,"100000 retained profiles and 2000 idle timer/server saves cause zero snapshot entries, profile visits or journal bytes");
+  var scorer=Player(100001);scorer.displayName="2026-10-02T02:38:42Z";rotateCold.Record(scorer,"boar",3);rotateCold.Record(scorer,"boar",2);
+  Check(rotateCold.ledger.Changed&&SnapshotWrites==beforeIdleWrites,"subthreshold score changes remain pending until the original save boundary");var changedClock=System.Diagnostics.Stopwatch.StartNew();rotateCold.OnServerSave();changedClock.Stop();long changedSnapshotBytes=new FileInfo(store.dataPath).Length;
+  var scoreSaved=ReadState(store.dataPath);Check(SnapshotWrites==beforeIdleWrites+1&&!rotateCold.ledger.Changed&&scoreSaved.Players[100001].Scores["boar"].Value==5&&scoreSaved.Players[100001].Name==scorer.displayName,"one changed save persists exact score and date-shaped name then retires its dirty flag");
+  rotateCold.Record(scorer,"boar",long.MaxValue);rotateCold.OnServerSave();int afterSaturation=SnapshotWrites;rotateCold.Record(scorer,"boar",long.MaxValue);rotateCold.OnServerSave();
+  Check(!rotateCold.ledger.Changed&&SnapshotWrites==afterSaturation,"saturated/rejected score updates do not trigger unchanged snapshots");
+  var excluded=new BaseCombatEntity();excluded.net.ID.Value=9922;Check(rotateCold.API_ExcludeEntity(excluded)&&ReadState(store.dataPath).ExcludedEntities.Contains(9922),"new exclusion is durable before its API reports success");int exclusionWrites=SnapshotWrites;
+  Check(rotateCold.API_ExcludeEntity(excluded)&&SnapshotWrites==exclusionWrites,"duplicate exclusion does not reserialize historical profiles");rotateCold.OnEntityKill(excluded);while(rotateCold.ticks.Count>0)rotateCold.ticks.Dequeue()();rotateCold.OnServerSave();
+  Check(SnapshotWrites==exclusionWrites+1&&!ReadState(store.dataPath).ExcludedEntities.Contains(9922),"deferred exclusion retirement marks the next snapshot dirty");
+  rotateCold.ledger.Player(100001).Language="en";Check(rotateCold.SaveData(100001),"preference journal remains durable without a domain dirty flag");int beforePreferenceCheckpoint=SnapshotWrites;rotateCold.OnServerSave();
+  Check(SnapshotWrites==beforePreferenceCheckpoint+1&&ReadState(store.dataPath).Players[100001].Language=="en"&&new FileInfo(profileLog).Length==0,"existing journal dirty state still checkpoints explicit choices");
+  var normalizedData=ReadState(store.dataPath);normalizedData.Players[100002].Wearing="boar";WriteState(store.dataPath,normalizedData);var normalized=new Harness{dataPath=store.dataPath};normalized.OpenProfileJournal(normalizedData);normalized.ledger=new Ledger(normalizedData,new Settings().Minimums);int beforeNormalize=SnapshotWrites;
+  Check(normalized.ledger.Changed&&normalized.SaveData()&&SnapshotWrites==beforeNormalize+1&&ReadState(store.dataPath).Players[100002].Wearing=="","cold reconstruction marks invalid historical wearing removal dirty");
+  normalized.ledger.Player(999999);Check(normalized.SaveData()&&ReadState(store.dataPath).Players.ContainsKey(999999),"creating a default profile through browsing is retained by the next normal save");
+  normalized.Record(Player(100002),"wood",7);snapshot=File.ReadAllBytes(store.dataPath);var checkpointLog=File.ReadAllBytes(profileLog);
+  using(var held=new FileStream(store.dataPath+".tmp",FileMode.Create,FileAccess.ReadWrite,FileShare.None)){Check(!normalized.SaveData()&&!normalized.ready&&normalized.ledger.Changed,"real snapshot-file lock keeps unsaved change marked and fails closed");}
+  Check(File.ReadAllBytes(store.dataPath).SequenceEqual(snapshot)&&File.ReadAllBytes(profileLog).SequenceEqual(checkpointLog)&&!normalized.SaveData(),"failed dirty snapshot retains committed files and cannot be overwritten by a later timer");
+  var failedReloadData=ReadState(store.dataPath);var failedReload=new Harness{dataPath=store.dataPath};failedReload.OpenProfileJournal(failedReloadData);failedReload.ledger=new Ledger(failedReloadData,new Settings().Minimums);
+  Check(failedReload.ledger.Value(100002,"wood")==0&&failedReload.SaveData(),"reload uses committed state and does not resurrect an uncommitted score after snapshot failure");
+  Console.WriteLine("Idle snapshot runtime=net8.0/Linux; retainedProfiles="+rotateCold.ledger.Data.Players.Count+"; saveCalls=2000; snapshotWrites=0; profileVisits=0; journalBytes=0; totalMs="+idleClock.Elapsed.TotalMilliseconds+"; changedFullSnapshotBytes="+changedSnapshotBytes+"; changedFullSnapshotMs="+changedClock.Elapsed.TotalMilliseconds+" (stand-ins and real temporary files)");
 
   rotateCold.profileJournal.Append("player:100001",new PlayerData{Language="invalid"});var validSnapshot=File.ReadAllBytes(store.dataPath);var invalidJournal=File.ReadAllBytes(profileLog);var invalidData=ReadState(store.dataPath);var invalidBoot=new Harness{dataPath=store.dataPath};bool badProfile=false;try{invalidBoot.OpenProfileJournal(invalidData);}catch(Exception ex){badProfile=true;invalidBoot.FailClosed(ex);}Check(badProfile&&!invalidBoot.SaveData()&&File.ReadAllBytes(store.dataPath).SequenceEqual(validSnapshot)&&File.ReadAllBytes(profileLog).SequenceEqual(invalidJournal),"invalid profile replay cannot checkpoint uncertain data or truncate original evidence");
   File.Delete(store.dataPath);bool unbound=false;try{var missing=new Harness{dataPath=store.dataPath};missing.OpenProfileJournal(new SavedData());}catch{unbound=true;}Check(unbound&&!File.Exists(store.dataPath)&&File.ReadAllBytes(profileLog).SequenceEqual(invalidJournal),"missing profile snapshot with retained journal cannot manufacture a fresh title ledger");
