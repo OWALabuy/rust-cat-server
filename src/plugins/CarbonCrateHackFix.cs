@@ -12,7 +12,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("CarbonCrateHackFix", "OWALabuy", "0.1.1")]
+    [Info("CarbonCrateHackFix", "OWALabuy", "0.1.2")]
     [Description("Fingerprint-scoped process fix for Carbon's outdated CanHackCrate insertion point.")]
     public sealed class CarbonCrateHackFix : RustPlugin
     {
@@ -243,13 +243,14 @@ namespace Oxide.Plugins
                 var bytes = Rpc.GetMethodBody()?.GetILAsByteArray();
                 var code = PatchProcessor.GetOriginalInstructions(Rpc);
                 var text = InstructionText(code);
-                arg.ReplyWith("RPC=" + Rpc?.DeclaringType?.FullName + "." + Rpc?.Name + " Token=" + Rpc?.MetadataToken.ToString("x8") +
+                var reply = new StringBuilder();
+                reply.AppendLine("RPC=" + Rpc?.DeclaringType?.FullName + "." + Rpc?.Name + " Token=" + Rpc?.MetadataToken.ToString("x8") +
                     " Assembly=" + Rpc?.Module.Assembly.FullName + " Module=" + Rpc?.Module.Name + " Source=" + Rpc?.Module.Assembly.Location);
-                arg.ReplyWith("MVID=" + Rpc?.Module.ModuleVersionId + " ExpectedMVID=" + RpcModule + " RawHash=" + Fingerprint(Rpc) + " ExpectedRawHash=" + RpcHash +
+                reply.AppendLine("MVID=" + Rpc?.Module.ModuleVersionId + " ExpectedMVID=" + RpcModule + " RawHash=" + Fingerprint(Rpc) + " ExpectedRawHash=" + RpcHash +
                     " Bytes=" + bytes?.Length + " ExpectedBytes=88 Instructions=" + code.Count + " ExpectedInstructions=32 InstructionsHash=" + TextHash(text) + " ExpectedInstructionsHash=" + RpcInstructionsHash);
-                arg.ReplyWith("RawIL=" + (bytes == null ? "missing" : BitConverter.ToString(bytes).Replace("-", "")));
-                // Separate diagnostic replies keep the resolved method operands readable.
-                foreach (var line in text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)) arg.ReplyWith(line);
+                reply.AppendLine("RawIL=" + (bytes == null ? "missing" : BitConverter.ToString(bytes).Replace("-", "")));
+                reply.Append(text);
+                arg.ReplyWith(reply.ToString());
             }
             catch (Exception ex) { arg.ReplyWith("Native diagnostics failed: " + ex.Message); }
         }
