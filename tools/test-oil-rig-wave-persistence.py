@@ -16,6 +16,7 @@ static class Interface{public static class Oxide{public static string DataDirect
 struct Vector3{public float x,y,z;public Vector3(float a,float b,float c){x=a;y=b;z=c;}public string Computed=>throw new Exception("Unity computed properties must not be serialized");}
 class Test{
  const string DataName="OilRigWaves/state";static Test instance;State data;RecordJournal runJournal;string statePath;bool ioFailed;Dictionary<string,int> runPositions=new();static int checks,snapshots;void PrintError(string message){}
+ bool DispatchPersistenceWorldValid()=>true; // No dispatch plans in this persistence/refund-only fixture.
  MEMBERS
  static void Check(bool yes,string message){checks++;if(!yes)throw new Exception(message);}
  static Test Boot(){var p=new Test();p.Init();return p;}

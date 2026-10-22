@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.3.5")]
+    [Info("OilRigWaves", "OWALabuy", "0.3.6")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -533,7 +533,7 @@ namespace Oxide.Plugins
         // END AUTOMATIC MAP BINDING
         private bool Save(Run r = null, bool force = false)
         {
-            if (ioFailed || runJournal == null) return false;
+            if (ioFailed || runJournal == null || !DispatchPersistenceWorldValid()) return false;
             try
             {
                 if (r == null) runJournal.Checkpoint(WriteStateSnapshot, force);
@@ -600,6 +600,10 @@ namespace Oxide.Plugins
                 // Scoped guard also covers plugins calling StartHacking directly, outside CanHackCrate.
                 patches.Patch(typeof(HackableLockedCrate).GetMethod(nameof(HackableLockedCrate.StartHacking)), prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(PreventNativeHack)));
                 patches.Patch(typeof(CH47AIBrain.LandState).GetMethod(nameof(CH47AIBrain.LandState.StateThink)), prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforeTransportLanding)));
+                patches.Patch(typeof(GameManager).GetMethod(nameof(GameManager.CreateEntity), new[] { typeof(string), typeof(Vector3), typeof(Quaternion), typeof(bool) }),
+                    prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforeDispatchCreation)) { priority = Priority.First },
+                    postfix: new HarmonyMethod(typeof(OilRigWaves), nameof(CaptureDispatchCreation)),
+                    finalizer: new HarmonyMethod(typeof(OilRigWaves), nameof(AfterDispatchCreation)));
                 patches.Patch(typeof(PuzzleReset).GetMethod(nameof(PuzzleReset.DoReset)), prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforeNativeReset)));
                 patchReady = true;
             }
@@ -623,10 +627,13 @@ namespace Oxide.Plugins
             var heli = entity as CH47HelicopterAIController;
             if (plugin == null || heli == null) return true;
             var r = plugin.Claim(heli);
+            var launch = plugin.launchingDispatch;
+            if (r == null && launch != null && ReferenceEquals(launch.Plane, heli) && plugin.DispatchCurrent(launch)) r = launch.Run;
             if (r == null || !r.Progress.TimedSurvival) return true;
             var delivery = r.Progress.Deliveries.FirstOrDefault(x => x.PlaneId == heli.net.ID.Value);
             if (delivery == null) return true;
-            bool mayDescend = Rules.CanDescend(delivery, r.Progress.Deliveries, r.Progress.PerWave, id =>
+            bool boarding = plugin.dispatches.TryGetValue(r.Id, out var work) && ReferenceEquals(work.Run, r) && ReferenceEquals(work.Delivery, delivery) && !work.ManifestReady;
+            bool mayDescend = !boarding && Rules.CanDescend(delivery, r.Progress.Deliveries, r.Progress.PerWave, id =>
             {
                 var record = plugin.OwnedRecord(r, id, "plane");
                 var earlier = record == null ? null : plugin.Matching(r, record);
@@ -653,7 +660,7 @@ namespace Oxide.Plugins
         }
         private void NativeRadiationCleanup(PuzzleReset reset)
         {
-            if (data == null || unloading) return;
+            if (data == null || unloading || dispatchMapFault) return;
             if (!ioFailed && nativeCandidatesReady && Now >= nextMapBind && settings.Layouts.Any(l => l != null && !l.RuntimeBound)) BindCurrentMap();
             foreach (var r in retainedRuns.Values.Where(r => ResetBelongsTo(reset, r)).ToArray())
             {
@@ -699,7 +706,7 @@ namespace Oxide.Plugins
         private BaseEntity Find(ulong id) => id == 0 ? null : BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as BaseEntity;
         private BaseEntity Matching(Run r, EntityRecord record)
         {
-            if (!Rules.SameMap(r.MapId, SaveRestore.WipeId)) return null;
+            if (record == null || !Rules.SameMap(r.MapId, SaveRestore.WipeId)) return null;
             var e = Find(record.Id);
             if (e == null || e.IsDestroyed || e.PrefabName != record.Prefab) return null;
             if (record.Kind == "main") return !r.NativeReleased && Vector3.Distance(e.transform.position, record.Position.Vector) <= 1f ? e : null;
@@ -959,55 +966,314 @@ namespace Oxide.Plugins
             return (int)Math.Min(int.MaxValue, reserved);
         }
         private bool CombatEnabled(Run r) => !r.RadiationCleaned && !r.LootSuspended && ProtectionDependencies() && r.Progress.CombatOpen;
+        // BEGIN RIG DISPATCH WORK -- main-thread queue; native units and fsync are not preemptible.
+        private const int MaxDispatches = 8, MaxDispatchVehicles = 4096;
+        private sealed class DispatchWork
+        {
+            public State State; public Run Run; public Progress Progress; public Phase Phase;
+            public string Map, Epoch, World, PlanePrefab, PassengerPrefab; public ulong Token;
+            public int PerWave, Waves; public long Deadline;
+            public Delivery Delivery; public BaseEntity CreatedPlane, CreatedPassenger; public CH47HelicopterAIController Plane; public HumanNPC Passenger, CapturedPassenger; public int CapturedCount;
+            public bool ManifestReady, InStep, CreationClaimed; public IEnumerator<int> Steps;
+        }
+        private readonly Dictionary<string, DispatchWork> dispatches = new Dictionary<string, DispatchWork>();
+        private readonly Queue<DispatchWork> dispatchQueue = new Queue<DispatchWork>();
+        private readonly Dictionary<CH47HelicopterAIController, DispatchWork> boardingPlanes = new Dictionary<CH47HelicopterAIController, DispatchWork>();
+        private DispatchWork launchingDispatch, boardingDispatch;
+        private static DispatchWork dispatchCreationScope;
+        private static int dispatchCreationDepth;
+        private struct DispatchCreationState { public DispatchWork Work; public int PreviousDepth; public bool Direct; }
+        private static void BeforeDispatchCreation(out DispatchCreationState __state)
+        {
+            __state = default(DispatchCreationState);
+            var work = dispatchCreationScope;
+            if (work == null) return; // Global CreateEntity: no lookup/reflection outside native boarding.
+            __state.Work = work; __state.PreviousDepth = dispatchCreationDepth++;
+            __state.Direct = __state.PreviousDepth == 0 && !work.CreationClaimed;
+            if (__state.Direct) work.CreationClaimed = true;
+        }
+        private static void CaptureDispatchCreation(BaseEntity __result, DispatchCreationState __state)
+        {
+            if (!__state.Direct || __state.Work == null) return;
+            var work = __state.Work; work.CreatedPassenger = __result;
+            if (__result is HumanNPC npc && npc.PrefabName == work.PassengerPrefab)
+            { work.CapturedPassenger = npc; work.CapturedCount++; }
+        }
+        private static void AfterDispatchCreation(DispatchCreationState __state)
+        { if (__state.Work != null) dispatchCreationDepth = __state.PreviousDepth; }
+        private bool dispatchScheduled, dispatchMapFault;
+        private int dispatchGeneration, dispatchTicket, dispatchFrame = -1, dispatchCompleted, dispatchSlices;
+        private long dispatchVehicleVisits;
+        private double dispatchMaxMs, dispatchPreparationMaxMs;
+        private static string DispatchWorld() => SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) + ":" + global::World.Seed + ":" + global::World.Size + ":" + SaveRestore.WipeId;
+        private bool DispatchCurrent(DispatchWork work) => work != null && !unloading && ReferenceEquals(instance, this) &&
+            ReferenceEquals(data, work.State) && data.Epoch == work.Epoch && dispatches.TryGetValue(work.Run.Id, out var current) && ReferenceEquals(current, work) &&
+            runPositions.TryGetValue(work.Run.Id, out int index) && index >= 0 && index < data.Runs.Count && ReferenceEquals(data.Runs[index], work.Run) &&
+            ReferenceEquals(work.Run.Progress, work.Progress) && work.Run.Progress.Phase == work.Phase && !work.Run.Closing;
+        private bool DispatchSameWorld(DispatchWork work) => ReferenceEquals(data, work.State) && data.Epoch == work.Epoch &&
+            data.MapId == work.Map && work.Run.MapId == work.Map && Rules.SameMap(work.Map, SaveRestore.WipeId) && work.World == DispatchWorld();
+        private bool DispatchWorldValid(DispatchWork work)
+        {
+            if (DispatchSameWorld(work)) return true;
+            if (ReferenceEquals(instance, this) && ReferenceEquals(data, work.State))
+            {
+                if (!dispatchMapFault) PrintError("Rig dispatch world changed: " + work.Run.Id + "; expected=" + work.World + "; current=" + DispatchWorld() + "; old identities retained for review");
+                dispatchMapFault = ioFailed = true;
+            }
+            return false;
+        }
+        private bool DispatchPersistenceWorldValid()
+        {
+            if (dispatchMapFault) return false;
+            var work = boardingDispatch ?? launchingDispatch;
+            if (work == null && dispatches.Count != 0) work = dispatches.Values.First();
+            return work == null || DispatchWorldValid(work);
+        }
+        private bool DispatchRunWorldValid(Run r)
+        {
+            if (dispatchMapFault) return false;
+            return !dispatches.TryGetValue(r.Id, out var work) || !ReferenceEquals(work.Run, r) || DispatchWorldValid(work);
+        }
+        private void EnsureDispatch(DispatchWork work)
+        {
+            if (!DispatchWorldValid(work)) throw new OperationCanceledException("Rig dispatch world changed");
+            if (!DispatchCurrent(work)) throw new OperationCanceledException("Retired rig dispatch");
+            if (work.Run.Token != work.Token || work.Progress.PerWave != work.PerWave || work.Progress.Waves != work.Waves ||
+                work.Run.Layout.Ch47Prefab != work.PlanePrefab || work.Run.Layout.HeavyPassengerPrefab != work.PassengerPrefab)
+            { ioFailed = true; throw new OperationCanceledException("Rig dispatch identity changed; retained for review"); }
+            if (ioFailed) throw new Exception("Dispatch storage unavailable");
+        }
+        private object CanMountEntity(BasePlayer player, BaseMountable seat)
+        {
+            if (player == null || player.IsNpc || seat == null) return null;
+            var plane = seat as CH47HelicopterAIController ?? seat.VehicleParent() as CH47HelicopterAIController;
+            if (plane == null || !boardingPlanes.TryGetValue(plane, out var work) || !ReferenceEquals(work.Plane, plane) ||
+                work.ManifestReady || plane.OwnerID != work.Token || !DispatchCurrent(work) || !DispatchSameWorld(work)) return null;
+            return false;
+        }
+        private void StopDispatch(Run r)
+        {
+            if (r != null && dispatches.TryGetValue(r.Id, out var work) && ReferenceEquals(work.Run, r))
+                StopDispatch(work);
+        }
+        private void StopDispatch(DispatchWork work)
+        {
+            if (dispatches.TryGetValue(work.Run.Id, out var current) && ReferenceEquals(current, work))
+            {
+                dispatches.Remove(work.Run.Id);
+                if (!ReferenceEquals(work.Plane, null) && boardingPlanes.TryGetValue(work.Plane, out var boarding) && ReferenceEquals(boarding, work)) boardingPlanes.Remove(work.Plane);
+                if (!work.InStep) work.Steps?.Dispose();
+            }
+        }
+        private void StopDispatches()
+        {
+            dispatchGeneration++; dispatchScheduled = false;
+            foreach (var work in dispatches.Values) if (!work.InStep) work.Steps?.Dispose();
+            dispatches.Clear(); dispatchQueue.Clear(); boardingPlanes.Clear();
+        }
         private void Dispatch(Run r)
         {
-            if (!Dependencies()) { Cancel(r, true, "dependencies unavailable before dispatch"); return; }
-            try
+            if (unloading || dispatchMapFault || r == null || dispatches.ContainsKey(r.Id) || !r.Progress.IsBattle || Now < r.Progress.NextWaveAt || r.Progress.Wave >= r.Progress.Waves) return;
+            if (dispatches.Count >= MaxDispatches) { Cancel(r, true, "dispatch queue capacity exceeded"); return; }
+            var work = new DispatchWork { State = data, Run = r, Progress = r.Progress, Phase = r.Progress.Phase, Map = r.MapId,
+                Epoch = data.Epoch, World = DispatchWorld(), Token = r.Token, PlanePrefab = r.Layout.Ch47Prefab, PassengerPrefab = r.Layout.HeavyPassengerPrefab,
+                PerWave = r.Progress.PerWave, Waves = r.Progress.Waves,
+                Deadline = System.Diagnostics.Stopwatch.GetTimestamp() + (long)(settings.DeliveryTimeoutSeconds * (double)System.Diagnostics.Stopwatch.Frequency) };
+            work.Steps = DispatchSteps(work).GetEnumerator(); dispatches.Add(r.Id, work); dispatchQueue.Enqueue(work); ScheduleDispatches();
+        }
+        private void ScheduleDispatches()
+        {
+            if (unloading || dispatchMapFault || dispatchScheduled || dispatchQueue.Count == 0) return;
+            dispatchScheduled = true; int generation = dispatchGeneration, ticket = ++dispatchTicket;
+            timer.Once(0.02f, () => ContinueDispatches(generation, ticket));
+        }
+        private void ContinueDispatches(int generation, int ticket)
+        {
+            if (unloading || generation != dispatchGeneration || ticket != dispatchTicket || !dispatchScheduled) return;
+            dispatchScheduled = false;
+            if (dispatchMapFault) { StopDispatches(); return; }
+            if (dispatchFrame == Time.frameCount) { ScheduleDispatches(); return; }
+            dispatchFrame = Time.frameCount;
+            for (int skipped = 0; dispatchQueue.Count > 0 && skipped < MaxDispatches; skipped++)
             {
-                if (nativeVehicles.Any(v => !v.IsDestroyed && Claim(v) != r && Vector3.Distance(v.transform.position, World(r, r.Layout.Landing)) < r.Layout.LandingClearance)) throw new Exception("Landing pad occupied by unrelated vehicle");
-                var zone = CH47LandingZone.GetClosest(World(r, r.Layout.Landing));
-                if (zone == null || Vector3.Distance(zone.transform.position, World(r, r.Layout.Landing)) > r.Layout.MatchTolerance) throw new Exception("Landing zone no longer matches layout");
-                if (!r.Progress.Dispatch(Now, settings.DeliveryTimeoutSeconds)) return;
-                var delivery = r.Progress.Deliveries.Last();
-                if (!Save(r)) throw new Exception("Wave state could not be persisted");
-                // Distinct horizontal holding positions avoid spawning every minute into a waiting aircraft.
-                var approach = r.Layout.Approach.Vector - r.Layout.Landing.Vector;
-                var horizontal = new Vector3(approach.x, 0, approach.z);
-                if (horizontal.sqrMagnitude < 1f) horizontal = Vector3.forward;
-                horizontal = Quaternion.Euler(0, 360f * (delivery.Number - 1) / r.Progress.Waves, 0) * horizontal.normalized * Math.Max(180f, horizontal.magnitude);
-                var holding = World(r, new Point(r.Layout.Landing.Vector + horizontal + Vector3.up * Math.Max(70f, approach.y)));
-                delivery.HoldX = holding.x; delivery.HoldY = holding.y; delivery.HoldZ = holding.z;
-                var heli = GameManager.server.CreateEntity(r.Layout.Ch47Prefab, holding, Quaternion.Euler(0, r.Yaw, 0)) as CH47HelicopterAIController;
-                if (heli == null) throw new Exception("CH47 creation failed");
-                heli.OwnerID = r.Token; heli.SetLandingTarget(zone.transform.position); heli.Spawn();
-                Record(r, heli, "plane"); delivery.PlaneId = heli.net.ID.Value; r.PlaneId = delivery.PlaneId;
-                var automatic = (Action)Delegate.CreateDelegate(typeof(Action), heli, AutoPassengers);
-                heli.CancelInvoke(automatic); heli.CancelInvoke(heli.SpawnScientists);
-                if (heli.mountPoints.Count < r.Progress.PerWave || heli.dismountablePrefab.resourcePath != r.Layout.HeavyPassengerPrefab) throw new Exception("Aircraft seats or payload changed");
-                spawningPassengers = r;
+                var work = dispatchQueue.Peek();
+                if (!DispatchWorldValid(work)) { StopDispatches(); break; }
+                if (!DispatchCurrent(work)) { dispatchQueue.Dequeue(); StopDispatch(work); continue; }
+                if (!RewardFrameBudget.TryTake(Time.frameCount)) break;
+                dispatchQueue.Dequeue(); dispatchSlices++; var clock = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
-                    // BEGIN PASSENGER BOARDING -- production arguments exercised by the offline harness.
-                    // Match native CH47 front/rear entry distribution without changing the requested count.
-                    for (int i = 0; i < r.Progress.PerWave; i++)
+                    EnsureDispatch(work);
+                    if (!Dependencies()) throw new Exception("Dependencies unavailable during dispatch");
+                    EnsureDispatch(work);
+                    if (System.Diagnostics.Stopwatch.GetTimestamp() >= work.Deadline) throw new Exception("Dispatch exceeded delivery time budget");
+                    double before = work.Progress.EmptySince;
+                    string expiry = work.Progress.Tick(Now, work.Run.Members.Any(id => MemberIn(work.Run, BasePlayer.FindByID(id))));
+                    EnsureDispatch(work);
+                    if (expiry != null) { Cancel(work.Run, expiry == "delivery fault", expiry); continue; }
+                    if (before != work.Progress.EmptySince && !Save(work.Run)) throw new Exception("Cannot persist dispatch absence state");
+                    EnsureDispatch(work);
+                    bool more;
+                    work.InStep = true;
+                    try { more = work.Steps.MoveNext(); }
+                    finally { work.InStep = false; }
+                    EnsureDispatch(work);
+                    if (more) dispatchQueue.Enqueue(work);
+                    else { dispatchCompleted++; StopDispatch(work); }
+                }
+                catch (OperationCanceledException error)
+                {
+                    if (ioFailed && !dispatchMapFault) PrintError(error.Message);
+                    StopDispatch(work); RetireDispatchTail(work);
+                }
+                catch (Exception error)
+                {
+                    bool sameWorld = DispatchWorldValid(work);
+                    bool current = DispatchCurrent(work) && sameWorld;
+                    if (current)
                     {
-                        float entryDistance = i == r.Progress.PerWave - 1 ? -15f : 10f;
-                        heli.SpawnPassenger(heli.transform.position + heli.transform.forward * entryDistance);
+                        try { Cancel(work.Run, true, "delivery fault: " + error.Message); }
+                        catch (Exception cleanup) { PrintError("Dispatch cancellation needs review: " + cleanup.Message); }
                     }
+                    StopDispatch(work); RetireDispatchTail(work);
+                }
+                finally
+                {
+                    if (!dispatches.TryGetValue(work.Run.Id, out var current) || !ReferenceEquals(current, work)) work.Steps?.Dispose();
+                    dispatchMaxMs = Math.Max(dispatchMaxMs, clock.Elapsed.TotalMilliseconds);
+                }
+                break; // One complete native/persistence unit per shared frame, across every rig.
+            }
+            if (dispatchMapFault) StopDispatches(); else ScheduleDispatches();
+        }
+        private void RetireDispatchTail(DispatchWork work)
+        {
+            // A synchronous hook can cancel before OnEntitySpawned records a native return.
+            // Only these exact returned objects in the same frozen world may be retired.
+            if (!DispatchWorldValid(work)) return;
+            foreach (var entity in new BaseEntity[] { work.CreatedPassenger, work.CapturedPassenger, work.Passenger, work.CreatedPlane, work.Plane })
+            {
+                if (entity == null || entity.IsDestroyed || entity.OwnerID != 0 && entity.OwnerID != work.Token ||
+                    entity.PrefabName != (ReferenceEquals(entity, work.CreatedPlane) || ReferenceEquals(entity, work.Plane) ? work.PlanePrefab : work.PassengerPrefab) ||
+                    entity.net != null && OwnedRecord(work.Run, entity.net.ID.Value) != null) continue;
+                try
+                {
+                    if (entity is CH47HelicopterAIController plane)
+                    {
+                        var automatic = (Action)Delegate.CreateDelegate(typeof(Action), plane, AutoPassengers);
+                        plane.CancelInvoke(automatic); plane.CancelInvoke(plane.SpawnScientists);
+                    }
+                    if (entity is BaseVehicle vehicle)
+                        foreach (var player in vehicle.GetComponentsInChildren<BasePlayer>(true))
+                            if (player != null && !player.IsNpc)
+                            {
+                                player.EnsureDismounted();
+                                if (!DispatchWorldValid(work)) return;
+                                if (player.GetMountedVehicle() == vehicle || player.transform.IsChildOf(vehicle.transform)) throw new Exception("Player still attached to late dispatch vehicle");
+                            }
+                    if (!DispatchWorldValid(work)) return;
+                    entity.Kill();
+                    if (!DispatchWorldValid(work)) return;
+                    if (!entity.IsDestroyed) throw new Exception("Native Kill did not retire exact object");
+                }
+                catch (Exception error)
+                {
+                    ioFailed = true;
+                    PrintError("Late dispatch object retained for review: run=" + work.Run.Id + "; map=" + work.World + "; id=" + entity.net?.ID.Value + "; prefab=" + entity.PrefabName + "; token=" + entity.OwnerID + "; " + error.Message);
+                }
+            }
+        }
+        private IEnumerable<int> DispatchSteps(DispatchWork work)
+        {
+            var r = work.Run; EnsureDispatch(work);
+            var preparation = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                // Exact live landing rule is atomic with this dispatch decision. Cap its
+                // indexed candidates; do not reuse positions collected in earlier frames.
+                if (nativeVehicles.Count > MaxDispatchVehicles) throw new Exception("Landing vehicle candidate capacity exceeded");
+                foreach (var vehicle in nativeVehicles)
+                {
+                    dispatchVehicleVisits++;
+                    if (!vehicle.IsDestroyed && Claim(vehicle) != r && Vector3.Distance(vehicle.transform.position, World(r, r.Layout.Landing)) < r.Layout.LandingClearance) throw new Exception("Landing pad occupied by unrelated vehicle");
+                }
+                var zone = CH47LandingZone.GetClosest(World(r, r.Layout.Landing));
+                EnsureDispatch(work);
+                if (zone == null || Vector3.Distance(zone.transform.position, World(r, r.Layout.Landing)) > r.Layout.MatchTolerance) throw new Exception("Landing zone no longer matches layout");
+                if (!r.Progress.Dispatch(Now, settings.DeliveryTimeoutSeconds)) yield break;
+                work.Phase = r.Progress.Phase; work.Delivery = r.Progress.Deliveries.Last();
+                if (!Save(r)) throw new Exception("Wave state could not be persisted");
+            }
+            finally { dispatchPreparationMaxMs = Math.Max(dispatchPreparationMaxMs, preparation.Elapsed.TotalMilliseconds); }
+            yield return 1;
+            EnsureDispatch(work);
+            var delivery = work.Delivery;
+            // Distinct holding positions and the original front/rear boarding distribution.
+            var approach = r.Layout.Approach.Vector - r.Layout.Landing.Vector;
+            var horizontal = new Vector3(approach.x, 0, approach.z);
+            if (horizontal.sqrMagnitude < 1f) horizontal = Vector3.forward;
+            horizontal = Quaternion.Euler(0, 360f * (delivery.Number - 1) / work.Waves, 0) * horizontal.normalized * Math.Max(180f, horizontal.magnitude);
+            var holding = World(r, new Point(r.Layout.Landing.Vector + horizontal + Vector3.up * Math.Max(70f, approach.y)));
+            delivery.HoldX = holding.x; delivery.HoldY = holding.y; delivery.HoldZ = holding.z;
+            // Recheck current occupancy immediately before Create; the prior intent was a different frame.
+            if (nativeVehicles.Count > MaxDispatchVehicles) throw new Exception("Landing vehicle candidate capacity exceeded");
+            foreach (var vehicle in nativeVehicles)
+            {
+                dispatchVehicleVisits++;
+                if (!vehicle.IsDestroyed && Claim(vehicle) != r && Vector3.Distance(vehicle.transform.position, World(r, r.Layout.Landing)) < r.Layout.LandingClearance) throw new Exception("Landing pad occupied by unrelated vehicle");
+            }
+            var currentZone = CH47LandingZone.GetClosest(World(r, r.Layout.Landing)); EnsureDispatch(work);
+            if (currentZone == null || Vector3.Distance(currentZone.transform.position, World(r, r.Layout.Landing)) > r.Layout.MatchTolerance) throw new Exception("Landing zone no longer matches layout");
+            work.CreatedPlane = GameManager.server.CreateEntity(work.PlanePrefab, holding, Quaternion.Euler(0, r.Yaw, 0));
+            var heli = work.CreatedPlane as CH47HelicopterAIController;
+            work.Plane = heli; EnsureDispatch(work);
+            if (heli == null) throw new Exception("CH47 creation failed");
+            heli.OwnerID = work.Token; boardingPlanes[heli] = work;
+            heli.SetLandingTarget(currentZone.transform.position); EnsureDispatch(work);
+            var previousLaunch = launchingDispatch; launchingDispatch = work;
+            try { heli.Spawn(); }
+            finally { launchingDispatch = previousLaunch; }
+            EnsureDispatch(work);
+            Record(r, heli, "plane"); delivery.PlaneId = heli.net.ID.Value; r.PlaneId = delivery.PlaneId;
+            var automatic = (Action)Delegate.CreateDelegate(typeof(Action), heli, AutoPassengers);
+            heli.CancelInvoke(automatic); heli.CancelInvoke(heli.SpawnScientists);
+            if (heli.mountPoints.Count < work.PerWave || heli.dismountablePrefab.resourcePath != work.PassengerPrefab) throw new Exception("Aircraft seats or payload changed");
+            if (!Save(r)) throw new Exception("Aircraft identity could not be persisted");
+            yield return 1;
+            for (int i = 0; i < work.PerWave; i++)
+            {
+                EnsureDispatch(work);
+                if (Matching(r, OwnedRecord(r, delivery.PlaneId, "plane")) != heli || r.Progress.Deliveries.Last() != delivery) throw new Exception("Aircraft or delivery changed while boarding");
+                int before = delivery.Expected.Count; work.Passenger = null; work.CreatedPassenger = null; work.CapturedPassenger = null; work.CapturedCount = 0; work.CreationClaimed = false;
+                var previousPassengers = spawningPassengers; var previousBoarding = boardingDispatch; var previousCreation = dispatchCreationScope; int previousDepth = dispatchCreationDepth;
+                spawningPassengers = r; boardingDispatch = work; dispatchCreationScope = work; dispatchCreationDepth = 0;
+                try
+                {
+                    // BEGIN PASSENGER BOARDING -- original native front/rear arguments.
+                    float entryDistance = i == r.Progress.PerWave - 1 ? -15f : 10f;
+                    heli.SpawnPassenger(heli.transform.position + heli.transform.forward * entryDistance);
                     // END PASSENGER BOARDING
                 }
-                finally { spawningPassengers = null; }
-                if (delivery.Expected.Count != r.Progress.PerWave) throw new Exception("Passenger count differs from requested wave");
-                foreach (var id in delivery.Expected)
-                {
-                    var npc = Find(id) as HumanNPC;
-                    if (npc == null || npc.GetMountedVehicle() != heli) throw new Exception("Passenger did not board; no teleport fallback");
-                }
-                if (!Save(r)) throw new Exception("Passenger identities could not be persisted");
-                Tell(r, "第 " + r.Progress.Wave + "/" + r.Progress.Waves + " 波运输机已派出。" + (r.Progress.Wave < r.Progress.Waves ? "60秒后继续增援，无需清完本波。" : "全部波次到场后解锁密码箱。"));
+                finally { spawningPassengers = previousPassengers; boardingDispatch = previousBoarding; dispatchCreationScope = previousCreation; dispatchCreationDepth = previousDepth; }
+                EnsureDispatch(work);
+                var npc = work.Passenger;
+                if (npc == null || work.CapturedCount != 1 || !ReferenceEquals(work.CapturedPassenger, npc) || delivery.Expected.Count != before + 1 || !delivery.Expected.Contains(npc.net.ID.Value) ||
+                    Matching(r, OwnedRecord(r, npc.net.ID.Value, "npc")) != npc || npc.GetMountedVehicle() != heli) throw new Exception("Passenger did not board; no teleport fallback");
+                if (!Save(r)) throw new Exception("Passenger identity could not be persisted");
+                yield return 1;
             }
-            catch (Exception e) { Cancel(r, true, "delivery fault: " + e.Message); }
+            EnsureDispatch(work);
+            if (delivery.Expected.Count != work.PerWave) throw new Exception("Passenger count differs from requested wave");
+            foreach (var id in delivery.Expected)
+            {
+                var npc = Find(id) as HumanNPC;
+                if (npc == null || Matching(r, OwnedRecord(r, id, "npc")) != npc || npc.GetMountedVehicle() != heli) throw new Exception("Passenger did not board; no teleport fallback");
+            }
+            if (!Save(r)) throw new Exception("Passenger identities could not be persisted");
+            EnsureDispatch(work); work.ManifestReady = true;
+            Tell(r, "第 " + r.Progress.Wave + "/" + r.Progress.Waves + " 波运输机已派出。" + (r.Progress.Wave < r.Progress.Waves ? "60秒后继续增援，无需清完本波。" : "全部波次到场后解锁密码箱。"));
         }
+        // END RIG DISPATCH WORK
         private void OnEntitySpawned(BaseNetworkable entity)
         {
             ChangeNativeCandidate(entity, true);
@@ -1019,8 +1285,24 @@ namespace Oxide.Plugins
                 return;
             }
             var npc = entity as HumanNPC;
+            var launch = launchingDispatch;
+            if (launch != null && ReferenceEquals(entity, launch.Plane))
+            {
+                EnsureDispatch(launch); Record(launch.Run, launch.Plane, "plane");
+                launch.Delivery.PlaneId = launch.Plane.net.ID.Value; launch.Run.PlaneId = launch.Delivery.PlaneId;
+                return;
+            }
             var r = spawningPassengers;
             if (r == null || npc == null || npc.PrefabName != r.Layout.HeavyPassengerPrefab) return;
+            var work = boardingDispatch;
+            if (work == null || !ReferenceEquals(work.Run, r)) throw new Exception("Passenger spawned outside active dispatch");
+            if (!ReferenceEquals(work.CapturedPassenger, npc)) return; // Nested third-party creations are not our passenger.
+            work.Passenger = npc; EnsureDispatch(work);
+            if (r.Progress.Expected.Contains(npc.net.ID.Value))
+            {
+                if (Matching(r, OwnedRecord(r, npc.net.ID.Value, "npc")) != npc) throw new Exception("Passenger identity reused");
+                return;
+            }
             Record(r, npc, "npc");
             if (!r.Progress.Register(npc.net.ID.Value)) throw new Exception("Unexpected extra passenger");
         }
@@ -1029,6 +1311,7 @@ namespace Oxide.Plugins
             if (npc?.net == null || corpse == null) return;
             if (!owned.TryGetValue(npc.net.ID.Value, out var owner) || !Rules.SameMap(owner.Run.MapId, SaveRestore.WipeId) || owner.Record.Kind != "npc") return;
             var r = owner.Run;
+            if (!DispatchRunWorldValid(r)) return;
             Record(r, corpse, "corpse"); Save(r);
             // Preserve ordinary scientist population (including BetterLoot); no manual inventory copy.
         }
@@ -1100,7 +1383,7 @@ namespace Oxide.Plugins
         }
         private void Tick()
         {
-            if (data == null || unloading) return;
+            if (data == null || unloading || dispatchMapFault) return;
             foreach (var r in pendingCleanup.Values.ToArray())
                 CleanupRetainedEnemies(r, "原生油井刷新后的活动科学家清理已完成。");
             foreach (var reset in PuzzleReset.AllResets.Where(x => x != null && x.lastNormalizedRadiation > 0f).ToArray()) NativeRadiationCleanup(reset);
@@ -1226,6 +1509,7 @@ namespace Oxide.Plugins
                 if (CardsOk(OilRigCards.Call("CancelEventCrate", c, r.Id))) r.NativeRegistered = false;
                 else { r.Reason += "; native card reservation restoration needs review"; PrintError(r.Id + " " + r.Reason); }
             }
+            if (!DispatchRunWorldValid(r)) return;
             c.CancelInvoke(c.HackProgress);
             using (var flags = c.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate)) { flags.Set(HackableLockedCrate.Flag_Hacking, r.NativeHacking); flags.Set(HackableLockedCrate.Flag_FullyHacked, r.NativeHacked); }
             c.isLootable = r.NativeLootable; c.shouldDecay = r.NativeDecay; c.RefreshDecay(); ResumeOrdinaryRefresh(r, c);
@@ -1234,30 +1518,40 @@ namespace Oxide.Plugins
         }
         private void Cancel(Run r, bool fault, string reason)
         {
+            if (!DispatchRunWorldValid(r)) { StopDispatch(r); return; }
             if (r.Closing || !r.Progress.IsUnfinished) return;
-            bool refund = r.Progress.Cancel(fault);
-            r.Reason = reason; r.EndedAt = Now;
-            if (refund) r.Refund = ioFailed ? RefundStatus.Review : RefundStatus.Pending;
-            // If the debit write was ambiguous, do not claim a provable refund.
-            if (!r.Progress.Consumed && r.CardUid != 0 && fault) r.Refund = RefundStatus.Review;
-            Save(r); Cleanup(r, false); Save(r);
-            Tell(r, fault ? "活动因技术问题取消。可核验的门票将退还一次；背包满可稍后 /oilrig claim。" : "活动已结束：超过预留、战斗或离场时限，正常使用的活动卡不退还。");
-            if (refund && !ioFailed)
-            { if (unloading) TryRefund(r, BasePlayer.FindByID(r.Owner)); else QueueRefunds(r.Owner); }
+            // Keep the frozen work reachable through synchronous rollback callbacks.
+            // Retirement follows cleanup; InStep prevents disposal of a native scope in flight.
+            try
+            {
+                bool refund = r.Progress.Cancel(fault);
+                r.Reason = reason; r.EndedAt = Now;
+                if (refund) r.Refund = ioFailed ? RefundStatus.Review : RefundStatus.Pending;
+                // If the debit write was ambiguous, do not claim a provable refund.
+                if (!r.Progress.Consumed && r.CardUid != 0 && fault) r.Refund = RefundStatus.Review;
+                Save(r); Cleanup(r, false); Save(r);
+                Tell(r, fault ? "活动因技术问题取消。可核验的门票将退还一次；背包满可稍后 /oilrig claim。" : "活动已结束：超过预留、战斗或离场时限，正常使用的活动卡不退还。");
+                if (refund && !ioFailed)
+                { if (unloading) TryRefund(r, BasePlayer.FindByID(r.Owner)); else QueueRefunds(r.Owner); }
+            }
+            finally { StopDispatch(r); }
         }
         private void Finish(Run r, string reason = "reward scene ended")
         {
+            if (!DispatchRunWorldValid(r)) return;
             if (r.Progress.Phase != Phase.Looting && r.Progress.Phase != Phase.AwaitingLoot) return;
             r.Progress.Phase = Phase.Finished; r.EndedAt = Now; r.Reason = reason; Save(r); Cleanup(r, true); Save(r); Tell(r, "搜刮已结束。");
         }
         private void Cleanup(Run r, bool success)
         {
+            if (!DispatchRunWorldValid(r)) return;
             r.Closing = true;
             try
             {
                 if (!success) RestoreMain(r);
                 foreach (var record in r.Entities.ToArray())
                 {
+                    if (!DispatchRunWorldValid(r)) return;
                     var e = Matching(r, record);
                     if (e == null) continue;
                     if (record.Kind == "main")
@@ -1266,6 +1560,7 @@ namespace Oxide.Plugins
                         {
                             var c = e as HackableLockedCrate; c.shouldDecay = r.NativeDecay; c.RefreshDecay(); ResumeOrdinaryRefresh(r, c);
                             if (OilRigCards != null && OilRigCards.IsLoaded) OilRigCards.Call("ReleaseEventCrate", c, r.Id);
+                            if (!DispatchRunWorldValid(r)) return;
                             // Keep native main-crate fixed membership until its natural destruction.
                         }
                         continue;
@@ -1274,8 +1569,12 @@ namespace Oxide.Plugins
                     if (success && r.Progress.TimedSurvival && (record.Kind == "corpse" || !r.RadiationCleaned && (record.Kind == "npc" || record.Kind == "plane"))) continue;
                     // Only unclaimed event corpses are cleaned; items already taken by players are never touched.
                     if (record.Kind == "crate" && OilRigCards != null && OilRigCards.IsLoaded) OilRigCards.Call("ReleaseEventCrate", e, r.Id);
-                    e.Kill(); ForgetOwned(r, record.Id);
+                    if (!DispatchRunWorldValid(r)) return;
+                    e.Kill();
+                    if (!DispatchRunWorldValid(r)) return;
+                    ForgetOwned(r, record.Id);
                 }
+                if (!DispatchRunWorldValid(r)) return;
                 if (!success || !r.Progress.TimedSurvival || r.RadiationCleaned) { EraseZone(r); sites.Remove(r.SiteId); }
                 foreach (var uid in r.Members) { var p = BasePlayer.FindByID(uid); if (p != null) CuiHelper.DestroyUi(p, UiName); displayed.Remove(uid); }
             }
@@ -1717,7 +2016,9 @@ namespace Oxide.Plugins
                         crates = r.Entities.Where(x => x.Kind == "crate" || x.Kind == "main").Select(x => new { kind = x.Kind, emptyOnRemoval = x.EmptyOnRemoval, remainingItems = RemainingRewardItems(r, x) }).ToArray() }).ToArray(),
                 retainedEnemyScenes = data?.Runs?.Count(r => r.Progress.TimedSurvival && !r.RadiationCleaned && r.Progress.Phase == Phase.Finished) ?? 0,
                 pendingEnemyCleanup = data?.Runs?.Count(r => r.RadiationCleanupPending) ?? 0,
-                refundQueuedOwners = refundQueuedOwners.Count, refundsCompleted, refundMaxSliceMs = refundMaxMs
+                refundQueuedOwners = refundQueuedOwners.Count, refundsCompleted, refundMaxSliceMs = refundMaxMs,
+                pendingDispatches = dispatches.Count, dispatchCompleted, dispatchSlices, dispatchVehicleVisits, dispatchMapFault,
+                dispatchMaxSliceMs = dispatchMaxMs, dispatchPreparationMaxSliceMs = dispatchPreparationMaxMs
             }));
         }
 
@@ -1740,33 +2041,40 @@ namespace Oxide.Plugins
         private void Unload()
         {
             unloading = true; refundScheduled = false; refundQueue.Clear(); refundQueuedOwners.Clear();
-            if (data != null)
+            foreach (var work in dispatches.Values.ToArray()) DispatchWorldValid(work);
+            try
             {
-                foreach (var r in data.Runs.Where(x => x.Progress.IsUnfinished).ToArray()) Cancel(r, true, "plugin unload");
-                // Settled scenes retain their existing loot and deadline; recovery never repopulates them.
-                foreach (var r in data.Runs.Where(x => x.Progress.Phase == Phase.AwaitingLoot || x.Progress.Phase == Phase.Looting || x.Progress.Phase == Phase.Review || (x.Progress.Phase == Phase.Finished && x.RewardsApplied)).ToArray())
+                if (data != null && !dispatchMapFault)
                 {
-                    r.LootSuspended = true;
-                    foreach (var record in r.Entities)
+                    foreach (var r in data.Runs.Where(x => x.Progress.IsUnfinished).ToArray()) Cancel(r, true, "plugin unload");
+                    // Settled scenes retain their existing loot and deadline; recovery never repopulates them.
+                    foreach (var r in data.Runs.Where(x => x.Progress.Phase == Phase.AwaitingLoot || x.Progress.Phase == Phase.Looting || x.Progress.Phase == Phase.Review || (x.Progress.Phase == Phase.Finished && x.RewardsApplied)).ToArray())
                     {
-                        var e = Matching(r, record);
-                        if (e is HackableLockedCrate c) LockCrate(c);
-                        else if (e != null && !r.Progress.TimedSurvival && (record.Kind == "corpse" || record.Kind == "npc" || record.Kind == "plane")) e.Kill();
+                        r.LootSuspended = true;
+                        foreach (var record in r.Entities)
+                        {
+                            var e = Matching(r, record);
+                            if (e is HackableLockedCrate c) LockCrate(c);
+                            else if (e != null && !r.Progress.TimedSurvival && (record.Kind == "corpse" || record.Kind == "npc" || record.Kind == "plane")) e.Kill();
+                        }
+                        EraseZone(r);
                     }
-                    EraseZone(r);
+                    // Maintenance is an explicit exception: never leave hostile NPCs after our PVE hooks disappear.
+                    foreach (var r in data.Runs.Where(x => x.Progress.TimedSurvival && !x.RadiationCleaned && Rules.SameMap(x.MapId, SaveRestore.WipeId)).ToArray())
+                    {
+                        r.RadiationCleanupPending = true; Save(r);
+                        CleanupRetainedEnemies(r, "活动插件维护，残留活动科学家已安全清理；已结算箱子不重复生成。");
+                    }
+                    Save(null, true);
                 }
-                // Maintenance is an explicit exception: never leave hostile NPCs after our PVE hooks disappear.
-                foreach (var r in data.Runs.Where(x => x.Progress.TimedSurvival && !x.RadiationCleaned && Rules.SameMap(x.MapId, SaveRestore.WipeId)).ToArray())
-                {
-                    r.RadiationCleanupPending = true; Save(r);
-                    CleanupRetainedEnemies(r, "活动插件维护，残留活动科学家已安全清理；已结算箱子不重复生成。");
-                }
-                Save(null, true);
+                foreach (var p in BasePlayer.activePlayerList) CuiHelper.DestroyUi(p, UiName);
             }
-            foreach (var p in BasePlayer.activePlayerList) CuiHelper.DestroyUi(p, UiName);
-            ClearNativeCandidates();
-            patches?.UnpatchAll(PatchId); patches = null; patchReady = false; instance = null;
-            owned.Clear();
+            finally
+            {
+                StopDispatches(); ClearNativeCandidates();
+                try { patches?.UnpatchAll(PatchId); }
+                finally { patches = null; patchReady = false; instance = null; owned.Clear(); }
+            }
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.

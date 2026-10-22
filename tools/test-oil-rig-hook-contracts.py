@@ -60,7 +60,7 @@ methods = re.findall(r'private\s+(?:object|void)\s+(\w+)\(([^)]*)\)', source)
 checked = []
 aliases = {'int': 'System.Int32', 'string': 'System.String', 'bool': 'System.Boolean'}
 for name, parameters in methods:
-    if name not in ('OnLootEntity', 'CanMoveItem', 'CanAcceptItem', 'OnCardSwipe', 'CanHackCrate', 'OnCorpsePopulate'):
+    if name not in ('OnLootEntity', 'CanMoveItem', 'CanAcceptItem', 'OnCardSwipe', 'CanHackCrate', 'OnCorpsePopulate', 'CanMountEntity'):
         continue  # Other metadata entries omit emitted parameters; they require inspecting the applied IL.
     matches = [c for c in contracts if c['Name'] == name]
     if not matches:
@@ -69,7 +69,7 @@ for name, parameters in methods:
     # Carbon supports prefix arity and superclass parameters; wrong unrelated types cannot receive the event.
     assert any(len(types) <= len(c['Parameters']) and all(t in actual for t, actual in zip(types, c['Parameters'])) for c in matches), f'{name}: incompatible source parameters {types}; runtime {matches}'
     checked.append(name)
-assert 'OnLootEntity' in checked and 'CanMoveItem' in checked and 'CanAcceptItem' in checked and 'OnCardSwipe' in checked and 'CanHackCrate' in checked
+assert 'OnLootEntity' in checked and 'CanMoveItem' in checked and 'CanAcceptItem' in checked and 'OnCardSwipe' in checked and 'CanHackCrate' in checked and 'CanMountEntity' in checked
 print(f'PASS: {len(checked)} installed Carbon hook contracts (loot hook verified against applied IL): '+', '.join(checked))
 # Ensure the check detects the exact regression that stranded rewards.
 loot = [c for c in contracts if c['Name'] == 'OnLootEntity']

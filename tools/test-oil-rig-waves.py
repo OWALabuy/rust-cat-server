@@ -157,7 +157,9 @@ sealed class StubHeli {
  public void SpawnPassenger(System.Numerics.Vector3 position) => passengers.Add(position);
 }
 static void Board(StubHeli heli, StubRun r) {
+ for(int i=0;i<r.Progress.PerWave;i++) {
 BOARDING
+ }
 }
 sealed class CleanupHarness {
  public sealed class Entity {public bool Owned=true,Destroyed,Fail;public int Kills; public void Kill(){Kills++;if(Fail)throw new Exception("injected cleanup failure");Destroyed=true;}}
@@ -207,6 +209,7 @@ OPEN_METHOD
 sealed class RemovalHarness {
  public sealed class EntityRecord {public ulong Id;public string Kind;public bool EmptyOnRemoval;public StorageContainer Entity;}
  public sealed class Run {public bool Closing,RewardsApplied=true;public double EndedAt;public string Reason;public Progress Progress=new Progress{Phase=Phase.Looting,LootUntil=9000,TimedSurvival=true};public List<EntityRecord> Entities=new List<EntityRecord>();}
+ bool DispatchRunWorldValid(Run r)=>true; // No native dispatch work in reward-removal fixture.
  public Run Current=new Run();public double Now=1000;public bool Persist=true,Identity=true,Hud=true;public int Saves,Finishes,Notices,Cancels;
  public StorageContainer Add(string kind,int count=0,ulong id=1){var c=new StorageContainer();c.net.ID.Value=id;for(int i=0;i<count;i++)c.inventory.itemList.Add(1);Current.Entities.Add(new EntityRecord{Id=id,Kind=kind,Entity=c});return c;}
  EntityRecord OwnedRecord(Run r,ulong id)=>r.Entities.FirstOrDefault(x=>x.Id==id);
