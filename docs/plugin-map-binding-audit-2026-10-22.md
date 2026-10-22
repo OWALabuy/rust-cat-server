@@ -15,7 +15,7 @@
 | MeteorShower 1.1.2 | 可选 Points.X/Z 无地图身份，可带着旧绝对坐标跨图 | 固定点需 seed/size/WipeId 全匹配，否则保留原矿种/尺寸/箱型组合，由当前地图安全选点；运行配置 Points=[]，正常随机投放行为不变 |
 | ZaoPills 0.5.9 | 停用卡房范围分支和表仍在源码中 | 按服主要求删除运行分支、schema、CSV、JSON、停用规则与独占 raw_cardroom 池；不加迁移或兼容函数。保留实体 prefab、天然来源、拾取成功、ROADSIDE 及去重/持久化边界 |
 
-前三类旧记录归档在原数据文件旁的 `.map-review-*.json`，突袭同样保留档变更前账本。只有存在记录时才需归档；不自动删除人工核对依据。档身份在服务端初始化后读取，身份不可用或存储失败时不进行旧实体操作。共享纯数据工具为 `src/shared/MapIdentity.cs`，由 `tools/sync-map-identity.py` 内嵌到四个插件；不新增游戏实体。
+车队、移动战斗、坦克奖励归属和突袭的旧记录归档在原数据文件旁的 `.map-review-*.json`。只有存在记录时才需归档；不自动删除人工核对依据。档身份在服务端初始化后读取，身份不可用或存储失败时不进行旧实体操作。共享纯数据工具为 `src/shared/MapIdentity.cs`，由 `tools/sync-map-identity.py` 内嵌到四个插件；不新增游戏实体。
 
 ## 排查覆盖
 
@@ -48,4 +48,18 @@
 
 ## 部署状态
 
-待本轮检查通过后部署8个修改插件，部署前核对运行端差异、备份源码/配置/相关数据，并记录实际加载、绑定状态及副作用。该段在部署后更新，不将源码修复状态当作已经上线。
+源码提交 `38c9db5`，已在当前运行服热加载上述8个新版本，逐项由 Carbon 插件清单确认，运行文件与提交源码哈希一致；失败插件0、卸载插件0。部署前8份运行源码均与上一提交逐字节一致，没有覆盖运行端独立更新。备份在忽略目录 `carbon/backups/map-binding-20261022-150612/`，含8份源码、7份现有配置、相关数据、哈希清单、部署前后诊断和日志偏移。
+
+直接清理运行配置及 last-valid-config 中已停用的卡房表/规则/独占奖池，没有添加兼容函数；实际配置逐项比较确认其他实体投放数据相同。Dome 只删掉旧 seed/size/世界坐标字段，原有局部点位、Enabled、测试开关和 Verified 不变；其余5份配置内容不变。部署前后均执行 server.save，无重启、清档、权限改动、管理员发奖或主动生成测试实体。
+
+当前地图只读验证：
+
+- `dome.inspect`：layout、dependencies、protection、ledger 均为 True，绑定当前唯一原生 Dome，并报告当前实例的原点和朝向；已不再被旧 seed 阻止。仍为原先 testing=True、verified=False；无人在线时不开放。
+- `oilrig.status`：2个布局全部 bound/mapMatches，bindingError=null；红卡机存在且供电、门关闭、原生主箱存在且可开场、额外原生箱0、persistenceFault=False。`oilrigspawn.status` 两座油井均 Population/Crates/Linked=1，Problem=null。
+- `zao.status`：ready/configValid/HarvestReady/catalystSourcesReady 均 True，核心、催化剂持久化无故障；lootRules=13，为原14条删除停用卡房规则后的预期数量。
+- 移动战斗实体0，坦克奖励 ready=True，突袭 refundWork=0；四个新增存档身份全部存在且一致。车队启用并等待下一场，当前地表列车只读诊断正常。
+- 陨石 ready/auditReady/storageReady=True，Idle、nodes=0、pendingRefunds=0；部署前后 nextUtc 相同，未改变排期。
+
+新增 Carbon.Core 和服务端日志未发现编译、初始化、配置校验、地图绑定或持久化异常。部署时在线玩家0；原 hell 巡逻车队按重载维护规则结束并重新排期，没有进行玩家认领/扣费或奖励测试。两次瞬时帧率读数为31和40，不能作为性能提升证据。
+
+本次已完成源码修复、技术回归、部署和当前地图绑定诊断；没有实际更换线上地图，换图后的实机刷卡、战斗、导航及中断恢复验收仍待下次换图执行。
