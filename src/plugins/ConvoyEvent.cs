@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("ConvoyEvent", "PVE Server", "0.4.0")]
+    [Info("ConvoyEvent", "PVE Server", "0.4.1")]
     [Description("Independent road convoy prototype; automatic scheduling defaults off; requires in-game acceptance.")]
     public class ConvoyEvent : RustPlugin
     {
@@ -260,6 +260,7 @@ namespace Oxide.Plugins
         public sealed class Ledger
         {
             public int Version = 1;
+            public string SaveIdentity;
             public string Epoch;
             public long Sequence;
             public Run Current;
@@ -460,6 +461,8 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             if (!healthy) return;
+            try { BindConvoyMap(); }
+            catch (Exception ex) { healthy = false; PrintError("Map binding failed before recovery: " + ex.Message); return; }
             foreach (var pair in ledger.Entities.ToArray())
             {
                 var entity = BaseNetworkable.serverEntities.Find(new NetworkableId(pair.Key)) as BaseEntity;
@@ -478,7 +481,19 @@ namespace Oxide.Plugins
             RefreshScheduledTier();
             StartPhysicsDriver(); lastTick = Now; timer.Every(0.25f, Tick);
         }
-        private bool CoreReady() => healthy && patched && TruePVE != null && PreventLooting != null && MobileEventCombat != null && MobileEventCombat.Call("IsReady") is bool combatReady && combatReady && LootReady();
+        private bool mapBound;
+        private void BindConvoyMap()
+        {
+            mapBound = false;
+            string current = MapIdentity.Current(SaveRestore.SaveCreatedTime, unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
+            if (ledger.SaveIdentity == current) { mapBound = true; return; }
+            if (ledger.Entities.Count > 0 || ledger.Current != null || ledger.CombatEvents.Count > 0) MapIdentity.Archive(ConvoyPath, ledger);
+            ledger = new Ledger { SaveIdentity = current, Epoch = ledger.Epoch, Sequence = convoyJournal.Sequence };
+            dirtyRecords.Clear(); dirtyCombatEvents.Clear(); RebuildConvoyViews();
+            if (!CheckpointConvoy(true)) throw new System.IO.IOException("Cannot commit current-map convoy state");
+            mapBound = true;
+        }
+        private bool CoreReady() => mapBound && healthy && patched && TruePVE != null && PreventLooting != null && MobileEventCombat != null && MobileEventCombat.Call("IsReady") is bool combatReady && combatReady && LootReady();
         // Local reuse of ArmoredTrainEvent's per-instance field cache; the value stays live.
         private bool LootReady()
         {
@@ -1166,6 +1181,7 @@ namespace Oxide.Plugins
         private bool IsOurBoss(BaseEntity e) => e?.net != null && Current?.Bosses.Contains(e.net.ID.Value) == true;
         private Record FindExact(BaseEntity e)
         {
+            if (!mapBound) return null;
             if (ReferenceEquals(e, null)) return null;
             if (pending.TryGetValue(e, out var p)) return p;
             if (npcHistory.TryGetValue(e, out var history)) return history;
@@ -3282,7 +3298,7 @@ namespace Oxide.Plugins
                 StopPatrolDriver();
                 if(driveObject!=null)UnityEngine.Object.Destroy(driveObject);
                 ClearCombatZone();
-                if (ledger != null)
+                if (ledger != null && mapBound)
                 {
                     Finish("插件卸载", true);
                     foreach (var eventId in ConvoyMaintenanceEvents()) MobileEventCombat.Call("EndEvent", eventId, true);
@@ -3463,5 +3479,28 @@ private static class RewardFrameBudget
     }
 }
 // END SHARED REWARD FRAME BUDGET
+// BEGIN LOCAL MAP IDENTITY (generated; edit src/shared/MapIdentity.cs)
+// Local save/scene identity and durable quarantine. No entity lookup is allowed before binding.
+private static class MapIdentity
+{
+    public static string Current(System.DateTime created, int seed, int size, string wipe)
+    {
+        if (created == default(System.DateTime) || size <= 0 || string.IsNullOrEmpty(wipe))
+            throw new System.InvalidOperationException("Current save identity unavailable");
+        return wipe + ":" + created.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) + ":" +
+            seed.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+    public static void Archive(string statePath, object state)
+    {
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(statePath));
+        string path = statePath + ".map-review-" + System.Guid.NewGuid().ToString("N") + ".json";
+        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
+        using (var writer = new System.IO.StreamWriter(stream))
+        {
+            writer.Write(Newtonsoft.Json.JsonConvert.SerializeObject(state)); writer.Flush(); stream.Flush(true);
+        }
+    }
+}
+// END LOCAL MAP IDENTITY
     }
 }

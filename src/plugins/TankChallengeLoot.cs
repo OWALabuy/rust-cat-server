@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallengeLoot", "OWALabuy", "1.1.0")]
+    [Info("TankChallengeLoot", "OWALabuy", "1.1.1")]
     [Description("Persistent snapshot ownership for summoned tank rewards, independent of active battles.")]
     public class TankChallengeLoot : RustPlugin
     {
@@ -28,7 +28,7 @@ namespace Oxide.Plugins
         private readonly HashSet<BaseEntity> creating = new HashSet<BaseEntity>();
         private static Claim bagScope;
         private sealed class Claim { public ulong Id, Token; public string Prefab; public List<ulong> Members; public bool Filled; }
-        private sealed class ClaimStore { public int Version = 1; public long Sequence; public Dictionary<ulong, Claim> Claims = new Dictionary<ulong, Claim>(); }
+        private sealed class ClaimStore { public string SaveIdentity; public int Version = 1; public long Sequence; public Dictionary<ulong, Claim> Claims = new Dictionary<ulong, Claim>(); }
         private ClaimStore claimStore;
         private RecordJournal claimJournal;
         private int nativeBatchDepth;
@@ -58,7 +58,7 @@ namespace Oxide.Plugins
                     if (claim == null || claim.Id != id || claim.Token == 0 || claim.Members == null || claim.Members.Count == 0 || string.IsNullOrEmpty(claim.Prefab)) throw new Exception("Invalid claim delta");
                     claims[id] = claim;
                 });
-                ValidateClaims(); healthy = true;
+                ValidateClaims(); BindClaimMap(); healthy = true;
                 claimJournal.Checkpoint(WriteClaimSnapshot, true);
                 foreach (var claim in claims.Values) IndexContainers(Resolve(claim));
                 Install();
@@ -66,6 +66,15 @@ namespace Oxide.Plugins
                 NextTick(()=>{foreach(var corpse in claims.Values.Select(Resolve).OfType<NPCPlayerCorpse>().ToArray())ConvertCorpseToBag(corpse);});
             }
             catch (Exception ex) { healthy = false; PrintError("Reward protection closed: " + ex.Message); }
+        }
+        private void BindClaimMap()
+        {
+            string current = MapIdentity.Current(SaveRestore.SaveCreatedTime, unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
+            if (claimStore.SaveIdentity == current) return;
+            if (claims.Count > 0) MapIdentity.Archive(StatePath, claimStore);
+            claimStore = new ClaimStore { SaveIdentity = current, Sequence = claimJournal.Sequence };
+            claims = claimStore.Claims;
+            claimJournal.Checkpoint(WriteClaimSnapshot, true);
         }
         private void ValidateClaims()
         {
@@ -467,5 +476,28 @@ private sealed class RecordJournal
     }
 }
 // END LOCAL RECORD JOURNAL
+// BEGIN LOCAL MAP IDENTITY (generated; edit src/shared/MapIdentity.cs)
+// Local save/scene identity and durable quarantine. No entity lookup is allowed before binding.
+private static class MapIdentity
+{
+    public static string Current(System.DateTime created, int seed, int size, string wipe)
+    {
+        if (created == default(System.DateTime) || size <= 0 || string.IsNullOrEmpty(wipe))
+            throw new System.InvalidOperationException("Current save identity unavailable");
+        return wipe + ":" + created.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) + ":" +
+            seed.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+    public static void Archive(string statePath, object state)
+    {
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(statePath));
+        string path = statePath + ".map-review-" + System.Guid.NewGuid().ToString("N") + ".json";
+        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
+        using (var writer = new System.IO.StreamWriter(stream))
+        {
+            writer.Write(Newtonsoft.Json.JsonConvert.SerializeObject(state)); writer.Flush(); stream.Flush(true);
+        }
+    }
+}
+// END LOCAL MAP IDENTITY
     }
 }

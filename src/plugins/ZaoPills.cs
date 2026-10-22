@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.5.8")]
+    [Info("ZaoPills", "OWALabuy", "0.5.9")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -696,7 +696,6 @@ private sealed class RecordJournal
             ["organ_targets"] = "target_prefab heart_item_id required_hits adult_only enabled",
             ["loot_container_rules"] = "rule_id target_prefab location_kind pool_id chance selection_mode enabled",
             ["loot_pool_entries"] = "pool_id entry_id item_id amount weight",
-            ["cardroom_bounds"] = "room_id x y z size_x size_y size_z world_seed world_size",
             ["smoking_profiles"] = "item_id heal_per_puff puffs_per_item max_condition puff_interval_seconds dizziness_seconds",
             ["pickup_reward_rules"] = "rule_id target_prefab pool_id enabled",
             ["respawn_profiles"] = "item_id use_message_key respawn_message_key",
@@ -719,9 +718,9 @@ private sealed class RecordJournal
             "assets/prefabs/npc/patrol helicopter/heli_crate.prefab",
             "assets/prefabs/npc/m2bradley/bradley_crate.prefab"
         }, StringComparer.Ordinal);
-        private static readonly HashSet<string> SemanticIntegerFields = new HashSet<string>(("skin_id stack_limit material_grade strength_rank quality_rank duration_seconds output_count amount seconds_before_end green_grade jungle_grade desert_grade snow_grade required_hits weight world_seed world_size puffs_per_item").Split(' '));
+        private static readonly HashSet<string> SemanticIntegerFields = new HashSet<string>(("skin_id stack_limit material_grade strength_rank quality_rank duration_seconds output_count amount seconds_before_end green_grade jungle_grade desert_grade snow_grade required_hits weight puffs_per_item").Split(' '));
         private static readonly HashSet<string> SemanticBooleanFields = new HashSet<string>(("allow_cancel confirm_cancel adult_only enabled reduce_wear allow_repair").Split(' '));
-        private static readonly HashSet<string> SemanticNumberFields = new HashSet<string>(("numeric_value chance progress_threshold x y z size_x size_y size_z heal_per_puff max_condition puff_interval_seconds dizziness_seconds").Split(' '));
+        private static readonly HashSet<string> SemanticNumberFields = new HashSet<string>(("numeric_value chance progress_threshold heal_per_puff max_condition puff_interval_seconds dizziness_seconds").Split(' '));
         private static readonly HashSet<string> SemanticOptionalFields = new HashSet<string>(("icon_key description_key menu_family cancel_title_key cancel_body_key monument_key progress_threshold").Split(' '));
         private static readonly HashSet<string> SemanticCommonPlaceholders = new HashSet<string>(("drug_name quality_name remaining_time remaining_seconds").Split(' '));
         private static readonly HashSet<string> SemanticAllPlaceholders = new HashSet<string>(("drug_name quality_name remaining_time remaining_seconds max_health_before max_health_after current_health health_after_cancel").Split(' '));
@@ -841,7 +840,7 @@ private sealed class RecordJournal
                             else
                             {
                                 int integer;
-                                SemanticRequire(int.TryParse(value.ToString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out integer) && (key == "world_seed" || integer >= 0), schema.Key, number, key, "必须在原生 Int32 范围内");
+                                SemanticRequire(int.TryParse(value.ToString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out integer) && integer >= 0, schema.Key, number, key, "必须在原生 Int32 范围内");
                             }
                         }
                         else if (SemanticBooleanFields.Contains(key)) SemanticRequire(value.Type == JTokenType.Boolean, schema.Key, number, key, "必须为 JSON 布尔，不接受字符串/数字兜底");
@@ -866,7 +865,6 @@ private sealed class RecordJournal
             var crops = SemanticIndex(tables["crop_biomes"], "crop_biomes", "crop_id");
             var targets = SemanticIndex(tables["organ_targets"], "organ_targets", "target_prefab", true);
             var lootRules = SemanticIndex(tables["loot_container_rules"], "loot_container_rules", "rule_id");
-            var rooms = SemanticIndex(tables["cardroom_bounds"], "cardroom_bounds", "room_id");
             var smokers = SemanticIndex(tables["smoking_profiles"], "smoking_profiles", "item_id");
             var pickups = SemanticIndex(tables["pickup_reward_rules"], "pickup_reward_rules", "rule_id");
             var respawns = SemanticIndex(tables["respawn_profiles"], "respawn_profiles", "item_id");
@@ -1057,7 +1055,7 @@ private sealed class RecordJournal
             {
                 var row = pair.Value; string prefab = S(row, "target_prefab"), location = S(row, "location_kind"), mode = S(row, "selection_mode"), pool = S(row, "pool_id");
                 SemanticPrefab(prefab, "loot_container_rules", pair.Key, "target_prefab");
-                SemanticRequire(new[] { "road", "cardroom", "any" }.Contains(location) && new[] { "weighted_one", "bundle" }.Contains(mode) && pools.ContainsKey(pool) && SemanticNumber(row["chance"]) >= 0 && SemanticNumber(row["chance"]) <= 1, "loot_container_rules", pair.Key, "location_kind/selection_mode/pool_id/chance", "无效路线、概率或池引用");
+                SemanticRequire(new[] { "road", "any" }.Contains(location) && new[] { "weighted_one", "bundle" }.Contains(mode) && pools.ContainsKey(pool) && SemanticNumber(row["chance"]) >= 0 && SemanticNumber(row["chance"]) <= 1, "loot_container_rules", pair.Key, "location_kind/selection_mode/pool_id/chance", "无效路线、概率或池引用");
                 var rewardItems = new HashSet<string>(pools[pool].Select(entry => S(entry, "item_id")), StringComparer.Ordinal);
                 SemanticRequire(!lootBindings.Any(other => S(other, "target_prefab") == prefab && (S(other, "location_kind") == location || S(other, "location_kind") == "any" || location == "any") && pools[S(other, "pool_id")].Any(entry => rewardItems.Contains(S(entry, "item_id")))), "loot_container_rules", pair.Key, "target_prefab", "同容器相同奖励渠道重叠");
                 lootBindings.Add(row);
@@ -1081,19 +1079,6 @@ private sealed class RecordJournal
                 SemanticPrefab(prefab, "pickup_reward_rules", pair.Key, "target_prefab");
                 SemanticRequire(SemanticPickupPrefabs.Contains(prefab) && pickupBindings.Add(prefab), "pickup_reward_rules", pair.Key, "target_prefab", "须为已确认原生红卡/碎片拾取实体且不可重复投放");
                 SemanticRequire(pools.ContainsKey(pool) && pools[pool].All(entry => S(entry, "item_id") == "neural_catalyst"), "pickup_reward_rules", pair.Key, "pool_id", "拾取奖励池只允许神经催化剂");
-            }
-            var roomBindings = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var pair in rooms)
-            {
-                var row = pair.Value;
-                SemanticRequire(I(row, "world_size") > 0, "cardroom_bounds", pair.Key, "world_size", "地图尺寸须为正 Int32");
-                foreach (string axis in new[] { "x", "y", "z" })
-                {
-                    double center = SemanticNumber(row[axis]), size = SemanticNumber(row["size_" + axis]);
-                    SemanticRequire(size > 0 && Math.Abs(center) + size / 2 <= 3.4028234663852886e38, "cardroom_bounds", pair.Key, axis, "尺寸须为正有限数，边界不得超出原生 float 范围");
-                }
-                string binding = string.Join("|", new[] { "world_seed", "world_size", "x", "y", "z", "size_x", "size_y", "size_z" }.Select(key => row[key].Type == JTokenType.Integer ? S(row, key) : SemanticNumber(row[key]).ToString("R", CultureInfo.InvariantCulture)));
-                SemanticRequire(roomBindings.Add(binding), "cardroom_bounds", pair.Key, "room_id", "同地图重复边界");
             }
         }
 
@@ -2045,17 +2030,6 @@ private bool LootLocation(LootContainer container, string kind)
         foreach (MonumentInfo monument in monuments)
             if (monument != null && monument.Bounds.Contains(monument.transform.InverseTransformPoint(container.transform.position))) return false;
         return true;
-    }
-    if (kind == "cardroom")
-    {
-        // Explicit surveyed room volumes only. A monument-wide ordinary crate is not evidence of a card room.
-        foreach (JObject bounds in Rows("cardroom_bounds"))
-        {
-            if (S(bounds, "world_seed") != World.Seed.ToString(CultureInfo.InvariantCulture) || S(bounds, "world_size") != World.Size.ToString(CultureInfo.InvariantCulture)) continue;
-            var center = new Vector3(F(bounds, "x"), F(bounds, "y"), F(bounds, "z"));
-            var size = new Vector3(F(bounds, "size_x"), F(bounds, "size_y"), F(bounds, "size_z"));
-            if (new Bounds(center, size).Contains(container.transform.position)) return true;
-        }
     }
     return false;
 }

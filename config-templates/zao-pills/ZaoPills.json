@@ -3405,15 +3405,6 @@
       "enabled": false
     },
     {
-      "rule_id": "cardroom.crate",
-      "target_prefab": "assets/bundled/prefabs/radtown/crate_normal_2.prefab",
-      "location_kind": "cardroom",
-      "pool_id": "raw_cardroom",
-      "chance": 0.5,
-      "selection_mode": "bundle",
-      "enabled": false
-    },
-    {
       "rule_id": "military.crate",
       "target_prefab": "assets/bundled/prefabs/radtown/crate_normal.prefab",
       "location_kind": "any",
@@ -3527,20 +3518,6 @@
       "weight": 20
     },
     {
-      "pool_id": "raw_cardroom",
-      "entry_id": "raw_cardroom.bio",
-      "item_id": "bio_concentrate",
-      "amount": 2,
-      "weight": 1
-    },
-    {
-      "pool_id": "raw_cardroom",
-      "entry_id": "raw_cardroom.powder",
-      "item_id": "mineral_powder",
-      "amount": 4,
-      "weight": 1
-    },
-    {
       "pool_id": "raw_military",
       "entry_id": "raw_military.bio",
       "item_id": "bio_concentrate",
@@ -3632,7 +3609,6 @@
       "weight": 10
     }
   ],
-  "cardroom_bounds": [],
   "smoking_profiles": [
     {
       "item_id": "huazi.q1",

@@ -3,13 +3,6 @@
   "Layout": {
     "Verified": false,
     "MonumentName": "",
-    "MonumentWorldPosition": {
-      "X": 0,
-      "Y": 0,
-      "Z": 0
-    },
-    "MapSeed": 0,
-    "MapSize": 0,
     "CenterOffset": {
       "X": 0,
       "Y": 0,

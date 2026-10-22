@@ -21,7 +21,6 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DIRECTORY = ROOT / "config-templates/zao-pills"
 IDENTIFIER = re.compile(r"[a-z][a-z0-9_.-]*\Z")
 INTEGER = re.compile(r"(?:0|[1-9][0-9]*)\Z")
-SIGNED_INTEGER = re.compile(r"-?(?:0|[1-9][0-9]*)\Z")
 KINDS = {"node_stage", "ground_collect", "corpse_harvest", "fish_gut", "underwater_untie"}
 SOURCE_OUTPUTS = {"node_stage": "mineral_powder", "ground_collect": "mineral_powder", "corpse_harvest": "bio_concentrate", "fish_gut": "bio_concentrate", "underwater_untie": "blue_algae"}
 PLACEHOLDERS = {"drug_name", "quality_name", "remaining_time", "remaining_seconds", "max_health_before", "max_health_after", "current_health", "health_after_cancel"}
@@ -40,7 +39,6 @@ SCHEMAS = {
     "organ_targets": "target_prefab heart_item_id required_hits adult_only enabled",
     "loot_container_rules": "rule_id target_prefab location_kind pool_id chance selection_mode enabled",
     "loot_pool_entries": "pool_id entry_id item_id amount weight",
-    "cardroom_bounds": "room_id x y z size_x size_y size_z world_seed world_size",
     "smoking_profiles": "item_id heal_per_puff puffs_per_item max_condition puff_interval_seconds dizziness_seconds",
     "pickup_reward_rules": "rule_id target_prefab pool_id enabled",
     "respawn_profiles": "item_id use_message_key respawn_message_key",
@@ -63,9 +61,9 @@ CATALYST_CRATE_PREFABS = {
     'assets/prefabs/npc/m2bradley/bradley_crate.prefab',
     'assets/prefabs/npc/patrol helicopter/heli_crate.prefab',
 }
-INT_FIELDS = {"skin_id", "stack_limit", "material_grade", "strength_rank", "quality_rank", "duration_seconds", "output_count", "amount", "seconds_before_end", "green_grade", "jungle_grade", "desert_grade", "snow_grade", "required_hits", "weight", "world_seed", "world_size", "puffs_per_item"}
+INT_FIELDS = {"skin_id", "stack_limit", "material_grade", "strength_rank", "quality_rank", "duration_seconds", "output_count", "amount", "seconds_before_end", "green_grade", "jungle_grade", "desert_grade", "snow_grade", "required_hits", "weight", "puffs_per_item"}
 BOOL_FIELDS = {"allow_cancel", "confirm_cancel", "adult_only", "enabled", "reduce_wear", "allow_repair"}
-FLOAT_FIELDS = {"numeric_value", "chance", "progress_threshold", "x", "y", "z", "size_x", "size_y", "size_z", "heal_per_puff", "max_condition", "puff_interval_seconds", "dizziness_seconds"}
+FLOAT_FIELDS = {"numeric_value", "chance", "progress_threshold", "heal_per_puff", "max_condition", "puff_interval_seconds", "dizziness_seconds"}
 OPTIONAL = {"icon_key", "description_key", "menu_family", "cancel_title_key", "cancel_body_key", "monument_key", "progress_threshold"}
 SETTINGS = {
     "enabled": bool, "require_pve_plugins": bool,
@@ -110,7 +108,7 @@ def load_csv(directory: Path, table: str) -> list[dict]:
                             fail(table, line, key, "required value is empty")
                         row[key] = None if key == "progress_threshold" else ""
                     elif key in INT_FIELDS:
-                        if not (SIGNED_INTEGER if key == "world_seed" else INTEGER).fullmatch(value):
+                        if not INTEGER.fullmatch(value):
                             fail(table, line, key, "expected exact decimal integer; no exponent or float")
                         row[key] = int(value)
                         if key == "skin_id" and row[key] > 2**64 - 1:
@@ -535,8 +533,8 @@ def validate(package: dict, manifest: set[str] | None = None,
         reference("loot_container_rules", n, row, "pool_id", pools)
         if not 0 <= row["chance"] <= 1:
             fail("loot_container_rules", n, "chance", "expected 0..1")
-        if row["location_kind"] not in {"road", "cardroom", "any"}:
-            fail("loot_container_rules", n, "location_kind", "expected road/cardroom/any")
+        if row["location_kind"] not in {"road", "any"}:
+            fail("loot_container_rules", n, "location_kind", "expected road/any")
         if row["selection_mode"] not in {"weighted_one", "bundle"}:
             fail("loot_container_rules", n, "selection_mode", "expected weighted_one/bundle")
         entries = pools[row["pool_id"]]
@@ -575,23 +573,6 @@ def validate(package: dict, manifest: set[str] | None = None,
         if any(e["item_id"] != "neural_catalyst" for e in pools[row["pool_id"]]):
             fail("pickup_reward_rules", n, "pool_id", "pickup rewards must only contain neural catalyst")
 
-    rooms = indexed("cardroom_bounds", "room_id")
-    room_bindings = set()
-    for n, row in enumerate(rooms.values(), 2):
-        if not -(2**31) <= row["world_seed"] <= 2**31 - 1:
-            fail("cardroom_bounds", n, "world_seed", "must fit the native signed Int32 seed")
-        if not 0 < row["world_size"] <= 2**31 - 1:
-            fail("cardroom_bounds", n, "world_size", "expected positive Int32 world size")
-        for axis in ("x", "y", "z"):
-            size = row[f"size_{axis}"]
-            if size <= 0:
-                fail("cardroom_bounds", n, f"size_{axis}", "expected positive finite size")
-            if abs(row[axis]) + size/2 > 3.4028234663852886e38:
-                fail("cardroom_bounds", n, axis, "bounds exceed native float coordinate range")
-        binding = tuple(row[k] for k in ("world_seed", "world_size", "x", "y", "z", "size_x", "size_y", "size_z"))
-        if binding in room_bindings:
-            fail("cardroom_bounds", n, "room_id", "duplicate bounds for the same map")
-        room_bindings.add(binding)
 
 
 def load_package(directory: Path, verify_local: bool = True) -> dict:

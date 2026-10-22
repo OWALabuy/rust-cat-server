@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.3.4")]
+    [Info("OilRigWaves", "OWALabuy", "0.3.5")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -181,6 +181,7 @@ namespace Oxide.Plugins
             public string Id = "", MapId = "", MonumentPrefab = "";
             public bool Verified = false, Large = false;
             [JsonIgnore] public bool RuntimeBound;
+            [JsonIgnore] public string BindingError;
             public Point MonumentPosition = new Point(), Reader = new Point(), MainCrate = new Point(), Door = new Point();
             public Point ZoneCenter = new Point(), ZoneSize = new Point();
             public Point Landing = new Point(), Approach = new Point();
@@ -461,11 +462,14 @@ namespace Oxide.Plugins
             if (doors.Count != 1) throw new Exception("Reader must link to exactly one door");
             return doors.Single();
         }
+        private double nextMapBind;
         private void BindCurrentMap()
         {
+            nextMapBind = Now + 30;
+            var previous = settings.Layouts.ToArray();
             var monuments = Monuments.ToArray();
             bool changed = false;
-            foreach (var original in settings.Layouts.Where(l => l != null).ToArray())
+            foreach (var original in settings.Layouts.Where(l => l != null && !l.RuntimeBound).ToArray())
             {
                 original.RuntimeBound = false;
                 try
@@ -502,20 +506,26 @@ namespace Oxide.Plugins
                     candidate.MonumentPosition = new Point(monument.transform.position);
                     candidate.Reader = new Point(monument.transform.InverseTransformPoint(reader.transform.position));
                     candidate.Door = new Point(monument.transform.InverseTransformPoint(door.transform.position));
-                    if (newMap) { candidate.Verified = false; candidate.ValidatedSeats = 0; }
+                    // Verification belongs to the exact prefab/local template and passenger prefab.
+                    // All current-map anchors above must match before retaining it; never auto-approve.
                     changed |= JsonConvert.SerializeObject(original) != JsonConvert.SerializeObject(candidate);
-                    candidate.RuntimeBound = true;
+                    candidate.RuntimeBound = true; candidate.BindingError = null;
                     settings.Layouts[settings.Layouts.IndexOf(original)] = candidate;
-                    Puts("Bound oil-rig layout " + candidate.Id + " to current map" + (newMap ? "; manual layout verification reset." : "."));
+                    Puts("Bound oil-rig layout " + candidate.Id + " to current map" + (newMap ? "; local template retained after native-anchor validation." : "."));
                 }
-                catch (Exception e) { PrintWarning("Oil-rig layout " + original.Id + " unavailable: " + e.Message + "; no card will be consumed."); }
+                catch (Exception e)
+                {
+                    if (original.BindingError != e.Message) PrintWarning("Oil-rig layout " + original.Id + " unavailable: " + e.Message + "; no card will be consumed.");
+                    original.BindingError = e.Message;
+                }
             }
             if (changed)
             {
                 try { SaveConfig(); }
                 catch (Exception e)
                 {
-                    foreach (var layout in settings.Layouts.Where(l => l != null)) layout.RuntimeBound = false;
+                    settings.Layouts = previous.ToList();
+                    foreach (var layout in settings.Layouts.Where(l => l != null)) { layout.RuntimeBound = false; layout.BindingError = "Map binding save failed: " + e.Message; }
                     PrintError("Map binding could not be saved; entries disabled: " + e.Message);
                 }
             }
@@ -644,6 +654,7 @@ namespace Oxide.Plugins
         private void NativeRadiationCleanup(PuzzleReset reset)
         {
             if (data == null || unloading) return;
+            if (!ioFailed && nativeCandidatesReady && Now >= nextMapBind && settings.Layouts.Any(l => l != null && !l.RuntimeBound)) BindCurrentMap();
             foreach (var r in retainedRuns.Values.Where(r => ResetBelongsTo(reset, r)).ToArray())
             {
                 r.NativeResetObserved = true; r.RadiationCleanupPending = true; Save(r);
@@ -878,9 +889,15 @@ namespace Oxide.Plugins
             var found = NativeCandidates<T>().Where(e => !e.IsDestroyed && Vector3.Distance(e.transform.position, point) <= tolerance).Take(2).ToArray();
             return found.Length == 1 ? found[0] : null;
         }
+        private static bool FinitePoint(Point p) => p != null && !float.IsNaN(p.X) && !float.IsNaN(p.Y) && !float.IsNaN(p.Z) &&
+            !float.IsInfinity(p.X) && !float.IsInfinity(p.Y) && !float.IsInfinity(p.Z);
         private void ValidateLayout(Layout l, int people, int crates)
         {
             if (string.IsNullOrWhiteSpace(l.Id) || l.MatchTolerance <= 0 || l.MatchTolerance > 3 || l.ZoneSize == null || l.ZoneSize.X < 10 || l.ZoneSize.Y < 10 || l.ZoneSize.Z < 10 || l.Crates == null || l.Crates.Count < crates || (l.ValidatedSeats < people && !settings.AllowUnverifiedTesting) || string.IsNullOrWhiteSpace(l.NativeMainPrefab) || string.IsNullOrWhiteSpace(l.CratePrefab) || string.IsNullOrWhiteSpace(l.Ch47Prefab) || string.IsNullOrWhiteSpace(l.HeavyPassengerPrefab)) throw new Exception("Unverified or incomplete map layout");
+            if (float.IsNaN(l.MatchTolerance) || float.IsInfinity(l.MatchTolerance) ||
+                float.IsNaN(l.LandingClearance) || float.IsInfinity(l.LandingClearance) || l.LandingClearance <= 0 ||
+                new[] { l.Reader, l.MainCrate, l.Door, l.ZoneCenter, l.ZoneSize, l.Landing, l.Approach }.Any(p => !FinitePoint(p)) ||
+                l.Crates.Any(p => !FinitePoint(p))) throw new Exception("Nonfinite or missing local map point");
             var plane = GameManager.server.FindPrefab(l.Ch47Prefab)?.GetComponent<CH47HelicopterAIController>();
             var crate = GameManager.server.FindPrefab(l.CratePrefab)?.GetComponent<HackableLockedCrate>();
             if (GameManager.server.FindPrefab(l.NativeMainPrefab)?.GetComponent<HackableLockedCrate>() == null || plane == null || crate == null || !crate.initialLootSpawn || plane.dismountablePrefab.resourcePath != l.HeavyPassengerPrefab || !(plane.dismountablePrefab.GetEntity() is HumanNPC) || plane.mountPoints.Count < people) throw new Exception("Prefab, supported NPC brain, or passenger capacity mismatch");
@@ -1654,7 +1671,7 @@ namespace Oxide.Plugins
                 var probe = monument == null ? null : new Run { Origin = new Point(monument.transform.position), Yaw = monument.transform.eulerAngles.y, Layout = l };
                 int extras = monument == null ? 0 : boxes.Count(c => c != main && c.PrefabName == l.NativeMainPrefab &&
                     (HasMapSpawnLink(c, monument, monuments) || BoxContains(probe, c.transform.position)));
-                return (object)new { site = l.Id, bound = l.RuntimeBound, mapMatches = l.MapId == SaveRestore.WipeId,
+                return (object)new { site = l.Id, bound = l.RuntimeBound, bindingError = l.BindingError, mapMatches = l.MapId == SaveRestore.WipeId,
                     readerPresent = reader != null, readerPowered = reader != null && reader.IsPowered(),
                     doorClosed = door != null && !door.IsOpen(), nativeMainPresent = main != null,
                     nativeMainReady = main != null && !main.IsBeingHacked() && !main.IsFullyHacked() && !main.HasBeenLooted(),

@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventCombat", "OWALabuy", "0.2.4")]
+    [Info("MobileEventCombat", "OWALabuy", "0.2.5")]
     [Description("Owned mobile-event bosses, fire sources and independently expiring boss rewards.")]
     public class MobileEventCombat : RustPlugin
     {
@@ -140,7 +140,7 @@ namespace Oxide.Plugins
             public bool Dead, Downed, Filled;
             [JsonIgnore] public double LastSeen;
         }
-        private sealed class Ledger { public string Epoch = ""; public long Sequence; public Dictionary<ulong, Record> Entities = new Dictionary<ulong, Record>(); }
+        private sealed class Ledger { public string SaveIdentity; public string Epoch = ""; public long Sequence; public Dictionary<ulong, Record> Entities = new Dictionary<ulong, Record>(); }
         private static double Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
         private static bool Reward(Record r) => r != null && (r.Kind == "box" || r.Kind == "debris");
         private static bool Boss(Record r) => r != null && (r.Kind == "tank" || r.Kind == "heli");
@@ -172,7 +172,7 @@ namespace Oxide.Plugins
             try
             {
                 ledger = System.IO.File.Exists(CombatPath) ? JsonConvert.DeserializeObject<Ledger>(System.IO.File.ReadAllText(CombatPath)) : new Ledger();
-                OpenCombatJournal(); ownershipValidated = true; RebuildCombatIndexes();
+                OpenCombatJournal(); BindCombatMap(); ownershipValidated = true; RebuildCombatIndexes();
                 // A reload is maintenance, never a chance to resurrect bosses or reroll loot.
                 cleaning = true;
                 foreach (var r in ledger.Entities.Values.ToArray()) { var e = Resolve(r); if (e != null) e.Kill(); }
@@ -184,6 +184,14 @@ namespace Oxide.Plugins
                 timer.Every(0.5f, Tick);
             }
             catch (Exception ex) { cleaning = false; healthy = false; combatStorageFailed = true; if (!ownershipValidated) ledger = null; PrintError("Initialization closed: " + ex); }
+        }
+        private void BindCombatMap()
+        {
+            string current = MapIdentity.Current(SaveRestore.SaveCreatedTime, unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
+            if (ledger.SaveIdentity == current) return;
+            if (ledger.Entities.Count > 0) MapIdentity.Archive(CombatPath, ledger);
+            ledger = new Ledger { SaveIdentity = current, Epoch = ledger.Epoch, Sequence = combatJournal.Sequence };
+            combatJournal.Checkpoint(WriteCombatSnapshot, true);
         }
         private RecordJournal combatJournal;
         private bool combatStorageFailed;
@@ -224,7 +232,7 @@ namespace Oxide.Plugins
         private void WriteCombatSnapshot(long sequence)
         {
             ledger.Sequence = sequence;
-            var snapshot = new Ledger { Epoch = ledger.Epoch, Sequence = sequence,
+            var snapshot = new Ledger { SaveIdentity = ledger.SaveIdentity, Epoch = ledger.Epoch, Sequence = sequence,
                 Entities = ledger.Entities.Where(pair => !Transient(pair.Value)).ToDictionary(pair => pair.Key, pair => pair.Value) };
             string temporary = CombatPath + ".new";
             using (var stream = new System.IO.FileStream(temporary, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.None))
@@ -1183,5 +1191,28 @@ private static class RewardFrameBudget
     }
 }
 // END SHARED REWARD FRAME BUDGET
+// BEGIN LOCAL MAP IDENTITY (generated; edit src/shared/MapIdentity.cs)
+// Local save/scene identity and durable quarantine. No entity lookup is allowed before binding.
+private static class MapIdentity
+{
+    public static string Current(System.DateTime created, int seed, int size, string wipe)
+    {
+        if (created == default(System.DateTime) || size <= 0 || string.IsNullOrEmpty(wipe))
+            throw new System.InvalidOperationException("Current save identity unavailable");
+        return wipe + ":" + created.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) + ":" +
+            seed.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+    public static void Archive(string statePath, object state)
+    {
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(statePath));
+        string path = statePath + ".map-review-" + System.Guid.NewGuid().ToString("N") + ".json";
+        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
+        using (var writer = new System.IO.StreamWriter(stream))
+        {
+            writer.Write(Newtonsoft.Json.JsonConvert.SerializeObject(state)); writer.Flush(); stream.Flush(true);
+        }
+    }
+}
+// END LOCAL MAP IDENTITY
     }
 }

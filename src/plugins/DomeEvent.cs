@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("DomeEvent", "OWALabuy", "0.2.3")]
+    [Info("DomeEvent", "OWALabuy", "0.2.4")]
     [Description("Opt-in, layout-gated Dome PVE event. Offline first implementation; disabled by default.")]
     public sealed class DomeEvent : RustPlugin
     {
@@ -34,6 +34,8 @@ namespace Oxide.Plugins
         private static readonly FieldInfo MonumentsField = typeof(TerrainPath).GetField("Monuments", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private MonumentInfo monument;
         private Vector3 center;
+        private string layoutBindingStatus = "not initialized", boundSave;
+        private double nextLayoutBind;
         // Local reuse of ConvoyEvent's exact container-owner index; no global movement scans.
         private readonly Dictionary<ItemContainer, BaseEntity> containerOwners = new Dictionary<ItemContainer, BaseEntity>();
         private readonly Dictionary<BaseEntity, HashSet<ItemContainer>> entityContainers = new Dictionary<BaseEntity, HashSet<ItemContainer>>();
@@ -140,8 +142,6 @@ namespace Oxide.Plugins
         {
             public bool Verified;
             public string MonumentName = "";
-            public Point MonumentWorldPosition = new Point();
-            public int MapSeed, MapSize;
             public Point CenterOffset = new Point();
             public float Radius;
             public Point InsideBox = new Point(), TopBox = new Point(), Helicopter = new Point();
@@ -385,27 +385,39 @@ namespace Oxide.Plugins
             }
         }
         private IEnumerable<MonumentInfo> Monuments() => TerrainMeta.Path == null ? null : MonumentsField?.GetValue(TerrainMeta.Path) as IEnumerable<MonumentInfo>;
+        // BEGIN DOME MAP BINDING -- local geometry follows the current native monument transform.
         private bool ResolveLayout()
         {
-            monument = null;
             var l = settings.Layout;
-            if (l.CenterOffset == null || l.MonumentWorldPosition == null || l.GroundNormal == null || l.GroundHeavy == null || l.TopNormal == null || l.TopHeavy == null) return false;
-            if (!Rules.LayoutPermitted(l.Verified, settings.AllowUnverifiedTesting) || string.IsNullOrWhiteSpace(l.MonumentName) || l.Radius < 60 || l.Radius > 500) return false;
-            if (l.MapSeed != World.Seed || l.MapSize != World.Size) return false;
-            if (!Rules.ValidScientistLayout(l.GroundNormal.Count, l.GroundHeavy.Count, l.TopNormal.Count, l.TopHeavy.Count)) return false;
-            monument = Monuments()?.FirstOrDefault(m => m != null && m.name == l.MonumentName &&
-                Vector3.Distance(m.transform.position, l.MonumentWorldPosition.Vector) < 1f);
-            if (monument == null) return false;
+            if (l.CenterOffset == null || !Finite(l.CenterOffset.Vector) || l.GroundNormal == null || l.GroundHeavy == null || l.TopNormal == null || l.TopHeavy == null ||
+                !Rules.LayoutPermitted(l.Verified, settings.AllowUnverifiedTesting) ||
+                l.MonumentName != "assets/bundled/prefabs/autospawn/monument/small/sphere_tank.prefab" ||
+                (float.IsNaN(l.Radius) || float.IsInfinity(l.Radius)) || l.Radius < 60 || l.Radius > 500 ||
+                !Rules.ValidScientistLayout(l.GroundNormal.Count, l.GroundHeavy.Count, l.TopNormal.Count, l.TopHeavy.Count))
+            { monument = null; layoutBindingStatus = "incomplete or unapproved local template"; return false; }
+            string save = CurrentSaveIdentity();
+            if (monument != null && boundSave == save) return true;
+            monument = null;
+            if (Now < nextLayoutBind) return false;
+            nextLayoutBind = Now + 5;
+            var matches = Monuments()?.Where(m => m != null && m.name == l.MonumentName).Take(2).ToArray();
+            if (matches == null || matches.Length != 1)
+            { layoutBindingStatus = "expected exactly one current Dome monument"; return false; }
+            monument = matches[0];
             center = Pos(l.CenterOffset);
-            if (l.TopBox == null) { monument = null; return false; }
-            var flight = Rules.FlightOffset(l.Radius, float.MaxValue, 0f, l.Radius, Pos(l.TopBox).y - center.y);
-            if (new Vector3(flight[0], flight[1], flight[2]).magnitude > l.Radius - 10f) { monument = null; return false; }
+            if (!Finite(center)) { monument = null; layoutBindingStatus = "invalid current monument transform"; return false; }
             var positions = l.GroundNormal.Concat(l.GroundHeavy).Concat(l.TopNormal).Concat(l.TopHeavy)
                 .Concat(new[] { l.InsideBox, l.TopBox, l.Helicopter });
-            if (positions.Any(p => p == null || !Finite(p.Vector) || Vector3.Distance(Pos(p), center) > l.Radius - 10f))
-            { monument = null; return false; }
+            if (positions.Any(p => p == null || !Finite(p.Vector) || !Finite(Pos(p)) || Vector3.Distance(Pos(p), center) > l.Radius - 10f))
+            { monument = null; layoutBindingStatus = "invalid local point or boundary"; return false; }
+            var flight = Rules.FlightOffset(l.Radius, float.MaxValue, 0f, l.Radius, Pos(l.TopBox).y - center.y);
+            if (new Vector3(flight[0], flight[1], flight[2]).magnitude > l.Radius - 10f)
+            { monument = null; layoutBindingStatus = "flight outside boundary"; return false; }
+            // Rebinding does not grant manual verification.
+            boundSave = save; layoutBindingStatus = "bound to unique current native Dome";
             return true;
         }
+        // END DOME MAP BINDING
         private static bool Finite(Vector3 p) => !float.IsNaN(p.x) && !float.IsNaN(p.y) && !float.IsNaN(p.z) &&
             !float.IsInfinity(p.x) && !float.IsInfinity(p.y) && !float.IsInfinity(p.z);
         private Vector3 Pos(Point p) => monument.transform.TransformPoint(p.Vector);
@@ -1223,6 +1235,7 @@ namespace Oxide.Plugins
             if (player != null && !player.IsAdmin) return;
             var lines = new List<string>();
             lines.Add("Read-only. Enabled=" + settings.Enabled + ", testing=" + settings.AllowUnverifiedTesting + ", verified=" + settings.Layout.Verified + ", dependencies=" + DependenciesReady() + ", layout=" + (monument != null) + ", protection=" + patchesReady + ", ledger=" + storageHealthy + ", status=" + Status());
+            lines.Add("Map binding: " + layoutBindingStatus + "; prefab=" + monument?.name + "; currentOrigin=" + monument?.transform.position + "; currentYaw=" + monument?.transform.eulerAngles.y);
             lines.Add("Opening gates: online=" + BasePlayer.activePlayerList.Count + ", nearby=" + BasePlayer.activePlayerList.Count(p => Within(p.transform.position)) + ", nextInSeconds=" + Math.Max(0, (ledger?.NextOpen ?? Now) - Now));
             lines.Add("Scientist steps remaining=" + (scientistDeployment == null ? 0 : (scientistDeployment.Plans.Count - scientistDeployment.Index) * 2 - (scientistDeployment.PendingId == 0 ? 0 : 1)) + ", maxSliceMs=" + maxScientistSliceMs.ToString("F3", CultureInfo.InvariantCulture));
             var eventHeli = Current == null ? null : Entity(Current.Heli) as PatrolHelicopter;

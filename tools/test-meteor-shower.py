@@ -38,12 +38,12 @@ parts.append(extract(r'^        private sealed partial class Settings'))
 base.SOURCE = SOURCE
 for name in ('MedicinePowderSettings', 'MapMarkerSettings', 'PointOverride', 'PointPlan', 'EventState', 'CrateRecord', 'CrateDebt', 'ChargeTicket', 'Corridor', 'SiteGrid'):
     parts.append(extract(r'^        private (?:sealed )?(?:class|struct) ' + name + r'\b'))
-for name in ('ValidateAudit', 'IndexReceipt', 'IndexTicket', 'RebuildAuditIndexes', 'FindTicket', 'ReplayAuditRecord', 'OpenAuditJournal', 'WriteAuditSnapshot', 'TicketResolved', 'OnServerSave', 'PowderStackLimit', 'ValidPowderReceipt', 'ProcessPowderReceipt', 'ProcessPendingPowder', 'ValidateEventConfig', 'LoadEventState', 'RandomInterval', 'SaveEventState', 'TrackCrate', 'QueueRefund', 'ProcessRefunds',
+for name in ('ValidateAudit', 'IndexReceipt', 'IndexTicket', 'RebuildAuditIndexes', 'FindTicket', 'ReplayAuditRecord', 'OpenAuditJournal', 'WriteAuditSnapshot', 'TicketResolved', 'OnServerSave', 'PowderStackLimit', 'ValidPowderReceipt', 'ProcessPowderReceipt', 'ProcessPendingPowder', 'ValidateEventConfig', 'FixedPointsMatch', 'LoadEventState', 'RandomInterval', 'SaveEventState', 'TrackCrate', 'QueueRefund', 'ProcessRefunds',
              'RefreshScene', 'SegmentDistance', 'ValidateEventSite', 'PickMineral', 'BeginWave', 'TickEvent', 'PlanTick', 'SchedulePlanning', 'SiteCandidates', 'PostponeWave', 'StartLaunches',
              'FlightClear', 'CreateEventOre', 'Launch', 'ValidateLanding', 'CancelWave', 'Admin', 'EventStatus', 'EventStart',
              'WantsMapMarker', 'MapMarkerLabel', 'RemoveMapMarkers', 'RefreshMapMarkers', 'MapMarkersCommand', 'EventPreview', 'EventStop', 'EventAuto', 'EventAudit', 'OverlapsNoBuild', 'FulfillCrate', 'MarkCrateOpened', 'UpdateTicketPositions'):
     pattern = r'^        (?:private|public) (?:static )?[^\n]+\b' + name + r'\('
-    if name == 'RandomInterval':
+    if name in ('RandomInterval', 'FixedPointsMatch'):
         parts.append(re.search(pattern + r'[^;]+;', SOURCE, re.M).group())
     else:
         parts.append(extract(pattern))
@@ -111,7 +111,7 @@ stubs += '''
  private T ReadSnapshot<T>(string name){if(Interface.Oxide.DataFileSystem.FailRead)throw new Exception("read failed");return Snapshots.TryGetValue(name,out var v)?JsonConvert.DeserializeObject<T>((string)v,SnapshotJson):default(T);}
  private void AtomicWrite(string name,object value){var store=Interface.Oxide.DataFileSystem;store.Writes++;if(store.FailWrite)throw new Exception("write failed");Snapshots[name]=JsonConvert.SerializeObject(value,SnapshotJson);}
 '''
-stubs = stubs.replace('class MeteorShower {', 'static class ConVar {public static class Server {public static int seed=42,worldsize=4000;}}static class SaveRestore {public static DateTime SaveCreatedTime=new DateTime(2026,10,3,0,0,0,DateTimeKind.Utc);}\nclass MeteorShower {')
+stubs = stubs.replace('class MeteorShower {', 'static class ConVar {public static class Server {public static int seed=42,worldsize=4000;}}static class World{public static int Seed=42,Size=4000;}static class SaveRestore {public static string WipeId="current-save";public static DateTime SaveCreatedTime=new DateTime(2026,10,3,0,0,0,DateTimeKind.Utc);}\nclass MeteorShower {')
 # Reuse actual-core regression scenarios; fixture reset is isolated from live data.
 tests = base.TESTS[:base.TESTS.index(' static void Main(){')].replace('MeteorShowerPrototype', 'MeteorShower')
 tests = tests.replace('Time.realtimeSinceStartup=0;Interface.', 'Time.realtimeSinceStartup=0;BasePlayer.activePlayerList.Clear();VendingMachineMapMarker.FailSpawn=false;Snapshots.Clear();BaseNetworkable.serverEntities.Clear();GameManager.server.AutoFactory=false;Interface.')
@@ -317,7 +317,13 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='meteor-shower-tests-') as folder:
         work = Path(folder)
+        map_tests = r''' static void FixedPointMapChecks(){
+ var t=Boot(true);t.settings.Points=Enumerable.Range(0,4).Select(i=>new PointOverride{X=100+i*100,Z=100,Width=10}).ToList();t.settings.FixedPointSeed=42;t.settings.FixedPointSize=4000;t.settings.FixedPointWipe="current-save";t.BeginWave(true,true);Check(t.eventState.Points.All(p=>p.Fixed),"explicitly current map keeps authored fixed coordinates");
+ t=Boot(true);t.settings.Points=Enumerable.Range(0,4).Select(i=>new PointOverride{X=100+i*100,Z=100,Width=10}).ToList();t.settings.FixedPointSeed=42;t.settings.FixedPointSize=4000;t.settings.FixedPointWipe="old-save";t.BeginWave(true,true);Check(t.eventState.Points.All(p=>!p.Fixed),"same seed new save uses current-world safe planner");
+ t=Boot(true);t.settings.Points=Enumerable.Range(0,4).Select(i=>new PointOverride{X=100+i*100,Z=100,Width=10}).ToList();t.BeginWave(true,true);Check(t.eventState.Points.All(p=>!p.Fixed),"unknown fixed-point map cannot inherit world coordinates");
+ }'''
         program=stubs + '\n'.join(parts) + tests
+        program=program.replace(' static void Main(){',map_tests+' static void Main(){FixedPointMapChecks();',1)
         program=program.replace('auditJournal.Append(values);','Interface.Oxide.DataFileSystem.Writes++;if(Interface.Oxide.DataFileSystem.FailWrite)throw new IOException(\"write failed\");auditJournal.Append(values);')
         (work / 'Program.cs').write_text(program)
         (work / 'Test.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><NoWarn>0649;0169;8981;0108;0436</NoWarn></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>' + escape(str(ROOT / 'RustDedicated_Data/Managed/Newtonsoft.Json.dll')) + '</HintPath></Reference></ItemGroup></Project>')

@@ -26,6 +26,8 @@ class BaseEntity:BaseNetworkable {public ulong OwnerID;public bool enableSaving,
 class NPCPlayerCorpse:BaseEntity{}
 class BasePlayer:BaseEntity{public ulong userID;public bool IsNpc;}
 class Timers{public void Every(float n,Action a){}}
+static class SaveRestore{public static DateTime SaveCreatedTime=new DateTime(2026,10,16,0,0,0,DateTimeKind.Utc);public static string WipeId="save-a";}
+static class World{public static int Seed=100,Size=4250;}
 class Test {
  string Name=>"TankChallengeLoot";bool healthy,patched=true;bool IsReady()=>healthy&&patched;
  Dictionary<ulong,Claim> claims=new();Dictionary<BaseEntity,Claim> pending=new();HashSet<BaseEntity> creating=new();
@@ -38,7 +40,7 @@ class Test {
  static BaseEntity Entity(ulong id){var e=new BaseEntity{net=new Net{ID=new NetworkableId(id)}};BaseNetworkable.serverEntities.all[id]=e;return e;}
  static void Main(string[] args){Interface.Oxide.DataDirectory=args[0];Directory.CreateDirectory(args[0]);var p=new Test();
  var legacy=Entity(1);legacy.OwnerID=0x7A11000000000001;File.WriteAllText(p.DataPath,JsonConvert.SerializeObject(new Dictionary<ulong,Claim>{[1]=new Claim{Id=1,Token=legacy.OwnerID,Prefab="crate",Members=new List<ulong>{10},Filled=true}}));
- var legacyBytes=File.ReadAllBytes(p.DataPath);p.OnServerInitialized();Check(p.healthy&&p.claims.Count==1&&File.Exists(p.StatePath),"legacy dictionary migrates without clearing rewards");
+ var legacyBytes=File.ReadAllBytes(p.DataPath);p.OnServerInitialized();Check(p.healthy&&p.claims.Count==0&&File.Exists(p.StatePath)&&Directory.GetFiles(Path.GetDirectoryName(p.StatePath),"*.map-review-*.json").Length==1,"unbound legacy claims are archived without binding old net IDs");
  var baseline=File.ReadAllBytes(p.StatePath);Check(p.BeginNativeRewards(),"begin native death batch");
  var boxes=new List<BaseEntity>();for(ulong i=100;i<127;i++){var e=Entity(i);boxes.Add(e);Check(p.Register(e,new ulong[]{10},true),"register pending native claim");Check(p.LootDecision(new BasePlayer{userID=10},e) is bool denied&&!denied,"uncommitted native box stays closed");}
  Check(p.claimJournal.Sequence==0&&p.claimJournal.Bytes==0&&File.ReadAllBytes(p.StatePath).SequenceEqual(baseline),"27 registrations perform no per-box disk writes inside native generation");
@@ -46,7 +48,7 @@ class Test {
  p.FinishNative(boxes[0]);long sealedSequence=p.claimJournal.Sequence;p.FinishNative(boxes[0]);Check(p.claimJournal.Sequence==sealedSequence,"duplicate seal performs no write");
  Check(p.LootDecision(new BasePlayer{userID=10},boxes[0])==null&&p.LootDecision(new BasePlayer{userID=20},boxes[0]) is bool outsider&&!outsider,"seal preserves snapshot claimant and excludes outsider");
  Check(p.LootDecision(new BasePlayer{userID=10},boxes[1]) is bool closed&&!closed,"other batch boxes remain closed");
- var reload=new Test();reload.OnServerInitialized();Check(reload.healthy&&reload.claims.Count==28&&reload.claims[100].Filled&&!reload.claims[101].Filled,"cold restart restores whole batch and exact sealed state");
+ var reload=new Test();reload.OnServerInitialized();Check(reload.healthy&&reload.claims.Count==27&&reload.claims[100].Filled&&!reload.claims[101].Filled,"cold restart restores whole batch and exact sealed state");
  Check(File.ReadAllBytes(p.DataPath).SequenceEqual(legacyBytes),"migration retains legacy file for inspection");
  var cleanupSequence=reload.claimJournal.Sequence;reload.BeginNativeCleanup();foreach(var e in boxes)reload.FinishNative(e);Check(reload.EndNativeRewards()&&reload.claimJournal.Sequence==cleanupSequence+1,"cancel/reload seals remaining boxes in one durable frame");
  // Simulated interruption before the native batch reaches its durable boundary never authorizes those entities.
@@ -64,8 +66,8 @@ class Test {
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dotnet',default='dotnet');args=parser.parse_args()
     source=(ROOT/'src/plugins/TankChallengeLoot.cs').read_text()
-    names=('private sealed class Claim {','private sealed class ClaimStore','private void OnServerInitialized(', 'private void ValidateClaims(', 'private void WriteClaimSnapshot(', 'private bool SaveClaim(', 'private bool BeginNativeRewards(', 'private bool EndNativeRewards(', 'private bool BeginNativeCleanup(', 'private Claim Find(', 'private BaseEntity Resolve(', 'private bool Register(', 'private void FinishNative(', 'private object LootDecision(')
-    pieces='\n'.join(member(source,name) for name in names)+(ROOT/'src/shared/RecordJournal.cs').read_text()
+    names=('private sealed class Claim {','private sealed class ClaimStore','private void OnServerInitialized(', 'private void ValidateClaims(', 'private void BindClaimMap(', 'private void WriteClaimSnapshot(', 'private bool SaveClaim(', 'private bool BeginNativeRewards(', 'private bool EndNativeRewards(', 'private bool BeginNativeCleanup(', 'private Claim Find(', 'private BaseEntity Resolve(', 'private bool Register(', 'private void FinishNative(', 'private object LootDecision(')
+    pieces='\n'.join(member(source,name) for name in names)+(ROOT/'src/shared/RecordJournal.cs').read_text()+(ROOT/'src/shared/MapIdentity.cs').read_text()
     tank=(ROOT/'src/plugins/TankChallenge.cs').read_text()
     prefix=member(tank,'private static bool DeathPrefix(');finalizer=member(tank,'private static void DeathFinalizer(')
     assert 'BeginNativeRewards' in prefix and 'EndNativeRewards' in finalizer

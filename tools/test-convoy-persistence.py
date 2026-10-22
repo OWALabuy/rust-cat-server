@@ -23,8 +23,10 @@ static class Interface{public static class Oxide{public static string DataDirect
 class BaseNetworkable{public Net net=new();}class Net{public Id ID=new();}class Id{public ulong Value;}
 class BaseEntity:BaseNetworkable{public string PrefabName="owned";public ulong OwnerID=7;public BaseEntity Parent;public BaseEntity GetParentEntity()=>Parent;}
 class ScientistNPC:BaseEntity{}class LootContainer:BaseEntity{public Inventory inventory=new();}class Inventory{public List<int> itemList=new();}class HitInfo{}
+static class SaveRestore{public static DateTime SaveCreatedTime=new DateTime(2026,10,16,0,0,0,DateTimeKind.Utc);public static string WipeId="save-a";}
+static class World{public static int Seed=100,Size=4250;}
 class Test{
- const string DataFile="ConvoyEvent/ledger";static Test instance;Ledger ledger;RecordJournal convoyJournal;bool healthy,cleaning,spawning,AttackAllowed=true;int Errors,Indexes,Finishes,Completed;double Now=>1000;double nextContactRefresh=50;
+ const string DataFile="ConvoyEvent/ledger";static Test instance;Ledger ledger;RecordJournal convoyJournal;bool healthy,cleaning,spawning,AttackAllowed=true,mapBound=true;int Errors,Indexes,Finishes,Completed;double Now=>1000;double nextContactRefresh=50;
  class ConfigStub{public T ReadObject<T>()=>(T)(object)new Settings();}ConfigStub Config=new();Settings settings;
  Dictionary<ulong,Record> dirtyRecords=new();Dictionary<string,object> dirtyCombatEvents=new();Dictionary<ulong,BaseEntity> live=new();Dictionary<BaseEntity,Record> pending=new(),npcHistory=new();Queue<Action> ticks=new();
  string ConvoyPath=>Path.Combine(Interface.Oxide.DataDirectory,DataFile+".json");Run Current=>ledger?.Current;
@@ -52,6 +54,7 @@ class Test{
  p=Fresh(root,"event-type");p.convoyJournal.Append("e:bad","1000");baseline=File.ReadAllBytes(p.ConvoyPath);cold=Boot();Check(!cold.healthy&&File.ReadAllBytes(p.ConvoyPath).SequenceEqual(baseline),"non-numeric event delta does not silently convert to a timestamp");
  p=Fresh(root,"missing-identity");p.Attach(p.E(9),p.R(9));File.Delete(p.ConvoyPath);cold=Boot();Check(!cold.healthy&&!File.Exists(p.ConvoyPath),"missing snapshot cannot adopt old journal");
  p=Fresh(root,"legacy-shape");string legacy="{\"Entities\":{\"10\":{\"Id\":10,\"Token\":7,\"Event\":\"scene\",\"Prefab\":\"owned\",\"Kind\":\"box\",\"HasCargoMount\":true,\"CargoParent\":31,\"CargoLocalPosition\":{\"x\":1,\"y\":2,\"z\":3,\"magnitude\":4},\"CargoLocalRotation\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1,\"normalized\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1},\"eulerAngles\":{\"x\":0,\"y\":0,\"z\":0}}}}}";File.WriteAllText(p.ConvoyPath,legacy);cold=Boot();Check(cold.healthy&&cold.ledger.Epoch.Length==32&&cold.ledger.Entities[10].CargoLocalRotation.w==1&&cold.ledger.Entities[10].CargoLocalPosition.z==3,"legacy runtime xyz/xyzw plus computed metadata migrates without applying or serializing computed values");
+ p=Fresh(root,"new-map");p.ledger.SaveIdentity=MapIdentity.Current(SaveRestore.SaveCreatedTime,World.Seed,World.Size,SaveRestore.WipeId);p.Attach(p.E(77),p.R(77));p.SetCombatEvent("old",1000);p.CheckpointConvoy(true);SaveRestore.WipeId="save-b";p.mapBound=false;p.BindConvoyMap();Check(p.mapBound&&p.ledger.Entities.Count==0&&p.ledger.Current==null&&p.ledger.CombatEvents.Count==0&&Directory.GetFiles(Path.GetDirectoryName(p.ConvoyPath),"*.map-review-*.json").Length==1,"same-seed new save archives old cargo, route and combat state before restoring any entity");var bound=File.ReadAllBytes(p.ConvoyPath);p.BindConvoyMap();Check(File.ReadAllBytes(p.ConvoyPath).SequenceEqual(bound),"same-save binding is idempotent");
  Console.WriteLine("PASS: "+checks+" production convoy current-record/cargo/event/real-file/failure/lifecycle checks; native APIs are doubles");
  }
 }
@@ -68,12 +71,12 @@ def main():
     rules = '\n'.join(line for line in rules.splitlines() if 'private TierSpec CurrentTier =>' not in line)
     pieces = [rules]
     pieces += [helper.member(source, access + ' sealed class ' + name) for access, name in (('public', 'Record'), ('public', 'Ledger'), ('public', 'Settings'), ('private', 'ConvoyState'), ('private', 'CargoJson'))]
-    names = ('Init', 'Save', 'MarkConvoyRecord', 'RemoveConvoyRecord', 'SetCombatEvent', 'ConvoyMetadata', 'FiniteConvoy', 'ConvoyTier', 'ValidateConvoyState', 'ValidateConvoyRecord', 'ValidateConvoyLedger', 'OpenConvoyJournal', 'WriteConvoySnapshot', 'CheckpointConvoy', 'OnServerSave', 'Attach', 'FindExact', 'Find', 'OnEntityKill', 'OnEntityDeath', 'SpawnLootPrefix')
+    names = ('Init', 'BindConvoyMap', 'Save', 'MarkConvoyRecord', 'RemoveConvoyRecord', 'SetCombatEvent', 'ConvoyMetadata', 'FiniteConvoy', 'ConvoyTier', 'ValidateConvoyState', 'ValidateConvoyRecord', 'ValidateConvoyLedger', 'OpenConvoyJournal', 'WriteConvoySnapshot', 'CheckpointConvoy', 'OnServerSave', 'Attach', 'FindExact', 'Find', 'OnEntityKill', 'OnEntityDeath', 'SpawnLootPrefix')
     for name in names:
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
     pieces.append(source.split('// BEGIN CONVOY EVENT VIEWS')[1].split('\n', 1)[1].split('// END CONVOY EVENT VIEWS')[0])
-    pieces.append((ROOT / 'src/shared/RecordJournal.cs').read_text())
+    pieces.append((ROOT / 'src/shared/RecordJournal.cs').read_text() + (ROOT / 'src/shared/MapIdentity.cs').read_text())
     with tempfile.TemporaryDirectory(prefix='convoy-journal-') as directory:
         work = Path(directory)
         (work / 'Program.cs').write_text(CODE.replace(' MEMBERS', '\n'.join(pieces)))

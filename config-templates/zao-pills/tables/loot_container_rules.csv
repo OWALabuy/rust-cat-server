@@ -2,7 +2,6 @@ rule_id,target_prefab,location_kind,pool_id,chance,selection_mode,enabled
 road.barrel1,assets/bundled/prefabs/autospawn/resource/loot/loot-barrel-1.prefab,road,crude_road,0.02,weighted_one,0
 road.barrel2,assets/bundled/prefabs/autospawn/resource/loot/loot-barrel-2.prefab,road,crude_road,0.02,weighted_one,0
 road.crate,assets/bundled/prefabs/radtown/crate_normal_2.prefab,road,crude_road,0.1,weighted_one,0
-cardroom.crate,assets/bundled/prefabs/radtown/crate_normal_2.prefab,cardroom,raw_cardroom,0.5,bundle,0
 military.crate,assets/bundled/prefabs/radtown/crate_normal.prefab,any,raw_military,0.75,bundle,0
 elite.crate,assets/bundled/prefabs/radtown/crate_elite.prefab,any,raw_elite,1,bundle,0
 catalyst.crate.military,assets/bundled/prefabs/radtown/crate_normal.prefab,any,catalyst.crate,0.1,weighted_one,0

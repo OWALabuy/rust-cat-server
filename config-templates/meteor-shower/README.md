@@ -82,3 +82,7 @@ MeteorShower 1.0.4 与 ZaoPills 0.3.3 联动。`MedicinePowder.Enabled` 总开�
 按实际原矿交付比例、累计进度取整发粉末，完整采完精确补齐总量；多人取整边界不足1份归属差异随本次采集结算。工具效率/C4数量/原矿预算可独立修改，不按每击或每次爆炸写死粉末奖励。满包、死亡、离线沿用原矿公开掉落规则。ZaoPills提供 `ZaoPills_GetMeteorPowderStackLimit` 与 `ZaoPills_CreateMeteorPowder(amount)`，只创建真实矿物粉末、单次不超过其自定义堆叠，不暴露通用成品药创建或玩家免费领取命令。
 
 `meteor.status` 显示 `powderEnabled/powderReady/pendingPowder`，详细矿体显示 `powderTotal`。来源插件暂不可用时，有粉末预算的矿暂停采集，待爆C4返还；恢复后可继续。已经结算的粉末明确交付失败，原矿回执保留粉末应发/已发量，每5秒最多处理8笔余量；交付结果不确定或磁盘写入失败关闭发奖，`meteor.audit`列出粉末状态。`acknowledge`只记录管理员核对结果、不补发；重载后解除活矿隔离。旧1.0.3不识别粉末回执，开始正式产出后禁止直接降级覆盖结算数据，应先核清待发/未决药材。
+
+## 2026-10-22 固定点地图身份（1.1.2）
+
+默认 `Points=[]` 继续使用当前地图安全选点。若为 Points 指定绝对 X/Z，必须同时填写 `FixedPointSeed`、`FixedPointSize` 和当前档 `FixedPointWipe`，三者匹配才使用固定坐标。未知身份或换图/同种子新档后，只保留该点的矿种、尺寸及箱型组合，坐标交给当前地图安全选点流程；会输出管理员警告，不把旧绝对坐标挪到新地图。没有新增游戏实体类别或奖励。

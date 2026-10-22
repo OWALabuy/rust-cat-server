@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.4.0")]
+    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.4.1")]
     [Description("Difficulty pools, private raid territories and Economics purchases for the GPL free RaidableBases.")]
     public class KittyRaidExtensions : RustPlugin
     {
@@ -92,6 +92,7 @@ namespace Oxide.Plugins
 
         public class Ledger
         {
+            public string SaveIdentity;
             public string Epoch;
             public long Sequence;
             public Dictionary<string, long> PublicNext = new Dictionary<string, long>();
@@ -358,12 +359,28 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             if (ledgerFailed || purchaseJournal == null) return;
+            try { BindRaidMap(); }
+            catch (Exception ex) { ledgerFailed = true; PrintError("Map binding failed before raid recovery: " + ex.Message); return; }
             initialized = true;
             timer.Every(1f, Tick);
             timer.Every(settings.ZoneCheckSeconds, EnforceZones);
             Tick();
         }
 
+        private void BindRaidMap()
+        {
+            string current = MapIdentity.Current(SaveRestore.SaveCreatedTime, unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
+            if (ledger.SaveIdentity == current) return;
+            if (ledger.Purchases.Count > 0) MapIdentity.Archive(Path.Combine(Interface.Oxide.DataDirectory, Name + ".json"), ledger);
+            foreach (var purchase in ledger.Purchases.Where(p => Policy.IsOpen(p.State) || p.State == "refund_due"))
+            {
+                purchase.State = purchase.Public ? "closed" : "review";
+                purchase.Note = "Previous or unbound save: review original-world settlement; do not refund into this save.";
+            }
+            ledger.SaveIdentity = current; ledger.PublicNext.Clear(); ledger.Cooldowns.Clear();
+            zones.Clear(); RebuildPurchaseIndexes();
+            purchaseJournal.Checkpoint(WritePurchaseSnapshot, true);
+        }
         private bool BridgeReady() => RaidableBases != null && RaidableBases.IsLoaded && Equals(RaidableBases.Call("KittyApiVersion"), 6);
         private Snapshot Status(Purchase purchase)
         {
@@ -1168,5 +1185,28 @@ private static class RewardFrameBudget
     }
 }
 // END SHARED REWARD FRAME BUDGET
+// BEGIN LOCAL MAP IDENTITY (generated; edit src/shared/MapIdentity.cs)
+// Local save/scene identity and durable quarantine. No entity lookup is allowed before binding.
+private static class MapIdentity
+{
+    public static string Current(System.DateTime created, int seed, int size, string wipe)
+    {
+        if (created == default(System.DateTime) || size <= 0 || string.IsNullOrEmpty(wipe))
+            throw new System.InvalidOperationException("Current save identity unavailable");
+        return wipe + ":" + created.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) + ":" +
+            seed.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+    public static void Archive(string statePath, object state)
+    {
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(statePath));
+        string path = statePath + ".map-review-" + System.Guid.NewGuid().ToString("N") + ".json";
+        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
+        using (var writer = new System.IO.StreamWriter(stream))
+        {
+            writer.Write(Newtonsoft.Json.JsonConvert.SerializeObject(state)); writer.Flush(); stream.Flush(true);
+        }
+    }
+}
+// END LOCAL MAP IDENTITY
     }
 }

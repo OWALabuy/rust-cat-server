@@ -92,5 +92,8 @@
         240
       ]
     }
-  }
+  },
+  "FixedPointSeed": null,
+  "FixedPointSize": null,
+  "FixedPointWipe": null
 }

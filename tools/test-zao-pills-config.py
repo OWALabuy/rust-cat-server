@@ -312,7 +312,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(barrel["selection_mode"], "weighted_one")
         self.assertAlmostEqual(barrel["chance"] * crude["night_vision.q1"]["weight"] / sum(r["weight"] for r in crude.values()), .01)
         self.assertEqual(rules["road.crate"]["chance"], .1)
-        for key, chance, bio, powder in (("cardroom.crate", .5, 2, 4), ("military.crate", .75, 4, 8), ("elite.crate", 1, 8, 16)):
+        for key, chance, bio, powder in (("military.crate", .75, 4, 8), ("elite.crate", 1, 8, 16)):
             r = rules[key]
             self.assertEqual((r["chance"], r["selection_mode"]), (chance, "bundle"))
             self.assertEqual({k:e["amount"] for k,e in pools[r["pool_id"]].items()}, {"bio_concentrate":bio,"mineral_powder":powder})
@@ -417,26 +417,11 @@ class ConfigurationTests(unittest.TestCase):
                 self.assertEqual(config.main(["export","--output",str(output)]),0)
                 self.assertEqual(config.main(["check","--output",str(output)]),0)
 
-    def test_empty_cardroom_bounds_is_explicit_and_exports(self):
-        self.assertEqual(self.sample["cardroom_bounds"], [])
-        self.assertEqual(json.loads(config.encode(self.sample))["cardroom_bounds"], [])
-
-    def test_cardroom_bounds_accept_signed_coordinates_and_seed(self):
-        package = deepcopy(self.sample)
-        package["cardroom_bounds"] = [{"room_id":"test_room","x":-100.5,"y":0.0,"z":200.5,"size_x":10.0,"size_y":5.0,"size_z":12.0,"world_seed":-(2**31),"world_size":4500}]
-        config.validate(package)
-        with tempfile.TemporaryDirectory() as temp:
-            directory=Path(temp)
-            (directory/"tables").mkdir()
-            (directory/"tables/cardroom_bounds.csv").write_text('room_id,x,y,z,size_x,size_y,size_z,world_seed,world_size\ntest_room,-100.5,0,200.5,10,5,12,-2147483648,4500\n',encoding="utf-8")
-            self.assertEqual(config.load_csv(directory,"cardroom_bounds"),package["cardroom_bounds"])
-
-    def test_invalid_cardroom_bounds_are_rejected(self):
-        base={"room_id":"test_room","x":0.0,"y":0.0,"z":0.0,"size_x":10.0,"size_y":5.0,"size_z":12.0,"world_seed":1,"world_size":4500}
-        for key,value,expected in (("size_x",0.0,"positive finite size"),("size_y",-1.0,"positive finite size"),("x",float("inf"),"finite number"),("x",1e300,"native float"),("world_seed",2**31,"signed Int32"),("world_size",0,"positive Int32"),("world_size",1.5,"exact integer")):
-            with self.subTest(key=key,value=value):
-                self.bad(lambda p:p.update(cardroom_bounds=[dict(base,**{key:value})]),expected)
-        self.bad(lambda p:p.update(cardroom_bounds=[base,dict(base,room_id="duplicate")]),"duplicate bounds")
+    def test_retired_cardroom_config_not_exported_or_accepted(self):
+        self.assertNotIn("cardroom_bounds", self.sample)
+        self.assertFalse(any(r["location_kind"] == "cardroom" for r in self.sample["loot_container_rules"]))
+        self.assertFalse(any(r["pool_id"] == "raw_cardroom" for r in self.sample["loot_pool_entries"]))
+        self.bad(lambda p:p["loot_container_rules"][0].update(location_kind="cardroom"),"expected road/any")
 
 
 if __name__ == "__main__":

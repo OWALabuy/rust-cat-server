@@ -42,7 +42,6 @@ python3 tools/test-zao-pills-config.py
 | `material_sources`、`organ_targets` | `enabled` | 实体绑定及行为接口未可靠核实时为 0，不能因表内列出就自动投放 |
 | `loot_container_rules` | 整张新表 | `rule_id,target_prefab,location_kind,pool_id,chance,selection_mode,enabled` |
 | `loot_pool_entries` | 整张新表 | `pool_id,entry_id,item_id,amount,weight` |
-| `cardroom_bounds` | 整张新表 | `room_id,x,y,z,size_x,size_y,size_z,world_seed,world_size`；实际测量的卡房边界，可为空 |
 | `smoking_profiles` | 可选新表 | `item_id,heal_per_puff,puffs_per_item,max_condition,puff_interval_seconds,dizziness_seconds`；华子专用多口使用，不进入一次消耗整颗茶的 `drugs` 表 |
 | `pickup_reward_rules` | 可选新表 | `rule_id,target_prefab,pool_id,enabled`；天然红卡/蓝图碎片拾取后投放，奖池复用 `loot_pool_entries` 的最终数量与权重 |
 | `durability_targets` | 可选新表 | `native_shortname,reduce_wear,allow_repair`；精确短名白名单，两项能力独立配置，未知短名默认不生效 |
@@ -72,13 +71,11 @@ python3 tools/test-zao-pills-config.py
 | --- | ---: | --- |
 | 路边普通桶 1/2 | 0.02 | 一瓶粗制药：夜视 50、小药丸 30、呼吸 20 权重 |
 | 路边普通板条箱 | 0.10 | 同一粗制池 |
-| 卡房普通板条箱 | 0.50 | 浓缩物 2 + 粉末 4 |
 | 军事箱 | 0.75 | 浓缩物 4 + 粉末 8 |
 | 精英箱 | 1.00 | 浓缩物 8 + 粉末 16 |
 
-`location_kind=road`、`cardroom`、`any` 是行为限定，不是根据外观判断。当前示例全部禁用；卡房普通箱必须有明确卡房位置判定或配置边界才能启用，不能把所有 monument 都认作卡房。`any` 仍只允许可靠确认的原版自然刷新，不能扩展管理员生成、自定义 Boss/活动或玩家容器。军事箱和精英箱的其他原生变体、海上桶等只在实际分类核实后补规则，未列出的 prefab 默认无额外奖励。红色油桶、武直箱、坦克箱没有普通粗制成品规则。蓝藻、心脏和高级药基不进入箱池。
+`location_kind` 仅支持 `road` 和 `any`，按实体 prefab 与原生来源判断。当前示例全部禁用。`any` 仍只允许可靠确认的原版自然刷新，不能扩展管理员生成、自定义 Boss/活动或玩家容器。军事箱和精英箱的其他原生变体、海上桶等只在实际分类核实后补规则，未列出的 prefab 默认无额外奖励。红色油桶、武直箱、坦克箱没有普通粗制成品规则。蓝藻、心脏和高级药基不进入箱池。
 
-`cardroom_bounds.csv` 目前只有表头，没有猜测当前地图的坐标。每行使用世界坐标中心 `x,y,z` 和轴对齐包围盒的完整尺寸 `size_x,size_y,size_z`，长度单位与游戏世界一致；中心可为负数，尺寸须为正有限数。`world_seed` 使用原生有符号 Int32，`world_size` 为正 Int32。插件必须先筛选匹配当前地图 Seed 与 Size 的边界，再检查箱子位置；边界为空或地图不匹配时不套卡房奖励。换图或清档后须重新测量，不能沿用另一个地图的旧边界。区域重叠不会增加抽奖次数，同一容器规则仍只抽一次。
 
 与 BetterLoot 整合时必须确定唯一奖池投放方和刷新完成时序，避免两个插件各抽一次；本交付没有修改 BetterLoot 运行配置。巨型药丸没有配方，也不在普通箱池中；Boss 来源仍需后续具体绑定。
 
@@ -182,3 +179,7 @@ python3 tools/compile-zao-pills.py
 `sleep_bag`药效组及UI配置复用现有表，60秒/15秒到期提醒通过`buff_reminders.csv`和`messages.csv`配置。制作菜单、药品说明与Buff菜单均接入中文名称。粗制/标准使用“谁下的药啊 哦 我自己”，精制/至纯使用“江湖险恶 我先回家睡觉了”；简介只补充死亡界面等待保留，效果和时长由配表生成。
 
 离线验证命令为`python3 tools/test-zao-pills-sleep-bags.py --dotnet <本机SDK路径>`。它执行生产消费/保存/时钟成员、补丁回调及改写后动态IL，并核对本机Rust DLL的复活判断；Carbon的Mono专用Harmony无法直接在.NET测试进程中安装。2026-10-15 01:34增量部署源码提交`4c69e4f`，运行配置保留既有启用状态、材料来源及其他药品，仅加入蒙汗药行和消息；三个冷却补丁的运行IL已核对，`sleepBagReady=True`且原模块均就绪，实际客户端及现场武直战斗仍待游戏内验收。不要用整个开发模板覆盖运行配置。管理员可用`/zaotest give sleep_bag.q1 1`至`/zaotest give sleep_bag.q4 1`取得正式药品，或通过调制设施正常合成。
+
+## 2026-10-22 删除卡房范围机制
+
+按服主要求，0.5.9 删除卡房范围筛选、`cardroom_bounds` 表、`cardroom.crate` 停用规则及其独占 `raw_cardroom` 池。直接删除，不保留旧配置兼容或迁移代码。其他实体规则、概率和数量保持不变。无旧命令、权限或玩家数据需要处理；催化剂继续按箱体/拾取实体投放，路边判定保留。

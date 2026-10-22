@@ -514,17 +514,6 @@ private bool LootLocation(LootContainer container, string kind)
             if (monument != null && monument.Bounds.Contains(monument.transform.InverseTransformPoint(container.transform.position))) return false;
         return true;
     }
-    if (kind == "cardroom")
-    {
-        // Explicit surveyed room volumes only. A monument-wide ordinary crate is not evidence of a card room.
-        foreach (JObject bounds in Rows("cardroom_bounds"))
-        {
-            if (S(bounds, "world_seed") != World.Seed.ToString(CultureInfo.InvariantCulture) || S(bounds, "world_size") != World.Size.ToString(CultureInfo.InvariantCulture)) continue;
-            var center = new Vector3(F(bounds, "x"), F(bounds, "y"), F(bounds, "z"));
-            var size = new Vector3(F(bounds, "size_x"), F(bounds, "size_y"), F(bounds, "size_z"));
-            if (new Bounds(center, size).Contains(container.transform.position)) return true;
-        }
-    }
     return false;
 }
 private void AddLoot(LootContainer container, string key)

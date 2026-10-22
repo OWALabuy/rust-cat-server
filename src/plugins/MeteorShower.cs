@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShower", "OWALabuy", "1.1.1")]
+    [Info("MeteorShower", "OWALabuy", "1.1.2")]
     [Description("PVE meteor showers with giant finite ore, diagonal flight and public reward crates.")]
     public sealed partial class MeteorShower : RustPlugin
     {
@@ -1474,6 +1474,8 @@ namespace Oxide.Plugins
                 ["sulfur"] = new[] { 200000, 400000, 600000 }, ["hqm"] = new[] { 2500, 5000, 7500 } };
             // Optional plan replaces the default tier/box distribution. Coordinates may be omitted for random selection.
             public List<PointOverride> Points = new List<PointOverride>();
+            public int? FixedPointSeed, FixedPointSize;
+            public string FixedPointWipe;
             public MedicinePowderSettings MedicinePowder = new MedicinePowderSettings();
         }
         private sealed class MedicinePowderSettings
@@ -1608,6 +1610,8 @@ namespace Oxide.Plugins
                 !new[] { "bilingual", "en", "zh", "zh-CN" }.Contains(settings.MapMarkers.LabelLanguage) ||
                 settings.MedicinePowder == null || settings.MedicinePowder.Budgets == null || settings.Points == null || settings.MineralWeights == null || settings.ResourceBudgets == null)
                 throw new Exception("Invalid event configuration; no rewrite or automatic start.");
+            if (settings.Points != null && settings.Points.Any(p => p?.X != null) && !FixedPointsMatch())
+                PrintWarning("Fixed meteor coordinates belong to an unknown/different map; current-world safe random placement will be used.");
             string[] minerals = { "stone", "metal", "sulfur", "hqm" };
             foreach (var key in minerals)
                 if (!settings.MineralWeights.TryGetValue(key, out int weight) || weight < 0 || weight > 100000 ||
@@ -1769,6 +1773,8 @@ namespace Oxide.Plugins
             { if (roll < pair.Value) return pair.Key; roll -= pair.Value; }
             throw new Exception("Mineral weight selection failed.");
         }
+        private bool FixedPointsMatch() => settings.FixedPointSeed.HasValue && settings.FixedPointSize.HasValue && settings.FixedPointWipe == SaveRestore.WipeId &&
+            settings.FixedPointSeed.Value == unchecked((int)World.Seed) && settings.FixedPointSize.Value == World.Size;
         private void BeginWave(bool preview, bool immediate)
         {
             if (eventState.Phase == "Planning" || eventState.Phase == "Announced" || eventState.Phase == "Falling") throw new Exception("A wave is already preparing/falling.");
@@ -1785,7 +1791,7 @@ namespace Oxide.Plugins
             {
                 var custom = settings.Points.Count > 0 ? settings.Points[i] : null;
                 var plan = new PointPlan { Mineral = custom?.Mineral ?? minerals[i], Width = custom?.Width ?? (i == 0 ? 30 : i <= 2 ? 20 : 10), ContainsCrate = custom != null ? custom.ContainsCrate : i <= 2 };
-                if (custom?.X != null) { plan.Landing = new Vector3(custom.X.Value, 0, custom.Z.Value); plan.Fixed = true; }
+                if (custom?.X != null && FixedPointsMatch()) { plan.Landing = new Vector3(custom.X.Value, 0, custom.Z.Value); plan.Fixed = true; }
                 eventState.Points.Add(plan);
             }
             // Hardest footprint first; fixed coordinates retain their matching plan.
