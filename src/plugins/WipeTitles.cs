@@ -146,6 +146,13 @@ namespace Oxide.Plugins
                 return player;
             }
 
+            public void Rename(ulong playerId, string name)
+            {
+                var player = Player(playerId);
+                name = name ?? "";
+                if (player.Name != name) { player.Name = name; DirtyPlayers.Add(playerId); }
+            }
+
             public long Value(ulong playerId, string id)
             {
                 PlayerData player;
@@ -807,8 +814,7 @@ namespace Oxide.Plugins
 
         private void Show(BasePlayer player, View view)
         {
-            PlayerData record = ledger.Player(player.userID);
-            record.Name = Plain(player.displayName);
+            ledger.Rename(player.userID, Plain(player.displayName));
             var ui = new CuiElementContainer();
             CuiHelper.DestroyUi(player, Panel);
             ui.Add(new CuiPanel { Image = { Color = "0.065 0.08 0.10 0.98" },
