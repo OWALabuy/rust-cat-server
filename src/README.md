@@ -47,6 +47,8 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 [ZaoPills.cs](plugins/ZaoPills.cs) 为本服独立开发的制药插件。源码分块维护在 [zao-pills](zao-pills/)，由 `python3 tools/build-zao-pills.py` 拼装为单个 Carbon/Oxide 插件；不得直接编辑运行目录作为草稿。配表与生成方式见[配置示例](../config-templates/zao-pills/README.md)，规则以[最新策划](../docs/design/35-zao-pills-design.md)为准。当前首版源码及离线技术检查已完成，2026-10-03 按服主授权部署 0.1.6，30 张物品图标和三个自研菜单已接入，夜视滤镜、普通调制台配方原料接收、矿点粉末及奖励自动合堆已更新；游戏内完整玩法验收仍待进行，图标边缘正在按服主反馈修订。配置模板默认关闭，运行来源启用范围及管理员正式物品发放命令见最新策划；卡房范围机制已按服主要求移除。
 
+重生原药的热重载交接与 0.5.12 正常关停封存见[性能审计](../docs/plugin-performance-audit-2026-10-21.md)。`zao-pills/ZaoPills.RespawnShutdown.cs` 为本服独立实现；只有原生存档、档身份、账本和原 UID 证明齐全才冷恢复原药，其他载荷保留核对。它不覆盖进程被强杀或未完成封存，也不作为通用物品生成器。
+
 ## 通用自定义物品图标
 
 [ServerItemIcons.cs](plugins/ServerItemIcons.cs) 为本服独立实现的显示组件，复用已安装 ImageLibrary 的本地图片导入与缓存。2026-10-03 首版覆盖武直烟、坦克烟、油井卡各四档，共 12 张；按原生物品 shortname 与既有 skin 精确绑定，仅修改图标字段，不改变数量、皮肤身份、权限、消耗、奖励或原生堆叠判断。属于显示便利改进，不新增成长收益。吃枣药丸继续自行管理其 30 张图标。
@@ -70,9 +72,9 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 ## 本服共用增量日志
 
-`shared/RecordJournal.cs` 是本服独立实现的纯数据日志，不单独作为插件加载。`python3 tools/sync-record-journal.py` 将其嵌入 TankChallengeLoot、OilRigCards、HeliChallenge、MeteorShower、MobileEventRewards、GuessNumber、DailyRewards、KittyRaidExtensions 和 ZaoPills.Storage；药丸再执行 `python3 tools/build-zao-pills.py`。修改共用实现后须同时生成并审阅所有使用方，仓库检查会核对生成结果。文件格式、迁移、恢复、回滚及逐插件性能状态见[性能审计](../docs/plugin-performance-audit-2026-10-21.md)。
+`shared/RecordJournal.cs` 是本服独立实现的纯数据日志，不单独作为插件加载。`python3 tools/sync-record-journal.py` 将其嵌入坦克、油井、移动活动、称号、菜单、交易及药丸等消费方，完整路径以该脚本的 TARGETS 为准；药丸再执行 `python3 tools/build-zao-pills.py`。修改共用实现后须同时生成并审阅所有使用方，仓库检查会核对生成结果。文件格式、迁移、恢复、回滚及逐插件性能状态见[性能审计](../docs/plugin-performance-audit-2026-10-21.md)。
 
-`shared/RewardFrameBudget.cs` 通过主线程 AppDomain 中的整数数组让坦克奖励、科学家生成/初始化、武直/猜数字/每日奖励与每日被动进度写入共享帧槽，跨插件重载保留同一帧占用，不持有旧插件或游戏对象。修改后执行 `python3 tools/sync-reward-frame-budget.py`；它限制相关工作每帧处理量，不能限制 Rust 原生死亡流程或单次磁盘同步的耗时。
+`shared/RewardFrameBudget.cs` 通过主线程 AppDomain 中的整数数组让坦克奖励、科学家生成/初始化、油井退卡/派波、车队与列车部署/清理、移动战斗清理、回收缺失回执、武直/猜数字/每日奖励与每日被动进度写入等重活共享帧槽，跨插件重载保留同一帧占用，不持有旧插件或游戏对象。修改后执行 `python3 tools/sync-reward-frame-budget.py`；它限制相关工作每帧处理量，不能限制 Rust 原生死亡流程或单次磁盘同步的耗时。
 
 `shared/AccountSnapshot.cs` 统一本服对标准 Economics 余额文件的同步/流式核查。`python3 tools/sync-account-snapshot.py` 将其嵌入 DailyRewards 和 KittyRaidExtensions；它不修改账户值，也不替代提供方的保存 API。余额仍由 Economics 管理，完整文件的读取/保存成本须单独测量。
 
