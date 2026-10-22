@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("PlantLink", "OWALabuy", "0.2.3")]
+    [Info("PlantLink", "OWALabuy", "0.2.4")]
     [Description("Manual farm-floor linking and nearby planting assistance for PVE farms.")]
     public class PlantLink : RustPlugin
     {
@@ -38,7 +38,7 @@ namespace Oxide.Plugins
             public float LastFullNotice;
             public string LastSeedKey;
             public int PreferredBeltSlot;
-            public bool Building;
+            public bool Building, Scanning;
             public float LastBuildAttempt;
         }
 
@@ -233,49 +233,80 @@ namespace Oxide.Plugins
         private void ScanAll()
         {
             foreach (Session session in sessions.Values.ToArray())
-            {
-                BasePlayer player = session.Player;
-                if (player == null) continue;
-                if (!player.IsConnected) { sessions.Remove(player.userID); continue; }
-                if (player.IsDead()) { Close(player.userID, "Death"); continue; }
-                Item held = player.GetActiveItem();
-                if (held != null && !IsSeedOrCloneType(held)) { Close(player.userID, "Tool"); continue; }
-                if (Time.realtimeSinceStartup - session.LastActivity >= IdleSeconds) { Close(player.userID, "Idle"); continue; }
-                if (session.Plant && !IsPlantable(held) && session.LastSeedKey != null) TryRefill(session);
-                automaticDepth++;
-                try { ScanPlayer(session); }
-                finally { automaticDepth--; }
-            }
+                if (!session.Scanning && ScheduleSteps(ScanPlayer(session).GetEnumerator(), null)) session.Scanning = true;
         }
 
-        private void ScanPlayer(Session session)
+        private IEnumerable<int> ScanPlayer(Session session)
         {
             BasePlayer player = session.Player;
-            var planters = new List<PlanterBox>();
-            Vis.Entities(player.transform.position, session.Radius + 2f, planters);
-            planters.RemoveAll(p => p == null || p.IsDestroyed);
-            planters.Sort((a, b) => Vector3.SqrMagnitude(a.transform.position - player.transform.position)
-                .CompareTo(Vector3.SqrMagnitude(b.transform.position - player.transform.position)));
-            int operations = 0;
-            foreach (PlanterBox planter in planters)
+            try
             {
-                if (operations >= OperationsPerScan) break;
-                if (!CanUse(player, planter)) continue;
-                if (session.Collect != CollectMode.None && planter.children != null)
+                if (player == null) yield break;
+                if (!player.IsConnected) { sessions.Remove(player.userID); yield break; }
+                if (player.IsDead()) { Close(player.userID, "Death"); yield break; }
+                Item held = player.GetActiveItem();
+                if (held != null && !IsSeedOrCloneType(held)) { Close(player.userID, "Tool"); yield break; }
+                if (Time.realtimeSinceStartup - session.LastActivity >= IdleSeconds) { Close(player.userID, "Idle"); yield break; }
+                if (session.Plant && !IsPlantable(held) && session.LastSeedKey != null) TryRefill(session);
+                if (!CurrentSession(session)) yield break;
+                var planters = new List<PlanterBox>();
+                Vis.Entities(player.transform.position, session.Radius + 2f, planters);
+                yield return 0;
+                var ordered = new SortedDictionary<float, List<PlanterBox>>();
+                foreach (var candidate in planters)
                 {
-                    var plants = planter.children.OfType<GrowableEntity>().ToArray();
-                    Array.Sort(plants, (a, b) => Vector3.SqrMagnitude(a.transform.position - player.transform.position)
-                        .CompareTo(Vector3.SqrMagnitude(b.transform.position - player.transform.position)));
-                    foreach (GrowableEntity crop in plants)
+                    if (!CurrentSession(session)) yield break;
+                    if (candidate != null && !candidate.IsDestroyed)
                     {
-                        if (operations >= OperationsPerScan) break;
-                        operations += CollectFromCrop(session, planter, crop, OperationsPerScan - operations);
-                        if (!sessions.ContainsKey(player.userID)) return;
+                        float distance = Vector3.SqrMagnitude(candidate.transform.position - player.transform.position);
+                        if (!ordered.TryGetValue(distance, out var bucket)) ordered.Add(distance, bucket = new List<PlanterBox>());
+                        bucket.Add(candidate);
+                    }
+                    yield return 0;
+                }
+                int operations = 0;
+                foreach (var bucket in ordered.Values)
+                foreach (PlanterBox planter in bucket)
+                {
+                    yield return 0;
+                    if (!CurrentSession(session)) yield break;
+                    if (operations >= OperationsPerScan) yield break;
+                    if (!CanUse(player, planter)) continue;
+                    if (session.Collect != CollectMode.None && planter.children != null)
+                    {
+                        var plants = planter.children.OfType<GrowableEntity>().ToArray();
+                        Array.Sort(plants, (a, b) => Vector3.SqrMagnitude(a.transform.position - player.transform.position)
+                            .CompareTo(Vector3.SqrMagnitude(b.transform.position - player.transform.position)));
+                        foreach (GrowableEntity crop in plants)
+                        {
+                            yield return 0;
+                            if (!CurrentSession(session)) yield break;
+                            if (operations >= OperationsPerScan) yield break;
+                            automaticDepth++;
+                            try { operations += CollectFromCrop(session, planter, crop, OperationsPerScan - operations); }
+                            finally { automaticDepth--; }
+                        }
+                    }
+                    if (session.Plant && operations < OperationsPerScan)
+                    {
+                        yield return 0;
+                        if (!CurrentSession(session)) yield break;
+                        automaticDepth++;
+                        try { operations += PlantInPlanter(session, planter, OperationsPerScan - operations); }
+                        finally { automaticDepth--; }
                     }
                 }
-                if (session.Plant && operations < OperationsPerScan)
-                    operations += PlantInPlanter(session, planter, OperationsPerScan - operations);
             }
+            finally { session.Scanning = false; }
+        }
+        private bool CurrentSession(Session session)
+        {
+            Session current; var player = session.Player;
+            if (player == null || !player.IsConnected || player.IsDead() ||
+                !sessions.TryGetValue(player.userID, out current) || current != session) return false;
+            if (Time.realtimeSinceStartup - session.LastActivity >= IdleSeconds)
+            { Close(player.userID, "Idle"); return false; }
+            return player.GetActiveItem() == null || IsSeedOrCloneType(player.GetActiveItem());
         }
 
         private int CollectFromCrop(Session session, PlanterBox planter, GrowableEntity crop, int limit)
@@ -551,7 +582,20 @@ namespace Oxide.Plugins
         private const int AttemptsPerTick = 8;
         private const int GlobalAttemptsPerTick = 64;
         private const string RecoveryHandoff = "kitty.plantlink.retained-items";
-        private int nextBatch;
+        private const int PreparationStepsPerFrame = 128, MaximumScheduledJobs = 256;
+        private readonly Queue<StepJob> stepJobs = new Queue<StepJob>();
+        private readonly HashSet<ulong> pendingPreviews = new HashSet<ulong>();
+        // Iterator values: 0 = preparation/maintenance, 1 = floor attempt, 2 = wait for next frame.
+        private sealed class StepJob { public IEnumerator<int> Steps; public Batch Batch; public int Frame = -1, Attempts, ReadyFrame, Window = -1, WindowAttempts; }
+        private sealed class BuildingRevision { public int Readers; public long Value; }
+        private readonly Dictionary<uint, BuildingRevision> buildingRevisions = new Dictionary<uint, BuildingRevision>();
+        private sealed class FloorSearch { public readonly List<Geometry> Area = new List<Geometry>(); public bool TooLarge, Interrupted; public BuildingRevision Revision; public long Version; public BuildingManager.Building Building; }
+        private int workFrame = -1, frameSteps, frameAttempts, scheduledJobs;
+        private double frameMilliseconds;
+        private int executionWindow, windowAttempts;
+        private float nextExecutionWindow;
+        private float lastMaintenance = -1;
+        private bool runningSteps, maintenanceQueued;
         private static PlantLink linkInstance;
         private Harmony linkHarmony;
         private bool linkingReady;
@@ -562,6 +606,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, Trigger> pendingTriggers = new Dictionary<ulong, Trigger>();
         private readonly Dictionary<ulong, Batch> batches = new Dictionary<ulong, Batch>();
         private readonly List<FailedDrop> failedDrops = new List<FailedDrop>();
+        private readonly HashSet<Item> failedDropItems = new HashSet<Item>();
         private static readonly FieldInfo HarvestCounter = AccessTools.Field(typeof(GrowableEntity), "harvests");
 
         [Flags] private enum LinkAction { Harvest = 1, Clone = 2, Plant = 4, Clear = 8 }
@@ -587,6 +632,8 @@ namespace Oxide.Plugins
         private sealed class Batch
         {
             public Trigger Trigger; public uint Building; public float Height; public float Started;
+            public BuildingRevision Revision; public long Version; public BuildingManager.Building SceneBuilding;
+            public bool Prepared, Finishing; public string FinishReason; public List<Geometry> DiscoveredArea; public Vector3 RootPosition; public Quaternion RootRotation;
             public readonly List<Work> Work = new List<Work>(); public int Cursor;
             public readonly Dictionary<PlanterBox, Geometry> Area = new Dictionary<PlanterBox, Geometry>();
             public int Planters, Harvested, Cloned, Cleared, Planted, Skipped, Remaining, InBag, Dropped;
@@ -618,6 +665,8 @@ namespace Oxide.Plugins
                 LinkPatch(AccessTools.Method(typeof(Planner), "HasLineOfSight", new[] { typeof(Construction.Placement).MakeByRefType(), typeof(Construction), typeof(Construction.Target) }), nameof(PlacementLosPre));
                 LinkPatch(AccessTools.Method(typeof(Construction), "UpdatePlacement", new[] { typeof(Transform), typeof(Construction), typeof(Construction.Target).MakeByRefType() }),
                     nameof(PlacementPre), finalizer: nameof(PlacementFinal), transpiler: nameof(PlacementDistancePatch));
+                LinkPatch(AccessTools.Method(typeof(BuildingManager.Building), "AddDecayEntity", new[] { typeof(DecayEntity) }), postfix: nameof(BuildingChanged));
+                LinkPatch(AccessTools.Method(typeof(BuildingManager.Building), "RemoveDecayEntity", new[] { typeof(DecayEntity) }), postfix: nameof(BuildingChanged));
                 linkingReady = true;
             }
             catch (Exception ex)
@@ -625,7 +674,6 @@ namespace Oxide.Plugins
                 PrintError("PlantLink floor mode unavailable: " + ex.Message);
                 linkHarmony?.UnpatchAll(LinkPatchId); linkHarmony = null;
             }
-            timer.Every(.1f, RunBatches);
         }
 
         private void LinkPatch(MethodInfo method, string prefix = null, string postfix = null, string finalizer = null, string transpiler = null)
@@ -652,6 +700,7 @@ namespace Oxide.Plugins
                 ["SummaryHarvest"] = "harvested {0}", ["SummaryClone"] = "cloned {0}", ["SummaryClear"] = "cleared {0}", ["SummaryPlant"] = "planted {0}",
                 ["SummarySkipped"] = "skipped {0}", ["SummaryRemaining"] = "{0} empty slots remain", ["SummaryDropped"] = "{0} items dropped at your feet", ["SummaryEmpty"] = "No eligible crops.",
                 ["LinkPreview"] = "Linked farm: {0} planters, {1} empty slots.",
+                ["FarmBusy"] = "Farm changed during the preview. Try again.",
                 ["LinkNoFarm"] = "Look at an accessible planter on a building floor or foundation.",
                 ["LinkSummary"] = "PlantLink: {0} planters; harvested {1}, cloned {2}, cleared {3}, planted {4}; skipped {5}, unfilled {6}. Bag +{7}, dropped {8}. {9}",
                 ["ModeSwitch"] = "mode changed", ["SeedChanged"] = "held seed or tool changed", ["NoSeeds"] = "matching carried seeds exhausted",
@@ -672,6 +721,7 @@ namespace Oxide.Plugins
                 ["SummaryHarvest"] = "收获{0}株", ["SummaryClone"] = "取克隆{0}株", ["SummaryClear"] = "清理{0}株", ["SummaryPlant"] = "种植{0}株",
                 ["SummarySkipped"] = "跳过{0}株", ["SummaryRemaining"] = "剩余{0}个空位", ["SummaryDropped"] = "{0}份产物掉在脚边", ["SummaryEmpty"] = "没有符合条件的作物。",
                 ["LinkPreview"] = "联动范围：{0}个盆，{1}个空位。",
+                ["FarmBusy"] = "预览时农田发生变化，请重试。",
                 ["LinkNoFarm"] = "请看向有权操作、位于建筑楼面或地基上的种植盆。",
                 ["LinkSummary"] = "种植联动：{0} 盆；收获 {1} 株、克隆 {2} 株、清理 {3} 株、种植 {4} 株；跳过 {5}、未填 {6}。入包 +{7}、落地 {8}。{9}",
                 ["ModeSwitch"] = "切换了模式", ["SeedChanged"] = "切换了种苗或工具", ["NoSeeds"] = "随身匹配种苗已用尽",
@@ -755,13 +805,6 @@ namespace Oxide.Plugins
             if (mode != null && floors.TryGetValue(mode.Player.userID, out current) && current == mode)
                 mode.LastActivity = Time.realtimeSinceStartup;
         }
-        private void ExpireFloorModes()
-        {
-            foreach (var mode in floors.Values.ToArray())
-                if (Time.realtimeSinceStartup - mode.LastActivity >= IdleSeconds)
-                    DisableFloor(mode.Player.userID, "Idle", true);
-        }
-
         private Trigger Capture(GrowableEntity crop, BasePlayer player, LinkAction action)
         {
             FloorMode mode;
@@ -873,7 +916,7 @@ namespace Oxide.Plugins
             context.Failed = true;
             if (__instance != null && !__instance.IsRemoved() && __instance.parent == null && __instance.amount > 0)
             {
-                if (!p.failedDrops.Any(d => d.Item == __instance))
+                if (p.failedDropItems.Add(__instance))
                     p.failedDrops.Add(new FailedDrop { Item = __instance, Player = context.Player, Position = context.Player.transform.position + Vector3.up * .25f });
                 p.PrintError("PlantLink output drop failed; batch stopped and original item retained for retry.");
             }
@@ -1043,42 +1086,92 @@ namespace Oxide.Plugins
         {
             if (!TryFloorRange(current.Polygon, NeighborGap + .0001f, out var range))
             { foreach (var node in nodes) yield return node; yield break; }
+            // Null steps retain the budget charge for duplicate entries in overlapping cells.
             var visited = new HashSet<Geometry>();
-            foreach (var node in fallback) if (visited.Add(node)) yield return node;
+            foreach (var node in fallback) yield return visited.Add(node) ? node : null;
             for (int x = range.MinX; x <= range.MaxX; x++) for (int y = range.MinY; y <= range.MaxY; y++)
                 if (cells.TryGetValue(FloorCell(x, y), out var entries))
-                    foreach (var node in entries) if (visited.Add(node)) yield return node;
+                    foreach (var node in entries) yield return visited.Add(node) ? node : null;
         }
-        private List<Geometry> FindFloor(BasePlayer player, PlanterBox root, out bool tooLarge)
+        private IEnumerable<int> FindFloor(BasePlayer player, PlanterBox root, FloorSearch search)
         {
-            tooLarge = false; Geometry start = ReadGeometry(root);
-            if (start == null || !CanUseFloor(player, root)) return new List<Geometry>();
+            Geometry start = ReadGeometry(root);
+            yield return 0;
+            if (start == null || !CanUseFloor(player, root)) yield break;
+            if (!buildingRevisions.TryGetValue(start.Building, out var revision))
+                buildingRevisions.Add(start.Building, revision = new BuildingRevision());
+            revision.Readers++;
             var nodes = new List<Geometry>();
-            var building = BuildingManager.server.GetBuilding(start.Building);
-            var candidates = building == null ? Enumerable.Empty<PlanterBox>() : building.decayEntities.OfType<PlanterBox>();
-            foreach (var planter in candidates)
+            try
             {
-                if (planter == null || planter.IsDestroyed || planter.buildingID != start.Building) continue;
-                float probeTop = planter.transform.position.y + SupportProbeUp;
-                if (probeTop + .01f < start.Height - FloorTolerance || probeTop - SupportProbeLength - .01f > start.Height + FloorTolerance) continue;
-                if (!CanUseFloor(player, planter)) continue;
-                Geometry node = planter == root ? start : ReadGeometry(planter);
-                if (node != null && node.Building == start.Building && Math.Abs(node.Height - start.Height) <= FloorTolerance) nodes.Add(node);
-            }
-            var cells = new Dictionary<long, List<Geometry>>(); var fallback = new List<Geometry>();
-            foreach (var node in nodes) IndexFloorNode(cells, fallback, node);
-            var result = new List<Geometry> { start }; var seen = new HashSet<PlanterBox> { root }; var queue = new Queue<Geometry>(); queue.Enqueue(start);
-            while (queue.Count > 0)
-            {
-                Geometry current = queue.Dequeue();
-                foreach (Geometry next in NearbyFloorNodes(cells, fallback, nodes, current))
+                int retries = 0;
+                long stableVersion = 0; BuildingManager.Building stableBuilding = null;
+                while (true)
                 {
-                    if (seen.Contains(next.Planter) || PolygonGap(current.Polygon, next.Polygon) > NeighborGap + .0001f) continue;
-                    seen.Add(next.Planter); result.Add(next); queue.Enqueue(next);
-                    if (result.Count > MaxLinkedPlanters) { tooLarge = true; return new List<Geometry>(); }
+                    bool changed = false;
+                    long version = revision.Value;
+                    nodes.Clear();
+                    var building = BuildingManager.server.GetBuilding(start.Building);
+                    var candidates = building == null ? Enumerable.Empty<BaseEntity>() : building.decayEntities.Cast<BaseEntity>();
+                    using (var iterator = candidates.GetEnumerator())
+                        while (true)
+                        {
+                            if (revision.Value != version || BuildingManager.server.GetBuilding(start.Building) != building) { changed = true; break; }
+                            bool more;
+                            try { more = iterator.MoveNext(); }
+                            catch (InvalidOperationException) { changed = true; more = false; }
+                            if (!more) break;
+                            var planter = iterator.Current as PlanterBox;
+                            yield return 0;
+                            if (revision.Value != version || BuildingManager.server.GetBuilding(start.Building) != building) { changed = true; break; }
+                            if (planter == null || planter.IsDestroyed || planter.buildingID != start.Building) continue;
+                            float probeTop = planter.transform.position.y + SupportProbeUp;
+                            if (probeTop + .01f < start.Height - FloorTolerance || probeTop - SupportProbeLength - .01f > start.Height + FloorTolerance) continue;
+                            if (!CanUseFloor(player, planter)) continue;
+                            Geometry node = planter == root ? start : ReadGeometry(planter);
+                            if (node != null && node.Building == start.Building && Math.Abs(node.Height - start.Height) <= FloorTolerance) nodes.Add(node);
+                        }
+                    // Check after a real frame boundary, after native building maintenance finishes.
+                    if (!changed) { yield return 2; changed = revision.Value != version || BuildingManager.server.GetBuilding(start.Building) != building; }
+                    if (!changed) { stableVersion = version; stableBuilding = building; break; }
+                    if (++retries >= 3) { search.Interrupted = true; yield break; }
+                    // The live building set changed while we yielded. Discard the partial pass;
+                    // retry from its current set instead of acting on incomplete connectivity.
+                    yield return 0;
                 }
+                var cells = new Dictionary<long, List<Geometry>>(); var fallback = new List<Geometry>();
+                foreach (var node in nodes)
+                {
+                    if (revision.Value != stableVersion || BuildingManager.server.GetBuilding(start.Building) != stableBuilding)
+                    { search.Interrupted = true; yield break; }
+                    IndexFloorNode(cells, fallback, node); yield return 0;
+                }
+                var result = new List<Geometry> { start }; var seen = new HashSet<PlanterBox> { root }; var queue = new Queue<Geometry>(); queue.Enqueue(start);
+                while (queue.Count > 0)
+                {
+                    Geometry current = queue.Dequeue();
+                    foreach (Geometry next in NearbyFloorNodes(cells, fallback, nodes, current))
+                    {
+                        yield return 0;
+                        if (revision.Value != stableVersion || BuildingManager.server.GetBuilding(start.Building) != stableBuilding)
+                        { search.Interrupted = true; yield break; }
+                        if (next == null || seen.Contains(next.Planter) || PolygonGap(current.Polygon, next.Polygon) > NeighborGap + .0001f) continue;
+                        seen.Add(next.Planter); result.Add(next); queue.Enqueue(next);
+                        if (result.Count > MaxLinkedPlanters) { search.TooLarge = true; yield break; }
+                    }
+                }
+                if (revision.Value != stableVersion || BuildingManager.server.GetBuilding(start.Building) != stableBuilding)
+                { search.Interrupted = true; yield break; }
+                // Only the connected result is sorted; its size is limited to 512.
+                search.Revision = revision; search.Version = stableVersion; search.Building = stableBuilding;
+                search.Area.AddRange(result.OrderBy(n => Vector3.SqrMagnitude(n.Planter.transform.position - root.transform.position)).ThenBy(n => n.Planter.net.ID.Value));
             }
-            return result.OrderBy(n => Vector3.SqrMagnitude(n.Planter.transform.position - root.transform.position)).ThenBy(n => n.Planter.net.ID.Value).ToList();
+            finally { if (--revision.Readers == 0) buildingRevisions.Remove(start.Building); }
+        }
+        private static void BuildingChanged(BuildingManager.Building __instance)
+        {
+            var p = linkInstance;
+            if (p != null && __instance != null && p.buildingRevisions.TryGetValue(__instance.ID, out var revision)) revision.Value++;
         }
         private void PreviewFloor(BasePlayer player)
         {
@@ -1091,11 +1184,25 @@ namespace Oxide.Plugins
                 // The first solid hit decides the target; do not preview through a wall.
                 break;
             }
-            bool tooLarge; var area = FindFloor(player, root, out tooLarge);
-            if (tooLarge) { Say(player, "AreaTooLarge"); return; }
-            if (area.Count == 0) { Say(player, "LinkNoFarm"); return; }
-            int empty = area.Sum(g => FemaleSockets(g.Planter).Count(s => !g.Planter.IsOccupied(s)));
-            Say(player, "LinkPreview", area.Count, empty, NeighborGap, FloorTolerance);
+            if (!pendingPreviews.Add(player.userID)) return;
+            if (!ScheduleSteps(PreviewSteps(player, root).GetEnumerator(), null)) pendingPreviews.Remove(player.userID);
+        }
+        private IEnumerable<int> PreviewSteps(BasePlayer player, PlanterBox root)
+        {
+            try
+            {
+                var search = new FloorSearch();
+                foreach (int step in FindFloor(player, root, search))
+                { if (player == null || !player.IsConnected || player.IsDead()) yield break; yield return step; }
+                if (search.Interrupted) { Say(player, "FarmBusy"); yield break; }
+                if (search.TooLarge) { Say(player, "AreaTooLarge"); yield break; }
+                if (search.Area.Count == 0) { Say(player, "LinkNoFarm"); yield break; }
+                int empty = 0;
+                foreach (var node in search.Area)
+                { if (CanUseFloor(player, node.Planter)) empty += FemaleSockets(node.Planter).Count(s => !node.Planter.IsOccupied(s)); yield return 0; }
+                Say(player, "LinkPreview", search.Area.Count, empty, NeighborGap, FloorTolerance);
+            }
+            finally { pendingPreviews.Remove(player.userID); }
         }
         private static Socket_Base[] FemaleSockets(PlanterBox planter) => (PrefabAttribute.server.FindAll<Socket_Base>(planter.prefabID) ?? new Socket_Base[0]).Where(s => s != null && s.female).ToArray();
 
@@ -1103,12 +1210,8 @@ namespace Oxide.Plugins
         {
             BasePlayer player = trigger.Player; FloorMode mode;
             if (!linkingReady || !player.IsConnected || player.IsDead() || !floors.TryGetValue(player.userID, out mode) || mode != trigger.Mode || batches.ContainsKey(player.userID)) return;
-            bool tooLarge; var area = FindFloor(player, trigger.Root, out tooLarge);
-            if (tooLarge) { Say(player, "AreaTooLarge"); return; }
-            if (area.Count == 0) { Say(player, "LinkNoFarm"); return; }
-            var batch = new Batch { Trigger = trigger, Building = area.First(g => g.Planter == trigger.Root).Building, Height = area.First(g => g.Planter == trigger.Root).Height,
-                Planters = area.Count, Started = Time.realtimeSinceStartup, BeltSlot = trigger.BeltSlot };
-            foreach (var node in area) batch.Area.Add(node.Planter, node);
+            var batch = new Batch { Trigger = trigger, Started = Time.realtimeSinceStartup, BeltSlot = trigger.BeltSlot,
+                RootPosition = trigger.Root.transform.position, RootRotation = trigger.Root.transform.rotation };
             if (trigger.Action == LinkAction.Plant)
             {
                 batch.Planted = 1;
@@ -1116,8 +1219,6 @@ namespace Oxide.Plugins
                 batch.ExpectedAfterExhaustion = trigger.SelectedAfter;
                 if (player.GetActiveItem() != trigger.SelectedAfter) batch.StopReason = "SeedChanged";
                 if (player.IsInCreativeMode) batch.StopReason = "Creative";
-                foreach (Geometry node in area) foreach (var socket in FemaleSockets(node.Planter))
-                    if (!node.Planter.IsOccupied(socket)) batch.Work.Add(new Work { Planter = node.Planter, Socket = socket, Action = LinkAction.Plant });
             }
             else
             {
@@ -1127,11 +1228,47 @@ namespace Oxide.Plugins
                 batch.InBag = Math.Max(0, CarriedAmount(player) - trigger.InventoryBefore);
                 batch.Dropped = trigger.Output.Dropped;
                 if (trigger.Output.Failed) batch.StopReason = "DeliveryFailed";
+            }
+            batches[player.userID] = batch;
+            if (!ScheduleSteps(PrepareBatch(batch).GetEnumerator(), batch)) FinishBatch(batch, "BatchInterrupted");
+        }
+        private IEnumerable<int> PrepareBatch(Batch batch)
+        {
+            var trigger = batch.Trigger; var player = trigger.Player;
+            var search = new FloorSearch();
+            foreach (int step in FindFloor(player, trigger.Root, search))
+            {
+                if (!PreparingBatch(batch)) { FinishBatch(batch, batch.StopReason ?? "AreaChanged"); yield break; }
+                yield return step;
+            }
+            if (search.Interrupted) { FinishBatch(batch, "AreaChanged"); yield break; }
+            if (search.TooLarge || search.Area.Count == 0)
+            {
+                batches.Remove(player.userID);
+                Say(player, search.TooLarge ? "AreaTooLarge" : "LinkNoFarm"); yield break;
+            }
+            var area = search.Area; batch.DiscoveredArea = area;
+            batch.Revision = search.Revision; batch.Version = search.Version; batch.SceneBuilding = search.Building;
+            batch.Revision.Readers++; buildingRevisions[batch.SceneBuilding.ID] = batch.Revision;
+            var root = area.First(n => n.Planter == trigger.Root);
+            batch.Building = root.Building; batch.Height = root.Height; batch.Planters = area.Count;
+            foreach (var node in area) { batch.Area.Add(node.Planter, node); yield return 0; }
+            if (trigger.Action == LinkAction.Plant)
+            {
+                foreach (Geometry node in area) foreach (var socket in FemaleSockets(node.Planter))
+                {
+                    if (!node.Planter.IsOccupied(socket)) batch.Work.Add(new Work { Planter = node.Planter, Socket = socket, Action = LinkAction.Plant });
+                    yield return 0;
+                }
+            }
+            else
+            {
                 foreach (Geometry node in area)
                 {
                     if (node.Planter.children == null) continue;
                     foreach (var crop in node.Planter.children.OfType<GrowableEntity>().OrderBy(c => c.net.ID.Value).ToArray())
                     {
+                        yield return 0;
                         if (crop == null || crop.IsDestroyed || CropKey(crop) != trigger.Key) continue;
                         if (crop == trigger.Crop)
                         {
@@ -1148,14 +1285,35 @@ namespace Oxide.Plugins
                     }
                 }
             }
-            batches[player.userID] = batch;
-            if (batch.StopReason != null) FinishBatch(batch, batch.StopReason);
+            batch.Prepared = true;
+            yield return 0;
+            while (batches.TryGetValue(player.userID, out var current) && current == batch)
+            {
+                if (!ValidBatch(batch)) { FinishBatch(batch, batch.StopReason ?? "AreaChanged"); yield break; }
+                if (batch.Cursor >= batch.Work.Count) { FinishBatch(batch, "BatchDone"); yield break; }
+                Work work = batch.Work[batch.Cursor++];
+                if (!ValidWork(batch, work)) batch.Skipped++;
+                else if (work.Action == LinkAction.Plant) PlantLinked(batch, work); else CollectLinked(batch, work);
+                yield return 1;
+            }
+        }
+        private bool PreparingBatch(Batch batch)
+        {
+            var p = batch.Trigger.Player;
+            return p != null && p.IsConnected && !p.IsDead() && batch.StopReason == null &&
+                batches.TryGetValue(p.userID, out var current) && current == batch &&
+                floors.TryGetValue(p.userID, out var mode) && mode == batch.Trigger.Mode &&
+                Time.realtimeSinceStartup - batch.Started <= 180f && Time.realtimeSinceStartup - mode.LastActivity < IdleSeconds && CanUseFloor(p, batch.Trigger.Root) &&
+                Vector3.Distance(batch.RootPosition, batch.Trigger.Root.transform.position) <= .05f &&
+                Quaternion.Angle(batch.RootRotation, batch.Trigger.Root.transform.rotation) <= 1f;
         }
         private bool ValidBatch(Batch batch)
         {
             var player = batch.Trigger.Player; FloorMode mode;
             if (player == null || !player.IsConnected || player.IsDead() ||
+                batch.Revision == null || batch.Revision.Value != batch.Version || BuildingManager.server.GetBuilding(batch.Building) != batch.SceneBuilding ||
                 !floors.TryGetValue(player.userID, out mode) || mode != batch.Trigger.Mode || batch.StopReason != null ||
+                Time.realtimeSinceStartup - mode.LastActivity >= IdleSeconds ||
                 !CanUseFloor(player, batch.Trigger.Root) || Time.realtimeSinceStartup - batch.Started > 180f) return false;
             var root = ReadGeometry(batch.Trigger.Root, false); Geometry original;
             return root != null && batch.Area.TryGetValue(batch.Trigger.Root, out original) &&
@@ -1170,28 +1328,80 @@ namespace Oxide.Plugins
                 Vector3.Distance(node.Position, original.Position) <= .05f && Quaternion.Angle(node.Rotation, original.Rotation) <= 1f &&
                 node.Building == batch.Building && Math.Abs(node.Height - batch.Height) <= FloorTolerance;
         }
+        private bool ScheduleSteps(IEnumerator<int> steps, Batch batch)
+        {
+            if (scheduledJobs >= MaximumScheduledJobs) { steps.Dispose(); return false; }
+            scheduledJobs++;
+            stepJobs.Enqueue(new StepJob { Steps = steps, Batch = batch }); return true;
+        }
+        private void MaintainLinking()
+        {
+            if (!maintenanceQueued && ScheduleSteps(MaintenanceSteps().GetEnumerator(), null)) maintenanceQueued = true;
+        }
+        private IEnumerable<int> MaintenanceSteps()
+        {
+            try
+            {
+                foreach (int step in RetryDropSteps()) yield return step;
+                foreach (var mode in floors.Values.ToArray())
+                {
+                    if (Time.realtimeSinceStartup - mode.LastActivity >= IdleSeconds)
+                        DisableFloor(mode.Player.userID, "Idle", true);
+                    yield return 0;
+                }
+            }
+            finally { maintenanceQueued = false; }
+        }
+        private void OnTick() => RunBatches();
         private void RunBatches()
         {
-            RetryDrops();
-            ExpireFloorModes();
-            var active = batches.Values.ToArray();
-            if (active.Length == 0) return;
-            int start = nextBatch++ % active.Length, globalAttempts = 0;
-            var workClock = System.Diagnostics.Stopwatch.StartNew();
-            foreach (var batch in active.Skip(start).Concat(active.Take(start)))
+            if (runningSteps) return;
+            if (Time.realtimeSinceStartup - lastMaintenance >= .1f) { lastMaintenance = Time.realtimeSinceStartup; MaintainLinking(); }
+            if (workFrame != Time.frameCount)
+            { workFrame = Time.frameCount; frameSteps = frameAttempts = 0; frameMilliseconds = 0; }
+            // Preserve the original 0.1 s / 8 per player / 64 total execution cadence.
+            // Preparation and maintenance can use the intervening frames.
+            if (Time.realtimeSinceStartup + .0001f >= nextExecutionWindow)
+            { executionWindow++; windowAttempts = 0; nextExecutionWindow = Time.realtimeSinceStartup + .1f; }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            runningSteps = true;
+            int blocked = 0;
+            try
             {
-                if (globalAttempts >= GlobalAttemptsPerTick || workClock.Elapsed.TotalMilliseconds >= 2) break;
-                if (!ValidBatch(batch)) { FinishBatch(batch, batch.StopReason ?? "AreaChanged"); continue; }
-                int attempts = 0;
-                while (batch.Cursor < batch.Work.Count && attempts++ < AttemptsPerTick && globalAttempts < GlobalAttemptsPerTick && batch.StopReason == null && workClock.Elapsed.TotalMilliseconds < 2)
+                while (stepJobs.Count > 0 && frameSteps < PreparationStepsPerFrame && frameMilliseconds + clock.Elapsed.TotalMilliseconds < 2)
                 {
-                    globalAttempts++;
-                    Work work = batch.Work[batch.Cursor++];
-                    if (!ValidWork(batch, work)) { batch.Skipped++; continue; }
-                    if (work.Action == LinkAction.Plant) PlantLinked(batch, work); else CollectLinked(batch, work);
+                    var job = stepJobs.Dequeue();
+                    if (job.Frame != workFrame) { job.Frame = workFrame; job.Attempts = 0; }
+                    if (job.Window != executionWindow) { job.Window = executionWindow; job.WindowAttempts = 0; }
+                    if (job.Batch != null && (!batches.TryGetValue(job.Batch.Trigger.Player.userID, out var current) || current != job.Batch))
+                    {
+                        job.Steps.Dispose();
+                        if (!job.Batch.Finishing) { scheduledJobs--; continue; }
+                        job.Steps = FinishBatchSteps(job.Batch).GetEnumerator(); job.Batch = null;
+                    }
+                    if (job.ReadyFrame > workFrame || job.Batch?.Prepared == true && (job.Attempts >= AttemptsPerTick || frameAttempts >= GlobalAttemptsPerTick || job.WindowAttempts >= AttemptsPerTick || windowAttempts >= GlobalAttemptsPerTick))
+                    { stepJobs.Enqueue(job); if (++blocked >= stepJobs.Count) break; continue; }
+                    blocked = 0; frameSteps++;
+                    bool more = false;
+                    try
+                    {
+                        more = job.Steps.MoveNext();
+                        if (more && job.Steps.Current == 1) { job.Attempts++; frameAttempts++; job.WindowAttempts++; windowAttempts++; }
+                        if (more && job.Steps.Current == 2) job.ReadyFrame = workFrame + 1;
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintError("PlantLink queued operation failed: " + ex.Message);
+                        if (job.Batch != null) FinishBatch(job.Batch, job.Batch.StopReason ?? "BatchInterrupted");
+                    }
+                    if (job.Batch?.Finishing == true)
+                    {
+                        job.Steps.Dispose(); job.Steps = FinishBatchSteps(job.Batch).GetEnumerator(); job.Batch = null; more = true;
+                    }
+                    if (more) stepJobs.Enqueue(job); else { job.Steps.Dispose(); scheduledJobs--; }
                 }
-                if (batch.StopReason != null || batch.Cursor >= batch.Work.Count) FinishBatch(batch, batch.StopReason ?? "BatchDone");
             }
+            finally { frameMilliseconds += clock.Elapsed.TotalMilliseconds; runningSteps = false; }
         }
         private void CollectLinked(Batch batch, Work work)
         {
@@ -1279,28 +1489,64 @@ namespace Oxide.Plugins
         }
         private void FinishBatch(Batch batch, string reason)
         {
+            if (batch.Finishing) return;
             batches.Remove(batch.Trigger.Player.userID);
-            batch.Remaining = batch.Trigger.Action == LinkAction.Plant ? batch.Area.Keys
-                .Where(p => p != null && !p.IsDestroyed)
-                .Sum(p => FemaleSockets(p).Count(s => !p.IsOccupied(s))) : 0;
+            batch.Finishing = true; batch.FinishReason = reason;
+            if (batch.Revision != null)
+            {
+                if (--batch.Revision.Readers == 0) buildingRevisions.Remove(batch.SceneBuilding.ID);
+                batch.Revision = null;
+            }
+            // The queued job becomes the summary scan; no second queue entry is allocated.
+            // Unload sends the existing mode-close notice and releases these references directly.
+            if (linkingReady && batch.Area.Count == 0)
+                SayBatchSummary(batch);
+        }
+        private IEnumerable<int> FinishBatchSteps(Batch batch)
+        {
+            batch.Remaining = 0;
+            if (batch.Trigger.Action == LinkAction.Plant)
+                foreach (var node in batch.DiscoveredArea ?? Enumerable.Empty<Geometry>())
+                {
+                    var planter = node.Planter;
+                    if (planter != null && !planter.IsDestroyed)
+                        batch.Remaining += FemaleSockets(planter).Count(socket => !planter.IsOccupied(socket));
+                    yield return 0;
+                }
+            if (batch.Area.Count > 0) SayBatchSummary(batch);
+        }
+        private void SayBatchSummary(Batch batch)
+        {
             var player = batch.Trigger.Player;
             if (player != null && player.IsConnected)
                 Say(player, "LinkSummary", batch.Planters, batch.Harvested, batch.Cloned, batch.Cleared, batch.Planted,
-                    batch.Skipped, batch.Remaining, batch.InBag, batch.Dropped, Text(player, reason));
+                    batch.Skipped, batch.Remaining, batch.InBag, batch.Dropped, Text(player, batch.FinishReason));
         }
-        private void RetryDrops()
+        private IEnumerable<int> RetryDropSteps()
         {
-            foreach (var pending in failedDrops.ToArray())
+            // Appending new retained items does not invalidate this bounded pass.
+            // Only this main-thread iterator removes entries while it is active.
+            for (int i = failedDrops.Count - 1; i >= 0; i--)
             {
-                if (pending.Item == null || pending.Item.IsRemoved() || pending.Item.parent != null || pending.Item.amount <= 0)
-                { failedDrops.Remove(pending); continue; }
-                Vector3 position = pending.Player != null && pending.Player.IsConnected ? pending.Player.transform.position + Vector3.up * .25f : pending.Position;
-                int amount = pending.Item.amount;
-                if (pending.Item.Drop(position, Vector3.zero) != null)
+                var pending = failedDrops[i];
+                bool done = pending.Item == null || pending.Item.IsRemoved() || pending.Item.parent != null || pending.Item.amount <= 0;
+                if (!done)
                 {
-                    failedDrops.Remove(pending);
-                    if (pending.Player != null && pending.Player.IsConnected) Say(pending.Player, "LinkRecovered", amount);
+                    Vector3 position = pending.Player != null && pending.Player.IsConnected ? pending.Player.transform.position + Vector3.up * .25f : pending.Position;
+                    int amount = pending.Item.amount;
+                    if (pending.Item.Drop(position, Vector3.zero) != null)
+                    {
+                        done = true;
+                        if (pending.Player != null && pending.Player.IsConnected) Say(pending.Player, "LinkRecovered", amount);
+                    }
                 }
+                if (done)
+                {
+                    int last = failedDrops.Count - 1;
+                    failedDrops[i] = failedDrops[last]; failedDrops.RemoveAt(last);
+                    failedDropItems.Remove(pending.Item);
+                }
+                yield return 0;
             }
         }
         private void RestoreDropHandoff()
@@ -1309,22 +1555,23 @@ namespace Oxide.Plugins
             var retained = AppDomain.CurrentDomain.GetData(RecoveryHandoff) as object[][];
             if (retained == null) return;
             foreach (var row in retained)
-                if (row.Length == 3 && row[0] is Item && row[2] is Vector3)
+                if (row.Length == 3 && row[0] is Item && row[2] is Vector3 && failedDropItems.Add((Item)row[0]))
                     failedDrops.Add(new FailedDrop { Item = (Item)row[0], Player = row[1] as BasePlayer, Position = (Vector3)row[2] });
             AppDomain.CurrentDomain.SetData(RecoveryHandoff, null);
         }
         private void StopLinking()
         {
             linkingReady = false;
+            foreach (var job in stepJobs) job.Steps.Dispose();
+            stepJobs.Clear(); scheduledJobs = 0; pendingPreviews.Clear(); buildingRevisions.Clear(); maintenanceQueued = false;
             foreach (ulong id in floors.Keys.ToArray()) DisableFloor(id, "Reload", true);
             pendingTriggers.Clear();
-            RetryDrops();
             if (failedDrops.Count > 0)
             {
                 AppDomain.CurrentDomain.SetData(RecoveryHandoff, failedDrops.Select(d => new object[] { d.Item, d.Player, d.Position }).ToArray());
                 PrintError("PlantLink unload: original output items retained for the next load. Resolve failed drops before process shutdown.");
             }
-            failedDrops.Clear();
+            failedDrops.Clear(); failedDropItems.Clear();
             linkHarmony?.UnpatchAll(LinkPatchId); linkHarmony = null;
             delivery = null; plantScope = null; if (linkInstance == this) linkInstance = null;
         }
