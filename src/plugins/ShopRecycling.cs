@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.3.1")]
+    [Info("Shop Recycling", "OWALabuy", "0.3.2")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -109,6 +109,7 @@ namespace Oxide.Plugins
                 ["NoPermission"] = "You do not have permission to recycle items.",
                 ["Busy"] = "Processing. Please try again shortly.",
                 ["Pending"] = "Your previous sale needs review. Contact an admin; do not repeat the sale.",
+                ["Recovering"] = "Recycling is processing. Try again shortly.",
                 ["Empty"] = "No recyclable items, or the total is below 0.01 Cat Coins.",
                 ["SpaceSkipped"] = "Equipped guns were kept because your main inventory has insufficient space.",
                 ["PreviewTitle"] = "Combat loot recycling: main inventory only",
@@ -143,6 +144,7 @@ namespace Oxide.Plugins
                 ["NoPermission"] = "你没有商店回收权限。",
                 ["Busy"] = "回收正在处理，请稍后再试。",
                 ["Pending"] = "上一笔回收结果待核对，请联系管理员，勿重复出售。",
+                ["Recovering"] = "回收处理中，请稍后再试。",
                 ["Empty"] = "没有可回收物，或合计不足0.01猫币。",
                 ["SpaceSkipped"] = "带配件的枪因主背包空间不足已保留。",
                 ["PreviewTitle"] = "战后一键清包：仅主背包",
@@ -177,8 +179,12 @@ namespace Oxide.Plugins
         }
         private readonly Dictionary<string, Transaction> transactionsById = new Dictionary<string, Transaction>();
         private readonly Dictionary<string, int> transactionPositions = new Dictionary<string, int>();
-        private readonly Dictionary<string, HashSet<string>> pendingPlayers = new Dictionary<string, HashSet<string>>(), paidPlayers = new Dictionary<string, HashSet<string>>();
-        private readonly Dictionary<ulong, string> lockedItems = new Dictionary<ulong, string>();
+        private readonly Dictionary<string, HashSet<string>> pendingPlayers = new Dictionary<string, HashSet<string>>();
+        private readonly Dictionary<string, LinkedList<string>> paidPlayers = new Dictionary<string, LinkedList<string>>();
+        private readonly Dictionary<string, LinkedListNode<string>> paidPositions = new Dictionary<string, LinkedListNode<string>>();
+        private readonly Dictionary<ulong, HashSet<string>> lockedItems = new Dictionary<ulong, HashSet<string>>();
+        private readonly Dictionary<ulong, ulong> lockedItemPlayers = new Dictionary<ulong, ulong>();
+        private bool rebuildingTransactions;
         private readonly Dictionary<string, List<ulong>> indexedItems = new Dictionary<string, List<ulong>>();
         private readonly HashSet<string> completedTransactions = new HashSet<string>();
         private RecordJournal transactionJournal;
@@ -186,40 +192,97 @@ namespace Oxide.Plugins
         private void UnindexTransaction(Transaction tx)
         {
             if (pendingPlayers.TryGetValue(tx.Player, out var pending)) { pending.Remove(tx.Id); if (pending.Count == 0) pendingPlayers.Remove(tx.Player); }
-            if (paidPlayers.TryGetValue(tx.Player, out var paid)) { paid.Remove(tx.Id); if (paid.Count == 0) paidPlayers.Remove(tx.Player); }
+            bool wasPaid = paidPositions.TryGetValue(tx.Id, out var paidNode);
+            if (wasPaid)
+            {
+                var paid = paidNode.List; paid.Remove(paidNode); paidPositions.Remove(tx.Id);
+                if (paid.Count == 0) paidPlayers.Remove(tx.Player);
+            }
             if (indexedItems.TryGetValue(tx.Id, out var items)) foreach (ulong uid in items)
-                if (lockedItems.TryGetValue(uid, out var id) && id == tx.Id) lockedItems.Remove(uid);
+            {
+                if (lockedItems.TryGetValue(uid, out var references) && references.Remove(tx.Id) && references.Count == 0)
+                { lockedItems.Remove(uid); lockedItemPlayers.Remove(uid); }
+            }
             indexedItems.Remove(tx.Id); completedTransactions.Remove(tx.Id);
         }
         private void IndexTransaction(Transaction tx)
         {
+            bool wasIndexed = indexedItems.ContainsKey(tx.Id), wasPaid = paidPositions.ContainsKey(tx.Id);
             UnindexTransaction(tx);
             transactionsById[tx.Id] = tx;
             if (Completed(tx)) { completedTransactions.Add(tx.Id); return; }
             if (!pendingPlayers.TryGetValue(tx.Player, out var pending)) pendingPlayers.Add(tx.Player, pending = new HashSet<string>());
             pending.Add(tx.Id);
             if (tx.Phase == "Paid")
-            { if (!paidPlayers.TryGetValue(tx.Player, out var paid)) paidPlayers.Add(tx.Player, paid = new HashSet<string>()); paid.Add(tx.Id); }
+            { if (!paidPlayers.TryGetValue(tx.Player, out var paid)) paidPlayers.Add(tx.Player, paid = new LinkedList<string>()); paidPositions.Add(tx.Id, paid.AddLast(tx.Id)); }
             var items = new List<ulong>();
             foreach (var line in tx.Lines)
             {
-                if (lockedItems.TryGetValue(line.Uid, out var existing) && existing != tx.Id) throw new Exception("Duplicate unsettled item identity.");
-                lockedItems[line.Uid] = tx.Id; items.Add(line.Uid);
+                ulong player = ulong.Parse(tx.Player, CultureInfo.InvariantCulture);
+                if (lockedItemPlayers.TryGetValue(line.Uid, out ulong owner) && owner != player) throw new Exception("Shared recovery item has different owners.");
+                if (!lockedItems.TryGetValue(line.Uid, out var references))
+                { lockedItems.Add(line.Uid, references = new HashSet<string>()); lockedItemPlayers.Add(line.Uid, player); }
+                if (!references.Add(tx.Id)) throw new Exception("Duplicate item UID within a transaction.");
+                items.Add(line.Uid);
+                if (!rebuildingTransactions && references.Count > 1)
+                {
+                    if (!wasIndexed || !wasPaid || tx.Phase != "Paid") RecoveryChain(line.Uid);
+                    if (tx.Phase == "Paid" && !wasPaid) OrderPaidPlayer(tx.Player);
+                }
             }
             indexedItems[tx.Id] = items;
         }
         private void RebuildTransactions()
         {
-            transactionsById.Clear(); transactionPositions.Clear(); pendingPlayers.Clear(); paidPlayers.Clear(); lockedItems.Clear(); indexedItems.Clear(); completedTransactions.Clear();
+            transactionsById.Clear(); transactionPositions.Clear(); pendingPlayers.Clear(); paidPlayers.Clear(); paidPositions.Clear(); lockedItems.Clear(); lockedItemPlayers.Clear(); indexedItems.Clear(); completedTransactions.Clear();
+            rebuildingTransactions = true;
+            try
+            {
             foreach (var tx in ledger.Transactions)
             {
                 if (tx == null || string.IsNullOrEmpty(tx.Id) || transactionsById.ContainsKey(tx.Id) || !ulong.TryParse(tx.Player, out ulong player) || player == 0 ||
-                    tx.Lines == null || tx.Lines.Any(x => x == null || x.Uid == 0 || x.Amount <= 0 || x.OriginalAmount < x.Amount || string.IsNullOrEmpty(x.Shortname)) ||
+                    tx.Lines == null || tx.Lines.Where(x => x != null).Select(x => x.Uid).Distinct().Count() != tx.Lines.Count || tx.Lines.Any(x => x == null || x.Uid == 0 || x.Amount <= 0 || x.OriginalAmount < x.Amount || string.IsNullOrEmpty(x.Shortname)) ||
                     !new[] { "Prepared", "Crediting", "Paid", "Done", "SavedInProcess", "Review" }.Contains(tx.Phase) ||
                     double.IsNaN(tx.Amount) || double.IsInfinity(tx.Amount) || tx.Amount <= 0 || double.IsNaN(tx.Before) || double.IsInfinity(tx.Before) || double.IsNaN(tx.After) || double.IsInfinity(tx.After))
                     throw new Exception("Invalid transaction ledger identity or value.");
                 transactionPositions.Add(tx.Id, transactionPositions.Count); IndexTransaction(tx);
             }
+            }
+            finally { rebuildingTransactions = false; }
+            var ordered = new HashSet<string>();
+            foreach (var pair in lockedItems) if (pair.Value.Count > 1)
+            { var chain = RecoveryChain(pair.Key); ordered.Add(chain[0].Key.Player); }
+            foreach (string player in ordered) OrderPaidPlayer(player);
+        }
+        private static bool SameRecoveryIdentity(Line a, Line b) => a.Shortname == b.Shortname && a.Skin == b.Skin && (a.CustomName ?? "") == (b.CustomName ?? "");
+        private List<KeyValuePair<Transaction, Line>> RecoveryChain(ulong uid)
+        {
+            var chain = new List<KeyValuePair<Transaction, Line>>();
+            foreach (string id in lockedItems[uid])
+            {
+                var tx = transactionsById[id];
+                if (tx.Phase != "Paid" || tx.Lines.Count != 1) throw new Exception("Shared recovery UID requires confirmed paid single-item transactions; operator review needed.");
+                chain.Add(new KeyValuePair<Transaction, Line>(tx, tx.Lines[0]));
+            }
+            chain.Sort((a, b) => b.Value.OriginalAmount.CompareTo(a.Value.OriginalAmount));
+            for (int i = 1; i < chain.Count; i++)
+                if (chain[i].Key.Player != chain[0].Key.Player || !SameRecoveryIdentity(chain[0].Value, chain[i].Value) ||
+                    chain[i - 1].Value.OriginalAmount - chain[i - 1].Value.Amount != chain[i].Value.OriginalAmount)
+                    throw new Exception("Ambiguous shared recovery quantity/identity chain; original ledger retained.");
+            return chain;
+        }
+        private void OrderPaidPlayer(string player)
+        {
+            if (!paidPlayers.TryGetValue(player, out var paid) || paid.Count < 2) return;
+            var ordered = paid.ToList();
+            ordered.Sort((a, b) =>
+            {
+                var x = transactionsById[a]; var y = transactionsById[b];
+                ulong u = x.Lines.Count == 1 ? x.Lines[0].Uid : 0, v = y.Lines.Count == 1 ? y.Lines[0].Uid : 0;
+                int order = u.CompareTo(v);
+                return order != 0 ? order : u != 0 ? y.Lines[0].OriginalAmount.CompareTo(x.Lines[0].OriginalAmount) : transactionPositions[a].CompareTo(transactionPositions[b]);
+            });
+            paid.Clear(); foreach (string id in ordered) paidPositions[id] = paid.AddLast(id);
         }
         private void RemoveTransactionMemory(string id)
         {
@@ -241,6 +304,7 @@ namespace Oxide.Plugins
         }
         private void OnServerInitialized()
         {
+            StopRecoveries();
             ready = healthy = false;
             try
             {
@@ -274,11 +338,11 @@ namespace Oxide.Plugins
                 ledger.Transactions.RemoveAll(x => x.Phase == "Prepared");
                 RebuildTransactions(); transactionJournal.Checkpoint(WriteTransactionSnapshot, true);
                 healthy = ready = true;
-                foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList).ToArray()) Recover(player);
+                BeginColdRecoveries();
                 foreach (var player in BasePlayer.activePlayerList) RefreshInventoryButton(player);
                 if (settings.InventoryButton.Enabled) timer.Every(settings.InventoryButton.RefreshSeconds, RefreshInventoryButtons);
             }
-            catch (Exception e) { healthy = false; PrintError("Recycling closed: " + e.Message); }
+            catch (Exception e) { StopRecoveries(); healthy = false; PrintError("Recycling closed: " + e.Message); }
         }
         private void WriteTransactionSnapshot(long sequence)
         {
@@ -297,7 +361,9 @@ namespace Oxide.Plugins
             try
             {
                 if (!transactionPositions.ContainsKey(tx.Id)) transactionPositions.Add(tx.Id, ledger.Transactions.Count - 1);
-                IndexTransaction(tx); transactionJournal.Append("t:" + tx.Id, tx);
+                // A completed receipt releases its item locks only after the durable result.
+                if (Completed(tx)) { transactionJournal.Append("t:" + tx.Id, tx); IndexTransaction(tx); }
+                else { IndexTransaction(tx); transactionJournal.Append("t:" + tx.Id, tx); }
             }
             catch { healthy = false; throw; }
         }
@@ -367,6 +433,7 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
+            StopRecoveries();
             ready = false;
             if (healthy) try { transactionJournal?.Checkpoint(WriteTransactionSnapshot); } catch (Exception e) { healthy = false; PrintError(e.Message); }
             foreach (var player in BasePlayer.activePlayerList)
@@ -390,7 +457,8 @@ namespace Oxide.Plugins
                 return Msg("ServiceUnavailable", player);
             if (!permission.UserHasPermission(player.UserIDString, settings.Permission)) return Msg("NoPermission", player);
             if (SaveRestore.IsSaving || busy.Contains(player.userID)) return Msg("Busy", player);
-            if (pendingPlayers.ContainsKey(player.UserIDString)) return Msg("Pending", player);
+            if (pendingPlayers.TryGetValue(player.UserIDString, out var pending))
+                return Msg(missingRecoveryCounts.TryGetValue(player.UserIDString, out int missing) && missing == pending.Count ? "Recovering" : "Pending", player);
             return GUIShop.Call<string>("CheckRecyclingAccess", player);
         }
         private static double Payable(double value) { return Math.Floor(value * 100d + 0.00000001d) / 100d; }
@@ -604,16 +672,18 @@ namespace Oxide.Plugins
             }
             finally { busy.Remove(player.userID); RefreshInventoryButton(player); }
         }
-        private void Finish(BasePlayer player, Transaction tx, Dictionary<ulong, Item> restored = null)
+        private void Finish(BasePlayer player, Transaction tx, Dictionary<ulong, Item> restored = null, HashSet<ulong> absent = null)
         {
             var main = player.inventory.containerMain;
             var found = new List<KeyValuePair<Line, Item>>();
             foreach (var line in tx.Lines)
             {
+                if (absent != null && absent.Contains(line.Uid)) continue;
                 var item = new[] { main, player.inventory.containerBelt, player.inventory.containerWear }
-                    .Where(x => x != null).SelectMany(x => x.itemList).FirstOrDefault(x => x.uid.Value == line.Uid);
+                    .Where(x => x != null).SelectMany(x => x.itemList).FirstOrDefault(x => x != null && x.uid.Value == line.Uid && x.IsValid());
                 if (item == null && restored != null) restored.TryGetValue(line.Uid, out item);
                 if (item == null) continue; // Already consumed. Never recreate or re-credit.
+                if (item.uid.Value != line.Uid || !item.IsValid()) throw new Exception("Recovery item reference retired");
                 if (item.info.shortname != line.Shortname || item.skin != line.Skin || (item.name ?? "") != (line.CustomName ?? "")) throw new Exception("Recovery identity mismatch");
                 if (item.amount == line.OriginalAmount - line.Amount && line.Amount < line.OriginalAmount) continue;
                 if (item.amount != line.OriginalAmount) throw new Exception("Recovery quantity changed");
@@ -677,25 +747,244 @@ namespace Oxide.Plugins
             }
             main.MarkDirty();
         }
+        // The frame queue contains only owners/receipts proven to have no currently discoverable items.
+        // Actual item recovery remains synchronous: CanMoveItem is not a lock on native item consumption.
+        private const int MaximumRecoveryPlayers = 256;
+        private sealed class RecoveryObservation
+        {
+            public readonly Dictionary<ulong, Item> Items = new Dictionary<ulong, Item>();
+            public readonly Dictionary<string, HashSet<ulong>> Satisfied = new Dictionary<string, HashSet<ulong>>();
+            public readonly HashSet<string> Live = new HashSet<string>();
+        }
+        private readonly Queue<string> recoveryQueue = new Queue<string>();
+        private readonly HashSet<string> recoveryPlayers = new HashSet<string>();
+        private readonly HashSet<string> missingRecovery = new HashSet<string>();
+        private readonly Dictionary<string, int> missingRecoveryCounts = new Dictionary<string, int>();
+        private const int MaximumReceiptBatch = 32, ReceiptBatchBytes = 64 * 1024;
+        private int largestRecoveryBatch, oversizedRecoveryBatches;
+        private long largestRecoveryBytes;
+        private double maximumRecoveryPrepareMs;
+        private bool recoveryScheduled;
+        private int recoveryGeneration, recoveryOverflows;
+        private long recoveryWorldScans, recoveryItemVisits, recoveredTransactions, synchronousRecovered;
+        private double maximumRecoveryMs, maximumNativeRecoveryMs;
+        private void StopRecoveries()
+        {
+            recoveryGeneration++; recoveryScheduled = false;
+            recoveryQueue.Clear(); recoveryPlayers.Clear(); missingRecovery.Clear(); missingRecoveryCounts.Clear();
+        }
+        private void FreezeMissing(Transaction tx)
+        {
+            if (!missingRecovery.Add(tx.Id)) return;
+            missingRecoveryCounts.TryGetValue(tx.Player, out int count); missingRecoveryCounts[tx.Player] = count + 1;
+        }
+        private void RetireMissing(Transaction tx)
+        {
+            if (!missingRecovery.Remove(tx.Id)) return;
+            int count = missingRecoveryCounts[tx.Player];
+            if (count == 1) missingRecoveryCounts.Remove(tx.Player); else missingRecoveryCounts[tx.Player] = count - 1;
+        }
+        private bool RecoveryWorldMatches() => ledger != null && SaveRestore.SaveCreatedTime != default(DateTime) &&
+            ledger.Map == SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);
+        private void QueueRecovery(string player)
+        {
+            if (!ready || !healthy || !paidPlayers.TryGetValue(player, out var paid) || paid.Count == 0 ||
+                !missingRecoveryCounts.TryGetValue(player, out int frozen) || frozen != paid.Count || recoveryPlayers.Contains(player)) return;
+            if (recoveryPlayers.Count >= MaximumRecoveryPlayers)
+            {
+                recoveryOverflows++;
+                foreach (string id in paid) RetireMissing(transactionsById[id]);
+                if (recoveryOverflows == 1) PrintWarning("Recovery queue full; paid receipts remain locked and retry on next connection/operator request.");
+                return;
+            }
+            recoveryPlayers.Add(player); recoveryQueue.Enqueue(player);
+        }
+        private static Item InventoryRecoveryItem(BasePlayer player, ulong uid)
+        {
+            foreach (var container in new[] { player.inventory.containerMain, player.inventory.containerBelt, player.inventory.containerWear })
+                if (container != null) foreach (var item in container.itemList)
+                    if (item != null && item.uid.Value == uid && item.IsValid()) return item;
+            return null;
+        }
+        private static bool RecoveryItemPresent(Item item, ulong uid)
+        {
+            if (item == null || item.uid.Value != uid || !item.IsValid()) return false;
+            if (item.parent != null && item.parent.itemList.Contains(item)) return true;
+            var dropped = item.GetWorldEntity(); return dropped != null && !dropped.IsDestroyed;
+        }
+        private void FindWorldRecoveryItems(HashSet<ulong> missing, Dictionary<ulong, Item> found)
+        {
+            if (missing.Count == 0) return;
+            recoveryWorldScans++;
+            // Native MoveNext may itself walk many empty entities. This is a synchronous scene lookup,
+            // not a frame-bounded scan. Only its completed observation can establish exact absence.
+            foreach (var item in ItemManager.GetAllItems())
+            {
+                recoveryItemVisits++;
+                if (item == null || !item.IsValid() || !missing.Remove(item.uid.Value)) continue;
+                found[item.uid.Value] = item;
+                if (missing.Count == 0) break;
+            }
+        }
+        private RecoveryObservation PrepareRecoveryItems(IEnumerable<BasePlayer> players)
+        {
+            var missing = new HashSet<ulong>(); var observation = new RecoveryObservation(); var observed = new List<Transaction>();
+            foreach (var player in players)
+                foreach (string id in paidPlayers[player.UserIDString])
+                {
+                    if (missingRecovery.Contains(id)) continue;
+                    var tx = transactionsById[id]; observed.Add(tx);
+                    foreach (var line in tx.Lines)
+                    {
+                        var item = InventoryRecoveryItem(player, line.Uid);
+                        if (item != null) observation.Items[line.Uid] = item; else missing.Add(line.Uid);
+                    }
+                }
+            FindWorldRecoveryItems(missing, observation.Items);
+            foreach (var tx in observed)
+            {
+                var satisfied = new HashSet<ulong>();
+                foreach (var line in tx.Lines)
+                    if (missing.Contains(line.Uid)) satisfied.Add(line.Uid); else observation.Live.Add(tx.Id);
+                observation.Satisfied.Add(tx.Id, satisfied);
+            }
+            foreach (var pair in observation.Items)
+            {
+                if (!lockedItems.TryGetValue(pair.Key, out var references) || references.Count < 2) continue;
+                var chain = RecoveryChain(pair.Key); var item = pair.Value;
+                if (!RecoveryItemPresent(item, pair.Key) || item.info.shortname != chain[0].Value.Shortname || item.skin != chain[0].Value.Skin || (item.name ?? "") != (chain[0].Value.CustomName ?? "")) continue;
+                int applied = 0;
+                for (int i = 0; i < chain.Count; i++) if (item.amount == chain[i].Value.OriginalAmount - chain[i].Value.Amount) { applied = i + 1; break; }
+                for (int i = 0; i < applied; i++) if (observation.Satisfied.TryGetValue(chain[i].Key.Id, out var satisfied)) satisfied.Add(pair.Key);
+            }
+            return observation;
+        }
+        private void RecoverLive(BasePlayer player, RecoveryObservation observation)
+        {
+            if (player?.inventory?.containerMain == null || !paidPlayers.TryGetValue(player.UserIDString, out var paid)) return;
+            busy.Add(player.userID);
+            try
+            {
+                var node = paid.First;
+                while (node != null && healthy)
+                {
+                    string id = node.Value; node = node.Next;
+                    if (!observation.Satisfied.TryGetValue(id, out var satisfied)) continue;
+                    if (!observation.Live.Contains(id)) { FreezeMissing(transactionsById[id]); continue; }
+                    var tx = transactionsById[id]; var clock = System.Diagnostics.Stopwatch.StartNew();
+                    try
+                    {
+                        if (!RecoveryWorldMatches()) throw new Exception("Recovery world identity changed.");
+                        var restored = new Dictionary<ulong, Item>(); var missing = new HashSet<ulong>();
+                        foreach (var line in tx.Lines)
+                        {
+                            if (satisfied.Contains(line.Uid)) continue;
+                            var item = InventoryRecoveryItem(player, line.Uid);
+                            if (item == null && observation.Items.TryGetValue(line.Uid, out var cached) && RecoveryItemPresent(cached, line.Uid)) item = cached;
+                            if (item == null) missing.Add(line.Uid); else restored[line.Uid] = item;
+                        }
+                        FindWorldRecoveryItems(missing, restored);
+                        foreach (ulong uid in missing) satisfied.Add(uid);
+                        foreach (var pair in restored) observation.Items[pair.Key] = pair.Value;
+                        Finish(player, tx, restored, satisfied); tx.Phase = "Done"; SaveLedger(tx);
+                        recoveredTransactions++; synchronousRecovered++;
+                    }
+                    catch (Exception e)
+                    { tx.Phase = "Review"; try { SaveLedger(tx); } catch { } PrintError("Recovery paused " + tx.Id + ": " + e.Message); }
+                    finally { maximumNativeRecoveryMs = Math.Max(maximumNativeRecoveryMs, clock.Elapsed.TotalMilliseconds); }
+                }
+            }
+            finally { busy.Remove(player.userID); }
+        }
+        private void BeginColdRecoveries()
+        {
+            var seen = new HashSet<ulong>(); var players = new List<BasePlayer>();
+            foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList))
+                if (player?.inventory?.containerMain != null && seen.Add(player.userID) && paidPlayers.ContainsKey(player.UserIDString)) players.Add(player);
+            if (players.Count == 0) return;
+            if (!RecoveryWorldMatches()) throw new Exception("Recovery world identity changed.");
+            var observation = PrepareRecoveryItems(players);
+            foreach (var player in players) { RecoverLive(player, observation); if (!healthy) break; }
+            if (!healthy) { StopRecoveries(); return; }
+            foreach (var player in players) QueueRecovery(player.UserIDString);
+            ScheduleRecovery(); // observation and all Item references leave scope before any frame callback.
+        }
         private void Recover(BasePlayer player)
         {
-            if (!ready || !healthy || player?.inventory?.containerMain == null) return;
-            var pending = paidPlayers.TryGetValue(player.UserIDString, out var paid) ? paid.Select(id => transactionsById[id]).ToArray() : Array.Empty<Transaction>();
-            if (pending.Length == 0) return;
-            var ids = new HashSet<ulong>(pending.SelectMany(x => x.Lines).Select(x => x.Uid));
-            var restored = ItemManager.GetAllItems().Where(x => x != null && ids.Contains(x.uid.Value)).GroupBy(x => x.uid.Value).ToDictionary(x => x.Key, x => x.First());
-            busy.Add(player.userID);
-            foreach (var tx in pending)
+            if (!ready || !healthy || !RecoveryWorldMatches() || player?.inventory?.containerMain == null || busy.Contains(player.userID) || !paidPlayers.ContainsKey(player.UserIDString)) return;
+            try
             {
-                try { Finish(player, tx, restored); tx.Phase = "Done"; SaveLedger(tx); }
-                catch (Exception e) { tx.Phase = "Review"; try { SaveLedger(tx); } catch { } PrintError("Recovery paused " + tx.Id + ": " + e.Message); if (!healthy) break; }
+                var observation = PrepareRecoveryItems(new[] { player }); RecoverLive(player, observation);
+                if (!healthy) { StopRecoveries(); return; }
+                QueueRecovery(player.UserIDString); ScheduleRecovery();
             }
-            busy.Remove(player.userID);
+            catch (Exception e) { StopRecoveries(); healthy = false; PrintError("Recovery closed: " + e.Message); }
+        }
+        private void ScheduleRecovery()
+        {
+            if (!ready || !healthy || recoveryQueue.Count == 0 || recoveryScheduled) return;
+            recoveryScheduled = true; int generation = recoveryGeneration;
+            timer.Once(.02f, () => ContinueRecovery(generation));
+        }
+        private void ContinueRecovery(int generation)
+        {
+            if (generation != recoveryGeneration) return;
+            recoveryScheduled = false;
+            if (!ready || !healthy) { StopRecoveries(); return; }
+            if (!RecoveryWorldMatches())
+            { StopRecoveries(); ready = healthy = false; PrintError("Recovery stopped: world identity changed; reload after save initialization."); return; }
+            if (SaveRestore.IsSaving || !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleRecovery(); return; }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var order = new Queue<string>(recoveryQueue); // At most 256 owners; do not change the live queue before commit.
+            var cursors = new Dictionary<string, LinkedListNode<string>>();
+            var selected = new List<Transaction>(); var values = new Dictionary<string, object>();
+            int bytes = 512, skips = 0;
+            try
+            {
+                while (order.Count > 0 && selected.Count < MaximumReceiptBatch && skips < 16)
+                {
+                    string player = order.Peek();
+                    if (!cursors.TryGetValue(player, out var node)) node = paidPlayers.TryGetValue(player, out var paid) ? paid.First : null;
+                    if (node == null) { order.Dequeue(); skips++; continue; }
+                    string id = node.Value;
+                    if (!missingRecovery.Contains(id)) throw new Exception("Unobserved recovery receipt; synchronous validation required.");
+                    var tx = transactionsById[id];
+                    if (tx.Phase != "Paid") throw new Exception("Recovery receipt phase changed.");
+                    var token = Newtonsoft.Json.Linq.JObject.FromObject(tx); token["Phase"] = "Done";
+                    string key = "t:" + id;
+                    int size = Encoding.UTF8.GetByteCount(token.ToString(Formatting.None)) + Encoding.UTF8.GetByteCount(JsonConvert.SerializeObject(key)) + 2;
+                    if (selected.Count > 0 && bytes + size > ReceiptBatchBytes) break;
+                    // An already-valid single receipt above the normal byte target runs alone, under
+                    // RecordJournal's existing 1 MiB frame limit, rather than starving forever.
+                    selected.Add(tx); values.Add(key, token); bytes += size;
+                    order.Dequeue(); cursors[player] = node.Next;
+                    if (node.Next != null) order.Enqueue(player);
+                    if (bytes >= ReceiptBatchBytes || clock.Elapsed.TotalMilliseconds >= 1d) break;
+                }
+                maximumRecoveryPrepareMs = Math.Max(maximumRecoveryPrepareMs, clock.Elapsed.TotalMilliseconds);
+                if (!RecoveryWorldMatches()) throw new Exception("Recovery world identity changed before commit.");
+                if (SaveRestore.IsSaving) { ScheduleRecovery(); return; }
+                if (selected.Count > 0)
+                {
+                    long before = transactionJournal.Bytes;
+                    transactionJournal.Append(values); // One ordered fsync; original phases and locks still Paid on failure.
+                    largestRecoveryBytes = Math.Max(largestRecoveryBytes, transactionJournal.Bytes - before);
+                    largestRecoveryBatch = Math.Max(largestRecoveryBatch, selected.Count);
+                    if (bytes > ReceiptBatchBytes) oversizedRecoveryBatches++;
+                    foreach (var tx in selected)
+                    { tx.Phase = "Done"; IndexTransaction(tx); RetireMissing(tx); recoveredTransactions++; }
+                }
+                recoveryQueue.Clear(); foreach (string player in order) recoveryQueue.Enqueue(player);
+                recoveryPlayers.IntersectWith(order);
+            }
+            catch (Exception e) { healthy = false; StopRecoveries(); PrintError("Recovery receipts paused: " + e.Message); }
+            finally { maximumRecoveryMs = Math.Max(maximumRecoveryMs, clock.Elapsed.TotalMilliseconds); }
+            ScheduleRecovery(); // Pure receipt commit only; never inspect, move or consume an Item here.
         }
         private object CanMoveItem(Item item, PlayerInventory inventory, ItemContainerId target, int slot, int amount)
         {
             if (!ready || item == null || inventory == null) return null;
-            if (lockedItems.TryGetValue(item.uid.Value, out var id) && transactionsById.TryGetValue(id, out var tx) && !busy.Contains(ulong.Parse(tx.Player))) return false;
+            if (lockedItemPlayers.TryGetValue(item.uid.Value, out ulong owner) && !busy.Contains(owner)) return false;
             return null;
         }
         [ConsoleCommand("recycling.catalogcheck")]
@@ -737,6 +1026,7 @@ namespace Oxide.Plugins
             arg.ReplyWith("Recycling enabled=" + settings.Enabled + " ready=" + ready + " healthy=" + healthy
                 + " default_access=" + permission.GroupHasPermission("default", settings.Permission)
                 + " inventory_button=" + settings.InventoryButton.Enabled + " button_viewers=" + inventoryButtons.Count
+                + " recoveryPlayers=" + recoveryPlayers.Count + " recoveryOverflows=" + recoveryOverflows + " recoveryWorldScans=" + recoveryWorldScans + " recoveryItemVisits=" + recoveryItemVisits + " recovered=" + recoveredTransactions + " largestRecoveryBatch=" + largestRecoveryBatch + " largestRecoveryBytes=" + largestRecoveryBytes + " oversizedRecoveryBatches=" + oversizedRecoveryBatches + " maximumRecoveryPrepareMs=" + maximumRecoveryPrepareMs.ToString("F2", CultureInfo.InvariantCulture) + " synchronousRecovered=" + synchronousRecovered + " maximumNativeRecoveryMs=" + maximumNativeRecoveryMs.ToString("F2", CultureInfo.InvariantCulture) + " maximumRecoveryMs=" + maximumRecoveryMs.ToString("F2", CultureInfo.InvariantCulture)
                 + " bankHeld=" + bankFailed + " largestBankSnapshot=" + largestBankSnapshot + " defaults=" + settings.DefaultSellShortnames.Count + " pending=" + pendingPlayers.Sum(x => x.Value.Count));
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
@@ -933,5 +1223,29 @@ private static class AccountSnapshot
     }
 }
 // END LOCAL ACCOUNT SNAPSHOT
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }
