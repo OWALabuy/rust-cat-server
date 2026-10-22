@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Server Menu", "OWALabuy", "0.4.0")]
+    [Info("Server Menu", "OWALabuy", "0.4.1")]
     [Description("A bilingual player menu connecting existing server features.")]
     public class ServerMenu : RustPlugin
     {
@@ -246,6 +246,8 @@ namespace Oxide.Plugins
         }
         private void OnServerInitialized()
         {
+            StartAccountRefresh();
+            timer.Every(30f, StartAccountRefresh);
             foreach (var p in BasePlayer.activePlayerList) { ShowEntry(p); ShowClock(p); }
             // One shared tick; only changed minute/visibility sends UI, no per-player timers.
             if (settings.Enabled && settings.ShowClock) timer.Every(2f, UpdateClocks);
@@ -253,6 +255,8 @@ namespace Oxide.Plugins
         private void OnPlayerSleepEnded(BasePlayer p) { ShowEntry(p); ShowClock(p); }
         private void OnPlayerConnected(BasePlayer p)
         {
+            if (p != null && !p.IsNpc && HumanAccount(p.userID))
+            { knownAccounts.Add(p.userID); refreshingAccounts?.Add(p.userID); }
             timer.Once(5f, () =>
             {
                 if (p == null || !p.IsConnected || !settings.Enabled) return;
@@ -268,6 +272,7 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
+            StopAccountRefresh();
             foreach (var p in BasePlayer.activePlayerList) { Close(p, false); CuiHelper.DestroyUi(p, Entry); RemoveClock(p); }
             OnServerSave();
             sessions.Clear(); languages.Clear(); lastOpen.Clear(); clockTexts.Clear();
@@ -573,23 +578,78 @@ namespace Oxide.Plugins
             Button(ui, s, T(s, "恢复服务器默认", "Use server default"), "reset", "0.06 0.18", "0.60 0.28");
             Button(ui, s, T(s, "返回", "Back"), "home", "0.65 0.18", "0.94 0.28");
         }
+        // Carbon's registry includes bodyless and permission-only accounts. Its All projection is
+        // lazy over a mutable dictionary: do not materialize it or look up each account on a UI click.
+        private const int AccountSliceLimit = 256;
+        private HashSet<ulong> knownAccounts = new HashSet<ulong>();
+        private HashSet<ulong> refreshingAccounts;
+        private IEnumerator<Oxide.Core.Libraries.Covalence.IPlayer> accountEnumerator;
+        private readonly HashSet<ulong> countConnected = new HashSet<ulong>(), countExtra = new HashSet<ulong>();
+        private int accountRefreshGeneration;
+        private bool accountRefreshReady;
+        private string accountRefreshError = "";
+        private void StopAccountRefresh()
+        {
+            accountRefreshGeneration++;
+            accountEnumerator?.Dispose(); accountEnumerator = null; refreshingAccounts = null;
+        }
+        private void StartAccountRefresh()
+        {
+            if (accountEnumerator != null) return;
+            try
+            {
+                var all = covalence.Players.All;
+                refreshingAccounts = new HashSet<ulong>();
+                if (all == null)
+                {
+                    knownAccounts = refreshingAccounts; refreshingAccounts = null;
+                    accountRefreshReady = true; accountRefreshError = ""; return;
+                }
+                accountEnumerator = all.GetEnumerator();
+                ContinueAccountRefresh(++accountRefreshGeneration);
+            }
+            catch (Exception e) { FailAccountRefresh(e); }
+        }
+        private void FailAccountRefresh(Exception error)
+        {
+            StopAccountRefresh();
+            accountRefreshError = error.Message;
+            // A mutation invalidates the native dictionary iterator. Retain the last complete view;
+            // the single periodic refresh retries without adding jobs on repeated menu requests.
+            PrintWarning("Player count refresh deferred: " + error.Message);
+        }
+        private void ContinueAccountRefresh(int generation)
+        {
+            if (generation != accountRefreshGeneration || accountEnumerator == null) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                for (int i = 0; i < AccountSliceLimit; i++)
+                {
+                    if (!accountEnumerator.MoveNext())
+                    {
+                        knownAccounts = refreshingAccounts;
+                        accountRefreshReady = true; accountRefreshError = "";
+                        StopAccountRefresh(); return;
+                    }
+                    var player = accountEnumerator.Current;
+                    if (player != null && ulong.TryParse(player.Id, out ulong id) && HumanAccount(id)) refreshingAccounts.Add(id);
+                    if (clock.Elapsed.TotalMilliseconds >= 1d) break;
+                }
+                NextTick(() => ContinueAccountRefresh(generation));
+            }
+            catch (Exception e) { FailAccountRefresh(e); }
+        }
         private void PlayerCounts(out int online, out int offline)
         {
-            var connected = new HashSet<ulong>(); var known = new HashSet<ulong>();
-            // Carbon's account registry survives loss of a body; permission-only accounts may also exist.
-            if (covalence.Players.All != null)
-                foreach (var p in covalence.Players.All)
-                {
-                    ulong id;
-                    if (p != null && ulong.TryParse(p.Id, out id) && HumanAccount(id)) known.Add(id);
-                }
+            countConnected.Clear(); countExtra.Clear();
             foreach (var p in BasePlayer.activePlayerList)
-                if (p != null && !p.IsNpc && p.IsConnected)
-                { connected.Add(p.userID); known.Add(p.userID); }
+                if (p != null && !p.IsNpc && p.IsConnected) countConnected.Add(p.userID);
+            offline = knownAccounts.Count;
+            foreach (ulong id in countConnected) if (knownAccounts.Contains(id)) offline--;
             foreach (var p in BasePlayer.sleepingPlayerList)
-                if (p != null && !p.IsNpc) known.Add(p.userID);
-            known.ExceptWith(connected);
-            online = connected.Count; offline = known.Count;
+                if (p != null && !p.IsNpc && !knownAccounts.Contains(p.userID) && !countConnected.Contains(p.userID)) countExtra.Add(p.userID);
+            online = countConnected.Count; offline += countExtra.Count;
         }
         private static bool HumanAccount(ulong id) => id >= 76561197960265728UL && id <= 76561202255233023UL;
         private static BasePlayer OnlineRecipient(BasePlayer sender, ulong id)
@@ -817,7 +877,7 @@ namespace Oxide.Plugins
             if (arg.Connection != null) return;
             int online, offline; PlayerCounts(out online, out offline);
             arg.ReplyWith("enabled=" + settings.Enabled + " open=" + sessions.Count + " economy=" + Loaded(Economics) +
-                " clock=" + settings.ShowClock + " clockPlayers=" + clockTexts.Count + " gameTime=" + ClockText() + " transfer=" + settings.Transfer + " dataReady=" + dataReady + " online=" + online + " offline=" + offline + " knownPlayers=" + (online + offline) + " shop=" + Loaded(GUIShop) + " mini=" + Loaded(PortableMini) + " daily=" + Loaded(DailyRewards) + " event=" + (Loaded(DailyRewards) && Equals(DailyRewards.Call("IsEventGiftAvailable"), true)) + " kits=" + Loaded(Kits) + " guide=" + Loaded(ServerInfo));
+                " clock=" + settings.ShowClock + " clockPlayers=" + clockTexts.Count + " gameTime=" + ClockText() + " transfer=" + settings.Transfer + " dataReady=" + dataReady + " online=" + online + " offline=" + offline + " knownPlayers=" + (online + offline) + " accountRefreshReady=" + accountRefreshReady + " accountRefreshBusy=" + (accountEnumerator != null) + " accountRefreshError=" + accountRefreshError + " shop=" + Loaded(GUIShop) + " mini=" + Loaded(PortableMini) + " daily=" + Loaded(DailyRewards) + " event=" + (Loaded(DailyRewards) && Equals(DailyRewards.Call("IsEventGiftAvailable"), true)) + " kits=" + Loaded(Kits) + " guide=" + Loaded(ServerInfo));
         }
 // BEGIN LOCAL ACCOUNT SNAPSHOT (generated; edit src/shared/AccountSnapshot.cs)
 // Local account-file confirmation, independently implemented for standard Economics snapshots.

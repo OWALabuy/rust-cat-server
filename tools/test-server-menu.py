@@ -31,8 +31,24 @@ using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 static class Interface { public static Paths Oxide=new Paths(); public class Paths {public string DataDirectory,ConfigDirectory;} }
-class KnownPlayer {public string Id;}
-class Covalence {public Manager Players=new Manager();public class Manager {public List<KnownPlayer> All=new List<KnownPlayer>();}}
+namespace Oxide.Core.Libraries.Covalence {interface IPlayer {string Id {get;}}}
+class KnownPlayer : Oxide.Core.Libraries.Covalence.IPlayer {public string Id {get;set;}}
+class Covalence {public Manager Players=new Manager();public class Manager {public IEnumerable<Oxide.Core.Libraries.Covalence.IPlayer> All=new List<KnownPlayer>();}}
+class TrackedAccounts : IEnumerable<Oxide.Core.Libraries.Covalence.IPlayer> {
+ public List<KnownPlayer> Items=new List<KnownPlayer>(); public int Moves,Starts,Disposed;public Action OnMove;
+ public IEnumerator<Oxide.Core.Libraries.Covalence.IPlayer> GetEnumerator() {Starts++;return new Cursor(this);}
+ System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
+ class Cursor : IEnumerator<Oxide.Core.Libraries.Covalence.IPlayer> {
+  TrackedAccounts owner; List<KnownPlayer>.Enumerator inner;
+  public Cursor(TrackedAccounts value){owner=value;inner=value.Items.GetEnumerator();}
+  public Oxide.Core.Libraries.Covalence.IPlayer Current=>inner.Current;
+  object System.Collections.IEnumerator.Current=>Current;
+  public bool MoveNext(){owner.Moves++;owner.OnMove?.Invoke();return inner.MoveNext();}
+  public void Reset()=>throw new NotSupportedException();
+  public void Dispose(){owner.Disposed++;inner.Dispose();}
+ }
+}
+class TestTimer {public Dictionary<float,Action> Periodic=new Dictionary<float,Action>();public void Once(float seconds,Action callback){}public void Every(float seconds,Action callback){Periodic[seconds]=callback;}}
 class Plugin {
  public bool IsLoaded=true; public object State, Saved=true, DailyReady=true;
  public int Writes; public ulong LastOwner;
@@ -112,10 +128,14 @@ class Test {
   File.WriteAllText(Path.Combine(dir,"Economics.json"),"{\"Balance limit for accounts (0 to disable)\":"+limit+"}");}
  bool SaveMenuData(ulong playerId=0,TransferRecord record=null){saveCalls++;return saveCalls==failSaveAt?false:WriteMenuData(playerId,record);}
  void PrintError(string message){lastWarning=message;}void PrintWarning(string message){lastWarning=message;}
+ TestTimer timer=new TestTimer();void SendReply(BasePlayer player,string text){}
+ Queue<Action> nextCounts=new Queue<Action>();
+ void NextTick(Action action) {nextCounts.Enqueue(action);}
+ void RefreshCounts() {StartAccountRefresh();while(nextCounts.Count>0) nextCounts.Dequeue()();}
  int draws, closes;
  void Close(BasePlayer p,bool entry=true) {sessions.Remove(p.userID);closes++;}
  void Draw(BasePlayer p,Session s) {draws++;s.Token=Guid.NewGuid().ToString("N");}
-''' + '\n'.join(method(n) for n in ['ToggleClock','GameTime','ClockText','RemoveClock','UpdateClocks','ShowClock','OnPlayerDeath','OnPlayerSleepEnded','Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand','ToggleEntry','PlayerCounts','HumanAccount','OnlineRecipient','RefreshRecipients','ValidAmount','CurrencyBalance','PendingAccount','RecipientLimit','DurableTransfer','ExecuteTransfer','TrimTransfers','SafeName','Init','OnPlayerDisconnected','Unload','ResolveTransfer','PendingDelta','IndexTransfer','RebuildTransferIndexes','SetTransferState','ValidateMenuData','ReplayMenuRecord','WriteMenuSnapshot','OnServerSave']) + '\n' + (ROOT / 'src/shared/RecordJournal.cs').read_text() + '\n' + (ROOT / 'src/shared/AccountSnapshot.cs').read_text() + '\n' + method('SaveMenuData').replace('bool SaveMenuData(', 'bool WriteMenuData(') + '''
+''' + SOURCE[SOURCE.index('        // Carbon\'s registry includes'):SOURCE.index('        private static bool HumanAccount')] + '\n'.join(method(n) for n in ['ToggleClock','GameTime','ClockText','RemoveClock','UpdateClocks','ShowClock','OnPlayerConnected','OnServerInitialized','OnPlayerDeath','OnPlayerSleepEnded','Eligible','T','Loaded','MiniState','Available','ValidSeconds','AllowedOnPage','Action','PlayerCommand','ToggleEntry','HumanAccount','OnlineRecipient','RefreshRecipients','ValidAmount','CurrencyBalance','PendingAccount','RecipientLimit','DurableTransfer','ExecuteTransfer','TrimTransfers','SafeName','Init','OnPlayerDisconnected','Unload','ResolveTransfer','PendingDelta','IndexTransfer','RebuildTransferIndexes','SetTransferState','ValidateMenuData','ReplayMenuRecord','WriteMenuSnapshot','OnServerSave']) + '\n' + (ROOT / 'src/shared/RecordJournal.cs').read_text() + '\n' + (ROOT / 'src/shared/AccountSnapshot.cs').read_text() + '\n' + method('SaveMenuData').replace('bool SaveMenuData(', 'bool WriteMenuData(') + '''
  static int checks;
  static void Check(bool ok,string label) {if(!ok) throw new Exception(label);checks++;}
  Session New(BasePlayer p,string page="home") {var s=new Session{Page=page};sessions[p.userID]=s;return s;}
@@ -189,16 +209,59 @@ class Test {
   u.dataReady=false;Check(!u.ToggleEntry(1)&&!u.Available(a,"transfer"),"data failure prevents overwriting preferences or money");u.dataReady=true;
   int online,sleeping;var c=new BasePlayer{userID=3,IsConnected=false,Sleeping=true};var npc=new BasePlayer{userID=4,IsNpc=true};
   BasePlayer.activePlayerList.Add(a);BasePlayer.activePlayerList.Add(npc);b.Sleeping=true;
-  BasePlayer.sleepingPlayerList=new List<BasePlayer>{b,c,c,npc};u.PlayerCounts(out online,out sleeping);
+  BasePlayer.sleepingPlayerList=new List<BasePlayer>{b,c,c,npc};u.RefreshCounts();u.PlayerCounts(out online,out sleeping);
   Check(online==2&&sleeping==1,"deduplicated counts exclude NPC and online sleeping players");b.Sleeping=false;
   const ulong historical=76561198000000001UL;
-  u.covalence.Players.All.AddRange(new[]{new KnownPlayer{Id=historical.ToString()},new KnownPlayer{Id=historical.ToString()},new KnownPlayer{Id="123"},new KnownPlayer{Id="server_console"}});
-  u.PlayerCounts(out online,out sleeping);Check(online==2&&sleeping==2,"bodyless historical account included once, NPC and invalid IDs excluded");
+  u.covalence.Players.All = new[]{new KnownPlayer{Id=historical.ToString()},new KnownPlayer{Id=historical.ToString()},new KnownPlayer{Id="123"},new KnownPlayer{Id="server_console"}};
+  u.RefreshCounts();u.PlayerCounts(out online,out sleeping);Check(online==2&&sleeping==2,"bodyless historical account included once, NPC and invalid IDs excluded");
   var deadOnline=new BasePlayer{userID=historical,Dead=true};BasePlayer.activePlayerList.Add(deadOnline);
-  u.PlayerCounts(out online,out sleeping);Check(online==3&&sleeping==1,"connected dead player counted online, not offline");
+  u.RefreshCounts();u.PlayerCounts(out online,out sleeping);Check(online==3&&sleeping==1,"connected dead player counted online, not offline");
   deadOnline.IsConnected=false;BasePlayer.activePlayerList.Remove(deadOnline);BasePlayer.sleepingPlayerList.Clear();
-  u.PlayerCounts(out online,out sleeping);Check(online==2&&sleeping==1,"bodyless disconnected player remains offline through registry");
-  u.covalence.Players.All=null;u.PlayerCounts(out online,out sleeping);Check(online==2&&sleeping==0,"null historical registry still counts current connections");
+  u.RefreshCounts();u.PlayerCounts(out online,out sleeping);Check(online==2&&sleeping==1,"bodyless disconnected player remains offline through registry");
+  u.covalence.Players.All=null;u.RefreshCounts();u.PlayerCounts(out online,out sleeping);Check(online==2&&sleeping==0,"null historical registry still counts current connections");
+  // Execute the production refresh and menu read path against a large lazy mutable registry.
+  string countDataDirectory=Interface.Oxide.DataDirectory,countConfigDirectory=Interface.Oxide.ConfigDirectory;
+  var counter=new Test();var registry=new TrackedAccounts();
+  for(int i=0;i<100000;i++) registry.Items.Add(new KnownPlayer{Id=(76561198010000000UL+(ulong)i).ToString()});
+  registry.Items.Add(registry.Items[0]);registry.Items.Add(null);registry.Items.Add(new KnownPlayer{Id="server_console"});
+  counter.covalence.Players.All=registry;counter.knownAccounts.Add(historical);
+  counter.OnServerInitialized();Check(counter.timer.Periodic.ContainsKey(30f),"server initialization registers one shared 30-second history refresh");Check(registry.Moves>0&&registry.Moves<=256&&counter.nextCounts.Count==1,"cold refresh has at most 256 visits and one continuation");
+  Check(counter.knownAccounts.Count==1&&counter.knownAccounts.Contains(historical)&&!counter.accountRefreshReady,"partial historical view is never published");
+  int menuMoves=registry.Moves;
+  for(int i=0;i<1000;i++) counter.PlayerCounts(out online,out sleeping);
+  Check(registry.Moves==menuMoves&&registry.Starts==1&&counter.nextCounts.Count==1,"1000 menu reads neither visit history nor enqueue refresh work");
+  int slices=1,maxVisits=registry.Moves;double maxSliceMs=0;bool allSlicesBounded=true;
+  while(counter.nextCounts.Count>0) {
+   int before=registry.Moves;var clock=System.Diagnostics.Stopwatch.StartNew();counter.nextCounts.Dequeue()();
+   maxSliceMs=Math.Max(maxSliceMs,clock.Elapsed.TotalMilliseconds);maxVisits=Math.Max(maxVisits,registry.Moves-before);
+   allSlicesBounded &= registry.Moves-before<=256&&counter.nextCounts.Count<=1;slices++;
+  }
+  Check(allSlicesBounded,"every continuation stays within 256 native iterator operations and one queued job");
+  Check(counter.accountRefreshReady&&counter.knownAccounts.Count==100000&&registry.Disposed==1&&!counter.knownAccounts.Contains(historical),"full refresh replaces stale entries, deduplicates and disposes iterator");
+  counter.PlayerCounts(out online,out sleeping);Check(online==2&&sleeping==100000,"complete historical count includes bodyless accounts without scanning history in menu");
+  menuMoves=registry.Moves;for(int i=0;i<1000;i++) counter.PlayerCounts(out online,out sleeping);
+  Check(registry.Moves==menuMoves&&counter.nextCounts.Count==0,"1000 warm menu reads have zero historical visits or refresh jobs");
+  var live=new BasePlayer{userID=76561198222222222UL};counter.OnPlayerConnected(live);
+  Check(counter.knownAccounts.Contains(live.userID),"connection hook retains newly discovered account even after its body disappears");
+  counter.timer.Periodic[30f]();int coalescedMoves=registry.Moves;counter.timer.Periodic[30f]();
+  Check(counter.nextCounts.Count==1&&registry.Moves==coalescedMoves,"periodic refresh coalesces with an in-progress pass instead of starting a second iterator");
+  counter.OnPlayerConnected(live);Check(counter.refreshingAccounts.Contains(live.userID),"connection during refresh is included in replacement view");
+  registry.Items.RemoveAt(0);int completeCount=counter.knownAccounts.Count;counter.nextCounts.Dequeue()();
+  Check(counter.accountEnumerator==null&&counter.nextCounts.Count==0&&counter.knownAccounts.Count==completeCount&&counter.accountRefreshError.Length>0,"native dictionary-style iterator invalidation retains last complete view and stops without retry storm");
+  counter.RefreshCounts();Check(counter.accountRefreshError.Length==0&&counter.knownAccounts.Count==100000,"later full refresh repairs invalidation and observes registry removals");
+  counter.StartAccountRefresh();int pendingMoves=registry.Moves;counter.Unload();
+  while(counter.nextCounts.Count>0) counter.nextCounts.Dequeue()();
+  Check(registry.Moves==pendingMoves&&counter.accountEnumerator==null&&counter.refreshingAccounts==null,"unload disposes native iterator and invalidates already queued callbacks");
+  var coldCounter=new Test();coldCounter.covalence.Players.All=registry;coldCounter.RefreshCounts();
+  Check(coldCounter.accountRefreshReady&&coldCounter.knownAccounts.Count==100000,"new plugin instance rebuilds current registry without old runtime state");
+  var slowRegistry=new TrackedAccounts();slowRegistry.Items.Add(new KnownPlayer{Id=historical.ToString()});
+  slowRegistry.OnMove=()=>System.Threading.Thread.Sleep(3);coldCounter.covalence.Players.All=slowRegistry;coldCounter.StartAccountRefresh();
+  Check(slowRegistry.Moves==1&&coldCounter.nextCounts.Count==1,"time budget yields after one expensive native item instead of consuming 256");
+  coldCounter.RefreshCounts();Check(coldCounter.knownAccounts.Count==1,"time-sliced slow registry still publishes complete result");
+  coldCounter.covalence.Players.All=null;coldCounter.RefreshCounts();
+  Check(coldCounter.accountRefreshReady&&coldCounter.knownAccounts.Count==0,"null registry clears stale history on completed refresh while retaining live body counting");
+  Console.WriteLine("Historical registry=100003, maxVisits="+maxVisits+", slices="+slices+", measuredMaxContinuationMs="+maxSliceMs.ToString("0.000",CultureInfo.InvariantCulture)+" (stand-ins, not online frame measurement)");
+  Interface.Oxide.DataDirectory=countDataDirectory;Interface.Oxide.ConfigDirectory=countConfigDirectory;
   decimal money;
   foreach(var v in new[]{"0","-1","+1","NaN","Infinity","1e2","1,25"," 1","1.001",".1","1.","999999999999.99"}) Check(!ValidAmount(v,out money),"bad coin amount "+v);
   Check(ValidAmount("0.01",out money)&&money==0.01m&&ValidAmount("12.34",out money),"valid cents");
