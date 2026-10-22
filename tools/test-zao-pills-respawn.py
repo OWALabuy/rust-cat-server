@@ -2,7 +2,8 @@
 """Run the production one-shot medicine transaction/death/recovery against stateful doubles.
 
 No server is touched. This does not verify Carbon patch injection, native death
-inventory snapshots, client consumption, or actual respawn callbacks.
+inventory snapshots, client consumption, or actual respawn callbacks. Shutdown
+sealing is isolated here and executed by test-zao-pills-respawn-shutdown.py.
 """
 import argparse
 from pathlib import Path
@@ -44,7 +45,8 @@ public class Item {
 // Installed Rust walks IInventoryProvider inventories and DroppedItem roots, never a global detached-item list.
 public static class ItemManager {public static IEnumerable<Item> GetAllItems()=>Item.All.Where(i=>i.World!=null||i.parent!=null&&BasePlayer.All.Values.Any(p=>ReferenceEquals(i.parent,p.inventory.containerMain)||ReferenceEquals(i.parent,p.inventory.containerBelt)));}
 public partial class ZaoPills {
- private bool ready=true,effectPatchesReady=true;private string TestWipe="fixture";private string CurrentWipe=>TestWipe;private Timer timer=new Timer();
+ private bool ready=true,effectPatchesReady=true;private string TestWipe="fixture";private string CurrentWipe=>TestWipe;
+ private bool PrepareRespawnWipe(){if(respawnStore.Wipe!=CurrentWipe)ResetRespawnState();return !respawnStorageFailed;}private void StartRespawnShutdown(){}private void StopRespawnShutdown(){}private void RestoreRespawnShutdown(Dictionary<string,List<Item>> found){}private Timer timer=new Timer();
  private JObject cfg=new JObject{["respawn_profiles"]=new JArray(new JObject{["item_id"]="sodium_nitrite",["use_message_key"]="use",["respawn_message_key"]="respawn"},new JObject{["item_id"]="broken_glass",["use_message_key"]="glass.use",["respawn_message_key"]="glass.respawn"}),["messages"]=new JObject{["use"]="好咸好苦喵",["respawn"]="吃饱喝足重新做猫",["glass.use"]="glass consume",["glass.respawn"]="glass restored"}};
  private static string S(JToken row,string key)=>row?[key]?.ToString()??"";
  private IEnumerable<JObject> Rows(string t)=>(cfg[t] as JArray??new JArray()).OfType<JObject>();

@@ -44,7 +44,7 @@
             ulong uid;
             Require(player != 0 && r != null && !string.IsNullOrEmpty(r.LifeId) &&
                 ulong.TryParse(r.ItemUid, NumberStyles.None, CultureInfo.InvariantCulture, out uid) && uid != 0 &&
-                (r.State == "charged" || r.State == "dead" || r.State == "refunding" || r.State == "done" || r.State == "review"), "重生药回执无效");
+                (r.State == "charged" || r.State == "dead" || r.State == "refunding" || r.State == "done" || r.State == "review" || r.State == "restoring"), "重生药回执无效");
             Require(r.ItemId == SodiumId || r.ItemId == GlassId, "重生药物品身份无效");
             if (r.ItemId == GlassId)
                 Require(ValidRespawnValue(r.SavedHealth) && r.SavedHealth.Value > 0 &&
@@ -122,7 +122,7 @@
         private void StartRespawn()
         {
             if (respawnLoadFailed) return;
-            if (respawnStore.Wipe != CurrentWipe) ResetRespawnState();
+            if (!PrepareRespawnWipe()) return;
             if (respawnStorageFailed || respawnJournal == null && !WriteRespawnState(force: true)) return;
             try
             {
@@ -131,6 +131,7 @@
                     prefix: new HarmonyMethod(typeof(ZaoPills), nameof(RespawnDeathPre)),
                     finalizer: new HarmonyMethod(typeof(ZaoPills), nameof(RespawnDeathFinal)));
                 respawnStarted = true;
+                StartRespawnShutdown();
                 RecoverRespawnState();
                 respawnRetryTimer = timer.Every(5f, RetryRespawnRefunds);
             }
@@ -144,23 +145,38 @@
         {
             RestoreRespawnRefundHandoff();
             var wanted = new HashSet<string>(respawnStore.Players.Values.Where(r => r.State == "charged" || r.State == "refunding" || r.State == "dead").Select(r => r.ItemUid));
-            var found = wanted.Count == 0 ? new Dictionary<string, Item>() : ItemManager.GetAllItems().Where(i => i != null && wanted.Contains(i.uid.ToString()))
-                .GroupBy(i => i.uid.ToString()).ToDictionary(g => g.Key, g => g.First());
-            // Detached escrow is not reachable through native ItemManager.GetAllItems().
-            // Only the validated cross-instance carrier can supply these exact objects.
+            var worldItems = wanted.Count == 0 ? new Dictionary<string, List<Item>>() : ItemManager.GetAllItems().Where(i => i != null && wanted.Contains(i.uid.ToString()))
+                .GroupBy(i => i.uid.ToString()).ToDictionary(g => g.Key, g => g.ToList());
+            RestoreRespawnShutdown(worldItems);
+            if (respawnLoadFailed || respawnStorageFailed || !ReferenceEquals(respawnHost, this) || !respawnStarted) return;
+            // Retain duplicate UID evidence; a positive world object cannot be replaced by a detached carrier.
+            var found = worldItems.Where(pair => pair.Value.Count == 1).ToDictionary(pair => pair.Key, pair => pair.Value[0]);
             foreach (var item in respawnEscrow.Values)
-                if (item != null && !item.IsRemoved() && wanted.Contains(item.uid.ToString())) found[item.uid.ToString()] = item;
+                if (item != null && !item.IsRemoved() && wanted.Contains(item.uid.ToString()))
+                {
+                    string uid = item.uid.ToString();
+                    if (worldItems.TryGetValue(uid, out var entries) && !entries.Any(existing => ReferenceEquals(existing, item))) entries.Add(item);
+                    else found[uid] = item;
+                }
             bool changed = false;
             foreach (var pair in respawnStore.Players)
             {
                 var r = pair.Value; if (r.State == "done" || r.State == "review") continue; string before = r.State; Item item;
+                if (worldItems.TryGetValue(r.ItemUid, out var duplicates) && duplicates.Count > 1)
+                { r.State = "review"; changed |= before != r.State; continue; }
                 bool exact = found.TryGetValue(r.ItemUid, out item) && Matches(item, r.ItemId) && item.amount == 1;
                 if (r.State == "charged" || r.State == "refunding")
                 {
-                    if (exact && (item.parent != null || item.GetWorldEntity() != null)) r.State = "done";
+                    if (exact && (item.parent != null || item.GetWorldEntity() != null))
+                    {
+                        var owner = item.GetOwnerPlayer();
+                        r.State = item.GetWorldEntity() == null && owner?.userID == pair.Key &&
+                            (ReferenceEquals(item.parent, owner.inventory.containerMain) || ReferenceEquals(item.parent, owner.inventory.containerBelt)) ? "done" : "review";
+                    }
                     else if (r.State == "refunding" && exact) respawnEscrow[pair.Key] = item;
                     else { r.State = "review"; PrintWarning("重生药扣药/退款回执需人工核对，不重建物品：" + pair.Key); }
                 }
+                else if (r.State == "restoring") r.State = "review";
                 else if (r.State == "dead")
                 {
                     // A saved item unexpectedly outside escrow is not proof of payment.
@@ -451,6 +467,7 @@
         {
             respawnStarted = false; respawnRetryTimer?.Destroy();
             respawnHarmony?.UnpatchAll("kitty.zaopills.respawn");
+            StopRespawnShutdown();
             WriteRespawnState();
             RetainRespawnRefundHandoff(); respawnEscrow.Clear();
             respawnRefunds.Clear(); respawnRefundNodes.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
