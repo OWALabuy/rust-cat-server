@@ -760,10 +760,11 @@ namespace Oxide.Plugins
                 !string.IsNullOrEmpty(plan.Wipe) && SaveRestore.WipeId == plan.Wipe;
         private void LockTrainDeploymentWorld(TrainDeployment plan)
         {
-            if (!deploymentWorldFailed) PrintError("Train deployment world changed; event=" + (plan?.Run?.Id ?? Current?.Id) +
+            bool report = !deploymentWorldFailed;
+            deploymentWorldFailed = true; healthy = false; trainStorageFailed = true; CancelTrainDeployment();
+            if (report) PrintError("Train deployment world changed; event=" + (plan?.Run?.Id ?? Current?.Id) +
                 "; expected=" + plan?.Save + ":" + plan?.Wipe + "; current=" + SaveIdentity() + ":" + SaveRestore.WipeId +
                 "; queue locked without entity cleanup or further writes; retain ledger for review");
-            deploymentWorldFailed = true; healthy = false; trainStorageFailed = true; CancelTrainDeployment();
         }
         private bool TrainDeploymentWorldSafeToEnd()
         {
@@ -815,6 +816,9 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
+                // A native call can switch worlds and throw before its return fence.
+                // Keep the captured context until this check has latched the map lock.
+                if (!TrainDeploymentWorldMatches(plan)) LockTrainDeploymentWorld(plan);
                 if (ReferenceEquals(trainDeployment, plan)) trainDeployment = null;
                 PrintError("Train deployment stopped: " + ex.Message);
                 if (!deploymentWorldFailed && ReferenceEquals(Current, plan.Run) && Current.Phase != Phase.Closed) Finish("编组或守军创建失败，活动取消");

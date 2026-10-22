@@ -102,6 +102,12 @@ class Test {
 
  foreach(var field in new[]{"ledger","birth","seed","size"}){p=Fresh("map-field-"+field);p.StartEvent();long seq=p.trainJournal.Sequence;if(field=="ledger")p.ledger.Save="other-map";if(field=="birth")SaveRestore.SaveCreatedTime=SaveRestore.SaveCreatedTime.AddTicks(1);if(field=="seed")World.Seed++;if(field=="size")World.Size++;p.Drain();p.Unload();Check(p.deploymentWorldFailed&&p.trainJournal.Sequence==seq&&p.Finished==0,"queue frozen map field invalidation: "+field);}
  p=Fresh("unknown-wipe");SaveRestore.WipeId=null;p.StartEvent();Check(p.deploymentWorldFailed&&p.Current==null&&p.trainJournal.Sequence==0,"missing WipeId refuses start before new session is journaled");
+
+ foreach(var stage in new[]{"ready","create","spawn","parent","create-item","companion","sync","markers"}){
+ p=Fresh("world-throw-"+stage);var q=p;bool changed=false;long seq=-1;int kills=0,ends=-1;var native=p.MobileEventCombat;
+ void SwitchAndThrow(){if(changed)return;changed=true;seq=q.trainJournal.Sequence;ends=native.Calls.Count(x=>x=="EndEvent");SaveRestore.WipeId="throw-wipe";throw new Exception("native switched world then threw");}
+ Hooks.Callback=s=>{if(s=="kill"||s=="remove-item")kills++;if(s==stage)SwitchAndThrow();};if(stage=="companion")native.During=s=>{if(s=="SpawnTank")SwitchAndThrow();};p.StartEvent("hell");if(stage=="ready")p.OnReady=SwitchAndThrow;p.Drain();p.Unload();Check(changed&&p.deploymentWorldFailed&&!p.healthy&&p.trainStorageFailed&&p.trainJournal.Sequence==seq&&p.Finished==0&&kills==0&&native.Calls.Count(x=>x=="EndEvent")==ends,"native world change plus exception preserves map fence before catch cleanup: "+stage);
+ }
  Console.WriteLine("PASS: "+checks+" production train deployment/preparation/native-reentry/cancellation/real-journal checks; game APIs are doubles");
  }
 }
