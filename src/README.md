@@ -45,7 +45,7 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 ## 吃枣药丸/化学极乐
 
-[ZaoPills.cs](plugins/ZaoPills.cs) 为本服独立开发的制药插件。源码分块维护在 [zao-pills](zao-pills/)，由 `python3 tools/build-zao-pills.py` 拼装为单个 Carbon/Oxide 插件；不得直接编辑运行目录作为草稿。配表与生成方式见[配置示例](../config-templates/zao-pills/README.md)，规则以[最新策划](../docs/design/35-zao-pills-design.md)为准。当前首版源码及离线技术检查已完成，2026-10-03 按服主授权部署 0.1.6，30 张物品图标和三个自研菜单已接入，夜视滤镜、普通调制台配方原料接收、矿点粉末及奖励自动合堆已更新；游戏内完整玩法验收仍待进行，图标边缘正在按服主反馈修订。配置模板默认关闭，运行来源启用范围、卡房边界及管理员正式物品发放命令见最新策划。
+[ZaoPills.cs](plugins/ZaoPills.cs) 为本服独立开发的制药插件。源码分块维护在 [zao-pills](zao-pills/)，由 `python3 tools/build-zao-pills.py` 拼装为单个 Carbon/Oxide 插件；不得直接编辑运行目录作为草稿。配表与生成方式见[配置示例](../config-templates/zao-pills/README.md)，规则以[最新策划](../docs/design/35-zao-pills-design.md)为准。当前首版源码及离线技术检查已完成，2026-10-03 按服主授权部署 0.1.6，30 张物品图标和三个自研菜单已接入，夜视滤镜、普通调制台配方原料接收、矿点粉末及奖励自动合堆已更新；游戏内完整玩法验收仍待进行，图标边缘正在按服主反馈修订。配置模板默认关闭，运行来源启用范围及管理员正式物品发放命令见最新策划；卡房范围机制已按服主要求移除。
 
 ## 通用自定义物品图标
 
@@ -75,3 +75,9 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 `shared/RewardFrameBudget.cs` 通过主线程 AppDomain 中的整数数组让坦克奖励、科学家生成/初始化、武直/猜数字/每日奖励与每日被动进度写入共享帧槽，跨插件重载保留同一帧占用，不持有旧插件或游戏对象。修改后执行 `python3 tools/sync-reward-frame-budget.py`；它限制相关工作每帧处理量，不能限制 Rust 原生死亡流程或单次磁盘同步的耗时。
 
 `shared/AccountSnapshot.cs` 统一本服对标准 Economics 余额文件的同步/流式核查。`python3 tools/sync-account-snapshot.py` 将其嵌入 DailyRewards 和 KittyRaidExtensions；它不修改账户值，也不替代提供方的保存 API。余额仍由 Economics 管理，完整文件的读取/保存成本须单独测量。
+
+## Carbon 锁箱钩子维护
+
+[CarbonCrateHackFix.cs](plugins/CarbonCrateHackFix.cs) 为本服独立实现的维护组件，针对已核对的 Carbon `CanHackCrate` 注入位置与当前原生方法栈不匹配，恢复油井激活和大铁球认领所需入口。没有复制第三方源码，不改奖池、权限或生成实体；仅接受已验证的方法/模块指纹，未知版本拒绝安装。版本、技术验证及实际部署状态见[性能审计批次六十五](../docs/plugin-performance-audit-2026-10-21.md#批次六十五carbon-锁箱钩子兼容修复2026-10-22)。
+
+管理员/服务器命令 `cratehackfix.status` 查看指纹、补丁数量与恢复结果，`cratehackfix.native` 输出方法诊断，`cratehackfix.retry` 在闸门通过后重试。平台仍含坏钩子时，卸载保留进程内唯一静态补丁，防止立即重新生成非法 IL；不持有插件实例、计时器或游戏对象，相同源码热重载接管同一补丁。平台已修正并确认不再需要时才撤除，不能将普通卸载当作撤回该进程修复。进程重启后须重新加载组件；更换平台版本须重新核对指纹。
