@@ -12,7 +12,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("CarbonCrateHackFix", "OWALabuy", "0.1.2")]
+    [Info("CarbonCrateHackFix", "OWALabuy", "0.1.3")]
     [Description("Fingerprint-scoped process fix for Carbon's outdated CanHackCrate insertion point.")]
     public sealed class CarbonCrateHackFix : RustPlugin
     {
@@ -24,6 +24,11 @@ namespace Oxide.Plugins
         private const string BadModule = "2272330c-8142-40dd-8a56-3a1c8bfec0d9";
         private const string RpcHash = "46b5486e7e1e6c615da7f6c8917c17847d3454ace3c1cd8189540bbbfd610902";
         private const string RpcInstructionsHash = "451f5b4f52e72ba338e586b75e18fbad85bee4720363d623537db0b25a25c202";
+        // Carbon.Startup's Publicizer.AssemblyCSharp.InjectIPlayer appends BasePlayer.IPlayer
+        // before loading the module. Later field RIDs shift by one while its MVID stays;
+        // live diagnostics confirm only these three RPC operands differ from the PE file.
+        private const string RuntimeRpcHash = "7c7c9554ec35d1725f43f29573302c22b46689d331b820a115ae2dda6386b5a6";
+        private const string RuntimeRpcInstructionsHash = "cd34aecc74c58e07d4483ffc80136c464a66019715f4b53d824bfc0cd7723493";
         private const string BadHash = "d6c28f856d30a87fb7d19cb09d0313963916ad2d1607e36db45bcb6c9cabc16c";
         private const string BadType = "Carbon.Hooks.Category_Player+Player_HackableLockedCrate+Player_HackableLockedCrate_8f72d184a1264437b2cd2f477d970868";
         private static readonly MethodInfo Rpc = AccessTools.Method(typeof(HackableLockedCrate), "RPC_Hack", new[] { typeof(BaseEntity.RPCMessage) });
@@ -78,7 +83,16 @@ namespace Oxide.Plugins
             var state = attribute?.ConstructorArguments[0].Value as Type;
             return Fingerprint(state?.GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)) == BadHash;
         }
-        private static bool NativeMatches() => Rpc != null && Rpc.Module.ModuleVersionId.ToString() == RpcModule && Fingerprint(Rpc) == RpcHash;
+        private static bool NativeTuple(string module, string raw, string instructions)
+            => module == RpcModule && ((raw == RpcHash && instructions == RpcInstructionsHash) ||
+                (raw == RuntimeRpcHash && instructions == RuntimeRpcInstructionsHash));
+        private static bool NativeMatches()
+        {
+            if (Rpc == null || Rpc.Module.ModuleVersionId.ToString() != RpcModule) return false;
+            string raw = Fingerprint(Rpc);
+            if (raw != RpcHash && raw != RuntimeRpcHash) return false;
+            return NativeTuple(Rpc.Module.ModuleVersionId.ToString(), raw, TextHash(InstructionText(PatchProcessor.GetOriginalInstructions(Rpc))));
+        }
         private static string Implementation(Type type)
         {
             // Resolve operands instead of hashing metadata tokens: changed helper code,
@@ -247,7 +261,8 @@ namespace Oxide.Plugins
                 reply.AppendLine("RPC=" + Rpc?.DeclaringType?.FullName + "." + Rpc?.Name + " Token=" + Rpc?.MetadataToken.ToString("x8") +
                     " Assembly=" + Rpc?.Module.Assembly.FullName + " Module=" + Rpc?.Module.Name + " Source=" + Rpc?.Module.Assembly.Location);
                 reply.AppendLine("MVID=" + Rpc?.Module.ModuleVersionId + " ExpectedMVID=" + RpcModule + " RawHash=" + Fingerprint(Rpc) + " ExpectedRawHash=" + RpcHash +
-                    " Bytes=" + bytes?.Length + " ExpectedBytes=88 Instructions=" + code.Count + " ExpectedInstructions=32 InstructionsHash=" + TextHash(text) + " ExpectedInstructionsHash=" + RpcInstructionsHash);
+                    " Bytes=" + bytes?.Length + " ExpectedBytes=88 Instructions=" + code.Count + " ExpectedInstructions=32 InstructionsHash=" + TextHash(text) + " ExpectedInstructionsHash=" + RpcInstructionsHash +
+                    " RuntimeRawHash=" + RuntimeRpcHash + " RuntimeInstructionsHash=" + RuntimeRpcInstructionsHash);
                 reply.AppendLine("RawIL=" + (bytes == null ? "missing" : BitConverter.ToString(bytes).Replace("-", "")));
                 reply.Append(text);
                 arg.ReplyWith(reply.ToString());
