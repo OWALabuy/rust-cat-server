@@ -8,9 +8,12 @@ END='// END SHARED REWARD FRAME BUDGET'
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true');args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true')
+    consumers=('TankChallenge','HeliChallenge','GuessNumber','DailyRewards','KittyRaidExtensions', 'PortableMini', 'MobileEventCombat', 'OilRigWaves', 'DomeEvent', 'ConvoyEvent', 'ShopRecycling', 'ArmoredTrainEvent')
+    parser.add_argument('--plugin',action='append',choices=consumers,help='Limit generation to owned plugin files; repeat for multiple files.')
+    args=parser.parse_args()
     block=START+'\n'+(ROOT/'src/shared/RewardFrameBudget.cs').read_text()+END
-    for name in ('TankChallenge','HeliChallenge','GuessNumber','DailyRewards','KittyRaidExtensions', 'PortableMini', 'MobileEventCombat', 'OilRigWaves', 'DomeEvent', 'ConvoyEvent', 'ShopRecycling'):
+    for name in args.plugin or consumers:
         path=ROOT/'src/plugins'/f'{name}.cs';source=path.read_text()
         if START in source:
             a=source.index(START);b=source.index(END,a)+len(END);expected=source[:a]+block+source[b:]
@@ -18,7 +21,7 @@ def main():
             a=source.rindex('    }\n}');expected=source[:a]+block+'\n'+source[a:]
         if args.check:
             if source!=expected:parser.error(name+' differs; run this tool without --check')
-        else:path.write_text(expected)
+        elif source!=expected:path.write_text(expected)
     print('PASS: reward frame-budget embeddings are current; no deployment.' if args.check else 'Updated reward frame-budget embeddings; no deployment.')
 
 
