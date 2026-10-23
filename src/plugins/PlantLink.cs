@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("PlantLink", "OWALabuy", "0.2.4")]
+    [Info("PlantLink", "OWALabuy", "0.2.5")]
     [Description("Manual farm-floor linking and nearby planting assistance for PVE farms.")]
     public class PlantLink : RustPlugin
     {
@@ -40,10 +40,22 @@ namespace Oxide.Plugins
             public int PreferredBeltSlot;
             public bool Building, Scanning;
             public float LastBuildAttempt;
+            public ulong Owner; public LinkedListNode<Session> ScanNode;
         }
 
         private readonly Dictionary<ulong, Session> sessions = new Dictionary<ulong, Session>();
 
+        private readonly LinkedList<Session> sessionOrder = new LinkedList<Session>();
+        private bool sessionAdmissionQueued;
+        private void TrackSession(ulong owner, Session session)
+        {
+            RemoveSession(owner); session.Owner = owner; sessions.Add(owner, session); session.ScanNode = sessionOrder.AddLast(session);
+        }
+        private void RemoveSession(ulong owner, Session expected = null)
+        {
+            if (!sessions.TryGetValue(owner, out var session) || expected != null && !ReferenceEquals(expected, session)) return;
+            sessions.Remove(owner); session.ScanNode?.List?.Remove(session.ScanNode); session.ScanNode = null;
+        }
         private void Init()
         {
             if (TakeClonesMethod == null)
@@ -216,7 +228,7 @@ namespace Oxide.Plugins
             if (!sessions.TryGetValue(player.userID, out session))
             {
                 session = new Session { Player = player, LastActivity = Time.realtimeSinceStartup, LastFullNotice = -100f };
-                sessions.Add(player.userID, session);
+                TrackSession(player.userID, session);
             }
             DisableFloor(player.userID, "ModeSwitch", false);
             session.Player = player;
@@ -232,8 +244,26 @@ namespace Oxide.Plugins
 
         private void ScanAll()
         {
-            foreach (Session session in sessions.Values.ToArray())
-                if (!session.Scanning && ScheduleSteps(ScanPlayer(session).GetEnumerator(), null)) session.Scanning = true;
+            if (!sessionAdmissionQueued && sessionOrder.Count > 0 && ScheduleSteps(SessionAdmissionSteps().GetEnumerator(), null)) sessionAdmissionQueued = true;
+        }
+        private IEnumerable<int> SessionAdmissionSteps()
+        {
+            int remaining = sessionOrder.Count;
+            try
+            {
+                while (remaining > 0 && sessionOrder.First != null)
+                {
+                    var node = sessionOrder.First; var session = node.Value;
+                    if (!session.Scanning)
+                    {
+                        if (!ScheduleSteps(ScanPlayer(session).GetEnumerator(), null)) { yield return 0; continue; }
+                        session.Scanning = true;
+                    }
+                    sessionOrder.Remove(node); sessionOrder.AddLast(node); remaining--;
+                    yield return 0;
+                }
+            }
+            finally { sessionAdmissionQueued = false; }
         }
 
         private IEnumerable<int> ScanPlayer(Session session)
@@ -241,8 +271,9 @@ namespace Oxide.Plugins
             BasePlayer player = session.Player;
             try
             {
-                if (player == null) yield break;
-                if (!player.IsConnected) { sessions.Remove(player.userID); yield break; }
+                if (player == null) { RemoveSession(session.Owner, session); yield break; }
+                if (!sessions.TryGetValue(player.userID, out var current) || !ReferenceEquals(current, session)) yield break;
+                if (!player.IsConnected) { RemoveSession(player.userID, session); yield break; }
                 if (player.IsDead()) { Close(player.userID, "Death"); yield break; }
                 Item held = player.GetActiveItem();
                 if (held != null && !IsSeedOrCloneType(held)) { Close(player.userID, "Tool"); yield break; }
@@ -528,7 +559,7 @@ namespace Oxide.Plugins
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
-            if (player != null) { DisableFloor(player.userID, "Manual", false); sessions.Remove(player.userID); }
+            if (player != null) { DisableFloor(player.userID, "Manual", false); RemoveSession(player.userID); }
         }
 
         private void Unload()
@@ -541,7 +572,7 @@ namespace Oxide.Plugins
         {
             Session session;
             if (!sessions.TryGetValue(id, out session)) return;
-            sessions.Remove(id);
+            RemoveSession(id);
             if (session.Player != null && session.Player.IsConnected)
                 Say(session.Player, "Off", Text(session.Player, reason));
         }
@@ -610,7 +641,7 @@ namespace Oxide.Plugins
         private static readonly FieldInfo HarvestCounter = AccessTools.Field(typeof(GrowableEntity), "harvests");
 
         [Flags] private enum LinkAction { Harvest = 1, Clone = 2, Plant = 4, Clear = 8 }
-        private sealed class FloorMode { public BasePlayer Player; public LinkAction Actions; public float LastActivity; }
+        private sealed class FloorMode { public BasePlayer Player; public LinkAction Actions; public float LastActivity; public ulong Owner; public LinkedListNode<FloorMode> MaintenanceNode; }
         private sealed class Delivery { public BasePlayer Player; public int Dropped; public bool Failed; public readonly HashSet<Item> NativeItems = new HashSet<Item>(); }
         private sealed class FailedDrop { public Item Item; public BasePlayer Player; public Vector3 Position; }
         private sealed class Trigger
@@ -645,6 +676,16 @@ namespace Oxide.Plugins
             public bool DistanceAllowed;
         }
 
+        private readonly LinkedList<FloorMode> floorOrder = new LinkedList<FloorMode>();
+        private void TrackFloor(ulong owner, FloorMode mode)
+        {
+            RemoveFloor(owner); mode.Owner = owner; floors.Add(owner, mode); mode.MaintenanceNode = floorOrder.AddLast(mode);
+        }
+        private void RemoveFloor(ulong owner)
+        {
+            if (!floors.TryGetValue(owner, out var mode)) return;
+            floors.Remove(owner); mode.MaintenanceNode?.List?.Remove(mode.MaintenanceNode); mode.MaintenanceNode = null;
+        }
         private void InitLinking()
         {
             RegisterLinkMessages();
@@ -778,7 +819,7 @@ namespace Oxide.Plugins
             FloorMode previous;
             float lastActivity = floors.TryGetValue(player.userID, out previous) ? previous.LastActivity : Time.realtimeSinceStartup;
             Close(player.userID, "ModeSwitch"); DisableFloor(player.userID, "ModeSwitch", false);
-            floors[player.userID] = new FloorMode { Player = player, Actions = actions, LastActivity = lastActivity };
+            TrackFloor(player.userID, new FloorMode { Player = player, Actions = actions, LastActivity = lastActivity });
             Say(player, "LinkOnV021", DescribeFloor(player, actions));
         }
         private string DescribeFloor(BasePlayer player, LinkAction actions)
@@ -793,7 +834,7 @@ namespace Oxide.Plugins
         {
             FloorMode mode;
             if (!floors.TryGetValue(id, out mode)) return;
-            floors.Remove(id); pendingTriggers.Remove(id);
+            RemoveFloor(id); pendingTriggers.Remove(id);
             Batch batch;
             if (batches.TryGetValue(id, out batch)) FinishBatch(batch, reason);
             if (notice && mode.Player != null && mode.Player.IsConnected) Say(mode.Player, "LinkOff", Text(mode.Player, reason));
@@ -1343,10 +1384,13 @@ namespace Oxide.Plugins
             try
             {
                 foreach (int step in RetryDropSteps()) yield return step;
-                foreach (var mode in floors.Values.ToArray())
+                int remaining = floorOrder.Count;
+                while (remaining > 0 && floorOrder.First != null)
                 {
+                    var node = floorOrder.First; var mode = node.Value;
+                    floorOrder.Remove(node); floorOrder.AddLast(node); remaining--;
                     if (Time.realtimeSinceStartup - mode.LastActivity >= IdleSeconds)
-                        DisableFloor(mode.Player.userID, "Idle", true);
+                        DisableFloor(mode.Owner, "Idle", true);
                     yield return 0;
                 }
             }
@@ -1563,7 +1607,7 @@ namespace Oxide.Plugins
         {
             linkingReady = false;
             foreach (var job in stepJobs) job.Steps.Dispose();
-            stepJobs.Clear(); scheduledJobs = 0; pendingPreviews.Clear(); buildingRevisions.Clear(); maintenanceQueued = false;
+            stepJobs.Clear(); scheduledJobs = 0; pendingPreviews.Clear(); buildingRevisions.Clear(); maintenanceQueued = false; sessionAdmissionQueued = false;
             foreach (ulong id in floors.Keys.ToArray()) DisableFloor(id, "Reload", true);
             pendingTriggers.Clear();
             if (failedDrops.Count > 0)
