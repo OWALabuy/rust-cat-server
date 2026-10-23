@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("DomeEvent", "OWALabuy", "0.2.7")]
+    [Info("DomeEvent", "OWALabuy", "0.2.8")]
     [Description("Opt-in, layout-gated Dome PVE event. Offline first implementation; disabled by default.")]
     public sealed class DomeEvent : RustPlugin
     {
@@ -397,7 +397,8 @@ namespace Oxide.Plugins
         // BEGIN DOME EVENT INDEXES -- local reuse of MobileEventCombat's exact event view.
         private readonly Dictionary<string, HashSet<ulong>> eventClaimIds = new Dictionary<string, HashSet<ulong>>();
         private readonly Dictionary<string, HashSet<ulong>> eventMarkerIds = new Dictionary<string, HashSet<ulong>>();
-        // Only live cleanup obligations, never retained corpses/debris or dead box receipts.
+        // Cleanup obligations only; dead boxes stay until terminal cleanup because active
+        // settlement still needs their empty-box receipts. Retained corpses/debris never enter.
         // Linked nodes allow O(1) removal during native Kill callbacks and late-source insertion.
         private readonly Dictionary<string, LinkedList<Claim>> cleanupClaims = new Dictionary<string, LinkedList<Claim>>();
         private readonly Dictionary<ulong, LinkedListNode<Claim>> cleanupNodes = new Dictionary<ulong, LinkedListNode<Claim>>();
@@ -411,10 +412,10 @@ namespace Oxide.Plugins
         {
             if (cleanupNodes.TryGetValue(claim.Id, out var existing))
             {
-                if (ReferenceEquals(existing.Value, claim) && !claim.Killed && claim.Kind != Kind.Corpse && claim.Kind != Kind.Debris) return;
+                if (ReferenceEquals(existing.Value, claim) && (!claim.Killed || IsBox(claim.Kind)) && claim.Kind != Kind.Corpse && claim.Kind != Kind.Debris) return;
                 UnindexDomeCleanup(existing.Value);
             }
-            if (claim.Killed || claim.Kind == Kind.Corpse || claim.Kind == Kind.Debris) return;
+            if (claim.Killed && !IsBox(claim.Kind) || claim.Kind == Kind.Corpse || claim.Kind == Kind.Debris) return;
             if (!cleanupClaims.TryGetValue(claim.EventId, out var list)) cleanupClaims[claim.EventId] = list = new LinkedList<Claim>();
             cleanupNodes[claim.Id] = list.AddLast(claim);
         }
@@ -710,10 +711,12 @@ namespace Oxide.Plugins
             if (BasePlayer.activePlayerList.Any(p => Within(p.transform.position))) return;
             Current?.Members.ForEach(id => HideUi(BasePlayer.FindByID(id)));
             if (!DomeWorldMatches() || domeIdentity != world || ledger.Epoch != epoch || !ReferenceEquals(Current, previous) || ResumeTerminalDomeCleanup()) return;
-            foreach (var old in ledger.Entities.Values.Where(c => Entity(c.Id) == null).ToArray()) RemoveClaim(old.Id, old);
+            // RestoreClaims and exact native destruction maintain existing ownership;
+            // normal terminal cleanup already retires dead box receipts. Opening a new
+            // session must not enumerate or checkpoint the retained loot history.
             ledger.Current = new Session { Id = Guid.NewGuid().ToString("N"), Phase = Phase.Waiting, OpenUntil = Now + Rules.IdleSeconds };
             var context = CaptureDomeContext();
-            if (!CheckpointDome(true) || !MakeZone()) { if (DomeContextMatches(context)) Finish(false, "活动区域创建失败"); return; }
+            if (!Save() || !MakeZone()) { if (DomeContextMatches(context)) Finish(false, "活动区域创建失败"); return; }
             try
             {
                 var crate = Spawn(settings.CratePrefab, Pos(settings.Layout.InsideBox), Kind.InsideBox, true) as HackableLockedCrate;
@@ -1159,8 +1162,9 @@ namespace Oxide.Plugins
             if (ledger.Entities.TryGetValue(c.Id, out var current))
             {
                 if (!ReferenceEquals(current, c)) throw new InvalidOperationException("Dome cleanup receipt replaced");
-                c.Killed = true; MarkClaim(c);
-                if (!IsBox(c.Kind)) RemoveClaim(c.Id, c);
+                // The terminal intent is already durable and the exact native object is
+                // destroyed/absent. No active settlement can need this box receipt now.
+                c.Killed = true; MarkClaim(c); RemoveClaim(c.Id, c);
             }
             if (live.TryGetValue(c.Id, out var entity) && ReferenceEquals(entity, plan.Entity)) live.Remove(c.Id);
             if (dirtyClaims.Count > 0 && !Save()) throw new System.IO.IOException("Dome cleanup item was not durable");
