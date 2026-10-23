@@ -162,9 +162,10 @@ deployment_harness = r'''class DeploymentHarness {
     class Navigator { public Agent Agent=new Agent(); public bool RejectDestination; public bool SetDestination(Vector3 p, BaseNavigator.NavigationSpeed speed)=>!RejectDestination; }
     class Brain { public Navigator Navigator=new Navigator(); public bool enabled; public bool disabled;public void SetEnabled(bool value){disabled=!value;} }
     class BaseNavigator { public enum NavigationSpeed { Normal } }
+    class BaseMountable {public void DismountPlayer(ScientistNPC n,bool lite){if(!lite)throw new Exception("unsafe dismount");n.EnsureDismounted();}}
     class ScientistNPC {
         public Brain Brain=new Brain(); public Transform transform=new Transform(); public bool Mounted=true; public float Health=73; public object Equipment=new object();
-        public int Teleports; public void Teleport(Vector3 p){transform.position=p;Teleports++;} public void EnsureDismounted(){Mounted=false;} public void SetParent(object p,bool b){} public void SendNetworkUpdate(){}
+        public BaseMountable GetMounted()=>Mounted?new BaseMountable():null;public int Teleports; public void Teleport(Vector3 p){transform.position=p;Teleports++;} public void EnsureDismounted(){Mounted=false;} public void SetParent(object p,bool b){} public void SendNetworkUpdate(){}
     }
     Test.Run Current; bool boardingRecovery, RejectBoard; double nextReturnAttempt, Now=42;
     List<ScientistNPC> roster=new List<ScientistNPC>();
@@ -203,7 +204,7 @@ boarding_harness=r'''class BoardingHarness {
     struct Quaternion {}
     class Transform { public Vector3 position,localPosition;public Quaternion rotation; }
     class BaseEntity { public bool IsDestroyed;public Transform transform=new Transform();public virtual T[] GetComponentsInChildren<T>()=>new T[0]; }
-    class BaseMountable:BaseEntity { public ScientistNPC Rider;public bool Reject; public ScientistNPC GetMounted()=>Rider;public void MountPlayer(ScientistNPC n){if(Reject)return;Rider=n;n.Mounted=this;} }
+    class BaseMountable:BaseEntity { public ScientistNPC Rider;public bool Reject; public ScientistNPC GetMounted()=>Rider;public void DismountPlayer(ScientistNPC n,bool lite){if(!lite)throw new Exception("unsafe dismount");if(Rider==n)Rider=null;n.Mounted=null;}public void MountPlayer(ScientistNPC n){if(Reject)return;Rider=n;n.Mounted=this;} }
     class Bike:BaseEntity { public BaseMountable[] Seats;public override T[] GetComponentsInChildren<T>()=>Seats.Cast<T>().ToArray(); }
     class Agent { public bool enabled=true,isOnNavMesh=true;public bool Warp(Vector3 p)=>true; }
     class BaseNavigator {public enum NavigationType{None,NavMesh}}

@@ -50,13 +50,16 @@ class Net {public NetId ID=new();}
 static class ConsoleSystem{public class Arg{public object Connection;public string Reply;public void ReplyWith(string value){Reply=value;}}}
 class BaseNetworkable {}
 class BaseEntity:BaseNetworkable {
- static ulong sequence; public Net net=new(){ID=new(){Value=++sequence}};public ulong OwnerID;public string PrefabName="test";public bool enableSaving,IsDestroyed;public BaseEntity creatorEntity;public Transform transform=new();
+ public static int TreeSnapshots;static ulong sequence; public Net net=new(){ID=new(){Value=++sequence}};public ulong OwnerID;public string PrefabName="test";public bool enableSaving,IsDestroyed;public BaseEntity creatorEntity;public Transform transform=new();
  public Action SpawnAction,HealthAction,ParentAction,NetworkAction;public void Spawn()=>SpawnAction?.Invoke();public void InitializeHealth(float a,float b)=>HealthAction?.Invoke();public void CancelInvoke(Action a){}public void StopAllCoroutines(){}public void SendNetworkUpdateImmediate()=>NetworkAction?.Invoke();
- public BaseEntity Parent;public BaseEntity GetParentEntity()=>Parent;public List<BaseEntity> Children=new();public void SetParent(BaseEntity parent,bool world=true,bool send=true){Parent?.Children.Remove(this);Parent=parent;parent?.Children.Add(this);ParentAction?.Invoke();}public T[] GetComponentsInChildren<T>(bool inactive=false){var all=new List<object>();var work=new Queue<BaseEntity>();work.Enqueue(this);while(work.Count>0){var e=work.Dequeue();all.Add(e);foreach(var child in e.Children)work.Enqueue(child);}return all.OfType<T>().ToArray();}
+ public BaseEntity Parent;public BaseEntity GetParentEntity()=>Parent;public List<BaseEntity> Children=new();public List<BaseEntity> children=>Children;public void SetParent(BaseEntity parent,bool world=true,bool send=true){Parent?.Children.Remove(this);Parent=parent;parent?.Children.Add(this);ParentAction?.Invoke();}public T[] GetComponentsInChildren<T>(bool inactive=false){TreeSnapshots++;var all=new List<object>();var work=new Queue<BaseEntity>();work.Enqueue(this);while(work.Count>0){var e=work.Dequeue();all.Add(e);foreach(var child in e.Children)work.Enqueue(child);}return all.OfType<T>().ToArray();}
  public Action KillAction;public object Component;public virtual void Kill(){IsDestroyed=true;KillAction?.Invoke();} public T GetComponent<T>() where T:new()=>Component is T value?value:new T();
 }
-class BasePlayer:BaseEntity {public ulong userID;public bool dead,IsNpc,Mounted,RefuseDismount;public bool isMounted=>Mounted;public int Dismounts;public Action TeleportAction;public void EnsureDismounted(){if(!RefuseDismount)Mounted=false;Dismounts++;}public void Teleport(Vector3 p){if(Mounted)throw new Exception("teleport before dismount");transform.position=p;TeleportAction?.Invoke();}}
+class BaseMountable{public void DismountPlayer(BasePlayer p,bool lite){if(!lite)throw new Exception("unsafe dismount");p.EnsureDismounted();}}
+class BasePlayer:BaseEntity {public BaseMountable GetMounted()=>Mounted?new():null;public ulong userID;public bool dead,IsNpc,Mounted,RefuseDismount;public bool isMounted=>Mounted;public int Dismounts;public Action TeleportAction;public void EnsureDismounted(){if(!RefuseDismount)Mounted=false;Dismounts++;}public void Teleport(Vector3 p){if(Mounted)throw new Exception("teleport before dismount");transform.position=p;TeleportAction?.Invoke();}}
 class ScientistNPC:BasePlayer {public bool IsDead()=>dead;}
+class BaseCombatEntity:BaseEntity{}
+class StorageContainer:BaseCombatEntity{}
 class BaseVehicle:BaseEntity{}
 class BradleyAPC:BaseEntity{public class ScientistSpawnGroup{}public int ScientistSpawnCount,maxCratesToSpawn;public List<ScientistSpawnGroup> ScientistSpawns;public bool DoAI;public Rigidbody myRigidBody=new();public void BuildingCheck(){}public void UpdateTargetList(){}public void UpdateTargetVisibilities(){}}
 class BaseMelee:BaseEntity{}
@@ -74,6 +77,7 @@ class FireBall:BaseEntity {public bool canMerge,ignoreNPC;}
 class Item {public ItemContainer parent;}
 class ItemContainer {public List<Item> itemList=new();public BasePlayer playerOwner;public BaseEntity entityOwner;public Item parent;
  public BaseEntity GetEntityOwner(){var c=this;for(int i=0;i<10;i++){if(c.entityOwner!=null)return c.entityOwner;if(c.playerOwner!=null)return c.playerOwner;var next=c.parent?.parent;if(next==null||next==c)return null;c=next;}return null;}}
+class DroppedItemContainer:BaseEntity{}
 class LootableCorpse:BaseEntity {public ItemContainer[] containers;}
 class LootContainer:BaseEntity {public ItemContainer inventory=new();public float minSecondsBetweenRefresh,maxSecondsBetweenRefresh;public void SpawnLoot(){}public void CancelInvoke(Action a){} }
 class LockedByEntCrate:LootContainer {public BaseEntity lockingEnt;public void SetLockingEnt(BaseEntity e){lockingEnt=e;} }
@@ -122,7 +126,7 @@ class Program {
    NativeDeath(p,boss,expected);Check(p.ledger.Entities.Values.Count(x=>x.Kind=="box")==expected,"exact native reward count");
    Check(p.ledger.Entities.Values.Where(Reward).All(x=>x.Members.SequenceEqual(new ulong[]{1})&&x.Expires==2200),"death snapshot and independent expiry");
    NativeDeath(p,boss,expected);Check(p.Get("e").Owner.Calls.Count(x=>x=="OnMobileBossDefeated")==1,"duplicate death cannot duplicate callback or boxes");
-   Check(p.ledger.Entities.Values.Where(x=>x.Kind=="fire").All(x=>p.Resolve(x)==null),"death fire immediately cleared");
+   Check(p.ledger.Entities.Values.Where(x=>x.Kind=="fire").All(x=>!p.LiveEmitter(x)),"death fire immediately loses damage authorization");p.timer.Drain();Check(p.ledger.Entities.Values.Where(x=>x.Kind=="fire").All(x=>p.Resolve(x)==null),"death fire clears through shared frame budget");
    var box=p.ledger.Entities.Values.First(x=>x.Kind=="box");var entity=(LootContainer)p.Resolve(box);var oldMember=new BasePlayer{userID=1};var stranger=new BasePlayer{userID=2};
    Check(p.Transfer(new Item{parent=entity.inventory},new ItemContainer{playerOwner=oldMember}),"old member can withdraw");
    var backpack=new ItemContainer{parent=new Item{parent=new ItemContainer{playerOwner=oldMember}}};
@@ -163,7 +167,7 @@ class Program {
    fireScope=new Record{EventId="e"};Check(p.Damage(member,new HitInfo{Initiator=npc}) is false,"out-of-zone direct NPC flame is blocked within source scope");
    npc.transform.position=new Vector3(150);Check(p.Damage(member,new HitInfo{Initiator=fire}) is true,"NPC at inclusive boundary can emit owned fire");
    Check(FlameTickPrefix(flamethrower,out _)&&fireScope?.EventId=="e","in-zone native flame scope restored");fireScope=null;
-   npc.dead=true;Check(p.Damage(member,new HitInfo{Initiator=fire}) is false,"late flame after emitter death cannot hurt");p.ClearFire("e",npc.net.ID.Value);Check(fire.IsDestroyed,"source death clears exactly own fire");
+   npc.dead=true;Check(p.Damage(member,new HitInfo{Initiator=fire}) is false,"late flame after emitter death cannot hurt");p.ClearFire("e",npc.net.ID.Value);p.timer.Drain();Check(fire.IsDestroyed,"source death clears exactly own fire");
    int before=p.writes;p.UpdateEvent("e",new Vector3(2),true,new ulong[]{1});Check(p.writes==before,"unchanged roster movement no write");
   }
   {
@@ -246,8 +250,9 @@ class Program {
    for(ulong i=1000000;i<1100000;i++)p.TrackCombatRecord(new Record{Id=i,EventId="other",Kind="box"});
    var local=p.Add(new LootContainer(),"box");local.Expires=2200;p.indexVisits=0;
    Check(p.CombatRecords("e").Single()==local&&p.indexVisits==1,"local query visits one indexed record beside 100000 foreign records");
-   var first=new FireBall();var firstRecord=p.Add(first,"fire",1);var second=new FireBall();p.Add(second,"projectile",2);var marker=new MapMarker();p.Add(marker,"marker",1);p.indexVisits=0;p.ClearFire("e",1);
-   Check(first.IsDestroyed&&!second.IsDestroyed&&!marker.IsDestroyed&&p.indexVisits==2,"source cleanup visits only current event fire/projectile candidates");
+   var first=new FireBall();var firstRecord=p.Add(first,"fire",1);var second=new FireBall();p.Add(second,"projectile",2);var marker=new MapMarker();p.Add(marker,"marker",1);p.indexVisits=0;p.ClearFire("e",1);p.timer.Drain();
+   Check(first.IsDestroyed&&!second.IsDestroyed&&!marker.IsDestroyed&&p.indexVisits==0,"source cleanup uses its direct bucket without scanning event or history");
+   var mixed=new Program();var mixedNpc=new ScientistNPC();mixed.RegisterNpc("e",mixedNpc);var freshFire=new FireBall();var freshRecord=mixed.Add(freshFire,"fire",mixedNpc.net.ID.Value);var staleFire=new FireBall();var staleRecord=mixed.Add(staleFire,"fire",mixedNpc.net.ID.Value);mixed.Get("e").FireEpoch=1;freshRecord.FireEpoch=1;staleRecord.FireEpoch=0;mixed.RebuildCombatIndexes();mixed.ClearFire("e",mixedNpc.net.ID.Value);mixed.timer.Drain();Check(!freshFire.IsDestroyed&&staleFire.IsDestroyed&&mixed.fireClearQueue.Count==0,"reindexed mixed-generation bucket rotates a live head and still removes revoked later fire");
    p.RemoveCombatRecord(firstRecord.Id);Check(p.CombatRecords("e",true).Count()==1,"removal retires fire candidate immediately");
    var oldNpc=new ScientistNPC();var otherNpc=new ScientistNPC();p.RegisterNpc("e",oldNpc);p.RegisterNpc("other",otherNpc);p.indexVisits=0;
    Check(p.EndEvent("e",false)&&p.indexVisits==3&&p.ledger.Entities.Count==100001&&p.CombatRecords("e").Single()==local,"ordinary end visits current records and keeps independent unexpired reward");

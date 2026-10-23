@@ -30,7 +30,8 @@ class BaseCombatEntity:BaseEntity{}
 class Inventory{public List<int>itemList=new(){11,22};public Action Callback;public void Clear(){BaseEntity.Clears[Time.frameCount]=BaseEntity.Clears.GetValueOrDefault(Time.frameCount)+1;itemList.Clear();Callback?.Invoke();}}
 class StorageContainer:BaseCombatEntity{public Inventory inventory=new();}class AutoTurret:StorageContainer{public Action TargetCallback;public void SetTarget(object value)=>TargetCallback?.Invoke();public void SetIsOnline(bool online){}}
 class LootableCorpse:BaseEntity{public bool blockBagDrop;public Inventory[]containers=new[]{new Inventory()};}class DroppedItemContainer:StorageContainer{}class DroppedItem:BaseEntity{}class HeldEntity:BaseEntity{}
-class BasePlayer:BaseCombatEntity{public bool IsNpc,isMounted,RefuseDismount;public Action DismountCallback;public void EnsureDismounted(){DismountCallback?.Invoke();if(!RefuseDismount)isMounted=false;}}
+class BaseMountable{public void DismountPlayer(BasePlayer p,bool lite){if(!lite)throw new Exception("unsafe dismount");p.EnsureDismounted();}}
+class BasePlayer:BaseCombatEntity{public BaseMountable GetMounted()=>isMounted?new():null;public bool IsNpc,isMounted,RefuseDismount;public Action DismountCallback;public void EnsureDismounted(){DismountCallback?.Invoke();if(!RefuseDismount)isMounted=false;}}
 class CompleteTrain{public static Action Callback;public static int Tracks,Brakes;public void SetTrackSpeedCinematic(float speed,float force){Tracks++;Callback?.Invoke();}public void CinematicBrake(float force){Brakes++;}}
 class TrainCar:BaseEntity{public CompleteTrain completeTrain=new();}class MapMarkerGenericRadius:BaseEntity{}class VendingMachineMapMarker:BaseEntity{}
 class Timer{public Queue<Action>Tasks=new();public void Once(float seconds,Action action)=>Tasks.Enqueue(action);public void Frame(){Time.frameCount++;int n=Tasks.Count;for(int i=0;i<n;i++)Tasks.Dequeue()();}}
@@ -38,7 +39,7 @@ class Plugin{public bool IsLoaded=true,Accept=true;public int Status,Requests,En
 class HarmonyStub{public int Removes;public void UnpatchAll(string id){Removes++;}}
 class Test{
  static Test instance;const string DataFile="ArmoredTrainEvent/state",PatchId="fixture";Ledger ledger;RecordJournal trainJournal;bool healthy,patched=true,trainStorageFailed,cleaning,spawning,unloading;double Now=>100;string TrainPath=>Path.Combine(Interface.Oxide.DataDirectory,DataFile+".json");Session Current=>ledger?.Current;
- Dictionary<ulong,Claim>dirtyClaims=new();HashSet<string>dirtyEvents=new();Dictionary<ulong,BaseEntity>live=new();Dictionary<BaseEntity,Claim>pending=new();Dictionary<object,object>containerOwners=new(),entityContainers=new();Dictionary<ulong,double>nextDeckCombatState=new();Dictionary<ulong,BasePlayer>deckCombatTargets=new();Plugin MobileEventCombat=new();Timer timer=new();Settings settings=new();MapMarkerGenericRadius radiusMarker;VendingMachineMapMarker nameMarker;HarmonyStub harmony=new();int Notices,Errors,Forgets;string Error;
+ Dictionary<ulong,Claim>dirtyClaims=new();HashSet<string>dirtyEvents=new();Dictionary<ulong,BaseEntity>live=new();Dictionary<BaseEntity,Claim>pending=new();Dictionary<object,object>containerOwners=new(),entityContainers=new();Dictionary<ulong,double>nextDeckCombatState=new();Dictionary<ulong,BasePlayer>deckCombatTargets=new();Dictionary<ulong,float>deckUpdatedAt=new();object deckWork;Plugin MobileEventCombat=new();Timer timer=new();Settings settings=new();MapMarkerGenericRadius radiusMarker;VendingMachineMapMarker nameMarker;HarmonyStub harmony=new();int Notices,Errors,Forgets;string Error;
  void PrintError(string message){Errors++;Error=message;}void Puts(string message){}void PrintToChat(string message){Notices++;}void ForgetContainers(BaseEntity entity){Forgets++;}bool TrainDeploymentWorldSafeToEnd()=>true;void CancelTrainDeployment(){}void IndexContainers(BaseEntity entity){}void NextTick(Action a)=>timer.Once(.01f,a);
  MEMBERS
  static int checks;static void Check(bool yes,string message){checks++;if(!yes)throw new Exception(message);}
@@ -102,9 +103,10 @@ def main():
     pieces = [source.split('// BEGIN TRAIN PURE RULES')[1].split('\n', 1)[1].split('// END TRAIN PURE RULES')[0]]
     pieces += [helper.member(source, 'private sealed class ' + n) for n in ('Claim', 'Ledger', 'TrainState', 'TrainLocalJson', 'Settings')]
     pieces.append('private enum Kind' + source.split('private enum Kind', 1)[1].split('\n', 1)[0])
-    for name in ('SaveIdentity', 'Save', 'FailTrainStorage', 'MarkTrainClaim', 'RemoveTrainClaim', 'RememberTrainEvent', 'TrainMetadata', 'FiniteTrain', 'ValidateTrainState', 'ValidateTrainClaim', 'ValidateTrainLedger', 'OpenTrainJournal', 'WriteTrainSnapshot', 'CheckpointTrain', 'Attach', 'Find', 'Entity', 'OnEntityKill', 'QueueTrainBodyRetirement', 'StopTrain', 'Schedule', 'RemoveMarkers', 'Unload', 'FinalizeTrainUnload', 'PlayerEndMessage'):
+    for name in ('SaveIdentity', 'Save', 'FailTrainStorage', 'MarkTrainClaim', 'RemoveTrainClaim', 'RememberTrainEvent', 'TrainMetadata', 'FiniteTrain', 'ValidateTrainState', 'ValidateTrainClaim', 'ValidateTrainLedger', 'OpenTrainJournal', 'WriteTrainSnapshot', 'CheckpointTrain', 'Attach', 'Find', 'Entity', 'OnEntityKill', 'StopTrain', 'Schedule', 'RemoveMarkers', 'Unload', 'FinalizeTrainUnload', 'PlayerEndMessage'):
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
+    pieces.append(source.split('// BEGIN TRAIN BODY RETIREMENT WORK')[1].split('// END TRAIN BODY RETIREMENT WORK')[0])
     pieces += [source.split('// BEGIN TRAIN EVENT VIEWS')[1].split('\n', 1)[1].split('// END TRAIN EVENT VIEWS')[0],
                source.split('// BEGIN TRAIN CLEANUP WORK')[1].split('\n', 1)[1].split('// END TRAIN CLEANUP WORK')[0],
                (ROOT / 'src/shared/RecordJournal.cs').read_text(), (ROOT / 'src/shared/RewardFrameBudget.cs').read_text()]

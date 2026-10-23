@@ -56,6 +56,7 @@ def main():
     pieces = [source.split('// BEGIN DOME PURE RULES')[1].split('\n', 1)[1].split('// END DOME PURE RULES')[0]]
     pieces += [dome.helper.member(source, 'private sealed class ' + n) for n in ('Claim', 'Ledger')]
     pieces.append('private enum Kind' + source.split('private enum Kind', 1)[1].split('\n', 1)[0])
+    pieces.append(source.split('// BEGIN DOME SOURCE DEADLINES')[1].split('// END DOME SOURCE DEADLINES')[0])
     pieces.append(source.split('// BEGIN DOME EVENT INDEXES')[1].split('\n', 1)[1].split('// END DOME EVENT INDEXES')[0])
     for name in ('MarkClaim', 'RemoveClaim', 'Find', 'Entity', 'OnEntityKill', 'Member', 'RefreshMarkers', 'Status', 'AbsenceText', 'TimeText', 'RefreshUi', 'HideUi', 'KillMarkers'):
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)

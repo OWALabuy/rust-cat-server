@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.3.3")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.3.4")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
@@ -339,6 +339,8 @@ namespace Oxide.Plugins
             try
             {
                 var state = TrainMetadata(); ValidateTrainState(state);
+                string stateJson = JsonConvert.SerializeObject(state);
+                if (dirtyClaims.Count == 0 && dirtyEvents.Count == 0 && committedTrainState == stateJson) return true;
                 var values = new Dictionary<string, object> { ["state"] = state };
                 foreach (var pair in dirtyClaims)
                 {
@@ -351,7 +353,7 @@ namespace Oxide.Plugins
                     values.Add(pair.Key.ToString(CultureInfo.InvariantCulture), pair.Value);
                 }
                 foreach (string id in dirtyEvents) values.Add("e:" + id, true);
-                trainJournal.Append(values); dirtyClaims.Clear(); dirtyEvents.Clear(); return true;
+                trainJournal.Append(values); committedTrainState = stateJson; dirtyClaims.Clear(); dirtyEvents.Clear(); return true;
             }
             catch (Exception ex) { FailTrainStorage(ex); return false; }
         }
@@ -365,6 +367,7 @@ namespace Oxide.Plugins
         private void RemoveTrainClaim(ulong id, Claim expected)
         { if (ledger.Entities.TryGetValue(id, out var current) && ReferenceEquals(current, expected)) { UnindexTrainClaim(current); ledger.Entities.Remove(id); dirtyClaims[id] = null; } }
         // BEGIN TRAIN EVENT VIEWS -- local reuse of DomeEvent/MobileEventCombat's exact event view.
+        private string committedTrainState;
         private readonly Dictionary<string, HashSet<ulong>> trainEventClaims = new Dictionary<string, HashSet<ulong>>();
         private readonly HashSet<ulong> trainBodies = new HashSet<ulong>();
         private readonly Dictionary<string, LinkedList<Claim>> trainCleanupClaims = new Dictionary<string, LinkedList<Claim>>();
@@ -456,7 +459,7 @@ namespace Oxide.Plugins
                 if (value.Type == Newtonsoft.Json.Linq.JTokenType.Null) { ledger.Entities.Remove(id); return; }
                 var claim = value.ToObject<Claim>(); ValidateTrainClaim(id, claim); ledger.Entities[id] = claim;
             });
-            ValidateTrainLedger(); trainJournal.Checkpoint(WriteTrainSnapshot);
+            ValidateTrainLedger(); trainJournal.Checkpoint(WriteTrainSnapshot); committedTrainState = ledger.Save == null ? null : JsonConvert.SerializeObject(TrainMetadata());
         }
         private void WriteTrainSnapshot(long sequence)
         {
@@ -474,10 +477,10 @@ namespace Oxide.Plugins
         private bool CheckpointTrain(bool force = false)
         {
             if (!healthy || trainStorageFailed || trainJournal == null) return false;
-            try { trainJournal.Checkpoint(WriteTrainSnapshot, force || dirtyClaims.Count > 0 || dirtyEvents.Count > 0); dirtyClaims.Clear(); dirtyEvents.Clear(); return true; }
+            try { if (!force) { if ((dirtyClaims.Count > 0 || dirtyEvents.Count > 0) && !Save()) return false; if (trainJournal.Bytes < 4L * 1024 * 1024) return true; } trainJournal.Checkpoint(WriteTrainSnapshot, force); committedTrainState = JsonConvert.SerializeObject(TrainMetadata()); dirtyClaims.Clear(); dirtyEvents.Clear(); return true; }
             catch (Exception ex) { FailTrainStorage(ex); return false; }
         }
-        private void OnServerSave() => CheckpointTrain();
+        private void OnServerSave() { if (Save()) CheckpointTrain(); }
         private void RefreshScheduledTier()
         {
             if (ledger == null || Rules.TierEnabled(settings.AutomaticTierWeights,ledger.NextTier)) return;
@@ -676,8 +679,13 @@ namespace Oxide.Plugins
             // Native coupling only accepts equal or directly connected front-wheel splines.
             // Keep the entire empty formation on one spline; short graph fragments are not safe spawn corridors.
             if (!Rules.FormationCorridor(seed.GetLength(),rearClearance)) { reason="short-single-spline"; return false; }
-            float along = rearClearance + 5;
-            Vector3 tangent; var pos = seed.GetPositionAndTangent(along,Vector3.forward,out tangent);
+            // One atomic validation captures positions once. Samples later compare only
+            // nearby plain positions; the last check still runs in the Spawn frame.
+            var cars = new List<Vector3>(); var players = new List<Vector3>();
+            foreach (var car in obstacles) if (car != null && !car.IsDestroyed) cars.Add(car.transform.position);
+            foreach (var player in BasePlayer.activePlayerList) if (player != null && !player.IsNpc) players.Add(player.transform.position);
+            var nearbyCars = new List<Vector3>(); var nearbyPlayers = new List<Vector3>();
+            float along; Vector3 tangent, pos;
             // Segment size is an implementation detail. Rust traverses its connected spline graph for this corridor.
             // Require every traversed segment to match the generated surface-path geometry; never infer safety from world Y alone.
             for (int direction = 0; direction < 2; direction++)
@@ -685,6 +693,11 @@ namespace Oxide.Plugins
                 along = direction == 0 ? rearClearance + 5 : seed.GetLength() - rearClearance - 5;
                 pos = seed.GetPositionAndTangent(along,Vector3.forward,out tangent);
                 var forward = direction == 0 ? tangent : -tangent;
+                // Every sample is within its travelled rail distance of this origin.
+                // +1m keeps the broad phase conservative at floating point boundaries.
+                float reach = Math.Max(rearClearance, 30); nearbyCars.Clear(); nearbyPlayers.Clear();
+                foreach (var car in cars) if (Vector3.Distance(car, pos) <= reach + 26) nearbyCars.Add(car);
+                foreach (var player in players) if (Vector3.Distance(player, pos) <= reach + 101) nearbyPlayers.Add(player);
                 bool surface = true, occupied = false, reached = true, nearPlayer = false;
                 bool curved = false;
                 Vector3 lastTangent = Vector3.zero;
@@ -698,8 +711,8 @@ namespace Oxide.Plugins
                     var world = point.spline.GetPositionAndTangent(point.distAlongSpline,forward,out sampleTangent);
                     if (lastTangent != Vector3.zero && Vector3.Angle(lastTangent,sampleTangent)>2) { curved=true; break; }
                     lastTangent=sampleTangent;
-                    occupied |= obstacles.Any(car => car != null && !car.IsDestroyed && Vector3.Distance(car.transform.position,world) < 25);
-                    if (BasePlayer.activePlayerList.Any(p => !p.IsNpc && Vector3.Distance(p.transform.position,world) < 100)) nearPlayer = true;
+                    occupied |= nearbyCars.Any(car => Vector3.Distance(car,world) < 25);
+                    if (nearbyPlayers.Any(p => Vector3.Distance(p,world) < 100)) nearPlayer = true;
                     if (!surface || occupied || nearPlayer) break;
                 }
                 reason = curved ? "curved-formation-corridor" : !surface ? "non-surface-connection" : occupied ? "occupied-track" : !reached ? "short-connected-route" : nearPlayer ? "player-within-100m" : "clear";
@@ -1266,49 +1279,88 @@ namespace Oxide.Plugins
             }
             return target;
         }
+        private sealed class DeckWork { public Session Run; public string Save, Wipe; public DateTime Birth; public uint Seed, Size; public int Index; public bool Scheduled; }
+        private DeckWork deckWork;
+        private int deckFrame = -1;
+        private readonly Dictionary<ulong, float> deckUpdatedAt = new Dictionary<ulong, float>();
         private void DeckTick()
         {
-            if(!healthy || !patched || Current==null || Current.Phase!=Phase.Patrol && Current.Phase!=Phase.Combat) return;
+            if (!healthy || !patched || Current == null || ledger.Save != SaveIdentity() || Current.Phase != Phase.Patrol && Current.Phase != Phase.Combat || deckWork != null) return;
+            var work = new DeckWork { Run = Current, Save = ledger.Save, Wipe = SaveRestore.WipeId, Birth = SaveRestore.SaveCreatedTime, Seed = World.Seed, Size = World.Size };
+            deckWork = work; ContinueDeckWork(work);
+        }
+        private bool CurrentDeckWork(DeckWork work) => !unloading && healthy && patched && ReferenceEquals(deckWork, work) && ReferenceEquals(Current, work.Run) &&
+            ledger.Save == work.Save && SaveRestore.WipeId == work.Wipe && SaveRestore.SaveCreatedTime == work.Birth && World.Seed == work.Seed && World.Size == work.Size &&
+            (Current.Phase == Phase.Patrol || Current.Phase == Phase.Combat);
+        private void ContinueDeckWork(DeckWork work)
+        {
+            work.Scheduled = false;
+            if (!CurrentDeckWork(work)) { if (ReferenceEquals(deckWork, work)) deckWork = null; return; }
             try
             {
-                foreach(var id in Current.Enemies.Where(id=>!Current.Defeated.Contains(id)))
+                if (deckFrame != Time.frameCount && RewardFrameBudget.TryTake(Time.frameCount))
                 {
-                    var npc=Entity(id) as ScientistNPC; if(npc==null) continue;
-                    var claim=Find(npc); var wagon=Entity(claim.Parent) as TrainCar;
-                    if(wagon==null) { Finish("驻车守军失去所属车厢"); return; }
-                    if(npc.GetParentEntity()!=wagon) npc.SetParent(wagon,true,true);
-                    if(npc.Brain?.Navigator?.Agent!=null) npc.Brain.Navigator.Agent.enabled=false;
-                    var visibleEnemy=UpdateDeckCombat(npc,claim);
-                    Vector3 target=claim.Local;
-                    if(Current.Phase==Phase.Combat)
+                    deckFrame = Time.frameCount; var clock = System.Diagnostics.Stopwatch.StartNew();
+                    for (int count = 0; count < 4 && work.Index < work.Run.Enemies.Count; count++)
                     {
-                        if(!deckTargets.TryGetValue(id,out target) || !deckNextMove.TryGetValue(id,out var next) || Now>=next)
-                        {
-                            var enemy=visibleEnemy;
-                            var desired=enemy==null ? claim.Local : wagon.transform.InverseTransformPoint(enemy.transform.position);
-                            target=new Vector3(Rules.DeckCoordinate(desired.x,claim.Local.x,.4f,settings.DeckHalfWidth),claim.Local.y,
-                                Rules.DeckCoordinate(desired.z,claim.Local.z,.7f,settings.DeckHalfLength));
-                            target.x=Mathf.Clamp(target.x,-settings.DeckHalfWidth,settings.DeckHalfWidth);
-                            target.z=Mathf.Clamp(target.z,-settings.DeckHalfLength,settings.DeckHalfLength);
-                            deckTargets[id]=target; deckNextMove[id]=Now+UnityEngine.Random.Range(2f,4f);
-                        }
+                        if (!CurrentDeckWork(work)) break;
+                        ulong id = work.Run.Enemies[work.Index++];
+                        if (!work.Run.Defeated.Contains(id)) UpdateOneDeckGuard(work, id);
+                        if (clock.Elapsed.TotalMilliseconds >= 1) break;
                     }
-                    else { deckTargets.Remove(id); deckNextMove.Remove(id); }
-                    var local=npc.transform.localPosition;
-                    var step=Vector3.MoveTowards(local,target,settings.DeckMovementSpeed*.2f);
-                    if(!DeckFloor(wagon,step,out var grounded)) continue; // Never move off an unverified deck or onto track navmesh.
-                    var delta=wagon.transform.TransformPoint(grounded)-npc.transform.position;
-                    bool blocked=delta.sqrMagnitude>.0001f && Physics.CapsuleCastAll(npc.transform.position+wagon.transform.up*.35f,
-                        npc.transform.position+wagon.transform.up*1.5f,.28f,delta.normalized,delta.magnitude,
-                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore).Any(h=>
-                        {
-                            var e=h.collider.ToBaseEntity(); return e!=null && e!=npc && e!=wagon && e.GetParentEntity()!=npc;
-                        });
-                    if(blocked) continue;
-                    npc.transform.localPosition=grounded; npc.SendNetworkUpdate();
+                }
+                if (!CurrentDeckWork(work) || work.Index >= work.Run.Enemies.Count) { if (ReferenceEquals(deckWork, work)) deckWork = null; return; }
+                work.Scheduled = true; timer.Once(.01f, () => ContinueDeckWork(work));
+            }
+            catch (Exception ex) { if (ReferenceEquals(deckWork, work)) deckWork = null; PrintError(ex.ToString()); if (ReferenceEquals(Current, work.Run)) Finish("甲板移动控制异常，活动结束"); }
+        }
+        private void UpdateOneDeckGuard(DeckWork work, ulong id)
+        {
+            float now = Time.realtimeSinceStartup;
+            float elapsed = deckUpdatedAt.TryGetValue(id, out var previous) ? Mathf.Clamp(now - previous, 0, 1f) : .2f;
+            deckUpdatedAt[id] = now;
+            var npc=Entity(id) as ScientistNPC; if(npc==null) return;
+            var claim=Find(npc); var wagon=Entity(claim.Parent) as TrainCar;
+            if(wagon==null) { Finish("驻车守军失去所属车厢"); return; }
+            RequireDeckGuard(work,npc,claim,wagon);
+            if(npc.GetParentEntity()!=wagon) npc.SetParent(wagon,true,true);
+            RequireDeckGuard(work,npc,claim,wagon);
+            if(npc.Brain?.Navigator?.Agent!=null) npc.Brain.Navigator.Agent.enabled=false;
+            var visibleEnemy=UpdateDeckCombat(npc,claim); RequireDeckGuard(work,npc,claim,wagon);
+            Vector3 target=claim.Local;
+            if(Current.Phase==Phase.Combat)
+            {
+                if(!deckTargets.TryGetValue(id,out target) || !deckNextMove.TryGetValue(id,out var next) || Now>=next)
+                {
+                    var enemy=visibleEnemy;
+                    var desired=enemy==null ? claim.Local : wagon.transform.InverseTransformPoint(enemy.transform.position);
+                    target=new Vector3(Rules.DeckCoordinate(desired.x,claim.Local.x,.4f,settings.DeckHalfWidth),claim.Local.y,
+                        Rules.DeckCoordinate(desired.z,claim.Local.z,.7f,settings.DeckHalfLength));
+                    target.x=Mathf.Clamp(target.x,-settings.DeckHalfWidth,settings.DeckHalfWidth);
+                    target.z=Mathf.Clamp(target.z,-settings.DeckHalfLength,settings.DeckHalfLength);
+                    deckTargets[id]=target; deckNextMove[id]=Now+UnityEngine.Random.Range(2f,4f);
                 }
             }
-            catch(Exception ex) { PrintError(ex.ToString()); Finish("甲板移动控制异常，活动结束"); }
+            else { deckTargets.Remove(id); deckNextMove.Remove(id); }
+            var local=npc.transform.localPosition;
+            var step=Vector3.MoveTowards(local,target,settings.DeckMovementSpeed*elapsed);
+            if(!DeckFloor(wagon,step,out var grounded)) return; // Never move off an unverified deck or onto track navmesh.
+            var delta=wagon.transform.TransformPoint(grounded)-npc.transform.position;
+            bool blocked=delta.sqrMagnitude>.0001f && Physics.CapsuleCastAll(npc.transform.position+wagon.transform.up*.35f,
+                npc.transform.position+wagon.transform.up*1.5f,.28f,delta.normalized,delta.magnitude,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore).Any(h=>
+                {
+                    var e=h.collider.ToBaseEntity(); return e!=null && e!=npc && e!=wagon && e.GetParentEntity()!=npc;
+                });
+            RequireDeckGuard(work,npc,claim,wagon);
+            if(blocked) return;
+            npc.transform.localPosition=grounded; npc.SendNetworkUpdate();
+        }
+        private void RequireDeckGuard(DeckWork work, ScientistNPC npc, Claim claim, TrainCar wagon)
+        {
+            if (!CurrentDeckWork(work) || npc == null || npc.IsDestroyed || claim == null || !ReferenceEquals(Find(npc), claim) ||
+                claim.EventId != work.Run.Id || !ReferenceEquals(Entity(claim.Parent), wagon) || !ReferenceEquals(Entity(claim.Id), npc))
+                throw new InvalidOperationException("Deck guard context changed");
         }
         private void StopTrain(Action validate = null)
         {
@@ -1434,18 +1486,43 @@ namespace Oxide.Plugins
                 NextTick(() => { if (Current?.Id == eventId && Current.Phase != Phase.Closed) Finish(reason); });
             }
         }
+        // BEGIN TRAIN BODY RETIREMENT WORK
+        private readonly Queue<Claim> bodyRetirements = new Queue<Claim>();
+        private readonly HashSet<Claim> bodyRetirementSet = new HashSet<Claim>();
+        private bool bodyRetirementScheduled;
+        private int bodyRetirementFrame = -1;
         private void QueueTrainBodyRetirement(Claim claim)
         {
-            if (unloading || ledger == null) return;
-            var state = ledger; string epoch = ledger.Epoch, wipe = SaveRestore.WipeId, save = ledger.Save; ulong id = claim.Id;
+            if (unloading || ledger == null || ledger.Save != SaveIdentity() || !bodyRetirementSet.Add(claim)) return;
+            if (bodyRetirements.Count >= 4096) { bodyRetirementSet.Remove(claim); FailTrainStorage(new InvalidOperationException("Body retirement queue limit exceeded; ownership retained")); return; }
+            bodyRetirements.Enqueue(claim);
+            if (bodyRetirementScheduled) return;
+            bodyRetirementScheduled = true;
+            var state = ledger; string epoch = ledger.Epoch, wipe = SaveRestore.WipeId, save = ledger.Save;
             DateTime birth = SaveRestore.SaveCreatedTime; var seed = World.Seed; var size = World.Size;
-            NextTick(() =>
-            {
-                if (unloading || !ReferenceEquals(instance, this) || !ReferenceEquals(ledger, state) || ledger.Epoch != epoch || ledger.Save != save || SaveRestore.WipeId != wipe ||
-                    SaveRestore.SaveCreatedTime != birth || World.Seed != seed || World.Size != size || !ledger.Entities.TryGetValue(id, out var current) || !ReferenceEquals(current, claim)) return;
-                RemoveTrainClaim(id, claim); if (!ledger.Entities.ContainsKey(id)) live.Remove(id); Save();
-            });
+            timer.Once(.01f, () => DrainTrainBodyRetirements(state, epoch, wipe, save, birth, seed, size));
         }
+        private void DrainTrainBodyRetirements(Ledger state, string epoch, string wipe, string save, DateTime birth, uint seed, uint size)
+        {
+            bodyRetirementScheduled = false;
+            if (unloading || !healthy || !ReferenceEquals(instance, this) || !ReferenceEquals(ledger, state) || ledger.Epoch != epoch || ledger.Save != save || SaveIdentity() != save ||
+                SaveRestore.WipeId != wipe || SaveRestore.SaveCreatedTime != birth || World.Seed != seed || World.Size != size) return;
+            if (bodyRetirementFrame != Time.frameCount && RewardFrameBudget.TryTake(Time.frameCount))
+            {
+                bodyRetirementFrame = Time.frameCount; var clock = System.Diagnostics.Stopwatch.StartNew(); bool changed = false;
+                for (int count = 0; count < 128 && bodyRetirements.Count > 0; count++)
+                {
+                    var claim = bodyRetirements.Dequeue(); bodyRetirementSet.Remove(claim);
+                    if (ledger.Entities.TryGetValue(claim.Id, out var current) && ReferenceEquals(current, claim))
+                    { RemoveTrainClaim(claim.Id, claim); if (!ledger.Entities.ContainsKey(claim.Id)) live.Remove(claim.Id); changed = true; }
+                    if (clock.Elapsed.TotalMilliseconds >= 1) break;
+                }
+                if (changed && !Save()) return; // One real durable append for this bounded batch.
+            }
+            if (bodyRetirements.Count == 0) return;
+            bodyRetirementScheduled = true; timer.Once(.01f, () => DrainTrainBodyRetirements(state, epoch, wipe, save, birth, seed, size));
+        }
+        // END TRAIN BODY RETIREMENT WORK
         private object OnCorpsePopulate(NPCPlayer npc, NPCPlayerCorpse corpse)
         {
             var c = Find(npc); if (c?.Kind != Kind.Npc || corpse == null) return null;
@@ -1901,7 +1978,7 @@ namespace Oxide.Plugins
                 if (trainCleanup != null) return;
                 var plan = CaptureTrainCleanup(); trainCleanup = plan; cleaning = true;
                 Current.Phase = Phase.Closed; Current.CleanupPending = true; ledger.LastEndReason = reason;
-                nextDeckCombatState.Clear(); deckCombatTargets.Clear();
+                nextDeckCombatState.Clear(); deckCombatTargets.Clear(); deckUpdatedAt.Clear(); deckWork = null;
                 try
                 {
                     if (!TrainCleanupWorldMatches(plan)) throw new InvalidOperationException("Train cleanup world unavailable");
@@ -1977,7 +2054,7 @@ namespace Oxide.Plugins
             var claim = Find(child);
             if (child is BasePlayer player && !player.IsNpc)
             {
-                player.EnsureDismounted(); RequireTrainCleanup(plan); ValidateTrainCleanupItem(plan);
+                player.GetMounted()?.DismountPlayer(player, true); RequireTrainCleanup(plan); ValidateTrainCleanupItem(plan);
                 if (player.isMounted) throw new InvalidOperationException("Train cleanup rider could not dismount");
                 if (player.IsDestroyed || player.GetParentEntity() != null && !ReferenceEquals(player.GetParentEntity(), entity)) throw new InvalidOperationException("Train cleanup rider moved to another parent");
                 player.SetParent(null, true, true); RequireTrainCleanup(plan); ValidateTrainCleanupItem(plan);

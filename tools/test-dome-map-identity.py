@@ -44,9 +44,10 @@ def main():
  pieces=[source.split('// BEGIN DOME PURE RULES')[1].split('\n',1)[1].split('// END DOME PURE RULES')[0]]
  pieces += [old.helper.member(source,'private sealed class '+n)for n in ('Claim','Ledger','SessionState')]
  pieces.append('private enum Kind'+source.split('private enum Kind',1)[1].split('\n',1)[0])
- for name in ('Init','Save','MarkClaim','RemoveClaim','FiniteTime','ValidateSessionState','ValidateClaim','ValidateDomeLedger','OpenDomeJournal','WriteDomeSnapshot','CheckpointDome','Attach','Find','OnEntityKill','LootSpawnPrefix','LootDecision','CurrentSaveIdentity','SourceEntity','StopScientistDeployment'):
+ for name in ('Init','DomeMetadata','Save','MarkClaim','RemoveClaim','FiniteTime','ValidateSessionState','ValidateClaim','ValidateDomeLedger','OpenDomeJournal','WriteDomeSnapshot','CheckpointDome','Attach','Find','OnEntityKill','LootSpawnPrefix','LootDecision','CurrentSaveIdentity','SourceEntity','StopScientistDeployment'):
   match=re.search(r'^        private (?:static )?[\w<>?,.]+\s+'+name+r'\(',source,re.M);pieces.append(old.helper.member(source,source[match.start():source.index('(',match.start())+1].strip()))
  pieces += [source.split('// BEGIN DOME EVENT INDEXES')[1].split('\n',1)[1].split('// END DOME EVENT INDEXES')[0],source.split('// BEGIN DOME MAP CONTEXT')[1].split('\n',1)[1].split('// END DOME MAP CONTEXT')[0],(ROOT/'src/shared/MapIdentity.cs').read_text(),(ROOT/'src/shared/RecordJournal.cs').read_text()]
+ pieces.append(source.split('// BEGIN DOME SOURCE DEADLINES')[1].split('// END DOME SOURCE DEADLINES')[0])
  code=(prefix+TESTS).replace(' MEMBERS','\n'.join(pieces))
  with tempfile.TemporaryDirectory(prefix='dome-map-identity-')as folder:
   w=Path(folder);(w/'Program.cs').write_text(code);(w/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>');dll=ROOT/'RustDedicated_Data/Managed/Newtonsoft.Json.dll';(w/'Test.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><NoWarn>0649;0169;0414</NoWarn></PropertyGroup><ItemGroup><Reference Include="Newtonsoft.Json"><HintPath>{dll}</HintPath></Reference></ItemGroup></Project>');subprocess.run([a.dotnet,'run','--project',str(w/'Test.csproj'),'--verbosity','quiet','--',str(w/'data')],check=True)

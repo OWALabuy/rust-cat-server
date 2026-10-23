@@ -113,11 +113,12 @@ def main():
     pieces = [source.split('// BEGIN DOME PURE RULES')[1].split('\n', 1)[1].split('// END DOME PURE RULES')[0]]
     pieces += [helper.member(source, 'private sealed class ' + n) for n in ('Claim', 'Ledger', 'SessionState')]
     pieces.append('private enum Kind' + source.split('private enum Kind', 1)[1].split('\n', 1)[0])
-    for name in ('Init', 'Save', 'MarkClaim', 'RemoveClaim', 'FiniteTime', 'ValidateSessionState', 'ValidateClaim', 'ValidateDomeLedger', 'OpenDomeJournal', 'WriteDomeSnapshot', 'CheckpointDome', 'Attach', 'Find', 'Entity', 'OnEntityKill', 'RestoreClaims', 'Open'):
+    for name in ('Init', 'DomeMetadata', 'Save', 'MarkClaim', 'RemoveClaim', 'FiniteTime', 'ValidateSessionState', 'ValidateClaim', 'ValidateDomeLedger', 'OpenDomeJournal', 'WriteDomeSnapshot', 'CheckpointDome', 'Attach', 'Find', 'Entity', 'OnEntityKill', 'RestoreOneDomeClaim','RestoreClaims', 'Open'):
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
     for start,end in (('// BEGIN DOME EVENT INDEXES','// END DOME EVENT INDEXES'),('// BEGIN DOME CLEANUP WORK','// END DOME CLEANUP WORK')):
         pieces.append(source.split(start)[1].split('\n', 1)[1].split(end)[0])
+    pieces.append(source.split('// BEGIN DOME SOURCE DEADLINES')[1].split('// END DOME SOURCE DEADLINES')[0])
     pieces += [(ROOT / 'src/shared/RecordJournal.cs').read_text(), (ROOT / 'src/shared/RewardFrameBudget.cs').read_text()]
     with tempfile.TemporaryDirectory(prefix='dome-cleanup-') as folder:
         w=Path(folder)

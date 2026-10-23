@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("ConvoyEvent", "PVE Server", "0.4.3")]
+    [Info("ConvoyEvent", "PVE Server", "0.4.4")]
     [Description("Independent road convoy prototype; automatic scheduling defaults off; requires in-game acceptance.")]
     public class ConvoyEvent : RustPlugin
     {
@@ -324,6 +324,8 @@ namespace Oxide.Plugins
             try
             {
                 var state = ConvoyMetadata(); ValidateConvoyState(state);
+                string stateJson = JsonConvert.SerializeObject(state);
+                if (dirtyRecords.Count == 0 && dirtyCombatEvents.Count == 0 && committedConvoyState == stateJson) return true;
                 var values = new Dictionary<string, object> { ["state"] = state };
                 foreach (var pair in dirtyRecords)
                 {
@@ -336,7 +338,7 @@ namespace Oxide.Plugins
                     values.Add(pair.Key.ToString(System.Globalization.CultureInfo.InvariantCulture), pair.Value);
                 }
                 foreach (var pair in dirtyCombatEvents) values.Add("e:" + pair.Key, pair.Value);
-                convoyJournal.Append(values); dirtyRecords.Clear(); dirtyCombatEvents.Clear(); return true;
+                convoyJournal.Append(values); committedConvoyState = stateJson; dirtyRecords.Clear(); dirtyCombatEvents.Clear(); return true;
             }
             catch (Exception ex) { healthy = false; PrintError("Storage failure: " + ex.Message); return false; }
         }
@@ -345,18 +347,31 @@ namespace Oxide.Plugins
         private void RemoveConvoyRecord(ulong id, Record expected)
         { if (ledger.Entities.TryGetValue(id, out var current) && ReferenceEquals(current, expected)) { UnindexConvoyRecord(current); ledger.Entities.Remove(id); dirtyRecords[id] = null; } }
         // BEGIN CONVOY EVENT VIEWS -- local reuse of ArmoredTrainEvent/DomeEvent's exact event view.
+        private string committedConvoyState;
+        private sealed class CombatEventDeadline { public string Id; public double At; }
+        private readonly SortedSet<CombatEventDeadline> combatEventDeadlines = new SortedSet<CombatEventDeadline>(Comparer<CombatEventDeadline>.Create((a, b) => { int c = a.At.CompareTo(b.At); return c != 0 ? c : StringComparer.Ordinal.Compare(a.Id, b.Id); }));
+        private readonly Dictionary<string, CombatEventDeadline> combatEventDeadlineById = new Dictionary<string, CombatEventDeadline>();
+        private void IndexCombatEventDeadline(string id, double? at)
+        {
+            if (combatEventDeadlineById.TryGetValue(id, out var old)) { combatEventDeadlines.Remove(old); combatEventDeadlineById.Remove(id); }
+            if (!at.HasValue) return;
+            var entry = new CombatEventDeadline { Id = id, At = at.Value }; combatEventDeadlineById[id] = entry; combatEventDeadlines.Add(entry);
+        }
         private readonly Dictionary<string, HashSet<ulong>> convoyEventRecords = new Dictionary<string, HashSet<ulong>>();
+        private readonly Dictionary<string, HashSet<ulong>> convoyActiveRecords = new Dictionary<string, HashSet<ulong>>();
         private readonly HashSet<ulong> convoyBodies = new HashSet<ulong>();
         private readonly HashSet<ulong> pendingMarkerUpdates = new HashSet<ulong>();
         private void UnindexConvoyRecord(Record record)
         {
             if (convoyEventRecords.TryGetValue(record.Event, out var ids)) { ids.Remove(record.Id); if (ids.Count == 0) convoyEventRecords.Remove(record.Event); }
+            if (convoyActiveRecords.TryGetValue(record.Event, out var active)) { active.Remove(record.Id); if (active.Count == 0) convoyActiveRecords.Remove(record.Event); }
             convoyBodies.Remove(record.Id); pendingMarkerUpdates.Remove(record.Id);
         }
         private void IndexConvoyRecord(Record record)
         {
             if (!convoyEventRecords.TryGetValue(record.Event, out var ids)) convoyEventRecords[record.Event] = ids = new HashSet<ulong>(); ids.Add(record.Id);
             if (record.Kind == "corpse") convoyBodies.Add(record.Id);
+            else { if (!convoyActiveRecords.TryGetValue(record.Event, out var active)) convoyActiveRecords[record.Event] = active = new HashSet<ulong>(); active.Add(record.Id); }
         }
         private void TrackConvoyRecord(Record record)
         {
@@ -364,11 +379,16 @@ namespace Oxide.Plugins
             ledger.Entities[record.Id] = record; IndexConvoyRecord(record); MarkConvoyRecord(record);
         }
         private void RebuildConvoyViews()
-        { convoyEventRecords.Clear(); convoyBodies.Clear(); pendingMarkerUpdates.Clear(); foreach (var record in ledger.Entities.Values) IndexConvoyRecord(record); }
+        { convoyEventRecords.Clear(); convoyActiveRecords.Clear(); convoyBodies.Clear(); pendingMarkerUpdates.Clear(); foreach (var record in ledger.Entities.Values) IndexConvoyRecord(record); combatEventDeadlines.Clear(); combatEventDeadlineById.Clear(); foreach (var pair in ledger.CombatEvents) IndexCombatEventDeadline(pair.Key, pair.Value); }
         private IEnumerable<KeyValuePair<ulong, Record>> ConvoyRecords(string eventId)
         {
             if (eventId == null || !convoyEventRecords.TryGetValue(eventId, out var ids)) yield break;
             foreach (ulong id in ids) if (ledger.Entities.TryGetValue(id, out var record) && record.Event == eventId) yield return new KeyValuePair<ulong, Record>(id, record);
+        }
+        private IEnumerable<KeyValuePair<ulong, Record>> ActiveConvoyRecords(string eventId)
+        {
+            if (eventId == null || !convoyActiveRecords.TryGetValue(eventId, out var ids)) yield break;
+            foreach (ulong id in ids) if (ledger.Entities.TryGetValue(id, out var record) && record.Event == eventId && record.Kind != "corpse") yield return new KeyValuePair<ulong, Record>(id, record);
         }
         private IEnumerable<KeyValuePair<ulong, Record>> ConvoyBodyRecords()
         { foreach (ulong id in convoyBodies) if (ledger.Entities.TryGetValue(id, out var record) && record.Kind == "corpse") yield return new KeyValuePair<ulong, Record>(id, record); }
@@ -378,6 +398,7 @@ namespace Oxide.Plugins
             if (!healthy) return;
             if (string.IsNullOrEmpty(id) || time.HasValue && (!FiniteConvoy(time.Value) || time.Value < 0)) throw new Exception("Invalid convoy combat event");
             if (time.HasValue) ledger.CombatEvents[id] = time.Value; else ledger.CombatEvents.Remove(id);
+            IndexCombatEventDeadline(id, time);
             dirtyCombatEvents[id] = time.HasValue ? (object)time.Value : null;
             if (dirtyCombatEvents.Count >= 128) Save();
         }
@@ -437,7 +458,7 @@ namespace Oxide.Plugins
                 if (value.Type == Newtonsoft.Json.Linq.JTokenType.Null) { ledger.Entities.Remove(id); return; }
                 var record = value.ToObject<Record>(); ValidateConvoyRecord(id, record); ledger.Entities[id] = record;
             });
-            ValidateConvoyLedger(); convoyJournal.Checkpoint(WriteConvoySnapshot);
+            ValidateConvoyLedger(); convoyJournal.Checkpoint(WriteConvoySnapshot); committedConvoyState = JsonConvert.SerializeObject(ConvoyMetadata());
         }
         private void WriteConvoySnapshot(long sequence)
         {
@@ -455,7 +476,7 @@ namespace Oxide.Plugins
         private bool CheckpointConvoy(bool force = false)
         {
             if (!healthy || convoyJournal == null) return false;
-            try { convoyJournal.Checkpoint(WriteConvoySnapshot, force || dirtyRecords.Count > 0 || dirtyCombatEvents.Count > 0); dirtyRecords.Clear(); dirtyCombatEvents.Clear(); return true; }
+            try { if (!force) { if ((dirtyRecords.Count > 0 || dirtyCombatEvents.Count > 0) && !Save()) return false; if (convoyJournal.Bytes < 4L * 1024 * 1024) return true; } convoyJournal.Checkpoint(WriteConvoySnapshot, force); committedConvoyState = JsonConvert.SerializeObject(ConvoyMetadata()); dirtyRecords.Clear(); dirtyCombatEvents.Clear(); return true; }
             catch (Exception ex) { healthy = false; PrintError("Convoy snapshot locked: " + ex.Message); return false; }
         }
         private void OnServerInitialized()
@@ -2347,7 +2368,7 @@ namespace Oxide.Plugins
                     try
                     {
                         var npc = plan.Npc;
-                        if (npc.GetMounted() != plan.PreviousSeat) npc.EnsureDismounted();
+                        if (npc.GetMounted() != plan.PreviousSeat) npc.GetMounted()?.DismountPlayer(npc, true);
                         npc.SetParent(plan.PreviousParent, true); npc.transform.position = plan.PreviousPosition; npc.transform.rotation = plan.PreviousRotation;
                         if (plan.PreviousSeat != null && npc.GetMounted() == null) plan.PreviousSeat.MountPlayer(npc);
                         var agent = npc.Brain.Navigator.Agent; agent.enabled = plan.AgentEnabled;
@@ -2569,7 +2590,7 @@ namespace Oxide.Plugins
             foreach (var pair in landings)
             {
                 var npc = pair.Key; var agent = npc.Brain.Navigator.Agent;
-                npc.EnsureDismounted(); npc.SetParent(null, true); RestoreGuardContacts(npc); NormalizeWalkingGuard(npc); npc.Teleport(pair.Value);
+                npc.GetMounted()?.DismountPlayer(npc, true); npc.SetParent(null, true); RestoreGuardContacts(npc); NormalizeWalkingGuard(npc); npc.Teleport(pair.Value);
                 agent.enabled = true;
                 if (!agent.Warp(pair.Value) || !agent.isOnNavMesh) throw new Exception("NPC Warp refused");
                 npc.Brain.enabled = true; npc.Brain.SetEnabled(true);
@@ -3182,14 +3203,24 @@ namespace Oxide.Plugins
             public BaseEntity Entity, Parent;
             public ulong Id, Token;
             public string Prefab;
-            public int Depth;
+            public int Depth, RetainedDetaches, TreeIndex, Restarts;
+            public List<ConvoyCleanupNode> Tree;
+            public HashSet<BaseEntity> Seen;
+        }
+        private sealed class ConvoyCleanupNode
+        {
+            public BaseEntity Entity, Parent; public Record Record; public ulong Id, Token; public string Prefab;
+            public int ChildCount, ChildIndex, Priority; public readonly List<BaseEntity> Children = new List<BaseEntity>();
         }
         private sealed class ConvoyCleanup
         {
             public Run Run;
             public string Reason, Map;
             public int Generation;
-            public bool Scheduled, Failed;
+            public bool Scheduled, Failed, Prepared;
+            public int PrepareAt;
+            public ConvoyCleanupItem[] Captured;
+            public readonly Queue<ConvoyCleanupItem>[] Depths = new Queue<ConvoyCleanupItem>[17];
             public readonly Queue<ConvoyCleanupItem> Items = new Queue<ConvoyCleanupItem>();
         }
         private const int MaximumCleanupRecords = 2048;
@@ -3209,11 +3240,9 @@ namespace Oxide.Plugins
             {
                 if (player == null || player.IsNpc || root == null && Find(player.GetParentEntity())?.Event != Current?.Id) continue;
                 Vector3 pos = player.transform.position;
-                player.EnsureDismounted();
+                player.GetMounted()?.DismountPlayer(player, true);
                 if (player.isMounted) throw new Exception("Cleanup rider could not dismount");
                 player.SetParent(null, true);
-                if (NavMesh.SamplePosition(pos + Vector3.right * 5, out var safe, 8, NavMesh.AllAreas)) player.Teleport(safe.position + Vector3.up * .2f);
-                else player.Teleport(pos + Vector3.up);
                 if (player.isMounted || player.GetParentEntity() != null) throw new Exception("Cleanup rider reattached");
             }
             if (root != null)
@@ -3222,17 +3251,89 @@ namespace Oxide.Plugins
         }
         private void DetachRetainedCorpses(BaseEntity root)
         {
+            var world = ledger.SaveIdentity; var run = Current;
             foreach (var entity in root.GetComponentsInChildren<BaseEntity>(true))
             {
-                if (entity == null || entity.IsDestroyed || ReferenceEquals(entity, root)) continue;
+                if (entity == null || entity.IsDestroyed || ReferenceEquals(entity, root) || !(entity is LootableCorpse) && !(entity is DroppedItemContainer)) continue;
                 var record = FindExact(entity);
-                if (record?.Kind != "corpse" || entity.net == null || entity.net.ID.Value != record.Id || entity.OwnerID != record.Token || entity.PrefabName != record.Prefab ||
-                    !ledger.Entities.TryGetValue(record.Id, out var current) || !ReferenceEquals(record, current)) continue;
-                // A native parenting trigger may have picked up an already-owned corpse/bag.
-                // Keep its world pose and existing loot/protection; never infer ownership from the carrier.
+                if (record != null && (record.Kind != "corpse" || entity.net == null || entity.net.ID.Value != record.Id || entity.OwnerID != record.Token || entity.PrefabName != record.Prefab ||
+                    !ledger.Entities.TryGetValue(record.Id, out var current) || !ReferenceEquals(record, current))) throw new Exception("Retained corpse proof changed");
+                // This includes player and other plugins' bodies. Detaching preserves their
+                // original loot rules and inventory; it never creates convoy ownership.
                 entity.SetParent(null, true);
-                if (entity.GetParentEntity() != null) throw new Exception("Retained corpse reattached");
+                if (!ReferenceEquals(Current, run) || !CleanupWorldMatches(world)) throw new Exception("Corpse detach context changed");
+                if (entity.IsDestroyed || entity.GetParentEntity() != null) throw new Exception("Retained corpse reattached");
             }
+        }
+        private ConvoyCleanupNode CaptureConvoyCleanupNode(BaseEntity entity)
+        {
+            var record = FindExact(entity);
+            bool player = entity is BasePlayer p && !p.IsNpc;
+            bool body = entity is LootableCorpse || entity is DroppedItemContainer;
+            bool foreign = record == null && (entity is StorageContainer || entity is BaseCombatEntity || entity.OwnerID != 0);
+            return new ConvoyCleanupNode { Entity = entity, Parent = entity.GetParentEntity(), Record = record, Id = entity.net == null ? 0 : entity.net.ID.Value,
+                Token = entity.OwnerID, Prefab = entity.PrefabName, ChildCount = entity.children == null ? 0 : entity.children.Count,
+                Priority = player ? 0 : body ? 1 : foreign ? 2 : -1 };
+        }
+        private void ResetConvoyCleanupTree(ConvoyCleanupItem item, bool external)
+        {
+            if (external && ++item.Restarts > 32) throw new Exception("Convoy cleanup hierarchy keeps changing");
+            item.Tree.Clear(); item.Seen.Clear(); item.TreeIndex = 0;
+        }
+        private bool PrepareConvoyCleanupTree(ConvoyCleanup plan, ConvoyCleanupItem item, BaseEntity root)
+        {
+            EnsureConvoyCleanup(plan); ValidateCleanupEntity(plan, item);
+            if (item.Tree == null)
+            {
+                if (root.children == null || root.children.Count == 0) return true;
+                item.Tree = new List<ConvoyCleanupNode>(); item.Seen = new HashSet<BaseEntity>();
+            }
+            if (item.Tree.Count == 0) { item.Tree.Add(CaptureConvoyCleanupNode(root)); item.Seen.Add(root); return false; }
+            if (item.TreeIndex < item.Tree.Count)
+            {
+                // Discover one immediate edge per shared slot. Never materialize an
+                // unbounded native subtree before checking its size.
+                var node = item.Tree[item.TreeIndex]; var parent = node.Entity;
+                if (parent == null || parent.IsDestroyed || !ReferenceEquals(parent.GetParentEntity(), node.Parent) || (parent.children == null ? 0 : parent.children.Count) != node.ChildCount)
+                { ResetConvoyCleanupTree(item, true); return false; }
+                if (node.ChildCount > 128) throw new Exception("Convoy native child limit exceeded");
+                if (node.ChildIndex == node.ChildCount) { item.TreeIndex++; return false; }
+                var child = parent.children[node.ChildIndex++]; node.Children.Add(child);
+                if (child == null || child.IsDestroyed || !ReferenceEquals(child.GetParentEntity(), parent)) { ResetConvoyCleanupTree(item, true); return false; }
+                if (item.Tree.Count >= 128 || !item.Seen.Add(child)) throw new Exception("Convoy native subtree limit/cycle");
+                var proof = CaptureConvoyCleanupNode(child);
+                if (proof.Record == null && child.net != null && ledger.Entities.ContainsKey(proof.Id)) throw new Exception("Retained child network proof changed");
+                if (proof.Record != null && (proof.Record.Kind != "corpse" || proof.Record.Event == null || !ledger.Entities.TryGetValue(proof.Id, out var claim) || !ReferenceEquals(claim, proof.Record)))
+                    throw new Exception("Unplanned registered child retained for review");
+                item.Tree.Add(proof); return false;
+            }
+            // The tree is now bounded to 128 objects/127 edges. Final comparison rejects
+            // same-count replacement and native callbacks before parent recursion.
+            foreach (var proof in item.Tree)
+            {
+                var child = proof.Entity;
+                if (child == null || child.IsDestroyed || !ReferenceEquals(child.GetParentEntity(), proof.Parent) || (child.children == null ? 0 : child.children.Count) != proof.ChildCount)
+                { ResetConvoyCleanupTree(item, true); return false; }
+                if (child.OwnerID != proof.Token || child.PrefabName != proof.Prefab || (child.net == null ? 0 : child.net.ID.Value) != proof.Id || !ReferenceEquals(FindExact(child), proof.Record)) throw new Exception("Convoy subtree identity changed");
+                if (proof.Record != null && (proof.Record.Id != proof.Id || proof.Record.Token != proof.Token || proof.Record.Prefab != proof.Prefab || !ledger.Entities.TryGetValue(proof.Id, out var current) || !ReferenceEquals(current, proof.Record))) throw new Exception("Convoy subtree claim changed");
+                for (int i = 0; i < proof.ChildCount; i++) if (!ReferenceEquals(child.children[i], proof.Children[i])) { ResetConvoyCleanupTree(item, true); return false; }
+            }
+            // Real players first, then bodies, then other foreign objects, so preserving
+            // an intermediate parent never conceals a rider or corpse below it.
+            for (int priority = 0; priority <= 2; priority++) foreach (var proof in item.Tree)
+            {
+                var child = proof.Entity; if (ReferenceEquals(child, root) || proof.Priority != priority) continue;
+                if (++item.RetainedDetaches > 128) throw new Exception("Convoy retained subtree keeps changing");
+                if (child is BasePlayer rider && !rider.IsNpc)
+                {
+                    rider.GetMounted()?.DismountPlayer(rider, true); EnsureConvoyCleanup(plan); ValidateCleanupEntity(plan, item);
+                    if (rider.isMounted) throw new Exception("Cleanup rider could not dismount");
+                }
+                child.SetParent(null, true); EnsureConvoyCleanup(plan); ValidateCleanupEntity(plan, item);
+                if (child.IsDestroyed || child.GetParentEntity() != null) throw new Exception("Retained child did not detach");
+                ResetConvoyCleanupTree(item, false); return false;
+            }
+            return true;
         }
         private void StopCleanupGuards(Run run)
         {
@@ -3264,24 +3365,22 @@ namespace Oxide.Plugins
                 SampleMotion(); ledger.LastEndReason = reason; ledger.LastEndTime = Now; ledger.LastEndMovement = MovementSummary();
                 ClearCombatZone(); ResetBoarding(); ResetCoverRecovery();
                 StopCleanupGuards(plan.Run);
-                DetachCleanupPlayers();
+                // Riders detach one subtree member per shared slot before its carrier Kill.
                 // Revoke combat before yielding; the old synchronous EndEvent remains maintenance-only.
                 if (!(MobileEventCombat?.Call("QueueEventCleanup", plan.Run.Id, false) is bool accepted && accepted)) throw new Exception("Combat cleanup was not accepted");
                 EnsureConvoyCleanup(plan);
                 SetCombatEvent(plan.Run.Id, Now);
-                var records = ConvoyRecords(plan.Run.Id).Where(p => p.Value.Kind != "corpse").Take(MaximumCleanupRecords + 1).ToArray();
+                var records = ActiveConvoyRecords(plan.Run.Id).Take(MaximumCleanupRecords + 1).ToArray();
                 if (records.Length > MaximumCleanupRecords) throw new Exception("Convoy cleanup record limit exceeded; retained for maintenance");
                 var items = new List<ConvoyCleanupItem>(records.Length);
                 foreach (var pair in records)
                 {
-                    var entity = Entity(pair.Key); int depth = 0;
-                    for (var parent = entity == null ? null : entity.GetParentEntity(); parent != null; parent = parent.GetParentEntity())
-                        if (++depth > 16) throw new Exception("Convoy cleanup hierarchy too deep");
-                    items.Add(new ConvoyCleanupItem { Record = pair.Value, Entity = entity, Parent = entity == null ? null : entity.GetParentEntity(), Id = pair.Key, Token = pair.Value.Token, Prefab = pair.Value.Prefab, Depth = depth });
+                    var entity = Entity(pair.Key);
+                    items.Add(new ConvoyCleanupItem { Record = pair.Value, Entity = entity, Parent = entity == null ? null : entity.GetParentEntity(), Id = pair.Key, Token = pair.Value.Token, Prefab = pair.Value.Prefab });
                 }
                 // Remove registered leaves before their carrier, avoiding one root Kill recursively
                 // consuming the entire registered assembly. An individual native Kill remains synchronous.
-                foreach (var item in items.OrderByDescending(i => i.Depth)) plan.Items.Enqueue(item);
+                plan.Captured = items.ToArray();
                 if (!Save()) throw new Exception("Cleanup start was not durable");
                 cleanupStatus = "removing current event"; ScheduleConvoyCleanup(plan);
             }
@@ -3330,13 +3429,32 @@ namespace Oxide.Plugins
                 if (SaveRestore.IsSaving) { ScheduleConvoyCleanup(plan); return; }
                 // Polling the other component takes no shared work slot: reserving it while waiting
                 // would starve that very component's cleanup on every physics frame.
-                if (plan.Items.Count == 0)
+                if (plan.Prepared && plan.Items.Count == 0)
                 {
                     object result = MobileEventCombat?.Call("EventCleanupStatus", plan.Run.Id);
                     if (!(result is int status) || status < 0) throw new Exception("Combat cleanup failed or unavailable");
                     if (status > 0) { cleanupStatus = "waiting for combat cleanup"; ScheduleConvoyCleanup(plan); return; }
                 }
                 if (!RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleConvoyCleanup(plan); return; }
+                if (!plan.Prepared)
+                {
+                    // Admission copied only a bounded active identity set. Native hierarchy
+                    // inspection is a separate shared-slot item, never a 2048-root loop.
+                    if (plan.PrepareAt < plan.Captured.Length)
+                    {
+                        var item = plan.Captured[plan.PrepareAt++]; var entity = ValidateCleanupEntity(plan, item); int depth = 0;
+                        for (var parent = entity == null ? null : entity.GetParentEntity(); parent != null; parent = parent.GetParentEntity())
+                            if (++depth > 16) throw new Exception("Convoy cleanup hierarchy too deep");
+                        item.Depth = depth; if (plan.Depths[depth] == null) plan.Depths[depth] = new Queue<ConvoyCleanupItem>(); plan.Depths[depth].Enqueue(item);
+                    }
+                    else
+                    {
+                        // Transfer at most one identity per slot; no full-batch sort/copy.
+                        for (int depth = 16; depth >= 0; depth--) if (plan.Depths[depth]?.Count > 0) { plan.Items.Enqueue(plan.Depths[depth].Dequeue()); ScheduleConvoyCleanup(plan); return; }
+                        plan.Prepared = true; plan.Captured = null;
+                    }
+                    ScheduleConvoyCleanup(plan); return;
+                }
                 if (plan.Items.Count > 0)
                 {
                     var item = plan.Items.Peek(); var record = item.Record;
@@ -3345,16 +3463,16 @@ namespace Oxide.Plugins
                         var entity = ValidateCleanupEntity(plan, item);
                         if (entity != null && !entity.IsDestroyed)
                         {
-                            DetachCleanupPlayers(entity);
-                            EnsureConvoyCleanup(plan);
-                            DetachRetainedCorpses(entity);
+                            if (!PrepareConvoyCleanupTree(plan, item, entity)) { ScheduleConvoyCleanup(plan); return; }
                             EnsureConvoyCleanup(plan);
                             if (entity is StorageContainer storage) storage.inventory?.Clear();
                             if (entity is ModularCar car) { car.Inventory.ModuleContainer.Clear(); car.Inventory.ChassisContainer.Clear(); }
                             if (entity is LootableCorpse corpse) corpse.blockBagDrop = true;
                             if (entity is DroppedItemContainer bag) bag.inventory?.Clear();
-                            DetachCleanupPlayers(entity); // Inventory removal hooks can introduce a new rider.
-                            ValidateCleanupEntity(plan, item); // Inventory/teleport hooks can reenter and replace ownership.
+                            // Inventory hooks can attach a new player/body. Reconcile one retained
+                            // object in a later shared slot before entering native recursive Kill.
+                            if (!PrepareConvoyCleanupTree(plan, item, entity)) { ScheduleConvoyCleanup(plan); return; }
+                            ValidateCleanupEntity(plan, item);
                             entity.Kill();
                             EnsureConvoyCleanup(plan);
                             if (!entity.IsDestroyed) throw new Exception("Native cleanup Kill did not complete");
@@ -3366,9 +3484,15 @@ namespace Oxide.Plugins
                     plan.Items.Dequeue(); cleanupSteps++;
                     ScheduleConvoyCleanup(plan); return; // Exactly one registered item per shared frame slot.
                 }
-                if (ConvoyRecords(plan.Run.Id).Any(p => p.Value.Kind != "corpse")) throw new Exception("Unplanned convoy records remain");
+                if (ActiveConvoyRecords(plan.Run.Id).Any()) throw new Exception("Unplanned convoy records remain");
                 RestoreOwnedContacts();
-                foreach (var old in ledger.CombatEvents.Where(p => Now - p.Value > 86400).Select(p => p.Key).ToArray()) SetCombatEvent(old, null);
+                int retired = 0; var retirementClock = System.Diagnostics.Stopwatch.StartNew();
+                while (retired < 128 && combatEventDeadlines.Count > 0 && Now - combatEventDeadlines.Min.At > 86400)
+                {
+                    var expired = combatEventDeadlines.Min; SetCombatEvent(expired.Id, null); retired++;
+                    if (retirementClock.Elapsed.TotalMilliseconds >= 1) break;
+                }
+                if (retired > 0) { if (!Save()) throw new Exception("Combat history retirement was not durable"); ScheduleConvoyCleanup(plan); return; }
                 // Current is released only after both components have finished and the new schedule is durable.
                 double previousStart = ledger.NextStart; string previousTier = ledger.NextTier; bool previousAnnounced = ledger.Announced;
                 ledger.Current = null;
@@ -3398,7 +3522,7 @@ namespace Oxide.Plugins
                 ClearCombatZone(); ResetBoarding(); ResetCoverRecovery(); StopCleanupGuards(run);
                 MobileEventCombat?.Call("EndEvent", id, maintenance);
                 SetCombatEvent(id, Now);
-                foreach (var old in ledger.CombatEvents.Where(p => Now - p.Value > 86400).Select(p => p.Key).ToArray()) SetCombatEvent(old, null);
+                while (combatEventDeadlines.Count > 0 && Now - combatEventDeadlines.Min.At > 86400) SetCombatEvent(combatEventDeadlines.Min.Id, null);
                 // Player entities may become children while standing on moving vehicles. Never kill them with a parent.
                 DetachCleanupPlayers();
                 foreach (var pair in ConvoyRecords(id).Where(x => x.Value.Kind != "corpse").ToArray())
@@ -3427,7 +3551,7 @@ namespace Oxide.Plugins
             }
             finally { cleaning = ReferenceEquals(Current, run); Save(); }
         }
-        private void OnServerSave() => CheckpointConvoy(Current != null);
+        private void OnServerSave() { if (Save()) CheckpointConvoy(); }
         private void OnPluginUnloaded(Plugin p) { if (p == lootComponent) { lootComponent = null; lootInitializedField = null; } if (p == PreventLooting || p == TruePVE || p == BetterLoot || p == MobileEventCombat) { patched = false; Finish("依赖卸载"); } }
         // Read-only native scene validation. Explicit dimensions must match the intended whole-formation hull.
         [ConsoleCommand("convoyevent.plantransit")]
@@ -3545,7 +3669,7 @@ namespace Oxide.Plugins
             {
                 StopPatrolDriver();
                 try { RestoreOwnedContacts(); }
-                finally { pushes.Clear(); try { harmony?.UnpatchAll(PatchId); } finally { convoyEventRecords.Clear(); convoyBodies.Clear(); pendingMarkerUpdates.Clear(); instance=null; } }
+                finally { pushes.Clear(); try { harmony?.UnpatchAll(PatchId); } finally { convoyEventRecords.Clear(); convoyActiveRecords.Clear(); convoyBodies.Clear(); pendingMarkerUpdates.Clear(); instance=null; } }
             }
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
