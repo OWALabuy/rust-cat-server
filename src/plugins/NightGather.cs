@@ -4,7 +4,7 @@ using Newtonsoft.Json;
 
 namespace Oxide.Plugins
 {
-    [Info("Night Gather", "OWALabuy", "0.2.1")]
+    [Info("Night Gather", "OWALabuy", "0.2.2")]
     [Description("Boosts selected resources gathered by players during the night.")]
     public class NightGather : RustPlugin
     {
@@ -36,24 +36,59 @@ namespace Oxide.Plugins
         private void CheckDayNight()
         {
             var sky = TOD_Sky.Instance;
-            if (!settings.Enabled || sky == null) return;
+            if (announcementsStopped || !settings.Enabled || sky == null) return;
             bool night = sky.IsNight;
             if (lastNight == night) return;
             bool announce = lastNight.HasValue;
             lastNight = night;
             if (!announce) return;
-            foreach (var player in BasePlayer.activePlayerList)
-            {
-                if (player == null || !player.IsConnected || player.IsNpc) continue;
-                bool zh = lang.GetLanguage(player.UserIDString).StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-                string resources = string.Join(", ", settings.Shortnames);
-                SendReply(player, night
-                    ? (zh ? $"夜晚到来：指定资源手动采集现为 {settings.NightMultiplier} 倍（{resources}）。"
-                          : $"Night has begun: manual gathering is now {settings.NightMultiplier}x for {resources}.")
-                    : (zh ? "白天到来：夜间采集加成已结束，手动采集恢复原倍。"
-                          : "Day has begun: night gathering bonuses ended; manual gathering is back to normal."));
-            }
+            BeginDayAnnouncement(night);
         }
+        // BEGIN NIGHT GATHER ANNOUNCEMENT
+        private bool announcementsStopped, dayAnnouncementScheduled;
+        private int dayAnnouncementTicket, dayAnnouncementFrame = -1, dayAnnouncementRemaining, dayAnnouncementCursor;
+        private string dayAnnouncementZh, dayAnnouncementEn;
+        private HashSet<BasePlayer> dayAnnouncementSent;
+        private void BeginDayAnnouncement(bool night)
+        {
+            if (announcementsStopped) return;
+            string resources = string.Join(", ", settings.Shortnames);
+            dayAnnouncementZh = night ? $"夜晚到来：指定资源手动采集现为 {settings.NightMultiplier} 倍（{resources}）。" : "白天到来：夜间采集加成已结束，手动采集恢复原倍。";
+            dayAnnouncementEn = night ? $"Night has begun: manual gathering is now {settings.NightMultiplier}x for {resources}." : "Day has begun: night gathering bonuses ended; manual gathering is back to normal.";
+            dayAnnouncementRemaining = BasePlayer.activePlayerList.Count; dayAnnouncementSent = new HashSet<BasePlayer>();
+            dayAnnouncementTicket++; dayAnnouncementScheduled = false; ScheduleDayAnnouncement();
+        }
+        private void ScheduleDayAnnouncement()
+        {
+            if (announcementsStopped || dayAnnouncementScheduled || dayAnnouncementRemaining == 0) return;
+            dayAnnouncementScheduled = true; int ticket = ++dayAnnouncementTicket;
+            timer.Once(.02f, () => ContinueDayAnnouncement(ticket));
+        }
+        private void ContinueDayAnnouncement(int ticket)
+        {
+            if (announcementsStopped || ticket != dayAnnouncementTicket || !dayAnnouncementScheduled) return;
+            dayAnnouncementScheduled = false;
+            if (dayAnnouncementFrame == UnityEngine.Time.frameCount) { ScheduleDayAnnouncement(); return; }
+            dayAnnouncementFrame = UnityEngine.Time.frameCount;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int visited = 0; visited < 16 && dayAnnouncementRemaining > 0 && (visited == 0 || clock.Elapsed.TotalMilliseconds < 1d); visited++)
+            {
+                int count = BasePlayer.activePlayerList.Count;
+                if (count == 0) { dayAnnouncementRemaining = 0; break; }
+                if (dayAnnouncementCursor >= count) dayAnnouncementCursor = 0;
+                var player = BasePlayer.activePlayerList[dayAnnouncementCursor++]; dayAnnouncementRemaining--;
+                if (player == null || !player.IsConnected || player.IsNpc || !dayAnnouncementSent.Add(player)) continue;
+                bool zh = lang.GetLanguage(player.UserIDString).StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+                SendReply(player, zh ? dayAnnouncementZh : dayAnnouncementEn);
+            }
+            if (dayAnnouncementRemaining == 0) dayAnnouncementSent = null;
+            ScheduleDayAnnouncement();
+        }
+        private void Unload()
+        {
+            announcementsStopped = true; dayAnnouncementTicket++; dayAnnouncementRemaining = 0; dayAnnouncementScheduled = false; dayAnnouncementSent = null;
+        }
+        // END NIGHT GATHER ANNOUNCEMENT
 
         protected override void LoadDefaultConfig()
         {

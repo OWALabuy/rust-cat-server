@@ -4,7 +4,7 @@ using Newtonsoft.Json;
 
 namespace Oxide.Plugins
 {
-    [Info("Night Vote", "OWALabuy", "0.2.1")]
+    [Info("Night Vote", "OWALabuy", "0.2.2")]
     [Description("Vote before sunset to immediately advance to the following morning.")]
     public class NightVote : RustPlugin
     {
@@ -61,6 +61,9 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
+            announcementsStopped = false;
+            eligiblePlayers.Clear(); eligibleOrder.Clear();
+            foreach (var player in BasePlayer.activePlayerList) IndexEligiblePlayer(player);
             if (TOD_Sky.Instance == null || TOD_Sky.Instance.Components?.Time == null)
             {
                 PrintError("TOD sky is unavailable; Night Vote has not started.");
@@ -75,14 +78,15 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
+            announcementsStopped = true;
             if (skySubscribed && TOD_Sky.Instance?.Components?.Time != null)
                 TOD_Sky.Instance.Components.Time.OnSunset -= AtSunset;
-            CloseVote();
+            CloseVote(); eligiblePlayers.Clear(); eligibleOrder.Clear();
         }
 
         private void CheckTime()
         {
-            if (!settings.Enabled) return;
+            if (!settings.Enabled || announcementsStopped) return;
             var sky = TOD_Sky.Instance;
             if (sky == null || sky.Cycle == null) return;
 
@@ -131,7 +135,8 @@ namespace Oxide.Plugins
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
-            if (player == null || !voteOpen) return;
+            if (player == null || !RemoveEligiblePlayer(player)) return;
+            if (!voteOpen) return;
             yesVotes.Remove(player.userID);
             // Recount after the disconnect is removed from activePlayerList.
             ScheduleCount();
@@ -152,11 +157,12 @@ namespace Oxide.Plugins
         }
 
         private void CloseVote()
-        { voteOpen = false; countScheduled = false; voteGeneration++; yesVotes.Clear(); }
+        { voteOpen = false; countScheduled = false; voteGeneration++; yesVotes.Clear(); CancelAnnouncements(); }
 
         private void OnPlayerConnected(BasePlayer player)
         {
-            if (player == null) return;
+            if (player == null || announcementsStopped) return;
+            IndexEligiblePlayer(player);
             timer.Once(2f, () =>
             {
                 if (player == null || !player.IsConnected || !voteOpen) return;
@@ -193,13 +199,7 @@ namespace Oxide.Plugins
                 $"leadMinutes={settings.LeadGameMinutes} morning={settings.MorningHour:0.00} hour={(sky == null ? -1f : sky.Cycle.Hour):0.00} sunset={(sky == null ? -1f : sky.SunsetTime):0.00}");
         }
 
-        private int OnlineCount()
-        {
-            int count = 0;
-            foreach (var player in BasePlayer.activePlayerList)
-                if (player != null && player.IsConnected && !player.IsNpc) count++;
-            return count;
-        }
+        private int OnlineCount() => eligiblePlayers.Count;
 
         private int RequiredVotes() => Math.Max(1, (OnlineCount() + 1) / 2);
 
@@ -208,11 +208,74 @@ namespace Oxide.Plugins
         private void Say(BasePlayer player, string key, params object[] args) =>
             SendReply(player, string.Format(Message(key, player), args));
 
+        // BEGIN NIGHT VOTE AUDIENCE
+        private sealed class Voter
+        {
+            public BasePlayer Player; public LinkedListNode<Voter> Node; public long LastMessage;
+        }
+        private readonly Dictionary<ulong, Voter> eligiblePlayers = new Dictionary<ulong, Voter>();
+        private readonly LinkedList<Voter> eligibleOrder = new LinkedList<Voter>();
+        private void IndexEligiblePlayer(BasePlayer player)
+        {
+            if (player == null || !player.IsConnected || player.IsNpc) return;
+            if (eligiblePlayers.TryGetValue(player.userID, out var existing)) { existing.Player = player; return; }
+            var voter = new Voter { Player = player }; voter.Node = eligibleOrder.AddLast(voter); eligiblePlayers.Add(player.userID, voter);
+        }
+        private bool RemoveEligiblePlayer(BasePlayer player)
+        {
+            if (!eligiblePlayers.TryGetValue(player.userID, out var voter) || !ReferenceEquals(voter.Player, player)) return false;
+            eligiblePlayers.Remove(player.userID); eligibleOrder.Remove(voter.Node); return true;
+        }
+        private sealed class Announcement
+        {
+            public string Key; public object[] Arguments; public int Generation, Remaining; public long Id;
+        }
+        // At most opening + latest count. Terminal transitions retire both before adding one result.
+        private readonly Queue<Announcement> announcements = new Queue<Announcement>();
+        private Announcement countAnnouncement;
+        private bool announcementScheduled, announcementsStopped;
+        private int announcementTicket, announcementFrame = -1;
+        private long announcementId;
+        private void CancelAnnouncements()
+        {
+            announcements.Clear(); countAnnouncement = null; announcementScheduled = false; announcementTicket++;
+        }
         private void Announce(string key, params object[] args)
         {
-            foreach (var player in BasePlayer.activePlayerList)
-                if (player != null && player.IsConnected && !player.IsNpc) Say(player, key, args);
+            if (announcementsStopped || eligiblePlayers.Count == 0) return;
+            if (key == "Count" && countAnnouncement != null)
+            { countAnnouncement.Arguments = args; countAnnouncement.Remaining = eligiblePlayers.Count; countAnnouncement.Id = ++announcementId; return; }
+            if (announcements.Count >= 2) CancelAnnouncements();
+            var work = new Announcement { Key = key, Arguments = args, Generation = voteGeneration, Remaining = eligiblePlayers.Count, Id = ++announcementId };
+            announcements.Enqueue(work); if (key == "Count") countAnnouncement = work;
+            ScheduleAnnouncements();
         }
+        private void ScheduleAnnouncements()
+        {
+            if (announcementsStopped || announcementScheduled || announcements.Count == 0) return;
+            announcementScheduled = true; int ticket = ++announcementTicket;
+            timer.Once(.02f, () => ContinueAnnouncements(ticket));
+        }
+        private void ContinueAnnouncements(int ticket)
+        {
+            if (!announcementScheduled || ticket != announcementTicket || announcementsStopped) return;
+            announcementScheduled = false;
+            if (announcementFrame == UnityEngine.Time.frameCount) { ScheduleAnnouncements(); return; }
+            announcementFrame = UnityEngine.Time.frameCount;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int visited = 0; visited < 16 && announcements.Count > 0 && (visited == 0 || clock.Elapsed.TotalMilliseconds < 1d); visited++)
+            {
+                var work = announcements.Peek();
+                if (work.Generation != voteGeneration || work.Remaining == 0 || eligibleOrder.Count == 0)
+                { announcements.Dequeue(); if (ReferenceEquals(work, countAnnouncement)) countAnnouncement = null; continue; }
+                var voter = eligibleOrder.First.Value; eligibleOrder.Remove(voter.Node); eligibleOrder.AddLast(voter.Node); work.Remaining--;
+                if (voter.LastMessage == work.Id) continue;
+                voter.LastMessage = work.Id; var player = voter.Player;
+                if (player != null && player.IsConnected && !player.IsNpc) Say(player, work.Key, work.Arguments);
+            }
+            ScheduleAnnouncements();
+        }
+        // END NIGHT VOTE AUDIENCE
 
         private void RegisterLanguage()
         {
