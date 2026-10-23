@@ -34,6 +34,9 @@ parts = '\n'.join(extract(marker) for marker in (
     'private static void ReturnRepairEscrow(', 'private bool RepairBlock(',
     'private void StartRepair(', 'private void CancelPlayerJobs(',
 ))
+parts = parts.replace('private void StartRepair(', 'private void StartRepairRaw(')
+parts += source.split('// BEGIN TC PREPARATION', 1)[1].split('// END TC PREPARATION', 1)[0]
+parts = parts.replace('TcBatchUpgrade', 'Tests')
 
 code = r'''
 using System;
@@ -48,7 +51,7 @@ struct Vector3 {
 class Transform { public Vector3 position; }
 class BuildingGrade { public enum Enum { Twigs, Wood, Stone, Metal, TopTier } }
 class BuildingManager { public class Building {
-    public uint ID=1; public BuildingPrivlidge Tc; public List<BuildingBlock> decayEntities=new();
+    public uint ID=1; public BuildingPrivlidge Tc; public List<DecayEntity> decayEntities=new();
     public BuildingPrivlidge GetDominatingBuildingPrivilege()=>Tc;
 } }
 class ItemDefinition { public int itemid=1; }
@@ -87,7 +90,9 @@ class BuildingPrivlidge {
     public BuildingManager.Building GetBuilding()=>Building;
 }
 class RepairSettings { public bool enabled=true; }
-class BuildingBlock {
+class BaseCombatEntity {}
+class DecayEntity : BaseCombatEntity {}
+class BuildingBlock : DecayEntity {
     public object blockDefinition=new(); public bool IsDestroyed; public RepairSettings repair=new();
     public ulong OwnerID=1,skinID=10221; public uint customColour=7;
     public BuildingGrade.Enum grade=BuildingGrade.Enum.Metal;
@@ -110,17 +115,36 @@ class RelationshipManager {
 static class Interface {
     public static Func<object> Hook; public static object CallHook(string name,object a,object b)=>Hook?.Invoke();
 }
+class Harmony {}
+static class Time { public static int frameCount; public static double realtimeSinceStartupAsDouble; }
+static class World { public static uint Seed=1,Size=4000; }
+static class SaveRestore { public static DateTime SaveCreatedTime=DateTime.UnixEpoch; public static string WipeId="w"; }
+class Timer { public Queue<Action> Actions=new(); public void Once(float seconds,Action next)=>Actions.Enqueue(next); }
 class Tests {
-    class Settings { public bool AllowNativeTeamBlocks=true;public float MaxDistanceFromCupboard=5;public int MaxBlocksPerBuilding=500; }
+    class Settings { public bool AllowNativeTeamBlocks=true;public float MaxDistanceFromCupboard=5;public int MaxBlocksPerBuilding=500,BlocksPerBatch=10; }
     Settings settings=new(); Permission permission=new(); const string UsePermission="tcbatchupgrade.use";
+    Timer timer=new(); int batchFrame=-1,blocksThisFrame,preparationsThisFrame; readonly System.Diagnostics.Stopwatch batchClock=new();
+    const int NoContainerColour=-1;
+    class Selection { public BuildingGrade.Enum Target; public ulong Skin; public int Colour; }
+    Dictionary<ulong,Selection> selections=new(); Dictionary<ulong,string> notices=new();
     Dictionary<ulong,BuildingPrivlidge> openCupboards=new(); Dictionary<uint,Job> jobs=new();
     string Notice,EndReason; Job LastJob; int Errors;
     void Finish(Job j,string reason){jobs.Remove(j.Building.ID);EndReason=reason;}
     void ShowNotice(BasePlayer p,BuildingPrivlidge tc,string key,params object[] args){Notice=key;}
-    string Message(string key,BasePlayer p)=>key;
+    string Message(string key,BasePlayer p,params object[] args)=>key;
     string Price(BasePlayer p,Dictionary<int,int> cost)=>"cost";
     void PrintError(string s){Errors++;}
     void Tick(Job job){LastJob=job;}
+    bool AllowedSkin(BasePlayer p,BuildingGrade.Enum grade,ulong skin)=>true;
+    bool ValidColour(BuildingGrade.Enum grade,ulong skin,int colour)=>true;
+    bool IsContainerColour(BuildingGrade.Enum grade,ulong skin)=>false;
+    string ColourName(BasePlayer p,int colour)=>"colour";
+    void ShowUi(BasePlayer p,BuildingPrivlidge tc,int grade){}
+    bool Eligible(BasePlayer p,BuildingPrivlidge tc,BuildingManager.Building building,BuildingBlock b,BuildingGrade.Enum target,ulong skin,int colour,bool reskin)=>
+        !b.IsDestroyed&&b.Building==building&&b.Tc==tc&&OwnsBlock(p,b)&&(reskin?b.grade==target&&b.skinID!=skin:b.grade<target);
+    Dictionary<int,int> Cost(BuildingBlock b,BuildingGrade.Enum target,ulong skin)=>new(){{1,10}};
+    void Drain(){for(int i=0;timer.Actions.Count>0&&i<100000;i++){Time.frameCount++;Time.realtimeSinceStartupAsDouble+=0.01;timer.Actions.Dequeue()();}Check(timer.Actions.Count==0,"scheduler terminates");}
+    void StartRepair(BasePlayer player,bool quote){StartRepairRaw(player,quote);Drain();}
 ''' + parts + r'''
     BasePlayer p; BuildingPrivlidge tc; BuildingBlock block; Job job;
     void Setup(){
@@ -128,7 +152,7 @@ class Tests {
         p=new();tc=new();var building=new BuildingManager.Building{Tc=tc};tc.Building=building;
         block=new(){Building=building,Tc=tc};building.decayEntities.Add(block);
         tc.inventory.itemList.Add(new Item{amount=20});tc.inventory.itemList.Add(new Item{amount=80});
-        p.inventory.loot.entitySource=tc;openCupboards[p.userID]=tc;
+        p.inventory.loot.entitySource=tc;openCupboards[p.userID]=tc;cupboardPlayers[p.userID]=p;preparationInstance=this;preparationReady=true;runtimeSlot=new long[]{1};runtimeTicket=1;
         job=new(){Player=p,Cupboard=tc,Building=building,RepairOnly=true};jobs[building.ID]=job;
     }
     static void Check(bool ok,string message){if(!ok)throw new Exception(message);}

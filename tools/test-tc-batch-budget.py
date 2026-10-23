@@ -10,7 +10,7 @@ spec=importlib.util.spec_from_file_location('members',Path(__file__).with_name('
 CODE=r'''
 using System;
 static class Time{public static int frameCount;}
-class Test{class Settings{public int BlocksPerBatch=10;}Settings settings=new();int batchFrame=-1,blocksThisFrame;readonly System.Diagnostics.Stopwatch batchClock=new();
+class Test{class Settings{public int BlocksPerBatch=10;}Settings settings=new();int batchFrame=-1,blocksThisFrame,preparationsThisFrame;readonly System.Diagnostics.Stopwatch batchClock=new();
 METHOD
 static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
 static void Main(){var t=new Test();int total=0;for(int job=0;job<100;job++)for(int block=0;block<10;block++)if(t.TrySpendBatchBudget())total++;

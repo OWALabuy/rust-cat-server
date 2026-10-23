@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HarmonyLib;
 using System.Globalization;
 using System.Linq;
 using Oxide.Core;
@@ -8,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("TcBatchUpgrade", "OWALabuy", "0.5.1")]
+    [Info("TcBatchUpgrade", "OWALabuy", "0.5.2")]
     [Description("Upgrade owned or native-team building blocks with resources from their tool cupboard.")]
     public class TcBatchUpgrade : RustPlugin
     {
@@ -27,7 +28,7 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> collapsedPanels = new HashSet<ulong>();
         private readonly Dictionary<uint, Job> jobs = new Dictionary<uint, Job>();
         private Settings settings;
-        private int batchFrame = -1, blocksThisFrame;
+        private int batchFrame = -1, blocksThisFrame, preparationsThisFrame;
         private readonly System.Diagnostics.Stopwatch batchClock = new System.Diagnostics.Stopwatch();
 
         private class Settings
@@ -69,6 +70,7 @@ namespace Oxide.Plugins
 
         private class Job
         {
+            public Preparation Context;
             public BasePlayer Player;
             public BuildingPrivlidge Cupboard;
             public BuildingManager.Building Building;
@@ -111,7 +113,36 @@ namespace Oxide.Plugins
 
         protected override void SaveConfig() => Config.WriteObject(settings, true);
 
-        private void Init() => permission.RegisterPermission(UsePermission, this);
+        private void Init()
+        {
+            permission.RegisterPermission(UsePermission, this);
+            preparationInstance = this;
+            runtimeSlot = AppDomain.CurrentDomain.GetData(PreparationPatchId) as long[];
+            if (runtimeSlot == null) AppDomain.CurrentDomain.SetData(PreparationPatchId, runtimeSlot = new long[1]);
+            runtimeTicket = runtimeSlot[0] = unchecked(runtimeSlot[0] + 1);
+            try
+            {
+                preparationHarmony = new Harmony(PreparationPatchId);
+                preparationHarmony.UnpatchAll(PreparationPatchId);
+                foreach (string method in new[] { "AddDecayEntity", "RemoveDecayEntity" })
+                {
+                    var native = AccessTools.Method(typeof(BuildingManager.Building), method, new[] { typeof(DecayEntity) });
+                    if (native == null) throw new MissingMethodException(method);
+                    preparationHarmony.Patch(native, postfix: new HarmonyMethod(typeof(TcBatchUpgrade), nameof(BuildingChanged)));
+                }
+                foreach (var native in new[] {
+                    AccessTools.PropertySetter(typeof(BaseCombatEntity), "health"),
+                    AccessTools.Method(typeof(BuildingBlock), "SetGrade", new[] { typeof(BuildingGrade.Enum) }),
+                    AccessTools.Method(typeof(BuildingBlock), "ChangeGradeAndSkin"),
+                    AccessTools.Method(typeof(BuildingBlock), "SetCustomColour", new[] { typeof(uint) }) })
+                {
+                    if (native == null) throw new MissingMethodException("Building state API");
+                    preparationHarmony.Patch(native, postfix: new HarmonyMethod(typeof(TcBatchUpgrade), nameof(BlockChanged)));
+                }
+                preparationReady = true;
+            }
+            catch (Exception error) { PrintError("Building preparation unavailable: " + error); }
+        }
 
         protected override void LoadDefaultMessages()
         {
@@ -133,7 +164,9 @@ namespace Oxide.Plugins
                 ["ChooseFirst"] = "Choose a grade and skin in this TC first.",
                 ["UpgradeButton"] = "Upgrade with TC materials", ["ReskinButton"] = "Reskin current grade",
                 ["Preview"] = "Upgrade {0} blocks · Full cost: {1}\nReskin {2} blocks · Click an action below.",
-                ["NoCost"] = "none", ["TooMany"] = "{0} eligible blocks exceeds the limit of {1}.",
+                ["PreparationExpired"] = "The building check timed out. Try again.", ["Preparing"] = "Checking building…", ["PreparationBusy"] = "Too many building operations. Try again shortly.",
+                ["BuildingChanged"] = "The building changed. Try again.", ["BuildingTooLarge"] = "This building is too large for a batch operation.",
+                ["NoCost"] = "none", ["TooMany"] = "Eligible blocks exceed the limit of {1}.",
                 ["NotOwned"] = "You do not own this building skin.",
                 ["NoAccess"] = "Open an authorized tool cupboard first.",
                 ["Busy"] = "This building already has a batch operation running.",
@@ -163,7 +196,9 @@ namespace Oxide.Plugins
                 ["ChooseFirst"] = "请先在当前 TC 面板选择等级和皮肤。",
                 ["UpgradeButton"] = "用 TC 材料升级", ["ReskinButton"] = "只换当前等级的皮肤",
                 ["Preview"] = "可升级 {0} 块 · 全部需要 {1}\n可换肤 {2} 块 · 点击下方按钮执行。",
-                ["NoCost"] = "无", ["TooMany"] = "可处理 {0} 块，超过上限 {1}。",
+                ["PreparationExpired"] = "检查超时，请重试。", ["Preparing"] = "正在检查建筑…", ["PreparationBusy"] = "建筑任务较多，请稍后重试。",
+                ["BuildingChanged"] = "建筑发生变化，请重试。", ["BuildingTooLarge"] = "这栋建筑过大，无法批量处理。",
+                ["NoCost"] = "无", ["TooMany"] = "可处理块数超过上限 {1}。",
                 ["NotOwned"] = "你还没有拥有这个建筑皮肤。",
                 ["NoAccess"] = "请先打开已授权的工具柜。",
                 ["Busy"] = "这栋建筑已有批量任务在运行。",
@@ -213,10 +248,19 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
+            bool currentRuntime = runtimeSlot != null && runtimeSlot[0] == runtimeTicket;
+            stopping = true; preparationTicket++;
+            while (preparationQueue.Count > 0) ReleasePreparation(preparationQueue.First.Value);
+            preparations.Clear(); preparingBuildings.Clear();
+            if (ReferenceEquals(preparationInstance, this))
+            {
+                preparationInstance = null;
+                if (currentRuntime) { runtimeSlot[0]++; preparationHarmony?.UnpatchAll(PreparationPatchId); }
+            }
             jobs.Clear();
-            foreach (var player in BasePlayer.activePlayerList)
-                CuiHelper.DestroyUi(player, Panel);
-            openCupboards.Clear();
+            if (currentRuntime)
+                foreach (var player in BasePlayer.activePlayerList) CuiHelper.DestroyUi(player, Panel);
+            openCupboards.Clear(); cupboardPlayers.Clear();
             selections.Clear();
             selectedGrades.Clear();
             notices.Clear();
@@ -225,20 +269,23 @@ namespace Oxide.Plugins
 
         private bool HasAccess(BasePlayer player, BuildingPrivlidge tc, bool requireLoot)
         {
-            if (player == null || !player.IsConnected || tc == null || tc.IsDestroyed ||
+            if (!PreparationRuntimeCurrent() || player == null || !player.IsConnected || tc == null || tc.IsDestroyed ||
                 !permission.UserHasPermission(player.UserIDString, UsePermission) ||
                 !tc.IsAuthed(player) || !player.CanBuild() ||
                 Vector3.Distance(player.transform.position, tc.transform.position) > settings.MaxDistanceFromCupboard)
                 return false;
             if (!requireLoot) return true;
-            return openCupboards.TryGetValue(player.userID, out var open) && open == tc &&
-                   player.inventory?.loot?.entitySource == tc;
+            return cupboardPlayers.TryGetValue(player.userID, out var body) && ReferenceEquals(body, player) &&
+                   openCupboards.TryGetValue(player.userID, out var open) && ReferenceEquals(open, tc) &&
+                   ReferenceEquals(player.inventory?.loot?.entitySource, tc);
         }
 
         private void OnLootEntity(BasePlayer player, BaseEntity entity)
         {
             var tc = entity as BuildingPrivlidge;
             if (tc == null || !HasAccess(player, tc, false)) return;
+            CancelPlayerJobs(player);
+            cupboardPlayers[player.userID] = player;
             openCupboards[player.userID] = tc;
             collapsedPanels.Remove(player.userID);
             timer.Once(0.1f, () =>
@@ -250,7 +297,8 @@ namespace Oxide.Plugins
         private void OnPlayerLootEnd(PlayerLoot loot)
         {
             var player = loot?.GetComponent<BasePlayer>();
-            if (player == null) return;
+            if (player == null || !cupboardPlayers.TryGetValue(player.userID, out var body) || !ReferenceEquals(body, player)) return;
+            cupboardPlayers.Remove(player.userID);
             openCupboards.Remove(player.userID);
             selections.Remove(player.userID);
             selectedGrades.Remove(player.userID);
@@ -262,6 +310,8 @@ namespace Oxide.Plugins
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
+            if (player == null || !cupboardPlayers.TryGetValue(player.userID, out var body) || !ReferenceEquals(body, player)) return;
+            cupboardPlayers.Remove(player.userID);
             openCupboards.Remove(player.userID);
             selections.Remove(player.userID);
             selectedGrades.Remove(player.userID);
@@ -272,14 +322,17 @@ namespace Oxide.Plugins
 
         private void CancelPlayerJobs(BasePlayer player)
         {
-            foreach (var job in jobs.Values.Where(j => j.Player == player).ToList())
+            if (preparations.TryGetValue(player.userID, out var pending) && ReferenceEquals(pending.Job.Player, player))
+                ReleasePreparation(pending);
+            // Active jobs are capped at PreparationLimit; this cancellation cannot walk building history.
+            foreach (var job in jobs.Values.Where(j => ReferenceEquals(j.Player, player)).ToList())
                 Finish(job, "Cancelled");
         }
 
         private bool TryGetBuilding(BuildingPrivlidge tc, out BuildingManager.Building building)
         {
             building = tc.GetBuilding();
-            return building != null && building.GetDominatingBuildingPrivilege() == tc &&
+            return building != null && ReferenceEquals(building.GetDominatingBuildingPrivilege(), tc) &&
                    building.decayEntities != null;
         }
 
@@ -301,7 +354,7 @@ namespace Oxide.Plugins
                         (colour != RandomContainerColour && block.customColour == (uint)colour))) :
                     block.grade >= target) ||
                 !OwnsBlock(player, block) || !SupportsSkin(block, target, skin) ||
-                block.GetBuildingPrivilege() != tc)
+                !ReferenceEquals(block.GetBuildingPrivilege(), tc))
                 return false;
             return true;
         }
@@ -321,25 +374,276 @@ namespace Oxide.Plugins
             return player.blueprints != null && player.blueprints.CheckSkinOwnership((int)skin, player);
         }
 
-        private List<BuildingBlock> GetBlocks(BasePlayer player, BuildingPrivlidge tc,
-            BuildingManager.Building building, BuildingGrade.Enum target, ulong skin, int colour, bool reskinOnly)
+        // BEGIN TC PREPARATION
+        // One plugin-wide slice covers discovery, ordering, quote calculation and execution.
+        // 65,536 native decay entries is an explicit admission bound (including non-blocks),
+        // not an eligible-block estimate. Oversized buildings stop before enumerating anything.
+        private const int PreparationLimit = 64, CandidateLimit = 65536;
+        private const string PreparationPatchId = "owalabuy.tcbatchupgrade.preparation";
+        private static TcBatchUpgrade preparationInstance;
+        private Harmony preparationHarmony;
+        private bool stopping, preparationReady;
+        private long preparationTicket, runtimeTicket;
+        private long[] runtimeSlot;
+        private readonly LinkedList<Preparation> preparationQueue = new LinkedList<Preparation>();
+        private readonly Dictionary<ulong, Preparation> preparations = new Dictionary<ulong, Preparation>();
+        private readonly Dictionary<uint, Preparation> preparingBuildings = new Dictionary<uint, Preparation>();
+        private readonly Dictionary<BuildingManager.Building, BuildingRevision> preparationRevisions = new Dictionary<BuildingManager.Building, BuildingRevision>();
+        private readonly Dictionary<ulong, BasePlayer> cupboardPlayers = new Dictionary<ulong, BasePlayer>();
+        private bool preparationScheduled;
+        private int preparationFrame = -1;
+        private sealed class BuildingRevision { public int Readers; public long Value; }
+        private sealed class Candidate
         {
-            return building.decayEntities.OfType<BuildingBlock>()
-                .Where(b => Eligible(player, tc, building, b, target, skin, colour, reskinOnly))
-                .OrderBy(b => b.transform.position.x).ThenBy(b => b.transform.position.z)
-                .ToList();
+            public BuildingBlock Block; public float X, Z; public int Ordinal;
         }
+        private sealed class CandidateOrder : IComparer<Candidate>
+        {
+            public int Compare(Candidate a, Candidate b)
+            {
+                int n = a.X.CompareTo(b.X); if (n == 0) n = a.Z.CompareTo(b.Z);
+                return n == 0 ? a.Ordinal.CompareTo(b.Ordinal) : n;
+            }
+        }
+        private sealed class Preparation
+        {
+            public Job Job; public Selection Choice; public bool Preview, Quote, Cancelled;
+            public long Birth, Version; public uint Seed, Size; public string Wipe;
+            public BuildingRevision Revision; public object Membership; public IEnumerator<DecayEntity> Scan;
+            public LinkedListNode<Preparation> Node;
+            public int Count, Reskins, Ready, Cooling, Retries, Scanned, Phase, FenceFrame;
+            public double Deadline;
+            public SortedSet<Candidate> Ordered = new SortedSet<Candidate>(new CandidateOrder());
+            public Dictionary<int, int> Total = new Dictionary<int, int>();
+        }
+        private static void BuildingChanged(BuildingManager.Building __instance)
+        {
+            var p = preparationInstance;
+            if (p != null && !p.stopping && __instance != null && p.preparationRevisions.TryGetValue(__instance, out var revision))
+                revision.Value++;
+        }
+        private static void BlockChanged(BaseCombatEntity __instance)
+        {
+            // Most native health writes are unrelated to a building under preparation.
+            if (preparationInstance == null || preparationInstance.preparationRevisions.Count == 0) return;
+            var block = __instance as BuildingBlock;
+            if (block != null) BuildingChanged(block.GetBuilding());
+        }
+        private bool PreparationRuntimeCurrent() => !stopping && ReferenceEquals(preparationInstance, this) && runtimeSlot != null && runtimeSlot[0] == runtimeTicket;
+        private bool PreparationWorldCurrent(Preparation work) => PreparationRuntimeCurrent() &&
+            work.Birth == SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks && work.Seed == World.Seed &&
+            work.Size == World.Size && work.Wipe == SaveRestore.WipeId;
+        private bool PreparationCurrent(Preparation work, bool checkDeadline = true)
+        {
+            var job = work.Job;
+            return !work.Cancelled && PreparationWorldCurrent(work) && (!checkDeadline || Time.realtimeSinceStartupAsDouble <= work.Deadline) &&
+                preparations.TryGetValue(job.Player.userID, out var current) && ReferenceEquals(current, work) &&
+                cupboardPlayers.TryGetValue(job.Player.userID, out var body) && ReferenceEquals(body, job.Player) &&
+                // Dominance walks the building's TC set; membership revisions fence the cached verdict.
+                // Recheck dominance only at admission, restart and final handoff, never per candidate.
+                HasAccess(job.Player, job.Cupboard, true) && ReferenceEquals(job.Cupboard.GetBuilding(), job.Building) &&
+                ReferenceEquals(job.Building.decayEntities, work.Membership) &&
+                (job.RepairOnly || selections.TryGetValue(job.Player.userID, out var choice) && ReferenceEquals(choice, work.Choice) &&
+                    AllowedSkin(job.Player, job.Target, job.Skin) && ValidColour(job.Target, job.Skin, job.Colour));
+        }
+        private void QueuePreparation(Job job, Selection choice, bool preview, bool quote)
+        {
+            if (!preparationReady || stopping) { ShowNotice(job.Player, job.Cupboard, "Error"); return; }
+            if (jobs.ContainsKey(job.Building.ID) || preparingBuildings.TryGetValue(job.Building.ID, out var locked) &&
+                (!preparations.TryGetValue(job.Player.userID, out var own) || !ReferenceEquals(locked, own)))
+            { ShowNotice(job.Player, job.Cupboard, "Busy"); return; }
+            if (preparations.TryGetValue(job.Player.userID, out var old)) ReleasePreparation(old);
+            if (preparations.Count >= PreparationLimit || !preview && jobs.Count + preparingBuildings.Count >= PreparationLimit)
+            { ShowNotice(job.Player, job.Cupboard, "PreparationBusy"); return; }
+            if (job.Building.decayEntities.Count > CandidateLimit)
+            { ShowNotice(job.Player, job.Cupboard, "BuildingTooLarge"); return; }
+            var scan = job.Building.decayEntities.GetEnumerator();
+            if (!preparationRevisions.TryGetValue(job.Building, out var revision))
+                preparationRevisions.Add(job.Building, revision = new BuildingRevision());
+            var work = new Preparation { Job = job, Choice = choice, Preview = preview, Quote = quote,
+                Revision = revision, Membership = job.Building.decayEntities, Version = revision.Value, Birth = SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks,
+                Seed = World.Seed, Size = World.Size, Wipe = SaveRestore.WipeId,
+                Deadline = Time.realtimeSinceStartupAsDouble + 120 };
+            work.Scan = scan;
+            revision.Readers++;
+            job.Blocks = new Queue<BuildingBlock>(); job.Context = work;
+            preparations[job.Player.userID] = work;
+            if (!preview) preparingBuildings[job.Building.ID] = work;
+            work.Node = preparationQueue.AddLast(work);
+            try { ShowNotice(job.Player, job.Cupboard, "Preparing"); }
+            catch (Exception error) { FailPreparation(work, error); }
+            SchedulePreparation();
+        }
+        private void ReleasePreparation(Preparation work)
+        {
+            if (work.Cancelled) return;
+            work.Cancelled = true;
+            var scan = work.Scan; work.Scan = null;
+            try { scan?.Dispose(); } catch (Exception error) { try { PrintError("Building scan disposal failed: " + error); } catch { } }
+            if (work.Node != null) preparationQueue.Remove(work.Node); work.Node = null;
+            if (preparations.TryGetValue(work.Job.Player.userID, out var same) && ReferenceEquals(same, work)) preparations.Remove(work.Job.Player.userID);
+            if (preparingBuildings.TryGetValue(work.Job.Building.ID, out same) && ReferenceEquals(same, work)) preparingBuildings.Remove(work.Job.Building.ID);
+            if (--work.Revision.Readers == 0) preparationRevisions.Remove(work.Job.Building);
+        }
+        private void PreparationNotice(Preparation work, string key, params object[] args)
+        {
+            ReleasePreparation(work);
+            // UI/permission integrations can throw or re-enter. Locks are already released.
+            try
+            {
+                if (PreparationWorldCurrent(work) && cupboardPlayers.TryGetValue(work.Job.Player.userID, out var body) &&
+                    ReferenceEquals(body, work.Job.Player)) ShowNotice(work.Job.Player, work.Job.Cupboard, key, args);
+            }
+            catch (Exception error) { try { PrintError("Building result could not be shown: " + error); } catch { } }
+        }
+        private void FailPreparation(Preparation work, Exception error)
+        {
+            ReleasePreparation(work);
+            if (jobs.TryGetValue(work.Job.Building.ID, out var active) && ReferenceEquals(active, work.Job))
+            { try { Finish(work.Job, "Error"); } catch { } }
+            try { PrintError("Building preparation stopped: " + error); } catch { }
+            PreparationNotice(work, "Error");
+        }
+        private void SchedulePreparation()
+        {
+            if (preparationScheduled || stopping || preparationQueue.Count == 0) return;
+            preparationScheduled = true; long ticket = ++preparationTicket;
+            timer.Once(0.01f, () =>
+            {
+                if (stopping || ticket != preparationTicket || !ReferenceEquals(preparationInstance, this)) return;
+                preparationScheduled = false; ContinuePreparation();
+            });
+        }
+        private bool TrySpendPreparationBudget()
+        {
+            if (batchFrame != Time.frameCount)
+            { batchFrame = Time.frameCount; blocksThisFrame = 0; preparationsThisFrame = 0; batchClock.Restart(); }
+            if (preparationsThisFrame >= 128 || (blocksThisFrame > 0 || preparationsThisFrame > 0) && batchClock.Elapsed.TotalMilliseconds >= 2) return false;
+            preparationsThisFrame++; return true;
+        }
+        private void AddPreparationCost(Preparation work, Dictionary<int, int> cost)
+        {
+            if (cost == null) return;
+            foreach (var pair in cost)
+                work.Total[pair.Key] = work.Total.TryGetValue(pair.Key, out var old) ? checked(old + pair.Value) : pair.Value;
+        }
+        private bool RestartPreparation(Preparation work)
+        {
+            if (++work.Retries > 3 || work.Job.Building.decayEntities.Count > CandidateLimit ||
+                !TryGetBuilding(work.Job.Cupboard, out var building) || !ReferenceEquals(building, work.Job.Building)) return false;
+            work.Scan?.Dispose(); work.Scan = work.Job.Building.decayEntities.GetEnumerator();
+            work.Version = work.Revision.Value;
+            work.Ordered = new SortedSet<Candidate>(new CandidateOrder()); work.Total = new Dictionary<int, int>();
+            work.Job.Blocks = new Queue<BuildingBlock>();
+            work.Count = work.Reskins = work.Ready = work.Cooling = work.Scanned = work.Phase = 0;
+            return true;
+        }
+        private void ContinuePreparation()
+        {
+            if (stopping || !ReferenceEquals(preparationInstance, this) || preparationFrame == Time.frameCount)
+            { SchedulePreparation(); return; }
+            preparationFrame = Time.frameCount;
+            while (preparationQueue.Count > 0 && TrySpendPreparationBudget())
+            {
+                var work = preparationQueue.First.Value;
+                preparationQueue.RemoveFirst(); work.Node = preparationQueue.AddLast(work);
+                try
+                {
+                    if (!PreparationCurrent(work))
+                    {
+                        if (Time.realtimeSinceStartupAsDouble > work.Deadline && PreparationCurrent(work, false))
+                            PreparationNotice(work, "PreparationExpired");
+                        else ReleasePreparation(work);
+                        continue;
+                    }
+                    if (work.Version != work.Revision.Value)
+                    {
+                        if (!RestartPreparation(work)) PreparationNotice(work, "BuildingChanged");
+                        continue;
+                    }
+                    if (work.Phase == 0)
+                    {
+                        bool more;
+                        try { more = work.Scan.MoveNext(); }
+                        catch (InvalidOperationException)
+                        {
+                            if (!RestartPreparation(work)) PreparationNotice(work, "BuildingChanged");
+                            continue;
+                        }
+                        if (!more)
+                        { work.Scan.Dispose(); work.Scan = null; work.Phase = 1; work.FenceFrame = Time.frameCount; continue; }
+                        if (++work.Scanned > CandidateLimit)
+                        { PreparationNotice(work, "BuildingTooLarge"); continue; }
+                        var block = work.Scan.Current as BuildingBlock;
+                        if (block == null) continue;
+                        var job = work.Job;
+                        bool eligible = job.RepairOnly ? RepairEligible(job, block) :
+                            Eligible(job.Player, job.Cupboard, job.Building, block, job.Target, job.Skin, job.Colour, job.ReskinOnly);
+                        if (eligible)
+                        {
+                            if (++work.Count > settings.MaxBlocksPerBuilding)
+                            { PreparationNotice(work, "TooMany", work.Count, settings.MaxBlocksPerBuilding); continue; }
+                            if (!work.Preview)
+                            {
+                                var position = block.transform.position;
+                                work.Ordered.Add(new Candidate { Block = block, X = position.x, Z = position.z, Ordinal = work.Scanned });
+                            }
+                            else if (work.Quote)
+                            {
+                                if (RepairCoolingDown(block)) work.Cooling++;
+                                else { var cost = RepairCost(block); if (cost != null) { work.Ready++; AddPreparationCost(work, cost); } }
+                            }
+                            else AddPreparationCost(work, Cost(block, job.Target, job.Skin));
+                        }
+                        if (work.Preview && !job.RepairOnly && Eligible(job.Player, job.Cupboard, job.Building, block, job.Target, job.Skin, job.Colour, true)) work.Reskins++;
+                    }
+                    else if (work.Phase == 1)
+                    {
+                        // Yield a real frame before accepting the scan; membership hooks catch swap-back removals too.
+                        if (work.FenceFrame == Time.frameCount) break;
+                        if (work.Ordered.Count > 0)
+                        { var item = work.Ordered.Min; work.Ordered.Remove(item); work.Job.Blocks.Enqueue(item.Block); }
+                        else work.Phase = 2;
+                    }
+                    else CompletePreparation(work);
+                }
+                catch (Exception error) { FailPreparation(work, error); }
+            }
+            SchedulePreparation();
+        }
+        private void CompletePreparation(Preparation work)
+        {
+            var job = work.Job;
+            if (!PreparationCurrent(work) || !TryGetBuilding(job.Cupboard, out var building) || !ReferenceEquals(building, job.Building))
+            { PreparationNotice(work, "AccessChanged"); return; }
+            if (work.Quote)
+            {
+                string price = Price(job.Player, work.Total);
+                PreparationNotice(work, work.Count == 0 ? "NoRepairBlocks" : "RepairPreview", work.Ready, price, work.Cooling); return;
+            }
+            if (work.Preview)
+            {
+                string text = Message("Preview", job.Player, work.Count, Price(job.Player, work.Total), work.Reskins);
+                if (IsContainerColour(job.Target, job.Skin)) text += "\n" + Message("ContainerColour", job.Player) + ": " + ColourName(job.Player, job.Colour);
+                ReleasePreparation(work);
+                notices[job.Player.userID] = text; ShowUi(job.Player, job.Cupboard, (int)job.Target); return;
+            }
+            if (job.Blocks.Count == 0) { PreparationNotice(work, job.RepairOnly ? "NoRepairBlocks" : "NoBlocks"); return; }
+            ReleasePreparation(work);
+            jobs[job.Building.ID] = job; Tick(job);
+        }
+        // END TC PREPARATION
 
         private bool RepairEligible(Job job, BuildingBlock block)
         {
             return block != null && !block.IsDestroyed && block.blockDefinition != null &&
                 block.repair.enabled && block.GetBuilding() == job.Building &&
-                block.GetBuildingPrivilege() == job.Cupboard && OwnsBlock(job.Player, block) &&
+                ReferenceEquals(block.GetBuildingPrivilege(), job.Cupboard) && OwnsBlock(job.Player, block) &&
                 block.Health() > 0f && block.Health() < block.MaxHealth() &&
                 !float.IsInfinity(block.MaxHealth());
         }
 
-        private bool RepairContextValid(Job job) => HasAccess(job.Player, job.Cupboard, true) &&
+        private bool RepairContextValid(Job job) => (job.Context == null || PreparationWorldCurrent(job.Context)) && HasAccess(job.Player, job.Cupboard, true) &&
             TryGetBuilding(job.Cupboard, out var building) && building == job.Building;
 
         private static bool RepairCoolingDown(BuildingBlock block) =>
@@ -616,24 +920,8 @@ namespace Oxide.Plugins
             if (!ValidColour(target, skin, colour)) return;
             selectedGrades[player.userID] = number;
             selections[player.userID] = new Selection { Target = target, Skin = skin, Colour = colour };
-            var blocks = GetBlocks(player, tc, building, target, skin, colour, false);
-            if (blocks.Count > settings.MaxBlocksPerBuilding)
-            {
-                ShowNotice(player, tc, "TooMany", blocks.Count, settings.MaxBlocksPerBuilding);
-                return;
-            }
-            var total = new Dictionary<int, int>();
-            foreach (var block in blocks)
-                foreach (var pair in Cost(block, target, skin))
-                    total[pair.Key] = total.TryGetValue(pair.Key, out var previous) ? previous + pair.Value : pair.Value;
-            string price = total.Count == 0 ? Message("NoCost", player) : string.Join("、", total.Select(p =>
-                $"{ResourceName(player, ItemManager.FindItemDefinition(p.Key))} ×{p.Value}"));
-            int reskinCount = GetBlocks(player, tc, building, target, skin, colour, true).Count;
-            string preview = Message("Preview", player, blocks.Count, price, reskinCount);
-            if (IsContainerColour(target, skin))
-                preview += "\n" + Message("ContainerColour", player) + ": " + ColourName(player, colour);
-            notices[player.userID] = preview;
-            ShowUi(player, tc, number);
+            QueuePreparation(new Job { Player = player, Cupboard = tc, Building = building,
+                Target = target, Skin = skin, Colour = colour }, selections[player.userID], true, false);
         }
 
         [ConsoleCommand("tcbatchupgrade.run")]
@@ -655,43 +943,8 @@ namespace Oxide.Plugins
                 player.ChatMessage(Message("NoAccess", player));
                 return;
             }
-            if (jobs.ContainsKey(building.ID))
-            {
-                ShowNotice(player, tc, "Busy");
-                return;
-            }
-            var job = new Job { Player = player, Cupboard = tc, Building = building, RepairOnly = true };
-            var blocks = building.decayEntities.OfType<BuildingBlock>().Where(b => RepairEligible(job, b))
-                .OrderBy(b => b.transform.position.x).ThenBy(b => b.transform.position.z).ToList();
-            if (blocks.Count > settings.MaxBlocksPerBuilding)
-            {
-                ShowNotice(player, tc, "TooMany", blocks.Count, settings.MaxBlocksPerBuilding);
-                return;
-            }
-            if (blocks.Count == 0)
-            {
-                ShowNotice(player, tc, "NoRepairBlocks");
-                return;
-            }
-            if (quoteOnly)
-            {
-                var total = new Dictionary<int, int>();
-                int ready = 0, cooling = 0;
-                foreach (var block in blocks)
-                {
-                    if (RepairCoolingDown(block)) { cooling++; continue; }
-                    var cost = RepairCost(block);
-                    if (cost == null) continue;
-                    ready++;
-                    foreach (var pair in cost)
-                        total[pair.Key] = total.TryGetValue(pair.Key, out var previous) ? previous + pair.Value : pair.Value;
-                }
-                ShowNotice(player, tc, "RepairPreview", ready, Price(player, total), cooling);
-                return;
-            }
-            job.Blocks = new Queue<BuildingBlock>(blocks);
-            jobs[building.ID] = job;
-            Tick(job);
+            QueuePreparation(new Job { Player = player, Cupboard = tc, Building = building, RepairOnly = true },
+                null, quoteOnly, quoteOnly);
         }
 
         [ChatCommand("tcupconfirm")]
@@ -716,7 +969,7 @@ namespace Oxide.Plugins
                 ShowNotice(player, tc, "ChooseFirst");
                 return;
             }
-            if (jobs.ContainsKey(building.ID))
+            if ((jobs.ContainsKey(building.ID) || preparingBuildings.ContainsKey(building.ID)))
             {
                 ShowNotice(player, tc, "Busy");
                 return;
@@ -727,17 +980,9 @@ namespace Oxide.Plugins
                 ShowNotice(player, tc, "SkinUnavailable");
                 return;
             }
-            var blocks = GetBlocks(player, tc, building, choice.Target, choice.Skin, choice.Colour, reskinOnly);
-            if (blocks.Count == 0 || blocks.Count > settings.MaxBlocksPerBuilding)
-            {
-                ShowNotice(player, tc, "NoBlocks");
-                return;
-            }
-            var job = new Job { Player = player, Cupboard = tc, Building = building,
-                Target = choice.Target, Skin = choice.Skin, Colour = choice.Colour, ReskinOnly = reskinOnly,
-                Blocks = new Queue<BuildingBlock>(blocks) };
-            jobs[building.ID] = job;
-            Tick(job);
+            QueuePreparation(new Job { Player = player, Cupboard = tc, Building = building,
+                Target = choice.Target, Skin = choice.Skin, Colour = choice.Colour, ReskinOnly = reskinOnly },
+                choice, false, false);
         }
 
         private static void ReturnRepairEscrow(BuildingPrivlidge tc, List<Item> escrow, Vector3 refundPosition)
@@ -817,14 +1062,14 @@ namespace Oxide.Plugins
         private bool TrySpendBatchBudget()
         {
             if (batchFrame != Time.frameCount)
-            { batchFrame = Time.frameCount; blocksThisFrame = 0; batchClock.Restart(); }
-            if (blocksThisFrame >= settings.BlocksPerBatch || blocksThisFrame > 0 && batchClock.Elapsed.TotalMilliseconds >= 2) return false;
+            { batchFrame = Time.frameCount; blocksThisFrame = 0; preparationsThisFrame = 0; batchClock.Restart(); }
+            if (blocksThisFrame >= settings.BlocksPerBatch || (blocksThisFrame > 0 || preparationsThisFrame > 0) && batchClock.Elapsed.TotalMilliseconds >= 2) return false;
             blocksThisFrame++; return true;
         }
         private void Tick(Job job)
         {
             if (!jobs.TryGetValue(job.Building.ID, out var current) || current != job) return;
-            if (!HasAccess(job.Player, job.Cupboard, true) ||
+            if (job.Context != null && !PreparationWorldCurrent(job.Context) || !HasAccess(job.Player, job.Cupboard, true) ||
                 !TryGetBuilding(job.Cupboard, out var building) || building != job.Building ||
                 (!job.RepairOnly && (!AllowedSkin(job.Player, job.Target, job.Skin) ||
                 !ValidColour(job.Target, job.Skin, job.Colour))))
@@ -847,6 +1092,9 @@ namespace Oxide.Plugins
                     job.Skipped++;
                     continue;
                 }
+                if (!RepairContextValid(job)) { Finish(job, "AccessChanged"); return; }
+                if (!Eligible(job.Player, job.Cupboard, job.Building, block, job.Target, job.Skin, job.Colour, job.ReskinOnly))
+                { job.Skipped++; continue; }
                 var cost = job.ReskinOnly ? new Dictionary<int, int>() : Cost(block, job.Target, job.Skin);
                 if (!CanPay(job.Cupboard, cost))
                 {
@@ -855,17 +1103,23 @@ namespace Oxide.Plugins
                 }
                 // Hold the exact materials outside the TC until the grade change succeeds.
                 var escrow = new List<Item>();
-                if (!TakeIntoEscrow(job.Cupboard, cost, escrow))
-                {
-                    ReturnEscrow(job.Cupboard, escrow);
-                    job.MissingMaterials++;
-                    continue;
-                }
                 var oldGrade = block.grade;
                 var oldSkin = block.skinID;
                 uint oldColour = block.customColour;
+                Vector3 refundPosition = job.Cupboard.transform.position + Vector3.up;
                 try
                 {
+                    if (!TakeIntoEscrow(job.Cupboard, cost, escrow))
+                    {
+                        ReturnRepairEscrow(job.Cupboard, escrow, refundPosition);
+                        job.MissingMaterials++;
+                        continue;
+                    }
+                    if (!jobs.TryGetValue(job.Building.ID, out var active) || !ReferenceEquals(active, job) || !RepairContextValid(job))
+                    { ReturnRepairEscrow(job.Cupboard, escrow, refundPosition); Finish(job, "AccessChanged"); return; }
+                    if (!Eligible(job.Player, job.Cupboard, job.Building, block, job.Target, job.Skin, job.Colour, job.ReskinOnly) ||
+                        block.grade != oldGrade || block.skinID != oldSkin || block.customColour != oldColour)
+                    { ReturnRepairEscrow(job.Cupboard, escrow, refundPosition); job.Skipped++; continue; }
                     if (block.grade != job.Target || block.skinID != job.Skin)
                         block.ChangeGradeAndSkin(job.Target, job.Skin, false, true);
                     if (IsContainerColour(job.Target, job.Skin))
@@ -896,8 +1150,8 @@ namespace Oxide.Plugins
                 catch (Exception error)
                 {
                     PrintError("Batch operation failed on a building block: " + error);
-                    if (block.grade == oldGrade && block.skinID == oldSkin)
-                        ReturnEscrow(job.Cupboard, escrow);
+                    if (block != null && !block.IsDestroyed && block.grade == oldGrade && block.skinID == oldSkin && block.customColour == oldColour)
+                        ReturnRepairEscrow(job.Cupboard, escrow, refundPosition);
                     else
                     {
                         foreach (var item in escrow) item.Remove();
@@ -915,6 +1169,7 @@ namespace Oxide.Plugins
         {
             if (!jobs.TryGetValue(job.Building.ID, out var current) || current != job) return;
             jobs.Remove(job.Building.ID);
+            if (!PreparationRuntimeCurrent() || job.Context != null && !PreparationWorldCurrent(job.Context)) return;
             if (job.Player != null && job.Player.IsConnected)
             {
                 string suffix = reason == null ? "" : Message(reason, job.Player);
