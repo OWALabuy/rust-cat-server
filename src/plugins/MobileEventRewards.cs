@@ -9,7 +9,7 @@ using Oxide.Core.Plugins;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventRewards", "Rust PVE", "0.2.0")]
+    [Info("MobileEventRewards", "Rust PVE", "0.2.1")]
     [Description("At-most-once completion rewards for the independently implemented mobile PVE events.")]
     public class MobileEventRewards : RustPlugin
     {
@@ -20,7 +20,60 @@ namespace Oxide.Plugins
         private RecordJournal rewardJournal;
         private readonly Dictionary<ulong, string> rewardBindings = new Dictionary<ulong, string>();
         private readonly Dictionary<Item, ItemContainer> insertion = new Dictionary<Item, ItemContainer>();
+        private GrantContext insertionContext;
         private readonly HashSet<string> unresolvedReported = new HashSet<string>();
+        private DateTime boundBirth;
+        private uint boundSeed, boundSize;
+        private int generation;
+        private string boundWipe;
+        private bool WorldCurrent() => boundBirth != default(DateTime) && !string.IsNullOrEmpty(boundWipe) &&
+            SaveRestore.SaveCreatedTime == boundBirth && World.Seed == boundSeed && World.Size == boundSize && SaveRestore.WipeId == boundWipe;
+        private sealed class GrantContext
+        {
+            public int Generation;
+            public Ledger Ledger;
+            public RecordJournal Journal;
+            public Plugin Cards, Signals;
+            public DateTime Birth;
+            public uint Seed, Size;
+            public string Wipe;
+            public LootContainer[] Crates;
+            public ItemContainer[] Containers;
+            public ulong[] Ids;
+        }
+        private bool GrantWorldCurrent(GrantContext context) => SaveRestore.SaveCreatedTime == context.Birth &&
+            World.Seed == context.Seed && World.Size == context.Size && SaveRestore.WipeId == context.Wipe;
+        private sealed class GrantItem
+        {
+            public Item Item;
+            public ulong Uid;
+            public ItemDefinition Definition;
+            public ulong Skin;
+            public int Amount;
+            public ItemContainer Target;
+            public bool Moved;
+        }
+        private bool AllocationsCurrent(List<GrantItem> items)
+        {
+            foreach (var entry in items)
+                if (entry.Item == null || !entry.Item.IsValid() || entry.Item.GetWorldEntity() != null || entry.Item.uid.Value != entry.Uid ||
+                    entry.Amount != 1 || entry.Item.amount != entry.Amount || !ReferenceEquals(entry.Item.info, entry.Definition) || entry.Item.skin != entry.Skin ||
+                    !ReferenceEquals(entry.Item.parent, entry.Moved ? entry.Target : null)) return false;
+            return true;
+        }
+        private bool GrantCurrent(GrantContext context)
+        {
+            if (!ready || storageFailed || !WorldCurrent() || !GrantWorldCurrent(context) || context.Generation != generation ||
+                !ReferenceEquals(context.Ledger, ledger) || !ReferenceEquals(context.Journal, rewardJournal) ||
+                !ReferenceEquals(context.Cards, OilRigCards) || !ReferenceEquals(context.Signals, HeliChallenge)) return false;
+            for (int i = 0; i < context.Crates.Length; i++)
+            {
+                var crate = context.Crates[i];
+                if (crate == null || crate.IsDestroyed || crate.net == null || crate.net.ID.Value != context.Ids[i] ||
+                    !ReferenceEquals(crate.inventory, context.Containers[i])) return false;
+            }
+            return true;
+        }
 
         // BEGIN MOBILE REWARD RULES
         private sealed class RewardRule
@@ -113,9 +166,11 @@ namespace Oxide.Plugins
         }
         private void OnServerInitialized()
         {
+            ready = false; generation++;
             try
             {
-                if (SaveRestore.SaveCreatedTime == default(DateTime)) throw new Exception("World identity unavailable");
+                boundBirth = SaveRestore.SaveCreatedTime; boundWipe = SaveRestore.WipeId; boundSeed = World.Seed; boundSize = World.Size;
+                if (!WorldCurrent()) throw new Exception("World identity unavailable");
                 string map = SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o") + ":" + World.Seed + ":" + World.Size;
                 string path = Path.Combine(Interface.Oxide.DataDirectory, DataFile + ".json");
                 if (!File.Exists(path))
@@ -132,13 +187,14 @@ namespace Oxide.Plugins
                     ledger = new Ledger { Map = map }; OpenRewardJournal();
                 }
                 if (!CheckpointRewards(true)) return;
+                if (!WorldCurrent()) throw new Exception("World changed while loading completion rewards");
                 ready = true;
             }
             catch (Exception ex) { ready = false; storageFailed = true; PrintError("Completion rewards locked: " + ex.Message); }
         }
         private bool Persist(string eventId)
         {
-            if (storageFailed || rewardJournal == null) return false;
+            if (storageFailed || rewardJournal == null || !WorldCurrent()) return false;
             try
             {
                 var receipt = ledger.Events[eventId];
@@ -150,25 +206,52 @@ namespace Oxide.Plugins
         }
         private bool CheckpointRewards(bool force = false)
         {
-            if (storageFailed || rewardJournal == null) return false;
+            if (storageFailed || rewardJournal == null || !WorldCurrent()) return false;
             try { rewardJournal.Checkpoint(sequence => { ledger.Sequence = sequence; WriteRewardSnapshot(DataFile, ledger); }, force); return true; }
             catch (Exception ex) { ready = false; storageFailed = true; PrintError("Reward checkpoint failed; rewards locked: " + ex.Message); return false; }
         }
         private void OnServerSave() { CheckpointRewards(); }
-        private bool IsReady() => ready && OilRigCards != null && HeliChallenge != null &&
-            OilRigCards.Call("IsReady") is bool cards && cards && HeliChallenge.Call("IsRewardReady") is bool signals && signals;
+        [ConsoleCommand("mobilerewards.status")]
+        private void RewardStatus(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null && !arg.IsAdmin) return;
+            arg.ReplyWith("ready=" + IsReady() + " worldCurrent=" + WorldCurrent() + " storageFailed=" + storageFailed +
+                " granting=" + granting + " receipts=" + (ledger?.Events?.Count ?? 0) + " bindings=" + rewardBindings.Count +
+                " journalBytes=" + (rewardJournal?.Bytes ?? 0));
+        }
+        private bool IsReady()
+        {
+            if (!ready || storageFailed || !WorldCurrent() || OilRigCards == null || HeliChallenge == null) return false;
+            var cards = OilRigCards; var signals = HeliChallenge; int version = generation;
+            if (!(cards.Call("IsReady") is bool cardReady) || !cardReady || !ready || !WorldCurrent() || version != generation ||
+                !ReferenceEquals(cards, OilRigCards) || !ReferenceEquals(signals, HeliChallenge)) return false;
+            return signals.Call("IsRewardReady") is bool signalReady && signalReady && ready && !storageFailed && WorldCurrent() &&
+                version == generation && ReferenceEquals(cards, OilRigCards) && ReferenceEquals(signals, HeliChallenge);
+        }
 
         // Called by the owning event's container protection patch. This is NOT a general server deposit bypass.
         private bool CanInsertReward(Item item, ItemContainer container)
-            => granting && item != null && container != null && insertion.TryGetValue(item, out var target) && ReferenceEquals(target, container);
+            => granting && insertionContext != null && GrantCurrent(insertionContext) && item != null && container != null &&
+                insertion.TryGetValue(item, out var target) && ReferenceEquals(target, container);
 
         private bool GrantCompletion(string eventId, string tier, LootContainer[] mainCrates)
         {
-            if (!IsReady() || granting || string.IsNullOrWhiteSpace(eventId) || eventId.Length > 128 || Rule(tier) == null ||
+            if (granting) return false;
+            granting = true;
+            try { return GrantCompletionCore(eventId, tier, mainCrates); }
+            finally { granting = false; insertion.Clear(); insertionContext = null; }
+        }
+        private bool GrantCompletionCore(string eventId, string tier, LootContainer[] mainCrates)
+        {
+            if (!IsReady() || string.IsNullOrWhiteSpace(eventId) || eventId.Length > 128 || Rule(tier) == null ||
                 mainCrates == null || mainCrates.Length != Rule(tier).MainBoxes ||
                 mainCrates.Any(c => c == null || c.IsDestroyed || c.net == null || c.inventory == null || !(c is HackableLockedCrate))) return false;
             var boxes = mainCrates.Select(c => c.net.ID.Value).OrderBy(x => x).ToList();
             if (boxes.Contains(0) || boxes.Distinct().Count() != boxes.Count) return false;
+            var context = new GrantContext { Generation = generation, Ledger = ledger, Journal = rewardJournal,
+                Cards = OilRigCards, Signals = HeliChallenge, Crates = (LootContainer[])mainCrates.Clone(),
+                Birth = boundBirth, Seed = boundSeed, Size = boundSize, Wipe = boundWipe,
+                Containers = mainCrates.Select(c => c.inventory).ToArray(), Ids = mainCrates.Select(c => c.net.ID.Value).ToArray() };
             Receipt receipt;
             if (ledger.Events.TryGetValue(eventId, out receipt))
             {
@@ -193,43 +276,66 @@ namespace Oxide.Plugins
                 if (!Persist(eventId)) return false;
             }
 
-            var items = new List<Item>();
+            var items = new List<GrantItem>();
             var placements = new List<KeyValuePair<Item, ItemContainer>>();
-            bool committed = false;
+            bool committed = false, creationIntent = false, factoryReturned = true;
             try
             {
                 var rule = Rule(tier);
+                if (receipt.Card || receipt.Signal)
+                {
+                    // A factory can reenter, transfer its allocation, or unload us before returning.
+                    // Durable no-redelivery intent must precede even the first native allocation.
+                    receipt.State = "committed";
+                    if (!Persist(eventId)) return false;
+                    creationIntent = true;
+                }
                 if (receipt.Card)
                 {
+                    factoryReturned = false;
                     var card = OilRigCards.Call("CreateCard", rule.Output) as Item;
-                    if (card == null) return false;
-                    items.Add(card);
+                    factoryReturned = true;
+                    if (card == null) { factoryReturned = false; return false; }
+                    if (card.uid.Value == 0) { factoryReturned = false; return false; }
+                    items.Add(new GrantItem { Item = card, Uid = card.uid.Value, Amount = card.amount, Definition = card.info, Skin = card.skin });
+                    if (!GrantCurrent(context) || !AllocationsCurrent(items)) return false;
                 }
                 if (receipt.Signal)
                 {
+                    factoryReturned = false;
                     var signal = HeliChallenge.Call("CreateSignal", rule.Output) as Item;
-                    if (signal == null) return false;
-                    items.Add(signal);
+                    factoryReturned = true;
+                    if (signal == null) { factoryReturned = false; return false; }
+                    if (signal.uid.Value == 0 || items.Any(entry => ReferenceEquals(entry.Item, signal) || entry.Uid == signal.uid.Value))
+                    { factoryReturned = false; return false; }
+                    items.Add(new GrantItem { Item = signal, Uid = signal.uid.Value, Amount = signal.amount, Definition = signal.info, Skin = signal.skin });
+                    if (!GrantCurrent(context) || !AllocationsCurrent(items)) return false;
                 }
                 // Slots must have been reserved by the event before unlocking. Never replace ordinary loot,
                 // resize a player's container, or drop a rare item publicly when an inventory is full.
                 foreach (var item in items)
                 {
-                    var destination = mainCrates.Select(c => c.inventory).FirstOrDefault(c =>
+                    var destination = context.Containers.FirstOrDefault(c =>
                         c.capacity - c.itemList.Count - placements.Count(p => ReferenceEquals(p.Value, c)) > 0);
                     if (destination == null) return false;
-                    placements.Add(new KeyValuePair<Item, ItemContainer>(item, destination));
+                    item.Target = destination;
+                    placements.Add(new KeyValuePair<Item, ItemContainer>(item.Item, destination));
                 }
-                receipt.Items = items.Select(i => i.uid.ToString()).ToList();
+                if (!GrantCurrent(context) || !AllocationsCurrent(items)) return false;
+                receipt.Items = items.Select(i => i.Item.uid.ToString()).ToList();
                 receipt.State = "committed";
                 if (!Persist(eventId)) return false;
                 committed = true;
-                granting = true;
-                foreach (var pair in placements)
+                foreach (var entry in items)
                 {
+                    if (!GrantCurrent(context) || !AllocationsCurrent(items)) return false;
+                    var pair = new KeyValuePair<Item, ItemContainer>(entry.Item, entry.Target);
+                    insertionContext = context;
                     insertion[pair.Key] = pair.Value;
                     if (!pair.Key.MoveToContainer(pair.Value, -1, false)) throw new Exception("Rare item insertion was rejected");
                     insertion.Remove(pair.Key);
+                    entry.Moved = true;
+                    if (!GrantCurrent(context) || !AllocationsCurrent(items)) return false;
                 }
                 receipt.State = "delivered";
                 if (!Persist(eventId))
@@ -243,18 +349,37 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                if (committed) { receipt.State = "failed"; Persist(eventId); }
+                if (committed && GrantCurrent(context)) { receipt.State = "failed"; Persist(eventId); }
                 PrintError("Completion grant failed for " + eventId + ": " + ex.Message);
                 return false;
             }
             finally
             {
-                granting = false;
                 insertion.Clear();
-                foreach (var item in items) item?.Remove();
+                bool rollbackComplete = factoryReturned;
+                foreach (var entry in items)
+                {
+                    // Only exact allocations still in our custody may be rolled back. A callback
+                    // may have changed worlds or transferred an item; never chase it by UID.
+                    if (!GrantWorldCurrent(context)) { rollbackComplete = false; break; }
+                    var item = entry.Item;
+                    if (item == null || item.uid.Value != entry.Uid) { rollbackComplete = false; continue; }
+                    if (!item.IsValid()) { rollbackComplete = false; continue; }
+                    if (item.GetWorldEntity() != null || item.amount != entry.Amount || !ReferenceEquals(item.info, entry.Definition) || item.skin != entry.Skin ||
+                        item.parent != null && !ReferenceEquals(item.parent, entry.Target))
+                    { rollbackComplete = false; continue; }
+                    try { item.Remove(); }
+                    catch (Exception ex) { rollbackComplete = false; PrintError("Completion allocation cleanup failed: " + ex.Message); }
+                    if (item.IsValid()) rollbackComplete = false;
+                }
+                if (creationIntent && !committed && rollbackComplete && GrantCurrent(context))
+                {
+                    receipt.State = "planned"; receipt.Items.Clear();
+                    if (!Persist(eventId)) receipt.State = "committed";
+                }
             }
         }
-        private void Unload() { ready = false; insertion.Clear(); CheckpointRewards(); rewardBindings.Clear(); }
+        private void Unload() { ready = false; generation++; insertion.Clear(); insertionContext = null; CheckpointRewards(); rewardBindings.Clear(); }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
 // Only plain record values cross this boundary; no game objects or background threads.
