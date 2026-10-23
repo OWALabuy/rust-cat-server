@@ -65,8 +65,14 @@ TESTS = harness.TESTS[:harness.TESTS.index(' static void Main(){')] + r'''
   player.inventory=null;Drain(p);Assert(Phase(otherTx)=="Done"&&QueueCount(p)==0&&ItemManager.Scans==1,"disconnect or lost body cannot prevent item-free receipt completion");
 
   p=Setup();var gun=Add("rifle.ak",player.inventory.containerMain);gun.Held=new BaseProjectile();gun.contents=new ItemContainer();var attachment=Add("scope",gun.contents);Add("laser",gun.contents);tx=Paid(p,player,gun);player.inventory.containerMain.capacity=1;
-  Call(p,"Recover",player);Assert(!gun.Destroyed&&attachment.parent==gun.contents&&Phase(tx)=="Review"&&QueueCount(p)==0&&deposits==0,"full main inventory preserves live gun and attachments synchronously without overflow or re-credit");AssertMove(p,gun,false);
-  Call(p,"OnServerInitialized");Drain(p);Assert(!gun.Destroyed&&QueueCount(p)==0,"review and exact item lock survive reload without automatic repeat");
+  Call(p,"Recover",player);var isolated=gun.parent;
+  Assert(!gun.Destroyed&&attachment.parent==gun.contents&&isolated!=player.inventory.containerMain&&Phase(tx)=="Paid"&&Get(Get(tx,"Escrow"),"Fault")!=null&&QueueCount(p)==0&&deposits==0,"full main inventory isolates the exact paid gun and attachments without returning a usable paid source or re-credit");AssertMove(p,gun,false);
+  Call(p,"OnServerInitialized");Drain(p);
+  var heldTx=((System.Collections.IDictionary)Get(p,"transactionsById"))[(string)Get(tx,"Id")];
+  Assert(!gun.Destroyed&&ReferenceEquals(gun.parent,isolated)&&attachment.parent==gun.contents&&Phase(heldTx)=="Paid"&&Get(Get(heldTx,"Escrow"),"Fault")!=null&&QueueCount(p)==0,"paid fault and exact isolated gun survive reload without automatic consume or return");AssertMove(p,gun,false);
+  player.inventory.containerMain.capacity=4;
+  Call(p,"Resolve",new ConsoleSystem.Arg{Args=new[]{(string)Get(tx,"Id"),"retry"}});
+  Assert(gun.Destroyed&&attachment.parent==player.inventory.containerMain&&Phase(heldTx)=="Done"&&deposits==0&&bankSaves==0,"operator retry after capacity is available consumes only the isolated original, returns original attachments and never re-credits");
 
   p=Setup();external=new ItemContainer();item=Add("wood",external);tx=Paid(p,player,item);item.Remove();Call(p,"Recover",player);SaveRestore.IsSaving=true;Tick(p);
   Assert(Phase(tx)=="Paid"&&QueueCount(p)==1,"world save pauses pure receipt commits");SaveRestore.IsSaving=false;Drain(p);Assert(Phase(tx)=="Done","pure receipt work resumes after save");
@@ -119,6 +125,17 @@ TESTS = harness.TESTS[:harness.TESTS.index(' static void Main(){')] + r'''
    external=new ItemContainer();item.amount=restoredQuantity;item.MoveToContainer(external);PreviousProcess(p);ItemManager.Scans=0;Call(p,"OnServerInitialized");
    Assert((bool)Get(p,"healthy")&&item.amount==40&&QueueCount(p)==0&&deposits==2&&bankSaves==2&&ItemManager.Scans==1,"actual serial partial sales recover synchronously from "+restoredQuantity+" reversed="+reversed+" and release the legitimate remainder");AssertMove(p,item,null);
   }
+  foreach(int restoredQuantity in new[]{100,80,50}) foreach(bool reversed in new[]{false,true}) {
+   p=Setup();prices["wood"]=.02;item=Add("wood",player.inventory.containerMain,100);uid=item.uid.Value;
+   Assert(Sell(p,"wood",20)==null&&item.amount==80,"mixed fixture performs the original first sale");
+   var legacyTx=((System.Collections.IList)Get(Get(p,"ledger"),"Transactions"))[0];Set(legacyTx,"Escrow",null);Call(p,"SaveLedger",legacyTx);
+   Assert(Sell(p,"wood",30)==null&&item.amount==50,"mixed legacy/new fixture completes its second sale");
+   var mixed=(System.Collections.IList)Get(Get(p,"ledger"),"Transactions");
+   if(reversed){var first=mixed[0];mixed[0]=mixed[1];mixed[1]=first;}
+   external=new ItemContainer();item.amount=restoredQuantity;item.MoveToContainer(external);PreviousProcess(p);ItemManager.Scans=0;
+   Call(p,"OnServerInitialized");Drain(p);
+   Assert((bool)Get(p,"healthy")&&item.uid.Value==uid&&item.amount==50&&QueueCount(p)==0&&deposits==2&&bankSaves==2&&ItemManager.Scans==1&&ItemManager.All.Count==1&&((System.Collections.IDictionary)Get(p,"transactionsById")).Values.Cast<object>().All(x=>Phase(x)=="Done"),"legacy-before-escrow shared UID recovers from "+restoredQuantity+" reversed="+reversed+" in quantity order without re-credit or new item");AssertMove(p,item,null);
+  }
   foreach(string defect in new[]{"owner","full","quantity","duplicate-original","skin","multi-line","Crediting","Prepared","Review","duplicate-line"}) {
    var fixture=ChainFixture();p=fixture.Item1;item=fixture.Item2;var records=(System.Collections.IList)Get(Get(p,"ledger"),"Transactions");var first=records[0];var last=records[1];var firstLine=((System.Collections.IList)Get(first,"Lines"))[0];var lastLine=((System.Collections.IList)Get(last,"Lines"))[0];
    if(defect=="owner")Set(last,"Player","2");
@@ -134,12 +151,16 @@ TESTS = harness.TESTS[:harness.TESTS.index(' static void Main(){')] + r'''
   }
   {
    var fixture=ChainFixture();p=fixture.Item1;item=fixture.Item2;item.amount=80;PreviousProcess(p);Call(p,"OnServerInitialized");Drain(p);
-   Assert(!(bool)Get(p,"healthy")&&item.amount==80&&deposits==2,"quantity outside every exact chain boundary preserves original and closes uncertain shared recovery");
+   var faultReceipts=((System.Collections.IDictionary)Get(p,"transactionsById")).Values.Cast<object>().ToArray();
+   Assert((bool)Get(p,"healthy")&&item.amount==80&&!ReferenceEquals(item.parent,player.inventory.containerMain)&&!ReferenceEquals(item.parent,player.inventory.containerBelt)&&!ReferenceEquals(item.parent,player.inventory.containerWear)&&deposits==2&&faultReceipts.All(x=>Phase(x)=="Paid")&&faultReceipts.Any(x=>Get(x,"Escrow")!=null&&Get(Get(x,"Escrow"),"Fault")!=null),"quantity outside every exact chain boundary isolates the exact original and stops its entire shared chain without re-credit");AssertMove(p,item,false);
+   Assert(player.inventory.Take("wood",80)==0&&item.amount==80,"native inventory consumption cannot reach the quarantined uncertain partial stack");
+   Call(p,"Recover",player);Drain(p);Assert(item.amount==80&&faultReceipts.All(x=>Phase(x)=="Paid")&&deposits==2,"repeated recovery cannot skip the faulted first transaction and consume the later shared UID record");
   }
 
-  p=Setup();item=Add("wood",player.inventory.containerMain,100);tx=Paid(p,player,item,40);Set(tx,"Phase","Review");Call(p,"SaveLedger",tx);
-  // Build an inconsistent already-indexed boundary deliberately; the operator Paid transition must revalidate it before persistence.
-  Set(p,"rebuildingTransactions",true);item.amount=80;Paid(p,player,item,20);Set(p,"rebuildingTransactions",false);
+  p=Setup();item=Add("wood",player.inventory.containerMain,100);tx=Paid(p,player,item,40);item.amount=60;var inconsistent=Paid(p,player,item,20);
+  // Corrupt a valid already-indexed chain in memory; index construction itself
+  // now rejects invalid shared records even during rebuild.
+  Set(tx,"Phase","Review");Set(((System.Collections.IList)Get(inconsistent,"Lines"))[0],"OriginalAmount",80);item.amount=80;
   journal=Path.Combine(Oxide.Core.Interface.Oxide.DataDirectory,"ShopRecycling.journal");evidence=File.ReadAllBytes(journal);bool rejected=false;
   try{Call(p,"Resolve",new ConsoleSystem.Arg{Args=new[]{(string)Get(tx,"Id"),"paid"}});}catch(TargetInvocationException){rejected=true;}
   Assert(rejected&&!(bool)Get(p,"healthy")&&item.amount==80&&File.ReadAllBytes(journal).SequenceEqual(evidence),"already-indexed Review-to-Paid transition revalidates an invalid shared chain before persistence or item operations");

@@ -10,7 +10,7 @@
 - 验证分别记录行为、操作量、真实临时文件持久化和本机 API 编译；线上耗时、普通玩家实战与部署单列，不用离线测试代替。
 - 历史源码仅做风险归档，不默认重新启用；线上遗留问题保留待修状态。
 
-## 第四轮并行整改（2026-10-22）
+## 第四轮并行整改（2026-10-22 至 2026-10-23）
 
 - 服主确认本轮不要求实战压测，不再将其列作待办或完成前提；保留生产方法行为、实际文件失败/重载、代表性操作量与安装 DLL 编译验证。部署状态通过运行文件比较、实际加载版本及只读健康接口核实，不人为开启活动、交易或生成测试物品。
 - 三个子 agent 分别负责回收故障实物隔离、重生原药正常关停恢复、油井派波；主 agent 处理称号变化增量保存、共同文档、交叉复核及部署。共享 Git index 串行使用，其他任务经济文档未纳入提交。
@@ -724,3 +724,36 @@
 - 剩余：Cancel/Finish/辐射/Unload 在本场规模内仍同步，配置允许最多 560 活敌人（默认 140）；CanHack 激活仍可能一次生成最多 10 奖励箱/标记并同步提交，Settle 与周期快照亦未分帧。Dome 已只读确认部署/收尾和地图身份有同类待修路径，不能以本批油井派波修复代表大铁球已完成。
 - 上线备份 `carbon/backups/performance-fourth-20261022-211822`，运行基线为 `4ddd4a1`，原子替换后实际 0.3.6、源字节匹配 `c3c7655`。最后 exact 配置检查发现差异，暂停结案核对：34 处 Point.Vector 派生冗余因已有 JsonIgnore 被移除；唯一有效值是既有 BindCurrentMap 按当前原生主箱重绑，局部 Y 从 27.1812649 到 27.1812687，其余数值及规则全相同。保留原/新配置、校验和与明确例外，没有回写旧点位或静默称配置未变。
 - 实服 initialized/patchReady/dependencies=true、persistenceFault=false，两油井 bound/mapMatches/reader/nativeMain 正常、无活动/派波/退卡队列。verifiedLayouts=0 与 unverifiedTesting=true 为既有现场配置，本批没有自动标记人工验证通过。54 脚本加载、失败 0，锁箱钩子 1/1/Success，新增 Carbon/服务器日志无编译或非法 IL 错误。
+
+
+### 批次六十九：启动地图绑定保留原生秒级同档身份（2026-10-22）
+
+- 原生存档 WriteHeader 经 Epoch.FromDateTime 写 int32，Load 经 ReadInt32/ToDateTime 恢复 SaveCreatedTime，重启会丢小数秒。共享 MapIdentity.Current 原样保留出生 ticks；此前四个消费方只用字符串相等判断启动同档，会把相同 WipeId/seed/size/出生秒的真实冷启动当作换图，错误隔离既有归属、场次或退款。此项修复启动绑定，频率仅每次初始化，不增加玩家热路径缓存或扫描。
+- 新增严格 SameSave，仅接受完整规范 WipeId/UTC o 格式/seed/size 且出生整秒相同；空值、弱三段格式、无 WipeId、非规范日期/时区/数值，以及任一真正地图字段差异仍不接受。不改 Current 或工作计划/清理中精确字符串与 tick 比较，运行中 1 tick 身份变化仍停止旧调用，不能将启动精度容忍用于实时队列。
+- ConvoyEvent 0.4.3、MobileEventCombat 0.3.1、TankChallengeLoot 1.1.2、KittyRaidExtensions 0.4.3 在已证明同档时将账本身份规范为当前原始值，保留既有账本/epoch/sequence/归属与成员。规范化在恢复实体/维护/退款前完成 durable 检查点；没有差异时不额外全快照。真正新档沿原有隔离/退款策略，没有自动回导此前 archive 或尝试认领旧地图网络 ID。
+- 源码提交 `0335772`。最终 194 项专项由安装 Epoch/原生 IL 与四套生产真实日志/快照夹具组成（32/28/45/72/17），含正反向精度差异、真新档、锁/路径失败及普通成员保护；主 agent 独立复跑相同 194 项通过。另 436 项既有清理/索引/路由检查通过，四插件安装 DLL 编译均零错误，共享生成及仓库检查通过。这些离线夹具没有执行 Unity 重启或实际游戏实体销毁。
+- WipeId 原生生命周期另从安装 IL 核实：WriteHeader 写入 SaveExtraData.WipeId，Load 反序列化并 set_WipeId；InitializeWipeId 仅当前空时生成新 GUID。上述证据支持正常存档持久化身份，不声称手工在同进程换任意 world 时静态值必定自动更新。
+- 实际上线备份 `carbon/backups/performance-fourth-20261022-213152`，四运行源逐份匹配起点 `4ddd4a1`，备份源码/配置/稳定数据后按 Mobile → Convoy → TankLoot → Kitty 热更。四实际版本与 `0335772` 字节一致，四份配置不变；锁箱兼容钩子保持 1/1/Success，54 脚本加载、失败 0，新增日志无编译或非法 IL 错误。
+- 备份时车队有一场 hell Patrol（96 归属记录，战斗组件 4 条），重载战斗组件触发既有依赖卸载结束逻辑，并非原先无活动；最终无活动车队、下档 heavy，战斗组件实体/清理计划/队列为 0，TankLoot audit 空、Kitty 已配置奖池/模板检查正常。status 中 LastEndMovement 仍有 bossesAlive 等历史字段，不据此推断这些实体仍活着或已逐个实测销毁。本次没有为验收开新场。
+- 热更确有同步维护峰值：Mobile OnServerInitialized 1283 ms（含 GC），Convoy Unload/初始化 602/530 ms，TankLoot Unload/初始化 348/271 ms，Kitty Unload/Init 101/281 ms。这是低频热更路径观测，不能因热业务已索引就称整链无卡顿。
+- 同类审查继续发现 Dome/Train/MobileRewards 及药丸采集/催化剂/华子仍使用无 WipeId 的弱出生时间身份；其中有相同精度损失导致错误清账的路径，Dome/Train 旧逻辑还没有归档后再置空。本批没有无证据把旧弱账升级成当前档：后续须分别处理强身份、原 scope 回放、先持久化再恢复及可验证迁移，保留现有经济/归属证据，不能全局替换 CurrentWipe 或把四插件修复代表全部地图身份已完成。
+
+
+### 批次七十：框架更新后的锁箱兼容重新核验（2026-10-23）
+
+- 续作先只读核查：此前七插件运行源仍匹配已提交源，54 脚本加载、失败 0，但 CanHackCrate 兼容状态为 NativeMatch=true、BadDefinitionMatch=false、Shim/CarbonTranspiler=0、CarbonState=Failure。不能用插件加载正常代表破解入口正常。Carbon.Hooks.Oxide.dll 的实际更新时间为 2026-10-23 05:01，文件 SHA 从 `7b1e7bd0…` 变为 `9aa10aef…`。未修改 Rust 或 Carbon 二进制。
+- 检查当前完整定义：模块 MVID `23b2ae89-2eab-45a9-b58e-c0254b0a2e7f`，CanHackCrate owner/type 后缀 `d5fb6bc124da4ddb83891c9560f521f1`，迭代器 805 字节 SHA `53c3629269e3ef6f2a93f34d57f82caa329bef2e8a9bb5e770f709de4fefdea1`。实际生成器仍在第 7 条原指令前注入，完整真实 RPC 栈分析确认错误返回仍遗留两项，因此不是平台已修正。旧版正确拒绝未知指纹，本次更新已核实的精确 profile，不放宽未知模块/类型/IL 或 RPC 双元组。
+- CarbonCrateHackFix 0.1.4，提交 `512acc7`。增加单条管理员 native 回复中的当前定义 owner/MVID/迭代器 SHA，缺定义诊断不再对 null 实例取字段。260 项安装 Mono/Harmony/RPC/框架迭代器检查由作者及独立 agent 复跑通过，证明新定义修复后全部返回栈为 0、单次 hook 派发、重复恢复/跨程序集同源重载/失败/未知组合拒绝；实际 DLL 编译零错误、4 个既有程序集警告，仓库检查通过。没有调用真实 RPC 或生成实体。
+- 私有部署备份 `carbon/backups/performance-fifth-20261023-144104`，源基线仍为 `4ddd4a1` 中 0.1.3，原子替换后实际 0.1.4 与 `512acc7` 字节一致。实机重新核对 NativeMatch/BadDefinitionMatch=true，Shim=1、CarbonTranspiler=1、CarbonState=Success、Installed=true；新增 Carbon/服务器日志无编译或非法 IL 错误。此项低频框架适配不代表所有玩家活动已验收；后续未知框架定义仍拒绝自动修改。
+
+### 批次七十一：回收已付款实物隔离与可靠回执退休（2026-10-23）
+
+- ShopRecycling 0.3.3，提交 `f6f42ff`/`c149b00`；原生隔离独立证据提交 `c2c5d8d`。解决已付款但扣物/附件返还失败后，原枪或物品虽然被 CanMoveItem 锁住却仍可被原生 Take/武器使用消耗的问题，属于经济与归属保护，不改变回收价格、权限、数量或资源成本。真实 DLL 证明玩家库存 Take 只访问 main/belt/wear，武器 RPC 要求当前 belt active UID/确切 held 实体，单纯物品锁不能阻止使用。
+- 付款前冻结完整原 UID ProtoBuf、附件树、原生 held 载荷/弹种弹数及所有者，先 durable Prepared，再清 active/停原生 held 并用 SetParent 原样隔离到不发布给库存/loot 的私有 ItemContainer。容器不分配世界实体或物品 UID，保留 playerOwner 避免 playerOnly held 在临时无主时被销毁；不增加游戏实体。GUIShop/原生回调返回后重核 owner、原引用、地图/实例租约，超容量或未知非平凡 parent callback 在付款前短句拒绝。
+- 保留原先 Economics 实际余额文件核查与付款 durable 先后。Paid 后先持久化返还计划，再消费原物并分别 durable 记录消费、逐项原物返还及最终 Done；附件沿原 UID，退弹使用已冻结的原生弹数，原生创建结果在异常/重入前纳入载体。未知支付、半消费、满包、写盘或旧实例回调保持实际原对象及载荷核对，不将故障物重新变成可消费原物。热重载交接仅原对象，不按 shortname 从缺失载荷自动造物；冷启动缺失 UID 保留核对边界。
+- 一次保留最多 256 笔/16 MiB，单笔 256 KiB、树 128 节点/深 16，付款前预留原物及最坏返还容量。去掉无证明的两秒退休旁路；正常部分栈/附件/退弹不能永久占满上限。终态之后观察原生 Save 的确切迭代器/当前 SaveBuffer，要求 WriteEntities 完整 count 等于 prefix saveList.Count（原生可吞异常并跳项），然后最终 sav 与完整流式 SHA/长度一致并 Flush(true)，世界/epoch/实例/代号/回执版本全程匹配才准退休。没有主动触发或阻止世界存档，无待退休记录时不读/hash bank。
+- 原生协议核对完整解析成员/分支/异常块指纹和 MVID，避开 Carbon publicizer 仅移动 RID 的差异；另核实际 Harmony 补丁链，只接受自身确切观察器及已审 Zao 关停只读观察器。已实际对照 `c5fa147` 的 Respawn/RespawnShutdown 分块与当前生成源逐字节未变，允许 0.5.12/本批 Smoking 专用 0.5.13；未知 0.5.14 或其他 wrapper 拒绝退休并给管理员诊断，不能把 bankProtocol=false 当完成。插件卸载先清静态当前 host/取消 proof，再清队列；unpatch 异常不阻断其余清理。
+- 一次最多冻结 4096 条待退休回执，先访问至多 256 条占载荷容量的索引，再补历史，避免 10 万旧终态挤占新返还的容量。证明后通过既有共享帧槽每片至多 32 条、durable tombstone 成功才移除内存记录；沿原有存档后彻底退休语义，没有另造无界 thin 账。管理员只回滚旧 world 而不恢复对应经济/插件账本的跨备份失配不作为自动恢复承诺。
+- 344 项生产隔离/附件/弹药/回调重入/热载/真实 journal 与 bank 文件故障检查、94 项原行为及 33 项实际 Mono/Harmony/ProtoBuf 检查通过；独立 agent 复跑 344/32，白名单后续由作者追加验证第 33 项。另 33 项安装 IL 契约独立通过。实际 Rust/Carbon DLL 编译零错误、6 既有警告，共享生成及仓库检查通过。玩家仅新增不支持物品与暂存故障短提示，逐句删字检查，无布局变更。
+- 主 agent 的完整 73 项恢复检查保留旧正向数量链，新增旧版/新版共 UID 混链六种 bank 数量/记录顺序、异常 80 数量隔离与原生 Take 不可达、满包隔离热载后扩容 retry 的原附件守恒。10 万旧 Done 与两笔活跃部分栈：只扫描一次现场，3793 模拟帧、每片最多 32，30044121 日志字节，历史 snapshot SHA 不变，无重加币/银行保存/新物品。net8.0/Linux 替身加真实临时文件：冷准备 6148.9478 ms、最大提交 33.4971 ms/准备 6.3982 ms；最新冻结源 focused 69 项再过。冷现场扫描、单原生消费/fsync、Economics 全量保存及最大 2 GiB bank 的同步双 hash 仍有主线程成本，不称硬帧预算，也未做实战压测。
+- 实际上线：私有备份 `carbon/backups/performance-fifth-20261023-144252`，比对运行源为起点 `4ddd4a1` 的 0.3.2，保存稳定账本/配置后原子替换。实际 0.3.3 与 `c149b00` 匹配，既有配置字节不变；ready/healthy/bankObserver/bankProtocol=true、bankPatches=reviewed，pending/escrowReceipts/retirementPending 均 0、bankHeld=false。无待退时 bankBytesHashed=0，与零额外 bank IO 预期一致；本批没有为验收生成真实交易。54 脚本加载、失败 0，锁箱钩子仍 1/1/Success，新增日志无编译或非法 IL 错误。
