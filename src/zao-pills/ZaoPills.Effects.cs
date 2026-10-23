@@ -201,6 +201,7 @@
             effectTickTimer?.Destroy();
             effectSaveTimer?.Destroy();
             SaveEffectState();
+            WriteEffectState(force: true);
             effectPatchesReady = false;
             effectHarmony?.UnpatchAll("kitty.zaopills.effects");
             foreach (BasePlayer player in BasePlayer.activePlayerList)
@@ -355,12 +356,41 @@
         {
             if (effectLoadingFailed || effectPersistenceFailed) return false;
             if (playerId != 0 && !effectDirtyPlayers.Contains(playerId)) return true;
+            if (playerId == 0 && !force && effectJournal != null && effectDirtyPlayers.Count == 0 && effectJournal.Bytes < 4L * 1024 * 1024) return true;
             if (playerId == 0 && effectJournal == null && string.IsNullOrEmpty(effectStore.WipeIdentity) && effectStore.Players.Count == 0) return true;
             try
             {
                 if (effectJournal == null) OpenEffectJournal();
                 if (playerId == 0)
-                { effectJournal.Checkpoint(WriteEffectSnapshot, force || effectDirtyPlayers.Count > 0); effectDirtyPlayers.Clear(); }
+                {
+                    if (force) { effectJournal.Checkpoint(WriteEffectSnapshot, true); effectDirtyPlayers.Clear(); }
+                    else
+                    {
+                        // Only online/changed actors enter this bounded batch; offline history stays in the snapshot.
+                        var actors = new List<ulong>(32);
+                        var batch = new Dictionary<string, object>();
+                        while (effectDirtyPlayers.Count > 0)
+                        {
+                            actors.Clear(); batch.Clear(); int bytes = 0;
+                            foreach (ulong id in effectDirtyPlayers)
+                            {
+                                effectStore.Players.TryGetValue(id, out var current);
+                                bool empty = current == null || current.Count == 0;
+                                Require(empty || ValidEffectGroups(current), "Current drug effects are invalid");
+                                var value = empty ? JValue.CreateNull() : JToken.FromObject(current);
+                                int size = System.Text.Encoding.UTF8.GetByteCount(value.ToString(Formatting.None)) + 32;
+                                if (actors.Count > 0 && bytes + size > 512 * 1024) break;
+                                bytes += size; actors.Add(id); batch.Add(id.ToString(CultureInfo.InvariantCulture), value);
+                                if (actors.Count == 32) break;
+                            }
+                            effectJournal.Append(batch);
+                            foreach (ulong id in actors) effectDirtyPlayers.Remove(id);
+                            if (effectJournal.Bytes >= 4L * 1024 * 1024)
+                            { effectJournal.Checkpoint(WriteEffectSnapshot, true); effectDirtyPlayers.Clear(); }
+                        }
+                        if (effectJournal.Bytes >= 4L * 1024 * 1024) effectJournal.Checkpoint(WriteEffectSnapshot);
+                    }
+                }
                 else
                 {
                     effectStore.Players.TryGetValue(playerId, out var groups);

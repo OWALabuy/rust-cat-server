@@ -108,7 +108,7 @@
             try
             {
                 if (respawnJournal == null) OpenRespawnJournal();
-                if (playerId == 0) respawnJournal.Checkpoint(WriteRespawnSnapshot, force);
+                if (playerId == 0) { if (force || respawnJournal.Bytes >= 4L * 1024 * 1024) respawnJournal.Checkpoint(WriteRespawnSnapshot, force); }
                 else
                 {
                     Require(respawnStore.Players.TryGetValue(playerId, out var receipt), "重生药当前回执缺失");
@@ -468,7 +468,7 @@
             respawnStarted = false; respawnRetryTimer?.Destroy();
             respawnHarmony?.UnpatchAll("kitty.zaopills.respawn");
             StopRespawnShutdown();
-            WriteRespawnState();
+            WriteRespawnState(force: true);
             RetainRespawnRefundHandoff(); respawnEscrow.Clear();
             respawnRefunds.Clear(); respawnRefundNodes.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
             if (ReferenceEquals(respawnHost, this)) respawnHost = null;

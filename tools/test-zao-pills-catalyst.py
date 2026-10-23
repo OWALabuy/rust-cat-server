@@ -203,7 +203,7 @@ def main():
     # Behavior tests inject storage failures; real framed journal/checkpoint I/O is tested separately.
     start = source.index('// Each delivery transition')
     end = source.index('private void ResetCatalystState()', start)
-    source = source[:start] + r'''private void SaveCatalystState(){if(catalystStorageFailed)return;try{WriteJsonAtomically("mock",catalystStore);}catch{catalystStorageFailed=true;}}
+    source = source[:start] + r'''private void SaveCatalystState(bool force=false){if(catalystStorageFailed)return;try{WriteJsonAtomically("mock",catalystStore);}catch{catalystStorageFailed=true;}}
 private void SaveCatalystReceipt(string key){IndexCatalystReceipt(key);SaveCatalystState();}
 ''' + source[end:]
     source = source.replace('ZaoPills', 'Plugin')

@@ -24,6 +24,7 @@ bags = module('bags', 'test-zao-pills-sleep-bags.py')
 helper = module('members', 'test-zao-pills-rewards.py')
 
 EXTRA = r'''
+ private int OtherModuleSaves;private void SaveHarvestState(){OtherModuleSaves++;}private void SaveSmokingState(){OtherModuleSaves++;}private bool WriteRespawnState(){OtherModuleSaves++;return true;}private void SaveCatalystState(){OtherModuleSaves++;}
  private RecordJournal effectJournal;
  private Dictionary<ulong,string> effectRenderedRows=new();
  private static ZaoPills effectHost;private Harmony effectHarmony;private bool effectHealthPatchReady,configValid=true;
@@ -60,6 +61,10 @@ EXTRA = r'''
   Check(!cold.effectLoadingFailed&&cold.effectStore.Players.Count==100001&&cold.PlayerEffects(1)["deep_breath"].Remaining==580&&cold.HealthSaw==instance,"cold replay precedes startup health patch installation and preserves online time");
   Time.realtimeSinceStartupAsDouble=1000;player.Dead=false;cold.EffectPlayerConnected(player);Check(cold.PlayerEffects(1)["deep_breath"].Remaining==580,"offline interval is paused");
   writes=cold.writes;cold.SaveEffectState();cold.SaveEffectState();Check(cold.writes==writes,"idle periodic snapshots do not rewrite unchanged state");
+  baseline=File.ReadAllBytes(cold.FilePath);writes=cold.writes;seq=cold.effectJournal.Sequence;
+  Time.realtimeSinceStartupAsDouble=1001;cold.OnServerSave();Check(cold.writes==writes&&cold.effectJournal.Sequence==seq+1&&File.ReadAllBytes(cold.FilePath).SequenceEqual(baseline),"online periodic clock appends one actor beside100000 history without whole snapshot");
+  Check(Boot(cfg).PlayerEffects(1)["deep_breath"].Remaining==579,"periodic actor clock reaches cold recovery at original save boundary");
+  baseline=File.ReadAllBytes(cold.FilePath);writes=cold.writes;seq=cold.effectJournal.Sequence;for(ulong id=200000;id<200065;id++){cold.Buff(id,10000);cold.effectDirtyPlayers.Add(id);}cold.SaveEffectState();Check(cold.effectJournal.Sequence==seq+3&&cold.writes==writes&&File.ReadAllBytes(cold.FilePath).SequenceEqual(baseline),"65 dirty actors use three bounded frames beside100000 offline history");for(int tick=0;tick<2000;tick++)cold.OnServerSave();Check(cold.writes==writes&&cold.effectJournal.Sequence==seq+3,"2000 idle saves leave small effects log and history unchanged");
   seq=cold.effectJournal.Sequence;cold.EndEffect(player,cold.PlayerEffects(1)["deep_breath"]);Check(cold.effectJournal.Sequence==seq+1&&cold.PlayerEffects(1)==null,"last-group cancellation commits one tombstone without a second write");
   Check(Boot(cfg).PlayerEffects(1)==null,"canceled effect cannot resurrect on cold load");
   p=Fresh(root,"priority",cfg);player=new BasePlayer();p.EffectPlayerConnected(player);pill=p.Pill(player,"deep_breath.q4");p.TryConsumeEffect(pill,player,p.drugs[pill.Id]);var original=p.PlayerEffects(1)["deep_breath"];seq=p.effectJournal.Sequence;var lower=p.Pill(player);
@@ -77,7 +82,7 @@ EXTRA = r'''
   using(var locked=new FileStream(p.JournalPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None))Check(!p.TryConsumeEffect(pill,player,p.drugs[pill.Id])&&ReferenceEquals(p.PlayerEffects(1)["deep_breath"],original)&&pill.Debited==0,"failed stronger replacement preserves the exact existing instance");
   p=Fresh(root,"cancel-failure",cfg);player=new BasePlayer();original=p.Buff(1);p.effectDirtyPlayers.Add(1);p.WriteEffectState(1);
   using(var locked=new FileStream(p.JournalPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){p.EndEffect(player,original);Check(ReferenceEquals(p.PlayerEffects(1)["deep_breath"],original),"failed cancellation rolls back its group");}
-  p=Fresh(root,"checkpoint-failure",cfg);p.Buff(1);p.effectDirtyPlayers.Add(1);p.WriteEffectState(1);string directory=Interface.Oxide.DataDirectory,file=p.FilePath,jfile=p.JournalPath;baseline=File.ReadAllBytes(file);var journal=File.ReadAllBytes(jfile);Interface.Oxide.DataDirectory=file;p.SaveEffectState();Interface.Oxide.DataDirectory=directory;
+  p=Fresh(root,"checkpoint-failure",cfg);p.Buff(1);p.effectDirtyPlayers.Add(1);p.WriteEffectState(1);string directory=Interface.Oxide.DataDirectory,file=p.FilePath,jfile=p.JournalPath;baseline=File.ReadAllBytes(file);var journal=File.ReadAllBytes(jfile);Interface.Oxide.DataDirectory=file;p.WriteEffectState(force:true);Interface.Oxide.DataDirectory=directory;
   Check(p.effectPersistenceFailed&&File.ReadAllBytes(file).SequenceEqual(baseline)&&File.ReadAllBytes(jfile).SequenceEqual(journal)&&Boot(cfg).PlayerEffects(1)!=null,"actual snapshot path failure preserves durable actor delta and does not throw from module save");
   p=Fresh(root,"wipe",cfg);p.Buff(1);p.effectDirtyPlayers.Add(1);p.WriteEffectState(1);seq=p.effectJournal.Sequence;SaveRestore.WipeId="next-world";p.ResetEffectState();cold=Boot(cfg);
   Check(cold.effectStore.WipeIdentity=="next-world"&&cold.effectStore.Players.Count==0&&cold.effectStore.Sequence==seq,"wipe checkpoint retains sequence and prevents prior-world effect replay");
@@ -86,6 +91,8 @@ EXTRA = r'''
   p=Fresh(root,"missing",cfg);p.Buff(1);p.effectDirtyPlayers.Add(1);p.WriteEffectState(1);File.Delete(p.FilePath);cold=Boot(cfg);Check(cold.effectLoadingFailed&&!File.Exists(p.FilePath),"missing identity snapshot cannot adopt old journal");
   p=Fresh(root,"legacy",cfg);var legacy=new EffectStore{WipeIdentity="fixture-wipe"};var active=p.EffectFromDefinition(p.drugs["deep_breath.q1"]);active.RemindersSent=null;legacy.Players[1]=new Dictionary<string,ActiveDrug>{{"deep_breath",active},{"invalid",new ActiveDrug{Remaining=-1}}};legacy.Players[2]=null;File.WriteAllText(p.FilePath,JsonConvert.SerializeObject(legacy));cold=Boot(cfg);
   Check(!cold.effectLoadingFailed&&cold.effectStore.Epoch.Length==32&&cold.effectStore.Players.Count==1&&cold.PlayerEffects(1).Count==1&&cold.PlayerEffects(1)["deep_breath"].RemindersSent!=null,"legacy migration preserves prior sanitation and initializes reminder set");
+  p=Fresh(root,"dispatch-failure",cfg);p.Buff(1,10000);p.effectDirtyPlayers.Add(1);using(var locked=new FileStream(p.JournalPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))p.OnServerSave();Check(p.effectPersistenceFailed&&p.OtherModuleSaves==4,"actual ServerSave dispatch continues all other modules after real passive append failure");
+  p=Fresh(root,"byte-batches",cfg);for(ulong id=1;id<=32;id++){var big=p.Buff(id,10000);big.RemindersSent.Add(new string('x',40000));p.effectDirtyPlayers.Add(id);}p.SaveEffectState();Check(!p.effectPersistenceFailed&&p.effectJournal.Sequence==3&&Boot(cfg).effectStore.Players.Count==32,"byte-sized batches preserve individually valid large actors instead of exceeding1MiB append limit");
   p=Fresh(root,"ordinary",cfg);player=new BasePlayer();writes=p.writes;p.EffectPlayerConnected(player);p.EffectPlayerDied(player);p.EffectPlayerDisconnected(player);Check(p.writes==writes&&p.effectJournal.Bytes==0,"ordinary death and disconnect perform no empty actor or whole-store writes");
   Console.WriteLine("PASS: "+checks+" production effect current-player/real-file/consume/clock/failure checks; native Harmony/client acceptance pending");
  }
@@ -110,6 +117,7 @@ def main():
     fixture = fixture.replace(helper.member(fixture, 'private void WriteJsonAtomically('), helper.member(core, 'private void WriteJsonAtomically(').replace('var path =', 'writes++; var path =', 1))
     fixture += 'private void RefreshSleepBagOptions(BasePlayer player){}\n'
     names = ('InitEffects', 'PlayerEffects', 'AdvancePlayerEffects', 'DecideEffectReminder', 'EffectFromDefinition', 'EffectRendererAvailable', 'EffectPriority', 'TryConsumeEffect', 'EffectDisplayName', 'WriteEffectState', 'WriteEffectSnapshot', 'OpenEffectJournal', 'NormalizeLegacyEffects', 'ValidateEffectStore', 'EndEffect', 'EffectPlayerDied', 'EffectPlayerConnected', 'EffectPlayerDisconnected', 'SaveEffectState', 'ResetEffectState')
+    fixture += helper.member(core, 'private void OnServerSave()')
     members = ''.join(bags.runtime.block(source, name) for name in names)
     members += ''.join(helper.member(source, 'private static bool ' + name + '(') for name in ('ValidActiveDrug', 'ValidEffectGroups'))
     members += ''.join(bags.runtime.block(source, name, True) for name in ('ActiveDrug', 'EffectStore'))

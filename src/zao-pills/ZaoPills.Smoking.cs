@@ -222,7 +222,7 @@
         {
             CancelSmokingIdentityRetry();
             smokingReady = false; smokingGeneration++; smokingTimer?.Destroy();
-            try { SaveSmokingState(); }
+            try { SaveSmokingState(); if (!smokingStorageFailed && SmokingWorldMatches()) WriteSmokingState(force: true); }
             finally
             {
                 smokingHarmony?.UnpatchAll("kitty.zaopills.smoking");
@@ -268,11 +268,35 @@
         {
             if (smokingLoadFailed || smokingStorageFailed || !smokingBindingMap && !SmokingWorldMatches()) throw new InvalidOperationException("华子计时存储已关闭或档身份变化");
             if (playerId == 0 && smokingJournal == null && string.IsNullOrEmpty(smokingStore.WipeIdentity) && smokingStore.Players.Count == 0) return;
+            if (playerId == 0 && !force && smokingJournal != null && smokingDirtyPlayers.Count == 0 && smokingJournal.Bytes < 4L * 1024 * 1024) return;
             if (playerId != 0 && !smokingStore.Players.ContainsKey(playerId) && !smokingDirtyPlayers.Contains(playerId)) return;
             try
             {
                 if (smokingJournal == null) OpenSmokingJournal();
-                if (playerId == 0) { smokingJournal.Checkpoint(WriteSmokingSnapshot, force || smokingDirtyPlayers.Count > 0); smokingDirtyPlayers.Clear(); }
+                if (playerId == 0)
+                {
+                    if (force) { smokingJournal.Checkpoint(WriteSmokingSnapshot, true); smokingDirtyPlayers.Clear(); }
+                    else
+                    {
+                        var actors = new List<ulong>(32);
+                        var batch = new Dictionary<string, object>();
+                        while (smokingDirtyPlayers.Count > 0)
+                        {
+                            actors.Clear(); batch.Clear();
+                            foreach (ulong id in smokingDirtyPlayers)
+                            {
+                                smokingStore.Players.TryGetValue(id, out var current);
+                                Require(current == null || ValidSmokingClock(current), "华子当前计时无效");
+                                bool empty = current == null || current.Cooldown <= 0 && current.Dizziness <= 0;
+                                actors.Add(id); batch.Add(id.ToString(CultureInfo.InvariantCulture), empty ? null : current);
+                                if (actors.Count == 32) break;
+                            }
+                            smokingJournal.Append(batch);
+                            foreach (ulong id in actors) smokingDirtyPlayers.Remove(id);
+                        }
+                        if (smokingJournal.Bytes >= 4L * 1024 * 1024) smokingJournal.Checkpoint(WriteSmokingSnapshot);
+                    }
+                }
                 else
                 {
                     smokingStore.Players.TryGetValue(playerId, out var clock);

@@ -6,7 +6,7 @@ private Timer catalystTimer;
 private bool catalystSourcesReady;
 private CatalystStore catalystStore;
 private bool catalystStorageFailed, catalystCheckpointDirty;
-private long catalystCheckpointSequence = -1;
+private long catalystCheckpointSequence = -1, catalystJournalBytes;
 private readonly Dictionary<WorldItem, CatalystPickup> catalystPickups = new Dictionary<WorldItem, CatalystPickup>();
 private readonly Dictionary<string, Item> catalystHeldRewards = new Dictionary<string, Item>();
 private sealed class CatalystBossBirth { public string Source, EventId; public bool Native; }
@@ -92,7 +92,7 @@ private void InitCatalyst()
     {
         LoadCatalystState();
         // Seal a recoverable partial journal tail before accepting new writes.
-        if (!string.IsNullOrEmpty(catalystStore.Wipe)) SaveCatalystState();
+        if (!string.IsNullOrEmpty(catalystStore.Wipe)) SaveCatalystState(true);
     }
     catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂状态无法读取，投放已关闭：" + e.Message); }
 }
@@ -176,7 +176,7 @@ private void CatalystPatch(MethodInfo method, string pre, string post, string fi
 private void StopCatalyst()
 {
     catalystSourcesReady = false; catalystTimer?.Destroy(); catalystTimer = null;
-    try { SaveCatalystState(); }
+    try { SaveCatalystState(true); }
     finally
     {
         try { catalystHarmony?.UnpatchAll("kitty.zaopills.catalyst"); }
@@ -199,7 +199,7 @@ private void LoadCatalystState()
 {
     catalystStore = System.IO.File.Exists(CatalystSnapshotPath)
         ? JsonConvert.DeserializeObject<CatalystStore>(System.IO.File.ReadAllText(CatalystSnapshotPath)) : new CatalystStore();
-    ValidateCatalystStore(catalystStore); catalystCheckpointSequence = catalystStore.Sequence; catalystCheckpointDirty = false;
+    ValidateCatalystStore(catalystStore); catalystCheckpointSequence = catalystStore.Sequence; catalystCheckpointDirty = false; catalystJournalBytes = 0;
     if (!System.IO.File.Exists(CatalystJournalPath)) { RebuildCatalystIndex(); return; }
     long checkpoint = catalystStore.Sequence;
     using (var stream = System.IO.File.OpenRead(CatalystJournalPath))
@@ -207,7 +207,7 @@ private void LoadCatalystState()
     using (var hash = System.Security.Cryptography.SHA256.Create())
     {
         if (stream.Length > 64L * 1024 * 1024) throw new InvalidOperationException("催化剂增量文件超过容量上限");
-        catalystCheckpointDirty = stream.Length > 0;
+        catalystJournalBytes = stream.Length; catalystCheckpointDirty = stream.Length > 0;
         while (stream.Position < stream.Length)
         {
             // Only an incomplete final frame can be an interrupted append. Complete corrupt records fail closed.
@@ -263,25 +263,26 @@ private void SaveCatalystReceipt(string key)
             writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
             writer.Flush(); stream.Flush(true);
         }
-        catalystStore.Sequence = record.Sequence; catalystCheckpointDirty = true;
+        catalystStore.Sequence = record.Sequence; catalystJournalBytes += payload.Length + 40; catalystCheckpointDirty = true;
     }
     catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂增量保存失败，已暂停全部交付，保留待交付记录：" + e.Message); }
 }
-private void SaveCatalystState()
+private void SaveCatalystState(bool force = false)
 {
     if (catalystStore == null || catalystStorageFailed || catalystCheckpointSequence == catalystStore.Sequence && !catalystCheckpointDirty) return;
+    if (!force && catalystCheckpointSequence >= 0 && catalystJournalBytes < 4L * 1024 * 1024) return;
     try
     {
         // Checkpoint first. If truncation fails/crashes, Sequence makes old journal entries harmless on replay.
         WriteJsonAtomically("ZaoPills/catalyst", catalystStore);
         using (var stream = new System.IO.FileStream(CatalystJournalPath, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
-        catalystCheckpointSequence = catalystStore.Sequence; catalystCheckpointDirty = false;
+        catalystCheckpointSequence = catalystStore.Sequence; catalystCheckpointDirty = false; catalystJournalBytes = 0;
     }
     catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂状态保存失败，已暂停全部交付，保留待交付记录：" + e.Message); }
 }
 private void ResetCatalystState()
 {
-    catalystCheckpointSequence = -1; catalystCheckpointDirty = true; catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); catalystBossCrates.Clear(); ClearCatalystIndex(); SaveCatalystState();
+    catalystCheckpointSequence = -1; catalystCheckpointDirty = true; catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); catalystBossCrates.Clear(); ClearCatalystIndex(); SaveCatalystState(true);
 }
 private bool CatalystNaturalMap(BaseEntity entity)
 {

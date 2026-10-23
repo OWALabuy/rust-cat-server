@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.5.13")]
+    [Info("ZaoPills", "OWALabuy", "0.5.14")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -1571,7 +1571,9 @@ private string CraftFamilyTitle(string family)
 private static ZaoPills harvestInstance;
 private Harmony harvestHarmony;
 private HarvestData harvestData = new HarvestData();
-private bool harvestDirty, harvestStorageFailed;
+private bool harvestDirty, harvestStorageFailed, harvestDirtyOverflow;
+// At the original save boundary, commit only changed entity records. Overflow retains the old full-snapshot fallback.
+private readonly HashSet<string> harvestDirtyEntities = new HashSet<string>();
 private RecordJournal harvestJournal;
 private string HarvestStatePath => System.IO.Path.Combine(Interface.Oxide.DataDirectory, "ZaoPills/harvesting.json");
 private sealed class HarvestEntityRecord
@@ -1601,8 +1603,11 @@ private readonly LinkedList<string> harvestTracked = new LinkedList<string>();
 private readonly Dictionary<string, LinkedListNode<string>> harvestTrackedNodes = new Dictionary<string, LinkedListNode<string>>();
 private readonly Dictionary<string, HashSet<string>> organProgressByEntity = new Dictionary<string, HashSet<string>>();
 private readonly Dictionary<ulong, HashSet<string>> organProgressByPlayer = new Dictionary<ulong, HashSet<string>>();
+private readonly LinkedList<string> organProgressSweep = new LinkedList<string>();
+private readonly Dictionary<string, LinkedListNode<string>> organProgressSweepNodes = new Dictionary<string, LinkedListNode<string>>();
 private void IndexOrganProgress(string key, ulong player, string entity)
 {
+    if (!organProgressSweepNodes.ContainsKey(key)) organProgressSweepNodes[key] = organProgressSweep.AddLast(key);
     if (!organProgressByEntity.TryGetValue(entity, out var entityKeys)) organProgressByEntity[entity] = entityKeys = new HashSet<string>();
     entityKeys.Add(key);
     if (!organProgressByPlayer.TryGetValue(player, out var playerKeys)) organProgressByPlayer[player] = playerKeys = new HashSet<string>();
@@ -1647,6 +1652,7 @@ private void RemoveOrganProgress(string key)
     int separator = key.IndexOf(':');
     string entity = separator < 0 ? "" : key.Substring(separator + 1);
     organProgress.Remove(key);
+    if (organProgressSweepNodes.TryGetValue(key, out var node)) { organProgressSweep.Remove(node); organProgressSweepNodes.Remove(key); }
     if (organProgressByEntity.TryGetValue(entity, out keys))
     { keys.Remove(key); if (keys.Count == 0) organProgressByEntity.Remove(entity); }
     if (separator > 0 && ulong.TryParse(key.Substring(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out var player) &&
@@ -1654,7 +1660,7 @@ private void RemoveOrganProgress(string key)
     { keys.Remove(key); if (keys.Count == 0) organProgressByPlayer.Remove(player); }
 }
 private void ClearOrganProgress()
-{ organProgress.Clear(); organProgressByEntity.Clear(); organProgressByPlayer.Clear(); }
+{ organProgress.Clear(); organProgressByEntity.Clear(); organProgressByPlayer.Clear(); organProgressSweep.Clear(); organProgressSweepNodes.Clear(); }
 private void ClearOrganEntity(string entity)
 {
     HashSet<string> keys;
@@ -1689,7 +1695,7 @@ private void StartHarvesting()
     HarvestPatch(typeof(BaseMelee), "GetAttackStats", null, nameof(HarvestAttackStatsPost));
     HarvestPatch(typeof(BaseMelee), "UpdateItemCondition", nameof(HarvestConditionPre), null);
     HarvestPatch(typeof(Rust.Ai.Gen2.Sheep), "WouldShear", nameof(HarvestShearPre), null);
-    timer.Every(30f, () => { PruneHarvestData(); if (harvestDirty) SaveHarvestState(); HarvestPrune(); });
+    timer.Every(30f, () => { PruneHarvestData(); SaveHarvestState(); HarvestPrune(); });
     RebuildHarvestIndex(); PruneHarvestData();
     // Old corpses can be recovered only if their parent is still available. Missing shared NPC identity remains closed.
     foreach (BaseNetworkable entity in BaseNetworkable.serverEntities)
@@ -1706,7 +1712,7 @@ private void HarvestPatch(Type type, string name, string pre, string post)
 }
 private void StopHarvesting()
 {
-    try { SaveHarvestState(); }
+    try { SaveHarvestState(true); }
     finally
     {
         try { harvestHarmony?.UnpatchAll("kitty.zaopills.harvesting"); }
@@ -1731,31 +1737,56 @@ private void OpenHarvestJournal()
         foreach (string key in record.Settled) { harvestData.Settled.Add(key); IndexHarvestSettlement(key); }
         if (record.Cultivated) harvestData.Cultivated.Add(entity);
         if (record.Corpse != null) harvestData.Corpses[entity] = record.Corpse;
-        TrackHarvestEntity(entity);
+        if (record.Settled.Length > 0 || record.Cultivated || record.Corpse != null) TrackHarvestEntity(entity);
     });
     harvestJournal.Checkpoint(sequence => { harvestData.Sequence = sequence; WriteJsonAtomically("ZaoPills/harvesting", harvestData); }, true);
-    harvestDirty = false;
+    harvestDirty = false; harvestDirtyOverflow = false; harvestDirtyEntities.Clear();
+}
+private HarvestEntityRecord CurrentHarvestRecord(string entity)
+{
+    HashSet<string> keys; CorpseSource corpse;
+    harvestSettledByEntity.TryGetValue(entity, out keys); harvestData.Corpses.TryGetValue(entity, out corpse);
+    if (keys != null && keys.Count > 256) throw new InvalidOperationException("Harvest entity settlement limit exceeded.");
+    return new HarvestEntityRecord { Settled = keys == null ? new string[0] : keys.ToArray(), Cultivated = harvestData.Cultivated.Contains(entity), Corpse = corpse };
 }
 private bool SaveHarvestEntity(string entity)
 {
     if (harvestData == null || harvestStorageFailed || harvestJournal == null) return false;
     try
     {
-        HashSet<string> keys; CorpseSource corpse;
-        harvestSettledByEntity.TryGetValue(entity, out keys); harvestData.Corpses.TryGetValue(entity, out corpse);
-        if (keys != null && keys.Count > 256) throw new InvalidOperationException("Harvest entity settlement limit exceeded.");
-        harvestJournal.Append(entity, new HarvestEntityRecord { Settled = keys == null ? new string[0] : keys.ToArray(), Cultivated = harvestData.Cultivated.Contains(entity), Corpse = corpse });
+        harvestJournal.Append(entity, CurrentHarvestRecord(entity));
+        harvestDirtyEntities.Remove(entity);
+        if (harvestDirtyEntities.Count == 0 && !harvestDirtyOverflow) harvestDirty = false;
         return true;
     }
     catch (Exception e) { harvestStorageFailed = true; PrintError("采集状态保存失败，材料来源已暂停：" + e.Message); return false; }
 }
-private void SaveHarvestState()
+private void SaveHarvestState(bool force = false)
 {
     if (harvestData == null || harvestStorageFailed || harvestJournal == null) return;
+    if (!force && !harvestDirty && harvestDirtyEntities.Count == 0 && !harvestDirtyOverflow && harvestJournal.Bytes < 4L * 1024 * 1024) return;
     try
     {
-        harvestJournal.Checkpoint(sequence => { harvestData.Sequence = sequence; WriteJsonAtomically("ZaoPills/harvesting", harvestData); }, harvestDirty);
-        harvestDirty = false;
+        bool snapshot = force || harvestDirtyOverflow || harvestDirty && harvestDirtyEntities.Count == 0;
+        if (!snapshot)
+        {
+            var entities = new List<string>(32);
+            var batch = new Dictionary<string, object>();
+            while (harvestDirtyEntities.Count > 0)
+            {
+                entities.Clear(); batch.Clear();
+                foreach (string entity in harvestDirtyEntities)
+                {
+                    entities.Add(entity); batch.Add(entity, CurrentHarvestRecord(entity));
+                    if (entities.Count == 32) break;
+                }
+                harvestJournal.Append(batch);
+                foreach (string entity in entities) harvestDirtyEntities.Remove(entity);
+            }
+            snapshot = harvestJournal.Bytes >= 4L * 1024 * 1024;
+        }
+        if (snapshot) harvestJournal.Checkpoint(sequence => { harvestData.Sequence = sequence; WriteJsonAtomically("ZaoPills/harvesting", harvestData); }, force || harvestDirty);
+        harvestDirty = false; harvestDirtyOverflow = false; harvestDirtyEntities.Clear();
     }
     catch (Exception e) { harvestStorageFailed = true; PrintError("采集状态合并失败，材料来源已暂停：" + e.Message); }
 }
@@ -1776,12 +1807,17 @@ private void HarvestClearPlayer(BasePlayer p)
 private void HarvestPrune()
 {
     float now = Time.realtimeSinceStartup; float keep = F(Settings, "organ_progress_seconds", 300f);
-    foreach (var pair in organProgress.ToList())
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    int remaining = Math.Min(128, organProgressSweep.Count);
+    while (remaining-- > 0 && organProgressSweep.First != null)
     {
-        OrganProgress progress = pair.Value;
+        var node = organProgressSweep.First;
+        organProgressSweep.RemoveFirst(); organProgressSweep.AddLast(node);
+        OrganProgress progress = organProgress[node.Value];
         if (now - progress.LastHit > keep || progress.Player == null || progress.Target == null ||
             progress.Player.IsWounded() || progress.Target.IsDead() || !CanHarvestEntity(progress.Player, progress.Target))
-            RemoveOrganProgress(pair.Key);
+            RemoveOrganProgress(node.Value);
+        if (watch.Elapsed.TotalMilliseconds >= 2) break;
     }
 }
 private bool HarvestReady => ready && harvestData != null && !harvestStorageFailed;
@@ -1949,6 +1985,7 @@ private void StoreCorpseSource(BaseCorpse corpse, CorpseSource source)
 {
     if (!HarvestReady || corpse == null || corpse.IsDestroyed) return;
     string key = EntityKey(corpse); if (string.IsNullOrEmpty(key)) return;
+    if (harvestData.Corpses.TryGetValue(key, out var existing) && existing != null && existing.Prefab == source.Prefab && existing.Adult == source.Adult && existing.Owner == source.Owner) return;
     harvestData.Corpses[key] = source; TrackHarvestEntity(key); harvestDirty = true; SaveHarvestEntity(key);
 }
 private static void HarvestFishPre(ItemModSwap __instance, Item item, BasePlayer player, out FishHarvest __state)
@@ -2148,11 +2185,17 @@ private void HarvestForgetEntity(string entityKey)
     LinkedListNode<string> node;
     if (harvestTrackedNodes.TryGetValue(entityKey, out node))
     { harvestTracked.Remove(node); harvestTrackedNodes.Remove(entityKey); }
-    if (changed) harvestDirty = true;
+    if (changed)
+    {
+        harvestDirty = true;
+        if (harvestDirtyEntities.Count < 256) harvestDirtyEntities.Add(entityKey);
+        else if (!harvestDirtyEntities.Contains(entityKey)) harvestDirtyOverflow = true;
+    }
 }
 private void PruneHarvestData()
 {
     if (harvestData == null) return;
+    var watch = System.Diagnostics.Stopwatch.StartNew();
     int remaining = Math.Min(128, harvestTracked.Count);
     while (remaining-- > 0 && harvestTracked.First != null)
     {
@@ -2161,6 +2204,7 @@ private void PruneHarvestData()
         ulong id;
         if (!ulong.TryParse(node.Value, NumberStyles.None, CultureInfo.InvariantCulture, out id) ||
             BaseNetworkable.serverEntities.Find(new NetworkableId(id)) == null) HarvestForgetEntity(node.Value);
+        if (watch.Elapsed.TotalMilliseconds >= 2) break;
     }
 }
 
@@ -2368,6 +2412,7 @@ private void PruneHarvestData()
             effectTickTimer?.Destroy();
             effectSaveTimer?.Destroy();
             SaveEffectState();
+            WriteEffectState(force: true);
             effectPatchesReady = false;
             effectHarmony?.UnpatchAll("kitty.zaopills.effects");
             foreach (BasePlayer player in BasePlayer.activePlayerList)
@@ -2522,12 +2567,41 @@ private void PruneHarvestData()
         {
             if (effectLoadingFailed || effectPersistenceFailed) return false;
             if (playerId != 0 && !effectDirtyPlayers.Contains(playerId)) return true;
+            if (playerId == 0 && !force && effectJournal != null && effectDirtyPlayers.Count == 0 && effectJournal.Bytes < 4L * 1024 * 1024) return true;
             if (playerId == 0 && effectJournal == null && string.IsNullOrEmpty(effectStore.WipeIdentity) && effectStore.Players.Count == 0) return true;
             try
             {
                 if (effectJournal == null) OpenEffectJournal();
                 if (playerId == 0)
-                { effectJournal.Checkpoint(WriteEffectSnapshot, force || effectDirtyPlayers.Count > 0); effectDirtyPlayers.Clear(); }
+                {
+                    if (force) { effectJournal.Checkpoint(WriteEffectSnapshot, true); effectDirtyPlayers.Clear(); }
+                    else
+                    {
+                        // Only online/changed actors enter this bounded batch; offline history stays in the snapshot.
+                        var actors = new List<ulong>(32);
+                        var batch = new Dictionary<string, object>();
+                        while (effectDirtyPlayers.Count > 0)
+                        {
+                            actors.Clear(); batch.Clear(); int bytes = 0;
+                            foreach (ulong id in effectDirtyPlayers)
+                            {
+                                effectStore.Players.TryGetValue(id, out var current);
+                                bool empty = current == null || current.Count == 0;
+                                Require(empty || ValidEffectGroups(current), "Current drug effects are invalid");
+                                var value = empty ? JValue.CreateNull() : JToken.FromObject(current);
+                                int size = System.Text.Encoding.UTF8.GetByteCount(value.ToString(Formatting.None)) + 32;
+                                if (actors.Count > 0 && bytes + size > 512 * 1024) break;
+                                bytes += size; actors.Add(id); batch.Add(id.ToString(CultureInfo.InvariantCulture), value);
+                                if (actors.Count == 32) break;
+                            }
+                            effectJournal.Append(batch);
+                            foreach (ulong id in actors) effectDirtyPlayers.Remove(id);
+                            if (effectJournal.Bytes >= 4L * 1024 * 1024)
+                            { effectJournal.Checkpoint(WriteEffectSnapshot, true); effectDirtyPlayers.Clear(); }
+                        }
+                        if (effectJournal.Bytes >= 4L * 1024 * 1024) effectJournal.Checkpoint(WriteEffectSnapshot);
+                    }
+                }
                 else
                 {
                     effectStore.Players.TryGetValue(playerId, out var groups);
@@ -3903,7 +3977,7 @@ private void PruneHarvestData()
         {
             CancelSmokingIdentityRetry();
             smokingReady = false; smokingGeneration++; smokingTimer?.Destroy();
-            try { SaveSmokingState(); }
+            try { SaveSmokingState(); if (!smokingStorageFailed && SmokingWorldMatches()) WriteSmokingState(force: true); }
             finally
             {
                 smokingHarmony?.UnpatchAll("kitty.zaopills.smoking");
@@ -3949,11 +4023,35 @@ private void PruneHarvestData()
         {
             if (smokingLoadFailed || smokingStorageFailed || !smokingBindingMap && !SmokingWorldMatches()) throw new InvalidOperationException("华子计时存储已关闭或档身份变化");
             if (playerId == 0 && smokingJournal == null && string.IsNullOrEmpty(smokingStore.WipeIdentity) && smokingStore.Players.Count == 0) return;
+            if (playerId == 0 && !force && smokingJournal != null && smokingDirtyPlayers.Count == 0 && smokingJournal.Bytes < 4L * 1024 * 1024) return;
             if (playerId != 0 && !smokingStore.Players.ContainsKey(playerId) && !smokingDirtyPlayers.Contains(playerId)) return;
             try
             {
                 if (smokingJournal == null) OpenSmokingJournal();
-                if (playerId == 0) { smokingJournal.Checkpoint(WriteSmokingSnapshot, force || smokingDirtyPlayers.Count > 0); smokingDirtyPlayers.Clear(); }
+                if (playerId == 0)
+                {
+                    if (force) { smokingJournal.Checkpoint(WriteSmokingSnapshot, true); smokingDirtyPlayers.Clear(); }
+                    else
+                    {
+                        var actors = new List<ulong>(32);
+                        var batch = new Dictionary<string, object>();
+                        while (smokingDirtyPlayers.Count > 0)
+                        {
+                            actors.Clear(); batch.Clear();
+                            foreach (ulong id in smokingDirtyPlayers)
+                            {
+                                smokingStore.Players.TryGetValue(id, out var current);
+                                Require(current == null || ValidSmokingClock(current), "华子当前计时无效");
+                                bool empty = current == null || current.Cooldown <= 0 && current.Dizziness <= 0;
+                                actors.Add(id); batch.Add(id.ToString(CultureInfo.InvariantCulture), empty ? null : current);
+                                if (actors.Count == 32) break;
+                            }
+                            smokingJournal.Append(batch);
+                            foreach (ulong id in actors) smokingDirtyPlayers.Remove(id);
+                        }
+                        if (smokingJournal.Bytes >= 4L * 1024 * 1024) smokingJournal.Checkpoint(WriteSmokingSnapshot);
+                    }
+                }
                 else
                 {
                     smokingStore.Players.TryGetValue(playerId, out var clock);
@@ -4373,7 +4471,7 @@ private void PruneHarvestData()
             try
             {
                 if (respawnJournal == null) OpenRespawnJournal();
-                if (playerId == 0) respawnJournal.Checkpoint(WriteRespawnSnapshot, force);
+                if (playerId == 0) { if (force || respawnJournal.Bytes >= 4L * 1024 * 1024) respawnJournal.Checkpoint(WriteRespawnSnapshot, force); }
                 else
                 {
                     Require(respawnStore.Players.TryGetValue(playerId, out var receipt), "重生药当前回执缺失");
@@ -4733,7 +4831,7 @@ private void PruneHarvestData()
             respawnStarted = false; respawnRetryTimer?.Destroy();
             respawnHarmony?.UnpatchAll("kitty.zaopills.respawn");
             StopRespawnShutdown();
-            WriteRespawnState();
+            WriteRespawnState(force: true);
             RetainRespawnRefundHandoff(); respawnEscrow.Clear();
             respawnRefunds.Clear(); respawnRefundNodes.Clear(); respawnDeaths.Clear(); respawnTransactions.Clear();
             if (ReferenceEquals(respawnHost, this)) respawnHost = null;
@@ -5127,7 +5225,7 @@ private Timer catalystTimer;
 private bool catalystSourcesReady;
 private CatalystStore catalystStore;
 private bool catalystStorageFailed, catalystCheckpointDirty;
-private long catalystCheckpointSequence = -1;
+private long catalystCheckpointSequence = -1, catalystJournalBytes;
 private readonly Dictionary<WorldItem, CatalystPickup> catalystPickups = new Dictionary<WorldItem, CatalystPickup>();
 private readonly Dictionary<string, Item> catalystHeldRewards = new Dictionary<string, Item>();
 private sealed class CatalystBossBirth { public string Source, EventId; public bool Native; }
@@ -5213,7 +5311,7 @@ private void InitCatalyst()
     {
         LoadCatalystState();
         // Seal a recoverable partial journal tail before accepting new writes.
-        if (!string.IsNullOrEmpty(catalystStore.Wipe)) SaveCatalystState();
+        if (!string.IsNullOrEmpty(catalystStore.Wipe)) SaveCatalystState(true);
     }
     catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂状态无法读取，投放已关闭：" + e.Message); }
 }
@@ -5297,7 +5395,7 @@ private void CatalystPatch(MethodInfo method, string pre, string post, string fi
 private void StopCatalyst()
 {
     catalystSourcesReady = false; catalystTimer?.Destroy(); catalystTimer = null;
-    try { SaveCatalystState(); }
+    try { SaveCatalystState(true); }
     finally
     {
         try { catalystHarmony?.UnpatchAll("kitty.zaopills.catalyst"); }
@@ -5320,7 +5418,7 @@ private void LoadCatalystState()
 {
     catalystStore = System.IO.File.Exists(CatalystSnapshotPath)
         ? JsonConvert.DeserializeObject<CatalystStore>(System.IO.File.ReadAllText(CatalystSnapshotPath)) : new CatalystStore();
-    ValidateCatalystStore(catalystStore); catalystCheckpointSequence = catalystStore.Sequence; catalystCheckpointDirty = false;
+    ValidateCatalystStore(catalystStore); catalystCheckpointSequence = catalystStore.Sequence; catalystCheckpointDirty = false; catalystJournalBytes = 0;
     if (!System.IO.File.Exists(CatalystJournalPath)) { RebuildCatalystIndex(); return; }
     long checkpoint = catalystStore.Sequence;
     using (var stream = System.IO.File.OpenRead(CatalystJournalPath))
@@ -5328,7 +5426,7 @@ private void LoadCatalystState()
     using (var hash = System.Security.Cryptography.SHA256.Create())
     {
         if (stream.Length > 64L * 1024 * 1024) throw new InvalidOperationException("催化剂增量文件超过容量上限");
-        catalystCheckpointDirty = stream.Length > 0;
+        catalystJournalBytes = stream.Length; catalystCheckpointDirty = stream.Length > 0;
         while (stream.Position < stream.Length)
         {
             // Only an incomplete final frame can be an interrupted append. Complete corrupt records fail closed.
@@ -5384,25 +5482,26 @@ private void SaveCatalystReceipt(string key)
             writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
             writer.Flush(); stream.Flush(true);
         }
-        catalystStore.Sequence = record.Sequence; catalystCheckpointDirty = true;
+        catalystStore.Sequence = record.Sequence; catalystJournalBytes += payload.Length + 40; catalystCheckpointDirty = true;
     }
     catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂增量保存失败，已暂停全部交付，保留待交付记录：" + e.Message); }
 }
-private void SaveCatalystState()
+private void SaveCatalystState(bool force = false)
 {
     if (catalystStore == null || catalystStorageFailed || catalystCheckpointSequence == catalystStore.Sequence && !catalystCheckpointDirty) return;
+    if (!force && catalystCheckpointSequence >= 0 && catalystJournalBytes < 4L * 1024 * 1024) return;
     try
     {
         // Checkpoint first. If truncation fails/crashes, Sequence makes old journal entries harmless on replay.
         WriteJsonAtomically("ZaoPills/catalyst", catalystStore);
         using (var stream = new System.IO.FileStream(CatalystJournalPath, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
-        catalystCheckpointSequence = catalystStore.Sequence; catalystCheckpointDirty = false;
+        catalystCheckpointSequence = catalystStore.Sequence; catalystCheckpointDirty = false; catalystJournalBytes = 0;
     }
     catch (Exception e) { catalystStorageFailed = true; PrintError("催化剂状态保存失败，已暂停全部交付，保留待交付记录：" + e.Message); }
 }
 private void ResetCatalystState()
 {
-    catalystCheckpointSequence = -1; catalystCheckpointDirty = true; catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); catalystBossCrates.Clear(); ClearCatalystIndex(); SaveCatalystState();
+    catalystCheckpointSequence = -1; catalystCheckpointDirty = true; catalystStore = new CatalystStore { Wipe = CurrentWipe }; catalystHeldRewards.Clear(); catalystBossCrates.Clear(); ClearCatalystIndex(); SaveCatalystState(true);
 }
 private bool CatalystNaturalMap(BaseEntity entity)
 {
