@@ -27,10 +27,11 @@ class NPCPlayerCorpse:BaseEntity{}
 class BasePlayer:BaseEntity{public ulong userID;public bool IsNpc;}
 class Timers{public void Every(float n,Action a){}}
 static class SaveRestore{public static DateTime SaveCreatedTime=new DateTime(2026,10,16,0,0,0,DateTimeKind.Utc);public static string WipeId="save-a";}
-static class World{public static int Seed=100,Size=4250;}
+static class World{public static uint Seed=100,Size=4250;}
 class Test {
  string Name=>"TankChallengeLoot";bool healthy,patched=true;bool IsReady()=>healthy&&patched;
  Dictionary<ulong,Claim> claims=new();Dictionary<BaseEntity,Claim> pending=new();HashSet<BaseEntity> creating=new();
+ long claimBirth;uint claimSeed,claimSize;string claimWipe;Dictionary<ulong,Claim>retiredClaims=new();bool ClaimWorldCurrent()=>true;void TrackClaim(Claim c){}void QueueCorpseConversion(NPCPlayerCorpse c){}
  ClaimStore claimStore;RecordJournal claimJournal;int nativeBatchDepth;Dictionary<string,object> nativeBatchRecords=new();Timers timer=new();
  string StatePath=>Path.Combine(Interface.Oxide.DataDirectory,Name,"claims.json");string DataPath=>Path.Combine(Interface.Oxide.DataDirectory,Name+".json");
  void IndexContainers(BaseEntity e){}void Install(){}void NextTick(Action a){}void ConvertCorpseToBag(NPCPlayerCorpse c){}void Sweep(){}void PrintError(string s){}

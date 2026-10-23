@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("TankChallengeLoot", "OWALabuy", "1.1.2")]
+    [Info("TankChallengeLoot", "OWALabuy", "1.1.3")]
     [Description("Persistent snapshot ownership for summoned tank rewards, independent of active battles.")]
     public class TankChallengeLoot : RustPlugin
     {
@@ -27,11 +27,96 @@ namespace Oxide.Plugins
         private readonly Dictionary<BaseEntity, Claim> pending = new Dictionary<BaseEntity, Claim>();
         private readonly HashSet<BaseEntity> creating = new HashSet<BaseEntity>();
         private static Claim bagScope;
+        private static BagScopeState bagContext;
+        private sealed class BagScopeState
+        {public BagScopeState Previous;public Claim Claim;public TankChallengeLoot Host;public ClaimStore Store;public RecordJournal Journal;public BaseEntity Source;public readonly List<BaseEntity> Bags=new List<BaseEntity>();public readonly HashSet<Item> Items=new HashSet<Item>();public bool Valid;}
+        private bool BagContextCurrent() => bagContext!=null&&bagContext.Valid&&ReferenceEquals(bagContext.Host,this)&&ReferenceEquals(bagContext.Claim,bagScope)&&ClaimContext(bagContext.Store,bagContext.Journal,bagScope,bagContext.Source);
         private sealed class Claim { public ulong Id, Token; public string Prefab; public List<ulong> Members; public bool Filled; }
         private sealed class ClaimStore { public string SaveIdentity; public int Version = 1; public long Sequence; public Dictionary<ulong, Claim> Claims = new Dictionary<ulong, Claim>(); }
         private ClaimStore claimStore;
         private RecordJournal claimJournal;
         private int nativeBatchDepth;
+        private readonly LinkedList<Claim> claimSweep = new LinkedList<Claim>();
+        private readonly Dictionary<ulong,LinkedListNode<Claim>> claimSweepNodes = new Dictionary<ulong,LinkedListNode<Claim>>();
+        private readonly Dictionary<ulong,Claim> retiredClaims = new Dictionary<ulong,Claim>();
+        private readonly LinkedList<NPCPlayerCorpse> conversionQueue = new LinkedList<NPCPlayerCorpse>();
+        private readonly Dictionary<NPCPlayerCorpse,LinkedListNode<NPCPlayerCorpse>> conversionNodes = new Dictionary<NPCPlayerCorpse,LinkedListNode<NPCPlayerCorpse>>();
+        private readonly Dictionary<NPCPlayerCorpse,double> conversionDue = new Dictionary<NPCPlayerCorpse,double>();
+        private readonly HashSet<NPCPlayerCorpse> converting = new HashSet<NPCPlayerCorpse>();
+        private bool workScheduled, conversionOverflow;
+        private int workGeneration, sweepRemaining, workFrame=-1;
+        private long claimBirth;
+        private uint claimSeed, claimSize;
+        private string claimWipe;
+        private static double WorkNow => Time.realtimeSinceStartupAsDouble;
+        private bool ClaimWorldCurrent() => claimStore!=null&&SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks==claimBirth&&World.Seed==claimSeed&&World.Size==claimSize&&SaveRestore.WipeId==claimWipe;
+        private bool ClaimContext(ClaimStore store,RecordJournal journal,Claim claim,BaseEntity entity)
+        {return ReferenceEquals(instance,this)&&healthy&&ClaimWorldCurrent()&&ReferenceEquals(store,claimStore)&&ReferenceEquals(journal,claimJournal)&&entity!=null&&!entity.IsDestroyed&&ReferenceEquals(Find(entity),claim)&&ReferenceEquals(Resolve(claim),entity);}
+        private void TrackClaim(Claim claim)
+        {
+            if(claimSweepNodes.TryGetValue(claim.Id,out var old))claimSweep.Remove(old);
+            claimSweepNodes[claim.Id]=claimSweep.AddLast(claim);
+        }
+        private void QueueClaimRetirement(Claim claim)
+        {
+            if(!claims.TryGetValue(claim.Id,out var current)||!ReferenceEquals(current,claim))
+            {if(claimSweepNodes.TryGetValue(claim.Id,out var stale)&&ReferenceEquals(stale.Value,claim)){claimSweep.Remove(stale);claimSweepNodes.Remove(claim.Id);}return;}
+            // Keep the original indexed obligation when the bounded queue is full; the next sweep retries it.
+            if(retiredClaims.Count>=8192&&!retiredClaims.ContainsKey(claim.Id))return;
+            claims.Remove(claim.Id);retiredClaims[claim.Id]=claim;
+            if(claimSweepNodes.TryGetValue(claim.Id,out var node)){claimSweep.Remove(node);claimSweepNodes.Remove(claim.Id);}
+            ScheduleWork();
+        }
+        private void QueueCorpseConversion(NPCPlayerCorpse corpse)
+        {
+            if(corpse==null||corpse.IsDestroyed||conversionNodes.ContainsKey(corpse)||converting.Contains(corpse))return;
+            if(conversionNodes.Count>=1024){if(!conversionOverflow){conversionOverflow=true;PrintWarning("Corpse conversion queue full; source loot retained for maintenance retry");}return;}
+            conversionNodes[corpse]=conversionQueue.AddLast(corpse);conversionDue[corpse]=WorkNow;ScheduleWork();
+        }
+        private void ScheduleWork(float delay=0.01f)
+        {
+            if(workScheduled||!healthy)return;workScheduled=true;int generation=workGeneration;
+            timer.Once(delay,()=>{if(generation!=workGeneration)return;workScheduled=false;PumpWork();});
+        }
+        private void PumpWork()
+        {
+            if(!healthy||!ReferenceEquals(instance,this)||!ClaimWorldCurrent())return;
+            if(workFrame==Time.frameCount||!RewardFrameBudget.TryTake(Time.frameCount)){ScheduleWork();return;}
+            workFrame=Time.frameCount;
+            if(retiredClaims.Count>0)
+            {
+                var batch=new Dictionary<string,object>();var ids=new List<ulong>(32);
+                foreach(var pair in retiredClaims)
+                {
+                    ids.Add(pair.Key);
+                    if(!claims.ContainsKey(pair.Key))batch[pair.Key.ToString(System.Globalization.CultureInfo.InvariantCulture)]=null;
+                    if(ids.Count==32)break;
+                }
+                try {if(batch.Count>0)claimJournal.Append(batch);foreach(var id in ids)retiredClaims.Remove(id);}
+                catch(Exception ex){healthy=false;PrintError("Cannot retire reward ownership: "+ex.Message);return;}
+            }
+            else if(conversionQueue.First!=null&&conversionDue[conversionQueue.First.Value]<=WorkNow)
+            {
+                var corpse=conversionQueue.First.Value;conversionQueue.RemoveFirst();conversionNodes.Remove(corpse);conversionDue.Remove(corpse);conversionOverflow=false;
+                if(corpse!=null&&!corpse.IsDestroyed&&corpse.IsOpen())
+                {QueueCorpseConversion(corpse);conversionDue[corpse]=WorkNow+1;}
+                else {converting.Add(corpse);try{ConvertCorpseToBag(corpse);}catch(Exception ex){PrintError("Corpse conversion paused; original loot retained: "+ex.Message);}finally{converting.Remove(corpse);}}
+            }
+            else if(sweepRemaining>0&&claimSweep.First!=null)
+            {
+                int remaining=Math.Min(128,sweepRemaining);var watch=System.Diagnostics.Stopwatch.StartNew();
+                while(remaining-->0&&sweepRemaining>0&&claimSweep.First!=null)
+                {
+                    sweepRemaining--;var node=claimSweep.First;claimSweep.RemoveFirst();claimSweep.AddLast(node);
+                    var claim=node.Value;var entity=Resolve(claim);
+                    if(entity==null)QueueClaimRetirement(claim);
+                    else if(entity is NPCPlayerCorpse corpse&&claim.Filled)QueueCorpseConversion(corpse);
+                    if(watch.Elapsed.TotalMilliseconds>=2)break;
+                }
+            }
+            if(retiredClaims.Count>0||sweepRemaining>0&&claimSweep.Count>0||conversionQueue.Count>0)
+                ScheduleWork(retiredClaims.Count==0&&sweepRemaining==0&&conversionQueue.First!=null&&conversionDue[conversionQueue.First.Value]>WorkNow?1f:0.01f);
+        }
         private readonly Dictionary<string, object> nativeBatchRecords = new Dictionary<string, object>();
         private string StatePath => Path.Combine(Interface.Oxide.DataDirectory, Name, "claims.json");
         private string DataPath => Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
@@ -39,7 +124,7 @@ namespace Oxide.Plugins
         private static bool EnemyTag(BaseEntity e)=>e!=null&&(e.OwnerID>>48)==0x7A12;
         private bool Orphan(BaseEntity e)=>EnemyTag(e)&&!(TankChallenge?.Call("OwnsEntity",e) is bool owned&&owned);
         private object OnNpcTarget(BaseEntity npc,BaseEntity target)=>Orphan(npc)?(object)true:null;
-        private bool IsReady() => healthy && patched && PreventLooting != null && PreventLooting.IsLoaded;
+        private bool IsReady() => healthy && patched && PreventLooting != null && PreventLooting.IsLoaded && ClaimWorldCurrent();
         private void Init() { instance = this; }
         private void OnServerInitialized()
         {
@@ -54,16 +139,18 @@ namespace Oxide.Plugins
                 {
                     ulong id;
                     if (!ulong.TryParse(key, out id) || id == 0) throw new Exception("Invalid claim identity");
+                    if(value.Type==Newtonsoft.Json.Linq.JTokenType.Null){claims.Remove(id);return;}
                     var claim = value.ToObject<Claim>();
                     if (claim == null || claim.Id != id || claim.Token == 0 || claim.Members == null || claim.Members.Count == 0 || string.IsNullOrEmpty(claim.Prefab)) throw new Exception("Invalid claim delta");
                     claims[id] = claim;
                 });
                 ValidateClaims(); BindClaimMap(); healthy = true;
                 claimJournal.Checkpoint(WriteClaimSnapshot, true);
-                foreach (var claim in claims.Values) IndexContainers(Resolve(claim));
+                claimBirth=SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks;claimSeed=World.Seed;claimSize=World.Size;claimWipe=SaveRestore.WipeId;
+                foreach (var claim in claims.Values){TrackClaim(claim);var entity=Resolve(claim);IndexContainers(entity);if(entity is NPCPlayerCorpse corpse&&claim.Filled)QueueCorpseConversion(corpse);}
                 Install();
                 timer.Every(60, Sweep);
-                NextTick(()=>{foreach(var corpse in claims.Values.Select(Resolve).OfType<NPCPlayerCorpse>().ToArray())ConvertCorpseToBag(corpse);});
+                Sweep();
             }
             catch (Exception ex) { healthy = false; PrintError("Reward protection closed: " + ex.Message); }
         }
@@ -91,13 +178,14 @@ namespace Oxide.Plugins
         }
         private bool Save(bool force = false)
         {
-            if (!healthy || claimJournal == null) return false;
-            try { claimJournal.Checkpoint(WriteClaimSnapshot, force); return true; }
+            if (!healthy || claimJournal == null || !ClaimWorldCurrent()) return false;
+            try {bool committed=force||claimJournal.Bytes>0;claimJournal.Checkpoint(WriteClaimSnapshot, force);if(committed)retiredClaims.Clear();return true;}
             catch (Exception ex) { healthy = false; PrintError("Cannot checkpoint reward ownership: " + ex.Message); return false; }
         }
         private bool SaveClaim(Claim claim)
         {
-            if (!healthy || claimJournal == null) return false;
+            if (!healthy || claimJournal == null || !ClaimWorldCurrent()) return false;
+            TrackClaim(claim);retiredClaims.Remove(claim.Id);
             string key = claim.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (nativeBatchDepth > 0)
             {
@@ -111,7 +199,7 @@ namespace Oxide.Plugins
         private bool BeginNativeRewards()
         { if (!IsReady()) return false; nativeBatchDepth++; return true; }
         private bool BeginNativeCleanup()
-        { if (!healthy || claimJournal == null) return false; nativeBatchDepth++; return true; }
+        { if (!healthy || claimJournal == null || !ClaimWorldCurrent()) return false; nativeBatchDepth++; return true; }
         private bool EndNativeRewards()
         {
             if (nativeBatchDepth <= 0) return false;
@@ -125,7 +213,7 @@ namespace Oxide.Plugins
             catch (Exception ex) { healthy = false; PrintError("Cannot commit native reward ownership: " + ex.Message); return false; }
             finally { nativeBatchRecords.Clear(); }
         }
-        private void OnServerSave() { Save(); }
+        private void OnServerSave() { if (nativeBatchDepth==0 && claimJournal != null && claimJournal.Bytes >= 4L * 1024 * 1024) Save(); }
         private Claim Find(BaseEntity e)
         {
             if (ReferenceEquals(e, null)) return null;
@@ -163,23 +251,30 @@ namespace Oxide.Plugins
         {
             creating.Remove(e);
             var c = Find(e); if (c != null && !c.Filled) { c.Filled = true; SaveClaim(c); }
-            if(e is NPCPlayerCorpse corpse)NextTick(()=>ConvertCorpseToBag(corpse));
+            if(e is NPCPlayerCorpse corpse)QueueCorpseConversion(corpse);
         }
         private void ConvertCorpseToBag(NPCPlayerCorpse corpse)
         {
             if(!IsReady()||corpse==null||corpse.IsDestroyed||corpse.containers==null)return;
             var claim=Find(corpse);if(claim==null||!claim.Filled)return;
-            if(corpse.IsOpen()){timer.Once(1f,()=>ConvertCorpseToBag(corpse));return;}
+            if(corpse.IsOpen()){QueueCorpseConversion(corpse);return;}
+            var store=claimStore;var journal=claimJournal;
+            if(!ClaimContext(store,journal,claim,corpse)||corpse.containers.Length>8||corpse.children!=null&&corpse.children.Count>0)return;
+            int count=0;foreach(var container in corpse.containers){if(container==null||container.itemList==null)return;count+=container.itemList.Count;if(count>128){PrintWarning("Corpse item boundary exceeded; source preserved");return;}}
             var items=corpse.containers.SelectMany(c=>c.itemList).ToArray();
             if(items.Length==0)return;
             var amounts=items.Select(i=>i.amount).ToArray();
             // Move the already rolled loot through Rust's existing corpse-to-bag chain.
             // The scoped transfer hook registers the bag with the exact same members.
-            corpse.DropItems();
+            if(!BeginNativeCleanup())return;
+            bool durable;
+            try{corpse.DropItems();}finally{durable=EndNativeRewards();}
+            if(!durable||!ClaimContext(store,journal,claim,corpse))return;
             bool complete=items.Select((item,index)=>new{item,index}).All(x=>
                 x.item.amount==amounts[x.index]&&ContainerEntity(x.item.parent) is DroppedItemContainer bag&&
                 Find(bag) is Claim target&&target.Filled&&target.Members.SequenceEqual(claim.Members));
             if(!complete){PrintError("Corpse bag transfer incomplete; preserving source, no loot reroll: "+corpse.net.ID);return;}
+            if(corpse.children!=null&&corpse.children.Count>0||!ClaimContext(store,journal,claim,corpse))return;
             corpse.blockBagDrop=true;corpse.Kill();
             Puts("Scientist loot moved to visible bag: "+items.Length+" original item stacks; ownership preserved.");
         }
@@ -242,12 +337,14 @@ namespace Oxide.Plugins
         {
             var from = ContainerEntity(item?.parent); var to = ContainerEntity(destination);
             var source = Find(from); var target = Find(to);
-            if (!OwnsEntity(from) && !OwnsEntity(to)) return true;
+            bool ownedFrom=source!=null||Tagged(from),ownedTo=target!=null||Tagged(to);
+            if (!ownedFrom && !ownedTo) return true;
             if (ReferenceEquals(item?.parent, destination)) return actor == null || LootDecision(actor, from) == null;
             // Native corpse-to-bag movement is synchronous and scoped to the exact source claim.
-            if (actor == null && source != null && ReferenceEquals(source, bagScope) && target != null &&
+            if (actor == null && source != null && ReferenceEquals(source, bagScope) && BagContextCurrent() && target != null &&
                 source.Members.SequenceEqual(target.Members) && creating.Contains(to)) return true;
-            if (OwnsEntity(to)) return actor == null && creating.Contains(to) && (item?.parent == null || item.parent.playerOwner is NPCPlayer);
+            if(actor==null&&item?.parent==null&&BagContextCurrent()&&ReferenceEquals(to,bagContext.Source)&&bagContext.Items.Contains(item))return true;
+            if (ownedTo) return actor == null && creating.Contains(to) && (item?.parent == null || item.parent.playerOwner is NPCPlayer);
             var player = destination?.playerOwner;
             return player != null && (actor == null || actor == player) && LootDecision(player, from) == null;
         }
@@ -256,18 +353,26 @@ namespace Oxide.Plugins
             if (e == null) return;
             if (pending.TryGetValue(e, out var c)) Register(e, c.Members.ToArray(), creating.Contains(e));
             else if (bagScope != null && e is DroppedItemContainer)
+            {
+                if(!BagContextCurrent()){e.OwnerID=0x7A11000000000001UL;PrintError("Stale corpse transfer produced an unclaimed bag; access stays closed");return;}
+                if(bagContext.Bags.Count>=128){e.OwnerID=0x7A11000000000001UL;healthy=false;PrintError("Native bag count limit exceeded; access stays closed");return;}
+                bagContext.Bags.Add(e);
                 if (!Register(e, bagScope.Members.ToArray(), true)) PrintError("Bag ownership could not be persisted; access stays closed");
+            }
         }
         private void OnCorpsePopulate(BaseEntity npc, LootableCorpse corpse)
         { if (Find(corpse) != null) IndexContainers(corpse); }
-        private void OnEntityKill(BaseNetworkable entity) { ForgetContainers(entity as BaseEntity); }
-        private void Sweep()
+        private void OnEntityKill(BaseNetworkable entity)
         {
-            if (!healthy) return;
-            bool changed = false;
-            foreach (var c in claims.Values.ToArray()) if (Resolve(c) == null) { claims.Remove(c.Id); changed = true; }
-            if (changed) Save(true);
+            var owner=entity as BaseEntity;ForgetContainers(owner);
+            if(ReferenceEquals(owner,null))return;
+            var corpse=owner as NPCPlayerCorpse;
+            if(!ReferenceEquals(corpse,null)&&conversionNodes.TryGetValue(corpse,out var node)){conversionQueue.Remove(node);conversionNodes.Remove(corpse);conversionDue.Remove(corpse);}
+            var claim=Find(owner);if(claim!=null&&healthy&&ClaimWorldCurrent())QueueClaimRetirement(claim);
+            pending.Remove(owner);creating.Remove(owner);
         }
+        private void Sweep()
+        {if(!healthy)return;if(sweepRemaining==0)sweepRemaining=claimSweep.Count;if(sweepRemaining>0)ScheduleWork();}
         private void Install()
         {
             if (!healthy || PreventLooting == null || !PreventLooting.IsLoaded) return;
@@ -295,25 +400,43 @@ namespace Oxide.Plugins
         private static bool SignalPrefix(ThrownWeapon __instance)
         {
             var item=__instance.GetItem();if(item?.info?.shortname!="supply.signal"||item.skin<78802410201UL||item.skin>78802410204UL)return true;
-            if(instance?.TankChallenge?.Call("ReserveSignal",__instance.GetOwnerPlayer(),item) is bool ready&&ready)return true;
-            __instance.GetOwnerPlayer()?.ChatMessage("坦克挑战暂不可用，坦克烟未消耗。");return false;
+            var result=instance?.TankChallenge?.Call("ReserveSignal",__instance.GetOwnerPlayer(),item);
+            if(result is bool ready&&ready)return true;
+            __instance.GetOwnerPlayer()?.ChatMessage(result as string??"坦克挑战暂不可用，坦克烟未消耗。");return false;
         }
         private static bool OrphanPrefix(BradleyAPC __instance)=>instance?.Orphan(__instance)!=true;
         private static bool PreventPrefix(BasePlayer __0, BaseEntity __1, ref object __result)
         { if (instance?.OwnsEntity(__1) != true) return true; __result = instance.LootDecision(__0, __1); return false; }
         private static bool MovePrefix(Item __instance, ItemContainer __0, BasePlayer __4, ref bool __result)
-        { if(__4!=null&&instance?.TankChallenge?.Call("IsReservedItem",__instance) is bool reserved&&reserved){__result=false;return false;}
+        { if(__4!=null&&__instance?.info?.shortname=="supply.signal"&&__instance.skin>=78802410201UL&&__instance.skin<=78802410204UL&&instance?.TankChallenge?.Call("IsReservedItem",__instance) is bool reserved&&reserved){__result=false;return false;}
           if (instance == null || instance.Transfer(__instance, __0, __4)) return true; __result = false; return false; }
         private static bool DebrisPrefix(HelicopterDebris __instance, HitInfo __0)
         { return instance?.OwnsEntity(__instance) != true || instance.CanEntityTakeDamage(__instance, __0) is bool ok && ok; }
         private static bool FillPrefix(LootContainer __instance) => instance?.Find(__instance)?.Filled != true;
-        private static void BagPrefix(LootableCorpse __instance, out Claim __state)
-        { __state = bagScope; bagScope = instance?.Find(__instance); }
-        private static void BagFinalizer(Claim __state)
+        private static bool BagPrefix(LootableCorpse __instance, out BagScopeState __state)
         {
-            if (instance != null && bagScope != null)
-                foreach (var e in instance.creating.Where(e => e is DroppedItemContainer).ToArray()) instance.FinishNative(e);
-            bagScope = __state;
+            __state=bagContext;var host=instance;
+            bagScope=host?.Find(__instance);
+            bagContext=new BagScopeState{Previous=__state,Claim=bagScope,Host=host,Store=host?.claimStore,Journal=host?.claimJournal,Source=__instance};
+            if(bagScope==null)return true;
+            if(__instance.containers==null||__instance.containers.Length>8)return false;
+            foreach(var container in __instance.containers)
+            {
+                if(container?.itemList==null)return false;
+                foreach(var item in container.itemList){if(item==null||bagContext.Items.Count>=128)return false;bagContext.Items.Add(item);}
+            }
+            bagContext.Valid=true;return host.BagContextCurrent();
+        }
+        private static void BagFinalizer(BagScopeState __state)
+        {
+            var context=bagContext;
+            try
+            {
+                var host=context?.Host;
+                if(host!=null&&host.BagContextCurrent())
+                    foreach(var entity in context.Bags)if(host.ClaimContext(context.Store,context.Journal,context.Claim,context.Source))host.FinishNative(entity);
+            }
+            finally{bagContext=__state;bagScope=__state?.Claim;}
         }
         private void CleanupTestRewards()
         {foreach(var c in claims.Values.Where(c=>c.Members.SequenceEqual(new ulong[]{1})).ToArray()){var e=Resolve(c);if(e!=null)e.Kill();claims.Remove(c.Id);}Save(true);}
@@ -348,7 +471,7 @@ namespace Oxide.Plugins
         }
         private void OnPluginLoaded(Plugin p) { if (p.Name == "PreventLooting") NextTick(Install); }
         private void OnPluginUnloaded(Plugin p) { if (p.Name == "PreventLooting") patched = false; }
-        private void Unload() { if (healthy) Save(); harmony?.UnpatchAll(PatchId); containerOwners.Clear(); entityContainers.Clear(); instance = null; }
+        private void Unload() {workGeneration++;workScheduled=false;if(healthy)Save(true);harmony?.UnpatchAll(PatchId);containerOwners.Clear();entityContainers.Clear();claimSweep.Clear();claimSweepNodes.Clear();retiredClaims.Clear();conversionQueue.Clear();conversionNodes.Clear();conversionDue.Clear();converting.Clear();instance=null;}
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
 // Only plain record values cross this boundary; no game objects or background threads.
@@ -526,5 +649,29 @@ private static class MapIdentity
     }
 }
 // END LOCAL MAP IDENTITY
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }

@@ -20,7 +20,7 @@ class BuildingBlock:BaseEntity{public Cupboard TC;public Cupboard GetBuildingPri
 class HitInfo{public BaseEntity Initiator;public BasePlayer InitiatorPlayer=>Initiator as BasePlayer;}
 class BasePlayer:BaseEntity {public ulong userID;public static BasePlayer FindByID(ulong id)=>null;public void ChatMessage(string s){}}
 class Program {
- class Battle {public string Id="event",Tier="easy",Phase="tank";public ulong Owner=1,OriginalItem;public int OriginalAmount;public bool ConsumptionCommitted;public double CooldownUntil=4600;public bool Test;}
+ class Battle {public string Id="event",Tier="easy",Phase="tank";public ulong Owner=1,OriginalItem;public int OriginalAmount;public bool ConsumptionCommitted;public double CooldownUntil=4600;public bool Test,CleanupPending;public HashSet<BaseEntity>Entities=new();}
  class Refund{public ulong Owner,OriginalItem;public int OriginalAmount;public bool ConsumptionCommitted;public string Tier;}
  class Ledger{public List<Battle>Battles=new();public Dictionary<string,Refund>Refunds=new();public Dictionary<ulong,Dictionary<string,double>>Cooldowns=new();}
  class Record{public Battle Battle;public string Kind;public bool Dead;}
@@ -30,10 +30,11 @@ class Program {
  bool Fighter(Battle b,BasePlayer p)=>ready&&data.Battles.Contains(b)&&p!=null&&members.Contains(p.userID);
  Record Find(BaseEntity e)=>e!=null&&entities.TryGetValue(e,out var r)?r:null;Record Source(BaseEntity e)=>Find(e);
  Ledger data=new();Dictionary<BaseEntity,Record>entities=new();bool cleaning;int writes;bool writeOK=true;
- bool Save(){writes++;return writeOK;}void CloseTankSettlement(Battle b){}void CloseScientistDeployment(Battle b){}void Puts(string s){}void CleanupTestRewards(Battle b){}void CheckpointRefund(string key){}void Deliver(string key){}
+ class RecordJournal{}RecordJournal ledgerJournal;bool RuntimeContext(Ledger ledger,RecordJournal journal)=>true;
+ bool Save(string refund=null,ulong owner=0){writes++;return writeOK;}void QueueBattleCleanup(Battle b){foreach(var entity in b.Entities.ToArray()){entity.Kill();entities.Remove(entity);}data.Battles.Remove(b);}void CloseTankSettlement(Battle b){}void CloseScientistDeployment(Battle b){}void Puts(string s){}void CleanupTestRewards(Battle b){}void CheckpointRefund(string key){}void Deliver(string key){}
  static int checks;static void Check(bool ok,string s){checks++;if(!ok)throw new Exception(s);}
 '''+member(source,'Rules')+'\n'+member(source,'PlayerEndReason')+'\n'+member(source,'End')+'\n'+member(source,'Damage')+'''
- static Program Scenario(string phase="tank",bool test=false){var p=new Program();var b=new Battle{Phase=phase,Test=test};p.data.Battles.Add(b);p.data.Cooldowns[1]=new(){["easy"]=4600,["hard"]=7000};p.entities[new BaseEntity()]=new Record{Battle=b};return p;}
+ static Program Scenario(string phase="tank",bool test=false){var p=new Program();var b=new Battle{Phase=phase,Test=test};p.data.Battles.Add(b);p.data.Cooldowns[1]=new(){["easy"]=4600,["hard"]=7000};var entity=new BaseEntity();p.entities[entity]=new Record{Battle=b};b.Entities.Add(entity);return p;}
  static void Main(){
   var p=Scenario();var b=p.data.Battles[0];var e=p.entities.Keys.Single();p.End(b,true,"failure");
   Check(p.data.Refunds.Count==1&&!p.data.Cooldowns[1].ContainsKey("easy")&&p.data.Cooldowns[1]["hard"]==7000,"refund clears only this tier");

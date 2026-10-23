@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 member=runpy.run_path(str(ROOT/'tools/test-tank-challenge-state.py'))['member']
 STUBS=r'''
 using System;using System.Linq;using System.Collections.Generic;
-class BaseEntity{public bool IsDestroyed;}
+class BaseEntity{public bool IsDestroyed;public List<BaseEntity>children=new();}
 class Item{public int amount=10;public ItemContainer parent;}
 class ItemContainer{public BaseEntity entityOwner;public List<Item> itemList=new();}
 class DroppedItemContainer:BaseEntity{}
@@ -17,6 +17,7 @@ class NPCPlayerCorpse:BaseEntity{
 class Timer{public int Calls;public void Once(float seconds,Action action){Calls++;}}
 class Program{
  class Claim{public bool Filled=true;public List<ulong> Members=new(){1,2};}
+ class ClaimStore{}class RecordJournal{}ClaimStore claimStore=new();RecordJournal claimJournal=new();bool ClaimContext(ClaimStore s,RecordJournal j,Claim c,BaseEntity e)=>true;bool BeginNativeCleanup()=>true;bool EndNativeRewards()=>true;void QueueCorpseConversion(NPCPlayerCorpse c){timer.Once(1,()=>{});}void PrintWarning(string s){}
  Dictionary<BaseEntity,Claim> claims=new();bool ready=true;Timer timer=new();int errors;
  bool IsReady()=>ready;Claim Find(BaseEntity e)=>e!=null&&claims.TryGetValue(e,out var c)?c:null;
  BaseEntity ContainerEntity(ItemContainer c)=>c?.entityOwner;void PrintError(string s){errors++;}void Puts(string s){}
