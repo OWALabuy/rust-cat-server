@@ -36,11 +36,11 @@ public class Item {
 namespace Oxide.Core.Plugins {
  [AttributeUsage(AttributeTargets.Field)]public class PluginReferenceAttribute:Attribute{}
  public class Plugin {
-  public Action<string> BeforeCall;public Action<string,Item> AfterCall; public bool Ready=true,FailCreate;public List<Item> Created=new List<Item>();public List<string> Outputs=new List<string>();
+  public Action<string> BeforeCall;public Action<string,Item> AfterCall; public bool Ready=true,FailCreate,SwallowCreateException;public List<Item> Created=new List<Item>();public List<string> Outputs=new List<string>();
   public object Call(string name,params object[] args){
    BeforeCall?.Invoke(name);if(name=="IsReady"||name=="IsRewardReady")return Ready;
    if(FailCreate)return null;
-   Outputs.Add((string)args[0]);var item=new Item{Kind=name};Created.Add(item);AfterCall?.Invoke(name,item);return item;
+   Outputs.Add((string)args[0]);var item=new Item{Kind=name};Created.Add(item);try{AfterCall?.Invoke(name,item);}catch(Exception)when(SwallowCreateException){return null;}return item;
   }
  }
 }
@@ -119,7 +119,7 @@ namespace Oxide.Plugins {
    Interface.Oxide.DataFileSystem.FailWrite=Interface.Oxide.DataFileSystem.Writes+1;
    Check(!p.GrantCompletion("fault","normal",boxes)&&!p.IsReady()&&boxes.Sum(c=>c.inventory.itemList.Count)==0,"commit write fault emits nothing");
    Fresh();p=Start();boxes=Boxes();Seed(p,"finalfault",boxes);
-   Interface.Oxide.DataFileSystem.FailWrite=Interface.Oxide.DataFileSystem.Writes+2;
+   Interface.Oxide.DataFileSystem.FailWrite=Interface.Oxide.DataFileSystem.Writes+3;
    Check(!p.GrantCompletion("finalfault","normal",boxes)&&boxes.Sum(c=>c.inventory.itemList.Count)==0,"final save fault removes locked emissions");
    Interface.Oxide.DataFileSystem.FailWrite=0;p=Start();Check(!p.GrantCompletion("finalfault","normal",boxes),"durable intent after final save failure blocks reissue");
    SaveRestore.SaveCreatedTime=SaveRestore.SaveCreatedTime.AddDays(1);p=Start();Check(p.ledger.Events.Count==0,"new save isolates receipts");
@@ -231,6 +231,20 @@ namespace Oxide.Plugins {
    Check(!p.GrantCompletion("factory-exception","normal",boxes)&&p.ledger.Events["factory-exception"].State=="committed"&&!p.GrantCompletion("factory-exception","normal",boxes),"throwing factory preserves durable intent before unknown allocation result");
    Fresh();p=Start();boxes=Boxes();Seed(p,"factory-null",boxes);p.OilRigCards.FailCreate=true;
    Check(!p.GrantCompletion("factory-null","normal",boxes),"null factory closes grant");p=Start();Check(!p.GrantCompletion("factory-null","normal",boxes)&&p.OilRigCards.Created.Count==0,"null could hide a swallowed exception and cannot authorize cold reissue");
+
+   Fresh();p=Start();boxes=Boxes();Seed(p,"rollback-io",boxes);boxes.ToList().ForEach(c=>c.inventory.capacity=0);FileStream heldJournal=null;
+   Item.OnRemove=item=>{if(heldJournal==null)heldJournal=new FileStream(Path.Combine(Interface.Oxide.DataDirectory,"MobileEventRewards/ledger.journal"),FileMode.Open,FileAccess.ReadWrite,FileShare.None);};
+   try{Check(!p.GrantCompletion("rollback-io","normal",boxes)&&!p.IsReady()&&p.OilRigCards.Created.Single().Removed&&p.HeliChallenge.Created.Single().Removed,"real rollback-append file lock closes service after exact allocation cleanup");}finally{heldJournal?.Dispose();Item.OnRemove=null;}
+   p=Start();Check(p.ledger.Events["rollback-io"].State=="committed"&&!p.GrantCompletion("rollback-io","normal",boxes),"failed durable rollback cannot reopen grant after real cold replay");
+   Fresh();p=Start();boxes=Boxes();Seed(p,"delivered-io",boxes);heldJournal=null;
+   Item.AfterMove=(item,target)=>{if(Item.Moves==2)heldJournal=new FileStream(Path.Combine(Interface.Oxide.DataDirectory,"MobileEventRewards/ledger.journal"),FileMode.Open,FileAccess.ReadWrite,FileShare.None);};
+   try{Check(!p.GrantCompletion("delivered-io","normal",boxes)&&!p.IsReady()&&Item.Moves==2&&boxes.All(c=>c.inventory.itemList.Count==0),"real final-append file lock rolls back exact inserted allocations without reissuing");}finally{heldJournal?.Dispose();Item.AfterMove=null;}
+   p=Start();Check(p.ledger.Events["delivered-io"].State=="committed"&&!p.GrantCompletion("delivered-io","normal",boxes),"real final-append failure preserves no-redelivery intent on cold replay");
+
+   Fresh();p=Start();boxes=Boxes();Seed(p,"swallowed-factory",boxes);foreign=new ItemContainer();p.OilRigCards.SwallowCreateException=true;
+   p.OilRigCards.AfterCall=(name,item)=>{item.parent=foreign;foreign.itemList.Add(item);throw new Exception("framework catches this after transfer");};
+   Check(!p.GrantCompletion("swallowed-factory","normal",boxes)&&foreign.itemList.Count==1&&!p.GrantCompletion("swallowed-factory","normal",boxes)&&p.OilRigCards.Created.Count==1,"framework-swallowed exception after allocation and transfer cannot reopen hot retry");
+   p=Start();Check(!p.GrantCompletion("swallowed-factory","normal",boxes)&&p.OilRigCards.Created.Count==0&&foreign.itemList.Count==1,"real cold replay blocks second reward when framework hid first allocation behind null");
    Console.WriteLine("PASS: "+checks+" actual-source mobile reward behavior checks; not game acceptance.");
   }finally{if(Directory.Exists(FixtureRoot))Directory.Delete(FixtureRoot,true);}}
  }
