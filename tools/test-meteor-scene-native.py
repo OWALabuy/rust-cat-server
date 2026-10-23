@@ -98,13 +98,17 @@ def main():
     parser.add_argument('--dotnet', default='dotnet')
     args = parser.parse_args()
     assembly = ROOT / 'RustDedicated_Data/Managed/Assembly-CSharp.dll'
-    digest = hashlib.sha256()
-    with assembly.open('rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(block)
-    print('Installed Assembly-CSharp SHA256=' + digest.hexdigest(), flush=True)
     with tempfile.TemporaryDirectory(prefix='meteor-scene-native-') as directory:
         work = Path(directory)
+        # The server update can replace the installed path while we inspect it.
+        # Hash and parse the same private bytes, leaving the update untouched.
+        frozen = work / 'Assembly-CSharp.dll'
+        digest = hashlib.sha256()
+        with assembly.open('rb') as stream, frozen.open('wb') as target:
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(block)
+                target.write(block)
+        print('Installed Assembly-CSharp SHA256=' + digest.hexdigest(), flush=True)
         (work / 'Program.cs').write_text(CODE)
         (work / 'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
         cecil = escape(str(ROOT / 'RustDedicated_Data/Managed/Mono.Cecil.dll'))
@@ -114,7 +118,7 @@ def main():
             f'<Reference Include="Mono.Cecil"><HintPath>{cecil}</HintPath></Reference>'
             '</ItemGroup></Project>')
         subprocess.run([args.dotnet, 'run', '--project', str(work / 'Test.csproj'), '--verbosity', 'quiet',
-                        '--', str(assembly)], check=True)
+                        '--', str(frozen)], check=True)
 
 
 if __name__ == '__main__':
