@@ -8,22 +8,25 @@ STUBS=r'''
 using System;using System.Linq;using System.Collections.Generic;
 struct Vector3 {
  public float x,y,z;public Vector3(float x,float y,float z){this.x=x;this.y=y;this.z=z;}
+ public static float Distance(Vector3 a,Vector3 b)=>(float)Math.Sqrt((a-b).sqrMagnitude);
  public float sqrMagnitude=>x*x+y*y+z*z;
  public Vector3 normalized=>sqrMagnitude>0?this/(float)Math.Sqrt(sqrMagnitude):this;
  public static float Angle(Vector3 a,Vector3 b)=>(float)(Math.Acos(Math.Clamp(Dot(a.normalized,b.normalized),-1,1))*180/Math.PI);public static float Dot(Vector3 a,Vector3 b)=>a.x*b.x+a.y*b.y+a.z*b.z;public static Vector3 forward=>new(0,0,1);public static Vector3 up=>new(0,1,0);
  public static Vector3 operator +(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z);
+ public static Vector3 operator -(Vector3 a)=>new(-a.x,-a.y,-a.z);
  public static Vector3 operator -(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z);
  public static Vector3 operator *(Vector3 a,float b)=>new(a.x*b,a.y*b,a.z*b);
  public static Vector3 operator /(Vector3 a,float b)=>a*(1/b);
  public static Vector3 Lerp(Vector3 a,Vector3 b,float t)=>a+(b-a)*t;
 }
 struct Quaternion {
- float angle;public static Quaternion Euler(float x,float y,float z)=>AngleAxis(y,Vector3.up);public static Quaternion AngleAxis(float a,Vector3 axis)=>new(){angle=a*(float)Math.PI/180};
+ float angle;public static float Angle(Quaternion a,Quaternion b)=>Math.Abs(a.angle-b.angle)*180/(float)Math.PI;public static Quaternion Euler(float x,float y,float z)=>AngleAxis(y,Vector3.up);public static Quaternion AngleAxis(float a,Vector3 axis)=>new(){angle=a*(float)Math.PI/180};
  public static Vector3 operator *(Quaternion q,Vector3 v)=>new(v.x*(float)Math.Cos(q.angle)+v.z*(float)Math.Sin(q.angle),v.y,-v.x*(float)Math.Sin(q.angle)+v.z*(float)Math.Cos(q.angle));
 }
 static class Mathf {public const float PI=(float)Math.PI;public static float Cos(float v)=>(float)Math.Cos(v);public static float Sin(float v)=>(float)Math.Sin(v);public static float Abs(float a)=>Math.Abs(a);public static int CeilToInt(float a)=>(int)Math.Ceiling(a);public static float Lerp(float a,float b,float t)=>a+(b-a)*t;public static int RoundToInt(float a)=>(int)Math.Round(a);public static int Clamp(int a,int b,int c)=>Math.Clamp(a,b,c);}
-namespace UnityEngine {static class Random{public static int Range(int a,int b)=>a;}}
-class Transform {public Vector3 eulerAngles;public bool IsChildOf(Transform t)=>ReferenceEquals(this,t);public Vector3 forward=Vector3.forward;public Vector3 position=new(3,0,3);}
+namespace UnityEngine {static class Random{public static int Range(int a,int b)=>a;public static float Range(float a,float b)=>(a+b)/2;}}
+static class TerrainMeta{public static HeightData HeightMap=new();public class HeightData{public Vector3 GetNormal(Vector3 p)=>Vector3.up;}}
+class Transform {public Quaternion rotation;public Vector3 eulerAngles;public bool IsChildOf(Transform t)=>ReferenceEquals(this,t);public Vector3 forward=Vector3.forward;public Vector3 position=new(3,0,3);}
 class BradleyAPC {public Transform transform=new();}
 enum QueryTriggerInteraction{Ignore}
 class Collider {public Transform transform=new();public Vector3 Away;public object ToBaseEntity()=>null;public Vector3 ClosestPoint(Vector3 p)=>p-Away;}
@@ -32,7 +35,7 @@ class Program {
  Collider[] overlaps=new Collider[64];int navigationObstacleMask;
  const int Width=23;const float Step=8,Radius=100,Clearance=5;
  class Battle {public BradleyAPC Tank=new();public Vector3 Center=new(0,0,0),PreferredHeading;public List<Vector3> Patrol=new(){new(3,0,3),new(3,0,23),new(3,0,3)};}
- int geometryBudget=3000,calls;bool allowDeparture;Func<Vector3,bool> open=_=>true;Func<Vector3,float> elevation=_=>0;
+ string groundFailure;int geometryBudget=3000,calls;bool allowDeparture;Func<Vector3,bool> open=_=>true;Func<Vector3,float> elevation=_=>0;
  static float FlatDistance(Vector3 a,Vector3 b)=>(float)Math.Sqrt((a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z));
  bool Ground(Vector3 p,Vector3 center,BradleyAPC tank,out Vector3 result,bool recovery=false,HashSet<Collider> leaving=null){calls++;geometryBudget-=6;result=p;result.y=elevation(p);return geometryBudget>=0&&FlatDistance(p,center)<92&&(open(p)||(allowDeparture&&recovery&&FlatDistance(p,new Vector3(3,0,3))<5));}
  static int cases;
@@ -95,7 +98,7 @@ HARNESS=r'''
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dotnet',default='dotnet');args=parser.parse_args()
  source=(ROOT/'src/plugins/TankChallenge.cs').read_text()
- code=STUBS+member(source,'Routes')+'\n'+member(source,'Plan')+'\n'+member(source,'SupportValid')+'\n'+member(source,'Segment')+'\n'+member(source,'RecoveryClear')+'\n'+member(source,'SpawnClear')+'\n'+member(source,'PatrolClear')+'\n'+member(source,'ResumePatrol')+HARNESS
+ code=STUBS+source.split('// BEGIN TANK GEOMETRY ALGORITHMS')[1].split('// END TANK GEOMETRY ALGORITHMS')[0]+member(source,'Routes')+'\n'+member(source,'Plan')+'\n'+member(source,'SupportValid')+'\n'+member(source,'Segment')+'\n'+member(source,'RecoveryClear')+'\n'+member(source,'SpawnClear')+'\n'+member(source,'PatrolClear')+'\n'+member(source,'ResumePatrol')+HARNESS
  with tempfile.TemporaryDirectory(prefix='tank-motion-') as d:
   p=Path(d);(p/'Program.cs').write_text(code)
   (p/'NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
