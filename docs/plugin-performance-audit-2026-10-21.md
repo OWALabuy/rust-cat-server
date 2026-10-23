@@ -10,6 +10,17 @@
 - 验证分别记录行为、操作量、真实临时文件持久化和本机 API 编译；线上耗时、普通玩家实战与部署单列，不用离线测试代替。
 - 历史源码仅做风险归档，不默认重新启用；线上遗留问题保留待修状态。
 
+## 性能优先续作（2026-10-23）
+
+- 服主进一步明确优先做性能优化。旧账跨档迁移保留待办，不作为本次性能改动的前置；未改变奖励、消耗、权限或活动数值。两个实现 agent 分别处理大铁球开场、列车正常收尾，主 agent 处理油井保存，另有只读 agent 审查保存边界并交叉复核；最后由大铁球负责人独审列车。
+- 源码：大铁球 `df7819b`，油井 `92c1c51`，列车 `b65f9f7`/`af5ac30`/`951c648`。技术验证见批次七十六至七十八；三插件已备份并实际加载新版本，配置字节不变；最终状态见批次七十八后的部署记录。
+
+| 插件 | 本次版本 | 性能改动 |
+| --- | --- | --- |
+| DomeEvent | 0.2.8 | 开场不扫描历史归属、不逐条查实体、不强制全快照 |
+| OilRigWaves | 0.3.8 | 原保存边界只提交变化场次，达到日志阈值才合并历史 |
+| ArmoredTrainEvent | 0.3.3 | 正常整场收尾共用帧槽，等待战斗组件不占槽 |
+
 ## 本次续作（2026-10-23）
 
 - 两个实现 agent 分别负责油井轮询、大铁球正常收尾，一个只读 agent 审查旧账并交叉复核，主 agent 修复移动活动发奖、独立验证和部署。旧账问题按实际凭证保留，不清空非空历史；继续遵守无需实战压测的决定。
@@ -832,9 +843,44 @@
 
 - 实际部署：私有备份 `carbon/backups/performance-sixth-20261023-184717`，旧运行源先比对 `717afa3` 的 0.2.6；保存源/配置/稳定数据后原子替换，实际加载 0.2.7，与 `fcc837b` 源字节一致。Dome 依赖/布局/保护/账本正常，未开放、cleanup pending=false/remaining=0，testing=true/verified=false 保持既有配置；当前空状态 Epoch/Sequence 保留，已有配置字节不变。最终本轮十一份运行源与提交源一致、未加载/失败均 0，锁箱仍单 shim/单 Carbon/Success；两次部署以来新 Carbon/服务器日志无编译、异常或非法 IL 错误。没有为验收创建实体/奖品或发起实战。当前零待办只证明上线健康，不替代上述离线故障回归。
 
+### 批次七十六：大铁球开场去除历史扫描和全快照（2026-10-23）
+
+- DomeEvent 0.2.8，提交 `df7819b`。玩家问题是历史尸体/残骸归属越多，每次开场越卡。Open 不再枚举全部 ledger.Entities、逐条 Entity 查询或 ToArray，也不再强制完整快照；新 Session 仍先通过实际 Save 增量/Flush 落盘，再建区域和生成箱子，没有后移开放前持久化。
+- 复用原生成/销毁/恢复索引与共享清理：活动中保留被销毁箱子的空箱判据，结束后按原清理槽退休；历史尸体/残骸及固定成员保护保留。没有新建全服缓存、延后整批扫描或改变奖品。
+- 71 项完整生产 Open/真实文件回归和 440 清理检查通过，主 agent 独立复跑；另 9 安装原生、34 上下文、20 强档、25 真实持久化、16 视图及实际 DLL 编译零错误/14 既有警告。包括真实追加锁失败、开场先落 Session、后续 checkpoint 失败、活动内空箱判据、终态退休及冷恢复。
+- 同 10 万历史记录的旧生产 Open 对照：原 100000 次 Entity 读取、1 次历史 Values 遍历、1 次全 checkpoint/17478212 字节快照；新均为 0，仅 3 条有序增量共 1623 字节。net8.0/Linux 原生替身与实际临时文件，作者旧/新 833.3568/23.2976 ms，主 agent 新 22.3945 ms；主要证据为读取/遍历/字节减少，不将离线计时作为线上整体倍数或硬帧上限。主 agent 冷重放与 checkpoint 2275.1627 ms、实体冷恢复 57.14 ms/100001 次查询，仍同步。
+- 残余：冷恢复、周期全量快照、原生掉落/奖励、维护卸载及原生单次调用；跨新场旧残骸来源仍按既有生命周期单独核对。本批只消除了正常开场的两处历史放大。
+
+### 批次七十七：油井原保存边界增量提交和有界检查点（2026-10-23）
+
+- OilRigWaves 0.3.8，提交 `92c1c51`。原 OnServerSave 每次 force 全量保存，即使没有变化也重写全部历史。不能只删 force：ObservePassengers 会仅在 RAM 改 Landed/Delivery.Landed/Killed/NpcHomes，普通 Tick 会改 EmptySince，Record 后调用者还会修改当前 roster，伤害/死亡观察可能先 Land 后不再触发 Save。
+- 用最多 256 个确切 Run 引用追踪这些原保存边界进度；原 Save(r) 实际 Append/Flush 成功才退休该引用。OnServerSave 只提交待存当前记录，日志小于 4 MiB 时不调用 Checkpoint；达到阈值（含 flush 中途达到）先原子全快照再截日志，避免同次大量待存突破 64 MiB 日志硬限。第 257 个只置 overflow，原边界回退完整快照，不扩大集合。替换引用不把旧修改写入同名新 Run。
+- 原扣卡、准备退款、结算及开放领取的即时 Save/Flush 顺序保持；被动进度仍在原 ServerSave 边界提交，没有为了性能推迟其可靠性边界。Init/Recover/换档/Unload 强制保存保留。恢复期间重入 ServerSave 仍 force，恢复失败保留 fallback；只有实际全 checkpoint 成功才清整组标记，快照或截断失败仍关闭后续业务并保留证据。
+- 完整追踪原生异常边界：RestoreMain 的 NativeRegistered/NativeReleased/Reason、维护 LootSuspended/Warned、辐射完成 flags 在外部调用前标记，两个 Cleanup finally 的 Closing=false 重新标记，防止原生回调先保存中间态、随后抛异常跳过尾部 Save。新增管理员计数仅在 oilrig.status 展示待存数、fallback、恢复与日志阈值，不改玩家 UI。
+- 46 项生产 OnServerSave/Observe/Record/Damage/Death/Cancel→RestoreMain→Cleanup/Radiation/Recover 与真实临时文件回归，作者和独立 agent 均通过：精确 4 MiB、flush 中途阈值、256/257 上限、真实追加/快照/截断失败、原生异常、重入保存及冷回放均覆盖。既有 96 派波+11 安装 Mono/原生、14 真实持久化、120 退款、637 规则/handler、16 实体查询、轮转/活跃索引回归通过；最终安装 DLL 编译零错误/10 既有警告，生成器/仓库检查通过。索引/旧规则小夹具保留原有替身边界，不将它们冒充新保存链的真实 IO 证明。
+- net8.0/Linux，10 万历史的真实快照 305189118 字节保持不变；2 个变化场次仅追加 2 帧，整个小日志 11612 字节，冷回放完整到场/分波到场/死亡/返航点/离场时钟。2000 次空保存零历史遍历、零新增追加、零全快照，作者 0.4192 ms/独立 0.4922 ms；不等于 Unity 硬帧。256 项准备/逐项同步 Flush、达到阈值或溢出全快照、冷恢复/维护及低频 Reconcile 的 checkpoint 仍同步，不声称已消除所有磁盘峰值。
+
+### 批次七十八：列车整场收尾共用帧槽（2026-10-23）
+
+- ArmoredTrainEvent 0.3.3，提交 `b65f9f7`/`af5ac30`/`951c648`。原 Finish 一次排序/清空/销毁整场并马上排下一场，历史尸体多及原生父子递归放大收尾峰值。现在先 durable Closed+CleanupPending，停驶/关战斗资格，复用非尸体活跃索引与 RewardFrameBudget；战斗组件先请求队列关闭、只读等待且不占共享槽，本地和对端都完成才持久化新排期。
+- 每槽一个准备、库存 Clear、实体 Kill 或最终提交单位，不先复制整棵树或全部历史；最多 2048 活义务、128 节点子树，逐步发现/最终精确复核。登记子对象先于父车单独清理，真人逐步脱座/脱离，原尸体/袋/掉落实物及未登记原生容器保留原物与归属；普通车体 itemStorage 可能存玩家物品，不能当活动货箱清空。超限/循环/身份异常保留关闭待办。
+- 跨 QueueEventCleanup/EndEvent/Clear/Kill/脱座、停车/刹车和 UI/标记原生返回后核对原 world/host/ledger/epoch/Session/计划/确切 claim；同 ID 新场、同数替换 child、旧 timer ticket 不能继续执行。实际写盘失败后的紧急 StopTrain 仅绕过 storage 健康要求，仍保留全部上下文门闩。卸载发生在原生或跨组件回调中由原执行栈接续同步 drain，避免递归重复清理。
+- 最终 276 项生产清理/真实日志/实际文件锁/最终排期失败/冷接续通过，独立 agent 完整复跑；主 agent 先独跑 275 项，最后新增存储失败停车门闩由作者及独审再次覆盖。另 18 项安装父子/列车 IL、186 部署、20 真实文件、14 AI 与原规则/handler 通过，实际 DLL 编译零错误/15 既有警告。安装 IL 证明 TrainCar 先脱耦并从 CompleteTrain 移除，不连锁删除其他车；额外复杂 TrainCarUnloadable 仍沿原生成拒绝。
+- 41 个登记对象旁保留 20 万尸体/袋：207 共享工作槽、414 带竞争模拟帧、每帧至多 1 登记 Kill，真实 journal 58768 字节，旧历史快照字节不变。net8.0/Linux/原生替身+实际临时文件，主 agent 275 项最大分片 15.2989 ms，独立最终 19.0147 ms；单个原生 Clear/Kill/fsync 不可抢占，不作为硬帧上限。
+- 残余：维护同步 drain/历史尸体清理、自然尸体销毁 NextTick 逐笔写、DeckTick/普通战斗、原生铁路冷扫描与完整快照。本批不是列车全链路性能完成，没有改旧弱账身份或四档数值。
+
+### 本次性能优先批次上线核查（2026-10-23）
+
+- 私有备份 `carbon/backups/performance-seventh-20261023-211058`。三份旧运行源均先比对 `32454bf` 的既有版本（Dome 0.2.7/Oil 0.3.7/Train 0.3.2），保存配置、稳定快照/journal 和原源后，按大铁球→油井→列车原子替换；实际加载 Dome 0.2.8、Oil 0.3.8、Train 0.3.3。运行源与已提交源一致，已有配置全部字节不变，未新增游戏实体或兼容配置。
+- 大铁球 dependencies/layout/protection/ledger=true、cleanup pending=false/remaining=0；testing=true/verified=false 保持既有人工验收状态。油井 initialized/patchReady/dependencies=true、persistenceFault=false，deferredRunSaves=0/deferredOverflow=false/recoveringRunState=false、journalBytes=0/阈值4194304、待派波/敌人清理为0。原生正常保存经过新hook后仍健康，零待办不代替业务回归。
+- 列车 Ready/MaintenanceIndex=true、Closed、CleanupPending=false/CleanupRemaining=0、无部署队列；LastEnd 为既有无人认领巡逻超时，旧 Bosses/Remaining 字段不作为实体仍存活或已逐个实测的依据。锁箱仍 NativeMatch/BadDefinitionMatch=true，单 shim/单 Carbon/Success；最终未加载/失败均0，本轮累计十二份运行源与提交源一致。
+- 本次部署后 Carbon.Core 和服务器新增日志没有编译、异常或非法 IL 错误。所有实现和审计已分别提交；原经济策划文档未暂存、覆盖或回退。依照服主要求，未发起实战压测、测试战斗或真实发奖交易。
+
 ### 当前仍需处理的工作（2026-10-23 续作核对）
 
-- Train/MobileRewards/Harvest/Catalyst 非空弱身份旧账迁移仍未完成。四者分别用出生时间/seed/size 的弱字符串核对，重启丢小数秒可能错误换空账；Train 没有先归档，Rewards 固定 previous-map 可覆盖，Harvest/Catalyst 可能重置防重/代次。即使弱字符串相等，也无法识别同出生字段的新 WipeId。运行回调门闩不替代启动迁移。
+- 按服主最新优先级，Train/MobileRewards/Harvest/Catalyst 非空弱身份旧账迁移先保留待办，不作为当前性能优化前置，仍未完成。四者分别用出生时间/seed/size 的弱字符串核对，重启丢小数秒可能错误换空账；Train 没有先归档，Rewards 固定 previous-map 可覆盖，Harvest/Catalyst 可能重置防重/代次。即使弱字符串相等，也无法识别同出生字段的新 WipeId。运行回调门闩不替代启动迁移。
 - 本次只读快照（不是完整稳定回放）：Train 30 实体/85 事件、当时 Patrol；Rewards 1 笔；Harvest 257 防重记录；Catalyst 1409 代次/15201 既有回执且另有 journal。当前强 Combat 只对应 Train 其中一个事件组，不能给全部旧历史作证；当前 bank 头或单个存活 UID 也不能证明其他账归属。没有把非空账当 Smoking 空账删除，也没有默认补当前 GUID。后续须将强 WorldIdentity 与不可变 journal scope 分开，按旧 scope 先回放，真换档唯一归档先落盘；非空 legacy 仍需可核对的迁移依据，不能把普通部署授权当事实证明。
-- 油井 Cancel/Finish/辐射/卸载/激活箱与结算，列车 DeckTick/Finish/原生铁路冷扫描，移动战斗普通死亡/清火与 AI，大铁球开场/冷恢复/奖励生成仍需沿实际调用链继续拆分；本批油井轮询与大铁球正常收尾只覆盖各自已验范围。
+- 当前性能剩余：油井 Cancel/Finish/辐射/卸载/激活箱与结算；列车 DeckTick、自然尸体逐笔写及原生铁路冷扫描/维护；移动战斗普通死亡/清火与 AI；大铁球冷恢复/奖励生成/周期完整快照/维护。大铁球正常开场和列车正常收尾已由批次七十六/七十八处理，不再重复列为未修。
 - 各插件有变化的完整快照、历史生命周期/归档、下游 Economics 全账户保存，以及药效/采集/催化相关周期工作仍继续按插件量化与修复。源码初筛和本批测试通过不代表 37 插件已全部完成审计。服主已明确不要求实战压测，本项不作为剩余工作。
+
+- 下一优先保存热点：本次只读 Catalyst 快照约 3649314 字节/15401 回执，任意增量后的周期 ServerSave 仍全量序列化/Flush/截日志，暂未改；Effects 每 30 秒在线时钟变化仍可能全快照，现服数据约 1 玩家/861 字节，低于 Catalyst。后续保持每笔产出防重的同步意图，分别补生产 ServerSave 联动与大历史测试；Zao 版本变化另须核对 Shop 原生存档观察器兼容链。
