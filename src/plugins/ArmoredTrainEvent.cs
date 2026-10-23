@@ -1310,10 +1310,19 @@ namespace Oxide.Plugins
             }
             catch(Exception ex) { PrintError(ex.ToString()); Finish("甲板移动控制异常，活动结束"); }
         }
-        private void StopTrain()
+        private void StopTrain(Action validate = null)
         {
-            if (Current == null) return;
-            foreach (var id in Current.Cars) if (Entity(id) is TrainCar c && c.completeTrain != null) { c.completeTrain.SetTrackSpeedCinematic(0,1000000); c.completeTrain.CinematicBrake(1000000); }
+            validate?.Invoke(); var run = Current;
+            if (run == null) return;
+            foreach (var id in run.Cars)
+            {
+                validate?.Invoke();
+                if (!(Entity(id) is TrainCar car) || car.completeTrain == null) continue;
+                var train = car.completeTrain;
+                train.SetTrackSpeedCinematic(0, 1000000); validate?.Invoke();
+                if (validate != null && (!ReferenceEquals(Current, run) || !ReferenceEquals(Entity(id), car) || !ReferenceEquals(car.completeTrain, train))) throw new InvalidOperationException("Train stop ownership or coupling changed");
+                train.CinematicBrake(1000000); validate?.Invoke();
+            }
         }
         private void Tick()
         {
@@ -1843,7 +1852,7 @@ namespace Oxide.Plugins
             public string Save, Wipe, Epoch; public long Birth; public uint Seed, Size;
             public bool Scheduled, Failed, Executing, CombatRequested, CombatComplete, MaintenanceRequested, Maintaining;
             public BaseEntity Radius, Name;
-            public int TreeIndex, Restarts, Descents, Stage;
+            public int TreeIndex, Restarts, Descents, Stage, Ticket;
             public Claim Claim; public BaseEntity Entity; public ulong Id, Token; public string Prefab;
             public readonly List<TrainCleanupNode> Tree = new List<TrainCleanupNode>();
             public readonly HashSet<BaseEntity> Seen = new HashSet<BaseEntity>();
@@ -1892,7 +1901,7 @@ namespace Oxide.Plugins
                     if (plan.Run.Cars.Count > 8 || plan.Run.Enemies.Count > 64 || plan.Run.Crates.Count > 16 || plan.Run.Bosses.Count > 8) throw new InvalidOperationException("Train cleanup roster capacity exceeded");
                     // At most seven confirmed cars: stop motion before yielding. Damage and loot
                     // hooks reject Closed immediately; all entity cleanup starts after durable intent.
-                    StopTrain(); RequireTrainCleanup(plan);
+                    StopTrain(() => RequireTrainCleanup(plan)); RequireTrainCleanup(plan);
                     if (!Save()) throw new System.IO.IOException("Train cleanup intent was not durable");
                     Puts("Train cleanup requested: " + reason);
                     ScheduleTrainCleanup(plan);
@@ -1916,8 +1925,12 @@ namespace Oxide.Plugins
         private void ScheduleTrainCleanup(TrainCleanup plan)
         {
             if (unloading || plan.Scheduled || plan.Failed || !ReferenceEquals(trainCleanup, plan)) return;
-            plan.Scheduled = true;
-            timer.Once(.01f, () => { plan.Scheduled = false; ContinueTrainCleanup(plan); });
+            plan.Scheduled = true; int ticket = ++plan.Ticket;
+            timer.Once(.01f, () =>
+            {
+                if (!ReferenceEquals(trainCleanup, plan) || plan.Ticket != ticket || !plan.Scheduled) return;
+                plan.Scheduled = false; ContinueTrainCleanup(plan);
+            });
         }
         private BaseEntity ValidateTrainCleanupItem(TrainCleanup plan)
         {
