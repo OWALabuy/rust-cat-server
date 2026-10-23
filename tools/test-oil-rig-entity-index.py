@@ -25,6 +25,7 @@ class CountingList<T>:List<T>,IEnumerable<T>{public static int Visits;public new
 class Test{
  State data=new();Dictionary<ulong,OwnedEntity> owned=new();LinkedList<OwnedEntity> ownedSweep=new();Dictionary<ulong,BaseEntity> world=new();Dictionary<string,Run> activeRuns=new();int Finds;
  BaseEntity Find(ulong id){Finds++;return world.TryGetValue(id,out var entity)?entity:null;}
+ void DeferRunSave(Run r){} // Persistence boundary is tested in test-oil-rig-save-boundary.py.
  MEMBERS
  static int checks;static void Check(bool yes,string why){if(!yes)throw new Exception(why);checks++;}
  Run NewRun(string name="run",ulong token=7){var r=new Run{Id=name,MapId="world-a",Token=token,Origin=new Point(),Layout=new Layout(),Progress=new Progress{Phase=Phase.Finished}};data.Runs.Add(r);return r;}

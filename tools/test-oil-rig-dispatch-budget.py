@@ -101,6 +101,7 @@ def run(dotnet):
         import re
         match = re.search(r'^        private Run Claim\(' if name == 'Claim' else r'^        private [^\n]+\b' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
+    pieces.append(source.split('// BEGIN RIG SAVE BOUNDARY')[1].split('// END RIG SAVE BOUNDARY')[0])
     pieces += [source.split('// BEGIN RIG DISPATCH WORK')[1].split('\n', 1)[1].split('// END RIG DISPATCH WORK')[0],
                (ROOT / 'src/shared/RecordJournal.cs').read_text(), (ROOT / 'src/shared/RewardFrameBudget.cs').read_text()]
     program = CODE.replace(' MEMBERS', '\n'.join(pieces)).replace('using System;', 'using Oxide.Game.Rust.Cui;\nusing System;', 1)

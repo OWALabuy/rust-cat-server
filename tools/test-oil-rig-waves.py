@@ -171,6 +171,7 @@ sealed class CleanupHarness {
  void ForgetOwned(Run r,ulong id){if(owned.TryGetValue(id,out var owner)&&ReferenceEquals(owner,r))owned.Remove(id);}
  void Cancel(Run r,bool fault,string why){r.Progress.Cancel(fault);}
  void Finish(Run r){r.Progress.Phase=Phase.Finished;}
+ void DeferRunSave(Run r){} // Real persistence boundary is tested separately.
  void Save(Run r=null){Saves++;} void Tell(Run r,string notice){Notices++;}void PrintError(string e){Errors++;}void EraseZone(Run r){ZonesErased++;}
 CLEANUP_METHOD
  public void Invoke(Run r)=>CleanupRetainedEnemies(r,"test");

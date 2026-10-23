@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.3.7")]
+    [Info("OilRigWaves", "OWALabuy", "0.3.8")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -360,6 +360,46 @@ namespace Oxide.Plugins
         private readonly Dictionary<string, int> runPositions = new Dictionary<string, int>();
         private RecordJournal runJournal;
         private string statePath;
+        // BEGIN RIG SAVE BOUNDARY
+        private const long RunCheckpointBytes = 4L * 1024 * 1024;
+        private const int MaximumDeferredRuns = 256;
+        private readonly HashSet<Run> deferredRuns = new HashSet<Run>();
+        private bool deferredOverflow, recoveringRunState;
+        private void DeferRunSave(Run r)
+        {
+            if (r == null || ioFailed || !Rules.SameMap(r.MapId, SaveRestore.WipeId)) return;
+            if (deferredRuns.Count < MaximumDeferredRuns || deferredRuns.Contains(r)) deferredRuns.Add(r);
+            else deferredOverflow = true; // Preserve all changes with the existing full-save boundary.
+        }
+        private string TickProgress(Run r, double now, bool present)
+        {
+            double before = r.Progress.EmptySince;
+            string result = r.Progress.Tick(now, present);
+            if (before != r.Progress.EmptySince) DeferRunSave(r);
+            return result;
+        }
+        private bool SaveDeferredRuns()
+        {
+            if (ioFailed || runJournal == null || !DispatchPersistenceWorldValid()) return false;
+            if (recoveringRunState || deferredOverflow || runJournal.Bytes >= RunCheckpointBytes) return Save(null, true);
+            // Bounded to 256 exact references; no history traversal or native lookup.
+            foreach (var r in deferredRuns.ToArray())
+            {
+                if (!runPositions.TryGetValue(r.Id, out var index) || index < 0 || index >= data.Runs.Count || !ReferenceEquals(data.Runs[index], r))
+                { deferredRuns.Remove(r); continue; }
+                if (!Save(r)) return false;
+                if (runJournal.Bytes >= RunCheckpointBytes) return Save(null, true);
+            }
+            return true;
+        }
+        private void SaveServerBoundary()
+        {
+            if (!SaveDeferredRuns()) return;
+            // Every acknowledged record already passed Append/Flush(true). Compact only at
+            // a bounded journal threshold, retaining snapshot-before-truncation ordering.
+            if (runJournal.Bytes >= RunCheckpointBytes) Save(null, true);
+        }
+        // END RIG SAVE BOUNDARY
         private void ValidateState()
         {
             if (data == null || data.Runs == null || data.KnownCardSkins == null || data.Sequence < 0) throw new InvalidDataException("Invalid rig state.");
@@ -544,7 +584,12 @@ namespace Oxide.Plugins
             if (ioFailed || runJournal == null || !DispatchPersistenceWorldValid()) return false;
             try
             {
-                if (r == null) runJournal.Checkpoint(WriteStateSnapshot, force);
+                if (r == null)
+                {
+                    long bytes = runJournal.Bytes;
+                    runJournal.Checkpoint(WriteStateSnapshot, force);
+                    if (force || bytes > 0 && runJournal.Bytes == 0) { deferredRuns.Clear(); deferredOverflow = false; }
+                }
                 else
                 {
                     if (!runPositions.TryGetValue(r.Id, out int index))
@@ -553,7 +598,7 @@ namespace Oxide.Plugins
                         runPositions.Add(r.Id, data.Runs.Count - 1);
                     }
                     else if (!ReferenceEquals(data.Runs[index], r)) throw new InvalidDataException("Replaced rig run identity.");
-                    IndexRunViews(r); runJournal.Append("r:" + r.Id, r);
+                    IndexRunViews(r); runJournal.Append("r:" + r.Id, r); deferredRuns.Remove(r);
                 }
                 return true;
             }
@@ -700,9 +745,9 @@ namespace Oxide.Plugins
                         ForgetOwned(r, record.Id);
                     }
                 }
-                finally { r.Closing = false; }
+                finally { r.Closing = false; DeferRunSave(r); }
                 // Commit only after every exact owned identity is gone; interrupted cleanup retries.
-                r.RadiationCleaned = true; r.RadiationCleanupPending = false;
+                r.RadiationCleaned = true; r.RadiationCleanupPending = false; DeferRunSave(r);
                 if (r.Progress.Phase == Phase.Finished || r.Progress.Phase == Phase.Cancelled) { EraseZone(r); sites.Remove(r.SiteId); }
                 Save(r); Tell(r, notice);
             }
@@ -796,7 +841,7 @@ namespace Oxide.Plugins
             if (existing != null) return existing;
             if (kind != "main") e.OwnerID = r.Token;
             var rec = new EntityRecord { Id = e.net.ID.Value, Prefab = e.PrefabName, Kind = kind, Position = new Point(e.transform.position) };
-            r.Entities.Add(rec); RememberOwned(r, rec); return rec;
+            r.Entities.Add(rec); RememberOwned(r, rec); DeferRunSave(r); return rec;
         }
         private bool PositionIn(Run r, Vector3 position)
         {
@@ -1165,7 +1210,7 @@ namespace Oxide.Plugins
                     EnsureDispatch(work);
                     if (System.Diagnostics.Stopwatch.GetTimestamp() >= work.Deadline) throw new Exception("Dispatch exceeded delivery time budget");
                     double before = work.Progress.EmptySince;
-                    string expiry = work.Progress.Tick(Now, work.Run.Members.Any(id => MemberIn(work.Run, BasePlayer.FindByID(id))));
+                    string expiry = TickProgress(work.Run, Now, work.Run.Members.Any(id => MemberIn(work.Run, BasePlayer.FindByID(id))));
                     EnsureDispatch(work);
                     if (expiry != null) { Cancel(work.Run, expiry == "delivery fault", expiry); continue; }
                     if (before != work.Progress.EmptySince && !Save(work.Run)) throw new Exception("Cannot persist dispatch absence state");
@@ -1377,7 +1422,7 @@ namespace Oxide.Plugins
             var r = Claim(entity);
             if (r == null || r.Closing || !CombatEnabled(r) || !r.Progress.Expected.Contains(entity.net.ID.Value)) return;
             var npc = entity as HumanNPC;
-            if (npc != null && npc.GetMounted() == null && npc.GetParentEntity() == null && PositionIn(r, npc.transform.position)) r.Progress.Land(entity.net.ID.Value);
+            if (npc != null && npc.GetMounted() == null && npc.GetParentEntity() == null && PositionIn(r, npc.transform.position) && r.Progress.Land(entity.net.ID.Value)) DeferRunSave(r);
             if (r.Progress.Death(entity.net.ID.Value, MemberIn(r, info?.InitiatorPlayer), Now)) Save(r);
         }
         // BEGIN REWARD REMOVAL -- native empty-container destruction participates in settlement.
@@ -1426,7 +1471,7 @@ namespace Oxide.Plugins
                 if (npc == null || npc.IsDestroyed || npc.IsDead())
                 {
                     if (!r.Progress.Landed.Contains(id)) throw new Exception("Undelivered passenger identity unavailable");
-                    r.Progress.Killed.Add(id); continue;
+                    if (r.Progress.Killed.Add(id)) DeferRunSave(r); continue;
                 }
                 if (npc.GetMounted() != null || npc.GetParentEntity() != null) continue;
                 if (!PositionIn(r, npc.transform.position))
@@ -1435,7 +1480,8 @@ namespace Oxide.Plugins
                     Point home; if (r.NpcHomes.TryGetValue(id, out home) && npc.Brain?.Navigator != null) npc.Brain.Navigator.SetDestination(home.Vector, BaseNavigator.NavigationSpeed.Fast);
                     continue;
                 }
-                if (r.Progress.Land(id) || !r.NpcHomes.ContainsKey(id)) r.NpcHomes[id] = new Point(npc.transform.position);
+                if (r.Progress.Land(id) || !r.NpcHomes.ContainsKey(id))
+                { r.NpcHomes[id] = new Point(npc.transform.position); DeferRunSave(r); }
             }
         }
         private void Tick()
@@ -1454,7 +1500,7 @@ namespace Oxide.Plugins
                     {
                         if (!r.LootSuspended)
                         {
-                            r.LootSuspended = true;
+                            r.LootSuspended = true; DeferRunSave(r);
                             foreach (var rec in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate")) { var c = Matching(r, rec) as HackableLockedCrate; if (c != null) LockCrate(c); }
                             Tell(r, "活动维护中，箱子暂停领取；搜刮截止时间不延长。"); Save(r);
                         }
@@ -1462,7 +1508,7 @@ namespace Oxide.Plugins
                         else if (r.Progress.Phase == Phase.AwaitingLoot)
                         {
                             double before = r.Progress.EmptySince;
-                            if (r.Progress.Tick(Now, r.Members.Any(id => MemberIn(r, BasePlayer.FindByID(id)))) != null) Finish(r);
+                            if (TickProgress(r, Now, r.Members.Any(id => MemberIn(r, BasePlayer.FindByID(id)))) != null) Finish(r);
                             else if (before != r.Progress.EmptySince) Save(r);
                         }
                     }
@@ -1478,7 +1524,7 @@ namespace Oxide.Plugins
                     if (r.Progress.IsUnfinished)
                     {
                         if (r.Progress.IsBattle) ObservePassengers(r);
-                        string expiry = r.Progress.Tick(Now, r.Members.Any(id => MemberIn(r, BasePlayer.FindByID(id))));
+                        string expiry = TickProgress(r, Now, r.Members.Any(id => MemberIn(r, BasePlayer.FindByID(id))));
                         if (expiry != null) { Cancel(r, expiry == "delivery fault", expiry); continue; }
                         if (r.Progress.IsBattle)
                         {
@@ -1489,12 +1535,12 @@ namespace Oxide.Plugins
                     if (r.Progress.Phase == Phase.AwaitingLoot)
                     {
                         double before = r.Progress.EmptySince;
-                        if (r.Progress.Tick(Now, r.Members.Any(id => MemberIn(r, BasePlayer.FindByID(id)))) != null) Finish(r);
+                        if (TickProgress(r, Now, r.Members.Any(id => MemberIn(r, BasePlayer.FindByID(id)))) != null) Finish(r);
                         else if (before != r.Progress.EmptySince) Save(r);
                     }
                     if (r.Progress.Phase == Phase.Looting)
                     {
-                        if (!r.Warned && r.Progress.LootUntil - Now <= settings.LootWarningSeconds) { r.Warned = true; Tell(r, "搜刮即将结束，活动新增箱及未取物品到时清理；原生主箱保留。"); Save(r); }
+                        if (!r.Warned && r.Progress.LootUntil - Now <= settings.LootWarningSeconds) { r.Warned = true; DeferRunSave(r); Tell(r, "搜刮即将结束，活动新增箱及未取物品到时清理；原生主箱保留。"); Save(r); }
                         FinishLootIfReady(r);
                     }
                     if (IsActive(r)) Display(r);
@@ -1558,20 +1604,21 @@ namespace Oxide.Plugins
         }
         private void RestoreMain(Run r)
         {
+            DeferRunSave(r);
             var record = r.Entities.FirstOrDefault(x => x.Kind == "main");
             var c = record == null ? null : Matching(r, record) as HackableLockedCrate;
             if (!Rules.CanRestoreNative(Rules.SameMap(r.MapId, SaveRestore.WipeId), c != null, r.Progress.SettlementCommitted)) return;
             if (r.NativeRegistered && OilRigCards != null && OilRigCards.IsLoaded)
             {
-                if (CardsOk(OilRigCards.Call("CancelEventCrate", c, r.Id))) r.NativeRegistered = false;
-                else { r.Reason += "; native card reservation restoration needs review"; PrintError(r.Id + " " + r.Reason); }
+                if (CardsOk(OilRigCards.Call("CancelEventCrate", c, r.Id))) { r.NativeRegistered = false; DeferRunSave(r); }
+                else { r.Reason += "; native card reservation restoration needs review"; DeferRunSave(r); PrintError(r.Id + " " + r.Reason); }
             }
             if (!DispatchRunWorldValid(r)) return;
             c.CancelInvoke(c.HackProgress);
             using (var flags = c.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate)) { flags.Set(HackableLockedCrate.Flag_Hacking, r.NativeHacking); flags.Set(HackableLockedCrate.Flag_FullyHacked, r.NativeHacked); }
             c.isLootable = r.NativeLootable; c.shouldDecay = r.NativeDecay; c.RefreshDecay(); ResumeOrdinaryRefresh(r, c);
             // Startup accepted only an untouched crate: never re-broadcast HackingStarted on restore.
-            r.NativeReleased = true; ForgetOwned(r, c.net.ID.Value);
+            r.NativeReleased = true; DeferRunSave(r); ForgetOwned(r, c.net.ID.Value);
         }
         private void Cancel(Run r, bool fault, string reason)
         {
@@ -1602,6 +1649,7 @@ namespace Oxide.Plugins
         private void Cleanup(Run r, bool success)
         {
             if (!DispatchRunWorldValid(r)) return;
+            DeferRunSave(r);
             r.Closing = true;
             try
             {
@@ -1635,10 +1683,14 @@ namespace Oxide.Plugins
                 if (!success || !r.Progress.TimedSurvival || r.RadiationCleaned) { EraseZone(r); sites.Remove(r.SiteId); }
                 foreach (var uid in r.Members) { var p = BasePlayer.FindByID(uid); if (p != null) CuiHelper.DestroyUi(p, UiName); displayed.Remove(uid); }
             }
-            finally { r.Closing = false; }
+            finally { r.Closing = false; DeferRunSave(r); }
         }
         private void Recover()
         {
+            bool completed = false;
+            deferredOverflow = true; recoveringRunState = true;
+            try
+            {
             ReconcileNativeReservations();
             RestoreOwnedRecords();
             foreach (var r in data.Runs.ToArray())
@@ -1675,7 +1727,9 @@ namespace Oxide.Plugins
                 else if (r.Progress.Phase == Phase.Settling)
                 { r.Progress.Phase = Phase.Review; r.Reason = "Interrupted reward overlay: inspect existing crates, never refill"; }
             }
-            RebuildRunViews(); Save(null, true);
+            RebuildRunViews(); completed = Save(null, true);
+            }
+            finally { recoveringRunState = false; if (!completed) deferredOverflow = true; }
         }
         // BEGIN RIG REFUND WORK
         private sealed class RefundWork { public ulong Owner; public int Remaining; }
@@ -1825,7 +1879,7 @@ namespace Oxide.Plugins
                     if (record.Kind == "plane") { Block(hit); return truePve ? (object)false : true; } // transport is not a combat target
                     var n = victim as HumanNPC;
                     if (n == null || n.GetMounted() != null || n.GetParentEntity() != null) { Block(hit); return truePve ? (object)false : true; }
-                    if (PositionIn(target, n.transform.position)) target.Progress.Land(n.net.ID.Value);
+                    if (PositionIn(target, n.transform.position) && target.Progress.Land(n.net.ID.Value)) DeferRunSave(target);
                     var player = hit.InitiatorPlayer;
                     if (!CombatEnabled(target) || !Rules.CanFightEnemy(false, false, PositionIn(target, victim.transform.position), MemberIn(target, player)))
                     { if (player != null) Notice(player, "仅本场固定成员在活动区内可攻击活动敌人。"); Block(hit); return truePve ? (object)false : true; }
@@ -2056,6 +2110,8 @@ namespace Oxide.Plugins
                 patchReady,
                 initialized,
                 persistenceFault = ioFailed,
+                deferredRunSaves = deferredRuns.Count, deferredOverflow, recoveringRunState,
+                journalBytes = runJournal?.Bytes ?? 0, checkpointThresholdBytes = RunCheckpointBytes,
                 nativeCandidatesReady,
                 indexedCrates = nativeCrates.Count, indexedNpcs = nativeNpcs.Count, indexedVehicles = nativeVehicles.Count,
                 configuredLayouts = settings?.Layouts?.Count ?? 0,
@@ -2096,7 +2152,7 @@ namespace Oxide.Plugins
         {
             timer.Once(2f, () => { if (player == null || !player.IsConnected) return; QueueRefunds(player.userID); });
         }
-        private void OnServerSave() => Save(null, true);
+        private void OnServerSave() => SaveServerBoundary();
         private void Unload()
         {
             unloading = true; refundScheduled = false; refundQueue.Clear(); refundQueuedOwners.Clear();
@@ -2109,7 +2165,7 @@ namespace Oxide.Plugins
                     // Settled scenes retain their existing loot and deadline; recovery never repopulates them.
                     foreach (var r in data.Runs.Where(x => x.Progress.Phase == Phase.AwaitingLoot || x.Progress.Phase == Phase.Looting || x.Progress.Phase == Phase.Review || (x.Progress.Phase == Phase.Finished && x.RewardsApplied)).ToArray())
                     {
-                        r.LootSuspended = true;
+                        r.LootSuspended = true; DeferRunSave(r);
                         foreach (var record in r.Entities)
                         {
                             var e = Matching(r, record);
