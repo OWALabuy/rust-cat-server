@@ -16,14 +16,14 @@ CODE = r'''
 using System;using System.IO;using System.Linq;using System.Globalization;using System.Collections.Generic;using Newtonsoft.Json;
 struct Vector3{public float x,y,z;public Vector3(float a,float b,float c){x=a;y=b;z=c;}public Vector3 normalized=>throw new Exception("Unity computed vector properties must not be serialized");}
 static class Interface{public static class Oxide{public static string DataDirectory;}}
-static class SaveRestore{public static DateTime SaveCreatedTime=new(2026,10,22,0,0,0,DateTimeKind.Utc);}static class World{public static int Seed=123,Size=4500;}
+static class SaveRestore{public static string WipeId="wipe-a";public static DateTime SaveCreatedTime=new(2026,10,22,0,0,0,DateTimeKind.Utc);}static class World{public static int Seed=123,Size=4500;}
 struct NetworkableId{public ulong Value;public NetworkableId(ulong value){Value=value;}}
 class BaseNetworkable{public Net net=new();public static Registry serverEntities=new();}class Net{public NetworkableId ID;}
 class Registry{public Dictionary<ulong,BaseEntity> Values=new();public int Finds;public BaseEntity Find(NetworkableId id){Finds++;return Values.GetValueOrDefault(id.Value);}}
 class BaseEntity:BaseNetworkable{public string PrefabName="npc";public ulong OwnerID=7;public bool IsDestroyed;}class BaseCombatEntity:BaseEntity{}class StorageContainer:BaseCombatEntity{public Inventory inventory=new();}class LootContainer:StorageContainer{}class Inventory{public List<int> itemList=new();public void Clear(){itemList.Clear();}}class AutoTurret:StorageContainer{}class HitInfo{}
 class Timer{public int Calls;public void Every(float seconds,Action action){Calls++;}}
 class Test{
- const string DataFile="ArmoredTrainEvent/state";static Test instance;Ledger ledger;RecordJournal trainJournal;bool healthy,patched,trainStorageFailed,cleaning,spawning,ThrowStop;int Stops,Errors,Indexed,Finishes,Cleanups,Settlements,Installs;double Now=>100;double lastTick;Timer timer=new();Queue<Action> ticks=new();
+ const string DataFile="ArmoredTrainEvent/state";static Test instance;Ledger ledger;RecordJournal trainJournal;bool healthy,patched,trainStorageFailed,cleaning,spawning,ThrowStop,unloading;int Stops,Errors,Indexed,Finishes,Cleanups,Settlements,Installs;double Now=>100;double lastTick;Timer timer=new();Queue<Action> ticks=new();
  class CombatStub{public bool IsLoaded=true;public object Call(string method)=>null;}CombatStub MobileEventCombat;
  Dictionary<ulong,Claim> dirtyClaims=new();HashSet<string> dirtyEvents=new();Dictionary<ulong,BaseEntity> live=new();Dictionary<BaseEntity,Claim> pending=new();
  Session Current=>ledger?.Current;string TrainPath=>Path.Combine(Interface.Oxide.DataDirectory,DataFile+".json");
@@ -42,7 +42,7 @@ class Test{
  p=Fresh(root,"native-empty");var box=new StorageContainer();box.net.ID=new NetworkableId(11);claim=p.C(11,Kind.Crate);p.Attach(box,claim);p.Current.Phase=Phase.Looting;p.OnEntityKill(box);cold=Boot();Check(cold.Current.EmptyCrates.Contains(11)&&cold.ledger.Entities[11].Dead,"actual empty reward destruction preserves coupled depletion proof");
  p=Fresh(root,"native-populate");var loot=new LootContainer();loot.net.ID=new NetworkableId(12);claim=p.C(0,Kind.Crate);p.pending[loot]=claim;Check(LootPrefix(loot)&&!LootPrefix(loot),"actual native fill prefix records attempted first population and rejects replay");p.Attach(loot,claim);Check(Boot().ledger.Entities[12].LootAttempted,"pre-spawn population intent is captured by actual native registration");
  p=Fresh(root,"delayed-body");entity=p.E(2);claim=p.C(2,Kind.Corpse);p.Attach(entity,claim);p.OnEntityKill(entity);var newer=p.C(2,Kind.Bag);newer.Token=9;var next=p.E(2);next.OwnerID=9;p.Attach(next,newer);while(p.ticks.Count>0)p.ticks.Dequeue()();Check(ReferenceEquals(p.ledger.Entities[2],newer)&&ReferenceEquals(p.live[2],next)&&Boot().ledger.Entities[2].Token==9,"late corpse removal cannot delete replacement record or live entity reference");
- p.OnEntityKill(next);while(p.ticks.Count>0)p.ticks.Dequeue()();Check(!Boot().ledger.Entities.ContainsKey(2),"exact native body destruction persists tombstone");
+ instance=p;p.OnEntityKill(next);while(p.ticks.Count>0)p.ticks.Dequeue()();Check(!Boot().ledger.Entities.ContainsKey(2),"exact native body destruction persists tombstone");
  p=Fresh(root,"append-failure");baseline=File.ReadAllBytes(p.TrainPath);string journal=Path.ChangeExtension(p.TrainPath,".journal");bool failed=false;using(var held=new FileStream(journal,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){try{p.Attach(p.E(3),p.C(3));}catch{failed=true;}}
  Check(failed&&p.trainStorageFailed&&!p.healthy&&p.Stops==1&&!p.Save()&&!p.CheckpointTrain(true)&&File.ReadAllBytes(p.TrainPath).SequenceEqual(baseline)&&!Boot().ledger.Entities.ContainsKey(3),"actual append lock stops train and latches storage instead of overwriting uncertain registration on next periodic save");
  p=Fresh(root,"stop-failure");p.ThrowStop=true;p.ledger.Current.PatrolSeconds=1;using(var held=new FileStream(Path.ChangeExtension(p.TrainPath,".journal"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))Check(!p.Save()&&p.trainStorageFailed&&p.Errors==2,"native stop exception cannot escape storage closure or hide original write failure");
@@ -70,7 +70,7 @@ def main():
     pieces = [source.split('// BEGIN TRAIN PURE RULES')[1].split('\n', 1)[1].split('// END TRAIN PURE RULES')[0]]
     pieces += [helper.member(source, 'private sealed class ' + name) for name in ('Claim', 'Ledger', 'TrainState', 'TrainLocalJson')]
     pieces.append('private enum Kind' + source.split('private enum Kind', 1)[1].split('\n', 1)[0])
-    for name in ('SaveIdentity', 'OnServerInitialized', 'Save', 'FailTrainStorage', 'MarkTrainClaim', 'RemoveTrainClaim', 'RememberTrainEvent', 'TrainMetadata', 'FiniteTrain', 'ValidateTrainState', 'ValidateTrainClaim', 'ValidateTrainLedger', 'OpenTrainJournal', 'WriteTrainSnapshot', 'CheckpointTrain', 'Attach', 'Find', 'OnEntityDeath', 'OnEntityKill', 'LootPrefix'):
+    for name in ('SaveIdentity', 'OnServerInitialized', 'Save', 'FailTrainStorage', 'MarkTrainClaim', 'RemoveTrainClaim', 'RememberTrainEvent', 'TrainMetadata', 'FiniteTrain', 'ValidateTrainState', 'ValidateTrainClaim', 'ValidateTrainLedger', 'OpenTrainJournal', 'WriteTrainSnapshot', 'CheckpointTrain', 'Attach', 'Find', 'OnEntityDeath', 'OnEntityKill', 'QueueTrainBodyRetirement', 'LootPrefix'):
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
     pieces.append(source.split('// BEGIN TRAIN EVENT VIEWS')[1].split('\n', 1)[1].split('// END TRAIN EVENT VIEWS')[0])

@@ -52,6 +52,8 @@ class Test {
  bool Ready()=>CoreReady();bool CoreReady(){OnReady?.Invoke();return healthy&&DependencyReady&&MobileEventCombat.Ready;}void IndexContainers(BaseEntity e){}void StopTrain(){}void LockCrate(HackableLockedCrate e,bool b){}void PrintError(string s){Errors++;Log.Add(s);}void Puts(string s){}void PrintToChat(string s){Announced++;}void UpdateMarkers(Action validate=null){try{validate?.Invoke();Hooks.Fire("markers");validate?.Invoke();}catch{}}bool SyncCombat(){Hooks.Fire("sync");return true;}
  BaseEntity Entity(ulong id)=>live.TryGetValue(id,out var e)&&!e.IsDestroyed?e:null;bool SharedEntity(BaseEntity e)=>MobileEventCombat.Owned.Contains(e.net.ID.Value);static object DeckAttackContainer(Brain b)=>b?.AIDesign;void ConfigureDeckSenses(ScientistNPC npc){Configured++;Hooks.Fire("configure");}
  Vector3 TrainCenter()=>Current.Cars.Select(Entity).Where(e=>e!=null).Select(e=>e.transform.position).Aggregate(Vector3.zero,(a,b)=>a+b)/Current.Cars.Count;
+ bool ResumeTerminalTrainCleanup()=>Current?.CleanupPending==true;
+ void Unload(){unloading=true;if(!TrainDeploymentWorldSafeToEnd()){instance=null;return;}CancelTrainDeployment();Finish("maintenance",true);}
  void RemoveMarkers(){Hooks.Fire("remove-markers");}void Finish(string reason,bool maintenance=false){if(!TrainDeploymentWorldSafeToEnd())return;CancelTrainDeployment();Finished++;if(Current!=null)Current.Phase=Phase.Closed;MobileEventCombat.Call("EndEvent",Current?.Id,true);foreach(var e in live.Values.ToArray())e.Kill();}
  MEMBERS
  static int checks;static void Check(bool ok,string why){if(!ok)throw new Exception(why);checks++;}
@@ -115,7 +117,7 @@ class Test {
 
 def run(dotnet):
     source = (ROOT/'src/plugins/ArmoredTrainEvent.cs').read_text()
-    methods = ['StartEvent','TrainDeploymentWorldMatches','LockTrainDeploymentWorld','TrainDeploymentWorldSafeToEnd','SaveIdentity','Unload','EnsureTrainDeployment','ScheduleTrainDeployment','ContinueTrainDeployment','CancelTrainDeployment','PrepareTrainRail','TryRailStart','DeployTrain','FormationCoupled','ValidateTrainMarkers','AlignFormationCoupling','CallTrainDeployment','FormTrain','ValidateEntities','Spawn','Prepare','Attach','Find','BindTrainCargo','OnEntitySpawned','Supply','Save','FailTrainStorage','MarkTrainClaim','RemoveTrainClaim','RememberTrainEvent','TrainMetadata','FiniteTrain','ValidateTrainState','ValidateTrainClaim','ValidateTrainLedger','OpenTrainJournal','WriteTrainSnapshot','CheckpointTrain']
+    methods = ['StartEvent','TrainDeploymentWorldMatches','LockTrainDeploymentWorld','TrainDeploymentWorldSafeToEnd','SaveIdentity','EnsureTrainDeployment','ScheduleTrainDeployment','ContinueTrainDeployment','CancelTrainDeployment','PrepareTrainRail','TryRailStart','DeployTrain','FormationCoupled','ValidateTrainMarkers','AlignFormationCoupling','CallTrainDeployment','FormTrain','ValidateEntities','Spawn','Prepare','Attach','Find','BindTrainCargo','OnEntitySpawned','Supply','Save','FailTrainStorage','MarkTrainClaim','RemoveTrainClaim','RememberTrainEvent','TrainMetadata','FiniteTrain','ValidateTrainState','ValidateTrainClaim','ValidateTrainLedger','OpenTrainJournal','WriteTrainSnapshot','CheckpointTrain']
     pieces = [source.split('// BEGIN TRAIN PURE RULES')[1].split('\n',1)[1].split('// END TRAIN PURE RULES')[0]]
     pieces += [helper.member(source,'private sealed class '+n) for n in ['Settings','Claim','Ledger','TrainState','TrainLocalJson','TrainDeployment','RailPreparation','RailStart']]
     pieces += ['private enum Kind'+source.split('private enum Kind',1)[1].split('\n',1)[0]]

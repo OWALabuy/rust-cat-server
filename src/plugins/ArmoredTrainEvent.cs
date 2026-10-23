@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.3.2")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.3.3")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
@@ -98,7 +98,7 @@ namespace Oxide.Plugins
         {
             public string Id = Guid.NewGuid().ToString("N");
             public string Tier = "normal";
-            public bool RewardGranted, BossLootExtended;
+            public bool RewardGranted, BossLootExtended, CleanupPending;
             public List<ulong> Bosses = new List<ulong>();
             public HashSet<ulong> DefeatedBosses = new HashSet<ulong>();
             public Phase Phase = Phase.Forming;
@@ -308,7 +308,7 @@ namespace Oxide.Plugins
                     Finish("插件启动发现中断场次，安全撤离；不补敌人与奖励");
                 }
                 if (Current?.Phase == Phase.Closed) CleanupOwned(Current.Id);
-                if (ledger.NextSpawn == 0) Schedule();
+                if (ledger.NextSpawn == 0 && Current?.CleanupPending != true) Schedule();
                 RefreshScheduledTier();
                 if (!Save()) return; lastTick = Now; timer.Every(1, Tick); timer.Every(.2f, DeckTick);
             }
@@ -367,15 +367,24 @@ namespace Oxide.Plugins
         // BEGIN TRAIN EVENT VIEWS -- local reuse of DomeEvent/MobileEventCombat's exact event view.
         private readonly Dictionary<string, HashSet<ulong>> trainEventClaims = new Dictionary<string, HashSet<ulong>>();
         private readonly HashSet<ulong> trainBodies = new HashSet<ulong>();
+        private readonly Dictionary<string, LinkedList<Claim>> trainCleanupClaims = new Dictionary<string, LinkedList<Claim>>();
+        private readonly Dictionary<ulong, LinkedListNode<Claim>> trainCleanupNodes = new Dictionary<ulong, LinkedListNode<Claim>>();
         private void UnindexTrainClaim(Claim claim)
         {
             if (trainEventClaims.TryGetValue(claim.EventId, out var ids)) { ids.Remove(claim.Id); if (ids.Count == 0) trainEventClaims.Remove(claim.EventId); }
             trainBodies.Remove(claim.Id);
+            if (trainCleanupNodes.TryGetValue(claim.Id, out var node) && ReferenceEquals(node.Value, claim))
+            { var list = node.List; list.Remove(node); trainCleanupNodes.Remove(claim.Id); if (list.Count == 0) trainCleanupClaims.Remove(claim.EventId); }
         }
         private void IndexTrainClaim(Claim claim)
         {
             if (!trainEventClaims.TryGetValue(claim.EventId, out var ids)) trainEventClaims[claim.EventId] = ids = new HashSet<ulong>(); ids.Add(claim.Id);
             if (claim.Kind == Kind.Corpse || claim.Kind == Kind.Bag) trainBodies.Add(claim.Id);
+            else
+            {
+                if (!trainCleanupClaims.TryGetValue(claim.EventId, out var claims)) trainCleanupClaims.Add(claim.EventId, claims = new LinkedList<Claim>());
+                trainCleanupNodes[claim.Id] = claims.AddLast(claim);
+            }
         }
         private void TrackTrainClaim(Claim claim)
         {
@@ -383,7 +392,7 @@ namespace Oxide.Plugins
             ledger.Entities[claim.Id] = claim; IndexTrainClaim(claim); MarkTrainClaim(claim);
         }
         private void RebuildTrainViews()
-        { trainEventClaims.Clear(); trainBodies.Clear(); foreach (var claim in ledger.Entities.Values) IndexTrainClaim(claim); }
+        { trainEventClaims.Clear(); trainBodies.Clear(); trainCleanupClaims.Clear(); trainCleanupNodes.Clear(); foreach (var claim in ledger.Entities.Values) IndexTrainClaim(claim); }
         private IEnumerable<Claim> TrainClaims(string eventId)
         {
             if (eventId == null || !trainEventClaims.TryGetValue(eventId, out var ids)) yield break;
@@ -496,7 +505,7 @@ namespace Oxide.Plugins
         private void Status(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && !arg.IsAdmin) return;
-            arg.ReplyWith($"Ready={Ready()} MaintenanceIndex={MaintenanceReady()} Auto={settings.AutomaticScheduling} NextTier={ledger?.NextTier} Tier={Current?.Tier ?? ledger?.NextTier} Phase={Current?.Phase.ToString() ?? "none"} Bosses={Current?.Bosses.Count(x => !Current.DefeatedBosses.Contains(x)) ?? 0} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} TurretRepairs={turretCandidateRepairs} TurretRevocations={turretCandidateRemovals} DeploymentActive={trainDeployment != null} DeploymentSteps={trainDeployment?.Steps ?? 0} DeploymentPrepareMs={deploymentPreparationMilliseconds:F2} DeploymentMaxMs={maxDeploymentMilliseconds:F2} DeploymentNativeScanMs={deploymentNativeScanMilliseconds:F2} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
+            arg.ReplyWith($"Ready={Ready()} MaintenanceIndex={MaintenanceReady()} Auto={settings.AutomaticScheduling} NextTier={ledger?.NextTier} Tier={Current?.Tier ?? ledger?.NextTier} Phase={Current?.Phase.ToString() ?? "none"} Bosses={Current?.Bosses.Count(x => !Current.DefeatedBosses.Contains(x)) ?? 0} Remaining={Current?.Enemies.Count(x => !Current.Defeated.Contains(x)) ?? 0} TurretRepairs={turretCandidateRepairs} TurretRevocations={turretCandidateRemovals} CleanupPending={Current?.CleanupPending == true} CleanupRemaining={TrainCleanupCount(Current?.Id)} CleanupSteps={cleanupSteps} CleanupState={cleanupStatus} CleanupMaxMs={maximumCleanupMilliseconds:F2} DeploymentActive={trainDeployment != null} DeploymentSteps={trainDeployment?.Steps ?? 0} DeploymentPrepareMs={deploymentPreparationMilliseconds:F2} DeploymentMaxMs={maxDeploymentMilliseconds:F2} DeploymentNativeScanMs={deploymentNativeScanMilliseconds:F2} Next={ledger?.NextSpawn} LastEnd={ledger?.LastEndReason}");
         }
         [ConsoleCommand("armoredtrain.inspect")]
         private void Inspect(ConsoleSystem.Arg arg)
@@ -737,7 +746,7 @@ namespace Oxide.Plugins
         private double deploymentPreparationMilliseconds, maxDeploymentMilliseconds, deploymentNativeScanMilliseconds;
         private void StartEvent(string tier = null)
         {
-            if (unloading || spawning || trainDeployment != null || !Ready() || Current != null && Current.Phase != Phase.Closed) return;
+            if (unloading || spawning || trainDeployment != null || cleaning || ResumeTerminalTrainCleanup() || !Ready() || Current != null && Current.Phase != Phase.Closed) return;
             var spec = Rules.Spec(tier ?? ledger.NextTier ?? "normal"); if (spec == null) return;
             try
             {
@@ -1308,7 +1317,7 @@ namespace Oxide.Plugins
         }
         private void Tick()
         {
-            if (deploymentWorldFailed) return;
+            if (deploymentWorldFailed || ResumeTerminalTrainCleanup()) return;
             double now = Now, elapsed = Math.Max(0, now-lastTick); lastTick = now;
             if (!healthy) { StopTrain(); return; }
             try
@@ -1396,10 +1405,11 @@ namespace Oxide.Plugins
         }
         private void OnEntityKill(BaseNetworkable n)
         {
-            var e = n as BaseEntity; ForgetContainers(e); var c = Find(e); if (c == null || cleaning) return;
+            var e = n as BaseEntity; ForgetContainers(e); var c = Find(e); if (c == null) return;
+            if (c.Kind == Kind.Corpse || c.Kind == Kind.Bag) { QueueTrainBodyRetirement(c); return; }
+            if (cleaning) return;
             if (c.Kind == Kind.Crate && Current?.Id == c.EventId && Current.Phase == Phase.Looting && e is StorageContainer box && box.inventory != null && box.inventory.itemList.Count == 0)
             { Current.EmptyCrates.Add(c.Id); c.Dead = true; MarkTrainClaim(c); Save(); return; }
-            if (c.Kind == Kind.Corpse || c.Kind == Kind.Bag) { NextTick(() => { RemoveTrainClaim(c.Id, c); if (!ledger.Entities.ContainsKey(c.Id)) live.Remove(c.Id); Save(); }); return; }
             if (!c.Dead && !spawning && Current?.Id == c.EventId && Current.Phase != Phase.Closed)
             {
                 string eventId = c.EventId;
@@ -1407,6 +1417,18 @@ namespace Oxide.Plugins
                 Puts(reason);
                 NextTick(() => { if (Current?.Id == eventId && Current.Phase != Phase.Closed) Finish(reason); });
             }
+        }
+        private void QueueTrainBodyRetirement(Claim claim)
+        {
+            if (unloading || ledger == null) return;
+            var state = ledger; string epoch = ledger.Epoch, wipe = SaveRestore.WipeId, save = ledger.Save; ulong id = claim.Id;
+            DateTime birth = SaveRestore.SaveCreatedTime; var seed = World.Seed; var size = World.Size;
+            NextTick(() =>
+            {
+                if (unloading || !ReferenceEquals(instance, this) || !ReferenceEquals(ledger, state) || ledger.Epoch != epoch || ledger.Save != save || SaveRestore.WipeId != wipe ||
+                    SaveRestore.SaveCreatedTime != birth || World.Seed != seed || World.Size != size || !ledger.Entities.TryGetValue(id, out var current) || !ReferenceEquals(current, claim)) return;
+                RemoveTrainClaim(id, claim); if (!ledger.Entities.ContainsKey(id)) live.Remove(id); Save();
+            });
         }
         private object OnCorpsePopulate(NPCPlayer npc, NPCPlayerCorpse corpse)
         {
@@ -1769,10 +1791,11 @@ namespace Oxide.Plugins
             validate?.Invoke();
             nameMarker.transform.position = pos; nameMarker.SendNetworkUpdate(); lastMarker = Now; validate?.Invoke();
         }
-        private void RemoveMarkers()
+        private void RemoveMarkers(Action validate = null)
         {
-            if (radiusMarker != null && !radiusMarker.IsDestroyed) radiusMarker.Kill();
-            if (nameMarker != null && !nameMarker.IsDestroyed) nameMarker.Kill();
+            validate?.Invoke();
+            if (radiusMarker != null && !radiusMarker.IsDestroyed) { radiusMarker.Kill(); validate?.Invoke(); }
+            if (nameMarker != null && !nameMarker.IsDestroyed) { nameMarker.Kill(); validate?.Invoke(); }
             radiusMarker = null; nameMarker = null;
         }
         private void OnPluginLoaded(Plugin plugin)
@@ -1803,68 +1826,336 @@ namespace Oxide.Plugins
                 default: return "装甲列车因故结束，未取主箱物资已清理；有奖励疑问请联系管理员。";
             }
         }
+        // BEGIN TRAIN CLEANUP WORK -- local reuse of DomeEvent's bounded subtree cleanup.
+        private const int MaximumTrainCleanupClaims = 2048, MaximumTrainCleanupTree = 128;
+        private sealed class TrainCleanupNode
+        {
+            public BaseEntity Entity, Parent;
+            public Claim Claim;
+            public ulong Token, Id;
+            public string Prefab, EventId;
+            public int ChildCount, ChildIndex;
+            public readonly List<BaseEntity> Children = new List<BaseEntity>();
+        }
+        private sealed class TrainCleanup
+        {
+            public Ledger Ledger; public Session Run; public Plugin Combat;
+            public string Save, Wipe, Epoch; public long Birth; public uint Seed, Size;
+            public bool Scheduled, Failed, Executing, CombatRequested, CombatComplete, MaintenanceRequested, Maintaining;
+            public BaseEntity Radius, Name;
+            public int TreeIndex, Restarts, Descents, Stage;
+            public Claim Claim; public BaseEntity Entity; public ulong Id, Token; public string Prefab;
+            public readonly List<TrainCleanupNode> Tree = new List<TrainCleanupNode>();
+            public readonly HashSet<BaseEntity> Seen = new HashSet<BaseEntity>();
+        }
+        private TrainCleanup trainCleanup;
+        private long cleanupSteps;
+        private double maximumCleanupMilliseconds;
+        private string cleanupStatus = "idle";
+        private bool unloadFinalizing, cleanupDraining;
+        private int TrainCleanupCount(string eventId) => eventId != null && trainCleanupClaims.TryGetValue(eventId, out var claims) ? claims.Count : 0;
+        private TrainCleanup CaptureTrainCleanup() => ledger == null ? null : new TrainCleanup { Ledger = ledger, Run = Current, Combat = MobileEventCombat, Save = ledger.Save, Epoch = ledger.Epoch,
+            Wipe = SaveRestore.WipeId, Birth = SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks, Seed = World.Seed, Size = World.Size, Radius = radiusMarker, Name = nameMarker };
+        private bool TrainCleanupWorldMatches(TrainCleanup plan) => plan != null && ReferenceEquals(ledger, plan.Ledger) && ledger.Epoch == plan.Epoch && ledger.Save == plan.Save &&
+            SaveIdentity() == plan.Save && !string.IsNullOrEmpty(plan.Wipe) && SaveRestore.WipeId == plan.Wipe && SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks == plan.Birth && World.Seed == plan.Seed && World.Size == plan.Size;
+        private void RequireTrainCleanup(TrainCleanup plan)
+        {
+            if (!ReferenceEquals(instance, this) || !ReferenceEquals(trainCleanup, plan) || !ReferenceEquals(Current, plan.Run) || Current.Phase != Phase.Closed || !Current.CleanupPending || !TrainCleanupWorldMatches(plan))
+                throw new InvalidOperationException("Train cleanup context changed");
+            if ((!healthy || trainStorageFailed) && !plan.Maintaining) throw new System.IO.IOException("Train cleanup storage unavailable");
+        }
+        private void PauseTrainCleanup(TrainCleanup plan, Exception error)
+        {
+            if (!ReferenceEquals(trainCleanup, plan)) return;
+            plan.Failed = true; cleanupStatus = error.Message;
+            PrintError("Train cleanup paused; pending intent and exact ownership retained: " + error.Message);
+        }
+        private bool ResumeTerminalTrainCleanup()
+        {
+            if (Current?.Phase != Phase.Closed || !Current.CleanupPending && TrainCleanupCount(Current.Id) == 0) return false;
+            CleanupOwned(Current.Id); return true;
+        }
         private void Finish(string reason, bool maintenance = false)
         {
-            if (!TrainDeploymentWorldSafeToEnd()) return;
+            if (!TrainDeploymentWorldSafeToEnd() || trainCleanup != null && !TrainCleanupWorldMatches(trainCleanup)) return;
             CancelTrainDeployment();
-            if (ledger == null || Current?.Phase == Phase.Closed) return;
-            nextDeckCombatState.Clear(); deckCombatTargets.Clear();
-            ledger.LastEndReason = reason;
-            if (Current != null && Current.Phase != Phase.Closed)
+            if (ledger == null || Current == null) return;
+            if (Current.Phase != Phase.Closed)
             {
-                Puts("Finished train: " + reason + "; phase=" + Current.Phase + "; cars=" + Current.Cars.Count + "; enemies=" + Current.Enemies.Count + "; crates=" + Current.Crates.Count);
-                StopTrain(); Current.Phase = Phase.Closed; Save(); MobileEventCombat?.Call("EndEvent",Current.Id,maintenance); RemoveMarkers(); cleaning = true;
-                CleanupOwned(Current.Id);
-                PrintToChat(PlayerEndMessage(reason));
+                if (trainCleanup != null) return;
+                var plan = CaptureTrainCleanup(); trainCleanup = plan; cleaning = true;
+                Current.Phase = Phase.Closed; Current.CleanupPending = true; ledger.LastEndReason = reason;
+                nextDeckCombatState.Clear(); deckCombatTargets.Clear();
+                try
+                {
+                    if (!TrainCleanupWorldMatches(plan)) throw new InvalidOperationException("Train cleanup world unavailable");
+                    if (plan.Run.Cars.Count > 8 || plan.Run.Enemies.Count > 64 || plan.Run.Crates.Count > 16 || plan.Run.Bosses.Count > 8) throw new InvalidOperationException("Train cleanup roster capacity exceeded");
+                    // At most seven confirmed cars: stop motion before yielding. Damage and loot
+                    // hooks reject Closed immediately; all entity cleanup starts after durable intent.
+                    StopTrain(); RequireTrainCleanup(plan);
+                    if (!Save()) throw new System.IO.IOException("Train cleanup intent was not durable");
+                    Puts("Train cleanup requested: " + reason);
+                    ScheduleTrainCleanup(plan);
+                }
+                catch (Exception ex) { PauseTrainCleanup(plan, ex); }
             }
-            Schedule(); Save();
+            else if (Current.CleanupPending || TrainCleanupCount(Current.Id) != 0) CleanupOwned(Current.Id);
+            if (maintenance || unloading) DrainTrainCleanup();
         }
         private void CleanupOwned(string eventId)
         {
-            cleaning = true;
+            if (!healthy || trainStorageFailed || Current?.Phase != Phase.Closed || Current.Id != eventId || trainCleanup != null) return;
+            if (!Current.CleanupPending)
+            {
+                if (TrainCleanupCount(eventId) == 0) return;
+                Current.CleanupPending = true; if (!Save()) return;
+            }
+            var plan = CaptureTrainCleanup(); trainCleanup = plan; cleaning = true; cleanupStatus = "closing combat";
+            ScheduleTrainCleanup(plan);
+        }
+        private void ScheduleTrainCleanup(TrainCleanup plan)
+        {
+            if (unloading || plan.Scheduled || plan.Failed || !ReferenceEquals(trainCleanup, plan)) return;
+            plan.Scheduled = true;
+            timer.Once(.01f, () => { plan.Scheduled = false; ContinueTrainCleanup(plan); });
+        }
+        private BaseEntity ValidateTrainCleanupItem(TrainCleanup plan)
+        {
+            RequireTrainCleanup(plan); var c = plan.Claim;
+            if (!ledger.Entities.TryGetValue(plan.Id, out var current) || !ReferenceEquals(current, c) || c.Id != plan.Id || c.EventId != plan.Run.Id || c.Token != plan.Token || c.Prefab != plan.Prefab || c.Kind == Kind.Corpse || c.Kind == Kind.Bag)
+                throw new InvalidOperationException("Train cleanup claim replaced");
+            var entity = Entity(plan.Id);
+            if (!ReferenceEquals(entity, plan.Entity) && !(entity == null && (plan.Entity == null || plan.Entity.IsDestroyed))) throw new InvalidOperationException("Train cleanup native object replaced");
+            if (entity != null && (entity.net == null || entity.net.ID.Value != plan.Id || entity.OwnerID != plan.Token || entity.PrefabName != plan.Prefab || entity is BasePlayer real && !real.IsNpc))
+                throw new InvalidOperationException("Train cleanup native identity changed");
+            return entity;
+        }
+        private TrainCleanupNode CaptureTrainCleanupNode(BaseEntity entity)
+        {
+            var claim = Find(entity);
+            return new TrainCleanupNode { Entity = entity, Parent = entity.GetParentEntity(), Claim = claim, Token = entity.OwnerID, Prefab = entity.PrefabName,
+                Id = entity.net == null ? 0 : entity.net.ID.Value, EventId = claim?.EventId, ChildCount = entity.children == null ? 0 : entity.children.Count };
+        }
+        private void RestartTrainCleanupTree(TrainCleanup plan)
+        {
+            if (++plan.Restarts > 32) throw new InvalidOperationException("Train cleanup hierarchy keeps changing");
+            plan.Tree.Clear(); plan.Seen.Clear(); plan.TreeIndex = 0;
+        }
+        private void ResetTrainCleanupItem(TrainCleanup plan)
+        { plan.Claim = null; plan.Entity = null; plan.Tree.Clear(); plan.Seen.Clear(); plan.TreeIndex = 0; plan.Restarts = 0; plan.Stage = 0; }
+        private bool PrepareTrainCleanupTree(TrainCleanup plan)
+        {
+            if (plan.Tree.Count == 0) { plan.Tree.Add(CaptureTrainCleanupNode(plan.Entity)); plan.Seen.Add(plan.Entity); return false; }
+            if (plan.TreeIndex >= plan.Tree.Count) return true;
+            var node = plan.Tree[plan.TreeIndex]; var entity = node.Entity;
+            if (entity == null || entity.IsDestroyed || !ReferenceEquals(entity.GetParentEntity(), node.Parent) || (entity.children == null ? 0 : entity.children.Count) != node.ChildCount)
+            { RestartTrainCleanupTree(plan); return false; }
+            if (node.ChildCount > MaximumTrainCleanupTree) throw new InvalidOperationException("Train cleanup child limit exceeded");
+            if (node.ChildIndex == node.ChildCount) { plan.TreeIndex++; return false; }
+            var child = entity.children[node.ChildIndex++]; node.Children.Add(child);
+            if (child == null || child.IsDestroyed || !ReferenceEquals(child.GetParentEntity(), entity)) { RestartTrainCleanupTree(plan); return false; }
+            var claim = Find(child);
+            if (child is BasePlayer player && !player.IsNpc)
+            {
+                player.EnsureDismounted(); RequireTrainCleanup(plan); ValidateTrainCleanupItem(plan);
+                if (player.isMounted) throw new InvalidOperationException("Train cleanup rider could not dismount");
+                if (player.IsDestroyed || player.GetParentEntity() != null && !ReferenceEquals(player.GetParentEntity(), entity)) throw new InvalidOperationException("Train cleanup rider moved to another parent");
+                player.SetParent(null, true, true); RequireTrainCleanup(plan); ValidateTrainCleanupItem(plan);
+                player.SendNetworkUpdateImmediate(); RequireTrainCleanup(plan); ValidateTrainCleanupItem(plan);
+                if (player.IsDestroyed || player.isMounted || player.GetParentEntity() != null) throw new InvalidOperationException("Train cleanup rider did not detach");
+                RestartTrainCleanupTree(plan); return false;
+            }
+            // Keep the exact old loot object and its existing ownership even when an engine
+            // parenting trigger picked it up below an unregistered intermediate child.
+            if (claim?.Kind == Kind.Corpse || claim?.Kind == Kind.Bag || claim == null && (child is LootableCorpse || child is DroppedItemContainer || child is DroppedItem || child is StorageContainer || child.OwnerID != 0 && child.OwnerID != plan.Token))
+            {
+                if (claim != null && (!ledger.Entities.TryGetValue(claim.Id, out var current) || !ReferenceEquals(current, claim))) throw new InvalidOperationException("Retained train child claim changed");
+                child.SetParent(null, true, true); RequireTrainCleanup(plan); ValidateTrainCleanupItem(plan);
+                if (child.IsDestroyed || child.GetParentEntity() != null || !ReferenceEquals(Find(child), claim)) throw new InvalidOperationException("Retained train child did not detach");
+                RestartTrainCleanupTree(plan); return false;
+            }
+            if (claim != null)
+            {
+                if (claim.EventId != plan.Run.Id) throw new InvalidOperationException("Train cleanup contains another event's child");
+                if (!trainCleanupNodes.TryGetValue(claim.Id, out var queued) || !ReferenceEquals(queued.Value, claim)) throw new InvalidOperationException("Train child cleanup index missing");
+                if (++plan.Descents > MaximumTrainCleanupTree) throw new InvalidOperationException("Train registered child hierarchy limit or cycle");
+                var list = queued.List; list.Remove(queued); list.AddFirst(queued); ResetTrainCleanupItem(plan); return false;
+            }
+            if (child is BaseCombatEntity) throw new InvalidOperationException("Unregistered train child has gameplay ownership; retained");
+            if (plan.Tree.Count == MaximumTrainCleanupTree || !plan.Seen.Add(child)) throw new InvalidOperationException("Train cleanup tree limit or cycle");
+            plan.Tree.Add(CaptureTrainCleanupNode(child)); return false;
+        }
+        private bool ValidateTrainCleanupTree(TrainCleanup plan)
+        {
+            // One final bounded check rejects same-count child replacement before native
+            // recursive Kill. At most 128 native objects/127 edges are inspected here.
+            foreach (var node in plan.Tree)
+            {
+                var entity = node.Entity;
+                if (entity == null || entity.IsDestroyed || !ReferenceEquals(entity.GetParentEntity(), node.Parent) || (entity.children == null ? 0 : entity.children.Count) != node.ChildCount) return false;
+                if (entity.OwnerID != node.Token || entity.PrefabName != node.Prefab || (entity.net == null ? 0 : entity.net.ID.Value) != node.Id) throw new InvalidOperationException("Train child native identity changed");
+                if (!ReferenceEquals(Find(entity), node.Claim)) return false;
+                if (node.Claim != null && node.Claim.EventId != node.EventId) throw new InvalidOperationException("Train child event identity changed");
+                if (entity is BasePlayer player && !player.IsNpc) return false;
+                for (int i = 0; i < node.ChildCount; i++) if (!ReferenceEquals(entity.children[i], node.Children[i])) return false;
+            }
+            return true;
+        }
+        private void CompleteTrainCleanupItem(TrainCleanup plan)
+        {
+            RequireTrainCleanup(plan); var c = plan.Claim;
+            if (!ledger.Entities.TryGetValue(plan.Id, out var current) || !ReferenceEquals(current, c)) throw new InvalidOperationException("Train cleanup completion claim changed");
+            ForgetContainers(plan.Entity); RemoveTrainClaim(plan.Id, c);
+            if (live.TryGetValue(plan.Id, out var entity) && ReferenceEquals(entity, plan.Entity)) live.Remove(plan.Id);
+            if (!Save() && !plan.Maintaining) throw new System.IO.IOException("Train cleanup item retirement was not durable");
+            ResetTrainCleanupItem(plan); plan.Descents = 0;
+        }
+        private void ContinueTrainCleanup(TrainCleanup plan, bool maintenance = false)
+        {
+            if (!ReferenceEquals(trainCleanup, plan) || plan.Executing || plan.Failed || unloading && !maintenance) return;
+            if (!TrainCleanupWorldMatches(plan) || !ReferenceEquals(instance, this) || !ReferenceEquals(Current, plan.Run)) return;
+            if (!maintenance && SaveRestore.IsSaving) { ScheduleTrainCleanup(plan); return; }
+            // Waiting must not reserve the work slot needed by the companion's own queue.
+            if (!maintenance && !ReferenceEquals(MobileEventCombat, plan.Combat)) { PauseTrainCleanup(plan, new InvalidOperationException("Train cleanup combat component replaced")); return; }
+            if (plan.CombatRequested && !plan.CombatComplete && !maintenance)
+            {
+                object result;
+                try { result = plan.Combat?.Call("EventCleanupStatus", plan.Run.Id); }
+                catch (Exception ex) { PauseTrainCleanup(plan, ex); return; }
+                if (!TrainCleanupWorldMatches(plan) || !ReferenceEquals(Current, plan.Run) || !ReferenceEquals(instance, this)) return;
+                if (!(result is int status) || status < 0) { PauseTrainCleanup(plan, new InvalidOperationException("Train combat cleanup failed or unavailable")); return; }
+                if (status > 0) { cleanupStatus = "waiting for combat cleanup"; ScheduleTrainCleanup(plan); return; }
+                plan.CombatComplete = true;
+            }
+            if (!maintenance && !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleTrainCleanup(plan); return; }
+            var watch = System.Diagnostics.Stopwatch.StartNew(); plan.Executing = true;
             try
             {
-                    // Registered NPC corpses/bags outlive the encounter; never delete player remains.
-                    foreach (var c in TrainClaims(eventId).Where(c => c.Kind != Kind.Corpse && c.Kind != Kind.Bag).OrderBy(c => c.Kind == Kind.Engine || c.Kind == Kind.Wagon ? 1 : 0).ToArray())
-                    {
-                        var e = Entity(c.Id); if (e == null || Find(e) != c) continue;
-                        if (e is AutoTurret t) t.inventory.Clear();
-                        if (e is StorageContainer storage) storage.inventory.Clear();
-                        // Unparent people and historical NPC remains before removing a train platform.
-                        foreach (var child in e.children.ToArray())
-                        {
-                            if (child is BasePlayer player && !player.IsNpc) { player.EnsureDismounted(); player.SetParent(null,true,true); player.SendNetworkUpdateImmediate(); }
-                            else if (child is LootableCorpse || child is DroppedItemContainer || child is DroppedItem ||
-                                Find(child) == null && child.OwnerID != 0 && child.OwnerID != c.Token)
-                                child.SetParent(null,true,true);
-                        }
-                        e.Kill(); RemoveTrainClaim(c.Id, c); if (!ledger.Entities.ContainsKey(c.Id)) live.Remove(c.Id);
-                    }
+                RequireTrainCleanup(plan); cleanupSteps++;
+                if (TrainCleanupCount(plan.Run.Id) > MaximumTrainCleanupClaims) throw new InvalidOperationException("Train cleanup active claim limit exceeded");
+                if (!plan.CombatRequested)
+                {
+                    if (maintenance) plan.Combat?.Call("EndEvent", plan.Run.Id, true);
+                    else if (!(plan.Combat?.Call("QueueEventCleanup", plan.Run.Id, false) is bool accepted && accepted)) throw new InvalidOperationException("Train combat cleanup was not accepted");
+                    RequireTrainCleanup(plan); plan.CombatRequested = true; cleanupStatus = "removing current event"; return;
                 }
-            finally { cleaning = false; }
+                if (plan.Claim == null && trainCleanupClaims.TryGetValue(plan.Run.Id, out var claims) && claims.First != null)
+                {
+                    plan.Claim = claims.First.Value; plan.Id = plan.Claim.Id; plan.Entity = Entity(plan.Id); plan.Token = plan.Claim.Token; plan.Prefab = plan.Claim.Prefab;
+                    if (ValidateTrainCleanupItem(plan) == null) CompleteTrainCleanupItem(plan);
+                    return;
+                }
+                if (plan.Claim != null)
+                {
+                    var entity = ValidateTrainCleanupItem(plan);
+                    if (entity == null) { CompleteTrainCleanupItem(plan); return; }
+                    if (plan.Stage == 0)
+                    {
+                        // A native container clear can itself be expensive or reenter hooks.
+                        // It is its own shared unit, followed by a fresh subtree examination.
+                        if (entity is AutoTurret turret) { turret.SetTarget(null); RequireTrainCleanup(plan); ValidateTrainCleanupItem(plan); turret.SetIsOnline(false); RequireTrainCleanup(plan); ValidateTrainCleanupItem(plan); }
+                        if (entity is StorageContainer storage) { storage.inventory?.Clear(); RequireTrainCleanup(plan); ValidateTrainCleanupItem(plan); }
+                        plan.Stage = 1; return;
+                    }
+                    if (!PrepareTrainCleanupTree(plan)) return;
+                    if (!ValidateTrainCleanupTree(plan)) { RestartTrainCleanupTree(plan); return; }
+                    ValidateTrainCleanupItem(plan); entity.Kill(); RequireTrainCleanup(plan);
+                    if (!entity.IsDestroyed) throw new InvalidOperationException("Train native cleanup Kill did not complete");
+                    CompleteTrainCleanupItem(plan); return;
+                }
+                if (radiusMarker != null && !ReferenceEquals(radiusMarker, plan.Radius) || nameMarker != null && !ReferenceEquals(nameMarker, plan.Name)) throw new InvalidOperationException("Train cleanup marker replaced");
+                if (plan.Radius != null && !plan.Radius.IsDestroyed)
+                { var marker = plan.Radius; marker.Kill(); RequireTrainCleanup(plan); if (!marker.IsDestroyed) throw new InvalidOperationException("Train radius marker cleanup failed"); if (ReferenceEquals(radiusMarker, marker)) radiusMarker = null; return; }
+                if (plan.Name != null && !plan.Name.IsDestroyed)
+                { var marker = plan.Name; marker.Kill(); RequireTrainCleanup(plan); if (!marker.IsDestroyed) throw new InvalidOperationException("Train name marker cleanup failed"); if (ReferenceEquals(nameMarker, marker)) nameMarker = null; return; }
+                double next = ledger.NextSpawn; string tier = ledger.NextTier; bool announced = ledger.Announced;
+                plan.Run.CleanupPending = false; Schedule();
+                if (!Save())
+                {
+                    if (ReferenceEquals(Current, plan.Run) && TrainCleanupWorldMatches(plan))
+                    { plan.Run.CleanupPending = true; ledger.NextSpawn = next; ledger.NextTier = tier; ledger.Announced = announced; }
+                    throw new System.IO.IOException("Train cleanup completion was not durable");
+                }
+                trainCleanup = null; cleaning = false; cleanupStatus = "complete";
+                if (!maintenance) PrintToChat(PlayerEndMessage(ledger.LastEndReason));
+            }
+            catch (Exception ex) { PauseTrainCleanup(plan, ex); }
+            finally
+            {
+                plan.Executing = false; maximumCleanupMilliseconds = Math.Max(maximumCleanupMilliseconds, watch.Elapsed.TotalMilliseconds);
+                if (unloading && plan.MaintenanceRequested && !cleanupDraining && ReferenceEquals(instance, this)) { DrainTrainCleanup(); FinalizeTrainUnload(); }
+                else if (!maintenance && ReferenceEquals(trainCleanup, plan)) ScheduleTrainCleanup(plan);
+            }
         }
+        private void DrainTrainCleanup()
+        {
+            var plan = trainCleanup; if (plan == null || cleanupDraining) return;
+            if (plan.Executing) { plan.MaintenanceRequested = true; return; }
+            if (!TrainCleanupWorldMatches(plan) || !ReferenceEquals(Current, plan.Run) || !ReferenceEquals(instance, this)) return;
+            cleanupDraining = true; plan.Maintaining = true; plan.Failed = false;
+            try
+            {
+                // Maintenance retains the existing synchronous exception: remove hostile objects
+                // before protection hooks disappear. Do not wait on a stopped companion queue.
+                if (plan.CombatRequested)
+                {
+                    plan.Executing = true;
+                    try { plan.Combat?.Call("EndEvent", plan.Run.Id, true); }
+                    finally { plan.Executing = false; }
+                    if (!TrainCleanupWorldMatches(plan) || !ReferenceEquals(Current, plan.Run) || !ReferenceEquals(instance, this)) return;
+                }
+                int work = 0;
+                while (ReferenceEquals(trainCleanup, plan) && !plan.Failed && ReferenceEquals(Current, plan.Run) && ReferenceEquals(instance, this) && TrainCleanupWorldMatches(plan))
+                {
+                    if (++work > MaximumTrainCleanupClaims * (MaximumTrainCleanupTree * 3 + 8) + 4096)
+                    { PauseTrainCleanup(plan, new InvalidOperationException("Train maintenance cleanup work limit exceeded")); return; }
+                    ContinueTrainCleanup(plan, true);
+                }
+            }
+            catch (Exception ex) { PauseTrainCleanup(plan, ex); }
+            finally { cleanupDraining = false; }
+        }
+        // END TRAIN CLEANUP WORK
         private void Unload()
         {
+            if (unloadFinalizing) return;
             unloading = true;
-            if (!TrainDeploymentWorldSafeToEnd()) { harmony?.UnpatchAll(PatchId); instance = null; return; }
+            if (!TrainDeploymentWorldSafeToEnd() || trainCleanup != null && !TrainCleanupWorldMatches(trainCleanup)) { if (ReferenceEquals(instance, this)) { harmony?.UnpatchAll(PatchId); instance = null; } return; }
             CancelTrainDeployment();
+            Finish("装甲列车插件维护：本场撤离，未取活动物资清除", true);
+            if (trainCleanup?.Executing == true) { trainCleanup.MaintenanceRequested = true; return; }
+            DrainTrainCleanup(); FinalizeTrainUnload();
+        }
+        private void FinalizeTrainUnload()
+        {
+            if (unloadFinalizing || !ReferenceEquals(instance, this)) return;
+            unloadFinalizing = true;
             containerOwners.Clear(); entityContainers.Clear();
-            // Owner-approved maintenance policy: abort, delete unclaimed event loot, never delete player belongings.
-            Finish("装甲列车插件维护：本场撤离，未取活动物资清除",true); RemoveMarkers();
             cleaning = true;
             try
             {
-                if(ledger!=null) foreach(var eventId in TrainMaintenanceEvents()) MobileEventCombat?.Call("EndEvent",eventId,true);
+                if (trainCleanup != null && !TrainCleanupWorldMatches(trainCleanup)) return;
+                var context = trainCleanup ?? CaptureTrainCleanup();
+                Action validate = () => { if (!ReferenceEquals(instance, this) || context != null && (!TrainCleanupWorldMatches(context) || !ReferenceEquals(Current, context.Run))) throw new InvalidOperationException("Train maintenance context changed"); };
+                RemoveMarkers(validate);
+                if (ledger != null) foreach (var eventId in TrainMaintenanceEvents()) { MobileEventCombat?.Call("EndEvent", eventId, true); validate(); }
+                // Owner-approved existing maintenance policy removes remaining NPC corpse loot.
                 if (ledger != null) foreach (var c in trainBodies.Select(id => ledger.Entities.TryGetValue(id, out var claim) ? claim : null).Where(c => c != null && (c.Kind == Kind.Corpse || c.Kind == Kind.Bag)).ToArray())
                 {
-                    var e = Entity(c.Id); if (e == null || Find(e) != c) continue;
-                    if (e is LootableCorpse corpse) { corpse.blockBagDrop = true; if (corpse.containers != null) foreach (var container in corpse.containers) container?.Clear(); }
-                    if (e is DroppedItemContainer bag) bag.inventory?.Clear();
-                    e.Kill(); RemoveTrainClaim(c.Id, c); if (!ledger.Entities.ContainsKey(c.Id)) live.Remove(c.Id);
+                    validate(); var e = Entity(c.Id); if (e == null || Find(e) != c) continue;
+                    if (e is LootableCorpse corpse) { corpse.blockBagDrop = true; if (corpse.containers != null) foreach (var container in corpse.containers) { container?.Clear(); validate(); } }
+                    if (e is DroppedItemContainer bag) { bag.inventory?.Clear(); validate(); }
+                    if (!ReferenceEquals(Find(e), c)) throw new InvalidOperationException("Train maintenance body identity changed");
+                    e.Kill(); validate(); RemoveTrainClaim(c.Id, c); if (!ledger.Entities.ContainsKey(c.Id)) live.Remove(c.Id);
                 }
                 CheckpointTrain(true);
             }
-            finally { cleaning = false; harmony?.UnpatchAll(PatchId); trainEventClaims.Clear(); trainBodies.Clear(); instance = null; }
+            catch (Exception ex) { PrintError("Train maintenance cleanup retained unfinished ownership: " + ex.Message); }
+            finally
+            {
+                cleaning = false; if (ReferenceEquals(instance, this)) harmony?.UnpatchAll(PatchId); trainEventClaims.Clear(); trainBodies.Clear(); trainCleanupClaims.Clear(); trainCleanupNodes.Clear();
+                if (ReferenceEquals(instance, this)) instance = null;
+            }
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
