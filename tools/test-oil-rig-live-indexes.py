@@ -16,7 +16,7 @@ static class SaveRestore{public static string WipeId="world-a";}
 class CountingList<T>:List<T>{public static long Visits;public new IEnumerator<T> GetEnumerator(){foreach(var item in (List<T>)this){Visits++;yield return item;}}}
 class BaseEntity{}class HumanNPC:BaseEntity{public bool Dead;public bool IsDead()=>Dead;}
 class Test{
- State data=new();Dictionary<string,int> runPositions=new();Dictionary<ulong,OwnedEntity> owned=new();Dictionary<ulong,BaseEntity> actors=new();BaseEntity Find(ulong id)=>actors.TryGetValue(id,out var actor)?actor:null;BaseEntity Matching(Run r,EntityRecord record)=>Find(record.Id);
+ State data=new();Dictionary<string,int> runPositions=new();Dictionary<ulong,OwnedEntity> owned=new();LinkedList<OwnedEntity> ownedSweep=new();Dictionary<ulong,BaseEntity> actors=new();BaseEntity Find(ulong id)=>actors.TryGetValue(id,out var actor)?actor:null;BaseEntity Matching(Run r,EntityRecord record)=>Find(record.Id);
  MEMBERS
  static int checks;static void Check(bool yes,string message){checks++;if(!yes)throw new Exception(message);}
  Run Add(string id,ulong owner=1){var r=new Run{Id=id,MapId="world-a",Owner=owner,Members=new(){owner},Progress=new Progress{Phase=Phase.Prepared,TimedSurvival=true}};runPositions.Add(id,data.Runs.Count);data.Runs.Add(r);IndexRunViews(r);return r;}

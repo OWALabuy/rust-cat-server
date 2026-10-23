@@ -23,7 +23,7 @@ class HumanNPC:BaseEntity{public bool Dead;public bool IsDead()=>Dead;}
 static class SaveRestore{public static string WipeId="world-a";}
 class CountingList<T>:List<T>,IEnumerable<T>{public static int Visits;public new IEnumerator<T> GetEnumerator(){foreach(var item in (List<T>)this){Visits++;yield return item;}}IEnumerator<T> IEnumerable<T>.GetEnumerator()=>GetEnumerator();}
 class Test{
- State data=new();Dictionary<ulong,OwnedEntity> owned=new();Dictionary<ulong,BaseEntity> world=new();Dictionary<string,Run> activeRuns=new();int Finds;
+ State data=new();Dictionary<ulong,OwnedEntity> owned=new();LinkedList<OwnedEntity> ownedSweep=new();Dictionary<ulong,BaseEntity> world=new();Dictionary<string,Run> activeRuns=new();int Finds;
  BaseEntity Find(ulong id){Finds++;return world.TryGetValue(id,out var entity)?entity:null;}
  MEMBERS
  static int checks;static void Check(bool yes,string why){if(!yes)throw new Exception(why);checks++;}
@@ -42,7 +42,7 @@ class Test{
  var main=p.Entity(3,"native-main",0);p.Record(r,main,"main");Check(p.Claim(main)==r,"native main crate keeps native owner while matching recorded position");main.transform.position=new Vector3(2,0,0);Check(p.Claim(main)==null,"moved native main crate is rejected");main.transform.position=new Vector3();r.NativeReleased=true;Check(p.Claim(main)==null,"released native main crate loses event claim");r.NativeReleased=false;
  var replacement=p.NewRun("replacement",9);var newer=p.Entity(1,"npc",9);p.Record(replacement,newer,"npc");p.ForgetOwned(r,1);Check(p.Claim(newer)==replacement&&p.OwnedRecord(r,1)==null,"late cleanup from old run cannot remove ownership of replacement native ID");p.ForgetOwned(replacement,1);Check(p.Claim(newer)==null,"exact owner cleanup retires its record lookup");
  var saved=JsonConvert.SerializeObject(p.data);Check(!saved.Contains("OwnedEntity")&&!saved.Contains("EntityIndex"),"runtime ownership view adds no persistent copies or schema fields");p.data=JsonConvert.DeserializeObject<State>(saved);p.RestoreOwnedRecords();var restored=p.data.Runs.Single(x=>x.Id=="replacement");Check(p.Claim(newer)==restored&&p.OwnedRecord(replacement,1)==null,"cold reconstruction points to deserialized current run and record instances");
- p.owned.Clear();Check(p.Claim(newer)==null,"unload clears exact ownership references");
+ p.ClearOwnedClaims();Check(p.Claim(newer)==null&&p.ownedSweep.Count==0,"unload clears exact ownership references");
  Console.WriteLine("PASS: "+checks+" production rig ownership/record/history/recovery/replacement checks beside 100000 entity records");
  }
 }
@@ -56,7 +56,7 @@ def main():
     source = (ROOT / 'src/plugins/OilRigWaves.cs').read_text()
     pieces = [source.split('// BEGIN PURE EVENT RULES')[1].split('\n', 1)[1].split('// END PURE EVENT RULES')[0]]
     pieces += [helper.member(source, 'private sealed class ' + n) for n in ('Point', 'Layout', 'EntityRecord', 'Run', 'State', 'OwnedEntity')]
-    for name in ('Matching', 'Claim', 'OwnedRecord', 'RememberOwned', 'ForgetOwned', 'RestoreOwnedRecords', 'Record', 'Enemy'):
+    for name in ('Matching', 'Claim', 'OwnedRecord', 'RememberOwned', 'ForgetOwned', 'RestoreOwnedRecords', 'ClearOwnedClaims', 'Record', 'Enemy'):
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
     program = CODE.replace(' MEMBERS', '\n'.join(pieces)).replace('public List<EntityRecord> Entities = new List<EntityRecord>();', 'public CountingList<EntityRecord> Entities = new CountingList<EntityRecord>();')

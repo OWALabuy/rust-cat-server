@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.3.6")]
+    [Info("OilRigWaves", "OWALabuy", "0.3.7")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -36,8 +36,16 @@ namespace Oxide.Plugins
             public HashSet<Item> Items;
         }
         private static CorpseDropContext corpseDrop;
-        private sealed class OwnedEntity { public Run Run; public EntityRecord Record; }
+        private sealed class OwnedEntity { public Run Run; public EntityRecord Record; public ulong Id; public LinkedListNode<OwnedEntity> SweepNode; }
         private readonly Dictionary<ulong, OwnedEntity> owned = new Dictionary<ulong, OwnedEntity>();
+        // BEGIN RIG OWNERSHIP SWEEP FIELDS -- one runtime node per existing ownership claim.
+        private readonly LinkedList<OwnedEntity> ownedSweep = new LinkedList<OwnedEntity>();
+        private readonly System.Diagnostics.Stopwatch ownedSweepClock = new System.Diagnostics.Stopwatch();
+        private long ownedSweepVisits, ownedSweepRetired;
+        private double ownedSweepMaxMs, nextOwnedSweepWarning;
+        private int ownedSweepLastVisits;
+        private bool ownedSweeping;
+        // END RIG OWNERSHIP SWEEP FIELDS
         private readonly HashSet<string> startingSites = new HashSet<string>();
         private readonly Dictionary<string, Run> sites = new Dictionary<string, Run>();
         private readonly HashSet<ulong> displayed = new HashSet<ulong>();
@@ -720,12 +728,61 @@ namespace Oxide.Plugins
         private EntityRecord OwnedRecord(Run r, ulong id, string kind = null)
         { return owned.TryGetValue(id, out var owner) && ReferenceEquals(owner.Run, r) && (kind == null || owner.Record.Kind == kind) ? owner.Record : null; }
         private void RememberOwned(Run r, EntityRecord record)
-        { owned[record.Id] = new OwnedEntity { Run = r, Record = record }; }
+        {
+            if (owned.TryGetValue(record.Id, out var previous))
+            {
+                if (ReferenceEquals(previous.Run, r) && ReferenceEquals(previous.Record, record)) return;
+                ownedSweep.Remove(previous.SweepNode);
+            }
+            var owner = new OwnedEntity { Run = r, Record = record, Id = record.Id };
+            owner.SweepNode = ownedSweep.AddLast(owner); owned[record.Id] = owner;
+        }
         private void ForgetOwned(Run r, ulong id)
-        { if (owned.TryGetValue(id, out var owner) && ReferenceEquals(owner.Run, r)) owned.Remove(id); }
+        {
+            if (!owned.TryGetValue(id, out var owner) || !ReferenceEquals(owner.Run, r)) return;
+            owned.Remove(id); ownedSweep.Remove(owner.SweepNode);
+        }
+        // BEGIN RIG OWNERSHIP SWEEP -- pure runtime retirement; durable claims are preserved.
+        private void PruneOwned()
+        {
+            if (ownedSweeping) return;
+            ownedSweepLastVisits = 0;
+            if (unloading || data == null || !ReferenceEquals(instance, this) || !Rules.SameMap(data.MapId, SaveRestore.WipeId)) return;
+            var state = data; string epoch = data.Epoch, map = SaveRestore.WipeId;
+            DateTime created = SaveRestore.SaveCreatedTime; var seed = global::World.Seed; var size = global::World.Size;
+            int remaining = Math.Min(128, ownedSweep.Count);
+            ownedSweeping = true;
+            var watch = ownedSweepClock; watch.Restart();
+            try
+            {
+                while (remaining-- > 0 && ownedSweep.First != null)
+                {
+                    // Advance before native lookup: deletion, replacement or failure cannot starve later claims.
+                    var node = ownedSweep.First; var owner = node.Value;
+                    ownedSweep.RemoveFirst(); ownedSweep.AddLast(node);
+                    ownedSweepLastVisits++; ownedSweepVisits++;
+                    ulong id = owner.Id;
+                    var entity = Find(id);
+                    // A native boundary may unload, change worlds or replace this exact ownership.
+                    if (unloading || !ReferenceEquals(instance, this) || !ReferenceEquals(data, state) || data.Epoch != epoch ||
+                        SaveRestore.WipeId != map || SaveRestore.SaveCreatedTime != created || global::World.Seed != seed || global::World.Size != size) return;
+                    if (entity == null && owned.TryGetValue(id, out var current) && ReferenceEquals(current, owner))
+                    { ForgetOwned(owner.Run, id); ownedSweepRetired++; }
+                    if (watch.Elapsed.TotalMilliseconds >= 2) break;
+                }
+            }
+            catch (Exception error)
+            {
+                if (Now >= nextOwnedSweepWarning)
+                { nextOwnedSweepWarning = Now + 30; PrintWarning("Oil-rig ownership sweep paused; claims preserved: " + error.Message); }
+            }
+            finally { watch.Stop(); ownedSweepMaxMs = Math.Max(ownedSweepMaxMs, watch.Elapsed.TotalMilliseconds); ownedSweeping = false; }
+        }
+        // END RIG OWNERSHIP SWEEP
+        private void ClearOwnedClaims() { owned.Clear(); ownedSweep.Clear(); }
         private void RestoreOwnedRecords()
         {
-            owned.Clear();
+            ClearOwnedClaims();
             foreach (var r in data.Runs)
                 if (Rules.SameMap(r.MapId, SaveRestore.WipeId))
                     foreach (var record in r.Entities) if (Matching(r, record) != null) RememberOwned(r, record);
@@ -1461,7 +1518,7 @@ namespace Oxide.Plugins
             foreach (var uid in displayed.ToArray())
                 if (!memberRuns.ContainsKey(uid)) { var p = BasePlayer.FindByID(uid); if (p != null) CuiHelper.DestroyUi(p, UiName); displayed.Remove(uid); }
             // Tombstones and corpse claims survive scene end until entities disappear naturally.
-            foreach (var pair in owned.ToArray()) if (Find(pair.Key) == null) owned.Remove(pair.Key);
+            PruneOwned();
         }
         private void Settle(Run r)
         {
@@ -2016,6 +2073,8 @@ namespace Oxide.Plugins
                         crates = r.Entities.Where(x => x.Kind == "crate" || x.Kind == "main").Select(x => new { kind = x.Kind, emptyOnRemoval = x.EmptyOnRemoval, remainingItems = RemainingRewardItems(r, x) }).ToArray() }).ToArray(),
                 retainedEnemyScenes = data?.Runs?.Count(r => r.Progress.TimedSurvival && !r.RadiationCleaned && r.Progress.Phase == Phase.Finished) ?? 0,
                 pendingEnemyCleanup = data?.Runs?.Count(r => r.RadiationCleanupPending) ?? 0,
+                ownershipClaims = owned.Count, ownershipSweepQueued = ownedSweep.Count, ownedSweepLastVisits, ownedSweepVisits,
+                ownedSweepRetired, ownershipSweepMaxSliceMs = ownedSweepMaxMs,
                 refundQueuedOwners = refundQueuedOwners.Count, refundsCompleted, refundMaxSliceMs = refundMaxMs,
                 pendingDispatches = dispatches.Count, dispatchCompleted, dispatchSlices, dispatchVehicleVisits, dispatchMapFault,
                 dispatchMaxSliceMs = dispatchMaxMs, dispatchPreparationMaxSliceMs = dispatchPreparationMaxMs
@@ -2073,7 +2132,7 @@ namespace Oxide.Plugins
             {
                 StopDispatches(); ClearNativeCandidates();
                 try { patches?.UnpatchAll(PatchId); }
-                finally { patches = null; patchReady = false; instance = null; owned.Clear(); }
+                finally { patches = null; patchReady = false; instance = null; ClearOwnedClaims(); }
             }
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
