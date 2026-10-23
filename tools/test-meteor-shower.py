@@ -50,6 +50,9 @@ for name in ('ValidateAudit', 'IndexReceipt', 'IndexTicket', 'RebuildAuditIndexe
 for name in ('PowderBudget', 'PowderAvailable', 'ReceiptCertain', 'ReceiptResolved', 'Tier', 'C4Required', 'FlightPoint', 'Gap'):
     parts.append(re.search(r'^        private (?:static )?[^\n]+\b' + name + r'\([^;]+;', SOURCE, re.M).group())
 
+parts.append(SOURCE.split('// BEGIN METEOR CHARGE INDEX')[1].split('// END METEOR CHARGE INDEX')[0])
+parts.append(SOURCE.split('// BEGIN METEOR NODE INDEX')[1].split('// END METEOR NODE INDEX')[0].split('        private Node Find')[0])
+parts.append(extract(r'^        private void OnPlayerConnected\('))
 for marker_const in ('PowderItem', 'NameMarkerPrefab', 'RadiusMarkerPrefab'):
     parts.append(re.search(r'^        private const string ' + marker_const + r' = [^;]+;', SOURCE, re.M).group())
 
@@ -67,6 +70,7 @@ for helper in ('Say', 'Broadcast'):
 for helper in ('Text', 'Reply'):
     parts.append(re.search(r'^        private (?:string|void) ' + helper + r'\([^;]+;', SOURCE, re.M).group())
 stubs = base.STUBS.replace('MeteorShowerPrototype', 'MeteorShower')
+stubs = stubs.replace('public static BasePlayer FindByID(ulong id)=>activePlayerList.FirstOrDefault(p=>p.userID==id);public static BasePlayer FindSleeping(ulong id)=>null;', 'public static int OwnerLookups;public static BasePlayer FindByID(ulong id){OwnerLookups++;return activePlayerList.FirstOrDefault(p=>p.userID==id);}public static BasePlayer FindSleeping(ulong id){OwnerLookups++;return null;}')
 stubs = stubs.replace('using System;', 'using System;using System.IO;')
 stubs = stubs.replace('public Store DataFileSystem=', 'public string DataDirectory;public Store DataFileSystem=')
 stubs = stubs.replace('namespace Newtonsoft.Json { class JsonPropertyAttribute : Attribute { public JsonPropertyAttribute(string s) {} } }', '')
@@ -115,6 +119,7 @@ stubs += '''
 stubs = stubs.replace('class MeteorShower {', 'static class ConVar {public static class Server {public static int seed=42,worldsize=4000;}}static class World{public static int Seed=42,Size=4000;}static class SaveRestore {public static string WipeId="current-save";public static DateTime SaveCreatedTime=new DateTime(2026,10,3,0,0,0,DateTimeKind.Utc);}\nclass MeteorShower {')
 # Reuse actual-core regression scenarios; fixture reset is isolated from live data.
 tests = base.TESTS[:base.TESTS.index(' static void Main(){')].replace('MeteorShowerPrototype', 'MeteorShower')
+tests = tests.replace('t.nodes.Add(n.Id,n);', 't.IndexNode(n);').replace('t.nodes.Add(node.Id,node);', 't.IndexNode(node);')
 tests = tests.replace('Time.realtimeSinceStartup=0;Interface.', 'Time.realtimeSinceStartup=0;BasePlayer.activePlayerList.Clear();VendingMachineMapMarker.FailSpawn=false;Snapshots.Clear();BaseNetworkable.serverEntities.Clear();GameManager.server.AutoFactory=false;Interface.')
 tests = tests.replace('Time.realtimeSinceStartup=0;', 'Interface.Oxide.DataDirectory=Path.Combine(FixtureRoot,Guid.NewGuid().ToString());Time.realtimeSinceStartup=0;')
 tests = tests.replace('模拟返还', 'simulated refund')
@@ -273,7 +278,12 @@ tests += r'''
   x=Boot(true);x.BeginWave(true,true);x.SiteFilter=point=>{System.Threading.Thread.Sleep(4);return false;};x.TickFrame();Check(x.searchAttempts==1,"slow native candidate prevents a second candidate in the same slice");x.PlanTick();x.timer.Frame(false);Check(x.searchAttempts==1,"slow candidate budget cannot reset in the same frame");x.timer.Frame();Check(x.searchAttempts==2,"pending candidate resumes on next frame");
   for(int i=0;i<100;i++)x.timer.Frame();Check(x.searchAttempts==x.settings.CandidatesPerTick&&x.timer.OnceQueue.Count==0,"deferred slices preserve configured per-tick candidate ceiling");x.TickFrame();Check(x.searchAttempts==x.settings.CandidatesPerTick+1,"next event tick replenishes quota once");int attempts=x.searchAttempts;x.Unload();x.timer.Frame();Check(x.searchAttempts==attempts&&x.planningGrid==null,"unload retires cached scene and pending planning callbacks");
  }
- static void Main(){try{SettlementChecks();WearChecks();FinishChecks();EventChecks();PowderChecks();ToolHintChecks();PlanningBudgetChecks();Console.WriteLine(checks+" production meteor shower checks passed (stand-ins; not game acceptance).");}finally{if(Directory.Exists(FixtureRoot))Directory.Delete(FixtureRoot,true);}}
+ static void ExactIndexChecks(){
+ var t=Boot(true);var node=NewNode(t,"stone",10);var original=node.Ore;Check(t.Find(original)==node&&t.oreNodes.Count==1,"real node spawn installs exact managed ore index before native spawn callbacks");for(int i=0;i<100000;i++)if(t.Find(new BaseEntity())!=null)throw new Exception("foreign object claimed");Check(t.Find(new OreResourceEntity())==null&&t.oreNodes.Count==1,"100000 unrelated global-hook objects never enter the active ore index");t.nodes.Remove(node.Id);Check(t.Find(original)==null,"temporarily hidden planner node cannot be claimed through stale ore index");t.nodes[node.Id]=node;Check(t.Find(original)==node,"restoring planner visibility reuses the exact identity");original.Kill();t.OnEntityKill(original);Check(t.oreNodes.Count==0&&t.nodes.Count==0,"native ore destruction retires both exact indexes");
+ var indexed=Boot(true);var indexedNode=NewNode(indexed,"stone",10);var a=new BasePlayer{userID=7};var b=new BasePlayer{userID=8};var first=Attach(indexed,indexedNode,a);var second=Attach(indexed,indexedNode,a);var third=Attach(indexed,indexedNode,b);Check(indexed.chargeOrder.Count==3&&indexed.chargeOwners[7]==2&&indexed.chargeOwners[8]==1&&indexed.NodeChargeSnapshot(indexedNode).Length==3,"native attachment populates exact node and current-owner indexes");indexed.charges[first].Consumed=true;indexed.ConsumeChargeOwner(first);indexed.ConsumeChargeOwner(first);Check(indexed.chargeOwners[7]==1,"repeat consumption retires exactly one current owner slot");indexed.RetireCharge(first,indexed.charges[first],false);Check(indexed.chargeOrder.Count==2&&indexed.chargeSlots.Count==2&&indexed.chargeOwners[7]==1,"exact retirement does not decrement a consumed owner twice");indexed.RemoveNode(indexedNode);Check(indexed.chargeOrder.Count==0&&indexed.nodeCharges.Count==0&&indexed.chargeSlots.Count==0&&indexed.chargeOwners.Count==0,"node cleanup retires all linked charge identities and current owners");
+ var charge=new Charge{Owner=987654,LastPosition=new Vector3(4,5,6)};BasePlayer.OwnerLookups=0;for(int i=0;i<10000;i++)t.ActorFor(charge);Check(BasePlayer.OwnerLookups==2,"10000 missing-owner charges share one active/sleeping player lookup per retry interval");var actor=t.actors[charge.Owner];var connected=new BasePlayer{userID=charge.Owner};t.OnPlayerConnected(connected);Check(ReferenceEquals(t.ActorFor(charge).Player,connected)&&BasePlayer.OwnerLookups==2,"connection event replaces exact actor identity without another global lookup");connected.IsDestroyed=true;Time.realtimeSinceStartup+=2;t.ActorFor(charge);Check(BasePlayer.OwnerLookups==4,"destroyed actor allows one bounded identity refresh after the retry interval");
+ }
+ static void Main(){try{ExactIndexChecks();SettlementChecks();WearChecks();FinishChecks();EventChecks();PowderChecks();ToolHintChecks();PlanningBudgetChecks();Console.WriteLine(checks+" production meteor shower checks passed (stand-ins; not game acceptance).");}finally{if(Directory.Exists(FixtureRoot))Directory.Delete(FixtureRoot,true);}}
 }
 '''
 

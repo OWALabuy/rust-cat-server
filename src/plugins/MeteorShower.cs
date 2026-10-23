@@ -165,6 +165,7 @@ namespace Oxide.Plugins
             public PlayerCorpse Corpse;
             public Vector3 LastPosition, DeathPosition;
             public bool Dead;
+            public float NextResolveAt;
         }
         private sealed class Receipt
         {
@@ -454,7 +455,56 @@ namespace Oxide.Plugins
             harmony?.UnpatchAll(PatchId);
             if (ReferenceEquals(instance, this)) instance = null;
         }
-        private Node Find(BaseEntity entity) => entity == null ? null : nodes.Values.FirstOrDefault(n => ReferenceEquals(n.Ore, entity));
+        // BEGIN METEOR NODE INDEX
+        private readonly Dictionary<OreResourceEntity, Node> oreNodes = new Dictionary<OreResourceEntity, Node>();
+        private void IndexNode(Node node)
+        {
+            nodes.Add(node.Id, node); oreNodes.Add(node.Ore, node);
+        }
+        private Node Find(BaseEntity entity) => entity is OreResourceEntity ore && oreNodes.TryGetValue(ore, out var node) &&
+            ReferenceEquals(node.Ore, ore) && nodes.TryGetValue(node.Id, out var current) && ReferenceEquals(node, current) ? node : null;
+        // END METEOR NODE INDEX
+        // BEGIN METEOR CHARGE INDEX
+        private sealed class ChargeSlot
+        {
+            public TimedExplosive Entity; public Charge Charge; public bool ActiveOwner;
+            public LinkedListNode<ChargeSlot> All, Node;
+        }
+        private readonly LinkedList<ChargeSlot> chargeOrder = new LinkedList<ChargeSlot>();
+        private readonly Dictionary<TimedExplosive, ChargeSlot> chargeSlots = new Dictionary<TimedExplosive, ChargeSlot>();
+        private readonly Dictionary<Node, LinkedList<ChargeSlot>> nodeCharges = new Dictionary<Node, LinkedList<ChargeSlot>>();
+        private readonly Dictionary<ulong, int> chargeOwners = new Dictionary<ulong, int>();
+        private void IndexCharge(TimedExplosive entity, Charge charge)
+        {
+            charges.Add(entity, charge);
+            var slot = new ChargeSlot { Entity = entity, Charge = charge, ActiveOwner = charge.OwnerBound && !charge.Consumed };
+            slot.All = chargeOrder.AddLast(slot);
+            if (!nodeCharges.TryGetValue(charge.Node, out var list)) nodeCharges.Add(charge.Node, list = new LinkedList<ChargeSlot>());
+            slot.Node = list.AddLast(slot); chargeSlots.Add(entity, slot);
+            if (slot.ActiveOwner) { chargeOwners.TryGetValue(charge.Owner, out int count); chargeOwners[charge.Owner] = count + 1; }
+        }
+        private void ConsumeChargeOwner(TimedExplosive entity)
+        {
+            if (!chargeSlots.TryGetValue(entity, out var slot) || !slot.ActiveOwner) return;
+            slot.ActiveOwner = false;
+            int count = chargeOwners[slot.Charge.Owner];
+            if (count == 1) chargeOwners.Remove(slot.Charge.Owner); else chargeOwners[slot.Charge.Owner] = count - 1;
+        }
+        private void ForgetChargeIndex(TimedExplosive entity)
+        {
+            if (!chargeSlots.TryGetValue(entity, out var slot)) return;
+            ConsumeChargeOwner(entity); chargeSlots.Remove(entity); chargeOrder.Remove(slot.All);
+            var list = slot.Node.List; list.Remove(slot.Node);
+            if (list.Count == 0) nodeCharges.Remove(slot.Charge.Node);
+        }
+        private KeyValuePair<TimedExplosive, Charge>[] NodeChargeSnapshot(Node node)
+        {
+            if (!nodeCharges.TryGetValue(node, out var list)) return Array.Empty<KeyValuePair<TimedExplosive, Charge>>();
+            var result = new KeyValuePair<TimedExplosive, Charge>[list.Count]; int index = 0;
+            foreach (var slot in list) result[index++] = new KeyValuePair<TimedExplosive, Charge>(slot.Entity, slot.Charge);
+            return result;
+        }
+        // END METEOR CHARGE INDEX
         private void Sweep()
         {
             if (unloading) return;
@@ -465,7 +515,7 @@ namespace Oxide.Plugins
             foreach (var pair in charges.Where(p => p.Key == null || p.Key.IsDestroyed).ToArray()) RetireCharge(pair.Key, pair.Value, true);
             foreach (var crate in crates.ToArray())
                 if (crate.Key == null || crate.Key.IsDestroyed || Time.realtimeSinceStartup >= crate.Value || crate.Key.inventory != null && crate.Key.inventory.itemList.Count == 0) RemoveCrate(crate.Key);
-            foreach (var id in actors.Keys.Where(id => !charges.Values.Any(c => !c.Consumed && c.Owner == id)).ToArray()) actors.Remove(id);
+            foreach (var id in actors.Keys.Where(id => !chargeOwners.ContainsKey(id)).ToArray()) actors.Remove(id);
             foreach (var node in nodes.Values.ToArray())
                 if (node.Ore == null || node.Ore.IsDestroyed || Time.realtimeSinceStartup >= node.ExpireAt) RemoveNode(node);
                 else RefreshMapMarkers(node);
@@ -480,8 +530,9 @@ namespace Oxide.Plugins
         private void RemoveNode(Node node, bool killOre = true)
         {
             if (!nodes.Remove(node.Id)) return;
+            if (!ReferenceEquals(node.Ore, null) && oreNodes.TryGetValue(node.Ore, out var indexed) && ReferenceEquals(node, indexed)) oreNodes.Remove(node.Ore);
             RemoveMapMarkers(node);
-            foreach (var pair in charges.Where(p => ReferenceEquals(p.Value.Node, node)).ToArray())
+            foreach (var pair in NodeChargeSnapshot(node))
             {
                 RetireCharge(pair.Key, pair.Value, settings.Depletion && !pair.Value.Consumed);
                 if (pair.Key != null && !pair.Key.IsDestroyed) pair.Key.Kill();
@@ -616,7 +667,7 @@ namespace Oxide.Plugins
             var creator = CreatorField.GetValue(__instance) as BasePlayer;
             var charge = new Charge { Node = node, OwnerBound = creator != null && creator.userID != 0,
                 Owner = creator != null ? (ulong)creator.userID : 0, LastPosition = creator != null ? creator.transform.position : __instance.transform.position };
-            plugin.charges.Add(__instance, charge); node.AttachedC4++;
+            plugin.IndexCharge(__instance, charge); node.AttachedC4++;
             if (!plugin.settings.Depletion) return;
             if (charge.OwnerBound) plugin.TrackActor(creator);
             int share = Rules.BlastShare(node.Stock.Total, C4Required(node));
@@ -679,7 +730,7 @@ namespace Oxide.Plugins
                 if (plugin.settings.Depletion && node.Stock.Remaining > 0) node.Faulted = true;
                 plugin.PrintWarning("C4 processing stopped: " + ex.Message);
             }
-            finally { if (__instance != null && !__instance.IsDestroyed) __instance.Kill(); }
+            finally { if (charge.Consumed) plugin.ConsumeChargeOwner(__instance); if (__instance != null && !__instance.IsDestroyed) __instance.Kill(); }
             return false;
         }
         // BEGIN METEOR AUDIT INDEXES
@@ -850,14 +901,19 @@ namespace Oxide.Plugins
         private Actor ActorFor(Charge charge)
         {
             if (!actors.TryGetValue(charge.Owner, out var actor))
+                actors[charge.Owner] = actor = new Actor { Id = charge.Owner, LastPosition = charge.LastPosition };
+            var player = actor.Player;
+            if ((player == null || player.IsDestroyed || player.userID != charge.Owner) && Time.realtimeSinceStartup >= actor.NextResolveAt)
             {
-                var player = BasePlayer.FindByID(charge.Owner) ?? BasePlayer.FindSleeping(charge.Owner);
-                if (player != null) actor = TrackActor(player);
-                else actors[charge.Owner] = actor = new Actor { Id = charge.Owner, LastPosition = charge.LastPosition };
+                actor.NextResolveAt = Time.realtimeSinceStartup + 1f;
+                actor.Player = BasePlayer.FindByID(charge.Owner) ?? BasePlayer.FindSleeping(charge.Owner);
             }
-            var current = BasePlayer.FindByID(charge.Owner) ?? BasePlayer.FindSleeping(charge.Owner);
-            if (current != null) actor.Player = current;
             ObserveActor(actor); return actor;
+        }
+        private void OnPlayerConnected(BasePlayer player)
+        {
+            if (player != null && actors.TryGetValue(player.userID, out var actor))
+            { actor.Player = player; actor.NextResolveAt = 0; ObserveActor(actor); }
         }
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
@@ -885,6 +941,7 @@ namespace Oxide.Plugins
         private void RetireCharge(TimedExplosive explosive, Charge charge, bool refund)
         {
             if (!charges.Remove(explosive)) return;
+            ForgetChargeIndex(explosive);
             ReleaseReservation(charge);
             bool unconsumed = !charge.Consumed; charge.Consumed = true;
             if (!refund || !unconsumed || !charge.OwnerBound || !settings.Depletion) return;
@@ -1075,7 +1132,7 @@ namespace Oxide.Plugins
         {
             // Native DoStick parents C4 to the ore root; stage swaps do not move that root.
             // Project only our still-attached, unconsumed charges onto the new native mesh. Keep fuse and claim.
-            foreach (var pair in charges.Where(p => ReferenceEquals(p.Value.Node, node) && !p.Value.Consumed).ToArray())
+            foreach (var pair in NodeChargeSnapshot(node).Where(p => !p.Value.Consumed))
             {
                 var explosive = pair.Key;
                 if (explosive == null || explosive.IsDestroyed || !ReferenceEquals(explosive.GetParentEntity(), node.Ore)) continue;
@@ -1225,7 +1282,7 @@ namespace Oxide.Plugins
                 var node = new Node { Id = ++serial, Mineral = mineral, Width = width, Ore = ore, C4Count = settings.C4Counts[Tier(width)],
                     ExpireAt = Time.realtimeSinceStartup + settings.LifetimeMinutes * 60f,
                     Stock = new Stock(settings.ResourceBudgets[mineral][Tier(width)]), PowderTotal = PowderBudget(mineral, width), ContainsCrate = width != 10f };
-                nodes.Add(node.Id, node);
+                IndexNode(node);
                 try
                 {
                     ore.enableSaving = false;
@@ -1991,7 +2048,7 @@ namespace Oxide.Plugins
             var node = new Node { Id = ++serial, Mineral = plan.Mineral, Width = plan.Width, Ore = ore, Wave = eventState.Wave, Plan = plan,
                 Falling = true, Preview = eventState.Preview, PowderTotal = eventState.Preview ? 0 : PowderBudget(plan.Mineral, plan.Width), ExpireAt = float.PositiveInfinity,
                 C4Count = settings.C4Counts[Tier(plan.Width)], Stock = new Stock(settings.ResourceBudgets[plan.Mineral][Tier(plan.Width)]), ContainsCrate = plan.ContainsCrate };
-            nodes.Add(node.Id, node);
+            IndexNode(node);
             try
             {
                 ore.enableSaving = false; ore.globalBroadcast = true; ore.syncPosition = true; ore.useHotspotMinigame = false;
