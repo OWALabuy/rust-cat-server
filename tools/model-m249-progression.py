@@ -5,10 +5,12 @@ import json
 import math
 from pathlib import Path
 
-# Proposed next weapon multiplier, ordinary donor guns and incremental coin fee.
-# The current main weapon is retained; these are not runtime specifications.
-LEVELS = ((2, 4, 500), (3, 6, 1000), (4, 10, 1800), (5, 15, 3000),
-          (6, 20, 4500), (8, 30, 6500), (10, 45, 10000))
+# Confirmed: cap at 20x; one main gun plus donors fits 24 base main slots.
+# Intermediate multipliers, donor counts and fees remain a design proposal.
+MAIN_SLOTS = 24
+LEVELS = ((2, 2, 300), (3, 4, 500), (4, 6, 800), (5, 8, 1200),
+          (6, 10, 1800), (8, 14, 2600), (10, 18, 3600), (12, 22, 4500),
+          (15, 23, 5500), (20, 23, 6500))
 SCENARIOS = (("中等预算", 400, 3), ("活跃预算", 1000, 6), ("高预算", 2000, 12))
 
 
@@ -105,13 +107,16 @@ def costs():
 def self_check():
     assert sum(g for _, g, _ in LEVELS) == 130
     assert sum(c for _, _, c in LEVELS) == 27300
+    assert all(1 + guns <= MAIN_SLOTS for _, guns, _ in LEVELS)
+    assert LEVELS[-1][0] == 20
+    assert simulate(1000000, 1000000)["final_multiplier"] == 20
     assert simulate(0, 3)["final_multiplier"] == 1
     assert simulate(400, 0)["remaining_coins"] == 5200
     assert simulate(400, 3, horizon=1)["spent_guns"] == 0
     plain = simulate(1000, 6, combat_share=0)
-    assert math.isclose(plain["events"][0]["day"], 1 + 4 / 6)
-    assert math.isclose(plain["events"][4]["day"], 1 + 10800 / 1000)
-    assert plain["final_multiplier"] == 6
+    assert math.isclose(plain["events"][0]["day"], 1 + 2 / 6)
+    assert math.isclose(plain["events"][6]["day"], 1 + 10800 / 1000)
+    assert plain["final_multiplier"] == 10
     assert math.isclose(chance_at_least(1, 1), 1 / 12)
     assert math.isclose(chance_at_least(27, 1), 1 - (11 / 12) ** 27)
     for c, g in ((0, 0), (200, 1.5), (400, 3), (1000, 6), (2000, 12), (2500, 15)):
@@ -182,7 +187,7 @@ def main():
     args = parser.parse_args()
     if args.self_check:
         self_check()
-        print("PASS: cost totals, resource conservation, analytical milestones, feedback and binomial tails")
+        print("PASS: cost totals, 24-slot input limit, 20x cap, conservation, milestones, feedback and binomial tails")
         return
     if (args.daily_coins is None) != (args.daily_m249 is None):
         parser.error("Supply both --daily-coins and --daily-m249")
@@ -194,7 +199,7 @@ def main():
         chart(args.chart, results)
         print(args.chart)
     else:
-        print(json.dumps(dict(status="unapproved design scenario", costs=costs(), scenarios=results),
+        print(json.dumps(dict(status="20x/24-slot bounds confirmed; intermediate levels and costs proposed", costs=costs(), scenarios=results),
                          ensure_ascii=False, indent=2))
 
 
