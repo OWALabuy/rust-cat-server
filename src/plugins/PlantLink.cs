@@ -559,7 +559,9 @@ namespace Oxide.Plugins
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
-            if (player != null) { DisableFloor(player.userID, "Manual", false); RemoveSession(player.userID); }
+            if (player == null) return;
+            if (floors.TryGetValue(player.userID, out var mode) && ReferenceEquals(mode.Player, player)) DisableFloor(player.userID, "Manual", false);
+            if (sessions.TryGetValue(player.userID, out var session) && ReferenceEquals(session.Player, player)) RemoveSession(player.userID, session);
         }
 
         private void Unload()

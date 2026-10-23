@@ -29,6 +29,8 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
+            announcementsStopped = false; dayRecipients.Clear(); dayAudience.Clear();
+            foreach (var player in BasePlayer.activePlayerList) IndexDayPlayer(player);
             if (TOD_Sky.Instance != null) lastNight = TOD_Sky.Instance.IsNight;
             timer.Every(1f, CheckDayNight);
         }
@@ -46,16 +48,35 @@ namespace Oxide.Plugins
         }
         // BEGIN NIGHT GATHER ANNOUNCEMENT
         private bool announcementsStopped, dayAnnouncementScheduled;
-        private int dayAnnouncementTicket, dayAnnouncementFrame = -1, dayAnnouncementRemaining, dayAnnouncementCursor;
+        private int dayAnnouncementTicket, dayAnnouncementFrame = -1, dayAnnouncementRemaining;
         private string dayAnnouncementZh, dayAnnouncementEn;
-        private HashSet<BasePlayer> dayAnnouncementSent;
+        // Reuse NightVote's current audience ring: swap-back removal cannot skip an unvisited recipient.
+        private sealed class DayRecipient
+        {
+            public BasePlayer Player; public LinkedListNode<DayRecipient> Node; public long LastMessage;
+        }
+        private readonly Dictionary<ulong, DayRecipient> dayRecipients = new Dictionary<ulong, DayRecipient>();
+        private readonly LinkedList<DayRecipient> dayAudience = new LinkedList<DayRecipient>();
+        private long dayMessageId;
+        private void IndexDayPlayer(BasePlayer player)
+        {
+            if (player == null || !player.IsConnected || player.IsNpc) return;
+            if (dayRecipients.TryGetValue(player.userID, out var existing)) { existing.Player = player; return; }
+            var recipient = new DayRecipient { Player = player }; recipient.Node = dayAudience.AddLast(recipient); dayRecipients.Add(player.userID, recipient);
+        }
+        private void OnPlayerConnected(BasePlayer player) { if (!announcementsStopped) IndexDayPlayer(player); }
+        private void OnPlayerDisconnected(BasePlayer player, string reason)
+        {
+            if (player == null || !dayRecipients.TryGetValue(player.userID, out var recipient) || !ReferenceEquals(recipient.Player, player)) return;
+            dayRecipients.Remove(player.userID); dayAudience.Remove(recipient.Node);
+        }
         private void BeginDayAnnouncement(bool night)
         {
             if (announcementsStopped) return;
             string resources = string.Join(", ", settings.Shortnames);
             dayAnnouncementZh = night ? $"夜晚到来：指定资源手动采集现为 {settings.NightMultiplier} 倍（{resources}）。" : "白天到来：夜间采集加成已结束，手动采集恢复原倍。";
             dayAnnouncementEn = night ? $"Night has begun: manual gathering is now {settings.NightMultiplier}x for {resources}." : "Day has begun: night gathering bonuses ended; manual gathering is back to normal.";
-            dayAnnouncementRemaining = BasePlayer.activePlayerList.Count; dayAnnouncementSent = new HashSet<BasePlayer>();
+            dayAnnouncementRemaining = dayRecipients.Count; dayMessageId++;
             dayAnnouncementTicket++; dayAnnouncementScheduled = false; ScheduleDayAnnouncement();
         }
         private void ScheduleDayAnnouncement()
@@ -73,20 +94,19 @@ namespace Oxide.Plugins
             var clock = System.Diagnostics.Stopwatch.StartNew();
             for (int visited = 0; visited < 16 && dayAnnouncementRemaining > 0 && (visited == 0 || clock.Elapsed.TotalMilliseconds < 1d); visited++)
             {
-                int count = BasePlayer.activePlayerList.Count;
-                if (count == 0) { dayAnnouncementRemaining = 0; break; }
-                if (dayAnnouncementCursor >= count) dayAnnouncementCursor = 0;
-                var player = BasePlayer.activePlayerList[dayAnnouncementCursor++]; dayAnnouncementRemaining--;
-                if (player == null || !player.IsConnected || player.IsNpc || !dayAnnouncementSent.Add(player)) continue;
+                if (dayAudience.Count == 0) { dayAnnouncementRemaining = 0; break; }
+                var recipient = dayAudience.First.Value; dayAudience.Remove(recipient.Node); dayAudience.AddLast(recipient.Node); dayAnnouncementRemaining--;
+                if (recipient.LastMessage == dayMessageId) continue;
+                recipient.LastMessage = dayMessageId; var player = recipient.Player;
+                if (player == null || !player.IsConnected || player.IsNpc) continue;
                 bool zh = lang.GetLanguage(player.UserIDString).StartsWith("zh", StringComparison.OrdinalIgnoreCase);
                 SendReply(player, zh ? dayAnnouncementZh : dayAnnouncementEn);
             }
-            if (dayAnnouncementRemaining == 0) dayAnnouncementSent = null;
             ScheduleDayAnnouncement();
         }
         private void Unload()
         {
-            announcementsStopped = true; dayAnnouncementTicket++; dayAnnouncementRemaining = 0; dayAnnouncementScheduled = false; dayAnnouncementSent = null;
+            announcementsStopped = true; dayAnnouncementTicket++; dayAnnouncementRemaining = 0; dayAnnouncementScheduled = false; dayRecipients.Clear(); dayAudience.Clear();
         }
         // END NIGHT GATHER ANNOUNCEMENT
 
