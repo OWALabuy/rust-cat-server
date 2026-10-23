@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("DomeEvent", "OWALabuy", "0.2.5")]
+    [Info("DomeEvent", "OWALabuy", "0.2.6")]
     [Description("Opt-in, layout-gated Dome PVE event. Offline first implementation; disabled by default.")]
     public sealed class DomeEvent : RustPlugin
     {
@@ -280,6 +280,11 @@ namespace Oxide.Plugins
                     // An empty legacy state is retired, not treated as proof of this world.
                     if (!string.IsNullOrEmpty(ledger.SaveIdentity)) MapIdentity.Archive(DomePath, ledger);
                     ledger = new Ledger { SaveIdentity = current, NextOpen = Now, ScheduleVersion = 1, Epoch = ledger.Epoch, Sequence = domeJournal.Sequence };
+                    // The isolated old ledger must not leave runtime references that
+                    // become authoritative again when this instance binds a new world.
+                    StopScientistDeployment(); live.Clear(); pending.Clear();
+                    sourceHistory.Clear(); sourceRemovalAfter.Clear(); boundarySince.Clear();
+                    containerOwners.Clear(); entityContainers.Clear();
                     dirtyClaims.Clear(); RebuildDomeIndexes();
                     if (!CheckpointDome(true)) throw new System.IO.IOException("Cannot commit current Dome identity");
                 }
