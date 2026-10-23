@@ -1312,6 +1312,13 @@ namespace Oxide.Plugins
         }
         private void StopTrain(Action validate = null)
         {
+            if (validate == null && cleaning && trainCleanup != null)
+            {
+                var context = trainCleanup;
+                // Storage-error handling also stops the train. Its world/session fence must
+                // survive the already-latched IO failure and protect each native return.
+                validate = () => RequireTrainCleanup(context, false);
+            }
             validate?.Invoke(); var run = Current;
             if (run == null) return;
             foreach (var id in run.Cars)
@@ -1867,11 +1874,11 @@ namespace Oxide.Plugins
             Wipe = SaveRestore.WipeId, Birth = SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks, Seed = World.Seed, Size = World.Size, Radius = radiusMarker, Name = nameMarker };
         private bool TrainCleanupWorldMatches(TrainCleanup plan) => plan != null && ReferenceEquals(ledger, plan.Ledger) && ledger.Epoch == plan.Epoch && ledger.Save == plan.Save &&
             SaveIdentity() == plan.Save && !string.IsNullOrEmpty(plan.Wipe) && SaveRestore.WipeId == plan.Wipe && SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks == plan.Birth && World.Seed == plan.Seed && World.Size == plan.Size;
-        private void RequireTrainCleanup(TrainCleanup plan)
+        private void RequireTrainCleanup(TrainCleanup plan, bool requireStorage = true)
         {
             if (!ReferenceEquals(instance, this) || !ReferenceEquals(trainCleanup, plan) || !ReferenceEquals(Current, plan.Run) || Current.Phase != Phase.Closed || !Current.CleanupPending || !TrainCleanupWorldMatches(plan))
                 throw new InvalidOperationException("Train cleanup context changed");
-            if ((!healthy || trainStorageFailed) && !plan.Maintaining) throw new System.IO.IOException("Train cleanup storage unavailable");
+            if (requireStorage && (!healthy || trainStorageFailed) && !plan.Maintaining) throw new System.IO.IOException("Train cleanup storage unavailable");
         }
         private void PauseTrainCleanup(TrainCleanup plan, Exception error)
         {
