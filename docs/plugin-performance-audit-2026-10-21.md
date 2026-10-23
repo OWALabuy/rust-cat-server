@@ -936,6 +936,12 @@
 - 主 agent 在 net8.0/Linux 真临时文件测得：十万历史 244389047 字节通用合并，准入 0.2274 ms、发布 0.1865 ms、worker 19.454 s；油井十万历史 318589123 字节，准入 0.7449 ms、最大主片 0.6842 ms、worker 36.053 s。作者并行争用运行曾见最大主片 20.14 ms、worker 54.21 s；不是 Unity 帧测量，也不把较小值当硬上限。冷加载/强制或溢出全快照、单行序列化/fsync 与单原生操作仍有同步成本。
 - **数据/回退边界：** 新版可能留下 `.journal.previous`，不能直接降级到只读单 journal 的旧版本。将来部署/备份须同时保存 snapshot、previous 与 active；只有健康合并并确认两段覆盖后才能另行评估回退。当前服主暂停部署，本批没有生成或改写运行账本。
 
+### 陨石末次保护检查的原生边界核验（2026-10-24，未部署）
+
+- `tools/test-meteor-scene-native.py` 只读安装 DLL 的 IL，不加载或执行 Unity/游戏代码。24 项契约通过：EntityTree 的 Add/Move/PlayerGrid 只登记 transform x/z 中心，GetInSphere 先按中心查询候选、再做 Bounds 过滤；Vis.Entities 只遍历启用的 collider；StartSpectating 移除 PlayerGrid，但此方法没有移除 activePlayerLookup。不能把这些接口当成覆盖所有巨型/无 collider 保护实体与原在线玩家集合的保守替代。
+- 因此实际 launch/landing 的最后一次同调用 fresh 检查保留同步 O(当前相关场景实体+在线玩家) 成本，每个相关 bounds/玩家位置只读一次；这是保持原保护语义的明确取舍，不能写成“不可拆的原生 API”或硬 1/2 ms。其余准备/候选/多 plan 逐步分片另由陨石专项验证，不为降低离线帧次数允许砸到刚移动过来的玩家或大型实体。
+- 本次读取 Assembly-CSharp SHA-256 为 `cb2bf76bb351b17f10be1ee5b31c293eb6effed419e079f2f9d3d3e5c24d8450`，MVID `616082a0-36f4-4680-a1ab-efc5766796cc`。仅对当时这份安装程序集成立，不能代表服主更新结束后的最终环境已验收。
+
 ### 当前边界与待完成项（2026-10-24 续作中）
 
 - 陨石全链路生成/飞行准备、逐栈结算/退款及清理仍在进行；油井冻结文件后台合并及跨编译迟到卸载已完成技术验证，见批次八十三。陨石最终源码与验证结果将继续补记。本次所有新改动均未部署。
