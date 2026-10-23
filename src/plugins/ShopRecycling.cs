@@ -764,6 +764,9 @@ namespace Oxide.Plugins
             // therefore remains conservative and bounded.
             foreach (var entry in EscrowStore().Values) if (entry[9] != null) entry[8] = true;
             // Retirement is authorized only by the native complete-bank observer.
+            if (!ready || !healthy || transactionJournal == null || transactionJournal.Bytes < 4L * 1024 * 1024) return;
+            try { transactionJournal.Checkpoint(WriteTransactionSnapshot); }
+            catch (Exception error) { healthy = false; PrintError("Recycling checkpoint failed; original evidence retained: " + error.Message); }
         }
         private void RetireSaved(HashSet<string> captured)
         {

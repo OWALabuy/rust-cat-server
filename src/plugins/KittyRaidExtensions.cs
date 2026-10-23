@@ -753,19 +753,83 @@ namespace Oxide.Plugins
 
         private void Close(Purchase purchase)
         {
-            if (purchase.Public && purchase.Owner == 0)
-                foreach (var entry in protectedDrops.Where(x => x.Value.Id == purchase.Id).ToArray())
-                {
-                    protectedDrops.Remove(entry.Key);
-                    if (entry.Key != null && !entry.Key.IsDestroyed) entry.Key.Kill();
-                }
             if (purchase.Public && purchase.State != "closed")
                 ledger.PublicNext[purchase.Pool + "/" + purchase.Slot] = Now + UnityEngine.Random.Range(settings.Public.RefillMinSeconds, settings.Public.RefillMaxSeconds + 1);
             purchase.State = "closed";
             zones.Remove(purchase.Id);
             RaidableBases?.Call("KittyForget", purchase.Id);
             SaveLedger(purchase);
+            if (purchase.Public && purchase.Owner == 0) QueueDropCleanup(purchase);
         }
+
+        // BEGIN KITTY DROP CLEANUP
+        // Current native drops only: group nodes are reused for cleanup, not copied into an unbounded job queue.
+        private sealed class DropGroup
+        {
+            public Purchase Purchase; public bool Closing;
+            public readonly LinkedList<BaseEntity> Entities = new LinkedList<BaseEntity>();
+            public LinkedListNode<DropGroup> Node;
+        }
+        private readonly Dictionary<string, DropGroup> dropGroups = new Dictionary<string, DropGroup>();
+        private readonly Dictionary<BaseEntity, LinkedListNode<BaseEntity>> dropNodes = new Dictionary<BaseEntity, LinkedListNode<BaseEntity>>();
+        private readonly LinkedList<DropGroup> dropGroupOrder = new LinkedList<DropGroup>();
+        private int closedDropGroups, dropCleanupFrame = -1;
+        private bool dropCleanupScheduled;
+        private void TrackDrop(BaseEntity entity, Purchase purchase)
+        {
+            ForgetDrop(entity);
+            if (!dropGroups.TryGetValue(purchase.Id, out var group))
+            {
+                group = new DropGroup { Purchase = purchase }; dropGroups.Add(purchase.Id, group);
+                group.Node = dropGroupOrder.AddLast(group);
+            }
+            protectedDrops.Add(entity, purchase); dropNodes.Add(entity, group.Entities.AddLast(entity));
+            if (purchase.State == "closed") QueueDropCleanup(purchase);
+        }
+        private void ForgetDrop(BaseEntity entity)
+        {
+            if (!protectedDrops.TryGetValue(entity, out var purchase)) return;
+            protectedDrops.Remove(entity);
+            if (!dropNodes.TryGetValue(entity, out var node)) return;
+            dropNodes.Remove(entity); node.List?.Remove(node);
+            if (!dropGroups.TryGetValue(purchase.Id, out var group) || group.Entities.Count != 0) return;
+            if (group.Closing) closedDropGroups--;
+            dropGroupOrder.Remove(group.Node); dropGroups.Remove(purchase.Id);
+        }
+        private void QueueDropCleanup(Purchase purchase)
+        {
+            if (!dropGroups.TryGetValue(purchase.Id, out var group)) return;
+            if (!group.Closing) { group.Closing = true; closedDropGroups++; }
+            ScheduleDropCleanup();
+        }
+        private void ScheduleDropCleanup()
+        {
+            if (stopping || closedDropGroups == 0 || dropCleanupScheduled) return;
+            dropCleanupScheduled = true; timer.Once(.02f, ContinueDropCleanup);
+        }
+        private void ContinueDropCleanup()
+        {
+            dropCleanupScheduled = false;
+            if (stopping || closedDropGroups == 0) return;
+            if (dropCleanupFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleDropCleanup(); return; }
+            dropCleanupFrame = Time.frameCount;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int visited = 0; visited < 32 && dropGroupOrder.First != null && (visited == 0 || clock.Elapsed.TotalMilliseconds < 1d); visited++)
+            {
+                var group = dropGroupOrder.First.Value;
+                dropGroupOrder.Remove(group.Node); dropGroupOrder.AddLast(group.Node);
+                if (!group.Closing) continue;
+                var entity = group.Entities.First.Value;
+                if (protectedDrops.TryGetValue(entity, out var purchase) && ReferenceEquals(purchase, group.Purchase) && purchase.Public && purchase.Owner == 0 && purchase.State == "closed")
+                {
+                    try { if (entity != null && !entity.IsDestroyed) entity.Kill(); }
+                    catch (Exception error) { PrintError("Public raid drop cleanup retained for retry: " + error.Message); ScheduleDropCleanup(); return; }
+                }
+                ForgetDrop(entity); break;
+            }
+            ScheduleDropCleanup();
+        }
+        // END KITTY DROP CLEANUP
 
         private void CancelAndRefund(Purchase purchase, string reason)
         {
@@ -799,17 +863,41 @@ namespace Oxide.Plugins
         private static bool Contains(Zone zone, Vector3 position) => Policy.Inside(position.x, position.z, zone.Center.x, zone.Center.z, zone.Radius);
         private Zone DeniedZone(BasePlayer player, Vector3 position) => zones.Values.FirstOrDefault(z => Contains(z, position) && !Allowed(player, z));
 
+        // BEGIN KITTY ZONE SWEEP
+        private int zoneSweepRemaining, zoneSweepCursor, zoneSweepFrame = -1;
+        private bool zoneSweepScheduled;
         private void EnforceZones()
         {
-            if (stopping || zones.Count == 0) return;
-            foreach (var player in BasePlayer.activePlayerList)
+            if (stopping || zones.Count == 0 || zoneSweepRemaining > 0) return;
+            zoneSweepRemaining = BasePlayer.activePlayerList.Count;
+            ScheduleZoneSweep();
+        }
+        private void ScheduleZoneSweep()
+        {
+            if (stopping || zoneSweepScheduled || zoneSweepRemaining == 0) return;
+            zoneSweepScheduled = true; timer.Once(.02f, ContinueZoneSweep);
+        }
+        private void ContinueZoneSweep()
+        {
+            zoneSweepScheduled = false;
+            if (stopping || zones.Count == 0) { zoneSweepRemaining = 0; return; }
+            if (zoneSweepFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleZoneSweep(); return; }
+            zoneSweepFrame = Time.frameCount;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int visited = 0; visited < 128 && zoneSweepRemaining > 0 && (visited == 0 || clock.Elapsed.TotalMilliseconds < 1d); visited++)
             {
+                int count = BasePlayer.activePlayerList.Count;
+                if (count == 0) { zoneSweepRemaining = 0; break; }
+                if (zoneSweepCursor >= count) zoneSweepCursor = 0;
+                var player = BasePlayer.activePlayerList[zoneSweepCursor++]; zoneSweepRemaining--;
                 if (player == null || player.IsDead() || !player.IsConnected) continue;
                 var denied = DeniedZone(player, player.transform.position);
-                if (denied != null) Eject(player, denied);
-                else lastOutside[player.userID] = player.transform.position;
+                if (denied != null) { Eject(player, denied); break; } // At most one native safe-position search per shared slot.
+                lastOutside[player.userID] = player.transform.position;
             }
+            ScheduleZoneSweep();
         }
+        // END KITTY ZONE SWEEP
 
         private void OnPlayerEnteredRaidableBase(BasePlayer player, Vector3 position) => EnforcePlayer(player);
         private void OnKittyRaidLocation(string requestId, Vector3 position, float radius)
@@ -859,7 +947,7 @@ namespace Oxide.Plugins
                 return;
             }
             player.EndLooting();
-            if (player.isMounted) player.GetMounted()?.DismountPlayer(player);
+            if (player.isMounted) player.GetMounted()?.DismountPlayer(player, true);
             player.SetParent(null, true, true);
             player.Teleport(target);
             lastOutside[player.userID] = target;
@@ -883,12 +971,12 @@ namespace Oxide.Plugins
                     entity is DroppedItemContainer bag && bag.playerSteamID >= 76561197960265728UL ||
                     entity is PlayerCorpse corpse && corpse.playerSteamID >= 76561197960265728UL) return;
                 var zone = zones.Values.FirstOrDefault(z => z.Purchase.Public && Contains(z, entity.transform.position));
-                if (zone != null) protectedDrops[entity] = zone.Purchase;
+                if (zone != null) TrackDrop(entity, zone.Purchase);
             });
         }
         private void OnEntityKill(BaseNetworkable entity)
         {
-            if (entity is BaseEntity dropped) protectedDrops.Remove(dropped);
+            if (entity is BaseEntity dropped) ForgetDrop(dropped);
         }
         private object CanPickupEntity(BasePlayer player, BaseCombatEntity entity) => BlockInteraction(player, entity);
         private object CanUseLockedEntity(BasePlayer player, BaseLock entity) => BlockInteraction(player, entity);
@@ -971,7 +1059,7 @@ namespace Oxide.Plugins
             }
             foreach (var entity in protectedDrops.Keys.ToArray())
                 if (entity != null && !entity.IsDestroyed) entity.Kill();
-            protectedDrops.Clear();
+            protectedDrops.Clear(); dropNodes.Clear(); dropGroups.Clear(); dropGroupOrder.Clear(); closedDropGroups = 0;
             if (!ledgerFailed && purchaseJournal != null) try { SaveLedger(); } catch (Exception ex) { PrintError("Purchase checkpoint failed: " + ex); }
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
