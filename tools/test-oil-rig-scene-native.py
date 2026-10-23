@@ -8,6 +8,11 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('native',ROOT/'tools/test-dome-cleanup-native.py');native=importlib.util.module_from_spec(spec);spec.loader.exec_module(native)
 EXTRA=r'''
+ var disable=Method(game,"BaseAIBrain","SetEnabled");Check(disable.Body.Instructions.Any(i=>i.OpCode.Code==Code.Stfld&&i.Operand is FieldReference f&&f.Name=="disabled"),"brain SetEnabled(false) sets the native disabled gate");
+ var think=Method(game,"BaseAIBrain","Think");int disabled=think.Body.Instructions.ToList().FindIndex(i=>i.Operand is FieldReference f&&f.Name=="disabled");int stateThink=think.Body.Instructions.ToList().FindIndex(i=>i.Operand is MethodReference m&&m.Name=="StateThink");Check(disabled>=0&&stateThink>disabled,"native disabled check precedes cached-target StateThink/attack work");
+ var burst=Method(game,"NPCPlayer","CancelBurst");Check(burst.IsPublic&&burst.Body.Instructions.Any(i=>i.OpCode.Code==Code.Stfld&&i.Operand is FieldReference f&&f.Name=="triggerEndTime"),"public CancelBurst(0) truncates pending weapon trigger time");
+ var stopNav=Method(game,"BaseNavigator","Stop");Check(stopNav.IsPublic&&At(stopNav,"BaseNavigator","SetCurrentNavigationType")>=0,"public navigator Stop clears active navigation after cancelling movement tick");
+
  var ensure=Method(game,"BasePlayer","EnsureDismounted");int dismount=At(ensure,"BaseMountable","DismountPlayer");Check(dismount>=0&&ensure.Body.Instructions[dismount-1].OpCode.Code==Code.Ldc_I4_0,"EnsureDismounted uses lite=false, so cleanup selects direct single-seat lite=true instead");
  var seat=Type(game,"BaseMountable").Methods.Single(m=>m.Name=="DismountPlayer"&&m.Parameters.Count==2);Check(seat.Parameters[1].Name=="lite","lite dismount flag is named by installed native signature; no all-passenger override requested");
  var spawnSeat=Method(game,"BaseVehicle","SpawnMountPoint");Check(At(spawnSeat,"GameManager","CreateEntity")>=0&&At(spawnSeat,"BaseEntity","SetParent")>=0&&At(spawnSeat,"BaseNetworkable","Spawn")>=0,"native aircraft mountpoints are parented spawned entities, so they need separate cleanup discovery");

@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.3.9")]
+    [Info("OilRigWaves", "OWALabuy", "0.3.10")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -23,6 +23,19 @@ namespace Oxide.Plugins
         private const string UiName = "OilRigWaves.Status";
         private const string DataName = "OilRigWaves/state";
         private static OilRigWaves instance;
+        // BEGIN RIG RUNTIME TICKET -- primitive identity shared across compiled reloads.
+        private const string RuntimeTicketKey = "owalabuy.rustserver.oil-rig-waves.runtime.v1";
+        private string[] runtimeSlot;
+        private string runtimeTicket;
+        private bool RuntimeCurrent => ReferenceEquals(instance, this) && runtimeSlot != null && runtimeSlot[0] == runtimeTicket;
+        private void ClaimRuntime()
+        {
+            runtimeSlot = AppDomain.CurrentDomain.GetData(RuntimeTicketKey) as string[];
+            if (runtimeSlot == null || runtimeSlot.Length != 1)
+            { runtimeSlot = new string[1]; AppDomain.CurrentDomain.SetData(RuntimeTicketKey, runtimeSlot); }
+            runtimeTicket = Guid.NewGuid().ToString("N"); runtimeSlot[0] = runtimeTicket;
+        }
+        // END RIG RUNTIME TICKET
         private Harmony patches;
         private bool patchReady, initialized, unloading, ioFailed;
         private Settings settings;
@@ -392,28 +405,180 @@ namespace Oxide.Plugins
             if (before != r.Progress.EmptySince) DeferRunSave(r);
             return result;
         }
+        private const int DeferredBatchRuns = 32, DeferredBatchBytes = 512 * 1024;
+        private int deferredBatches;
+        private bool FlushDeferredBatch(Dictionary<string, object> batch, List<Run> records)
+        {
+            if (batch.Count == 0) return true;
+            if (ioFailed || !RuntimeCurrent || !DispatchPersistenceWorldValid()) return false;
+            try
+            {
+                // All values are already frozen JSON from this original save callback.
+                // Economic Save(r) boundaries remain separate, immediate durable appends.
+                runJournal.Append(batch); deferredBatches++;
+                foreach (var record in records) deferredRuns.Remove(record);
+                batch.Clear(); records.Clear(); return true;
+            }
+            catch (Exception error)
+            {
+                ioFailed = true; PrintError("Passive oil-rig progress batch failed; dirty records retained: " + error.Message); return false;
+            }
+        }
         private bool SaveDeferredRuns()
         {
-            if (ioFailed || runJournal == null || !DispatchPersistenceWorldValid()) return false;
-            if (recoveringRunState || deferredOverflow || runJournal.Bytes >= RunCheckpointBytes) return Save(null, true);
-            // Bounded to 256 exact references; no history traversal or native lookup.
-            foreach (var r in deferredRuns.ToArray())
+            if (ioFailed || runJournal == null || !RuntimeCurrent || !DispatchPersistenceWorldValid()) return false;
+            if (recoveringRunState || deferredOverflow) return Save(null, true);
+            if (deferredRuns.Count == 0) return true;
+            var batch = new Dictionary<string, object>(); var records = new List<Run>(DeferredBatchRuns); int bytes = 256;
+            // Bounded to 256 exact references. Normal concurrent rigs share one <=32-row,
+            // <=512KiB frame/fsync; an oversized single row retains the journal's 1MiB limit.
+            try
             {
-                if (!runPositions.TryGetValue(r.Id, out var index) || index < 0 || index >= data.Runs.Count || !ReferenceEquals(data.Runs[index], r))
-                { deferredRuns.Remove(r); continue; }
-                if (!Save(r)) return false;
-                if (runJournal.Bytes >= RunCheckpointBytes) return Save(null, true);
+                foreach (var r in deferredRuns.ToArray())
+                {
+                    if (!runPositions.TryGetValue(r.Id, out var index) || index < 0 || index >= data.Runs.Count || !ReferenceEquals(data.Runs[index], r))
+                    { deferredRuns.Remove(r); continue; }
+                    string key = "r:" + r.Id, json = JsonConvert.SerializeObject(r, Formatting.None);
+                    int weight = checked(Encoding.UTF8.GetByteCount(json) + Encoding.UTF8.GetByteCount(JsonConvert.SerializeObject(key)) + 2);
+                    if (batch.Count != 0 && (batch.Count >= DeferredBatchRuns || (long)bytes + weight > DeferredBatchBytes))
+                    { if (!FlushDeferredBatch(batch, records)) return false; bytes = 256; }
+                    IndexRunViews(r); batch.Add(key, new Newtonsoft.Json.Linq.JRaw(json)); records.Add(r); bytes = checked(bytes + weight);
+                    if (batch.Count == DeferredBatchRuns || bytes > DeferredBatchBytes)
+                    { if (!FlushDeferredBatch(batch, records)) return false; bytes = 256; }
+                }
+                return FlushDeferredBatch(batch, records);
             }
-            return true;
+            catch (Exception error)
+            { ioFailed = true; PrintError("Cannot freeze passive oil-rig progress; dirty records retained: " + error.Message); return false; }
         }
         private void SaveServerBoundary()
         {
+            // This callback still acknowledges every passive change with ordered fsync.
+            // The large historical merge is a later pure-file job; new appends stay durable.
             if (!SaveDeferredRuns()) return;
-            // Every acknowledged record already passed Append/Flush(true). Compact only at
-            // a bounded journal threshold, retaining snapshot-before-truncation ordering.
-            if (runJournal.Bytes >= RunCheckpointBytes) Save(null, true);
+            if (runJournal.Bytes >= RunCheckpointBytes) RequestRunCheckpoint();
         }
         // END RIG SAVE BOUNDARY
+        // BEGIN RIG FROZEN CHECKPOINT -- background code sees only FrozenJournalCheckpoint.Job.
+        private sealed class RunCheckpointWork
+        {
+            public State State; public RecordJournal Journal; public FrozenJournalCheckpoint.Job Job;
+            public string Epoch, Map; public DateTime Created; public long Seed, Size, BaseSequence;
+            public int Stage;
+        }
+        private RunCheckpointWork runCheckpoint;
+        private bool checkpointScheduled;
+        private int checkpointTicket, checkpointFrame = -1, checkpointStarted, checkpointPublished, checkpointCancelled, checkpointFailures;
+        private double checkpointRetryAt, checkpointMaxSliceMs, checkpointLastWorkerMs;
+        private long checkpointLastRows, checkpointLastBytes, checkpointLastJournalBytes;
+        private string PreviousRunJournalPath => Path.ChangeExtension(statePath, ".journal") + ".previous";
+        private bool RunCheckpointContext(RunCheckpointWork work)
+            => work != null && ReferenceEquals(runCheckpoint, work) && RuntimeCurrent && !unloading && !ioFailed &&
+                ReferenceEquals(data, work.State) && ReferenceEquals(runJournal, work.Journal) && data.Epoch == work.Epoch && data.MapId == work.Map &&
+                SaveRestore.WipeId == work.Map && SaveRestore.SaveCreatedTime == work.Created && global::World.Seed == work.Seed && global::World.Size == work.Size &&
+                data.Sequence == (work.Stage == 0 ? work.BaseSequence : work.Job.Sequence);
+        private bool RunCheckpointPersistenceWorldValid()
+        {
+            var work = runCheckpoint;
+            if (work == null) return true;
+            if (ReferenceEquals(data, work.State) && ReferenceEquals(runJournal, work.Journal) && data.Epoch == work.Epoch && data.MapId == work.Map &&
+                SaveRestore.WipeId == work.Map && SaveRestore.SaveCreatedTime == work.Created && global::World.Seed == work.Seed && global::World.Size == work.Size) return true;
+            if (SaveRestore.WipeId != work.Map || SaveRestore.SaveCreatedTime != work.Created || global::World.Seed != work.Seed || global::World.Size != work.Size) dispatchMapFault = ioFailed = true;
+            return false;
+        }
+        private void CancelRunCheckpoint()
+        {
+            var work = runCheckpoint; runCheckpoint = null; checkpointScheduled = false; checkpointTicket++;
+            if (work == null) return;
+            checkpointCancelled++; work.Job?.Cancel();
+        }
+        private void RequestRunCheckpoint()
+        {
+            if (runCheckpoint != null || unloading || ioFailed || runJournal == null || !RuntimeCurrent) return;
+            runCheckpoint = new RunCheckpointWork { State = data, Journal = runJournal, Epoch = data.Epoch, Map = data.MapId,
+                Created = SaveRestore.SaveCreatedTime, Seed = global::World.Seed, Size = global::World.Size, BaseSequence = data.Sequence };
+            ScheduleRunCheckpoint();
+        }
+        private void ScheduleRunCheckpoint()
+        {
+            if (checkpointScheduled || runCheckpoint == null || unloading) return;
+            checkpointScheduled = true; int ticket = ++checkpointTicket;
+            timer.Once(.05f, () => ContinueRunCheckpoint(ticket));
+        }
+        private void ContinueRunCheckpoint(int ticket)
+        {
+            if (!checkpointScheduled || ticket != checkpointTicket || runCheckpoint == null) return;
+            checkpointScheduled = false; var work = runCheckpoint;
+            if (!RunCheckpointContext(work))
+            {
+                if (RuntimeCurrent && ReferenceEquals(data, work.State) && !unloading &&
+                    (SaveRestore.WipeId != work.Map || SaveRestore.SaveCreatedTime != work.Created || global::World.Seed != work.Seed || global::World.Size != work.Size))
+                    dispatchMapFault = ioFailed = true;
+                CancelRunCheckpoint(); return;
+            }
+            // Waiting for pure-file work must not reserve the shared gameplay slot.
+            if (work.Job != null && !work.Job.Completed || Now < checkpointRetryAt) { ScheduleRunCheckpoint(); return; }
+            if (work.Job != null && (work.Job.Error != null || work.Job.Cancelled))
+            {
+                checkpointFailures++; ioFailed = true;
+                PrintError("Frozen oil-rig checkpoint failed; snapshot and both journal segments retained: " + work.Job.Error);
+                CancelRunCheckpoint(); return;
+            }
+            if (checkpointFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleRunCheckpoint(); return; }
+            checkpointFrame = Time.frameCount; var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                if (work.Job == null)
+                {
+                    var schema = new FrozenJournalCheckpoint.Schema
+                    {
+                        Arrays = new[] { new FrozenJournalCheckpoint.RowArray("Runs", "r:", "Id") },
+                        Metadata = new Dictionary<string, string> { ["cards"] = "KnownCardSkins" },
+                        ExpectedHeaders = new Dictionary<string, string> { ["MapId"] = work.Map, ["Epoch"] = work.Epoch }
+                    };
+                    work.Job = FrozenJournalCheckpoint.Start(statePath, PreviousRunJournalPath, Path.ChangeExtension(statePath, ".journal"),
+                        work.Epoch, work.BaseSequence, runJournal.Sequence, runJournal.Bytes, schema);
+                    checkpointStarted++;
+                }
+                else if (work.Stage == 0)
+                {
+                    FrozenJournalCheckpoint.PublishSnapshot(work.Job, statePath, statePath + ".bak");
+                    // Current RAM can already contain durable M>N and passive dirty progress.
+                    // Only the committed snapshot base changes; no gameplay values roll back.
+                    data.Sequence = work.Job.Sequence; work.Stage = 1;
+                }
+                else if (work.Stage == 1)
+                {
+                    FrozenJournalCheckpoint.RemoveCoveredPrevious(PreviousRunJournalPath); work.Stage = 2;
+                }
+                else
+                {
+                    long current = runJournal.Sequence, bytes = runJournal.Bytes;
+                    string path = Path.ChangeExtension(statePath, ".journal");
+                    if (File.Exists(path) ? new FileInfo(path).Length != bytes : bytes != 0) throw new InvalidDataException("Active journal changed outside acknowledged appends.");
+                    FrozenJournalCheckpoint.RotateActive(path, PreviousRunJournalPath);
+                    runJournal = new RecordJournal(path, work.Epoch, current, ReplayRun);
+                    checkpointLastRows = work.Job.Rows; checkpointLastBytes = work.Job.OutputBytes;
+                    checkpointLastJournalBytes = work.Job.JournalBytes; checkpointLastWorkerMs = work.Job.Milliseconds;
+                    checkpointPublished++; runCheckpoint = null; work.Job.Cancel();
+                }
+            }
+            catch (FrozenJournalCheckpoint.BusyException)
+            {
+                // An old cancelled instance is finishing at most one bounded record/write.
+                // Keep appending normally; the existing 64MiB cap prevents unbounded growth.
+                checkpointRetryAt = Now + 1;
+            }
+            catch (Exception error)
+            {
+                checkpointFailures++; ioFailed = true;
+                PrintError("Oil-rig checkpoint publication failed; recover ordered segments on reload: " + error.Message);
+                CancelRunCheckpoint();
+            }
+            finally { checkpointMaxSliceMs = Math.Max(checkpointMaxSliceMs, clock.Elapsed.TotalMilliseconds); }
+            if (runCheckpoint != null) ScheduleRunCheckpoint();
+        }
+        // END RIG FROZEN CHECKPOINT
         private void ValidateState()
         {
             if (data == null || data.Runs == null || data.KnownCardSkins == null || data.Sequence < 0) throw new InvalidDataException("Invalid rig state.");
@@ -442,6 +607,7 @@ namespace Oxide.Plugins
         }
         private void WriteStateSnapshot(long sequence)
         {
+            if (!RuntimeCurrent) throw new OperationCanceledException("Retired oil-rig runtime cannot publish a snapshot");
             data.Sequence = sequence;
             Directory.CreateDirectory(Path.GetDirectoryName(statePath));
             string temporary = statePath + ".tmp";
@@ -456,16 +622,22 @@ namespace Oxide.Plugins
             string path = Path.ChangeExtension(statePath, ".journal");
             if (string.IsNullOrEmpty(data.Epoch))
             {
-                if (data.Sequence != 0 || File.Exists(path) && new FileInfo(path).Length > 0) throw new InvalidDataException("Unbound rig journal.");
+                if (data.Sequence != 0 || File.Exists(path) && new FileInfo(path).Length > 0 || File.Exists(PreviousRunJournalPath) && new FileInfo(PreviousRunJournalPath).Length > 0) throw new InvalidDataException("Unbound rig journal.");
                 data.Epoch = Guid.NewGuid().ToString("N"); WriteStateSnapshot(0);
             }
             if (!Guid.TryParseExact(data.Epoch, "N", out _)) throw new InvalidDataException("Invalid rig epoch.");
-            runJournal = new RecordJournal(path, data.Epoch, data.Sequence, ReplayRun);
-            ValidateState(); runJournal.Checkpoint(WriteStateSnapshot);
+            long sequence = FrozenJournalCheckpoint.ReplayFile(PreviousRunJournalPath, data.Epoch, data.Sequence, ReplayRun, false);
+            sequence = FrozenJournalCheckpoint.ReplayFile(path, data.Epoch, sequence, ReplayRun, true);
+            runJournal = new RecordJournal(path, data.Epoch, sequence, ReplayRun);
+            ValidateState();
+            bool previous = File.Exists(PreviousRunJournalPath);
+            if (sequence != data.Sequence || runJournal.Bytes > 0) runJournal.Checkpoint(WriteStateSnapshot, previous);
+            if (previous) FrozenJournalCheckpoint.RemoveCoveredPrevious(PreviousRunJournalPath);
         }
         private void Init()
         {
-            instance = this;
+            CancelRunCheckpoint();
+            instance = this; ClaimRuntime();
             try
             {
                 statePath = Path.Combine(Interface.Oxide.DataDirectory, DataName + ".json");
@@ -476,6 +648,7 @@ namespace Oxide.Plugins
         }
         private void OnServerInitialized()
         {
+            if (!RuntimeCurrent) return;
             initialized = true;
             if (ioFailed) return;
             RebuildNativeCandidates();
@@ -595,14 +768,16 @@ namespace Oxide.Plugins
         // END AUTOMATIC MAP BINDING
         private bool Save(Run r = null, bool force = false)
         {
-            if (ioFailed || runJournal == null || !DispatchPersistenceWorldValid()) return false;
+            if (ioFailed || runJournal == null || !RuntimeCurrent || !DispatchPersistenceWorldValid()) return false;
             try
             {
                 if (r == null)
                 {
+                    CancelRunCheckpoint();
                     long bytes = runJournal.Bytes;
                     runJournal.Checkpoint(WriteStateSnapshot, force);
-                    if (force || bytes > 0 && runJournal.Bytes == 0) { deferredRuns.Clear(); deferredOverflow = false; }
+                    if (force || bytes > 0 && runJournal.Bytes == 0)
+                    { FrozenJournalCheckpoint.RemoveCoveredPrevious(PreviousRunJournalPath); deferredRuns.Clear(); deferredOverflow = false; }
                 }
                 else
                 {
@@ -618,41 +793,42 @@ namespace Oxide.Plugins
             }
             catch (Exception e) { ioFailed = true; PrintError("Persistence unavailable, new activity blocked: " + e.Message); return false; }
         }
-        private bool ProtectionDependencies() => initialized && !unloading && patchReady && ZoneManager != null && ZoneManager.IsLoaded && TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded;
+        private bool ProtectionDependencies() => RuntimeCurrent && initialized && !unloading && patchReady && ZoneManager != null && ZoneManager.IsLoaded && TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded;
         private bool Dependencies()
         {
-            return !ioFailed && nativeCandidatesReady && initialized && !unloading && patchReady && AutoPassengers != null && MonumentsField != null && SpawnInstanceEntity != null && SpawnInstanceUser != null && SpawnInstancePoint != null && CancelLootTimer != null && StartLootTimer != null && LootTimerLength != null && LootTimerStart != null && ZoneManager != null && ZoneManager.IsLoaded && TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded && BetterLoot != null && BetterLoot.IsLoaded && OilRigCards != null && OilRigCards.IsLoaded && OilRigCards.Call("IsReady") is bool cardsReady && cardsReady;
+            return RuntimeCurrent && !ioFailed && nativeCandidatesReady && initialized && !unloading && patchReady && AutoPassengers != null && MonumentsField != null && SpawnInstanceEntity != null && SpawnInstanceUser != null && SpawnInstancePoint != null && CancelLootTimer != null && StartLootTimer != null && LootTimerLength != null && LootTimerStart != null && ZoneManager != null && ZoneManager.IsLoaded && TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded && BetterLoot != null && BetterLoot.IsLoaded && OilRigCards != null && OilRigCards.IsLoaded && OilRigCards.Call("IsReady") is bool cardsReady && cardsReady;
         }
         private void CacheCardSkins()
         {
+            if (!RuntimeCurrent || unloading || ioFailed) return;
             var skins = OilRigCards?.Call("GetCardSkins") as Dictionary<string, ulong>;
-            if (skins == null || skins.Count != 4 || skins.Any(x => Rules.TierIndex(x.Key) < 0 || x.Value == 0) || skins.Values.Distinct().Count() != 4) return;
+            if (!RuntimeCurrent || skins == null || skins.Count != 4 || skins.Any(x => Rules.TierIndex(x.Key) < 0 || x.Value == 0) || skins.Values.Distinct().Count() != 4) return;
             bool changed = false;
             foreach (var pair in skins)
                 if (!data.KnownCardSkins.TryGetValue(pair.Value, out string known) || known != pair.Key) { data.KnownCardSkins[pair.Value] = pair.Key; changed = true; }
-            if (changed && !ioFailed) try { runJournal.Append("cards", data.KnownCardSkins); }
+            if (changed && !ioFailed && RuntimeCurrent && DispatchPersistenceWorldValid()) try { runJournal.Append("cards", data.KnownCardSkins); }
                 catch (Exception e) { ioFailed = true; PrintError("Card identity persistence failed: " + e.Message); }
         }
         private void OnPluginLoaded(Plugin plugin)
         {
-            if (!initialized || unloading) return;
+            if (!RuntimeCurrent || !initialized || unloading || plugin == null) return;
             if (plugin.Name == "PreventLooting") timer.Once(0.1f, InstallAdapters);
-            if (plugin.Name == "OilRigCards") timer.Once(1f, () => { CacheCardSkins(); ReconcileNativeReservations(); });
+            if (plugin.Name == "OilRigCards") timer.Once(1f, () => { if (!RuntimeCurrent) return; CacheCardSkins(); ReconcileNativeReservations(); });
         }
         private void OnPluginUnloaded(Plugin plugin)
         {
-            if (plugin == null || !(new[] { "OilRigCards", "ZoneManager", "TruePVE", "PreventLooting", "BetterLoot" }).Contains(plugin.Name)) return;
+            if (!RuntimeCurrent || plugin == null || !(new[] { "OilRigCards", "ZoneManager", "TruePVE", "PreventLooting", "BetterLoot" }).Contains(plugin.Name)) return;
             if (plugin.Name == "PreventLooting") patchReady = false;
             foreach (var r in activeRuns.Values.Where(x => x.Progress.IsUnfinished).ToArray()) Cancel(r, true, "dependency unloaded: " + plugin.Name);
         }
         private void InstallAdapters()
         {
+            if (!RuntimeCurrent) return;
             patchReady = false;
             try
             {
-                patches?.UnpatchAll(PatchId);
+                patches = new Harmony(PatchId); patches.UnpatchAll(PatchId);
                 if (PreventLooting == null || !PreventLooting.IsLoaded) return;
-                patches = new Harmony(PatchId);
                 var t = PreventLooting.GetType();
                 var storage = t.GetMethod("xCanLootEntity", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(BasePlayer), typeof(BaseEntity) }, null);
                 var corpse = t.GetMethod("CanLootEntity", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(BasePlayer), typeof(LootableCorpse) }, null);
@@ -674,7 +850,7 @@ namespace Oxide.Plugins
                 patches.Patch(typeof(PuzzleReset).GetMethod(nameof(PuzzleReset.DoReset)), prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforeNativeReset)));
                 patchReady = true;
             }
-            catch (Exception e) { patches?.UnpatchAll(PatchId); PrintError("Protection adapter unavailable: " + e.Message); }
+            catch (Exception e) { if (RuntimeCurrent) patches?.UnpatchAll(PatchId); PrintError("Protection adapter unavailable: " + e.Message); }
         }
         private static bool PreventStorage(BaseEntity entity, ref object __result)
         {
@@ -716,7 +892,7 @@ namespace Oxide.Plugins
         private static void BeforeNativeReset(PuzzleReset __instance)
         {
             // Never suppress, force, or change the native puzzle/radiation reset.
-            try { instance?.NativeRadiationCleanup(__instance); }
+            try { if (instance != null && instance.RuntimeCurrent) instance.NativeRadiationCleanup(__instance); }
             catch (Exception e) { instance?.PrintError("Native reset cleanup failed: " + e.Message); }
         }
         private readonly Dictionary<string, List<PuzzleReset>> rigResets = new Dictionary<string, List<PuzzleReset>>();
@@ -746,7 +922,7 @@ namespace Oxide.Plugins
         }
         private void NativeRadiationCleanup(PuzzleReset reset)
         {
-            if (data == null || unloading || dispatchMapFault) return;
+            if (!RuntimeCurrent || data == null || unloading || dispatchMapFault) return;
             if (!ioFailed && nativeCandidatesReady && Now >= nextMapBind && settings.Layouts.Any(l => l != null && !l.RuntimeBound)) BindCurrentMap();
             foreach (var r in retainedRuns.Values.Where(r => ResetBelongsTo(reset, r)).ToArray()) RequestNativeRadiationCleanup(r);
         }
@@ -782,7 +958,7 @@ namespace Oxide.Plugins
         }
         private Run Claim(BaseEntity e)
         {
-            if (e == null || e.net == null || !owned.TryGetValue(e.net.ID.Value, out var owner)) return null;
+            if (!RuntimeCurrent || e == null || e.net == null || !owned.TryGetValue(e.net.ID.Value, out var owner)) return null;
             return Matching(owner.Run, owner.Record) == e ? owner.Run : null;
         }
         private EntityRecord OwnedRecord(Run r, ulong id, string kind = null)
@@ -811,7 +987,7 @@ namespace Oxide.Plugins
         {
             if (ownedSweeping) return;
             ownedSweepLastVisits = 0;
-            if (unloading || data == null || !ReferenceEquals(instance, this) || !Rules.SameMap(data.MapId, SaveRestore.WipeId)) return;
+            if (unloading || data == null || !RuntimeCurrent || !Rules.SameMap(data.MapId, SaveRestore.WipeId)) return;
             var state = data; string epoch = data.Epoch, map = SaveRestore.WipeId;
             DateTime created = SaveRestore.SaveCreatedTime; var seed = global::World.Seed; var size = global::World.Size;
             int remaining = Math.Min(128, ownedSweep.Count);
@@ -828,7 +1004,7 @@ namespace Oxide.Plugins
                     ulong id = owner.Id;
                     var entity = Find(id);
                     // A native boundary may unload, change worlds or replace this exact ownership.
-                    if (unloading || !ReferenceEquals(instance, this) || !ReferenceEquals(data, state) || data.Epoch != epoch ||
+                    if (unloading || !RuntimeCurrent || !ReferenceEquals(data, state) || data.Epoch != epoch ||
                         SaveRestore.WipeId != map || SaveRestore.SaveCreatedTime != created || global::World.Seed != seed || global::World.Size != size) return;
                     if (entity == null && owned.TryGetValue(id, out var current) && ReferenceEquals(current, owner))
                     { ForgetOwned(owner.Run, id); ownedSweepRetired++; }
@@ -886,11 +1062,12 @@ namespace Oxide.Plugins
         private bool MemberIn(Run r, BasePlayer p) => p != null && !p.IsNpc && p.IsConnected && !p.IsDead() && r.Members.Contains(p.userID) && PositionIn(r, p.transform.position);
         private bool CreateZone(Run r)
         {
+            if (!RuntimeCurrent) return false;
             var size = r.Layout.ZoneSize.Vector;
             var args = new[] { "name", "油井活动", "size", string.Format(CultureInfo.InvariantCulture, "{0} {1} {2}", size.x, size.y, size.z), "rotation", r.Yaw.ToString(CultureInfo.InvariantCulture) };
             return ZoneManager != null && ZoneManager.Call("CreateOrUpdateTemporaryZone", this, r.ZoneId, args, World(r, r.Layout.ZoneCenter)) is bool ok && ok;
         }
-        private void EraseZone(Run r) { if (ZoneManager != null && ZoneManager.IsLoaded) ZoneManager.Call("EraseTemporaryZone", this, r.ZoneId); }
+        private void EraseZone(Run r) { if (RuntimeCurrent && ZoneManager != null && ZoneManager.IsLoaded) ZoneManager.Call("EraseTemporaryZone", this, r.ZoneId); }
         private bool BoxContains(Run r, Vector3 position)
         {
             var local = Quaternion.Inverse(Quaternion.Euler(0, r.Yaw, 0)) * (position - World(r, r.Layout.ZoneCenter));
@@ -901,17 +1078,18 @@ namespace Oxide.Plugins
         private string TierName(string tier) => new[] { "简单", "中等", "困难", "精英" }[Math.Max(0, Rules.TierIndex(tier))];
         private void Tell(Run r, string message)
         {
-            foreach (var uid in r.Members) { var p = BasePlayer.FindByID(uid); if (p != null && p.IsConnected) SendReply(p, "[油井] " + message); }
+            foreach (var uid in r.Members) { if (!RuntimeCurrent) return; var p = BasePlayer.FindByID(uid); if (p != null && p.IsConnected) SendReply(p, "[油井] " + message); }
         }
         private void Notice(BasePlayer p, string text)
         {
-            if (p == null) return;
+            if (!RuntimeCurrent || p == null) return;
             double next; if (noticeAt.TryGetValue(p.userID, out next) && next > Now) return;
             noticeAt[p.userID] = Now + 3; SendReply(p, text);
         }
 
         private object OnCardSwipe(CardReader reader, Keycard keycard, BasePlayer player)
         {
+            if (!RuntimeCurrent) return null;
             var item = keycard?.GetItem();
             var tier = OilRigCards?.Call("IdentifyCard", item) as string;
             if (tier == null)
@@ -1047,13 +1225,15 @@ namespace Oxide.Plugins
             if (GameManager.server.FindPrefab(l.NativeMainPrefab)?.GetComponent<HackableLockedCrate>() == null || plane == null || crate == null || !crate.initialLootSpawn || plane.dismountablePrefab.resourcePath != l.HeavyPassengerPrefab || !(plane.dismountablePrefab.GetEntity() is HumanNPC) || plane.mountPoints.Count < people) throw new Exception("Prefab, supported NPC brain, or passenger capacity mismatch");
             // HumanNPC is the verified target-hook path. Other NPC generations require an explicit adapter.
         }
-        private void SceneNativeBoundary() { if (sceneExecuting != null) RequireScene(sceneExecuting); }
+        private void SceneNativeBoundary() { if (!RuntimeCurrent) throw new OperationCanceledException("Retired oil-rig native callback"); if (sceneExecuting != null) RequireScene(sceneExecuting); }
         private void PauseOrdinaryRefresh(HackableLockedCrate c)
         {
+            SceneNativeBoundary();
             CancelLootTimer.Invoke(c, null); SceneNativeBoundary(); c.minSecondsBetweenRefresh = 0; c.maxSecondsBetweenRefresh = 0;
         }
         private void ResumeOrdinaryRefresh(Run r, HackableLockedCrate c)
         {
+            SceneNativeBoundary();
             c.minSecondsBetweenRefresh = r.NativeRefreshMin; c.maxSecondsBetweenRefresh = r.NativeRefreshMax;
             if (c.shouldRefreshContents) { StartLootTimer.Invoke(c, new object[] { (float?)r.NativeRefreshRemaining }); SceneNativeBoundary(); }
         }
@@ -1087,7 +1267,7 @@ namespace Oxide.Plugins
             }
             return (int)Math.Min(int.MaxValue, reserved);
         }
-        private bool CombatEnabled(Run r) => !r.RadiationCleaned && !r.LootSuspended && ProtectionDependencies() && r.Progress.CombatOpen;
+        private bool CombatEnabled(Run r) => !r.RadiationCleaned && !r.RadiationCleanupPending && !r.LootSuspended && ProtectionDependencies() && r.Progress.CombatOpen;
         // BEGIN RIG DISPATCH WORK -- main-thread queue; native units and fsync are not preemptible.
         private const int MaxDispatches = 8, MaxDispatchVehicles = 4096;
         private sealed class DispatchWork
@@ -1128,7 +1308,7 @@ namespace Oxide.Plugins
         private long dispatchVehicleVisits;
         private double dispatchMaxMs, dispatchPreparationMaxMs;
         private static string DispatchWorld() => SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) + ":" + global::World.Seed + ":" + global::World.Size + ":" + SaveRestore.WipeId;
-        private bool DispatchCurrent(DispatchWork work) => work != null && !unloading && ReferenceEquals(instance, this) &&
+        private bool DispatchCurrent(DispatchWork work) => work != null && !unloading && RuntimeCurrent &&
             ReferenceEquals(data, work.State) && data.Epoch == work.Epoch && dispatches.TryGetValue(work.Run.Id, out var current) && ReferenceEquals(current, work) &&
             runPositions.TryGetValue(work.Run.Id, out int index) && index >= 0 && index < data.Runs.Count && ReferenceEquals(data.Runs[index], work.Run) &&
             ReferenceEquals(work.Run.Progress, work.Progress) && work.Run.Progress.Phase == work.Phase && !work.Run.Closing;
@@ -1136,8 +1316,9 @@ namespace Oxide.Plugins
             data.MapId == work.Map && work.Run.MapId == work.Map && Rules.SameMap(work.Map, SaveRestore.WipeId) && work.World == DispatchWorld();
         private bool DispatchWorldValid(DispatchWork work)
         {
+            if (!RuntimeCurrent) return false;
             if (DispatchSameWorld(work)) return true;
-            if (ReferenceEquals(instance, this) && ReferenceEquals(data, work.State))
+            if (RuntimeCurrent && ReferenceEquals(data, work.State))
             {
                 if (!dispatchMapFault) PrintError("Rig dispatch world changed: " + work.Run.Id + "; expected=" + work.World + "; current=" + DispatchWorld() + "; old identities retained for review");
                 dispatchMapFault = ioFailed = true;
@@ -1146,15 +1327,15 @@ namespace Oxide.Plugins
         }
         private bool DispatchPersistenceWorldValid()
         {
-            if (dispatchMapFault) return false;
-            if (!ScenePersistenceWorldValid()) return false;
+            if (!RuntimeCurrent || dispatchMapFault) return false;
+            if (!ScenePersistenceWorldValid() || !RunCheckpointPersistenceWorldValid()) return false;
             var work = boardingDispatch ?? launchingDispatch;
             if (work == null && dispatches.Count != 0) work = dispatches.Values.First();
             return work == null || DispatchWorldValid(work);
         }
         private bool DispatchRunWorldValid(Run r)
         {
-            if (dispatchMapFault) return false;
+            if (!RuntimeCurrent || dispatchMapFault) return false;
             if (sceneExecuting != null && ReferenceEquals(sceneExecuting.Run, r) && !SceneIdentity(sceneExecuting, false))
             { if (!SceneSameWorld(sceneExecuting)) dispatchMapFault = ioFailed = true; return false; }
             return !dispatches.TryGetValue(r.Id, out var work) || !ReferenceEquals(work.Run, r) || DispatchWorldValid(work);
@@ -1518,7 +1699,7 @@ namespace Oxide.Plugins
         }
         private void Tick()
         {
-            if (data == null || unloading || dispatchMapFault) return;
+            if (!RuntimeCurrent || data == null || unloading || dispatchMapFault) return;
             foreach (var r in pendingCleanup.Values.ToArray())
                 CleanupRetainedEnemies(r, "原生油井刷新后的活动科学家清理已完成。");
             PollNativeRadiation();
@@ -1584,6 +1765,7 @@ namespace Oxide.Plugins
             {
                 foreach (var r in suspendedFinished.Values.ToArray()) QueueScene(r, SceneKind.ResumeLoot);
             }
+            if (!RuntimeCurrent) return;
             foreach (var uid in displayed.ToArray())
                 if (!memberRuns.ContainsKey(uid)) { var p = BasePlayer.FindByID(uid); if (p != null) CuiHelper.DestroyUi(p, UiName); displayed.Remove(uid); displayedText.Remove(uid); }
             // Tombstones and corpse claims survive scene end until entities disappear naturally.
@@ -1596,7 +1778,7 @@ namespace Oxide.Plugins
         }
         private void ReconcileNativeReservations()
         {
-            if (OilRigCards == null || !OilRigCards.IsLoaded) return;
+            if (!RuntimeCurrent || OilRigCards == null || !OilRigCards.IsLoaded) return;
             int count = Math.Min(8, nativeReservationSweep.Count);
             while (count-- > 0 && nativeReservationSweep.First != null)
             {
@@ -1720,12 +1902,12 @@ namespace Oxide.Plugins
         private readonly LinkedList<SceneWork> sceneQueue = new LinkedList<SceneWork>();
         private SceneWork sceneExecuting;
         private bool sceneScheduled, unloadDeferred;
-        private int sceneTicket, sceneFrame = -1, sceneSlices, sceneCompleted, sceneFaults;
+        private int sceneTicket, sceneFrame = -1, sceneSlices, sceneCompleted, sceneFaults, sceneNpcsStopped, sceneNpcStopWarnings;
         private double sceneMaxMs, scenePreparationMaxMs, nextSceneWarning;
         private bool SceneSameWorld(SceneWork work)
             => work.Created == SaveRestore.SaveCreatedTime && work.Seed == global::World.Seed && work.Size == global::World.Size && work.Map == SaveRestore.WipeId;
         private bool SceneIdentity(SceneWork work, bool phase = true)
-            => work != null && ReferenceEquals(instance, this) && ReferenceEquals(data, work.State) && data.Epoch == work.Epoch &&
+            => work != null && RuntimeCurrent && ReferenceEquals(data, work.State) && data.Epoch == work.Epoch &&
                 data.MapId == work.Map && work.Run.MapId == work.Map && SceneSameWorld(work) &&
                 work.Run.Token == work.Token && ReferenceEquals(work.Run.Progress, work.Progress) && ReferenceEquals(work.Run.Layout, work.Layout) &&
                 work.Run.Yaw == work.Yaw && work.Run.Origin != null && work.Run.Origin.X == work.OriginX && work.Run.Origin.Y == work.OriginY && work.Run.Origin.Z == work.OriginZ &&
@@ -1743,7 +1925,7 @@ namespace Oxide.Plugins
         {
             if (!SceneIdentity(work))
             {
-                if (ReferenceEquals(instance, this) && ReferenceEquals(data, work.State) && !SceneSameWorld(work)) dispatchMapFault = ioFailed = true;
+                if (RuntimeCurrent && ReferenceEquals(data, work.State) && !SceneSameWorld(work)) dispatchMapFault = ioFailed = true;
                 throw new OperationCanceledException("Oil-rig scene context changed");
             }
             if (!scenes.TryGetValue(work.Run.Id, out var current) || !ReferenceEquals(current, work) || unloading && !work.Maintaining)
@@ -1797,7 +1979,7 @@ namespace Oxide.Plugins
             if (work == null) return;
             if (!SceneIdentity(work))
             {
-                if (ReferenceEquals(instance, this) && ReferenceEquals(data, work.State) && !SceneSameWorld(work)) dispatchMapFault = ioFailed = true;
+                if (RuntimeCurrent && ReferenceEquals(data, work.State) && !SceneSameWorld(work)) dispatchMapFault = ioFailed = true;
                 RemoveScene(work); ScheduleScenes(); return;
             }
             if (!RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleScenes(); return; }
@@ -2167,6 +2349,23 @@ namespace Oxide.Plugins
             }
             return true;
         }
+        private void StopSceneNpc(SceneWork work, EntityRecord record, HumanNPC npc)
+        {
+            var brain = npc.Brain;
+            npc.CancelBurst(0f); RequireScene(work);
+            if (Matching(work.Run, record) != npc || npc.IsDestroyed || !ReferenceEquals(npc.Brain, brain)) throw new InvalidOperationException("Cleanup NPC replaced while cancelling burst");
+            if (brain != null) { brain.SetEnabled(false); RequireScene(work); }
+            if (Matching(work.Run, record) != npc || !ReferenceEquals(npc.Brain, brain)) throw new InvalidOperationException("Cleanup NPC/brain changed while disabling combat");
+            if (brain != null)
+            {
+                brain.CancelInvoke(brain.TickMovement); RequireScene(work);
+                if (Matching(work.Run, record) != npc || !ReferenceEquals(npc.Brain, brain)) throw new InvalidOperationException("Cleanup brain replaced while cancelling movement");
+                var navigator = brain.Navigator;
+                if (navigator != null) { navigator.Stop(); RequireScene(work); }
+                if (Matching(work.Run, record) != npc || !ReferenceEquals(npc.Brain, brain)) throw new InvalidOperationException("Cleanup NPC replaced while stopping navigation");
+            }
+            sceneNpcsStopped++;
+        }
         private IEnumerable<int> CleanupSteps(SceneWork work)
         {
             var r = work.Run; RequireScene(work);
@@ -2175,6 +2374,33 @@ namespace Oxide.Plugins
             // Native identity/protection is established before every unit. Never clone Entities.
             work.Remaining = r.LiveEntities.Count;
             yield return 1;
+            if (r.RadiationCleanupPending || r.CleanupPending && (!r.CleanupSuccess || !r.Progress.TimedSurvival || r.RadiationCleaned))
+            {
+                int index = 0;
+                while (index < r.NpcRecords.Count)
+                {
+                    RequireScene(work); var stopClock = System.Diagnostics.Stopwatch.StartNew();
+                    for (int count = 0; count < 8 && index < r.NpcRecords.Count; count++)
+                    {
+                        var record = r.NpcRecords[index++];
+                        var npc = Matching(r, record) as HumanNPC; RequireScene(work);
+                        if (npc != null && !npc.IsDestroyed && !npc.IsDead())
+                        {
+                            try { StopSceneNpc(work, record, npc); }
+                            catch (OperationCanceledException) { throw; }
+                            catch (Exception error)
+                            {
+                                RequireScene(work); sceneNpcStopWarnings++;
+                                // Continue stopping other exact NPCs; the verified Kill
+                                // queue still owns this one and never declares it removed.
+                                if (Now >= nextSceneWarning) { nextSceneWarning = Now + 30; PrintWarning("Oil-rig NPC stop incomplete; exact cleanup remains pending: " + error.Message); }
+                            }
+                        }
+                        if (stopClock.Elapsed.TotalMilliseconds >= 2) break;
+                    }
+                    yield return 1;
+                }
+            }
             if (r.CleanupPending && !r.CleanupSuccess)
             { RestoreMain(r); RequireScene(work); yield return 1; }
             while (work.Remaining > 0 && r.LiveEntities.First != null)
@@ -2327,7 +2553,7 @@ namespace Oxide.Plugins
         private readonly System.Diagnostics.Stopwatch refundClock = new System.Diagnostics.Stopwatch();
         private bool QueueRefunds(ulong owner)
         {
-            if (unloading || ioFailed || owner == 0) return false;
+            if (!RuntimeCurrent || unloading || ioFailed || owner == 0) return false;
             if (!refundRuns.TryGetValue(owner, out var refunds) || refunds.Count == 0) return true;
             if (refundQueuedOwners.TryGetValue(owner, out var pending)) pending.Remaining = Math.Max(pending.Remaining, refunds.Count);
             else
@@ -2340,13 +2566,13 @@ namespace Oxide.Plugins
         }
         private void ScheduleRefunds()
         {
-            if (unloading || ioFailed || refundScheduled || refundQueue.Count == 0) return;
+            if (!RuntimeCurrent || unloading || ioFailed || refundScheduled || refundQueue.Count == 0) return;
             refundScheduled = true; timer.Once(0.02f, ContinueRefunds);
         }
         private void ContinueRefunds()
         {
             refundScheduled = false;
-            if (unloading || ioFailed) { refundQueue.Clear(); refundQueuedOwners.Clear(); return; }
+            if (!RuntimeCurrent || unloading || ioFailed) { refundQueue.Clear(); refundQueuedOwners.Clear(); return; }
             if (refundFrame == Time.frameCount) { ScheduleRefunds(); return; }
             refundFrame = Time.frameCount;
             var watch = refundClock; watch.Restart();
@@ -2379,7 +2605,7 @@ namespace Oxide.Plugins
         // END RIG REFUND WORK
         private void TryRefund(Run r, BasePlayer player)
         {
-            if (!Rules.SameMap(r.MapId, SaveRestore.WipeId) || player == null || !player.IsConnected || player.userID != r.Owner || OilRigCards == null || !(OilRigCards.Call("IsReady") is bool ready) || !ready || ioFailed) return;
+            if (!RuntimeCurrent || !Rules.SameMap(r.MapId, SaveRestore.WipeId) || player == null || !player.IsConnected || player.userID != r.Owner || OilRigCards == null || !(OilRigCards.Call("IsReady") is bool ready) || !ready || !RuntimeCurrent || ioFailed) return;
             if (r.Refund == RefundStatus.Prepared)
             {
                 var held = new List<Item>(); player.inventory.GetAllItems(held);
@@ -2430,7 +2656,7 @@ namespace Oxide.Plugins
             var plugin = instance;
             var corpse = __instance as NPCPlayerCorpse;
             // Native destruction can already mark the corpse destroyed; verify its recorded identity directly.
-            if (plugin == null || corpse?.net == null || !plugin.owned.TryGetValue(corpse.net.ID.Value, out var owner)) return;
+            if (plugin == null || !plugin.RuntimeCurrent || corpse?.net == null || !plugin.owned.TryGetValue(corpse.net.ID.Value, out var owner)) return;
             var r = owner.Run; var record = owner.Record;
             if (!Rules.SameMap(r.MapId, SaveRestore.WipeId) || corpse.OwnerID != r.Token || record.Kind != "corpse" || record.Prefab != corpse.PrefabName) return;
             corpseDrop = new CorpseDropContext { Corpse = corpse, Run = r,
@@ -2440,7 +2666,7 @@ namespace Oxide.Plugins
         private static void BeforeCorpseBagTakeFrom(DroppedItemContainer __instance, ItemContainer[] __0, float __1)
         {
             // ItemContainer.Drop fills the bag BEFORE Spawn; bind the exact native destination now.
-            if (corpseDrop != null && corpseDrop.Bag == null && __1 == 0f &&
+            if (instance != null && instance.RuntimeCurrent && corpseDrop != null && corpseDrop.Bag == null && __1 == 0f &&
                 ReferenceEquals(__0, corpseDrop.Corpse.containers)) corpseDrop.Bag = __instance;
         }
         private bool NativeCorpseBagTransfer(ItemContainer destination, Item item, BasePlayer player)
@@ -2467,8 +2693,9 @@ namespace Oxide.Plugins
                     if (n == null || n.GetMounted() != null || n.GetParentEntity() != null) { Block(hit); return truePve ? (object)false : true; }
                     if (PositionIn(target, n.transform.position) && target.Progress.Land(n.net.ID.Value)) DeferRunSave(target);
                     var player = hit.InitiatorPlayer;
-                    if (!CombatEnabled(target) || !Rules.CanFightEnemy(false, false, PositionIn(target, victim.transform.position), MemberIn(target, player)))
-                    { if (player != null) Notice(player, "仅本场固定成员在活动区内可攻击活动敌人。"); Block(hit); return truePve ? (object)false : true; }
+                    bool combatOpen = CombatEnabled(target);
+                    if (!combatOpen || !Rules.CanFightEnemy(false, false, PositionIn(target, victim.transform.position), MemberIn(target, player)))
+                    { if (player != null) Notice(player, combatOpen ? "仅本场固定成员在活动区内可攻击活动敌人。" : "科学家已停止战斗。"); Block(hit); return truePve ? (object)false : true; }
                     return truePve ? (object)true : null;
                 }
                 if (CanBurnCorpse(target, victim, hit)) return truePve ? (object)true : null;
@@ -2599,12 +2826,13 @@ namespace Oxide.Plugins
         private object CanPickupEntity(BasePlayer player, BaseEntity entity) => Claim(entity) == null ? null : (object)false;
         private void Display(Run r)
         {
+            if (!RuntimeCurrent) return;
             var remaining = Math.Max(0, r.Progress.Expected.Count - r.Progress.Killed.Count);
             int arrived = r.Progress.Deliveries.Count(x => x.Arrived(r.Progress.PerWave));
             string times = r.Progress.Phase == Phase.AwaitingActivation ? "预留 " + Duration(r.Progress.ActivationUntil - Now) : r.Progress.Phase == Phase.AwaitingLoot
                 ? $"已解锁，首次开箱后计时{Rules.LootSeconds(r.Layout.Large, Rules.TierIndex(r.Tier)) / 60}分钟 · 离场宽限 " + (r.Progress.EmptySince == 0 ? "暂停 20:00" : Duration(1200 - (Now - r.Progress.EmptySince)))
                 : r.Progress.Phase == Phase.Looting
-                ? "搜刮 " + Duration(r.Progress.LootUntil - Now) + " · 活动科学家仍在场"
+                ? "搜刮 " + Duration(r.Progress.LootUntil - Now) + (r.RadiationCleaned || r.RadiationCleanupPending ? "" : " · 活动科学家仍在场")
                 : r.Progress.Wave < r.Progress.Waves ? "下波增援 " + Duration(r.Progress.NextWaveAt - Now) + " · 全部到场即解锁"
                 : "等待运输完成 · 全部到场即解锁";
             string stage = r.Progress.Phase == Phase.AwaitingActivation ? "待队员开始破解主箱" : r.Progress.Phase == Phase.AwaitingLoot ? "待首次开箱" : r.Progress.Wave == 0 ? "准备中" : "到场 " + arrived + "/" + r.Progress.Waves + " · 存活约 " + remaining;
@@ -2637,6 +2865,7 @@ namespace Oxide.Plugins
         [ChatCommand("oilrig")]
         private void Command(BasePlayer player, string command, string[] args)
         {
+            if (!RuntimeCurrent || player == null) return;
             if (args.Length > 0 && args[0] == "claim")
             {
                 if (!QueueRefunds(player.userID)) Notice(player, ioFailed ? "退票暂不可用，请联系管理员。" : "操作繁忙，请稍后重试。");
@@ -2669,6 +2898,7 @@ namespace Oxide.Plugins
         [ConsoleCommand("oilrig.status")]
         private void Status(ConsoleSystem.Arg arg)
         {
+            if (!RuntimeCurrent || arg == null) return;
             if (arg.Connection != null && arg.Connection.authLevel < 2) return;
             SendReply(arg, JsonConvert.SerializeObject(new
             {
@@ -2688,7 +2918,7 @@ namespace Oxide.Plugins
                 patchReady,
                 initialized,
                 persistenceFault = ioFailed,
-                deferredRunSaves = deferredRuns.Count, deferredOverflow, recoveringRunState,
+                deferredRunSaves = deferredRuns.Count, deferredBatches, deferredOverflow, recoveringRunState,
                 journalBytes = runJournal?.Bytes ?? 0, checkpointThresholdBytes = RunCheckpointBytes,
                 nativeCandidatesReady,
                 indexedCrates = nativeCrates.Count, indexedNpcs = nativeNpcs.Count, indexedVehicles = nativeVehicles.Count,
@@ -2710,7 +2940,10 @@ namespace Oxide.Plugins
                 ownershipClaims = owned.Count, ownershipSweepQueued = ownedSweep.Count, ownedSweepLastVisits, ownedSweepVisits,
                 ownedSweepRetired, ownershipSweepMaxSliceMs = ownedSweepMaxMs,
                 refundQueuedOwners = refundQueuedOwners.Count, refundsCompleted, refundMaxSliceMs = refundMaxMs,
-                pendingSceneWork = scenes.Count, sceneSlices, sceneCompleted, sceneMaxMs, scenePreparationMaxMs, sceneFaults,
+                checkpointQueued = runCheckpoint != null, checkpointWorkerRunning = runCheckpoint?.Job != null && !runCheckpoint.Job.Completed,
+                checkpointStarted, checkpointPublished, checkpointCancelled, checkpointFailures, checkpointMaxSliceMs, checkpointLastWorkerMs,
+                checkpointLastRows, checkpointLastBytes, checkpointLastJournalBytes, previousJournalPresent = File.Exists(PreviousRunJournalPath),
+                pendingSceneWork = scenes.Count, sceneSlices, sceneCompleted, sceneMaxMs, scenePreparationMaxMs, sceneFaults, sceneNpcsStopped, sceneNpcStopWarnings,
                 pendingDispatches = dispatches.Count, dispatchCompleted, dispatchSlices, dispatchVehicleVisits, dispatchMapFault,
                 dispatchMaxSliceMs = dispatchMaxMs, dispatchPreparationMaxSliceMs = dispatchPreparationMaxMs
             }));
@@ -2719,6 +2952,7 @@ namespace Oxide.Plugins
         [ConsoleCommand("oilrig.layout.inspect")]
         private void Inspect(ConsoleSystem.Arg arg)
         {
+            if (!RuntimeCurrent || arg == null) return;
             var p = arg.Player(); if (p == null || !p.IsAdmin) return;
             var m = Monuments.OrderBy(x => Vector3.Distance(x.transform.position, p.transform.position)).FirstOrDefault();
             if (m == null) return;
@@ -2726,10 +2960,11 @@ namespace Oxide.Plugins
             // Read-only coordinate aid: no config writes, no validation flags, no test items.
             SendReply(arg, "Map=" + SaveRestore.WipeId + " Monument=" + m.name + " Origin=" + m.transform.position + " Local=" + point + " Yaw=" + m.transform.eulerAngles.y + ". This command does not verify a layout.");
         }
-        private void OnPlayerDisconnected(BasePlayer player, string reason) { CuiHelper.DestroyUi(player, UiName); displayed.Remove(player.userID); displayedText.Remove(player.userID); noticeAt.Remove(player.userID); }
+        private void OnPlayerDisconnected(BasePlayer player, string reason) { if (!RuntimeCurrent || player == null) return; CuiHelper.DestroyUi(player, UiName); displayed.Remove(player.userID); displayedText.Remove(player.userID); noticeAt.Remove(player.userID); }
         private void OnPlayerConnected(BasePlayer player)
         {
-            timer.Once(2f, () => { if (player == null || !player.IsConnected) return; QueueRefunds(player.userID); });
+            if (!RuntimeCurrent || player == null) return;
+            timer.Once(2f, () => { if (!RuntimeCurrent || player == null || !player.IsConnected) return; QueueRefunds(player.userID); });
         }
         private void OnServerSave() => SaveServerBoundary();
         private void Unload()
@@ -2740,44 +2975,52 @@ namespace Oxide.Plugins
         }
         private void CompleteUnload()
         {
+            CancelRunCheckpoint();
             unloading = true; refundScheduled = false; refundQueue.Clear(); refundQueuedOwners.Clear();
-            foreach (var work in dispatches.Values.ToArray()) DispatchWorldValid(work);
             try
             {
+                // A native callback can defer Unload until after a new compiled plugin
+                // has initialized. The retired copy only releases its local references.
+                if (!RuntimeCurrent) return;
+                foreach (var work in dispatches.Values.ToArray()) DispatchWorldValid(work);
                 if (data != null && !dispatchMapFault)
                 {
-                    foreach (var r in activeRuns.Values.Where(x => x.Progress.IsUnfinished).ToArray()) Cancel(r, true, "plugin unload");
+                    foreach (var r in activeRuns.Values.Where(x => x.Progress.IsUnfinished).ToArray())
+                    { if (!RuntimeCurrent) return; Cancel(r, true, "plugin unload"); }
                     // Settled scenes retain their existing loot and deadline; recovery never repopulates them.
                     foreach (var r in retainedRuns.Values.Concat(activeRuns.Values).Distinct().Where(x => x.Progress.Phase == Phase.AwaitingLoot || x.Progress.Phase == Phase.Looting || x.Progress.Phase == Phase.Review || (x.Progress.Phase == Phase.Finished && x.RewardsApplied)).ToArray())
                     {
+                        if (!RuntimeCurrent) return;
                         r.LootSuspended = true; DeferRunSave(r);
                         foreach (var record in r.RewardRecords)
                         {
+                            if (!RuntimeCurrent) return;
                             var e = Matching(r, record);
                             if (e is HackableLockedCrate c) LockCrate(c);
-
                         }
+                        if (!RuntimeCurrent) return;
                         EraseZone(r);
                     }
                     // Maintenance is an explicit exception: never leave hostile NPCs after our PVE hooks disappear.
                     foreach (var r in retainedRuns.Values.Where(x => !x.RadiationCleaned).ToArray())
                     {
+                        if (!RuntimeCurrent) return;
                         r.RadiationCleanupPending = true; Save(r);
                         CleanupRetainedEnemies(r, "活动插件维护，残留活动科学家已安全清理；已结算箱子不重复生成。");
                     }
                     foreach (var r in terminalCleanup.Values.ToArray()) QueueScene(r, SceneKind.Cleanup);
                     DrainScenes();
-                    Save(null, true);
+                    SaveDeferredRuns();
                 }
-                foreach (var p in BasePlayer.activePlayerList) CuiHelper.DestroyUi(p, UiName);
+                foreach (var p in BasePlayer.activePlayerList) { if (!RuntimeCurrent) return; CuiHelper.DestroyUi(p, UiName); }
             }
             finally
             {
                 foreach (var work in scenes.Values.ToArray()) RemoveScene(work);
                 rigResets.Clear();
                 StopDispatches(); ClearNativeCandidates();
-                try { patches?.UnpatchAll(PatchId); }
-                finally { patches = null; patchReady = false; instance = null; ClearOwnedClaims(); }
+                try { if (RuntimeCurrent) patches?.UnpatchAll(PatchId); }
+                finally { patches = null; patchReady = false; if (ReferenceEquals(instance, this)) instance = null; ClearOwnedClaims(); }
             }
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
@@ -2931,5 +3174,447 @@ private static class RewardFrameBudget
     }
 }
 // END SHARED REWARD FRAME BUDGET
+// BEGIN FROZEN JOURNAL CHECKPOINT (generated; edit src/shared/FrozenJournalCheckpoint.cs)
+// Pure-file checkpoint for row-array ledgers using RecordJournal's durable frame format.
+// Snapshot text is UTF8, with an optional UTF8 BOM; output is UTF8 without BOM.
+// Background work receives frozen read handles and immutable schema strings only. It never
+// reads plugin instances, game objects, mutable ledgers or a publisher callback.
+private static class FrozenJournalCheckpoint
+{
+    public const int MaximumRecordBytes = 1024 * 1024;
+    public const int MaximumSnapshotValueBytes = 128 * MaximumRecordBytes; // Legacy pretty JSON can expand an otherwise legal <=1MiB compact row.
+    public const long MaximumSegmentBytes = 64L * 1024 * 1024;
+    public const long MaximumSnapshotBytes = 4L * 1024 * 1024 * 1024; // Explicit history capacity, not a native/API limit.
+    private static readonly System.Text.Encoding Utf8 = new System.Text.UTF8Encoding(false, true);
+    public const long MaximumOverlayBytes = 2L * MaximumSegmentBytes;
+    public const int MaximumOverlayKeys = 262144, MaximumSnapshotRows = 1000000;
+    public sealed class BusyException : System.IO.IOException
+    { public BusyException(System.Exception inner) : base("A frozen checkpoint worker still holds the file lease.", inner) { } }
+    public sealed class RowArray
+    {
+        public readonly string Property, Prefix, IdProperty;
+        public RowArray(string property, string prefix, string idProperty)
+        { Property = property; Prefix = prefix; IdProperty = idProperty; }
+    }
+    public sealed class Schema
+    {
+        public string SequenceProperty = "Sequence", ScopeProperty = "Epoch";
+        public RowArray[] Arrays;
+        public System.Collections.Generic.Dictionary<string, string> Metadata;
+        public System.Collections.Generic.Dictionary<string, string> ExpectedHeaders;
+    }
+    internal sealed class Input : System.IDisposable
+    {
+        public System.IO.FileStream Stream;
+        public long Length;
+        public void Dispose() { Stream?.Dispose(); }
+    }
+    public sealed class Job
+    {
+        public readonly string Scope, OutputPath;
+        public readonly long BaseSequence, Sequence;
+        public volatile bool Cancelled, Completed;
+        public string Error;
+        public long Rows, JournalBytes, OutputBytes;
+        internal long IndexBytes;
+        public double Milliseconds;
+        internal readonly Schema schema;
+        internal readonly Input snapshot, previous, active;
+        internal readonly System.IO.FileStream lease;
+        internal Job(string scope, string output, long baseline, long sequence, Schema schema, Input snapshot, Input previous, Input active, System.IO.FileStream lease)
+        { Scope = scope; OutputPath = output; BaseSequence = baseline; Sequence = sequence; this.schema = schema; this.snapshot = snapshot; this.previous = previous; this.active = active; this.lease = lease; }
+        public void Cancel()
+        {
+            Cancelled = true;
+            if (Completed) DeleteOwnOutput();
+        }
+        internal void DeleteOwnOutput() { try { if (System.IO.File.Exists(OutputPath)) System.IO.File.Delete(OutputPath); } catch { } }
+    }
+    private sealed class Overlay
+    {
+        public readonly System.Collections.Generic.Dictionary<string, byte[]> Values = new System.Collections.Generic.Dictionary<string, byte[]>(System.StringComparer.Ordinal);
+        public readonly System.Collections.Generic.List<string> Order = new System.Collections.Generic.List<string>();
+        public long Bytes;
+        public void Put(string key, Newtonsoft.Json.Linq.JToken value)
+        {
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(value.ToString(Newtonsoft.Json.Formatting.None));
+            if (bytes.Length > MaximumRecordBytes) throw new System.IO.InvalidDataException("Checkpoint record exceeds journal frame capacity.");
+            if (Values.TryGetValue(key, out var old)) Bytes -= old.Length;
+            else { if (Values.Count >= MaximumOverlayKeys) throw new System.IO.InvalidDataException("Checkpoint overlay key capacity exceeded."); Order.Add(key); }
+            if (Bytes + bytes.Length > MaximumOverlayBytes) throw new System.IO.InvalidDataException("Checkpoint overlay byte capacity exceeded.");
+            Values[key] = bytes; Bytes += bytes.Length;
+        }
+    }
+    private static Schema FreezeSchema(Schema source)
+    {
+        if (source == null || source.Arrays == null || source.Arrays.Length == 0 || source.Arrays.Length > 32 || source.Metadata == null || source.ExpectedHeaders == null || source.Metadata.Count > 4096 || source.ExpectedHeaders.Count > 4096 ||
+            string.IsNullOrEmpty(source.SequenceProperty) || string.IsNullOrEmpty(source.ScopeProperty)) throw new System.IO.InvalidDataException("Invalid frozen checkpoint schema.");
+        var arrays = new RowArray[source.Arrays.Length]; var properties = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        var prefixes = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        for (int i = 0; i < arrays.Length; i++)
+        {
+            var row = source.Arrays[i];
+            if (row == null || string.IsNullOrEmpty(row.Property) || string.IsNullOrEmpty(row.Prefix) || string.IsNullOrEmpty(row.IdProperty) || !properties.Add(row.Property) || row.Property == source.SequenceProperty || row.Property == source.ScopeProperty || !prefixes.Add(row.Prefix)) throw new System.IO.InvalidDataException("Invalid checkpoint row-array rule.");
+            arrays[i] = new RowArray(row.Property, row.Prefix, row.IdProperty);
+        }
+        foreach (var pair in source.Metadata) if (string.IsNullOrEmpty(pair.Key) || string.IsNullOrEmpty(pair.Value) || !properties.Add(pair.Value) || pair.Value == source.SequenceProperty || pair.Value == source.ScopeProperty || source.ExpectedHeaders.ContainsKey(pair.Value)) throw new System.IO.InvalidDataException("Invalid checkpoint metadata rule.");
+        return new Schema { SequenceProperty = source.SequenceProperty, ScopeProperty = source.ScopeProperty, Arrays = arrays,
+            Metadata = new System.Collections.Generic.Dictionary<string, string>(source.Metadata, System.StringComparer.Ordinal),
+            ExpectedHeaders = new System.Collections.Generic.Dictionary<string, string>(source.ExpectedHeaders, System.StringComparer.Ordinal) };
+    }
+    private static Input OpenInput(string path, bool required, long limit = -1)
+    {
+        if (!System.IO.File.Exists(path))
+        { if (required || limit > 0) throw new System.IO.FileNotFoundException("Checkpoint input is missing.", path); return null; }
+        var stream = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.Read,
+            System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete, 65536, System.IO.FileOptions.SequentialScan);
+        try
+        {
+            long length = stream.Length;
+            if (limit >= 0 && length != limit) throw new System.IO.InvalidDataException("Journal byte length differs from acknowledged prefix.");
+            return new Input { Stream = stream, Length = limit < 0 ? length : limit };
+        }
+        catch { stream.Dispose(); throw; }
+    }
+    public static Job Start(string snapshotPath, string previousPath, string activePath, string scope, long baseline, long sequence, long activeBytes, Schema schema)
+    {
+        if (string.IsNullOrEmpty(scope) || baseline < 0 || sequence < baseline || activeBytes < 0 || activeBytes > MaximumSegmentBytes) throw new System.IO.InvalidDataException("Invalid checkpoint input identity.");
+        var frozen = FreezeSchema(schema);
+        System.IO.FileStream lease = null; Input snapshot = null, previous = null, active = null;
+        try
+        {
+            // The lease bounds workers across plugin reloads. Appends do not acquire it.
+            try { lease = new System.IO.FileStream(snapshotPath + ".checkpoint.lock", System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None); }
+            catch (System.IO.IOException error) when ((error.HResult & 65535) == 11 || (error.HResult & 65535) == 32 || (error.HResult & 65535) == 33) { throw new BusyException(error); }
+            snapshot = OpenInput(snapshotPath, true);
+            if (snapshot.Length > MaximumSnapshotBytes) throw new System.IO.InvalidDataException("Snapshot input history byte capacity exceeded.");
+            previous = OpenInput(previousPath, false); active = OpenInput(activePath, false, activeBytes);
+            if (previous != null && previous.Length > MaximumSegmentBytes) throw new System.IO.InvalidDataException("Previous journal segment capacity exceeded.");
+            var job = new Job(scope, snapshotPath + ".checkpoint." + System.Guid.NewGuid().ToString("N") + ".tmp", baseline, sequence, frozen, snapshot, previous, active, lease);
+            if (!System.Threading.ThreadPool.QueueUserWorkItem(_ => Merge(job))) throw new System.IO.IOException("Cannot start checkpoint worker.");
+            return job;
+        }
+        catch { snapshot?.Dispose(); previous?.Dispose(); active?.Dispose(); lease?.Dispose(); throw; }
+    }
+    public static void PublishSnapshot(Job job, string path, string backup)
+    {
+        if (job == null || !job.Completed || job.Cancelled || job.Error != null) throw new System.InvalidOperationException("Checkpoint result is unavailable.");
+        if (System.IO.File.Exists(path)) System.IO.File.Replace(job.OutputPath, path, backup); else System.IO.File.Move(job.OutputPath, path);
+    }
+    public static void RemoveCoveredPrevious(string previousPath)
+    { if (System.IO.File.Exists(previousPath)) System.IO.File.Delete(previousPath); }
+    public static void RotateActive(string activePath, string previousPath)
+    {
+        if (System.IO.File.Exists(previousPath)) throw new System.IO.InvalidDataException("A third journal segment is forbidden.");
+        if (System.IO.File.Exists(activePath)) System.IO.File.Move(activePath, previousPath);
+        // Missing new active is a valid crash cut. The next append creates it at M+1.
+    }
+    private static void Check(Job job) { if (job.Cancelled) throw new System.OperationCanceledException("Frozen checkpoint cancelled."); }
+    private static Newtonsoft.Json.Linq.JToken Parse(byte[] bytes)
+    {
+        using (var reader = new RecordReader(Utf8.GetString(bytes)))
+            return Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings { DateParseHandling = Newtonsoft.Json.DateParseHandling.None, CheckAdditionalContent = true }).Deserialize<Newtonsoft.Json.Linq.JToken>(reader);
+    }
+    private static RowArray RuleFor(Schema schema, string key)
+    { foreach (var row in schema.Arrays) if (key.StartsWith(row.Prefix, System.StringComparison.Ordinal)) return row; return null; }
+    private static string RowId(Newtonsoft.Json.Linq.JToken value, RowArray rule)
+    {
+        if (!(value is Newtonsoft.Json.Linq.JObject obj) || obj[rule.IdProperty]?.Type != Newtonsoft.Json.Linq.JTokenType.String) throw new System.IO.InvalidDataException("Invalid checkpoint row identity.");
+        string id = (string)obj[rule.IdProperty];
+        if (string.IsNullOrEmpty(id)) throw new System.IO.InvalidDataException("Empty checkpoint row identity.");
+        return id;
+    }
+    private static Newtonsoft.Json.Linq.JToken ParseSnapshot(byte[] raw)
+    {
+        var value = Parse(raw);
+        if (System.Text.Encoding.UTF8.GetByteCount(value.ToString(Newtonsoft.Json.Formatting.None)) > MaximumRecordBytes) throw new System.IO.InvalidDataException("Snapshot compact row/metadata exceeds journal frame capacity.");
+        return value;
+    }
+    private static void Merge(Job job)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            Check(job); var overlay = new Overlay(); long sequence = job.BaseSequence;
+            System.Action<string, Newtonsoft.Json.Linq.JToken> apply = (key, value) =>
+            {
+                Check(job); var rule = RuleFor(job.schema, key);
+                if (value == null || value.Type == Newtonsoft.Json.Linq.JTokenType.Null) throw new System.IO.InvalidDataException("Null checkpoint update is not supported by this schema.");
+                if (rule != null) { if (key != rule.Prefix + RowId(value, rule)) throw new System.IO.InvalidDataException("Checkpoint journal key/row mismatch."); }
+                else if (!job.schema.Metadata.ContainsKey(key)) throw new System.IO.InvalidDataException("Unknown checkpoint journal key.");
+                overlay.Put(key, value);
+            };
+            if (job.previous != null) { sequence = Replay(job.previous.Stream, job.previous.Length, job.Scope, sequence, apply, false, () => Check(job)); job.JournalBytes += job.previous.Length; }
+            if (job.active != null) { sequence = Replay(job.active.Stream, job.active.Length, job.Scope, sequence, apply, false, () => Check(job)); job.JournalBytes += job.active.Length; }
+            if (sequence != job.Sequence) throw new System.IO.InvalidDataException("Frozen journal does not reach captured sequence.");
+            using (var output = new System.IO.FileStream(job.OutputPath, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None, 65536))
+            using (var bounded = new BoundedWriteStream(output))
+            using (var text = new System.IO.StreamWriter(bounded, new System.Text.UTF8Encoding(false), 65536))
+            using (var writer = new Newtonsoft.Json.JsonTextWriter(text))
+            {
+                WriteSnapshot(job, overlay, writer); writer.Flush(); text.Flush(); output.Flush(true); job.OutputBytes = output.Length;
+            }
+            Check(job);
+        }
+        catch (System.OperationCanceledException) { job.Cancelled = true; }
+        catch (System.Exception error) { job.Error = error.ToString(); }
+        finally
+        {
+            job.snapshot.Dispose(); job.previous?.Dispose(); job.active?.Dispose(); job.lease.Dispose();
+            job.Milliseconds = watch.Elapsed.TotalMilliseconds;
+            job.Completed = true; // Volatile release publishes the immutable result/metrics.
+            if (job.Cancelled || job.Error != null) job.DeleteOwnOutput();
+        }
+    }
+    private static void WriteSnapshot(Job job, Overlay overlay, Newtonsoft.Json.JsonTextWriter writer)
+    {
+        var cursor = new Cursor(job.snapshot.Stream, job.snapshot.Length, () => Check(job)); cursor.Expect('{'); writer.WriteStartObject();
+        var properties = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal); bool first = true; long headerBytes = 0;
+        while (!cursor.At('}'))
+        {
+            if (!first) cursor.Expect(','); first = false;
+            var nameToken = Parse(cursor.Value(MaximumSnapshotValueBytes));
+            if (nameToken?.Type != Newtonsoft.Json.Linq.JTokenType.String) throw new System.IO.InvalidDataException("Invalid snapshot property.");
+            string name = (string)nameToken; headerBytes += System.Text.Encoding.UTF8.GetByteCount(name);
+            if (headerBytes > MaximumOverlayBytes) throw new System.IO.InvalidDataException("Checkpoint header byte capacity exceeded.");
+            if (!properties.Add(name) || properties.Count > 4096) throw new System.IO.InvalidDataException("Duplicate/oversized snapshot root.");
+            cursor.Expect(':'); writer.WritePropertyName(name);
+            RowArray array = null; foreach (var candidate in job.schema.Arrays) if (candidate.Property == name) { array = candidate; break; }
+            if (array != null) { WriteRows(job, overlay, cursor, writer, array); continue; }
+            byte[] raw = cursor.Value(MaximumSnapshotValueBytes); var value = ParseSnapshot(raw);
+            headerBytes += System.Text.Encoding.UTF8.GetByteCount(value.ToString(Newtonsoft.Json.Formatting.None));
+            if (headerBytes > MaximumOverlayBytes) throw new System.IO.InvalidDataException("Checkpoint metadata byte capacity exceeded.");
+            if (name == job.schema.SequenceProperty)
+            {
+                if (value.Type != Newtonsoft.Json.Linq.JTokenType.Integer || (long)value != job.BaseSequence) throw new System.IO.InvalidDataException("Snapshot base sequence changed.");
+                writer.WriteValue(job.Sequence); continue;
+            }
+            if (name == job.schema.ScopeProperty && (value.Type != Newtonsoft.Json.Linq.JTokenType.String || (string)value != job.Scope)) throw new System.IO.InvalidDataException("Snapshot epoch differs from frozen journal.");
+            if (job.schema.ExpectedHeaders.TryGetValue(name, out string expected) && (value.Type != Newtonsoft.Json.Linq.JTokenType.String || (string)value != expected)) throw new System.IO.InvalidDataException("Frozen snapshot header changed.");
+            foreach (var metadata in job.schema.Metadata)
+                if (metadata.Value == name && overlay.Values.TryGetValue(metadata.Key, out var updated)) { raw = updated; overlay.Values.Remove(metadata.Key); break; }
+            writer.WriteRawValue(System.Text.Encoding.UTF8.GetString(raw));
+        }
+        cursor.Expect('}'); cursor.End();
+        if (!properties.Contains(job.schema.SequenceProperty) || !properties.Contains(job.schema.ScopeProperty)) throw new System.IO.InvalidDataException("Snapshot identity header missing.");
+        foreach (var header in job.schema.ExpectedHeaders) if (!properties.Contains(header.Key)) throw new System.IO.InvalidDataException("Expected snapshot header missing.");
+        foreach (var array in job.schema.Arrays) if (!properties.Contains(array.Property)) throw new System.IO.InvalidDataException("Snapshot row array missing.");
+        // Older schemas can lack an optional metadata property, but no acknowledged key is lost.
+        foreach (var metadata in job.schema.Metadata)
+            if (overlay.Values.TryGetValue(metadata.Key, out var raw))
+            { writer.WritePropertyName(metadata.Value); writer.WriteRawValue(System.Text.Encoding.UTF8.GetString(raw)); overlay.Values.Remove(metadata.Key); }
+        if (overlay.Values.Count != 0) throw new System.IO.InvalidDataException("Unapplied checkpoint journal keys.");
+        writer.WriteEndObject();
+    }
+    private static void WriteRows(Job job, Overlay overlay, Cursor cursor, Newtonsoft.Json.JsonTextWriter writer, RowArray rule)
+    {
+        cursor.Expect('['); writer.WriteStartArray(); bool first = true;
+        var ids = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        while (!cursor.At(']'))
+        {
+            Check(job); if (!first) cursor.Expect(','); first = false;
+            byte[] raw = cursor.Value(MaximumSnapshotValueBytes); string id = SnapshotRowId(raw, rule, out string json);
+            if (!ids.Add(id) || !CountRow(job, id)) throw new System.IO.InvalidDataException("Duplicate/oversized checkpoint history.");
+            string key = rule.Prefix + id;
+            if (overlay.Values.TryGetValue(key, out var updated)) { json = Utf8.GetString(updated); overlay.Values.Remove(key); }
+            writer.WriteRawValue(json);
+        }
+        cursor.Expect(']');
+        foreach (string key in overlay.Order)
+        {
+            Check(job); if (!key.StartsWith(rule.Prefix, System.StringComparison.Ordinal) || !overlay.Values.TryGetValue(key, out var raw)) continue;
+            string id = RowId(ParseSnapshot(raw), rule);
+            if (!ids.Add(id) || !CountRow(job, id)) throw new System.IO.InvalidDataException("Duplicate/oversized appended checkpoint history.");
+            writer.WriteRawValue(System.Text.Encoding.UTF8.GetString(raw)); overlay.Values.Remove(key);
+        }
+        writer.WriteEndArray();
+    }
+    private static string SnapshotRowId(byte[] raw, RowArray rule, out string json)
+    {
+        // Unchanged rows are copied verbatim. Validate JSON and its identifier without
+        // materializing/re-serializing a full JToken tree for every historical row.
+        int whitespace = 0; bool quoted = false, escaped = false;
+        foreach (byte next in raw)
+        {
+            if (quoted) { if (escaped) escaped = false; else if (next == '\\') escaped = true; else if (next == '"') quoted = false; }
+            else if (next == '"') quoted = true;
+            else if (next == 32 || next == 9 || next == 10 || next == 13) whitespace++;
+        }
+        if (raw.Length - whitespace > MaximumRecordBytes) throw new System.IO.InvalidDataException("Snapshot compact row exceeds journal frame capacity.");
+        json = Utf8.GetString(raw); string id = null; bool closed = false;
+        using (var reader = new Newtonsoft.Json.JsonTextReader(new System.IO.StringReader(json)))
+        {
+            reader.DateParseHandling = Newtonsoft.Json.DateParseHandling.None;
+            if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.StartObject) throw new System.IO.InvalidDataException("Snapshot row must be an object.");
+            while (reader.Read())
+            {
+                if (reader.TokenType == Newtonsoft.Json.JsonToken.PropertyName && reader.Depth == 1 && (string)reader.Value == rule.IdProperty)
+                {
+                    if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.String || string.IsNullOrEmpty((string)reader.Value)) throw new System.IO.InvalidDataException("Invalid snapshot row identity.");
+                    id = (string)reader.Value;
+                }
+                if (reader.TokenType == Newtonsoft.Json.JsonToken.EndObject && reader.Depth == 0)
+                { closed = true; if (reader.Read()) throw new System.IO.InvalidDataException("Additional snapshot row content."); break; }
+            }
+        }
+        if (!closed || id == null) throw new System.IO.InvalidDataException("Snapshot row identity/object incomplete.");
+        return id;
+    }
+    internal sealed class BoundedWriteStream : System.IO.Stream
+    {
+        private readonly System.IO.Stream inner; private long written;
+        internal BoundedWriteStream(System.IO.Stream inner) { this.inner = inner; }
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => written;
+        public override long Position { get => written; set => throw new System.NotSupportedException(); }
+        public override void Flush() { inner.Flush(); }
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            if (count < 0 || written > MaximumSnapshotBytes - count) throw new System.IO.InvalidDataException("Snapshot output history byte capacity exceeded.");
+            inner.Write(buffer, offset, count); written += count;
+        }
+        public override int Read(byte[] buffer, int offset, int count) { throw new System.NotSupportedException(); }
+        public override long Seek(long offset, System.IO.SeekOrigin origin) { throw new System.NotSupportedException(); }
+        public override void SetLength(long value) { throw new System.NotSupportedException(); }
+        // The outer FileStream owns fsync/disposal; closing the text writer cannot hide it.
+    }
+    private static bool CountRow(Job job, string id)
+    {
+        job.IndexBytes += System.Text.Encoding.UTF8.GetByteCount(id);
+        return ++job.Rows <= MaximumSnapshotRows && job.IndexBytes <= MaximumOverlayBytes;
+    }
+    private sealed class Cursor
+    {
+        private readonly System.IO.Stream stream; private readonly long length; private readonly System.Action check;
+        private readonly byte[] buffer = new byte[65536]; private int at, count; private long read;
+        public Cursor(System.IO.Stream stream, long length, System.Action check)
+        {
+            this.stream = stream; this.length = length; this.check = check;
+            if (Peek() == 0xef) { Take(); if (Take() != 0xbb || Take() != 0xbf) throw new System.IO.InvalidDataException("Invalid UTF8 snapshot BOM."); }
+        }
+        private int Peek()
+        {
+            if (at < count) return buffer[at];
+            check(); if (read == length) return -1;
+            count = stream.Read(buffer, 0, (int)System.Math.Min(buffer.Length, length - read)); at = 0;
+            if (count == 0) throw new System.IO.EndOfStreamException("Frozen snapshot truncated."); read += count; return buffer[0];
+        }
+        private int Take() { int value = Peek(); if (value >= 0) at++; return value; }
+        private void White() { while (Peek() == 32 || Peek() == 9 || Peek() == 10 || Peek() == 13) Take(); }
+        public bool At(char value) { White(); return Peek() == value; }
+        public void Expect(char value) { White(); if (Take() != value) throw new System.IO.InvalidDataException("Invalid frozen snapshot JSON delimiter."); }
+        public void End() { White(); if (Peek() >= 0) throw new System.IO.InvalidDataException("Additional frozen snapshot JSON content."); }
+        public byte[] Value(int maximum)
+        {
+            White(); int first = Peek(); if (first < 0) throw new System.IO.EndOfStreamException("Snapshot value missing.");
+            using (var value = new System.IO.MemoryStream())
+            {
+                bool quoted = false, escaped = false; int depth = 0; bool compound = first == '{' || first == '[';
+                while (true)
+                {
+                    // Copy the ordinary bytes of long JSON strings in buffered chunks.
+                    // Escapes/quotes still use the exact state machine below; a large name
+                    // or prefab must not cost several virtual stream calls per byte.
+                    if (quoted && !escaped && Peek() >= 0)
+                    {
+                        int end = at;
+                        while (end < count && buffer[end] != '"' && buffer[end] != '\\') end++;
+                        int chunk = end - at;
+                        if (chunk > 0)
+                        {
+                            if (value.Length + chunk > maximum) throw new System.IO.InvalidDataException("Snapshot row/metadata capacity exceeded.");
+                            value.Write(buffer, at, chunk); at = end; continue;
+                        }
+                    }
+                    int next = Peek(); if (next < 0) { if (quoted || depth > 0 || value.Length == 0) throw new System.IO.EndOfStreamException("Snapshot value incomplete."); break; }
+                    if (!quoted && !compound && value.Length > 0 && (next == ',' || next == ']' || next == '}' || next == ':' || next == 32 || next == 9 || next == 10 || next == 13)) break;
+                    if (value.Length >= maximum) throw new System.IO.InvalidDataException("Snapshot row/metadata exceeds journal frame capacity.");
+                    Take(); value.WriteByte((byte)next);
+                    if (quoted) { if (escaped) escaped = false; else if (next == '\\') escaped = true; else if (next == '"') { quoted = false; if (!compound) break; } }
+                    else if (next == '"') quoted = true;
+                    else if (next == '{' || next == '[') depth++;
+                    else if (next == '}' || next == ']') { if (--depth == 0 && compound) break; }
+                    if (depth > 256) throw new System.IO.InvalidDataException("Snapshot nesting limit exceeded.");
+                }
+                return value.ToArray();
+            }
+        }
+    }
+    public static long ReplayFile(string path, string scope, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply, bool allowIncompleteTail)
+    {
+        using (var input = OpenInput(path, false))
+            return input == null ? checkpoint : Replay(input.Stream, input.Length, scope, checkpoint, apply, allowIncompleteTail, () => { });
+    }
+    private static long Replay(System.IO.Stream stream, long length, string scope, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply, bool allowIncompleteTail, System.Action check)
+    {
+        if (length > MaximumSegmentBytes) throw new System.IO.InvalidDataException("Frozen journal segment capacity exceeded.");
+        long sequence = checkpoint;
+        using (var reader = new System.IO.BinaryReader(stream, System.Text.Encoding.UTF8, true))
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+        {
+            while (stream.Position < length)
+            {
+                check(); if (length - stream.Position < 8) { if (allowIncompleteTail) break; throw new System.IO.InvalidDataException("Frozen journal header incomplete."); }
+                int size = reader.ReadInt32(), complement = reader.ReadInt32();
+                if (size < 1 || size > MaximumRecordBytes || complement != ~size) throw new System.IO.InvalidDataException("Invalid frozen journal length.");
+                if (length - stream.Position < size + 32) { if (allowIncompleteTail) break; throw new System.IO.InvalidDataException("Frozen journal frame incomplete."); }
+                byte[] payload = reader.ReadBytes(size), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
+                if (checksum.Length != 32 || payload.Length != size) throw new System.IO.EndOfStreamException("Frozen journal was truncated.");
+                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Frozen journal checksum mismatch.");
+                Frame frame;
+                using (var json = new RecordReader(Utf8.GetString(payload)))
+                    frame = Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings { DateParseHandling = Newtonsoft.Json.DateParseHandling.None, CheckAdditionalContent = true }).Deserialize<Frame>(json);
+                if (frame == null || frame.Version != 1 || frame.Scope != scope || frame.Sequence < 1 || frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid frozen journal epoch/frame.");
+                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty frozen journal key.");
+                if (frame.Sequence <= checkpoint) continue;
+                if (sequence == long.MaxValue || frame.Sequence != sequence + 1) throw new System.IO.InvalidDataException("Frozen journal sequence gap.");
+                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
+                sequence = frame.Sequence;
+            }
+        }
+        return sequence;
+    }
+    // Frame schema/RecordReader copied unchanged from src/shared/RecordJournal.cs.
+    // Replay adds strict epoch checks and frozen length bounds; the fixture guards reader drift.
+    private sealed class Frame
+    {
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
+    }
+    // Keep encoded decimal digits without sacrificing very small/large game floats.
+    // The default JToken reader also interprets ISO-looking player/item names as dates.
+    private sealed class RecordReader : Newtonsoft.Json.JsonTextReader
+    {
+        private readonly string json;
+        private int line = 1, lineStart;
+        public RecordReader(string value) : base(new System.IO.StringReader(value))
+        { json = value; DateParseHandling = Newtonsoft.Json.DateParseHandling.None; CloseInput = true; }
+        private static bool NumberCharacter(char value)
+        { return value >= '0' && value <= '9' || value == '+' || value == '-' || value == '.' || value == 'e' || value == 'E'; }
+        public override bool Read()
+        {
+            bool result = base.Read();
+            if (!result || TokenType != Newtonsoft.Json.JsonToken.Float || !(Value is double)) return result;
+            while (line < LineNumber && lineStart < json.Length)
+            {
+                while (lineStart < json.Length && json[lineStart] != '\r' && json[lineStart] != '\n') lineStart++;
+                if (lineStart < json.Length && json[lineStart++] == '\r' && lineStart < json.Length && json[lineStart] == '\n') lineStart++;
+                line++;
+            }
+            int end = lineStart + LinePosition, start = end;
+            if (end > json.Length) return result;
+            while (start > lineStart && NumberCharacter(json[start - 1])) start--;
+            if (start < end && decimal.TryParse(json.Substring(start, end - start), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out decimal exact) && exact != 0 && (double)exact == (double)Value)
+                SetToken(Newtonsoft.Json.JsonToken.Float, exact, false);
+            return result;
+        }
+    }
+}
+// END FROZEN JOURNAL CHECKPOINT
     }
 }

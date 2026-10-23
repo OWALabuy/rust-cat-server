@@ -39,7 +39,7 @@ class Run { public bool Closing,Open=true,LootSuspended; public string MapId="ma
 static class Rules { public static bool SameMap(string a,string b)=>a==b; }
 static class SaveRestore { public static string WipeId="map"; }
 class Harness {
-static Harness instance; static CorpseDropContext corpseDrop; bool ioFailed,saveOK=true; int saves;
+bool RuntimeCurrent=>ReferenceEquals(instance,this);static Harness instance; static CorpseDropContext corpseDrop; bool ioFailed,saveOK=true; int saves;
 class OwnedEntity {public Run Run;public EntityRecord Record;}
 Dictionary<ulong,OwnedEntity> owned=new();
 bool CombatEnabled(Run r)=>r.Open&&!r.LootSuspended;

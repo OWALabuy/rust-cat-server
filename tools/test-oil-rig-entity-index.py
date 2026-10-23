@@ -22,7 +22,7 @@ class HackableLockedCrate:BaseEntity{}
 class HumanNPC:BaseEntity{public bool Dead;public bool IsDead()=>Dead;}
 static class SaveRestore{public static string WipeId="world-a";}
 class CountingList<T>:List<T>,IEnumerable<T>{public static int Visits;public new IEnumerator<T> GetEnumerator(){foreach(var item in (List<T>)this){Visits++;yield return item;}}IEnumerator<T> IEnumerable<T>.GetEnumerator()=>GetEnumerator();}
-class Test{
+class Test{bool RuntimeCurrent=>true;
  State data=new();Dictionary<ulong,OwnedEntity> owned=new();LinkedList<OwnedEntity> ownedSweep=new();Dictionary<ulong,BaseEntity> world=new();Dictionary<string,Run> activeRuns=new();int Finds;
  BaseEntity Find(ulong id){Finds++;return world.TryGetValue(id,out var entity)?entity:null;}
  void DeferRunSave(Run r){} // Persistence boundary is tested in test-oil-rig-save-boundary.py.

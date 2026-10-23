@@ -15,7 +15,7 @@ struct Vector3{public float x,y,z;public Vector3(float a,float b,float c){x=a;y=
 static class SaveRestore{public static string WipeId="world-a";}
 class CountingList<T>:List<T>{public static long Visits;public new IEnumerator<T> GetEnumerator(){foreach(var item in (List<T>)this){Visits++;yield return item;}}}
 class BaseEntity{}class HumanNPC:BaseEntity{public bool Dead;public bool IsDead()=>Dead;}
-class Test{
+class Test{bool RuntimeCurrent=>true;
  State data=new();Dictionary<string,int> runPositions=new();Dictionary<ulong,OwnedEntity> owned=new();LinkedList<OwnedEntity> ownedSweep=new();Dictionary<ulong,BaseEntity> actors=new();BaseEntity Find(ulong id)=>actors.TryGetValue(id,out var actor)?actor:null;BaseEntity Matching(Run r,EntityRecord record)=>Find(record.Id);
  void SceneRecordAdded(Run r){}
  MEMBERS

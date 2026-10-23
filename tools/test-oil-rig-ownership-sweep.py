@@ -23,6 +23,7 @@ static class SaveRestore{public static string WipeId="map";public static DateTim
 static class World{public static int Seed=1,Size=4000;}
 class CountingList<T>:List<T>{public static int Visits;public new IEnumerator<T> GetEnumerator(){foreach(var x in (List<T>)this){Visits++;yield return x;}}}
 class Test{
+ bool RuntimeCurrent=>ReferenceEquals(instance,this);
  static Test instance;State data;bool unloading;static double Now;int Finds,Warnings;Action<ulong> OnFind;
  Dictionary<ulong,OwnedEntity> owned=new();Dictionary<ulong,BaseEntity> world=new();
  BaseEntity Find(ulong id){Finds++;OnFind?.Invoke(id);return world.TryGetValue(id,out var e)?e:null;}
