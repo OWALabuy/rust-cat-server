@@ -46,7 +46,7 @@ using System.Linq;
 class Net { public Id ID = new(); }
 class Id { public ulong Value; }
 class Transform { public float position; }
-class Vector3 { public static float Distance(float a,float b)=>Math.Abs(a-b); }
+class Vector3 { public static float Distance(float a,float b)=>Math.Abs(a-b);public static float SqrMagnitude(float a)=>a*a; }
 class Time { public static float realtimeSinceStartup=5;public static int frameCount; }
 class BaseEntity { public Net net=new(); public Transform transform=new(); public string ShortPrefabName=""; public ulong OwnerID; }
 class BaseCombatEntity:BaseEntity {}

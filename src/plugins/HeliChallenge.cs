@@ -176,14 +176,14 @@ namespace Oxide.Plugins
                 foreach (var tiers in state.Cooldowns.Values)
                     foreach (var key in tiers.Keys.ToArray()) tiers[key] -= 2700;
                 state.CooldownReduced20260929 = true;
-                SaveState();
+                if (lootJournal == null) SaveState(); else CheckpointHeliState(true);
             }
             if (!state.CooldownReduced20261005 && settings.CooldownSeconds == 60)
             {
                 foreach (var tiers in state.Cooldowns.Values)
                     foreach (var key in tiers.Keys.ToArray()) tiers[key] -= 840;
                 state.CooldownReduced20261005 = true;
-                SaveState();
+                if (lootJournal == null) SaveState(); else CheckpointHeliState(true);
             }
         }
 
@@ -211,6 +211,7 @@ namespace Oxide.Plugins
             PruneLootEntities();
             foreach (var id in state.LootEntities.Keys)
                 CoolChallengeDebris(BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as HelicopterDebris);
+            PruneExpiredCooldowns();
             if (!SaveState() || !SealInterruptedHeliRewards()) return;
             if (!InstallRocketOwnershipPatch()) return;
             ready = true;
@@ -242,9 +243,48 @@ namespace Oxide.Plugins
         {
             if (state == null || state.Sequence < 0 || state.Cooldowns == null || state.Flights == null || state.LootEntities == null || state.Flights.Any(flight => flight == null) ||
                 (string.IsNullOrEmpty(state.WipeId) && (state.Flights.Count > 0 || state.Cooldowns.Count > 0 || state.LootEntities.Count > 0)) ||
-                state.Cooldowns.Values.Any(value => value == null) || state.LootEntities.Any(pair => pair.Key == 0 || !ValidHeliClaim(pair.Value))) throw new InvalidOperationException("Invalid helicopter state.");
+                state.Flights.Count > 64 || state.Cooldowns.Values.Any(value => value == null || value.Count > 4) || state.LootEntities.Any(pair => pair.Key == 0 || !ValidHeliClaim(pair.Value))) throw new InvalidOperationException("Invalid helicopter state.");
         }
         private bool ValidHeliClaim(LootClaim claim) => claim != null && !string.IsNullOrEmpty(claim.FlightId) && !string.IsNullOrEmpty(claim.Tier) && claim.Owner != 0 && claim.Looters != null && claim.Looters.Count > 0;
+        private sealed class HeliCore
+        {
+            public string WipeId; public bool CooldownReduced20260929, CooldownReduced20261005;
+            public List<Flight> Flights = new List<Flight>();
+        }
+        // BEGIN HELI COOLDOWN INDEX
+        private sealed class CooldownDeadline { public ulong Owner; public string Tier; public long At; }
+        private readonly SortedSet<CooldownDeadline> cooldownDeadlines = new SortedSet<CooldownDeadline>(Comparer<CooldownDeadline>.Create((a, b) =>
+        { int order = a.At.CompareTo(b.At); if (order != 0) return order; order = a.Owner.CompareTo(b.Owner); return order != 0 ? order : StringComparer.Ordinal.Compare(a.Tier, b.Tier); }));
+        private readonly Dictionary<ulong, List<CooldownDeadline>> cooldownDeadlineOwners = new Dictionary<ulong, List<CooldownDeadline>>();
+        private void IndexHeliCooldown(ulong owner)
+        {
+            if (cooldownDeadlineOwners.TryGetValue(owner, out var previous)) foreach (var entry in previous) cooldownDeadlines.Remove(entry);
+            cooldownDeadlineOwners.Remove(owner);
+            if (!state.Cooldowns.TryGetValue(owner, out var tiers) || tiers.Count == 0) return;
+            var entries = new List<CooldownDeadline>();
+            foreach (var pair in tiers) { var entry = new CooldownDeadline { Owner = owner, Tier = pair.Key, At = pair.Value }; entries.Add(entry); cooldownDeadlines.Add(entry); }
+            cooldownDeadlineOwners.Add(owner, entries);
+        }
+        private void PruneCooldownSlice()
+        {
+            if (stateStorageFailed || lootJournal == null) return;
+            var values = new Dictionary<string, object>(); var owners = new HashSet<ulong>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int visited = 0; visited < 128 && cooldownDeadlines.Count > 0 && (visited == 0 || clock.Elapsed.TotalMilliseconds < 1d); visited++)
+            {
+                var entry = cooldownDeadlines.Min; if (entry.At > Now) break;
+                cooldownDeadlines.Remove(entry); owners.Add(entry.Owner);
+                if (state.Cooldowns.TryGetValue(entry.Owner, out var tiers) && tiers.TryGetValue(entry.Tier, out long current) && current == entry.At)
+                { tiers.Remove(entry.Tier); if (tiers.Count == 0) state.Cooldowns.Remove(entry.Owner); }
+                if (owners.Count == 32) break;
+            }
+            if (owners.Count == 0) return;
+            foreach (ulong owner in owners)
+            { IndexHeliCooldown(owner); values.Add("cooldown:" + owner.ToString(CultureInfo.InvariantCulture), state.Cooldowns.TryGetValue(owner, out var tiers) ? (object)tiers : null); }
+            try { lootJournal.Append(values); }
+            catch (Exception error) { stateStorageFailed = true; ready = false; PrintError("Cooldown expiry save failed: " + error.Message); }
+        }
+        // END HELI COOLDOWN INDEX
         private void OpenLootJournal()
         {
             lootJournal = new RecordJournal(System.IO.Path.Combine(Interface.Oxide.DataDirectory, Name + "/loot.journal"), state.WipeId, state.Sequence, (key, value) =>
@@ -252,9 +292,22 @@ namespace Oxide.Plugins
                 if (key == "core")
                 {
                     var core = value.ToObject<StoredState>();
-                    if (core == null || core.WipeId != state.WipeId || core.Cooldowns == null || core.Flights == null || core.Flights.Any(flight => flight == null) || core.Cooldowns.Values.Any(cooldowns => cooldowns == null)) throw new InvalidOperationException("Invalid helicopter core delta.");
+                    if (core == null || core.WipeId != state.WipeId || core.Cooldowns == null || core.Flights == null || core.Flights.Any(flight => flight == null) || core.Cooldowns.Values.Any(cooldowns => cooldowns == null || cooldowns.Count > 4)) throw new InvalidOperationException("Invalid helicopter core delta.");
                     state.Cooldowns = core.Cooldowns; state.Flights = core.Flights;
                     state.CooldownReduced20260929 = core.CooldownReduced20260929; state.CooldownReduced20261005 = core.CooldownReduced20261005;
+                    return;
+                }
+                if (key == "flight-core")
+                {
+                    var core = value.ToObject<HeliCore>();
+                    if (core == null || core.WipeId != state.WipeId || core.Flights == null || core.Flights.Count > 64 || core.Flights.Any(flight => flight == null)) throw new InvalidOperationException("Invalid helicopter flight delta.");
+                    state.Flights = core.Flights; state.CooldownReduced20260929 = core.CooldownReduced20260929; state.CooldownReduced20261005 = core.CooldownReduced20261005; return;
+                }
+                if (key.StartsWith("cooldown:", StringComparison.Ordinal))
+                {
+                    if (!ulong.TryParse(key.Substring(9), out ulong owner) || owner == 0) throw new InvalidOperationException("Invalid helicopter cooldown owner.");
+                    if (value.Type == Newtonsoft.Json.Linq.JTokenType.Null) state.Cooldowns.Remove(owner);
+                    else { var tiers = value.ToObject<Dictionary<string, long>>(); if (tiers == null || tiers.Count > 4) throw new InvalidOperationException("Invalid helicopter cooldown delta."); state.Cooldowns[owner] = tiers; }
                     return;
                 }
                 ulong id; if (!ulong.TryParse(key, out id) || id == 0) throw new InvalidOperationException("Invalid helicopter claim identity.");
@@ -263,6 +316,7 @@ namespace Oxide.Plugins
                 if (!ValidHeliClaim(claim)) throw new InvalidOperationException("Invalid helicopter claim delta.");
                 state.LootEntities[id] = claim;
             });
+            PruneExpiredCooldowns();
             lootJournal.Checkpoint(WriteHeliSnapshot, true);
         }
         private void WriteHeliSnapshot(long sequence)
@@ -277,22 +331,30 @@ namespace Oxide.Plugins
         }
         private void PruneExpiredCooldowns()
         {
-            long now = Now;
+            long now = Now; cooldownDeadlines.Clear(); cooldownDeadlineOwners.Clear();
             foreach (var entry in state.Cooldowns.ToArray())
             {
                 foreach (string tier in entry.Value.Where(pair => pair.Value <= now).Select(pair => pair.Key).ToArray()) entry.Value.Remove(tier);
-                if (entry.Value.Count == 0) state.Cooldowns.Remove(entry.Key);
+                if (entry.Value.Count == 0) state.Cooldowns.Remove(entry.Key); else IndexHeliCooldown(entry.Key);
             }
         }
-        private bool SaveState()
+        private bool SaveState(ulong actor = 0)
         {
             if (state == null || stateStorageFailed) return false;
             try
             {
-                PruneExpiredCooldowns();
                 if (lootJournal == null) WriteHeliSnapshot(0);
-                else lootJournal.Append("core", new StoredState { WipeId = state.WipeId, Cooldowns = state.Cooldowns, Flights = state.Flights,
-                    CooldownReduced20260929 = state.CooldownReduced20260929, CooldownReduced20261005 = state.CooldownReduced20261005 });
+                else
+                {
+                    var values = new Dictionary<string, object> { ["flight-core"] = new HeliCore { WipeId = state.WipeId, Flights = state.Flights,
+                        CooldownReduced20260929 = state.CooldownReduced20260929, CooldownReduced20261005 = state.CooldownReduced20261005 } };
+                    if (actor != 0)
+                    {
+                        IndexHeliCooldown(actor);
+                        values.Add("cooldown:" + actor.ToString(CultureInfo.InvariantCulture), state.Cooldowns.TryGetValue(actor, out var tiers) ? (object)tiers : null);
+                    }
+                    lootJournal.Append(values);
+                }
                 return true;
             }
             catch (Exception ex) { stateStorageFailed = true; PrintError("Cannot save challenge state: " + ex); ready = false; return false; }
@@ -489,7 +551,7 @@ namespace Oxide.Plugins
                 if (!state.Cooldowns.TryGetValue(player.userID, out cooldowns))
                     state.Cooldowns[player.userID] = cooldowns = new Dictionary<string, long>();
                 cooldowns[key] = Now + settings.CooldownSeconds;
-                if (!SaveState()) throw new Exception("State could not be saved.");
+                if (!SaveState(player.userID)) throw new Exception("State could not be saved.");
                 active[flight.HeliId] = heli;
                 anchors[flight.HeliId] = origin;
                 Say(player, "Summoned", TierName(player, tier), tier.Crates);
@@ -502,8 +564,8 @@ namespace Oxide.Plugins
                 if (!heli.IsDestroyed) heli.Kill();
                 state.Flights.RemoveAll(f => f.HeliId == (heli.net == null ? 0UL : heli.net.ID.Value));
                 Dictionary<string, long> cooldowns;
-                if (state.Cooldowns.TryGetValue(player.userID, out cooldowns)) cooldowns.Remove(key);
-                SaveState();
+                if (state.Cooldowns.TryGetValue(player.userID, out cooldowns)) { cooldowns.Remove(key); if (cooldowns.Count == 0) state.Cooldowns.Remove(player.userID); }
+                SaveState(player.userID);
                 return false;
             }
         }
@@ -720,30 +782,52 @@ namespace Oxide.Plugins
                    name.Contains("oilfireballsmall") || name.Contains("heli_bullet") || source is PatrolHelicopter;
         }
 
+        // BEGIN HELI FLIGHT SWEEP
+        private Flight[] flightSweep;
+        private int flightSweepIndex, flightSweepFrame = -1;
+        private bool flightSweepScheduled;
         private void CheckFlights()
         {
-            if (!ready || state == null) return;
-            bool changed = false;
-            foreach (var flight in state.Flights.ToArray())
-            {
-                if (flight.Retiring) continue;
-                if (flight.Downed) continue;
-                if (Now - flight.Started >= settings.LifetimeSeconds)
-                {
-                    Retire(flight);
-                    changed = true;
-                }
-                else KeepNearOwner(flight);
-            }
-            crashes.RemoveAll(c => Time.realtimeSinceStartup > c.Expires);
-            if (changed) SaveState();
+            if (!ready || state == null || flightSweep != null) return;
+            flightSweep = state.Flights.ToArray(); flightSweepIndex = 0;
+            ScheduleFlightSweep();
         }
+        private void ScheduleFlightSweep()
+        {
+            if (!ready || rewardsStopped || flightSweepScheduled || flightSweep == null) return;
+            flightSweepScheduled = true; timer.Once(.02f, ContinueFlightSweep);
+        }
+        private void ContinueFlightSweep()
+        {
+            flightSweepScheduled = false;
+            if (!ready || rewardsStopped || stateStorageFailed) { flightSweep = null; return; }
+            if (flightSweepFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleFlightSweep(); return; }
+            flightSweepFrame = Time.frameCount;
+            if (flightSweepIndex < flightSweep.Length)
+            {
+                var flight = flightSweep[flightSweepIndex++];
+                if (state.Flights.Contains(flight) && !flight.Retiring && !flight.Downed)
+                {
+                    if (Now - flight.Started >= settings.LifetimeSeconds) { Retire(flight); SaveState(); }
+                    else KeepNearOwner(flight);
+                }
+            }
+            else
+            {
+                PruneCooldownSlice();
+                if (!stateStorageFailed && cooldownDeadlines.Count > 0 && cooldownDeadlines.Min.At <= Now) { ScheduleFlightSweep(); return; }
+                crashes.RemoveAll(c => Time.realtimeSinceStartup > c.Expires);
+                flightSweep = null; return;
+            }
+            ScheduleFlightSweep();
+        }
+        // END HELI FLIGHT SWEEP
 
         private void KeepNearOwner(Flight flight)
         {
             PatrolHelicopter heli;
-            if (!active.TryGetValue(flight.HeliId, out heli) || heli == null || heli.IsDestroyed || heli.GetComponent<PatrolHelicopterAI>() == null)
-                return;
+            if (!active.TryGetValue(flight.HeliId, out heli) || heli == null || heli.IsDestroyed) return;
+            var ai = heli.GetComponent<PatrolHelicopterAI>(); if (ai == null) return;
             var owner = BasePlayer.FindByID(flight.Owner);
             Vector3 anchor;
             if (owner != null && owner.IsConnected && !owner.IsDead() && !owner.InSafeZone())
@@ -768,8 +852,8 @@ namespace Oxide.Plugins
                 lastRedirects.TryGetValue(flight.HeliId, out last) &&
                 Time.realtimeSinceStartup - last < 15f && Vector3.Distance(previous, target) < 40f)
                 return;
-            heli.GetComponent<PatrolHelicopterAI>().ExitCurrentState();
-            heli.GetComponent<PatrolHelicopterAI>().State_Move_Enter(target);
+            ai.ExitCurrentState();
+            ai.State_Move_Enter(target);
             returnTargets[flight.HeliId] = target;
             lastRedirects[flight.HeliId] = Time.realtimeSinceStartup;
         }
@@ -869,8 +953,17 @@ namespace Oxide.Plugins
             // DomeEvent brackets its synchronous Die/drop creation. Never assign
             // its boxes or gibs to a nearby player-summoned helicopter crash.
             if (TankChallengeFlag("IsSpawningRewards") || TankChallengeFlag("OwnsEntity", entity) || DomeEventFlag("IsSpawningRewards") || MobileEventCombatFlag("IsSpawningRewards") || MobileEventCombatFlag("OwnsEntity", entity)) return;
-            var crash = settlingCrash ?? crashes.Where(c => c.Expires >= Time.realtimeSinceStartup && (!isCrate || c.CratesLeft > 0))
-                .OrderBy(c => Vector3.Distance(c.Position, entity.transform.position)).FirstOrDefault();
+            var crash = settlingCrash;
+            if (crash == null)
+            {
+                float nearest = float.MaxValue; var position = entity.transform.position;
+                foreach (var candidate in crashes)
+                {
+                    if (candidate.Expires < Time.realtimeSinceStartup || isCrate && candidate.CratesLeft <= 0) continue;
+                    float distance = Vector3.SqrMagnitude(candidate.Position - position);
+                    if (distance < nearest) { nearest = distance; crash = candidate; }
+                }
+            }
             if (crash == null || Vector3.Distance(crash.Position, entity.transform.position) > 110f) return;
             if (isCrate && crash.CratesLeft <= 0) return;
             if (isCrate) crash.CratesLeft--;
