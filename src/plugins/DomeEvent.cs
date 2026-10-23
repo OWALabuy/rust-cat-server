@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("DomeEvent", "OWALabuy", "0.2.6")]
+    [Info("DomeEvent", "OWALabuy", "0.2.7")]
     [Description("Opt-in, layout-gated Dome PVE event. Offline first implementation; disabled by default.")]
     public sealed class DomeEvent : RustPlugin
     {
@@ -59,7 +59,7 @@ namespace Oxide.Plugins
             public List<ulong> Npcs = new List<ulong>();
             public List<ulong> HeliBoxes = new List<ulong>();
             public List<ulong> DefeatedNpcs = new List<ulong>();
-            public bool CardsFinalized, LootWarningSent;
+            public bool CardsFinalized, LootWarningSent, CleanupPending;
         }
         public static class Rules
         {
@@ -129,7 +129,7 @@ namespace Oxide.Plugins
                 => !string.IsNullOrEmpty(savedMap) && savedMap == actualMap && savedPrefab == actualPrefab && token != 0 && token == owner;
             public static bool BoundaryExpired(double now, double started) => now - started >= 30;
             public static bool MayOpenNext(bool online, double now, double next, Session s)
-                => online && now >= next && (s == null || Terminal(s.Phase));
+                => online && now >= next && (s == null || Terminal(s.Phase) && !s.CleanupPending);
         }
         // END DOME PURE RULES
 
@@ -275,14 +275,14 @@ namespace Oxide.Plugins
                 else
                 {
                     bool strong = MapIdentity.SameSave(ledger.SaveIdentity, ledger.SaveIdentity);
-                    if (!strong && (ledger.Entities.Count != 0 || Current != null && !Rules.Terminal(Current.Phase) || dirtyClaims.Count != 0 || pending.Count != 0 || scientistDeployment != null))
+                    if (!strong && (ledger.Entities.Count != 0 || Current != null && (!Rules.Terminal(Current.Phase) || Current.CleanupPending) || dirtyClaims.Count != 0 || pending.Count != 0 || scientistDeployment != null))
                         throw new InvalidOperationException("Unbound legacy Dome obligations retained for review");
                     // An empty legacy state is retired, not treated as proof of this world.
                     if (!string.IsNullOrEmpty(ledger.SaveIdentity)) MapIdentity.Archive(DomePath, ledger);
                     ledger = new Ledger { SaveIdentity = current, NextOpen = Now, ScheduleVersion = 1, Epoch = ledger.Epoch, Sequence = domeJournal.Sequence };
                     // The isolated old ledger must not leave runtime references that
                     // become authoritative again when this instance binds a new world.
-                    StopScientistDeployment(); live.Clear(); pending.Clear();
+                    StopScientistDeployment(); domeCleanup = null; cleaning = false; live.Clear(); pending.Clear();
                     sourceHistory.Clear(); sourceRemovalAfter.Clear(); boundarySince.Clear();
                     containerOwners.Clear(); entityContainers.Clear();
                     dirtyClaims.Clear(); RebuildDomeIndexes();
@@ -319,6 +319,7 @@ namespace Oxide.Plugins
                 PrintWarning("Unverified Dome layout test enabled; flight and NPC positions require in-game acceptance.");
             if (Current != null && !Rules.Terminal(Current.Phase) && Current.Phase != Phase.Looting)
                 Finish(false, "重载/重启：未完成活动已取消");
+            ResumeTerminalDomeCleanup();
             if (Current?.Phase == Phase.Looting)
             {
                 // No Register/Finalize calls for restored boxes: their contents are final.
@@ -340,6 +341,8 @@ namespace Oxide.Plugins
                 if (!DomeContextMatches(context, true)) return;
                 if (storageHealthy && Current != null && !Rules.Terminal(Current.Phase) && Current.Phase != Phase.Looting)
                     Finish(false, "插件卸载：未完成活动取消");
+                if (Current?.CleanupPending == true)
+                { ResumeDomeCleanup(); DrainDomeCleanup(); }
                 if (!DomeContextMatches(context, true)) return;
                 foreach (var id in uiPlayers.ToArray())
                 { if (!DomeContextMatches(context, true)) return; HideUi(BasePlayer.FindByID(id)); }
@@ -352,7 +355,8 @@ namespace Oxide.Plugins
             }
             finally
             {
-                domeRetired = true; mapBound = false;
+                domeRetired = true; mapBound = false; domeCleanup = null;
+                cleanupClaims.Clear(); cleanupNodes.Clear(); cleaning = false;
                 try { harmony?.UnpatchAll(PatchId); }
                 finally { containerOwners.Clear(); entityContainers.Clear(); eventClaimIds.Clear(); eventMarkerIds.Clear(); uiTexts.Clear(); if (ReferenceEquals(instance, this)) instance = null; }
             }
@@ -381,7 +385,8 @@ namespace Oxide.Plugins
         }
         private void MarkClaim(Claim claim)
         {
-            if (DomeWorldMatches() && claim != null && claim.Id != 0 && ledger.Entities.TryGetValue(claim.Id, out var current) && ReferenceEquals(current, claim)) dirtyClaims[claim.Id] = claim;
+            if (DomeWorldMatches() && claim != null && claim.Id != 0 && ledger.Entities.TryGetValue(claim.Id, out var current) && ReferenceEquals(current, claim))
+            { dirtyClaims[claim.Id] = claim; IndexDomeCleanup(claim); }
         }
         private void RemoveClaim(ulong id, Claim expected)
         {
@@ -392,21 +397,43 @@ namespace Oxide.Plugins
         // BEGIN DOME EVENT INDEXES -- local reuse of MobileEventCombat's exact event view.
         private readonly Dictionary<string, HashSet<ulong>> eventClaimIds = new Dictionary<string, HashSet<ulong>>();
         private readonly Dictionary<string, HashSet<ulong>> eventMarkerIds = new Dictionary<string, HashSet<ulong>>();
+        // Only live cleanup obligations, never retained corpses/debris or dead box receipts.
+        // Linked nodes allow O(1) removal during native Kill callbacks and late-source insertion.
+        private readonly Dictionary<string, LinkedList<Claim>> cleanupClaims = new Dictionary<string, LinkedList<Claim>>();
+        private readonly Dictionary<ulong, LinkedListNode<Claim>> cleanupNodes = new Dictionary<ulong, LinkedListNode<Claim>>();
+        private void UnindexDomeCleanup(Claim claim)
+        {
+            if (!cleanupNodes.TryGetValue(claim.Id, out var node) || !ReferenceEquals(node.Value, claim)) return;
+            var list = node.List; list.Remove(node); cleanupNodes.Remove(claim.Id);
+            if (list.Count == 0) cleanupClaims.Remove(claim.EventId);
+        }
+        private void IndexDomeCleanup(Claim claim)
+        {
+            if (cleanupNodes.TryGetValue(claim.Id, out var existing))
+            {
+                if (ReferenceEquals(existing.Value, claim) && !claim.Killed && claim.Kind != Kind.Corpse && claim.Kind != Kind.Debris) return;
+                UnindexDomeCleanup(existing.Value);
+            }
+            if (claim.Killed || claim.Kind == Kind.Corpse || claim.Kind == Kind.Debris) return;
+            if (!cleanupClaims.TryGetValue(claim.EventId, out var list)) cleanupClaims[claim.EventId] = list = new LinkedList<Claim>();
+            cleanupNodes[claim.Id] = list.AddLast(claim);
+        }
+        private int DomeCleanupCount(string eventId) => eventId != null && cleanupClaims.TryGetValue(eventId, out var list) ? list.Count : 0;
         private static void AddDomeIndex(Dictionary<string, HashSet<ulong>> index, string eventId, ulong id)
         { if (!index.TryGetValue(eventId, out var ids)) index[eventId] = ids = new HashSet<ulong>(); ids.Add(id); }
         private static void RemoveDomeIndex(Dictionary<string, HashSet<ulong>> index, string eventId, ulong id)
         { if (!index.TryGetValue(eventId, out var ids)) return; ids.Remove(id); if (ids.Count == 0) index.Remove(eventId); }
         private void UnindexDomeClaim(Claim claim)
-        { RemoveDomeIndex(eventClaimIds, claim.EventId, claim.Id); RemoveDomeIndex(eventMarkerIds, claim.EventId, claim.Id); }
+        { RemoveDomeIndex(eventClaimIds, claim.EventId, claim.Id); RemoveDomeIndex(eventMarkerIds, claim.EventId, claim.Id); UnindexDomeCleanup(claim); }
         private void IndexDomeClaim(Claim claim)
-        { AddDomeIndex(eventClaimIds, claim.EventId, claim.Id); if (claim.Kind == Kind.Marker) AddDomeIndex(eventMarkerIds, claim.EventId, claim.Id); }
+        { AddDomeIndex(eventClaimIds, claim.EventId, claim.Id); if (claim.Kind == Kind.Marker) AddDomeIndex(eventMarkerIds, claim.EventId, claim.Id); IndexDomeCleanup(claim); }
         private void TrackDomeClaim(Claim claim)
         {
             if (ledger.Entities.TryGetValue(claim.Id, out var old)) UnindexDomeClaim(old);
             ledger.Entities[claim.Id] = claim; IndexDomeClaim(claim); MarkClaim(claim);
         }
         private void RebuildDomeIndexes()
-        { eventClaimIds.Clear(); eventMarkerIds.Clear(); foreach (var claim in ledger.Entities.Values) IndexDomeClaim(claim); }
+        { eventClaimIds.Clear(); eventMarkerIds.Clear(); cleanupClaims.Clear(); cleanupNodes.Clear(); foreach (var claim in ledger.Entities.Values) IndexDomeClaim(claim); }
         private IEnumerable<Claim> DomeClaims(string eventId, bool markersOnly = false)
         {
             if (eventId == null || !(markersOnly ? eventMarkerIds : eventClaimIds).TryGetValue(eventId, out var ids)) yield break;
@@ -484,6 +511,8 @@ namespace Oxide.Plugins
                 if (e == null || e.IsDestroyed || !Rules.SameIdentity(ledger.SaveIdentity, CurrentSaveIdentity(), entry.Value.Prefab, e.PrefabName, entry.Value.Token, e.OwnerID))
                 { RemoveClaim(entry.Key, entry.Value); continue; }
                 live[entry.Key] = e; IndexContainers(e);
+                if (Current != null && Rules.Terminal(Current.Phase) && entry.Value.EventId == Current.Id && entry.Value.Killed && entry.Value.Kind != Kind.Corpse && entry.Value.Kind != Kind.Debris)
+                { entry.Value.Killed = false; MarkClaim(entry.Value); }
                 if (entry.Value.Kind == Kind.Debris || entry.Value.Kind == Kind.Fire || entry.Value.Kind == Kind.Projectile) sourceHistory[e] = entry.Value;
             }
         }
@@ -650,6 +679,7 @@ namespace Oxide.Plugins
             try
             {
                 PruneSourceHistory();
+                if (ResumeTerminalDomeCleanup()) return;
                 if (Current != null && !Rules.Terminal(Current.Phase))
                 {
                     if (!storageHealthy || !DependenciesReady(Rules.NeedsRewardDependencies(Current.Phase))) { Finish(Current.Phase == Phase.Looting, "保护或奖励依赖不可用，活动结束"); return; }
@@ -674,12 +704,12 @@ namespace Oxide.Plugins
         }
         private void Open()
         {
-            if (!DomeWorldMatches() || unloading) return;
+            if (!DomeWorldMatches() || unloading || cleaning || ResumeTerminalDomeCleanup()) return;
             string world = domeIdentity, epoch = ledger.Epoch; var previous = Current;
             // Defer if ordinary visitors are already using the monument. Never evict them.
             if (BasePlayer.activePlayerList.Any(p => Within(p.transform.position))) return;
             Current?.Members.ForEach(id => HideUi(BasePlayer.FindByID(id)));
-            if (!DomeWorldMatches() || domeIdentity != world || ledger.Epoch != epoch || !ReferenceEquals(Current, previous)) return;
+            if (!DomeWorldMatches() || domeIdentity != world || ledger.Epoch != epoch || !ReferenceEquals(Current, previous) || ResumeTerminalDomeCleanup()) return;
             foreach (var old in ledger.Entities.Values.Where(c => Entity(c.Id) == null).ToArray()) RemoveClaim(old.Id, old);
             ledger.Current = new Session { Id = Guid.NewGuid().ToString("N"), Phase = Phase.Waiting, OpenUntil = Now + Rules.IdleSeconds };
             var context = CaptureDomeContext();
@@ -952,41 +982,253 @@ namespace Oxide.Plugins
                 default: return "大铁球活动因故结束，未取活动箱将清理；有奖励疑问请联系管理员。";
             }
         }
+        // BEGIN DOME CLEANUP WORK
+        private const int MaximumCleanupClaims = 2048, MaximumCleanupTree = 128;
+        private sealed class CleanupNode
+        {
+            public BaseEntity Entity, Parent;
+            public Claim Claim;
+            public ulong Token, Id;
+            public string Prefab, EventId;
+            public int ChildCount, ChildIndex;
+            public readonly List<BaseEntity> Children = new List<BaseEntity>();
+        }
+        private sealed class DomeCleanup
+        {
+            public DomeContext Context;
+            public bool Scheduled, Failed, Executing, ZoneRemoved;
+            public int MemberIndex, TreeIndex, Restarts, RegisteredDescents;
+            public Claim Claim;
+            public BaseEntity Entity;
+            public ulong Token;
+            public string Prefab;
+            public readonly List<CleanupNode> Tree = new List<CleanupNode>();
+            public readonly HashSet<BaseEntity> Seen = new HashSet<BaseEntity>();
+        }
+        private DomeCleanup domeCleanup;
+        private long cleanupSteps;
+        private double maximumCleanupMs;
+        private string cleanupStatus = "idle";
         private void Finish(bool completed, string message)
         {
-            if (!DomeWorldMatches() || Current == null || Rules.Terminal(Current.Phase) || cleaning) return;
-            var context = CaptureDomeContext();
-            StopScientistDeployment();
+            if (!DomeWorldMatches() || Current == null || cleaning || Rules.Terminal(Current.Phase)) return;
+            var context = CaptureDomeContext(); StopScientistDeployment();
             var s = context.Run;
             s.Phase = completed && s.Phase == Phase.Looting ? Phase.Ended : Phase.Cancelled;
+            s.CleanupPending = true;
             ledger.NextOpen = Rules.NextOpening(Now, UnityEngine.Random.value);
+            // Close loot/combat durably before yielding, and keep that intent through cold load.
             if (!Save() || !DomeContextMatches(context, true)) return;
-            Puts("Dome ended: " + message); Say(PlayerEndMessage(message)); cleaning = true;
+            Puts("Dome ended: " + message); Say(PlayerEndMessage(message));
+            ResumeDomeCleanup();
+            if (unloading) DrainDomeCleanup();
+        }
+        private bool ResumeTerminalDomeCleanup()
+        {
+            if (Current == null || !Rules.Terminal(Current.Phase) || !Current.CleanupPending && DomeCleanupCount(Current.Id) == 0) return false;
+            ResumeDomeCleanup(); return true;
+        }
+        private void ResumeDomeCleanup()
+        {
+            if (!storageHealthy || !DomeWorldMatches() || Current == null || !Rules.Terminal(Current.Phase) || domeCleanup != null) return;
+            if (!Current.CleanupPending)
+            {
+                if (DomeCleanupCount(Current.Id) == 0) return;
+                // A prior version could commit the terminal phase before its native loop stopped.
+                // Only the strong-bound, exactly restored current-event objects authorize resume.
+                Current.CleanupPending = true; if (!Save()) return;
+            }
+            var plan = new DomeCleanup { Context = CaptureDomeContext() };
+            domeCleanup = plan; cleaning = true; cleanupStatus = "removing current event";
+            ScheduleDomeCleanup(plan);
+        }
+        private void ScheduleDomeCleanup(DomeCleanup plan)
+        {
+            if (unloading || plan.Scheduled || plan.Failed || !ReferenceEquals(domeCleanup, plan)) return;
+            plan.Scheduled = true;
+            timer.Once(.01f, () => { plan.Scheduled = false; ContinueDomeCleanup(plan); });
+        }
+        private void RequireDomeCleanup(DomeCleanup plan)
+        {
+            if (!ReferenceEquals(domeCleanup, plan) || !DomeContextMatches(plan.Context, true) || !plan.Context.Run.CleanupPending || !Rules.Terminal(plan.Context.Run.Phase))
+                throw new InvalidOperationException("Dome cleanup context changed");
+            if (!storageHealthy) throw new System.IO.IOException("Dome cleanup storage unavailable");
+        }
+        private void PauseDomeCleanup(DomeCleanup plan, Exception error)
+        {
+            if (!ReferenceEquals(domeCleanup, plan)) return;
+            plan.Failed = true; cleanupStatus = error.Message;
+            PrintError("Dome cleanup paused; pending intent and ownership retained: " + error.Message);
+        }
+        private BaseEntity ValidateDomeCleanupItem(DomeCleanup plan)
+        {
+            RequireDomeCleanup(plan);
+            var c = plan.Claim;
+            if (!ledger.Entities.TryGetValue(c.Id, out var current))
+            {
+                if (!ReferenceEquals(plan.Entity, null) && plan.Entity.IsDestroyed) return null;
+                throw new InvalidOperationException("Dome cleanup claim missing");
+            }
+            if (!ReferenceEquals(current, c) || c.EventId != plan.Context.Run.Id || c.Token != plan.Token || c.Prefab != plan.Prefab)
+                throw new InvalidOperationException("Dome cleanup claim replaced");
+            var entity = Entity(c.Id);
+            if (!ReferenceEquals(entity, plan.Entity) && !(entity == null && (plan.Entity == null || plan.Entity.IsDestroyed)))
+                throw new InvalidOperationException("Dome cleanup entity replaced");
+            if (entity != null && (entity.net == null || entity.net.ID.Value != c.Id || entity.OwnerID != plan.Token || entity.PrefabName != plan.Prefab || entity is BasePlayer player && !player.IsNpc))
+                throw new InvalidOperationException("Dome cleanup native identity changed");
+            return entity;
+        }
+        private CleanupNode CaptureDomeCleanupNode(BaseEntity entity)
+        {
+            var claim = Find(entity);
+            return new CleanupNode { Entity = entity, Parent = entity.GetParentEntity(), Claim = claim, Token = entity.OwnerID, Prefab = entity.PrefabName, Id = entity.net == null ? 0 : entity.net.ID.Value, EventId = claim?.EventId,
+                ChildCount = entity.children == null ? 0 : entity.children.Count };
+        }
+        private void RestartDomeCleanupTree(DomeCleanup plan)
+        {
+            if (++plan.Restarts > 16) throw new InvalidOperationException("Dome cleanup hierarchy keeps changing");
+            plan.Tree.Clear(); plan.Seen.Clear(); plan.TreeIndex = 0;
+        }
+        private bool PrepareDomeCleanupTree(DomeCleanup plan)
+        {
+            // Discover one direct child per shared slot. Never materialize an unbounded native subtree.
+            if (plan.Tree.Count == 0)
+            { plan.Tree.Add(CaptureDomeCleanupNode(plan.Entity)); plan.Seen.Add(plan.Entity); return false; }
+            if (plan.TreeIndex >= plan.Tree.Count) return true;
+            var node = plan.Tree[plan.TreeIndex]; var entity = node.Entity;
+            if (entity == null || entity.IsDestroyed || !ReferenceEquals(entity.GetParentEntity(), node.Parent) ||
+                (entity.children == null ? 0 : entity.children.Count) != node.ChildCount)
+            { RestartDomeCleanupTree(plan); return false; }
+            if (node.ChildCount > MaximumCleanupTree) throw new InvalidOperationException("Dome cleanup child limit exceeded");
+            if (node.ChildIndex == node.ChildCount) { plan.TreeIndex++; return false; }
+            var child = entity.children[node.ChildIndex++]; node.Children.Add(child);
+            if (child == null || child.IsDestroyed || !ReferenceEquals(child.GetParentEntity(), entity))
+            { RestartDomeCleanupTree(plan); return false; }
+            if (child is BasePlayer player && !player.IsNpc) throw new InvalidOperationException("Dome cleanup contains a player; preserved for review");
+            var claim = Find(child);
+            if (claim?.Kind == Kind.Corpse || claim?.Kind == Kind.Debris)
+            {
+                // Native parent Kill recursively destroys children. Retain the exact old loot object.
+                if (!ledger.Entities.TryGetValue(claim.Id, out var current) || !ReferenceEquals(current, claim)) throw new InvalidOperationException("Retained Dome child replaced");
+                child.SetParent(null, true);
+                RequireDomeCleanup(plan); ValidateDomeCleanupItem(plan);
+                if (child.IsDestroyed || !ReferenceEquals(Find(child), claim) || child.GetParentEntity() != null) throw new InvalidOperationException("Retained Dome child did not detach");
+                RestartDomeCleanupTree(plan); return false;
+            }
+            if (claim != null && claim.EventId != plan.Context.Run.Id) throw new InvalidOperationException("Dome cleanup contains another event's child");
+            if (claim != null)
+            {
+                // A registered child is its own potentially heavy native unit. Move it ahead
+                // of the parent instead of allowing one recursive Kill to remove many guards.
+                if (claim.Killed) { claim.Killed = false; MarkClaim(claim); }
+                if (!cleanupNodes.TryGetValue(claim.Id, out var queued) || !ReferenceEquals(queued.Value, claim)) throw new InvalidOperationException("Dome child cleanup index missing");
+                if (++plan.RegisteredDescents > MaximumCleanupTree) throw new InvalidOperationException("Dome registered child hierarchy limit or cycle");
+                var list = queued.List; list.Remove(queued); list.AddFirst(queued);
+                plan.Claim = null; plan.Entity = null; plan.Tree.Clear(); plan.Seen.Clear(); plan.TreeIndex = 0; plan.Restarts = 0;
+                return false;
+            }
+            // Parentage alone is not ownership: native parenting triggers can pick up a
+            // player's dropped item/bag/corpse or another plugin's entity. Keep them intact.
+            if (child is BaseCombatEntity || child is LootableCorpse || child is DroppedItemContainer || child is DroppedItem || child is HelicopterDebris ||
+                child.OwnerID != 0 && child.OwnerID != plan.Token)
+                throw new InvalidOperationException("Unregistered Dome child has gameplay ownership; preserved for review");
+            if (plan.Tree.Count == MaximumCleanupTree || !plan.Seen.Add(child)) throw new InvalidOperationException("Dome cleanup tree limit or cycle");
+            plan.Tree.Add(CaptureDomeCleanupNode(child)); return false;
+        }
+        private bool ValidateDomeCleanupTree(DomeCleanup plan)
+        {
+            // Final synchronous check is bounded to at most 128 objects/127 edges. A same-count
+            // replacement across frames must not hide an unseen player or retained corpse.
+            foreach (var node in plan.Tree)
+            {
+                var entity = node.Entity;
+                if (entity == null || entity.IsDestroyed || !ReferenceEquals(entity.GetParentEntity(), node.Parent) ||
+                    (entity.children == null ? 0 : entity.children.Count) != node.ChildCount) return false;
+                if (entity.OwnerID != node.Token || entity.PrefabName != node.Prefab || (entity.net == null ? 0 : entity.net.ID.Value) != node.Id)
+                    throw new InvalidOperationException("Dome cleanup child native identity changed");
+                if (!ReferenceEquals(Find(entity), node.Claim)) return false;
+                if (node.Claim != null && node.Claim.EventId != node.EventId) throw new InvalidOperationException("Dome cleanup child event replaced");
+                if (entity is BasePlayer player && !player.IsNpc) throw new InvalidOperationException("Dome cleanup player entered subtree");
+                for (int i = 0; i < node.ChildCount; i++) if (!ReferenceEquals(entity.children[i], node.Children[i])) return false;
+            }
+            return true;
+        }
+        private void CompleteDomeCleanupItem(DomeCleanup plan)
+        {
+            RequireDomeCleanup(plan); var c = plan.Claim;
+            if (ledger.Entities.TryGetValue(c.Id, out var current))
+            {
+                if (!ReferenceEquals(current, c)) throw new InvalidOperationException("Dome cleanup receipt replaced");
+                c.Killed = true; MarkClaim(c);
+                if (!IsBox(c.Kind)) RemoveClaim(c.Id, c);
+            }
+            if (live.TryGetValue(c.Id, out var entity) && ReferenceEquals(entity, plan.Entity)) live.Remove(c.Id);
+            if (dirtyClaims.Count > 0 && !Save()) throw new System.IO.IOException("Dome cleanup item was not durable");
+            plan.Claim = null; plan.Entity = null; plan.Tree.Clear(); plan.Seen.Clear(); plan.TreeIndex = 0; plan.Restarts = 0; plan.RegisteredDescents = 0;
+        }
+        private void ContinueDomeCleanup(DomeCleanup plan, bool maintenance = false)
+        {
+            if (!ReferenceEquals(domeCleanup, plan) || plan.Failed || plan.Executing || unloading && !maintenance) return;
+            if (!DomeContextMatches(plan.Context, true)) return;
+            if (!maintenance && !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleDomeCleanup(plan); return; }
+            var watch = System.Diagnostics.Stopwatch.StartNew(); plan.Executing = true;
             try
             {
-                foreach (var c in DomeClaims(s.Id).ToArray())
+                RequireDomeCleanup(plan);
+                if (DomeCleanupCount(plan.Context.Run.Id) > MaximumCleanupClaims) throw new InvalidOperationException("Dome cleanup active claim limit exceeded");
+                if (plan.Claim == null && cleanupClaims.TryGetValue(plan.Context.Run.Id, out var claims) && claims.First != null)
                 {
-                    if (!DomeContextMatches(context, true)) return;
-                    if (c.Kind == Kind.Debris || c.Kind == Kind.Corpse) continue;
-                    var e = Entity(c.Id);
-                    if (e is LootContainer box && (c.Kind == Kind.InsideBox || c.Kind == Kind.TopBox))
-                    {
-                        OilRigCards?.Call("ReleaseEventCrate", box, s.Id);
-                        if (!DomeContextMatches(context, true)) return;
-                    }
-                    if (e is PatrolHelicopter h) h.maxCratesToSpawn = 0;
-                    c.Killed = true; MarkClaim(c);
-                    if (e != null) e.Kill();
-                    if (!DomeContextMatches(context, true)) return;
-                    if (!IsBox(c.Kind)) { RemoveClaim(c.Id, c); live.Remove(c.Id); }
+                    plan.Claim = claims.First.Value; plan.Entity = Entity(plan.Claim.Id); plan.Token = plan.Claim.Token; plan.Prefab = plan.Claim.Prefab;
+                    var entity = ValidateDomeCleanupItem(plan);
+                    if (entity == null) { CompleteDomeCleanupItem(plan); return; }
+                    if (entity is PatrolHelicopter heli) heli.maxCratesToSpawn = 0;
+                    if (entity is LootContainer box && (plan.Claim.Kind == Kind.InsideBox || plan.Claim.Kind == Kind.TopBox))
+                    { OilRigCards?.Call("ReleaseEventCrate", box, plan.Context.Run.Id); ValidateDomeCleanupItem(plan); }
+                    return;
                 }
-                if (!DomeContextMatches(context, true)) return;
-                RemoveZone();
-                if (!DomeContextMatches(context, true)) return;
-                foreach (var id in s.Members) HideUi(BasePlayer.FindByID(id));
+                if (plan.Claim != null)
+                {
+                    var entity = ValidateDomeCleanupItem(plan);
+                    if (entity == null) { CompleteDomeCleanupItem(plan); return; }
+                    if (!PrepareDomeCleanupTree(plan)) return;
+                    if (!ValidateDomeCleanupTree(plan)) { RestartDomeCleanupTree(plan); return; }
+                    ValidateDomeCleanupItem(plan);
+                    entity.Kill();
+                    RequireDomeCleanup(plan);
+                    if (!entity.IsDestroyed) throw new InvalidOperationException("Dome native cleanup Kill did not finish");
+                    CompleteDomeCleanupItem(plan); return;
+                }
+                if (!plan.ZoneRemoved)
+                { RemoveZone(); RequireDomeCleanup(plan); plan.ZoneRemoved = true; return; }
+                if (plan.MemberIndex < plan.Context.Run.Members.Count)
+                { HideUi(BasePlayer.FindByID(plan.Context.Run.Members[plan.MemberIndex++])); RequireDomeCleanup(plan); return; }
+                plan.Context.Run.CleanupPending = false;
+                if (!Save()) { plan.Context.Run.CleanupPending = true; throw new System.IO.IOException("Dome cleanup completion was not durable"); }
+                domeCleanup = null; cleaning = false; cleanupStatus = "complete";
             }
-            finally { cleaning = false; if (DomeContextMatches(context, true)) Save(); }
+            catch (Exception ex) { PauseDomeCleanup(plan, ex); }
+            finally
+            {
+                plan.Executing = false; cleanupSteps++;
+                maximumCleanupMs = Math.Max(maximumCleanupMs, watch.Elapsed.TotalMilliseconds);
+                if (!maintenance && ReferenceEquals(domeCleanup, plan) && DomeContextMatches(plan.Context, true)) ScheduleDomeCleanup(plan);
+            }
         }
+        private void DrainDomeCleanup()
+        {
+            // Plugin unload cannot leave a runnable iterator behind. Maintenance retains the
+            // existing synchronous drain; normal activity uses the shared frame slot above.
+            var plan = domeCleanup;
+            if (plan == null || plan.Executing) return;
+            int steps = 0;
+            while (ReferenceEquals(domeCleanup, plan) && !plan.Failed && DomeContextMatches(plan.Context, true))
+            {
+                if (++steps > MaximumCleanupClaims * (MaximumCleanupTree * 3 + 4) + 4096)
+                { PauseDomeCleanup(plan, new InvalidOperationException("Dome maintenance cleanup work limit exceeded")); return; }
+                ContinueDomeCleanup(plan, true);
+            }
+        }
+        // END DOME CLEANUP WORK
         private readonly Dictionary<BaseEntity, Claim> sourceHistory = new Dictionary<BaseEntity, Claim>();
         private readonly Dictionary<BaseEntity, double> sourceRemovalAfter = new Dictionary<BaseEntity, double>();
         private void PruneSourceHistory()
@@ -1406,7 +1648,7 @@ namespace Oxide.Plugins
         {
             if (arg.Player() != null) return; // Server console/RCON only; no player reward bypass.
             if (!settings.Enabled || !settings.AllowUnverifiedTesting || !DependenciesReady() || !ResolveLayout() ||
-                (Current != null && !Rules.Terminal(Current.Phase)))
+                (Current != null && (!Rules.Terminal(Current.Phase) || Current.CleanupPending)))
             { arg.ReplyWith("Test opening refused: require enabled test mode, valid dependencies/layout, and no active event."); return; }
             ledger.NextOpen = Now;
             arg.ReplyWith(Save() ? "Test opening scheduled; waits for an online player and empty event area. Normal claim and combat required." : "Ledger save failed; closed.");
@@ -1420,6 +1662,7 @@ namespace Oxide.Plugins
             lines.Add("Read-only. Enabled=" + settings.Enabled + ", testing=" + settings.AllowUnverifiedTesting + ", verified=" + settings.Layout.Verified + ", dependencies=" + DependenciesReady() + ", layout=" + (monument != null) + ", protection=" + patchesReady + ", ledger=" + storageHealthy + ", status=" + Status());
             lines.Add("Map binding: " + layoutBindingStatus + "; prefab=" + monument?.name + "; currentOrigin=" + monument?.transform.position + "; currentYaw=" + monument?.transform.eulerAngles.y);
             lines.Add("Opening gates: online=" + BasePlayer.activePlayerList.Count + ", nearby=" + BasePlayer.activePlayerList.Count(p => Within(p.transform.position)) + ", nextInSeconds=" + Math.Max(0, (ledger?.NextOpen ?? Now) - Now));
+            lines.Add("Cleanup pending=" + (Current?.CleanupPending == true) + ", remaining=" + DomeCleanupCount(Current?.Id) + ", status=" + cleanupStatus + ", steps=" + cleanupSteps + ", maxSliceMs=" + maximumCleanupMs.ToString("F3", CultureInfo.InvariantCulture));
             lines.Add("Scientist steps remaining=" + (scientistDeployment == null ? 0 : (scientistDeployment.Plans.Count - scientistDeployment.Index) * 2 - (scientistDeployment.PendingId == 0 ? 0 : 1)) + ", maxSliceMs=" + maxScientistSliceMs.ToString("F3", CultureInfo.InvariantCulture));
             var eventHeli = Current == null ? null : Entity(Current.Heli) as PatrolHelicopter;
             if (eventHeli != null)
