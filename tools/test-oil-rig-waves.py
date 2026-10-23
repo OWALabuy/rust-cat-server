@@ -41,6 +41,7 @@ using System.Linq;
 using System.Reflection;
 using Vector3 = System.Numerics.Vector3;
 public class Program {
+enum SceneKind{Activate,Cleanup}
 RULES
 sealed class Transform {
  public Vector3 position; public Transform Parent;
@@ -107,7 +108,7 @@ sealed class PlayerInventory {public PlayerLoot loot;}
 sealed class BasePlayer {public bool Member=true,Connected=true,Dead,Inside=true,Closed;public ulong userID=1;public PlayerInventory inventory=new PlayerInventory();public BasePlayer(){inventory.loot=new PlayerLoot{Owner=this};}public void EndLooting(){Closed=true;inventory.loot.entitySource=null;inventory.loot.containers.Clear();}}
 sealed class ActivationHarness {
  public sealed class Layout {public bool Large; public List<int> Crates=Enumerable.Range(0,10).ToList();}
- public sealed class Run {public bool Closing; public Progress Progress; public ulong MainId=1; public string Tier="easy"; public Layout Layout=new Layout();}
+ public sealed class Run {public bool Closing,CleanupPending,ActivationPending; public Progress Progress; public ulong MainId=1; public string Tier="easy"; public Layout Layout=new Layout();}
  public double Now=1000; public Run Current; public bool Valid=true, Persist=true, DoorOpen=false; public int FailCreateAt;
  public int Created, Markers, Dispatches, Refunds, Cancelled; public bool Ordinary;
  Run Claim(HackableLockedCrate crate)=>Ordinary?null:Current;
@@ -120,34 +121,19 @@ sealed class ActivationHarness {
  void Dispatch(Run r) {if(r.Progress.Dispatch(Now,300)) Dispatches++;}
  void Cancel(Run r,bool fault,string why) {if(r.Progress.Cancel(fault)) Refunds++; Cancelled++;}
 ACTIVATION
+ public int Queued;void QueueScene(Run r,SceneKind k,BasePlayer p=null,HackableLockedCrate c=null){Queued++;r.ActivationPending=true;}
  public object Invoke(BasePlayer p,HackableLockedCrate c)=>CanHackCrate(p,c);
 }
 static Progress Await(double until=1300)=>new Progress {Phase=Phase.AwaitingActivation,ActivationUntil=until,Consumed=true,Waves=3,PerWave=6};
 static void ActivationTests() {
- var p=Await(); Check(!p.IsBattle && p.IsUnfinished,"reservation active but never battle");
- Check(!p.Dispatch(200,300),"reservation cannot dispatch");
- for(int i=0;i<10;i++) Check(p.Tick(1000+i,true)==null && p.ActivationUntil==1300 && p.EmptySince==0,"presence cannot extend reservation or start absence clock");
- Check(p.Tick(1300,true)=="activation deadline","inclusive reservation deadline");
- Check(!p.Activate(1300),"late activation refused");
- Check(!p.Cancel(false) && p.Phase==Phase.Cancelled,"abandoned reservation consumes ticket without refund");
- var tech=Await(); Check(tech.Cancel(true),"provable pending debit refunded on technical interruption"); Check(!tech.Cancel(true),"pending technical cancellation only once");
- var h=new ActivationHarness {Current=new ActivationHarness.Run {Progress=Await()}}; var crate=new HackableLockedCrate(); var member=new BasePlayer();
- Check(h.Invoke(new BasePlayer {Member=false},crate) is false && h.Created==0 && h.Current.Progress.Started==0,"outsider cannot activate or start clock");
- crate.net.ID.Value=2; Check(h.Invoke(member,crate) is false && h.Created==0,"only native main activates"); crate.net.ID.Value=1;
- Check(h.Invoke(member,crate) is false && h.Created==2 && h.Markers==1 && h.Dispatches==0,"actual handler creates small easy scene but holds aircraft for preparation");
- Check(h.Current.Progress.Started==1000 && h.Current.Progress.EmptySince==0 && h.Current.Progress.NextWaveAt==1060,"actual handler starts fixed 60 second preparation at activation");
- h.Invoke(member,crate); Check(h.Created==2 && h.Dispatches==0,"duplicate activation cannot respawn or dispatch twice");
- var late=new ActivationHarness {Now=1300,Current=new ActivationHarness.Run {Progress=Await()}}; late.Invoke(member,crate);
- Check(late.Created==0 && late.Dispatches==0 && late.Refunds==0 && late.Current.Progress.Phase==Phase.Cancelled,"late handler releases without reward or refund");
- var invalid=new ActivationHarness {Valid=false,Current=new ActivationHarness.Run {Progress=Await()}}; invalid.Invoke(member,crate); invalid.Invoke(member,crate);
- Check(invalid.Created==0 && invalid.Refunds==1,"native conflict/dependency failure before activation permits one technical refund");
- var io=new ActivationHarness {Persist=false,Current=new ActivationHarness.Run {Progress=Await()}}; io.Invoke(member,crate);
- Check(io.Created==0 && io.Dispatches==0,"failed transition write cannot create scene");
- var partial=new ActivationHarness {FailCreateAt=1,Current=new ActivationHarness.Run {Progress=Await()}}; partial.Invoke(member,crate); partial.Invoke(member,crate);
- Check(partial.Created==1 && partial.Dispatches==0 && partial.Refunds==1,"partial scene failure cancels once without dispatch or retry");
- var ordinary=new ActivationHarness {Ordinary=true}; Check(ordinary.Invoke(member,crate)==null,"unreserved ordinary main follows vanilla hook");
- var elite=new ActivationHarness {Current=new ActivationHarness.Run {Progress=Await(),Tier="elite",Layout=new ActivationHarness.Layout {Large=true}}}; elite.Invoke(member,crate);
- Check(elite.Created==10 && elite.Dispatches==0,"large elite handler creates ten bonus crates without premature aircraft");
+ var p=Await();Check(!p.IsBattle&&p.IsUnfinished&&!p.Dispatch(200,300),"reservation remains a nonbattle paid reservation");
+ for(int i=0;i<10;i++)Check(p.Tick(1000+i,true)==null&&p.ActivationUntil==1300&&p.EmptySince==0,"presence cannot extend reservation deadline");
+ Check(p.Tick(1300,true)=="activation deadline"&&!p.Activate(1300),"inclusive activation expiry still rejects transition");
+ var h=new ActivationHarness{Current=new ActivationHarness.Run{Progress=Await()}};var crate=new HackableLockedCrate();var member=new BasePlayer();
+ h.Invoke(new BasePlayer{Member=false},crate);Check(h.Queued==0,"outsider cannot enqueue activation");crate.net.ID.Value=2;h.Invoke(member,crate);Check(h.Queued==0,"only native main queues activation");crate.net.ID.Value=1;
+ h.Invoke(member,crate);h.Invoke(member,crate);Check(h.Queued==1&&h.Created==0&&h.Markers==0&&h.Current.Progress.Phase==Phase.AwaitingActivation,"handler admits one queued activation and performs no factory batch");
+ var late=new ActivationHarness{Now=1300,Current=new ActivationHarness.Run{Progress=Await()}};late.Invoke(member,crate);Check(late.Queued==0&&late.Refunds==0&&late.Current.Progress.Phase==Phase.Cancelled,"late handler closes reservation without refund");
+ var ordinary=new ActivationHarness{Ordinary=true};Check(ordinary.Invoke(member,crate)==null,"ordinary main retains vanilla hook");
 }
 sealed class StubRun { public Progress Progress; }
 sealed class StubTransform { public System.Numerics.Vector3 position, forward; }
@@ -164,7 +150,7 @@ BOARDING
 sealed class CleanupHarness {
  public sealed class Entity {public bool Owned=true,Destroyed,Fail;public int Kills; public void Kill(){Kills++;if(Fail)throw new Exception("injected cleanup failure");Destroyed=true;}}
  public sealed class EntityRecord {public ulong Id;public string Kind;public Entity Entity;}
- public sealed class Run {public bool RadiationCleaned,RadiationCleanupPending=true,Closing,NativeResetObserved;public string SiteId="large";public Progress Progress=new Progress{TimedSurvival=true,Phase=Phase.Finished,SettlementCommitted=true};public List<EntityRecord> Entities=new List<EntityRecord>();}
+ public sealed class Run {public bool RadiationCleaned,RadiationCleanupPending=true,Closing,NativeResetObserved;public string SiteId="large";public Progress Progress=new Progress{TimedSurvival=true,Phase=Phase.Finished,SettlementCommitted=true};public List<EntityRecord> Entities=new List<EntityRecord>();public List<EntityRecord> RewardRecords=>Entities.Where(x=>x.Kind=="main"||x.Kind=="crate").ToList();}
  public Dictionary<ulong,Run> owned=new Dictionary<ulong,Run>();public Dictionary<string,Run> sites=new Dictionary<string,Run>();
  public int Saves,Errors,Notices,ZonesErased;
  Entity Matching(Run r,EntityRecord e)=>e.Entity.Owned&&!e.Entity.Destroyed?e.Entity:null;
@@ -172,27 +158,18 @@ sealed class CleanupHarness {
  void Cancel(Run r,bool fault,string why){r.Progress.Cancel(fault);}
  void Finish(Run r){r.Progress.Phase=Phase.Finished;}
  void DeferRunSave(Run r){} // Real persistence boundary is tested separately.
- void Save(Run r=null){Saves++;} void Tell(Run r,string notice){Notices++;}void PrintError(string e){Errors++;}void EraseZone(Run r){ZonesErased++;}
+ bool Save(Run r=null){Saves++;return true;} void Tell(Run r,string notice){Notices++;}void PrintError(string e){Errors++;}void EraseZone(Run r){ZonesErased++;}
 CLEANUP_METHOD
+ bool DispatchRunWorldValid(Run r)=>true;public int Queued;void QueueScene(Run r,SceneKind k,string notice=null){Queued++;}
  public void Invoke(Run r)=>CleanupRetainedEnemies(r,"test");
 }
 static void CleanupTests(){
- var h=new CleanupHarness();var r=new CleanupHarness.Run();
- var npc=new CleanupHarness.Entity();var plane=new CleanupHarness.Entity{Fail=true};var native=new CleanupHarness.Entity{Owned=false};var box=new CleanupHarness.Entity();var corpse=new CleanupHarness.Entity();
- r.Entities.Add(new CleanupHarness.EntityRecord{Id=1,Kind="npc",Entity=npc});r.Entities.Add(new CleanupHarness.EntityRecord{Id=2,Kind="plane",Entity=plane});r.Entities.Add(new CleanupHarness.EntityRecord{Id=3,Kind="npc",Entity=native});r.Entities.Add(new CleanupHarness.EntityRecord{Id=4,Kind="crate",Entity=box});r.Entities.Add(new CleanupHarness.EntityRecord{Id=5,Kind="corpse",Entity=corpse});
- h.sites[r.SiteId]=r;h.owned[1]=r;h.owned[2]=r;h.Invoke(r);
- Check(npc.Destroyed&&!plane.Destroyed&&!r.RadiationCleaned&&r.RadiationCleanupPending&&!r.Closing,"partial cleanup retains retry intent without disabling surviving enemy claims");
- Check(h.owned.ContainsKey(2)&&h.sites.ContainsKey(r.SiteId)&&h.ZonesErased==0,"failed cleanup preserves remaining ownership and protection zone");
- plane.Fail=false;h.Invoke(r);
- Check(plane.Destroyed&&r.RadiationCleaned&&!r.RadiationCleanupPending&&h.ZonesErased==1,"retry completes enemy cleanup then releases retained scene");
- Check(npc.Kills==1&&plane.Kills==2&&native.Kills==0&&box.Kills==0&&corpse.Kills==0,"cleanup retries exact owned live enemies only, preserves native/loot/corpse entities");
- h.Invoke(r);Check(h.Notices==1&&h.ZonesErased==1,"replayed cleanup neither deletes nor announces again");
- var loot=new CleanupHarness.Run();loot.Progress.Phase=Phase.Looting;h.sites[loot.SiteId]=loot;h.Invoke(loot);
- Check(loot.RadiationCleaned&&h.sites.ContainsKey(loot.SiteId)&&h.ZonesErased==1&&loot.Progress.Phase==Phase.Looting,"native enemy cleanup does not prematurely terminate reward looting or its protection zone");
+ var h=new CleanupHarness();var r=new CleanupHarness.Run();h.Invoke(r);Check(h.Queued==1&&r.RadiationCleanupPending&&!r.RadiationCleaned,"radiation handler delegates while retaining durable pending");
+ var cleaned=new CleanupHarness.Run{RadiationCleaned=true};h.Invoke(cleaned);Check(!cleaned.RadiationCleanupPending,"already completed radiation retires a stale pending bit");
 }
 sealed class OpenHarness {
  public sealed class EntityRecord {public ulong Id;public string Kind;public BaseEntity Entity;}
- public sealed class Run {public ActivationHarness.Layout Layout=new ActivationHarness.Layout();public string Tier="easy";public bool Closing,RewardsApplied=true,LootSuspended;public string Reason;public List<ulong> Members=new List<ulong>{1,2};public Progress Progress=new Progress{Phase=Phase.AwaitingLoot,TimedSurvival=true,SettlementCommitted=true};public List<EntityRecord> Entities=new List<EntityRecord>();}
+ public sealed class Run {public ActivationHarness.Layout Layout=new ActivationHarness.Layout();public string Tier="easy";public bool Closing,RewardsApplied=true,LootSuspended,SettlementPending,CleanupPending;public string Reason;public List<ulong> Members=new List<ulong>{1,2};public Progress Progress=new Progress{Phase=Phase.AwaitingLoot,TimedSurvival=true,SettlementCommitted=true};public List<EntityRecord> Entities=new List<EntityRecord>();public List<EntityRecord> RewardRecords=>Entities.Where(x=>x.Kind=="main"||x.Kind=="crate").ToList();}
  public Run Current=new Run();public double Now=1000;public bool Ready=true,Persist=true;public int Saves,Notices,Locks,Displays;public Queue<Action> ticks=new Queue<Action>();
  public HackableLockedCrate Add(string kind,ulong id=1){var c=new HackableLockedCrate();c.net.ID.Value=id;Current.Entities.Add(new EntityRecord{Id=id,Kind=kind,Entity=c});return c;}
  EntityRecord OwnedRecord(Run r,ulong id)=>r.Entities.FirstOrDefault(x=>x.Id==id);
@@ -209,7 +186,7 @@ OPEN_METHOD
 }
 sealed class RemovalHarness {
  public sealed class EntityRecord {public ulong Id;public string Kind;public bool EmptyOnRemoval;public StorageContainer Entity;}
- public sealed class Run {public bool Closing,RewardsApplied=true;public double EndedAt;public string Reason;public Progress Progress=new Progress{Phase=Phase.Looting,LootUntil=9000,TimedSurvival=true};public List<EntityRecord> Entities=new List<EntityRecord>();}
+ public sealed class Run {public bool Closing,RewardsApplied=true,CleanupPending,CleanupSuccess;public double EndedAt;public string Reason;public Progress Progress=new Progress{Phase=Phase.Looting,LootUntil=9000,TimedSurvival=true};public List<EntityRecord> Entities=new List<EntityRecord>();public List<EntityRecord> RewardRecords=>Entities.Where(x=>x.Kind=="main"||x.Kind=="crate").ToList();}
  bool DispatchRunWorldValid(Run r)=>true; // No native dispatch work in reward-removal fixture.
  public Run Current=new Run();public double Now=1000;public bool Persist=true,Identity=true,Hud=true;public int Saves,Finishes,Notices,Cancels;
  public StorageContainer Add(string kind,int count=0,ulong id=1){var c=new StorageContainer();c.net.ID.Value=id;for(int i=0;i<count;i++)c.inventory.itemList.Add(1);Current.Entities.Add(new EntityRecord{Id=id,Kind=kind,Entity=c});return c;}
@@ -288,11 +265,11 @@ static void ActualOpenTests(){
  var returning=new Progress{Phase=Phase.AwaitingLoot,TimedSurvival=true,SettlementCommitted=true,EmptySince=900};returning.Tick(2000,true);returning.Tick(2200,false);
  Check(returning.EmptySince==2200&&returning.Tick(3399,false)==null&&returning.Tick(3400,false)=="absence deadline","returning fixed member resets absence while loot timer remains unstarted");
  var natural=new CleanupHarness();var awaiting=new CleanupHarness.Run{NativeResetObserved=true};awaiting.Progress.Phase=Phase.AwaitingLoot;natural.Invoke(awaiting);
- Check(awaiting.Progress.Phase==Phase.Finished&&awaiting.RadiationCleaned,"native refresh ends awaiting rewards before retained enemy cleanup");
+ Check(awaiting.Progress.Phase==Phase.Finished&&awaiting.RadiationCleanupPending,"native refresh ends awaiting rewards before retained enemy cleanup");
  var maintenance=new CleanupHarness();var retained=new CleanupHarness.Run();retained.Progress.Phase=Phase.AwaitingLoot;maintenance.Invoke(retained);
- Check(retained.Progress.Phase==Phase.AwaitingLoot&&retained.RadiationCleaned,"maintenance cleanup preserves already-settled unopened reward state");
+ Check(retained.Progress.Phase==Phase.AwaitingLoot&&retained.RadiationCleanupPending,"maintenance cleanup preserves already-settled unopened reward state");
  retained.NativeResetObserved=true;retained.RadiationCleanupPending=true;maintenance.Invoke(retained);
- Check(retained.Progress.Phase==Phase.Finished&&!retained.RadiationCleanupPending,"later native reset ends pending rewards even when maintenance previously cleaned every NPC");
+ Check(retained.Progress.Phase==Phase.Finished&&retained.RadiationCleanupPending,"later native reset ends pending rewards and retains queued radiation obligation");
  var savedWaiting=new Progress{Phase=Phase.AwaitingLoot,SettlementCommitted=true,TimedSurvival=true,EmptySince=1234,LootUntil=0};
  var options=new System.Text.Json.JsonSerializerOptions{IncludeFields=true};
  var reloaded=System.Text.Json.JsonSerializer.Deserialize<Progress>(System.Text.Json.JsonSerializer.Serialize(savedWaiting,options),options);

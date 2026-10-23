@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "0.3.8")]
+    [Info("OilRigWaves", "OWALabuy", "0.3.9")]
     [Description("Opt-in oil rig card events with fixed membership and bounded CH47 waves; disabled until layout verification.")]
     public class OilRigWaves : RustPlugin
     {
@@ -49,6 +49,7 @@ namespace Oxide.Plugins
         private readonly HashSet<string> startingSites = new HashSet<string>();
         private readonly Dictionary<string, Run> sites = new Dictionary<string, Run>();
         private readonly HashSet<ulong> displayed = new HashSet<ulong>();
+        private readonly Dictionary<ulong, string> displayedText = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, double> noticeAt = new Dictionary<ulong, double>();
         private static readonly MethodInfo CancelLootTimer = typeof(LootContainer).GetMethod("CancelLootRefreshCountdown", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private static readonly MethodInfo StartLootTimer = typeof(LootContainer).GetMethod("StartLootRefreshCountdown", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -216,6 +217,7 @@ namespace Oxide.Plugins
             public string Prefab, Kind;
             public bool EmptyOnRemoval; // Proven inventory state at the owned entity's destruction, never inferred from absence.
             public Point Position;
+            [JsonIgnore] public LinkedListNode<EntityRecord> LiveNode;
         }
         private sealed class Run
         {
@@ -235,6 +237,9 @@ namespace Oxide.Plugins
             public double EndedAt;
             public string Reason;
             public ulong CardUid, RefundUid;
+            public bool CleanupPending, CleanupSuccess, ActivationPending, SettlementPending;
+            [JsonIgnore] public LinkedList<EntityRecord> LiveEntities = new LinkedList<EntityRecord>();
+            [JsonIgnore] public List<EntityRecord> RewardRecords = new List<EntityRecord>(), NpcRecords = new List<EntityRecord>();
             public int BeforeAmount;
             public RefundStatus Refund;
         }
@@ -303,12 +308,15 @@ namespace Oxide.Plugins
             throw new InvalidOperationException("Unindexed rig candidate type: " + typeof(T).Name);
         }
         // BEGIN RIG LIVE VIEWS
-        private readonly Dictionary<string, Run> activeRuns = new Dictionary<string, Run>(), retainedRuns = new Dictionary<string, Run>(), pendingCleanup = new Dictionary<string, Run>(), suspendedFinished = new Dictionary<string, Run>(), releasedNative = new Dictionary<string, Run>();
+        private readonly Dictionary<string, Run> activeRuns = new Dictionary<string, Run>(), retainedRuns = new Dictionary<string, Run>(), pendingCleanup = new Dictionary<string, Run>(), suspendedFinished = new Dictionary<string, Run>(), releasedNative = new Dictionary<string, Run>(), terminalCleanup = new Dictionary<string, Run>();
         private readonly Dictionary<ulong, HashSet<string>> memberRuns = new Dictionary<ulong, HashSet<string>>();
         private readonly Dictionary<ulong, LinkedList<string>> refundRuns = new Dictionary<ulong, LinkedList<string>>();
         private readonly Dictionary<string, LinkedListNode<string>> refundNodes = new Dictionary<string, LinkedListNode<string>>();
         private readonly Dictionary<string, List<ulong>> indexedMembers = new Dictionary<string, List<ulong>>();
         private readonly Dictionary<string, ulong> indexedRefundOwners = new Dictionary<string, ulong>();
+        private readonly LinkedList<Run> nativeReservationSweep = new LinkedList<Run>();
+        private readonly Dictionary<string, LinkedListNode<Run>> nativeReservationNodes = new Dictionary<string, LinkedListNode<Run>>();
+        private double nextNativeReservation;
         // END RIG LIVE VIEWS
         private void SetRunView(Dictionary<string, Run> view, Run r, bool include)
         { if (include) view[r.Id] = r; else view.Remove(r.Id); }
@@ -318,8 +326,13 @@ namespace Oxide.Plugins
             SetRunView(activeRuns, r, active);
             SetRunView(retainedRuns, r, current && r.Progress.TimedSurvival && (!r.RadiationCleaned || r.Progress.Phase == Phase.AwaitingLoot));
             SetRunView(pendingCleanup, r, current && r.RadiationCleanupPending);
+            SetRunView(terminalCleanup, r, current && r.CleanupPending);
             SetRunView(suspendedFinished, r, current && r.Progress.Phase == Phase.Finished && r.LootSuspended);
-            SetRunView(releasedNative, r, current && r.NativeRegistered && r.NativeReleased);
+            bool reservation = current && r.NativeRegistered && r.NativeReleased;
+            SetRunView(releasedNative, r, reservation);
+            if (nativeReservationNodes.TryGetValue(r.Id, out var reservationNode) && (!reservation || !ReferenceEquals(reservationNode.Value, r)))
+            { nativeReservationSweep.Remove(reservationNode); nativeReservationNodes.Remove(r.Id); }
+            if (reservation && !nativeReservationNodes.ContainsKey(r.Id)) nativeReservationNodes.Add(r.Id, nativeReservationSweep.AddLast(r));
             if (indexedMembers.TryGetValue(r.Id, out var members))
             {
                 foreach (ulong member in members) if (memberRuns.TryGetValue(member, out var runs)) { runs.Remove(r.Id); if (runs.Count == 0) memberRuns.Remove(member); }
@@ -342,7 +355,8 @@ namespace Oxide.Plugins
         }
         private void RebuildRunViews()
         {
-            activeRuns.Clear(); retainedRuns.Clear(); pendingCleanup.Clear(); suspendedFinished.Clear(); releasedNative.Clear(); memberRuns.Clear(); refundRuns.Clear(); refundNodes.Clear(); indexedMembers.Clear(); indexedRefundOwners.Clear();
+            nativeReservationSweep.Clear(); nativeReservationNodes.Clear();
+            activeRuns.Clear(); retainedRuns.Clear(); pendingCleanup.Clear(); terminalCleanup.Clear(); suspendedFinished.Clear(); releasedNative.Clear(); memberRuns.Clear(); refundRuns.Clear(); refundNodes.Clear(); indexedMembers.Clear(); indexedRefundOwners.Clear();
             foreach (var r in data.Runs) IndexRunViews(r);
         }
         private IEnumerable<Run> PlayerRefunds(ulong owner)
@@ -705,53 +719,54 @@ namespace Oxide.Plugins
             try { instance?.NativeRadiationCleanup(__instance); }
             catch (Exception e) { instance?.PrintError("Native reset cleanup failed: " + e.Message); }
         }
+        private readonly Dictionary<string, List<PuzzleReset>> rigResets = new Dictionary<string, List<PuzzleReset>>();
+        private double nextResetIndex;
         private bool ResetBelongsTo(PuzzleReset reset, Run r)
         {
             if (reset == null || !Rules.SameMap(r.MapId, SaveRestore.WipeId)) return false;
-            var monument = Monuments.FirstOrDefault(m => m.name == r.Layout.MonumentPrefab && Vector3.Distance(m.transform.position, r.Origin.Vector) < 1f);
+            if (rigResets.TryGetValue(r.SiteId, out var resets)) return resets.Contains(reset);
+            // Actual native reset can precede the first index job. This low-frequency
+            // fallback checks the current monument; it is never used by the second tick.
+            var monument = Monuments.Take(MaxDispatchVehicles + 1).FirstOrDefault(m => m.name == r.Layout.MonumentPrefab && Vector3.Distance(m.transform.position, r.Origin.Vector) < 1f);
             return monument != null && (reset.transform.IsChildOf(monument.transform) || reset.GetSpawnGroups().Any(g => g != null && g.Monument == monument));
+        }
+        private void PollNativeRadiation()
+        {
+            if (retainedRuns.Count == 0) return;
+            if (Now >= nextResetIndex)
+            {
+                nextResetIndex = Now + 30;
+                foreach (var r in retainedRuns.Values)
+                    if (!rigResets.TryGetValue(r.SiteId, out var indexed) || indexed.Any(reset => reset == null)) QueueScene(r, SceneKind.ResetIndex);
+            }
+            foreach (var r in retainedRuns.Values.ToArray())
+                if (rigResets.TryGetValue(r.SiteId, out var resets))
+                    foreach (var reset in resets)
+                        if (reset != null && reset.lastNormalizedRadiation > 0f) { RequestNativeRadiationCleanup(r); break; }
         }
         private void NativeRadiationCleanup(PuzzleReset reset)
         {
             if (data == null || unloading || dispatchMapFault) return;
             if (!ioFailed && nativeCandidatesReady && Now >= nextMapBind && settings.Layouts.Any(l => l != null && !l.RuntimeBound)) BindCurrentMap();
-            foreach (var r in retainedRuns.Values.Where(r => ResetBelongsTo(reset, r)).ToArray())
-            {
-                r.NativeResetObserved = true; r.RadiationCleanupPending = true; Save(r);
-                CleanupRetainedEnemies(r, "原生油井刷新（辐射开始或实际重置），残留活动科学家已清理。");
-            }
+            foreach (var r in retainedRuns.Values.Where(r => ResetBelongsTo(reset, r)).ToArray()) RequestNativeRadiationCleanup(r);
+        }
+        private void RequestNativeRadiationCleanup(Run r)
+        {
+            if (!r.NativeResetObserved || !r.RadiationCleanupPending && !r.RadiationCleaned)
+            { r.NativeResetObserved = true; r.RadiationCleanupPending = !r.RadiationCleaned; if (!Save(r)) return; }
+            CleanupRetainedEnemies(r, "原生油井刷新（辐射开始或实际重置），残留活动科学家已清理。");
         }
         // BEGIN RETAINED ENEMY CLEANUP -- production cleanup exercised by effect-recording tests.
         private void CleanupRetainedEnemies(Run r, string notice)
         {
-            try
-            {
-                if (r.NativeResetObserved && r.Progress.Phase == Phase.AwaitingLoot) Finish(r);
-                if (r.RadiationCleaned)
-                {
-                    if (r.RadiationCleanupPending) { r.RadiationCleanupPending = false; Save(r); }
-                    return;
-                }
-                if (r.Progress.IsUnfinished) Cancel(r, true, "native radiation/reset interrupted scheduled deliveries");
-                r.Closing = true;
-                try
-                {
-                    foreach (var record in r.Entities.Where(x => x.Kind == "npc" || x.Kind == "plane").ToArray())
-                    {
-                        var entity = Matching(r, record);
-                        if (entity == null) continue;
-                        entity.Kill();
-                        if (Matching(r, record) != null) throw new Exception("Owned enemy still present after cleanup");
-                        ForgetOwned(r, record.Id);
-                    }
-                }
-                finally { r.Closing = false; DeferRunSave(r); }
-                // Commit only after every exact owned identity is gone; interrupted cleanup retries.
-                r.RadiationCleaned = true; r.RadiationCleanupPending = false; DeferRunSave(r);
-                if (r.Progress.Phase == Phase.Finished || r.Progress.Phase == Phase.Cancelled) { EraseZone(r); sites.Remove(r.SiteId); }
-                Save(r); Tell(r, notice);
-            }
-            catch (Exception e) { PrintError("Owned oil-rig enemy cleanup will retry: " + e.Message); }
+            if (!DispatchRunWorldValid(r)) return;
+            if (r.NativeResetObserved && r.Progress.Phase == Phase.AwaitingLoot) Finish(r);
+            if (r.RadiationCleaned)
+            { if (r.RadiationCleanupPending) { r.RadiationCleanupPending = false; Save(r); } return; }
+            if (r.Progress.IsUnfinished) Cancel(r, true, "native radiation/reset interrupted scheduled deliveries");
+            if (!r.RadiationCleanupPending)
+            { r.RadiationCleanupPending = true; if (!Save(r)) return; }
+            QueueScene(r, SceneKind.Cleanup, notice: notice);
         }
         // END RETAINED ENEMY CLEANUP
         private bool IsActive(Run r) => r.Progress.IsUnfinished || r.Progress.Phase == Phase.Settling || r.Progress.Phase == Phase.AwaitingLoot || r.Progress.Phase == Phase.Looting;
@@ -778,14 +793,18 @@ namespace Oxide.Plugins
             {
                 if (ReferenceEquals(previous.Run, r) && ReferenceEquals(previous.Record, record)) return;
                 ownedSweep.Remove(previous.SweepNode);
+                if (previous.Record.LiveNode?.List != null) previous.Record.LiveNode.List.Remove(previous.Record.LiveNode);
             }
             var owner = new OwnedEntity { Run = r, Record = record, Id = record.Id };
             owner.SweepNode = ownedSweep.AddLast(owner); owned[record.Id] = owner;
+            record.LiveNode = r.LiveEntities.AddLast(record);
+            SceneRecordAdded(r);
         }
         private void ForgetOwned(Run r, ulong id)
         {
             if (!owned.TryGetValue(id, out var owner) || !ReferenceEquals(owner.Run, r)) return;
             owned.Remove(id); ownedSweep.Remove(owner.SweepNode);
+            if (owner.Record.LiveNode?.List != null) owner.Record.LiveNode.List.Remove(owner.Record.LiveNode); owner.Record.LiveNode = null;
         }
         // BEGIN RIG OWNERSHIP SWEEP -- pure runtime retirement; durable claims are preserved.
         private void PruneOwned()
@@ -824,13 +843,24 @@ namespace Oxide.Plugins
             finally { watch.Stop(); ownedSweepMaxMs = Math.Max(ownedSweepMaxMs, watch.Elapsed.TotalMilliseconds); ownedSweeping = false; }
         }
         // END RIG OWNERSHIP SWEEP
-        private void ClearOwnedClaims() { owned.Clear(); ownedSweep.Clear(); }
+        private void ClearOwnedClaims()
+        {
+            foreach (var owner in owned.Values) { owner.Run.LiveEntities.Clear(); owner.Record.LiveNode = null; }
+            owned.Clear(); ownedSweep.Clear();
+        }
         private void RestoreOwnedRecords()
         {
             ClearOwnedClaims();
             foreach (var r in data.Runs)
                 if (Rules.SameMap(r.MapId, SaveRestore.WipeId))
-                    foreach (var record in r.Entities) if (Matching(r, record) != null) RememberOwned(r, record);
+                {
+                    r.LiveEntities.Clear(); r.RewardRecords.Clear(); r.NpcRecords.Clear();
+                    foreach (var record in r.Entities)
+                    {
+                        IndexSceneRecord(r, record);
+                        if (Matching(r, record) != null) RememberOwned(r, record);
+                    }
+                }
         }
         private EntityRecord Record(Run r, BaseEntity e, string kind)
         {
@@ -841,7 +871,12 @@ namespace Oxide.Plugins
             if (existing != null) return existing;
             if (kind != "main") e.OwnerID = r.Token;
             var rec = new EntityRecord { Id = e.net.ID.Value, Prefab = e.PrefabName, Kind = kind, Position = new Point(e.transform.position) };
-            r.Entities.Add(rec); RememberOwned(r, rec); DeferRunSave(r); return rec;
+            r.Entities.Add(rec); IndexSceneRecord(r, rec); RememberOwned(r, rec); DeferRunSave(r); return rec;
+        }
+        private void IndexSceneRecord(Run r, EntityRecord record)
+        {
+            if (record.Kind == "main" || record.Kind == "crate") r.RewardRecords.Add(record);
+            else if (record.Kind == "npc") r.NpcRecords.Add(record);
         }
         private bool PositionIn(Run r, Vector3 position)
         {
@@ -1012,58 +1047,43 @@ namespace Oxide.Plugins
             if (GameManager.server.FindPrefab(l.NativeMainPrefab)?.GetComponent<HackableLockedCrate>() == null || plane == null || crate == null || !crate.initialLootSpawn || plane.dismountablePrefab.resourcePath != l.HeavyPassengerPrefab || !(plane.dismountablePrefab.GetEntity() is HumanNPC) || plane.mountPoints.Count < people) throw new Exception("Prefab, supported NPC brain, or passenger capacity mismatch");
             // HumanNPC is the verified target-hook path. Other NPC generations require an explicit adapter.
         }
+        private void SceneNativeBoundary() { if (sceneExecuting != null) RequireScene(sceneExecuting); }
         private void PauseOrdinaryRefresh(HackableLockedCrate c)
         {
-            CancelLootTimer.Invoke(c, null); c.minSecondsBetweenRefresh = 0; c.maxSecondsBetweenRefresh = 0;
+            CancelLootTimer.Invoke(c, null); SceneNativeBoundary(); c.minSecondsBetweenRefresh = 0; c.maxSecondsBetweenRefresh = 0;
         }
         private void ResumeOrdinaryRefresh(Run r, HackableLockedCrate c)
         {
             c.minSecondsBetweenRefresh = r.NativeRefreshMin; c.maxSecondsBetweenRefresh = r.NativeRefreshMax;
-            if (c.shouldRefreshContents) StartLootTimer.Invoke(c, new object[] { (float?)r.NativeRefreshRemaining });
+            if (c.shouldRefreshContents) { StartLootTimer.Invoke(c, new object[] { (float?)r.NativeRefreshRemaining }); SceneNativeBoundary(); }
         }
         private void LockCrate(HackableLockedCrate c)
         {
             PauseOrdinaryRefresh(c);
-            c.CancelInvoke(c.HackProgress); c.shouldDecay = false; c.CancelInvoke(c.DelayedDestroy);
+            c.CancelInvoke(c.HackProgress); SceneNativeBoundary(); c.shouldDecay = false; c.CancelInvoke(c.DelayedDestroy); SceneNativeBoundary();
             using (var flags = c.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate)) { flags.Set(HackableLockedCrate.Flag_Hacking, false); flags.Set(HackableLockedCrate.Flag_FullyHacked, false); }
-            c.isLootable = false;
+            SceneNativeBoundary(); c.isLootable = false;
         }
         private void UnlockCrate(HackableLockedCrate c)
         {
             PauseOrdinaryRefresh(c);
-            c.CancelInvoke(c.HackProgress);
+            c.CancelInvoke(c.HackProgress); SceneNativeBoundary();
             using (var flags = c.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate)) { flags.Set(HackableLockedCrate.Flag_Hacking, false); flags.Set(HackableLockedCrate.Flag_FullyHacked, true); }
-            c.isLootable = true; c.SendNetworkUpdate();
+            SceneNativeBoundary(); c.isLootable = true; c.SendNetworkUpdate(); SceneNativeBoundary();
         }
-        private void CreateCrate(Run r, Point point)
-        {
-            var c = GameManager.server.CreateEntity(r.Layout.CratePrefab, World(r, point), Quaternion.Euler(0, r.Yaw, 0)) as HackableLockedCrate;
-            if (c == null) throw new Exception("Crate prefab not available");
-            c.OwnerID = r.Token; c.shouldDecay = false; c.minSecondsBetweenRefresh = 0; c.maxSecondsBetweenRefresh = 0;
-            if (!CardsOk(OilRigCards.Call("RegisterEventCrate", c, r.Id, "oilrig", r.Tier))) { c.Kill(); throw new Exception("Card reservation rejected"); }
-            try { c.Spawn(); Record(r, c, "crate"); LockCrate(c); }
-            catch { OilRigCards.Call("ReleaseEventCrate", c, r.Id); if (!c.IsDestroyed) c.Kill(); throw; }
-        }
-        private void CreateMarker(Run r)
-        {
-            const string prefab = "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab";
-            var m = GameManager.server.CreateEntity(prefab, World(r, r.Layout.ZoneCenter)) as VendingMachineMapMarker;
-            if (m == null) throw new Exception("Map marker unavailable");
-            m.OwnerID = r.Token; m.markerShopName = "油井活动 · " + TierName(r.Tier); m.Spawn(); Record(r, m, "marker"); m.SendNetworkUpdate();
-        }
-
         private int ReservedNpcCapacity()
         {
             long reserved = 0;
             foreach (var r in activeRuns.Values)
                 if (r.Progress.IsUnfinished) reserved += Math.Max(0L, (long)r.Progress.Waves * r.Progress.PerWave);
-            foreach (var pair in owned)
+            foreach (var r in retainedRuns.Values)
             {
-                var r = pair.Value.Run;
-                if (!Rules.SameMap(r.MapId, SaveRestore.WipeId) || r.Progress.IsUnfinished) continue;
-                var npc = Find(pair.Key) as HumanNPC;
-                var record = pair.Value.Record;
-                if (npc != null && !npc.IsDead() && record.Kind == "npc" && Matching(r, record) == npc) reserved++;
+                if (r.Progress.IsUnfinished || r.RadiationCleaned) continue;
+                foreach (var record in r.NpcRecords)
+                {
+                    var npc = Matching(r, record) as HumanNPC;
+                    if (npc != null && !npc.IsDead()) reserved++;
+                }
             }
             return (int)Math.Min(int.MaxValue, reserved);
         }
@@ -1081,7 +1101,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<string, DispatchWork> dispatches = new Dictionary<string, DispatchWork>();
         private readonly Queue<DispatchWork> dispatchQueue = new Queue<DispatchWork>();
         private readonly Dictionary<CH47HelicopterAIController, DispatchWork> boardingPlanes = new Dictionary<CH47HelicopterAIController, DispatchWork>();
-        private DispatchWork launchingDispatch, boardingDispatch;
+        private DispatchWork launchingDispatch, boardingDispatch, dispatchExecuting;
         private static DispatchWork dispatchCreationScope;
         private static int dispatchCreationDepth;
         private struct DispatchCreationState { public DispatchWork Work; public int PreviousDepth; public bool Direct; }
@@ -1127,6 +1147,7 @@ namespace Oxide.Plugins
         private bool DispatchPersistenceWorldValid()
         {
             if (dispatchMapFault) return false;
+            if (!ScenePersistenceWorldValid()) return false;
             var work = boardingDispatch ?? launchingDispatch;
             if (work == null && dispatches.Count != 0) work = dispatches.Values.First();
             return work == null || DispatchWorldValid(work);
@@ -1134,6 +1155,8 @@ namespace Oxide.Plugins
         private bool DispatchRunWorldValid(Run r)
         {
             if (dispatchMapFault) return false;
+            if (sceneExecuting != null && ReferenceEquals(sceneExecuting.Run, r) && !SceneIdentity(sceneExecuting, false))
+            { if (!SceneSameWorld(sceneExecuting)) dispatchMapFault = ioFailed = true; return false; }
             return !dispatches.TryGetValue(r.Id, out var work) || !ReferenceEquals(work.Run, r) || DispatchWorldValid(work);
         }
         private void EnsureDispatch(DispatchWork work)
@@ -1202,7 +1225,7 @@ namespace Oxide.Plugins
                 if (!DispatchWorldValid(work)) { StopDispatches(); break; }
                 if (!DispatchCurrent(work)) { dispatchQueue.Dequeue(); StopDispatch(work); continue; }
                 if (!RewardFrameBudget.TryTake(Time.frameCount)) break;
-                dispatchQueue.Dequeue(); dispatchSlices++; var clock = System.Diagnostics.Stopwatch.StartNew();
+                dispatchQueue.Dequeue(); dispatchSlices++; var clock = System.Diagnostics.Stopwatch.StartNew(); dispatchExecuting = work;
                 try
                 {
                     EnsureDispatch(work);
@@ -1243,6 +1266,8 @@ namespace Oxide.Plugins
                 {
                     if (!dispatches.TryGetValue(work.Run.Id, out var current) || !ReferenceEquals(current, work)) work.Steps?.Dispose();
                     dispatchMaxMs = Math.Max(dispatchMaxMs, clock.Elapsed.TotalMilliseconds);
+                    dispatchExecuting = null;
+                    if (unloadDeferred) { unloadDeferred = false; CompleteUnload(); }
                 }
                 break; // One complete native/persistence unit per shared frame, across every rig.
             }
@@ -1265,18 +1290,23 @@ namespace Oxide.Plugins
                         var automatic = (Action)Delegate.CreateDelegate(typeof(Action), plane, AutoPassengers);
                         plane.CancelInvoke(automatic); plane.CancelInvoke(plane.SpawnScientists);
                     }
-                    if (entity is BaseVehicle vehicle)
-                        foreach (var player in vehicle.GetComponentsInChildren<BasePlayer>(true))
-                            if (player != null && !player.IsNpc)
-                            {
-                                player.EnsureDismounted();
-                                if (!DispatchWorldValid(work)) return;
-                                if (player.GetMountedVehicle() == vehicle || player.transform.IsChildOf(vehicle.transform)) throw new Exception("Player still attached to late dispatch vehicle");
-                            }
-                    if (!DispatchWorldValid(work)) return;
-                    entity.Kill();
-                    if (!DispatchWorldValid(work)) return;
-                    if (!entity.IsDestroyed) throw new Exception("Native Kill did not retire exact object");
+                    if (!DispatchWorldValid(work) || !runPositions.TryGetValue(work.Run.Id, out int runIndex) || !ReferenceEquals(data.Runs[runIndex], work.Run)) return;
+                    if (entity.net != null)
+                    {
+                        entity.OwnerID = work.Token;
+                        Record(work.Run, entity, entity is CH47HelicopterAIController ? "plane" : "npc");
+                        work.Run.CleanupPending = true; work.Run.CleanupSuccess = false;
+                        if (Save(work.Run)) QueueScene(work.Run, SceneKind.Cleanup);
+                    }
+                    else
+                    {
+                        // A not-yet-spawned exact return has no durable net identity. Only
+                        // a leaf can be retired here; never recursively kill unknown children.
+                        if (entity.children != null && entity.children.Count != 0) throw new Exception("Unspawned dispatch object has children; retained for review");
+                        entity.Kill();
+                        if (!DispatchWorldValid(work)) return;
+                        if (!entity.IsDestroyed) throw new Exception("Native Kill did not retire exact object");
+                    }
                 }
                 catch (Exception error)
                 {
@@ -1455,7 +1485,7 @@ namespace Oxide.Plugins
         private bool FinishLootIfReady(Run r)
         {
             if (r.Progress.Phase != Phase.Looting) return false;
-            bool empty = Rules.AllRewardCratesEmpty(r.Entities.Where(x => x.Kind == "crate" || x.Kind == "main").Select(x => RemainingRewardItems(r, x)));
+            bool empty = Rules.AllRewardCratesEmpty(r.RewardRecords.Select(x => RemainingRewardItems(r, x)));
             if (!empty && Now < r.Progress.LootUntil) return false;
             Finish(r, empty ? "all reward crates emptied" : "loot deadline");
             return true;
@@ -1463,33 +1493,37 @@ namespace Oxide.Plugins
         // END REWARD REMOVAL
         private void ObservePassengers(Run r)
         {
-            foreach (var id in r.Progress.Expected.ToArray())
+            QueueScene(r, SceneKind.Observe);
+        }
+        private void ObservePassenger(Run r, EntityRecord record)
+        {
+            ulong id = record.Id;
+            if (r.Progress.Killed.Contains(id)) return;
+            var npc = Matching(r, record) as HumanNPC; SceneNativeBoundary();
+            if (npc == null || npc.IsDestroyed || npc.IsDead())
             {
-                if (r.Progress.Killed.Contains(id)) continue;
-                var record = OwnedRecord(r, id, "npc");
-                var npc = record == null ? null : Matching(r, record) as HumanNPC;
-                if (npc == null || npc.IsDestroyed || npc.IsDead())
-                {
-                    if (!r.Progress.Landed.Contains(id)) throw new Exception("Undelivered passenger identity unavailable");
-                    if (r.Progress.Killed.Add(id)) DeferRunSave(r); continue;
-                }
-                if (npc.GetMounted() != null || npc.GetParentEntity() != null) continue;
-                if (!PositionIn(r, npc.transform.position))
-                {
-                    // Ask the navigator to return, but do not cancel or teleport a wandering NPC.
-                    Point home; if (r.NpcHomes.TryGetValue(id, out home) && npc.Brain?.Navigator != null) npc.Brain.Navigator.SetDestination(home.Vector, BaseNavigator.NavigationSpeed.Fast);
-                    continue;
-                }
-                if (r.Progress.Land(id) || !r.NpcHomes.ContainsKey(id))
-                { r.NpcHomes[id] = new Point(npc.transform.position); DeferRunSave(r); }
+                if (!r.Progress.Landed.Contains(id)) throw new Exception("Undelivered passenger identity unavailable");
+                if (r.Progress.Killed.Add(id)) DeferRunSave(r);
+                return;
             }
+            if (npc.GetMounted() != null || npc.GetParentEntity() != null) return;
+            if (!PositionIn(r, npc.transform.position))
+            {
+                Point home;
+                if (r.NpcHomes.TryGetValue(id, out home) && npc.Brain?.Navigator != null) npc.Brain.Navigator.SetDestination(home.Vector, BaseNavigator.NavigationSpeed.Fast);
+                return;
+            }
+            if (r.Progress.Land(id) || !r.NpcHomes.ContainsKey(id))
+            { r.NpcHomes[id] = new Point(npc.transform.position); DeferRunSave(r); }
         }
         private void Tick()
         {
             if (data == null || unloading || dispatchMapFault) return;
             foreach (var r in pendingCleanup.Values.ToArray())
                 CleanupRetainedEnemies(r, "原生油井刷新后的活动科学家清理已完成。");
-            foreach (var reset in PuzzleReset.AllResets.Where(x => x != null && x.lastNormalizedRadiation > 0f).ToArray()) NativeRadiationCleanup(reset);
+            PollNativeRadiation();
+            if (Now >= nextNativeReservation) { nextNativeReservation = Now + 30; ReconcileNativeReservations(); }
+            foreach (var r in terminalCleanup.Values.ToArray()) QueueScene(r, SceneKind.Cleanup);
             foreach (var r in activeRuns.Values.ToArray())
             {
                 if (!Rules.SameMap(r.MapId, SaveRestore.WipeId)) continue;
@@ -1501,9 +1535,9 @@ namespace Oxide.Plugins
                         if (!r.LootSuspended)
                         {
                             r.LootSuspended = true; DeferRunSave(r);
-                            foreach (var rec in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate")) { var c = Matching(r, rec) as HackableLockedCrate; if (c != null) LockCrate(c); }
                             Tell(r, "活动维护中，箱子暂停领取；搜刮截止时间不延长。"); Save(r);
                         }
+                        QueueScene(r, SceneKind.SuspendLoot);
                         if (r.Progress.Phase == Phase.Looting && Now >= r.Progress.LootUntil) Finish(r);
                         else if (r.Progress.Phase == Phase.AwaitingLoot)
                         {
@@ -1516,8 +1550,7 @@ namespace Oxide.Plugins
                 }
                 if (r.LootSuspended && (r.Progress.Phase == Phase.Looting || r.Progress.Phase == Phase.AwaitingLoot))
                 {
-                    foreach (var rec in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate")) { var c = Matching(r, rec) as HackableLockedCrate; if (c != null) UnlockCrate(c); }
-                    r.LootSuspended = false; Save(r);
+                    QueueScene(r, SceneKind.ResumeLoot);
                 }
                 try
                 {
@@ -1529,7 +1562,7 @@ namespace Oxide.Plugins
                         if (r.Progress.IsBattle)
                         {
                             if (r.Progress.CompleteArrivals()) Settle(r);
-                            else if (r.Progress.Wave < r.Progress.Waves && Now >= r.Progress.NextWaveAt) Dispatch(r);
+                            else if (!r.ActivationPending && r.Progress.Wave < r.Progress.Waves && Now >= r.Progress.NextWaveAt) Dispatch(r);
                         }
                     }
                     if (r.Progress.Phase == Phase.AwaitingLoot)
@@ -1549,63 +1582,32 @@ namespace Oxide.Plugins
             }
             if (ProtectionDependencies())
             {
-                foreach (var r in suspendedFinished.Values.ToArray())
-                {
-                    if (r.Progress.TimedSurvival && !r.RadiationCleaned)
-                    {
-                        sites[r.SiteId] = r;
-                        if (!CreateZone(r)) continue;
-                    }
-                    var rec = r.Entities.FirstOrDefault(x => x.Kind == "main"); var c = rec == null ? null : Matching(r, rec) as HackableLockedCrate;
-                    if (c != null) { UnlockCrate(c); ResumeOrdinaryRefresh(r, c); }
-                    r.LootSuspended = false; Save(r);
-                }
+                foreach (var r in suspendedFinished.Values.ToArray()) QueueScene(r, SceneKind.ResumeLoot);
             }
             foreach (var uid in displayed.ToArray())
-                if (!memberRuns.ContainsKey(uid)) { var p = BasePlayer.FindByID(uid); if (p != null) CuiHelper.DestroyUi(p, UiName); displayed.Remove(uid); }
+                if (!memberRuns.ContainsKey(uid)) { var p = BasePlayer.FindByID(uid); if (p != null) CuiHelper.DestroyUi(p, UiName); displayed.Remove(uid); displayedText.Remove(uid); }
             // Tombstones and corpse claims survive scene end until entities disappear naturally.
             PruneOwned();
         }
         private void Settle(Run r)
         {
             if (r.Progress.Phase != Phase.Settling || !r.Progress.SettlementCommitted) return;
-            if (!Save(r)) { r.Progress.Phase = Phase.Review; return; }
-            try
-            {
-                if (!Dependencies()) throw new Exception("Settlement dependencies unavailable");
-                foreach (var record in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate"))
-                {
-                    var c = Matching(r, record) as HackableLockedCrate;
-                    if (c == null || c.inventory == null) throw new Exception("Settlement crate identity missing");
-                    if (!CardsOk(OilRigCards.Call("FinalizeEventCrate", c))) throw new Exception("Card overlay settlement refused");
-                }
-                r.RewardsApplied = true;
-                if (!r.Progress.CommitLoot(Now) || !Save(r)) throw new Exception("Settlement commit persistence failed");
-                foreach (var record in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate")) UnlockCrate((HackableLockedCrate)Matching(r, record));
-                Tell(r, $"最后一波增援已到场！密码箱已解锁，首次实际打开任一奖励箱才开始全场{Rules.LootSeconds(r.Layout.Large, Rules.TierIndex(r.Tier)) / 60}分钟搜刮；科学家仍会战斗。无人留场超过20分钟或原生刷新将结束待领取。");
-            }
-            catch (Exception e)
-            {
-                r.Progress.Phase = Phase.Review; r.Reason = "Settlement review: " + e.Message; Save(r);
-                Tell(r, "战斗已完成，奖励结果待核对，请联系管理员，勿重复领取。");
-                PrintError(r.Id + " " + r.Reason);
-            }
+            QueueScene(r, SceneKind.Settle);
         }
         private void ReconcileNativeReservations()
         {
             if (OilRigCards == null || !OilRigCards.IsLoaded) return;
-            foreach (var r in releasedNative.Values.ToArray())
+            int count = Math.Min(8, nativeReservationSweep.Count);
+            while (count-- > 0 && nativeReservationSweep.First != null)
             {
-                var rec = r.Entities.FirstOrDefault(x => x.Kind == "main");
-                var c = Find(r.MainId) as HackableLockedCrate;
-                if (rec != null && c != null && c.PrefabName == rec.Prefab && Vector3.Distance(c.transform.position, rec.Position.Vector) <= 1f && CardsOk(OilRigCards.Call("CancelEventCrate", c, r.Id))) { r.NativeRegistered = false; Save(r); }
+                var node = nativeReservationSweep.First; nativeReservationSweep.RemoveFirst(); nativeReservationSweep.AddLast(node);
+                QueueScene(node.Value, SceneKind.NativeReservation);
             }
-            Save();
         }
         private void RestoreMain(Run r)
         {
             DeferRunSave(r);
-            var record = r.Entities.FirstOrDefault(x => x.Kind == "main");
+            var record = r.RewardRecords.FirstOrDefault(x => x.Kind == "main");
             var c = record == null ? null : Matching(r, record) as HackableLockedCrate;
             if (!Rules.CanRestoreNative(Rules.SameMap(r.MapId, SaveRestore.WipeId), c != null, r.Progress.SettlementCommitted)) return;
             if (r.NativeRegistered && OilRigCards != null && OilRigCards.IsLoaded)
@@ -1614,9 +1616,9 @@ namespace Oxide.Plugins
                 else { r.Reason += "; native card reservation restoration needs review"; DeferRunSave(r); PrintError(r.Id + " " + r.Reason); }
             }
             if (!DispatchRunWorldValid(r)) return;
-            c.CancelInvoke(c.HackProgress);
+            c.CancelInvoke(c.HackProgress); SceneNativeBoundary();
             using (var flags = c.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate)) { flags.Set(HackableLockedCrate.Flag_Hacking, r.NativeHacking); flags.Set(HackableLockedCrate.Flag_FullyHacked, r.NativeHacked); }
-            c.isLootable = r.NativeLootable; c.shouldDecay = r.NativeDecay; c.RefreshDecay(); ResumeOrdinaryRefresh(r, c);
+            c.isLootable = r.NativeLootable; c.shouldDecay = r.NativeDecay; c.RefreshDecay(); SceneNativeBoundary(); ResumeOrdinaryRefresh(r, c);
             // Startup accepted only an untouched crate: never re-broadcast HackingStarted on restore.
             r.NativeReleased = true; DeferRunSave(r); ForgetOwned(r, c.net.ID.Value);
         }
@@ -1633,7 +1635,8 @@ namespace Oxide.Plugins
                 if (refund) r.Refund = ioFailed ? RefundStatus.Review : RefundStatus.Pending;
                 // If the debit write was ambiguous, do not claim a provable refund.
                 if (!r.Progress.Consumed && r.CardUid != 0 && fault) r.Refund = RefundStatus.Review;
-                Save(r); Cleanup(r, false); Save(r);
+                r.CleanupPending = true; r.CleanupSuccess = false;
+                if (Save(r)) Cleanup(r, false);
                 Tell(r, fault ? "活动因技术问题取消。可核验的门票将退还一次；背包满可稍后 /oilrig claim。" : "活动已结束：超过预留、战斗或离场时限，正常使用的活动卡不退还。");
                 if (refund && !ioFailed)
                 { if (unloading) TryRefund(r, BasePlayer.FindByID(r.Owner)); else QueueRefunds(r.Owner); }
@@ -1644,46 +1647,625 @@ namespace Oxide.Plugins
         {
             if (!DispatchRunWorldValid(r)) return;
             if (r.Progress.Phase != Phase.Looting && r.Progress.Phase != Phase.AwaitingLoot) return;
-            r.Progress.Phase = Phase.Finished; r.EndedAt = Now; r.Reason = reason; Save(r); Cleanup(r, true); Save(r); Tell(r, "搜刮已结束。");
+            r.Progress.Phase = Phase.Finished; r.EndedAt = Now; r.Reason = reason; r.CleanupPending = true; r.CleanupSuccess = true;
+            if (Save(r)) Cleanup(r, true); Tell(r, "搜刮已结束。");
         }
         private void Cleanup(Run r, bool success)
         {
             if (!DispatchRunWorldValid(r)) return;
-            DeferRunSave(r);
-            r.Closing = true;
+            if (!r.CleanupPending || r.CleanupSuccess != success)
+            { r.CleanupPending = true; r.CleanupSuccess = success; if (!Save(r)) return; }
+            QueueScene(r, SceneKind.Cleanup);
+        }
+        private IEnumerable<int> ResetIndexSteps(SceneWork work)
+        {
+            RequireScene(work);
+            var monuments = Monuments.Take(MaxDispatchVehicles + 1).ToArray();
+            if (monuments.Length > MaxDispatchVehicles || PuzzleReset.AllResets.Count > MaxDispatchVehicles) throw new InvalidOperationException("Oil-rig native reset index limit exceeded");
+            var r = work.Run;
+            var monument = monuments.FirstOrDefault(m => m.name == r.Layout.MonumentPrefab && Vector3.Distance(m.transform.position, r.Origin.Vector) < 1f);
+            var candidates = PuzzleReset.AllResets.ToArray(); // Explicitly capped before allocation.
+            yield return 1;
+            if (monument == null) yield break;
+            var result = new List<PuzzleReset>();
+            foreach (var reset in candidates)
+            {
+                RequireScene(work);
+                if (reset != null && (reset.transform.IsChildOf(monument.transform) || reset.GetSpawnGroups().Any(g => g != null && g.Monument == monument))) result.Add(reset);
+                RequireScene(work); yield return 1;
+            }
+            RequireScene(work); rigResets[r.SiteId] = result;
+        }
+        private IEnumerable<int> NativeReservationSteps(SceneWork work)
+        {
+            RequireScene(work);
+            var r = work.Run;
+            if (!r.NativeRegistered || !r.NativeReleased || OilRigCards == null || !OilRigCards.IsLoaded) yield break;
+            var record = r.RewardRecords.FirstOrDefault(x => x.Kind == "main");
+            var crate = Find(r.MainId) as HackableLockedCrate; RequireScene(work);
+            if (record == null || crate == null || crate.PrefabName != record.Prefab || Vector3.Distance(crate.transform.position, record.Position.Vector) > 1f) yield break;
+            bool released = CardsOk(OilRigCards.Call("CancelEventCrate", crate, r.Id)); RequireScene(work);
+            if (Find(r.MainId) != crate || crate.PrefabName != record.Prefab || Vector3.Distance(crate.transform.position, record.Position.Vector) > 1f) throw new InvalidOperationException("Native crate changed during reservation release");
+            if (released) { r.NativeRegistered = false; if (!Save(r)) throw new IOException("Native reservation release persistence fault"); }
+        }
+        // BEGIN RIG SCENE WORK -- one shared slot per bounded preparation/native/persistence unit.
+        // Child-tree lifecycle adapted from this server's DomeEvent/ArmoredTrainEvent cleanup;
+        // oil survival retains its own corpse, native-main, card and refund policies.
+        private enum SceneKind { Observe, NativeReservation, ResetIndex, SuspendLoot, ResumeLoot, Activate, Settle, Cleanup }
+        private const int MaxSceneWork = 32, MaxSceneClaims = 2048, MaxSceneTree = 128;
+        private sealed class SceneNode
+        {
+            public BaseEntity Entity, Parent;
+            public EntityRecord Record;
+            public Run Owner;
+            public ulong Id, Token;
+            public string Prefab;
+            public int ChildCount, ChildIndex;
+            public readonly List<BaseEntity> Children = new List<BaseEntity>();
+        }
+        private sealed class SceneWork
+        {
+            public Run Run; public State State; public Progress Progress; public Layout Layout;
+            public string Epoch, Map, World, Notice, CratePrefab; public ulong Token;
+            public float Yaw, OriginX, OriginY, OriginZ; public int Waves, PerWave; public long Seed, Size; public DateTime Created; public Phase Phase;
+            public SceneKind Kind; public BasePlayer Player; public HackableLockedCrate Main;
+            public BaseEntity Entity, Transient; public EntityRecord Record;
+            public IEnumerator<int> Steps; public LinkedListNode<SceneWork> Node;
+            public int Remaining, TreeIndex, Restarts, Descents;
+            public bool Executing, Failed, Maintaining;
+            public readonly List<SceneNode> Tree = new List<SceneNode>();
+            public readonly HashSet<BaseEntity> Seen = new HashSet<BaseEntity>();
+        }
+        private readonly Dictionary<string, SceneWork> scenes = new Dictionary<string, SceneWork>();
+        private readonly LinkedList<SceneWork> sceneQueue = new LinkedList<SceneWork>();
+        private SceneWork sceneExecuting;
+        private bool sceneScheduled, unloadDeferred;
+        private int sceneTicket, sceneFrame = -1, sceneSlices, sceneCompleted, sceneFaults;
+        private double sceneMaxMs, scenePreparationMaxMs, nextSceneWarning;
+        private bool SceneSameWorld(SceneWork work)
+            => work.Created == SaveRestore.SaveCreatedTime && work.Seed == global::World.Seed && work.Size == global::World.Size && work.Map == SaveRestore.WipeId;
+        private bool SceneIdentity(SceneWork work, bool phase = true)
+            => work != null && ReferenceEquals(instance, this) && ReferenceEquals(data, work.State) && data.Epoch == work.Epoch &&
+                data.MapId == work.Map && work.Run.MapId == work.Map && SceneSameWorld(work) &&
+                work.Run.Token == work.Token && ReferenceEquals(work.Run.Progress, work.Progress) && ReferenceEquals(work.Run.Layout, work.Layout) &&
+                work.Run.Yaw == work.Yaw && work.Run.Origin != null && work.Run.Origin.X == work.OriginX && work.Run.Origin.Y == work.OriginY && work.Run.Origin.Z == work.OriginZ &&
+                work.Progress.Waves == work.Waves && work.Progress.PerWave == work.PerWave && work.Layout.CratePrefab == work.CratePrefab &&
+                (!phase || work.Kind != SceneKind.Activate && work.Kind != SceneKind.Settle || work.Progress.Phase == work.Phase) &&
+                runPositions.TryGetValue(work.Run.Id, out int index) && index >= 0 && index < data.Runs.Count && ReferenceEquals(data.Runs[index], work.Run);
+        private bool ScenePersistenceWorldValid()
+        {
+            var work = sceneExecuting;
+            if (work == null && scenes.Count > 0) work = scenes.Values.First();
+            if (work == null || SceneSameWorld(work) && ReferenceEquals(data, work.State) && data.Epoch == work.Epoch && data.MapId == work.Map) return true;
+            dispatchMapFault = ioFailed = true; return false;
+        }
+        private void RequireScene(SceneWork work)
+        {
+            if (!SceneIdentity(work))
+            {
+                if (ReferenceEquals(instance, this) && ReferenceEquals(data, work.State) && !SceneSameWorld(work)) dispatchMapFault = ioFailed = true;
+                throw new OperationCanceledException("Oil-rig scene context changed");
+            }
+            if (!scenes.TryGetValue(work.Run.Id, out var current) || !ReferenceEquals(current, work) || unloading && !work.Maintaining)
+                throw new OperationCanceledException("Oil-rig scene work retired");
+            if (ioFailed && !work.Maintaining) throw new IOException("Oil-rig scene storage unavailable");
+        }
+        private void SceneRecordAdded(Run r)
+        {
+            if (scenes.TryGetValue(r.Id, out var work) && ReferenceEquals(work.Run, r) && work.Kind == SceneKind.Cleanup && work.Remaining > 0) work.Remaining++;
+        }
+        private void RemoveScene(SceneWork work)
+        {
+            if (scenes.TryGetValue(work.Run.Id, out var current) && ReferenceEquals(current, work)) scenes.Remove(work.Run.Id);
+            if (work.Node?.List != null) work.Node.List.Remove(work.Node);
+            work.Node = null;
+            if (!work.Executing) work.Steps?.Dispose();
+        }
+        private void QueueScene(Run r, SceneKind kind, BasePlayer player = null, HackableLockedCrate main = null, string notice = null)
+        {
+            if (data == null || dispatchMapFault || !DispatchRunWorldValid(r) || !Rules.SameMap(r.MapId, SaveRestore.WipeId)) return;
+            if (scenes.TryGetValue(r.Id, out var previous))
+            {
+                if (!ReferenceEquals(previous.Run, r)) return;
+                if (previous.Kind == kind || previous.Kind > kind && !(kind == SceneKind.SuspendLoot && previous.Kind == SceneKind.ResumeLoot)) return;
+                RemoveScene(previous);
+            }
+            if (scenes.Count >= MaxSceneWork)
+            {
+                if (Now >= nextSceneWarning) { nextSceneWarning = Now + 30; PrintWarning("Oil-rig scene queue full; durable cleanup remains pending."); }
+                return;
+            }
+            var work = new SceneWork { Run = r, State = data, Progress = r.Progress, Layout = r.Layout, Epoch = data.Epoch,
+                Map = data.MapId, World = DispatchWorld(), Created = SaveRestore.SaveCreatedTime, Seed = global::World.Seed, Size = global::World.Size, Token = r.Token, Kind = kind, Player = player, Main = main, Notice = notice,
+                Yaw = r.Yaw, OriginX = r.Origin.X, OriginY = r.Origin.Y, OriginZ = r.Origin.Z, Waves = r.Progress.Waves, PerWave = r.Progress.PerWave, Phase = r.Progress.Phase, CratePrefab = r.Layout.CratePrefab };
+            if (kind == SceneKind.Activate) r.ActivationPending = true;
+            work.Steps = SceneSteps(work).GetEnumerator(); scenes.Add(r.Id, work); work.Node = sceneQueue.AddLast(work); ScheduleScenes();
+        }
+        private void ScheduleScenes()
+        {
+            if (unloading || sceneScheduled || sceneQueue.Count == 0 || dispatchMapFault) return;
+            sceneScheduled = true; int ticket = ++sceneTicket;
+            timer.Once(.02f, () => ContinueScenes(ticket));
+        }
+        private void ContinueScenes(int ticket)
+        {
+            if (!sceneScheduled || ticket != sceneTicket || unloading) return;
+            sceneScheduled = false;
+            if (sceneFrame == Time.frameCount) { ScheduleScenes(); return; }
+            sceneFrame = Time.frameCount;
+            var work = sceneQueue.First?.Value;
+            if (work == null) return;
+            if (!SceneIdentity(work))
+            {
+                if (ReferenceEquals(instance, this) && ReferenceEquals(data, work.State) && !SceneSameWorld(work)) dispatchMapFault = ioFailed = true;
+                RemoveScene(work); ScheduleScenes(); return;
+            }
+            if (!RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleScenes(); return; }
+            sceneQueue.Remove(work.Node); sceneQueue.AddLast(work.Node);
+            StepScene(work, false);
+            ScheduleScenes();
+        }
+        private void StepScene(SceneWork work, bool maintenance)
+        {
+            if (work.Executing || work.Failed) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            bool oldClosing = work.Run.Closing;
+            work.Executing = true; work.Maintaining = maintenance; sceneExecuting = work;
+            if (work.Kind == SceneKind.Cleanup) work.Run.Closing = true;
             try
             {
-                if (!success) RestoreMain(r);
-                foreach (var record in r.Entities.ToArray())
-                {
-                    if (!DispatchRunWorldValid(r)) return;
-                    var e = Matching(r, record);
-                    if (e == null) continue;
-                    if (record.Kind == "main")
-                    {
-                        if (success)
-                        {
-                            var c = e as HackableLockedCrate; c.shouldDecay = r.NativeDecay; c.RefreshDecay(); ResumeOrdinaryRefresh(r, c);
-                            if (OilRigCards != null && OilRigCards.IsLoaded) OilRigCards.Call("ReleaseEventCrate", c, r.Id);
-                            if (!DispatchRunWorldValid(r)) return;
-                            // Keep native main-crate fixed membership until its natural destruction.
-                        }
-                        continue;
-                    }
-                    // Timed survival leaves landed enemies and their ordinary corpses in place until native radiation.
-                    if (success && r.Progress.TimedSurvival && (record.Kind == "corpse" || !r.RadiationCleaned && (record.Kind == "npc" || record.Kind == "plane"))) continue;
-                    // Only unclaimed event corpses are cleaned; items already taken by players are never touched.
-                    if (record.Kind == "crate" && OilRigCards != null && OilRigCards.IsLoaded) OilRigCards.Call("ReleaseEventCrate", e, r.Id);
-                    if (!DispatchRunWorldValid(r)) return;
-                    e.Kill();
-                    if (!DispatchRunWorldValid(r)) return;
-                    ForgetOwned(r, record.Id);
-                }
-                if (!DispatchRunWorldValid(r)) return;
-                if (!success || !r.Progress.TimedSurvival || r.RadiationCleaned) { EraseZone(r); sites.Remove(r.SiteId); }
-                foreach (var uid in r.Members) { var p = BasePlayer.FindByID(uid); if (p != null) CuiHelper.DestroyUi(p, UiName); displayed.Remove(uid); }
+                RequireScene(work); sceneSlices++;
+                bool more = work.Steps.MoveNext(); RequireScene(work);
+                if (!more) { sceneCompleted++; RemoveScene(work); }
             }
-            finally { r.Closing = false; DeferRunSave(r); }
+            catch (OperationCanceledException) { RemoveScene(work); }
+            catch (Exception error)
+            {
+                sceneFaults++;
+                if (SceneIdentity(work))
+                {
+                    if (work.Kind == SceneKind.Activate)
+                    { RemoveScene(work); work.Run.ActivationPending = false; Cancel(work.Run, true, "activation fault: " + error.Message); }
+                    else if (work.Kind == SceneKind.Settle)
+                    {
+                        RemoveScene(work); work.Run.SettlementPending = false; work.Run.Progress.Phase = Phase.Review;
+                        work.Run.Reason = "Settlement review: " + error.Message; Save(work.Run);
+                        Tell(work.Run, "战斗已完成，奖励结果待核对，请联系管理员，勿重复领取。");
+                    }
+                    else if (work.Kind == SceneKind.Observe)
+                    { RemoveScene(work); Cancel(work.Run, true, "tick fault: " + error.Message); }
+                    else if (work.Kind == SceneKind.ResetIndex || work.Kind == SceneKind.NativeReservation || work.Kind == SceneKind.SuspendLoot || work.Kind == SceneKind.ResumeLoot) RemoveScene(work);
+                    else { work.Failed = true; RemoveScene(work); }
+                    PrintError("Oil-rig scene work paused; durable intent retained: " + error.Message);
+                }
+                else RemoveScene(work);
+            }
+            finally
+            {
+                work.Run.Closing = oldClosing; if (work.Kind == SceneKind.Cleanup) DeferRunSave(work.Run);
+                work.Executing = false; sceneExecuting = null;
+                if (!scenes.TryGetValue(work.Run.Id, out var current) || !ReferenceEquals(current, work))
+                {
+                    work.Steps?.Dispose();
+                    try { RetireSceneTransient(work); }
+                    catch (Exception tail) { ioFailed = true; PrintError("Uncommitted activation native return retained for review: " + tail.Message); }
+                }
+                sceneMaxMs = Math.Max(sceneMaxMs, clock.Elapsed.TotalMilliseconds);
+                if (unloadDeferred) { unloadDeferred = false; CompleteUnload(); }
+            }
+        }
+        private void RetireSceneTransient(SceneWork work)
+        {
+            var entity = work.Transient;
+            if (ReferenceEquals(entity, null) || entity.IsDestroyed || !SceneIdentity(work, false)) return;
+            // Only this exact native return is ours. An in-flight unload is completed after
+            // this stack returns, so its durable cleanup can see a late spawned identity.
+            if (entity.net != null)
+            {
+                if (entity.OwnerID != work.Token) return;
+                Record(work.Run, entity, entity is VendingMachineMapMarker ? "marker" : "crate");
+                if (ioFailed)
+                {
+                    // This exact newly spawned return has not crossed its identity append.
+                    // No later frame/reload can rediscover it safely. Retire only a verified
+                    // leaf now; an unexpected hierarchy stays protected for manual review.
+                    if (entity.children != null && entity.children.Count != 0)
+                    { PrintError("Uncommitted activation entity has children; exact RAM claim retained for review."); return; }
+                    if (entity is HackableLockedCrate && OilRigCards != null && OilRigCards.IsLoaded)
+                    { OilRigCards.Call("ReleaseEventCrate", entity, work.Run.Id); if (!SceneIdentity(work, false)) return; }
+                    ulong id = entity.net.ID.Value;
+                    if (entity.OwnerID != work.Token || Matching(work.Run, OwnedRecord(work.Run, id)) != entity) return;
+                    entity.Kill(); if (!SceneIdentity(work, false)) return;
+                    if (entity.IsDestroyed) ForgetOwned(work.Run, id);
+                    work.Transient = null; return;
+                }
+                work.Run.CleanupPending = true; work.Run.CleanupSuccess = false;
+                if (Save(work.Run)) QueueScene(work.Run, SceneKind.Cleanup);
+            }
+            else if (entity.OwnerID == work.Token)
+            {
+                if (entity is HackableLockedCrate && OilRigCards != null && OilRigCards.IsLoaded)
+                { OilRigCards.Call("ReleaseEventCrate", entity, work.Run.Id); if (!SceneIdentity(work, false)) return; }
+                entity.Kill();
+            }
+            work.Transient = null;
+        }
+        private IEnumerable<int> SceneSteps(SceneWork work)
+        {
+            if (work.Kind == SceneKind.NativeReservation) return NativeReservationSteps(work);
+            if (work.Kind == SceneKind.ResetIndex) return ResetIndexSteps(work);
+            if (work.Kind == SceneKind.SuspendLoot || work.Kind == SceneKind.ResumeLoot) return LootProtectionSteps(work);
+            if (work.Kind == SceneKind.Activate) return ActivationSteps(work);
+            if (work.Kind == SceneKind.Settle) return SettlementSteps(work);
+            if (work.Kind == SceneKind.Cleanup) return CleanupSteps(work);
+            return ObservationSteps(work);
+        }
+        private IEnumerable<int> LootProtectionSteps(SceneWork work)
+        {
+            var r = work.Run; bool resume = work.Kind == SceneKind.ResumeLoot; RequireScene(work);
+            if (resume && r.Progress.Phase == Phase.Finished && r.Progress.TimedSurvival && !r.RadiationCleaned)
+            {
+                if (!ProtectionDependencies() || !CreateZone(r)) yield break;
+                RequireScene(work); sites[r.SiteId] = r; yield return 1;
+            }
+            foreach (var record in r.RewardRecords)
+            {
+                RequireScene(work);
+                if (resume && !ProtectionDependencies()) yield break;
+                var crate = Matching(r, record) as HackableLockedCrate;
+                if (crate != null)
+                {
+                    if (resume) { UnlockCrate(crate); RequireScene(work); if (r.Progress.Phase == Phase.Finished) ResumeOrdinaryRefresh(r, crate); }
+                    else LockCrate(crate);
+                    RequireScene(work);
+                    if (Matching(r, record) != crate) throw new InvalidOperationException("Reward protection crate changed");
+                }
+                yield return 1;
+            }
+            if (resume)
+            {
+                RequireScene(work); if (!ProtectionDependencies()) yield break;
+                bool settling = r.SettlementPending; r.LootSuspended = false; r.SettlementPending = false;
+                if (!Save(r)) { r.LootSuspended = true; r.SettlementPending = settling; throw new IOException("Reward protection resume persistence fault"); }
+            }
+        }
+        private IEnumerable<int> ObservationSteps(SceneWork work)
+        {
+            // The roster is bounded to seven waves of ten. No corpse/history enumeration.
+            int index = 0;
+            while (index < work.Run.NpcRecords.Count)
+            {
+                RequireScene(work);
+                if (!work.Progress.IsBattle || work.Run.CleanupPending) yield break;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                for (int count = 0; index < work.Run.NpcRecords.Count && count < 8; count++)
+                {
+                    ObservePassenger(work.Run, work.Run.NpcRecords[index++]); RequireScene(work);
+                    if (watch.Elapsed.TotalMilliseconds >= 2) break;
+                }
+                yield return 1;
+            }
+        }
+        private void ValidateSceneTransient(SceneWork work, BaseEntity entity, string prefab)
+        {
+            RequireScene(work);
+            if (!ReferenceEquals(work.Transient, entity) || entity == null || entity.IsDestroyed || entity.OwnerID != work.Token || entity.PrefabName != prefab)
+                throw new InvalidOperationException("Activation exact native return changed");
+        }
+        private IEnumerable<int> ActivationSteps(SceneWork work)
+        {
+            var r = work.Run;
+            RequireScene(work);
+            if (work.Progress.Phase != Phase.AwaitingActivation || !MemberIn(r, work.Player) || Matching(r, OwnedRecord(r, r.MainId, "main")) != work.Main)
+                throw new Exception("Activation member or native main changed");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            try { ValidateActivation(r, work.Main); RequireScene(work); }
+            finally { scenePreparationMaxMs = Math.Max(scenePreparationMaxMs, watch.Elapsed.TotalMilliseconds); }
+            if (!work.Progress.Activate(Now)) throw new Exception("Activation expired while queued");
+            work.Phase = work.Progress.Phase;
+            if (!Save(r)) throw new IOException("Activation persistence fault");
+            yield return 1;
+            int count = Rules.Crates(r.Layout.Large, Rules.TierIndex(r.Tier));
+            for (int i = 0; i <= count; i++)
+            {
+                RequireScene(work);
+                if (!Dependencies()) throw new Exception("Activation dependencies unavailable");
+                bool marker = i == count;
+                work.Transient = GameManager.server.CreateEntity(marker ? "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab" : r.Layout.CratePrefab,
+                    World(r, marker ? r.Layout.ZoneCenter : r.Layout.Crates[i]), Quaternion.Euler(0, r.Yaw, 0));
+                if (SceneIdentity(work, false) && work.Transient != null && (work.Transient.OwnerID == 0 || work.Transient.OwnerID == work.Token)) work.Transient.OwnerID = work.Token;
+                RequireScene(work);
+                var entity = work.Transient;
+                if (entity == null || marker && !(entity is VendingMachineMapMarker) || !marker && !(entity is HackableLockedCrate)) throw new Exception("Activation prefab unavailable");
+                string prefab = marker ? "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab" : work.CratePrefab;
+                ValidateSceneTransient(work, entity, prefab);
+                if (marker) ((VendingMachineMapMarker)entity).markerShopName = "油井活动 · " + TierName(r.Tier);
+                else { var c = (HackableLockedCrate)entity; c.shouldDecay = false; c.minSecondsBetweenRefresh = 0; c.maxSecondsBetweenRefresh = 0; }
+                yield return 1;
+                RequireScene(work); ValidateSceneTransient(work, entity, prefab);
+                if (!marker)
+                {
+                    bool registered = CardsOk(OilRigCards.Call("RegisterEventCrate", entity, r.Id, "oilrig", r.Tier)); RequireScene(work); ValidateSceneTransient(work, entity, prefab);
+                    if (!registered) throw new Exception("Card reservation rejected");
+                    yield return 1;
+                }
+                RequireScene(work); ValidateSceneTransient(work, entity, prefab); entity.Spawn(); RequireScene(work); ValidateSceneTransient(work, entity, prefab);
+                Record(r, entity, marker ? "marker" : "crate");
+                if (!Save(r)) throw new IOException("Activation entity identity persistence fault");
+                work.Transient = null;
+                yield return 1;
+                RequireScene(work);
+                if (Matching(r, OwnedRecord(r, entity.net.ID.Value)) != entity) throw new Exception("Activation entity replaced");
+                if (marker) entity.SendNetworkUpdate(); else LockCrate((HackableLockedCrate)entity);
+                RequireScene(work);
+                yield return 1;
+            }
+            RequireScene(work); r.ActivationPending = false;
+            if (!Save(r)) throw new IOException("Activation completion persistence fault");
+            Tell(r, "主箱破解已触发活动。60秒准备后派出首波，之后每60秒增援；全部波次到场即解锁，无需清完科学家。全员离场宽限20分钟。"); RequireScene(work);
+        }
+        private IEnumerable<int> SettlementSteps(SceneWork work)
+        {
+            var r = work.Run; RequireScene(work);
+            if (work.Progress.Phase != Phase.Settling || !work.Progress.SettlementCommitted) yield break;
+            r.SettlementPending = true;
+            if (!Save(r)) throw new IOException("Settlement intent persistence fault");
+            yield return 1;
+            foreach (var record in r.RewardRecords)
+            {
+                RequireScene(work);
+                if (!Dependencies()) throw new Exception("Settlement dependencies unavailable");
+                var crate = Matching(r, record) as HackableLockedCrate;
+                if (crate == null || crate.inventory == null) throw new Exception("Settlement crate identity missing");
+                bool finalized = CardsOk(OilRigCards.Call("FinalizeEventCrate", crate)); RequireScene(work);
+                if (!finalized || Matching(r, record) != crate) throw new Exception("Card overlay settlement refused or crate replaced");
+                yield return 1;
+            }
+            RequireScene(work); r.RewardsApplied = true;
+            if (!work.Progress.CommitLoot(Now)) throw new IOException("Settlement phase changed");
+            work.Phase = work.Progress.Phase;
+            if (!Save(r)) throw new IOException("Settlement commit persistence fault");
+            yield return 1;
+            foreach (var record in r.RewardRecords)
+            {
+                RequireScene(work);
+                var crate = Matching(r, record) as HackableLockedCrate;
+                if (crate == null) throw new Exception("Settled crate identity missing");
+                UnlockCrate(crate); RequireScene(work);
+                if (Matching(r, record) != crate) throw new Exception("Settled crate replaced during unlock");
+                yield return 1;
+            }
+            RequireScene(work); r.SettlementPending = false;
+            if (!Save(r)) throw new IOException("Settlement opening persistence fault");
+            Tell(r, $"最后一波增援已到场！密码箱已解锁，首次实际打开任一奖励箱才开始全场{Rules.LootSeconds(r.Layout.Large, Rules.TierIndex(r.Tier)) / 60}分钟搜刮；科学家仍会战斗。无人留场超过20分钟或原生刷新将结束待领取。"); RequireScene(work);
+        }
+        private bool KeepSceneRecord(SceneWork work, EntityRecord record)
+        {
+            var r = work.Run;
+            if (record.Kind == "main") return true;
+            if (!r.CleanupPending) return record.Kind != "npc" && record.Kind != "plane" && record.Kind != "seat" && !(work.Maintaining && !r.Progress.TimedSurvival && record.Kind == "corpse");
+            return r.CleanupSuccess && r.Progress.TimedSurvival &&
+                (record.Kind == "corpse" || !r.RadiationCleaned && !r.RadiationCleanupPending && (record.Kind == "npc" || record.Kind == "plane" || record.Kind == "seat"));
+        }
+        private SceneNode CaptureSceneNode(BaseEntity entity)
+        {
+            owned.TryGetValue(entity.net == null ? 0 : entity.net.ID.Value, out var owner);
+            if (owner != null && Matching(owner.Run, owner.Record) != entity) owner = null;
+            return new SceneNode { Entity = entity, Parent = entity.GetParentEntity(), Record = owner?.Record, Owner = owner?.Run,
+                Token = entity.OwnerID, Prefab = entity.PrefabName, Id = entity.net == null ? 0 : entity.net.ID.Value,
+                ChildCount = entity.children == null ? 0 : entity.children.Count };
+        }
+        private BaseEntity ValidateSceneItem(SceneWork work)
+        {
+            RequireScene(work);
+            var record = work.Record;
+            if (record == null || !ReferenceEquals(OwnedRecord(work.Run, record.Id), record))
+            {
+                if (work.Entity == null || work.Entity.IsDestroyed) return null;
+                throw new InvalidOperationException("Cleanup ownership replaced");
+            }
+            var entity = Matching(work.Run, record); RequireScene(work);
+            if (!ReferenceEquals(entity, work.Entity) && !(entity == null && (work.Entity == null || work.Entity.IsDestroyed))) throw new InvalidOperationException("Cleanup exact entity changed");
+            return entity;
+        }
+        private void ResetSceneTree(SceneWork work)
+        {
+            if (++work.Restarts > 32) throw new InvalidOperationException("Cleanup hierarchy keeps changing");
+            work.Tree.Clear(); work.Seen.Clear(); work.TreeIndex = 0;
+        }
+        private void ResetSceneItem(SceneWork work)
+        { work.Record = null; work.Entity = null; work.Tree.Clear(); work.Seen.Clear(); work.TreeIndex = work.Restarts = 0; }
+        private bool PrepareSceneMounted(SceneWork work)
+        {
+            var mount = work.Entity as BaseMountable;
+            if (mount == null) return true;
+            var passenger = mount.GetMounted(); RequireScene(work); ValidateSceneItem(work);
+            if (passenger == null) return true;
+            var owner = passenger.net == null ? null : OwnedRecord(work.Run, passenger.net.ID.Value, "npc");
+            if (owner != null && Matching(work.Run, owner) == passenger)
+            {
+                if (++work.Descents > MaxSceneTree) throw new InvalidOperationException("Cleanup mounted-passenger cycle");
+                var queued = owner.LiveNode;
+                if (queued?.List != work.Run.LiveEntities) throw new InvalidOperationException("Mounted passenger cleanup index missing");
+                queued.List.Remove(queued); work.Run.LiveEntities.AddFirst(queued); ResetSceneItem(work); return false;
+            }
+            // Native seats can hold a rider whose hierarchy differs from the seat. Lite
+            // dismount preserves the exact real/foreign passenger and avoids reposition/Hurt.
+            mount.DismountPlayer(passenger, true); RequireScene(work); ValidateSceneItem(work);
+            if (passenger.IsDestroyed || mount.GetMounted() == passenger) throw new InvalidOperationException("Cleanup passenger did not detach");
+            ResetSceneTree(work); return false;
+        }
+        private bool PrepareSceneTree(SceneWork work)
+        {
+            if (work.Tree.Count == 0) { work.Tree.Add(CaptureSceneNode(work.Entity)); work.Seen.Add(work.Entity); return false; }
+            if (work.TreeIndex >= work.Tree.Count) return true;
+            var node = work.Tree[work.TreeIndex]; var entity = node.Entity;
+            if (entity == null || entity.IsDestroyed || !ReferenceEquals(entity.GetParentEntity(), node.Parent) || (entity.children == null ? 0 : entity.children.Count) != node.ChildCount)
+            { ResetSceneTree(work); return false; }
+            if (node.ChildCount > MaxSceneTree) throw new InvalidOperationException("Cleanup child limit exceeded");
+            if (node.ChildIndex == node.ChildCount) { work.TreeIndex++; return false; }
+            var child = entity.children[node.ChildIndex++]; node.Children.Add(child);
+            if (child == null || child.IsDestroyed || !ReferenceEquals(child.GetParentEntity(), entity)) { ResetSceneTree(work); return false; }
+            owned.TryGetValue(child.net == null ? 0 : child.net.ID.Value, out var owner);
+            if (owner != null && Matching(owner.Run, owner.Record) != child) owner = null;
+            if (child is BasePlayer player && !player.IsNpc)
+            {
+                var seat = player.GetMounted();
+                if (seat != null) { seat.DismountPlayer(player, true); RequireScene(work); ValidateSceneItem(work); }
+                if (player.isMounted || player.IsDestroyed || player.GetParentEntity() != null && !ReferenceEquals(player.GetParentEntity(), entity)) throw new InvalidOperationException("Cleanup rider could not dismount");
+                player.SetParent(null, true, true); RequireScene(work); ValidateSceneItem(work);
+                player.SendNetworkUpdateImmediate(); RequireScene(work); ValidateSceneItem(work);
+                if (player.IsDestroyed || player.isMounted || player.GetParentEntity() != null) throw new InvalidOperationException("Cleanup rider did not detach");
+                ResetSceneTree(work); return false;
+            }
+            if (owner != null && (!ReferenceEquals(owner.Run, work.Run) || KeepSceneRecord(work, owner.Record)) ||
+                owner == null && (child is LootableCorpse || child is DroppedItemContainer || child is DroppedItem || child is StorageContainer || child.OwnerID != 0 && child.OwnerID != work.Token))
+            {
+                child.SetParent(null, true, true); RequireScene(work); ValidateSceneItem(work);
+                if (child.IsDestroyed || child.GetParentEntity() != null || owner != null && !ReferenceEquals(OwnedRecord(owner.Run, owner.Record.Id), owner.Record)) throw new InvalidOperationException("Retained cleanup child changed");
+                ResetSceneTree(work); return false;
+            }
+            if (owner == null && child is BaseMountable nativeSeat && work.Entity is CH47HelicopterAIController plane &&
+                plane.mountPoints.Count <= MaxSceneTree && nativeSeat.VehicleParent() == plane && plane.IsVehicleMountPoint(nativeSeat))
+            {
+                RequireScene(work); ValidateSceneItem(work);
+                if (work.Run.LiveEntities.Count >= MaxSceneClaims) throw new InvalidOperationException("Native seat cleanup claim limit exceeded");
+                // Installed BaseVehicle.SpawnMountPoint creates these network children.
+                // The durable parent cleanup intent authorizes rediscovery after a crash;
+                // no reward/debit step depends on the child receipt. Register before yielding
+                // so it and any mounted passengers get individual shared units, never one
+                // aircraft Kill with a hidden all-seat/all-passenger batch.
+                var record = Record(work.Run, nativeSeat, "seat");
+                var queued = record.LiveNode;
+                if (queued?.List != work.Run.LiveEntities) throw new InvalidOperationException("Native seat cleanup index missing");
+                queued.List.Remove(queued); work.Run.LiveEntities.AddFirst(queued); ResetSceneItem(work); return false;
+            }
+            if (owner != null)
+            {
+                if (++work.Descents > MaxSceneTree) throw new InvalidOperationException("Cleanup registered hierarchy limit or cycle");
+                var queued = owner.Record.LiveNode;
+                if (queued?.List != work.Run.LiveEntities) throw new InvalidOperationException("Cleanup child index missing");
+                queued.List.Remove(queued); work.Run.LiveEntities.AddFirst(queued); ResetSceneItem(work); return false;
+            }
+            if (child is BaseCombatEntity) throw new InvalidOperationException("Unregistered combat child retained for review");
+            if (work.Tree.Count >= MaxSceneTree || !work.Seen.Add(child)) throw new InvalidOperationException("Cleanup tree limit or cycle");
+            work.Tree.Add(CaptureSceneNode(child)); return false;
+        }
+        private bool ValidateSceneTree(SceneWork work)
+        {
+            // Bounded final atomic check before the engine's recursive Kill. A same-count
+            // replacement between frames cannot smuggle a player or retained loot below it.
+            foreach (var node in work.Tree)
+            {
+                var entity = node.Entity;
+                if (entity == null || entity.IsDestroyed || !ReferenceEquals(entity.GetParentEntity(), node.Parent) || (entity.children == null ? 0 : entity.children.Count) != node.ChildCount) return false;
+                if (entity.OwnerID != node.Token || entity.PrefabName != node.Prefab || (entity.net == null ? 0 : entity.net.ID.Value) != node.Id) throw new InvalidOperationException("Cleanup native child identity changed");
+                if (node.Record != null && (!ReferenceEquals(OwnedRecord(node.Owner, node.Id), node.Record) || Matching(node.Owner, node.Record) != entity)) return false;
+                if (node.Record == null && Claim(entity) != null) return false;
+                if (entity is BasePlayer player && !player.IsNpc) return false;
+                for (int i = 0; i < node.ChildCount; i++) if (!ReferenceEquals(entity.children[i], node.Children[i])) return false;
+            }
+            return true;
+        }
+        private IEnumerable<int> CleanupSteps(SceneWork work)
+        {
+            var r = work.Run; RequireScene(work);
+            if (!r.CleanupPending && !r.RadiationCleanupPending) yield break;
+            if (r.LiveEntities.Count > MaxSceneClaims) throw new InvalidOperationException("Cleanup active claim limit exceeded");
+            // Native identity/protection is established before every unit. Never clone Entities.
+            work.Remaining = r.LiveEntities.Count;
+            yield return 1;
+            if (r.CleanupPending && !r.CleanupSuccess)
+            { RestoreMain(r); RequireScene(work); yield return 1; }
+            while (work.Remaining > 0 && r.LiveEntities.First != null)
+            {
+                RequireScene(work);
+                if (r.LiveEntities.Count > MaxSceneClaims) throw new InvalidOperationException("Cleanup active claim limit exceeded");
+                if (work.Record == null)
+                {
+                    var node = r.LiveEntities.First; var record = node.Value;
+                    if (KeepSceneRecord(work, record))
+                    {
+                        r.LiveEntities.Remove(node); r.LiveEntities.AddLast(node); work.Remaining--;
+                        if (record.Kind == "main" && r.CleanupPending && r.CleanupSuccess)
+                        {
+                            var main = Matching(r, record) as HackableLockedCrate;
+                            if (main != null)
+                            {
+                                main.shouldDecay = r.NativeDecay; main.RefreshDecay(); RequireScene(work); ResumeOrdinaryRefresh(r, main); RequireScene(work);
+                                if (OilRigCards != null && OilRigCards.IsLoaded) { OilRigCards.Call("ReleaseEventCrate", main, r.Id); RequireScene(work); }
+                            }
+                        }
+                        yield return 1; continue;
+                    }
+                    work.Record = record; work.Entity = Matching(r, record); ValidateSceneItem(work);
+                    if (record.Kind == "crate" && work.Entity != null && OilRigCards != null && OilRigCards.IsLoaded)
+                    { OilRigCards.Call("ReleaseEventCrate", work.Entity, r.Id); RequireScene(work); ValidateSceneItem(work); }
+                    yield return 1;
+                }
+                if (work.Record == null) continue;
+                var entity = ValidateSceneItem(work);
+                if (entity != null)
+                {
+                    if (!PrepareSceneMounted(work)) { yield return 1; continue; }
+                    if (!PrepareSceneTree(work)) { yield return 1; continue; }
+                    if (!ValidateSceneTree(work)) { ResetSceneTree(work); yield return 1; continue; }
+                    ValidateSceneItem(work); entity.Kill(); RequireScene(work);
+                    if (!entity.IsDestroyed || Matching(r, work.Record) != null) throw new InvalidOperationException("Owned entity survived cleanup");
+                    yield return 1;
+                }
+                RequireScene(work); ForgetOwned(r, work.Record.Id); work.Remaining--; ResetSceneItem(work); work.Descents = 0;
+                yield return 1;
+            }
+            RequireScene(work);
+            if (r.RadiationCleanupPending && (r.Progress.Phase == Phase.Finished || r.Progress.Phase == Phase.Cancelled) ||
+                r.CleanupPending && (!r.CleanupSuccess || !r.Progress.TimedSurvival || r.RadiationCleaned))
+            { EraseZone(r); RequireScene(work); if (sites.TryGetValue(r.SiteId, out var site) && ReferenceEquals(site, r)) sites.Remove(r.SiteId); yield return 1; }
+            if (r.CleanupPending)
+                foreach (ulong id in r.Members)
+                {
+                    RequireScene(work); var player = BasePlayer.FindByID(id); if (player != null) { CuiHelper.DestroyUi(player, UiName); RequireScene(work); }
+                    displayed.Remove(id); displayedText.Remove(id); yield return 1;
+                }
+            RequireScene(work);
+            bool cleanup = r.CleanupPending, radiation = r.RadiationCleanupPending;
+            r.CleanupPending = false; r.ActivationPending = false; r.SettlementPending = false;
+            if (radiation) { r.RadiationCleaned = true; r.RadiationCleanupPending = false; }
+            if (!Save(r))
+            {
+                r.CleanupPending = cleanup; r.RadiationCleanupPending = radiation;
+                if (radiation) r.RadiationCleaned = false;
+                throw new IOException("Cleanup completion persistence fault");
+            }
+            if (work.Notice != null) { Tell(r, work.Notice); RequireScene(work); }
+        }
+        private void DrainScenes()
+        {
+            // Shutdown has no future frame callbacks. It takes over this same verified
+            // state machine synchronously, with finite claim/tree/step bounds.
+            sceneScheduled = false; sceneTicket++;
+            foreach (var work in scenes.Values.ToArray())
+            {
+                if (work.Kind != SceneKind.Cleanup) { RemoveScene(work); RetireSceneTransient(work); continue; }
+                int remaining = MaxSceneClaims * (MaxSceneTree * 4 + 16) + 4096;
+                while (scenes.TryGetValue(work.Run.Id, out var current) && ReferenceEquals(current, work) && !work.Failed && SceneIdentity(work) && remaining-- > 0)
+                    StepScene(work, true);
+                if (remaining <= 0) { work.Failed = true; RemoveScene(work); PrintError("Oil-rig maintenance work limit exceeded; durable pending retained."); }
+            }
+        }
+        // END RIG SCENE WORK
+        private bool TerminalCleanupRequired(Run r)
+        {
+            if (r.Progress.Phase != Phase.Cancelled && r.Progress.Phase != Phase.Finished) return false;
+            // Older terminal records can predate the durable cleanup flag. Only current,
+            // exactly restored live identities authorize adding a pending obligation.
+            foreach (var record in r.LiveEntities)
+            {
+                if (record.Kind == "main") continue;
+                if (r.Progress.Phase == Phase.Cancelled || !r.Progress.TimedSurvival) return true;
+                if (record.Kind != "corpse" && (record.Kind != "npc" && record.Kind != "plane" && record.Kind != "seat" || r.RadiationCleaned)) return true;
+            }
+            return false;
         }
         private void Recover()
         {
@@ -1696,22 +2278,26 @@ namespace Oxide.Plugins
             foreach (var r in data.Runs.ToArray())
             {
                 if (!Rules.SameMap(r.MapId, SaveRestore.WipeId)) continue;
+                r.Closing = false; r.ActivationPending = false;
+                if (!r.CleanupPending && TerminalCleanupRequired(r))
+                { r.CleanupPending = true; r.CleanupSuccess = r.Progress.Phase == Phase.Finished; if (!Save(r)) continue; }
+                if (r.CleanupPending || r.RadiationCleanupPending) QueueScene(r, SceneKind.Cleanup);
                 if (r.Progress.IsUnfinished)
                 {
-                    if (!r.Progress.Consumed) { r.Progress.Phase = Phase.Cancelled; r.Refund = RefundStatus.Review; r.Reason = "Interrupted debit requires review"; Cleanup(r, false); }
+                    if (!r.Progress.Consumed) { r.Progress.Phase = Phase.Cancelled; r.Refund = RefundStatus.Review; r.Reason = "Interrupted debit requires review"; r.CleanupPending = true; r.CleanupSuccess = false; if (Save(r)) Cleanup(r, false); }
                     else Cancel(r, true, "reload/restart cancels unfinished battle");
                 }
                 else if ((r.Progress.Phase == Phase.Looting || r.Progress.Phase == Phase.AwaitingLoot) && r.RewardsApplied)
                 {
                     // No new loot timer on reload; preserve awaiting/opened state and existing absence/deadlines.
-                    var mainRecord = r.Entities.FirstOrDefault(x => x.Kind == "main");
+                    var mainRecord = r.RewardRecords.FirstOrDefault(x => x.Kind == "main");
                     bool originalMainPresent = mainRecord != null && Matching(r, mainRecord) is HackableLockedCrate;
                     if (r.Progress.Phase == Phase.Looting && Now >= r.Progress.LootUntil || Rules.EndAwaitingLootOnRecovery(r.Progress, r.NativeResetObserved, originalMainPresent, Now)) Finish(r);
                     else if (ProtectionDependencies() && CreateZone(r))
                     {
                         sites[r.SiteId] = r;
-                        foreach (var rec in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate"))
-                        { var c = Matching(r, rec) as HackableLockedCrate; if (c != null) UnlockCrate(c); }
+                        r.LootSuspended = true;
+                        if (Save(r)) QueueScene(r, SceneKind.ResumeLoot);
                     }
                     else { r.Progress.Phase = Phase.Review; r.Reason = "Settled crates require dependency/zone recovery"; }
                 }
@@ -1719,15 +2305,15 @@ namespace Oxide.Plugins
                 {
                     bool zoneReady = !r.Progress.TimedSurvival || r.RadiationCleaned || ProtectionDependencies() && CreateZone(r);
                     if (r.Progress.TimedSurvival && !r.RadiationCleaned) sites[r.SiteId] = r;
-                    var rec = r.Entities.FirstOrDefault(x => x.Kind == "main");
+                    var rec = r.RewardRecords.FirstOrDefault(x => x.Kind == "main");
                     var c = rec == null ? null : Matching(r, rec) as HackableLockedCrate;
-                    if (c != null && zoneReady && ProtectionDependencies()) { UnlockCrate(c); ResumeOrdinaryRefresh(r, c); r.LootSuspended = false; }
+                    if (c != null && zoneReady && ProtectionDependencies()) { r.LootSuspended = true; if (Save(r)) QueueScene(r, SceneKind.ResumeLoot); }
                     else r.LootSuspended = true;
                 }
                 else if (r.Progress.Phase == Phase.Settling)
-                { r.Progress.Phase = Phase.Review; r.Reason = "Interrupted reward overlay: inspect existing crates, never refill"; }
+                { r.SettlementPending = false; r.Progress.Phase = Phase.Review; r.Reason = "Interrupted reward overlay: inspect existing crates, never refill"; }
             }
-            RebuildRunViews(); completed = Save(null, true);
+            RebuildRunViews(); PollNativeRadiation(); completed = Save(null, true);
             }
             finally { recoveringRunState = false; if (!completed) deferredOverflow = true; }
         }
@@ -1915,22 +2501,10 @@ namespace Oxide.Plugins
         {
             var r = Claim(crate);
             if (r == null) return null;
-            if (r.Closing || r.Progress.Phase != Phase.AwaitingActivation) return false;
+            if (r.Closing || r.CleanupPending || r.ActivationPending || r.Progress.Phase != Phase.AwaitingActivation) return false;
             if (Now >= r.Progress.ActivationUntil) { Cancel(r, false, "activation deadline"); return false; }
             if (crate.net.ID.Value != r.MainId || !MemberIn(r, player)) return false;
-            try
-            {
-                ValidateActivation(r, crate);
-                if (!r.Progress.Activate(Now)) return false;
-                // Persist the one-way transition before any reward entities or delivery are created.
-                if (!Save(r)) throw new Exception("Activation persistence fault");
-                int count = Rules.Crates(r.Layout.Large, Rules.TierIndex(r.Tier));
-                for (int i = 0; i < count; i++) CreateCrate(r, r.Layout.Crates[i]);
-                CreateMarker(r);
-                if (!Save(r)) throw new Exception("Activation scene persistence fault");
-                Tell(r, "主箱破解已触发活动。60秒准备后派出首波，之后每60秒增援；全部波次到场即解锁，无需清完科学家。全员离场宽限20分钟。");
-            }
-            catch (Exception e) { Cancel(r, true, "activation fault: " + e.Message); }
+            QueueScene(r, SceneKind.Activate, player, crate);
             // Always suppress vanilla StartHacking / HackingStarted for our reserved main crate.
             return false;
         }
@@ -1940,7 +2514,9 @@ namespace Oxide.Plugins
             if (!settings.Enabled || (!settings.ProtectionAndLootIntegrationVerified && !settings.AllowUnverifiedTesting) || !Dependencies() || !Rules.SameMap(r.MapId, SaveRestore.WipeId)) throw new Exception("Activation dependencies unavailable");
             // The red-room door may close normally after admission; it is not an activation prerequisite.
             if (crate.IsBeingHacked() || crate.IsFullyHacked() || crate.HasBeenLooted() || crate.inventory == null) throw new Exception("Native crate changed during reservation");
-            var monuments = Monuments.ToArray();
+            if (nativeCrates.Count > MaxDispatchVehicles || nativeNpcs.Count > MaxDispatchVehicles || CH47HelicopterAIController.activeScientistCH47s.Count > MaxDispatchVehicles) throw new Exception("Activation candidate limit exceeded");
+            var monuments = Monuments.Take(MaxDispatchVehicles + 1).ToArray();
+            if (monuments.Length > MaxDispatchVehicles) throw new Exception("Activation monument limit exceeded");
             var monument = monuments.FirstOrDefault(m => m.name == r.Layout.MonumentPrefab && Vector3.Distance(m.transform.position, r.Origin.Vector) < 1f);
             var boxes = nativeCrates.ToArray();
             if (FindNativeMain(boxes, monument, monuments, r.Layout.NativeMainPrefab, World(r, r.Layout.MainCrate), r.Layout.MatchTolerance) != crate ||
@@ -1951,10 +2527,10 @@ namespace Oxide.Plugins
         private object LootRule(BasePlayer player, BaseEntity entity)
         {
             var r = Claim(entity); if (r == null) return null;
-            if (player == null || !r.Members.Contains(player.userID) || r.LootSuspended || r.Progress.Phase == Phase.Review) return false;
+            if (player == null || !r.Members.Contains(player.userID) || r.LootSuspended || r.SettlementPending || r.CleanupPending || r.Progress.Phase == Phase.Review) return false;
             var rec = OwnedRecord(r, entity.net.ID.Value);
             if ((rec.Kind == "crate" || rec.Kind == "main") && (!r.RewardsApplied || (r.Progress.Phase != Phase.AwaitingLoot && r.Progress.Phase != Phase.Looting && r.Progress.Phase != Phase.Finished))) return false;
-            if (rec.Kind == "npc" || rec.Kind == "plane" || rec.Kind == "marker") return false;
+            if (rec.Kind == "npc" || rec.Kind == "plane" || rec.Kind == "seat" || rec.Kind == "marker") return false;
             return null;
         }
         // BEGIN ACTUAL LOOT OPEN -- exercised by a deferred-hook production harness.
@@ -1978,7 +2554,7 @@ namespace Oxide.Plugins
             if (!Save(r))
             {
                 r.LootSuspended = true; r.Progress.Phase = Phase.Review; r.Reason = "First loot-open persistence requires review";
-                foreach (var rec in r.Entities.Where(x => x.Kind == "main" || x.Kind == "crate"))
+                foreach (var rec in r.RewardRecords)
                 { var box = Matching(r, rec) as HackableLockedCrate; if (box != null) LockCrate(box); }
                 player.EndLooting();
                 Tell(r, "领取已暂停，请联系管理员核对搜刮时间。"); return;
@@ -2032,14 +2608,16 @@ namespace Oxide.Plugins
                 : r.Progress.Wave < r.Progress.Waves ? "下波增援 " + Duration(r.Progress.NextWaveAt - Now) + " · 全部到场即解锁"
                 : "等待运输完成 · 全部到场即解锁";
             string stage = r.Progress.Phase == Phase.AwaitingActivation ? "待队员开始破解主箱" : r.Progress.Phase == Phase.AwaitingLoot ? "待首次开箱" : r.Progress.Wave == 0 ? "准备中" : "到场 " + arrived + "/" + r.Progress.Waves + " · 存活约 " + remaining;
+            string text = "油井 · " + TierName(r.Tier) + "  波次 " + r.Progress.Wave + "/" + r.Progress.Waves + " · " + stage + "\n" + times;
             foreach (var id in r.Members)
             {
                 var player = BasePlayer.FindByID(id); if (player == null || !player.IsConnected) continue;
+                if (displayedText.TryGetValue(id, out var previous) && previous == text && displayed.Contains(id)) continue;
                 CuiHelper.DestroyUi(player, UiName);
                 var ui = new CuiElementContainer();
                 ui.Add(new CuiPanel { Image = { Color = "0.08 0.12 0.16 0.85" }, RectTransform = { AnchorMin = "0.32 0.93", AnchorMax = "0.68 0.985" }, CursorEnabled = false }, "Hud", UiName);
-                ui.Add(new CuiLabel { Text = { Text = "油井 · " + TierName(r.Tier) + "  波次 " + r.Progress.Wave + "/" + r.Progress.Waves + " · " + stage + "\n" + times, FontSize = 13, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" } }, UiName);
-                CuiHelper.AddUi(player, ui); displayed.Add(id);
+                ui.Add(new CuiLabel { Text = { Text = text, FontSize = 13, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" } }, UiName);
+                CuiHelper.AddUi(player, ui); displayed.Add(id); displayedText[id] = text;
             }
         }
         private string Duration(double seconds) { int s = Math.Max(0, (int)seconds); return (s / 60) + ":" + (s % 60).ToString("00"); }
@@ -2126,12 +2704,13 @@ namespace Oxide.Plugins
                 awaitingFirstOpen = data?.Runs?.Count(r => r.Progress.Phase == Phase.AwaitingLoot) ?? 0,
                 lootScenes = data?.Runs?.Where(r => Rules.SameMap(r.MapId, SaveRestore.WipeId) && r.Progress.Phase == Phase.Looting)
                     .Select(r => new { site = r.SiteId, tier = r.Tier, secondsRemaining = Math.Max(0, r.Progress.LootUntil - Now),
-                        crates = r.Entities.Where(x => x.Kind == "crate" || x.Kind == "main").Select(x => new { kind = x.Kind, emptyOnRemoval = x.EmptyOnRemoval, remainingItems = RemainingRewardItems(r, x) }).ToArray() }).ToArray(),
+                        crates = r.RewardRecords.Select(x => new { kind = x.Kind, emptyOnRemoval = x.EmptyOnRemoval, remainingItems = RemainingRewardItems(r, x) }).ToArray() }).ToArray(),
                 retainedEnemyScenes = data?.Runs?.Count(r => r.Progress.TimedSurvival && !r.RadiationCleaned && r.Progress.Phase == Phase.Finished) ?? 0,
                 pendingEnemyCleanup = data?.Runs?.Count(r => r.RadiationCleanupPending) ?? 0,
                 ownershipClaims = owned.Count, ownershipSweepQueued = ownedSweep.Count, ownedSweepLastVisits, ownedSweepVisits,
                 ownedSweepRetired, ownershipSweepMaxSliceMs = ownedSweepMaxMs,
                 refundQueuedOwners = refundQueuedOwners.Count, refundsCompleted, refundMaxSliceMs = refundMaxMs,
+                pendingSceneWork = scenes.Count, sceneSlices, sceneCompleted, sceneMaxMs, scenePreparationMaxMs, sceneFaults,
                 pendingDispatches = dispatches.Count, dispatchCompleted, dispatchSlices, dispatchVehicleVisits, dispatchMapFault,
                 dispatchMaxSliceMs = dispatchMaxMs, dispatchPreparationMaxSliceMs = dispatchPreparationMaxMs
             }));
@@ -2147,7 +2726,7 @@ namespace Oxide.Plugins
             // Read-only coordinate aid: no config writes, no validation flags, no test items.
             SendReply(arg, "Map=" + SaveRestore.WipeId + " Monument=" + m.name + " Origin=" + m.transform.position + " Local=" + point + " Yaw=" + m.transform.eulerAngles.y + ". This command does not verify a layout.");
         }
-        private void OnPlayerDisconnected(BasePlayer player, string reason) { CuiHelper.DestroyUi(player, UiName); displayed.Remove(player.userID); }
+        private void OnPlayerDisconnected(BasePlayer player, string reason) { CuiHelper.DestroyUi(player, UiName); displayed.Remove(player.userID); displayedText.Remove(player.userID); noticeAt.Remove(player.userID); }
         private void OnPlayerConnected(BasePlayer player)
         {
             timer.Once(2f, () => { if (player == null || !player.IsConnected) return; QueueRefunds(player.userID); });
@@ -2155,37 +2734,47 @@ namespace Oxide.Plugins
         private void OnServerSave() => SaveServerBoundary();
         private void Unload()
         {
+            unloading = true;
+            if (sceneExecuting != null || dispatchExecuting != null) { unloadDeferred = true; return; }
+            CompleteUnload();
+        }
+        private void CompleteUnload()
+        {
             unloading = true; refundScheduled = false; refundQueue.Clear(); refundQueuedOwners.Clear();
             foreach (var work in dispatches.Values.ToArray()) DispatchWorldValid(work);
             try
             {
                 if (data != null && !dispatchMapFault)
                 {
-                    foreach (var r in data.Runs.Where(x => x.Progress.IsUnfinished).ToArray()) Cancel(r, true, "plugin unload");
+                    foreach (var r in activeRuns.Values.Where(x => x.Progress.IsUnfinished).ToArray()) Cancel(r, true, "plugin unload");
                     // Settled scenes retain their existing loot and deadline; recovery never repopulates them.
-                    foreach (var r in data.Runs.Where(x => x.Progress.Phase == Phase.AwaitingLoot || x.Progress.Phase == Phase.Looting || x.Progress.Phase == Phase.Review || (x.Progress.Phase == Phase.Finished && x.RewardsApplied)).ToArray())
+                    foreach (var r in retainedRuns.Values.Concat(activeRuns.Values).Distinct().Where(x => x.Progress.Phase == Phase.AwaitingLoot || x.Progress.Phase == Phase.Looting || x.Progress.Phase == Phase.Review || (x.Progress.Phase == Phase.Finished && x.RewardsApplied)).ToArray())
                     {
                         r.LootSuspended = true; DeferRunSave(r);
-                        foreach (var record in r.Entities)
+                        foreach (var record in r.RewardRecords)
                         {
                             var e = Matching(r, record);
                             if (e is HackableLockedCrate c) LockCrate(c);
-                            else if (e != null && !r.Progress.TimedSurvival && (record.Kind == "corpse" || record.Kind == "npc" || record.Kind == "plane")) e.Kill();
+
                         }
                         EraseZone(r);
                     }
                     // Maintenance is an explicit exception: never leave hostile NPCs after our PVE hooks disappear.
-                    foreach (var r in data.Runs.Where(x => x.Progress.TimedSurvival && !x.RadiationCleaned && Rules.SameMap(x.MapId, SaveRestore.WipeId)).ToArray())
+                    foreach (var r in retainedRuns.Values.Where(x => !x.RadiationCleaned).ToArray())
                     {
                         r.RadiationCleanupPending = true; Save(r);
                         CleanupRetainedEnemies(r, "活动插件维护，残留活动科学家已安全清理；已结算箱子不重复生成。");
                     }
+                    foreach (var r in terminalCleanup.Values.ToArray()) QueueScene(r, SceneKind.Cleanup);
+                    DrainScenes();
                     Save(null, true);
                 }
                 foreach (var p in BasePlayer.activePlayerList) CuiHelper.DestroyUi(p, UiName);
             }
             finally
             {
+                foreach (var work in scenes.Values.ToArray()) RemoveScene(work);
+                rigResets.Clear();
                 StopDispatches(); ClearNativeCandidates();
                 try { patches?.UnpatchAll(PatchId); }
                 finally { patches = null; patchReady = false; instance = null; ClearOwnedClaims(); }

@@ -26,6 +26,7 @@ class Test{
  State data=new();Dictionary<ulong,OwnedEntity> owned=new();LinkedList<OwnedEntity> ownedSweep=new();Dictionary<ulong,BaseEntity> world=new();Dictionary<string,Run> activeRuns=new();int Finds;
  BaseEntity Find(ulong id){Finds++;return world.TryGetValue(id,out var entity)?entity:null;}
  void DeferRunSave(Run r){} // Persistence boundary is tested in test-oil-rig-save-boundary.py.
+ void SceneRecordAdded(Run r){}
  MEMBERS
  static int checks;static void Check(bool yes,string why){if(!yes)throw new Exception(why);checks++;}
  Run NewRun(string name="run",ulong token=7){var r=new Run{Id=name,MapId="world-a",Token=token,Origin=new Point(),Layout=new Layout(),Progress=new Progress{Phase=Phase.Finished}};data.Runs.Add(r);return r;}
@@ -57,7 +58,7 @@ def main():
     source = (ROOT / 'src/plugins/OilRigWaves.cs').read_text()
     pieces = [source.split('// BEGIN PURE EVENT RULES')[1].split('\n', 1)[1].split('// END PURE EVENT RULES')[0]]
     pieces += [helper.member(source, 'private sealed class ' + n) for n in ('Point', 'Layout', 'EntityRecord', 'Run', 'State', 'OwnedEntity')]
-    for name in ('Matching', 'Claim', 'OwnedRecord', 'RememberOwned', 'ForgetOwned', 'RestoreOwnedRecords', 'ClearOwnedClaims', 'Record', 'Enemy'):
+    for name in ('Matching', 'Claim', 'OwnedRecord', 'RememberOwned', 'ForgetOwned', 'RestoreOwnedRecords', 'ClearOwnedClaims', 'Record', 'IndexSceneRecord', 'Enemy'):
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
     program = CODE.replace(' MEMBERS', '\n'.join(pieces)).replace('public List<EntityRecord> Entities = new List<EntityRecord>();', 'public CountingList<EntityRecord> Entities = new CountingList<EntityRecord>();')

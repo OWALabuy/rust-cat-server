@@ -27,6 +27,7 @@ class Test{
  Dictionary<ulong,OwnedEntity> owned=new();Dictionary<ulong,BaseEntity> world=new();
  BaseEntity Find(ulong id){Finds++;OnFind?.Invoke(id);return world.TryGetValue(id,out var e)?e:null;}
  void PrintWarning(string message){Warnings++;}
+ void SceneRecordAdded(Run r){}
  MEMBERS
  // Exact previous production Tick tail, retained only to measure the replaced lookup workload.
  void PreviousSweep(){foreach(var pair in owned.ToArray())if(Find(pair.Key)==null)owned.Remove(pair.Key);}
@@ -64,12 +65,12 @@ def main():
     source = (ROOT / 'src/plugins/OilRigWaves.cs').read_text()
     pieces = [source.split('// BEGIN PURE EVENT RULES')[1].split('\n', 1)[1].split('// END PURE EVENT RULES')[0]]
     pieces += [helper.member(source, 'private sealed class ' + n) for n in ('Point', 'Layout', 'EntityRecord', 'Run', 'State', 'OwnedEntity')]
-    for name in ('PruneOwned', 'Matching', 'Claim', 'OwnedRecord', 'RememberOwned', 'ForgetOwned', 'RestoreOwnedRecords', 'ClearOwnedClaims'):
+    for name in ('PruneOwned', 'Matching', 'Claim', 'OwnedRecord', 'IndexSceneRecord', 'RememberOwned', 'ForgetOwned', 'RestoreOwnedRecords', 'ClearOwnedClaims'):
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
     pieces.append(source.split('// BEGIN RIG OWNERSHIP SWEEP FIELDS')[1].split('\n', 1)[1].split('// END RIG OWNERSHIP SWEEP FIELDS')[0])
     assert 'PruneOwned();' in helper.member(source, 'private void Tick(')
-    assert 'ClearOwnedClaims();' in helper.member(source, 'private void Unload(')
+    assert 'ClearOwnedClaims();' in helper.member(source, 'private void CompleteUnload(')
     assert 'owned.ToArray()' not in helper.member(source, 'private void Tick(')
     program = CODE.replace(' MEMBERS', '\n'.join(pieces)).replace('public List<EntityRecord> Entities = new List<EntityRecord>();', 'public CountingList<EntityRecord> Entities = new CountingList<EntityRecord>();')
     with tempfile.TemporaryDirectory(prefix='rig-ownership-sweep-') as directory:

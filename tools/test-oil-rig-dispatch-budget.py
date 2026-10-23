@@ -95,16 +95,14 @@ class Test{
 
 def run(dotnet):
     source = (ROOT / 'src/plugins/OilRigWaves.cs').read_text()
-    pieces = [source.split('// BEGIN PURE EVENT RULES')[1].split('\n', 1)[1].split('// END PURE EVENT RULES')[0]]
-    pieces += [helper.member(source, 'private sealed class ' + name) for name in ('Point', 'Layout', 'Settings', 'EntityRecord', 'Run', 'State')]
-    for name in ('WriteStateSnapshot', 'ReplayRun', 'Save', 'Matching', 'Claim', 'OwnedRecord', 'RememberOwned', 'ForgetOwned', 'Record', 'Cancel', 'Finish', 'Cleanup', 'OnEntitySpawned', 'BeforeTransportLanding'):
-        import re
-        match = re.search(r'^        private Run Claim\(' if name == 'Claim' else r'^        private [^\n]+\b' + name + r'\(', source, re.M)
-        pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
-    pieces.append(source.split('// BEGIN RIG SAVE BOUNDARY')[1].split('// END RIG SAVE BOUNDARY')[0])
-    pieces += [source.split('// BEGIN RIG DISPATCH WORK')[1].split('\n', 1)[1].split('// END RIG DISPATCH WORK')[0],
-               (ROOT / 'src/shared/RecordJournal.cs').read_text(), (ROOT / 'src/shared/RewardFrameBudget.cs').read_text()]
-    program = CODE.replace(' MEMBERS', '\n'.join(pieces)).replace('using System;', 'using Oxide.Game.Rust.Cui;\nusing System;', 1)
+    spec = importlib.util.spec_from_file_location('oil_scenes', ROOT / 'tools/test-oil-rig-scenes.py')
+    scenes = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scenes)
+    tests = ' static void Main(string[] args)' + CODE.split(' static void Main(string[] args)', 1)[1]
+    tests = tests.replace('Created.All(e=>e.IsDestroyed)&&File.ReadAllBytes(p.statePath).SequenceEqual(snapshot)', 'Created.All(e=>e.IsDestroyed||e.net!=null&&p.OwnedRecord(r,e.net.ID.Value)!=null)&&File.ReadAllBytes(p.statePath).SequenceEqual(snapshot)')
+    tests = tests.replace('real lock failure physically retires own entities without corrupting authoritative snapshot', 'real lock failure retains exact claims or retires unpublished leaves without changing authoritative snapshot')
+    tests = tests.replace('p.OilRigCards.AfterCall=()=>SaveRestore.SaveCreatedTime=SaveRestore.SaveCreatedTime.AddSeconds(1);', 'p.OilRigCards.AfterCall=()=>{before=p.runJournal.Bytes;SaveRestore.SaveCreatedTime=SaveRestore.SaveCreatedTime.AddSeconds(1);};')
+    program = scenes.harness(source) + tests
     with tempfile.TemporaryDirectory(prefix='oil-dispatch-') as directory:
         work = Path(directory)
         (work / 'Program.cs').write_text(program)
