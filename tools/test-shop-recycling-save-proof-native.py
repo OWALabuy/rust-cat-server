@@ -24,6 +24,16 @@ class Review {
  static int At(MethodDefinition m,string type,string name)=>m.Body.Instructions.ToList().FindIndex(i=>Call(i,type,name));
  static bool Has(MethodDefinition m,string type,string name)=>At(m,type,name)>=0;
  static void Main(string[] args){using var game=ModuleDefinition.ReadModule(args[0]);
+ var active=Method(game,"BasePlayer","GetActiveItem");
+ Check(Has(active,"BaseNetworkable","get_isServer")&&Has(active,"ItemContainer","FindItemByUID")&&active.Body.Instructions.Any(i=>Field(i,"BasePlayer","svActiveItemID"))&&active.Body.Instructions.Where(i=>i.Operand is FieldReference f&&f.FieldType.FullName=="ItemContainer").All(i=>Field(i,"PlayerInventory","containerBelt")),"native active-item lookup uses only the current server belt UID, not arbitrary owner containers");
+ var activeRpc=Method(game,"BaseEntity/RPC_Server/IsActiveItem","Test");var ar=activeRpc.Body.Instructions.ToList();
+ Check(At(activeRpc,"BasePlayer","GetActiveItem")>=0&&At(activeRpc,"Item","GetHeldEntity")>At(activeRpc,"BasePlayer","GetActiveItem")&&ar.Skip(At(activeRpc,"Item","GetHeldEntity")).Any(i=>Call(i,"UnityEngine.Object","op_Inequality"))&&ar.Any(i=>Field(i,"BaseNetworkable","parentEntity")),"native held-target RPC requires player parent, active item and exact GetHeldEntity target (player-self target is a separate allowed branch)");
+ foreach(string methodName in new[]{"FindItemByUID","Take"}){
+ var method=Method(game,"PlayerInventory",methodName);var fields=method.Body.Instructions.Where(i=>i.Operand is FieldReference f&&f.DeclaringType.FullName=="PlayerInventory").Select(i=>((FieldReference)i.Operand).Name).Distinct().OrderBy(x=>x).ToArray();
+ var expected=methodName=="FindItemByUID"?new[]{"containerBelt","containerMain","containerWear","loot"}:new[]{"containerBelt","containerMain","containerWear"};
+ Check(fields.SequenceEqual(expected)&&(methodName!="FindItemByUID"||Has(method,"PlayerLoot","FindItem")),"native PlayerInventory."+methodName+" searches only its published three containers"+(methodName=="FindItemByUID"?" and current loot, not all playerOwner containers":""));}
+ var inventories=Method(game,"BasePlayer","GetAllInventories");
+ Check(inventories.Body.Instructions.Where(i=>i.Operand is FieldReference).Select(i=>((FieldReference)i.Operand).FullName).Distinct().OrderBy(x=>x).SequenceEqual(new[]{"ItemContainer PlayerInventory::containerBelt","ItemContainer PlayerInventory::containerMain","ItemContainer PlayerInventory::containerWear"}),"native inventory-provider enumeration exposes only main, belt and wear, not private owner-preserving escrow");
  var mark=Method(game,"Item","MarkDirty");
  Check(Has(mark,"ItemContainer","MarkDirty")&&mark.Body.Instructions.Any(i=>Field(i,"Item","parent")),"native Item.MarkDirty propagates to its current parent container");
  var container=Method(game,"ItemContainer","MarkDirty");
