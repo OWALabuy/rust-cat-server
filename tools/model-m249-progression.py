@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 # Confirmed: cap at 20x; one main gun plus donors fits 24 base main slots.
-# Intermediate multipliers, donor counts and fees remain a design proposal.
+# Current donor schedule is confirmed for first trial; fees remain a proposal.
 MAIN_SLOTS = 24
 LEVELS = ((2, 2, 300), (3, 4, 500), (4, 6, 800), (5, 8, 1200),
           (6, 10, 1800), (8, 14, 2600), (10, 18, 3600), (12, 22, 4500),
@@ -199,7 +199,7 @@ def main():
         chart(args.chart, results)
         print(args.chart)
     else:
-        print(json.dumps(dict(status="20x/24-slot bounds confirmed; intermediate levels and costs proposed", costs=costs(), scenarios=results),
+        print(json.dumps(dict(status="donor schedule and 20x/24-slot bounds confirmed; costs proposed", costs=costs(), scenarios=results),
                          ensure_ascii=False, indent=2))
 
 
