@@ -121,6 +121,7 @@ namespace Oxide.Plugins {
   }
   static LootContainer Crate(ulong id) { var c=new LootContainer(); if(id!=0)c.net=new Net{ID=new NetID{Value=id}};return c; }
   static void Fresh() { Oxide.Core.Interface.Oxide.DataFileSystem=new Oxide.Core.Store();UnityEngine.Random.value=.05f;UnityEngine.Object.Objects.Clear();TerrainMeta.Path=new TerrainPath(); }
+ static void GrowPolicyJournal(RecordJournal journal,string key,object record){var body=Newtonsoft.Json.Linq.JObject.FromObject(record);body["fixture_padding"]=new string('x',60000);while(journal.Bytes<4L*1024*1024)journal.Append(key,body);}
   public static void Main() {
    Fresh(); var p=Start(false);Check(p.CreateCard("easy")==null && !p.IsReady(),"disabled creates nothing");
    var snapshot=p.GetCardSkins();Check(snapshot!=null&&snapshot.Count==4,"disabled read-only skin API remains available");
@@ -271,6 +272,9 @@ namespace Oxide.Plugins {
    var corrupt=Crate(901);recovered.RegisterEventCrate(corrupt,"corrupt","oilrig","hard");
    string journal=System.IO.Path.Combine(Oxide.Core.Interface.Oxide.DataDirectory,"OilRigCards/ledger.journal");var bytes=System.IO.File.ReadAllBytes(journal);bytes[9]^=1;System.IO.File.WriteAllBytes(journal,bytes);
    var corruptSnapshotBytes=System.IO.File.ReadAllBytes(recovered.LedgerPath);Check(!Start().IsReady()&&System.IO.File.ReadAllBytes(recovered.LedgerPath).SequenceEqual(corruptSnapshotBytes),"complete corrupt journal closes service without overwriting snapshot");
+{
+ Fresh();var policy=Start();var policyRecord=new Record{Key="policy-current",Fingerprint="retired",State="miss",Source="wild_locked",Roll=.9};policy.ledger.Records.Add(policyRecord.Key,policyRecord);Check(policy.PersistRecord(policyRecord),"policy card receipt appended");string policySnapshot=policy.LedgerPath,policyJournal=System.IO.Path.Combine(Oxide.Core.Interface.Oxide.DataDirectory,"OilRigCards/ledger.journal");var policyOriginal=System.IO.File.ReadAllBytes(policySnapshot);long small=policy.cardJournal.Bytes;for(int n=0;n<2000;n++)policy.OnServerSave();Check(policy.cardJournal.Bytes==small&&System.IO.File.ReadAllBytes(policySnapshot).SequenceEqual(policyOriginal),"2000 card server saves retain small confirmed receipt journal");GrowPolicyJournal(policy.cardJournal,policyRecord.Key,policyRecord);policy.OnServerSave();Check(policy.cardJournal.Bytes==0&&policy.ready&&Start().ledger.Records.ContainsKey(policyRecord.Key),"card threshold checkpoint and cold replay preserve no-reroll receipt");GrowPolicyJournal(policy.cardJournal,policyRecord.Key,policyRecord);var policyFull=System.IO.File.ReadAllBytes(policyJournal);policyOriginal=System.IO.File.ReadAllBytes(policySnapshot);System.IO.Directory.CreateDirectory(policySnapshot+".new");policy.OnServerSave();Check(!policy.ready&&System.IO.File.ReadAllBytes(policyJournal).SequenceEqual(policyFull)&&System.IO.File.ReadAllBytes(policySnapshot).SequenceEqual(policyOriginal),"actual card threshold snapshot failure preserves authoritative receipt files");System.IO.Directory.Delete(policySnapshot+".new");var policyRepaired=Start();Check(policyRepaired.ledger.Records.ContainsKey(policyRecord.Key),"card threshold failure repairs without reroll");policyRepaired.PersistRecord(policyRepaired.ledger.Records[policyRecord.Key]);policyRepaired.Unload();Check(policyRepaired.cardJournal.Bytes==0,"card unload still seals a small durable journal");
+ }
    Console.WriteLine("PASS "+checks+" production-source behavior checks (game doubles; not live acceptance)");
   }
  }

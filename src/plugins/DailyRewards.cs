@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Daily Rewards", "OWALabuy", "0.6.0")]
+    [Info("Daily Rewards", "OWALabuy", "0.6.1")]
     [Description("Daily sign-in, playtime rewards and a free draw in one panel.")]
     public class DailyRewards : RustPlugin
     {
@@ -494,12 +494,28 @@ namespace Oxide.Plugins
             if (!CommitDailyActors(dirtyActors.Take(32).ToArray())) return;
             ScheduleDailyFlush();
         }
-        private void CheckpointDaily()
+        private void ClearDailyDirty()
+        {
+            dirtyActors.Clear(); dirtyRecords.Clear(); dirtyClaims.Clear(); dirtyTickets.Clear(); dirtyEventClaims.Clear(); dirtyEventWipes.Clear();
+        }
+        private void CheckpointDaily(bool force = false)
         {
             if (dailyStorageFailed || dailyJournal == null || data == null) return;
-            while (dirtyActors.Count > 0) if (!CommitDailyActors(dirtyActors.Take(32).ToArray())) return;
-            if (!SaveDailyMeta()) return;
-            try { dailyJournal.Checkpoint(WriteDailySnapshot); }
+            try
+            {
+                // Preserve the original save boundary. Large bursts retain one atomic
+                // snapshot instead of synchronously issuing up to 128 fsync batches.
+                if (force || dirtyActors.Count > 128 || dailyJournal.Bytes >= 4L * 1024 * 1024)
+                { dailyJournal.Checkpoint(WriteDailySnapshot, true); ClearDailyDirty(); return; }
+                while (dirtyActors.Count > 0)
+                {
+                    if (!CommitDailyActors(dirtyActors.Take(32).ToArray())) return;
+                    if (dailyJournal.Bytes >= 4L * 1024 * 1024)
+                    { dailyJournal.Checkpoint(WriteDailySnapshot, true); ClearDailyDirty(); return; }
+                }
+                if (!SaveDailyMeta()) return;
+                if (dailyJournal.Bytes >= 4L * 1024 * 1024) dailyJournal.Checkpoint(WriteDailySnapshot, true);
+            }
             catch (Exception ex) { FailDailyStorage(ex); }
         }
         private Settings settings;
@@ -776,7 +792,7 @@ namespace Oxide.Plugins
         {
             foreach (var player in BasePlayer.activePlayerList) if (player != null)
             { CuiHelper.DestroyUi(player, Panel); CuiHelper.DestroyUi(player, EventPanel); }
-            CheckpointDaily();
+            CheckpointDaily(true);
             ready = false; dailyFlushScheduled = false; ClearDailyDeliveries(); checkedEconomics = null;
         }
 

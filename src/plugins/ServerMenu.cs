@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Server Menu", "OWALabuy", "0.4.3")]
+    [Info("Server Menu", "OWALabuy", "0.4.4")]
     [Description("A bilingual player menu connecting existing server features.")]
     public class ServerMenu : RustPlugin
     {
@@ -174,9 +174,11 @@ namespace Oxide.Plugins
             }
             catch (Exception e) { dataReady = false; PrintError("Menu storage locked; original files retained: " + e.Message); return false; }
         }
-        private void OnServerSave()
+        private void OnServerSave() => CheckpointMenu();
+        private void CheckpointMenu(bool force = false)
         {
             if (!dataReady || menuJournal == null || menuJournal.Bytes == 0) return;
+            if (!force && menuJournal.Bytes < 4L * 1024 * 1024) return;
             TrimTransfers(); SaveMenuData();
         }
         private bool ToggleEntry(ulong id)
@@ -274,7 +276,7 @@ namespace Oxide.Plugins
         {
             StopAccountRefresh();
             foreach (var p in BasePlayer.activePlayerList) { Close(p, false); CuiHelper.DestroyUi(p, Entry); RemoveClock(p); }
-            OnServerSave();
+            CheckpointMenu(true);
             sessions.Clear(); languages.Clear(); lastOpen.Clear(); clockTexts.Clear();
         }
         private void OnPluginUnloaded(Plugin plugin)

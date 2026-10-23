@@ -77,6 +77,8 @@ namespace Oxide.Plugins {
   }
   static string FixtureRoot=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"mobile-reward-"+Guid.NewGuid());
   static void Fresh(){Interface.Oxide.DataDirectory=System.IO.Path.Combine(FixtureRoot,Guid.NewGuid().ToString());Interface.Oxide.DataFileSystem=new Oxide.Core.Store();Item.AfterMove=null;Item.OnRemove=null;Item.Removes=0;SaveRestore.WipeId="world-a";World.Seed=1;World.Size=4000;}
+
+ static void GrowPolicyJournal(RecordJournal journal,string key,object record){var body=Newtonsoft.Json.Linq.JObject.FromObject(record);body["fixture_padding"]=new string('x',60000);while(journal.Bytes<4L*1024*1024)journal.Append(key,body);}
   public static void Main(){try{
    var names=new[]{"normal","elite","heavy","hell"};var outputs=new[]{"easy","medium","hard","elite"};
    var counts=new[]{2,3,4,6};var cards=new[]{.20,.25,.30,.35};var signals=new[]{.05,.08,.10,.12};
@@ -245,7 +247,10 @@ namespace Oxide.Plugins {
    p.OilRigCards.AfterCall=(name,item)=>{item.parent=foreign;foreign.itemList.Add(item);throw new Exception("framework catches this after transfer");};
    Check(!p.GrantCompletion("swallowed-factory","normal",boxes)&&foreign.itemList.Count==1&&!p.GrantCompletion("swallowed-factory","normal",boxes)&&p.OilRigCards.Created.Count==1,"framework-swallowed exception after allocation and transfer cannot reopen hot retry");
    p=Start();Check(!p.GrantCompletion("swallowed-factory","normal",boxes)&&p.OilRigCards.Created.Count==0&&foreign.itemList.Count==1,"real cold replay blocks second reward when framework hid first allocation behind null");
-   Console.WriteLine("PASS: "+checks+" actual-source mobile reward behavior checks; not game acceptance.");
+   {
+ Fresh();var policy=Start();var policyBoxes=Boxes();Seed(policy,"policy-current",policyBoxes);var one=policy.ledger.Events["policy-current"];string snapshotPath=Path.Combine(Interface.Oxide.DataDirectory,DataFile+".json"),policyJournalPath=Path.ChangeExtension(snapshotPath,".journal");var original=File.ReadAllBytes(snapshotPath);long small=policy.rewardJournal.Bytes;for(int n=0;n<2000;n++)policy.OnServerSave();Check(policy.rewardJournal.Bytes==small&&File.ReadAllBytes(snapshotPath).SequenceEqual(original),"2000 production mobile reward saves retain small durable receipts without full history");GrowPolicyJournal(policy.rewardJournal,"policy-current",one);policy.OnServerSave();Check(policy.rewardJournal.Bytes==0&&!policy.storageFailed&&Start().ledger.Events.ContainsKey("policy-current"),"mobile reward threshold checkpoint and cold replay preserve receipt");GrowPolicyJournal(policy.rewardJournal,"policy-current",one);var policyFull=File.ReadAllBytes(policyJournalPath);original=File.ReadAllBytes(snapshotPath);Directory.CreateDirectory(snapshotPath+".tmp");policy.OnServerSave();Check(policy.storageFailed&&File.ReadAllBytes(policyJournalPath).SequenceEqual(policyFull)&&File.ReadAllBytes(snapshotPath).SequenceEqual(original),"actual mobile reward threshold snapshot fault preserves both files");Directory.Delete(snapshotPath+".tmp");Check(Start().ledger.Events.ContainsKey("policy-current"),"mobile receipt survives real threshold failure and repair");
+ }
+ Console.WriteLine("PASS: "+checks+" actual-source mobile reward behavior checks; not game acceptance.");
   }finally{if(Directory.Exists(FixtureRoot))Directory.Delete(FixtureRoot,true);}}
  }
 }

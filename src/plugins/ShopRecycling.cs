@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.3.3")]
+    [Info("Shop Recycling", "OWALabuy", "0.3.4")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -563,7 +563,7 @@ namespace Oxide.Plugins
                     method.GetParameters().Length == 1 && method.GetParameters()[0].ParameterType == typeof(BinaryWriter) &&
                     method.DeclaringType.GetCustomAttributesData().Any(attribute => attribute.AttributeType.Name == "InfoAttribute" &&
                         attribute.ConstructorArguments.Count == 3 && (Equals(attribute.ConstructorArguments[2].Value, "0.5.12") ||
-                        Equals(attribute.ConstructorArguments[2].Value, "0.5.13")));
+                        Equals(attribute.ConstructorArguments[2].Value, "0.5.13") || Equals(attribute.ConstructorArguments[2].Value, "0.5.14")));
             };
             return patches.Prefixes.All(patch => allowed(patch, "prefix")) && patches.Postfixes.All(patch => allowed(patch, "postfix")) &&
                 patches.Finalizers.All(patch => allowed(patch, "finalizer")) && patches.Transpilers.Count == 0;

@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShower", "OWALabuy", "1.1.3")]
+    [Info("MeteorShower", "OWALabuy", "1.1.4")]
     [Description("PVE meteor showers with giant finite ore, diagonal flight and public reward crates.")]
     public sealed partial class MeteorShower : RustPlugin
     {
@@ -449,7 +449,7 @@ namespace Oxide.Plugins
             // Cancel/refund known pending C4 before removing the patches; never invoke native explosions.
             foreach (var node in nodes.Values.ToArray()) RemoveNode(node);
             if (eventLoaded) SaveEventState(); // Keep already-earned crates alive until their original deadline on a normal reload.
-            OnServerSave();
+            CheckpointMeteorAudit(true);
             actors.Clear();
             harmony?.UnpatchAll(PatchId);
             if (ReferenceEquals(instance, this)) instance = null;
@@ -825,9 +825,11 @@ namespace Oxide.Plugins
             }
             catch (Exception ex) { auditReady = false; auditStorageFailed = true; PrintError("Reward audit write failed: " + ex.Message); return false; }
         }
-        private void OnServerSave()
+        private void OnServerSave() => CheckpointMeteorAudit();
+        private void CheckpointMeteorAudit(bool force = false)
         {
             if (!settings.Rewards || auditJournal == null || auditStorageFailed) return;
+            if (!force && auditJournal.Bytes < 4L * 1024 * 1024) return;
             try { auditJournal.Checkpoint(WriteAuditSnapshot); }
             catch (Exception ex) { auditReady = false; auditStorageFailed = true; PrintError("Reward audit checkpoint failed: " + ex.Message); }
         }

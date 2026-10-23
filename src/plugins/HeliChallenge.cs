@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.2.11")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.12")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
@@ -334,7 +334,7 @@ namespace Oxide.Plugins
             }
             return true; // Existing loot only. No custom reroll or optional reward replay.
         }
-        private void OnServerSave() { CheckpointHeliState(); }
+        private void OnServerSave() { if (lootJournal != null && lootJournal.Bytes >= 4L * 1024 * 1024) CheckpointHeliState(); }
         private void PruneLootEntities()
         {
             foreach (var id in state.LootEntities.Keys.ToArray())

@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Portable Mini", "OWALabuy", "0.4.0")]
+    [Info("Portable Mini", "OWALabuy", "0.4.1")]
     [Description("Personal minicopters with owner recall and persistent stowed contents.")]
     public class PortableMini : RustPlugin
     {
@@ -232,24 +232,72 @@ namespace Oxide.Plugins
             SaveDataNow(0, true);
         }
 
-        private void OnServerSave()
+        private static bool SameMiniItems(List<ItemState> a, List<ItemState> b)
         {
-            if (data == null) return;
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null || a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+            {
+                var x = a[i]; var y = b[i];
+                if (x == null || y == null) return false;
+                if (x.Id != y.Id || x.Amount != y.Amount || x.Position != y.Position || x.Skin != y.Skin ||
+                    !x.Condition.Equals(y.Condition) || !x.MaxCondition.Equals(y.MaxCondition) || !x.Fuel.Equals(y.Fuel) ||
+                    x.BlueprintTarget != y.BlueprintTarget || x.Name != y.Name || x.Text != y.Text || x.Flags != y.Flags ||
+                    x.DataInt != y.DataInt || !x.DataFloat.Equals(y.DataFloat) || !SameMiniItems(x.Contents, y.Contents)) return false;
+            }
+            return true;
+        }
+        private static bool SameMiniCapture(MiniState a, MiniState b)
+        {
+            if (a.Skin != b.Skin || !a.Health.Equals(b.Health) || a.Containers == null || b.Containers == null || a.Containers.Count != b.Containers.Count) return false;
+            for (int i = 0; i < a.Containers.Count; i++)
+                if (a.Containers[i] == null || b.Containers[i] == null || a.Containers[i].Key != b.Containers[i].Key || !SameMiniItems(a.Containers[i].Items, b.Containers[i].Items)) return false;
+            return true;
+        }
+        private bool CommitMiniCaptures(Dictionary<string, object> batch)
+        {
+            if (batch.Count == 0) return true;
+            try { stateJournal.Append(batch); batch.Clear(); return true; }
+            catch (Exception e) { storageFailed = true; serverReady = false; PrintError("Aircraft capture save failed: " + e); return false; }
+        }
+        private void OnServerSave() => SaveActiveMiniCaptures();
+        private void SaveActiveMiniCaptures(bool force = false)
+        {
+            if (data == null || storageFailed || stateJournal == null) return;
+            bool snapshot = force || stateJournal.Bytes >= 4L * 1024 * 1024;
+            var batch = new Dictionary<string, object>(); int batchBytes = 512;
             foreach (var pair in live)
             {
                 if (pair.Value == null || pair.Value.IsDestroyed) continue;
                 MiniState state;
                 if (!data.Players.TryGetValue(pair.Key, out state)) continue;
-                Capture(pair.Value, state);
+                var captured = new MiniState(); Capture(pair.Value, captured);
+                if (SameMiniCapture(state, captured)) continue;
+                state.Skin = captured.Skin; state.Health = captured.Health; state.Containers = captured.Containers;
+                if (snapshot) continue;
+                var frozen = Newtonsoft.Json.Linq.JToken.FromObject(state);
+                int bytes = Encoding.UTF8.GetByteCount(frozen.ToString(Formatting.None)) + 128;
+                if (bytes + 512 > 512 * 1024) { snapshot = true; batch.Clear(); continue; }
+                if (batch.Count >= 64 || batchBytes + bytes > 512 * 1024)
+                {
+                    if (!CommitMiniCaptures(batch)) return;
+                    if (stateJournal.Bytes >= 4L * 1024 * 1024) { snapshot = true; continue; }
+                    batchBytes = 512;
+                }
+                string owner = pair.Key.ToString(CultureInfo.InvariantCulture);
+                batch.Add("p:" + owner, frozen);
+                batch.Add("s:" + owner, data.StowPreferences.TryGetValue(pair.Key, out var seconds) ? (object)seconds : null);
+                batchBytes += bytes;
             }
-            SaveDataNow(0, live.Count > 0);
+            if (snapshot) SaveDataNow(0, true);
+            else if (CommitMiniCaptures(batch) && stateJournal.Bytes >= 4L * 1024 * 1024) SaveDataNow(0, true);
         }
 
         private void Unload()
         {
             stopping = true; pollRemaining = 0;
             // Leave active aircraft in the world on plugin reload. Server saves preserve them.
-            OnServerSave();
+            SaveActiveMiniCaptures(true);
         }
 
         [ChatCommand("mini")]

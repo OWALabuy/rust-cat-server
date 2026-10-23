@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.4.3")]
+    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.4.4")]
     [Description("Difficulty pools, private raid territories and Economics purchases for the GPL free RaidableBases.")]
     public class KittyRaidExtensions : RustPlugin
     {
@@ -326,7 +326,7 @@ namespace Oxide.Plugins
         }
         private void OnServerSave()
         {
-            if (ledgerFailed || purchaseJournal == null) return;
+            if (ledgerFailed || purchaseJournal == null || purchaseJournal.Bytes < 4L * 1024 * 1024) return;
             try { SaveLedger(); } catch (Exception ex) { PrintError("Purchase checkpoint failed: " + ex); }
         }
 
@@ -972,7 +972,7 @@ namespace Oxide.Plugins
             foreach (var entity in protectedDrops.Keys.ToArray())
                 if (entity != null && !entity.IsDestroyed) entity.Kill();
             protectedDrops.Clear();
-            OnServerSave();
+            if (!ledgerFailed && purchaseJournal != null) try { SaveLedger(); } catch (Exception ex) { PrintError("Purchase checkpoint failed: " + ex); }
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.

@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Oil Rig Cards", "OWALabuy", "0.2.0")]
+    [Info("Oil Rig Cards", "OWALabuy", "0.2.1")]
     [Description("Explicit-source, at-most-once card overlays for PVE events. Disabled by default.")]
     public class OilRigCards : RustPlugin
     {
@@ -146,7 +146,7 @@ namespace Oxide.Plugins
         }
         private void OnServerSave()
         {
-            if (!ready) return;
+            if (!ready || cardJournal == null || cardJournal.Bytes < 4L * 1024 * 1024) return;
             try { Save(); } catch (Exception ex) { ready = false; PrintError("Card checkpoint failed; locked: " + ex.Message); }
         }
         private bool Enabled => ready && settings.Enabled;
@@ -486,7 +486,11 @@ namespace Oxide.Plugins
             else QueueNativeOverlay(crate, source);
         }
         private void OnEntityKill(LootContainer crate) { if (crate != null) { pending.Remove(crate); live.Remove(crate); observedNative.Remove(crate); queuedNative.Remove(crate); } }
-        private void Unload() { OnServerSave(); ready = false; pending.Clear(); live.Clear(); observedNative.Clear(); queuedNative.Clear(); }
+        private void Unload()
+        {
+            if (ready) try { Save(); } catch (Exception ex) { ready = false; PrintError("Card checkpoint failed; locked: " + ex.Message); }
+            ready = false; pending.Clear(); live.Clear(); observedNative.Clear(); queuedNative.Clear();
+        }
         [ChatCommand("oilrigcard.test")]
         private void TestCard(BasePlayer player, string command, string[] args)
         {

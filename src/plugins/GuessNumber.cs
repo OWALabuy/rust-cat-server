@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Guess Number", "OWALabuy", "0.2.0")]
+    [Info("Guess Number", "OWALabuy", "0.2.1")]
     [Description("Timed public-chat number game with a weighted item prize pool.")]
     public class GuessNumber : RustPlugin
     {
@@ -179,7 +179,7 @@ namespace Oxide.Plugins
             SaveData();
         }
 
-        private void OnServerSave() => SaveData();
+        private void OnServerSave() { if (claimJournal != null && claimJournal.Bytes >= 4L * 1024 * 1024) SaveData(); }
 
         private void Tick()
         {

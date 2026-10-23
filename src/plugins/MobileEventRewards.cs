@@ -9,7 +9,7 @@ using Oxide.Core.Plugins;
 
 namespace Oxide.Plugins
 {
-    [Info("MobileEventRewards", "Rust PVE", "0.2.1")]
+    [Info("MobileEventRewards", "Rust PVE", "0.2.2")]
     [Description("At-most-once completion rewards for the independently implemented mobile PVE events.")]
     public class MobileEventRewards : RustPlugin
     {
@@ -210,7 +210,7 @@ namespace Oxide.Plugins
             try { rewardJournal.Checkpoint(sequence => { ledger.Sequence = sequence; WriteRewardSnapshot(DataFile, ledger); }, force); return true; }
             catch (Exception ex) { ready = false; storageFailed = true; PrintError("Reward checkpoint failed; rewards locked: " + ex.Message); return false; }
         }
-        private void OnServerSave() { CheckpointRewards(); }
+        private void OnServerSave() { if (rewardJournal != null && rewardJournal.Bytes >= 4L * 1024 * 1024) CheckpointRewards(); }
         [ConsoleCommand("mobilerewards.status")]
         private void RewardStatus(ConsoleSystem.Arg arg)
         {
