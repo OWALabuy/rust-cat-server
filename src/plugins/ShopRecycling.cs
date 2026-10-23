@@ -555,14 +555,15 @@ namespace Oxide.Plugins
                         kind == "postfix" && method.Name == nameof(BankMovePostfix) || kind == "finalizer" && method.Name == nameof(BankMoveFinalizer)) ||
                         target.Name == "WriteHeader" && kind == "prefix" && method.Name == nameof(BankHeaderPrefix) ||
                         target.Name == "WriteEntities" && (kind == "prefix" && method.Name == nameof(BankEntitiesPrefix) || kind == "postfix" && method.Name == nameof(BankEntitiesPostfix));
-                // This installed Zao version observes the same buffer without changing
-                // its count/result. Future or unknown wrappers retain all receipts.
+                // These audited Zao versions share the unchanged shutdown observer;
+                // it does not change the buffer/count. Unknown wrappers retain receipts.
                 return kind == "postfix" && target.Name == "WriteEntities" && target.DeclaringType == typeof(SaveRestore) &&
                     patch.owner == "kitty.zaopills.respawn-shutdown" && method != null && method.IsStatic && method.ReturnType == typeof(void) &&
                     method.DeclaringType?.FullName == "Oxide.Plugins.ZaoPills" && method.Name == "RespawnShutdownBankWritten" &&
                     method.GetParameters().Length == 1 && method.GetParameters()[0].ParameterType == typeof(BinaryWriter) &&
                     method.DeclaringType.GetCustomAttributesData().Any(attribute => attribute.AttributeType.Name == "InfoAttribute" &&
-                        attribute.ConstructorArguments.Count == 3 && Equals(attribute.ConstructorArguments[2].Value, "0.5.12"));
+                        attribute.ConstructorArguments.Count == 3 && (Equals(attribute.ConstructorArguments[2].Value, "0.5.12") ||
+                        Equals(attribute.ConstructorArguments[2].Value, "0.5.13")));
             };
             return patches.Prefixes.All(patch => allowed(patch, "prefix")) && patches.Postfixes.All(patch => allowed(patch, "postfix")) &&
                 patches.Finalizers.All(patch => allowed(patch, "finalizer")) && patches.Transpilers.Count == 0;
