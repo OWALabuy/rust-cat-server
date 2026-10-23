@@ -1148,6 +1148,20 @@ namespace Oxide.Plugins
         private Vector3 Center => Current == null ? Vector3.zero : new Vector3(Current.X, Current.Y, Current.Z);
         private Vector3 TrainCenter() => Current.Cars.Select(Entity).Where(e => e != null).Select(e => e.transform.position).Aggregate(Vector3.zero, (a,b) => a+b) / Current.Cars.Count;
         private bool Fighter(BasePlayer p) => p != null && !p.IsNpc && Current != null && Rules.Fighter(Current.Members.Contains(p.userID), p.IsConnected, !p.IsDead(), p.IsSleeping(), Vector3.Distance(p.transform.position, Center));
+
+        private bool HasPresentFighter()
+        {
+            var run = Current; if (run == null) return false;
+            // Native FindByID uses activePlayerLookup.TryGetValue, not an online-player scan.
+            // Freeze only this encounter's confirmed members across external zone queries.
+            foreach (ulong id in run.Members.ToArray())
+            {
+                if (!ReferenceEquals(Current, run)) return false;
+                var player = BasePlayer.FindByID(id);
+                if (player != null && Fighter(player) && ReferenceEquals(Current, run)) return true;
+            }
+            return false;
+        }
         private bool ClaimAttack(BasePlayer p, BaseEntity target, HitInfo hit)
         {
             if (Current?.Phase == Phase.Patrol && Current.PatrolSeconds + Math.Max(0,Now-lastTick) >= 3600) return false;
@@ -1433,7 +1447,7 @@ namespace Oxide.Plugins
                 else if (Current.Phase == Phase.Combat)
                 {
                     StopTrain(); TrySettlement();
-                    if (Rules.ReturnToPatrol(Current, now, BasePlayer.activePlayerList.Any(Fighter), MobileEventCombat?.Call("HasPendingBossDeath",Current.Id) is bool pendingDeath && pendingDeath))
+                    if (Rules.ReturnToPatrol(Current, now, HasPresentFighter(), MobileEventCombat?.Call("HasPendingBossDeath",Current.Id) is bool pendingDeath && pendingDeath))
                     {
                         foreach (var c in TrainClaims(Current.Id).Where(c => c.Kind != Kind.Corpse && c.Kind != Kind.Bag && !c.Dead)) { c.Members.Clear(); MarkTrainClaim(c); }
                         Save(); if(!SyncCombat()) return; UpdateDefences(); UpdateMarkers(); PrintToChat("装甲列车解除归属并重新巡逻，剩余守军与炮塔不重生、不回血。");

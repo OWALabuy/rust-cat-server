@@ -619,7 +619,7 @@ namespace Oxide.Plugins
                 else if (Current.Phase == Phase.Battle)
                 {
                     ScanFailedCoverStates();
-                    if (Rules.Release(Current, now, BasePlayer.activePlayerList.Any(Fighter), MobileEventCombat.Call("HasPendingBossDeath", Current.Id) is bool pendingDeath && pendingDeath))
+                    if (Rules.Release(Current, now, HasPresentFighter(), MobileEventCombat.Call("HasPendingBossDeath", Current.Id) is bool pendingDeath && pendingDeath))
                     {
                         if (!Save() || !SyncCombat(true)) { Finish("无法同步解除归属"); return; } UpdateMarkers(); PrintToChat("装甲车队解除归属，存活守军正在回车；重新巡逻后可认领。");
                     }
@@ -2814,6 +2814,20 @@ namespace Oxide.Plugins
             return false;
         }
         private bool Fighter(BasePlayer p) => !cleaning && healthy && Current != null && Current.Phase == Phase.Battle && p != null && !p.IsNpc && p.IsConnected && !p.IsDead() && Current.Members.Contains(p.userID) && Vector3.Distance(p.transform.position, center) <= 150;
+
+        private bool HasPresentFighter()
+        {
+            var run = Current; if (run == null) return false;
+            // Native FindByID uses activePlayerLookup.TryGetValue, not an online-player scan.
+            // Freeze only this encounter's confirmed members across external zone queries.
+            foreach (ulong id in run.Members.ToArray())
+            {
+                if (!ReferenceEquals(Current, run)) return false;
+                var player = BasePlayer.FindByID(id);
+                if (player != null && Fighter(player) && ReferenceEquals(Current, run)) return true;
+            }
+            return false;
+        }
         // Native ThrownWeapon/BaseLauncher set creatorEntity=player; TimedExplosive passes that player as HitInfo.Initiator.
         // Thus this includes native player rockets/grenades/C4, while rejecting automated/unknown sources without OwnerID guessing.
         private bool Direct(BasePlayer p, HitInfo hit) => p != null && !p.IsNpc && p.IsConnected && !p.IsDead() && ReferenceEquals(hit.Initiator, p) && !(hit.WeaponPrefab is BaseVehicle) && !(hit.WeaponPrefab is HotAirBalloon) && hit.damageTypes.Total() > 0;

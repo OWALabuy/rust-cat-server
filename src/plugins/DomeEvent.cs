@@ -645,7 +645,21 @@ namespace Oxide.Plugins
         private bool Inside(BasePlayer p) => p != null && Current != null && ZoneManager != null &&
             ZoneManager.Call("IsPlayerInZone", ZoneId(), p) is bool b && b;
         private bool Member(BasePlayer p) => p != null && Current != null && Current.Members.Contains(p.userID);
-        private bool Fighter(BasePlayer p) => !domeRecovering && p != null && Rules.MayFight(Member(p), p.IsConnected, !p.IsDead(), p.IsSleeping(), Inside(p));
+        private bool Fighter(BasePlayer p) => !domeRecovering && p != null && Member(p) && p.IsConnected && !p.IsDead() && !p.IsSleeping() && Inside(p);
+
+        private bool HasPresentFighter()
+        {
+            var run = Current; if (run == null) return false;
+            // Native FindByID uses activePlayerLookup.TryGetValue, not an online-player scan.
+            // Freeze only this encounter's confirmed members across external zone queries.
+            foreach (ulong id in run.Members.ToArray())
+            {
+                if (!ReferenceEquals(Current, run)) return false;
+                var player = BasePlayer.FindByID(id);
+                if (player != null && Fighter(player) && ReferenceEquals(Current, run)) return true;
+            }
+            return false;
+        }
         private bool Within(Vector3 p) => monument != null && Vector3.Distance(center, p) <= settings.Layout.Radius;
         private static bool IsBox(Kind k) => k == Kind.InsideBox || k == Kind.TopBox || k == Kind.HeliBox;
         private Claim Find(BaseEntity e)
@@ -758,7 +772,7 @@ namespace Oxide.Plugins
                     { Current.LootWarningSent = true; Save(); Say("活动箱将在2分钟内清理，请及时领取；未取物品将损失，残骸保留。"); }
                     RequireDomeContext(context);
                     double previous = Current.AbsentUntil;
-                    bool expired = Rules.Expired(Current, Now, BasePlayer.activePlayerList.Any(Fighter));
+                    bool expired = Rules.Expired(Current, Now, HasPresentFighter());
                     RequireDomeContext(context);
                     if (expired)
                     { Finish(Current.Phase == Phase.Looting, "活动时间结束，未领取活动箱物品将清理"); return; }
