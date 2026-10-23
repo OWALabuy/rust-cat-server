@@ -5,6 +5,8 @@ using System.IO;
 using System.Text;
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Reflection;
+using HarmonyLib;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Plugins;
@@ -13,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.3.2")]
+    [Info("Shop Recycling", "OWALabuy", "0.3.3")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -59,6 +61,43 @@ namespace Oxide.Plugins
             public string Id, Player, Phase;
             public double Amount, Before, After;
             public List<Line> Lines = new List<Line>();
+            public Escrow Escrow;
+            [JsonIgnore] public long RuntimeRevision;
+        }
+        private sealed class Escrow
+        {
+            public int Version = 1;
+            public string Manifest, Fault;
+            public bool ReturningWhole, SaveObserved, Complete, PlanComplete, ColdReview;
+            public int ReservedBytes;
+            public List<EscrowSource> Sources = new List<EscrowSource>();
+            public List<EscrowReturn> Returns = new List<EscrowReturn>();
+        }
+        private sealed class EscrowSource
+        {
+            public ulong Uid;
+            public string Payload, Body, Container;
+            public int Slot, Amount;
+            public bool Applied;
+            public List<EscrowAmmo> Ammo = new List<EscrowAmmo>();
+            public string ObservedPayload, ObservedBody;
+            public int ObservedAmount;
+            public List<EscrowAmmo> ObservedAmmo;
+        }
+        private sealed class EscrowAmmo
+        {
+            public ulong Uid;
+            public ulong EntityUid;
+            public uint Prefab;
+            public string Kind, Payload, Body;
+            public int Type, Count;
+        }
+        private sealed class EscrowReturn
+        {
+            public ulong Uid, Source;
+            public string Kind, Payload, Target;
+            public int Amount, Slot = -1;
+            public bool Delivered;
         }
         private class Line
         {
@@ -119,6 +158,7 @@ namespace Oxide.Plugins
                 ["Confirm"] = "Recycle for {0} Cat Coins",
                 ["Cancel"] = "Cancel",
                 ["QuoteFailed"] = "Could not preview recycling. Your items were not changed.",
+                ["UnsupportedItem"] = "These items cannot be recycled now. Contact an admin.",
                 ["Expired"] = "The preview expired. Open recycling again.",
                 ["Changed"] = "Items or prices changed. Review the updated preview.",
                 ["Success"] = "Recycling complete: received {0} Cat Coins.",
@@ -133,7 +173,7 @@ namespace Oxide.Plugins
                 ["BalanceOverflow"] = "Your balance cannot accept this amount. Your items were not changed.",
                 ["BalanceCap"] = "Your balance limit would be exceeded. Your items were not changed.",
                 ["DepositFailed"] = "Payment failed. All your items were kept.",
-                ["CreditReview"] = "Payment needs review. Your items were kept. Contact an admin.",
+                ["CreditReview"] = "Payment needs review. Recycling items are held; contact an admin.",
                 ["TransactionReview"] = "Recycling paused and recorded for review. Contact an admin; do not repeat the sale.",
             }, this, "en");
             lang.RegisterMessages(new Dictionary<string, string>
@@ -154,6 +194,7 @@ namespace Oxide.Plugins
                 ["Confirm"] = "确认回收 {0} 猫币",
                 ["Cancel"] = "取消",
                 ["QuoteFailed"] = "回收预览失败，物品未处理。",
+                ["UnsupportedItem"] = "这些物品暂不能回收，请联系管理员。",
                 ["Expired"] = "预览已失效，请重新打开清包。",
                 ["Changed"] = "物品或价格发生变化，请核对新的清包预览。",
                 ["Success"] = "回收成功，到账 {0} 猫币。",
@@ -168,12 +209,13 @@ namespace Oxide.Plugins
                 ["BalanceOverflow"] = "余额无法容纳本次金额，物品未处理。",
                 ["BalanceCap"] = "余额达到上限，物品未处理。",
                 ["DepositFailed"] = "入账失败，物品完整保留。",
-                ["CreditReview"] = "入账结果待核，物品保留，请联系管理员。",
+                ["CreditReview"] = "入账结果待核，回收物品暂存，请联系管理员。",
                 ["TransactionReview"] = "回收未完成，交易已记录待核，请联系管理员；请勿重复出售。",
             }, this, "zh-CN");
         }
         private void Init()
         {
+            AppDomain.CurrentDomain.SetData(EscrowLeaseKey, escrowLease);
             cmd.AddChatCommand(settings.ChatCommand, this, nameof(OpenChat));
             ledgerPath = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
         }
@@ -188,7 +230,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<string, List<ulong>> indexedItems = new Dictionary<string, List<ulong>>();
         private readonly HashSet<string> completedTransactions = new HashSet<string>();
         private RecordJournal transactionJournal;
-        private static bool Completed(Transaction tx) => tx.Phase == "Done" || tx.Phase == "SavedInProcess";
+        private static bool Completed(Transaction tx) => tx.Phase == "Done" || tx.Phase == "SavedInProcess" || tx.Phase == "Cancelled";
         private void UnindexTransaction(Transaction tx)
         {
             if (pendingPlayers.TryGetValue(tx.Player, out var pending)) { pending.Remove(tx.Id); if (pending.Count == 0) pendingPlayers.Remove(tx.Player); }
@@ -207,9 +249,31 @@ namespace Oxide.Plugins
         }
         private void IndexTransaction(Transaction tx)
         {
+            // Validate before removing any existing locks. A rejected operator
+            // transition must not leave a partially reindexed shared UID chain.
+            if (!Completed(tx))
+            {
+                var unique = new HashSet<ulong>();
+                foreach (var line in tx.Lines)
+                {
+                    if (!unique.Add(line.Uid)) throw new Exception("Duplicate item UID within a transaction.");
+                    if (!lockedItems.TryGetValue(line.Uid, out var refs)) continue;
+                    var others = refs.Where(x => x != tx.Id).Select(x => transactionsById[x]).ToList();
+                    if (others.Count == 0) continue;
+                    others.Add(tx);
+                    if (others.Any(x => x.Player != tx.Player || x.Phase != "Paid" || x.Lines.Count != 1))
+                        throw new Exception("Shared recovery UID requires confirmed paid single-item transactions.");
+                    others.Sort((a, b) => b.Lines[0].OriginalAmount.CompareTo(a.Lines[0].OriginalAmount));
+                    for (int i = 1; i < others.Count; i++)
+                        if (!SameRecoveryIdentity(others[0].Lines[0], others[i].Lines[0]) ||
+                            others[i - 1].Lines[0].OriginalAmount - others[i - 1].Lines[0].Amount != others[i].Lines[0].OriginalAmount)
+                            throw new Exception("Ambiguous shared recovery quantity/identity chain.");
+                }
+            }
             bool wasIndexed = indexedItems.ContainsKey(tx.Id), wasPaid = paidPositions.ContainsKey(tx.Id);
             UnindexTransaction(tx);
             transactionsById[tx.Id] = tx;
+            IndexEscrow(tx);
             if (Completed(tx)) { completedTransactions.Add(tx.Id); return; }
             if (!pendingPlayers.TryGetValue(tx.Player, out var pending)) pendingPlayers.Add(tx.Player, pending = new HashSet<string>());
             pending.Add(tx.Id);
@@ -234,7 +298,7 @@ namespace Oxide.Plugins
         }
         private void RebuildTransactions()
         {
-            transactionsById.Clear(); transactionPositions.Clear(); pendingPlayers.Clear(); paidPlayers.Clear(); paidPositions.Clear(); lockedItems.Clear(); lockedItemPlayers.Clear(); indexedItems.Clear(); completedTransactions.Clear();
+            transactionsById.Clear(); transactionPositions.Clear(); pendingPlayers.Clear(); paidPlayers.Clear(); paidPositions.Clear(); lockedItems.Clear(); lockedItemPlayers.Clear(); indexedItems.Clear(); completedTransactions.Clear(); escrowSizes.Clear(); escrowBytes = 0;
             rebuildingTransactions = true;
             try
             {
@@ -242,9 +306,10 @@ namespace Oxide.Plugins
             {
                 if (tx == null || string.IsNullOrEmpty(tx.Id) || transactionsById.ContainsKey(tx.Id) || !ulong.TryParse(tx.Player, out ulong player) || player == 0 ||
                     tx.Lines == null || tx.Lines.Where(x => x != null).Select(x => x.Uid).Distinct().Count() != tx.Lines.Count || tx.Lines.Any(x => x == null || x.Uid == 0 || x.Amount <= 0 || x.OriginalAmount < x.Amount || string.IsNullOrEmpty(x.Shortname)) ||
-                    !new[] { "Prepared", "Crediting", "Paid", "Done", "SavedInProcess", "Review" }.Contains(tx.Phase) ||
+                    !new[] { "Prepared", "Crediting", "Paid", "Done", "SavedInProcess", "Review", "Returning", "Cancelled" }.Contains(tx.Phase) ||
                     double.IsNaN(tx.Amount) || double.IsInfinity(tx.Amount) || tx.Amount <= 0 || double.IsNaN(tx.Before) || double.IsInfinity(tx.Before) || double.IsNaN(tx.After) || double.IsInfinity(tx.After))
                     throw new Exception("Invalid transaction ledger identity or value.");
+                ValidateEscrow(tx);
                 transactionPositions.Add(tx.Id, transactionPositions.Count); IndexTransaction(tx);
             }
             }
@@ -288,6 +353,7 @@ namespace Oxide.Plugins
         {
             if (!transactionPositions.TryGetValue(id, out int index)) return;
             var tx = ledger.Transactions[index]; UnindexTransaction(tx); transactionsById.Remove(id); transactionPositions.Remove(id);
+            if (escrowSizes.TryGetValue(id, out int size)) { escrowSizes.Remove(id); escrowBytes -= size; }
             int last = ledger.Transactions.Count - 1;
             if (index != last) { var moved = ledger.Transactions[last]; ledger.Transactions[index] = moved; transactionPositions[moved.Id] = index; }
             ledger.Transactions.RemoveAt(last);
@@ -322,7 +388,7 @@ namespace Oxide.Plugins
                 if (!Guid.TryParseExact(ledger.Epoch, "N", out _)) throw new Exception("Invalid recycling epoch.");
                 transactionJournal = new RecordJournal(journalPath, ledger.Epoch, ledger.Sequence, ReplayTransaction);
                 RebuildTransactions();
-                if (ledger.Map != null && ledger.Map != map && ledger.Transactions.Any(x => x.Phase == "Crediting" || x.Phase == "Review"))
+                if (ledger.Map != null && ledger.Map != map && ledger.Transactions.Any(x => x.Phase == "Crediting" || x.Phase == "Review" || HasEscrow(x)))
                     throw new Exception("Unresolved previous-world credit; operator review required");
                 if (ledger.Map != map)
                 {
@@ -333,11 +399,13 @@ namespace Oxide.Plugins
                     transactionJournal = new RecordJournal(journalPath, ledger.Epoch, 0, ReplayTransaction);
                 }
                 bool restarted = ledger.Process != System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime().ToString("o");
-                foreach (var tx in ledger.Transactions) if (tx.Phase == "Done") tx.Phase = restarted ? "Paid" : "SavedInProcess";
+                foreach (var tx in ledger.Transactions)
+                    if (tx.Phase == "Done" || restarted && tx.Phase == "SavedInProcess") tx.Phase = restarted ? "Paid" : "SavedInProcess";
                 ledger.Process = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime().ToString("o");
-                ledger.Transactions.RemoveAll(x => x.Phase == "Prepared");
+                ledger.Transactions.RemoveAll(x => x.Phase == "Prepared" && !HasEscrow(x));
                 RebuildTransactions(); transactionJournal.Checkpoint(WriteTransactionSnapshot, true);
                 healthy = ready = true;
+                StartBankObserver();
                 BeginColdRecoveries();
                 foreach (var player in BasePlayer.activePlayerList) RefreshInventoryButton(player);
                 if (settings.InventoryButton.Enabled) timer.Every(settings.InventoryButton.RefreshSeconds, RefreshInventoryButtons);
@@ -358,6 +426,7 @@ namespace Oxide.Plugins
         private void SaveLedger(Transaction tx)
         {
             if (!healthy || transactionJournal == null) throw new IOException("Recycling storage closed.");
+            bankGeneration++; tx.RuntimeRevision++;
             try
             {
                 if (!transactionPositions.ContainsKey(tx.Id)) transactionPositions.Add(tx.Id, ledger.Transactions.Count - 1);
@@ -370,7 +439,7 @@ namespace Oxide.Plugins
         private void RemoveTransaction(Transaction tx)
         {
             if (!healthy) throw new IOException("Recycling storage closed.");
-            try { transactionJournal.Append("t:" + tx.Id, null); RemoveTransactionMemory(tx.Id); }
+            try { bankGeneration++; transactionJournal.Append("t:" + tx.Id, null); RemoveTransactionMemory(tx.Id); }
             catch { healthy = false; throw; }
         }
         private void OnPlayerConnected(BasePlayer player) { NextTick(() => { Recover(player); RefreshInventoryButton(player); }); }
@@ -416,23 +485,294 @@ namespace Oxide.Plugins
             }
             catch (Exception e) { HideInventoryButton(player); PrintError("Inventory button refresh failed: " + e.Message); }
         }
+        // Independent local integration of the same native SaveBuffer/final-bank
+        // observation used by ZaoPills. Never starts, delays or suppresses a save.
+        private const string BankObserverOwner = "owalabuy.shoprecycling.bank-proof";
+        private const int MaximumBankReceipts = 4096, MaximumBankEntities = 2000000;
+        private const long MaximumNativeBankBytes = 2L * 1024 * 1024 * 1024;
+        private Harmony bankObserver;
+        private static ShopRecycling currentBankObserver;
+        private static object currentBankIterator;
+        private static readonly FieldInfo NativeSaveBuffer = AccessTools.Field(typeof(SaveRestore), "SaveBuffer");
+        private long bankGeneration, bankBytesHashed, retiredReceipts;
+        private double maximumBankHashMs;
+        private int bankRetirementGeneration;
+        private sealed class BankObservation
+        {
+            public object Iterator;
+            public BinaryWriter Writer;
+            public string World, Epoch, Path, Hash;
+            public long Generation, Bytes;
+            public int Entities;
+            public Dictionary<string, long> Receipts;
+        }
+        private BankObservation bankObservation;
+        private Queue<KeyValuePair<string, long>> bankRetirements;
+        private string bankRetirementWorld, bankRetirementEpoch;
+        private static string BankWorld() => SaveRestore.SaveCreatedTime == default(DateTime) || string.IsNullOrEmpty(SaveRestore.WipeId) ? null :
+            SaveRestore.WipeId + ":" + SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) + ":" + World.Seed + ":" + World.Size;
+        private static string NativeBankFingerprint(MethodBase method)
+        {
+            // Resolve operands instead of hashing metadata-token bytes: Carbon's
+            // IPlayer injection shifts field tokens without changing this body.
+            var code = PatchProcessor.GetOriginalInstructions(method).ToList();
+            var labels = new Dictionary<System.Reflection.Emit.Label, int>();
+            for (int i = 0; i < code.Count; i++) foreach (var label in code[i].labels) labels.Add(label, i);
+            Func<Type, string> type = t => t?.FullName ?? "-";
+            Func<object, string> operand = value =>
+            {
+                if (value == null) return "-";
+                if (value is System.Reflection.Emit.Label label) return "branch:" + labels[label];
+                if (value is System.Reflection.Emit.Label[] targets) return "switch:" + string.Join(",", targets.Select(x => labels[x]));
+                if (value is FieldInfo field) return "field:" + type(field.DeclaringType) + ":" + field.Name + ":" + type(field.FieldType);
+                if (value is MethodBase call) return "method:" + type(call.DeclaringType) + ":" + call.Name + ":" +
+                    (call is MethodInfo info ? type(info.ReturnType) : "ctor") + ":" + string.Join(",", call.GetParameters().Select(x => type(x.ParameterType))) + ":" +
+                    (call.IsGenericMethod ? string.Join(",", call.GetGenericArguments().Select(type)) : "-");
+                if (value is Type target) return "type:" + type(target);
+                if (value is LocalVariableInfo local) return "local:" + local.LocalIndex + ":" + type(local.LocalType);
+                if (value is ParameterInfo parameter) return "arg:" + parameter.Position + ":" + type(parameter.ParameterType);
+                return value.GetType().FullName + ":" + Convert.ToString(value, CultureInfo.InvariantCulture);
+            };
+            var text = new StringBuilder();
+            foreach (var instruction in code)
+            {
+                text.Append(instruction.opcode.Name).Append('|').Append(operand(instruction.operand)).Append('|');
+                foreach (var block in instruction.blocks) text.Append(block.blockType).Append(':').Append(type(block.catchType)).Append(',');
+                text.Append('\n');
+            }
+            return Digest(Encoding.UTF8.GetBytes(text.ToString()));
+        }
+        private static bool NativeBankPatchesAllowed(MethodBase target)
+        {
+            if (target == null) return false;
+            var patches = Harmony.GetPatchInfo(target);
+            if (patches == null) return true;
+            Func<Patch, string, bool> allowed = (patch, kind) =>
+            {
+                var method = patch.PatchMethod;
+                if (patch.owner == BankObserverOwner && method?.DeclaringType == typeof(ShopRecycling))
+                    return target.Name == "MoveNext" && (kind == "prefix" && method.Name == nameof(BankMovePrefix) ||
+                        kind == "postfix" && method.Name == nameof(BankMovePostfix) || kind == "finalizer" && method.Name == nameof(BankMoveFinalizer)) ||
+                        target.Name == "WriteHeader" && kind == "prefix" && method.Name == nameof(BankHeaderPrefix) ||
+                        target.Name == "WriteEntities" && (kind == "prefix" && method.Name == nameof(BankEntitiesPrefix) || kind == "postfix" && method.Name == nameof(BankEntitiesPostfix));
+                // This installed Zao version observes the same buffer without changing
+                // its count/result. Future or unknown wrappers retain all receipts.
+                return kind == "postfix" && target.Name == "WriteEntities" && target.DeclaringType == typeof(SaveRestore) &&
+                    patch.owner == "kitty.zaopills.respawn-shutdown" && method != null && method.IsStatic && method.ReturnType == typeof(void) &&
+                    method.DeclaringType?.FullName == "Oxide.Plugins.ZaoPills" && method.Name == "RespawnShutdownBankWritten" &&
+                    method.GetParameters().Length == 1 && method.GetParameters()[0].ParameterType == typeof(BinaryWriter) &&
+                    method.DeclaringType.GetCustomAttributesData().Any(attribute => attribute.AttributeType.Name == "InfoAttribute" &&
+                        attribute.ConstructorArguments.Count == 3 && Equals(attribute.ConstructorArguments[2].Value, "0.5.12"));
+            };
+            return patches.Prefixes.All(patch => allowed(patch, "prefix")) && patches.Postfixes.All(patch => allowed(patch, "postfix")) &&
+                patches.Finalizers.All(patch => allowed(patch, "finalizer")) && patches.Transpilers.Count == 0;
+        }
+        private static bool NativeBankChainsAllowed()
+        {
+            var save = AccessTools.Method(typeof(SaveRestore), "Save", new[] { typeof(string), typeof(bool) });
+            var iterator = save?.GetCustomAttribute<System.Runtime.CompilerServices.IteratorStateMachineAttribute>()?.StateMachineType;
+            return iterator != null && NativeBankPatchesAllowed(AccessTools.Method(iterator, "MoveNext")) &&
+                NativeBankPatchesAllowed(AccessTools.Method(typeof(SaveRestore), "WriteHeader", new[] { typeof(BinaryWriter) })) &&
+                NativeBankPatchesAllowed(AccessTools.Method(typeof(SaveRestore), "WriteEntities", new[] { typeof(BinaryWriter) }));
+        }
+        private static string NativeBankChainDescription()
+        {
+            var save = AccessTools.Method(typeof(SaveRestore), "Save", new[] { typeof(string), typeof(bool) });
+            var iterator = save?.GetCustomAttribute<System.Runtime.CompilerServices.IteratorStateMachineAttribute>()?.StateMachineType;
+            var methods = new[] { iterator == null ? null : AccessTools.Method(iterator, "MoveNext"),
+                AccessTools.Method(typeof(SaveRestore), "WriteHeader", new[] { typeof(BinaryWriter) }),
+                AccessTools.Method(typeof(SaveRestore), "WriteEntities", new[] { typeof(BinaryWriter) }) };
+            return string.Join(";", methods.Select(method =>
+            {
+                if (method == null) return "missing-target";
+                var patches = Harmony.GetPatchInfo(method);
+                return method.Name + ":" + (patches == null ? "none" : string.Join(",", patches.Prefixes.Concat(patches.Postfixes).Concat(patches.Transpilers).Concat(patches.Finalizers)
+                    .Select(patch => patch.owner + "/" + patch.PatchMethod?.DeclaringType?.FullName + "." + patch.PatchMethod?.Name)));
+            }));
+        }
+        private void StartBankObserver()
+        {
+            StopBankObserver();
+            try
+            {
+                // Remove any wrapper left by an older compiled plugin instance.
+                new Harmony(BankObserverOwner).UnpatchAll(BankObserverOwner);
+                // Version-specific observation is optional: mismatch retains receipts.
+                if (typeof(SaveRestore).Module.ModuleVersionId.ToString() != "616082a0-36f4-4680-a1ab-efc5766796cc")
+                    throw new Exception("Native bank version does not match the audited layout.");
+                var save = AccessTools.Method(typeof(SaveRestore), "Save", new[] { typeof(string), typeof(bool) });
+                var iterator = save?.GetCustomAttribute<System.Runtime.CompilerServices.IteratorStateMachineAttribute>()?.StateMachineType;
+                if (iterator == null || iterator.Name != "<Save>d__24" || AccessTools.Field(iterator, "strFilename")?.FieldType != typeof(string) || NativeSaveBuffer == null)
+                    throw new Exception("Native bank iterator does not match the audited layout.");
+                var move = AccessTools.Method(iterator, "MoveNext");
+                var header = AccessTools.Method(typeof(SaveRestore), "WriteHeader", new[] { typeof(BinaryWriter) });
+                var entities = AccessTools.Method(typeof(SaveRestore), "WriteEntities", new[] { typeof(BinaryWriter) });
+                if (NativeBankFingerprint(move) != "NyjvCRRVB2dG5Em6xa4y9U5po8dPZzBksksa8HOwj9c=" || NativeBankFingerprint(header) != "ldtjkzDLzk0khSqA2TMUU7TEOnItZMUn4BU/Tji+P+s=" || NativeBankFingerprint(entities) != "IvWFL5046Nr0TDotrLPbjImRKngSYp6w5MHJo06Jo3k=")
+                    throw new Exception("Native complete-bank control flow differs from the audited layout.");
+                if (!NativeBankChainsAllowed()) throw new Exception("Native bank has an unreviewed observer or behavior patch: " + NativeBankChainDescription());
+                bankObserver = new Harmony(BankObserverOwner); currentBankObserver = this;
+                bankObserver.Patch(move,
+                    prefix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankMovePrefix)),
+                    postfix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankMovePostfix)),
+                    finalizer: new HarmonyMethod(typeof(ShopRecycling), nameof(BankMoveFinalizer)));
+                bankObserver.Patch(header,
+                    prefix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankHeaderPrefix)));
+                bankObserver.Patch(entities,
+                    prefix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankEntitiesPrefix)),
+                    postfix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankEntitiesPostfix)));
+            }
+            catch (Exception error)
+            { StopBankObserver(); PrintWarning("Native recycling receipt retirement unavailable; retained evidence is bounded: " + error.Message); }
+        }
+        private void StopBankObserver()
+        {
+            bankRetirementGeneration++; bankObservation = null; bankRetirements = null;
+            if (ReferenceEquals(currentBankObserver, this)) { currentBankObserver = null; currentBankIterator = null; }
+            try { bankObserver?.UnpatchAll(BankObserverOwner); }
+            catch (Exception error) { PrintError("Native bank observer unpatch failed; callbacks are disabled: " + error.Message); }
+            finally { bankObserver = null; }
+        }
+        private static void BankMovePrefix(object __instance, out object[] __state)
+        {
+            var owner = currentBankObserver;
+            __state = new object[] { currentBankIterator, owner };
+            currentBankIterator = __instance;
+        }
+        private static void BankMovePostfix(object __instance, bool __result, object[] __state)
+        {
+            var owner = __state?[1] as ShopRecycling;
+            if (!__result && owner != null && ReferenceEquals(owner, currentBankObserver) && owner.EscrowCurrent()) owner.CompleteBank(__instance);
+        }
+        private static Exception BankMoveFinalizer(object __instance, Exception __exception, object[] __state)
+        {
+            var owner = __state?[1] as ShopRecycling;
+            if (__exception != null && owner != null) owner.bankObservation = null;
+            if (ReferenceEquals(currentBankIterator, __instance)) currentBankIterator = __state?[0];
+            return __exception;
+        }
+        private static void BankHeaderPrefix(BinaryWriter __0) => currentBankObserver?.BeginBank(currentBankIterator, __0);
+        private static void BankEntitiesPrefix(BinaryWriter __0) => currentBankObserver?.BeginBankEntities(__0);
+        private static void BankEntitiesPostfix(BinaryWriter __0, int __result) => currentBankObserver?.EndBankEntities(__0, __result);
+        private void BeginBank(object iterator, BinaryWriter writer)
+        {
+            bankObservation = null;
+            if (!ready || !healthy || !EscrowCurrent() || iterator == null || completedTransactions.Count == 0 || bankRetirements != null) return;
+            try
+            {
+                string world = BankWorld();
+                if (world == null || !RecoveryWorldMatches() || !NativeBankChainsAllowed() || !ReferenceEquals(writer.BaseStream, NativeSaveBuffer.GetValue(null))) return;
+                string path = Path.GetFullPath((string)AccessTools.Field(iterator.GetType(), "strFilename").GetValue(iterator));
+                if (path != Path.GetFullPath(Path.Combine(ConVar.Server.rootFolder, World.SaveFileName))) return;
+                var ids = new Dictionary<string, long>();
+                Func<string, bool> capture = id =>
+                {
+                    if (ids.ContainsKey(id) || !transactionsById.TryGetValue(id, out var tx) || !Completed(tx) ||
+                        HasEscrow(tx) && !tx.Escrow.Complete || EscrowStore().ContainsKey(id)) return false;
+                    ids.Add(id, tx.RuntimeRevision); return ids.Count == MaximumBankReceipts;
+                };
+                // Release the bounded asset obligations first, even beside a large
+                // retained receipt history. Never scan that history to find escrow.
+                foreach (string id in escrowSizes.Keys) if (capture(id)) break;
+                if (ids.Count < MaximumBankReceipts)
+                    foreach (string id in completedTransactions) if (capture(id)) break;
+                if (ids.Count == 0) return;
+                bankObservation = new BankObservation { Iterator = iterator, Writer = writer, World = world, Epoch = ledger.Epoch,
+                    Path = path, Generation = bankGeneration, Receipts = ids, Entities = -1 };
+            }
+            catch (Exception error) { bankObservation = null; PrintWarning("Recycling bank observation rejected: " + error.Message); }
+        }
+        private bool CurrentBank(BankObservation value) => value != null && ready && healthy && EscrowCurrent() && RecoveryWorldMatches() &&
+            value.World == BankWorld() && value.Epoch == ledger.Epoch && value.Generation == bankGeneration && NativeBankChainsAllowed();
+        private void BeginBankEntities(BinaryWriter writer)
+        {
+            try
+            {
+                var value = bankObservation;
+                if (!CurrentBank(value) || !ReferenceEquals(value.Writer, writer)) { bankObservation = null; return; }
+                int count = BaseEntity.saveList.Count;
+                if (count > MaximumBankEntities) { bankObservation = null; return; }
+                value.Entities = count;
+            }
+            catch (Exception error) { bankObservation = null; PrintWarning("Recycling entity-count observation rejected: " + error.Message); }
+        }
+        private static string BankHash(Stream stream)
+        {
+            if (!stream.CanSeek || stream.Length <= 0 || stream.Length > MaximumNativeBankBytes) throw new Exception("Native bank stream exceeds observation bounds.");
+            long position = stream.Position;
+            try { stream.Position = 0; using (var hash = SHA256.Create()) return Convert.ToBase64String(hash.ComputeHash(stream)); }
+            finally { stream.Position = position; }
+        }
+        private void EndBankEntities(BinaryWriter writer, int written)
+        {
+            var value = bankObservation;
+            try
+            {
+                if (!CurrentBank(value) || !ReferenceEquals(value.Writer, writer) || value.Entities < 0 || written != value.Entities ||
+                    !ReferenceEquals(writer.BaseStream, NativeSaveBuffer.GetValue(null))) { bankObservation = null; return; }
+                var clock = System.Diagnostics.Stopwatch.StartNew(); writer.Flush();
+                value.Hash = BankHash(writer.BaseStream); value.Bytes = writer.BaseStream.Length; bankBytesHashed += value.Bytes;
+                maximumBankHashMs = Math.Max(maximumBankHashMs, clock.Elapsed.TotalMilliseconds);
+                if (!CurrentBank(value)) bankObservation = null;
+            }
+            catch (Exception error) { bankObservation = null; PrintWarning("Recycling bank buffer proof rejected: " + error.Message); }
+        }
+        private void CompleteBank(object iterator)
+        {
+            var value = bankObservation; bankObservation = null;
+            try
+            {
+                if (!CurrentBank(value) || !ReferenceEquals(value.Iterator, iterator) || value.Hash == null) return;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                using (var file = new FileStream(value.Path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+                {
+                    file.Flush(true);
+                    if (file.Length != value.Bytes || BankHash(file) != value.Hash) throw new Exception("Final native bank differs from this complete save buffer.");
+                    bankBytesHashed += file.Length;
+                }
+                maximumBankHashMs = Math.Max(maximumBankHashMs, clock.Elapsed.TotalMilliseconds);
+                if (!CurrentBank(value)) return;
+                bankRetirements = new Queue<KeyValuePair<string, long>>(value.Receipts); bankRetirementWorld = value.World; bankRetirementEpoch = value.Epoch;
+                ScheduleBankRetirement(bankRetirementGeneration);
+            }
+            catch (Exception error) { PrintWarning("Recycling receipts retained: " + error.Message); }
+        }
+        private void ScheduleBankRetirement(int generation) => timer.Once(.02f, () => RetireBankReceipts(generation));
+        private void RetireBankReceipts(int generation)
+        {
+            if (generation != bankRetirementGeneration || bankRetirements == null) return;
+            if (!ready || !healthy || !EscrowCurrent() || !RecoveryWorldMatches() || bankRetirementWorld != BankWorld() || bankRetirementEpoch != ledger.Epoch)
+            { bankRetirements = null; return; }
+            if (SaveRestore.IsSaving || !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleBankRetirement(generation); return; }
+            var selected = new List<string>(); var updates = new Dictionary<string, object>();
+            foreach (var pair in bankRetirements.Take(MaximumReceiptBatch))
+                if (transactionsById.TryGetValue(pair.Key, out var tx) && Completed(tx) && tx.RuntimeRevision == pair.Value && !EscrowStore().ContainsKey(pair.Key))
+                { selected.Add(pair.Key); updates.Add("t:" + pair.Key, null); }
+            try
+            {
+                if (updates.Count != 0) transactionJournal.Append(updates);
+                foreach (string id in selected) { RemoveTransactionMemory(id); retiredReceipts++; }
+                for (int i = 0, count = Math.Min(MaximumReceiptBatch, bankRetirements.Count); i < count; i++) bankRetirements.Dequeue();
+                if (bankRetirements.Count == 0) bankRetirements = null; else ScheduleBankRetirement(generation);
+            }
+            catch (Exception error) { healthy = false; bankRetirements = null; PrintError("Native-bank receipt retirement stopped; evidence retained: " + error.Message); }
+        }
         private void OnServerSave()
         {
-            if (!ready || !healthy) return;
-            // Retain completed receipts until a later world save has captured item removal.
-            var captured = new HashSet<string>(completedTransactions);
-            timer.Once(2f, () => RetireSaved(captured));
+            // Observe, never block, native saves. This Carbon hook targets automated
+            // saves, not every public SaveToStream entry; return payload retirement
+            // therefore remains conservative and bounded.
+            foreach (var entry in EscrowStore().Values) if (entry[9] != null) entry[8] = true;
+            // Retirement is authorized only by the native complete-bank observer.
         }
         private void RetireSaved(HashSet<string> captured)
         {
-            if (!ready || !healthy) return;
-            if (SaveRestore.IsSaving) { timer.Once(2f, () => RetireSaved(captured)); return; }
-            bool removed = false;
-            foreach (string id in captured) if (transactionsById.TryGetValue(id, out var tx) && Completed(tx)) { RemoveTransactionMemory(id); removed = true; }
-            try { transactionJournal.Checkpoint(WriteTransactionSnapshot, removed); } catch (Exception e) { healthy = false; PrintError(e.Message); }
+            // Old timer/caller arguments are not evidence of a durable world save.
         }
         private void Unload()
         {
+            StopBankObserver();
+            foreach (var entry in EscrowStore().Values) if (Equals(entry[0], ledger?.Map) && Equals(entry[1], ledger?.Epoch)) entry[8] = true;
+            if (EscrowCurrent()) AppDomain.CurrentDomain.SetData(EscrowLeaseKey, null);
             StopRecoveries();
             ready = false;
             if (healthy) try { transactionJournal?.Checkpoint(WriteTransactionSnapshot); } catch (Exception e) { healthy = false; PrintError(e.Message); }
@@ -626,51 +966,728 @@ namespace Oxide.Plugins
             if (error == null) SendReply(player, Msg("CreditSuccess", player, Payable(lines.Sum(x => x.Amount * x.Unit)).ToString("0.00")) );
             return error;
         }
+        // Detached Items are not in a native save. The journal owns their complete
+        // native payload before detachment; only exact same-process references may
+        // resume automatically. A negative scene lookup never authorizes Item.Load.
+        private const string EscrowStoreKey = "RustPve.ShopRecycling.Escrow.v1";
+        private const string EscrowLeaseKey = "RustPve.ShopRecycling.Lease.v1";
+        private const int MaximumEscrowTransactions = 256, MaximumEscrowBytes = 16 * 1024 * 1024;
+        private const int MaximumEscrowTransactionBytes = 256 * 1024, MaximumEscrowTreeItems = 128;
+        private readonly object escrowLease = new object();
+        private readonly Dictionary<string, int> escrowSizes = new Dictionary<string, int>();
+        private long escrowBytes;
+        // Entry: map, epoch, owner, immutable source manifest, source refs, return refs,
+        // native action receipts, current pure-data plan, save observed, in-flight lease,
+        // private owner-preserving container (never published in the player's inventories).
+        private Dictionary<string, object[]> EscrowStore()
+        {
+            var store = AppDomain.CurrentDomain.GetData(EscrowStoreKey) as Dictionary<string, object[]>;
+            if (store == null) { store = new Dictionary<string, object[]>(); AppDomain.CurrentDomain.SetData(EscrowStoreKey, store); }
+            return store;
+        }
+        private bool EscrowCurrent() => ReferenceEquals(AppDomain.CurrentDomain.GetData(EscrowLeaseKey), escrowLease);
+        private void EnsureEscrowCurrent()
+        {
+            if (!EscrowCurrent() || !ready || !RecoveryWorldMatches()) throw new InvalidOperationException("Escrow instance or world changed.");
+        }
+        private static bool HasEscrow(Transaction tx) => tx.Escrow != null && tx.Escrow.Sources.Count != 0;
+        private static string Digest(byte[] bytes)
+        { using (var hash = SHA256.Create()) return Convert.ToBase64String(hash.ComputeHash(bytes)); }
+        private static string SourceManifest(Escrow escrow)
+            => Digest(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(escrow.Sources.Select(x => new { x.Uid, x.Payload, x.Body, x.Container, x.Slot, x.Amount, x.Ammo }))));
+        private static int EscrowSize(Escrow escrow)
+            => escrow == null ? 0 : escrow.Sources.Sum(x => (x.Payload?.Length ?? 0) + x.Ammo.Sum(a => a.Payload?.Length ?? 0) +
+                (x.ObservedPayload?.Length ?? 0) + (x.ObservedAmmo?.Sum(a => a.Payload?.Length ?? 0) ?? 0)) + escrow.Returns.Sum(x => x.Payload?.Length ?? 0);
+        private static void ValidateEscrow(Transaction tx)
+        {
+            var data = tx.Escrow; if (data == null) return;
+            if (data.Version != 1 || data.Sources == null || data.Returns == null || data.Sources.Count > MaximumEscrowTreeItems ||
+                data.Returns.Count > MaximumEscrowTreeItems || data.ReservedBytes < 0 || data.ReservedBytes > MaximumEscrowTransactionBytes ||
+                EscrowSize(data) > MaximumEscrowTransactionBytes || data.Sources.Count != 0 && EscrowSize(data) > data.ReservedBytes)
+                throw new Exception("Invalid recycling escrow size/version.");
+            if (data.Sources.Count == 0)
+            { if (!data.Complete || data.Returns.Count != 0) throw new Exception("Invalid completed escrow receipt."); return; }
+            if (data.Manifest != SourceManifest(data) || data.Sources.Select(x => x.Uid).Distinct().Count() != data.Sources.Count ||
+                data.Returns.Select(x => x.Uid).Distinct().Count() != data.Returns.Count)
+                throw new Exception("Invalid recycling escrow manifest.");
+            foreach (var source in data.Sources)
+            {
+                if (source.Ammo == null || source.Amount <= 0 || !tx.Lines.Any(x => x.Uid == source.Uid) ||
+                    !new[] { "main", "belt", "wear" }.Contains(source.Container) || source.Payload == null || source.Body == null)
+                    throw new Exception("Invalid recycling source proof.");
+                using (var native = ProtoBuf.Item.Deserialize(Convert.FromBase64String(source.Payload)))
+                    if (native.UID.Value != source.Uid || native.amount != source.Amount) throw new Exception("Native source payload identity mismatch.");
+                if (source.ObservedPayload != null)
+                    using (var native = ProtoBuf.Item.Deserialize(Convert.FromBase64String(source.ObservedPayload)))
+                        if (native.UID.Value != source.Uid || native.amount != source.ObservedAmount || source.ObservedBody == null || source.ObservedAmmo == null)
+                            throw new Exception("Observed native source payload identity mismatch.");
+            }
+            foreach (var receipt in data.Returns)
+            {
+                if (!data.Sources.Any(x => x.Uid == receipt.Source) || !new[] { "original", "remainder", "attachment", "ammo" }.Contains(receipt.Kind) ||
+                    !new[] { "main", "belt", "wear" }.Contains(receipt.Target) || receipt.Amount <= 0)
+                    throw new Exception("Invalid recycling return proof.");
+                using (var native = ProtoBuf.Item.Deserialize(Convert.FromBase64String(receipt.Payload)))
+                    if (native.UID.Value != receipt.Uid || native.amount != receipt.Amount) throw new Exception("Native return payload identity mismatch.");
+            }
+            if (data.Complete && (!data.PlanComplete || data.Returns.Any(x => !x.Delivered) || data.Sources.Any(x => !x.Applied)))
+                throw new Exception("Incomplete recycling asset obligations marked complete.");
+        }
+        private void IndexEscrow(Transaction tx)
+        {
+            if (escrowSizes.TryGetValue(tx.Id, out int old)) { escrowBytes -= old; escrowSizes.Remove(tx.Id); }
+            int size = tx.Escrow == null ? 0 : Math.Max(EscrowSize(tx.Escrow), tx.Escrow.ReservedBytes);
+            if (size != 0) { escrowSizes.Add(tx.Id, size); escrowBytes += size; }
+        }
+        private static void NormalizeBody(ProtoBuf.Item data, bool intrinsic)
+        {
+            data.slot = 0; data.worldEntity = default(NetworkableId); data.heldEntity = default(NetworkableId); data.ammoCount = 0;
+            // The installed pooled protobuf reader alternates absent/empty string
+            // defaults across reuse. Canonicalize equivalent empty values before hashing.
+            if (string.IsNullOrEmpty(data.name)) data.name = null;
+            if (string.IsNullOrEmpty(data.text)) data.text = null;
+            if (string.IsNullOrEmpty(data.streamerName)) data.streamerName = null;
+            if (data.ownership != null) foreach (var owner in data.ownership)
+            { if (string.IsNullOrEmpty(owner.username)) owner.username = null; if (string.IsNullOrEmpty(owner.reason)) owner.reason = null; }
+            if (intrinsic) data.contents = null;
+            else if (data.contents?.contents != null) foreach (var child in data.contents.contents) NormalizeBody(child, false);
+        }
+        private static string NativePayload(Item item, out string body)
+        {
+            // Item.Save clears dirty on the entire tree. Preserve those flags; this
+            // inspection must not suppress normal inventory/client updates.
+            var dirty = new List<KeyValuePair<Item, bool>>(); var pending = new Stack<Item>(); pending.Push(item);
+            while (pending.Count != 0)
+            {
+                var current = pending.Pop(); dirty.Add(new KeyValuePair<Item, bool>(current, current.dirty));
+                if (dirty.Count > MaximumEscrowTreeItems) throw new Exception("Escrow item tree exceeds its limit.");
+                if (current.contents != null) foreach (var child in current.contents.itemList) pending.Push(child);
+            }
+            try
+            {
+                using (var data = item.Save(true, false))
+                {
+                    byte[] payload = data.ToProtoBytes();
+                    if (payload.Length > MaximumEscrowTransactionBytes / 2) throw new Exception("Escrow native payload exceeds its limit.");
+                    // Normalize a deserialized copy: never unlink pooled children or
+                    // instance data which still belongs to the native save result.
+                    using (var copy = ProtoBuf.Item.Deserialize(payload))
+                    {
+                        var children = copy.contents;
+                        try { NormalizeBody(copy, true); body = Digest(copy.ToProtoBytes()); }
+                        finally { copy.contents = children; }
+                    }
+                    return Convert.ToBase64String(payload);
+                }
+            }
+            finally { foreach (var pair in dirty) pair.Key.dirty = pair.Value; }
+        }
+        private static string ContainerName(BasePlayer player, ItemContainer container)
+            => container == player.inventory.containerMain ? "main" : container == player.inventory.containerBelt ? "belt" : container == player.inventory.containerWear ? "wear" : null;
+        private static ItemContainer ReturnContainer(BasePlayer player, string name)
+            => name == "belt" ? player.inventory.containerBelt : name == "wear" ? player.inventory.containerWear : name == "main" ? player.inventory.containerMain : null;
+        private static string HeldPayload(BaseEntity entity, out string body)
+        {
+            using (var message = new ProtoBuf.Entity())
+            {
+                entity.Save(new BaseNetworkable.SaveInfo { forDisk = true, msg = message });
+                byte[] bytes = message.ToProtoBytes();
+                if (bytes.Length > MaximumEscrowTransactionBytes / 2) throw new Exception("Held payload exceeds its limit.");
+                using (var copy = ProtoBuf.Entity.Deserialize(bytes))
+                    body = HeldBody(copy);
+                return Convert.ToBase64String(bytes);
+            }
+        }
+        private static string HeldBody(ProtoBuf.Entity copy)
+        {
+            var network = copy.baseNetworkable; var transform = copy.baseEntity; var parent = copy.parent;
+            try { copy.baseNetworkable = null; copy.baseEntity = null; copy.parent = null; return Digest(copy.ToProtoBytes()); }
+            finally { copy.baseNetworkable = network; copy.baseEntity = transform; copy.parent = parent; }
+        }
+        private static void InspectEscrowTree(Item item, HashSet<ulong> ids, List<EscrowAmmo> ammo, int depth = 0)
+        {
+            if (item == null || !item.IsValid() || item.IsRemoved() || item.uid.Value == 0 || !ids.Add(item.uid.Value) ||
+                ids.Count > MaximumEscrowTreeItems || depth > 16 || item.GetWorldEntity() != null)
+                throw new Exception("Unsupported or ambiguous escrow item tree.");
+            // Nontrivial parent callbacks can move/create associated assets. Do not
+            // enter a paid transaction for a tree whose detachment is unproven.
+            foreach (var mod in item.info.itemMods ?? new ItemMod[0])
+            {
+                var method = mod.GetType().GetMethod("OnParentChanged", new[] { typeof(Item) });
+                if (mod.GetType().Assembly != typeof(ItemMod).Assembly || method == null ||
+                    method.DeclaringType != typeof(ItemMod) && method.DeclaringType != typeof(ItemModEntity) && method.DeclaringType != typeof(ItemModSound))
+                    throw new Exception("Unsupported escrow parent callback: " + mod.GetType().FullName);
+            }
+            var held = item.GetHeldEntity();
+            if (held == null && item.info.itemMods != null && item.info.itemMods.OfType<ItemModEntity>().Any(mod => mod.playerOnlyEntity))
+                throw new Exception("Player equipment has not completed native held initialization.");
+            EscrowAmmo saved = null;
+            if (held is BaseProjectile gun)
+            {
+                if (gun.primaryMagazine == null || gun.primaryMagazine.contents < 0 || gun.primaryMagazine.contents > 10000 ||
+                    gun.primaryMagazine.contents > 0 && gun.primaryMagazine.ammoType == null)
+                    throw new Exception("Unsupported magazine state.");
+                saved = new EscrowAmmo { Uid = item.uid.Value, Kind = "projectile", Type = gun.primaryMagazine.ammoType?.itemid ?? 0, Count = gun.primaryMagazine.contents };
+            }
+            else if (held is FlameThrower flame) saved = new EscrowAmmo { Uid = item.uid.Value, Kind = "flame", Count = flame.ammo };
+            else if (held is Chainsaw saw) saved = new EscrowAmmo { Uid = item.uid.Value, Kind = "chainsaw", Count = saw.ammo };
+            else if (held != null) saved = new EscrowAmmo { Uid = item.uid.Value, Kind = "native" };
+            if (saved != null)
+            {
+                if (held.GetType().Assembly != typeof(BaseEntity).Assembly || held.IsDestroyed || held.net == null) throw new Exception("Unsupported or retired held entity.");
+                saved.EntityUid = held.net.ID.Value; saved.Prefab = held.prefabID;
+                saved.Payload = HeldPayload(held, out string body); saved.Body = body; ammo.Add(saved);
+            }
+            if (item.contents != null) foreach (var child in item.contents.itemList)
+            { if (child.parent != item.contents) throw new Exception("Escrow child parent changed."); InspectEscrowTree(child, ids, ammo, depth + 1); }
+        }
+        private Escrow CaptureEscrow(BasePlayer player, Transaction tx, Dictionary<ulong, Item> items, bool historical = false)
+        {
+            var result = new Escrow(); var all = new HashSet<ulong>();
+            foreach (var line in tx.Lines)
+            {
+                if (!items.TryGetValue(line.Uid, out var item)) continue;
+                if (item.uid.Value != line.Uid || item.info.shortname != line.Shortname || item.skin != line.Skin || (item.name ?? "") != (line.CustomName ?? ""))
+                    throw new Exception("Escrow item identity changed.");
+                var source = new EscrowSource { Uid = line.Uid, Amount = item.amount, Container = ContainerName(player, item.parent), Slot = item.position };
+                // Historical paid items can have moved to another container before
+                // recovery. Fault isolation returns their property to this owner.
+                if (source.Container == null)
+                { if (!historical) throw new Exception("Recycling source left its owner's inventory."); source.Container = "main"; }
+                InspectEscrowTree(item, all, source.Ammo);
+                if (line.Amount < line.OriginalAmount && ((item.contents?.itemList.Count ?? 0) != 0 || source.Ammo.Any(x => x.Kind != "native")))
+                    throw new Exception("Partial escrow requires an ordinary stack.");
+                source.Payload = NativePayload(item, out string body); source.Body = body; result.Sources.Add(source);
+            }
+            if (result.Sources.Count == 0) throw new Exception("No exact source items for escrow.");
+            result.Manifest = SourceManifest(result);
+            // Reserve the full before-image plus the worst-case return before the
+            // first detach/payment; preservation trees never grow during settlement.
+            int slots = items.Values.Sum(PreservationSlotsForItem);
+            int reserved = checked(EscrowSize(result) * 4 + slots * 2048 + tx.Lines.Count * 4096);
+            if (slots > MaximumEscrowTreeItems || reserved > MaximumEscrowTransactionBytes || escrowSizes.Count >= MaximumEscrowTransactions || EscrowStore().Count >= MaximumEscrowTransactions || escrowBytes + reserved > MaximumEscrowBytes)
+                throw new Exception("Recycling escrow capacity reached; operator reconciliation required.");
+            result.ReservedBytes = reserved;
+            return result;
+        }
+        private object[] NewCarrier(BasePlayer player, Transaction tx, Dictionary<ulong, Item> items)
+        {
+            var container = new ItemContainer(); container.ServerInitialize(null, MaximumEscrowTreeItems * 2); container.playerOwner = player;
+            var held = new Dictionary<ulong, BaseEntity>(); var pending = new Stack<Item>(items.Values); int count = 0;
+            while (pending.Count > 0)
+            {
+                var item = pending.Pop(); if (++count > MaximumEscrowTreeItems) throw new Exception("Escrow native reference tree exceeds its bound.");
+                var entity = item.GetHeldEntity(); if (entity != null) held.Add(item.uid.Value, entity);
+                if (item.contents != null) foreach (var child in item.contents.itemList) pending.Push(child);
+            }
+            var entry = new object[] { ledger.Map, ledger.Epoch, tx.Player, tx.Escrow.Manifest, items,
+                new Dictionary<ulong, Item>(), new HashSet<string>(), JsonConvert.SerializeObject(tx.Escrow), false, null, container, held };
+            EscrowStore().Add(tx.Id, entry); return entry;
+        }
+        private object[] Carrier(Transaction tx)
+        {
+            if (!EscrowStore().TryGetValue(tx.Id, out var entry)) return null;
+            if (entry.Length != 12 || !Equals(entry[0], ledger.Map) || !Equals(entry[1], ledger.Epoch) || !Equals(entry[2], tx.Player) || !Equals(entry[3], tx.Escrow.Manifest))
+                throw new Exception("Escrow carrier identity changed.");
+            return entry;
+        }
+        private void SyncCarrier(Transaction tx, object[] entry)
+        { EnsureEscrowCurrent(); tx.Escrow.SaveObserved |= (bool)entry[8]; entry[7] = JsonConvert.SerializeObject(tx.Escrow); }
+        private void SaveEscrow(Transaction tx, object[] entry)
+        { SyncCarrier(tx, entry); SaveLedger(tx); EnsureEscrowCurrent(); }
+        private static void CheckReference(Item item, ulong uid)
+        { if (item == null || item.uid.Value != uid || !item.IsValid() || item.IsRemoved()) throw new Exception("Escrow native identity retired."); }
+        private static string TreeBody(string payload)
+        {
+            using (var data = ProtoBuf.Item.Deserialize(Convert.FromBase64String(payload)))
+            { NormalizeBody(data, false); return Digest(data.ToProtoBytes()); }
+        }
+        private static void ValidateSource(Item item, EscrowSource source, object[] entry)
+        {
+            string current = NativePayload(item, out string body);
+            if (body != (source.ObservedBody ?? source.Body) || TreeBody(current) != TreeBody(source.ObservedPayload ?? source.Payload))
+                throw new Exception("Escrow item tree changed.");
+            ValidateHeld(item, source, entry);
+        }
+        private void DetachEscrow(BasePlayer player, Transaction tx, object[] entry)
+        {
+            var roots = (Dictionary<ulong, Item>)entry[4]; var container = (ItemContainer)entry[10];
+            foreach (var source in tx.Escrow.Sources)
+            {
+                EnsureEscrowCurrent(); if (!roots.TryGetValue(source.Uid, out var item)) continue; CheckReference(item, source.Uid);
+                var previous = item.parent;
+                ValidateHeld(item, source, entry); EnsureEscrowCurrent();
+                DeactivateEscrowTree(player, item, source, entry);
+                CheckReference(item, source.Uid);
+                if (item.parent != previous) throw new Exception("Escrow source moved during deactivation.");
+                if (item.parent != container) item.SetParent(container, player);
+                EnsureEscrowCurrent(); CheckReference(item, source.Uid);
+                if (item.parent != container || !container.itemList.Contains(item) || item.GetWorldEntity() != null || ReferenceEquals(player.GetActiveItem(), item)) throw new Exception("Escrow source was not isolated.");
+                ValidateSource(item, source, entry);
+                EnsureEscrowCurrent(); CheckReference(item, source.Uid);
+                if (item.parent != container || !container.itemList.Contains(item)) throw new Exception("Escrow source moved during validation.");
+            }
+        }
+        private static void ValidateHeld(Item item, EscrowSource source, object[] entry)
+        {
+            var pending = new Stack<Item>(); pending.Push(item);
+            while (pending.Count != 0)
+            {
+                var current = pending.Pop(); var saved = (source.ObservedAmmo ?? source.Ammo).FirstOrDefault(x => x.Uid == current.uid.Value);
+                if (saved != null)
+                {
+                    var held = ExactHeld(current, saved, entry);
+                    if (saved.Kind == "projectile" && held is BaseProjectile gun)
+                    {
+                        if (gun.primaryMagazine == null || (gun.primaryMagazine.ammoType?.itemid ?? 0) != saved.Type || gun.primaryMagazine.contents != saved.Count)
+                            throw new Exception("Original magazine changed.");
+                    }
+                    else if (saved.Kind == "flame" && held is FlameThrower flame) { if (flame.ammo != saved.Count) throw new Exception("Original fuel changed."); }
+                    else if (saved.Kind == "chainsaw" && held is Chainsaw saw) { if (saw.ammo != saved.Count) throw new Exception("Original fuel changed."); }
+                    else if (saved.Kind != "native") throw new Exception("Original held entity is unavailable.");
+                    if (held == null) throw new Exception("Original held entity disappeared.");
+                    HeldPayload(held, out string body); if (body != saved.Body) throw new Exception("Native held state changed.");
+                    if (!ReferenceEquals(ExactHeld(current, saved, entry), held)) throw new Exception("Held identity changed during native save.");
+                }
+                else if (current.GetHeldEntity() != null) throw new Exception("Unexpected held entity appeared after source capture.");
+                if (current.contents != null) foreach (var child in current.contents.itemList) pending.Push(child);
+            }
+        }
+        private static BaseEntity ExactHeld(Item item, EscrowAmmo saved, object[] entry)
+        {
+            CheckReference(item, saved.Uid); var held = item.GetHeldEntity();
+            if (held == null || held.IsDestroyed || held.net == null || held.net.ID.Value != saved.EntityUid || held.prefabID != saved.Prefab ||
+                !((Dictionary<ulong, BaseEntity>)entry[11]).TryGetValue(saved.Uid, out var original) || !ReferenceEquals(held, original))
+                throw new Exception("Original held native identity changed.");
+            return held;
+        }
+        private static BaseEntity ExactRootHeld(Item item, EscrowSource source, object[] entry)
+        {
+            var saved = (source.ObservedAmmo ?? source.Ammo).FirstOrDefault(x => x.Uid == item.uid.Value);
+            if (saved != null) return ExactHeld(item, saved, entry);
+            if (item.GetHeldEntity() != null) throw new Exception("Unexpected held entity appeared after source capture.");
+            return null;
+        }
+        private void DeactivateEscrowTree(BasePlayer player, Item root, EscrowSource source, object[] entry)
+        {
+            var pending = new Stack<Tuple<Item, ulong, ItemContainer>>(); pending.Push(Tuple.Create(root, root.uid.Value, root.parent)); int count = 0;
+            while (pending.Count != 0)
+            {
+                var row = pending.Pop(); var item = row.Item1;
+                if (++count > MaximumEscrowTreeItems) throw new Exception("Escrow deactivation tree exceeds its bound.");
+                EnsureEscrowCurrent(); CheckReference(item, row.Item2);
+                if (item.parent != row.Item3) throw new Exception("Escrow child moved during deactivation.");
+                if (item.contents != null) foreach (var child in item.contents.itemList) pending.Push(Tuple.Create(child, child.uid.Value, item.contents));
+                if (ReferenceEquals(player.GetActiveItem(), item)) { player.UpdateActiveItem(default(ItemId)); EnsureEscrowCurrent(); }
+                if (ExactRootHeld(item, source, entry) is HeldEntity held) { held.SetHeld(false); EnsureEscrowCurrent(); }
+                CheckReference(item, row.Item2); ExactRootHeld(item, source, entry);
+                if (item.parent != row.Item3) throw new Exception("Escrow child moved during deactivation.");
+            }
+        }
+        private void PlanEscrowReturns(Transaction tx, object[] entry)
+        {
+            if (tx.Escrow.PlanComplete) return;
+            var roots = (Dictionary<ulong, Item>)entry[4]; var returns = (Dictionary<ulong, Item>)entry[5]; var container = (ItemContainer)entry[10];
+            if (returns.Keys.Any(uid => !tx.Escrow.Returns.Any(x => x.Uid == uid)))
+                throw new Exception("An unfrozen native preservation result is held for manual recovery; no second item allocated.");
+            foreach (var source in tx.Escrow.Sources)
+            {
+                var item = roots[source.Uid]; CheckReference(item, source.Uid);
+                var line = tx.Lines.First(x => x.Uid == source.Uid);
+                if (tx.Escrow.ReturningWhole || line.Amount < line.OriginalAmount)
+                {
+                    int amount = tx.Escrow.ReturningWhole ? source.ObservedAmount > 0 ? source.ObservedAmount : source.Amount : line.OriginalAmount - line.Amount;
+                    if (tx.Escrow.Returns.Any(x => x.Uid == source.Uid)) continue;
+                    using (var data = ProtoBuf.Item.Deserialize(Convert.FromBase64String(source.ObservedPayload ?? source.Payload)))
+                    {
+                        data.amount = amount;
+                        tx.Escrow.Returns.Add(new EscrowReturn { Uid = source.Uid, Source = source.Uid, Kind = tx.Escrow.ReturningWhole ? "original" : "remainder",
+                            Payload = Convert.ToBase64String(data.ToProtoBytes()), Amount = amount, Target = source.Container, Slot = source.Slot });
+                    }
+                    returns[source.Uid] = item;
+                }
+                else
+                {
+                    if (item.contents != null) foreach (var child in item.contents.itemList.ToArray())
+                    {
+                        if (tx.Escrow.Returns.Any(x => x.Uid == child.uid.Value)) continue;
+                        string payload = NativePayload(child, out _);
+                        tx.Escrow.Returns.Add(new EscrowReturn { Uid = child.uid.Value, Source = source.Uid, Kind = "attachment", Payload = payload, Amount = child.amount, Target = "main" });
+                        returns.Add(child.uid.Value, child);
+                    }
+                    var ammunition = source.Ammo.FirstOrDefault(x => x.Uid == source.Uid && x.Kind == "projectile");
+                    if (ammunition?.Count > 0)
+                    {
+                        var definition = ItemManager.FindItemDefinition(ammunition.Type);
+                        if (definition == null) throw new Exception("Original ammunition definition missing.");
+                        for (int remaining = ammunition.Count - tx.Escrow.Returns.Where(x => x.Source == source.Uid && x.Kind == "ammo").Sum(x => x.Amount); remaining > 0;)
+                        {
+                            if (tx.Escrow.Returns.Count >= MaximumEscrowTreeItems) throw new Exception("Escrow return item limit reached.");
+                            int chunk = Math.Min(remaining, Math.Max(1, definition.stackable));
+                            var ammo = ItemManager.Create(definition, chunk);
+                            if (ammo == null) throw new Exception("Ammunition preservation failed.");
+                            returns.Add(ammo.uid.Value, ammo);
+                            CheckReference(ammo, ammo.uid.Value);
+                            if (ammo.info != definition || ammo.amount != chunk) throw new Exception("Native ammunition result changed.");
+                            tx.Escrow.Returns.Add(new EscrowReturn { Uid = ammo.uid.Value, Source = source.Uid, Kind = "ammo", Payload = NativePayload(ammo, out _), Amount = chunk, Target = "main" });
+                            // Claim the exact native result before checking for reload:
+                            // the old call stack may be returning from a plugin hook.
+                            if (ReferenceEquals(entry[9], escrowLease)) entry[7] = JsonConvert.SerializeObject(tx.Escrow);
+                            EnsureEscrowCurrent();
+                            if (ammo.parent != null || ammo.GetWorldEntity() != null) throw new Exception("New preservation ammunition left escrow.");
+                            ammo.SetParent(container, null); EnsureEscrowCurrent();
+                            SyncCarrier(tx, entry); remaining -= chunk;
+                        }
+                    }
+                }
+            }
+            if (tx.Escrow.Returns.Count > MaximumEscrowTreeItems || EscrowSize(tx.Escrow) > tx.Escrow.ReservedBytes) throw new Exception("Escrow return plan exceeds its reservation.");
+            tx.Escrow.PlanComplete = true; SaveEscrow(tx, entry);
+        }
+        private void ConsumeEscrow(Transaction tx, object[] entry)
+        {
+            var roots = (Dictionary<ulong, Item>)entry[4]; var returns = (Dictionary<ulong, Item>)entry[5]; var actions = (HashSet<string>)entry[6]; var container = (ItemContainer)entry[10];
+            foreach (var source in tx.Escrow.Sources)
+            {
+                if (source.Applied || actions.Contains("applied:" + source.Uid)) { source.Applied = true; continue; }
+                EnsureEscrowCurrent(); var item = roots[source.Uid]; CheckReference(item, source.Uid);
+                if (item.parent != container || item.amount != (source.ObservedAmount > 0 ? source.ObservedAmount : source.Amount)) throw new Exception("Escrow source changed before consumption.");
+                ValidateSource(item, source, entry); EnsureEscrowCurrent();
+                var line = tx.Lines.First(x => x.Uid == source.Uid);
+                if (!tx.Escrow.ReturningWhole && source.Amount != line.OriginalAmount) throw new Exception("Escrow quantity requires operator review.");
+                if (!tx.Escrow.ReturningWhole && line.Amount == line.OriginalAmount)
+                {
+                    foreach (var receipt in tx.Escrow.Returns.Where(x => x.Source == source.Uid && x.Kind == "attachment"))
+                    {
+                        var child = returns[receipt.Uid]; CheckReference(child, receipt.Uid); child.SetParent(container, null); EnsureEscrowCurrent();
+                        if (child.parent != container) throw new Exception("Attachment did not enter return escrow.");
+                    }
+                    if ((item.contents?.itemList.Count ?? 0) != 0) throw new Exception("Unplanned escrow child remains.");
+                    ValidateHeld(item, source, entry); EnsureEscrowCurrent();
+                    // The source stays inaccessible throughout preservation and removal.
+                    // Its native ammo is represented by the already-durable return plan.
+                    if (item.GetHeldEntity() is BaseProjectile gun) gun.primaryMagazine.contents = 0;
+                    actions.Add("consume:" + source.Uid); item.Remove(); EnsureEscrowCurrent();
+                    if (item.uid.Value == source.Uid && !item.IsRemoved()) throw new Exception("Escrow source removal failed.");
+                }
+                else if (!tx.Escrow.ReturningWhole)
+                {
+                    actions.Add("consume:" + source.Uid); item.amount -= line.Amount; item.MarkDirty(); EnsureEscrowCurrent();
+                    if (item.uid.Value != source.Uid || item.amount != source.Amount - line.Amount) throw new Exception("Escrow deduction changed during callback.");
+                }
+                actions.Add("applied:" + source.Uid); source.Applied = true; SyncCarrier(tx, entry);
+            }
+            SaveEscrow(tx, entry);
+        }
+        private void DeliverEscrow(BasePlayer player, Transaction tx, object[] entry)
+        {
+            var returns = (Dictionary<ulong, Item>)entry[5]; var actions = (HashSet<string>)entry[6];
+            foreach (var receipt in tx.Escrow.Returns)
+            {
+                if (receipt.Delivered || actions.Contains("delivered:" + receipt.Uid)) { receipt.Delivered = true; continue; }
+                EnsureEscrowCurrent(); var item = returns[receipt.Uid]; CheckReference(item, receipt.Uid);
+                if (actions.Contains("return:" + receipt.Uid))
+                {
+                    if (ContainerName(player, item.parent) == null) throw new Exception("Previous native return is uncertain; no duplicate delivery.");
+                }
+                else
+                {
+                    if (item.parent != (ItemContainer)entry[10] || item.amount != receipt.Amount) throw new Exception("Return item left escrow before delivery.");
+                    string payload = NativePayload(item, out _);
+                    if (TreeBody(payload) != TreeBody(receipt.Payload)) throw new Exception("Return item changed before delivery.");
+                    var target = ReturnContainer(player, receipt.Target);
+                    if (target == null) throw new Exception("Return inventory unavailable.");
+                    int slot = receipt.Slot;
+                    if (slot < 0 || slot >= target.capacity || target.itemList.Any(x => x.position == slot))
+                    { slot = 0; while (slot < target.capacity && target.itemList.Any(x => x.position == slot)) slot++; }
+                    if (slot >= target.capacity || !item.CanMoveTo(player, target, slot)) throw new Exception("Return inventory is full or changed.");
+                    EnsureEscrowCurrent();
+                    if (receipt.Kind != "ammo") ValidateHeld(item, tx.Escrow.Sources.First(x => x.Uid == receipt.Source), entry);
+                    // Durable plan precedes the native handoff; mark the in-flight
+                    // operation before callbacks can unload/reload this instance.
+                    SaveEscrow(tx, entry); actions.Add("return:" + receipt.Uid);
+                    item.position = slot; item.SetParent(target, player);
+                    EnsureEscrowCurrent(); CheckReference(item, receipt.Uid);
+                    if (item.parent != target || !target.itemList.Contains(item)) throw new Exception("Native return did not retain its original item.");
+                }
+                actions.Add("delivered:" + receipt.Uid); receipt.Delivered = true; SaveEscrow(tx, entry);
+            }
+        }
+        private void FinishEscrow(BasePlayer player, Transaction tx, object[] entry)
+        {
+            bool nested = ReferenceEquals(entry[9], escrowLease);
+            if (entry[9] != null && !nested) throw new Exception("Escrow native operation still in flight.");
+            entry[9] = escrowLease;
+            try
+            {
+                EnsureEscrowCurrent();
+                if (tx.Escrow.ColdReview || !tx.Escrow.ReturningWhole && tx.Escrow.Sources.Any(x => x.ObservedPayload != null))
+                    throw new Exception("Changed/cold escrow requires explicit item reconciliation; no automatic debit or return.");
+                foreach (var source in tx.Escrow.Sources.Where(x => !x.Applied && !((HashSet<string>)entry[6]).Contains("applied:" + x.Uid)))
+                {
+                    var item = ((Dictionary<ulong, Item>)entry[4])[source.Uid]; CheckReference(item, source.Uid);
+                    if (item.parent != (ItemContainer)entry[10]) throw new Exception("Escrow source left isolation before settlement.");
+                    ValidateSource(item, source, entry); EnsureEscrowCurrent();
+                }
+                PlanEscrowReturns(tx, entry); ConsumeEscrow(tx, entry); DeliverEscrow(player, tx, entry);
+                tx.Escrow.Complete = true; tx.Escrow.Fault = null;
+                tx.Phase = tx.Escrow.ReturningWhole ? "Cancelled" : "Done";
+                SaveEscrow(tx, entry);
+                // No remaining item entitlement for a paid, full disposal without
+                // returns. Keep its small UID/amount receipt for existing replay.
+                if (!tx.Escrow.ReturningWhole && tx.Escrow.Returns.Count == 0)
+                { tx.Escrow.Sources.Clear(); tx.Escrow.Manifest = null; tx.Escrow.ReservedBytes = 0; SaveLedger(tx); }
+                EscrowStore().Remove(tx.Id);
+            }
+            finally { if (!nested && ReferenceEquals(entry[9], escrowLease)) entry[9] = null; }
+        }
+        private void PauseEscrow(Transaction tx, object[] entry, Exception error)
+        {
+            if (!EscrowCurrent()) return;
+            if (!RecoveryWorldMatches())
+            { ready = healthy = false; PrintError("Escrow world changed; old evidence retained without further native or journal operations: " + tx.Id); return; }
+            if (entry != null)
+            {
+                // A synchronous plugin callback may have moved the still-unsettled
+                // source. Do not expose already-paid goods after detecting it.
+                var roots = (Dictionary<ulong, Item>)entry[4]; var container = (ItemContainer)entry[10];
+                foreach (var source in tx.Escrow.Sources)
+                    if (!source.Applied && roots.TryGetValue(source.Uid, out var item) && item != null && item.uid.Value == source.Uid && item.IsValid() && !item.IsRemoved() && item.parent != container)
+                    {
+                        try
+                        {
+                            var line = tx.Lines.First(x => x.Uid == source.Uid);
+                            if (item.info.shortname != line.Shortname || item.skin != line.Skin || (item.name ?? "") != (line.CustomName ?? "")) continue;
+                            var owner = container.playerOwner;
+                            ExactRootHeld(item, source, entry);
+                            if (owner != null && ReferenceEquals(owner.GetActiveItem(), item)) owner.UpdateActiveItem(default(ItemId));
+                            EnsureEscrowCurrent(); if (ExactRootHeld(item, source, entry) is HeldEntity held) held.SetHeld(false);
+                            EnsureEscrowCurrent(); ExactRootHeld(item, source, entry);
+                            EnsureEscrowCurrent(); CheckReference(item, source.Uid); item.SetParent(container, owner);
+                            EnsureEscrowCurrent(); CheckReference(item, source.Uid);
+                            if (item.parent != container) throw new Exception("Fault source isolation failed.");
+                        }
+                        catch (Exception isolation) { PrintError("Escrow stop-loss requires operator intervention " + tx.Id + ": " + isolation.Message); }
+                    }
+            }
+            tx.Escrow.Fault = error.Message;
+            if (tx.Phase != "Paid") tx.Phase = "Review";
+            try { if (entry != null) SyncCarrier(tx, entry); if (healthy) SaveLedger(tx); } catch { }
+            PrintError("Escrow held for review " + tx.Id + ": " + error.Message);
+        }
+        private readonly HashSet<ulong> deferredEscrows = new HashSet<ulong>();
+        private bool QuarantineReviews(BasePlayer player)
+        {
+            if (!pendingPlayers.TryGetValue(player.UserIDString, out var pending)) return true;
+            var reviews = pending.Select(id => transactionsById[id]).Where(tx => (tx.Phase == "Review" || tx.Phase == "Crediting") && !HasEscrow(tx)).ToList();
+            if (reviews.Count == 0) return true;
+            var items = new Dictionary<ulong, Item>(); var missing = new HashSet<ulong>();
+            foreach (var tx in reviews) foreach (var line in tx.Lines)
+            { var item = InventoryRecoveryItem(player, line.Uid); if (item == null) missing.Add(line.Uid); else items[line.Uid] = item; }
+            FindWorldRecoveryItems(missing, items);
+            foreach (var tx in reviews)
+            {
+                IsolateRecoveryFailure(player, tx, items, new Exception("Historical payment/consumption requires operator reconciliation."));
+                if (!healthy) break;
+            }
+            return false;
+        }
+        private void DeferEscrows(BasePlayer player)
+        {
+            if (!deferredEscrows.Add(player.userID)) return;
+            NextTick(() => { deferredEscrows.Remove(player.userID); if (EscrowCurrent() && ready && healthy) Recover(player); });
+        }
+        private bool ResumeEscrows(BasePlayer player, Dictionary<ulong, Item> observed = null, string only = null)
+        {
+            if (!pendingPlayers.TryGetValue(player.UserIDString, out var pending)) return true;
+            // Bounded independently of historical receipts: at most 256 retained escrows.
+            var ids = escrowSizes.Keys.Where(id => pending.Contains(id) && (only != null ? id == only : transactionsById[id].Phase != "Paid")).OrderBy(id => transactionsById[id].Lines[0].Uid)
+                .ThenByDescending(id => transactionsById[id].Lines[0].OriginalAmount).ToArray();
+            if (observed == null && ids.Any(id => Carrier(transactionsById[id]) == null))
+            {
+                observed = new Dictionary<ulong, Item>(); var missing = new HashSet<ulong>();
+                foreach (string id in ids) foreach (var source in transactionsById[id].Escrow.Sources)
+                { var item = InventoryRecoveryItem(player, source.Uid); if (item == null) missing.Add(source.Uid); else observed[source.Uid] = item; }
+                FindWorldRecoveryItems(missing, observed);
+            }
+            foreach (string id in ids)
+            {
+                if (!pending.Contains(id)) continue;
+                var tx = transactionsById[id]; if (!HasEscrow(tx)) continue;
+                object[] entry = null;
+                try
+                {
+                    entry = Carrier(tx);
+                    if (entry != null && entry[9] != null) { DeferEscrows(player); return false; }
+                    if (entry == null)
+                    {
+                        tx.Escrow.ColdReview = true;
+                        // Never instantiate a missing UID from a durable payload.
+                        // An unresolved cold escrow needs operator reconciliation.
+                        var items = new Dictionary<ulong, Item>();
+                        foreach (var source in tx.Escrow.Sources)
+                        {
+                            var item = InventoryRecoveryItem(player, source.Uid);
+                            if (item == null && observed != null && observed.TryGetValue(source.Uid, out var cached) && RecoveryItemPresent(cached, source.Uid)) item = cached;
+                            if (item != null) items[source.Uid] = item;
+                        }
+                        // Completed ordinary partial stacks keep the original
+                        // restart quantity-chain semantics. No new asset is loaded.
+                        if (tx.Escrow.Complete && !tx.Escrow.ReturningWhole && tx.Escrow.Sources.All(source =>
+                            source.Ammo.Count == 0 && tx.Lines.First(x => x.Uid == source.Uid).Amount < source.Amount) &&
+                            items.Values.All(item => (item.contents?.itemList.Count ?? 0) == 0))
+                        {
+                            var satisfied = new HashSet<ulong>();
+                            foreach (var pair in items)
+                            {
+                                if (!lockedItems.TryGetValue(pair.Key, out var refs) || refs.Count < 2) continue;
+                                var chain = RecoveryChain(pair.Key); int current = chain.FindIndex(x => x.Key.Id == tx.Id);
+                                int applied = chain.FindIndex(x => x.Value.OriginalAmount - x.Value.Amount == pair.Value.amount);
+                                if (applied >= current && current >= 0) satisfied.Add(pair.Key);
+                            }
+                            try { Finish(player, tx, items, satisfied); tx.Escrow.ColdReview = false; tx.Phase = "Done"; SaveLedger(tx); continue; }
+                            catch (Exception error)
+                            {
+                                // The retained source before-image remains immutable;
+                                // isolate the exact current quantity, never guess debit.
+                                foreach (var source in tx.Escrow.Sources)
+                                    if (items.TryGetValue(source.Uid, out var current))
+                                    {
+                                        source.ObservedAmmo = new List<EscrowAmmo>(); InspectEscrowTree(current, new HashSet<ulong>(), source.ObservedAmmo);
+                                        source.ObservedPayload = NativePayload(current, out string body); source.ObservedBody = body; source.ObservedAmount = current.amount;
+                                    }
+                                entry = NewCarrier(player, tx, items); entry[9] = escrowLease;
+                                try { SaveLedger(tx); } catch (Exception storage) { PrintError("Cold escrow payload storage failed; exact runtime items remain held: " + storage.Message); }
+                                try { DetachEscrow(player, tx, entry); } finally { entry[9] = null; }
+                                throw new Exception("Cold partial quantity needs operator review: " + error.Message);
+                            }
+                        }
+                        bool unsettled = false;
+                        foreach (var source in tx.Escrow.Sources)
+                        {
+                            if (!items.TryGetValue(source.Uid, out var item)) continue;
+                            var line = tx.Lines.First(x => x.Uid == source.Uid);
+                            if (item.info.shortname != line.Shortname || item.skin != line.Skin || (item.name ?? "") != (line.CustomName ?? ""))
+                                throw new Exception("Cold escrow UID identity conflicts; original payload retained.");
+                            if (line.Amount < line.OriginalAmount && item.amount == line.OriginalAmount - line.Amount) { items.Remove(source.Uid); continue; }
+                            source.ObservedAmmo = new List<EscrowAmmo>(); InspectEscrowTree(item, new HashSet<ulong>(), source.ObservedAmmo);
+                            source.ObservedPayload = NativePayload(item, out string body); source.ObservedBody = body; source.ObservedAmount = item.amount;
+                            unsettled = true;
+                        }
+                        if (!unsettled && tx.Escrow.Complete)
+                        { tx.Escrow.ColdReview = false; tx.Phase = tx.Escrow.ReturningWhole ? "Cancelled" : "Done"; SaveLedger(tx); continue; }
+                        if (items.Count != 0)
+                        {
+                            // No unproven cold return or debit: retain both before-images.
+                            tx.Escrow.Fault = "Cold escrow requires operator reconciliation.";
+                            entry = NewCarrier(player, tx, items); entry[9] = escrowLease;
+                            try { SaveLedger(tx); } catch (Exception storage) { PrintError("Cold escrow payload storage failed; exact runtime items remain held: " + storage.Message); }
+                            try { DetachEscrow(player, tx, entry); } finally { entry[9] = null; }
+                        }
+                        throw new Exception("Cold escrow requires operator reconciliation; missing items were not recreated.");
+                    }
+                    var progress = JsonConvert.DeserializeObject<Escrow>((string)entry[7]);
+                    if (progress == null || progress.Manifest != tx.Escrow.Manifest || SourceManifest(progress) != tx.Escrow.Manifest)
+                        throw new Exception("Escrow handover manifest mismatch.");
+                    var durable = tx.Escrow; tx.Escrow = progress;
+                    try { ValidateEscrow(tx); } catch { tx.Escrow = durable; throw; }
+                    if (tx.Escrow.Fault != null || tx.Phase == "Crediting" || tx.Phase == "Review") return false;
+                    if (tx.Phase == "Prepared") { tx.Escrow.ReturningWhole = true; tx.Phase = "Returning"; SaveEscrow(tx, entry); }
+                    if (tx.Phase == "Paid" || tx.Phase == "Returning") { SaveEscrow(tx, entry); FinishEscrow(player, tx, entry); }
+                }
+                catch (Exception error) { PauseEscrow(tx, entry, error); return false; }
+            }
+            return true;
+        }
+        private void IsolateRecoveryFailure(BasePlayer player, Transaction tx, Dictionary<ulong, Item> items, Exception error)
+        {
+            object[] entry = null;
+            try
+            {
+                var exact = items.Where(x => RecoveryItemPresent(x.Value, x.Key) && tx.Lines.Any(l => l.Uid == x.Key &&
+                    l.Shortname == x.Value.info.shortname && l.Skin == x.Value.skin && (l.CustomName ?? "") == (x.Value.name ?? "")))
+                    .ToDictionary(x => x.Key, x => x.Value);
+                if (exact.Count == 0) throw new Exception("No provable current item to isolate.");
+                tx.Escrow = CaptureEscrow(player, tx, exact, true);
+                entry = NewCarrier(player, tx, exact); entry[9] = escrowLease;
+                try { SaveLedger(tx); } catch (Exception storage) { PrintError("Recovery payload storage failed; exact runtime items remain held: " + storage.Message); }
+                DetachEscrow(player, tx, entry);
+            }
+            catch (Exception isolation) { PrintError("Recovery isolation " + tx.Id + ": " + isolation.Message); }
+            finally { if (entry != null) entry[9] = null; }
+            if (HasEscrow(tx)) PauseEscrow(tx, entry, error);
+            else { tx.Phase = "Review"; try { SaveLedger(tx); } catch { } PrintError("Recovery requires review " + tx.Id + ": " + error.Message); }
+        }
         private string Execute(BasePlayer player, List<Line> lines)
         {
             double amount = Payable(lines.Sum(x => x.Amount * x.Unit));
             if (double.IsNaN(amount) || double.IsInfinity(amount)) return Msg("InvalidAmount", player);
             if (lines.Count == 0 || amount <= 0) return Msg("BelowCent", player);
+            if (SaveRestore.IsSaving || !EscrowCurrent()) return Msg("Busy", player);
             busy.Add(player.userID);
             Transaction tx = null;
+            object[] carrier = null;
             try
             {
                 if (!BankReady()) return Msg("ServiceUnavailable", player);
                 if (!AccountSnapshot.TryNumber(Economics.Call("Balance", player.UserIDString), out decimal before) ||
                     !AccountSnapshot.TryNumber(amount, out decimal credit)) return Msg("BalanceUnavailable", player);
+                EnsureEscrowCurrent();
                 decimal expected;
                 try { expected = checked(before + credit); } catch { return Msg("BalanceOverflow", player); }
                 if (credit <= 0 || !AccountSnapshot.TryNumber((double)expected, out decimal represented) || represented != expected)
                     return Msg("BalanceOverflow", player);
                 if (!GUIShop.Call<bool>("CanRecyclingCredit", player, amount)) return Msg("BalanceCap", player);
+                EnsureEscrowCurrent();
+                if (lines.Any(x => x.Item == null || x.Item.uid.Value != x.Uid || x.Item.amount != x.OriginalAmount)) return Msg("Changed", player);
                 tx = new Transaction { Id = Guid.NewGuid().ToString("N"), Player = player.UserIDString, Phase = "Prepared", Amount = amount,
                     Before = (double)before, After = (double)expected, Lines = lines };
+                try { tx.Escrow = CaptureEscrow(player, tx, lines.ToDictionary(x => x.Uid, x => x.Item)); }
+                catch (Exception ex) { PrintWarning("Recycling item retained before payment: " + ex.Message); tx = null; return Msg("UnsupportedItem", player); }
+                EnsureEscrowCurrent();
+                ValidateEscrow(tx);
+                if (lines.Any(x => x.Item.uid.Value != x.Uid || x.Item.amount != x.OriginalAmount || ContainerName(player, x.Item.parent) == null))
+                    throw new Exception("Recycling source changed during inspection.");
                 ledger.Transactions.Add(tx); SaveLedger(tx);
-                tx.Phase = "Crediting"; SaveLedger(tx);
+                carrier = NewCarrier(player, tx, lines.ToDictionary(x => x.Uid, x => x.Item)); carrier[9] = escrowLease;
+                DetachEscrow(player, tx, carrier);
+                tx.Phase = "Crediting"; SaveEscrow(tx, carrier);
                 object deposited = Economics.Call("Deposit", player.UserIDString, amount);
+                EnsureEscrowCurrent();
                 bool known = AccountSnapshot.TryNumber(Economics.Call("Balance", player.UserIDString), out decimal after);
+                EnsureEscrowCurrent();
                 if (!Equals(deposited, true) || !known || after != expected)
                 {
-                    if (Equals(deposited, false) && known && after == before) { RemoveTransaction(tx); return Msg("DepositFailed", player); }
+                    if (Equals(deposited, false) && known && after == before)
+                    {
+                        tx.Escrow.ReturningWhole = true; tx.Phase = "Returning"; SaveEscrow(tx, carrier);
+                        FinishEscrow(player, tx, carrier); return Msg("DepositFailed", player);
+                    }
                     bankFailed = true; PrintError("Recycling credit needs review: " + tx.Id); return Msg("CreditReview", player);
                 }
                 Economics.Call("OnServerSave");
+                EnsureEscrowCurrent();
                 if (!AccountSnapshot.Matches(Path.Combine(Interface.Oxide.DataDirectory, "Economics.json"),
                     new Dictionary<string, decimal> { [tx.Player] = expected }, out long bytes))
                     throw new Exception("Economics durable credit could not be verified");
                 largestBankSnapshot = Math.Max(largestBankSnapshot, bytes);
-                tx.Phase = "Paid"; SaveLedger(tx);
-                Finish(player, tx); tx.Phase = "Done"; SaveLedger(tx);
+                tx.Phase = "Paid"; SaveEscrow(tx, carrier);
+                FinishEscrow(player, tx, carrier);
                 foreach (var line in lines) GUIShop.Call("RecordRecyclingSale", player, line.Shortname, line.Unit, line.Amount);
                 return null;
             }
             catch (Exception e)
             {
                 if (tx?.Phase == "Crediting") bankFailed = true;
+                if (tx?.Escrow != null && carrier != null) PauseEscrow(tx, carrier, e);
                 PrintError("Recycling transaction paused " + (tx?.Id ?? "before preparation") + ": " + e.Message);
                 return Msg("TransactionReview", player);
             }
-            finally { busy.Remove(player.userID); RefreshInventoryButton(player); }
+            finally
+            {
+                if (carrier != null && ReferenceEquals(carrier[9], escrowLease)) carrier[9] = null;
+                busy.Remove(player.userID); if (EscrowCurrent()) RefreshInventoryButton(player);
+            }
         }
         private void Finish(BasePlayer player, Transaction tx, Dictionary<ulong, Item> restored = null, HashSet<ulong> absent = null)
         {
@@ -869,13 +1886,16 @@ namespace Oxide.Plugins
                 while (node != null && healthy)
                 {
                     string id = node.Value; node = node.Next;
+                    if (HasEscrow(transactionsById[id]))
+                    { if (!ResumeEscrows(player, observation.Items, id)) break; continue; }
                     if (!observation.Satisfied.TryGetValue(id, out var satisfied)) continue;
                     if (!observation.Live.Contains(id)) { FreezeMissing(transactionsById[id]); continue; }
                     var tx = transactionsById[id]; var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var restored = new Dictionary<ulong, Item>();
                     try
                     {
                         if (!RecoveryWorldMatches()) throw new Exception("Recovery world identity changed.");
-                        var restored = new Dictionary<ulong, Item>(); var missing = new HashSet<ulong>();
+                        var missing = new HashSet<ulong>();
                         foreach (var line in tx.Lines)
                         {
                             if (satisfied.Contains(line.Uid)) continue;
@@ -890,7 +1910,7 @@ namespace Oxide.Plugins
                         recoveredTransactions++; synchronousRecovered++;
                     }
                     catch (Exception e)
-                    { tx.Phase = "Review"; try { SaveLedger(tx); } catch { } PrintError("Recovery paused " + tx.Id + ": " + e.Message); }
+                    { IsolateRecoveryFailure(player, tx, restored, e); break; }
                     finally { maximumNativeRecoveryMs = Math.Max(maximumNativeRecoveryMs, clock.Elapsed.TotalMilliseconds); }
                 }
             }
@@ -900,10 +1920,14 @@ namespace Oxide.Plugins
         {
             var seen = new HashSet<ulong>(); var players = new List<BasePlayer>();
             foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList))
-                if (player?.inventory?.containerMain != null && seen.Add(player.userID) && paidPlayers.ContainsKey(player.UserIDString)) players.Add(player);
+                if (player?.inventory?.containerMain != null && seen.Add(player.userID) && pendingPlayers.ContainsKey(player.UserIDString)) players.Add(player);
             if (players.Count == 0) return;
             if (!RecoveryWorldMatches()) throw new Exception("Recovery world identity changed.");
+            players = players.Where(player => QuarantineReviews(player)).ToList();
+            foreach (var player in players.Where(player => !paidPlayers.ContainsKey(player.UserIDString)).ToArray()) ResumeEscrows(player);
+            players = players.Where(player => paidPlayers.ContainsKey(player.UserIDString)).ToList(); if (players.Count == 0) return;
             var observation = PrepareRecoveryItems(players);
+            players = players.Where(player => ResumeEscrows(player, observation.Items)).ToList();
             foreach (var player in players) { RecoverLive(player, observation); if (!healthy) break; }
             if (!healthy) { StopRecoveries(); return; }
             foreach (var player in players) QueueRecovery(player.UserIDString);
@@ -911,10 +1935,14 @@ namespace Oxide.Plugins
         }
         private void Recover(BasePlayer player)
         {
-            if (!ready || !healthy || !RecoveryWorldMatches() || player?.inventory?.containerMain == null || busy.Contains(player.userID) || !paidPlayers.ContainsKey(player.UserIDString)) return;
+            if (!ready || !healthy || !RecoveryWorldMatches() || player?.inventory?.containerMain == null || busy.Contains(player.userID)) return;
             try
             {
-                var observation = PrepareRecoveryItems(new[] { player }); RecoverLive(player, observation);
+                if (!QuarantineReviews(player)) return;
+                if (!paidPlayers.ContainsKey(player.UserIDString)) { ResumeEscrows(player); return; }
+                var observation = PrepareRecoveryItems(new[] { player });
+                if (!ResumeEscrows(player, observation.Items)) return;
+                RecoverLive(player, observation);
                 if (!healthy) { StopRecoveries(); return; }
                 QueueRecovery(player.UserIDString); ScheduleRecovery();
             }
@@ -967,12 +1995,13 @@ namespace Oxide.Plugins
                 if (selected.Count > 0)
                 {
                     long before = transactionJournal.Bytes;
+                    bankGeneration++;
                     transactionJournal.Append(values); // One ordered fsync; original phases and locks still Paid on failure.
                     largestRecoveryBytes = Math.Max(largestRecoveryBytes, transactionJournal.Bytes - before);
                     largestRecoveryBatch = Math.Max(largestRecoveryBatch, selected.Count);
                     if (bytes > ReceiptBatchBytes) oversizedRecoveryBatches++;
                     foreach (var tx in selected)
-                    { tx.Phase = "Done"; IndexTransaction(tx); RetireMissing(tx); recoveredTransactions++; }
+                    { tx.Phase = "Done"; tx.RuntimeRevision++; IndexTransaction(tx); RetireMissing(tx); recoveredTransactions++; }
                 }
                 recoveryQueue.Clear(); foreach (string player in order) recoveryQueue.Enqueue(player);
                 recoveryPlayers.IntersectWith(order);
@@ -1000,9 +2029,38 @@ namespace Oxide.Plugins
             if (arg.Player() != null && !arg.Player().IsAdmin) return;
             if (!healthy || ledger == null) { arg.ReplyWith("Ledger unhealthy; restore storage first."); return; }
             var tx = transactionsById.TryGetValue(arg.GetString(0), out var found) ? found : null;
-            if (tx == null || (tx.Phase != "Crediting" && tx.Phase != "Review")) { arg.ReplyWith("No reviewable transaction."); return; }
+            if (tx == null || (tx.Phase != "Crediting" && tx.Phase != "Review" && tx.Phase != "Returning" && !(tx.Phase == "Paid" && tx.Escrow?.Fault != null)))
+            { arg.ReplyWith("No reviewable transaction."); return; }
             string action = arg.GetString(1);
             var player = BasePlayer.FindByID(ulong.Parse(tx.Player)) ?? BasePlayer.FindSleeping(ulong.Parse(tx.Player));
+            if (HasEscrow(tx))
+            {
+                object[] carrier;
+                try { carrier = Carrier(tx); }
+                catch (Exception error) { arg.ReplyWith(error.Message); return; }
+                if (player?.inventory?.containerMain == null || carrier == null || carrier[9] != null)
+                { arg.ReplyWith("Exact same-process escrow unavailable or in flight; original payload retained. No item recreated."); return; }
+                try
+                {
+                    if (action == "paid" && tx.Phase != "Returning" && !tx.Escrow.ReturningWhole)
+                    {
+                        // Operator confirmation does not deposit or recreate an item.
+                        tx.Escrow.Fault = null; tx.Phase = "Paid"; SaveEscrow(tx, carrier); FinishEscrow(player, tx, carrier);
+                    }
+                    else if (action == "cancel" && tx.Phase != "Paid" && !tx.Escrow.Sources.Any(x => x.Applied) &&
+                        tx.Escrow.Returns.Count == 0 && Math.Abs(Economics.Call<double>("Balance", tx.Player) - tx.Before) < .000001d)
+                    {
+                        EnsureEscrowCurrent(); tx.Escrow.Fault = null; tx.Escrow.ReturningWhole = true;
+                        tx.Phase = "Returning"; SaveEscrow(tx, carrier); FinishEscrow(player, tx, carrier);
+                    }
+                    else if (action == "retry" && (tx.Phase == "Returning" || tx.Phase == "Paid" || tx.Phase == "Review" && tx.Escrow.ReturningWhole))
+                    { tx.Escrow.Fault = null; if (tx.Escrow.ReturningWhole) tx.Phase = "Returning"; SaveEscrow(tx, carrier); FinishEscrow(player, tx, carrier); }
+                    else { arg.ReplyWith("Use paid|cancel after checking the bank, or retry for an already-confirmed settlement."); return; }
+                    arg.ReplyWith("Exact escrow reconciled. No currency added.");
+                }
+                catch (Exception error) { PauseEscrow(tx, carrier, error); arg.ReplyWith("Escrow remains held: " + error.Message); }
+                return;
+            }
             if (action == "paid")
             {
                 tx.Phase = "Paid"; SaveLedger(tx); if (player != null) Recover(player);
@@ -1027,7 +2085,11 @@ namespace Oxide.Plugins
                 + " default_access=" + permission.GroupHasPermission("default", settings.Permission)
                 + " inventory_button=" + settings.InventoryButton.Enabled + " button_viewers=" + inventoryButtons.Count
                 + " recoveryPlayers=" + recoveryPlayers.Count + " recoveryOverflows=" + recoveryOverflows + " recoveryWorldScans=" + recoveryWorldScans + " recoveryItemVisits=" + recoveryItemVisits + " recovered=" + recoveredTransactions + " largestRecoveryBatch=" + largestRecoveryBatch + " largestRecoveryBytes=" + largestRecoveryBytes + " oversizedRecoveryBatches=" + oversizedRecoveryBatches + " maximumRecoveryPrepareMs=" + maximumRecoveryPrepareMs.ToString("F2", CultureInfo.InvariantCulture) + " synchronousRecovered=" + synchronousRecovered + " maximumNativeRecoveryMs=" + maximumNativeRecoveryMs.ToString("F2", CultureInfo.InvariantCulture) + " maximumRecoveryMs=" + maximumRecoveryMs.ToString("F2", CultureInfo.InvariantCulture)
-                + " bankHeld=" + bankFailed + " largestBankSnapshot=" + largestBankSnapshot + " defaults=" + settings.DefaultSellShortnames.Count + " pending=" + pendingPlayers.Sum(x => x.Value.Count));
+                + " bankHeld=" + bankFailed + " largestBankSnapshot=" + largestBankSnapshot + " escrowReceipts=" + escrowSizes.Count + " escrowReservedBytes=" + escrowBytes
+                + " bankObserver=" + (bankObserver != null) + " bankProtocol=" + (bankObserver != null && NativeBankChainsAllowed())
+                + " bankPatches=" + (bankObserver == null ? "observer-off" : !NativeBankChainsAllowed() ? NativeBankChainDescription() : "reviewed") + " bankBytesHashed=" + bankBytesHashed + " maximumBankHashMs=" + maximumBankHashMs.ToString("F2", CultureInfo.InvariantCulture)
+                + " retiredReceipts=" + retiredReceipts + " retirementPending=" + (bankRetirements?.Count ?? 0)
+                + " defaults=" + settings.DefaultSellShortnames.Count + " pending=" + pendingPlayers.Sum(x => x.Value.Count));
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
