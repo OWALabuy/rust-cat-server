@@ -12,16 +12,16 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("CarbonCrateHackFix", "OWALabuy", "0.1.3")]
+    [Info("CarbonCrateHackFix", "OWALabuy", "0.1.4")]
     [Description("Fingerprint-scoped process fix for Carbon's outdated CanHackCrate insertion point.")]
     public sealed class CarbonCrateHackFix : RustPlugin
     {
         // Independent implementation for the installed Carbon/Rust pair. No upstream code copied.
         // This owner deliberately differs from Carbon's plugin AutoPatch/default Harmony owners.
         private const string Owner = "rustpve.compat.crate-hack-stack.v1";
-        private const string BadOwner = "8f72d184a1264437b2cd2f477d970868";
+        private const string BadOwner = "d5fb6bc124da4ddb83891c9560f521f1";
         private const string RpcModule = "616082a0-36f4-4680-a1ab-efc5766796cc";
-        private const string BadModule = "2272330c-8142-40dd-8a56-3a1c8bfec0d9";
+        private const string BadModule = "23b2ae89-2eab-45a9-b58e-c0254b0a2e7f";
         private const string RpcHash = "46b5486e7e1e6c615da7f6c8917c17847d3454ace3c1cd8189540bbbfd610902";
         private const string RpcInstructionsHash = "451f5b4f52e72ba338e586b75e18fbad85bee4720363d623537db0b25a25c202";
         // Carbon.Startup's Publicizer.AssemblyCSharp.InjectIPlayer appends BasePlayer.IPlayer
@@ -29,8 +29,10 @@ namespace Oxide.Plugins
         // live diagnostics confirm only these three RPC operands differ from the PE file.
         private const string RuntimeRpcHash = "7c7c9554ec35d1725f43f29573302c22b46689d331b820a115ae2dda6386b5a6";
         private const string RuntimeRpcInstructionsHash = "cd34aecc74c58e07d4483ffc80136c464a66019715f4b53d824bfc0cd7723493";
-        private const string BadHash = "d6c28f856d30a87fb7d19cb09d0313963916ad2d1607e36db45bcb6c9cabc16c";
-        private const string BadType = "Carbon.Hooks.Category_Player+Player_HackableLockedCrate+Player_HackableLockedCrate_8f72d184a1264437b2cd2f477d970868";
+        // Revalidated after Carbon regenerated its hook assembly on 2026-10-23.
+        // Its new identifier/module still emits the same unsafe insertion at index 7.
+        private const string BadHash = "53c3629269e3ef6f2a93f34d57f82caa329bef2e8a9bb5e770f709de4fefdea1";
+        private const string BadType = "Carbon.Hooks.Category_Player+Player_HackableLockedCrate+Player_HackableLockedCrate_d5fb6bc124da4ddb83891c9560f521f1";
         private static readonly MethodInfo Rpc = AccessTools.Method(typeof(HackableLockedCrate), "RPC_Hack", new[] { typeof(BaseEntity.RPCMessage) });
         // Read-only lookup of the exact current definition; scanning old loaded assemblies
         // could mistake an obsolete definition for the replacement selected by Carbon.
@@ -75,14 +77,17 @@ namespace Oxide.Plugins
             return hooks.SingleOrDefault();
         }
         private static MethodInfo DefinitionMethod(HookEx hook)
-            => (DefinitionField?.GetValue(hook) as TypeInfo)?.GetMethod("Transpiler", BindingFlags.Public | BindingFlags.Static);
+            => hook == null ? null : (DefinitionField?.GetValue(hook) as TypeInfo)?.GetMethod("Transpiler", BindingFlags.Public | BindingFlags.Static);
         private static bool IsBadDefinition(MethodInfo method)
         {
             if (method?.DeclaringType?.FullName != BadType || method.Name != "Transpiler" || method.Module.ModuleVersionId.ToString() != BadModule) return false;
             var attribute = method.GetCustomAttributesData().SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IteratorStateMachineAttribute");
             var state = attribute?.ConstructorArguments[0].Value as Type;
-            return Fingerprint(state?.GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)) == BadHash;
+            return DefinitionTuple(method.Module.ModuleVersionId.ToString(), method.DeclaringType.FullName,
+                Fingerprint(state?.GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)));
         }
+        private static bool DefinitionTuple(string module, string type, string hash)
+            => module == BadModule && type == BadType && hash == BadHash;
         private static bool NativeTuple(string module, string raw, string instructions)
             => module == RpcModule && ((raw == RpcHash && instructions == RpcInstructionsHash) ||
                 (raw == RuntimeRpcHash && instructions == RuntimeRpcInstructionsHash));
@@ -264,7 +269,13 @@ namespace Oxide.Plugins
                     " Bytes=" + bytes?.Length + " ExpectedBytes=88 Instructions=" + code.Count + " ExpectedInstructions=32 InstructionsHash=" + TextHash(text) + " ExpectedInstructionsHash=" + RpcInstructionsHash +
                     " RuntimeRawHash=" + RuntimeRpcHash + " RuntimeInstructionsHash=" + RuntimeRpcInstructionsHash);
                 reply.AppendLine("RawIL=" + (bytes == null ? "missing" : BitConverter.ToString(bytes).Replace("-", "")));
-                reply.Append(text);
+                reply.AppendLine(text);
+                var hook = CurrentHook();
+                var definition = DefinitionMethod(hook);
+                var iterator = definition?.GetCustomAttributesData().SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IteratorStateMachineAttribute")?.ConstructorArguments[0].Value as Type;
+                reply.AppendLine("DefinitionOwner=" + hook?.Identifier + " ExpectedOwner=" + BadOwner + " DefinitionType=" + definition?.DeclaringType?.FullName +
+                    " DefinitionMVID=" + definition?.Module.ModuleVersionId + " ExpectedDefinitionMVID=" + BadModule +
+                    " IteratorHash=" + Fingerprint(iterator?.GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)) + " ExpectedIteratorHash=" + BadHash);
                 arg.ReplyWith(reply.ToString());
             }
             catch (Exception ex) { arg.ReplyWith("Native diagnostics failed: " + ex.Message); }
