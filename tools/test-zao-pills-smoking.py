@@ -42,7 +42,7 @@ class Item {
  public static int NextUid, Moves; public int uid=++NextUid, amount=1, position; public bool Removed, hasCondition=true;
  public string Id="huazi.q1", name="粗制华子"; public ItemDefinition info=new ItemDefinition();
  public float condition=100,maxCondition=100; public ItemContainer parent;
- public bool IsValid()=>!Removed;
+ public bool IsValid()=>!Removed;public object GetWorldEntity()=>null;
  public void MarkDirty(){}
  public Item SplitItem(int amount) {
   if(amount<=0||amount>=this.amount)return null;
@@ -76,6 +76,7 @@ class ZaoPills {
  private HashSet<ulong> smokingImmunePlayers=new HashSet<ulong>(),smokingTransactions=new HashSet<ulong>();
  private Dictionary<ulong,string> smokingUiKeys=new Dictionary<ulong,string>();
  private JObject cfg; private Dictionary<string,JObject> items=new Dictionary<string,JObject>();
+ private bool SmokingWorldMatches()=>true;private bool smokingBindingMap;private int smokingGeneration,smokingSeed,smokingSize;private long smokingBirth;private string smokingIdentity,smokingWipe;private static bool SmokingRawWorldMatches(long b,int s,int z,string w)=>true;private bool SmokingContextMatches(int g,string w,string e)=>SmokingWorldMatches();private void StartSmokingTimer(){}
  private bool FailWrite,FailUi;private string Persisted;private int Writes,Draws,Destroyed,Errors; private string CurrentWipe=>"fixture-wipe";
  private const string SmokingStatePath="fixture";
  private static string S(JToken row,string key,string fallback="")=>row?[key]?.ToString()??fallback;
@@ -180,7 +181,7 @@ def production_members(source):
     code = member(source,'private void WriteSmokingState(')
     for marker in ('private sealed class SmokingStore', 'private sealed class SmokingClock',
                    'private int SmokingPuffsLeft(', 'private float SmokingConditionForPuffs(', 'private bool SmokingUnused(', 'private int SmokingStackLimit(',
-                   'private bool SmokingCanStack(', 'private string SmokingDisplayName(', 'private void InitializeSmokingItem(',
+                   'private bool SmokingCanStack(', 'private void RestoreSmokingSplit(', 'private string SmokingDisplayName(', 'private void InitializeSmokingItem(',
                    'private SmokingClock AdvanceSmokingPlayer(', 'private void SaveSmokingState(', 'private void SmokingPlayerConnected(',
                    'private void SmokingPlayerDisconnected(', 'private bool SmokingSetImmunity(', 'private bool SmokingClearDizziness(',
                    'private sealed class SmokingSplitSnapshot', 'private static bool SmokingSplitPrefix(', 'private static void SmokingSplitPostfix(',

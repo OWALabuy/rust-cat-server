@@ -17,6 +17,75 @@
         private readonly HashSet<ulong> smokingTransactions = new HashSet<ulong>();
         private bool smokingReady, smokingLoadFailed;
 
+        // BEGIN SMOKING MAP CONTEXT
+        private bool smokingMapBound, smokingBindingMap;
+        private long smokingBirth;
+        private int smokingSeed, smokingSize, smokingGeneration;
+        private string smokingWipe, smokingIdentity;
+        private static string CurrentSmokingIdentity() => MapIdentity.Current(SaveRestore.SaveCreatedTime, unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
+        private bool SmokingWorldMatches() => smokingMapBound && smokingStore.WipeIdentity == smokingIdentity &&
+            SaveRestore.SaveCreatedTime != default(DateTime) && SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks == smokingBirth &&
+            unchecked((int)World.Seed) == smokingSeed && (int)World.Size == smokingSize && SaveRestore.WipeId == smokingWipe;
+        private static bool SmokingRawWorldMatches(long birth, int seed, int size, string wipe) =>
+            SaveRestore.SaveCreatedTime != default(DateTime) && SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks == birth &&
+            unchecked((int)World.Seed) == seed && (int)World.Size == size && SaveRestore.WipeId == wipe;
+        private bool SmokingContextMatches(int generation, string world, string epoch) => generation == smokingGeneration &&
+            world == smokingIdentity && smokingStore.Epoch == epoch && SmokingWorldMatches();
+        private bool smokingStarted, smokingStarting, smokingStopped, smokingIdentityRetryPending;
+        private int smokingIdentityRetryGeneration;
+        private double smokingIdentityDiagnosticAfter;
+        private bool TryStartSmokingIdentity()
+        {
+            if (smokingStarted || smokingStarting || smokingStopped || smokingLoadFailed || smokingStorageFailed || !ReferenceEquals(smokingHost, this)) return false;
+            if (SaveRestore.SaveCreatedTime == default(DateTime) || string.IsNullOrEmpty(SaveRestore.WipeId) || World.Size == 0)
+            {
+                if (!smokingIdentityRetryPending)
+                {
+                    smokingIdentityRetryPending = true; int generation = smokingIdentityRetryGeneration;
+                    if (SmokingNow() >= smokingIdentityDiagnosticAfter) { PrintWarning("华子档身份尚未就绪，稍后重试初始化。"); smokingIdentityDiagnosticAfter = SmokingNow() + 30; }
+                    timer.Once(5f, () =>
+                    {
+                        if (generation != smokingIdentityRetryGeneration || smokingStopped || !ReferenceEquals(smokingHost, this)) return;
+                        smokingIdentityRetryPending = false; StartSmoking();
+                    });
+                }
+                return false;
+            }
+            smokingIdentityRetryGeneration++; smokingIdentityRetryPending = false; smokingStarting = true; return true;
+        }
+        private void CancelSmokingIdentityRetry()
+        { smokingStopped = true; smokingIdentityRetryGeneration++; smokingIdentityRetryPending = false; }
+        private void BindSmokingMap()
+        {
+            smokingMapBound = false; smokingGeneration++;
+            string current = CurrentSmokingIdentity();
+            smokingBindingMap = true;
+            try
+            {
+                if (MapIdentity.SameSave(smokingStore.WipeIdentity, current))
+                {
+                    if (smokingStore.WipeIdentity != current)
+                    { smokingStore.WipeIdentity = current; WriteSmokingState(force: true); }
+                }
+                else
+                {
+                    bool strong = MapIdentity.SameSave(smokingStore.WipeIdentity, smokingStore.WipeIdentity);
+                    if (!strong && (smokingStore.Players.Count != 0 || smokingDirtyPlayers.Count != 0 || smokingTransactions.Count != 0))
+                        throw new InvalidOperationException("Unbound legacy smoking obligations retained for review");
+                    if (!string.IsNullOrEmpty(smokingStore.WipeIdentity))
+                        MapIdentity.Archive(System.IO.Path.Combine(Interface.Oxide.DataDirectory, SmokingStatePath + ".json"), smokingStore);
+                    smokingStore = new SmokingStore { WipeIdentity = current, Epoch = smokingStore.Epoch, Sequence = smokingJournal?.Sequence ?? smokingStore.Sequence };
+                    smokingClocks.Clear(); smokingDirtyPlayers.Clear(); smokingImmunePlayers.Clear();
+                    WriteSmokingState(force: true);
+                }
+                smokingIdentity = current; smokingBirth = SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks;
+                smokingSeed = unchecked((int)World.Seed); smokingSize = (int)World.Size; smokingWipe = SaveRestore.WipeId;
+                smokingMapBound = true;
+            }
+            finally { smokingBindingMap = false; }
+        }
+        // END SMOKING MAP CONTEXT
+
         private sealed class SmokingStore
         {
             public string Epoch;
@@ -115,9 +184,10 @@
         {
             if (smokingLoadFailed || smokingStorageFailed || !Rows("smoking_profiles").Any()) return;
             smokingHost = this;
+            if (!TryStartSmokingIdentity()) return;
             try
             {
-                if (smokingStore.WipeIdentity != CurrentWipe) ResetSmokingState();
+                BindSmokingMap();
                 if (smokingJournal == null) OpenSmokingJournal();
                 smokingHarmony = new Harmony("kitty.zaopills.smoking");
                 // Patch all weapon dispatchers, but reject only the six verified attack RPC IDs.
@@ -133,24 +203,32 @@
                 if (dispatchers < 4) throw new InvalidOperationException("未找到足够的原生攻击入口");
                 smokingReady = true;
                 foreach (BasePlayer player in BasePlayer.activePlayerList) SmokingPlayerConnected(player);
-                smokingTimer = timer.Every(0.25f, SmokingTick);
+                StartSmokingTimer(); smokingStarted = true;
             }
             catch (Exception ex)
             {
                 smokingReady = false; smokingHarmony?.UnpatchAll("kitty.zaopills.smoking");
                 PrintError("华子初始化失败，华子保持关闭，其他药品不受影响：" + ex.Message);
             }
+            finally { smokingStarting = false; }
+        }
+        private void StartSmokingTimer()
+        {
+            smokingTimer?.Destroy();
+            int generation = smokingGeneration;
+            smokingTimer = timer.Every(0.25f, () => { if (generation == smokingGeneration && SmokingWorldMatches()) SmokingTick(); });
         }
         private void StopSmoking()
         {
-            smokingReady = false; smokingTimer?.Destroy();
+            CancelSmokingIdentityRetry();
+            smokingReady = false; smokingGeneration++; smokingTimer?.Destroy();
             try { SaveSmokingState(); }
             finally
             {
                 smokingHarmony?.UnpatchAll("kitty.zaopills.smoking");
                 smokingIdentityHarmony?.UnpatchAll("kitty.zaopills.smoking.identity");
                 foreach (BasePlayer player in BasePlayer.activePlayerList) DestroySmokingUi(player);
-                smokingClocks.Clear(); smokingTransactions.Clear(); smokingImmunePlayers.Clear(); smokingUiKeys.Clear(); smokingDizzyShown.Clear(); smokingHost = null;
+                smokingClocks.Clear(); smokingTransactions.Clear(); smokingImmunePlayers.Clear(); smokingUiKeys.Clear(); smokingDizzyShown.Clear(); smokingMapBound = false; if (ReferenceEquals(smokingHost, this)) smokingHost = null;
             }
         }
         private static bool ValidSmokingClock(SmokingClock state) => state != null && state.Cooldown >= 0 && state.Dizziness >= 0 &&
@@ -188,7 +266,7 @@
         }
         private void WriteSmokingState(ulong playerId = 0, bool force = false)
         {
-            if (smokingLoadFailed || smokingStorageFailed) throw new InvalidOperationException("华子计时存储已关闭");
+            if (smokingLoadFailed || smokingStorageFailed || !smokingBindingMap && !SmokingWorldMatches()) throw new InvalidOperationException("华子计时存储已关闭或档身份变化");
             if (playerId == 0 && smokingJournal == null && string.IsNullOrEmpty(smokingStore.WipeIdentity) && smokingStore.Players.Count == 0) return;
             if (playerId != 0 && !smokingStore.Players.ContainsKey(playerId) && !smokingDirtyPlayers.Contains(playerId)) return;
             try
@@ -211,6 +289,7 @@
         private SmokingClock AdvanceSmokingPlayer(ulong playerId)
         {
             SmokingClock state; double prior;
+            if (!SmokingWorldMatches()) return null;
             if (!smokingStore.Players.TryGetValue(playerId, out state)) return null;
             if (smokingClocks.TryGetValue(playerId, out prior))
             {
@@ -224,7 +303,7 @@
         }
         private void SaveSmokingState()
         {
-            if (smokingLoadFailed || smokingStorageFailed || !Rows("smoking_profiles").Any()) return;
+            if (smokingLoadFailed || smokingStorageFailed || !SmokingWorldMatches() || !Rows("smoking_profiles").Any()) return;
             foreach (ulong playerId in smokingClocks.Keys.ToArray()) AdvanceSmokingPlayer(playerId);
             foreach (ulong playerId in smokingDirtyPlayers.ToArray())
                 if (smokingStore.Players.TryGetValue(playerId, out var clock) && clock.Cooldown <= 0 && clock.Dizziness <= 0)
@@ -234,13 +313,14 @@
         }
         private void ResetSmokingState()
         {
-            smokingStore = new SmokingStore { WipeIdentity = CurrentWipe, Epoch = smokingStore.Epoch, Sequence = smokingJournal?.Sequence ?? smokingStore.Sequence }; smokingClocks.Clear(); smokingDirtyPlayers.Clear(); smokingImmunePlayers.Clear();
+            if (smokingLoadFailed || smokingStorageFailed || !Rows("smoking_profiles").Any()) return;
+            try { BindSmokingMap(); if (smokingReady) StartSmokingTimer(); }
+            catch (Exception ex) { smokingReady = false; PrintError("华子换档保持关闭，原记录未覆盖：" + ex.Message); }
             foreach (BasePlayer player in BasePlayer.activePlayerList) DestroySmokingUi(player);
-            if (!smokingLoadFailed && !smokingStorageFailed && Rows("smoking_profiles").Any()) WriteSmokingState(force: true);
         }
         private void SmokingPlayerConnected(BasePlayer player)
         {
-            if (player == null || !smokingReady) return;
+            if (player == null || !smokingReady || !SmokingWorldMatches()) return;
             smokingClocks[player.userID] = SmokingNow(); DestroySmokingUi(player, true); RenderSmokingUi(player);
         }
         private void SmokingProtectionPaused()
@@ -252,14 +332,14 @@
         }
         private void SmokingPlayerDisconnected(BasePlayer player)
         {
-            if (player == null) return;
+            if (player == null || !SmokingWorldMatches()) return;
             AdvanceSmokingPlayer(player.userID); smokingClocks.Remove(player.userID); DestroySmokingUi(player);
             if (smokingLoadFailed || smokingStorageFailed || !Rows("smoking_profiles").Any()) return;
             try { WriteSmokingState(player.userID); } catch (Exception ex) { smokingReady = false; PrintError("华子计时保存失败，使用保持关闭：" + ex.Message); }
         }
         // Death preserves the remaining online clock, it does not refresh it or heal on respawn.
-        private void SmokingPlayerDied(BasePlayer player) { if (player != null) { AdvanceSmokingPlayer(player.userID); DestroySmokingUi(player); } }
-        private bool SmokingAttackBlocked(BasePlayer player) => ready && smokingReady && player != null && (AdvanceSmokingPlayer(player.userID)?.Dizziness ?? 0) > 0;
+        private void SmokingPlayerDied(BasePlayer player) { if (player != null && SmokingWorldMatches()) { AdvanceSmokingPlayer(player.userID); DestroySmokingUi(player); } }
+        private bool SmokingAttackBlocked(BasePlayer player) => ready && smokingReady && SmokingWorldMatches() && player != null && (AdvanceSmokingPlayer(player.userID)?.Dizziness ?? 0) > 0;
         private double SmokingDizzinessRemaining(BasePlayer player) => player == null ? 0 : AdvanceSmokingPlayer(player.userID)?.Dizziness ?? 0;
 
         // Explicit future immunity integration. This removes only dizziness, never puff cooldown.
@@ -267,7 +347,7 @@
         [HookMethod("ZaoPills_SetSmokingImmunity")]
         private bool SmokingSetImmunity(BasePlayer player, bool immune)
         {
-            if (player == null || !smokingReady) return false;
+            if (player == null || !smokingReady || !SmokingWorldMatches()) return false;
             if (immune)
             {
                 bool existed = smokingImmunePlayers.Contains(player.userID);
@@ -281,7 +361,7 @@
         }
         private bool SmokingClearDizziness(BasePlayer player)
         {
-            if (player == null || !smokingReady) return false;
+            if (player == null || !smokingReady || !SmokingWorldMatches()) return false;
             SmokingClock state = AdvanceSmokingPlayer(player.userID);
             if (state == null) return true;
             double before = state.Dizziness; state.Dizziness = 0;
@@ -335,34 +415,71 @@
         {
             remainder = null;
             if (original.amount == 1) return true;
-            // Only untouched stacks can ever be split into complete cigarettes.
             if (!SmokingUnused(original, SmokingProfile(original))) return false;
+            int generation = smokingGeneration; string world = smokingIdentity, epoch = smokingStore.Epoch;
+            long birth = smokingBirth; int seed = smokingSeed, size = smokingSize; string wipe = smokingWipe;
+            int originalAmount = original.amount; var originalUid = original.uid; var originalParent = original.parent;
             foreach (ItemContainer container in new[] { player.inventory.containerBelt, player.inventory.containerMain })
             {
+                if (!SmokingContextMatches(generation, world, epoch)) return false;
                 if (container == null) continue;
                 for (int slot = 0; slot < container.capacity; slot++)
                 {
+                    if (!SmokingContextMatches(generation, world, epoch)) return false;
                     if (container.GetSlot(slot) != null) continue;
-                    int remainingAmount = original.amount - 1;
+                    int remainingAmount = originalAmount - 1;
                     Item split = original.SplitItem(remainingAmount);
                     if (split == null) return false;
+                    var splitUid = split.uid;
+                    if (!SmokingContextMatches(generation, world, epoch))
+                    { RestoreSmokingSplit(original, split, originalUid, splitUid, originalAmount, originalParent, birth, seed, size, wipe); return false; }
                     InitializeSmokingItem(split);
-                    if (split.MoveToContainer(container, slot, allowStack: false, allowSwap: false)) { remainder = split; return true; }
-                    split.Remove(); original.amount += remainingAmount; original.MarkDirty();
+                    if (!SmokingContextMatches(generation, world, epoch))
+                    { RestoreSmokingSplit(original, split, originalUid, splitUid, originalAmount, originalParent, birth, seed, size, wipe); return false; }
+                    bool moved = split.MoveToContainer(container, slot, allowStack: false, allowSwap: false);
+                    if (!SmokingContextMatches(generation, world, epoch))
+                    {
+                        // A successful handoff is already visible to native inventory.
+                        // Otherwise finish only the exact detached split in the same raw world.
+                        if (split.parent == null) RestoreSmokingSplit(original, split, originalUid, splitUid, originalAmount, originalParent, birth, seed, size, wipe);
+                        return false;
+                    }
+                    if (moved) { remainder = split; return true; }
+                    RestoreSmokingSplit(original, split, originalUid, splitUid, originalAmount, originalParent, birth, seed, size, wipe);
                 }
             }
             return false;
         }
-        private void SmokingUndoSplit(Item original, Item remainder)
+        private void RestoreSmokingSplit(Item original, Item remainder, object originalUid, object remainderUid, int originalAmount,
+            ItemContainer originalParent, long birth, int seed, int size, string wipe, ItemContainer expectedRemainderParent = null)
+        {
+            if (!SmokingRawWorldMatches(birth, seed, size, wipe) || original == null || remainder == null || !original.IsValid() || !remainder.IsValid() ||
+                !original.uid.Equals(originalUid) || !remainder.uid.Equals(remainderUid) || original.parent != originalParent ||
+                !ReferenceEquals(remainder.parent, expectedRemainderParent) || remainder.GetWorldEntity() != null) return;
+            int amount = remainder.amount;
+            if (amount <= 0 || original.amount != originalAmount - amount) return;
+            // Complete the exact native split rollback even if a same-world reload
+            // cancelled the old gameplay context during Remove. Never heal or write here.
+            try { remainder.Remove(); }
+            finally
+            {
+                if (SmokingRawWorldMatches(birth, seed, size, wipe) && original.IsValid() && !remainder.IsValid() &&
+                    original.uid.Equals(originalUid) && original.parent == originalParent && original.amount == originalAmount - amount)
+                { original.amount += amount; original.MarkDirty(); }
+            }
+        }
+        private void SmokingUndoSplit(Item original, Item remainder, ItemContainer expectedRemainderParent)
         {
             if (remainder == null) return;
-            int amount = remainder.amount; remainder.Remove(); original.amount += amount; original.MarkDirty();
+            RestoreSmokingSplit(original, remainder, original.uid, remainder.uid, original.amount + remainder.amount, original.parent,
+                smokingBirth, smokingSeed, smokingSize, smokingWipe, expectedRemainderParent);
         }
         private bool TrySmokingPuff(BasePlayer player, Item original)
         {
-            if (!ready || !smokingReady || player == null || original == null || !original.IsValid() || player.inventory == null ||
+            if (!ready || !smokingReady || !SmokingWorldMatches() || player == null || original == null || !original.IsValid() || player.inventory == null ||
                 !player.IsConnected || player.IsDead() || player.IsSleeping() || player.IsWounded() || player.IsRestrained || !player.CanInteract() ||
                 player.GetActiveItem() != original || original.parent != player.inventory.containerBelt || !smokingTransactions.Add(player.userID)) return false;
+            int generation = smokingGeneration; string world = smokingIdentity, epoch = smokingStore.Epoch;
             try
             {
                 JObject profile = SmokingProfile(original);
@@ -376,25 +493,32 @@
                 if (nextHealth <= player.health) return false;
                 Item remainder;
                 if (!SmokingPrepareOne(player, original, out remainder)) { player.ChatMessage("抽华子需要一个空格放置剩余整根华子；本次未消耗。"); return false; }
+                if (!SmokingContextMatches(generation, world, epoch)) return false;
+                ItemContainer remainderParent = remainder?.parent;
                 Item consumed = original; // Preserve active UID and belt slot, so further clicks use this same cigarette.
                 SmokingClock before = previous?.Copy();
                 var next = new SmokingClock { Cooldown = F(profile, "puff_interval_seconds"), Dizziness = smokingImmunePlayers.Contains(player.userID) ? 0 : F(profile, "dizziness_seconds") };
                 // Make the visible penalty available before committing any resource or health change.
-                if (next.Dizziness > 0 && !ShowSmokingDizziness(player)) { SmokingUndoSplit(original, remainder); return false; }
+                if (next.Dizziness > 0 && !ShowSmokingDizziness(player)) { if (SmokingContextMatches(generation, world, epoch)) SmokingUndoSplit(original, remainder, remainderParent); return false; }
+                if (!SmokingContextMatches(generation, world, epoch)) return false;
                 smokingStore.Players[player.userID] = next; smokingClocks[player.userID] = SmokingNow();
                 try { WriteSmokingState(player.userID); }
                 catch (Exception ex)
                 {
-                    if (before == null) smokingStore.Players.Remove(player.userID); else smokingStore.Players[player.userID] = before;
-                    SmokingUndoSplit(original, remainder); DestroySmokingUi(player); smokingReady = false;
+                    if (SmokingContextMatches(generation, world, epoch))
+                    { if (before == null) smokingStore.Players.Remove(player.userID); else smokingStore.Players[player.userID] = before; SmokingUndoSplit(original, remainder, remainderParent); }
+                    DestroySmokingUi(player); smokingReady = false;
                     PrintError("华子计时写入失败，本次未治疗或消耗，华子保持关闭：" + ex.Message); return false;
                 }
+                if (!SmokingContextMatches(generation, world, epoch)) return false;
                 int remainingPuffs = SmokingPuffsLeft(consumed, profile) - 1;
                 consumed.condition = SmokingConditionForPuffs(remainingPuffs, profile);
                 // Native Heal also changes bleeding in some server versions. Change health only.
                 player.health = nextHealth; player.SendNetworkUpdateImmediate();
+                if (!SmokingContextMatches(generation, world, epoch)) return false;
                 if (SmokingPuffsLeft(consumed, profile) == 0) consumed.Remove();
-                else { OnItemAddedToContainer(consumed.parent, consumed); consumed.MarkDirty(); }
+                else { OnItemAddedToContainer(consumed.parent, consumed); if (!SmokingContextMatches(generation, world, epoch)) return false; consumed.MarkDirty(); }
+                if (!SmokingContextMatches(generation, world, epoch)) return false;
                 RenderSmokingUi(player);
                 return true;
             }
@@ -403,7 +527,7 @@
 
         private void SmokingTick()
         {
-            if (!ready) return;
+            if (!ready || !SmokingWorldMatches()) return;
             foreach (BasePlayer player in BasePlayer.activePlayerList)
             {
                 if (player == null || !player.IsConnected) continue;
@@ -425,7 +549,7 @@
         }
         private void RenderSmokingUi(BasePlayer player, SmokingClock settled = null, bool alreadyAdvanced = false)
         {
-            if (!ready || !smokingReady || player == null || !player.IsConnected || player.IsDead() || player.IsSleeping()) { DestroySmokingUi(player); return; }
+            if (!ready || !smokingReady || !SmokingWorldMatches() || player == null || !player.IsConnected || player.IsDead() || player.IsSleeping()) { DestroySmokingUi(player); return; }
             SmokingClock state = alreadyAdvanced ? settled : AdvanceSmokingPlayer(player.userID);
             Item active = player.GetActiveItem(); JObject profile = SmokingProfile(active);
             if (profile == null && (state == null || state.Cooldown <= 0 && state.Dizziness <= 0)) { DestroySmokingUi(player); return; }

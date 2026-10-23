@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("DomeEvent", "OWALabuy", "0.2.4")]
+    [Info("DomeEvent", "OWALabuy", "0.2.5")]
     [Description("Opt-in, layout-gated Dome PVE event. Offline first implementation; disabled by default.")]
     public sealed class DomeEvent : RustPlugin
     {
@@ -163,6 +163,7 @@ namespace Oxide.Plugins
         private enum Kind { InsideBox, TopBox, HeliBox, Heli, Npc, Corpse, Debris, Projectile, Fire, Marker }
         private sealed class Claim
         {
+            [JsonIgnore] public DomeContext SpawnContext;
             public ulong Id, Token;
             public string EventId, Prefab;
             public Kind Kind;
@@ -205,20 +206,97 @@ namespace Oxide.Plugins
             }
             catch (Exception ex) { ledger = new Ledger(); storageHealthy = false; PrintError("Unreadable ledger; closed without overwrite: " + ex.Message); }
         }
-        private static string CurrentSaveIdentity() => SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture) + ":" + World.Seed + ":" + World.Size;
+        private static string CurrentSaveIdentity() => MapIdentity.Current(SaveRestore.SaveCreatedTime, unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
+        // BEGIN DOME MAP CONTEXT
+        private bool mapBound, bindingMap, domeRetired;
+        private long domeBirth;
+        private int domeSeed, domeSize;
+        private string domeWipe, domeIdentity;
+        private sealed class DomeContext { public Session Run; public string World, Epoch; }
+        private bool DomeWorldMatches() => ReferenceEquals(instance, this) && !domeRetired && mapBound && ledger != null && ledger.SaveIdentity == domeIdentity &&
+            SaveRestore.SaveCreatedTime != default(DateTime) && SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks == domeBirth &&
+            unchecked((int)World.Seed) == domeSeed && (int)World.Size == domeSize && SaveRestore.WipeId == domeWipe;
+        private DomeContext CaptureDomeContext()
+        {
+            if (!DomeWorldMatches()) throw new InvalidOperationException("Dome world is not bound");
+            return new DomeContext { Run = Current, World = domeIdentity, Epoch = ledger.Epoch };
+        }
+        private bool DomeContextMatches(DomeContext context, bool ending = false) => context != null && DomeWorldMatches() &&
+            ReferenceEquals(instance, this) && ReferenceEquals(Current, context.Run) && ledger.Epoch == context.Epoch && domeIdentity == context.World &&
+            (ending || !unloading && Current != null && !Rules.Terminal(Current.Phase));
+        private void RequireDomeContext(DomeContext context, bool ending = false)
+        { if (!DomeContextMatches(context, ending)) throw new InvalidOperationException("Dome context changed during native work"); }
+        private void QueueDome(Action action)
+        {
+            if (!DomeWorldMatches() || Current == null) return;
+            QueueDome(CaptureDomeContext(), action);
+        }
+        private void QueueDome(DomeContext context, Action action)
+        {
+            if (!DomeContextMatches(context)) return;
+            NextTick(() => { if (DomeContextMatches(context)) action(); });
+        }
+        private bool domeStarted, domeStarting, domeIdentityRetryPending;
+        private int domeIdentityRetryGeneration;
+        private double domeIdentityDiagnosticAfter;
+        private bool TryStartDomeIdentity()
+        {
+            if (!storageHealthy || domeStarted || domeStarting || domeRetired || unloading || !ReferenceEquals(instance, this)) return false;
+            if (SaveRestore.SaveCreatedTime == default(DateTime) || string.IsNullOrEmpty(SaveRestore.WipeId) || World.Size == 0)
+            {
+                if (!domeIdentityRetryPending)
+                {
+                    domeIdentityRetryPending = true; int generation = domeIdentityRetryGeneration;
+                    if (Now >= domeIdentityDiagnosticAfter) { PrintWarning("Dome world identity is not ready; retrying initialization."); domeIdentityDiagnosticAfter = Now + 30; }
+                    timer.Once(5f, () =>
+                    {
+                        if (generation != domeIdentityRetryGeneration || domeRetired || unloading || !ReferenceEquals(instance, this)) return;
+                        domeIdentityRetryPending = false; OnServerInitialized();
+                    });
+                }
+                return false;
+            }
+            domeIdentityRetryGeneration++; domeIdentityRetryPending = false; domeStarting = true; return true;
+        }
+        private void CancelDomeIdentityRetry()
+        { domeIdentityRetryGeneration++; domeIdentityRetryPending = false; }
+        private void BindDomeMap()
+        {
+            mapBound = false;
+            string current = CurrentSaveIdentity();
+            bindingMap = true;
+            try
+            {
+                if (MapIdentity.SameSave(ledger.SaveIdentity, current))
+                {
+                    if (ledger.SaveIdentity != current)
+                    { ledger.SaveIdentity = current; if (!CheckpointDome(true)) throw new System.IO.IOException("Cannot commit normalized Dome identity"); }
+                }
+                else
+                {
+                    bool strong = MapIdentity.SameSave(ledger.SaveIdentity, ledger.SaveIdentity);
+                    if (!strong && (ledger.Entities.Count != 0 || Current != null && !Rules.Terminal(Current.Phase) || dirtyClaims.Count != 0 || pending.Count != 0 || scientistDeployment != null))
+                        throw new InvalidOperationException("Unbound legacy Dome obligations retained for review");
+                    // An empty legacy state is retired, not treated as proof of this world.
+                    if (!string.IsNullOrEmpty(ledger.SaveIdentity)) MapIdentity.Archive(DomePath, ledger);
+                    ledger = new Ledger { SaveIdentity = current, NextOpen = Now, ScheduleVersion = 1, Epoch = ledger.Epoch, Sequence = domeJournal.Sequence };
+                    dirtyClaims.Clear(); RebuildDomeIndexes();
+                    if (!CheckpointDome(true)) throw new System.IO.IOException("Cannot commit current Dome identity");
+                }
+                domeIdentity = current; domeBirth = SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks;
+                domeSeed = unchecked((int)World.Seed); domeSize = (int)World.Size; domeWipe = SaveRestore.WipeId;
+                mapBound = true;
+            }
+            finally { bindingMap = false; }
+        }
+        // END DOME MAP CONTEXT
         private void OnServerInitialized()
         {
-            if (!storageHealthy) return;
-            string saveIdentity = CurrentSaveIdentity();
-            if (SaveRestore.SaveCreatedTime == default(DateTime)) { storageHealthy = false; PrintError("Save identity unavailable; closed."); return; }
-            if (ledger.SaveIdentity != saveIdentity)
+            if (!TryStartDomeIdentity()) return;
+            try
             {
-                // A wipe can reuse both net IDs and prefabs: NEVER bind or delete old records.
-                ledger = new Ledger { SaveIdentity = saveIdentity, NextOpen = Now, ScheduleVersion = 1, Epoch = ledger.Epoch, Sequence = domeJournal.Sequence };
-                dirtyClaims.Clear();
-                RebuildDomeIndexes();
-                if (!CheckpointDome(true)) return;
-            }
+            try { BindDomeMap(); }
+            catch (Exception ex) { storageHealthy = false; PrintError("Map binding closed before entity recovery: " + ex.Message); return; }
             if (ledger.ScheduleVersion < 1)
             {
                 // One-time migration of an idle old two-hour schedule. Active rewards keep their deadline.
@@ -242,21 +320,41 @@ namespace Oxide.Plugins
                 if (!patchesReady || !MakeZone()) Finish(true, "保护依赖不可用，已结算活动安全结束");
                 else RefreshMarkers();
             }
+            domeStarted = true;
             timer.Every(1f, Tick);
+            }
+            finally { domeStarting = false; }
         }
         private void Unload()
         {
+            CancelDomeIdentityRetry();
+            var context = DomeWorldMatches() ? CaptureDomeContext() : null;
             unloading = true; StopScientistDeployment();
-            if (storageHealthy && Current != null && !Rules.Terminal(Current.Phase) && Current.Phase != Phase.Looting)
-                Finish(false, "插件卸载：未完成活动取消");
-            foreach (var id in uiPlayers.ToArray()) HideUi(BasePlayer.FindByID(id));
-            if (Current != null) RemoveZone();
-            QuarantineRetained(); CheckpointDome(true); KillMarkers(); CheckpointDome();
-            harmony?.UnpatchAll(PatchId); containerOwners.Clear(); entityContainers.Clear(); eventClaimIds.Clear(); eventMarkerIds.Clear(); uiTexts.Clear(); instance = null;
+            try
+            {
+                if (!DomeContextMatches(context, true)) return;
+                if (storageHealthy && Current != null && !Rules.Terminal(Current.Phase) && Current.Phase != Phase.Looting)
+                    Finish(false, "插件卸载：未完成活动取消");
+                if (!DomeContextMatches(context, true)) return;
+                foreach (var id in uiPlayers.ToArray())
+                { if (!DomeContextMatches(context, true)) return; HideUi(BasePlayer.FindByID(id)); }
+                if (Current != null) RemoveZone();
+                if (!DomeContextMatches(context, true)) return;
+                QuarantineRetained();
+                if (!DomeContextMatches(context, true)) return;
+                CheckpointDome(true); KillMarkers();
+                if (DomeContextMatches(context, true)) CheckpointDome();
+            }
+            finally
+            {
+                domeRetired = true; mapBound = false;
+                try { harmony?.UnpatchAll(PatchId); }
+                finally { containerOwners.Clear(); entityContainers.Clear(); eventClaimIds.Clear(); eventMarkerIds.Clear(); uiTexts.Clear(); if (ReferenceEquals(instance, this)) instance = null; }
+            }
         }
         private bool Save()
         {
-            if (!storageHealthy) return false;
+            if (!storageHealthy || !DomeWorldMatches()) return false;
             try
             {
                 var state = new SessionState { SaveIdentity = ledger.SaveIdentity, Current = Current, NextOpen = ledger.NextOpen, ScheduleVersion = ledger.ScheduleVersion };
@@ -278,11 +376,11 @@ namespace Oxide.Plugins
         }
         private void MarkClaim(Claim claim)
         {
-            if (claim != null && claim.Id != 0 && ledger.Entities.TryGetValue(claim.Id, out var current) && ReferenceEquals(current, claim)) dirtyClaims[claim.Id] = claim;
+            if (DomeWorldMatches() && claim != null && claim.Id != 0 && ledger.Entities.TryGetValue(claim.Id, out var current) && ReferenceEquals(current, claim)) dirtyClaims[claim.Id] = claim;
         }
         private void RemoveClaim(ulong id, Claim expected)
         {
-            if (!ledger.Entities.TryGetValue(id, out var current) || !ReferenceEquals(current, expected)) return;
+            if (!DomeWorldMatches() || !ledger.Entities.TryGetValue(id, out var current) || !ReferenceEquals(current, expected)) return;
             UnindexDomeClaim(current);
             ledger.Entities.Remove(id); dirtyClaims[id] = null;
         }
@@ -368,7 +466,7 @@ namespace Oxide.Plugins
         }
         private bool CheckpointDome(bool force = false)
         {
-            if (!storageHealthy) return false;
+            if (!storageHealthy || !bindingMap && !DomeWorldMatches()) return false;
             try { domeJournal.Checkpoint(WriteDomeSnapshot, force || dirtyClaims.Count > 0); dirtyClaims.Clear(); return true; }
             catch (Exception ex) { storageHealthy = false; PrintError("Ledger checkpoint failed; fail closed: " + ex.Message); return false; }
         }
@@ -388,6 +486,7 @@ namespace Oxide.Plugins
         // BEGIN DOME MAP BINDING -- local geometry follows the current native monument transform.
         private bool ResolveLayout()
         {
+            if (!DomeWorldMatches()) return false;
             var l = settings.Layout;
             if (l.CenterOffset == null || !Finite(l.CenterOffset.Vector) || l.GroundNormal == null || l.GroundHeavy == null || l.TopNormal == null || l.TopHeavy == null ||
                 !Rules.LayoutPermitted(l.Verified, settings.AllowUnverifiedTesting) ||
@@ -430,12 +529,14 @@ namespace Oxide.Plugins
         }
         private bool MakeZone()
         {
-            if (monument == null || Current == null || ZoneManager == null) return false;
-            return ZoneManager.Call("CreateOrUpdateTemporaryZone", this, ZoneId(),
-                new[] { "name", "DomeEvent", "radius", settings.Layout.Radius.ToString(CultureInfo.InvariantCulture) }, center) is bool b && b;
+            if (!DomeWorldMatches() || monument == null || Current == null || ZoneManager == null) return false;
+            var context = CaptureDomeContext();
+            object result = ZoneManager.Call("CreateOrUpdateTemporaryZone", this, ZoneId(),
+                new[] { "name", "DomeEvent", "radius", settings.Layout.Radius.ToString(CultureInfo.InvariantCulture) }, center);
+            return DomeContextMatches(context) && result is bool b && b;
         }
         private string ZoneId() => "DomeEvent:" + Current.Id;
-        private void RemoveZone() { if (Current != null && ZoneManager != null) ZoneManager.Call("EraseTemporaryZone", this, ZoneId()); }
+        private void RemoveZone() { if (DomeWorldMatches() && Current != null && ZoneManager != null) ZoneManager.Call("EraseTemporaryZone", this, ZoneId()); }
         private bool Inside(BasePlayer p) => p != null && Current != null && ZoneManager != null &&
             ZoneManager.Call("IsPlayerInZone", ZoneId(), p) is bool b && b;
         private bool Member(BasePlayer p) => p != null && Current != null && Current.Members.Contains(p.userID);
@@ -444,79 +545,103 @@ namespace Oxide.Plugins
         private static bool IsBox(Kind k) => k == Kind.InsideBox || k == Kind.TopBox || k == Kind.HeliBox;
         private Claim Find(BaseEntity e)
         {
-            if (e == null) return null;
+            if (!DomeWorldMatches() || e == null) return null;
             if (pending.TryGetValue(e, out var pre)) return pre;
             if (e.net == null || ledger == null || !ledger.Entities.TryGetValue(e.net.ID.Value, out var c)) return null;
             return c.Prefab == e.PrefabName && c.Token == e.OwnerID ? c : null;
         }
-        private BaseEntity Entity(ulong id) => live.TryGetValue(id, out var e) && e != null && !e.IsDestroyed ? e : null;
+        private BaseEntity Entity(ulong id) => DomeWorldMatches() && live.TryGetValue(id, out var e) && e != null && !e.IsDestroyed ? e : null;
         private Claim Prepare(BaseEntity e, Kind kind)
         {
-            if (e == null || Current == null) throw new Exception("Invalid entity registration");
-            var c = new Claim { EventId = Current.Id, Kind = kind, Prefab = e.PrefabName, Members = Current.Members.ToList() };
+            if (!DomeWorldMatches() || e == null || Current == null) throw new Exception("Invalid entity registration");
+            var c = new Claim { EventId = Current.Id, Kind = kind, Prefab = e.PrefabName, Members = Current.Members.ToList(), SpawnContext = CaptureDomeContext() };
             pending.Add(e, c); e.enableSaving = kind != Kind.Marker;
             c.Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63); e.OwnerID = c.Token;
             return c;
         }
         private void Attach(BaseEntity e, Claim c)
         {
-            if (e.net == null || e.IsDestroyed) throw new Exception("Entity has no live network identity");
+            if (c.SpawnContext != null) RequireDomeContext(c.SpawnContext);
+            if (!DomeWorldMatches() || e.net == null || e.IsDestroyed) throw new Exception("Entity has no live network identity");
             if (c.Token == 0) c.Token = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) | (1UL << 63);
             e.OwnerID = c.Token; c.Id = e.net.ID.Value; TrackDomeClaim(c); live[c.Id] = e; pending.Remove(e); IndexContainers(e);
+            if (c.SpawnContext != null) RequireDomeContext(c.SpawnContext);
             if (!Save()) throw new Exception("Cannot persist entity registration");
         }
         private BaseEntity Spawn(string prefab, Vector3 pos, Kind kind, bool cardCrate = false)
         {
-            var e = GameManager.server.CreateEntity(prefab, pos, Quaternion.identity);
-            if (e == null) throw new Exception("Prefab unavailable: " + prefab);
-            var c = Prepare(e, kind);
+            var context = CaptureDomeContext(); RequireDomeContext(context);
+            BaseEntity e = null; Claim c = null;
             try
             {
-                if (cardCrate && (!(e is LootContainer box) || !CardOk(OilRigCards.Call("RegisterEventCrate", box, Current.Id, "dome", null))))
-                    throw new Exception("Card registration rejected");
+                e = GameManager.server.CreateEntity(prefab, pos, Quaternion.identity);
+                RequireDomeContext(context);
+                if (e == null) throw new Exception("Prefab unavailable: " + prefab);
+                c = Prepare(e, kind);
+                if (cardCrate)
+                {
+                    if (!(e is LootContainer box)) throw new Exception("Card crate has wrong type");
+                    object registered = OilRigCards.Call("RegisterEventCrate", box, context.Run.Id, "dome", null);
+                    RequireDomeContext(context);
+                    if (!CardOk(registered)) throw new Exception("Card registration rejected");
+                }
                 if (e is LootContainer lc) { lc.minSecondsBetweenRefresh = 0; lc.maxSecondsBetweenRefresh = 0; }
                 if (e is HackableLockedCrate h) { h.shouldDecay = false; h.shouldParent = false; }
                 if (e is PatrolHelicopter heli)
                 {
                     heli.maxCratesToSpawn = 4;
-                    // ServerInit relocates helicopters without an interest zone offshore.
-                    // Set this before Spawn, not after native initialization has run.
                     PrepareLocalFlight(heli.GetComponent<PatrolHelicopterAI>(), FlightDestination(center));
                 }
-                e.Spawn();
-                if (unloading || Current?.Id != c.EventId || Rules.Terminal(Current.Phase)) throw new Exception("Event closed during entity spawn");
+                RequireDomeContext(context); e.Spawn();
+                RequireDomeContext(context); // Event closed during entity spawn: never register into a replacement scene.
                 if (e is PatrolHelicopter && Vector3.Distance(e.transform.position, pos) > 5f)
                     throw new Exception("Helicopter moved during spawn: expected=" + pos + ", actual=" + e.transform.position);
                 if (Find(e) != null && Find(e).Id == 0) Attach(e, c);
+                RequireDomeContext(context);
                 if (Find(e) == null || Find(e).Id == 0 || e.IsDestroyed) throw new Exception("Spawn registration incomplete or identity overwritten");
                 if (e is LootContainer loot) loot.CancelInvoke(loot.SpawnLoot);
                 if (e is HackableLockedCrate crate) SetCrate(crate, false, false);
-                return e;
+                RequireDomeContext(context); c.SpawnContext = null; return e;
             }
             catch
             {
-                if (cardCrate && e is LootContainer box) OilRigCards?.Call("CancelEventCrate", box, c.EventId);
-                pending.Remove(e); c.Killed = true; MarkClaim(c);
-                if (e != null && !e.IsDestroyed) e.Kill();
+                // A returned exact native object may be cleaned only in its original world.
+                // If callbacks changed worlds, leave the evidence; never kill reused IDs.
+                if (DomeWorldMatches() && domeIdentity == context.World && ledger.Epoch == context.Epoch && e != null &&
+                    e.PrefabName == prefab && (c == null ? e.OwnerID == 0 : e.OwnerID == c.Token))
+                {
+                    if (cardCrate && c != null && e is LootContainer box) OilRigCards?.Call("CancelEventCrate", box, c.EventId);
+                    if (DomeWorldMatches() && domeIdentity == context.World && ledger.Epoch == context.Epoch &&
+                        (c == null ? e.OwnerID == 0 : e.OwnerID == c.Token))
+                    {
+                        if (pending.TryGetValue(e, out var pendingClaim) && ReferenceEquals(c, pendingClaim)) pending.Remove(e);
+                        if (c != null) { c.Killed = true; MarkClaim(c); }
+                        if (!e.IsDestroyed) e.Kill();
+                    }
+                }
                 throw;
             }
         }
         private static bool CardOk(object value) => value is Dictionary<string, object> d && d.TryGetValue("ok", out var ok) && ok is bool b && b;
         private void SetCrate(HackableLockedCrate c, bool unlocked, bool hacking)
         {
+            var context = CaptureDomeContext();
             c.CancelInvoke(c.HackProgress); c.shouldDecay = false; c.RefreshDecay();
             using (var flags = c.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate))
             { flags.Set(BaseEntity.Flags.Reserved1, hacking); flags.Set(BaseEntity.Flags.Reserved3, unlocked); flags.Set(BaseEntity.Flags.Locked, false); }
-            c.isLootable = unlocked; c.SendNetworkUpdate();
+            RequireDomeContext(context, true);
+            c.isLootable = unlocked; c.SendNetworkUpdate(); RequireDomeContext(context, true);
             // Remove only this crate's native marker; independent event markers remain.
             var field = typeof(HackableLockedCrate).GetField("mapMarkerInstance", BindingFlags.NonPublic | BindingFlags.Instance);
             var native = field?.GetValue(c) as BaseEntity;
             if (native != null && !native.IsDestroyed) native.Kill();
+            RequireDomeContext(context, true);
             field?.SetValue(c, null);
         }
         private void Tick()
         {
-            if (unloading || ledger == null) return;
+            if (unloading || !DomeWorldMatches()) return;
+            var context = CaptureDomeContext();
             try
             {
                 PruneSourceHistory();
@@ -525,8 +650,11 @@ namespace Oxide.Plugins
                     if (!storageHealthy || !DependenciesReady(Rules.NeedsRewardDependencies(Current.Phase))) { Finish(Current.Phase == Phase.Looting, "保护或奖励依赖不可用，活动结束"); return; }
                     if (Current.Phase == Phase.Looting && !Current.LootWarningSent && Current.LootUntil - Now <= 120 && Current.LootUntil > Now)
                     { Current.LootWarningSent = true; Save(); Say("活动箱将在2分钟内清理，请及时领取；未取物品将损失，残骸保留。"); }
+                    RequireDomeContext(context);
                     double previous = Current.AbsentUntil;
-                    if (Rules.Expired(Current, Now, BasePlayer.activePlayerList.Any(Fighter)))
+                    bool expired = Rules.Expired(Current, Now, BasePlayer.activePlayerList.Any(Fighter));
+                    RequireDomeContext(context);
+                    if (expired)
                     { Finish(Current.Phase == Phase.Looting, "活动时间结束，未领取活动箱物品将清理"); return; }
                     if (previous != Current.AbsentUntil) Save();
                     CheckEnemies();
@@ -537,52 +665,62 @@ namespace Oxide.Plugins
                 else if (settings.Enabled && DependenciesReady() && ResolveLayout() &&
                     Rules.MayOpenNext(BasePlayer.activePlayerList.Count > 0, Now, ledger.NextOpen, Current)) Open();
             }
-            catch (Exception ex) { PrintError("Event fault: " + ex); Finish(false, "活动故障，未完成战斗取消"); }
+            catch (Exception ex) { PrintError("Event fault: " + ex); if (DomeContextMatches(context)) Finish(false, "活动故障，未完成战斗取消"); }
         }
         private void Open()
         {
+            if (!DomeWorldMatches() || unloading) return;
+            string world = domeIdentity, epoch = ledger.Epoch; var previous = Current;
             // Defer if ordinary visitors are already using the monument. Never evict them.
             if (BasePlayer.activePlayerList.Any(p => Within(p.transform.position))) return;
             Current?.Members.ForEach(id => HideUi(BasePlayer.FindByID(id)));
+            if (!DomeWorldMatches() || domeIdentity != world || ledger.Epoch != epoch || !ReferenceEquals(Current, previous)) return;
             foreach (var old in ledger.Entities.Values.Where(c => Entity(c.Id) == null).ToArray()) RemoveClaim(old.Id, old);
             ledger.Current = new Session { Id = Guid.NewGuid().ToString("N"), Phase = Phase.Waiting, OpenUntil = Now + Rules.IdleSeconds };
-            if (!CheckpointDome(true) || !MakeZone()) { Finish(false, "活动区域创建失败"); return; }
+            var context = CaptureDomeContext();
+            if (!CheckpointDome(true) || !MakeZone()) { if (DomeContextMatches(context)) Finish(false, "活动区域创建失败"); return; }
             try
             {
                 var crate = Spawn(settings.CratePrefab, Pos(settings.Layout.InsideBox), Kind.InsideBox, true) as HackableLockedCrate;
+                RequireDomeContext(context);
                 if (crate == null) throw new Exception("Inside prefab is not HackableLockedCrate");
                 Current.InsideBox = crate.net.ID.Value; Save(); RefreshMarkers();
                 PrintToChat("大铁球活动已开放：开始破解球内密码箱免费认领，单人或小队均可。50分钟无人认领则关闭。");
             }
-            catch (Exception ex) { PrintError(ex.ToString()); Finish(false, "活动创建失败"); }
+            catch (Exception ex) { PrintError(ex.ToString()); if (DomeContextMatches(context)) Finish(false, "活动创建失败"); }
         }
         private object CanHackCrate(BasePlayer player, HackableLockedCrate crate)
         {
             var c = Find(crate);
             if (c == null || (c.Kind != Kind.InsideBox && c.Kind != Kind.TopBox)) return null;
+            var context = Current == null ? null : CaptureDomeContext();
             try { return BeginHack(player, crate); }
-            catch (Exception ex) { PrintError("Hack interception failed: " + ex); NextTick(() => Finish(false, "活动启动失败")); return false; }
+            catch (Exception ex) { PrintError("Hack interception failed: " + ex); QueueDome(context, () => Finish(false, "活动启动失败")); return false; }
         }
         private object BeginHack(BasePlayer player, HackableLockedCrate crate)
         {
             var c = Find(crate);
             if (c == null || (c.Kind != Kind.InsideBox && c.Kind != Kind.TopBox)) return null;
-            if (!settings.Enabled || !DependenciesReady() || Current == null || c.EventId != Current.Id || c.Kind != Kind.InsideBox ||
+            if (Current == null) return false;
+            var context = CaptureDomeContext();
+            if (!settings.Enabled || !DependenciesReady() || c.EventId != context.Run.Id || c.Kind != Kind.InsideBox ||
                 player == null || player.IsDead() || !player.IsConnected || !Inside(player)) return false;
-            if (!Rules.Claim(Current, Now, Team(player.userID))) return false;
+            RequireDomeContext(context);
+            if (!Rules.Claim(context.Run, Now, Team(player.userID))) return false;
             foreach (var claim in DomeClaims(Current.Id)) { claim.Members = Current.Members.ToList(); MarkClaim(claim); }
-            SetCrate(crate, false, true);
+            SetCrate(crate, false, true); RequireDomeContext(context);
             if (!Save()) { Finish(false, "归属保存失败"); return false; }
             try
             {
                 var heli = Spawn(HeliPrefab, Pos(settings.Layout.Helicopter), Kind.Heli) as PatrolHelicopter;
+                RequireDomeContext(context);
                 if (heli == null || heli.GetComponent<PatrolHelicopterAI>() == null) throw new Exception("Helicopter failed initialization");
                 Current.Heli = heli.net.ID.Value; heli.InitializeHealth(10000f, 10000f);
-                var ai = heli.GetComponent<PatrolHelicopterAI>(); ai.ExitCurrentState(); StartLocalPatrol(ai);
+                var ai = heli.GetComponent<PatrolHelicopterAI>(); ai.ExitCurrentState(); RequireDomeContext(context); StartLocalPatrol(ai); RequireDomeContext(context);
                 PrintWarning("Local helicopter started: position=" + heli.transform.position + ", anchor=" + ai.interestZoneOrigin + ", target=" + ai.destination);
                 Save(); Say("已认领大铁球活动：先击落武直，再清理科学家。离场倒计时按本场存活成员判定。");
             }
-            catch (Exception ex) { PrintError(ex.ToString()); Finish(false, "武直生成失败，活动取消"); }
+            catch (Exception ex) { PrintError(ex.ToString()); if (DomeContextMatches(context)) Finish(false, "武直生成失败，活动取消"); }
             return false; // Suppress RPC_Hack before HackingStarted broadcast / original CH47 side effects.
         }
         private IEnumerable<ulong> Team(ulong id)
@@ -602,6 +740,7 @@ namespace Oxide.Plugins
         }
         private void CheckEnemies()
         {
+            var context = CaptureDomeContext(); RequireDomeContext(context);
             if (Current.Phase == Phase.Waiting && Entity(Current.InsideBox) == null) throw new Exception("Opening crate disappeared");
             if (Current.Phase == Phase.Helicopter)
             {
@@ -610,13 +749,13 @@ namespace Oxide.Plugins
                 var ai = h.GetComponent<PatrolHelicopterAI>();
                 if (ai == null) throw new Exception("Helicopter brain missing");
                 ai._targetList.RemoveAll(t => t.ply == null || !Fighter(t.ply));
-                if (ai.strafe_target != null && !Fighter(ai.strafe_target)) { ai.ExitCurrentState(); ai.State_Move_Enter(Pos(settings.Layout.Helicopter)); }
+                if (ai.strafe_target != null && !Fighter(ai.strafe_target)) { ai.ExitCurrentState(); RequireDomeContext(context); ai.State_Move_Enter(Pos(settings.Layout.Helicopter)); RequireDomeContext(context); }
                 if (!Within(h.transform.position))
                 {
                     if (!boundarySince.ContainsKey(Current.Heli))
                     {
                         PrintWarning("Helicopter boundary recovery: position=" + h.transform.position + ", target=" + ai.destination + ", state=" + ai._currentState);
-                        ai.ExitCurrentState(); ai.State_Move_Enter(FlightDestination(Pos(settings.Layout.Helicopter)));
+                        ai.ExitCurrentState(); RequireDomeContext(context); ai.State_Move_Enter(FlightDestination(Pos(settings.Layout.Helicopter))); RequireDomeContext(context);
                     }
                     if (BoundaryTimedOut(Current.Heli)) throw new Exception("Helicopter could not return within 30 seconds; position=" + h.transform.position + ", target=" + ai.destination + ", state=" + ai._currentState);
                 }
@@ -630,6 +769,7 @@ namespace Oxide.Plugins
                     if (!Within(npc.transform.position))
                     {
                         npc.Brain?.Navigator?.SetDestination(center, BaseNavigator.NavigationSpeed.Normal);
+                        RequireDomeContext(context);
                         if (BoundaryTimedOut(id)) throw new Exception("Scientist could not return to boundary within 30 seconds");
                     }
                     else boundarySince.Remove(id);
@@ -642,13 +782,13 @@ namespace Oxide.Plugins
         }
         private void SpawnScientists()
         {
-            if (Current?.Phase != Phase.Scientists || scientistDeployment != null || Current.Npcs.Count != 0) return;
+            if (!DomeWorldMatches() || Current?.Phase != Phase.Scientists || scientistDeployment != null || Current.Npcs.Count != 0) return;
             try
             {
                 var l = settings.Layout;
                 if (l.GroundNormal == null || l.GroundHeavy == null || l.TopNormal == null || l.TopHeavy == null ||
                     !Rules.ValidScientistLayout(l.GroundNormal.Count, l.GroundHeavy.Count, l.TopNormal.Count, l.TopHeavy.Count)) throw new Exception("Invalid scientist layout");
-                var work = new ScientistDeployment { EventId = Current.Id };
+                var work = new ScientistDeployment { EventId = Current.Id, Context = CaptureDomeContext() };
                 foreach (var group in new[] { Tuple.Create(l.GroundNormal, settings.NormalScientistPrefab), Tuple.Create(l.GroundHeavy, settings.HeavyScientistPrefab),
                     Tuple.Create(l.TopNormal, settings.NormalScientistPrefab), Tuple.Create(l.TopHeavy, settings.HeavyScientistPrefab) })
                     foreach (var point in group.Item1)
@@ -660,7 +800,7 @@ namespace Oxide.Plugins
         // BEGIN DOME SCIENTIST WORK
         private sealed class ScientistPlan { public string Prefab; public Vector3 Position; }
         private sealed class ScientistDeployment
-        { public string EventId; public readonly List<ScientistPlan> Plans = new List<ScientistPlan>(); public int Index; public ulong PendingId; public ScientistNPC Pending; }
+        { public string EventId; public DomeContext Context; public readonly List<ScientistPlan> Plans = new List<ScientistPlan>(); public int Index; public ulong PendingId; public ScientistNPC Pending; }
         private ScientistDeployment scientistDeployment;
         private int scientistFrame = -1;
         private double maxScientistSliceMs;
@@ -669,7 +809,7 @@ namespace Oxide.Plugins
         private void ContinueScientists(ScientistDeployment work)
         {
             if (!ReferenceEquals(scientistDeployment, work)) return;
-            if (unloading || Current?.Id != work.EventId || Current.Phase != Phase.Scientists) { StopScientistDeployment(); return; }
+            if (!DomeContextMatches(work.Context) || Current.Phase != Phase.Scientists) { StopScientistDeployment(); return; }
             if (!DependenciesReady()) { StopScientistDeployment(); Finish(false, "科学家布点或寻路失败，活动取消"); return; }
             if (scientistFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleScientists(work); return; }
             scientistFrame = Time.frameCount;
@@ -680,6 +820,7 @@ namespace Oxide.Plugins
                 {
                     var plan = work.Plans[work.Index];
                     var npc = Spawn(plan.Prefab, plan.Position, Kind.Npc) as ScientistNPC;
+                    RequireDomeContext(work.Context);
                     if (npc == null) throw new Exception("Scientist prefab has wrong type");
                     Current.Npcs.Add(npc.net.ID.Value);
                     if (!Save()) throw new Exception("Cannot persist scientist roster");
@@ -695,7 +836,9 @@ namespace Oxide.Plugins
                     else
                     {
                         if (npc == null || npc.IsDestroyed || !ReferenceEquals(Find(npc), claim) || npc.Brain?.Navigator == null || npc.Brain.Navigator.Agent == null) throw new Exception("Scientist navigator did not initialize");
-                        if (!npc.Brain.Navigator.SetDestination(npc.transform.position, BaseNavigator.NavigationSpeed.Normal)) throw new Exception("Scientist point has no usable navigation");
+                        bool navigable = npc.Brain.Navigator.SetDestination(npc.transform.position, BaseNavigator.NavigationSpeed.Normal);
+                        RequireDomeContext(work.Context);
+                        if (!navigable) throw new Exception("Scientist point has no usable navigation");
                     }
                     work.Pending = null; work.PendingId = 0; work.Index++;
                     if (work.Index == work.Plans.Count)
@@ -710,7 +853,7 @@ namespace Oxide.Plugins
             {
                 PrintError(ex.Message);
                 if (ReferenceEquals(scientistDeployment, work))
-                { StopScientistDeployment(); if (Current?.Id == work.EventId) Finish(false, "科学家布点或寻路失败，活动取消"); }
+                { StopScientistDeployment(); if (DomeContextMatches(work.Context)) Finish(false, "科学家布点或寻路失败，活动取消"); }
             }
             finally { maxScientistSliceMs = Math.Max(maxScientistSliceMs, clock.Elapsed.TotalMilliseconds); }
         }
@@ -721,16 +864,18 @@ namespace Oxide.Plugins
             var attacker = hit?.InitiatorPlayer ?? heliDamagePlayer;
             if (Current?.Phase != Phase.Helicopter || c.EventId != Current.Id || !Fighter(attacker)) return true;
             if (spawningRewards) return true;
+            var context = CaptureDomeContext();
             try
             {
                 c.Killed = true; MarkClaim(c);
                 spawningRewards = true;
                 heli.Die(hit);
+                RequireDomeContext(context);
                 if (!Rules.HeliComplete(Current, Current.HeliBoxes.Count)) throw new Exception("Helicopter did not produce exactly four registered boxes");
                 if (!Save()) throw new Exception("Cannot commit helicopter death");
-                NextTick(() => { try { SpawnScientists(); } catch (Exception ex) { PrintError(ex.ToString()); Finish(false, "增援生成失败"); } });
+                QueueDome(() => { try { SpawnScientists(); } catch (Exception ex) { PrintError(ex.ToString()); if (DomeContextMatches(context)) Finish(false, "增援生成失败"); } });
             }
-            catch (Exception ex) { PrintError(ex.ToString()); Finish(false, "武直结算失败"); }
+            catch (Exception ex) { PrintError(ex.ToString()); if (DomeContextMatches(context)) Finish(false, "武直结算失败"); }
             finally { spawningRewards = false; }
             return true;
         }
@@ -741,7 +886,7 @@ namespace Oxide.Plugins
             if (!Fighter(hit?.InitiatorPlayer)) { Finish(false, "科学家异常死亡，活动取消"); return; }
             c.Killed = true; MarkClaim(c);
             Current.DefeatedNpcs.Add(c.Id); Save();
-            if (Rules.BeginSettlement(Current)) { Save(); NextTick(Settle); }
+            if (Rules.BeginSettlement(Current)) { Save(); QueueDome(Settle); }
         }
         private object OnCorpsePopulate(NPCPlayer npc, NPCPlayerCorpse corpse)
         {
@@ -753,37 +898,45 @@ namespace Oxide.Plugins
         }
         private void Settle()
         {
-            if (Current?.Phase != Phase.Settling || unloading) return;
+            if (!DomeWorldMatches() || Current?.Phase != Phase.Settling || unloading) return;
+            var context = CaptureDomeContext();
             try
             {
                 if (!DependenciesReady()) throw new Exception("Dependency disappeared before settlement");
+                RequireDomeContext(context);
                 var inside = Entity(Current.InsideBox) as HackableLockedCrate;
                 if (inside == null) throw new Exception("Inside reward crate missing");
                 var top = Spawn(settings.CratePrefab, Pos(settings.Layout.TopBox), Kind.TopBox, true) as HackableLockedCrate;
+                RequireDomeContext(context);
                 if (top == null) throw new Exception("Top reward prefab invalid");
                 Current.TopBox = top.net.ID.Value; Save();
                 var eventId = Current.Id;
                 // Let vanilla and installed loot plugin synchronous/next-tick population finish first.
                 timer.Once(0.5f, () =>
                 {
-                    if (Current?.Id != eventId || Current.Phase != Phase.Settling) return;
+                    if (!DomeContextMatches(context) || Current.Phase != Phase.Settling) return;
                     try
                     {
                         if (!DependenciesReady() || inside.IsDestroyed || top.IsDestroyed) throw new Exception("Settlement dependency/entity unavailable");
-                        if (!CardOk(OilRigCards.Call("FinalizeEventCrate", inside)) || !CardOk(OilRigCards.Call("FinalizeEventCrate", top)))
-                            throw new Exception("Card finalization rejected");
+                        RequireDomeContext(context);
+                        object insideFinalized = OilRigCards.Call("FinalizeEventCrate", inside);
+                        RequireDomeContext(context);
+                        if (!CardOk(insideFinalized)) throw new Exception("Inside card finalization rejected");
+                        object topFinalized = OilRigCards.Call("FinalizeEventCrate", top);
+                        RequireDomeContext(context);
+                        if (!CardOk(topFinalized)) throw new Exception("Top card finalization rejected");
                         Current.CardsFinalized = true;
                         if (!Rules.CommitSettlement(Current, Now) || !Save()) throw new Exception("Settlement commit failed");
                         var insideClaim = Find(inside); var topClaim = Find(top);
                         insideClaim.Ready = true; topClaim.Ready = true; MarkClaim(insideClaim); MarkClaim(topClaim);
                         if (!Save()) throw new Exception("Cannot commit reward access");
-                        SetCrate(inside, true, false); SetCrate(top, true, false);
+                        SetCrate(inside, true, false); RequireDomeContext(context); SetCrate(top, true, false); RequireDomeContext(context);
                         Say("大铁球通关！球内和球顶密码箱已开放。20分钟后清理活动箱，未取物品损失。");
                     }
-                    catch (Exception ex) { PrintError(ex.ToString()); Finish(false, "活动奖励结算失败，不补发重复奖励"); }
+                    catch (Exception ex) { PrintError(ex.ToString()); if (DomeContextMatches(context)) Finish(false, "活动奖励结算失败，不补发重复奖励"); }
                 });
             }
-            catch (Exception ex) { PrintError(ex.ToString()); Finish(false, "活动结算失败"); }
+            catch (Exception ex) { PrintError(ex.ToString()); if (DomeContextMatches(context)) Finish(false, "活动结算失败"); }
         }
         private static string PlayerEndMessage(string message)
         {
@@ -796,28 +949,38 @@ namespace Oxide.Plugins
         }
         private void Finish(bool completed, string message)
         {
-            if (Current == null || Rules.Terminal(Current.Phase) || cleaning) return;
+            if (!DomeWorldMatches() || Current == null || Rules.Terminal(Current.Phase) || cleaning) return;
+            var context = CaptureDomeContext();
             StopScientistDeployment();
-            var s = Current;
+            var s = context.Run;
             s.Phase = completed && s.Phase == Phase.Looting ? Phase.Ended : Phase.Cancelled;
             ledger.NextOpen = Rules.NextOpening(Now, UnityEngine.Random.value);
-            Save(); Puts("Dome ended: " + message); Say(PlayerEndMessage(message)); cleaning = true;
+            if (!Save() || !DomeContextMatches(context, true)) return;
+            Puts("Dome ended: " + message); Say(PlayerEndMessage(message)); cleaning = true;
             try
             {
                 foreach (var c in DomeClaims(s.Id).ToArray())
                 {
+                    if (!DomeContextMatches(context, true)) return;
                     if (c.Kind == Kind.Debris || c.Kind == Kind.Corpse) continue;
                     var e = Entity(c.Id);
                     if (e is LootContainer box && (c.Kind == Kind.InsideBox || c.Kind == Kind.TopBox))
+                    {
                         OilRigCards?.Call("ReleaseEventCrate", box, s.Id);
+                        if (!DomeContextMatches(context, true)) return;
+                    }
                     if (e is PatrolHelicopter h) h.maxCratesToSpawn = 0;
                     c.Killed = true; MarkClaim(c);
                     if (e != null) e.Kill();
+                    if (!DomeContextMatches(context, true)) return;
                     if (!IsBox(c.Kind)) { RemoveClaim(c.Id, c); live.Remove(c.Id); }
                 }
-                RemoveZone(); foreach (var id in s.Members) HideUi(BasePlayer.FindByID(id));
+                if (!DomeContextMatches(context, true)) return;
+                RemoveZone();
+                if (!DomeContextMatches(context, true)) return;
+                foreach (var id in s.Members) HideUi(BasePlayer.FindByID(id));
             }
-            finally { cleaning = false; Save(); }
+            finally { cleaning = false; if (DomeContextMatches(context, true)) Save(); }
         }
         private readonly Dictionary<BaseEntity, Claim> sourceHistory = new Dictionary<BaseEntity, Claim>();
         private readonly Dictionary<BaseEntity, double> sourceRemovalAfter = new Dictionary<BaseEntity, double>();
@@ -829,6 +992,7 @@ namespace Oxide.Plugins
         private Claim Source(HitInfo hit) => SourceEntity(hit?.Initiator);
         private Claim SourceEntity(BaseEntity entity)
         {
+            if (!DomeWorldMatches()) return null;
             for (int i = 0; i < 6 && !ReferenceEquals(entity, null); i++)
             {
                 if (sourceHistory.TryGetValue(entity, out var known)) return known;
@@ -840,13 +1004,14 @@ namespace Oxide.Plugins
             return null;
         }
         private bool OwnsDamage(HitInfo hit) => Source(hit) != null;
-        private bool IsSpawningRewards() => spawningRewards;
+        private bool IsSpawningRewards() => DomeWorldMatches() && spawningRewards;
         private void OnEntitySpawned(BaseEntity e)
         {
-            if (e == null || ledger == null) return;
+            if (e == null || !DomeWorldMatches()) return;
+            var context = Current == null ? null : CaptureDomeContext();
             try
             {
-                if (pending.TryGetValue(e, out var c)) { Attach(e, c); if (c.Kind == Kind.Heli || c.Kind == Kind.Npc) sourceHistory[e] = c; return; }
+                if (pending.TryGetValue(e, out var c)) { if (c.SpawnContext != null && !DomeContextMatches(c.SpawnContext)) return; Attach(e, c); if (c.Kind == Kind.Heli || c.Kind == Kind.Npc) sourceHistory[e] = c; return; }
                 if (rocketEmitter != null && Find(rocketEmitter)?.Kind == Kind.Heli && e is TimedExplosive &&
                     (e.ShortPrefabName == "rocket_heli" || e.ShortPrefabName == "rocket_heli_napalm"))
                 {
@@ -869,19 +1034,21 @@ namespace Oxide.Plugins
                         {
                             Current.HeliBoxes.Add(c.Id); Save();
                             var eventId = Current.Id;
-                            NextTick(() =>
+                            QueueDome(context, () =>
                             {
                                 if (e == null || e.IsDestroyed || Current?.Id != eventId || Rules.Terminal(Current.Phase)) return;
                                 if (e is LockedByEntCrate box)
                                 {
                                     var fire = box.lockingEnt; box.SetLockingEnt(null);
+                                    if (!DomeContextMatches(context)) return;
                                     if (fire != null && Find(fire)?.EventId == eventId) fire.Kill();
+                                    if (!DomeContextMatches(context)) return;
                                     c.Ready = true; MarkClaim(c); Save();
                                 }
                                 else Finish(false, "武直箱类型不支持即时搜刮");
                             });
                         }
-                        else if (e is HelicopterDebris debris) NextTick(() => { if (debris != null && !debris.IsDestroyed) debris.OnCooledDown(); });
+                        else if (e is HelicopterDebris debris) QueueDome(context, () => { if (debris != null && !debris.IsDestroyed) debris.OnCooledDown(); });
                         return;
                     }
                 }
@@ -893,7 +1060,7 @@ namespace Oxide.Plugins
                     if (e is FireBall) e.creatorEntity = e;
                 }
             }
-            catch (Exception ex) { PrintError("Entity registration failed: " + ex.Message); NextTick(() => Finish(false, "来源登记失败，活动取消")); }
+            catch (Exception ex) { PrintError("Entity registration failed: " + ex.Message); QueueDome(context, () => Finish(false, "来源登记失败，活动取消")); }
         }
         private void OnEntityKill(BaseNetworkable networkable)
         {
@@ -902,10 +1069,10 @@ namespace Oxide.Plugins
             {
                 if (e is LootContainer box && c.Ready && box.inventory != null && box.inventory.itemList.Count == 0) c.Empty = true;
                 if (!cleaning && !c.Empty && Current?.Id == c.EventId && !Rules.Terminal(Current.Phase))
-                    NextTick(() => Finish(false, "活动箱异常消失，活动取消"));
+                    QueueDome(() => Finish(false, "活动箱异常消失，活动取消"));
             }
             else if ((c.Kind == Kind.Heli || c.Kind == Kind.Npc) && !c.Killed && !cleaning && Current?.Id == c.EventId)
-                NextTick(() => Finish(false, "活动敌人异常消失，活动取消"));
+                QueueDome(() => Finish(false, "活动敌人异常消失，活动取消"));
             c.Killed = true; MarkClaim(c); live.Remove(c.Id);
             if (sourceHistory.ContainsKey(e)) sourceRemovalAfter[e] = Now + 60;
             if (c.Kind == Kind.Debris || c.Kind == Kind.Corpse || c.Kind == Kind.Fire || c.Kind == Kind.Projectile || c.Kind == Kind.Marker)
@@ -1122,13 +1289,17 @@ namespace Oxide.Plugins
         }
         private void QuarantineRetained()
         {
-            foreach (var c in ledger.Entities.Values.Where(c => IsBox(c.Kind) || c.Kind == Kind.Debris))
+            if (!DomeWorldMatches()) return;
+            var context = CaptureDomeContext();
+            foreach (var c in ledger.Entities.Values.Where(c => IsBox(c.Kind) || c.Kind == Kind.Debris).ToArray())
             {
+                if (!DomeContextMatches(context, true)) return;
                 var e = Entity(c.Id); if (e == null) continue;
                 c.Quarantined = true; MarkClaim(c);
                 if (e is HackableLockedCrate h)
                 {
                     SetCrate(h, false, true);
+                    if (!DomeContextMatches(context, true)) return;
                     using (var flags = h.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate)) flags.Set(BaseEntity.Flags.Locked, true);
                 }
                 else if (e is LockedByEntCrate box) { box.CancelInvoke(box.Think); box.SetLocked(true); }
@@ -1141,14 +1312,19 @@ namespace Oxide.Plugins
         }
         private void RestoreQuarantine()
         {
+            if (!DomeWorldMatches()) return;
+            var context = CaptureDomeContext();
             foreach (var c in ledger.Entities.Values.Where(c => c.Quarantined).ToArray())
             {
                 var e = Entity(c.Id); if (e == null) continue;
                 if (e is HelicopterDebris debris) debris.OnCooledDown();
+                if (!DomeContextMatches(context, true)) return;
                 if (c.Ready && Current?.Id == c.EventId && Current.Phase == Phase.Looting)
                 {
                     if (e is HackableLockedCrate h) SetCrate(h, true, false);
+                    if (!DomeContextMatches(context, true)) return;
                     if (e is LockedByEntCrate box) box.SetLockingEnt(null);
+                    if (!DomeContextMatches(context, true)) return;
                 }
                 c.Quarantined = false; MarkClaim(c);
             }
@@ -1210,8 +1386,10 @@ namespace Oxide.Plugins
         private void OnPlayerDisconnected(BasePlayer p, string reason) { HideUi(p); }
         private void KillMarkers()
         {
-            if (ledger == null) return;
-            foreach (ulong id in eventMarkerIds.Values.SelectMany(ids => ids).ToArray()) Entity(id)?.Kill();
+            if (!DomeWorldMatches()) return;
+            var context = CaptureDomeContext();
+            foreach (ulong id in eventMarkerIds.Values.SelectMany(ids => ids).ToArray())
+            { if (!DomeContextMatches(context, true)) return; Entity(id)?.Kill(); }
         }
         private void Say(string message)
         {
@@ -1407,5 +1585,55 @@ private static class RewardFrameBudget
     }
 }
 // END SHARED REWARD FRAME BUDGET
+// BEGIN LOCAL MAP IDENTITY (generated; edit src/shared/MapIdentity.cs)
+// Local save/scene identity and durable quarantine. No entity lookup is allowed before binding.
+private static class MapIdentity
+{
+    public static string Current(System.DateTime created, int seed, int size, string wipe)
+    {
+        if (created == default(System.DateTime) || size <= 0 || string.IsNullOrEmpty(wipe))
+            throw new System.InvalidOperationException("Current save identity unavailable");
+        return wipe + ":" + created.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) + ":" +
+            seed.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+    // Startup binding only: Rust saves its birth time as Epoch integer seconds.
+    // Keep Current raw precision for live work/cleanup fences; never use this for a running plan.
+    public static bool SameSave(string left, string right)
+    {
+        return Parse(left, out var leftWipe, out var leftCreated, out var leftSeed, out var leftSize) &&
+            Parse(right, out var rightWipe, out var rightCreated, out var rightSeed, out var rightSize) &&
+            string.Equals(leftWipe, rightWipe, System.StringComparison.Ordinal) && leftSeed == rightSeed && leftSize == rightSize &&
+            leftCreated.Ticks / System.TimeSpan.TicksPerSecond == rightCreated.Ticks / System.TimeSpan.TicksPerSecond;
+    }
+    private static bool Parse(string value, out string wipe, out System.DateTime created, out int seed, out int size)
+    {
+        wipe = null; created = default(System.DateTime); seed = size = 0;
+        if (string.IsNullOrEmpty(value) || value != value.Trim()) return false;
+        int first = value.IndexOf(':'), last = value.LastIndexOf(':');
+        if (first <= 0 || last <= first) return false;
+        int beforeSize = value.LastIndexOf(':', last - 1);
+        if (beforeSize <= first) return false;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        string birth = value.Substring(first + 1, beforeSize - first - 1);
+        string rawSeed = value.Substring(beforeSize + 1, last - beforeSize - 1), rawSize = value.Substring(last + 1);
+        if (!System.DateTime.TryParseExact(birth, "o", culture, System.Globalization.DateTimeStyles.RoundtripKind, out created) ||
+            created == default(System.DateTime) || created.Kind != System.DateTimeKind.Utc || created.ToString("o", culture) != birth ||
+            !int.TryParse(rawSeed, System.Globalization.NumberStyles.Integer, culture, out seed) || seed.ToString(culture) != rawSeed ||
+            !int.TryParse(rawSize, System.Globalization.NumberStyles.Integer, culture, out size) || size <= 0 || size.ToString(culture) != rawSize) return false;
+        wipe = value.Substring(0, first);
+        return true;
+    }
+    public static void Archive(string statePath, object state)
+    {
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(statePath));
+        string path = statePath + ".map-review-" + System.Guid.NewGuid().ToString("N") + ".json";
+        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
+        using (var writer = new System.IO.StreamWriter(stream))
+        {
+            writer.Write(Newtonsoft.Json.JsonConvert.SerializeObject(state)); writer.Flush(); stream.Flush(true);
+        }
+    }
+}
+// END LOCAL MAP IDENTITY
     }
 }

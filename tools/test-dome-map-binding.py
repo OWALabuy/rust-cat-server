@@ -28,6 +28,7 @@ class Test{
  RULES
  Settings settings=new();MonumentInfo monument;Vector3 center;string layoutBindingStatus,boundSave,save="old-save";double nextLayoutBind,Now=100;int scans;List<MonumentInfo> scene=new();
  IEnumerable<MonumentInfo> Monuments(){scans++;return scene;}
+ bool DomeWorldMatches()=>true;
  string CurrentSaveIdentity()=>save;
  Vector3 Pos(Point p)=>monument.transform.TransformPoint(p.Vector);
  static bool Finite(Vector3 p)=>float.IsFinite(p.x)&&float.IsFinite(p.y)&&float.IsFinite(p.z);

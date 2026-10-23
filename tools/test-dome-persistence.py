@@ -17,11 +17,13 @@ using System;using System.IO;using System.Linq;using System.Globalization;using 
 static class Interface{public static class Oxide{public static string DataDirectory;}}
 class BaseNetworkable{public Net net=new();}class Net{public ID ID=new();}class ID{public ulong Value;}
 class BaseEntity:BaseNetworkable{public bool IsDestroyed;public ulong OwnerID;public string PrefabName="crate";}
+class NPCPlayer:BaseEntity{}class NPCPlayerCorpse:BaseEntity{}
 class LootContainer:BaseEntity{public Inventory inventory=new();}class Inventory{public List<int> itemList=new();}
 class BasePlayer{public ulong userID=123;}
 class DomeEvent{
  const string DataName="DomeEvent/state";static DomeEvent instance;Ledger ledger;RecordJournal domeJournal;bool storageHealthy,cleaning,patchesReady=true;int Errors,Indexes,Finishes;double Now=>100;
  Dictionary<ulong,Claim> dirtyClaims=new();Dictionary<ulong,BaseEntity> live=new();Dictionary<BaseEntity,Claim> pending=new(),sourceHistory=new();Dictionary<BaseEntity,double> sourceRemovalAfter=new();
+ sealed class DomeContext{}bool DomeWorldMatches()=>true;DomeContext CaptureDomeContext()=>new();bool DomeContextMatches(DomeContext c,bool ending=false)=>true;void RequireDomeContext(DomeContext c,bool ending=false){}bool bindingMap;void QueueDome(Action a)=>NextTick(a);
  string DomePath=>Path.Combine(Interface.Oxide.DataDirectory,DataName+".json");Session Current=>ledger?.Current;
  void PrintError(string text){Errors++;}void IndexContainers(BaseEntity e){Indexes++;}void ForgetContainers(BaseEntity e){}void NextTick(Action action){}void Finish(bool completed,string message){Finishes++;}
  static bool IsBox(Kind kind)=>kind==Kind.InsideBox||kind==Kind.TopBox||kind==Kind.HeliBox;
@@ -56,6 +58,15 @@ class DomeEvent{
  p=Fresh(root,"legacy");var legacy=new Ledger{SaveIdentity="fixture-wipe",Current=new Session{Id="scene",Phase=Phase.Looting,LootUntil=700}};legacy.Entities[9]=p.NewClaim(9);File.WriteAllText(p.DomePath,JsonConvert.SerializeObject(legacy));cold=Boot();Check(cold.storageHealthy&&cold.ledger.Epoch.Length==32&&cold.ledger.Entities[9].Token==7&&cold.Current.LootUntil==700,"legacy migration preserves token and settled deadline without reward callbacks");
  p=Fresh(root,"untagged-legacy");legacy=new Ledger{SaveIdentity="fixture-wipe"};legacy.Entities[12]=p.NewClaim(12);legacy.Entities[12].Token=0;File.WriteAllText(p.DomePath,JsonConvert.SerializeObject(legacy));baseline=File.ReadAllBytes(p.DomePath);cold=Boot();Check(!cold.storageHealthy&&File.ReadAllBytes(p.DomePath).SequenceEqual(baseline),"legacy untagged claim requires review and cannot inherit native ownership");
  p=Fresh(root,"batch-limit");for(ulong id=1;id<=4096;id++){var c=p.NewClaim(id);p.ledger.Entities[id]=c;p.MarkClaim(c);}baseline=File.ReadAllBytes(p.DomePath);Check(!p.Save()&&!p.storageHealthy&&File.ReadAllBytes(p.DomePath).SequenceEqual(baseline),"metadata plus oversized entity batch fails closed at journal key limit");
+
+ p=Fresh(root,"historical-corpse-terminal");var oldNpc=new NPCPlayer{OwnerID=7};oldNpc.net.ID.Value=901;var oldNpcClaim=p.NewClaim(901,Kind.Npc);p.Attach(oldNpc,oldNpcClaim);p.Current.Phase=Phase.Cancelled;p.Save();
+ var afterTerminal=new NPCPlayerCorpse();afterTerminal.net.ID.Value=902;p.OnCorpsePopulate(oldNpc,afterTerminal);
+ Check(p.ledger.Entities[902].EventId=="scene"&&p.ledger.Entities[902].Members.SequenceEqual(new ulong[]{123,456})&&p.ledger.Entities[902].SpawnContext==null&&p.LootDecision(new BasePlayer{userID=123},afterTerminal)==null&&Equals(p.LootDecision(new BasePlayer{userID=789},afterTerminal),false),"historical NPC corpse after terminal keeps original membership without a controlled SpawnContext");
+ p.ledger.Current=new Session{Id="replacement",Phase=Phase.Waiting,Members=new(){789}};p.Save();var afterReplacement=new NPCPlayerCorpse();afterReplacement.net.ID.Value=903;p.OnCorpsePopulate(oldNpc,afterReplacement);
+ Check(p.ledger.Entities[903].EventId=="scene"&&p.ledger.Entities[903].Members.SequenceEqual(new ulong[]{123,456})&&p.LootDecision(new BasePlayer{userID=123},afterReplacement)==null&&Equals(p.LootDecision(new BasePlayer{userID=789},afterReplacement),false),"historical NPC corpse after replacement Session belongs to original members rather than new participants");
+ var historicalDebris=p.Entity(904);p.Attach(historicalDebris,p.NewClaim(904,Kind.Debris));p.Save();
+ Check(p.LootDecision(new BasePlayer{userID=123},historicalDebris)==null&&Equals(p.LootDecision(new BasePlayer{userID=789},historicalDebris),false),"historical debris after a replacement Session keeps original member access");
+ cold=Boot();Check(cold.Current.Id=="replacement"&&cold.ledger.Entities[903].SpawnContext==null&&cold.LootDecision(new BasePlayer{userID=123},afterReplacement)==null&&Equals(cold.LootDecision(new BasePlayer{userID=789},afterReplacement),false)&&cold.LootDecision(new BasePlayer{userID=123},historicalDebris)==null,"real cold journal replay retains corpse/debris original protection across Session replacement");
  Console.WriteLine("PASS: "+checks+" production Dome current-claim/registration/removal/real-file/recovery/failure checks; native callbacks are doubles");
  }
 }
@@ -70,7 +81,7 @@ def main():
     pieces = [source.split('// BEGIN DOME PURE RULES')[1].split('\n', 1)[1].split('// END DOME PURE RULES')[0]]
     pieces += [helper.member(source, 'private sealed class ' + n) for n in ('Claim', 'Ledger', 'SessionState')]
     pieces.append('private enum Kind' + source.split('private enum Kind', 1)[1].split('\n', 1)[0])
-    for name in ('Init', 'Save', 'MarkClaim', 'RemoveClaim', 'FiniteTime', 'ValidateSessionState', 'ValidateClaim', 'ValidateDomeLedger', 'OpenDomeJournal', 'WriteDomeSnapshot', 'CheckpointDome', 'Attach', 'Find', 'OnEntityKill', 'LootSpawnPrefix', 'LootDecision'):
+    for name in ('Init', 'Save', 'MarkClaim', 'RemoveClaim', 'FiniteTime', 'ValidateSessionState', 'ValidateClaim', 'ValidateDomeLedger', 'OpenDomeJournal', 'WriteDomeSnapshot', 'CheckpointDome', 'Attach', 'Find', 'OnEntityKill', 'OnCorpsePopulate', 'LootSpawnPrefix', 'LootDecision'):
         match = re.search(r'^        private (?:static )?[\w<>?,.]+\s+' + name + r'\(', source, re.M)
         pieces.append(helper.member(source, source[match.start():source.index('(', match.start()) + 1].strip()))
     pieces.append(source.split('// BEGIN DOME EVENT INDEXES')[1].split('\n', 1)[1].split('// END DOME EVENT INDEXES')[0])
