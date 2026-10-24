@@ -196,5 +196,13 @@
       "sulfur": 20.0
     },
     "Scope": "current items.preload.bundle handcraft blueprint; mixing table not re-extracted"
+  },
+  "ModerateCostRevisionAt": "2026-10-24T20:12:04.889465+08:00",
+  "LatestOwnerFeedback": {
+    "Supersedes": "上一轮以掏空库存为目标的材料强度及小炉接近大炉的费用；300000木头仅保留为高采集玩家观察，不作为定价目标",
+    "Decision": "费用回归正常；小炉应远低于大炉，支持多台并行烧炭，大炉主力烧矿；继续不收废料，材料沿用木/石/铁/高金",
+    "SmallFurnaceOreSlots": 2,
+    "LargeFurnaceOreSlots": 5,
+    "Scope": "服主说明实际生产分工；槽位与原生总处理速度分别看待，不把5/2槽数再乘入已核总吞吐比"
   }
 }

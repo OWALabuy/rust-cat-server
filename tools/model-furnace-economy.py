@@ -80,19 +80,32 @@ def describe(config, evidence):
                         'pure_wood_sale_margin_per_hour_at_max_speed': pure_wood_profit,
                         'speed_and_charcoal_payback_hours_from_pure_wood_margin': burn_investment / pure_wood_profit,
                         'outputs': outputs}
-    # Stable balance invariants: large ore processing is faster, not inherently more charcoal.
+    # Native facts remain invariant; proposal price ratios and resale payback are diagnostics.
     small, large = result['furnace'], result['furnace.large']
     assert large['native']['SmeltSpeed'] == 5 * small['native']['SmeltSpeed']
     assert large['baseline_charcoal_per_hour'] == small['baseline_charcoal_per_hour']
-    assert large['routes']['Speed']['coins'] < 5 * small['routes']['Speed']['coins']
-    assert large['routes']['Output']['total_opportunity_cost'] < 5 * small['routes']['Output']['total_opportunity_cost']
-    assert config['Facilities']['furnace']['Tracks']['Charcoal'] == config['Facilities']['furnace.large']['Tracks']['Charcoal']
     assert charcoal_per_wood == D('.75')
     assert charcoal_per_wood * evidence['SellPrices']['charcoal'] < evidence['SellPrices']['wood']
     assert charcoal_per_wood * small['routes']['Charcoal']['multiplier'] * evidence['SellPrices']['charcoal'] < evidence['WoodBuyPrice']
     for row in result.values():
         assert row['total_coins'] == sum((r['coins'] for r in row['routes'].values()), D(0))
-        assert row['speed_and_charcoal_payback_hours_from_pure_wood_margin'] > 14 * 24
+    # Small-oven charcoal banks buy only speed and charcoal, leaving ore yield at baseline.
+    banks = {}
+    for count in (1, 4, 8):
+        stages = {}
+        for level_index in range(len(config['Facilities']['furnace']['Tracks']['Speed'])):
+            materials = defaultdict(int)
+            coins = D(0)
+            for route in ('Speed', 'Charcoal'):
+                for level in config['Facilities']['furnace']['Tracks'][route][:level_index + 1]:
+                    coins += level['Coins'] * count
+                    for m in level['Materials']:
+                        materials[m['Shortname']] += m['Amount'] * count
+            stages[str(level_index + 1)] = {'coins': coins, 'materials': dict(materials)}
+        banks[str(count)] = stages
+    small['charcoal_bank_investment_scenarios'] = banks
+    large['total_coin_ratio_to_small'] = large['total_coins'] / small['total_coins']
+    large['total_wood_ratio_to_small'] = D(large['total_materials']['wood']) / small['total_materials']['wood']
     recipe = evidence['GunpowderHandcraft']['Ingredients']
     sulfur = large['outputs']['sulfur.ore']['maximum_output_per_hour']
     charcoal_demand = sulfur * recipe['charcoal'] / recipe['sulfur']
