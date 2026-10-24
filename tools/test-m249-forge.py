@@ -25,19 +25,16 @@ def member(source,marker):
 
 def core_program():
  source=(ROOT/'src/plugins/M249Forge.cs').read_text()
- parts=[member(source,'private sealed class '+n) for n in ('Recipe','Gun','Input','Plan','Progress','SkinRecord','Header','ForgeStore')]
- lo=source.index('private static readonly Recipe[] Recipes');hi=source.index('};',lo)+2
- parts.insert(1,source[lo:hi])
+ parts=[member(source,'private sealed class '+n) for n in ('Recipe','RecipeTable','Gun','Input','Plan','Progress','SkinRecord','Header','ForgeStore')]
  parts.append((ROOT/'src/shared/RecordJournal.cs').read_text())
  fixture=(ROOT/'tools/fixtures/m249-forge-core.cs').read_text()
  return 'using System;using System.Globalization;using System.IO;using System.Linq;using System.Collections.Generic;using System.Text;using System.Security.Cryptography;using Newtonsoft.Json;using Newtonsoft.Json.Linq;\nclass Cases {const string Marker="m249forge:1:";\n'+'\n'.join(parts)+fixture+'\n}'
 
 def game_program():
  source=(ROOT/'src/plugins/M249Forge.cs').read_text()
- classes=('Settings','View','Binding','Job','Shot','DamageStamp','ServerShot','Recipe','Gun','Input','Plan','Progress','SkinRecord','Header','ForgeStore','SimStack')
+ classes=('Settings','View','Binding','Job','Shot','DamageStamp','ServerShot','Recipe','RecipeTable','Gun','Input','Plan','Progress','SkinRecord','Header','ForgeStore','SimStack')
  parts=[member(source,'private sealed class '+n) for n in classes]
  parts.append(member(source,'private struct ShotKey'))
- lo=source.index('private static readonly Recipe[] Recipes');hi=source.index('};',lo)+2;parts.append(source[lo:hi])
  methods=('CopyGun','Dependencies','IsM2','Marked','Ordinary','Owned','Live','Inventory','Bind','Review','BenchAccess','Balance','WalletSnapshotWithinBudget','Payload','StartUpgrade','PlanCurrent','ReturnSpace','ScheduleWork','ContinueWork','Give','Finish','CancelBeforePayment','Release','Fail','Locked','FiredPrefix','FiredPostfix','ServerShotPostfix','ExpireShots','DamagePrefix','ClearHitPrefix','CopyHitPostfix')
  import re
  for name in methods:
@@ -72,6 +69,6 @@ def main():
    with tempfile.TemporaryDirectory(prefix=f'm249-{name}-checks-') as tmp:
     work=Path(tmp);target=project(work,program,True,False)
     subprocess.run([a.dotnet,'build',str(target),'--verbosity','quiet','/clp:ErrorsOnly;Summary'],check=True)
-    subprocess.run([a.dotnet,str(work/'bin/Debug/net8.0/Test.dll'),str(work/'data')],check=True)
+    subprocess.run([a.dotnet,str(work/'bin/Debug/net8.0/Test.dll'),str(work/'data'),str(ROOT/'config-templates/m249-forge/recipes.csv')],check=True)
 
 if __name__=='__main__':main()

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Render the source CUI anchor layout; native item icons use vector placeholders. No live UI."""
-import argparse
+import argparse,csv
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def main():
@@ -23,12 +23,14 @@ def main():
   # Neutral silhouette stands in for the client-rendered ItemId/SkinId icon.
   box(x,y,w,h,'#b8bdb4');box(x+w*.75,y+h*.2,w*.65,h*.27,'#b8bdb4');box(x+w*.25,y-h*.52,w*.23,h*.55,'#8e968a');box(x-w*.27,y+h*.15,w*.28,h*.60,'#8e968a')
  box(0,0,1,1,'#181b19');text('武器合成',.19,.93,18);text('×',.955,.93,21)
- levels=(0,3,8,0,0,0)
+ rows=list(csv.DictReader((ROOT/'config-templates/m249-forge/recipes.csv').open(encoding='utf-8-sig')))
+ selected=min(6,len(rows)-1);recipe=rows[selected];current=int(rows[selected-1]['multiplier']) if selected else 1
+ levels=(0,int(rows[min(1,len(rows)-1)]['multiplier']),current,0,0,0)
  for n,level in enumerate(levels):
   x=.04+n*.15;box(x,.64,.13,.21,'#597a45' if n==2 else '#2e302e');gun(x+.031,.73,.065,.045)
   if level:text(str(level)+'倍',x+.065,.665,11)
- gun(.11,.42,.12,.055);text('8倍',.355,.445,23);text('→',.485,.445,26);text('10倍',.73,.445,26);box(.58,.32,.30,.02,'#73ad4a')
- text('M249 × 18',.18,.155,15);text('2200 猫币',.455,.155,15);box(.65,.075,.29,.155,'#4a7a40');text('升级',.795,.1525,17)
+ gun(.11,.42,.12,.055);text(str(current)+'倍',.355,.445,23);text('→',.485,.445,26);text(recipe['multiplier']+'倍',.73,.445,26);box(.58,.32,.30,.02,'#73ad4a')
+ text('M249 × '+recipe['materials'],.18,.155,15);text(recipe['coins']+' 猫币',.455,.155,15);box(.65,.075,.29,.155,'#4a7a40');text('升级',.795,.1525,17)
  a.output.parent.mkdir(parents=True,exist_ok=True);fig.savefig(a.output,metadata={'Date':None});a.output.write_text('\n'.join(line.rstrip() for line in a.output.read_text().splitlines())+'\n')
  if a.png:fig.savefig(a.png,dpi=150)
  plt.close(fig);print(a.output)

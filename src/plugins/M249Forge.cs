@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("M249Forge", "OWALabuy", "0.1.0")]
+    [Info("M249Forge", "OWALabuy", "0.2.0")]
     [Description("Per-weapon M249 progression at tier-three workbenches.")]
     public class M249Forge : RustPlugin
     {
@@ -80,13 +80,63 @@ namespace Oxide.Plugins
         // Pure data and durable state. These members are also executed by the real-file tests.
         private sealed class Recipe
         {
-            public int Multiplier, Guns, Coins;
+            public readonly int Multiplier, Guns, Coins;
             public Recipe(int m, int g, int c) { Multiplier = m; Guns = g; Coins = c; }
         }
-        private static readonly Recipe[] Recipes = {
-            new Recipe(2,2,300), new Recipe(3,4,500), new Recipe(4,6,700), new Recipe(5,8,1000),
-            new Recipe(6,10,1500), new Recipe(8,14,1800), new Recipe(10,18,2200),
-            new Recipe(12,22,3000), new Recipe(15,23,5000), new Recipe(20,23,14000) };
+        private Recipe[] Recipes;
+        // Numeric CSV only: optional paired quotes, UTF-8 BOM, CRLF and blank rows are accepted.
+        // Missing/invalid tables close initialization; gameplay recipes have no code fallback.
+        private sealed class RecipeTable
+        {
+            public static Recipe[] Load(string path)
+            {
+                var file = new FileInfo(path);
+                if (!file.Exists) throw new InvalidDataException("Missing recipe CSV: " + path);
+                if (file.Length <= 0 || file.Length > 65536) throw new InvalidDataException("Recipe CSV must be 1 to 65536 bytes");
+                return Parse(File.ReadAllText(path, Encoding.UTF8));
+            }
+            private static string[] Cells(string line, int row)
+            {
+                var cells = line.Split(',');
+                if (cells.Length != 4) throw new InvalidDataException("Recipe CSV row " + row + ": expected 4 columns");
+                for (int n = 0; n < cells.Length; n++)
+                {
+                    string value = cells[n].Trim();
+                    if (value.Length >= 2 && value[0] == '"' && value[value.Length - 1] == '"') value = value.Substring(1, value.Length - 2);
+                    if (value.IndexOf('"') >= 0) throw new InvalidDataException("Recipe CSV row " + row + ": invalid quotes");
+                    cells[n] = value;
+                }
+                return cells;
+            }
+            public static Recipe[] Parse(string text)
+            {
+                if (text == null || Encoding.UTF8.GetByteCount(text) > 65536) throw new InvalidDataException("Recipe CSV is missing or too large");
+                var rows = new List<Recipe>(); bool header = false; int lineNumber = 0, previous = 1;
+                using (var reader = new StringReader(text.TrimStart('\uFEFF')))
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        lineNumber++; if (string.IsNullOrWhiteSpace(line)) continue;
+                        var cells = Cells(line, lineNumber);
+                        if (!header)
+                        {
+                            if (!cells.SequenceEqual(new[] { "level", "multiplier", "materials", "coins" })) throw new InvalidDataException("Recipe CSV header must be level,multiplier,materials,coins");
+                            header = true; continue;
+                        }
+                        var values = new int[4];
+                        for (int n = 0; n < values.Length; n++)
+                            if (!int.TryParse(cells[n], NumberStyles.None, CultureInfo.InvariantCulture, out values[n])) throw new InvalidDataException("Recipe CSV row " + lineNumber + ": expected positive integers");
+                        // Technical bounds: fixed native 24-slot input and bounded ledger/float amounts.
+                        if (rows.Count >= 128 || values[0] != rows.Count + 1 || values[1] <= previous || values[1] > 100000 || values[2] < 1 || values[2] > 23 || values[3] < 1 || values[3] > 100000000)
+                            throw new InvalidDataException("Recipe CSV row " + lineNumber + ": invalid level/order, multiplier (2..100000), materials (1..23), or coins (1..100000000)");
+                        rows.Add(new Recipe(values[1], values[2], values[3])); previous = values[1];
+                    }
+                }
+                if (rows.Count == 0) throw new InvalidDataException("Recipe CSV needs at least one upgrade");
+                return rows.ToArray();
+            }
+        }
         private sealed class Gun
         {
             public string Id, State = "active"; public int Level = -1, Carrier; public long Revision; public ulong Uid;
@@ -116,9 +166,11 @@ namespace Oxide.Plugins
             public readonly Dictionary<ulong,List<string>> MainSources = new Dictionary<ulong,List<string>>();
             public Header Header; public RecordJournal Journal; public bool Failed;
             private readonly string path;
-            public ForgeStore(string file, string world)
+            private readonly Recipe[] Recipes;
+            public ForgeStore(string file, string world, Recipe[] recipes)
             {
-                path = file;
+                path = file; Recipes = recipes;
+                if (Recipes == null || Recipes.Length == 0) throw new InvalidDataException("Validated recipe table required before ledger load");
                 try
                 {
                     if (File.Exists(path)) Header = JsonConvert.DeserializeObject<Header>(File.ReadAllText(path), new JsonSerializerSettings { DateParseHandling = DateParseHandling.None });
@@ -144,13 +196,15 @@ namespace Oxide.Plugins
                 if (key.StartsWith("gun:", StringComparison.Ordinal))
                 {
                     var g = value.ToObject<Gun>();
+                    if (g != null && g.Level >= Recipes.Length) throw new InvalidDataException("Ledger gun level missing from recipe CSV; restore referenced rows before loading");
                     if (g == null || key != "gun:" + g.Id || g.Id?.Length != 32 || g.Level < 0 || g.Level >= Recipes.Length || g.Revision < 1 || g.Carrier < 0 || g.Uid == 0 || (g.State != "active" && g.State != "pending" && g.State != "review")) throw new InvalidDataException("Invalid gun");
                     Guns[g.Id] = g;
                 }
                 else if (key.StartsWith("plan:", StringComparison.Ordinal))
                 {
                     var p = value.ToObject<Plan>();
-                    if (p == null || key != "plan:" + p.Id || p.Id?.Length != 32 || p.GunId?.Length != 32 || p.Player == 0 || p.MainUid == 0 || p.From < -1 || p.To != p.From + 1 || p.To >= Recipes.Length || p.Fee != Recipes[p.To].Coins || p.Before < p.Fee || p.Inputs == null || p.Inputs.Count != Recipes[p.To].Guns || string.IsNullOrEmpty(p.MainPayload)) throw new InvalidDataException("Invalid upgrade plan");
+                    if (p != null && p.To >= Recipes.Length) throw new InvalidDataException("Ledger order level missing from recipe CSV; restore referenced rows before loading");
+                    if (p == null || key != "plan:" + p.Id || p.Id?.Length != 32 || p.GunId?.Length != 32 || p.Player == 0 || p.MainUid == 0 || p.From < -1 || p.To != p.From + 1 || p.To < 0 || p.To >= Recipes.Length || (p.Fee < 1 || p.Fee > 100000000) || p.Before < p.Fee || p.Inputs == null || (p.Inputs.Count < 1 || p.Inputs.Count > 23) || string.IsNullOrEmpty(p.MainPayload)) throw new InvalidDataException("Invalid upgrade plan");
                     var seen = new HashSet<ulong> { p.MainUid };
                     foreach (var i in p.Inputs) if (i == null || i.Uid == 0 || !seen.Add(i.Uid) || string.IsNullOrEmpty(i.Payload)) throw new InvalidDataException("Invalid donor");
                     Plans[p.Id] = p;
@@ -206,6 +260,7 @@ namespace Oxide.Plugins
             }
             public bool Begin(Plan p)
             {
+                if (p.To < 0 || p.To >= Recipes.Length || p.Fee != Recipes[p.To].Coins || p.Inputs.Count != Recipes[p.To].Guns) return false;
                 if (Plans.ContainsKey(p.Id) || Plans.Count >= 4000 || Guns.Count >= 10000 || Journal.Bytes > 48L * 1024 * 1024 || p.Inputs.Any(i => Sources.ContainsKey(i.Uid))) return false;
                 if (Guns.TryGetValue(p.GunId,out var existing) ? existing.State != "active" || existing.Level != p.From || existing.Uid != p.MainUid : p.From != -1) return false;
                 if (!Write(new Dictionary<string,object> { ["plan:" + p.Id] = p, ["step:" + p.Id] = new Progress { Phase = "prepared" } })) return false;
@@ -308,11 +363,12 @@ namespace Oxide.Plugins
             stopped = false; host = this;
             try
             {
+                Recipes = RecipeTable.Load(Path.Combine(Interface.Oxide.ConfigDirectory, "M249Forge", "recipes.csv"));
                 map = CurrentMap(); mapBirth=SaveRestore.SaveCreatedTime;mapSeed=unchecked((int)World.Seed);mapSize=(int)World.Size;mapWipe=SaveRestore.WipeId;
                 var birth=SaveRestore.SaveCreatedTime.ToUniversalTime();
                 string persistentMap=MapIdentity.Current(new DateTime(birth.Ticks/TimeSpan.TicksPerSecond*TimeSpan.TicksPerSecond,DateTimeKind.Utc),unchecked((int)World.Seed),(int)World.Size,SaveRestore.WipeId);
                 string key = Digest(Encoding.UTF8.GetBytes(persistentMap));
-                store = new ForgeStore(Path.Combine(Interface.Oxide.DataDirectory, "M249Forge", key + ".json"), persistentMap);
+                store = new ForgeStore(Path.Combine(Interface.Oxide.DataDirectory, "M249Forge", key + ".json"), persistentMap, Recipes);
                 foreach (var p in store.Plans) if (store.Progress[p.Key].Phase != "done" && store.Progress[p.Key].Phase != "cancelled") Review(p.Value, "Unfinished operation on startup", false);
                 foreach (var p in store.Progress) if (p.Value.RescueEntity!=0)
                     rescueBags[p.Value.RescueEntity]=new Rescue{Transaction=p.Key,Player=store.Plans[p.Key].Player,Container=p.Value.RescueContainer};
@@ -461,7 +517,7 @@ namespace Oxide.Plugins
             if(main==null){Label(ui,Panel,"背包中没有M249","0.1 0.3","0.9 0.6");CuiHelper.AddUi(p,ui);return;}
             int level=Bind(main,out var gun)?gun.Level:-1;int mult=level<0?1:Recipes[level].Multiplier;
             Icon(ui,Panel,main,"0.08 0.30","0.27 0.57");Label(ui,Panel,mult+"倍","0.29 0.37","0.42 0.52",24);
-            if(level==Recipes.Length-1){Label(ui,Panel,"已达20倍","0.5 0.33","0.9 0.57",22);CuiHelper.AddUi(p,ui);return;}
+            if(level==Recipes.Length-1){Label(ui,Panel,"已达"+mult+"倍","0.5 0.33","0.9 0.57",22);CuiHelper.AddUi(p,ui);return;}
             var recipe=Recipes[level+1];Label(ui,Panel,"→","0.43 0.37","0.54 0.52",26);Label(ui,Panel,recipe.Multiplier+"倍","0.58 0.37","0.88 0.52",27);
             ui.Add(new CuiPanel{Image={Color="0.45 0.68 0.29 1"},RectTransform={AnchorMin="0.58 0.32",AnchorMax="0.88 0.34"}},Panel);
             int donors=Inventory(p).Count(i=>i!=main&&Ordinary(i)); bool coins=Balance(p.userID,out var balance)&&balance>=recipe.Coins;
@@ -844,13 +900,13 @@ namespace Oxide.Plugins
             var h=host;if(h==null||!h.Available()||__instance==null||__instance.IsNpc||!__instance.firedProjectiles.TryGetValue(__0,out var fired)||ReferenceEquals(fired,__state)||!ReferenceEquals(fired.weaponSource,__3))return;
             if(!h.Bind(__3?.GetItem(),out var g))return;
             h.ExpireShots();if(h.shots.Count>=4096)return;
-            var key=new ShotKey(__instance.userID,__0);var s=new Shot{Key=key,Player=__instance,Weapon=__3,Fired=fired.firedTime,Expires=Time.realtimeSinceStartup+12f,Multiplier=Recipes[g.Level].Multiplier};
+            var key=new ShotKey(__instance.userID,__0);var s=new Shot{Key=key,Player=__instance,Weapon=__3,Fired=fired.firedTime,Expires=Time.realtimeSinceStartup+12f,Multiplier=h.Recipes[g.Level].Multiplier};
             h.shots[key]=s;h.shotExpiry.Enqueue(s);
         }
         private static void ServerShotPostfix(BaseProjectile __instance,HitInfo __0)
         {
             var h=host;if(h==null||!h.Available()||!(__0?.Initiator is AutoTurret t)||!ReferenceEquals(__instance.GetParentEntity(),t)||!h.Bind(__instance.GetItem(),out var g))return;
-            h.serverShots.Remove(__0);h.serverShots.Add(__0,new ServerShot{Weapon=__instance,Initiator=t,Multiplier=Recipes[g.Level].Multiplier});
+            h.serverShots.Remove(__0);h.serverShots.Add(__0,new ServerShot{Weapon=__instance,Initiator=t,Multiplier=h.Recipes[g.Level].Multiplier});
         }
         private void ExpireShots()
         {
@@ -869,7 +925,7 @@ namespace Oxide.Plugins
                 multiplier=shot.Multiplier;
             }
             else if(h.serverShots.TryGetValue(__0,out var server)&&ReferenceEquals(server.Weapon,__0.Weapon)&&ReferenceEquals(server.Initiator,__0.Initiator))multiplier=server.Multiplier;
-            if(multiplier<=1||multiplier>20)return;
+            if(multiplier<=1)return;
             h.damageStamps.Add(__0,new DamageStamp());
             __0.damageTypes.Scale(Rust.DamageType.Bullet,multiplier);__0.damageTypes.Scale(Rust.DamageType.Heat,multiplier);
         }
