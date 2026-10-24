@@ -16,8 +16,10 @@
             {bool invalid=false;try{RecipeTable.Parse(bad);}catch(InvalidDataException){invalid=true;}Check(invalid,"bad CSV closes instead of selecting partial/default recipes");}
             bool missing=false;try{RecipeTable.Load(Path.Combine(root,"missing.csv"));}catch(InvalidDataException){missing=true;}Check(missing,"missing CSV cannot fall back to embedded costs");
             var store=new ForgeStore(file,"world",Recipes);var baseline=File.ReadAllBytes(file);var p=Example();
+            Check(!store.NeedsStartupScan,"brand-new empty ledger needs no global entity scan");
             Check(Recipes.Sum(r=>r.Guns)==130&&Recipes.Sum(r=>r.Coins)==30000&&Recipes.All(r=>r.Guns+1<=24)&&Recipes.Last().Multiplier==20,"approved recipe totals/carry boundary");
             Check(store.Begin(p)&&store.Progress[p.Id].Phase=="prepared"&&store.Sources.Count==2,"intent and exact donor identities durable before payment");
+            Check(store.NeedsStartupScan,"even a prepared input receipt requires world reconciliation on reload");
             Check(File.ReadAllBytes(file).SequenceEqual(baseline)&&store.Journal.Bytes<4096,"hot intent appends current operation without rewriting history");
             var prepared=new ForgeStore(file,"world",Recipes);Check(prepared.Progress[p.Id].Phase=="prepared"&&prepared.Plans[p.Id].Before==50000.01m,"cold replay retains uncertain intent and exact cents");
             Check(!prepared.Activate(p,true)&&!prepared.Activate(p,false),"prepared intent cannot deliver unpaid upgrade");

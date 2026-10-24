@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("M249Forge", "OWALabuy", "0.2.0")]
+    [Info("M249Forge", "OWALabuy", "0.2.1")]
     [Description("Per-weapon M249 progression at tier-three workbenches.")]
     public class M249Forge : RustPlugin
     {
@@ -50,8 +50,8 @@ namespace Oxide.Plugins
         private readonly Queue<Shot> shotExpiry = new Queue<Shot>();
         private readonly ConditionalWeakTable<HitInfo, DamageStamp> damageStamps = new ConditionalWeakTable<HitInfo, DamageStamp>();
         private int lastWorkFrame = -1;
-        private long inputVisits, damageLookups, bankBytes;
-        private double maxWorkMs, maxBankMs;
+        private long inputVisits, damageLookups, bankBytes, startupVisits, startupWaits;
+        private double maxWorkMs, maxBankMs, maxStartupMs;
 
         private sealed class Settings { public bool Enabled = false; public float WorkbenchDistance = 3f; }
         private sealed class View { public string Token; public ulong Selected; public int Page; }
@@ -165,6 +165,7 @@ namespace Oxide.Plugins
             public readonly Dictionary<ulong,string> Sources = new Dictionary<ulong,string>();
             public readonly Dictionary<ulong,List<string>> MainSources = new Dictionary<ulong,List<string>>();
             public Header Header; public RecordJournal Journal; public bool Failed;
+            public bool NeedsStartupScan => Guns.Count != 0 || Plans.Count != 0 || Skins.Count != 0;
             private readonly string path;
             private readonly Recipe[] Recipes;
             public ForgeStore(string file, string world, Recipe[] recipes)
@@ -377,7 +378,9 @@ namespace Oxide.Plugins
                     reviewAccounts.Add(p.Player);reserved[p.OldUid]=p.Id;
                     if(store.Guns.TryGetValue(p.GunId,out var g)) g.State="review"; // Pending migration is the durable quarantine evidence; no startup fsync loop.
                 }
-                InstallPatches(); startup = BaseNetworkable.serverEntities.GetEnumerator(); NextTick(ScanStartup);
+                InstallPatches();
+                if (!store.NeedsStartupScan) { ready = true; Puts("Forge indexed; empty ledger, no world scan required; enabled=" + settings.Enabled); }
+                else { startup = BaseNetworkable.serverEntities.GetEnumerator(); NextTick(ScanStartup); }
                 timer.Every(1f, () => { ExpireShots(); CheckViews(); });
             }
             catch (Exception e) { ready = false; patches?.UnpatchAll(PatchId); PrintError("Forge initialization closed: " + e); }
@@ -390,12 +393,13 @@ namespace Oxide.Plugins
         private void ScanStartup()
         {
             if (!Current() || startup == null) return;
-            if (lastWorkFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { NextTick(ScanStartup); return; }
+            if (lastWorkFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { startupWaits++; NextTick(ScanStartup); return; }
             lastWorkFrame = Time.frameCount; var clock = System.Diagnostics.Stopwatch.StartNew(); int count = 0;
             try
             {
                 while (count++ < 32 && clock.Elapsed.TotalMilliseconds < 2)
                 {
+                    startupVisits++;
                     if (startupItems.Count > 0)
                     {
                         var i = startupItems.Dequeue(); Observe(i);
@@ -414,6 +418,7 @@ namespace Oxide.Plugins
                 }
             }
             catch (Exception e) { startup?.Dispose(); startup = null; ready = false; PrintError("Startup indexing closed: " + e); return; }
+            finally { maxStartupMs = Math.Max(maxStartupMs, clock.Elapsed.TotalMilliseconds); }
             NextTick(ScanStartup);
         }
         private void Observe(Item item)
@@ -977,7 +982,7 @@ namespace Oxide.Plugins
         private void Status(ConsoleSystem.Arg arg)
         {
             if(arg.Connection!=null&&!arg.IsAdmin)return;
-            arg.ReplyWith("enabled="+settings.Enabled+" ready="+Available()+" guns="+(store?.Guns.Count??0)+" operations="+(store?.Plans.Count??0)+" reviews="+reviewAccounts.Count+" jobs="+jobs.Count+" bindings="+bindings.Count+" shotRecords="+shots.Count+" journalBytes="+(store?.Journal?.Bytes??0)+" damageLookups="+damageLookups+" inputVisits="+inputVisits+" bankBytes="+bankBytes+" maxWorkMs="+maxWorkMs.ToString("F2",CultureInfo.InvariantCulture)+" maxBankMs="+maxBankMs.ToString("F2",CultureInfo.InvariantCulture));
+            arg.ReplyWith("enabled="+settings.Enabled+" ready="+Available()+" currentMap="+Current()+" scanning="+(startup!=null)+" startupVisits="+startupVisits+" startupWaits="+startupWaits+" startupQueue="+startupItems.Count+" maxStartupMs="+maxStartupMs.ToString("F2",CultureInfo.InvariantCulture)+" guns="+(store?.Guns.Count??0)+" operations="+(store?.Plans.Count??0)+" reviews="+reviewAccounts.Count+" jobs="+jobs.Count+" bindings="+bindings.Count+" shotRecords="+shots.Count+" journalBytes="+(store?.Journal?.Bytes??0)+" damageLookups="+damageLookups+" inputVisits="+inputVisits+" bankBytes="+bankBytes+" maxWorkMs="+maxWorkMs.ToString("F2",CultureInfo.InvariantCulture)+" maxBankMs="+maxBankMs.ToString("F2",CultureInfo.InvariantCulture));
         }
         [ConsoleCommand("m249forge.review")]
         private void ReviewCommand(ConsoleSystem.Arg arg)
