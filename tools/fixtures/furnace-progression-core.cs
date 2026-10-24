@@ -95,6 +95,9 @@
         Check(!io.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}}),"write failure remains latched");
         PaymentChecks(args[0]);
         BulkPaymentChecks(args[0]);
+        TeamChecks(args[0]);
+        LanguageChecks();
+        IndustrialChecks(args[0]);
         TransferChecks(args[0]);
         Console.WriteLine("PASS: "+passed+" production configuration/cooking/identity/real-file persistence checks; not a live Unity or disk-latency test.");
     }
@@ -116,15 +119,27 @@
         public static ItemInfo FindItemDefinition(string s)=>new ItemInfo{shortname=s,itemid=s=="stones"?1:s=="metal.ore"?2:s=="wood"?3:s=="metal.fragments"?4:s=="metal.refined"?5:10};
         public static Item CreateByItemID(int id,int amount,ulong skin=0)=>new Item{info=new ItemInfo{itemid=id,shortname=id==1?"stones":id==2?"metal.ore":id==3?"wood":id==4?"metal.fragments":id==5?"metal.refined":"furnace"},amount=amount,skin=skin,uid=new NetworkId{Value=++Next}};
     }
+    sealed class NativeTeam { public List<ulong> members=new List<ulong>(); }
+    sealed class TeamManager {
+        public Dictionary<ulong,NativeTeam> ByPlayer=new Dictionary<ulong,NativeTeam>();
+        public int Lookups;
+        public NativeTeam FindPlayersTeam(ulong id){Lookups++;return ByPlayer.TryGetValue(id,out var team)?team:null;}
+    }
+    static class RelationshipManager { public static TeamManager ServerInstance=new TeamManager(); }
+    sealed class FakeLang {
+        public Dictionary<string,string> UserLanguages=new Dictionary<string,string>();
+        public string GetMessage(string key,object plugin,string user)=>UserLanguages.TryGetValue(user,out var language)&&language.StartsWith("zh")?ChineseMessages()[key]:EnglishMessages()[key];
+    }
+    readonly FakeLang lang=new FakeLang();
     static class Time { public static float realtimeSinceStartup=1; }
     static class Interface { public static Runtime Oxide=new Runtime();public static bool DenyLoot,DenyToggle;public static object CallHook(string name,params object[] args)=>name=="CanLootEntity"&&DenyLoot||name=="OnOvenToggle"&&DenyToggle?(object)false:null; }
     sealed class Runtime { public string DataDirectory; }
     sealed class FakePlugin {
-        public bool IsLoaded=true,SaveFailure,FalseAfterCharge;public decimal Amount=100;
+        public bool IsLoaded=true,SaveFailure,FalseAfterCharge;public decimal Amount=100;public string Account="42",DebitedAccount;public int WithdrawCalls;public Dictionary<string,decimal> OtherBalances=new Dictionary<string,decimal>();
         public object Call(string method,params object[] args) {
-            if(method=="Balance")return(double)Amount;
-            if(method=="Withdraw"){decimal value=Math.Round(Convert.ToDecimal(args[1]),2);if(Amount<value)return false;Amount-=value;return!FalseAfterCharge;}
-            if(method=="OnServerSave"){if(SaveFailure)throw new IOException("bank failure");File.WriteAllText(Path.Combine(Interface.Oxide.DataDirectory,"Economics.json"),JsonConvert.SerializeObject(new{Balances=new Dictionary<string,decimal>{{"42",Amount}}}));return null;}
+            if(method=="Balance")return args[0].ToString()==Account?(double)Amount:(double)(OtherBalances.TryGetValue(args[0].ToString(),out var balance)?balance:0);
+            if(method=="Withdraw"){WithdrawCalls++;DebitedAccount=args[0].ToString();if(DebitedAccount!=Account)return false;decimal value=Math.Round(Convert.ToDecimal(args[1]),2);if(Amount<value)return false;Amount-=value;return!FalseAfterCharge;}
+            if(method=="OnServerSave"){if(SaveFailure)throw new IOException("bank failure");File.WriteAllText(Path.Combine(Interface.Oxide.DataDirectory,"Economics.json"),JsonConvert.SerializeObject(new{Balances=new Dictionary<string,decimal>(OtherBalances){{Account,Amount}}}));return null;}
             return false;
         }
     }
@@ -211,6 +226,73 @@
         failure.Upgrade(q,oven,"Speed",Quote(failure.NextLevel(null,"furnace","Speed")));
         Check(q.inventory.containerMain.itemList.Count==24&&q.inventory.containerMain.itemList.Where(i=>i.info.itemid!=2).Sum(i=>i.amount)==230000,"large payment persistence failure keeps all resource stacks");
         Check(failure.store.Facilities.Values.Single().Status=="review"&&failure.store.Operations.Values.Single().Phase=="review","uncertain large payment withholds effect for reconciliation");host=null;
+    }
+    static void TeamChecks(string root)
+    {
+        string dir=Path.Combine(root,"teams");Directory.CreateDirectory(dir);Interface.Oxide.DataDirectory=dir;
+        RelationshipManager.ServerInstance=new TeamManager();
+        var t=new Tests{store=new Store(Path.Combine(dir,"store.json"),WorldId())};host=t;
+        var oven=new BaseOven();var payer=new BasePlayer{userID=43};payer.inventory.loot.entitySource=oven;
+        var owner=new BasePlayer();owner.inventory.loot.entitySource=oven;
+        var ownerMaterial=ItemManager.CreateByItemID(1,100);ownerMaterial.MoveToContainer(owner.inventory.containerMain,0,false);
+        var material=ItemManager.CreateByItemID(1,100);material.MoveToContainer(payer.inventory.containerMain,0,false);
+        Check(!t.Access(payer,oven),"authorized non-team stranger cannot upgrade");
+        var team=new NativeTeam{members=new List<ulong>{42,43}};RelationshipManager.ServerInstance.ByPlayer[43]=team;
+        RelationshipManager.ServerInstance.Lookups=0;
+        Check(OwnerOrTeammate(payer,42)&&RelationshipManager.ServerInstance.Lookups==1,"native team authorization uses one indexed lookup and supports offline owner");
+        Check(t.Access(payer,oven),"current native teammate may upgrade");
+        payer.Build=false;Check(!t.Access(payer,oven),"teammate still needs building authorization");payer.Build=true;
+        Interface.DenyLoot=true;Check(!t.Access(payer,oven),"team access retains loot protection");Interface.DenyLoot=false;
+        Interface.DenyToggle=true;Check(!t.Access(payer,oven),"team access retains oven and zone protection");Interface.DenyToggle=false;
+        oven.OwnerID=0;Check(!t.Access(payer,oven),"team does not authorize ownerless world ovens");oven.OwnerID=42;
+        team.members.Remove(43);Check(!t.Access(payer,oven),"stale team lookup cannot authorize departed payer");team.members.Add(43);
+        t.Economics.Account="43";t.Economics.OtherBalances["42"]=500;
+        string quote=Quote(t.NextLevel(null,"furnace","Speed"));var view=new View{Oven=oven};view.LevelQuotes["Speed"]=quote;
+        Check(t.VisibleLevel(view,"furnace","Speed")!=null,"visible next-level quote accepted before any payment");
+        Action queued=()=>t.Upgrade(payer,oven,"Speed",quote);
+        team.members.Remove(42);queued();
+        Check(t.Economics.WithdrawCalls==0&&t.store.Operations.Count==0&&!material.Removed,"owner leaving team before queued execution prevents all payment and material mutation");
+        team.members.Add(42);queued();
+        Check(t.Economics.DebitedAccount=="43"&&t.Economics.Amount==87.66m,"teammate pays own configured fee");
+        Check(t.store.Facilities.Values.Single().Owner==42&&t.store.Operations.Values.Single().Player==43,"facility ownership remains placer while durable receipt names payer");
+        Check(ownerMaterial.amount==100&&!ownerMaterial.Removed&&payer.inventory.containerMain.itemList.Sum(i=>i.amount)==93,"only payer inventory supplies upgrade materials");
+        Check(AccountSnapshot.Matches(Path.Combine(dir,"Economics.json"),new Dictionary<string,decimal>{{"42",500},{"43",87.66m}},out _),"real persisted payer and owner accounts conserve balances");
+        Check(t.VisibleLevel(view,"furnace","Speed")==null,"teammate's old UI cannot silently buy the next tier after another payer upgrades");
+        t.Upgrade(owner,oven,"Speed",quote);Check(t.Economics.WithdrawCalls==1,"owner cannot reuse teammate's completed level quote");
+        team.members.Remove(43);Check(!t.Access(payer,oven),"departed teammate loses subsequent upgrade access");
+        RelationshipManager.ServerInstance=new TeamManager();host=null;
+    }
+    static void LanguageChecks()
+    {
+        var en=EnglishMessages();var zh=ChineseMessages();
+        Check(en.Keys.OrderBy(x=>x).SequenceEqual(zh.Keys.OrderBy(x=>x)),"English and Chinese contain the same player message keys");
+        foreach(var key in en.Keys)
+        {
+            string.Format(CultureInfo.InvariantCulture,en[key],"5","10");string.Format(CultureInfo.InvariantCulture,zh[key],"5","10");
+            var pattern=@"\{[0-9]+\}";
+            Check(System.Text.RegularExpressions.Regex.Matches(en[key],pattern).Cast<System.Text.RegularExpressions.Match>().Select(x=>x.Value).SequenceEqual(System.Text.RegularExpressions.Regex.Matches(zh[key],pattern).Cast<System.Text.RegularExpressions.Match>().Select(x=>x.Value)),"translation placeholders agree: "+key);
+        }
+        var t=new Tests();var p=new BasePlayer();t.lang.UserLanguages[p.UserIDString]="zh-CN";
+        Check(t.Message(p,"Coins","1,000")=="1,000 猫币"&&t.Message(p,"Upgrade")=="升级","player Chinese locale formats price and button");
+        t.lang.UserLanguages[p.UserIDString]="en";
+        Check(t.Message(p,"Coins","1,000")=="1,000 Cat Coins"&&t.Message(p,"MaterialsMissing")==en["MaterialsMissing"],"player English locale covers currency and payment failure");
+    }
+    static void IndustrialChecks(string root)
+    {
+        Check(Kind("industrial.furnace.large")=="furnace.large","industrial large furnace uses canonical large-furnace profile");
+        Check(Kind("electricfurnace.deployed")==null,"industrial skin does not enable electric or unrelated ovens");
+        string dir=Path.Combine(root,"industrial");Directory.CreateDirectory(dir);Interface.Oxide.DataDirectory=dir;
+        var t=new Tests{store=new Store(Path.Combine(dir,"store.json"),WorldId())};host=t;
+        var oven=new BaseOven{ShortPrefabName="industrial.furnace.large",skinID=98765};var player=new BasePlayer();player.inventory.loot.entitySource=oven;
+        ItemManager.CreateByItemID(1,100).MoveToContainer(player.inventory.containerMain,0,false);
+        var level=t.NextLevel(null,"furnace.large","Speed");t.Upgrade(player,oven,"Speed",Quote(level));
+        var state=t.store.Facilities.Values.Single();
+        Check(state.Kind=="furnace.large"&&state.Levels["Speed"]==level.Id&&state.Skin==98765,"industrial placement upgrades with large-furnace price and preserves skin");
+        var move=t.BeginTransfer(player,oven,"remove");var packed=new Item{info=new ItemInfo{shortname="industrial.furnace.large"},uid=new NetworkId{Value=888}};
+        Check(CarrierShortname(oven)=="industrial.furnace.large"&&!t.Stamp(move,new Item{info=new ItemInfo{shortname="furnace.large"}}),"industrial fallback keeps native variant and rejects ordinary-furnace downgrade");
+        Check(t.Stamp(move,packed)&&packed.skin==98765,"industrial removal stamps canonical item while retaining skin");
+        t.CompleteTransfer(move);t.transfer=null;
+        Check(t.store.Identify(packed.text,out var restored)&&restored.Multipliers["Speed"]==level.Multiplier&&restored.Skin==98765,"industrial carrier retains signed level and skin after completed removal");host=null;
     }
     static void TransferChecks(string root)
     {

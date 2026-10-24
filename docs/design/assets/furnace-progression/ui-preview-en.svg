@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="500" viewBox="0 0 760 500">
+<rect width="760" height="500" rx="8" fill="#171a1a"/>
+<g font-family="Noto Sans CJK SC, sans-serif" fill="#ebede8">
+<text x="32" y="35" font-size="22" text-anchor="start" fill="#ebede8">Facility Upgrades</text>
+<text x="32" y="57" font-size="12" text-anchor="start" fill="#a8b3a8">Uses your coins and main-inventory materials.</text>
+<rect x="692" y="12" width="36" height="30" fill="#292e2b"/>
+<text x="710" y="34" font-size="20" text-anchor="middle" fill="#ebede8">×</text>
+<rect x="32" y="72" width="696" height="124" rx="4" fill="#242926"/>
+<text x="48" y="101" font-size="16" text-anchor="start" fill="#ebede8">Speed</text>
+<text x="712" y="101" font-size="16" text-anchor="end" fill="#b8d6a6">5× → 10×</text>
+<rect x="48" y="116" width="68" height="68" fill="#383d3b"/>
+<g transform="translate(58,117)"><g stroke="#6d482e" stroke-width="2"><path d="M4 22L32 4L43 14L15 34Z" fill="#986541"/><path d="M4 33L32 15L43 25L15 45Z" fill="#b58252"/><ellipse cx="10" cy="36" rx="7" ry="8" fill="#d4b57f"/><path d="M7 34L12 39M6 38L12 34"/></g></g>
+<text x="82" y="179" font-size="14" text-anchor="middle" fill="#ebede8">50,000</text>
+<rect x="124" y="116" width="68" height="68" fill="#383d3b"/>
+<g transform="translate(134,117)"><g stroke="#777c7d" stroke-width="2"><path d="M3 33L8 17L24 10L35 18L41 36L24 44L9 41Z" fill="#b2b5b1"/><path d="M8 17L24 26L35 18M24 26L24 44" fill="none"/></g></g>
+<text x="158" y="179" font-size="14" text-anchor="middle" fill="#ebede8">20,000</text>
+<rect x="200" y="116" width="68" height="68" fill="#383d3b"/>
+<g transform="translate(210,117)"><g stroke="#697b86" stroke-width="2"><path d="M3 32L14 19L33 19L44 31L37 40L10 40Z" fill="#b4bdc2"/><path d="M3 32L44 31M12 20L19 7L34 7L41 19L33 26L19 26Z" fill="#b4bdc2"/><path d="M12 20L41 19"/></g></g>
+<text x="234" y="179" font-size="14" text-anchor="middle" fill="#ebede8">15,000</text>
+<text x="428" y="156" font-size="16" text-anchor="middle" fill="#ebede8">450 Cat Coins</text>
+<rect x="580" y="124" width="132" height="52" fill="#477044"/>
+<text x="646" y="156" font-size="16" text-anchor="middle" fill="#ebede8">Upgrade</text>
+<rect x="32" y="208" width="696" height="124" rx="4" fill="#242926"/>
+<text x="48" y="237" font-size="16" text-anchor="start" fill="#ebede8">Product yield</text>
+<text x="712" y="237" font-size="16" text-anchor="end" fill="#b8d6a6">1.25× → 1.5×</text>
+<rect x="48" y="252" width="68" height="68" fill="#383d3b"/>
+<g transform="translate(58,253)"><g stroke="#6d482e" stroke-width="2"><path d="M4 22L32 4L43 14L15 34Z" fill="#986541"/><path d="M4 33L32 15L43 25L15 45Z" fill="#b58252"/><ellipse cx="10" cy="36" rx="7" ry="8" fill="#d4b57f"/><path d="M7 34L12 39M6 38L12 34"/></g></g>
+<text x="82" y="315" font-size="14" text-anchor="middle" fill="#ebede8">30,000</text>
+<rect x="124" y="252" width="68" height="68" fill="#383d3b"/>
+<g transform="translate(134,253)"><g stroke="#697b86" stroke-width="2"><path d="M3 32L14 19L33 19L44 31L37 40L10 40Z" fill="#b4bdc2"/><path d="M3 32L44 31M12 20L19 7L34 7L41 19L33 26L19 26Z" fill="#b4bdc2"/><path d="M12 20L41 19"/></g></g>
+<text x="158" y="315" font-size="14" text-anchor="middle" fill="#ebede8">25,000</text>
+<rect x="200" y="252" width="68" height="68" fill="#383d3b"/>
+<g transform="translate(210,253)"><g stroke="#697b86" stroke-width="2"><path d="M3 32L14 19L33 19L44 31L37 40L10 40Z" fill="#c8d7df"/><path d="M3 32L44 31M12 20L19 7L34 7L41 19L33 26L19 26Z" fill="#c8d7df"/><path d="M12 20L41 19"/></g></g>
+<text x="234" y="315" font-size="14" text-anchor="middle" fill="#ebede8">200</text>
+<text x="428" y="292" font-size="16" text-anchor="middle" fill="#ebede8">650 Cat Coins</text>
+<rect x="580" y="260" width="132" height="52" fill="#477044"/>
+<text x="646" y="292" font-size="16" text-anchor="middle" fill="#ebede8">Upgrade</text>
+<rect x="32" y="344" width="696" height="124" rx="4" fill="#242926"/>
+<text x="48" y="373" font-size="16" text-anchor="start" fill="#ebede8">Charcoal yield</text>
+<text x="712" y="373" font-size="16" text-anchor="end" fill="#b8d6a6">1.25× → 1.5×</text>
+<rect x="48" y="388" width="68" height="68" fill="#383d3b"/>
+<g transform="translate(58,389)"><g stroke="#6d482e" stroke-width="2"><path d="M4 22L32 4L43 14L15 34Z" fill="#986541"/><path d="M4 33L32 15L43 25L15 45Z" fill="#b58252"/><ellipse cx="10" cy="36" rx="7" ry="8" fill="#d4b57f"/><path d="M7 34L12 39M6 38L12 34"/></g></g>
+<text x="82" y="451" font-size="14" text-anchor="middle" fill="#ebede8">20,000</text>
+<rect x="124" y="388" width="68" height="68" fill="#383d3b"/>
+<g transform="translate(134,389)"><g stroke="#777c7d" stroke-width="2"><path d="M3 33L8 17L24 10L35 18L41 36L24 44L9 41Z" fill="#b2b5b1"/><path d="M8 17L24 26L35 18M24 26L24 44" fill="none"/></g></g>
+<text x="158" y="451" font-size="14" text-anchor="middle" fill="#ebede8">5,000</text>
+<rect x="200" y="388" width="68" height="68" fill="#383d3b"/>
+<g transform="translate(210,389)"><g stroke="#697b86" stroke-width="2"><path d="M3 32L14 19L33 19L44 31L37 40L10 40Z" fill="#b4bdc2"/><path d="M3 32L44 31M12 20L19 7L34 7L41 19L33 26L19 26Z" fill="#b4bdc2"/><path d="M12 20L41 19"/></g></g>
+<text x="234" y="451" font-size="14" text-anchor="middle" fill="#ebede8">3,000</text>
+<text x="428" y="428" font-size="16" text-anchor="middle" fill="#ebede8">40 Cat Coins</text>
+<rect x="580" y="396" width="132" height="52" fill="#477044"/>
+<text x="646" y="428" font-size="16" text-anchor="middle" fill="#ebede8">Upgrade</text>
+</g></svg>

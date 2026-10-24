@@ -16,13 +16,14 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("FurnaceProgression", "OWALabuy", "0.1.1")]
+    [Info("FurnaceProgression", "OWALabuy", "0.2.1")]
     [Description("Configurable per-facility production progression with portable identities.")]
     public sealed class FurnaceProgression : RustPlugin
     {
         [PluginReference] private Plugin Economics, RemoverTool, RestoreUponDeath, Backpacks, RaidableBases;
         private const string Marker = "furnaceprogression:1:", PatchId = "owalabuy.furnaceprogression.v1";
         private const string Panel = "FurnaceProgression.Panel", Entry = "FurnaceProgression.Entry";
+        private const int UiWidth = 760, UiHeight = 500, UiRowHeight = 124, UiRowGap = 12;
         private const int MaximumFacilities = 4096, MaximumOperations = 16384, MaximumItems = 64, MaximumUnits = 32;
         private static readonly string[] Routes = { "Speed", "Output", "Charcoal" };
         private static FurnaceProgression host;
@@ -53,6 +54,62 @@ namespace Oxide.Plugins
         private double maxSliceMs, lastProbeMs;
         private Transfer transfer;
         private readonly Dictionary<MethodBase, RestoreContract> restores = new Dictionary<MethodBase, RestoreContract>();
+
+        private static Dictionary<string, string> EnglishMessages() => new Dictionary<string, string>
+        {
+            ["Title"] = "Facility Upgrades",
+            ["Subtitle"] = "Uses your coins and main-inventory materials.",
+            ["Upgrade"] = "Upgrade",
+            ["Max"] = "Max",
+            ["Speed"] = "Speed",
+            ["Output"] = "Product yield",
+            ["Charcoal"] = "Charcoal yield",
+            ["Multiplier"] = "{0}×",
+            ["Coins"] = "{0} Cat Coins",
+            ["Unavailable"] = "This facility is temporarily unavailable. Contact an admin.",
+            ["NeedsReview"] = "This facility needs an admin check before upgrading.",
+            ["QueueBusy"] = "Too many upgrades queued. Try again shortly.",
+            ["Consolidate"] = "Merge your material stacks and try again.",
+            ["MaterialsMissing"] = "Not enough materials in your main inventory.",
+            ["PaymentUnavailable"] = "Not enough coins, or payment is unavailable. Try again later.",
+            ["SaveFailed"] = "Could not save. Contact an admin.",
+            ["PaymentFailed"] = "Payment failed. Try again later.",
+            ["UpgradeReview"] = "This upgrade needs an admin check. Keep your materials for now.",
+        };
+        private static Dictionary<string, string> ChineseMessages() => new Dictionary<string, string>
+        {
+            ["Title"] = "设施升级",
+            ["Subtitle"] = "使用你的猫币和主背包材料",
+            ["Upgrade"] = "升级",
+            ["Max"] = "满级",
+            ["Speed"] = "速度",
+            ["Output"] = "成品得率",
+            ["Charcoal"] = "木炭得率",
+            ["Multiplier"] = "{0} 倍",
+            ["Coins"] = "{0} 猫币",
+            ["Unavailable"] = "这台设施暂时无法使用，请联系管理员。",
+            ["NeedsReview"] = "这台设施需要管理员处理，暂时无法升级。",
+            ["QueueBusy"] = "操作较多，请稍后重试。",
+            ["Consolidate"] = "请合并材料堆后重试。",
+            ["MaterialsMissing"] = "主背包材料不足。",
+            ["PaymentUnavailable"] = "猫币不足或暂时无法支付，请稍后重试。",
+            ["SaveFailed"] = "保存失败，请联系管理员。",
+            ["PaymentFailed"] = "支付失败，请稍后重试。",
+            ["UpgradeReview"] = "升级需要管理员处理，请暂时保留材料。",
+        };
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(EnglishMessages(), this, "en");
+            var chinese = ChineseMessages();
+            lang.RegisterMessages(chinese, this, "zh");
+            lang.RegisterMessages(chinese, this, "zh-CN");
+        }
+        private string Message(BasePlayer p, string key, params object[] args)
+        {
+            string format = lang.GetMessage(key, this, p.UserIDString);
+            return args.Length == 0 ? format : string.Format(CultureInfo.InvariantCulture, format, args);
+        }
+        private void Say(BasePlayer p, string key) => SendReply(p, Message(p, key));
 
         private sealed class Settings
         {
@@ -287,12 +344,12 @@ namespace Oxide.Plugins
         private static string Kind(string name)
         {
             if (name == "furnace" || name == "furnace.large" || name == "small.oil.refinery") return name;
-            if (name == "furnace_large") return "furnace.large";
+            if (name == "furnace_large" || name == "industrial.furnace.large") return "furnace.large";
             if (name == "refinery_small_deployed") return "small.oil.refinery";
             return null;
         }
         private sealed class Live { public BaseOven Oven; public string Id; public float Last; public bool Queued; }
-        private sealed class View { public BaseOven Oven; public string Nonce, Quote; }
+        private sealed class View { public BaseOven Oven; public string Nonce, Quote; public Dictionary<string, string> LevelQuotes = new Dictionary<string, string>(); }
         private sealed class Transfer { public BaseOven Oven; public State Packed; public Operation Operation; public BasePlayer Player; public Item Item; public bool Committed, InRefund; }
         private sealed class RestoreContract { public FieldInfo Text, CountField; public PropertyInfo CountProperty; public bool Argument; }
         private sealed class RestoreContext { public State State; public Operation Operation; }
@@ -602,9 +659,16 @@ namespace Oxide.Plugins
         }
         private static bool Marked(Item item) => item?.text != null && item.text.StartsWith(Marker, StringComparison.Ordinal);
         private static bool Plain(Item i) => i != null && i.skin == 0 && string.IsNullOrEmpty(i.name) && string.IsNullOrEmpty(i.text) && i.instanceData == null && i.contents == null && !i.hasCondition && i.blueprintTarget == 0;
+        private static bool OwnerOrTeammate(BasePlayer p, ulong owner)
+        {
+            if (p == null || owner == 0) return false;
+            if (owner == p.userID) return true;
+            var team = RelationshipManager.ServerInstance?.FindPlayersTeam(p.userID);
+            return team != null && team.members.Contains(p.userID) && team.members.Contains(owner);
+        }
         private bool Access(BasePlayer p, BaseOven oven)
         {
-            if (!Available() || p == null || p.IsNpc || !p.IsConnected || p.IsDead() || oven == null || oven.IsDestroyed || oven.net == null || Kind(oven.ShortPrefabName) == null || oven.OwnerID == 0 || oven.OwnerID != p.userID || Vector3.Distance(p.transform.position, oven.transform.position) > settings.InteractionDistance || !p.CanBuild() || heldPlayers.Contains(p.userID)) return false;
+            if (!Available() || p == null || p.IsNpc || !p.IsConnected || p.IsDead() || oven == null || oven.IsDestroyed || oven.net == null || Kind(oven.ShortPrefabName) == null || !OwnerOrTeammate(p, oven.OwnerID) || Vector3.Distance(p.transform.position, oven.transform.position) > settings.InteractionDistance || !p.CanBuild() || heldPlayers.Contains(p.userID)) return false;
             if (RaidableBases != null && RaidableBases.IsLoaded && RaidableBases.Call("EventTerritory", oven.transform.position, 0f) is bool raid && raid) return false;
             return ReferenceEquals(p.inventory.loot?.entitySource, oven) && Interface.CallHook("CanLootEntity", p, oven) == null && Interface.CallHook("OnOvenToggle", oven, p) == null;
         }
@@ -626,7 +690,7 @@ namespace Oxide.Plugins
         {
             var state = store == null ? null : StateOf(oven);
             if (state == null || Available() && state.Status == "world") return null;
-            if (player != null) SendReply(player, "这台设施暂时无法使用，请联系管理员。"); return false;
+            if (player != null) Say(player, "Unavailable"); return false;
         }
         private static void StartCookingPostfix(BaseOven __instance)
         {
@@ -788,10 +852,21 @@ namespace Oxide.Plugins
         private void DrawEntry(BasePlayer p)
         {
             CuiHelper.DestroyUi(p, Entry); var ui = new CuiElementContainer();
-            ui.Add(new CuiButton { Button = { Color = "0.26 0.41 0.25 1", Command = "furnaceprogression.ui open" }, Text = { Text = "升级", FontSize = 16, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "185 -300", OffsetMax = "325 -265" } }, "Overlay", Entry); CuiHelper.AddUi(p, ui);
+            ui.Add(new CuiButton { Button = { Color = "0.26 0.41 0.25 1", Command = "furnaceprogression.ui open" }, Text = { Text = Message(p, "Upgrade"), FontSize = 16, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "185 -300", OffsetMax = "325 -265" } }, "Overlay", Entry); CuiHelper.AddUi(p, ui);
         }
-        private static void Label(CuiElementContainer ui, string parent, string text, string min, string max, int size = 16) => ui.Add(new CuiLabel { Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleLeft }, RectTransform = { AnchorMin = min, AnchorMax = max } }, parent);
-        private static string NameOf(string route) => route == "Speed" ? "速度" : route == "Output" ? "成品得率" : "木炭得率";
+        private static string Point(float x, float y) => x.ToString("0.###", CultureInfo.InvariantCulture) + " " + y.ToString("0.###", CultureInfo.InvariantCulture);
+        private static CuiRectTransformComponent Rect(float x, float y, float width, float height) => new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = Point(x, -y - height), OffsetMax = Point(x + width, -y) };
+        private static void UiLabel(CuiElementContainer ui, string parent, string text, float x, float y, float width, float height, int size = 16, TextAnchor align = TextAnchor.MiddleLeft, string color = "0.92 0.93 0.91 1") => ui.Add(new CuiLabel { Text = { Text = text, FontSize = size, Align = align, Color = color }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = Point(x, -y - height), OffsetMax = Point(x + width, -y) } }, parent);
+        private static void UiBlock(CuiElementContainer ui, string parent, string name, float x, float y, float width, float height, string color) => ui.Add(new CuiPanel { Image = { Color = color }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = Point(x, -y - height), OffsetMax = Point(x + width, -y) } }, parent, name);
+        private static void UiButton(CuiElementContainer ui, string parent, string text, string command, float x, float y, float width, float height, string color, int size = 16) => ui.Add(new CuiButton { Button = { Color = color, Command = command }, Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = Point(x, -y - height), OffsetMax = Point(x + width, -y) } }, parent);
+        private static void MaterialIcon(CuiElementContainer ui, string parent, Material material, int index)
+        {
+            string tile = parent + ".material" + index;
+            UiBlock(ui, parent, tile, 16 + index * 76, 44, 68, 68, "0.22 0.24 0.23 1");
+            ui.Add(new CuiElement { Name = CuiHelper.GetGuid(), Parent = tile, Components = { new CuiImageComponent { ItemId = ItemManager.FindItemDefinition(material.Shortname).itemid, SkinId = 0 }, Rect(10, 1, 48, 48) } });
+            string number = material.Amount.ToString("N0", CultureInfo.InvariantCulture);
+            UiLabel(ui, tile, number, 0, 47, 68, 21, number.Length > 8 ? 11 : 14, TextAnchor.MiddleCenter);
+        }
         private Level NextLevel(State state, string kind, string route)
         {
             if (!settings.Facilities.TryGetValue(kind, out var f) || !f.Tracks.TryGetValue(route, out var levels)) return null;
@@ -799,22 +874,37 @@ namespace Oxide.Plugins
             int index = levels.FindIndex(x => x.Id == id); return index < 0 || index + 1 >= levels.Count ? null : levels[index + 1];
         }
         private static string Quote(Level level) => JsonConvert.SerializeObject(level);
+        private Level VisibleLevel(View view, string kind, string route)
+        {
+            var next = NextLevel(StateOf(view.Oven), kind, route);
+            return next != null && view.LevelQuotes.TryGetValue(route, out string shown) && Quote(next) == shown ? next : null;
+        }
         private void Draw(BasePlayer p, View view)
         {
             if (!Access(p, view.Oven)) { Close(p); return; }
-            var state = StateOf(view.Oven); if (state != null && state.Status != "world") { SendReply(p, "这台设施需要管理员处理，暂时无法升级。"); return; }
-            view.Nonce = Guid.NewGuid().ToString("N"); view.Quote = JsonConvert.SerializeObject(settings.Facilities[Kind(view.Oven.ShortPrefabName)]);
+            var state = StateOf(view.Oven); if (state != null && state.Status != "world") { Say(p, "NeedsReview"); return; }
+            view.Nonce = Guid.NewGuid().ToString("N"); view.Quote = JsonConvert.SerializeObject(settings.Facilities[Kind(view.Oven.ShortPrefabName)]); view.LevelQuotes.Clear();
             CuiHelper.DestroyUi(p, Panel); var ui = new CuiElementContainer();
-            ui.Add(new CuiPanel { Image = { Color = "0.09 0.10 0.10 0.98" }, CursorEnabled = true, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-340 -215", OffsetMax = "340 215" } }, "Overlay", Panel);
-            Label(ui, Panel, "设施升级", "0.05 0.85", "0.8 0.97", 21);
-            ui.Add(new CuiButton { Button = { Color = "0.2 0.2 0.2 1", Command = "furnaceprogression.ui close" }, Text = { Text = "×", FontSize = 18, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.9 0.86", AnchorMax = "0.98 0.98" } }, Panel);
+            ui.Add(new CuiPanel { Image = { Color = "0.09 0.10 0.10 0.98" }, CursorEnabled = true, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = Point(-UiWidth / 2f, -UiHeight / 2f), OffsetMax = Point(UiWidth / 2f, UiHeight / 2f) } }, "Overlay", Panel);
+            UiLabel(ui, Panel, Message(p, "Title"), 32, 12, 640, 30, 22);
+            UiLabel(ui, Panel, Message(p, "Subtitle"), 32, 42, 680, 20, 12, color: "0.66 0.7 0.66 1");
+            UiButton(ui, Panel, "×", "furnaceprogression.ui close", 692, 12, 36, 30, "0.16 0.18 0.17 1", 20);
             for (int i = 0; i < Routes.Length; i++)
             {
-                string route = Routes[i]; var next = NextLevel(state, Kind(view.Oven.ShortPrefabName), route); decimal current = state == null ? 1 : Gain(state, route);
-                float y = .62f - i * .26f; string a = y.ToString("0.##", CultureInfo.InvariantCulture), b = (y + .18f).ToString("0.##", CultureInfo.InvariantCulture);
-                string cost = next == null ? "已达上限" : next.Coins.ToString("0.##", CultureInfo.InvariantCulture) + " 猫币" + string.Concat(next.Materials.Select(m => " + " + (m.DisplayName ?? ItemManager.FindItemDefinition(m.Shortname)?.displayName.translated ?? m.Shortname) + " × " + m.Amount));
-                Label(ui, Panel, NameOf(route) + "  " + current.ToString("0.####") + " 倍" + (next == null ? "" : " → " + next.Multiplier.ToString("0.####") + " 倍") + "\n" + cost, "0.05 " + a, "0.79 " + b, 15);
-                ui.Add(new CuiButton { Button = { Color = next == null ? "0.2 0.2 0.2 1" : "0.28 0.44 0.27 1", Command = next == null ? "" : "furnaceprogression.ui buy " + view.Nonce + " " + route }, Text = { Text = next == null ? "满级" : "升级", FontSize = 16, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.81 " + a, AnchorMax = "0.96 " + b } }, Panel);
+                string route = Routes[i], row = Panel + ".row" + i;
+                var next = NextLevel(state, Kind(view.Oven.ShortPrefabName), route); decimal current = state == null ? 1 : Gain(state, route);
+                UiBlock(ui, Panel, row, 32, 72 + i * (UiRowHeight + UiRowGap), 696, UiRowHeight, "0.14 0.16 0.15 1");
+                UiLabel(ui, row, Message(p, route), 16, 10, 210, 26);
+                string effect = Message(p, "Multiplier", current.ToString("0.####", CultureInfo.InvariantCulture));
+                if (next != null) effect += " → " + Message(p, "Multiplier", next.Multiplier.ToString("0.####", CultureInfo.InvariantCulture));
+                UiLabel(ui, row, effect, 236, 10, 444, 26, 16, TextAnchor.MiddleRight, "0.72 0.84 0.65 1");
+                if (next != null)
+                {
+                    view.LevelQuotes[route] = Quote(next);
+                    for (int m = 0; m < next.Materials.Count; m++) MaterialIcon(ui, row, next.Materials[m], m);
+                    UiLabel(ui, row, Message(p, "Coins", next.Coins.ToString("#,0.##", CultureInfo.InvariantCulture)), 268, 44, 256, 68, 16, TextAnchor.MiddleCenter);
+                }
+                UiButton(ui, row, Message(p, next == null ? "Max" : "Upgrade"), next == null ? "" : "furnaceprogression.ui buy " + view.Nonce + " " + route, 548, 52, 132, 52, next == null ? "0.2 0.22 0.2 1" : "0.28 0.44 0.27 1");
             }
             CuiHelper.AddUi(p, ui);
         }
@@ -826,11 +916,11 @@ namespace Oxide.Plugins
             if (action == "close") { view.Nonce = null; CuiHelper.DestroyUi(p, Panel); return; }
             if (action == "open") { Draw(p, view); return; }
             if (action != "buy" || arg.GetString(1) != view.Nonce || !Routes.Contains(arg.GetString(2)) || !Access(p, view.Oven)) return;
-            string route = arg.GetString(2); var level = NextLevel(StateOf(view.Oven), Kind(view.Oven.ShortPrefabName), route);
+            string route = arg.GetString(2); var level = VisibleLevel(view, Kind(view.Oven.ShortPrefabName), route);
             if (level == null || view.Quote != JsonConvert.SerializeObject(settings.Facilities[Kind(view.Oven.ShortPrefabName)])) { Draw(p, view); return; }
             view.Nonce = null;
-            if (commands.Count >= settings.MaximumQueuedCommands) { SendReply(p, "操作较多，请稍后重试。"); return; }
-            string expected = Quote(level); commands.Enqueue(() => { Upgrade(p, view.Oven, route, expected); if (views.TryGetValue(p.userID, out var current)) Draw(p, current); });
+            if (commands.Count >= settings.MaximumQueuedCommands) { Say(p, "QueueBusy"); return; }
+            string expected = view.LevelQuotes[route]; commands.Enqueue(() => { Upgrade(p, view.Oven, route, expected); if (views.TryGetValue(p.userID, out var current)) Draw(p, current); });
         }
         private State NewState(BaseOven oven)
         {
@@ -857,14 +947,14 @@ namespace Oxide.Plugins
                 if (!Plain(item) || sourceItems.ContainsKey(item.uid.Value) || !need.TryGetValue(item.info.itemid, out int left) || left <= 0) continue;
                 sources.Add(new Slot { Uid = item.uid.Value, Id = item.info.itemid, Amount = item.amount, Position = item.position }); need[item.info.itemid] = Math.Max(0, left - item.amount);
             }
-            if (sources.Count > 24) { SendReply(p, "所需材料分散在过多物品堆中，请合并后重试。"); return; }
-            if (need.Values.Any(n => n > 0)) { SendReply(p, "主背包材料不足。"); return; }
-            if (!Balance(p.userID, out decimal before) || before < level.Coins) { SendReply(p, "猫币不足或暂时无法支付，请稍后重试。"); return; }
+            if (sources.Count > 24) { Say(p, "Consolidate"); return; }
+            if (need.Values.Any(n => n > 0)) { Say(p, "MaterialsMissing"); return; }
+            if (!Balance(p.userID, out decimal before) || before < level.Coins) { Say(p, "PaymentUnavailable"); return; }
             bool fresh = state == null; state = state ?? NewState(oven);
             var target = Copy(state); target.Levels[route] = level.Id; target.Multipliers[route] = level.Multiplier;
             var op = new Operation { Id = Guid.NewGuid().ToString("N"), Facility = state.Id, Kind = "upgrade", Phase = "prepared", Player = p.userID, Track = route, Level = level.Id, Fee = level.Coins, Before = before, Target = target, Sources = sources, Materials = Copy(level.Materials), BeforeInventory = InventoryHash(oven) };
             var held = Copy(state); held.Status = "review";
-            if (!WriteOperation(op, held)) { SendReply(p, "保存失败，请联系管理员。"); return; }
+            if (!WriteOperation(op, held)) { Say(p, "SaveFailed"); return; }
             if (fresh) Track(oven, state.Id);
             heldPlayers.Add(p.userID); foreach (var input in sources) sourceItems[input.Uid] = op;
             try
@@ -874,7 +964,7 @@ namespace Oxide.Plugins
                     object result = Economics.Call("Withdraw", p.UserIDString, (double)level.Coins);
                     if (!(result is bool ok && ok))
                     {
-                        if (Balance(p.userID, out decimal same) && same == before) { CancelUpgrade(op, state); SendReply(p, "支付失败，请稍后重试。"); return; }
+                        if (Balance(p.userID, out decimal same) && same == before) { CancelUpgrade(op, state); Say(p, "PaymentFailed"); return; }
                         throw new IOException("Unknown withdrawal outcome");
                     }
                     Economics.Call("OnServerSave");
@@ -884,7 +974,7 @@ namespace Oxide.Plugins
                 op.Phase = "applying"; if (!WriteOperation(op, null)) throw new IOException("Paid receipt not durable");
                 ApplyUpgrade(p, oven, op);
             }
-            catch (Exception e) { op.Phase = "review"; op.Detail = e.Message; WriteOperation(op, null); oven.StopCooking(); SendReply(p, "升级需要管理员处理，请暂时保留材料。"); PrintError("Upgrade " + op.Id + " held: " + e); }
+            catch (Exception e) { op.Phase = "review"; op.Detail = e.Message; WriteOperation(op, null); oven.StopCooking(); Say(p, "UpgradeReview"); PrintError("Upgrade " + op.Id + " held: " + e); }
         }
         private void ApplyUpgrade(BasePlayer p, BaseOven oven, Operation op)
         {
@@ -934,9 +1024,10 @@ namespace Oxide.Plugins
             if (!WriteOperation(op, held)) throw new IOException("Move preparation not durable");
             transfer = new Transfer { Oven = oven, Player = p, Packed = packed, Operation = op }; return transfer;
         }
+        private static string CarrierShortname(BaseOven oven) => oven.ShortPrefabName == "industrial.furnace.large" ? "industrial.furnace.large" : Kind(oven.ShortPrefabName);
         private bool Stamp(Transfer move, Item item)
         {
-            if (move == null || item == null || move.Item != null || Kind(item.info.shortname) != move.Packed.Kind || item.amount != 1 || !string.IsNullOrEmpty(item.text)) return false;
+            if (move == null || item == null || move.Item != null || Kind(item.info.shortname) != move.Packed.Kind || move.Oven?.ShortPrefabName == "industrial.furnace.large" && item.info.shortname != "industrial.furnace.large" || item.amount != 1 || !string.IsNullOrEmpty(item.text)) return false;
             move.Packed.ItemUid = item.uid.Value; move.Operation.Target = move.Packed; move.Operation.Phase = "applying";
             if (!WriteOperation(move.Operation, move.Packed)) return false;
             item.text = store.Token(move.Packed); item.skin = move.Packed.Skin; item.MarkDirty(); move.Item = item; carriers[move.Packed.Id] = item; return true;
@@ -986,7 +1077,7 @@ namespace Oxide.Plugins
             {
                 Item item;
                 move.InRefund = true;
-                try { item = ItemManager.CreateByItemID(ItemManager.FindItemDefinition(move.Packed.Kind).itemid, 1, move.Packed.Skin); }
+                try { item = ItemManager.CreateByItemID(ItemManager.FindItemDefinition(CarrierShortname(move.Oven)).itemid, 1, move.Packed.Skin); }
                 finally { move.InRefund = false; }
                 // CreateByItemID postfix stamps this item before GiveItem can merge it.
                 if (item == null || move.Item == null) throw new IOException("Missing upgraded furnace refund");

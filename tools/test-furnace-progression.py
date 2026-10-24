@@ -56,18 +56,18 @@ def main():
             subprocess.run([args.dotnet, 'build', str(target), '--verbosity', 'quiet', '/clp:ErrorsOnly;Summary'], check=True)
         print('PASS: actual FurnaceProgression compiled against installed Rust/Carbon DLLs; no runtime load.')
     if not args.native_only:
-        classes = ('ExactDecimalConverter','Settings','FacilitySettings','Level','Material','Slot','Bank','State','Operation','Snapshot','Store','RecipeInput','CookPlan','Live','Transfer','RestoreContract','RestoreContext')
+        classes = ('ExactDecimalConverter','Settings','FacilitySettings','Level','Material','Slot','Bank','State','Operation','Snapshot','Store','RecipeInput','CookPlan','Live','View','Transfer','RestoreContract','RestoreContext')
         parts = [member(source, 'private sealed class ' + name) for name in classes]
         for marker in ('private static readonly JsonSerializerSettings JsonSettings', 'private static T Copy<T>',
                        'private static void Atomic(', 'private static void ValidateState(', 'private static void ValidateSettings(', 'private static bool NeedsDiscovery(',
                        'private static string Kind(', 'private static decimal Gain(', 'private static uint Draw(',
                        'private static int Whole(', 'private static CookPlan PlanCook(', 'private State StateOf(',
                        'private bool WriteOperation(', 'private Transfer BeginTransfer(', 'private bool Stamp(',
-                       'private void CompleteTransfer(', 'private static bool RestorePrefix(', 'private static void RestorePostfix(',
+                       'private static string CarrierShortname(', 'private void CompleteTransfer(', 'private static bool RestorePrefix(', 'private static void RestorePostfix(',
                        'private static Exception RemoveFinalizer(', 'private static bool Marked(', 'private void Observe(',
                        'private static bool Plain(', 'private static List<Slot> Capture(', 'private static string InventoryHash(',
-                       'private State NewState(', 'private Level NextLevel(', 'private static string Quote(', 'private bool Access(',
-                       'private bool Balance(', 'private void Upgrade(', 'private void ApplyUpgrade(', 'private void CancelUpgrade(', 'private void Track('):
+                       'private State NewState(', 'private Level NextLevel(', 'private static string Quote(', 'private Level VisibleLevel(', 'private bool Access(',
+                       'private static bool OwnerOrTeammate(', 'private static Dictionary<string, string> EnglishMessages(', 'private static Dictionary<string, string> ChineseMessages(', 'private string Message(', 'private void Say(', 'private bool Balance(', 'private void Upgrade(', 'private void ApplyUpgrade(', 'private void CancelUpgrade(', 'private void Track('):
             if marker == 'private static readonly JsonSerializerSettings JsonSettings':
                 start = source.index(marker)
                 parts.append(source[start:source.index(';', start) + 1])
