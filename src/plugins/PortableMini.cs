@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using Newtonsoft.Json;
 using Oxide.Core;
@@ -11,12 +12,15 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Portable Mini", "OWALabuy", "0.4.1")]
+    [Info("Portable Mini", "OWALabuy", "0.4.2")]
     [Description("Personal minicopters with owner recall and persistent stowed contents.")]
     public class PortableMini : RustPlugin
     {
         private const string Prefab = "assets/content/vehicles/minicopter/minicopter.entity.prefab";
         private const float PollSeconds = 1f;
+        private static readonly FieldInfo ThrustField = typeof(BaseHelicopter).GetField("engineThrustMax", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo ControllerField = typeof(PlayerHelicopter).GetField("engineController", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo StartupField = typeof(VehicleEngineController<PlayerHelicopter>).GetField("engineStartupTime", BindingFlags.Instance | BindingFlags.NonPublic);
 
         private sealed class Settings
         {
@@ -28,6 +32,12 @@ namespace Oxide.Plugins
 
             [JsonProperty("Seconds after the last rider exits before stowing")]
             public float StowSeconds = 30f;
+
+            [JsonProperty("Personal minicopter thrust multiplier (1.0 = vanilla)")]
+            public float ThrustMultiplier = 1.25f;
+
+            [JsonProperty("Personal minicopter engine startup seconds (vanilla = 5)")]
+            public float EngineStartupSeconds = 1.5f;
         }
 
         private sealed class ItemState
@@ -97,6 +107,8 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> intentionalKills = new HashSet<ulong>();
         private readonly HashSet<ulong> ambiguousOwners = new HashSet<ulong>();
         private bool serverReady;
+        private bool flightTuningWarningLogged;
+        private float vanillaThrust;
 
         protected override void LoadDefaultConfig()
         {
@@ -110,8 +122,12 @@ namespace Oxide.Plugins
             try
             {
                 settings = Config.ReadObject<Settings>() ?? new Settings();
-                if (settings.FirstSummonFuel < 0 || !ValidStowSeconds(settings.StowSeconds))
-                    throw new Exception("Fuel must be nonnegative and stow delay must be 1-3600 seconds.");
+                if (settings.FirstSummonFuel < 0 || !ValidStowSeconds(settings.StowSeconds) ||
+                    float.IsNaN(settings.ThrustMultiplier) || float.IsInfinity(settings.ThrustMultiplier) ||
+                    settings.ThrustMultiplier < 1f || settings.ThrustMultiplier > 1.5f ||
+                    float.IsNaN(settings.EngineStartupSeconds) || float.IsInfinity(settings.EngineStartupSeconds) ||
+                    settings.EngineStartupSeconds < 0.5f || settings.EngineStartupSeconds > 5f)
+                    throw new Exception("Fuel must be nonnegative, stow delay 1-3600 seconds, thrust multiplier 1.0-1.5 and engine startup 0.5-5 seconds.");
             }
             catch (Exception e)
             {
@@ -211,6 +227,7 @@ namespace Oxide.Plugins
                     continue;
                 }
                 TrackMini(pair.Key, match);
+                ApplyFlightTuning(match);
                 state.InWorld = true;
                 if (state.LastEntityId != match.net.ID.Value)
                 {
@@ -344,6 +361,7 @@ namespace Oxide.Plugins
             if (mini == null) { Say(player, "Unavailable"); return; }
             mini.OwnerID = player.userID;
             mini.Spawn();
+            ApplyFlightTuning(mini);
             if (!Restore(mini, state))
             {
                 KillIntentionally(mini);
@@ -594,6 +612,50 @@ namespace Oxide.Plugins
             if (forward.sqrMagnitude < 0.01f) forward = player.transform.forward;
             position = player.transform.position + forward.normalized * 3f + Vector3.up;
             rotation = Quaternion.Euler(0, player.eyes.rotation.eulerAngles.y - 90f, 0);
+        }
+
+        // Re-read the prefab baseline on every load. Reapplying after a hot reload
+        // must not compound an already-tuned world's thrust value.
+        private void ApplyFlightTuning(Minicopter mini)
+        {
+            try
+            {
+                if (mini == null || mini.IsDestroyed || ThrustField == null || ControllerField == null || StartupField == null)
+                    throw new InvalidOperationException("Minicopter flight fields unavailable.");
+                if (vanillaThrust <= 0f)
+                {
+                    var prefab = GameManager.server.FindPrefab(Prefab)?.GetComponent<Minicopter>();
+                    if (prefab == null) throw new InvalidOperationException("Minicopter prefab unavailable.");
+                    float baseline = (float)ThrustField.GetValue(prefab);
+                    if (baseline <= 0f || float.IsNaN(baseline) || float.IsInfinity(baseline))
+                        throw new InvalidOperationException("Minicopter prefab thrust invalid.");
+                    vanillaThrust = baseline;
+                }
+                var controller = ControllerField.GetValue(mini) as VehicleEngineController<PlayerHelicopter>;
+                if (controller == null) throw new InvalidOperationException("Minicopter engine unavailable.");
+                float oldThrust = (float)ThrustField.GetValue(mini);
+                float oldStartup = (float)StartupField.GetValue(controller);
+                try
+                {
+                    StartupField.SetValue(controller, settings.EngineStartupSeconds);
+                    ThrustField.SetValue(mini, vanillaThrust * settings.ThrustMultiplier);
+                    if (Math.Abs((float)ThrustField.GetValue(mini) - vanillaThrust * settings.ThrustMultiplier) > 0.01f ||
+                        Math.Abs((float)StartupField.GetValue(controller) - settings.EngineStartupSeconds) > 0.01f)
+                        throw new InvalidOperationException("Minicopter flight tuning did not stick.");
+                }
+                catch
+                {
+                    ThrustField.SetValue(mini, oldThrust);
+                    StartupField.SetValue(controller, oldStartup);
+                    throw;
+                }
+            }
+            catch (Exception e)
+            {
+                if (flightTuningWarningLogged) return;
+                flightTuningWarningLogged = true;
+                PrintWarning("Personal minicopter flight tuning unavailable; aircraft keeps its previous flight settings: " + e.Message);
+            }
         }
 
         private static void MountDriver(BasePlayer player, Minicopter mini)
