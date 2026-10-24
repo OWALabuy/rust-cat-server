@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("M249Forge", "OWALabuy", "0.2.2")]
+    [Info("M249Forge", "OWALabuy", "0.2.3")]
     [Description("Per-weapon M249 progression at tier-three workbenches.")]
     public class M249Forge : RustPlugin
     {
@@ -35,6 +35,9 @@ namespace Oxide.Plugins
         private readonly Queue<Item> startupItems = new Queue<Item>();
         private readonly Dictionary<ulong, View> views = new Dictionary<ulong, View>();
         private readonly Dictionary<ulong, Workbench> benches = new Dictionary<ulong, Workbench>();
+        private sealed class BenchUi { public BasePlayer Player; public Workbench Bench; public string Layer; }
+        private readonly Dictionary<ulong,BenchUi> benchUi = new Dictionary<ulong,BenchUi>();
+        private readonly HashSet<ulong> entryQueued = new HashSet<ulong>();
         private readonly Dictionary<ulong, Binding> bindings = new Dictionary<ulong, Binding>();
         private readonly Dictionary<string, Binding> liveGuns = new Dictionary<string, Binding>();
         private readonly Dictionary<ulong, string> reserved = new Dictionary<ulong, string>();
@@ -50,8 +53,7 @@ namespace Oxide.Plugins
         private readonly Queue<Shot> shotExpiry = new Queue<Shot>();
         private readonly ConditionalWeakTable<HitInfo, DamageStamp> damageStamps = new ConditionalWeakTable<HitInfo, DamageStamp>();
         private int lastWorkFrame = -1;
-        private long inputVisits, damageLookups, bankBytes, startupVisits, startupWaits, lootSignals, nativeBenchOpens, entryDraws, workbenchUsePresses;
-        private readonly Dictionary<ulong,float> lastWorkbenchUse = new Dictionary<ulong,float>();
+        private long inputVisits, damageLookups, bankBytes, startupVisits, startupWaits, lootSignals, nativeBenchOpens, entryDraws, techTreeRequests, lootEnds;
         private double maxWorkMs, maxBankMs, maxStartupMs;
 
         private sealed class Settings { public bool Enabled = false; public float WorkbenchDistance = 3f; }
@@ -473,63 +475,72 @@ namespace Oxide.Plugins
             return Available() && p != null && p.IsConnected && !p.IsNpc && !p.IsDead() && p.CanInteract() && p.CanBuild() && b != null && !b.IsDestroyed && b.Workbenchlevel == 3 && !b.Static &&
                 Vector3.SqrMagnitude(p.transform.position - b.transform.position) <= settings.WorkbenchDistance * settings.WorkbenchDistance;
         }
-        private bool BenchAccess(BasePlayer p, Workbench b) => BenchReach(p,b) && ReferenceEquals(p.inventory?.loot?.entitySource,b);
-        private bool TryLookWorkbench(BasePlayer p, out Workbench bench)
+        private bool BenchAccess(BasePlayer p, Workbench b)
         {
-            bench=null;
-            if(p?.eyes==null||!Physics.Raycast(p.eyes.HeadRay(),out var hit,settings.WorkbenchDistance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return false;
-            bench=hit.GetEntity() as Workbench;
-            return bench!=null&&bench.Workbenchlevel==3;
-        }
-        private void OnPlayerInput(BasePlayer p, InputState input)
-        {
-            if(input==null||!input.WasJustPressed(BUTTON.USE)||p==null||p.IsNpc||!Available())return;
-            if(lastWorkbenchUse.TryGetValue(p.userID,out var last)&&Time.realtimeSinceStartup-last<.5f)return;
-            if(!TryLookWorkbench(p,out var bench)||!BenchReach(p,bench))return;
-            lastWorkbenchUse[p.userID]=Time.realtimeSinceStartup;workbenchUsePresses++;
-            QueueWorkbenchUse(p,bench);
-        }
-        private void QueueWorkbenchUse(BasePlayer p, Workbench bench) => timer.Once(.15f,()=>CompleteWorkbenchUse(p,bench));
-        private void CompleteWorkbenchUse(BasePlayer p, Workbench bench)
-        {
-            if(!BenchReach(p,bench))return;
+            if(!BenchReach(p,b))return false;
             var source=p.inventory?.loot?.entitySource;
-            if(ReferenceEquals(source,bench)){AttachWorkbench(p,bench);return;}
-            if(source!=null||!TryLookWorkbench(p,out var looked)||!ReferenceEquals(looked,bench))return;
-            // Use the actual native container opening path; retain its lock/loot/position checks.
-            if(bench.isLootable&&bench.PlayerOpenLoot(p))AttachWorkbench(p,bench);
+            return ReferenceEquals(source,b) || source==null&&benchUi.TryGetValue(p.userID,out var ui)&&ReferenceEquals(ui.Player,p)&&ReferenceEquals(ui.Bench,b)&&ui.Layer=="TechTree";
         }
+        private string UiLayer(BasePlayer p) => benchUi.TryGetValue(p.userID,out var ui)?ui.Layer:"Overlay";
         private void OnLootEntity(BasePlayer p, BaseEntity entity)
         {
-            if (!(entity is Workbench b)) return;
-            lootSignals++; AttachWorkbench(p,b);
+            if(entity is Workbench b){lootSignals++;AttachWorkbench(p,b,false);}
+            else if(p!=null&&benchUi.ContainsKey(p.userID))Close(p,true);
         }
-        private void AttachWorkbench(BasePlayer p, Workbench b)
+        private void AttachWorkbench(BasePlayer p, Workbench b, bool techTree=false)
         {
-            if (p == null || b == null || b.Workbenchlevel != 3) return;
-            NextTick(() => { if (BenchAccess(p,b) && (!benches.TryGetValue(p.userID,out var prior)||!ReferenceEquals(prior,b))) { benches[p.userID] = b; DrawEntry(p); } });
+            if(p==null)return;
+            if(!BenchReach(p,b)||!techTree&&!ReferenceEquals(p.inventory?.loot?.entitySource,b)){Close(p,true);return;}
+            benches[p.userID]=b;
+            benchUi[p.userID]=new BenchUi{Player=p,Bench=b,Layer=techTree?"TechTree":"Overlay"};
+            // One bounded draw task per player; resolve the latest native view after menu transitions.
+            QueueEntry(p);
+        }
+        private void QueueEntry(BasePlayer p)
+        {
+            if(entryQueued.Add(p.userID))timer.Once(.25f,()=>CompleteEntry(p));
+        }
+        private void CompleteEntry(BasePlayer p)
+        {
+            entryQueued.Remove(p.userID);
+            if(!benchUi.TryGetValue(p.userID,out var ui))return;
+            if(!ReferenceEquals(ui.Player,p)){QueueEntry(ui.Player);return;}
+            if(!BenchAccess(p,ui.Bench)){Close(p,true);return;}
+            DrawEntry(p);
         }
         private static void WorkbenchOpenPostfix(Workbench __instance, BasePlayer __0, bool __result)
         {
             var h=host; if(h==null||!__result)return;
-            h.nativeBenchOpens++; h.AttachWorkbench(__0,__instance);
+            h.nativeBenchOpens++;h.AttachWorkbench(__0,__instance,false);
         }
-        private void OnPlayerLootEnd(PlayerLoot loot) { var p = loot?.GetComponent<BasePlayer>(); if (p != null) Close(p, true); }
-        private void OnPlayerDisconnected(BasePlayer p, string reason) { lastWorkbenchUse.Remove(p.userID); Close(p,true); if (jobs.TryGetValue(p.userID,out var j)) Fail(j,"Player disconnected"); }
+        private static void WorkbenchTechPostfix(Workbench __instance, BaseEntity.RPCMessage __0)
+        {
+            var h=host;if(h==null)return;
+            h.techTreeRequests++;h.AttachWorkbench(__0.player,__instance,true);
+        }
+        private void HandleLootEnd(BasePlayer p)
+        {
+            if(p==null)return;lootEnds++;
+            if(benchUi.TryGetValue(p.userID,out var ui)&&ui.Layer=="TechTree"&&BenchReach(p,ui.Bench))return;
+            Close(p,true);
+        }
+        private void OnPlayerLootEnd(PlayerLoot loot) => HandleLootEnd(loot?.GetComponent<BasePlayer>());
+        private void OnPlayerDisconnected(BasePlayer p, string reason) { Close(p,true); if (jobs.TryGetValue(p.userID,out var j)) Fail(j,"Player disconnected"); }
         private void OnPlayerDeath(BasePlayer p, HitInfo hit) { if (jobs.TryGetValue(p.userID,out var j)) Fail(j,"Player died"); Close(p,true); }
         private void Close(BasePlayer p, bool all)
         {
             if (p == null) return; views.Remove(p.userID); CuiHelper.DestroyUi(p,Panel);
-            if (all) { benches.Remove(p.userID); CuiHelper.DestroyUi(p,Entry); }
+            if (all) { benches.Remove(p.userID);benchUi.Remove(p.userID); CuiHelper.DestroyUi(p,Entry); }
         }
         private void CheckViews()
         {
-            foreach (var pair in benches.ToArray()) { var p = BasePlayer.FindByID(pair.Key); if (p == null || !BenchAccess(p,pair.Value)) { if (p != null) Close(p,true); else benches.Remove(pair.Key); } }
+            foreach (var pair in benches.ToArray()) { var p = BasePlayer.FindByID(pair.Key); if (p == null || !BenchAccess(p,pair.Value)) { if (p != null) Close(p,true); else {benches.Remove(pair.Key);benchUi.Remove(pair.Key);} } }
         }
         private void DrawEntry(BasePlayer p)
         {
             entryDraws++; CuiHelper.DestroyUi(p,Entry); var ui = new CuiElementContainer();
-            ui.Add(new CuiButton { Button = { Color = "0.22 0.43 0.22 1", Command = "m249forge.ui open" }, Text = { Text = "武器合成", FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "175 -295", OffsetMax = "355 -258" } }, "Overlay", Entry);
+            bool techTree=UiLayer(p)=="TechTree";
+            ui.Add(new CuiButton { Button = { Color = "0.22 0.43 0.22 1", Command = "m249forge.ui open" }, Text = { Text = "武器合成", FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = techTree?"1 1":"0.5 0.5", AnchorMax = techTree?"1 1":"0.5 0.5", OffsetMin = techTree?"-250 -105":"175 -295", OffsetMax = techTree?"-70 -67":"355 -258" } }, UiLayer(p), Entry);
             CuiHelper.AddUi(p,ui);
         }
         private static void Label(CuiElementContainer ui, string parent, string text, string min, string max, int size = 16, string color = "0.92 0.92 0.90 1") => ui.Add(new CuiLabel { Text = { Text = text, FontSize = size, Color = color, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = min, AnchorMax = max } },parent);
@@ -546,7 +557,7 @@ namespace Oxide.Plugins
             var main = candidates.FirstOrDefault(i => i.uid.Value == v.Selected) ?? candidates.FirstOrDefault(); v.Selected = main?.uid.Value ?? 0;
             v.Page = Math.Max(0,Math.Min(v.Page,Math.Max(0,(candidates.Count-1)/6))); v.Token = Guid.NewGuid().ToString("N");
             CuiHelper.DestroyUi(p,Panel); var ui = new CuiElementContainer();
-            ui.Add(new CuiPanel { Image = { Color = "0.095 0.105 0.10 0.98" }, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-330 -190", OffsetMax = "330 190" }, CursorEnabled = true },"Overlay",Panel);
+            ui.Add(new CuiPanel { Image = { Color = "0.095 0.105 0.10 0.98" }, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-330 -190", OffsetMax = "330 190" }, CursorEnabled = true },UiLayer(p),Panel);
             Label(ui,Panel,"武器合成","0.03 0.88","0.35 0.98",20); Button(ui,Panel,"×","m249forge.ui close","0.92 0.88","0.99 0.98","0.15 0.16 0.15 1");
             for (int n=0;n<6 && v.Page*6+n<candidates.Count;n++)
             {
@@ -573,7 +584,7 @@ namespace Oxide.Plugins
         private void DrawBusy(BasePlayer p)
         {
             CuiHelper.DestroyUi(p,Panel);var ui=new CuiElementContainer();
-            ui.Add(new CuiPanel{Image={Color="0.095 0.105 0.10 0.98"},RectTransform={AnchorMin="0.5 0.5",AnchorMax="0.5 0.5",OffsetMin="-240 -90",OffsetMax="240 90"},CursorEnabled=true},"Overlay",Panel);
+            ui.Add(new CuiPanel{Image={Color="0.095 0.105 0.10 0.98"},RectTransform={AnchorMin="0.5 0.5",AnchorMax="0.5 0.5",OffsetMin="-240 -90",OffsetMax="240 90"},CursorEnabled=true},UiLayer(p),Panel);
             Label(ui,Panel,"合成中…","0.1 0.25","0.9 0.75",22);
             Button(ui,Panel,"×","m249forge.ui close","0.9 0.75","0.99 0.98","0.15 0.16 0.15 1");CuiHelper.AddUi(p,ui);
         }
@@ -860,6 +871,7 @@ namespace Oxide.Plugins
         {
             patches=new Harmony(PatchId);
             Patch(typeof(Workbench),"PlayerOpenLoot",new[]{typeof(BasePlayer),typeof(string),typeof(bool)},null,nameof(WorkbenchOpenPostfix));
+            Patch(typeof(Workbench),"RPC_SendTechTreeMultiplier",new[]{typeof(BaseEntity.RPCMessage)},null,nameof(WorkbenchTechPostfix));
             Patch(typeof(BaseCombatEntity),"Hurt",new[]{typeof(HitInfo)},nameof(DamagePrefix),null);
             Patch(typeof(HitInfo),"Clear",Type.EmptyTypes,nameof(ClearHitPrefix),null);
             Patch(typeof(HitInfo),"CopyFrom",new[]{typeof(HitInfo)},null,nameof(CopyHitPostfix));
@@ -1015,13 +1027,13 @@ namespace Oxide.Plugins
             foreach(var p in BasePlayer.activePlayerList)Close(p,true);
             try{patches?.UnpatchAll(PatchId);}finally{if(ReferenceEquals(host,this))host=null;}
             // An uncertain operation is retained in its append-only record. No automatic refund.
-            bindings.Clear();liveGuns.Clear();shots.Clear();shotExpiry.Clear();work.Clear();lastWorkbenchUse.Clear();
+            bindings.Clear();liveGuns.Clear();shots.Clear();shotExpiry.Clear();work.Clear();benchUi.Clear();entryQueued.Clear();
         }
         [ConsoleCommand("m249forge.status")]
         private void Status(ConsoleSystem.Arg arg)
         {
             if(arg.Connection!=null&&!arg.IsAdmin)return;
-            arg.ReplyWith("enabled="+settings.Enabled+" ready="+Available()+" currentMap="+Current()+" scanning="+(startup!=null)+" startupVisits="+startupVisits+" startupWaits="+startupWaits+" startupQueue="+startupItems.Count+" maxStartupMs="+maxStartupMs.ToString("F2",CultureInfo.InvariantCulture)+" workbenchUsePresses="+workbenchUsePresses+" lootSignals="+lootSignals+" nativeBenchOpens="+nativeBenchOpens+" entryDraws="+entryDraws+" guns="+(store?.Guns.Count??0)+" operations="+(store?.Plans.Count??0)+" reviews="+reviewAccounts.Count+" jobs="+jobs.Count+" bindings="+bindings.Count+" shotRecords="+shots.Count+" journalBytes="+(store?.Journal?.Bytes??0)+" damageLookups="+damageLookups+" inputVisits="+inputVisits+" bankBytes="+bankBytes+" maxWorkMs="+maxWorkMs.ToString("F2",CultureInfo.InvariantCulture)+" maxBankMs="+maxBankMs.ToString("F2",CultureInfo.InvariantCulture));
+            arg.ReplyWith("enabled="+settings.Enabled+" ready="+Available()+" currentMap="+Current()+" scanning="+(startup!=null)+" startupVisits="+startupVisits+" startupWaits="+startupWaits+" startupQueue="+startupItems.Count+" maxStartupMs="+maxStartupMs.ToString("F2",CultureInfo.InvariantCulture)+" techTreeRequests="+techTreeRequests+" lootEnds="+lootEnds+" pendingEntry="+entryQueued.Count+" lootSignals="+lootSignals+" nativeBenchOpens="+nativeBenchOpens+" entryDraws="+entryDraws+" guns="+(store?.Guns.Count??0)+" operations="+(store?.Plans.Count??0)+" reviews="+reviewAccounts.Count+" jobs="+jobs.Count+" bindings="+bindings.Count+" shotRecords="+shots.Count+" journalBytes="+(store?.Journal?.Bytes??0)+" damageLookups="+damageLookups+" inputVisits="+inputVisits+" bankBytes="+bankBytes+" maxWorkMs="+maxWorkMs.ToString("F2",CultureInfo.InvariantCulture)+" maxBankMs="+maxBankMs.ToString("F2",CultureInfo.InvariantCulture));
         }
         [ConsoleCommand("m249forge.sessions")]
         private void Sessions(ConsoleSystem.Arg arg)
@@ -1032,7 +1044,7 @@ namespace Oxide.Plugins
                 if(p==null||p.IsNpc||!p.IsConnected)continue;
                 var loot=p.inventory?.loot?.entitySource; var bench=loot as Workbench;
                 float level=p.currentCraftLevel;var cached=p.GetCachedCraftLevelWorkbench();
-                arg.ReplyWith("loot="+(loot?.GetType().Name??"none")+" lootTier="+(bench?.Workbenchlevel??0)+" craftTier="+level+" cachedTier="+(cached?.Workbenchlevel??0)+" canBuild="+p.CanBuild()+" canInteract="+p.CanInteract()+" benchStatic="+(bench?.Static??false)+" benchDistance="+(bench==null?"none":Vector3.Distance(p.transform.position,bench.transform.position).ToString("F2",CultureInfo.InvariantCulture))+" eligible="+BenchAccess(p,bench)+" entry="+benches.ContainsKey(p.userID));
+                arg.ReplyWith("loot="+(loot?.GetType().Name??"none")+" lootTier="+(bench?.Workbenchlevel??0)+" craftTier="+level+" cachedTier="+(cached?.Workbenchlevel??0)+" canBuild="+p.CanBuild()+" canInteract="+p.CanInteract()+" benchStatic="+(bench?.Static??false)+" benchDistance="+(bench==null?"none":Vector3.Distance(p.transform.position,bench.transform.position).ToString("F2",CultureInfo.InvariantCulture))+" eligible="+BenchAccess(p,bench)+" entry="+benches.ContainsKey(p.userID)+" uiLayer="+UiLayer(p));
             }
         }
         [ConsoleCommand("m249forge.review")]

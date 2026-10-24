@@ -32,10 +32,10 @@ def core_program():
 
 def game_program():
  source=(ROOT/'src/plugins/M249Forge.cs').read_text()
- classes=('Settings','View','Binding','Job','Shot','DamageStamp','ServerShot','Recipe','RecipeTable','Gun','Input','Plan','Progress','SkinRecord','Header','ForgeStore','SimStack')
+ classes=('BenchUi','Settings','View','Binding','Job','Shot','DamageStamp','ServerShot','Recipe','RecipeTable','Gun','Input','Plan','Progress','SkinRecord','Header','ForgeStore','SimStack')
  parts=[member(source,'private sealed class '+n) for n in classes]
  parts.append(member(source,'private struct ShotKey'))
- methods=('AttachWorkbench','WorkbenchOpenPostfix','OnLootEntity','OnPlayerInput','CompleteWorkbenchUse','BenchReach','CopyGun','Dependencies','IsM2','Marked','Ordinary','Owned','Live','Inventory','Bind','Review','BenchAccess','Balance','WalletSnapshotWithinBudget','Payload','StartUpgrade','PlanCurrent','ReturnSpace','ScheduleWork','ContinueWork','Give','Finish','CancelBeforePayment','Release','Fail','Locked','FiredPrefix','FiredPostfix','ServerShotPostfix','ExpireShots','DamagePrefix','ClearHitPrefix','CopyHitPostfix')
+ methods=('AttachWorkbench','WorkbenchOpenPostfix','WorkbenchTechPostfix','CompleteEntry','HandleLootEnd','UiLayer','OnLootEntity','BenchReach','CopyGun','Dependencies','IsM2','Marked','Ordinary','Owned','Live','Inventory','Bind','Review','BenchAccess','Balance','WalletSnapshotWithinBudget','Payload','StartUpgrade','PlanCurrent','ReturnSpace','ScheduleWork','ContinueWork','Give','Finish','CancelBeforePayment','Release','Fail','Locked','FiredPrefix','FiredPostfix','ServerShotPostfix','ExpireShots','DamagePrefix','ClearHitPrefix','CopyHitPostfix')
  import re
  for name in methods:
   match=re.search(r'^        private (?:static )?[^()\n{};=]+ '+name+r'\(',source,re.M)

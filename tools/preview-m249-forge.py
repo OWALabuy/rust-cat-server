@@ -4,7 +4,7 @@ import argparse,csv
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=ROOT/'docs/design/assets/m249-upgrade-economy/forge-ui.svg');p.add_argument('--png',type=Path);a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=ROOT/'docs/design/assets/m249-upgrade-economy/forge-ui.svg');p.add_argument('--png',type=Path);p.add_argument('--entry-output',type=Path);p.add_argument('--entry-png',type=Path);a=p.parse_args()
  source=(ROOT/'src/plugins/M249Forge.cs').read_text()
  for token in ('OffsetMin = "-330 -190"','OffsetMax = "330 190"','x=.04f+n*.15f','x+.13f,.85f','"0.08 0.30","0.27 0.57"','"0.29 0.37","0.42 0.52"','"0.43 0.37","0.54 0.52"','"0.58 0.37","0.88 0.52"','"0.58 0.32"','"0.88 0.34"','"0.05 0.09","0.31 0.22"','"0.32 0.09","0.59 0.22"','"0.65 0.075","0.94 0.23"'):
   if token not in source:raise SystemExit('Preview layout needs source reconciliation: '+token)
@@ -34,4 +34,16 @@ def main():
  a.output.parent.mkdir(parents=True,exist_ok=True);fig.savefig(a.output,metadata={'Date':None});a.output.write_text('\n'.join(line.rstrip() for line in a.output.read_text().splitlines())+'\n')
  if a.png:fig.savefig(a.png,dpi=150)
  plt.close(fig);print(a.output)
+ if a.entry_output:
+  for token in ('UiLayer(p), Entry','techTree?"-250 -105"','techTree?"-70 -67"'):
+   if token not in source:raise SystemExit('Native entry preview needs source reconciliation: '+token)
+  fig,ax=plt.subplots(figsize=(12.8,7.2));fig.subplots_adjust(0,0,1,1);fig.patch.set_facecolor('#141714');ax.set_facecolor('#141714');ax.set_xlim(0,1920);ax.set_ylim(0,1080);ax.axis('off')
+  ax.add_patch(Rectangle((40,40),1840,1000,fill=False,edgecolor='#454b43',linewidth=1))
+  ax.text(960,540,'原生科技树区域（示意）',ha='center',va='center',color='#697165',fontsize=22)
+  ax.add_patch(Rectangle((1670,975),180,38,facecolor='#386e38',edgecolor='none'))
+  ax.text(1760,994,'武器合成',ha='center',va='center',color='white',fontsize=7.2)
+  a.entry_output.parent.mkdir(parents=True,exist_ok=True);fig.savefig(a.entry_output,metadata={'Date':None})
+  a.entry_output.write_text('\n'.join(line.rstrip() for line in a.entry_output.read_text().splitlines())+'\n')
+  if a.entry_png:fig.savefig(a.entry_png,dpi=150)
+  plt.close(fig);print(a.entry_output)
 if __name__=='__main__':main()
