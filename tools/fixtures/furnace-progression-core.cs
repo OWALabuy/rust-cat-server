@@ -22,8 +22,8 @@
     {
         Directory.CreateDirectory(args[0]);
         var proposal=JsonConvert.DeserializeObject<Settings>(File.ReadAllText(args[1]),JsonSettings);
-        Check(!proposal.Enabled,"economic proposal remains disabled on disk");
-        proposal.Enabled=true;ValidateSettings(proposal);Check(true,"actual proposal passes production enabled-configuration validation in memory");
+        Check(!proposal.Enabled,"populated import template remains disabled on disk");
+        proposal.Enabled=true;ValidateSettings(proposal);Check(true,"actual import template passes production enabled-configuration validation in memory");
         ValidateSettings(new Settings()); Check(true,"empty disabled configuration accepted");
         var c=Configuration();ValidateSettings(c);Check(true,"arbitrary configured levels/coins/materials accepted");
         var bad=Copy(c);bad.Facilities["furnace"].Tracks["Speed"][0].Coins=-1;Reject(()=>ValidateSettings(bad),"negative coin cost rejected");
@@ -69,10 +69,15 @@
         var oilRecipe=new List<RecipeInput>{new RecipeInput{Input=20,Output=21,Key="crude.oil",Seconds=1,Amount=3,MaxStack=10000}};
         var oil=Cook(refinery,new List<Slot>{new Slot{Uid=1,Id=1,Amount=10,Position=0,Fuel=100},new Slot{Uid=2,Id=20,Amount=10,Position=1}},oilRecipe);
         Check(oil.Slots.First(x=>x.Id==21).Amount==3&&oil.State.Fractions["crude.oil"]==.75m,"refinery applies native recipe output and fractional yield");
-        var data=Path.Combine(args[0],"ledger.json");var store=new Store(data,WorldId());s=Facility("packed");s.Levels["Output"]="2026-10-24";s.Fractions["metal.ore"]=0.1234567890123456789012345678m;
+        var data=Path.Combine(args[0],"ledger.json");var store=new Store(data,WorldId());
+        Check(!NeedsDiscovery(store),"brand-new empty real ledger skips world discovery");
+        Check(!NeedsDiscovery(new Store(data,WorldId())),"reopened empty ledger also skips world discovery");
+        s=Facility("packed");s.Levels["Output"]="2026-10-24";s.Fractions["metal.ore"]=0.1234567890123456789012345678m;
         Check(store.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}}),"durable facility append");
+        Check(NeedsDiscovery(store),"existing facility requires bounded world recovery");
         var op=new Operation{Id=Guid.NewGuid().ToString("N"),Facility=s.Id,Kind="upgrade",Phase="prepared",Fee=123456789.12m,Before=987654321.99m,Target=Copy(s)};
         Check(store.Write(new Dictionary<string,object>{{"operation:"+op.Id,op}}),"durable operation append");
+        Check(NeedsDiscovery(store),"facility and payment receipts retain bounded recovery");
         var token=store.Token(s);Check(store.Identify(token,out var identified)&&identified.Id==s.Id,"portable signed identity");
         Check(!store.Identify(token+"x",out _),"tamper rejected");
         var reload=new Store(data,WorldId());WaitCheckpoint(reload);

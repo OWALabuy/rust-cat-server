@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline B17 proposal model. Reads frozen evidence/config, never a live account or server."""
+"""Offline B17 curve model. Reads frozen evidence/config, never a live account or server."""
 import argparse
 from collections import defaultdict
 from decimal import Decimal as D
@@ -13,7 +13,7 @@ def read(path):
 
 def describe(config, evidence):
     if config['Enabled']:
-        raise ValueError('This is a disabled design proposal, not a deployment config')
+        raise ValueError('Use a disabled offline template; never pass a live deployment config')
     prices = evidence['SellPrices']
     hour = D(3600)
     charcoal_per_wood = (1 - evidence['WoodByproductDiscardChance']) * evidence['WoodByproductAmount']
@@ -115,14 +115,14 @@ def describe(config, evidence):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=BASE / 'FurnaceProgression.proposal.json')
+    parser.add_argument('--config', type=Path, default=BASE / 'FurnaceProgression.json')
     parser.add_argument('--evidence', type=Path, default=BASE / 'economy-evidence-2026-10-24.json')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--cash-reference', action='store_true', help='Also print auxiliary sale-value payback comparisons')
     args = parser.parse_args()
     config, evidence = read(args.config), read(args.evidence)
     result = describe(config, evidence)
-    report = {'status': 'unapproved proposal, minimum consolidated payment slots and supply scenarios; theoretical capacity, not measured player income', 'facilities': result}
+    report = {'status': 'offline curve arithmetic, minimum consolidated payment slots and supply scenarios; theoretical capacity, not measured player income', 'approval': evidence.get('Approval'), 'facilities': result}
     if args.output:
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str) + '\n')
     for kind, row in result.items():

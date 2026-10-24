@@ -16,7 +16,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("FurnaceProgression", "OWALabuy", "0.1.0")]
+    [Info("FurnaceProgression", "OWALabuy", "0.1.1")]
     [Description("Configurable per-facility production progression with portable identities.")]
     public sealed class FurnaceProgression : RustPlugin
     {
@@ -49,8 +49,8 @@ namespace Oxide.Plugins
         private readonly HashSet<string> pendingDeaths = new HashSet<string>();
         private readonly Queue<string> deathQueue = new Queue<string>();
         private int lastFrame = -1;
-        private long cookVisits, lookups, commits, accountBytes;
-        private double maxSliceMs;
+        private long cookVisits, lookups, commits, accountBytes, discoveryEntities, discoveryItemVisits, budgetAttempts, budgetGrants, probesCompleted;
+        private double maxSliceMs, lastProbeMs;
         private Transfer transfer;
         private readonly Dictionary<MethodBase, RestoreContract> restores = new Dictionary<MethodBase, RestoreContract>();
 
@@ -393,10 +393,18 @@ namespace Oxide.Plugins
                 Patch(typeof(Item), "SplitItem", new[] { typeof(int) }, nameof(SplitPrefix), null);
                 Patch(typeof(Item), "MaxStackable", Type.EmptyTypes, null, nameof(MaxStackPostfix));
                 PatchRemover(); PatchRestores();
+                // A new empty ledger has nothing to recover or bind in the world.
+                if (!NeedsDiscovery(store))
+                {
+                    initialStates.Dispose(); initialStates = null;
+                    initialOperations.Dispose(); initialOperations = null;
+                    loading = false; ready = true;
+                }
                 timer.Every(.02f, Work);
             }
             catch (Exception e) { PrintError("Adapter initialization failed: " + e); stopping = true; store?.Checkpoint?.Cancel(); patches?.UnpatchAll(PatchId); }
         }
+        private static bool NeedsDiscovery(Store data) => data.Facilities.Count != 0 || data.Operations.Count != 0;
         private void Patch(Type type, string method, Type[] args, string prefix, string postfix)
         {
             var target = AccessTools.Method(type, method, args); if (target == null) throw new MissingMethodException(type.FullName, method);
@@ -446,7 +454,8 @@ namespace Oxide.Plugins
         private void Work()
         {
             if (ready && commands.Count == 0 && cooking.Count == 0 && bankQueue.Count == 0 && deathQueue.Count == 0 && (store?.Checkpoint == null || !store.Checkpoint.Completed)) return;
-            if (!Current() || lastFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) return;
+            if (!Current() || lastFrame == Time.frameCount) return;
+            budgetAttempts++; if (!RewardFrameBudget.TryTake(Time.frameCount)) return; budgetGrants++;
             lastFrame = Time.frameCount; var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
@@ -490,12 +499,12 @@ namespace Oxide.Plugins
                     {
                         if (discoveryItems.Count > 0)
                         {
-                            var item = discoveryItems.Dequeue(); Observe(item);
+                            var item = discoveryItems.Dequeue(); discoveryItemVisits++; Observe(item);
                             if (item?.contents != null) foreach (var child in item.contents.itemList) QueueDiscovery(child);
                         }
                         else if (discovery.MoveNext())
                         {
-                            var e = discovery.Current;
+                            var e = discovery.Current; discoveryEntities++;
                             if (e is BaseOven oven) Discover(oven);
                             if (e is BasePlayer player) { foreach (var c in new[] { player.inventory.containerMain, player.inventory.containerBelt, player.inventory.containerWear }) foreach (var i in c.itemList) QueueDiscovery(i); }
                             else if (e is StorageContainer box && box.inventory != null) foreach (var i in box.inventory.itemList) QueueDiscovery(i);
@@ -1084,7 +1093,14 @@ namespace Oxide.Plugins
         private void Status(ConsoleSystem.Arg arg)
         {
             if (arg.Player() != null && !arg.IsAdmin) return;
-            arg.ReplyWith("ready=" + ready + " storageFailed=" + (store?.Failed ?? true) + " facilities=" + (store?.Facilities.Count ?? 0) + " operations=" + (store?.Operations.Count ?? 0) + " queued=" + commands.Count + " active=" + cooking.Count + " cookVisits=" + cookVisits + " indexedLookups=" + lookups + " commits=" + commits + " accountBytes=" + accountBytes + " journalBytes=" + (store?.Journal.Bytes ?? 0) + " maxSliceMs=" + maxSliceMs.ToString("0.###", CultureInfo.InvariantCulture));
+            if (arg.GetString(0) == "probe")
+            {
+                if (!Available() || commands.Count >= settings.MaximumQueuedCommands) { arg.ReplyWith("Probe unavailable or command queue full"); return; }
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                commands.Enqueue(() => { probesCompleted++; lastProbeMs = clock.Elapsed.TotalMilliseconds; });
+                arg.ReplyWith("Shared-budget probe queued; no inventory or account changes"); return;
+            }
+            arg.ReplyWith("enabled=" + (settings?.Enabled ?? false) + " ready=" + ready + " currentMap=" + Current() + " loading=" + loading + " scanning=" + (discovery != null) + " restoring=" + (initialStates != null || initialOperations != null) + " stopping=" + stopping + " scannedEntities=" + discoveryEntities + " scannedItems=" + discoveryItemVisits + " budgetAttempts=" + budgetAttempts + " budgetGrants=" + budgetGrants + " probesCompleted=" + probesCompleted + " lastProbeMs=" + lastProbeMs.ToString("0.###", CultureInfo.InvariantCulture) + " restorationAdapters=" + restores.Count + " storageFailed=" + (store?.Failed ?? true) + " facilities=" + (store?.Facilities.Count ?? 0) + " operations=" + (store?.Operations.Count ?? 0) + " queued=" + commands.Count + " active=" + cooking.Count + " cookVisits=" + cookVisits + " indexedLookups=" + lookups + " commits=" + commits + " accountBytes=" + accountBytes + " journalBytes=" + (store?.Journal.Bytes ?? 0) + " maxSliceMs=" + maxSliceMs.ToString("0.###", CultureInfo.InvariantCulture));
         }
         [ConsoleCommand("furnaceprogression.inspect")]
         private void Inspect(ConsoleSystem.Arg arg)

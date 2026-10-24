@@ -4,8 +4,629 @@
   "InteractionDistance": 3.0,
   "MaximumQueuedCommands": 32,
   "Facilities": {
-    "furnace": { "Tracks": { "Speed": [], "Output": [], "Charcoal": [] } },
-    "furnace.large": { "Tracks": { "Speed": [], "Output": [], "Charcoal": [] } },
-    "small.oil.refinery": { "Tracks": { "Speed": [], "Output": [], "Charcoal": [] } }
+    "furnace": {
+      "Tracks": {
+        "Speed": [
+          {
+            "Id": "speed-1",
+            "Multiplier": 2,
+            "Coins": 10,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 2000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 1000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 500,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "speed-2",
+            "Multiplier": 5,
+            "Coins": 25,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 4000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 2000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 1500,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "speed-3",
+            "Multiplier": 10,
+            "Coins": 65,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 8000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 4000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 3000,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          }
+        ],
+        "Output": [
+          {
+            "Id": "output-1",
+            "Multiplier": 1.1,
+            "Coins": 15,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 1000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 1000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metal.refined",
+                "Amount": 5,
+                "DisplayName": "高品质金属"
+              }
+            ]
+          },
+          {
+            "Id": "output-2",
+            "Multiplier": 1.25,
+            "Coins": 40,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 2000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 2500,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metal.refined",
+                "Amount": 10,
+                "DisplayName": "高品质金属"
+              }
+            ]
+          },
+          {
+            "Id": "output-3",
+            "Multiplier": 1.5,
+            "Coins": 100,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 4000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 5000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metal.refined",
+                "Amount": 25,
+                "DisplayName": "高品质金属"
+              }
+            ]
+          }
+        ],
+        "Charcoal": [
+          {
+            "Id": "charcoal-1",
+            "Multiplier": 1.1,
+            "Coins": 5,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 1000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 500,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 250,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-2",
+            "Multiplier": 1.25,
+            "Coins": 10,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 3000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 1000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 750,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-3",
+            "Multiplier": 1.5,
+            "Coins": 25,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 6000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 2000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 1500,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "furnace.large": {
+      "Tracks": {
+        "Speed": [
+          {
+            "Id": "speed-1",
+            "Multiplier": 2,
+            "Coins": 75,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 10000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 5000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 2500,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "speed-2",
+            "Multiplier": 5,
+            "Coins": 175,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 25000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 10000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 7500,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "speed-3",
+            "Multiplier": 10,
+            "Coins": 450,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 50000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 20000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 15000,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          }
+        ],
+        "Output": [
+          {
+            "Id": "output-1",
+            "Multiplier": 1.1,
+            "Coins": 100,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 5000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 5000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metal.refined",
+                "Amount": 25,
+                "DisplayName": "高品质金属"
+              }
+            ]
+          },
+          {
+            "Id": "output-2",
+            "Multiplier": 1.25,
+            "Coins": 250,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 15000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 12500,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metal.refined",
+                "Amount": 75,
+                "DisplayName": "高品质金属"
+              }
+            ]
+          },
+          {
+            "Id": "output-3",
+            "Multiplier": 1.5,
+            "Coins": 650,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 30000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 25000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metal.refined",
+                "Amount": 200,
+                "DisplayName": "高品质金属"
+              }
+            ]
+          }
+        ],
+        "Charcoal": [
+          {
+            "Id": "charcoal-1",
+            "Multiplier": 1.1,
+            "Coins": 5,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 5000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 1000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 500,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-2",
+            "Multiplier": 1.25,
+            "Coins": 15,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 10000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 2500,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 1500,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-3",
+            "Multiplier": 1.5,
+            "Coins": 40,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 20000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 5000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 3000,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "small.oil.refinery": {
+      "Tracks": {
+        "Speed": [
+          {
+            "Id": "speed-1",
+            "Multiplier": 2,
+            "Coins": 25,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 3000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 1000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 1000,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "speed-2",
+            "Multiplier": 5,
+            "Coins": 60,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 7000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 3000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 2500,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "speed-3",
+            "Multiplier": 10,
+            "Coins": 150,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 15000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 6000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 5000,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          }
+        ],
+        "Output": [
+          {
+            "Id": "output-1",
+            "Multiplier": 1.1,
+            "Coins": 20,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 2000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 1000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metal.refined",
+                "Amount": 10,
+                "DisplayName": "高品质金属"
+              }
+            ]
+          },
+          {
+            "Id": "output-2",
+            "Multiplier": 1.25,
+            "Coins": 50,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 5000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 3000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metal.refined",
+                "Amount": 25,
+                "DisplayName": "高品质金属"
+              }
+            ]
+          },
+          {
+            "Id": "output-3",
+            "Multiplier": 1.5,
+            "Coins": 130,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 10000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 6000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metal.refined",
+                "Amount": 65,
+                "DisplayName": "高品质金属"
+              }
+            ]
+          }
+        ],
+        "Charcoal": [
+          {
+            "Id": "charcoal-1",
+            "Multiplier": 1.1,
+            "Coins": 10,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 2000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 500,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 500,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-2",
+            "Multiplier": 1.25,
+            "Coins": 20,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 5000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 1500,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 1000,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-3",
+            "Multiplier": 1.5,
+            "Coins": 50,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 10000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "stones",
+                "Amount": 3000,
+                "DisplayName": "石头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 2500,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          }
+        ]
+      }
+    }
   }
 }

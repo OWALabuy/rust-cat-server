@@ -59,7 +59,7 @@ def main():
         classes = ('ExactDecimalConverter','Settings','FacilitySettings','Level','Material','Slot','Bank','State','Operation','Snapshot','Store','RecipeInput','CookPlan','Live','Transfer','RestoreContract','RestoreContext')
         parts = [member(source, 'private sealed class ' + name) for name in classes]
         for marker in ('private static readonly JsonSerializerSettings JsonSettings', 'private static T Copy<T>',
-                       'private static void Atomic(', 'private static void ValidateState(', 'private static void ValidateSettings(',
+                       'private static void Atomic(', 'private static void ValidateState(', 'private static void ValidateSettings(', 'private static bool NeedsDiscovery(',
                        'private static string Kind(', 'private static decimal Gain(', 'private static uint Draw(',
                        'private static int Whole(', 'private static CookPlan PlanCook(', 'private State StateOf(',
                        'private bool WriteOperation(', 'private Transfer BeginTransfer(', 'private bool Stamp(',
@@ -81,7 +81,7 @@ def main():
             work = Path(temp)
             target = build(work, preamble + '\n'.join(parts) + fixture + '\n}', True, False)
             subprocess.run([args.dotnet, 'build', str(target), '--verbosity', 'quiet', '/clp:ErrorsOnly;Summary'], check=True)
-            subprocess.run([args.dotnet, str(work / 'bin/Debug/net8.0/Test.dll'), str(work / 'data'), str(ROOT / 'config-templates/furnace-progression/FurnaceProgression.proposal.json')], check=True)
+            subprocess.run([args.dotnet, str(work / 'bin/Debug/net8.0/Test.dll'), str(work / 'data'), str(ROOT / 'config-templates/furnace-progression/FurnaceProgression.json')], check=True)
 
 if __name__ == '__main__':
     main()

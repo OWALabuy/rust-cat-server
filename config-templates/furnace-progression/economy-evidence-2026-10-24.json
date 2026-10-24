@@ -204,5 +204,10 @@
     "SmallFurnaceOreSlots": 2,
     "LargeFurnaceOreSlots": 5,
     "Scope": "服主说明实际生产分工；槽位与原生总处理速度分别看待，不把5/2槽数再乘入已核总吞吐比"
+  },
+  "Approval": {
+    "Date": "2026-10-24",
+    "Scope": "服主确认完整27档曲线，授权写入配置并上线查看；不代表游戏内验收已完成",
+    "Curve": "FurnaceProgression.json"
   }
 }
