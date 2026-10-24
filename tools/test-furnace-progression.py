@@ -81,7 +81,7 @@ def main():
             work = Path(temp)
             target = build(work, preamble + '\n'.join(parts) + fixture + '\n}', True, False)
             subprocess.run([args.dotnet, 'build', str(target), '--verbosity', 'quiet', '/clp:ErrorsOnly;Summary'], check=True)
-            subprocess.run([args.dotnet, str(work / 'bin/Debug/net8.0/Test.dll'), str(work / 'data')], check=True)
+            subprocess.run([args.dotnet, str(work / 'bin/Debug/net8.0/Test.dll'), str(work / 'data'), str(ROOT / 'config-templates/furnace-progression/FurnaceProgression.proposal.json')], check=True)
 
 if __name__ == '__main__':
     main()

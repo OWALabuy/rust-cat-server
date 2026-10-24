@@ -21,6 +21,9 @@
     static void Main(string[] args)
     {
         Directory.CreateDirectory(args[0]);
+        var proposal=JsonConvert.DeserializeObject<Settings>(File.ReadAllText(args[1]),JsonSettings);
+        Check(!proposal.Enabled,"economic proposal remains disabled on disk");
+        proposal.Enabled=true;ValidateSettings(proposal);Check(true,"actual proposal passes production enabled-configuration validation in memory");
         ValidateSettings(new Settings()); Check(true,"empty disabled configuration accepted");
         var c=Configuration();ValidateSettings(c);Check(true,"arbitrary configured levels/coins/materials accepted");
         var bad=Copy(c);bad.Facilities["furnace"].Tracks["Speed"][0].Coins=-1;Reject(()=>ValidateSettings(bad),"negative coin cost rejected");
@@ -86,6 +89,7 @@
         Check(!io.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}})&&io.Failed&&io.Facilities.Count==0,"real append failure publishes no state");
         Check(!io.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}}),"write failure remains latched");
         PaymentChecks(args[0]);
+        BulkPaymentChecks(args[0]);
         TransferChecks(args[0]);
         Console.WriteLine("PASS: "+passed+" production configuration/cooking/identity/real-file persistence checks; not a live Unity or disk-latency test.");
     }
@@ -104,8 +108,8 @@
     sealed class Item { public ItemInfo info=new ItemInfo(); public NetworkId uid; public string text,name; public ulong skin; public int amount=1,position,blueprintTarget;public float fuel;public object instanceData,contents;public bool hasCondition,Removed,Dropped;public ItemContainer parent;public void MarkDirty(){} public bool IsValid()=>true; public bool IsRemoved()=>Removed;public void RemoveFromContainer(){parent?.itemList.Remove(this);parent=null;}public void Remove(){RemoveFromContainer();Removed=true;}public bool MoveToContainer(ItemContainer target,int pos,bool stack){if(target.Full)return false;RemoveFromContainer();parent=target;position=pos;target.itemList.Add(this);return true;}public void Drop(object p,object v){Dropped=true;} }
     static class ItemManager {
         public static ulong Next=1000;
-        public static ItemInfo FindItemDefinition(string s)=>new ItemInfo{shortname=s,itemid=s=="stones"?1:s=="metal.ore"?2:10};
-        public static Item CreateByItemID(int id,int amount,ulong skin=0)=>new Item{info=new ItemInfo{itemid=id,shortname=id==1?"stones":id==2?"metal.ore":"furnace"},amount=amount,skin=skin,uid=new NetworkId{Value=++Next}};
+        public static ItemInfo FindItemDefinition(string s)=>new ItemInfo{shortname=s,itemid=s=="stones"?1:s=="metal.ore"?2:s=="wood"?3:s=="metal.fragments"?4:s=="metal.refined"?5:10};
+        public static Item CreateByItemID(int id,int amount,ulong skin=0)=>new Item{info=new ItemInfo{itemid=id,shortname=id==1?"stones":id==2?"metal.ore":id==3?"wood":id==4?"metal.fragments":id==5?"metal.refined":"furnace"},amount=amount,skin=skin,uid=new NetworkId{Value=++Next}};
     }
     static class Time { public static float realtimeSinceStartup=1; }
     static class Interface { public static Runtime Oxide=new Runtime();public static bool DenyLoot,DenyToggle;public static object CallHook(string name,params object[] args)=>name=="CanLootEntity"&&DenyLoot||name=="OnOvenToggle"&&DenyToggle?(object)false:null; }
@@ -175,6 +179,33 @@
         ambiguous.Upgrade(q,oven,"Speed",Quote(ambiguous.NextLevel(null,"furnace","Speed")));
         Check(ambiguous.store.Operations.Values.Single().Phase=="review"&&material.amount==100,"unknown withdrawal cannot trigger automatic refund or duplicate upgrade");
         host=null;
+    }
+    static void FillBulk(BasePlayer player)
+    {
+        int position=0;
+        foreach(var row in new[]{(Id:3,Stacks:16),(Id:1,Stacks:4),(Id:4,Stacks:3)})
+            for(int i=0;i<row.Stacks;i++) ItemManager.CreateByItemID(row.Id,10000).MoveToContainer(player.inventory.containerMain,position++,false);
+        ItemManager.CreateByItemID(2,7).MoveToContainer(player.inventory.containerMain,23,false);
+    }
+    static Tests BulkHandler(string path)
+    {
+        var result=new Tests{store=new Store(path,WorldId())};result.Economics.Amount=1000;
+        result.settings.Facilities["furnace"].Tracks["Speed"]=new List<Level>{new Level{Id="bulk",Multiplier=2,Coins=100.25m,Materials=new List<Material>{new Material{Shortname="wood",Amount=160000},new Material{Shortname="stones",Amount=40000},new Material{Shortname="metal.fragments",Amount=30000}}}};
+        return result;
+    }
+    static void BulkPaymentChecks(string root)
+    {
+        string path=Path.Combine(root,"bulk");Directory.CreateDirectory(path);Interface.Oxide.DataDirectory=path;
+        var t=BulkHandler(Path.Combine(path,"paid.json"));host=t;var oven=new BaseOven();var p=new BasePlayer();p.inventory.loot.entitySource=oven;FillBulk(p);
+        Check(p.inventory.containerMain.itemList.Count==24,"bulk scenario fills ordinary backpack");
+        t.Upgrade(p,oven,"Speed",Quote(t.NextLevel(null,"furnace","Speed")));
+        Check(t.Economics.Amount==899.75m,"23-stack upgrade charges configured fee once");
+        Check(p.inventory.containerMain.itemList.Count==1&&p.inventory.containerMain.itemList[0].info.itemid==2&&p.inventory.containerMain.itemList[0].amount==7,"large payment consumes exactly three configured resources and preserves unrelated item");
+        Check(t.store.Operations.Values.Single().Sources.Count==23&&t.store.Operations.Values.Single().Phase=="done","all 23 source stacks covered by durable completed receipt");
+        var failure=BulkHandler(Path.Combine(path,"failed.json"));host=failure;failure.Economics.SaveFailure=true;var q=new BasePlayer();q.inventory.loot.entitySource=oven;FillBulk(q);
+        failure.Upgrade(q,oven,"Speed",Quote(failure.NextLevel(null,"furnace","Speed")));
+        Check(q.inventory.containerMain.itemList.Count==24&&q.inventory.containerMain.itemList.Where(i=>i.info.itemid!=2).Sum(i=>i.amount)==230000,"large payment persistence failure keeps all resource stacks");
+        Check(failure.store.Facilities.Values.Single().Status=="review"&&failure.store.Operations.Values.Single().Phase=="review","uncertain large payment withholds effect for reconciliation");host=null;
     }
     static void TransferChecks(string root)
     {

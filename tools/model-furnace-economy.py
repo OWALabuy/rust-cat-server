@@ -25,6 +25,7 @@ def describe(config, evidence):
         speed = profile['Tracks']['Speed'][-1]['Multiplier']
         material_total = defaultdict(int)
         routes = {}
+        stage_slots = []
         for route, levels in profile['Tracks'].items():
             prior = D(1)
             coins = D(0)
@@ -32,12 +33,19 @@ def describe(config, evidence):
             for level in levels:
                 assert level['Multiplier'] > prior and level['Coins'] >= 0
                 assert level['Coins'] == D(level['Coins']).quantize(D('.01'))
+                assert 1 <= len(level['Materials']) <= 3
                 names = set()
+                slots = 0
                 for m in level['Materials']:
                     assert m['Shortname'] not in names and m['Amount'] > 0
+                    assert m['Shortname'] in {'wood', 'stones', 'metal.fragments', 'metal.refined'}
                     names.add(m['Shortname'])
+                    stack = evidence['PaymentCapacity']['StackSizes'][m['Shortname']]
+                    slots += (m['Amount'] + stack - 1) // stack
                     mats[m['Shortname']] += m['Amount']
                     material_total[m['Shortname']] += m['Amount']
+                assert slots <= evidence['PaymentCapacity']['ProposalMaximumSlots'] < evidence['PaymentCapacity']['MainSlots']
+                stage_slots.append({'route': route, 'level': level['Id'], 'slots': slots})
                 coins += level['Coins']
                 prior = level['Multiplier']
             opportunity = sum((prices[sn] * amount for sn, amount in mats.items()), D(0))
@@ -61,6 +69,8 @@ def describe(config, evidence):
         pure_wood_profit = wood * speed * (charcoal_per_wood * routes['Charcoal']['multiplier'] * prices['charcoal'] - prices['wood'])
         burn_investment = routes['Speed']['total_opportunity_cost'] + routes['Charcoal']['total_opportunity_cost']
         result[kind] = {'native': native, 'routes': routes,
+                        'stage_slots': stage_slots, 'wood_feedback_evenings': D(material_total['wood']) / evidence['OwnerFeedback']['WoodInOneEvening'],
+                        'wood_supply_evenings': {str(q): D(material_total['wood']) / q for q in evidence['OwnerFeedback']['WoodSupplySensitivity']},
                         'total_coins': sum((r['coins'] for r in routes.values()), D(0)), 'total_materials': dict(material_total),
                         'total_material_sale_forgone': sum((r['material_sale_forgone'] for r in routes.values()), D(0)),
                         'baseline_wood_per_hour': wood, 'baseline_charcoal_per_hour': char,
@@ -83,6 +93,11 @@ def describe(config, evidence):
     for row in result.values():
         assert row['total_coins'] == sum((r['coins'] for r in row['routes'].values()), D(0))
         assert row['speed_and_charcoal_payback_hours_from_pure_wood_margin'] > 14 * 24
+    recipe = evidence['GunpowderHandcraft']['Ingredients']
+    sulfur = large['outputs']['sulfur.ore']['maximum_output_per_hour']
+    charcoal_demand = sulfur * recipe['charcoal'] / recipe['sulfur']
+    large['handcraft_charcoal_demand_if_all_sulfur_used'] = charcoal_demand
+    large['own_charcoal_share_of_handcraft_demand'] = large['maximum_charcoal_per_hour'] / charcoal_demand
     return result
 
 def main():
@@ -90,20 +105,24 @@ def main():
     parser.add_argument('--config', type=Path, default=BASE / 'FurnaceProgression.proposal.json')
     parser.add_argument('--evidence', type=Path, default=BASE / 'economy-evidence-2026-10-24.json')
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--cash-reference', action='store_true', help='Also print auxiliary sale-value payback comparisons')
     args = parser.parse_args()
     config, evidence = read(args.config), read(args.evidence)
     result = describe(config, evidence)
-    report = {'status': 'unapproved proposal, theoretical continuous capacity and marginal benefit only', 'facilities': result}
+    report = {'status': 'unapproved proposal, minimum consolidated payment slots and supply scenarios; theoretical capacity, not measured player income', 'facilities': result}
     if args.output:
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str) + '\n')
     for kind, row in result.items():
-        print(kind, 'coins=', row['total_coins'], 'material_sale_forgone=', row['total_material_sale_forgone'],
-              'charcoal_payback_hours=', round(row['charcoal_track_payback_processing_hours_at_max_speed'], 2),
-              'pure_wood_full_investment_payback_hours=', round(row['speed_and_charcoal_payback_hours_from_pure_wood_margin'], 2))
-        for sn, data in row['outputs'].items():
-            print(' ', sn, 'baseline_input/hour=', data['baseline_input_per_hour'],
-                  'max_input/hour=', data['maximum_input_per_hour'], 'yield_upgrade_payback_raw=', round(data['output_track_payback_raw_input'], 2))
-    print('PASS: draft arithmetic, independent charcoal rates, same-capacity comparison and bounded pure-wood margin checks; not a live income measurement.')
+        print(kind, 'coins=', row['total_coins'], 'materials=', row['total_materials'],
+              'wood_feedback_evenings=', round(row['wood_feedback_evenings'], 2),
+              'largest_consolidated_payment_slots=', max(p['slots'] for p in row['stage_slots']))
+        if args.cash_reference:
+            print('  auxiliary material_sale_forgone=', row['total_material_sale_forgone'],
+                  'charcoal_payback_hours=', round(row['charcoal_track_payback_processing_hours_at_max_speed'], 2))
+            for sn, data in row['outputs'].items():
+                print(' ', sn, 'baseline_input/hour=', data['baseline_input_per_hour'],
+                      'max_input/hour=', data['maximum_input_per_hour'], 'yield_upgrade_payback_raw=', round(data['output_track_payback_raw_input'], 2))
+    print('PASS: resource-only costs, cumulative arithmetic, minimum ordinary-backpack slots, charcoal and auxiliary cash checks; not a live income measurement.')
 
 if __name__ == '__main__':
     main()

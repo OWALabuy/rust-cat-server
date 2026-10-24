@@ -10,7 +10,8 @@
     "carbon/configs/NightGather.json": "9ee2f2018a1e56c8c61fd21cc5e1d66f153f87f6f5d9213a22414fa345a508a9",
     "carbon/configs/DailyRewards.json": "d9ed586da29b7cf9191ada2288afea0bff7f7368ed6a0aa455f7f71302d3760c",
     "carbon/configs/Economics.json": "31ac7995b50fb83dd50bab970f0e7afafee76ce1568802b808d4f910cd3a1686",
-    "carbon/modules/GatherManager/config.json": "9ef5f79174537e96312861348e029ba63533cb41a20ffdfe138942c156702497"
+    "carbon/modules/GatherManager/config.json": "9ef5f79174537e96312861348e029ba63533cb41a20ffdfe138942c156702497",
+    "carbon/modules/StackManager/config.json": "d62dbf9a860e5507c7d43066ff0e7dd71db1ca200bbe69acf1d52273b4d0decb"
   },
   "Gather": {
     "Enabled": true,
@@ -164,5 +165,36 @@
       2000
     ]
   },
-  "IncomeLimitations": "Tank figures reuse B16 same-day static loot valuation; before ammunition/medical/failures, not measured net income. Daily budgets are sensitivity inputs, not measured player incomes."
+  "IncomeLimitations": "Tank figures reuse B16 same-day static loot valuation; before ammunition/medical/failures, not measured net income. Daily budgets are sensitivity inputs, not measured player incomes.",
+  "ResourceSinkRevisionAt": "2026-10-24T19:16:15.664551+08:00",
+  "OwnerFeedback": {
+    "WoodInOneEvening": 300000,
+    "Scope": "服主观察到某些玩家单晚木头可达30万，茶可更多；不是全服均值、全家平均或实测时薪",
+    "WoodSupplySensitivity": [
+      150000,
+      300000,
+      600000
+    ],
+    "Decision": "升级材料以木头/石头/金属碎片/高品质金属为主；提高库存消耗；不收废料；木炭主要支撑火药需求"
+  },
+  "PaymentCapacity": {
+    "MainSlots": 24,
+    "ProposalMaximumSlots": 23,
+    "StackSizes": {
+      "wood": 10000,
+      "stones": 10000,
+      "metal.fragments": 10000,
+      "metal.refined": 1000
+    },
+    "Scope": "StackManager config overrides, active module checked; actual ordinary-player move/stack behavior remains in-game acceptance"
+  },
+  "GunpowderHandcraft": {
+    "Item": "gunpowder",
+    "AmountToCreate": 10,
+    "Ingredients": {
+      "charcoal": 30.0,
+      "sulfur": 20.0
+    },
+    "Scope": "current items.preload.bundle handcraft blueprint; mixing table not re-extracted"
+  }
 }

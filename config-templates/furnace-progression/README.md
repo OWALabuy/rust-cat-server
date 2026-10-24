@@ -2,7 +2,7 @@
 
 插件源码：[FurnaceProgression.cs](../../src/plugins/FurnaceProgression.cs)。当前模板默认关闭，所有升级档位为空；先完成代码验证，再讨论并填写正式数值。没有自动部署或运行配置修改。
 
-2026-10-24 已新增独立的 [FurnaceProgression.proposal.json](FurnaceProgression.proposal.json)，按现服经济填写三类设施各 3 档的数值建议，仍为 `Enabled=false`，未获数值确认。原 [FurnaceProgression.json](FurnaceProgression.json) 空模板保持原样。定价理由见[48 号提案](../../docs/design/48-furnace-upgrade-economy.md)，静态证据见[经济快照](economy-evidence-2026-10-24.json)；用 `python3 tools/model-furnace-economy.py` 可重算，不修改运行端。
+2026-10-24 已新增独立的 [FurnaceProgression.proposal.json](FurnaceProgression.proposal.json)，按现服经济填写三类设施各 3 档的数值建议，仍为 `Enabled=false`，未获数值确认。同日按服主反馈改为大量木头、石头、金属碎片和高金投入，不收废料、金属管或科技零件，猫币沿用上一版；具体数量仍待确认。原 [FurnaceProgression.json](FurnaceProgression.json) 空模板保持原样。定价理由见[48 号提案](../../docs/design/48-furnace-upgrade-economy.md)，静态证据见[经济快照](economy-evidence-2026-10-24.json)；用 `python3 tools/model-furnace-economy.py` 可重算，不修改运行端。
 
 `Facilities` 分别配置 `furnace`、`furnace.large`、`small.oil.refinery`。每种设施的 `Tracks` 必须包含 `Speed`、`Output`、`Charcoal`，每条是按升级顺序排列的数组，不规定必须为 3 级。大炉和炼油器也显式填写自己的费用，不在代码中默认为小炉的两倍。
 
@@ -14,6 +14,8 @@
 | `Multiplier` | 相对设施原版基准的倍率，大于 1、单调不减，最多 4 位小数 |
 | `Coins` | 本次升级的猫币费用，非负、最多两位小数 |
 | `Materials` | 最多 3 种材料，每种填写 `Shortname`、正整数 `Amount`，可选中文 `DisplayName` |
+
+当前提案按现服木头/石头/碎片每格 10,000、高金每格 1,000 计算，合堆后每次材料最少占格数不超过 23；堆叠改变时先重算。
 
 材料只扣主背包里的普通原版物品，不扣带名字、皮肤或额外数据的物品。允许仅猫币或仅材料收费，但不能同时为零。材料必须存在于当前服务端物品定义；重复材料、重复等级标识、非法倍率和空的启用路线会拒绝加载，不回退成免费升级。
 
@@ -30,4 +32,4 @@ python3 tools/test-furnace-progression.py
 python3 tools/preview-furnace-progression.py --png /tmp/furnace-progression-ui.png
 ```
 
-测试可用 `--dotnet /path/to/dotnet` 指定 .NET 8 SDK。不会热加载或访问玩家账户；测试里的数值均为合成样例，不是正式配置。
+测试可用 `--dotnet /path/to/dotnet` 指定 .NET 8 SDK。不会热加载或访问玩家账户；支付行为使用合成费用与临时文件，另读取关闭的提案做生产配置验证；不会写回启用提案，不代表数值已获确认。
