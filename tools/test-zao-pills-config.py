@@ -92,8 +92,8 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual(costs,expected)
         self.assertEqual(effects['durability.q4','durability_repair']['numeric_value'],.01)
         targets={r['native_shortname'] for r in self.sample['durability_targets']}
-        self.assertTrue({'lmg.m249','hatchet','jackhammer','knife.combat','chainsaw','bow.hunting'} <= targets)
-        self.assertTrue({'horse.shoes.basic','rocket.launcher','fishingrod.handmade'} .isdisjoint(targets))
+        self.assertTrue({'lmg.m249','hatchet','jackhammer','knife.combat','chainsaw','bow.hunting','rocket.launcher','rocket.launcher.rpg7'} <= targets)
+        self.assertTrue({'horse.shoes.basic','fishingrod.handmade','rocket.launcher.dragon','homingmissile.launcher','multiplegrenadelauncher'} .isdisjoint(targets))
 
     def test_durability_invalid_configuration_rejected(self):
         mutations=[

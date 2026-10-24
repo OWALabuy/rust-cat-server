@@ -4081,6 +4081,16 @@
       "native_shortname": "jackhammer",
       "reduce_wear": true,
       "allow_repair": true
+    },
+    {
+      "native_shortname": "rocket.launcher",
+      "reduce_wear": true,
+      "allow_repair": true
+    },
+    {
+      "native_shortname": "rocket.launcher.rpg7",
+      "reduce_wear": true,
+      "allow_repair": true
     }
   ]
 }

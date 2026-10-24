@@ -101,7 +101,7 @@ public class Program {
    string n=S(r,"native_shortname");var d=JObject.Parse(File.ReadAllText(Path.Combine(root,"Bundles/items",n+".json")));
    ItemManager.Definitions[n]=new ItemDefinition{shortname=(string)d["shortname"],isHoldable=(bool)d["isHoldable"],condition=new ItemDefinition.Condition{enabled=(bool)d["condition"]["enabled"]}};
   }
-  StartDurability();Check(durabilityReady&&durabilityTargets.Count==80,"native whitelist readiness");
+  StartDurability();Check(durabilityReady&&durabilityTargets.Count==82,"native whitelist readiness");
   Check(IsDurabilityItem("durability.q4")&&!IsDurabilityItem("huazi.q4"),"formal family resolution");
   var p=new BasePlayer();var held=Held(p);
   foreach(var pair in new[]{(.5f,50f),(.8f,20f),(1f,0f)}) {
@@ -109,10 +109,20 @@ public class Program {
    Check(Math.Abs(amount-pair.Item2)<.0001,"exact quality reduction");
   }
   Buff();Wear(p,held,-2,-2,"negative wear unchanged");Wear(p,held,float.NaN,float.NaN,"NaN unchanged");Wear(p,held,float.PositiveInfinity,float.PositiveInfinity,"infinity unchanged");
-  foreach(string n in new[]{"lmg.m249","hatchet","jackhammer","knife.combat","chainsaw","bow.hunting"}) {
+  foreach(string n in new[]{"lmg.m249","hatchet","jackhammer","knife.combat","chainsaw","bow.hunting","rocket.launcher","rocket.launcher.rpg7"}) {
    held=Held(p,n);Buff();Wear(p,held,10,0,"eligible "+n);
    held.skin=42;customBindings[Binding(n,42)]="fixture.custom";Wear(p,held,10,10,"registered mod identity excluded "+n);
    var a=Buff();float c=held.condition;AdvanceDurabilityRepair(p,a,5);Check(held.condition==c,"mod repair excluded "+n);
+  }
+  foreach(string n in new[]{"rocket.launcher","rocket.launcher.rpg7"}) {
+   foreach(var drug in Rows("drugs").Where(d=>S(d,"group_id")=="durability")) {
+    held=Held(p,n);var a=EffectFromDefinition(drug);groups["durability"]=a;clock=0;Time.realtimeSinceStartupAsDouble=0;
+    float wear=1.5f;OnLoseCondition(held,ref wear);
+    Check(Math.Abs(wear-1.5f*(1-a.DurabilityReduction))<.00001,"launcher quality wear "+n+" "+a.Quality);
+    AdvanceDurabilityRepair(p,a,5);
+    Check(Math.Abs(held.condition-(a.Quality==4?20.8f:20f))<.00001&&held.maxCondition==80,"launcher pure-only repair and permanent loss "+n+" "+a.Quality);
+    held.condition=0;AdvanceDurabilityRepair(p,a,5);Check(held.condition==0,"broken launcher remains excluded "+n);
+   }
   }
   held=Held(p,"knife.combat");held.skin=9100000000000000010;Buff();Wear(p,held,10,10,"actual cat claw skin identity excluded");
   held.skin=440;Wear(p,held,10,0,"ordinary cosmetic skin eligible");
@@ -148,7 +158,7 @@ public class Program {
   var legacy=Newtonsoft.Json.JsonConvert.DeserializeObject<ActiveDrug>("{\"GroupId\":\"night_vision\",\"Remaining\":600}");Check(legacy.DurabilityReduction==0&&legacy.DurabilityRepairFraction==0,"old saved buffs remain inert");
   StopDurability();Check(!durabilityReady&&durabilityTargets.Count==0,"unload clears capability");
   ItemManager.Definitions["hatchet"].isHoldable=false;StartDurability();Check(!durabilityReady,"invalid native whitelist disables module");
-  Console.WriteLine("PASS: production durability members, "+passed+" behavior checks, 80 installed native targets; no runtime load.");
+  Console.WriteLine("PASS: production durability members, "+passed+" behavior checks, 82 installed native targets; no runtime load.");
  }
  public static void Main(string[] args){new Program().Test(args[0]);}
 }
