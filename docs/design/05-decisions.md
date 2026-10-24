@@ -383,3 +383,5 @@ B16/B17 补充见[42 号专项](42-equipment-production-and-oilrig-upgrades.md)�
 - 服主指出原木炭倍率建议过高。原木炭 2/3/5 倍建议撤回，改提与成品得率相同的 1.10/1.25/1.50 倍，仍待确认；不能写成服主已经批准新数值。
 
 剩余规则及收益重算见[42 号专项](42-equipment-production-and-oilrig-upgrades.md#熔炉与炼油器升级)和[首版提案](../furnace-upgrade-investigation-2026-10-24.md)。本轮更新策划并只读核查 RemoverTool 返还路径，未实现或部署插件。
+
+同日后续：服主要求猫币及材料走配置表，禁止写死在代码中，并明确先完成代码、之后讨论数值。`FurnaceProgression` 0.1.0 候选源码和离线验证已完成，三类设施分别配置三条路线的升级数组、费用、材料和倍率，默认关闭且档位为空。前述数值建议不作为已批准默认值；未部署、未完成游戏内验收，详见[开发交付](../furnace-progression-development-2026-10-24.md)。

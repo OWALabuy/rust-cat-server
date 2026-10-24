@@ -1,0 +1,11 @@
+{
+  "Enabled": false,
+  "SchemaVersion": 1,
+  "InteractionDistance": 3.0,
+  "MaximumQueuedCommands": 32,
+  "Facilities": {
+    "furnace": { "Tracks": { "Speed": [], "Output": [], "Charcoal": [] } },
+    "furnace.large": { "Tracks": { "Speed": [], "Output": [], "Charcoal": [] } },
+    "small.oil.refinery": { "Tracks": { "Speed": [], "Output": [], "Charcoal": [] } }
+  }
+}

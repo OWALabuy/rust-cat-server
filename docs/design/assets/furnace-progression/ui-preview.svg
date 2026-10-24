@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="430" viewBox="0 0 680 430">
+<rect width="680" height="430" rx="8" fill="#171a1a"/>
+<g font-family="Noto Sans CJK SC, sans-serif" fill="#eeeeee">
+<text x="34" y="44" font-size="21">设施升级</text>
+<text x="637" y="37" font-size="18">×</text>
+<text x="34" y="120.70" font-size="15">速度  1 倍 → 1.2 倍</text>
+<text x="34" y="138.70" font-size="15">12.34 猫币 + 石头 × 7</text>
+<rect x="550.8" y="86.00" width="102" height="77.40" fill="#477044"/>
+<text x="601.8" y="130.70" text-anchor="middle" font-size="16">升级</text>
+<text x="34" y="223.50" font-size="15">成品得率  1.2 倍 → 1.37 倍</text>
+<text x="34" y="241.50" font-size="15">42.01 猫币 + 高品质金属 × 99999</text>
+<text x="34" y="259.50" font-size="15">+ 金属碎片 × 999999 + 木头 × 999999</text>
+<rect x="550.8" y="197.80" width="102" height="77.40" fill="#477044"/>
+<text x="601.8" y="242.50" text-anchor="middle" font-size="16">升级</text>
+<text x="34" y="344.30" font-size="15">木炭得率  1 倍 → 1.2 倍</text>
+<text x="34" y="362.30" font-size="15">12.34 猫币 + 木头 × 7</text>
+<rect x="550.8" y="309.60" width="102" height="77.40" fill="#477044"/>
+<text x="601.8" y="354.30" text-anchor="middle" font-size="16">升级</text>
+</g></svg>

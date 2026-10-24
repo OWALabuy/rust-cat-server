@@ -1,0 +1,223 @@
+    static int passed;
+    static void Check(bool condition, string name) { if (!condition) throw new Exception(name); passed++; }
+    static void Reject(Action action, string name) { bool rejected=false; try { action(); } catch { rejected=true; } Check(rejected,name); }
+    static State Facility(string status="world") => new State { Id=Guid.NewGuid().ToString("N"), Kind="furnace", Status=status, Entity=10, Owner=42, ItemUid=status=="packed"?20UL:0UL };
+    static string WorldId(int day=24) => MapIdentity.Current(new DateTime(2026,10,day,0,0,0,DateTimeKind.Utc),123,4000,"test-wipe");
+    static void WaitCheckpoint(Store s)
+    {
+        var timeout=DateTime.UtcNow.AddSeconds(15);
+        while(s.Checkpoint!=null) { if(DateTime.UtcNow>timeout)throw new Exception("checkpoint timeout"); System.Threading.Thread.Sleep(5); s.PollCheckpoint(); }
+    }
+    static Settings Configuration()
+    {
+        var settings=new Settings{Enabled=true};
+        foreach(var kind in new[]{"furnace","furnace.large","small.oil.refinery"}) {
+            var f=new FacilitySettings(); settings.Facilities[kind]=f;
+            foreach(var route in Routes) f.Tracks[route]=new List<Level>{new Level{Id="trial-a",Multiplier=1.2m,Coins=12.34m,Materials=new List<Material>{new Material{Shortname="stones",Amount=7}}},new Level{Id="trial-b",Multiplier=1.37m,Coins=42.01m}};
+        }
+        return settings;
+    }
+    static CookPlan Cook(State s,List<Slot> slots,List<RecipeInput> recipes,int fuel=1,double fuelAmount=100,double elapsed=1,int outputSlots=2) => PlanCook(s,slots,recipes,fuel,fuelAmount,1,4,1000000,1,0,1,2,outputSlots,elapsed,1);
+    static void Main(string[] args)
+    {
+        Directory.CreateDirectory(args[0]);
+        ValidateSettings(new Settings()); Check(true,"empty disabled configuration accepted");
+        var c=Configuration();ValidateSettings(c);Check(true,"arbitrary configured levels/coins/materials accepted");
+        var bad=Copy(c);bad.Facilities["furnace"].Tracks["Speed"][0].Coins=-1;Reject(()=>ValidateSettings(bad),"negative coin cost rejected");
+        bad=Copy(c);bad.Facilities["furnace"].Tracks["Speed"][0].Coins=1.001m;Reject(()=>ValidateSettings(bad),"sub-cent costs rejected");
+        bad=Copy(c);bad.Facilities["furnace"].Tracks["Speed"][1].Id="trial-a";Reject(()=>ValidateSettings(bad),"duplicate level id rejected");
+        bad=Copy(c);bad.Facilities["furnace"].Tracks["Speed"][0].Materials[0].Amount=0;Reject(()=>ValidateSettings(bad),"invalid material rejected");
+        bad=Copy(c);bad.Facilities["furnace"].Tracks["Speed"].Clear();Reject(()=>ValidateSettings(bad),"empty enabled track rejected");
+        bad=Copy(c);bad.Facilities["furnace"].Tracks["Speed"][0].Multiplier=2;Reject(()=>ValidateSettings(bad),"decreasing multiplier rejected");
+        bad=Copy(c);bad.Facilities["furnace"].Tracks["Speed"][1].Coins=0;Reject(()=>ValidateSettings(bad),"accidental free tier rejected");
+        var s=Facility();s.Multipliers["Output"]=1.25m;
+        var recipe=new List<RecipeInput>{new RecipeInput{Input=2,Output=3,Key="metal.ore",Seconds=1,Amount=1,MaxStack=1000000}};
+        var slots=new List<Slot>{new Slot{Uid=1,Id=1,Amount=100,Position=0,Fuel=100},new Slot{Uid=2,Id=2,Amount=1000,Position=1}};
+        string untouched=JsonConvert.SerializeObject(slots);int initial=1000;
+        for(int i=0;i<8;i++) {var plan=Cook(s,slots,recipe);Check(plan!=null,"normal cooking plan");s=plan.State;slots=plan.Slots;}
+        Check(slots.First(x=>x.Id==2).Amount==initial-8,"input conservation");
+        Check(slots.First(x=>x.Id==3).Amount==10,"fractional yield exact over multiple ticks");
+        Check(s.Fractions["metal.ore"]==0,"no fractional residue after exact batch");
+        Check(untouched.Contains("1000"),"caller snapshot retained");
+        var full=new List<Slot>{new Slot{Uid=1,Id=1,Amount=100,Position=0,Fuel=100},new Slot{Uid=2,Id=2,Amount=10,Position=1},new Slot{Uid=3,Id=3,Amount=1000000,Position=2},new Slot{Uid=4,Id=999,Amount=1,Position=3}};
+        string fullBefore=JsonConvert.SerializeObject(full),stateBefore=JsonConvert.SerializeObject(s);
+        Check(Cook(s,full,recipe)==null,"full output pauses entire step");
+        Check(JsonConvert.SerializeObject(full)==fullBefore&&JsonConvert.SerializeObject(s)==stateBefore,"full output consumes no input/fuel/fraction");
+        var speed=Facility();speed.Multipliers["Speed"]=5;speed.Multipliers["Output"]=1.5m;speed.Multipliers["Charcoal"]=1.5m;
+        var fastSlots=new List<Slot>{new Slot{Uid=1,Id=1,Amount=100,Position=0,Fuel=1},new Slot{Uid=2,Id=2,Amount=100,Position=1}};
+        var fast=Cook(speed,fastSlots,recipe,fuelAmount:1,elapsed:2);
+        Check(fast.State.FuelOrdinal==10,"speed proportionally consumes fuel");
+        Check(fast.Slots.First(x=>x.Id==3).Amount==15,"speed and material yield multiply once");
+        Check(fast.Slots.First(x=>x.Id==4).Amount==15,"charcoal not multiplied by material track");
+        Check(fastSlots.First().Amount==100&&speed.FuelOrdinal==0,"simulation does not mutate production input");
+        var high=Facility();high.Multipliers["Speed"]=1000;var capped=Cook(high,fastSlots,recipe,fuelAmount:1,elapsed:2);
+        Check(capped.State.FuelOrdinal<=MaximumUnits,"bounded fuel work");
+        Check(100-capped.Slots.First(x=>x.Id==2).Amount<=MaximumUnits,"bounded recipe work");
+        Check(capped.State.FuelOrdinal==100-capped.Slots.First(x=>x.Id==2).Amount,"batch cap preserves fuel/recipe ratio");
+        var empty=Cook(Facility(),new List<Slot>(),recipe);Check(empty.Exhausted,"no fuel stops cleanly");
+        var noInput=Cook(Facility(),new List<Slot>{new Slot{Uid=1,Id=1,Amount=10,Position=0,Fuel=1}},new List<RecipeInput>(),fuelAmount:1);
+        Check(noInput.State.FuelOrdinal==1&&noInput.Slots.First(x=>x.Id==4).Amount==1,"idle wood burning remains fuel-backed");
+        var hashState=Facility();Check(Draw(hashState.Id,123)==Draw(hashState.Id,123),"fuel outcome deterministic through retry");
+        var protectedInput=new List<Slot>{new Slot{Uid=1,Id=1,Amount=10,Position=0,Fuel=100},new Slot{Uid=2,Id=2,Amount=100,Position=1,Eligible=false}};
+        var protectedPlan=Cook(Facility(),protectedInput,recipe);Check(protectedPlan.Slots.First(x=>x.Id==2).Amount==100,"custom metadata input never smelted");
+        var wrongSlot=new List<Slot>{new Slot{Uid=1,Id=1,Amount=10,Position=0,Fuel=100},new Slot{Uid=2,Id=2,Amount=100,Position=2}};
+        var wrongPlan=Cook(Facility(),wrongSlot,recipe);Check(wrongPlan.Slots.First(x=>x.Id==2).Amount==100,"output-slot input never processed");
+        var refinery=Facility();refinery.Kind="small.oil.refinery";refinery.Multipliers["Output"]=1.25m;
+        var oilRecipe=new List<RecipeInput>{new RecipeInput{Input=20,Output=21,Key="crude.oil",Seconds=1,Amount=3,MaxStack=10000}};
+        var oil=Cook(refinery,new List<Slot>{new Slot{Uid=1,Id=1,Amount=10,Position=0,Fuel=100},new Slot{Uid=2,Id=20,Amount=10,Position=1}},oilRecipe);
+        Check(oil.Slots.First(x=>x.Id==21).Amount==3&&oil.State.Fractions["crude.oil"]==.75m,"refinery applies native recipe output and fractional yield");
+        var data=Path.Combine(args[0],"ledger.json");var store=new Store(data,WorldId());s=Facility("packed");s.Levels["Output"]="2026-10-24";s.Fractions["metal.ore"]=0.1234567890123456789012345678m;
+        Check(store.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}}),"durable facility append");
+        var op=new Operation{Id=Guid.NewGuid().ToString("N"),Facility=s.Id,Kind="upgrade",Phase="prepared",Fee=123456789.12m,Before=987654321.99m,Target=Copy(s)};
+        Check(store.Write(new Dictionary<string,object>{{"operation:"+op.Id,op}}),"durable operation append");
+        var token=store.Token(s);Check(store.Identify(token,out var identified)&&identified.Id==s.Id,"portable signed identity");
+        Check(!store.Identify(token+"x",out _),"tamper rejected");
+        var reload=new Store(data,WorldId());WaitCheckpoint(reload);
+        Check(reload.Facilities[s.Id].Levels["Output"]=="2026-10-24","date-shaped business string exact");
+        Check(reload.Facilities[s.Id].Fractions["metal.ore"]==s.Fractions["metal.ore"],"decimal remainder exact through real disk/checkpoint");
+        Check(reload.Operations[op.Id].Fee==123456789.12m,"large cents exact");
+        var later=Copy(s);later.Revision++;Check(reload.Write(new Dictionary<string,object>{{"facility:"+s.Id,later}}),"carrier revision persisted");
+        Check(!reload.Identify(token,out _),"old death snapshot token invalid after revision");
+        reload.StartCheckpoint();var concurrent=Copy(later);concurrent.Fractions["metal.ore"]=.25m;
+        Check(reload.Write(new Dictionary<string,object>{{"facility:"+s.Id,concurrent}}),"append while frozen checkpoint running");WaitCheckpoint(reload);
+        var reopened=new Store(data,WorldId());WaitCheckpoint(reopened);Check(reopened.Facilities[s.Id].Fractions["metal.ore"]==.25m,"concurrent append survives checkpoint publication");
+        Reject(()=>new Store(data,WorldId(25)),"same seed new save isolated before binding");
+        var io=new Store(Path.Combine(args[0],"io.json"),WorldId());Directory.CreateDirectory(io.Path+".journal");
+        Check(!io.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}})&&io.Failed&&io.Facilities.Count==0,"real append failure publishes no state");
+        Check(!io.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}}),"write failure remains latched");
+        PaymentChecks(args[0]);
+        TransferChecks(args[0]);
+        Console.WriteLine("PASS: "+passed+" production configuration/cooking/identity/real-file persistence checks; not a live Unity or disk-latency test.");
+    }
+
+    struct Vector3 { public float x,y,z;public static float Distance(Vector3 a,Vector3 b)=>MathF.Sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z)); }
+    sealed class Transform { public Vector3 position; }
+    sealed class Net { public NetworkId ID=new NetworkId{Value=10}; }
+    struct NetworkId { public ulong Value; }
+    class BaseEntity { }
+    sealed class BaseOven:BaseEntity { public Net net=new Net(); public ulong skinID=77,OwnerID=42; public bool IsDestroyed;public bool IsOn()=>false;public Transform transform=new Transform();public ItemContainer inventory=new ItemContainer();public string ShortPrefabName="furnace";public void StopCooking(){} }
+    sealed class PlayerInventory { public ItemContainer containerMain=new ItemContainer(); public Loot loot=new Loot(); }
+    sealed class Loot { public BaseEntity entitySource; }
+    sealed class BasePlayer { public ulong userID=42;public string UserIDString=>userID.ToString();public bool IsNpc,Dead,Build=true,IsConnected=true;public bool IsDead()=>Dead;public bool CanBuild()=>Build;public Transform transform=new Transform();public PlayerInventory inventory=new PlayerInventory();public object GetDropPosition()=>null;public object GetDropVelocity()=>null; }
+    sealed class ItemInfo { public string shortname="furnace";public int itemid=10; }
+    sealed class ItemContainer { public List<Item> itemList=new List<Item>();public NetworkId uid=new NetworkId{Value=999};public bool Full; }
+    sealed class Item { public ItemInfo info=new ItemInfo(); public NetworkId uid; public string text,name; public ulong skin; public int amount=1,position,blueprintTarget;public float fuel;public object instanceData,contents;public bool hasCondition,Removed,Dropped;public ItemContainer parent;public void MarkDirty(){} public bool IsValid()=>true; public bool IsRemoved()=>Removed;public void RemoveFromContainer(){parent?.itemList.Remove(this);parent=null;}public void Remove(){RemoveFromContainer();Removed=true;}public bool MoveToContainer(ItemContainer target,int pos,bool stack){if(target.Full)return false;RemoveFromContainer();parent=target;position=pos;target.itemList.Add(this);return true;}public void Drop(object p,object v){Dropped=true;} }
+    static class ItemManager {
+        public static ulong Next=1000;
+        public static ItemInfo FindItemDefinition(string s)=>new ItemInfo{shortname=s,itemid=s=="stones"?1:s=="metal.ore"?2:10};
+        public static Item CreateByItemID(int id,int amount,ulong skin=0)=>new Item{info=new ItemInfo{itemid=id,shortname=id==1?"stones":id==2?"metal.ore":"furnace"},amount=amount,skin=skin,uid=new NetworkId{Value=++Next}};
+    }
+    static class Time { public static float realtimeSinceStartup=1; }
+    static class Interface { public static Runtime Oxide=new Runtime();public static bool DenyLoot,DenyToggle;public static object CallHook(string name,params object[] args)=>name=="CanLootEntity"&&DenyLoot||name=="OnOvenToggle"&&DenyToggle?(object)false:null; }
+    sealed class Runtime { public string DataDirectory; }
+    sealed class FakePlugin {
+        public bool IsLoaded=true,SaveFailure,FalseAfterCharge;public decimal Amount=100;
+        public object Call(string method,params object[] args) {
+            if(method=="Balance")return(double)Amount;
+            if(method=="Withdraw"){decimal value=Math.Round(Convert.ToDecimal(args[1]),2);if(Amount<value)return false;Amount-=value;return!FalseAfterCharge;}
+            if(method=="OnServerSave"){if(SaveFailure)throw new IOException("bank failure");File.WriteAllText(Path.Combine(Interface.Oxide.DataDirectory,"Economics.json"),JsonConvert.SerializeObject(new{Balances=new Dictionary<string,decimal>{{"42",Amount}}}));return null;}
+            return false;
+        }
+    }
+    sealed class RestoreData { public string text; public int amount=1; }
+    sealed class BackpackData { private string Text; public int Amount {get;set;}=1; public BackpackData(string text){Text=text;} public Item ToItem(float spoiling,int amount=-1)=>new Item{text=Text}; }
+    static Item FakeRestore(RestoreData data)=>new Item{text=data.text};
+    static Tests host;
+    Store store;
+    Settings settings=Configuration();
+    FakePlugin Economics=new FakePlugin(),RaidableBases;
+    bool mutating,ready=true;
+    Transfer transfer;
+    readonly Dictionary<ulong,Live> ovens=new Dictionary<ulong,Live>();
+    readonly Dictionary<string,Item> carriers=new Dictionary<string,Item>();
+    readonly Dictionary<ulong,Operation> sourceItems=new Dictionary<ulong,Operation>();
+    readonly HashSet<ulong> heldPlayers=new HashSet<ulong>();
+    readonly Queue<ulong> cooking=new Queue<ulong>();
+    readonly Dictionary<System.Reflection.MethodBase,RestoreContract> restores=new Dictionary<System.Reflection.MethodBase,RestoreContract>();
+    long lookups,commits,accountBytes;
+    bool Current()=>store!=null&&!store.Failed;
+    bool Available()=>Current()&&settings.Enabled;
+    void PrintWarning(string s){}
+    void PrintError(string s){}
+    void SendReply(BasePlayer p,string s){}
+    bool Put(State s)=>store.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}});
+    void Hold(State s,string reason) {var copy=Copy(s);copy.Status="review";Put(copy);}
+    static void PaymentChecks(string root)
+    {
+        string dir=Path.Combine(root,"payments");Directory.CreateDirectory(dir);Interface.Oxide.DataDirectory=dir;
+        var t=new Tests{store=new Store(Path.Combine(dir,"store.json"),WorldId())};host=t;
+        var oven=new BaseOven();var p=new BasePlayer();p.inventory.loot.entitySource=oven;
+        var input=ItemManager.CreateByItemID(1,100);input.MoveToContainer(p.inventory.containerMain,0,false);
+        Check(t.Access(p,oven),"ordinary owner access");p.userID=43;Check(!t.Access(p,oven),"stranger denied");p.userID=42;p.Build=false;Check(!t.Access(p,oven),"building authorization required");p.Build=true;
+        Interface.DenyLoot=true;Check(!t.Access(p,oven),"loot protection respected");Interface.DenyLoot=false;
+        Interface.DenyToggle=true;Check(!t.Access(p,oven),"oven/zone protection respected");Interface.DenyToggle=false;
+        var first=t.NextLevel(null,"furnace","Speed");string quote=Quote(first);
+        t.Upgrade(p,oven,"Speed",quote);
+        var state=t.store.Facilities.Values.Single();
+        Check(t.Economics.Amount==87.66m,"configured exact coin fee withdrawn");
+        Check(p.inventory.containerMain.itemList.Sum(i=>i.amount)==93,"configured exact material fee consumed");
+        Check(input.Removed&&p.inventory.containerMain.itemList.All(i=>i.uid.Value!=input.uid.Value),"source UID retired while material change gets fresh UID");
+        Check(state.Levels["Speed"]=="trial-a"&&state.Multipliers["Speed"]==1.2m,"configured effect granted after durable payment");
+        Check(!t.heldPlayers.Contains(42)&&t.store.Operations.Values.Single().Phase=="done","successful payment unlocks player");
+        t.Upgrade(p,oven,"Speed",quote);Check(t.Economics.Amount==87.66m,"duplicate stale quote charges once");
+        var next=t.NextLevel(state,"furnace","Speed");string old=Quote(next);next.Coins+=1;t.Upgrade(p,oven,"Speed",old);Check(t.Economics.Amount==87.66m,"changed configuration rejects old quote");
+        var failure=new Tests{store=new Store(Path.Combine(dir,"failure.json"),WorldId())};host=failure;
+        var q=new BasePlayer();q.inventory.loot.entitySource=oven;var material=ItemManager.CreateByItemID(1,100);material.MoveToContainer(q.inventory.containerMain,0,false);
+        failure.Economics.SaveFailure=true;failure.Upgrade(q,oven,"Speed",Quote(failure.NextLevel(null,"furnace","Speed")));
+        Check(material.amount==100&&!material.Removed,"bank persistence failure retains original materials");
+        Check(failure.store.Facilities.Values.Single().Status=="review"&&failure.heldPlayers.Contains(42),"uncertain payment withheld from economy");
+        Check(failure.store.Operations.Values.Single().Phase=="review","bank failure leaves durable reconciliation receipt");
+        var poor=new Tests{store=new Store(Path.Combine(dir,"poor.json"),WorldId())};host=poor;poor.Economics.Amount=1;poor.Upgrade(q,oven,"Speed",Quote(poor.NextLevel(null,"furnace","Speed")));
+        Check(poor.store.Operations.Count==0&&material.amount==100,"insufficient funds make no reservation or mutation");
+        var missing=new Tests{store=new Store(Path.Combine(dir,"missing.json"),WorldId())};host=missing;var emptyPlayer=new BasePlayer();emptyPlayer.inventory.loot.entitySource=oven;
+        missing.Upgrade(emptyPlayer,oven,"Speed",Quote(missing.NextLevel(null,"furnace","Speed")));Check(missing.Economics.Amount==100&&missing.store.Operations.Count==0,"missing materials never debit bank");
+        var ambiguous=new Tests{store=new Store(Path.Combine(dir,"ambiguous.json"),WorldId())};host=ambiguous;ambiguous.Economics.FalseAfterCharge=true;
+        ambiguous.Upgrade(q,oven,"Speed",Quote(ambiguous.NextLevel(null,"furnace","Speed")));
+        Check(ambiguous.store.Operations.Values.Single().Phase=="review"&&material.amount==100,"unknown withdrawal cannot trigger automatic refund or duplicate upgrade");
+        host=null;
+    }
+    static void TransferChecks(string root)
+    {
+        var t=new Tests{store=new Store(Path.Combine(root,"transfer.json"),WorldId())};host=t;
+        var s=Facility();s.Fractions["metal.ore"]=.37m;s.Levels["Speed"]="trial-a";s.Multipliers["Speed"]=1.2m;
+        Check(t.store.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}}),"transfer source durable");
+        var oven=new BaseOven();t.ovens[10]=new Live{Oven=oven,Id=s.Id};
+        Reject(()=>t.BeginTransfer(null,oven,"pickup"),"move requires a valid actor; native/remover permissions remain responsible for access");
+        Check(t.store.Operations.Count==0,"denied move creates no receipt");
+        var move=t.BeginTransfer(new BasePlayer(),oven,"pickup");
+        Check(t.store.Facilities[s.Id].Status=="review","move prepared before item delivery");
+        var item=new Item{uid=new NetworkId{Value=123}};
+        Check(t.Stamp(move,item)&&item.text!=null&&item.skin==77,"actual transfer stamps carrier before delivery");
+        Check(t.store.Facilities[s.Id].Status=="packed"&&t.store.Facilities[s.Id].Entity==0,"world identity retired when packed");
+        Check(!t.Stamp(move,new Item{uid=new NetworkId{Value=124}}),"second refund cannot acquire same identity");
+        t.CompleteTransfer(move);t.transfer=null;
+        Check(t.store.Operations[move.Operation.Id].Phase=="done"&&t.store.Facilities[s.Id].Fractions["metal.ore"]==.37m,"move preserves grade and fraction");
+        string oldToken=item.text;item.Removed=true;
+        var method=typeof(Tests).GetMethod("FakeRestore",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+        t.restores[method]=new RestoreContract{Text=typeof(RestoreData).GetField("text"),CountField=typeof(RestoreData).GetField("amount"),Argument=true};
+        Item result=null;
+        Check(RestorePrefix(method,null,new object[]{new RestoreData{text=oldToken}},ref result,out var restored)&&restored!=null,"recognized death restore prepared");
+        result=new Item{uid=new NetworkId{Value=456},text=oldToken};RestorePostfix(restored,result);
+        Check(t.store.Facilities[s.Id].ItemUid==456&&t.store.Identify(result.text,out _),"actual restore bridge binds new UID");
+        Check(!t.store.Identify(oldToken,out _),"death reconstruction retires old carrier token");
+        Check(t.store.Facilities[s.Id].Fractions["metal.ore"]==.37m,"death restoration preserves fraction");
+        Item stale=null;Check(RestorePrefix(method,null,new object[]{new RestoreData{text=oldToken}},ref stale,out var replay)&&replay==null,"stale restore retains physical item without authorizing upgrade");
+        result.Removed=true;var backpack=new BackpackData(result.text);var backpackMethod=typeof(BackpackData).GetMethod("ToItem");
+        t.restores[backpackMethod]=new RestoreContract{Text=typeof(BackpackData).GetField("Text",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance),CountProperty=typeof(BackpackData).GetProperty("Amount"),Argument=false};
+        Item partial=null;Check(RestorePrefix(backpackMethod,backpack,new object[]{1f,0},ref partial,out var zero)&&zero==null&&t.store.Facilities[s.Id].Status=="packed","zero-quantity backpack operation cannot reserve identity");
+        Check(RestorePrefix(backpackMethod,backpack,new object[]{1f,-1},ref partial,out var bp)&&bp!=null,"backpack ToItem property/amount contract supported");
+        result=new Item{uid=new NetworkId{Value=789},text=backpack.ToItem(1).text};RestorePostfix(bp,result);
+        Check(t.store.Facilities[s.Id].ItemUid==789&&t.store.Identify(result.text,out _),"backpack reconstruction migrates carrier once");
+        Check(t.store.Operations.Count==1,"repeated transport/restoration keeps bounded current transition record");
+        var failure=new Tests{store=new Store(Path.Combine(root,"transfer-fail.json"),WorldId())};host=failure;
+        var original=Facility();failure.store.Write(new Dictionary<string,object>{{"facility:"+original.Id,original}});failure.ovens[10]=new Live{Oven=oven,Id=original.Id};
+        var refused=failure.BeginTransfer(new BasePlayer(),oven,"remove");
+        RemoveFinalizer(null,false,refused);
+        Check(failure.store.Facilities[original.Id].Status=="world"&&failure.store.Facilities[original.Id].Revision==original.Revision,"failed remover permissions/payment preserve original entity and revision");
+        var fault=failure.BeginTransfer(new BasePlayer(),oven,"pickup");failure.store.Failed=true;
+        var unmarked=new Item{uid=new NetworkId{Value=999}};
+        Check(!failure.Stamp(fault,unmarked)&&unmarked.text==null,"storage failure grants no portable entitlement");
+        host=t;t.Observe(new Item{uid=new NetworkId{Value=9999},text=result.text});
+        Check(t.store.Facilities[s.Id].Status=="review","duplicate live carrier quarantines facility");
+        host=null;
+    }
