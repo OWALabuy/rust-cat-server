@@ -2,6 +2,8 @@
 
 插件源码：[FurnaceProgression.cs](../../src/plugins/FurnaceProgression.cs)。当前模板默认关闭，所有升级档位为空；先完成代码验证，再讨论并填写正式数值。没有自动部署或运行配置修改。
 
+2026-10-24 已新增独立的 [FurnaceProgression.proposal.json](FurnaceProgression.proposal.json)，按现服经济填写三类设施各 3 档的数值建议，仍为 `Enabled=false`，未获数值确认。原 [FurnaceProgression.json](FurnaceProgression.json) 空模板保持原样。定价理由见[48 号提案](../../docs/design/48-furnace-upgrade-economy.md)，静态证据见[经济快照](economy-evidence-2026-10-24.json)；用 `python3 tools/model-furnace-economy.py` 可重算，不修改运行端。
+
 `Facilities` 分别配置 `furnace`、`furnace.large`、`small.oil.refinery`。每种设施的 `Tracks` 必须包含 `Speed`、`Output`、`Charcoal`，每条是按升级顺序排列的数组，不规定必须为 3 级。大炉和炼油器也显式填写自己的费用，不在代码中默认为小炉的两倍。
 
 每档字段：

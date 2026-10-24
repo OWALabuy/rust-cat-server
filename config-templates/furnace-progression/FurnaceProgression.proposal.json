@@ -1,0 +1,497 @@
+{
+  "Enabled": false,
+  "SchemaVersion": 1,
+  "InteractionDistance": 3.0,
+  "MaximumQueuedCommands": 32,
+  "Facilities": {
+    "furnace": {
+      "Tracks": {
+        "Speed": [
+          {
+            "Id": "speed-1",
+            "Multiplier": 2,
+            "Coins": 75,
+            "Materials": [
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 1000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metalpipe",
+                "Amount": 2,
+                "DisplayName": "金属管"
+              }
+            ]
+          },
+          {
+            "Id": "speed-2",
+            "Multiplier": 5,
+            "Coins": 175,
+            "Materials": [
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 3000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metalpipe",
+                "Amount": 6,
+                "DisplayName": "金属管"
+              }
+            ]
+          },
+          {
+            "Id": "speed-3",
+            "Multiplier": 10,
+            "Coins": 450,
+            "Materials": [
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 8000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metalpipe",
+                "Amount": 16,
+                "DisplayName": "金属管"
+              }
+            ]
+          }
+        ],
+        "Output": [
+          {
+            "Id": "output-1",
+            "Multiplier": 1.1,
+            "Coins": 100,
+            "Materials": [
+              {
+                "Shortname": "metal.refined",
+                "Amount": 10,
+                "DisplayName": "高品质金属"
+              },
+              {
+                "Shortname": "techparts",
+                "Amount": 1,
+                "DisplayName": "科技零件"
+              }
+            ]
+          },
+          {
+            "Id": "output-2",
+            "Multiplier": 1.25,
+            "Coins": 250,
+            "Materials": [
+              {
+                "Shortname": "metal.refined",
+                "Amount": 30,
+                "DisplayName": "高品质金属"
+              },
+              {
+                "Shortname": "techparts",
+                "Amount": 3,
+                "DisplayName": "科技零件"
+              }
+            ]
+          },
+          {
+            "Id": "output-3",
+            "Multiplier": 1.5,
+            "Coins": 650,
+            "Materials": [
+              {
+                "Shortname": "metal.refined",
+                "Amount": 80,
+                "DisplayName": "高品质金属"
+              },
+              {
+                "Shortname": "techparts",
+                "Amount": 8,
+                "DisplayName": "科技零件"
+              }
+            ]
+          }
+        ],
+        "Charcoal": [
+          {
+            "Id": "charcoal-1",
+            "Multiplier": 1.1,
+            "Coins": 5,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 1000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 250,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-2",
+            "Multiplier": 1.25,
+            "Coins": 15,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 3000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 750,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-3",
+            "Multiplier": 1.5,
+            "Coins": 40,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 8000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 2000,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "furnace.large": {
+      "Tracks": {
+        "Speed": [
+          {
+            "Id": "speed-1",
+            "Multiplier": 2,
+            "Coins": 200,
+            "Materials": [
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 3000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metalpipe",
+                "Amount": 6,
+                "DisplayName": "金属管"
+              }
+            ]
+          },
+          {
+            "Id": "speed-2",
+            "Multiplier": 5,
+            "Coins": 500,
+            "Materials": [
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 9000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metalpipe",
+                "Amount": 18,
+                "DisplayName": "金属管"
+              }
+            ]
+          },
+          {
+            "Id": "speed-3",
+            "Multiplier": 10,
+            "Coins": 1300,
+            "Materials": [
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 24000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metalpipe",
+                "Amount": 48,
+                "DisplayName": "金属管"
+              }
+            ]
+          }
+        ],
+        "Output": [
+          {
+            "Id": "output-1",
+            "Multiplier": 1.1,
+            "Coins": 300,
+            "Materials": [
+              {
+                "Shortname": "metal.refined",
+                "Amount": 30,
+                "DisplayName": "高品质金属"
+              },
+              {
+                "Shortname": "techparts",
+                "Amount": 3,
+                "DisplayName": "科技零件"
+              }
+            ]
+          },
+          {
+            "Id": "output-2",
+            "Multiplier": 1.25,
+            "Coins": 750,
+            "Materials": [
+              {
+                "Shortname": "metal.refined",
+                "Amount": 90,
+                "DisplayName": "高品质金属"
+              },
+              {
+                "Shortname": "techparts",
+                "Amount": 9,
+                "DisplayName": "科技零件"
+              }
+            ]
+          },
+          {
+            "Id": "output-3",
+            "Multiplier": 1.5,
+            "Coins": 1950,
+            "Materials": [
+              {
+                "Shortname": "metal.refined",
+                "Amount": 240,
+                "DisplayName": "高品质金属"
+              },
+              {
+                "Shortname": "techparts",
+                "Amount": 24,
+                "DisplayName": "科技零件"
+              }
+            ]
+          }
+        ],
+        "Charcoal": [
+          {
+            "Id": "charcoal-1",
+            "Multiplier": 1.1,
+            "Coins": 5,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 1000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 250,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-2",
+            "Multiplier": 1.25,
+            "Coins": 15,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 3000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 750,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-3",
+            "Multiplier": 1.5,
+            "Coins": 40,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 8000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 2000,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "small.oil.refinery": {
+      "Tracks": {
+        "Speed": [
+          {
+            "Id": "speed-1",
+            "Multiplier": 2,
+            "Coins": 50,
+            "Materials": [
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 1000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metalpipe",
+                "Amount": 2,
+                "DisplayName": "金属管"
+              }
+            ]
+          },
+          {
+            "Id": "speed-2",
+            "Multiplier": 5,
+            "Coins": 125,
+            "Materials": [
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 3000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metalpipe",
+                "Amount": 6,
+                "DisplayName": "金属管"
+              }
+            ]
+          },
+          {
+            "Id": "speed-3",
+            "Multiplier": 10,
+            "Coins": 325,
+            "Materials": [
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 8000,
+                "DisplayName": "金属碎片"
+              },
+              {
+                "Shortname": "metalpipe",
+                "Amount": 16,
+                "DisplayName": "金属管"
+              }
+            ]
+          }
+        ],
+        "Output": [
+          {
+            "Id": "output-1",
+            "Multiplier": 1.1,
+            "Coins": 30,
+            "Materials": [
+              {
+                "Shortname": "metal.refined",
+                "Amount": 5,
+                "DisplayName": "高品质金属"
+              },
+              {
+                "Shortname": "techparts",
+                "Amount": 1,
+                "DisplayName": "科技零件"
+              }
+            ]
+          },
+          {
+            "Id": "output-2",
+            "Multiplier": 1.25,
+            "Coins": 75,
+            "Materials": [
+              {
+                "Shortname": "metal.refined",
+                "Amount": 15,
+                "DisplayName": "高品质金属"
+              },
+              {
+                "Shortname": "techparts",
+                "Amount": 3,
+                "DisplayName": "科技零件"
+              }
+            ]
+          },
+          {
+            "Id": "output-3",
+            "Multiplier": 1.5,
+            "Coins": 195,
+            "Materials": [
+              {
+                "Shortname": "metal.refined",
+                "Amount": 40,
+                "DisplayName": "高品质金属"
+              },
+              {
+                "Shortname": "techparts",
+                "Amount": 8,
+                "DisplayName": "科技零件"
+              }
+            ]
+          }
+        ],
+        "Charcoal": [
+          {
+            "Id": "charcoal-1",
+            "Multiplier": 1.1,
+            "Coins": 10,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 1500,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 375,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-2",
+            "Multiplier": 1.25,
+            "Coins": 25,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 4500,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 1125,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          },
+          {
+            "Id": "charcoal-3",
+            "Multiplier": 1.5,
+            "Coins": 65,
+            "Materials": [
+              {
+                "Shortname": "wood",
+                "Amount": 12000,
+                "DisplayName": "木头"
+              },
+              {
+                "Shortname": "metal.fragments",
+                "Amount": 3000,
+                "DisplayName": "金属碎片"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

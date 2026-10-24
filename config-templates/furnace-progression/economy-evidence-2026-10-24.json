@@ -1,0 +1,168 @@
+{
+  "ObservedAt": "2026-10-24T18:34:48.537596+08:00",
+  "Status": "read-only snapshot, no player/account data; theoretical capacity, not in-game measurement",
+  "Sources": {
+    "Bundles/shared/content.bundle": "216e3e2295de1325832bb75fc00af0bf7dc07a65f39a77d5414219874193ecd4",
+    "Bundles/shared/assetscenes.bundle": "49427feb91fc8a80e344700d2ed4d478847a66924c43b1be01bd8083848d17f3",
+    "Bundles/shared/items.preload.bundle": "19a05c0c2ba11a12408c1e820cc9547051d5ae47a685f89d81c21b763e05ee73",
+    "RustDedicated_Data/Managed/Assembly-CSharp.dll": "3574cadb7ac1e1686abc04c240d2e5eef2d49b652ae1cdad66bef7addb416b3c",
+    "carbon/configs/GUIShop.json": "6f91b2d815991dc69f458b1fc5a45c04537602cc1c7634549da1ab3b9f2657e5",
+    "carbon/configs/NightGather.json": "9ee2f2018a1e56c8c61fd21cc5e1d66f153f87f6f5d9213a22414fa345a508a9",
+    "carbon/configs/DailyRewards.json": "d9ed586da29b7cf9191ada2288afea0bff7f7368ed6a0aa455f7f71302d3760c",
+    "carbon/configs/Economics.json": "31ac7995b50fb83dd50bab970f0e7afafee76ce1568802b808d4f910cd3a1686",
+    "carbon/modules/GatherManager/config.json": "9ef5f79174537e96312861348e029ba63533cb41a20ffdfe138942c156702497"
+  },
+  "Gather": {
+    "Enabled": true,
+    "Night multiplier": 5,
+    "Affected item shortnames": [
+      "wood",
+      "stones",
+      "metal.ore",
+      "sulfur.ore"
+    ]
+  },
+  "GatherManagerEnabled": false,
+  "StartingCoins": 0,
+  "PlantTick": 60,
+  "PlantTickScale": 1,
+  "NativeOvens": {
+    "furnace": {
+      "Prefab": "assets/prefabs/deployable/furnace/furnace.prefab",
+      "SmeltSpeed": 3,
+      "TemperatureC": 1000,
+      "FuelSlots": 1,
+      "InputSlots": 2,
+      "OutputSlots": 3
+    },
+    "furnace.large": {
+      "Prefab": "assets/prefabs/deployable/furnace.large/furnace.large.prefab",
+      "SmeltSpeed": 15,
+      "TemperatureC": 1000,
+      "FuelSlots": 2,
+      "InputSlots": 5,
+      "OutputSlots": 10
+    },
+    "small.oil.refinery": {
+      "Prefab": "assets/prefabs/deployable/oil refinery/refinery_small_deployed.prefab",
+      "SmeltSpeed": 3,
+      "TemperatureC": 1500,
+      "FuelSlots": 1,
+      "InputSlots": 1,
+      "OutputSlots": 3
+    }
+  },
+  "Recipes": {
+    "metal.ore": {
+      "Seconds": 10.0,
+      "BaseOutput": 1.0,
+      "Output": "metal.fragments"
+    },
+    "crude.oil": {
+      "Seconds": 10.0,
+      "BaseOutput": 3.0,
+      "Output": "lowgradefuel"
+    },
+    "hq.metal.ore": {
+      "Seconds": 20.0,
+      "BaseOutput": 1.0,
+      "Output": "metal.refined"
+    },
+    "sulfur.ore": {
+      "Seconds": 5.0,
+      "BaseOutput": 1.0,
+      "Output": "sulfur"
+    }
+  },
+  "WoodFuelAmount": 10.0,
+  "WoodByproductAmount": 1,
+  "WoodByproductDiscardChance": 0.25,
+  "SellPrices": {
+    "wood": 0.0005,
+    "stones": 0.001,
+    "metal.ore": 0.0015,
+    "metal.fragments": 0.002,
+    "sulfur.ore": 0.001,
+    "sulfur": 0.0015,
+    "hq.metal.ore": 0.08,
+    "metal.refined": 0.1,
+    "charcoal": 0.0005,
+    "lowgradefuel": 0.008,
+    "metalpipe": 0.3,
+    "techparts": 1.0,
+    "gears": 0.3,
+    "corn": 0.25,
+    "potato": 0.18,
+    "pumpkin": 0.5,
+    "wheat": 0.25,
+    "cloth": 0.01,
+    "scrap": 0.02
+  },
+  "WoodBuyPrice": 0.02,
+  "CrudeOilSellEnabled": false,
+  "CharcoalBuyEnabled": false,
+  "SignInCoins": [
+    20,
+    25,
+    30,
+    35,
+    40,
+    45,
+    50,
+    75
+  ],
+  "DailyBaseItems": {
+    "wood": 5000,
+    "stones": 5000,
+    "metal.fragments": 3000
+  },
+  "Meteor": {
+    "MinimumMeteors": 7,
+    "MaximumMeteors": 10,
+    "MinimumIntervalMinutes": 90.0,
+    "MaximumIntervalMinutes": 120.0,
+    "MineralWeights": {
+      "stone": 25,
+      "metal": 35,
+      "sulfur": 30,
+      "hqm": 10
+    },
+    "ResourceBudgets": {
+      "stone": [
+        100000,
+        200000,
+        300000
+      ],
+      "metal": [
+        67500,
+        135000,
+        200000
+      ],
+      "sulfur": [
+        100000,
+        200000,
+        300000
+      ],
+      "hqm": [
+        1250,
+        2500,
+        3750
+      ]
+    }
+  },
+  "IncomeScenarios": {
+    "EliteTankSharedCrateSaleMinusTicket": [
+      425,
+      552
+    ],
+    "EliteTankTicket": 180,
+    "EliteTankCrates": 27,
+    "M249ConfirmedTotalCoins": 30000,
+    "HouseholdDailyAvailableCoins": [
+      400,
+      1000,
+      2000
+    ]
+  },
+  "IncomeLimitations": "Tank figures reuse B16 same-day static loot valuation; before ammunition/medical/failures, not measured net income. Daily budgets are sensitivity inputs, not measured player incomes."
+}
