@@ -75,6 +75,10 @@
         s=Facility("packed");s.Levels["Output"]="2026-10-24";s.Fractions["metal.ore"]=0.1234567890123456789012345678m;
         Check(store.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}}),"durable facility append");
         Check(NeedsDiscovery(store),"existing facility requires bounded world recovery");
+        var clockState=Copy(s);clockState.Progress[InputClockKey(2)]=3.25;clockState.Progress[InputClockKey(3)]=7.5;
+        Check(store.Write(new Dictionary<string,object>{{"facility:"+s.Id,clockState}}),"per-item clock backup enters actual durable journal");
+        var clockReload=new Store(data,WorldId());WaitCheckpoint(clockReload);
+        Check(clockReload.Facilities[s.Id].Progress[InputClockKey(2)]==3.25&&clockReload.Facilities[s.Id].Progress[InputClockKey(3)]==7.5,"per-item clocks survive actual cold file replay and checkpoint");
         var op=new Operation{Id=Guid.NewGuid().ToString("N"),Facility=s.Id,Kind="upgrade",Phase="prepared",Fee=123456789.12m,Before=987654321.99m,Target=Copy(s)};
         Check(store.Write(new Dictionary<string,object>{{"operation:"+op.Id,op}}),"durable operation append");
         Check(NeedsDiscovery(store),"facility and payment receipts retain bounded recovery");
@@ -93,6 +97,7 @@
         var io=new Store(Path.Combine(args[0],"io.json"),WorldId());Directory.CreateDirectory(io.Path+".journal");
         Check(!io.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}})&&io.Failed&&io.Facilities.Count==0,"real append failure publishes no state");
         Check(!io.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}}),"write failure remains latched");
+        ParallelChecks();
         PaymentChecks(args[0]);
         BulkPaymentChecks(args[0]);
         TeamChecks(args[0]);
@@ -111,9 +116,10 @@
     sealed class PlayerInventory { public ItemContainer containerMain=new ItemContainer(); public Loot loot=new Loot(); }
     sealed class Loot { public BaseEntity entitySource; }
     sealed class BasePlayer { public ulong userID=42;public string UserIDString=>userID.ToString();public bool IsNpc,Dead,Build=true,IsConnected=true;public bool IsDead()=>Dead;public bool CanBuild()=>Build;public Transform transform=new Transform();public PlayerInventory inventory=new PlayerInventory();public object GetDropPosition()=>null;public object GetDropVelocity()=>null; }
-    sealed class ItemInfo { public string shortname="furnace";public int itemid=10; }
+    sealed class NativeCookable {public float cookTime=10;}
+    sealed class ItemInfo { public string shortname="furnace";public int itemid=10;public NativeCookable ItemModCookable=new NativeCookable(); }
     sealed class ItemContainer { public List<Item> itemList=new List<Item>();public NetworkId uid=new NetworkId{Value=999};public bool Full; }
-    sealed class Item { public ItemInfo info=new ItemInfo(); public NetworkId uid; public string text,name; public ulong skin; public int amount=1,position,blueprintTarget;public float fuel;public object instanceData,contents;public bool hasCondition,Removed,Dropped;public ItemContainer parent;public void MarkDirty(){} public bool IsValid()=>true; public bool IsRemoved()=>Removed;public void RemoveFromContainer(){parent?.itemList.Remove(this);parent=null;}public void Remove(){RemoveFromContainer();Removed=true;}public bool MoveToContainer(ItemContainer target,int pos,bool stack){if(target.Full)return false;RemoveFromContainer();parent=target;position=pos;target.itemList.Add(this);return true;}public void Drop(object p,object v){Dropped=true;} }
+    sealed class Item { public ItemInfo info=new ItemInfo(); public NetworkId uid; public string text,name; public ulong skin; public int amount=1,position,blueprintTarget;public float fuel,cookTimeLeft;public enum Flag{Cooking=1,OnFire=2}private Flag flags;public void SetFlag(Flag flag,bool value){if(value)flags|=flag;else flags&=~flag;}public bool HasFlag(Flag flag)=>(flags&flag)!=0;public object instanceData,contents;public bool hasCondition,Removed,Dropped;public ItemContainer parent;public void MarkDirty(){} public bool IsValid()=>true; public bool IsRemoved()=>Removed;public void RemoveFromContainer(){parent?.itemList.Remove(this);parent=null;}public void Remove(){RemoveFromContainer();Removed=true;}public bool MoveToContainer(ItemContainer target,int pos,bool stack){if(target.Full)return false;RemoveFromContainer();parent=target;position=pos;target.itemList.Add(this);return true;}public void Drop(object p,object v){Dropped=true;} }
     static class ItemManager {
         public static ulong Next=1000;
         public static ItemInfo FindItemDefinition(string s)=>new ItemInfo{shortname=s,itemid=s=="stones"?1:s=="metal.ore"?2:s=="wood"?3:s=="metal.fragments"?4:s=="metal.refined"?5:10};
@@ -166,6 +172,77 @@
     void SendReply(BasePlayer p,string s){}
     bool Put(State s)=>store.Write(new Dictionary<string,object>{{"facility:"+s.Id,s}});
     void Hold(State s,string reason) {var copy=Copy(s);copy.Status="review";Put(copy);}
+    static List<Slot> TwoInputs(float left=10,float right=10,int second=2) => new List<Slot>{
+        new Slot{Uid=1,Id=1,Amount=100,Fuel=1000,Position=0},
+        new Slot{Uid=2,Id=2,Amount=100,CookLeft=left,Position=1},
+        new Slot{Uid=3,Id=second,Amount=100,CookLeft=right,Position=2}};
+    static List<RecipeInput> OreRecipes() => new List<RecipeInput>{new RecipeInput{Input=2,Output=3,Key="metal.ore",Seconds=10,Amount=1,MaxStack=1000000}};
+    static CookPlan Parallel(State state,List<Slot> slots,List<RecipeInput> recipes,double elapsed=2,double nativeSpeed=3,int firstInput=1,int firstOutput=3,int outputSlots=3) => PlanCook(state,slots,recipes,1,1000,1,0,0,0,0,firstInput,firstOutput,outputSlots,elapsed,nativeSpeed);
+    static void ParallelChecks()
+    {
+        var recipes=OreRecipes();var state=Facility();var slots=TwoInputs();CookPlan plan=null;
+        for(int i=0;i<3;i++){plan=Parallel(state,slots,recipes);state=plan.State;slots=plan.Slots;}
+        Check(slots.Where(x=>x.Id==2).All(x=>x.Amount==100&&Math.Abs(x.CookLeft-1)<1e-5),"native small furnace shares 18 paid cooking seconds equally: neither stack completes by six seconds");
+        plan=Parallel(state,slots,recipes,elapsed:1);state=plan.State;slots=plan.Slots;
+        Check(slots.Where(x=>x.Id==2).All(x=>x.Amount==99)&&slots.Single(x=>x.Id==3).Amount==2,"both equal ore stacks finish together after seven seconds instead of draining left first");
+        for(int i=0;i<16;i++){plan=Parallel(state,slots,recipes);state=plan.State;slots=plan.Slots;}
+        plan=Parallel(state,slots,recipes,elapsed:1);state=plan.State;slots=plan.Slots;
+        Check(slots.Where(x=>x.Id==2).All(x=>x.Amount==94)&&slots.Single(x=>x.Id==3).Amount==12,"two stacks preserve native total throughput over forty seconds");
+        var single=TwoInputs();single.RemoveAt(2);var once=Parallel(Facility(),single,recipes,elapsed:1);var twice=Parallel(Facility(),TwoInputs(),recipes,elapsed:1);
+        Check(once.Slots.Single(x=>x.Id==2).CookLeft==7&&twice.Slots.Where(x=>x.Id==2).All(x=>x.CookLeft==8.5f),"two inputs each advance at half a single input's rate");
+        var phases=Parallel(Facility(),TwoInputs(2,8),recipes,elapsed:1);phases=Parallel(phases.State,phases.Slots,recipes,elapsed:1);
+        Check(phases.Slots.Single(x=>x.Uid==2).Amount==99&&phases.Slots.Single(x=>x.Uid==3).Amount==100&&phases.Slots.Single(x=>x.Uid==3).CookLeft==5,"different native item phases advance independently without being synchronized or reset");
+        var mixedRecipes=OreRecipes();mixedRecipes.Add(new RecipeInput{Input=5,Output=6,Key="sulfur.ore",Seconds=5,Amount=1,MaxStack=1000000});
+        var mixedState=Facility();var mixed=TwoInputs(10,5,5);
+        for(int i=0;i<5;i++){plan=Parallel(mixedState,mixed,mixedRecipes);mixedState=plan.State;mixed=plan.Slots;}
+        Check(mixed.Single(x=>x.Id==2).Amount==99&&mixed.Single(x=>x.Id==5).Amount==97,"metal and sulfur share time while respecting distinct native recipe durations");
+        var five=new List<Slot>{new Slot{Uid=1,Id=1,Amount=100,Fuel=1000,Position=0}};
+        for(int i=0;i<5;i++)five.Add(new Slot{Uid=(ulong)(i+2),Id=2,Amount=100,CookLeft=10,Position=i+2});
+        var large=Facility();large.Kind="furnace.large";
+        for(int i=0;i<5;i++){plan=Parallel(large,five,recipes,nativeSpeed:15,firstInput:2,firstOutput:7,outputSlots:10);large=plan.State;five=plan.Slots;}
+        Check(five.Where(x=>x.Id==2).All(x=>x.Amount==97)&&five.Single(x=>x.Id==3).Amount==15,"large and industrial large furnace process all five stacks with native aggregate rate");
+        var uneven=TwoInputs();uneven[1].Amount=1;var unevenState=Facility();
+        for(int i=0;i<3;i++){plan=Parallel(unevenState,uneven,recipes);unevenState=plan.State;uneven=plan.Slots;}
+        plan=Parallel(unevenState,uneven,recipes,elapsed:1);plan=Parallel(plan.State,plan.Slots,recipes);plan=Parallel(plan.State,plan.Slots,recipes);
+        Check(plan.Slots.Count(x=>x.Id==2)==1&&plan.Slots.Single(x=>x.Id==2).Amount==98,"after one stack empties the remaining stack receives the full rate");
+        var legacy=Facility();legacy.Progress["metal.ore"]=6;var oldSlots=TwoInputs(2,2);
+        plan=Parallel(legacy,oldSlots,recipes,elapsed:.2);
+        Check(plan.Slots.Where(x=>x.Id==2).All(x=>x.Amount==100&&Math.Abs(x.CookLeft-6.7f)<1e-5)&&!plan.State.Progress.ContainsKey("metal.ore"),"legacy aggregate credit is split once without cloning stale native timers");
+        plan=Parallel(plan.State,plan.Slots,recipes,elapsed:.2);
+        Check(plan.Slots.Where(x=>x.Id==2).All(x=>Math.Abs(x.CookLeft-6.4f)<1e-5),"subsequent steps use native per-item time without replaying migrated credit");
+        var full=TwoInputs(1,1);full.Add(new Slot{Uid=4,Id=3,Amount=1000000,Position=3});full.Add(new Slot{Uid=5,Id=999,Amount=1,Position=4});full.Add(new Slot{Uid=6,Id=998,Amount=1,Position=5});
+        Check(Parallel(Facility(),full,recipes,elapsed:1)==null&&full[1].CookLeft==1&&full[2].CookLeft==1&&full[0].Fuel==1000,"full output leaves both original timers and fuel untouched");
+        var limited=TwoInputs();limited[0].Amount=1;limited[0].Fuel=.5f;plan=Parallel(Facility(),limited,recipes);
+        Check(plan.Exhausted&&plan.Slots.Where(x=>x.Id==2).All(x=>x.Amount==100&&x.CookLeft==9.25f),"fuel exhaustion limits both stacks to the same actually funded time");
+        var fast=Facility();fast.Multipliers["Speed"]=1000;var fastSlots=new List<Slot>{new Slot{Uid=1,Id=1,Amount=100,Fuel=1000,Position=0}};
+        for(int i=0;i<5;i++)fastSlots.Add(new Slot{Uid=(ulong)(i+2),Id=2,Amount=100,CookLeft=0,Position=i+2});
+        plan=Parallel(fast,fastSlots,recipes,nativeSpeed:15,firstInput:2,firstOutput:7,outputSlots:10);
+        Check(plan!=null&&plan.Slots.Where(x=>x.Id==2).Select(x=>x.Amount).Distinct().Count()==1&&500-plan.Slots.Where(x=>x.Id==2).Sum(x=>x.Amount)<=MaximumUnits,"high speed bounds all-stack work without starving the rightmost input");
+        var inventory=new ItemContainer();var fuel=ItemManager.CreateByItemID(1,100);fuel.fuel=1000;fuel.MoveToContainer(inventory,0,false);
+        var a=ItemManager.CreateByItemID(2,100);a.cookTimeLeft=10;a.MoveToContainer(inventory,1,false);
+        var b=ItemManager.CreateByItemID(2,100);b.cookTimeLeft=8;b.MoveToContainer(inventory,2,false);
+        var oven=new BaseOven{inventory=inventory};string before=InventoryHash(oven);a.cookTimeLeft=9;Check(InventoryHash(oven)==before,"native timers do not change the existing persisted inventory-hash schema");a.cookTimeLeft=10;
+        plan=Parallel(Facility(),Capture(inventory),recipes);ApplySlots(inventory,plan.Slots);
+        Check(a.cookTimeLeft==7&&b.cookTimeLeft==5&&a.HasFlag(Item.Flag.Cooking)&&b.HasFlag(Item.Flag.Cooking)&&fuel.HasFlag(Item.Flag.OnFire),"production application updates native timers and cooking flags on both input objects");
+        var other=new ItemContainer();var otherFuel=ItemManager.CreateByItemID(1,100);otherFuel.fuel=1000;otherFuel.MoveToContainer(other,0,false);b.MoveToContainer(other,1,false);
+        var moved=Parallel(Facility(),Capture(other),recipes,elapsed:1);ApplySlots(other,moved.Slots);
+        Check(b.cookTimeLeft==2,"moving an input to another oven retains its native partial progress");
+        b.MoveToContainer(inventory,2,false);var returned=Parallel(plan.State,Capture(inventory),recipes,elapsed:.5);
+        Check(Math.Abs(returned.Slots.Single(x=>x.Uid==b.uid.Value).CookLeft-1.25f)<1e-5,"moving back to an older facility cannot replay a stale per-entity input timer");
+        ApplySlots(inventory,returned.Slots);
+        a.cookTimeLeft=10;b.cookTimeLeft=10;RestoreCookTimes(inventory,returned.State,1,3);
+        Check(a.cookTimeLeft==6.25f&&b.cookTimeLeft==1.25f,"matched save-bank timers restore after native Item.Load reinitializes cookable items");
+        var invalid=Copy(returned.State);invalid.Progress[InputClockKey(a.uid.Value)]=11;
+        Reject(()=>RestoreCookTimes(inventory,invalid,1,3),"invalid restored time outside the item's recipe is rejected");
+        b.MoveToContainer(other,1,false);var pruned=Parallel(returned.State,Capture(inventory),recipes,elapsed:.1);
+        Check(!pruned.State.Progress.ContainsKey(InputClockKey(b.uid.Value))&&pruned.State.Progress.Count==1,"active item-clock backup is pruned to current inputs instead of retaining history");
+        a.cookTimeLeft=4;b.cookTimeLeft=1;
+        var captured=CaptureCookTimes(inventory,returned.State.Progress,1,3);
+        Check(captured[InputClockKey(a.uid.Value)]==4&&!captured.ContainsKey(InputClockKey(b.uid.Value)),"native save capture reads current item clocks after external moves instead of stale facility backups");
+        var capacity=Facility();for(int i=0;i<5;i++)capacity.Progress[InputClockKey((ulong)i+1)]=1;capacity.Progress["metal.ore"]=1;capacity.Progress["sulfur.ore"]=1;capacity.Progress["hq.metal.ore"]=1;
+        ValidateState(capacity);Check(true,"five item clocks plus three pending legacy recipe credits fit bounded schema");
+        capacity.Progress["extra"]=1;Reject(()=>ValidateState(capacity),"unbounded clock history rejected");
+    }
     static void PaymentChecks(string root)
     {
         string dir=Path.Combine(root,"payments");Directory.CreateDirectory(dir);Interface.Oxide.DataDirectory=dir;

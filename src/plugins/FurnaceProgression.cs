@@ -16,7 +16,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("FurnaceProgression", "OWALabuy", "0.2.1")]
+    [Info("FurnaceProgression", "OWALabuy", "0.2.2")]
     [Description("Configurable per-facility production progression with portable identities.")]
     public sealed class FurnaceProgression : RustPlugin
     {
@@ -134,6 +134,10 @@ namespace Oxide.Plugins
             public string Text, Name;
             public float Fuel;
             public bool Eligible = true;
+            // Native Item owns this timer and Rust saves it as ProtoBuf.Item.cooktime.
+            // Exclude transient simulation fields from existing receipt/hash serialization.
+            [JsonIgnore] public float CookLeft = float.NaN;
+            [JsonIgnore] public bool Cooking, Burning;
         }
         private sealed class Bank
         {
@@ -315,7 +319,7 @@ namespace Oxide.Plugins
         {
             if (s == null || !Guid.TryParseExact(s.Id, "N", out _) || Kind(s.Kind) == null || s.Revision < 1 || s.Levels == null || s.Multipliers == null || s.Fractions == null || s.Progress == null || s.Banks == null || s.Banks.Count > 2 || s.FuelOrdinal < 0 || !new[] { "world", "packed", "review", "retired" }.Contains(s.Status)) throw new InvalidDataException("Invalid facility");
             foreach (var p in s.Multipliers) if (!Routes.Contains(p.Key) || p.Value < 1 || p.Value > 1000) throw new InvalidDataException("Invalid multiplier");
-            if (s.Fractions.Count > 4 || s.Progress.Count > 4) throw new InvalidDataException("Recipe state capacity");
+            if (s.Fractions.Count > 4 || s.Progress.Count > 8) throw new InvalidDataException("Recipe state capacity");
             foreach (var p in s.Fractions) if (p.Value < 0 || p.Value >= 1) throw new InvalidDataException("Invalid fraction");
             foreach (var p in s.Progress) if (double.IsNaN(p.Value) || double.IsInfinity(p.Value) || p.Value < 0 || p.Value > 86400) throw new InvalidDataException("Invalid progress");
         }
@@ -626,6 +630,8 @@ namespace Oxide.Plugins
                     else { var updated = Copy(s); updated.Fractions = Copy(banks[0].Fractions); updated.Progress = Copy(banks[0].Progress); updated.FuelOrdinal = banks[0].FuelOrdinal; updated.Fingerprint = hash; Put(updated); }
                 }
             }
+            if (coldStart && store.Facilities.TryGetValue(s.Id, out var recovered) && recovered.Status == "world")
+                RestoreCookTimes(oven.inventory, recovered, oven.fuelSlots, oven.fuelSlots + oven.inputSlots);
             Track(oven, s.Id);
         }
         private void Track(BaseOven oven, string id)
@@ -653,7 +659,7 @@ namespace Oxide.Plugins
             {
                 metadata = checked(metadata + (i.text?.Length ?? 0) + (i.name?.Length ?? 0));
                 if (metadata > 8192) throw new InvalidDataException("Inventory metadata capacity");
-                result.Add(new Slot { Uid = i.uid.Value, Id = i.info.itemid, Amount = i.amount, Position = i.position, Fuel = i.fuel, Skin = i.skin, Text = i.text, Name = i.name, Eligible = Plain(i) });
+                result.Add(new Slot { Uid = i.uid.Value, Id = i.info.itemid, Amount = i.amount, Position = i.position, Fuel = i.fuel, Skin = i.skin, Text = i.text, Name = i.name, Eligible = Plain(i), CookLeft = i.cookTimeLeft });
             }
             result.Sort((a,b) => a.Position.CompareTo(b.Position)); return result;
         }
@@ -704,7 +710,7 @@ namespace Oxide.Plugins
         {
             var h = host; if (h == null || !__0.forDisk || !h.Current()) return;
             var s = h.StateOf(__instance); if (s == null || s.Status != "world") return;
-            var b = new Bank { Hash = InventoryHash(__instance), Fractions = Copy(s.Fractions), Progress = Copy(s.Progress), FuelOrdinal = s.FuelOrdinal };
+            var b = new Bank { Hash = InventoryHash(__instance), Fractions = Copy(s.Fractions), Progress = CaptureCookTimes(__instance.inventory, s.Progress, __instance.fuelSlots, __instance.fuelSlots + __instance.inputSlots), FuelOrdinal = s.FuelOrdinal };
             if (!h.pendingBanks.TryGetValue(s.Id, out var banks))
             {
                 if (h.pendingBanks.Count >= MaximumFacilities) { h.store.Failed = true; return; }
@@ -714,6 +720,30 @@ namespace Oxide.Plugins
         }
         private sealed class RecipeInput { public int Input, Output, MaxStack; public string Key; public double Seconds; public decimal Amount; }
         private sealed class CookPlan { public State State; public List<Slot> Slots; public bool Exhausted; }
+        private static string InputClockKey(ulong uid) => "item:" + uid.ToString(CultureInfo.InvariantCulture);
+        private static Dictionary<string, double> CaptureCookTimes(ItemContainer inventory, Dictionary<string, double> previous, int firstInput, int firstOutput)
+        {
+            var clocks = new Dictionary<string, double>(previous);
+            foreach (string key in clocks.Keys.Where(k => k.StartsWith("item:", StringComparison.Ordinal)).ToArray()) clocks.Remove(key);
+            foreach (var item in inventory.itemList)
+            {
+                if (item.position < firstInput || item.position >= firstOutput || !Plain(item)) continue;
+                var recipe = item.info.ItemModCookable;
+                if (recipe == null || float.IsNaN(item.cookTimeLeft) || float.IsInfinity(item.cookTimeLeft) || item.cookTimeLeft < 0 || item.cookTimeLeft > recipe.cookTime) continue;
+                clocks[InputClockKey(item.uid.Value)] = item.cookTimeLeft;
+            }
+            return clocks;
+        }
+        private static void RestoreCookTimes(ItemContainer inventory, State state, int firstInput, int firstOutput)
+        {
+            foreach (var item in inventory.itemList)
+            {
+                if (item.position < firstInput || item.position >= firstOutput || !Plain(item) || !state.Progress.TryGetValue(InputClockKey(item.uid.Value), out double left)) continue;
+                var recipe = item.info.ItemModCookable;
+                if (recipe == null || double.IsNaN(left) || double.IsInfinity(left) || left < 0 || left > recipe.cookTime) throw new InvalidDataException("Invalid saved item cook time");
+                item.cookTimeLeft = (float)left; item.MarkDirty();
+            }
+        }
         private static decimal Gain(State s, string route) => s.Multipliers.TryGetValue(route, out var gain) ? gain : 1m;
         private static uint Draw(string id, long ordinal)
         {
@@ -730,14 +760,19 @@ namespace Oxide.Plugins
         {
             if (source == null || source.Count > MaximumItems || recipes.Count > 3 || elapsed <= 0 || elapsed > 2 || fuelAmount <= 0 || burnRate <= 0 || outputSlots < 1 || outputSlots > MaximumItems) return null;
             var s = Copy(original); var slots = Copy(source);
+            foreach (string key in s.Progress.Keys.Where(k => k.StartsWith("item:", StringComparison.Ordinal)).ToArray()) s.Progress.Remove(key);
+            for (int i = 0; i < slots.Count; i++) slots[i].CookLeft = source[i].CookLeft;
+            int count = 0;
+            foreach (var r in recipes) count += slots.Count(x => x.Id == r.Input && x.Amount > 0 && x.Eligible && x.Position >= firstInput && x.Position < firstOutput);
+            if (count >= MaximumUnits) return null;
             var fuel = slots.FirstOrDefault(x => x.Id == fuelId && x.Amount > 0 && x.Position < firstInput && x.Eligible);
             if (fuel == null) return new CookPlan { State = s, Slots = slots, Exhausted = true };
             double speed = (double)Gain(s, "Speed");
             double initialFuel = fuel.Fuel > 0 ? fuel.Fuel : fuelAmount;
             double available = initialFuel + (Math.Min(fuel.Amount, MaximumUnits) - 1) * fuelAmount;
             double dt = Math.Min(elapsed, available / (burnRate * speed));
-            if (recipes.Count > 0 && nativeSpeed > 0)
-                dt = Math.Min(dt, (MaximumUnits - recipes.Count) * recipes.Min(r => r.Seconds) / (nativeSpeed * speed));
+            if (count > 0 && nativeSpeed > 0)
+                dt = Math.Min(dt, (MaximumUnits - count) * recipes.Min(r => r.Seconds) / (nativeSpeed * speed));
             double need = dt * burnRate * speed;
             double remainingFuel = initialFuel; int burned = 0, charcoal = 0;
             while (need > 1e-9 && fuel.Amount > 0 && burned < MaximumUnits)
@@ -751,25 +786,35 @@ namespace Oxide.Plugins
                     remainingFuel = fuelAmount;
                 }
             }
-            fuel.Fuel = (float)remainingFuel;
-            int count = 0;
-            foreach (var r in recipes) count += slots.Count(x => x.Id == r.Input && x.Amount > 0 && x.Eligible && x.Position >= firstInput && x.Position < firstOutput);
+            fuel.Fuel = (float)remainingFuel; fuel.Burning = true;
             var outputs = new Dictionary<int, int>(); var stackLimits = new Dictionary<int, int>();
+            double perStackTime = count == 0 ? 0 : dt * nativeSpeed * speed / count;
             int work = 0;
             foreach (var r in recipes)
             {
                 int stacks = slots.Count(x => x.Id == r.Input && x.Amount > 0 && x.Eligible && x.Position >= firstInput && x.Position < firstOutput);
-                if (stacks == 0 || count == 0) continue;
-                double progress = (s.Progress.TryGetValue(r.Key, out var prior) ? prior : 0) + dt * nativeSpeed * speed * stacks / count;
-                long availableInput = 0; foreach (var slot in slots) if (slot.Id == r.Input && slot.Eligible && slot.Position >= firstInput && slot.Position < firstOutput) availableInput += slot.Amount;
-                int units = (int)Math.Min(Math.Min(Math.Floor(progress / r.Seconds), availableInput), MaximumUnits - work);
-                progress -= units * r.Seconds;
-                // Bounded backlog; unused processing time never bypasses fuel on a later input.
-                s.Progress[r.Key] = Math.Min(progress, r.Seconds);
-                if (units < 1) continue;
-                work += units; int left = units;
-                foreach (var slot in slots) if (slot.Id == r.Input && slot.Eligible && slot.Position >= firstInput && slot.Position < firstOutput && left > 0) { int n = Math.Min(slot.Amount, left); slot.Amount -= n; left -= n; }
-                int amount = Whole(s, r.Key, units * r.Amount * Gain(s, "Output"));
+                if (stacks == 0) continue;
+                bool legacy = s.Progress.TryGetValue(r.Key, out var credit);
+                // Old releases accumulated paid time by recipe. Split it once, never clone
+                // it onto every stack or combine it with their stale pre-upgrade timers.
+                double legacyPerStack = legacy ? Math.Min(credit, r.Seconds) / stacks : 0;
+                int cooked = 0;
+                foreach (var slot in slots)
+                {
+                    if (slot.Id != r.Input || slot.Amount <= 0 || !slot.Eligible || slot.Position < firstInput || slot.Position >= firstOutput) continue;
+                    double left = legacy || float.IsNaN(slot.CookLeft) || float.IsInfinity(slot.CookLeft) || slot.CookLeft < 0
+                        ? r.Seconds : Math.Min(slot.CookLeft, r.Seconds);
+                    left -= legacyPerStack + perStackTime;
+                    int due = left <= 0 ? 1 + (int)Math.Floor(-left / r.Seconds) : 0;
+                    int units = Math.Min(slot.Amount, Math.Min(due, MaximumUnits - work));
+                    if (units < due && units < slot.Amount) return null;
+                    slot.CookLeft = (float)(due == 0 ? left : r.Seconds - (-left % r.Seconds));
+                    slot.Cooking = true; slot.Amount -= units; work += units; cooked += units;
+                    if (slot.Amount > 0) s.Progress[InputClockKey(slot.Uid)] = slot.CookLeft;
+                }
+                s.Progress.Remove(r.Key);
+                if (cooked < 1) continue;
+                int amount = Whole(s, r.Key, cooked * r.Amount * Gain(s, "Output"));
                 outputs[r.Output] = checked((outputs.TryGetValue(r.Output, out var old) ? old : 0) + amount); stackLimits[r.Output] = r.MaxStack;
             }
             if (charcoal > 0) { outputs[charcoalId] = charcoal; stackLimits[charcoalId] = charcoalMax; }
@@ -836,7 +881,13 @@ namespace Oxide.Plugins
                     if (actual == null) throw new IOException("Output creation failed");
                     if (!actual.MoveToContainer(inventory, slot.Position, false)) { actual.Remove(); throw new IOException("Output rejected"); }
                 }
-                else { actual.amount = slot.Amount; actual.fuel = slot.Fuel; actual.MarkDirty(); }
+                else
+                {
+                    actual.amount = slot.Amount; actual.fuel = slot.Fuel;
+                    if (slot.Cooking) { actual.cookTimeLeft = slot.CookLeft; actual.SetFlag(Item.Flag.Cooking, true); }
+                    if (slot.Burning) actual.SetFlag(Item.Flag.OnFire, true);
+                    actual.MarkDirty();
+                }
             }
             foreach (var item in items) if (!desired.Any(x => x.Uid == item.uid.Value)) item.Remove();
         }
@@ -1235,7 +1286,7 @@ namespace Oxide.Plugins
             }
             if (action != "accept-current" || live?.Oven == null || live.Oven.IsDestroyed) { arg.ReplyWith("Use furnaceprogression.inspect, reconcile receipts/items/accounts, then resolve <facility> accept-current or accept-held <player>. No automatic replay/refund."); return; }
             if (commands.Count >= settings.MaximumQueuedCommands) return;
-            commands.Enqueue(() => { var copy = Copy(store.Facilities[id]); copy.Status = "world"; copy.Fingerprint = InventoryHash(live.Oven); if (Put(copy)) PrintWarning("Administrator accepted current inventory for " + id); });
+            commands.Enqueue(() => { var copy = Copy(store.Facilities[id]); copy.Status = "world"; copy.Fingerprint = InventoryHash(live.Oven); copy.Progress = CaptureCookTimes(live.Oven.inventory, new Dictionary<string, double>(), live.Oven.fuelSlots, live.Oven.fuelSlots + live.Oven.inputSlots); if (Put(copy)) PrintWarning("Administrator accepted current inventory for " + id); });
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.

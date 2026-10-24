@@ -32,6 +32,7 @@
 ```sh
 python3 tools/test-furnace-progression.py
 python3 tools/test-furnace-ui.py
+python3 tools/test-furnace-native-contracts.py
 python3 tools/preview-furnace-progression.py --png /tmp/furnace-progression-ui.png
 ```
 
@@ -40,3 +41,5 @@ python3 tools/preview-furnace-progression.py --png /tmp/furnace-progression-ui.p
 0.2.0 的界面和玩家提示使用语言表，支持 en/zh/zh-CN，跟随 Oxide/Carbon 玩家语言；服务器默认语言未改。运行语言文件由插件注册，管理员可按标准语言目录编辑。费用材料使用原生物品图标和数量，`DisplayName` 不再作为界面长费用串。
 
 0.2.1 支持工业大炉原生物品/prefab `industrial.furnace.large`，统一读取 `furnace.large` 的曲线，不新增第四套费用。工业炉拾取/普通拆除保留工业物品类型与升级数据；电炉不在本插件范围。0.2.0 的按钮 payload 曾触发客户端 AddUI 闪退，已改用官方 CUI 父子结构，详见部署记录。
+
+0.2.2 修正同种矿左侧串行扣除：所有有效输入堆独立推进，均分整炉总加工时间，旧聚合进度守恒迁移一次。级数、猫币、材料与倍率不变，详见开发记录。
