@@ -8,19 +8,23 @@ from pathlib import Path
 # Confirmed: cap at 20x; one main gun plus donors fits 24 base main slots.
 # Current donor schedule is confirmed for first trial; fees remain a proposal.
 MAIN_SLOTS = 24
-LEVELS = ((2, 2, 300), (3, 4, 500), (4, 6, 900), (5, 8, 1300),
-          (6, 10, 2000), (8, 14, 3000), (10, 18, 4000), (12, 22, 6000),
-          (15, 23, 10000), (20, 23, 20000))
+LEVELS = ((2, 2, 300), (3, 4, 500), (4, 6, 700), (5, 8, 1000),
+          (6, 10, 1500), (8, 14, 1800), (10, 18, 2200), (12, 22, 3000),
+          (15, 23, 5000), (20, 23, 14000))
 SCENARIOS = (("中等预算", 400, 3), ("活跃预算", 1000, 6), ("高预算", 2000, 12))
 
 
-def simulate(daily_coins, daily_guns, combat_share=0.6, horizon=14, start_delay=1):
+def simulate(daily_coins, daily_guns, combat_share=0.6, horizon=14, start_delay=1,
+             team_members=1):
     """Continuous expected-value model; guns may be fractional, never real items.
 
     Daily coin budget is after tickets, supplies and other planned purchases,
     with all donor M249 retained. Multipliers only shorten the combat portion
     of the acquisition loop. Both acquisition rates share that speedup, an
     intentionally optimistic feedback case; fixed cooldowns are not bypassed.
+    Budgets are totals for the team, not multiplied by member count. Each event
+    equips every member at that level; concentrating resources on one gun can
+    produce different timing. One starting main gun per member is assumed.
     """
     values = (daily_coins, daily_guns, combat_share, horizon, start_delay)
     if not all(math.isfinite(v) for v in values):
@@ -29,6 +33,8 @@ def simulate(daily_coins, daily_guns, combat_share=0.6, horizon=14, start_delay=
         raise ValueError("Budgets must be nonnegative and combat share in [0,1]")
     if not 0 <= start_delay <= horizon or horizon <= 0:
         raise ValueError("Require 0 <= start delay <= horizon and horizon > 0")
+    if isinstance(team_members, bool) or not isinstance(team_members, int) or team_members < 1:
+        raise ValueError("Team members must be a positive integer")
     t, coins, guns, damage = start_delay, 0.0, 0.0, 1
     earned_coins = earned_guns = 0.0
     spent_coins = spent_guns = 0
@@ -43,6 +49,8 @@ def simulate(daily_coins, daily_guns, combat_share=0.6, horizon=14, start_delay=
         earned_guns += dg
 
     for next_damage, fee_guns, fee_coins in LEVELS:
+        fee_guns *= team_members
+        fee_coins *= team_members
         speed = 1 / (1 - combat_share + combat_share / damage)
         coin_wait = (max(0, fee_coins - coins) / (daily_coins * speed)
                      if daily_coins else math.inf)
@@ -68,7 +76,7 @@ def simulate(daily_coins, daily_guns, combat_share=0.6, horizon=14, start_delay=
     assert math.isclose(earned_coins, spent_coins + coins, abs_tol=1e-6)
     assert math.isclose(earned_guns, spent_guns + guns, abs_tol=1e-6)
     assert coins >= -1e-6 and guns >= -1e-6
-    return dict(daily_coins=daily_coins, daily_guns=daily_guns,
+    return dict(daily_coins=daily_coins, daily_guns=daily_guns, team_members=team_members,
                 combat_share=combat_share, horizon=horizon, start_delay=start_delay,
                 events=events, final_multiplier=damage, spent_coins=spent_coins,
                 spent_guns=spent_guns, earned_coins=earned_coins,
@@ -106,7 +114,7 @@ def costs():
 
 def self_check():
     assert sum(g for _, g, _ in LEVELS) == 130
-    assert sum(c for _, _, c in LEVELS) == 48000
+    assert sum(c for _, _, c in LEVELS) == 30000
     assert all(1 + guns <= MAIN_SLOTS for _, guns, _ in LEVELS)
     assert LEVELS[-1][0] == 20
     assert simulate(1000000, 1000000)["final_multiplier"] == 20
@@ -115,8 +123,15 @@ def self_check():
     assert simulate(400, 3, horizon=1)["spent_guns"] == 0
     plain = simulate(1000, 6, combat_share=0)
     assert math.isclose(plain["events"][0]["day"], 1 + 2 / 6)
-    assert math.isclose(plain["events"][6]["day"], 1 + 12000 / 1000)
+    assert math.isclose(plain["events"][6]["day"], 1 + 62 / 6)
     assert plain["final_multiplier"] == 10
+    pooled = simulate(4000, 24, combat_share=0, team_members=4)
+    assert pooled["final_multiplier"] == plain["final_multiplier"]
+    for single, team in zip(plain["events"], pooled["events"]):
+        assert math.isclose(single["day"], team["day"])
+        assert team["coins"] == single["coins"] * 4
+        assert team["guns"] == single["guns"] * 4
+    assert simulate(1000, 6, combat_share=0, team_members=4)["final_multiplier"] == 4
     assert math.isclose(chance_at_least(1, 1), 1 / 12)
     assert math.isclose(chance_at_least(27, 1), 1 - (11 / 12) ** 27)
     for c, g in ((0, 0), (200, 1.5), (400, 3), (1000, 6), (2000, 12), (2500, 15)):
@@ -149,7 +164,8 @@ def chart(path, results):
         end = result["horizon"]
         days = [0, result["start_delay"]] + [e["day"] for e in events] + [end]
         multipliers = [1, 1] + [e["multiplier"] for e in events] + [result["final_multiplier"]]
-        label = f'{result["name"]}：起始 {result["daily_coins"]} 币和 {result["daily_guns"]} 把/天'
+        scope = f'{result["team_members"]}人全队' if result["team_members"] > 1 else '单人'
+        label = f'{result["name"]}（{scope}）：起始 {result["daily_coins"]} 币和 {result["daily_guns"]} 把/天'
         axes[0].step(days, multipliers, where="post", color=color, label=label)
         for ax, key, spent, earned in ((axes[1], "coins", "spent_coins", "earned_coins"),
                                       (axes[2], "guns", "spent_guns", "earned_guns")):
@@ -184,15 +200,18 @@ def main():
     parser.add_argument("--combat-share", type=float, default=0.6)
     parser.add_argument("--daily-coins", type=float)
     parser.add_argument("--daily-m249", type=float)
+    parser.add_argument("--team-members", type=int, default=1,
+                        help="Equip every member; daily budgets are shared team totals")
     args = parser.parse_args()
     if args.self_check:
         self_check()
-        print("PASS: cost totals, 24-slot input limit, 20x cap, conservation, milestones, feedback and binomial tails")
+        print("PASS: cost totals, 24-slot input limit, 20x cap, conservation, shared team budgets, milestones, feedback and binomial tails")
         return
     if (args.daily_coins is None) != (args.daily_m249 is None):
         parser.error("Supply both --daily-coins and --daily-m249")
     scenarios = SCENARIOS if args.daily_coins is None else (("自定义预算", args.daily_coins, args.daily_m249),)
-    results = [dict(name=name, **simulate(c, g, args.combat_share)) for name, c, g in scenarios]
+    results = [dict(name=name, **simulate(c, g, args.combat_share, team_members=args.team_members))
+               for name, c, g in scenarios]
     if args.chart:
         if args.combat_share != 0.6:
             parser.error("The annotated reference chart uses --combat-share 0.6")
