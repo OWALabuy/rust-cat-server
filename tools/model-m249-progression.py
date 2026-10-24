@@ -8,9 +8,9 @@ from pathlib import Path
 # Confirmed: cap at 20x; one main gun plus donors fits 24 base main slots.
 # Current donor schedule is confirmed for first trial; fees remain a proposal.
 MAIN_SLOTS = 24
-LEVELS = ((2, 2, 300), (3, 4, 500), (4, 6, 800), (5, 8, 1200),
-          (6, 10, 1800), (8, 14, 2600), (10, 18, 3600), (12, 22, 4500),
-          (15, 23, 5500), (20, 23, 6500))
+LEVELS = ((2, 2, 300), (3, 4, 500), (4, 6, 900), (5, 8, 1300),
+          (6, 10, 2000), (8, 14, 3000), (10, 18, 4000), (12, 22, 6000),
+          (15, 23, 10000), (20, 23, 20000))
 SCENARIOS = (("中等预算", 400, 3), ("活跃预算", 1000, 6), ("高预算", 2000, 12))
 
 
@@ -106,7 +106,7 @@ def costs():
 
 def self_check():
     assert sum(g for _, g, _ in LEVELS) == 130
-    assert sum(c for _, _, c in LEVELS) == 27300
+    assert sum(c for _, _, c in LEVELS) == 48000
     assert all(1 + guns <= MAIN_SLOTS for _, guns, _ in LEVELS)
     assert LEVELS[-1][0] == 20
     assert simulate(1000000, 1000000)["final_multiplier"] == 20
@@ -115,7 +115,7 @@ def self_check():
     assert simulate(400, 3, horizon=1)["spent_guns"] == 0
     plain = simulate(1000, 6, combat_share=0)
     assert math.isclose(plain["events"][0]["day"], 1 + 2 / 6)
-    assert math.isclose(plain["events"][6]["day"], 1 + 10800 / 1000)
+    assert math.isclose(plain["events"][6]["day"], 1 + 12000 / 1000)
     assert plain["final_multiplier"] == 10
     assert math.isclose(chance_at_least(1, 1), 1 / 12)
     assert math.isclose(chance_at_least(27, 1), 1 - (11 / 12) ** 27)
