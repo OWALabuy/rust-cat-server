@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("M249Forge", "OWALabuy", "0.2.1")]
+    [Info("M249Forge", "OWALabuy", "0.2.2")]
     [Description("Per-weapon M249 progression at tier-three workbenches.")]
     public class M249Forge : RustPlugin
     {
@@ -50,7 +50,8 @@ namespace Oxide.Plugins
         private readonly Queue<Shot> shotExpiry = new Queue<Shot>();
         private readonly ConditionalWeakTable<HitInfo, DamageStamp> damageStamps = new ConditionalWeakTable<HitInfo, DamageStamp>();
         private int lastWorkFrame = -1;
-        private long inputVisits, damageLookups, bankBytes, startupVisits, startupWaits;
+        private long inputVisits, damageLookups, bankBytes, startupVisits, startupWaits, lootSignals, nativeBenchOpens, entryDraws, workbenchUsePresses;
+        private readonly Dictionary<ulong,float> lastWorkbenchUse = new Dictionary<ulong,float>();
         private double maxWorkMs, maxBankMs, maxStartupMs;
 
         private sealed class Settings { public bool Enabled = false; public float WorkbenchDistance = 3f; }
@@ -382,6 +383,7 @@ namespace Oxide.Plugins
                 if (!store.NeedsStartupScan) { ready = true; Puts("Forge indexed; empty ledger, no world scan required; enabled=" + settings.Enabled); }
                 else { startup = BaseNetworkable.serverEntities.GetEnumerator(); NextTick(ScanStartup); }
                 timer.Every(1f, () => { ExpireShots(); CheckViews(); });
+                foreach(var p in BasePlayer.activePlayerList)if(p.inventory?.loot?.entitySource is Workbench b)AttachWorkbench(p,b);
             }
             catch (Exception e) { ready = false; patches?.UnpatchAll(PatchId); PrintError("Forge initialization closed: " + e); }
         }
@@ -466,18 +468,54 @@ namespace Oxide.Plugins
             if (persist && !store.Failed && store.Progress.TryGetValue(p.Id, out var s) && s.Phase != "review") store.Step(p.Id, "review", s.Index, why);
             if(added&&persist)PrintWarning("Upgrade requires review: " + p.Id + "; " + why);
         }
-        private bool BenchAccess(BasePlayer p, Workbench b)
+        private bool BenchReach(BasePlayer p, Workbench b)
         {
             return Available() && p != null && p.IsConnected && !p.IsNpc && !p.IsDead() && p.CanInteract() && p.CanBuild() && b != null && !b.IsDestroyed && b.Workbenchlevel == 3 && !b.Static &&
-                Vector3.SqrMagnitude(p.transform.position - b.transform.position) <= settings.WorkbenchDistance * settings.WorkbenchDistance && ReferenceEquals(p.inventory?.loot?.entitySource, b);
+                Vector3.SqrMagnitude(p.transform.position - b.transform.position) <= settings.WorkbenchDistance * settings.WorkbenchDistance;
+        }
+        private bool BenchAccess(BasePlayer p, Workbench b) => BenchReach(p,b) && ReferenceEquals(p.inventory?.loot?.entitySource,b);
+        private bool TryLookWorkbench(BasePlayer p, out Workbench bench)
+        {
+            bench=null;
+            if(p?.eyes==null||!Physics.Raycast(p.eyes.HeadRay(),out var hit,settings.WorkbenchDistance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return false;
+            bench=hit.GetEntity() as Workbench;
+            return bench!=null&&bench.Workbenchlevel==3;
+        }
+        private void OnPlayerInput(BasePlayer p, InputState input)
+        {
+            if(input==null||!input.WasJustPressed(BUTTON.USE)||p==null||p.IsNpc||!Available())return;
+            if(lastWorkbenchUse.TryGetValue(p.userID,out var last)&&Time.realtimeSinceStartup-last<.5f)return;
+            if(!TryLookWorkbench(p,out var bench)||!BenchReach(p,bench))return;
+            lastWorkbenchUse[p.userID]=Time.realtimeSinceStartup;workbenchUsePresses++;
+            QueueWorkbenchUse(p,bench);
+        }
+        private void QueueWorkbenchUse(BasePlayer p, Workbench bench) => timer.Once(.15f,()=>CompleteWorkbenchUse(p,bench));
+        private void CompleteWorkbenchUse(BasePlayer p, Workbench bench)
+        {
+            if(!BenchReach(p,bench))return;
+            var source=p.inventory?.loot?.entitySource;
+            if(ReferenceEquals(source,bench)){AttachWorkbench(p,bench);return;}
+            if(source!=null||!TryLookWorkbench(p,out var looked)||!ReferenceEquals(looked,bench))return;
+            // Use the actual native container opening path; retain its lock/loot/position checks.
+            if(bench.isLootable&&bench.PlayerOpenLoot(p))AttachWorkbench(p,bench);
         }
         private void OnLootEntity(BasePlayer p, BaseEntity entity)
         {
-            if (!(entity is Workbench b) || b.Workbenchlevel != 3 || p == null) return;
-            NextTick(() => { if (BenchAccess(p,b)) { benches[p.userID] = b; DrawEntry(p); } });
+            if (!(entity is Workbench b)) return;
+            lootSignals++; AttachWorkbench(p,b);
+        }
+        private void AttachWorkbench(BasePlayer p, Workbench b)
+        {
+            if (p == null || b == null || b.Workbenchlevel != 3) return;
+            NextTick(() => { if (BenchAccess(p,b) && (!benches.TryGetValue(p.userID,out var prior)||!ReferenceEquals(prior,b))) { benches[p.userID] = b; DrawEntry(p); } });
+        }
+        private static void WorkbenchOpenPostfix(Workbench __instance, BasePlayer __0, bool __result)
+        {
+            var h=host; if(h==null||!__result)return;
+            h.nativeBenchOpens++; h.AttachWorkbench(__0,__instance);
         }
         private void OnPlayerLootEnd(PlayerLoot loot) { var p = loot?.GetComponent<BasePlayer>(); if (p != null) Close(p, true); }
-        private void OnPlayerDisconnected(BasePlayer p, string reason) { Close(p,true); if (jobs.TryGetValue(p.userID,out var j)) Fail(j,"Player disconnected"); }
+        private void OnPlayerDisconnected(BasePlayer p, string reason) { lastWorkbenchUse.Remove(p.userID); Close(p,true); if (jobs.TryGetValue(p.userID,out var j)) Fail(j,"Player disconnected"); }
         private void OnPlayerDeath(BasePlayer p, HitInfo hit) { if (jobs.TryGetValue(p.userID,out var j)) Fail(j,"Player died"); Close(p,true); }
         private void Close(BasePlayer p, bool all)
         {
@@ -490,7 +528,7 @@ namespace Oxide.Plugins
         }
         private void DrawEntry(BasePlayer p)
         {
-            CuiHelper.DestroyUi(p,Entry); var ui = new CuiElementContainer();
+            entryDraws++; CuiHelper.DestroyUi(p,Entry); var ui = new CuiElementContainer();
             ui.Add(new CuiButton { Button = { Color = "0.22 0.43 0.22 1", Command = "m249forge.ui open" }, Text = { Text = "武器合成", FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "175 -295", OffsetMax = "355 -258" } }, "Overlay", Entry);
             CuiHelper.AddUi(p,ui);
         }
@@ -821,6 +859,7 @@ namespace Oxide.Plugins
         private void InstallPatches()
         {
             patches=new Harmony(PatchId);
+            Patch(typeof(Workbench),"PlayerOpenLoot",new[]{typeof(BasePlayer),typeof(string),typeof(bool)},null,nameof(WorkbenchOpenPostfix));
             Patch(typeof(BaseCombatEntity),"Hurt",new[]{typeof(HitInfo)},nameof(DamagePrefix),null);
             Patch(typeof(HitInfo),"Clear",Type.EmptyTypes,nameof(ClearHitPrefix),null);
             Patch(typeof(HitInfo),"CopyFrom",new[]{typeof(HitInfo)},null,nameof(CopyHitPostfix));
@@ -976,13 +1015,25 @@ namespace Oxide.Plugins
             foreach(var p in BasePlayer.activePlayerList)Close(p,true);
             try{patches?.UnpatchAll(PatchId);}finally{if(ReferenceEquals(host,this))host=null;}
             // An uncertain operation is retained in its append-only record. No automatic refund.
-            bindings.Clear();liveGuns.Clear();shots.Clear();shotExpiry.Clear();work.Clear();
+            bindings.Clear();liveGuns.Clear();shots.Clear();shotExpiry.Clear();work.Clear();lastWorkbenchUse.Clear();
         }
         [ConsoleCommand("m249forge.status")]
         private void Status(ConsoleSystem.Arg arg)
         {
             if(arg.Connection!=null&&!arg.IsAdmin)return;
-            arg.ReplyWith("enabled="+settings.Enabled+" ready="+Available()+" currentMap="+Current()+" scanning="+(startup!=null)+" startupVisits="+startupVisits+" startupWaits="+startupWaits+" startupQueue="+startupItems.Count+" maxStartupMs="+maxStartupMs.ToString("F2",CultureInfo.InvariantCulture)+" guns="+(store?.Guns.Count??0)+" operations="+(store?.Plans.Count??0)+" reviews="+reviewAccounts.Count+" jobs="+jobs.Count+" bindings="+bindings.Count+" shotRecords="+shots.Count+" journalBytes="+(store?.Journal?.Bytes??0)+" damageLookups="+damageLookups+" inputVisits="+inputVisits+" bankBytes="+bankBytes+" maxWorkMs="+maxWorkMs.ToString("F2",CultureInfo.InvariantCulture)+" maxBankMs="+maxBankMs.ToString("F2",CultureInfo.InvariantCulture));
+            arg.ReplyWith("enabled="+settings.Enabled+" ready="+Available()+" currentMap="+Current()+" scanning="+(startup!=null)+" startupVisits="+startupVisits+" startupWaits="+startupWaits+" startupQueue="+startupItems.Count+" maxStartupMs="+maxStartupMs.ToString("F2",CultureInfo.InvariantCulture)+" workbenchUsePresses="+workbenchUsePresses+" lootSignals="+lootSignals+" nativeBenchOpens="+nativeBenchOpens+" entryDraws="+entryDraws+" guns="+(store?.Guns.Count??0)+" operations="+(store?.Plans.Count??0)+" reviews="+reviewAccounts.Count+" jobs="+jobs.Count+" bindings="+bindings.Count+" shotRecords="+shots.Count+" journalBytes="+(store?.Journal?.Bytes??0)+" damageLookups="+damageLookups+" inputVisits="+inputVisits+" bankBytes="+bankBytes+" maxWorkMs="+maxWorkMs.ToString("F2",CultureInfo.InvariantCulture)+" maxBankMs="+maxBankMs.ToString("F2",CultureInfo.InvariantCulture));
+        }
+        [ConsoleCommand("m249forge.sessions")]
+        private void Sessions(ConsoleSystem.Arg arg)
+        {
+            if(arg.Connection!=null&&!arg.IsAdmin)return;
+            foreach(var p in BasePlayer.activePlayerList)
+            {
+                if(p==null||p.IsNpc||!p.IsConnected)continue;
+                var loot=p.inventory?.loot?.entitySource; var bench=loot as Workbench;
+                float level=p.currentCraftLevel;var cached=p.GetCachedCraftLevelWorkbench();
+                arg.ReplyWith("loot="+(loot?.GetType().Name??"none")+" lootTier="+(bench?.Workbenchlevel??0)+" craftTier="+level+" cachedTier="+(cached?.Workbenchlevel??0)+" canBuild="+p.CanBuild()+" canInteract="+p.CanInteract()+" benchStatic="+(bench?.Static??false)+" benchDistance="+(bench==null?"none":Vector3.Distance(p.transform.position,bench.transform.position).ToString("F2",CultureInfo.InvariantCulture))+" eligible="+BenchAccess(p,bench)+" entry="+benches.ContainsKey(p.userID));
+            }
         }
         [ConsoleCommand("m249forge.review")]
         private void ReviewCommand(ConsoleSystem.Arg arg)
