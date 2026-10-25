@@ -104,6 +104,9 @@ def persistence(dotnet):
         module = load(name)
         marker = ' Console.WriteLine("PASS: '
         assert module.CODE.count(marker) == 1, name
+        # Tank's production native world values are uint. Match its signed map
+        # identity conversion without depending on each host fixture's int/uint.
+        addition = addition.replace('World.Seed,World.Size', 'unchecked((int)World.Seed),unchecked((int)World.Size)')
         module.CODE = module.CODE.replace(marker, addition + marker)
         if extra:
             source = (ROOT / 'src/plugins' / (plugin + '.cs')).read_text()
