@@ -12,7 +12,7 @@ CODE=r'''
 using System;using System.IO;using System.Linq;using System.Text;using System.Collections.Generic;using Newtonsoft.Json;
 static class Interface{public static class Oxide{public static string DataDirectory;}}
 struct Vector3{public float x,y,z;public Vector3(float a,float b,float c){x=a;y=b;z=c;}public Vector3 normalized=>throw new Exception("Unity computed properties must not be serialized");}
-class Test{
+class Test{private long[] meteorRuntime;private bool MeteorWorkCurrent()=>true;private bool MeteorPersistenceCurrent()=>true;private void CheckpointMeteorEvent(){}
  const string Name="MeteorShower";class Settings{public bool Rewards=true;}Settings settings=new();Audit audit=new();bool auditReady;
  static readonly JsonSerializerSettings SnapshotJson=new(){Converters=new List<JsonConverter>{new VectorJson()}};
  static int checks,snapshots;void PrintError(string message){} MEMBERS

@@ -124,7 +124,10 @@ namespace Oxide.Plugins
             public Stock Stock;
             public bool ContainsCrate, Completing, Settling, Faulted, Falling, Preview;
             public PointPlan Plan;
-            public int C4Count, PowderTotal;
+            public int C4Count, PowderTotal, PendingSettlements, DeliveredOre;
+            public ulong BirthNet;public string BirthPrefab;public bool Spawning;
+            public bool Retiring,RetirementQueued,RetireKill,WearQueued,WearRequested,RetireWarning;
+            public LinkedListNode<Node> Order;
             public string Wave;
             public readonly Dictionary<ulong, float> LastMineAt = new Dictionary<ulong, float>();
             public readonly Dictionary<ulong, float> LastToolHintAt = new Dictionary<ulong, float>();
@@ -132,7 +135,7 @@ namespace Oxide.Plugins
         private sealed class Charge
         {
             public Node Node;
-            public bool Consumed, OwnerBound;
+            public bool Consumed, OwnerBound,RetireQueued,RetireRequested,RetireRefund,RetireWarned;
             public ulong Owner;
             public int ReservedAmount;
             public Vector3 LastPosition;
@@ -166,6 +169,7 @@ namespace Oxide.Plugins
             public Vector3 LastPosition, DeathPosition;
             public bool Dead;
             public float NextResolveAt;
+            public int PendingPayments;public LinkedListNode<Actor> Order;
         }
         private sealed class Receipt
         {
@@ -411,30 +415,33 @@ namespace Oxide.Plugins
         protected override void SaveConfig() => Config.WriteObject(settings, true);
         private void OnServerInitialized()
         {
+            instance=this;ClaimMeteorRuntime();
             if (!settings.Enabled) { Puts("MeteorShower disabled. No entities or patches created."); return; }
             instance = this;
             try
             {
                 if (HealthField == null || UpdateStageMethod == null || CreatorField == null)
                     throw new MissingMemberException("Native diagnostic members unavailable.");
-                LoadAudit();
-                ValidateEventConfig(); LoadEventState();
+                LoadAudit();if(!MeteorRuntimeOwned())return;
+                ValidateEventConfig();if(!MeteorRuntimeOwned())return;LoadEventState();if(!MeteorRuntimeOwned())return;
                 if (settings.Rewards && !auditReady) throw new Exception("Reward audit unavailable or contains uncertain delivery; live settlement closed.");
                 harmony = new Harmony(PatchId);
-                harmony.UnpatchAll(PatchId); // idempotent installation; never remove another plugin's patches.
-                Patch(typeof(OreResourceEntity), "OnAttacked", new[] { typeof(HitInfo) }, nameof(OreAttackPrefix));
-                Patch(typeof(TimedExplosive), "DoStick", new[] { typeof(Vector3), typeof(Vector3), typeof(BaseEntity), typeof(Collider) }, nameof(StickPrefix));
-                Patch(typeof(TimedExplosive), "Explode", new[] { typeof(Vector3) }, nameof(ExplodePrefix));
-                Patch(typeof(HackableLockedCrate), "CreateMapMarker", new[] { typeof(float) }, nameof(MarkerPrefix));
-                Patch(typeof(LootContainer), "SpawnLoot", Type.EmptyTypes, nameof(LootRefreshPrefix));
-                ready = true;
+                if(!MeteorRuntimeOwned())return;
+                harmony.UnpatchAll(PatchId);if(!MeteorRuntimeOwned())return; // idempotent installation; never remove another plugin's patches.
+                Patch(typeof(OreResourceEntity), "OnAttacked", new[] { typeof(HitInfo) }, nameof(OreAttackPrefix));if(!MeteorRuntimeOwned())return;
+                Patch(typeof(TimedExplosive), "DoStick", new[] { typeof(Vector3), typeof(Vector3), typeof(BaseEntity), typeof(Collider) }, nameof(StickPrefix));if(!MeteorRuntimeOwned())return;
+                Patch(typeof(TimedExplosive), "Explode", new[] { typeof(Vector3) }, nameof(ExplodePrefix));if(!MeteorRuntimeOwned())return;
+                Patch(typeof(HackableLockedCrate), "CreateMapMarker", new[] { typeof(float) }, nameof(MarkerPrefix));if(!MeteorRuntimeOwned())return;
+                Patch(typeof(LootContainer), "SpawnLoot", Type.EmptyTypes, nameof(LootRefreshPrefix));if(!MeteorRuntimeOwned())return;
+                if(!BindMeteorWork())return;ready=true;InitMeteorGeometry();
                 timer.Every(5f, Sweep);
                 timer.Every(1f, TickEvent);
                 Puts("Meteor shower ready. Rewards=" + settings.Rewards + "; automatic=" + settings.Automatic + "; state=" + eventState.Phase);
             }
             catch (Exception ex)
             {
-                ready = false; harmony?.UnpatchAll(PatchId); instance = null;
+                ready=false;
+                if(MeteorRuntimeOwned()){harmony?.UnpatchAll(PatchId);if(MeteorRuntimeOwned())instance=null;}
                 PrintError("Meteor shower closed during initialization: " + ex.Message);
             }
         }
@@ -446,28 +453,240 @@ namespace Oxide.Plugins
         }
         private void Unload()
         {
-            unloading = true; ready = false; planningGrid = null; planningQuota = 0;
-            // Cancel/refund known pending C4 before removing the patches; never invoke native explosions.
-            foreach (var node in nodes.Values.ToArray()) RemoveNode(node);
-            if (eventLoaded) SaveEventState(); // Keep already-earned crates alive until their original deadline on a normal reload.
-            CheckpointMeteorAudit(true);
-            actors.Clear();
-            harmony?.UnpatchAll(PatchId);
-            if (ReferenceEquals(instance, this)) instance = null;
+            if(meteorStopping)return;meteorStopping=true;ready=false;CancelMeteorGeometry();
+            try
+            {
+                // Unload cannot yield old callbacks. Finish the original financial/native boundaries synchronously.
+                DrainMeteorPayments();
+                foreach(var node in nodes.Values.ToArray())
+                {
+                    if(!MeteorWorkCurrent())break;
+                    node.Completing=true;RemoveMapMarkers(node);
+                    if(!MeteorWorkCurrent())break;
+                    var pending=NodeChargeSnapshot(node);
+                    for(int index=pending.Length-1;index>=0;index--)
+                    {
+                        if(!MeteorWorkCurrent())break;var pair=pending[index];
+                        bool owned=ChargeCurrent(pair.Key,pair.Value);
+                        RetireCharge(pair.Key,pair.Value,settings.Depletion&&!pair.Value.Consumed);
+                        if(!MeteorWorkCurrent())break;
+                        if(owned&&pair.Key!=null&&!pair.Key.IsDestroyed)
+                        {if(MeteorLeaf(pair.Key))pair.Key.Kill();else PrintWarning("Unload retained a meteor C4 with live/foreign children; review required.");}
+                    }
+                    if(!MeteorWorkCurrent())break;
+                    if(node.Ore!=null&&!node.Ore.IsDestroyed&&NodeOreCurrent(node,node.Ore))
+                    {
+                        if(!MeteorLeaf(node.Ore)){PrintWarning("Unload retained meteor ore with live/foreign children; review required.");continue;}
+                        var ore=node.Ore;ore.CleanupBonus();
+                        if(!MeteorWorkCurrent())break;
+                        if(!NodeOreCurrent(node,ore)||!MeteorLeaf(ore)){PrintWarning("Unload retained changed meteor ore/child tree after bonus cleanup.");continue;}
+                        ore.Kill();
+                    }
+                }
+                if(MeteorWorkCurrent()){if(eventLoaded)SaveEventState(force:true);if(MeteorWorkCurrent())CheckpointMeteorAudit(true);}
+            }
+            finally
+            {
+                bool ownedRuntime=meteorRuntime!=null&&meteorRuntime[0]==meteorTicket;unloading=true;CancelMeteorWork();nodes.Clear();oreNodes.Clear();nodeOrder.Clear();actors.Clear();actorOrder.Clear();
+                if(ReferenceEquals(instance,this)){if(ownedRuntime)harmony?.UnpatchAll(PatchId);instance=null;}
+            }
         }
+        private bool NodeOreCurrent(Node node,OreResourceEntity ore) => ReferenceEquals(node.Ore,ore)&&!ReferenceEquals(ore,null)&&oreNodes.TryGetValue(ore,out var indexed)&&ReferenceEquals(indexed,node)&&nodes.TryGetValue(node.Id,out var current)&&ReferenceEquals(current,node)&&ore.PrefabName==node.BirthPrefab&&(node.Spawning||ore.net!=null&&ore.net.ID.Value==node.BirthNet);
+        private static bool MeteorLeaf(BaseEntity entity)
+        {
+            if(entity.children==null)return true;if(entity.children.Count>128)return false;
+            foreach(var child in entity.children)if(child!=null&&!child.IsDestroyed)return false;return true;
+        }
+        private static bool MeteorFactoryUnregistered(BaseEntity entity)
+            => entity!=null&&(entity.net==null||!ReferenceEquals(BaseNetworkable.serverEntities.Find(new NetworkableId(entity.net.ID.Value)),entity));
+        private void DrainMeteorPayments()
+        {
+            while(meteorWork.Count>0&&MeteorWorkCurrent())
+            {
+                var work=meteorWork.Dequeue();meteorWorkCount--;
+                try{if(meteorPayments.ContainsKey(work))while(MeteorWorkCurrent()&&work.MoveNext()){} }
+                catch(Exception ex){auditReady=false;PrintError("Unload settlement stopped; receipt retained for review: "+ex.Message);}
+                finally{DisposeMeteorWork(work);}
+            }
+            meteorWorkScheduled=false;
+        }
+
+        // BEGIN METEOR SHARED WORK
+        private readonly Queue<IEnumerator<int>> meteorWork = new Queue<IEnumerator<int>>();
+        private bool meteorWorkScheduled,meteorStopping,meteorContextBound;
+        private readonly Dictionary<IEnumerator<int>,MeteorPayment> meteorPayments=new Dictionary<IEnumerator<int>,MeteorPayment>();
+        private int meteorWorkFrame=-1,meteorWorkCount;
+        private long[] meteorRuntime;
+        private long meteorTicket, meteorBirth;
+        private uint meteorSeed,meteorSize;
+        private string meteorWipe;
+        private Audit meteorAudit;
+        private EventState meteorEvent;
+        private void ClaimMeteorRuntime()
+        {
+            const string key="owalabuy.rustserver.meteor-work.v1";
+            meteorRuntime=AppDomain.CurrentDomain.GetData(key) as long[];
+            if(meteorRuntime==null||meteorRuntime.Length!=1){meteorRuntime=new long[1];AppDomain.CurrentDomain.SetData(key,meteorRuntime);}
+            meteorRuntime[0]=unchecked(meteorRuntime[0]+1);if(meteorRuntime[0]==0)meteorRuntime[0]++;
+            meteorTicket=meteorRuntime[0];meteorContextBound=false;
+        }
+        private bool MeteorRuntimeOwned() => ReferenceEquals(instance,this)&&meteorRuntime!=null&&meteorRuntime[0]==meteorTicket;
+        private bool BindMeteorWork()
+        {
+            if(!MeteorRuntimeOwned())return false;
+            long birth=SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks;uint seed=unchecked((uint)World.Seed),size=unchecked((uint)World.Size);string wipe=SaveRestore.WipeId;
+            if(!MeteorRuntimeOwned())return false;
+            meteorBirth=birth;meteorSeed=seed;meteorSize=size;meteorWipe=wipe;meteorAudit=audit;meteorEvent=eventState;meteorContextBound=true;return true;
+        }
+        private bool MeteorPersistenceCurrent() => !unloading&&ReferenceEquals(instance,this)&&meteorRuntime!=null&&meteorRuntime[0]==meteorTicket&&(!meteorContextBound||MeteorWorkCurrent());
+
+        private bool MeteorWorkCurrent() => meteorContextBound&&!unloading&&ReferenceEquals(instance,this)&&meteorRuntime!=null&&meteorRuntime[0]==meteorTicket&&ReferenceEquals(audit,meteorAudit)&&ReferenceEquals(eventState,meteorEvent)&&SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks==meteorBirth&&unchecked((uint)World.Seed)==meteorSeed&&unchecked((uint)World.Size)==meteorSize&&SaveRestore.WipeId==meteorWipe&&MeteorRuntimeOwned();
+        private bool QueueMeteorWork(IEnumerator<int> work)
+        {
+            if(!MeteorWorkCurrent()||meteorWorkCount>=1024){work.Dispose();return false;}
+            meteorWorkCount++;meteorWork.Enqueue(work);ScheduleMeteorWork();return true;
+        }
+        private void ScheduleMeteorWork()
+        {
+            if(meteorWorkScheduled||!MeteorWorkCurrent()||meteorWork.Count==0)return;
+            meteorWorkScheduled=true;long ticket=meteorTicket;
+            timer.Once(.01f,()=>{if(ticket!=meteorTicket||!MeteorWorkCurrent())return;meteorWorkScheduled=false;PumpMeteorWork();});
+        }
+        private void PumpMeteorWork()
+        {
+            if(!MeteorWorkCurrent()||meteorWork.Count==0)return;
+            if(meteorWorkFrame==Time.frameCount||!RewardFrameBudget.TryTake(Time.frameCount)){ScheduleMeteorWork();return;}
+            meteorWorkFrame=Time.frameCount;var work=meteorWork.Dequeue();bool again=false;
+            try{again=work.MoveNext()&&MeteorWorkCurrent();}
+            catch(Exception ex){PrintError("Meteor work stopped: "+ex.Message);}
+            finally
+            {
+                if(again)meteorWork.Enqueue(work);
+                else{meteorWorkCount--;try{DisposeMeteorWork(work);}catch(Exception ex){PrintError("Meteor work cleanup stopped: "+ex.Message);}}
+            }
+            ScheduleMeteorWork();
+        }
+        private void FinishMeteorPayment(MeteorPayment payment,bool notified)
+        {
+            if(payment.Closed)return;payment.Closed=true;payment.Actor.PendingPayments--;
+            if(!notified)payment.Aborted?.Invoke();
+        }
+        private void DisposeMeteorWork(IEnumerator<int> work)
+        {
+            try{work.Dispose();}
+            finally{if(meteorPayments.TryGetValue(work,out var payment)){meteorPayments.Remove(work);FinishMeteorPayment(payment,false);}}
+        }
+        private void CancelMeteorWork()
+        {
+            meteorWorkScheduled=false;
+            while(meteorWork.Count>0){meteorWorkCount--;var work=meteorWork.Dequeue();DisposeMeteorWork(work);}
+            foreach(var payment in meteorPayments.Values)FinishMeteorPayment(payment,false);meteorPayments.Clear();
+            if(meteorRuntime!=null&&meteorRuntime[0]==meteorTicket)meteorRuntime[0]=unchecked(meteorRuntime[0]+1);
+        }
+        // END METEOR SHARED WORK
         // BEGIN METEOR NODE INDEX
         private readonly Dictionary<OreResourceEntity, Node> oreNodes = new Dictionary<OreResourceEntity, Node>();
         private void IndexNode(Node node)
         {
-            nodes.Add(node.Id, node); oreNodes.Add(node.Ore, node);
+            nodes.Add(node.Id, node); oreNodes.Add(node.Ore, node);node.Order=nodeOrder.AddLast(node);node.Spawning=true;node.BirthNet=node.Ore.net?.ID.Value??0;node.BirthPrefab=node.Ore.PrefabName;
         }
-        private Node Find(BaseEntity entity) => entity is OreResourceEntity ore && oreNodes.TryGetValue(ore, out var node) &&
-            ReferenceEquals(node.Ore, ore) && nodes.TryGetValue(node.Id, out var current) && ReferenceEquals(node, current) ? node : null;
+        private bool BindNodeBirth(Node node,OreResourceEntity ore)
+        {
+            if(!MeteorWorkCurrent()||!ReferenceEquals(node.Ore,ore)||!oreNodes.TryGetValue(ore,out var current)||!ReferenceEquals(current,node)||ore.net==null)return false;
+            node.BirthNet=ore.net.ID.Value;node.BirthPrefab=ore.PrefabName;node.Spawning=false;return true;
+        }
+        private Node Find(BaseEntity entity) => entity is OreResourceEntity ore && MeteorWorkCurrent() && oreNodes.TryGetValue(ore, out var node) &&
+            ReferenceEquals(node.Ore, ore) && nodes.TryGetValue(node.Id, out var current) && ReferenceEquals(node, current)&&node.BirthPrefab==ore.PrefabName&&(node.Spawning||ore.net!=null&&node.BirthNet==ore.net.ID.Value) ? node : null;
         // END METEOR NODE INDEX
+        // BEGIN METEOR LIVE RINGS
+        private readonly LinkedList<Actor> actorOrder=new LinkedList<Actor>();
+        private readonly LinkedList<Node> nodeOrder=new LinkedList<Node>();
+        private readonly LinkedList<LootContainer> crateOrder=new LinkedList<LootContainer>();
+        private readonly Dictionary<LootContainer,LinkedListNode<LootContainer>> crateSlots=new Dictionary<LootContainer,LinkedListNode<LootContainer>>();
+        private readonly Dictionary<ulong,LootContainer> crateIds=new Dictionary<ulong,LootContainer>();
+        private bool sweepQueued;
+        private void IndexActor(Actor actor)
+        {if(actor.Order==null)actor.Order=actorOrder.AddLast(actor);}
+        private void IndexCrate(LootContainer crate,float expires)
+        {
+            crates[crate]=expires;
+            if(!crateSlots.ContainsKey(crate))crateSlots.Add(crate,crateOrder.AddLast(crate));
+            if(crate.net!=null&&crate.net.ID.Value!=0)crateIds[crate.net.ID.Value]=crate;
+        }
+        private bool TrackedCrate(LootContainer crate) => !ReferenceEquals(crate,null)&&crateSlots.TryGetValue(crate,out var slot)&&ReferenceEquals(slot.Value,crate)&&crates.ContainsKey(crate);
+        private void ForgetCrate(LootContainer crate)
+        {
+            if(!TrackedCrate(crate))return;
+            crates.Remove(crate);filledCrates.Remove(crate);blockedCrates.Remove(crate);
+            if(crateSlots.TryGetValue(crate,out var slot)){crateOrder.Remove(slot);crateSlots.Remove(crate);}
+            if(!ReferenceEquals(crate,null)&&crate.net!=null&&crateIds.TryGetValue(crate.net.ID.Value,out var current)&&ReferenceEquals(current,crate))crateIds.Remove(crate.net.ID.Value);
+        }
+        private IEnumerable<int> SweepSlice(IEnumerator<int> steps)
+        {
+            try
+            {
+                while(MeteorWorkCurrent())
+                {
+                    var watch=System.Diagnostics.Stopwatch.StartNew();int count=0;
+                    while(count++<128&&(count==1||watch.Elapsed.TotalMilliseconds<2))
+                    {if(!steps.MoveNext())yield break;if(steps.Current>0)break;}
+                    yield return 0;
+                }
+            }
+            finally{steps.Dispose();}
+        }
+        private IEnumerable<int> SweepSteps()
+        {
+            try
+            {
+                int remaining=actorOrder.Count;
+                while(remaining-->0&&actorOrder.First!=null)
+                {
+                    var slot=actorOrder.First;actorOrder.RemoveFirst();actorOrder.AddLast(slot);var actor=slot.Value;
+                    ObserveActor(actor);
+                    if(!chargeOwners.ContainsKey(actor.Id)&&actor.PendingPayments==0){actors.Remove(actor.Id);actorOrder.Remove(slot);actor.Order=null;}
+                    yield return 0;
+                }
+                remaining=chargeOrder.Count;
+                while(remaining-->0&&chargeOrder.First!=null)
+                {
+                    var slot=chargeOrder.First;chargeOrder.RemoveFirst();chargeOrder.AddLast(slot);var value=slot.Value;
+                    bool heavy=false;
+                    if(value.Entity==null||value.Entity.IsDestroyed){RetireCharge(value.Entity,value.Charge,true);heavy=true;}
+                    else if(value.Charge.Consumed||value.Charge.RetireRequested)QueueChargeRetirement(value.Entity,value.Charge,value.Charge.RetireRefund);else heavy=UpdateChargePosition(value.Charge);
+                    yield return heavy?1:0;
+                }
+                remaining=crateOrder.Count;
+                while(remaining-->0&&crateOrder.First!=null)
+                {
+                    var slot=crateOrder.First;crateOrder.RemoveFirst();crateOrder.AddLast(slot);var crate=slot.Value;
+                    bool retire=crate==null||crate.IsDestroyed||!crates.TryGetValue(crate,out var until)||Time.realtimeSinceStartup>=until||crate.inventory!=null&&crate.inventory.itemList.Count==0;
+                    if(retire)RemoveCrate(crate);
+                    yield return retire?1:0;
+                }
+                remaining=nodeOrder.Count;
+                while(remaining-->0&&nodeOrder.First!=null)
+                {
+                    var slot=nodeOrder.First;nodeOrder.RemoveFirst();nodeOrder.AddLast(slot);var node=slot.Value;
+                    if(node.Retiring||node.Ore==null||node.Ore.IsDestroyed||Time.realtimeSinceStartup>=node.ExpireAt)RemoveNode(node);
+                    else{if(node.WearRequested&&!node.WearQueued)ReattachAfterWear(node);RefreshMapMarkers(node);}
+                    yield return 1;
+                }
+            }
+            finally{sweepQueued=false;}
+        }
+        private bool UpdateChargePosition(Charge charge)
+        {
+            if(!settings.Rewards||!auditReady||charge.Consumed||!charge.OwnerBound||string.IsNullOrEmpty(charge.Ticket))return false;
+            var ticket=FindTicket(charge.Ticket);if(ticket==null||ticket.State!="Reserved")return false;
+            var position=DeliveryPosition(ActorFor(charge));
+            if(ticket.Position!=position){ticket.Position=position;SaveAudit(null,ticket);return true;}return false;
+        }
+        // END METEOR LIVE RINGS
         // BEGIN METEOR CHARGE INDEX
         private sealed class ChargeSlot
         {
-            public TimedExplosive Entity; public Charge Charge; public bool ActiveOwner;
+            public TimedExplosive Entity; public Charge Charge; public bool ActiveOwner;public ulong Net;public string Prefab;
             public LinkedListNode<ChargeSlot> All, Node;
         }
         private readonly LinkedList<ChargeSlot> chargeOrder = new LinkedList<ChargeSlot>();
@@ -477,22 +696,23 @@ namespace Oxide.Plugins
         private void IndexCharge(TimedExplosive entity, Charge charge)
         {
             charges.Add(entity, charge);
-            var slot = new ChargeSlot { Entity = entity, Charge = charge, ActiveOwner = charge.OwnerBound && !charge.Consumed };
+            var slot = new ChargeSlot { Entity = entity, Charge = charge, ActiveOwner = charge.OwnerBound && !charge.Consumed,Net=entity.net?.ID.Value??0,Prefab=entity.PrefabName };
             slot.All = chargeOrder.AddLast(slot);
             if (!nodeCharges.TryGetValue(charge.Node, out var list)) nodeCharges.Add(charge.Node, list = new LinkedList<ChargeSlot>());
             slot.Node = list.AddLast(slot); chargeSlots.Add(entity, slot);
             if (slot.ActiveOwner) { chargeOwners.TryGetValue(charge.Owner, out int count); chargeOwners[charge.Owner] = count + 1; }
         }
+        private bool ChargeCurrent(TimedExplosive entity,Charge charge) => !ReferenceEquals(entity,null)&&chargeSlots.TryGetValue(entity,out var slot)&&ReferenceEquals(slot.Entity,entity)&&ReferenceEquals(slot.Charge,charge)&&charges.TryGetValue(entity,out var current)&&ReferenceEquals(current,charge)&&entity.net!=null&&entity.net.ID.Value==slot.Net&&entity.PrefabName==slot.Prefab;
         private void ConsumeChargeOwner(TimedExplosive entity)
         {
-            if (!chargeSlots.TryGetValue(entity, out var slot) || !slot.ActiveOwner) return;
+            if (!chargeSlots.TryGetValue(entity, out var slot) || !ReferenceEquals(slot.Entity,entity) || !slot.ActiveOwner) return;
             slot.ActiveOwner = false;
             int count = chargeOwners[slot.Charge.Owner];
             if (count == 1) chargeOwners.Remove(slot.Charge.Owner); else chargeOwners[slot.Charge.Owner] = count - 1;
         }
         private void ForgetChargeIndex(TimedExplosive entity)
         {
-            if (!chargeSlots.TryGetValue(entity, out var slot)) return;
+            if (!chargeSlots.TryGetValue(entity, out var slot)||!ReferenceEquals(slot.Entity,entity)) return;
             ConsumeChargeOwner(entity); chargeSlots.Remove(entity); chargeOrder.Remove(slot.All);
             var list = slot.Node.List; list.Remove(slot.Node);
             if (list.Count == 0) nodeCharges.Remove(slot.Charge.Node);
@@ -507,37 +727,105 @@ namespace Oxide.Plugins
         // END METEOR CHARGE INDEX
         private void Sweep()
         {
-            if (unloading) return;
-            ProcessRefunds();
-            ProcessPendingPowder();
-            foreach (var actor in actors.Values) ObserveActor(actor);
-            UpdateTicketPositions();
-            foreach (var pair in charges.Where(p => p.Key == null || p.Key.IsDestroyed).ToArray()) RetireCharge(pair.Key, pair.Value, true);
-            foreach (var crate in crates.ToArray())
-                if (crate.Key == null || crate.Key.IsDestroyed || Time.realtimeSinceStartup >= crate.Value || crate.Key.inventory != null && crate.Key.inventory.itemList.Count == 0) RemoveCrate(crate.Key);
-            foreach (var id in actors.Keys.Where(id => !chargeOwners.ContainsKey(id)).ToArray()) actors.Remove(id);
-            foreach (var node in nodes.Values.ToArray())
-                if (node.Ore == null || node.Ore.IsDestroyed || Time.realtimeSinceStartup >= node.ExpireAt) RemoveNode(node);
-                else RefreshMapMarkers(node);
+            if(!MeteorWorkCurrent())return;
+            ProcessRefunds();ProcessPendingPowder();
+            if(!sweepQueued){sweepQueued=true;if(!QueueMeteorWork(SweepSlice(SweepSteps().GetEnumerator()).GetEnumerator()))sweepQueued=false;}
         }
         private void OnEntityKill(BaseNetworkable entity)
         {
+            if(!MeteorWorkCurrent())return;
             var node = Find(entity as BaseEntity);
-            if (node != null) RemoveNode(node, false); // native Kill already owns ore destruction; avoid re-entering it.
-            if (entity is TimedExplosive explosive && charges.TryGetValue(explosive, out var charge)) RetireCharge(explosive, charge, true);
-            if (entity is LootContainer crate) { crates.Remove(crate); filledCrates.Remove(crate); }
-        }
-        private void RemoveNode(Node node, bool killOre = true)
-        {
-            if (!nodes.Remove(node.Id)) return;
-            if (!ReferenceEquals(node.Ore, null) && oreNodes.TryGetValue(node.Ore, out var indexed) && ReferenceEquals(node, indexed)) oreNodes.Remove(node.Ore);
-            RemoveMapMarkers(node);
-            foreach (var pair in NodeChargeSnapshot(node))
+            if(node!=null)
             {
-                RetireCharge(pair.Key, pair.Value, settings.Depletion && !pair.Value.Consumed);
-                if (pair.Key != null && !pair.Key.IsDestroyed) pair.Key.Kill();
+                // Invalidate the ore reference before native destruction can return this object to a prefab pool.
+                oreNodes.Remove(node.Ore);RemoveNode(node,false);
             }
-            if (killOre && node.Ore != null && !node.Ore.IsDestroyed) { node.Ore.CleanupBonus(); node.Ore.Kill(); }
+            if (entity is TimedExplosive explosive && charges.TryGetValue(explosive, out var charge)) RetireCharge(explosive, charge, true);
+            if (entity is LootContainer crate) ForgetCrate(crate);
+        }
+        private void QueueChargeRetirement(TimedExplosive explosive,Charge charge,bool refund)
+        {
+            charge.RetireRequested=true;charge.RetireRefund|=refund;
+            if(charge.RetireQueued)return;charge.RetireQueued=true;
+            if(!QueueMeteorWork(RetireExplosiveSteps(explosive,charge,refund).GetEnumerator()))charge.RetireQueued=false;
+        }
+        private IEnumerable<int> RetireExplosiveSteps(TimedExplosive explosive,Charge charge,bool refund)
+        {
+            try
+            {
+                if(!ChargeCurrent(explosive,charge))yield break;
+                while(explosive!=null&&!explosive.IsDestroyed&&explosive.children!=null&&explosive.children.Count>0)
+                {
+                    if(explosive.children.Count>128){if(!charge.RetireWarned){charge.RetireWarned=true;PrintWarning("Meteor C4 cleanup retained an excessive child tree.");}yield break;}
+                    bool waiting=false;
+                    foreach(var child in explosive.children)
+                    {
+                        if(child==null||child.IsDestroyed)continue;
+                        if(child is TimedExplosive nested&&charges.TryGetValue(nested,out var value)&&ReferenceEquals(value.Node,charge.Node)&&!ReferenceEquals(nested,explosive)){QueueChargeRetirement(nested,value,true);waiting=true;}
+                        else{if(!charge.RetireWarned){charge.RetireWarned=true;PrintWarning("Meteor C4 cleanup retained a foreign child.");}yield break;}
+                    }
+                    if(waiting)yield break; // Child cleanup has its own slot; the next sweep retries the retained parent.
+                    break;
+                }
+                bool owned=ChargeCurrent(explosive,charge);RetireCharge(explosive,charge,charge.RetireRefund);
+                if(MeteorWorkCurrent()&&owned&&explosive!=null&&!explosive.IsDestroyed)explosive.Kill();
+            }
+            finally{charge.RetireQueued=false;}
+        }
+        private void RemoveNode(Node node,bool killOre=true)
+        {
+            if(!nodes.TryGetValue(node.Id,out var current)||!ReferenceEquals(current,node))return;
+            node.Retiring=true;node.Completing=true;node.RetireKill|=killOre;
+            if(!node.RetirementQueued)
+            {node.RetirementQueued=true;if(!QueueMeteorWork(RemoveNodeSteps(node).GetEnumerator()))node.RetirementQueued=false;}
+        }
+        private IEnumerable<int> RemoveNodeSteps(Node node)
+        {
+            try
+            {
+                RemoveMapMarkers(node);yield return 0;
+                if(node.PendingSettlements>0)yield break;
+                while(nodeCharges.TryGetValue(node,out var list)&&list.Count>0)
+                {
+                    var slot=list.Last.Value;var entity=slot.Entity;bool blocked=false;int inspected=0;
+                    // Child C4 retires in its own slot before native parent Kill can recurse.
+                    while(entity!=null&&!entity.IsDestroyed&&entity.children!=null&&entity.children.Count>0)
+                    {
+                        TimedExplosive child=null;
+                        foreach(var candidate in entity.children)
+                        {
+                            if(++inspected>128){blocked=true;break;}
+                            if(candidate==null||candidate.IsDestroyed)continue;
+                            if(candidate is TimedExplosive explosive&&chargeSlots.TryGetValue(explosive,out var nested)&&ReferenceEquals(nested.Entity,explosive)&&ReferenceEquals(nested.Charge.Node,node)&&!ReferenceEquals(entity,explosive))child=explosive;
+                            else{blocked=true;break;}
+                        }
+                        if(blocked||child==null)break;
+                        entity=child;slot=chargeSlots[child];
+                    }
+                    if(blocked){if(!node.RetireWarning){node.RetireWarning=true;PrintWarning("Node #"+node.Id+" cleanup retained a foreign or excessive C4 child; review required.");}yield break;}
+                    bool owned=ChargeCurrent(entity,slot.Charge);
+                    RetireCharge(entity,slot.Charge,settings.Depletion&&!slot.Charge.Consumed);
+                    if(!MeteorWorkCurrent())yield break;
+                    if(owned&&entity!=null&&!entity.IsDestroyed)entity.Kill();
+                    yield return 0;
+                }
+                if(!MeteorWorkCurrent())yield break;
+                // The ore's own native child tree must be empty before its recursive Kill.
+                if(node.Ore!=null&&!node.Ore.IsDestroyed&&node.Ore.children!=null&&node.Ore.children.Count>128){if(!node.RetireWarning){node.RetireWarning=true;PrintWarning("Meteor ore cleanup retained an excessive child tree.");}yield break;}
+                if(node.Ore!=null&&!node.Ore.IsDestroyed&&node.Ore.children!=null)
+                    foreach(var child in node.Ore.children)if(child!=null&&!child.IsDestroyed)
+                    {if(!node.RetireWarning){node.RetireWarning=true;PrintWarning("Node #"+node.Id+" cleanup retained a foreign ore child; review required.");}yield break;}
+                if(node.RetireKill&&node.Ore!=null&&!node.Ore.IsDestroyed&&NodeOreCurrent(node,node.Ore))
+                {
+                    var ore=node.Ore;ore.CleanupBonus();
+                    if(!MeteorWorkCurrent()||!NodeOreCurrent(node,ore)||!MeteorLeaf(ore))yield break;
+                    ore.Kill();
+                }
+                if(!MeteorWorkCurrent())yield break;
+                nodes.Remove(node.Id);if(node.Order!=null&&node.Order.List!=null)nodeOrder.Remove(node.Order);node.Order=null;
+                if(!ReferenceEquals(node.Ore,null)&&oreNodes.TryGetValue(node.Ore,out var indexed)&&ReferenceEquals(node,indexed))oreNodes.Remove(node.Ore);
+            }
+            finally{node.RetirementQueued=false;}
         }
         private const string NameMarkerPrefab = "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab";
         private const string RadiusMarkerPrefab = "assets/prefabs/tools/map/genericradiusmarker.prefab";
@@ -556,11 +844,20 @@ namespace Oxide.Plugins
         }
         private void RemoveMapMarkers(Node node)
         {
-            var owned = new BaseEntity[] { node.NameMarker, node.RadiusMarker };
-            node.NameMarker = null; node.RadiusMarker = null;
-            foreach (var marker in owned)
-                if (marker != null && !marker.IsDestroyed)
-                    try { marker.Kill(); } catch (Exception ex) { PrintWarning("Own meteor marker cleanup failed: " + ex.Message); }
+            var owned=new BaseEntity[]{node.NameMarker,node.RadiusMarker};
+            foreach(var marker in owned)
+            {
+                if(meteorRuntime!=null&&!MeteorWorkCurrent())return;
+                if(marker==null||marker.IsDestroyed)continue;
+                bool expected=marker is VendingMachineMapMarker&&marker.PrefabName==NameMarkerPrefab||marker is MapMarkerGenericRadius&&marker.PrefabName==RadiusMarkerPrefab;
+                if(!expected||marker.OwnerID!=0||!MeteorLeaf(marker))
+                {
+                    if(Time.realtimeSinceStartup>=node.NextMarkerWarning){node.NextMarkerWarning=Time.realtimeSinceStartup+30f;PrintWarning("Meteor marker cleanup retained an unknown object/child tree; review required.");}
+                    continue;
+                }
+                if(ReferenceEquals(marker,node.NameMarker))node.NameMarker=null;if(ReferenceEquals(marker,node.RadiusMarker))node.RadiusMarker=null;
+                try{marker.Kill();}catch(Exception ex){PrintWarning("Own meteor marker cleanup failed: "+ex.Message);}
+            }
         }
         private void RefreshMapMarkers(Node node)
         {
@@ -573,25 +870,27 @@ namespace Oxide.Plugins
                 if (node.RadiusMarker == null || node.RadiusMarker.IsDestroyed)
                 {
                     var entity = GameManager.server.CreateEntity(RadiusMarkerPrefab, point, Quaternion.identity);
+                    if(!MeteorWorkCurrent())return;
                     node.RadiusMarker = entity as MapMarkerGenericRadius;
-                    if (node.RadiusMarker == null) { if (entity != null && !entity.IsDestroyed) entity.Kill(); throw new Exception("Radius marker unavailable."); }
+                    if (node.RadiusMarker == null||entity.PrefabName!=RadiusMarkerPrefab||entity.OwnerID!=0||!MeteorLeaf(entity)||!MeteorFactoryUnregistered(entity)) {node.RadiusMarker=null;throw new Exception("Radius marker unavailable; unknown factory return preserved.");}
                     var radius = node.RadiusMarker;
                     radius.enableSaving = false; radius.OwnerID = 0; radius.radius = settings.MapMarkers.Radius; radius.alpha = settings.MapMarkers.Alpha;
                     radius.color1 = node.Width == 30f ? new Color(1f, .55f, .1f) : new Color(.2f, .75f, 1f); radius.color2 = Color.black;
-                    radius.Spawn();
+                    radius.Spawn();if(!MeteorWorkCurrent())return;
                     if (radius.IsDestroyed || radius.net == null) throw new Exception("Radius marker spawn failed.");
-                    radius.SendUpdate();
+                    radius.SendUpdate();if(!MeteorWorkCurrent())return;
                 }
                 if (node.NameMarker == null || node.NameMarker.IsDestroyed)
                 {
                     var entity = GameManager.server.CreateEntity(NameMarkerPrefab, point, Quaternion.identity);
+                    if(!MeteorWorkCurrent())return;
                     node.NameMarker = entity as VendingMachineMapMarker;
-                    if (node.NameMarker == null) { if (entity != null && !entity.IsDestroyed) entity.Kill(); throw new Exception("Name marker unavailable."); }
+                    if (node.NameMarker == null||entity.PrefabName!=NameMarkerPrefab||entity.OwnerID!=0||!MeteorLeaf(entity)||!MeteorFactoryUnregistered(entity)) {node.NameMarker=null;throw new Exception("Name marker unavailable; unknown factory return preserved.");}
                     var marker = node.NameMarker;
                     marker.enableSaving = false; marker.OwnerID = 0; marker.enabled = false; marker.markerShopName = name;
-                    marker.Spawn();
+                    marker.Spawn();if(!MeteorWorkCurrent())return;
                     if (marker.IsDestroyed || marker.net == null) throw new Exception("Name marker spawn failed.");
-                    marker.SendNetworkUpdate();
+                    marker.SendNetworkUpdate();if(!MeteorWorkCurrent())return;
                 }
                 if (node.NameMarker.markerShopName != name) { node.NameMarker.markerShopName = name; node.NameMarker.SendNetworkUpdate(); }
             }
@@ -622,7 +921,7 @@ namespace Oxide.Plugins
         }
         private void RecordHit(Node node, HitInfo hit)
         {
-            if (hit == null) return;
+            if (hit == null || meteorStopping || !MeteorWorkCurrent()) return;
             var player = hit.InitiatorPlayer;
             string tool = hit.Weapon?.GetItem()?.info?.shortname ?? "unknown";
             node.LastTool = tool; node.LastHit = hit.HitPositionWorld;
@@ -656,7 +955,7 @@ namespace Oxide.Plugins
         private static void StickPrefix(TimedExplosive __instance, BaseEntity __2)
         {
             var plugin = instance;
-            if (plugin == null || __instance == null || __instance.PrefabName != C4Prefab) return;
+            if (plugin == null || !plugin.MeteorWorkCurrent() || __instance == null || __instance.PrefabName != C4Prefab) return;
             var node = plugin.Find(__2);
             if (node == null && __2 is TimedExplosive) node = plugin.Find(__2.GetParentEntity());
             if (node == null || plugin.charges.ContainsKey(__instance)) return;
@@ -686,16 +985,12 @@ namespace Oxide.Plugins
                 return;
             }
             // DoStick is a prefix: wait until native attachment returns before removing excess C4.
-            plugin.NextTick(() =>
-            {
-                try { plugin.RetireCharge(__instance, charge, true); }
-                finally { if (__instance != null && !__instance.IsDestroyed) __instance.Kill(); }
-            });
+            plugin.QueueChargeRetirement(__instance,charge,true);
         }
         private static bool ExplodePrefix(TimedExplosive __instance, Vector3 __0)
         {
             var plugin = instance;
-            if (plugin == null || !plugin.charges.TryGetValue(__instance, out var charge)) return true;
+            if (plugin == null || !plugin.MeteorWorkCurrent() || !plugin.charges.TryGetValue(__instance, out var charge)) return true;
             var node = charge.Node;
             bool attached = node.Ore != null && !node.Ore.IsDestroyed && ReferenceEquals(__instance.GetParentEntity(), node.Ore);
             bool accepted = false;
@@ -730,7 +1025,7 @@ namespace Oxide.Plugins
                 if (plugin.settings.Depletion && node.Stock.Remaining > 0) node.Faulted = true;
                 plugin.PrintWarning("C4 processing stopped: " + ex.Message);
             }
-            finally { if (charge.Consumed) plugin.ConsumeChargeOwner(__instance); if (__instance != null && !__instance.IsDestroyed) __instance.Kill(); }
+            finally { if (charge.Consumed) plugin.ConsumeChargeOwner(__instance);plugin.QueueChargeRetirement(__instance,charge,false); }
             return false;
         }
         // BEGIN METEOR AUDIT INDEXES
@@ -853,7 +1148,7 @@ namespace Oxide.Plugins
         private bool SaveAudit(Receipt receipt = null, ChargeTicket ticket = null)
         {
             if (!settings.Rewards) return true;
-            if (auditStorageFailed) return false;
+            if (auditStorageFailed || meteorRuntime!=null&&!MeteorPersistenceCurrent()) return false;
             try
             {
                 if (receipt == null && ticket == null)
@@ -866,8 +1161,8 @@ namespace Oxide.Plugins
                     if (auditJournal == null) throw new Exception("Audit journal is unavailable.");
                     var values = new Dictionary<string, object>();
                     // Serialize using the existing finite Vector3 converter, never Unity's computed properties.
-                    if (receipt != null) values.Add("r:" + receipt.Id, Newtonsoft.Json.Linq.JToken.Parse(JsonConvert.SerializeObject(receipt, SnapshotJson)));
-                    if (ticket != null) values.Add("t:" + ticket.Id, Newtonsoft.Json.Linq.JToken.Parse(JsonConvert.SerializeObject(ticket, SnapshotJson)));
+                    if (receipt != null) values.Add("r:" + receipt.Id, new Newtonsoft.Json.Linq.JRaw(JsonConvert.SerializeObject(receipt, SnapshotJson)));
+                    if (ticket != null) values.Add("t:" + ticket.Id, new Newtonsoft.Json.Linq.JRaw(JsonConvert.SerializeObject(ticket, SnapshotJson)));
                     auditJournal.Append(values);
                     if (receipt != null) IndexReceipt(receipt);
                     if (ticket != null) IndexTicket(ticket);
@@ -876,10 +1171,13 @@ namespace Oxide.Plugins
             }
             catch (Exception ex) { auditReady = false; auditStorageFailed = true; PrintError("Reward audit write failed: " + ex.Message); return false; }
         }
-        private void OnServerSave() => CheckpointMeteorAudit();
+        private void OnServerSave()
+        {
+            CheckpointMeteorAudit();CheckpointMeteorEvent();
+        }
         private void CheckpointMeteorAudit(bool force = false)
         {
-            if (!settings.Rewards || auditJournal == null || auditStorageFailed) return;
+            if (!settings.Rewards || auditJournal == null || auditStorageFailed || meteorRuntime!=null&&!MeteorPersistenceCurrent()) return;
             if (!force && auditJournal.Bytes < 4L * 1024 * 1024) return;
             try { auditJournal.Checkpoint(WriteAuditSnapshot); }
             catch (Exception ex) { auditReady = false; auditStorageFailed = true; PrintError("Reward audit checkpoint failed: " + ex.Message); }
@@ -887,13 +1185,13 @@ namespace Oxide.Plugins
         private Actor TrackActor(BasePlayer player)
         {
             ulong id = player.userID;
-            if (!actors.TryGetValue(id, out var actor)) actors[id] = actor = new Actor { LastPosition = player.transform.position };
+            if (!actors.TryGetValue(id, out var actor)) {actors[id] = actor = new Actor { LastPosition = player.transform.position };IndexActor(actor);}
             actor.Id = id; actor.Player = player; ObserveActor(actor); return actor;
         }
         private void ObserveActor(Actor actor)
         {
             var player = actor.Player;
-            if (player == null || player.IsDestroyed) return;
+            if (player == null || player.IsDestroyed || player.userID != actor.Id) return;
             if (player.IsConnected) actor.LastPosition = player.transform.position;
             if (!player.IsAlive() && !actor.Dead) actor.DeathPosition = actor.LastPosition;
             actor.Dead = !player.IsAlive();
@@ -901,7 +1199,7 @@ namespace Oxide.Plugins
         private Actor ActorFor(Charge charge)
         {
             if (!actors.TryGetValue(charge.Owner, out var actor))
-                actors[charge.Owner] = actor = new Actor { Id = charge.Owner, LastPosition = charge.LastPosition };
+                {actors[charge.Owner] = actor = new Actor { Id = charge.Owner, LastPosition = charge.LastPosition };IndexActor(actor);}
             var player = actor.Player;
             if ((player == null || player.IsDestroyed || player.userID != charge.Owner) && Time.realtimeSinceStartup >= actor.NextResolveAt)
             {
@@ -940,7 +1238,8 @@ namespace Oxide.Plugins
         { charge.Node.Stock?.Release(charge.ReservedAmount); charge.ReservedAmount = 0; }
         private void RetireCharge(TimedExplosive explosive, Charge charge, bool refund)
         {
-            if (!charges.Remove(explosive)) return;
+            if(ReferenceEquals(explosive,null)||!chargeSlots.TryGetValue(explosive,out var slot)||!ReferenceEquals(slot.Entity,explosive)||!ReferenceEquals(slot.Charge,charge)||!charges.TryGetValue(explosive,out var current)||!ReferenceEquals(current,charge))return;
+            charges.Remove(explosive);
             ForgetChargeIndex(explosive);
             ReleaseReservation(charge);
             bool unconsumed = !charge.Consumed; charge.Consumed = true;
@@ -971,151 +1270,228 @@ namespace Oxide.Plugins
                 Rules.Finite(r.PowderPosition.x) && Rules.Finite(r.PowderPosition.y) && Rules.Finite(r.PowderPosition.z) &&
                 (r.State == "Started" && string.IsNullOrEmpty(r.PowderState) || new[] { "Pending", "Started", "Committed", "Uncertain" }.Contains(r.PowderState));
         }
-        private void ProcessPowderReceipt(Receipt receipt, Actor actor)
+        private bool ProcessPowderReceipt(Receipt receipt,Actor actor,Action completed=null,Action aborted=null)
         {
-            if (!auditReady || receipt.State != "Committed" || receipt.PowderState != "Pending" || PowderStackLimit() <= 0) return;
-            receipt.PowderState = "Started";
-            if (!SaveAudit(receipt)) { receipt.PowderState = "Pending"; return; }
-            Delivery payment = DeliverItems(PowderItem, receipt.PowderRequested - receipt.PowderDelivered, actor);
-            receipt.PowderDelivered += payment.Delivered;
-            receipt.PowderState = payment.Uncertain ? "Uncertain" : receipt.PowderDelivered == receipt.PowderRequested ? "Committed" : "Pending";
-            if (!SaveAudit(receipt) || payment.Uncertain) auditReady = false;
-            if (payment.Delivered > 0) Say(actor.Player, "PowderReceived", payment.Delivered);
+            if(!auditReady||receipt.State!="Committed"||receipt.PowderState!="Pending"||PowderStackLimit()<=0||meteorWorkCount>=1024)return false;
+            receipt.PowderState="Started";
+            if(!SaveAudit(receipt)){receipt.PowderState="Pending";return false;}
+            bool accepted=QueuePayment(PowderItem,receipt.PowderRequested-receipt.PowderDelivered,actor,payment=>
+            {
+                try
+                {
+                receipt.PowderDelivered+=payment.Delivered;receipt.PowderState=payment.Uncertain?"Uncertain":receipt.PowderDelivered==receipt.PowderRequested?"Committed":"Pending";
+                if(!SaveAudit(receipt)||payment.Uncertain)auditReady=false;
+                if(payment.Delivered>0)Say(actor.Player,"PowderReceived",payment.Delivered);
+                }
+                finally{if(MeteorWorkCurrent())completed?.Invoke();else aborted?.Invoke();}
+            },receipt,aborted:aborted);
+            if(!accepted)auditReady=false;
+            return accepted;
         }
+        private bool powderProcessing;
         private void ProcessPendingPowder()
         {
-            if (!settings.Rewards || !auditReady || PowderStackLimit() <= 0) return;
-            int count = Math.Min(8, powderPending.Count);
-            for (int i = 0; i < count && powderPending.First != null; i++)
-            {
-                var pending = powderPending.First; powderPending.RemoveFirst(); powderPending.AddLast(pending);
-                var receipt = pending.Value;
-                // Survives node cleanup/reload; original resource receipt can never be replayed.
-                var actor = ActorFor(new Charge { Owner = receipt.Actor, LastPosition = receipt.PowderPosition });
-                ProcessPowderReceipt(receipt, actor);
-                if (!auditReady) break;
-            }
+            if(!settings.Rewards||!auditReady||powderProcessing||powderPending.Count==0)return;
+            powderProcessing=true;if(!QueueMeteorWork(PendingPowderSteps().GetEnumerator()))powderProcessing=false;
         }
-        private Delivery DeliverAudited(string itemName, int amount, ulong owner, Actor actor, Node node = null)
+        private IEnumerable<int> PendingPowderSteps()
         {
-            if (!auditReady || amount <= 0) return new Delivery();
-            var receipt = new Receipt { Id = Guid.NewGuid().ToString("N"), Actor = owner, Item = itemName, Requested = amount, State = "Started", Ticket = currentTicket };
-            if (node != null && node.PowderTotal > 0)
+            try
             {
-                receipt.PowderBudget = node.PowderTotal; receipt.OreTotal = node.Stock.Total;
-                receipt.OreBefore = node.Stock.Total - node.Stock.Remaining - amount;
-                receipt.PowderPosition = DeliveryPosition(actor);
+                int count=Math.Min(8,powderPending.Count);
+                for(int i=0;i<count&&powderPending.First!=null&&auditReady;i++)
+                {
+                    var pending=powderPending.First;powderPending.RemoveFirst();powderPending.AddLast(pending);
+                    var receipt=pending.Value;var actor=ActorFor(new Charge{Owner=receipt.Actor,LastPosition=receipt.PowderPosition});
+                    ProcessPowderReceipt(receipt,actor);yield return 0;
+                }
             }
-            var ticket = FindTicket(currentTicket);
-            if (ticket != null) ticket.State = itemName == "explosive.timed" ? "Refunding" : "Settling";
+            finally{powderProcessing=false;}
+        }
+        private bool DeliverAudited(string itemName,int amount,ulong owner,Actor actor,Action<Delivery> complete,Node node=null,Action aborted=null)
+        {
+            if(!auditReady||amount<=0||!MeteorWorkCurrent())return false;
+            if(meteorWorkCount>=1024)
+            {
+                var pendingTicket=FindTicket(currentTicket);
+                if(pendingTicket!=null&&pendingTicket.State=="Reserved"){pendingTicket.State="RefundDue";SaveAudit(null,pendingTicket);}
+                return false;
+            }
+            var receipt=new Receipt{Id=Guid.NewGuid().ToString("N"),Actor=owner,Item=itemName,Requested=amount,State="Started",Ticket=currentTicket};
+            if(node!=null&&node.PowderTotal>0)
+            {receipt.PowderBudget=node.PowderTotal;receipt.OreTotal=node.Stock.Total;receipt.OreBefore=node.Stock.Total-node.Stock.Remaining-amount;receipt.PowderPosition=DeliveryPosition(actor);}
+            var ticket=FindTicket(currentTicket);if(ticket!=null)ticket.State=itemName=="explosive.timed"?"Refunding":"Settling";
             audit.Receipts.Add(receipt);
-            if (!SaveAudit(receipt, ticket)) { audit.Receipts.Remove(receipt); if (ticket != null) ticket.State = "RefundDue"; return new Delivery(); }
-            Delivery result = DeliverItems(itemName, amount, actor);
-            receipt.Delivered = result.Delivered; receipt.State = result.Uncertain ? "Uncertain" : "Committed";
-            if (receipt.PowderBudget > 0)
+            if(!SaveAudit(receipt,ticket)){audit.Receipts.Remove(receipt);if(ticket!=null)ticket.State="RefundDue";return false;}
+            return QueuePayment(itemName,amount,actor,result=>
             {
-                receipt.PowderRequested = Rules.PowderShare(receipt.PowderBudget, receipt.OreTotal, receipt.OreBefore, result.Delivered);
-                receipt.PowderState = result.Uncertain ? "Uncertain" : receipt.PowderRequested > 0 ? "Pending" : "Committed";
-            }
-            if (ticket != null) ticket.State = result.Uncertain ? "Uncertain" : result.Delivered == 0 ? "RefundDue" : itemName == "explosive.timed" ? "Refunded" : "Settled";
-            if (!SaveAudit(receipt, ticket)) result.Uncertain = true;
-            if (result.Uncertain) auditReady = false; // no automatic replay can mint a second reward.
-            if (!result.Uncertain && receipt.PowderState == "Pending") ProcessPowderReceipt(receipt, actor);
-            return result;
+                receipt.Delivered=result.Delivered;receipt.State=result.Uncertain?"Uncertain":"Committed";
+                if(receipt.PowderBudget>0)
+                {if(node!=null){receipt.OreBefore=node.DeliveredOre;node.DeliveredOre+=result.Delivered;}
+                receipt.PowderRequested=Rules.PowderShare(receipt.PowderBudget,receipt.OreTotal,receipt.OreBefore,result.Delivered);receipt.PowderState=result.Uncertain?"Uncertain":receipt.PowderRequested>0?"Pending":"Committed";}
+                if(ticket!=null)ticket.State=result.Uncertain?"Uncertain":result.Delivered==0?"RefundDue":itemName=="explosive.timed"?"Refunded":"Settled";
+                if(!SaveAudit(receipt,ticket))result.Uncertain=true;
+                if(result.Uncertain)auditReady=false;
+                // Preserve the original settlement order: the first medicine attempt
+                // finishes before the node can complete or expose its earned crate.
+                // Later retries remain independent durable Pending obligations.
+                if(!result.Uncertain&&receipt.PowderState=="Pending"&&ProcessPowderReceipt(receipt,actor,()=>complete(result),aborted))return;
+                if(!MeteorWorkCurrent()){aborted?.Invoke();return;}
+                complete(result);
+            },receipt,ticket,node,aborted);
         }
-        private Delivery DeliverItems(string itemName, int amount, Actor actor)
+        private sealed class MeteorPayment
         {
-            var result = new Delivery();
-            var items = new List<Item>();
-            Item active = null;
+            public string ItemName;
+            public int Left,Limit,Index,Stage;
+            public Actor Actor;
+            public Node Node;
+            public Receipt Receipt;
+            public ChargeTicket Ticket;
+            public Audit Audit;
+            public RecordJournal Journal;
+            public bool Powder;
+            public Item Active;
+            public readonly List<Item> Items=new List<Item>();
+            public readonly List<int> Amounts=new List<int>();public readonly List<ulong> Uids=new List<ulong>();
+            public Delivery Result;
+            public Action<Delivery> Completed;public Action Aborted;public bool Closed;
+            public readonly HashSet<Item> Cleaned=new HashSet<Item>();
+        }
+        private bool PaymentRuntimeCurrent(MeteorPayment payment) => MeteorWorkCurrent()&&ReferenceEquals(payment.Audit,audit)&&ReferenceEquals(payment.Journal,auditJournal);
+        private bool PaymentCurrent(MeteorPayment payment)
+        {
+            if(!PaymentRuntimeCurrent(payment)||!auditReady)return false;
+            if(payment.Receipt!=null&&(!receiptIndex.TryGetValue(payment.Receipt.Id,out var receipt)||!ReferenceEquals(receipt,payment.Receipt)||(payment.Powder?receipt.PowderState!="Started":receipt.State!="Started")))return false;
+            return payment.Ticket==null||ReferenceEquals(FindTicket(payment.Ticket.Id),payment.Ticket);
+        }
+        private bool QueuePayment(string itemName,int amount,Actor actor,Action<Delivery> complete,Receipt receipt=null,ChargeTicket ticket=null,Node node=null,Action aborted=null)
+        {
+            var payment=new MeteorPayment{ItemName=itemName,Left=amount,Actor=actor,Completed=complete,Receipt=receipt,Ticket=ticket,Node=node,Audit=audit,Journal=auditJournal,Powder=itemName==PowderItem,Aborted=aborted};
+            var work=DeliverItems(payment).GetEnumerator();bool accepted=QueueMeteorWork(work);if(accepted){actor.PendingPayments++;meteorPayments.Add(work,payment);}return accepted;
+        }
+        private IEnumerable<int> DeliverItems(MeteorPayment payment)
+        {
+            bool notified=false,cancelled=false;
             try
             {
-                bool powder = itemName == PowderItem;
-                var definition = powder ? null : ItemManager.FindItemDefinition(itemName);
-                int stackLimit = powder ? PowderStackLimit() : definition?.stackable ?? 0;
-                if (stackLimit <= 0) return result;
-                // Prepare all stacks before side effects. Honor runtime definition and container stack caps.
-                int limit = stackLimit;
-                var player = actor.Player;
-                bool intoBag = player != null && !player.IsDestroyed && player.IsConnected && player.IsAlive();
-                if (intoBag)
+                while(payment.Stage<5)
                 {
-                    foreach (var container in new[] { player.inventory.containerMain, player.inventory.containerBelt })
-                        if (container != null && container.maxStackSize > 0) limit = Math.Min(limit, container.maxStackSize);
-                }
-                // Refuse pathological configuration before generating thousands of world entities in one attack.
-                if ((long)amount > (long)limit * 256) return result;
-                for (int left = amount; left > 0; )
-                {
-                    int part = Math.Min(left, limit);
-                    var item = powder ? ZaoPills?.Call("ZaoPills_CreateMeteorPowder", part) as Item : ItemManager.CreateByName(itemName, part);
-                    if (item == null) throw new Exception("Item creation failed before delivery.");
-                    items.Add(item); left -= part;
-                }
-                Vector3 position = DeliveryPosition(actor);
-                if (!Rules.Finite(position.x) || !Rules.Finite(position.y) || !Rules.Finite(position.z)) return result;
-                // Nearby support surface when available; in air/water, retain the player's actual position.
-                Vector3 drop = position + Vector3.up * .3f;
-                int layers = LayerMask.GetMask("Terrain", "World", "Construction", "Deployed");
-                if (Physics.Raycast(position + Vector3.up * 2f, Vector3.down, out RaycastHit ground, 4f, layers, QueryTriggerInteraction.Ignore))
-                    drop = ground.point + Vector3.up * .3f;
-                if (drop == Vector3.zero) drop += Vector3.up * .3f; // native Item.Drop deletes at zero position.
-                foreach (var item in items)
-                {
-                    active = item; int before = item.amount;
-                    if (intoBag)
+                    if(!PaymentCurrent(payment))
                     {
-                        // GiveItem may partially stack even when false: inspect the residual, not its bool alone.
-                        bool given = player.inventory.GiveItem(item);
-                        if (given || item.parent != null || item.amount == 0)
-                        { result.Delivered += before; active = null; continue; }
-                        result.Delivered += before - item.amount;
+                        if(!PaymentRuntimeCurrent(payment))yield break;
+                        if(!cancelled){cancelled=true;payment.Stage=3;payment.Index=0;}
                     }
-                    int rest = item.amount;
-                    var world = item.Drop(drop, Vector3.zero, Quaternion.identity) as DroppedItem;
-                    if (world == null || world.IsDestroyed || !ReferenceEquals(world.item, item))
-                    { item.Remove(); active = null; continue; }
-                    world.OwnerID = 0; world.DroppedBy = 0; // ordinary public pickup; no private claim or future copy.
-                    result.Delivered += rest; active = null;
+                    try{StepPayment(payment);}
+                    catch(Exception ex)
+                    {
+                        if(payment.Active!=null||payment.Stage==3)payment.Result.Uncertain=true;
+                        if(payment.Stage!=3)payment.Index=0;payment.Stage=3;PrintError("Settlement stopped: "+ex.Message);
+                    }
+                    yield return 0;
+                }
+                // Final durable receipt/business completion has its own shared slot.
+                if(!cancelled&&PaymentCurrent(payment)){notified=true;payment.Completed(payment.Result);}
+            }
+            finally{FinishMeteorPayment(payment,notified);}
+        }
+        private void StepPayment(MeteorPayment payment)
+        {
+            if(payment.Stage==0)
+            {
+                var definition=payment.Powder?null:ItemManager.FindItemDefinition(payment.ItemName);
+                int limit=payment.Powder?PowderStackLimit():definition?.stackable??0;
+                var player=payment.Actor.Player;
+                if(player!=null&&!player.IsDestroyed&&player.userID==payment.Actor.Id&&player.IsConnected&&player.IsAlive())
+                    foreach(var container in new[]{player.inventory.containerMain,player.inventory.containerBelt})
+                        if(container!=null&&container.maxStackSize>0)limit=Math.Min(limit,container.maxStackSize);
+                payment.Limit=limit;payment.Stage=limit<=0||(long)payment.Left>(long)limit*256?3:1;return;
+            }
+            if(payment.Stage==1)
+            {
+                if(payment.Left<=0){payment.Stage=2;payment.Index=0;return;}
+                int amount=Math.Min(payment.Left,payment.Limit);
+                var item=payment.Powder?ZaoPills?.Call("ZaoPills_CreateMeteorPowder",amount) as Item:ItemManager.CreateByName(payment.ItemName,amount);
+                if(!PaymentRuntimeCurrent(payment))return;
+                if(item!=null){payment.Items.Add(item);payment.Amounts.Add(amount);payment.Uids.Add(item.uid.Value);}
+                if(!PaymentCurrent(payment))return;
+                if(item==null){payment.Stage=3;payment.Index=0;return;}
+                payment.Left-=amount;return;
+            }
+            if(payment.Stage==2)
+            {
+                if(payment.Index>=payment.Items.Count){payment.Stage=3;payment.Index=0;return;}
+                var item=payment.Active=payment.Items[payment.Index];int before=payment.Amounts[payment.Index];
+                if(item.uid.Value!=payment.Uids[payment.Index]||item.amount!=before||item.parent!=null||item.GetWorldEntity()!=null){payment.Result.Uncertain=true;payment.Stage=3;payment.Index=0;return;}
+                Vector3 position=DeliveryPosition(payment.Actor);
+                if(!Rules.Finite(position.x)||!Rules.Finite(position.y)||!Rules.Finite(position.z)){payment.Active=null;payment.Stage=3;payment.Index=0;return;}
+                Vector3 drop=position+Vector3.up*.3f;int layers=LayerMask.GetMask("Terrain","World","Construction","Deployed");
+                if(Physics.Raycast(position+Vector3.up*2f,Vector3.down,out RaycastHit ground,4f,layers,QueryTriggerInteraction.Ignore))drop=ground.point+Vector3.up*.3f;
+                if(drop==Vector3.zero)drop+=Vector3.up*.3f;
+                var player=payment.Actor.Player;bool intoBag=player!=null&&!player.IsDestroyed&&player.userID==payment.Actor.Id&&player.IsConnected&&player.IsAlive();
+                bool settling=payment.Node?.Settling??false;if(payment.Node!=null)payment.Node.Settling=true;
+                try
+                {
+                    if(intoBag)
+                    {
+                        bool given=player.inventory.GiveItem(item);if(!PaymentCurrent(payment))return;
+                        if(item.uid.Value!=payment.Uids[payment.Index]||item.amount<0||item.amount>before){payment.Result.Uncertain=true;payment.Stage=3;payment.Index=0;return;}
+                        if(given||item.parent!=null||item.amount==0){payment.Result.Delivered+=before;payment.Active=null;payment.Index++;return;}
+                        payment.Result.Delivered+=before-item.amount;
+                    }
+                    int rest=item.amount;var world=item.Drop(drop,Vector3.zero,Quaternion.identity) as DroppedItem;
+                    if(!PaymentCurrent(payment))return;
+                    if(item.uid.Value!=payment.Uids[payment.Index]){payment.Result.Uncertain=true;payment.Stage=3;payment.Index=0;return;}
+                    if(world==null||world.IsDestroyed||!ReferenceEquals(world.item,item))
+                    {
+                        if(item.parent!=null||item.GetWorldEntity()!=null){payment.Result.Uncertain=true;payment.Stage=3;payment.Index=0;return;}
+                        payment.Cleaned.Add(item);item.Remove();
+                    }
+                    else{world.OwnerID=0;world.DroppedBy=0;payment.Result.Delivered+=rest;}
+                    payment.Active=null;payment.Index++;
+                }
+                finally{if(payment.Node!=null)payment.Node.Settling=settling;}
+                return;
+            }
+            if(payment.Stage==3)
+            {
+                if(payment.Index>=payment.Items.Count){payment.Stage=5;return;}
+                int index=payment.Index++;var item=payment.Items[index];
+                if(!ReferenceEquals(item,payment.Active)&&!payment.Cleaned.Contains(item)&&item.parent==null&&item.GetWorldEntity()==null)
+                {
+                    if(item.uid.Value!=payment.Uids[index]||item.amount!=payment.Amounts[index]){payment.Result.Uncertain=true;return;}
+                    payment.Cleaned.Add(item);item.Remove();
                 }
             }
-            catch (Exception ex)
-            {
-                // A native/plugin callback may have transferred an item before throwing. Quarantine ambiguity.
-                if (active != null) result.Uncertain = true;
-                PrintError("Settlement stopped: " + ex.Message);
-            }
-            finally
-            {
-                foreach (var item in items)
-                    if (!ReferenceEquals(item, active) && item.parent == null && item.GetWorldEntity() == null) item.Remove();
-            }
-            return result;
         }
-        private void Settle(Node node, Actor actor, int amount)
+        private void Settle(Node node,Actor actor,int amount)
         {
-            if (amount <= 0) return;
-            node.Settling = true;
-            try
+            if(amount<=0)return;
+            node.PendingSettlements++;bool finished=false;
+            Action abort=()=>{if(finished)return;finished=true;node.PendingSettlements--;node.Faulted=true;};
+            Action<Delivery> finish=delivered=>
             {
-                Delivery delivered = settings.Rewards
-                    ? DeliverAudited(Rules.ItemName(node.Mineral), amount, actor.Id, actor, node)
-                    : new Delivery { Delivered = amount };
-                if (delivered.Uncertain) { node.Faulted = true; PrintError("Node #" + node.Id + " quarantined; uncertain items must not be automatically replayed."); return; }
-                node.Stock.Restore(amount - delivered.Delivered);
-                if (settings.Rewards && !auditReady) node.Faulted = true;
-                Say(actor.Player, settings.Rewards ? "Gathered" : "GatheredDry", delivered.Delivered, Text(actor.Player, "Mineral." + node.Mineral), node.Stock.Remaining, node.Stock.Reserved);
-                if (node.Stock.Remaining == 0) CompleteNode(node);
-                else UpdateWear(node);
-            }
-            catch (Exception ex) { node.Faulted = true; if (settings.Rewards) auditReady = false; PrintError("Settlement quarantined: " + ex.Message); }
-            finally { node.Settling = false; }
+                if(finished)return;finished=true;node.PendingSettlements--;
+                if(!MeteorWorkCurrent()){node.Faulted=true;return;}
+                try
+                {
+                if(delivered.Uncertain){node.Faulted=true;PrintError("Node #"+node.Id+" quarantined; uncertain items must not be automatically replayed.");return;}
+                node.Stock.Restore(amount-delivered.Delivered);
+                if(settings.Rewards&&!auditReady)node.Faulted=true;
+                Say(actor.Player,settings.Rewards?"Gathered":"GatheredDry",delivered.Delivered,Text(actor.Player,"Mineral."+node.Mineral),node.Stock.Remaining,node.Stock.Reserved);
+                if(!MeteorWorkCurrent())return;
+                if(node.Stock.Remaining==0&&node.PendingSettlements==0)CompleteNode(node);else UpdateWear(node);
+                }
+                catch(Exception ex){node.Faulted=true;if(settings.Rewards)auditReady=false;PrintError("Settlement quarantined: "+ex.Message);}
+            };
+            if(!settings.Rewards){finish(new Delivery{Delivered=amount});return;}
+            if(!DeliverAudited(Rules.ItemName(node.Mineral),amount,actor.Id,actor,finish,node,abort))finish(new Delivery());
         }
         private void UpdateWear(Node node)
         {
             // Match vanilla: resource fraction drives health; native stage data selects visual/collision meshes.
             // Reservations are still inside the rock until their charge actually settles.
-            if (node.Ore == null || node.Ore.IsDestroyed || node.Stock == null || node.Stock.Total <= 0 || node.Stock.Remaining <= 0) return;
+            if (node.Retiring || node.Ore == null || node.Ore.IsDestroyed || node.Stock == null || node.Stock.Total <= 0 || node.Stock.Remaining <= 0) return;
             ApplyWearFraction(node, (float)node.Stock.Remaining / node.Stock.Total);
         }
         private void ApplyWearFraction(Node node, float fraction)
@@ -1123,41 +1499,55 @@ namespace Oxide.Plugins
             int previous = node.Ore.GetStage();
             HealthField.SetValue(node.Ore, node.Ore.MaxHealth() * fraction);
             UpdateStageMethod.Invoke(node.Ore, null); // uses the installed prefab's thresholds, not copied constants.
+            if(!MeteorWorkCurrent()||node.Retiring)return;
             if (node.Ore.GetStage() == previous) return;
             SetScale(node.Ore, Rules.Scale(node.Width)); // retain the initial tier's absolute multiplier.
-            Physics.SyncTransforms();
+            if(!MeteorWorkCurrent())return;Physics.SyncTransforms();if(!MeteorWorkCurrent())return;
             ReattachAfterWear(node);
         }
         private void ReattachAfterWear(Node node)
         {
-            // Native DoStick parents C4 to the ore root; stage swaps do not move that root.
-            // Project only our still-attached, unconsumed charges onto the new native mesh. Keep fuse and claim.
-            foreach (var pair in NodeChargeSnapshot(node).Where(p => !p.Value.Consumed))
+            if(node.Retiring)return;node.WearRequested=true;
+            if(node.WearQueued)return;
+            node.WearQueued=true;if(!QueueMeteorWork(ReattachSteps(node).GetEnumerator()))node.WearQueued=false;
+        }
+        private IEnumerable<int> ReattachSteps(Node node)
+        {
+            try
             {
-                var explosive = pair.Key;
-                if (explosive == null || explosive.IsDestroyed || !ReferenceEquals(explosive.GetParentEntity(), node.Ore)) continue;
-                bool found = false; RaycastHit nearest = default(RaycastHit); float distance = float.MaxValue;
-                foreach (var collider in node.Ore.ResourceMeshColliders ?? new MeshCollider[0])
+                node.WearRequested=false;
+                if(!nodeCharges.TryGetValue(node,out var list))yield break;
+                int remaining=list.Count;
+                while(remaining-->0&&list.First!=null&&!node.Retiring)
                 {
-                    if (collider == null || !collider.enabled || collider.isTrigger) continue;
-                    Vector3 direction = (collider.bounds.center - explosive.transform.position).normalized;
-                    if (direction.sqrMagnitude < .5f) direction = -explosive.transform.forward;
-                    float span = collider.bounds.size.magnitude * 2f + 2f;
-                    var ray = new Ray(explosive.transform.position - direction * span, direction);
-                    if (!collider.Raycast(ray, out RaycastHit hit, span * 2f)) continue;
-                    float move = (hit.point - explosive.transform.position).sqrMagnitude;
-                    if (move < distance) { distance = move; nearest = hit; found = true; }
+                    var link=list.First;list.RemoveFirst();list.AddLast(link);var slot=link.Value;var explosive=slot.Entity;
+                    if(!ChargeCurrent(explosive,slot.Charge)||slot.Charge.Consumed||explosive==null||explosive.IsDestroyed||!ReferenceEquals(explosive.GetParentEntity(),node.Ore)){yield return 0;continue;}
+                    var position=explosive.transform.position;var rotation=explosive.transform.rotation;var ore=node.Ore;int stage=ore.GetStage();
+                    var colliders=ore.ResourceMeshColliders;
+                    if(colliders==null||colliders.Length>128){PrintWarning("Meteor mesh collider boundary exceeded; attached C4 retained unchanged.");yield return 0;continue;}
+                    bool found=false;RaycastHit nearest=default(RaycastHit);float distance=float.MaxValue;
+                    foreach(var collider in colliders)
+                    {
+                        if(!ChargeCurrent(explosive,slot.Charge)||slot.Charge.Consumed||explosive==null||explosive.IsDestroyed||node.Retiring||!ReferenceEquals(node.Ore,ore)||ore==null||ore.IsDestroyed||ore.GetStage()!=stage||!ReferenceEquals(explosive.GetParentEntity(),ore)||explosive.transform.position!=position||explosive.transform.rotation!=rotation)break;
+                        if(collider!=null&&collider.enabled&&!collider.isTrigger)
+                        {
+                            Vector3 direction=(collider.bounds.center-position).normalized;if(direction.sqrMagnitude<.5f)direction=-explosive.transform.forward;
+                            float span=collider.bounds.size.magnitude*2f+2f;var ray=new Ray(position-direction*span,direction);
+                            if(collider.Raycast(ray,out RaycastHit hit,span*2f)){float move=(hit.point-position).sqrMagnitude;if(move<distance){distance=move;nearest=hit;found=true;}}
+                        }
+                        yield return 0;
+                    }
+                    if(!ChargeCurrent(explosive,slot.Charge)||slot.Charge.Consumed||explosive==null||explosive.IsDestroyed||node.Retiring||ore==null||ore.IsDestroyed||ore.GetStage()!=stage||explosive.transform.position!=position||explosive.transform.rotation!=rotation||!ReferenceEquals(explosive.GetParentEntity(),ore)){yield return 0;continue;}
+                    if(found){explosive.transform.position=nearest.point+nearest.normal*.02f;explosive.transform.rotation=Quaternion.LookRotation(nearest.normal,explosive.transform.up);explosive.SendNetworkUpdateImmediate();if(!MeteorWorkCurrent())yield break;Physics.SyncTransforms();}
+                    else PrintWarning("Node #"+node.Id+" could not project attached C4 onto its worn mesh; claim/fuse unchanged.");
+                    yield return 0;
                 }
-                if (!found) { PrintWarning("Node #" + node.Id + " could not project attached C4 onto its worn mesh; claim/fuse unchanged."); continue; }
-                explosive.transform.position = nearest.point + nearest.normal * .02f;
-                explosive.transform.rotation = Quaternion.LookRotation(nearest.normal, explosive.transform.up);
-                explosive.SendNetworkUpdateImmediate();
             }
-            Physics.SyncTransforms();
+            finally{node.WearQueued=false;if(node.WearRequested&&!node.Retiring&&MeteorWorkCurrent())ReattachAfterWear(node);}
         }
         private void CompleteNode(Node node)
         {
-            if (node.Completing || node.Faulted || node.Stock.Remaining != 0 || node.Stock.Reserved != 0) return;
+            if (node.Completing || node.Faulted || node.PendingSettlements != 0 || node.Stock.Remaining != 0 || node.Stock.Reserved != 0) return;
             node.Completing = true;
             Vector3 point = node.Ore.transform.position;
             CrateDebt debt = null;
@@ -1165,26 +1555,27 @@ namespace Oxide.Plugins
             {
                 debt = new CrateDebt { Id = Guid.NewGuid().ToString("N"), Position = point, Hackable = node.Width == 30f };
                 eventState.OwedCrates.Add(debt);
-                if (!SaveEventState()) { node.Faulted = true; return; }
+                if (!SaveEventState(debt)) { node.Faulted = true; return; }
             }
             // Presentation only: never invoke the native bonus resource dispenser.
             try { node.Ore.FinishBonusAssigned(); }
             catch (Exception ex) { PrintWarning("Node #" + node.Id + " finish effect failed: " + ex.Message); }
+            if(!MeteorWorkCurrent())return;
             RemoveNode(node);
             if (debt != null) FulfillCrate(debt);
             else if (node.ContainsCrate) Puts("Unpaid ore depleted; no real crate spawned.");
         }
         private static bool MarkerPrefix(HackableLockedCrate __instance)
-            => instance == null || !instance.crates.ContainsKey(__instance);
+            => instance == null || !instance.MeteorWorkCurrent() || !instance.TrackedCrate(__instance);
         private static bool LootRefreshPrefix(LootContainer __instance)
         {
             // Initial native fill happens inside Spawn. Once born, own event boxes never refill.
-            return instance == null || !instance.crates.TryGetValue(__instance, out float expires) || expires < 0f && instance.filledCrates.Add(__instance);
+            return instance == null || !instance.MeteorWorkCurrent() || !instance.TrackedCrate(__instance) || !instance.crates.TryGetValue(__instance, out float expires) || expires < 0f && instance.filledCrates.Add(__instance);
         }
         private object ShouldBLPopulate_Container(ulong id)
         {
-            // BetterLoot uses this public hook for initial loot, reload refill and hammer refill alike.
-            return crates.Any(p => p.Value >= 0f && p.Key != null && !p.Key.IsDestroyed && p.Key.net != null && p.Key.net.ID.Value == id) ? (object)false : null;
+            if(!MeteorWorkCurrent())return null;
+            return crateIds.TryGetValue(id,out var crate)&&crate!=null&&!crate.IsDestroyed&&crate.net!=null&&crate.net.ID.Value==id&&TrackedCrate(crate)&&crates.TryGetValue(crate,out var expires)&&expires>=0f?(object)false:null;
         }
         private bool LootReady()
         {
@@ -1193,7 +1584,7 @@ namespace Oxide.Plugins
             var initialized = BetterLoot.GetType().GetField("Initialized", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
             return initialized != null && initialized.GetValue(null) is bool value && value;
         }
-        private void CreateRewardCrate(Vector3 point, bool hackable)
+        private bool CreateRewardCrate(Vector3 point, bool hackable)
         {
             LootContainer crate = null;
             try
@@ -1202,12 +1593,13 @@ namespace Oxide.Plugins
                 point.y = TerrainMeta.HeightMap.GetHeight(point);
                 string prefab = hackable ? "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab" : "assets/bundled/prefabs/radtown/crate_elite.prefab";
                 var created = GameManager.server.CreateEntity(prefab, point + Vector3.up * .2f, Quaternion.identity);
+                if(!MeteorWorkCurrent())return false;
                 crate = created as LootContainer;
-                if (crate == null) { if (created != null && !created.IsDestroyed) created.Kill(); throw new Exception("Unexpected reward prefab type."); }
-                crates.Add(crate, -1f); // register before Spawn so marker/loot hooks recognize precisely this instance.
+                if (crate == null||created.PrefabName!=prefab||created.OwnerID!=0||!MeteorLeaf(created)||!MeteorFactoryUnregistered(created)) {crate=null;throw new Exception("Unexpected reward prefab type; unknown factory return preserved.");}
+                IndexCrate(crate,-1f); // register before Spawn so marker/loot hooks recognize precisely this instance.
                 crate.enableSaving = false; crate.OwnerID = 0;
                 crate.minSecondsBetweenRefresh = crate.maxSecondsBetweenRefresh = 0f;
-                crate.Spawn();
+                crate.Spawn();if(!MeteorWorkCurrent())return false;
                 if (crate.IsDestroyed || crate.inventory == null) throw new Exception("Reward crate spawn failed.");
                 if (crate is HackableLockedCrate locked)
                 {
@@ -1215,23 +1607,27 @@ namespace Oxide.Plugins
                     locked.CancelInvoke(locked.HackProgress); locked.CancelInvoke(locked.DelayedDestroy); locked.shouldDecay = false;
                     using (var flags = locked.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate))
                     { flags.Set(HackableLockedCrate.Flag_Hacking, false); flags.Set(HackableLockedCrate.Flag_FullyHacked, true); }
-                    locked.isLootable = true; locked.SendNetworkUpdate();
+                    locked.isLootable = true; locked.SendNetworkUpdate();if(!MeteorWorkCurrent())return false;
                 }
                 // Spawn fills once through vanilla/BetterLoot; do not call SpawnLoot/PopulateLoot a second time.
-                crates[crate] = Time.realtimeSinceStartup + 15f * 60f;
-                TrackCrate(crate);
+                IndexCrate(crate,Time.realtimeSinceStartup+15f*60f);
+                TrackCrate(crate);return true;
             }
             catch (Exception ex)
             {
-                if (crate != null) RemoveCrate(crate);
-                PrintError("Reward crate creation failed; journal review retained: " + ex.Message);
+                if (crate != null&&MeteorWorkCurrent())
+                {IndexCrate(crate,0f);filledCrates.Add(crate);RemoveCrate(crate);}
+                PrintError("Reward crate creation failed; journal review retained: " + ex.Message);return false;
             }
         }
+        private readonly HashSet<LootContainer> blockedCrates=new HashSet<LootContainer>();
         private void RemoveCrate(LootContainer crate)
         {
-            if (!crates.Remove(crate)) return;
-            filledCrates.Remove(crate);
-            if (crate != null && !crate.IsDestroyed) crate.Kill();
+            if(!TrackedCrate(crate))return;
+            if(crate!=null&&!crate.IsDestroyed&&!MeteorLeaf(crate))
+            {if(blockedCrates.Add(crate))PrintWarning("Meteor crate cleanup retained a foreign child tree; review required.");return;}
+            ForgetCrate(crate);
+            if(crate!=null&&!crate.IsDestroyed)crate.Kill();
         }
         private static string Prefab(string mineral)
         {
@@ -1273,11 +1669,11 @@ namespace Oxide.Plugins
                 string problem = ValidateSite(ref point, width, avoidNaturalResources ?? settings.AvoidNaturalResources);
                 if (problem != null) { Reply(arg, "Rejected", Reason(arg.Player(), problem)); return; }
                 var created = GameManager.server.CreateEntity(Prefab(mineral), point, Quaternion.identity);
+                if(!MeteorWorkCurrent())return;
                 var ore = created as OreResourceEntity;
-                if (ore == null)
+                if (ore == null||ore.PrefabName!=Prefab(mineral)||ore.OwnerID!=0||!MeteorLeaf(ore)||oreNodes.ContainsKey(ore)||!MeteorFactoryUnregistered(ore))
                 {
-                    if (created != null && !created.IsDestroyed) created.Kill();
-                    throw new Exception("Native ore prefab unavailable or unexpected entity type.");
+                    throw new Exception("Native ore prefab unavailable; unknown factory return preserved.");
                 }
                 var node = new Node { Id = ++serial, Mineral = mineral, Width = width, Ore = ore, C4Count = settings.C4Counts[Tier(width)],
                     ExpireAt = Time.realtimeSinceStartup + settings.LifetimeMinutes * 60f,
@@ -1291,7 +1687,7 @@ namespace Oxide.Plugins
                     if (dispenser == null) throw new Exception("ResourceDispenser missing; refuse unsafe test node.");
                     dispenser.containedItems = new List<ItemAmount>();
                     dispenser.finishBonus = new List<ItemAmount>();
-                    ore.Spawn();
+                    ore.Spawn();if(!BindNodeBirth(node,ore))throw new Exception("Ore spawn identity changed.");
                     if (ore.IsDestroyed || ore.net == null) throw new Exception("Native spawn did not survive.");
                     SetScale(ore, Rules.Scale(width)); // absolute scale overwrites native 0.5..0.6 randomization.
                     Physics.SyncTransforms();
@@ -1372,7 +1768,7 @@ namespace Oxide.Plugins
             }
             Reply(arg, "NearbyFailed", searchLimit, string.Join("; ", rejections.Select(p => Reason(arg.Player(), p.Key) + "=" + p.Value)));
         }
-        private string ValidateSite(ref Vector3 point, float width, bool avoidNaturalResources = true)
+        private string ValidateSite(ref Vector3 point, float width, bool avoidNaturalResources = true, Node own = null)
         {
             float radius = Rules.Radius(width);
             if (TerrainMeta.HeightMap == null || TerrainMeta.WaterMap == null || TerrainMeta.Path == null || settings.AllowRivers && TerrainMeta.TopologyMap == null) return "Terrain metadata unavailable.";
@@ -1410,11 +1806,15 @@ namespace Oxide.Plugins
                     return "Test footprint overlaps an existing resource entity.";
             }
             foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList))
-                if (player != null && player.transform.position.y >= point.y - 3f && player.transform.position.y <= point.y + width * 1.2f &&
-                    new Vector2(player.transform.position.x - point.x, player.transform.position.z - point.z).magnitude < radius + 5f)
+            {
+                if (measuringFreshPlayers) freshSafetyPlayers++;
+                if (player == null) continue;
+                var position = player.transform.position;
+                if (position.y >= point.y - 3f && position.y <= point.y + width * 1.2f && new Vector2(position.x - point.x, position.z - point.z).magnitude < radius + 5f)
                     return "Player/sleeper inside test footprint; move everyone outside first.";
+            }
             foreach (var node in nodes.Values)
-                if (Gap(point, new Bounds(node.Ore.transform.position, Vector3.zero), radius + Rules.Radius(node.Width) + 5f) < 0f)
+                if (!ReferenceEquals(node, own) && node.Ore != null && !node.Ore.IsDestroyed && Gap(point, new Bounds(node.Ore.transform.position, Vector3.zero), radius + Rules.Radius(node.Width) + 5f) < 0f)
                     return "Overlapping test node.";
             return null;
         }
@@ -1560,6 +1960,7 @@ namespace Oxide.Plugins
         }
         private sealed class EventState
         {
+            public long Sequence;
             public int Seed, Size;
             public double Created, NextUtc, DueUtc;
             public string Phase = "Idle", Wave;
@@ -1574,10 +1975,10 @@ namespace Oxide.Plugins
         private struct Corridor { public Vector3 A, B; }
         [PluginReference] private Plugin ZoneManager;
         private EventState eventState = new EventState();
-        private BaseEntity[] siteEntities;
+        private IEnumerable<BaseEntity> siteEntities;
         private readonly HashSet<BaseEntity> ignoredSiteOre = new HashSet<BaseEntity>();
-        private readonly List<Corridor> roads = new List<Corridor>();
-        private readonly List<Bounds> zones = new List<Bounds>();
+        private List<Corridor> roads = new List<Corridor>();
+        private List<Bounds> zones = new List<Bounds>();
         // BEGIN METEOR PLANNING STATE
         private SiteGrid planningGrid;
         private bool selectingPlannedSite, planningScheduled;
@@ -1589,18 +1990,21 @@ namespace Oxide.Plugins
         private sealed class SiteGrid
         {
             private const float Cell = 128f;
-            private readonly BaseEntity[] source;
+            private const int MaximumCells = 262144, MaximumEntries = 4194304;
+            private int indexedEntries;
+            private readonly IEnumerable<BaseEntity> source;
+            private readonly IEnumerator<BaseEntity> build;
+            private bool complete;
             private readonly Dictionary<long, List<BaseEntity>> cells = new Dictionary<long, List<BaseEntity>>();
-            private readonly List<BaseEntity> moving = new List<BaseEntity>(), candidates = new List<BaseEntity>();
-            private readonly HashSet<BaseEntity> seen = new HashSet<BaseEntity>();
-            private int cursor;
-            public bool Complete => cursor >= source.Length;
-            public SiteGrid(BaseEntity[] entities) { source = entities ?? Array.Empty<BaseEntity>(); }
+            private readonly List<BaseEntity> moving = new List<BaseEntity>();
+            public bool Complete => complete;
+            public SiteGrid(IEnumerable<BaseEntity> entities) { source = entities ?? Array.Empty<BaseEntity>(); build = source.GetEnumerator(); }
             private static long Key(int x, int z) { return ((long)x << 32) | (uint)z; }
             public void BuildOne()
             {
                 if (Complete) return;
-                var entity = source[cursor++];
+                if (!build.MoveNext()) { complete = true; build.Dispose(); return; }
+                var entity = build.Current;
                 if (entity == null || entity.IsDestroyed) return;
                 // Only root building/resource entities enter the provisional grid. Vehicles and movable/owned
                 // deployables retain live bounds checks. Final launch/landing never use this planning cache.
@@ -1614,24 +2018,30 @@ namespace Oxide.Plugins
                 int minZ = (int)Math.Floor(bounds.min.z / Cell), maxZ = (int)Math.Floor(bounds.max.z / Cell);
                 if (maxX < minX || maxZ < minZ || (long)(maxX - minX + 1) * (maxZ - minZ + 1) > 64)
                 { moving.Add(entity); return; }
+                int span = (maxX - minX + 1) * (maxZ - minZ + 1);
+                if (cells.Count > MaximumCells - span || indexedEntries > MaximumEntries - span)
+                { moving.Add(entity); return; } // Safe bounded-memory fallback; query still checks its live bounds.
                 for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++)
                 {
                     long key = Key(x, z);
                     if (!cells.TryGetValue(key, out var entries)) cells.Add(key, entries = new List<BaseEntity>());
-                    entries.Add(entity);
+                    entries.Add(entity); indexedEntries++;
                 }
             }
             public IEnumerable<BaseEntity> Query(Vector3 point, float clearance)
+            { foreach (var entity in QueryEntries(point, clearance)) if (entity != null) yield return entity; }
+            public IEnumerable<BaseEntity> QueryEntries(Vector3 point, float clearance)
             {
-                if (!Complete || !Rules.Finite(point.x) || !Rules.Finite(point.z) || !Rules.Finite(clearance) || clearance < 0f || clearance > 4096f || Math.Abs(point.x) > 100000f || Math.Abs(point.z) > 100000f) return source;
-                candidates.Clear(); seen.Clear();
+                if (!Complete || !Rules.Finite(point.x) || !Rules.Finite(point.z) || !Rules.Finite(clearance) || clearance < 0f || clearance > 4096f || Math.Abs(point.x) > 100000f || Math.Abs(point.z) > 100000f)
+                { foreach (var entity in source) yield return entity; yield break; }
+                var visited = new HashSet<BaseEntity>();
                 int minX = (int)Math.Floor((point.x - clearance) / Cell), maxX = (int)Math.Floor((point.x + clearance) / Cell);
                 int minZ = (int)Math.Floor((point.z - clearance) / Cell), maxZ = (int)Math.Floor((point.z + clearance) / Cell);
                 for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++)
                     if (cells.TryGetValue(Key(x, z), out var entries))
-                        foreach (var entity in entries) if (seen.Add(entity)) candidates.Add(entity);
-                foreach (var entity in moving) if (seen.Add(entity)) candidates.Add(entity);
-                return candidates;
+                        foreach (var entity in entries) yield return visited.Add(entity) ? entity : null;
+                    else yield return null;
+                foreach (var entity in moving) yield return visited.Add(entity) ? entity : null;
             }
         }
         // BEGIN METEOR LIVE SAFETY
@@ -1640,6 +2050,9 @@ namespace Oxide.Plugins
         private Dictionary<BaseEntity, Bounds> safetyBounds;
         private int launchSafetyBoundsReads;
         private double maximumLaunchSafetyMs;
+        private long freshSafetyVisits, freshSafetyBounds, freshSafetyPlayers, freshSafetyChecks;
+        private double maximumFreshSafetyMs;
+        private bool measuringFreshPlayers;
         private Bounds CurrentSiteBounds(BaseEntity entity)
         {
             if (safetyBounds != null && safetyBounds.TryGetValue(entity, out var cached)) return cached;
@@ -1652,6 +2065,276 @@ namespace Oxide.Plugins
             return bounds;
         }
         // END METEOR LIVE SAFETY
+        // BEGIN METEOR GEOMETRY WORK
+        // Final native spawn/landing uses a synchronous fresh proof. All provisional scene,
+        // path, zone, grid and candidate preparation below shares the gameplay work queue.
+        private const int MaximumSceneEntities = 524288, MaximumSceneEntries = 2097152, MaximumSceneSegments = 524288, MaximumSceneZones = 16384;
+        private GeometrySiteProof geometrySiteProof;
+        private GeometryContext geometryRetirementWait;
+        private double geometryRetirementDeadline;
+        private int geometryGeneration, geometryMaxSteps;
+        private long geometrySlices, geometrySteps;
+        private double maximumGeometrySliceMs;
+        private bool geometryPlanningQueued, geometryLaunchesQueued;
+        private readonly HashSet<PointPlan> geometryLaunchQueued = new HashSet<PointPlan>();
+        private readonly Dictionary<Node, FlightState> geometryFlights = new Dictionary<Node, FlightState>();
+        private sealed class GeometryContext
+        {
+            public EventState State; public string Wave, Phase; public int Generation; public PointPlan Plan; public Node Node; public GeometrySiteProof Proof; public bool ProofInvalid;
+        }
+        private sealed class GeometrySiteProof
+        {
+            public EventState State; public string Wave; public int Generation; public Settings Settings; public float RoadGap, NodeGap;
+            public List<Corridor> Roads; public List<Bounds> Zones; public PointPlan[] Plans;
+            public Vector3[] Positions; public float[] Widths;
+        }
+        private GeometrySiteProof CaptureGeometrySiteProof(GeometryContext context)
+        {
+            int count = context.State.Points.Count;
+            var proof = new GeometrySiteProof { State = context.State, Wave = context.Wave, Generation = context.Generation,
+                Settings = settings, RoadGap = settings.RoadGap, NodeGap = settings.NodeGap, Roads = roads, Zones = zones, Plans = new PointPlan[count], Positions = new Vector3[count], Widths = new float[count] };
+            for (int i = 0; i < count; i++)
+            { var plan = context.State.Points[i]; proof.Plans[i] = plan; proof.Positions[i] = plan.Landing; proof.Widths[i] = plan.Width; }
+            return proof;
+        }
+        private bool GeometrySiteProofCurrent(PointPlan selected) => GeometrySiteProofMatches(geometrySiteProof, selected);
+        private bool GeometrySiteProofMatches(GeometrySiteProof proof, PointPlan selected)
+        {
+            if (proof == null || proof.Generation != geometryGeneration || !ReferenceEquals(proof.State, eventState) || proof.Wave != eventState.Wave ||
+                !ReferenceEquals(proof.Settings, settings) || proof.RoadGap != settings.RoadGap || proof.NodeGap != settings.NodeGap ||
+                !ReferenceEquals(proof.Roads, roads) || !ReferenceEquals(proof.Zones, zones) || proof.Plans.Length != eventState.Points.Count) return false;
+            bool found = selected == null;
+            for (int i = 0; i < proof.Plans.Length; i++)
+            {
+                var plan = eventState.Points[i];
+                if (!ReferenceEquals(plan, proof.Plans[i]) || plan.Landing.x != proof.Positions[i].x || plan.Landing.z != proof.Positions[i].z || plan.Width != proof.Widths[i]) return false;
+                if (ReferenceEquals(plan, selected)) found = true;
+            }
+            return found;
+        }
+        private sealed class SiteResult { public Vector3 Point; public string Problem; }
+        private GeometryContext CaptureGeometry(string phase) => new GeometryContext { State = eventState, Wave = eventState.Wave, Phase = phase, Generation = geometryGeneration };
+        private bool GeometryCurrent(GeometryContext context)
+        {
+            bool current = MeteorWorkCurrent() && ready && eventStorageReady && context.Generation == geometryGeneration &&
+                ReferenceEquals(eventState, context.State) && eventState.Wave == context.Wave && eventState.Phase == context.Phase &&
+                (context.Plan == null || context.State.Points.Contains(context.Plan));
+            if (current && context.Proof != null && !context.ProofInvalid && !GeometrySiteProofMatches(context.Proof, null)) context.ProofInvalid = true;
+            return current;
+        }
+        private void InitMeteorGeometry() { geometryGeneration++; }
+        private void CancelMeteorGeometry()
+        {
+            geometryGeneration++; geometryPlanningQueued = geometryLaunchesQueued = false;
+            geometryLaunchQueued.Clear(); geometryFlights.Clear(); geometrySiteProof = null; geometryRetirementWait = null;
+            planningGrid = null; siteEntities = null; planningQuota = 0; selectingPlannedSite = false;
+        }
+        private bool QueueMeteorGeometry(GeometryContext context, IEnumerator<int> steps)
+            => QueueMeteorWork(GeometrySlice(context, steps).GetEnumerator());
+        private IEnumerable<int> GeometrySlice(GeometryContext context, IEnumerator<int> steps)
+        {
+            try
+            {
+                while (GeometryCurrent(context))
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew(); int count = 0;
+                    try
+                    {
+                    while (GeometryCurrent(context) && count < 128 && (count == 0 || clock.Elapsed.TotalMilliseconds < 2))
+                    {
+                        count++;
+                        bool next;
+                        try { next = steps.MoveNext(); }
+                        catch (Exception error)
+                        {
+                            if (GeometryCurrent(context))
+                            {
+                                if (context.Plan == null) PostponeWave("Geometry preparation failed: " + error.Message);
+                                else
+                                {
+                                    if (context.Node != null && nodes.TryGetValue(context.Node.Id, out var node) && ReferenceEquals(node, context.Node)) RemoveNode(node);
+                                    context.Plan.State = "Cancelled"; SaveEventState(); PrintError("Flight cancelled: " + error.Message);
+                                }
+                            }
+                            yield break;
+                        }
+                        if (!next) yield break;
+                        // Positive values are native/external barriers: no second native batch in this slot.
+                        if (steps.Current > 0) break;
+                    }
+                    }
+                    finally
+                    {
+                        clock.Stop(); geometrySlices++; geometrySteps += count; geometryMaxSteps = Math.Max(geometryMaxSteps, count);
+                        maximumGeometrySliceMs = Math.Max(maximumGeometrySliceMs, clock.Elapsed.TotalMilliseconds);
+                        planningSlices++; planningMaxSliceMs = Math.Max(planningMaxSliceMs, clock.Elapsed.TotalMilliseconds);
+                    }
+                    yield return 1;
+                }
+            }
+            finally { steps.Dispose(); }
+        }
+        private IEnumerable<int> SceneBuild(GeometryContext context)
+        {
+            var entities = new List<BaseEntity>(); int visited = 0;
+            foreach (var item in BaseNetworkable.serverEntities)
+            {
+                if (++visited > MaximumSceneEntries) throw new Exception("Scene entity scan capacity exceeded.");
+                var entity = item as BaseEntity;
+                if (entity != null && !entity.IsDestroyed && !(entity is BasePlayer) &&
+                    (entity is BuildingBlock || entity is BaseVehicle || entity.OwnerID != 0 || settings.AvoidNaturalResources && entity is ResourceEntity))
+                {
+                    if (entities.Count >= MaximumSceneEntities) throw new Exception("Scene entity capacity exceeded.");
+                    entities.Add(entity);
+                }
+                yield return 0;
+            }
+            var paths = new List<Corridor>();
+            foreach (string name in new[] { "Roads", "Rails" })
+            {
+                var list = typeof(TerrainPath).GetField(name, Members)?.GetValue(TerrainMeta.Path) as IEnumerable<PathList>;
+                if (list == null) throw new Exception("Cannot inspect road/rail paths.");
+                yield return 1;
+                foreach (var path in list)
+                {
+                    var points = path?.Path?.Points;
+                    if (points != null) for (int i = 1; i < points.Length; i++)
+                    {
+                        if (paths.Count >= MaximumSceneSegments) throw new Exception("Road/rail segment capacity exceeded.");
+                        paths.Add(new Corridor { A = points[i - 1], B = points[i] }); yield return 0;
+                    }
+                    yield return 0;
+                }
+            }
+            var activity = new List<Bounds>(); var manager = ZoneManager;
+            if (manager != null && manager.IsLoaded)
+            {
+                var ids = manager.Call("GetZoneIDs") as string[];
+                if (!GeometryCurrent(context)) yield break;
+                if (ids == null || ids.Length > MaximumSceneZones) throw new Exception("Cannot inspect existing activity zones.");
+                yield return 1;
+                foreach (var id in ids)
+                {
+                    if (!ReferenceEquals(ZoneManager, manager) || !manager.IsLoaded) throw new Exception("Activity zone provider changed.");
+                    object p = manager.Call("GetZoneLocation", id); if (!GeometryCurrent(context)) yield break; yield return 1;
+                    object size = manager.Call("GetZoneSize", id); if (!GeometryCurrent(context)) yield break; yield return 1;
+                    object radius = manager.Call("GetZoneRadius", id); if (!GeometryCurrent(context)) yield break; yield return 1;
+                    if (!(p is Vector3 location)) throw new Exception("Invalid zone location.");
+                    var extent = size is Vector3 v && v.sqrMagnitude > 0f ? Vector3.one * v.magnitude : Vector3.one * (Convert.ToSingle(radius ?? 0f) * 2f);
+                    activity.Add(new Bounds(location, extent));
+                }
+            }
+            if (!GeometryCurrent(context)) yield break;
+            siteEntities = entities; roads = paths; zones = activity;
+            planningGrid = new SiteGrid(entities);
+            while (!planningGrid.Complete) { planningGrid.BuildOne(); yield return 0; }
+        }
+        private IEnumerable<int> SiteSteps(GeometryContext context, SiteResult result, float width, bool oldNodes, PointPlan selected, Node own = null)
+        {
+            Vector3 point = result.Point; float radius = Rules.Radius(width);
+            if (TerrainMeta.HeightMap == null || TerrainMeta.WaterMap == null || TerrainMeta.Path == null || settings.AllowRivers && TerrainMeta.TopologyMap == null)
+            { result.Problem = "Terrain metadata unavailable."; yield break; }
+            Vector3 min = TerrainMeta.Position, max = TerrainMeta.Max;
+            if (point.x - radius <= min.x || point.z - radius <= min.z || point.x + radius >= max.x || point.z + radius >= max.z)
+            { result.Problem = "Footprint outside map bounds."; yield break; }
+            point.y = TerrainMeta.HeightMap.GetHeight(point); yield return 0;
+            float tolerance = Math.Max(4f, width / 6f);
+            for (int ix = -1; ix <= 1; ix++) for (int iz = -1; iz <= 1; iz++)
+            {
+                var sample = point + new Vector3(ix * radius, 0, iz * radius);
+                float y = TerrainMeta.HeightMap.GetHeight(sample);
+                if (!Rules.Finite(y)) { result.Problem = "Terrain height unavailable."; yield break; }
+                int topology = settings.AllowRivers ? TerrainMeta.TopologyMap.GetTopology(sample) : 0;
+                bool river = (topology & (TerrainTopology.RIVER | TerrainTopology.RIVERSIDE)) != 0, ocean = (topology & (TerrainTopology.OCEAN | TerrainTopology.OFFSHORE)) != 0;
+                if (!Rules.WaterAllowed(y, TerrainMeta.WaterMap.GetHeight(sample), WaterSystem.OceanLevel, settings.AllowRivers, river, ocean))
+                { result.Problem = "Footprint intersects disallowed water (ocean/lake)."; yield break; }
+                if (Math.Abs(y - point.y) > tolerance) { result.Problem = "Test footprint crosses uneven terrain."; yield break; }
+                yield return 0;
+            }
+            if (OverlapsNoBuild(point, width)) { result.Problem = "Footprint intersects a native no-build volume."; yield break; }
+            yield return 1;
+            IEnumerable<BaseEntity> candidates = planningGrid != null && planningGrid.Complete ? planningGrid.QueryEntries(point, radius + Math.Max(5f, settings.BuildingGap)) : siteEntities;
+            foreach (var entity in candidates ?? Array.Empty<BaseEntity>())
+            {
+                if (entity != null && !entity.IsDestroyed && !(entity is BasePlayer) && !IgnoredGeometryOre(entity, oldNodes, own))
+                {
+                    bool owned = entity is BuildingBlock || entity.OwnerID != 0, vehicle = entity is BaseVehicle, resource = settings.AvoidNaturalResources && entity is ResourceEntity;
+                    if (owned || vehicle || resource)
+                    {
+                        var occupied = entity.WorldSpaceBounds().ToBounds();
+                        if (vehicle && occupied.max.y >= point.y - 3f && occupied.min.y <= point.y + width * 1.2f && Gap(point, occupied, radius) < 3f) result.Problem = "Vehicle inside landing footprint.";
+                        else if (owned && Gap(point, occupied, radius) < settings.BuildingGap) result.Problem = "Less than 100 m from building/owned entity boundary.";
+                        else if (resource && Gap(point, occupied, radius) < 5f) result.Problem = "Test footprint overlaps an existing resource entity.";
+                        if (result.Problem != null) yield break;
+                    }
+                }
+                yield return 0;
+            }
+            foreach (var player in BasePlayer.activePlayerList.Concat(BasePlayer.sleepingPlayerList))
+            {
+                if (player != null)
+                {
+                    var position = player.transform.position;
+                    if (position.y >= point.y - 3f && position.y <= point.y + width * 1.2f && new Vector2(position.x - point.x, position.z - point.z).magnitude < radius + 5f)
+                    { result.Problem = "Player/sleeper inside test footprint; move everyone outside first."; yield break; }
+                }
+                yield return 0;
+            }
+            foreach (var node in nodes.Values)
+            {
+                if (!ReferenceEquals(node, own) && !(oldNodes && node.Wave != context.Wave) && node.Ore != null && !node.Ore.IsDestroyed &&
+                    Gap(point, new Bounds(node.Ore.transform.position, Vector3.zero), radius + Rules.Radius(node.Width) + 5f) < 0f)
+                { result.Problem = "Overlapping test node."; yield break; }
+                yield return 0;
+            }
+            foreach (var corridor in roads)
+            { if (SegmentDistance(point, corridor.A, corridor.B) < radius + settings.RoadGap) { result.Problem = "Road/rail corridor."; yield break; } yield return 0; }
+            foreach (var zone in zones)
+            { if (Gap(point, zone, radius + 10f) < 0f) { result.Problem = "Existing activity zone."; yield break; } yield return 0; }
+            foreach (var plan in context.State.Points)
+            {
+                if (plan.State != "Cancelled" && plan.Landing != Vector3.zero && !ReferenceEquals(plan, selected) &&
+                    SegmentDistance(point, plan.Landing, plan.Landing) < radius + Rules.Radius(plan.Width) + settings.NodeGap)
+                { result.Problem = "Overlapping planned meteor."; yield break; }
+                yield return 0;
+            }
+            result.Point = point;
+        }
+        private bool IgnoredGeometryOre(BaseEntity entity, bool oldNodes, Node own)
+        {
+            if (own != null && ReferenceEquals(entity, own.Ore)) return true;
+            return oldNodes && entity is OreResourceEntity ore && oreNodes.TryGetValue(ore, out var indexed) &&
+                ReferenceEquals(indexed.Ore, ore) && indexed.Wave != eventState.Wave;
+        }
+        private IEnumerable<int> PlanningSteps(GeometryContext context)
+        {
+            try
+            {
+                if (planningGrid == null) foreach (int step in SceneBuild(context)) yield return step;
+                while (GeometryCurrent(context) && planningQuota > 0 && planningIndex < context.State.Points.Count)
+                {
+                    planningQuota--; searchAttempts++;
+                    var plan = context.State.Points[planningIndex]; var point = plan.Landing;
+                    if (!plan.Fixed)
+                    { var min = TerrainMeta.Position; var max = TerrainMeta.Max; point = new Vector3(UnityEngine.Random.Range(min.x + 40f, max.x - 40f), 0, UnityEngine.Random.Range(min.z + 40f, max.z - 40f)); }
+                    var result = new SiteResult { Point = point };
+                    foreach (int step in SiteSteps(context, result, plan.Width, true, plan)) yield return step;
+                    if (!GeometryCurrent(context)) yield break;
+                    if (result.Problem == null) { plan.Landing = result.Point; planningIndex++; }
+                    else
+                    {
+                        rejectedSites[result.Problem] = rejectedSites.TryGetValue(result.Problem, out int old) ? old + 1 : 1;
+                        if (plan.Fixed || searchAttempts >= settings.SearchAttempts) { PostponeWave("Safe site search failed: " + result.Problem); yield break; }
+                    }
+                    yield return 0;
+                }
+                if (GeometryCurrent(context) && planningIndex >= context.State.Points.Count)
+                { context.State.Phase = "Announced"; SaveEventState(); planningGrid = null; }
+            }
+            finally { if (context.Generation == geometryGeneration) geometryPlanningQueued = false; }
+        }
+        // END METEOR GEOMETRY WORK
+
         private IEnumerable<BaseEntity> SiteCandidates(Vector3 point, float radius)
         {
             if (selectingPlannedSite && planningGrid != null && planningGrid.Complete)
@@ -1712,17 +2395,19 @@ namespace Oxide.Plugins
         private void LoadEventState()
         {
             var loaded = ReadSnapshot<EventState>(Name + "/event") ?? new EventState();
+            eventState=loaded;OpenEventJournal();loaded=eventState;
             double created = (SaveRestore.SaveCreatedTime.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            if(!MeteorRuntimeOwned())return;
             bool sameAuditWorld = audit.Created <= 0d || audit.Seed == ConVar.Server.seed && audit.Size == ConVar.Server.worldsize && Math.Abs(audit.Created - created) <= 2d;
             if (!sameAuditWorld)
             {
                 AtomicWrite(Name + "/archive/settlements-" + ((long)audit.Created).ToString(CultureInfo.InvariantCulture), audit);
                 audit = new Audit { Epoch = Guid.NewGuid().ToString("N") };
-                AtomicWrite(Name + "/settlements", audit); OpenAuditJournal(); auditReady = true; // Wipe never pays old-world refunds into the new economy.
+                AtomicWrite(Name + "/settlements", audit); OpenAuditJournal(); auditReady = true; // Discard a recognized old save using the original Seed/Size/Created fields.
             }
             audit.Seed = ConVar.Server.seed; audit.Size = ConVar.Server.worldsize; audit.Created = created;
             bool sameWorld = loaded.Seed == ConVar.Server.seed && loaded.Size == ConVar.Server.worldsize && Math.Abs(loaded.Created - created) <= 2d;
-            eventState = sameWorld ? loaded : new EventState { Seed = ConVar.Server.seed, Size = ConVar.Server.worldsize, Created = created };
+            eventState = sameWorld ? loaded : new EventState { Seed = ConVar.Server.seed, Size = ConVar.Server.worldsize, Created = created,Sequence=eventJournal.Sequence };
             if (eventState.Points == null || eventState.Crates == null || eventState.OwedCrates == null || !Rules.Finite((float)eventState.NextUtc) || eventState.NextUtc < 0d || eventState.NextUtc > 253402300000d)
                 throw new Exception("Invalid persisted event state.");
             // Ore and projectiles do not survive restart; never recreate a previously paid stock.
@@ -1733,35 +2418,143 @@ namespace Oxide.Plugins
             { PrintWarning("New save detected: old schedules/crate records discarded; uncertain settlements are not replayed."); }
             foreach (var record in eventState.Crates.ToArray())
             {
-                var crate = BaseNetworkable.serverEntities.OfType<LootContainer>().FirstOrDefault(c => c != null && !c.IsDestroyed && c.net != null && c.net.ID.Value == record.Net && c.PrefabName == record.Prefab);
+                var crate=BaseNetworkable.serverEntities.Find(new NetworkableId(record.Net)) as LootContainer;
+                if(!MeteorRuntimeOwned())return;
+                if(crate==null||crate.IsDestroyed||crate.net==null||crate.net.ID.Value!=record.Net||crate.PrefabName!=record.Prefab)crate=null;
                 if (crate == null || record.Expires <= Now)
                 {
                     if (crate == null && record.Expires > Now && !record.Opened)
                     { var missing = eventState.OwedCrates.FirstOrDefault(d => d.Id == record.Debt); if (missing != null) missing.State = "Review"; }
-                    eventState.Crates.Remove(record); if (crate != null) crate.Kill(); continue;
+                    if(crate!=null&&!MeteorLeaf(crate))
+                    {IndexCrate(crate,0f);filledCrates.Add(crate);blockedCrates.Add(crate);PrintWarning("Recovered expired meteor crate has foreign children; original contents retained for review.");continue;}
+                    eventState.Crates.Remove(record); if (crate != null){crate.Kill();if(!MeteorRuntimeOwned())return;}continue;
                 }
-                crates[crate] = Time.realtimeSinceStartup + (float)(record.Expires - Now); filledCrates.Add(crate);
+                IndexCrate(crate,Time.realtimeSinceStartup+(float)(record.Expires-Now)); filledCrates.Add(crate);
             }
             foreach (var debt in eventState.OwedCrates.Where(d => d.State == "Creating"))
                 debt.State = eventState.Crates.Any(c => c.Debt == debt.Id) ? "Done" : "Review";
             // Restart never launches catch-up waves or shortens the full warning.
             eventState.Phase = "Idle"; eventState.Points.Clear();
             if (eventState.NextUtc <= Now + settings.WarningSeconds) eventState.NextUtc = Now + RandomInterval();
-            if (!SaveAudit() || !SaveEventState()) throw new Exception("Cannot save recovery state.");
+            if (!SaveAudit() || !SaveEventState(force:true)) throw new Exception("Cannot save recovery state.");
             eventLoaded = true;
         }
         private double RandomInterval() => UnityEngine.Random.Range(settings.MinimumIntervalMinutes, settings.MaximumIntervalMinutes) * 60d;
-        private bool SaveEventState()
+        // BEGIN METEOR EVENT JOURNAL
+        private RecordJournal eventJournal;
+        private readonly Dictionary<string,CrateDebt> eventDebts=new Dictionary<string,CrateDebt>();
+        private readonly Dictionary<string,int> eventDebtPositions=new Dictionary<string,int>();
+        private readonly LinkedList<CrateDebt> eventDebtPending=new LinkedList<CrateDebt>();
+        private readonly Dictionary<string,LinkedListNode<CrateDebt>> eventDebtSlots=new Dictionary<string,LinkedListNode<CrateDebt>>();
+        private readonly HashSet<string> eventDebtWork=new HashSet<string>();
+        private bool eventDebtProbe;
+        private void IndexEventDebt(CrateDebt debt)
         {
-            try { AtomicWrite(Name + "/event", eventState); return true; }
-            catch (Exception ex) { eventStorageReady = false; settings.Automatic = false; PrintError("Event storage failed; automatic start closed: " + ex.Message); return false; }
+            eventDebts[debt.Id]=debt;
+            if(debt.State=="Pending")
+            {if(!eventDebtSlots.ContainsKey(debt.Id))eventDebtSlots.Add(debt.Id,eventDebtPending.AddLast(debt));}
+            else if(eventDebtSlots.TryGetValue(debt.Id,out var slot)){eventDebtPending.Remove(slot);eventDebtSlots.Remove(debt.Id);}
         }
+        private void RebuildEventDebts()
+        {
+            eventDebts.Clear();eventDebtPositions.Clear();eventDebtPending.Clear();eventDebtSlots.Clear();
+            for(int i=0;i<eventState.OwedCrates.Count;i++)
+            {
+                var debt=eventState.OwedCrates[i];
+                if(debt==null||string.IsNullOrEmpty(debt.Id)||eventDebts.ContainsKey(debt.Id)||!new[]{"Pending","Creating","Done","Review"}.Contains(debt.State))throw new Exception("Invalid event crate debt identity.");
+                eventDebtPositions.Add(debt.Id,i);IndexEventDebt(debt);
+            }
+        }
+        private void ReplayEventRecord(string key,Newtonsoft.Json.Linq.JToken value)
+        {
+            var serializer=JsonSerializer.Create(SnapshotJson);
+            if(key=="header")
+            {
+                var header=value.ToObject<EventState>(serializer);
+                if(header==null||header.Points==null||header.Crates==null)throw new Exception("Invalid event header delta.");
+                eventState.Seed=header.Seed;eventState.Size=header.Size;eventState.Created=header.Created;
+                eventState.Phase=header.Phase;eventState.Wave=header.Wave;eventState.Preview=header.Preview;eventState.NextUtc=header.NextUtc;eventState.DueUtc=header.DueUtc;eventState.Points=header.Points;eventState.Crates=header.Crates;return;
+            }
+            if(!key.StartsWith("d:",StringComparison.Ordinal))throw new Exception("Invalid event journal key.");
+            var debt=value.ToObject<CrateDebt>(serializer);string id=key.Substring(2);
+            if(debt==null||id.Length==0||debt.Id!=id)throw new Exception("Invalid event debt delta.");
+            if(eventDebtPositions.TryGetValue(id,out var position))eventState.OwedCrates[position]=debt;
+            else{eventDebtPositions.Add(id,eventState.OwedCrates.Count);eventState.OwedCrates.Add(debt);}
+            IndexEventDebt(debt);
+        }
+        private void OpenEventJournal()
+        {
+            if(eventState.Sequence<0||eventState.OwedCrates==null)throw new Exception("Invalid event journal checkpoint.");
+            RebuildEventDebts();
+            // The original event path is one fixed scope. World filtering remains the original Seed/Size/Created rule below.
+            eventJournal=new RecordJournal(Path.Combine(Interface.Oxide.DataDirectory,Name,"event.journal"),"MeteorShower/event/v1",eventState.Sequence,ReplayEventRecord);
+            RebuildEventDebts();eventJournal.Checkpoint(WriteEventSnapshot);
+        }
+        private void WriteEventSnapshot(long sequence)
+        {
+            int completed=eventState.OwedCrates.Count(d=>d.State=="Done"),remove=Math.Max(0,completed-1000);
+            if(eventState.OwedCrates.Count>1000)eventState.OwedCrates.RemoveAll(d=>d.State=="Done"&&remove-->0);
+            eventState.Sequence=sequence;RebuildEventDebts();AtomicWrite(Name+"/event",eventState);
+        }
+        private bool SaveEventState(CrateDebt debt=null,bool force=false)
+        {
+            if(meteorRuntime!=null&&!MeteorPersistenceCurrent())return false;
+            try
+            {
+                if(eventJournal==null)OpenEventJournal();
+                if(force)eventJournal.Checkpoint(WriteEventSnapshot,true);
+                else
+                {
+                    var header=new{eventState.Seed,eventState.Size,eventState.Created,eventState.Phase,eventState.Wave,eventState.Preview,eventState.NextUtc,eventState.DueUtc,eventState.Points,eventState.Crates};
+                    var values=new Dictionary<string,object>{{"header",new Newtonsoft.Json.Linq.JRaw(JsonConvert.SerializeObject(header,SnapshotJson))}};
+                    if(debt!=null)
+                    {
+                        if(!eventDebtPositions.ContainsKey(debt.Id)&&(eventState.OwedCrates.Count==0||!ReferenceEquals(eventState.OwedCrates[eventState.OwedCrates.Count-1],debt)))throw new Exception("Unindexed event debt is not the current appended record.");
+                        values.Add("d:"+debt.Id,new Newtonsoft.Json.Linq.JRaw(JsonConvert.SerializeObject(debt,SnapshotJson)));
+                    }
+                    eventJournal.Append(values);
+                    if(debt!=null){if(!eventDebtPositions.ContainsKey(debt.Id))eventDebtPositions[debt.Id]=eventState.OwedCrates.Count-1;IndexEventDebt(debt);}
+                }
+                return true;
+            }
+            catch(Exception ex){eventStorageReady=false;settings.Automatic=false;PrintError("Event storage failed; automatic start closed: "+ex.Message);return false;}
+        }
+        private void CheckpointMeteorEvent()
+        {
+            if(eventStorageReady&&eventJournal!=null&&eventJournal.Bytes>=4L*1024*1024)SaveEventState(force:true);
+        }
+        private void QueueDueCrate()
+        {
+            if(eventDebtProbe||eventDebtPending.Count==0)return;eventDebtProbe=true;
+            if(!QueueMeteorWork(SweepSlice(DueCrateSteps().GetEnumerator()).GetEnumerator()))eventDebtProbe=false;
+        }
+        private IEnumerable<int> DueCrateSteps()
+        {
+            try
+            {
+                int remaining=eventDebtPending.Count;
+                while(remaining-->0&&eventDebtPending.First!=null)
+                {
+                    var slot=eventDebtPending.First;eventDebtPending.RemoveFirst();eventDebtPending.AddLast(slot);var debt=slot.Value;
+                    if(debt.State=="Pending"&&debt.RetryUtc<=Now&&!eventDebtWork.Contains(debt.Id)){FulfillCrate(debt);yield break;}
+                    yield return 0;
+                }
+            }
+            finally{eventDebtProbe=false;}
+        }
+        // END METEOR EVENT JOURNAL
         private void TrackCrate(LootContainer crate)
         {
             var record = new CrateRecord { Net = crate.net.ID.Value, Prefab = crate.PrefabName, Debt = currentCrateDebt, Position = crate.transform.position, Expires = Now + 900d };
             eventState.Crates.Add(record); SaveEventState();
             // Independent fallback also survives a permanent plugin unload, without generating anything new.
-            crate.Invoke(() => { if (crate != null && !crate.IsDestroyed) crate.Kill(); }, 900f);
+            if(!MeteorWorkCurrent())return;
+            ulong net=crate.net.ID.Value;string prefab=crate.PrefabName,wipe=meteorWipe;long birth=meteorBirth;uint seed=meteorSeed,size=meteorSize;
+            crate.Invoke(() =>
+            {
+                if(crate!=null&&!crate.IsDestroyed&&crate.net!=null&&crate.net.ID.Value==net&&crate.PrefabName==prefab&&
+                    SaveRestore.SaveCreatedTime.ToUniversalTime().Ticks==birth&&unchecked((uint)World.Seed)==seed&&unchecked((uint)World.Size)==size&&SaveRestore.WipeId==wipe&&MeteorLeaf(crate))crate.Kill();
+            },900f);
         }
         private void QueueRefund(Charge charge)
         {
@@ -1772,28 +2565,47 @@ namespace Oxide.Plugins
         }
         private void ProcessRefunds()
         {
-            if (!settings.Rewards || !auditReady || processingRefunds) return;
-            processingRefunds = true;
+            if(!settings.Rewards||!auditReady||processingRefunds||refundsPending.Count==0)return;
+            if(meteorStopping)
+            {
+                processingRefunds=true;
+                try
+                {
+                    int count=Math.Min(8,refundsPending.Count);
+                    for(int i=0;i<count&&refundsPending.First!=null&&auditReady&&MeteorWorkCurrent();i++)
+                    {
+                        var pending=refundsPending.First;refundsPending.RemoveFirst();refundsPending.AddLast(pending);var ticket=pending.Value;
+                        currentTicket=ticket.Id;
+                        DeliverAudited("explosive.timed",1,ticket.Owner,ActorFor(new Charge{Owner=ticket.Owner,LastPosition=ticket.Position,OwnerBound=true}),result=>{});
+                        currentTicket=null;DrainMeteorPayments();
+                    }
+                }
+                finally{currentTicket=null;processingRefunds=false;}
+                return;
+            }
+            processingRefunds=true;if(!QueueMeteorWork(RefundSteps().GetEnumerator()))processingRefunds=false;
+        }
+        private IEnumerable<int> RefundSteps()
+        {
             try
             {
-                int count = Math.Min(8, refundsPending.Count);
-                for (int i = 0; i < count && refundsPending.First != null; i++)
+                int count=Math.Min(8,refundsPending.Count);
+                for(int i=0;i<count&&refundsPending.First!=null&&auditReady;i++)
                 {
-                    var pending = refundsPending.First; refundsPending.RemoveFirst(); refundsPending.AddLast(pending);
-                    var ticket = pending.Value;
-                    var actor = ActorFor(new Charge { Owner = ticket.Owner, LastPosition = ticket.Position, OwnerBound = true });
-                    currentTicket = ticket.Id;
-                    DeliverAudited("explosive.timed", 1, ticket.Owner, actor);
-                    currentTicket = null;
-                    if (!auditReady) break;
+                    var pending=refundsPending.First;refundsPending.RemoveFirst();refundsPending.AddLast(pending);
+                    var ticket=pending.Value;var actor=ActorFor(new Charge{Owner=ticket.Owner,LastPosition=ticket.Position,OwnerBound=true});
+                    currentTicket=ticket.Id;
+                    try{DeliverAudited("explosive.timed",1,ticket.Owner,actor,result=>{});}
+                    finally{currentTicket=null;}
+                    yield return 0;
                 }
             }
-            finally { currentTicket = null; processingRefunds = false; }
+            finally{currentTicket=null;processingRefunds=false;}
         }
         private void RefreshScene()
         {
             siteEntities = BaseNetworkable.serverEntities.OfType<BaseEntity>().Where(e => e != null && !e.IsDestroyed && !(e is BasePlayer) && (e is BuildingBlock || e is BaseVehicle || e.OwnerID != 0 || settings.AvoidNaturalResources && e is ResourceEntity)).ToArray();
-            roads.Clear(); zones.Clear();
+            roads = new List<Corridor>(); zones = new List<Bounds>();
             foreach (string name in new[] { "Roads", "Rails" })
             {
                 var list = typeof(TerrainPath).GetField(name, Members)?.GetValue(TerrainMeta.Path) as IEnumerable<PathList>;
@@ -1825,13 +2637,13 @@ namespace Oxide.Plugins
             float x = point.x - a.x - dx * t, z = point.z - a.z - dz * t;
             return (float)Math.Sqrt(x * x + z * z);
         }
-        private string ValidateEventSite(ref Vector3 point, float width, bool ignoreOldNodes = false, PointPlan selected = null)
+        private string ValidateEventSite(ref Vector3 point, float width, bool ignoreOldNodes = false, PointPlan selected = null, Node own = null)
         {
             // The previous wave may occupy a candidate until the actual next launch; do not clear it on warning.
             var hidden = ignoreOldNodes ? nodes.Values.Where(n => n.Wave != eventState.Wave).ToArray() : Array.Empty<Node>();
             foreach (var old in hidden) { nodes.Remove(old.Id); ignoredSiteOre.Add(old.Ore); }
             string problem;
-            try { problem = ValidateSite(ref point, width, settings.AvoidNaturalResources); }
+            try { problem = ValidateSite(ref point, width, settings.AvoidNaturalResources, own); }
             finally { foreach (var old in hidden) { nodes[old.Id] = old; ignoredSiteOre.Remove(old.Ore); } }
             if (problem != null) return problem;
             float radius = Rules.Radius(width);
@@ -1857,7 +2669,7 @@ namespace Oxide.Plugins
             if (eventState.Phase == "Planning" || eventState.Phase == "Announced" || eventState.Phase == "Falling") throw new Exception("A wave is already preparing/falling.");
             if (!eventStorageReady || !preview && (!settings.Depletion || !settings.Rewards || !auditReady)) throw new Exception("Paid settlement/storage is not ready.");
             if (preview && nodes.Count > 0) throw new Exception("Clear/finish existing ore before a visual preview.");
-            RefreshScene();
+            CancelMeteorGeometry();
             eventState.Wave = Guid.NewGuid().ToString("N"); eventState.Preview = preview; eventState.Points.Clear();
             eventState.DueUtc = immediate ? Now : Now + settings.WarningSeconds;
             int count = settings.Points.Count > 0 ? settings.Points.Count : UnityEngine.Random.Range(settings.MinimumMeteors, settings.MaximumMeteors + 1);
@@ -1874,7 +2686,7 @@ namespace Oxide.Plugins
             // Hardest footprint first; fixed coordinates retain their matching plan.
             eventState.Points = eventState.Points.OrderByDescending(p => p.Width).ToList();
             planningIndex = searchAttempts = 0; rejectedSites.Clear();
-            planningGrid = new SiteGrid(siteEntities); planningQuota = 0; planningScheduled = false; planningFrame = int.MinValue;
+            planningGrid = null; siteEntities = null; planningQuota = 0; planningScheduled = false; planningFrame = int.MinValue;
             planningMaxSliceMs = 0d; planningSlices = 0; eventState.Phase = "Planning";
             if (!SaveEventState()) throw new Exception("Wave schedule could not be persisted.");
             if (!preview) Broadcast(immediate ? "IncomingNow" : "IncomingWarning", Math.Ceiling(settings.WarningSeconds / 60f));
@@ -1884,10 +2696,9 @@ namespace Oxide.Plugins
             if (!ready || unloading || !eventStorageReady) return;
             try
             {
-                var live = new HashSet<ulong>(crates.Keys.Where(c => c != null && !c.IsDestroyed && c.net != null).Select(c => c.net.ID.Value));
-                if (eventState.Crates.RemoveAll(c => c.Expires <= Now || !live.Contains(c.Net)) > 0) SaveEventState();
-                if (eventState.OwedCrates.Count > 1000) eventState.OwedCrates.RemoveAll(d => d.State == "Done");
-                foreach (var debt in eventState.OwedCrates.Where(d => d.State == "Pending" && d.RetryUtc <= Now).Take(1).ToArray()) FulfillCrate(debt);
+                ContinueMeteorFlights();
+                if (eventState.Crates.RemoveAll(c => !crateIds.TryGetValue(c.Net,out var crate)||crate==null||crate.IsDestroyed||c.Expires<=Now&&!blockedCrates.Contains(crate)) > 0) SaveEventState();
+                QueueDueCrate();
                 if (eventState.Phase == "Planning") { planningQuota = settings.CandidatesPerTick; PlanTick(); }
                 if (eventState.Phase == "Announced" && Now >= eventState.DueUtc) StartLaunches();
                 if (eventState.Phase == "Falling")
@@ -1903,67 +2714,15 @@ namespace Oxide.Plugins
         }
         private void PlanTick()
         {
-            if (!ready || unloading || !eventStorageReady || eventState.Phase != "Planning") return;
-            if (planningFrame == Time.frameCount) { SchedulePlanning(); return; }
-            planningFrame = Time.frameCount; planningClock.Restart(); planningSlices++;
-            try
-            {
-                int indexed = 0;
-                while (planningGrid != null && !planningGrid.Complete && indexed < 128 && (indexed == 0 || planningClock.Elapsed.TotalMilliseconds < 2d))
-                { planningGrid.BuildOne(); indexed++; }
-                if (planningGrid != null && !planningGrid.Complete) return;
-                for (int attempt = 0; planningQuota > 0 && planningIndex < eventState.Points.Count && (attempt == 0 && indexed == 0 || planningClock.Elapsed.TotalMilliseconds < 2d); attempt++)
-                {
-                    planningQuota--;
-                    var plan = eventState.Points[planningIndex];
-                    Vector3 point;
-                    bool fixedPoint = plan.Fixed;
-                    if (fixedPoint) point = plan.Landing;
-                    else
-                    {
-                        Vector3 min = TerrainMeta.Position, max = TerrainMeta.Max;
-                        point = new Vector3(UnityEngine.Random.Range(min.x + 40f, max.x - 40f), 0, UnityEngine.Random.Range(min.z + 40f, max.z - 40f));
-                    }
-                    searchAttempts++;
-                    string problem;
-                    selectingPlannedSite = true;
-                    try { problem = ValidateEventSite(ref point, plan.Width, true, plan); }
-                    finally { selectingPlannedSite = false; }
-                    if (problem == null) { plan.Landing = point; planningIndex++; }
-                    else
-                    {
-                        rejectedSites[problem] = rejectedSites.TryGetValue(problem, out int rejected) ? rejected + 1 : 1;
-                        if (!fixedPoint && searchAttempts < settings.SearchAttempts) continue;
-                        PostponeWave("Safe site search failed: " + problem); return;
-                    }
-                }
-                if (planningIndex >= eventState.Points.Count)
-                { eventState.Phase = "Announced"; SaveEventState(); planningGrid = null; }
-            }
-            finally
-            {
-                planningMaxSliceMs = Math.Max(planningMaxSliceMs, planningClock.Elapsed.TotalMilliseconds);
-                if (eventState.Phase != "Planning")
-                    Puts("Meteor planning: attempts=" + searchAttempts + "; slices=" + planningSlices + "; maxSliceMs=" + planningMaxSliceMs.ToString("F2", CultureInfo.InvariantCulture));
-                else SchedulePlanning();
-            }
+            if (!MeteorWorkCurrent() || !ready || !eventStorageReady || eventState.Phase != "Planning" || geometryPlanningQueued) return;
+            geometryPlanningQueued = true;
+            var context = CaptureGeometry("Planning");
+            if (!QueueMeteorGeometry(context, PlanningSteps(context).GetEnumerator())) geometryPlanningQueued = false;
         }
-        private void SchedulePlanning()
-        {
-            if (planningScheduled || unloading || !ready || eventState.Phase != "Planning" || planningQuota <= 0 && (planningGrid == null || planningGrid.Complete)) return;
-            planningScheduled = true;
-            string wave = eventState.Wave;
-            timer.Once(.02f, () =>
-            {
-                if (wave != eventState.Wave || unloading || !ready || eventState.Phase != "Planning") return;
-                planningScheduled = false;
-                try { PlanTick(); }
-                catch (Exception ex)
-                { PrintError("Planning stopped: " + ex.Message); CancelWave(false); settings.Automatic = false; SaveConfig(); }
-            });
-        }
+        private void SchedulePlanning() { PlanTick(); }
         private void PostponeWave(string reason)
         {
+            CancelMeteorGeometry();
             PrintWarning("Wave postponed: " + reason + "; attempts=" + searchAttempts + "; no clearance was relaxed.");
             if (!eventState.Preview) Broadcast("Postponed");
             eventState.Phase = "Idle"; eventState.Points.Clear(); eventState.NextUtc = Now + settings.RetryMinutes * 60d + settings.WarningSeconds;
@@ -1971,36 +2730,22 @@ namespace Oxide.Plugins
         }
         private void StartLaunches()
         {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            safetyBounds = new Dictionary<BaseEntity, Bounds>(); launchSafetyBoundsReads = 0;
-            try
+            if (!MeteorWorkCurrent() || eventState.Phase != "Announced" || geometryLaunchesQueued) return;
+            if (geometryRetirementWait != null)
             {
-                RefreshScene();
-                foreach (var plan in eventState.Points)
+                var waiting = geometryRetirementWait;
+                if (!GeometryCurrent(waiting)) { geometryRetirementWait = null; return; }
+                if (nodes.Values.Any(n => n.Wave != waiting.Wave))
                 {
-                    var point = plan.Landing;
-                    if (ValidateEventSite(ref point, plan.Width, true, plan) != null) { PostponeWave("A planned site became unsafe."); return; }
-                    plan.Landing = point;
+                    if (Time.realtimeSinceStartupAsDouble >= geometryRetirementDeadline) PostponeWave("Previous meteor cleanup remains blocked.");
+                    return;
                 }
-                // Only now retire the previous ore. Its earned crates retain independent deadlines.
-                // Retirement happens after every site/path has passed, immediately before the first launch.
-                float heading = UnityEngine.Random.Range(0f, 360f) * (float)Math.PI / 180f;
-                Vector3 direction = new Vector3((float)Math.Sin(heading), 0, (float)Math.Cos(heading));
-                for (int i = 0; i < eventState.Points.Count; i++)
-                {
-                    var plan = eventState.Points[i]; plan.Start = plan.Landing + Vector3.up * settings.FlightHeight - direction * settings.FlightTravel;
-                    plan.LaunchUtc = Now + i * settings.LaunchSpacingSeconds;
-                    if (!FlightClear(plan)) { PostponeWave("Diagonal flight path became unsafe."); return; }
-                }
+                // Rebuild/recheck after waiting so a new zone cannot inherit an old scene proof.
+                geometryRetirementWait = null;
             }
-            finally
-            {
-                // Cleanup/native spawn callbacks may mutate geometry. They must never observe this memo.
-                safetyBounds = null;
-                maximumLaunchSafetyMs = Math.Max(maximumLaunchSafetyMs, clock.Elapsed.TotalMilliseconds);
-            }
-            foreach (var node in nodes.Values.Where(n => n.Wave != eventState.Wave).ToArray()) RemoveNode(node);
-            eventState.Phase = "Falling"; SaveEventState(); siteEntities = null;
+            geometryLaunchesQueued = true;
+            var context = CaptureGeometry("Announced");
+            if (!QueueMeteorGeometry(context, LaunchPreparation(context).GetEnumerator())) geometryLaunchesQueued = false;
         }
         private static Vector3 FlightPoint(PointPlan plan, float t)
             => new Vector3(plan.Start.x + (plan.Landing.x - plan.Start.x) * t,
@@ -2040,15 +2785,256 @@ namespace Oxide.Plugins
             }
             return true;
         }
-        private Node CreateEventOre(PointPlan plan)
+        // BEGIN METEOR FLIGHT WORK
+        private sealed class FlightShape
+        {
+            public readonly Vector3[] Samples = new Vector3[25];
+            public readonly Ray[] Rays = new Ray[24]; public readonly float[] Lengths = new float[24];
+            public Vector3 Min, Max;
+            public FlightShape(PointPlan plan)
+            {
+                Min = Max = Samples[0] = FlightPoint(plan, 0f);
+                for (int i = 1; i <= 24; i++)
+                {
+                    Vector3 p = Samples[i] = FlightPoint(plan, i / 24f), delta = p - Samples[i - 1];
+                    Min = new Vector3(Math.Min(Min.x, p.x), Math.Min(Min.y, p.y), Math.Min(Min.z, p.z));
+                    Max = new Vector3(Math.Max(Max.x, p.x), Math.Max(Max.y, p.y), Math.Max(Max.z, p.z));
+                    Rays[i - 1] = new Ray(Samples[i - 1], delta.normalized); Lengths[i - 1] = delta.magnitude;
+                }
+                float coordinate = Math.Max(Math.Max(Math.Abs(Min.x), Math.Abs(Max.x)), Math.Max(Math.Max(Math.Abs(Min.y), Math.Abs(Max.y)), Math.Max(Math.Abs(Min.z), Math.Abs(Max.z))));
+                float margin = Math.Max(.01f, coordinate * .000001f);
+                Min -= Vector3.one * margin; Max += Vector3.one * margin;
+            }
+            public bool Broad(Bounds bounds) => !(bounds.max.x < Min.x || bounds.min.x > Max.x || bounds.max.y < Min.y || bounds.min.y > Max.y || bounds.max.z < Min.z || bounds.min.z > Max.z);
+            public bool Hits(Bounds bounds, int segment) => bounds.Contains(Samples[segment]) || bounds.IntersectRay(Rays[segment], out float distance) && distance <= Lengths[segment];
+        }
+        private sealed class FlightState
+        {
+            public GeometryContext Context; public Node Node; public OreResourceEntity Ore; public PointPlan Plan;
+            public ulong Net; public string Prefab; public double Started; public bool TickQueued, Done;
+            public readonly List<Collider> Colliders = new List<Collider>();
+        }
+        private bool FlightCurrent(FlightState flight) => !flight.Done && FlightIdentityCurrent(flight);
+        private bool FlightIdentityCurrent(FlightState flight) => GeometryCurrent(flight.Context) &&
+            nodes.TryGetValue(flight.Node.Id, out var node) && ReferenceEquals(node, flight.Node) && !node.Retiring &&
+            ReferenceEquals(node.Plan, flight.Plan) && node.Width == flight.Plan.Width && node.Mineral == flight.Plan.Mineral &&
+            ReferenceEquals(node.Ore, flight.Ore) && node.Wave == flight.Context.Wave &&
+            flight.Ore != null && !flight.Ore.IsDestroyed && flight.Ore.net != null && flight.Ore.net.ID.Value == flight.Net && flight.Ore.PrefabName == flight.Prefab && flight.Ore.OwnerID == 0;
+        private IEnumerable<int> FlightSteps(PointPlan plan, SiteResult result)
+        {
+            var shape = new FlightShape(plan); float radius = Rules.Radius(plan.Width);
+            var middle = new Vector3((shape.Min.x + shape.Max.x) * .5f, 0, (shape.Min.z + shape.Max.z) * .5f);
+            float clearance = Math.Max(shape.Max.x - shape.Min.x, shape.Max.z - shape.Min.z) * .5f + radius + 2f;
+            // Bounds-covered provisional cells also serve the whole sampled flight envelope.
+            // Moving/oversized objects always remain live candidates; the final proof never uses this grid.
+            var candidates = planningGrid != null && planningGrid.Complete ? planningGrid.QueryEntries(middle, clearance) : siteEntities;
+            foreach (var entity in candidates ?? Array.Empty<BaseEntity>())
+            {
+                if (entity != null && !entity.IsDestroyed && !(entity is BasePlayer) && (entity is BuildingBlock || entity.OwnerID != 0))
+                {
+                    var bounds = entity.WorldSpaceBounds().ToBounds(); bounds.Expand(radius * 2f + 4f);
+                    if (shape.Broad(bounds)) for (int i = 0; i < 24; i++)
+                    { if (shape.Hits(bounds, i)) { result.Problem = "Diagonal flight path became unsafe."; yield break; } yield return 0; }
+                }
+                yield return 0;
+            }
+        }
+        private IEnumerable<int> LaunchPreparation(GeometryContext context)
+        {
+            try
+            {
+                foreach (int step in SceneBuild(context)) yield return step;
+                context.Proof = CaptureGeometrySiteProof(context);
+                foreach (var plan in context.State.Points)
+                {
+                    var result = new SiteResult { Point = plan.Landing };
+                    foreach (int step in SiteSteps(context, result, plan.Width, true, plan)) yield return step;
+                    if (!GeometryCurrent(context)) yield break;
+                    if (result.Problem != null) { PostponeWave("A planned site became unsafe: " + result.Problem); yield break; }
+                    plan.Landing = result.Point;
+                }
+                float heading = UnityEngine.Random.Range(0f, 360f) * (float)Math.PI / 180f;
+                var direction = new Vector3((float)Math.Sin(heading), 0, (float)Math.Cos(heading));
+                for (int i = 0; i < context.State.Points.Count; i++)
+                {
+                    var plan = context.State.Points[i]; plan.Start = plan.Landing + Vector3.up * settings.FlightHeight - direction * settings.FlightTravel;
+                    var result = new SiteResult();
+                    foreach (int step in FlightSteps(plan, result)) yield return step;
+                    if (!GeometryCurrent(context)) yield break;
+                    if (result.Problem != null) { PostponeWave(result.Problem); yield break; }
+                }
+                // Nodes are capped at 32. Retirement itself remains the shared per-charge work owned by RemoveNode.
+                foreach (var node in nodes.Values.Where(n => n.Wave != context.Wave).ToArray())
+                { RemoveNode(node); yield return 1; }
+                if (!GeometryCurrent(context)) yield break;
+                if (nodes.Values.Any(n => n.Wave != context.Wave))
+                {
+                    // A foreign child or uncertain payment can keep an old node protected.
+                    // Release this shared job; the ordinary one-second tick observes at most 32 identities.
+                    geometryRetirementWait = context; geometryRetirementDeadline = Time.realtimeSinceStartupAsDouble + 1800;
+                    yield break;
+                }
+                geometrySiteProof = !context.ProofInvalid && GeometrySiteProofMatches(context.Proof, null) ? context.Proof : null;
+                for (int i = 0; i < context.State.Points.Count; i++) context.State.Points[i].LaunchUtc = Now + i * settings.LaunchSpacingSeconds;
+                context.State.Phase = "Falling"; SaveEventState(); siteEntities = null; planningGrid = null;
+            }
+            finally { if (context.Generation == geometryGeneration) geometryLaunchesQueued = false; }
+        }
+        private string FreshGeometry(PointPlan plan, bool flight, Node own, out Vector3 landing)
+        {
+            // Deliberate synchronous boundary: one plan, one live enumeration, one bound read per relevant entity.
+            // Collider-only/center-grid queries omit disabled or giant off-centre entities and cannot replace this proof.
+            var clock = System.Diagnostics.Stopwatch.StartNew(); freshSafetyChecks++;
+            landing = plan.Landing;
+            try
+            {
+                var saved = siteEntities; bool selecting = selectingPlannedSite, measuring = measuringFreshPlayers;
+                siteEntities = Array.Empty<BaseEntity>(); selectingPlannedSite = false; measuringFreshPlayers = true;
+                string problem;
+                if (own != null) ignoredSiteOre.Add(own.Ore);
+                try
+                {
+                    // The roads/zones and all planned XZ footprints were already checked in sliced preparation.
+                    // Reuse only that immutable proof; dynamic entities/players/ground/nodes are always fresh.
+                    problem = GeometrySiteProofCurrent(plan) ? ValidateSite(ref landing, plan.Width, settings.AvoidNaturalResources, own) :
+                        ValidateEventSite(ref landing, plan.Width, false, plan, own);
+                }
+                finally { siteEntities = saved; selectingPlannedSite = selecting; measuringFreshPlayers = measuring; if (own != null) ignoredSiteOre.Remove(own.Ore); }
+                if (problem != null) return problem;
+                var shape = flight ? new FlightShape(new PointPlan { Start = plan.Start, Landing = landing, Width = plan.Width }) : null; float radius = Rules.Radius(plan.Width); int visited = 0;
+                foreach (var item in BaseNetworkable.serverEntities)
+                {
+                    freshSafetyVisits++;
+                    if (++visited > MaximumSceneEntries) return "Scene entity scan capacity exceeded.";
+                    var entity = item as BaseEntity;
+                    if (entity == null || entity.IsDestroyed || entity is BasePlayer || own != null && ReferenceEquals(entity, own.Ore)) continue;
+                    bool owned = entity is BuildingBlock || entity.OwnerID != 0, vehicle = entity is BaseVehicle, resource = settings.AvoidNaturalResources && entity is ResourceEntity;
+                    if (!owned && !vehicle && !resource) continue;
+                    var bounds = entity.WorldSpaceBounds().ToBounds(); freshSafetyBounds++;
+                    if (vehicle && bounds.max.y >= landing.y - 3f && bounds.min.y <= landing.y + plan.Width * 1.2f && Gap(landing, bounds, radius) < 3f) return "Vehicle inside landing footprint.";
+                    if (owned && Gap(landing, bounds, radius) < settings.BuildingGap) return "Less than 100 m from building/owned entity boundary.";
+                    if (resource && Gap(landing, bounds, radius) < 5f) return "Test footprint overlaps an existing resource entity.";
+                    if (flight && owned)
+                    {
+                        bounds.Expand(radius * 2f + 4f);
+                        if (shape.Broad(bounds)) for (int i = 0; i < 24; i++) if (shape.Hits(bounds, i)) return "Diagonal flight path became unsafe.";
+                    }
+                }
+                return null;
+            }
+            finally { maximumFreshSafetyMs = Math.Max(maximumFreshSafetyMs, clock.Elapsed.TotalMilliseconds); }
+        }
+        private IEnumerable<int> LaunchSteps(GeometryContext context, PointPlan plan)
+        {
+            try
+            {
+                if (plan.State != "Planned" || !context.State.Points.Contains(plan)) yield break;
+                if (nodes.Count >= settings.MaxActiveNodes) { plan.State = "Cancelled"; SaveEventState(); yield break; }
+                if (FreshGeometry(plan, true, null, out var landing) != null)
+                { plan.State = "Cancelled"; SaveEventState(); yield break; }
+                if (!GeometryCurrent(context)) yield break;
+                plan.Landing = landing; var node = CreateEventOre(plan, context);
+                if (!GeometryCurrent(context) || node.Ore == null || node.Ore.IsDestroyed || node.Ore.net == null) yield break;
+                plan.State = "Flying";
+                var state = new FlightState { Context = context, Node = node, Ore = node.Ore, Plan = plan, Net = node.Ore.net.ID.Value, Prefab = node.Ore.PrefabName };
+                yield return 1;
+                var pending = new Stack<Transform>(); pending.Push(node.Ore.transform); int children = 0;
+                while (pending.Count > 0 && FlightCurrent(state))
+                {
+                    var next = pending.Pop();
+                    if (++children > 128) throw new Exception("Meteor collider hierarchy capacity exceeded.");
+                    var colliders = next.GetComponents<Collider>();
+                    if (colliders.Length > 32 || state.Colliders.Count + colliders.Length > 256) throw new Exception("Meteor collider capacity exceeded.");
+                    foreach (var collider in colliders) if (collider != null && collider.enabled) { collider.enabled = false; state.Colliders.Add(collider); }
+                    if (next.childCount > 128 - children - pending.Count) throw new Exception("Meteor collider hierarchy capacity exceeded.");
+                    for (int i = 0; i < next.childCount; i++) pending.Push(next.GetChild(i));
+                    yield return 1;
+                }
+                if (!FlightCurrent(state)) yield break;
+                state.Started = Time.realtimeSinceStartupAsDouble; geometryFlights[node] = state;
+                timer.Repeat(.1f, (int)Math.Ceiling(settings.FlightSeconds * 10f) + 3, () => QueueFlightTick(state));
+                if (!SaveEventState()) { state.Done = true; plan.State = "Cancelled"; RemoveNode(node); }
+            }
+            finally { if (context.Generation == geometryGeneration) geometryLaunchQueued.Remove(plan); }
+        }
+        private void ContinueMeteorFlights()
+        {
+            // At most 32 nodes. A saturated shared queue may outlast the visual timer;
+            // keep the exact flight pending until a slot is available instead of stranding it.
+            foreach (var flight in geometryFlights.Values.ToArray())
+            {
+                if (!FlightCurrent(flight))
+                { if (geometryFlights.TryGetValue(flight.Node, out var same) && ReferenceEquals(same, flight)) geometryFlights.Remove(flight.Node); }
+                else QueueFlightTick(flight);
+            }
+        }
+        private void QueueFlightTick(FlightState flight)
+        {
+            if (!FlightCurrent(flight) || flight.TickQueued || !flight.Node.Falling) return;
+            flight.TickQueued = true;
+            if (!QueueMeteorGeometry(flight.Context, FlightTick(flight).GetEnumerator())) flight.TickQueued = false;
+        }
+        private IEnumerable<int> FlightTick(FlightState flight)
+        {
+            try
+            {
+                if (!FlightCurrent(flight)) yield break;
+                float t = Math.Min(1f, (float)((Time.realtimeSinceStartupAsDouble - flight.Started) / settings.FlightSeconds));
+                flight.Ore.transform.position = FlightPoint(flight.Plan, t);
+                flight.Ore.UpdateNetworkGroup(); if (!FlightCurrent(flight)) yield break;
+                flight.Ore.SendNetworkUpdateImmediate(); if (!FlightCurrent(flight)) yield break;
+                if (t >= 1f)
+                {
+                    if (FreshGeometry(flight.Plan, false, flight.Node, out var landing) != null)
+                    { RemoveNode(flight.Node); flight.Plan.State = "Cancelled"; flight.Done = true; SaveEventState(); yield break; }
+                    if (!FlightCurrent(flight)) yield break;
+                    flight.Ore.transform.position = landing;
+                    foreach (var collider in flight.Colliders) if (collider != null) collider.enabled = true;
+                    flight.Node.Falling = false; flight.Done = true; Physics.SyncTransforms();
+                    if (!FlightIdentityCurrent(flight)) yield break;
+                    flight.Ore.SendNetworkUpdateImmediate(); if (!FlightIdentityCurrent(flight)) yield break;
+                    flight.Plan.State = "Landed"; RefreshMapMarkers(flight.Node);
+                    if (!FlightIdentityCurrent(flight)) yield break;
+                    if (flight.Node.Preview) flight.Node.ExpireAt = Time.realtimeSinceStartup + settings.LifetimeMinutes * 60f;
+                    try { Effect.server.Run(ImpactEffect, landing + Vector3.up, Vector3.up); } catch (Exception error) { PrintWarning("Impact presentation failed: " + error.Message); }
+                    if (GeometryCurrent(flight.Context) && !SaveEventState()) RemoveNode(flight.Node);
+                }
+            }
+            finally
+            {
+                flight.TickQueued = false;
+                if (flight.Done && geometryFlights.TryGetValue(flight.Node, out var same) && ReferenceEquals(same, flight)) geometryFlights.Remove(flight.Node);
+            }
+        }
+        private void DiscardMeteorFactory(BaseEntity created, PointPlan plan)
+        {
+            if (created == null || created.IsDestroyed) return;
+            if (!(created is OreResourceEntity ore) || created.PrefabName != Prefab(plan.Mineral) || created.OwnerID != 0 || oreNodes.ContainsKey(ore)||!MeteorFactoryUnregistered(created))
+            { PrintWarning("Unrecognized meteor factory result retained for review."); return; }
+            if (created.children != null && created.children.Count > 0)
+            { PrintWarning("Meteor factory result retained with an unknown child tree."); return; }
+            created.Kill();
+        }
+        // END METEOR FLIGHT WORK
+
+        private Node CreateEventOre(PointPlan plan, GeometryContext context = null)
         {
             var created = GameManager.server.CreateEntity(Prefab(plan.Mineral), plan.Start, Quaternion.identity);
+            if (context != null && !GeometryCurrent(context))
+            {
+                // Same-runtime cancellation owns this exact, not-yet-indexed factory result.
+                // A new world/compiled instance must not receive a late native cleanup.
+                if (MeteorWorkCurrent()) DiscardMeteorFactory(created, plan);
+                throw new OperationCanceledException("Meteor factory context changed.");
+            }
             var ore = created as OreResourceEntity;
-            if (ore == null) { if (created != null && !created.IsDestroyed) created.Kill(); throw new Exception("Meteor prefab unavailable."); }
+            if (ore == null || ore.PrefabName != Prefab(plan.Mineral) || ore.OwnerID != 0 || oreNodes.ContainsKey(ore)||!MeteorFactoryUnregistered(ore))
+            { DiscardMeteorFactory(created, plan); throw new Exception("Meteor prefab unavailable."); }
             var node = new Node { Id = ++serial, Mineral = plan.Mineral, Width = plan.Width, Ore = ore, Wave = eventState.Wave, Plan = plan,
                 Falling = true, Preview = eventState.Preview, PowderTotal = eventState.Preview ? 0 : PowderBudget(plan.Mineral, plan.Width), ExpireAt = float.PositiveInfinity,
                 C4Count = settings.C4Counts[Tier(plan.Width)], Stock = new Stock(settings.ResourceBudgets[plan.Mineral][Tier(plan.Width)]), ContainsCrate = plan.ContainsCrate };
             IndexNode(node);
+            if (context != null) context.Node = node;
             try
             {
                 ore.enableSaving = false; ore.globalBroadcast = true; ore.syncPosition = true; ore.useHotspotMinigame = false;
@@ -2056,60 +3042,30 @@ namespace Oxide.Plugins
                 if (dispenser == null) throw new Exception("Missing native dispenser.");
                 dispenser.containedItems = new List<ItemAmount>(); dispenser.finishBonus = new List<ItemAmount>();
                 ore.Spawn();
-                if (ore.IsDestroyed || ore.net == null) throw new Exception("Meteor spawn failed.");
+                if (context != null && (!GeometryCurrent(context) || !nodes.TryGetValue(node.Id, out var active) || !ReferenceEquals(active, node) || node.Retiring))
+                    throw new OperationCanceledException("Meteor spawn context changed.");
+                if (ore.IsDestroyed || ore.net == null || ore.PrefabName != Prefab(plan.Mineral) || ore.OwnerID != 0 || !BindNodeBirth(node,ore)) throw new Exception("Meteor spawn failed.");
                 SetScale(ore, Rules.Scale(plan.Width));
+                if (context != null && (!GeometryCurrent(context) || !nodes.TryGetValue(node.Id, out var current) || !ReferenceEquals(current, node) || node.Retiring))
+                    throw new OperationCanceledException("Meteor scale context changed.");
                 return node;
             }
             catch { RemoveNode(node); throw; }
         }
         private void Launch(PointPlan plan)
         {
-            if (nodes.Count >= settings.MaxActiveNodes) { plan.State = "Cancelled"; SaveEventState(); return; }
-            var point = plan.Landing;
-            // Recheck immediately before each actual launch, with live rather than cached protection entities.
-            var snapshot = siteEntities; siteEntities = null;
-            try { if (ValidateEventSite(ref point, plan.Width, false, plan) != null || !FlightClear(plan)) { plan.State = "Cancelled"; SaveEventState(); return; } }
-            finally { siteEntities = snapshot; }
-            var node = CreateEventOre(plan); plan.State = "Flying";
-            var colliders = node.Ore.GetComponentsInChildren<Collider>().Where(c => c != null && c.enabled).ToArray();
-            foreach (var collider in colliders) collider.enabled = false;
-            double started = Now; int steps = 0;
-            timer.Repeat(.1f, (int)Math.Ceiling(settings.FlightSeconds * 10f) + 3, () =>
-            {
-                if (unloading || node.Ore == null || node.Ore.IsDestroyed || !nodes.ContainsKey(node.Id)) { plan.State = "Cancelled"; return; }
-                if (!node.Falling) return;
-                try
-                {
-                    float t = Math.Min(1f, (float)((Now - started) / settings.FlightSeconds));
-                    // Linear horizontal travel and accelerating vertical fall; entire rock retains its final scale.
-                    node.Ore.transform.position = FlightPoint(plan, t);
-                    node.Ore.UpdateNetworkGroup(); node.Ore.SendNetworkUpdateImmediate(); steps++;
-                    if (t >= 1f || steps >= Math.Ceiling(settings.FlightSeconds * 10f) + 2)
-                    {
-                        var landing = plan.Landing;
-                        if (ValidateLanding(ref landing, plan.Width, node) != null) { RemoveNode(node); plan.State = "Cancelled"; SaveEventState(); return; }
-                        node.Ore.transform.position = landing;
-                        foreach (var collider in colliders) if (collider != null) collider.enabled = true;
-                        node.Falling = false; Physics.SyncTransforms(); node.Ore.SendNetworkUpdateImmediate(); plan.State = "Landed";
-                        RefreshMapMarkers(node); // Map presentation failure never cancels a landed ore or its budget.
-                        if (node.Preview) node.ExpireAt = Time.realtimeSinceStartup + settings.LifetimeMinutes * 60f;
-                        try { Effect.server.Run(ImpactEffect, landing + Vector3.up, Vector3.up); } catch (Exception ex) { PrintWarning("Impact presentation failed: " + ex.Message); }
-                        SaveEventState();
-                    }
-                }
-                catch (Exception ex) { RemoveNode(node); plan.State = "Cancelled"; PrintError("Flight cancelled: " + ex.Message); SaveEventState(); }
-            });
-            SaveEventState();
+            if (!MeteorWorkCurrent() || eventState.Phase != "Falling" || plan.State != "Planned" || !geometryLaunchQueued.Add(plan)) return;
+            var context = CaptureGeometry("Falling"); context.Plan = plan;
+            if (!QueueMeteorGeometry(context, LaunchSteps(context, plan).GetEnumerator())) geometryLaunchQueued.Remove(plan);
         }
         private string ValidateLanding(ref Vector3 point, float width, Node own)
         {
-            nodes.Remove(own.Id); var scene = siteEntities;
-            try { siteEntities = BaseNetworkable.serverEntities.OfType<BaseEntity>().Where(e => !ReferenceEquals(e, own.Ore)).ToArray(); return ValidateEventSite(ref point, width, false, own.Plan); }
-            finally { siteEntities = scene; nodes[own.Id] = own; }
+            var problem = FreshGeometry(own.Plan, false, own, out var landing);
+            point = landing; return problem;
         }
         private void CancelWave(bool clearOre)
         {
-            planningGrid = null; planningQuota = 0;
+            CancelMeteorGeometry();
             foreach (var node in nodes.Values.Where(n => n.Falling || clearOre).ToArray()) RemoveNode(node);
             eventState.Phase = "Idle"; eventState.Points.Clear(); eventState.NextUtc = Now + RandomInterval(); siteEntities = null; planningGrid = null; planningQuota = 0; SaveEventState();
         }
@@ -2123,6 +3079,8 @@ namespace Oxide.Plugins
         {
             if (!Admin(arg)) return;
             arg.ReplyWith("ready=" + ready + "; auditReady=" + auditReady + "; storageReady=" + eventStorageReady + "; automatic=" + settings.Automatic + "; rewards=" + settings.Rewards + "; phase=" + eventState.Phase +
+                "; geometrySlices=" + geometrySlices + "; geometrySteps=" + geometrySteps + "; geometryMaxSteps=" + geometryMaxSteps + "; geometryMaxMs=" + maximumGeometrySliceMs.ToString("F2", CultureInfo.InvariantCulture) +
+                "; freshChecks=" + freshSafetyChecks + "; freshEntityVisits=" + freshSafetyVisits + "; freshBounds=" + freshSafetyBounds + "; freshPlayers=" + freshSafetyPlayers + "; freshMaxMs=" + maximumFreshSafetyMs.ToString("F2", CultureInfo.InvariantCulture) +
                 "; planned=" + eventState.Points.Count + "; nodes=" + nodes.Count + "; markers=" + nodes.Values.Sum(n => (n.NameMarker != null && !n.NameMarker.IsDestroyed ? 1 : 0) + (n.RadiusMarker != null && !n.RadiusMarker.IsDestroyed ? 1 : 0)) + "; crates=" + crates.Count + "; attempts=" + searchAttempts +
                 "; chosen=" + eventState.Points.Count(p => p.Landing != Vector3.zero) + "; pendingRefunds=" + audit.Tickets.Count(t => t.State == "RefundDue") + "; powderEnabled=" + settings.MedicinePowder.Enabled + "; powderReady=" + (PowderStackLimit() > 0) + "; pendingPowder=" + audit.Receipts.Count(r => r.PowderState == "Pending") + "; unresolved=" + audit.Receipts.Count(r => !ReceiptCertain(r)) +
                 "; launchSafetyBoundsReads=" + launchSafetyBoundsReads + "; maximumLaunchSafetyMs=" + maximumLaunchSafetyMs.ToString("F2", CultureInfo.InvariantCulture) +
@@ -2165,7 +3123,7 @@ namespace Oxide.Plugins
             {
                 var debt = eventState.OwedCrates.FirstOrDefault(d => d.Id == arg.Args[1] && d.State == "Review");
                 if (debt == null || eventState.Crates.Any(c => c.Debt == debt.Id)) { Reply(arg, "CrateRetryRejected"); return; }
-                debt.State = "Pending"; debt.RetryUtc = Now; SaveEventState();
+                debt.State = "Pending"; debt.RetryUtc = Now; SaveEventState(debt);
                 Reply(arg, "CrateRetryQueued"); return;
             }
             if (arg.Args != null && arg.Args.Length == 2 && arg.Args[0] == "acknowledge")
@@ -2186,15 +3144,24 @@ namespace Oxide.Plugins
         }
         private void FulfillCrate(CrateDebt debt)
         {
-            if (!settings.Rewards || !auditReady || debt.State != "Pending") return;
-            debt.Attempts++; debt.RetryUtc = Now + 30d;
-            if (!LootReady()) { SaveEventState(); return; }
-            debt.State = "Creating"; if (!SaveEventState()) return;
-            int before = crates.Count;
-            currentCrateDebt = debt.Id;
-            try { CreateRewardCrate(debt.Position, debt.Hackable); }
-            finally { currentCrateDebt = null; }
-            debt.State = crates.Count > before ? "Done" : "Review"; SaveEventState();
+            if(!settings.Rewards||!auditReady||debt.State!="Pending"||!eventDebts.TryGetValue(debt.Id,out var current)||!ReferenceEquals(current,debt)||!eventDebtWork.Add(debt.Id))return;
+            if(!QueueMeteorWork(FulfillCrateSteps(debt).GetEnumerator()))eventDebtWork.Remove(debt.Id);
+        }
+        private IEnumerable<int> FulfillCrateSteps(CrateDebt debt)
+        {
+            try
+            {
+                if(!MeteorWorkCurrent()||!eventDebts.TryGetValue(debt.Id,out var current)||!ReferenceEquals(current,debt)||debt.State!="Pending")yield break;
+                debt.Attempts++;debt.RetryUtc=Now+30d;
+                if(!LootReady()){SaveEventState(debt);yield break;}
+                debt.State="Creating";if(!SaveEventState(debt))yield break;
+                bool created=false;currentCrateDebt=debt.Id;
+                try{created=CreateRewardCrate(debt.Position,debt.Hackable);}
+                finally{currentCrateDebt=null;}
+                if(!MeteorWorkCurrent()||!eventDebts.TryGetValue(debt.Id,out current)||!ReferenceEquals(current,debt))yield break;
+                debt.State=created?"Done":"Review";SaveEventState(debt);
+            }
+            finally{eventDebtWork.Remove(debt.Id);}
         }
         private sealed class VectorJson : JsonConverter
         {
@@ -2239,16 +3206,25 @@ namespace Oxide.Plugins
             if (record == null || record.Opened) return;
             record.Opened = true; SaveEventState();
         }
+        private bool ticketPositionsQueued;
         private void UpdateTicketPositions()
         {
-            if (!settings.Rewards || !auditReady) return;
-            foreach (var charge in charges.Values.Where(c => !c.Consumed && c.OwnerBound && !string.IsNullOrEmpty(c.Ticket)))
+            if(ticketPositionsQueued||!MeteorWorkCurrent()||chargeOrder.Count==0)return;
+            ticketPositionsQueued=true;
+            if(!QueueMeteorWork(SweepSlice(TicketPositionSteps().GetEnumerator()).GetEnumerator()))ticketPositionsQueued=false;
+        }
+        private IEnumerable<int> TicketPositionSteps()
+        {
+            try
             {
-                var ticket = FindTicket(charge.Ticket);
-                if (ticket == null || ticket.State != "Reserved") continue;
-                var position = DeliveryPosition(ActorFor(charge));
-                if (ticket.Position != position) { ticket.Position = position; if (!SaveAudit(null, ticket)) return; }
+                int remaining=chargeOrder.Count;
+                while(remaining-->0&&chargeOrder.First!=null)
+                {
+                    var link=chargeOrder.First;chargeOrder.RemoveFirst();chargeOrder.AddLast(link);
+                    yield return UpdateChargePosition(link.Value.Charge)?1:0;
+                }
             }
+            finally{ticketPositionsQueued=false;}
         }
 // BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
 // Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
@@ -2377,5 +3353,29 @@ private sealed class RecordJournal
     }
 }
 // END LOCAL RECORD JOURNAL
+// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
+// Main-thread-only slot shared by independently compiled challenge plugins.
+// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
+private static class RewardFrameBudget
+{
+    private static int[] slot;
+    public static bool TryTake(int frame)
+    {
+        if (slot == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
+            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
+            if (slot == null || slot.Length != 1)
+            {
+                slot = new[] { int.MinValue };
+                System.AppDomain.CurrentDomain.SetData(key, slot);
+            }
+        }
+        if (slot[0] == frame) return false;
+        slot[0] = frame;
+        return true;
+    }
+}
+// END SHARED REWARD FRAME BUDGET
     }
 }
