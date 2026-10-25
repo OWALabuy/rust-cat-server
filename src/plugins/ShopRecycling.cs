@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.3.4")]
+    [Info("Shop Recycling", "OWALabuy", "0.3.5")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -542,6 +542,10 @@ namespace Oxide.Plugins
             }
             return Digest(Encoding.UTF8.GetBytes(text.ToString()));
         }
+        private static bool NativeBankModuleAllowed(string module)
+            // The Halloween update retains the same fully resolved save bodies.
+            // Both reviewed modules still require all three fingerprints below.
+            => module == "616082a0-36f4-4680-a1ab-efc5766796cc" || module == "ee42652c-a91d-4d5d-b107-b9e8ee60adc3";
         private static bool NativeBankPatchesAllowed(MethodBase target)
         {
             if (target == null) return false;
@@ -599,7 +603,7 @@ namespace Oxide.Plugins
                 // Remove any wrapper left by an older compiled plugin instance.
                 new Harmony(BankObserverOwner).UnpatchAll(BankObserverOwner);
                 // Version-specific observation is optional: mismatch retains receipts.
-                if (typeof(SaveRestore).Module.ModuleVersionId.ToString() != "616082a0-36f4-4680-a1ab-efc5766796cc")
+                if (!NativeBankModuleAllowed(typeof(SaveRestore).Module.ModuleVersionId.ToString()))
                     throw new Exception("Native bank version does not match the audited layout.");
                 var save = AccessTools.Method(typeof(SaveRestore), "Save", new[] { typeof(string), typeof(bool) });
                 var iterator = save?.GetCustomAttribute<System.Runtime.CompilerServices.IteratorStateMachineAttribute>()?.StateMachineType;

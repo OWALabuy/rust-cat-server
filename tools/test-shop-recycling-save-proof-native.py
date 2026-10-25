@@ -71,7 +71,7 @@ class Review {
  Check(iteratorType.Interfaces.Any(i=>i.InterfaceType.FullName=="System.Collections.IEnumerator")&&iteratorType.Fields.Any(f=>f.Name=="strFilename"&&f.FieldType.FullName=="System.String"),"actual native save iterator exposes the original strFilename for exact-bank association");
  var factory=game.GetTypes().Single(t=>t.FullName=="SaveRestore").Methods.Single(m=>m.Name=="Save"&&m.Parameters.Count==2&&m.Parameters[0].ParameterType.FullName=="System.String");
  Check(factory.Body.Instructions.Any(i=>i.OpCode==OpCodes.Newobj&&i.Operand is MethodReference r&&r.DeclaringType.FullName==iteratorType.FullName)&&factory.Body.Instructions.Any(i=>i.OpCode==OpCodes.Stfld&&Field(i,iteratorType.FullName,"strFilename")),"Save(string,bool) creates this iterator and stores its exact target filename");
- Check(game.Mvid.ToString()=="616082a0-36f4-4680-a1ab-efc5766796cc","installed native assembly matches the exact reviewed save-protocol MVID");
+ Check(game.Mvid.ToString()=="ee42652c-a91d-4d5d-b107-b9e8ee60adc3","installed native assembly matches the exact reviewed Halloween save-protocol MVID");
  Console.WriteLine("NATIVE_MVID "+game.Mvid);
  var iterator=Method(game,"SaveRestore/<Save>d__24","MoveNext");var il=iterator.Body.Instructions.ToList();
  int header=At(iterator,"SaveRestore","WriteHeader"),pass=At(iterator,"SaveRestore","WriteEntities"),stream=At(iterator,"System.IO.Stream","CopyTo"),copy=At(iterator,"System.IO.File","Copy");
