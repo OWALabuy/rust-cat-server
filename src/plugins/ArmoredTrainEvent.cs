@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ArmoredTrainEvent", "Rust PVE", "0.3.4")]
+    [Info("ArmoredTrainEvent", "Rust PVE", "0.3.5")]
     [Description("Independent surface railway encounter with fixed-team ownership and retained combat progress.")]
     public class ArmoredTrainEvent : RustPlugin
     {
@@ -1948,7 +1948,8 @@ namespace Oxide.Plugins
         {
             public Ledger Ledger; public Session Run; public Plugin Combat;
             public string Save, Wipe, Epoch; public long Birth; public uint Seed, Size;
-            public bool Scheduled, Failed, Executing, CombatRequested, CombatComplete, MaintenanceRequested, Maintaining;
+            public bool Scheduled, Failed, Executing, CombatRequested, CombatComplete, MaintenanceRequested, Maintaining, MarkersRemoved;
+            public double NextRecoveryCheck;
             public BaseEntity Radius, Name;
             public int TreeIndex, Restarts, Descents, Stage, Ticket;
             public Claim Claim; public BaseEntity Entity; public ulong Id, Token; public string Prefab;
@@ -1974,12 +1975,32 @@ namespace Oxide.Plugins
         private void PauseTrainCleanup(TrainCleanup plan, Exception error)
         {
             if (!ReferenceEquals(trainCleanup, plan)) return;
-            plan.Failed = true; cleanupStatus = error.Message;
+            plan.Failed = true; plan.NextRecoveryCheck = Now + 10; cleanupStatus = error.Message;
             PrintError("Train cleanup paused; pending intent and exact ownership retained: " + error.Message);
         }
         private bool ResumeTerminalTrainCleanup()
         {
             if (Current?.Phase != Phase.Closed || !Current.CleanupPending && TrainCleanupCount(Current.Id) == 0) return false;
+            var plan = trainCleanup;
+            // A vanished old target no longer has a subtree to protect. Retry only that
+            // exact claim, with healthy storage and the original world/session identity.
+            // Live unknown children and storage/identity failures remain paused.
+            if (plan != null && plan.Failed && !plan.Executing && healthy && !trainStorageFailed && Now >= plan.NextRecoveryCheck)
+            {
+                plan.NextRecoveryCheck = Now + 10;
+                if (plan.Claim != null && (plan.Entity == null || plan.Entity.IsDestroyed))
+                {
+                    try
+                    {
+                        if (ValidateTrainCleanupItem(plan) == null)
+                        {
+                            plan.Failed = false; cleanupStatus = "resuming vanished cleanup item";
+                            ScheduleTrainCleanup(plan);
+                        }
+                    }
+                    catch { /* Keep the original failure and ownership evidence. */ }
+                }
+            }
             CleanupOwned(Current.Id); return true;
         }
         private void Finish(string reason, bool maintenance = false)
@@ -2036,6 +2057,10 @@ namespace Oxide.Plugins
             if (!ledger.Entities.TryGetValue(plan.Id, out var current) || !ReferenceEquals(current, c) || c.Id != plan.Id || c.EventId != plan.Run.Id || c.Token != plan.Token || c.Prefab != plan.Prefab || c.Kind == Kind.Corpse || c.Kind == Kind.Bag)
                 throw new InvalidOperationException("Train cleanup claim replaced");
             var entity = Entity(plan.Id);
+            // The local index can be empty after native removal. Never interpret an ID
+            // now occupied by another native object as permission to retire its claim.
+            if (entity == null && BaseNetworkable.serverEntities.Find(new NetworkableId(plan.Id)) is BaseEntity replacement && !replacement.IsDestroyed)
+                throw new InvalidOperationException("Train cleanup absent target ID is occupied; retained");
             if (!ReferenceEquals(entity, plan.Entity) && !(entity == null && (plan.Entity == null || plan.Entity.IsDestroyed))) throw new InvalidOperationException("Train cleanup native object replaced");
             if (entity != null && (entity.net == null || entity.net.ID.Value != plan.Id || entity.OwnerID != plan.Token || entity.PrefabName != plan.Prefab || entity is BasePlayer real && !real.IsNpc))
                 throw new InvalidOperationException("Train cleanup native identity changed");
@@ -2092,10 +2117,15 @@ namespace Oxide.Plugins
                 if (++plan.Descents > MaximumTrainCleanupTree) throw new InvalidOperationException("Train registered child hierarchy limit or cycle");
                 var list = queued.List; list.Remove(queued); list.AddFirst(queued); ResetTrainCleanupItem(plan); return false;
             }
-            if (child is BaseCombatEntity) throw new InvalidOperationException("Unregistered train child has gameplay ownership; retained");
+            if (child is BaseCombatEntity && !NativeTrainCleanupSeat(entity, child))
+                throw new InvalidOperationException("Unregistered train child has gameplay ownership; retained: " + child.PrefabName);
             if (plan.Tree.Count == MaximumTrainCleanupTree || !plan.Seen.Add(child)) throw new InvalidOperationException("Train cleanup tree limit or cycle");
             plan.Tree.Add(CaptureTrainCleanupNode(child)); return false;
         }
+        private static bool NativeTrainCleanupSeat(BaseEntity parent, BaseEntity child) =>
+            parent is TrainCar && parent.PrefabName == "assets/content/vehicles/trains/locomotive/locomotive.entity.prefab" &&
+            child is BaseVehicleSeat && child.OwnerID == 0 &&
+            child.PrefabName == "assets/prefabs/vehicle/seats/locomotivedriver.prefab";
         private bool ValidateTrainCleanupTree(TrainCleanup plan)
         {
             // One final bounded check rejects same-count child replacement before native
@@ -2127,8 +2157,8 @@ namespace Oxide.Plugins
             if (!TrainCleanupWorldMatches(plan) || !ReferenceEquals(instance, this) || !ReferenceEquals(Current, plan.Run)) return;
             if (!maintenance && SaveRestore.IsSaving) { ScheduleTrainCleanup(plan); return; }
             // Waiting must not reserve the work slot needed by the companion's own queue.
-            if (!maintenance && !ReferenceEquals(MobileEventCombat, plan.Combat)) { PauseTrainCleanup(plan, new InvalidOperationException("Train cleanup combat component replaced")); return; }
-            if (plan.CombatRequested && !plan.CombatComplete && !maintenance)
+            if (plan.MarkersRemoved && !maintenance && !ReferenceEquals(MobileEventCombat, plan.Combat)) { PauseTrainCleanup(plan, new InvalidOperationException("Train cleanup combat component replaced")); return; }
+            if (plan.MarkersRemoved && plan.CombatRequested && !plan.CombatComplete && !maintenance)
             {
                 object result;
                 try { result = plan.Combat?.Call("EventCleanupStatus", plan.Run.Id); }
@@ -2143,6 +2173,18 @@ namespace Oxide.Plugins
             try
             {
                 RequireTrainCleanup(plan); cleanupSteps++;
+                // Ended events must disappear from the map even if companion or native
+                // entity cleanup later pauses. Each marker uses its own shared work slot.
+                if (!plan.MarkersRemoved)
+                {
+                    if (radiusMarker != null && !ReferenceEquals(radiusMarker, plan.Radius) || nameMarker != null && !ReferenceEquals(nameMarker, plan.Name)) throw new InvalidOperationException("Train cleanup marker replaced");
+                    if (plan.Radius != null && !plan.Radius.IsDestroyed)
+                    { var marker = plan.Radius; marker.Kill(); RequireTrainCleanup(plan); if (!marker.IsDestroyed) throw new InvalidOperationException("Train radius marker cleanup failed"); if (ReferenceEquals(radiusMarker, marker)) radiusMarker = null; return; }
+                    if (plan.Name != null && !plan.Name.IsDestroyed)
+                    { var marker = plan.Name; marker.Kill(); RequireTrainCleanup(plan); if (!marker.IsDestroyed) throw new InvalidOperationException("Train name marker cleanup failed"); if (ReferenceEquals(nameMarker, marker)) nameMarker = null; return; }
+                    plan.MarkersRemoved = true;
+                }
+                if (!maintenance && !ReferenceEquals(MobileEventCombat, plan.Combat)) throw new InvalidOperationException("Train cleanup combat component replaced");
                 if (TrainCleanupCount(plan.Run.Id) > MaximumTrainCleanupClaims) throw new InvalidOperationException("Train cleanup active claim limit exceeded");
                 if (!plan.CombatRequested)
                 {
@@ -2174,11 +2216,7 @@ namespace Oxide.Plugins
                     if (!entity.IsDestroyed) throw new InvalidOperationException("Train native cleanup Kill did not complete");
                     CompleteTrainCleanupItem(plan); return;
                 }
-                if (radiusMarker != null && !ReferenceEquals(radiusMarker, plan.Radius) || nameMarker != null && !ReferenceEquals(nameMarker, plan.Name)) throw new InvalidOperationException("Train cleanup marker replaced");
-                if (plan.Radius != null && !plan.Radius.IsDestroyed)
-                { var marker = plan.Radius; marker.Kill(); RequireTrainCleanup(plan); if (!marker.IsDestroyed) throw new InvalidOperationException("Train radius marker cleanup failed"); if (ReferenceEquals(radiusMarker, marker)) radiusMarker = null; return; }
-                if (plan.Name != null && !plan.Name.IsDestroyed)
-                { var marker = plan.Name; marker.Kill(); RequireTrainCleanup(plan); if (!marker.IsDestroyed) throw new InvalidOperationException("Train name marker cleanup failed"); if (ReferenceEquals(nameMarker, marker)) nameMarker = null; return; }
+                if (radiusMarker != null || nameMarker != null) throw new InvalidOperationException("Train cleanup marker appeared after terminal removal; retained");
                 double next = ledger.NextSpawn; string tier = ledger.NextTier; bool announced = ledger.Announced;
                 plan.Run.CleanupPending = false; Schedule();
                 if (!Save())

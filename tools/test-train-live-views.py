@@ -57,7 +57,7 @@ def main():
     prefix = prefix.replace('class CombatStub{public bool IsLoaded=true;public object Call(string method)=>null;}CombatStub MobileEventCombat;', 'CombatStub MobileEventCombat;')
     prefix = prefix.replace('class Test{', TYPES + '\nclass Test{', 1)
     pieces = [source.split('// BEGIN TRAIN PURE RULES')[1].split('\n', 1)[1].split('// END TRAIN PURE RULES')[0]]
-    pieces += [train.helper.member(source, 'private sealed class ' + name) for name in ('Claim', 'Ledger', 'TrainLocalJson')]
+    pieces += [train.helper.member(source, 'private sealed class ' + name) for name in ('Claim', 'Ledger', 'TrainLocalJson', 'DeckWork')]
     pieces.append('private enum Kind' + source.split('private enum Kind', 1)[1].split('\n', 1)[0])
     pieces.append(source.split('// BEGIN TRAIN EVENT VIEWS')[1].split('\n', 1)[1].split('// END TRAIN EVENT VIEWS')[0])
     for name in ('MarkTrainClaim', 'RemoveTrainClaim', 'FiniteTrain', 'CoreReady', 'MaintenanceReady', 'LootReady'):
