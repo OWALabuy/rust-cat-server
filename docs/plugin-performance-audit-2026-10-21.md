@@ -1,6 +1,6 @@
 # 自研插件性能审计与修复
 
-2026-10-21 按服主要求启动。解决活动卡顿及日常操作随实体、历史记录规模增长的问题，属于可靠性和性能治理；保持已确认的成本、奖池、权限和 PVE 边界。初始只修仓库源码；2026-10-22 曾获全量热部署授权。2026-10-24 更新万圣节版本时曾暂停部署；服主更新完成后已明确重新授权。2026-10-25 完成剩余源码和新环境兼容核验，正在按实际运行差异部署；历史结果及本批部署结果分别记录。
+2026-10-21 按服主要求启动。解决活动卡顿及日常操作随实体、历史记录规模增长的问题，属于可靠性和性能治理；保持已确认的成本、奖池、权限和 PVE 边界。初始只修仓库源码；2026-10-22 曾获全量热部署授权。2026-10-24 更新万圣节版本时曾暂停部署；服主更新完成后已明确重新授权。2026-10-25 完成剩余源码、新环境兼容核验及本批20插件部署；历史结果及本批结果分别记录。
 
 ## 范围与验收
 
@@ -14,7 +14,7 @@
 
 - 按服主“一次性把性能这块全部做完”的要求，三个实现 agent 并行处理药丸/坦克/陨石、活动链路/建筑升级、油井/后台文件合并，主 agent 处理其他热路径、跨插件依赖、独立复核和审计。全部保持已确认奖励、费用、权限与 PVE 保护；不进行实战压测。
 - 本批已完成的源码与离线证据见批次七十九至八十五。陨石完整生成/结算/退款/清理和回收新版本兼容均已提交；历史待办保留为当时快照，当前同步成本及非性能可靠性待办单列。
-- **部署授权已恢复。** 暂停期间没有替换 `carbon/plugins/`、RCON 写入或重启服务器。恢复授权后重新冻结 324 份更新后 DLL 指纹并核验，未以更新前证据替代。列车 0.3.5/便携飞机 0.4.2 由其他任务已上线且与当前提交一致，本任务保留其改动；其余 20 个插件的部署结果待实际执行后另记。
+- **部署授权已恢复。** 暂停期间没有替换 `carbon/plugins/`、RCON 写入或重启服务器。恢复授权后重新冻结 324 份更新后 DLL 指纹并核验，未以更新前证据替代。列车 0.3.5/便携飞机 0.4.2 由其他任务已上线且与当前提交一致，本任务保留其改动；其余20个插件已实际部署，最终健康与维护峰值见批次八十六。
 
 ## 性能优先续作（2026-10-23）
 
@@ -948,7 +948,7 @@
 - 其他周期保存已消除无变化或小日志反复全快照；阈值 4 MiB、冷启动回放/索引、强制/溢出快照及罕见卸载同步封账仍保留。不能把这些边界写成异步或硬 1/2 ms；单个原生调用和 fsync 也可能超出软时间预算。Economics 全账户保存及回收所需原生存档证明为当前可靠性协议成本，未通过删 `Flush(true)`、防重凭据或改无序后台写钱来掩盖。
 - Train/MobileRewards/Harvest/Catalyst 非空弱身份旧账迁移仍未完成；TankChallenge 冷账仍用完整出生时间字符串，精度损失/同出生时间不同WipeId问题同样未修；本轮继续确认 Meteor 冷 Audit/EventState 也只存 Seed/Size/Created±2秒，没有持久化 WipeId，须一并列入强档身份/既有证据迁移待办。它们属于单列的可靠性工作。既有旧账无可证 WipeId，未清空、自动补当前 GUID 或凭当前存活实体替全部历史认领；这不以性能修复完成为由隐去。
 - 历史原型/管理员调查工具没有重新启用；MainInventorySort 仅处理调用玩家背包、PublicUtilities 的一次启动发现和变化更新、ServerItemIcons 的有界导入/刷新、WipeTitles 的变化增量及小批保存已复核现有实现，未为消灭低频扫描新增无收益索引。CarbonCrateHackFix 属精确框架适配，当前更新环境已按批次八十五核实无需旧 shim；后续更新仍须重新核真实指纹。
-- 服主已恢复部署授权；更新后兼容编译与运行差异已核，正式部署待记录。普通玩家游戏内验收与长期运行反馈仍未完成；实战压测依服主要求不列为待办，也未实施。
+- 服主已恢复部署授权；更新后兼容编译与运行差异已核，正式部署已完成，见批次八十六。普通玩家游戏内验收与长期运行反馈仍未完成；实战压测依服主要求不列为待办，也未实施。
 
 ### 列车终场标记与暂停队列恢复（2026-10-25，0.3.5已部署）
 
@@ -977,3 +977,14 @@
 - CarbonCrateHackFix 保持 0.1.4。新 RPC 增加 fully-hacked 原生早退后为 35 指令/96 字节，Carbon 原 index7 恰好处于空栈，因此原平台钩子无需旧三 NOP shim。`007f73b` 的当前平台 fixture 与原生命周期 runner 合用，332 项实际 Mono/Harmony/完整控制流检查通过：原平台所有返回栈为 0、一次 hook；强套旧 padding 会产生坏栈；生产兼容组件确实拒绝旧 native profile，保留单 Carbon、零 shim。没有修改框架二进制或真实调用破解 RPC。
 - 当前平台磁盘 RPC raw/instructions SHA 分别 `46b9eadbc26b9f8db9ebe4360b7b813d2d1e785099ed8b7e738e5014fbe57ba1`/`98f76c1a82f44a7435ca2a9d1b10591d43fe46ffff6b0bfd4c8fc28dfb460c06`；完整实机 publicizer 变体分别 `d2493522ba83560d20f599052cf8949c04d961ace742462ceaf2c69b2e4a2a5e`/`1abb50970cb19f71e4d163abd13ddc9cfd29b6e5f99b8a61a2d719b52daf1931`。逐字节只差已核三个 field RID+1，完整 operand/branch 文本对应，不混配授权旧 shim。
 - 油井新 API/原生 CH47/seat/brain/parent 契约、派波/运行票据等已复核。共享 MapIdentity 联动夹具修正宿主 uint 的显式 signed conversion，32 原生/领域、Convoy30、Combat45、TankLoot72、Raid21 通过；这是测试适配，未修改实际地图判定或旧数据。
+
+
+### 批次八十六：更新后全量性能修复上线核查（2026-10-25）
+
+- 源码与离线验收最终基线 `13d33a5`；本批最后源码为陨石 `72101eb`、回收新环境适配 `82886cf`，C测试 `a86b1eb`、新平台钩子/身份测试 `007f73b`。20份待更运行文件均先匹配本批起点 `3768993`，未覆盖运行端额外修改。另案已上线的 ArmoredTrainEvent 0.3.5/PortableMini 0.4.2 与当前提交源完全相同，保持原样。
+- 私有备份 `carbon/backups/performance-final-20261025-195443`，服务器保存后抓稳定的插件快照/日志集合、原源码、已有17份配置及 Economics 文件，保存 SHA-256 清单和原始诊断；未把玩家数据、日志、配置或凭据加入 Git。未将这些分组件备份称为可盲目整体回滚的事务快照；油井 previous/active 与陨石 event.journal 的新格式回退约束仍按前述边界执行。
+- 已依赖顺序原子替换并实际加载20份新版本：ZaoPills 0.5.14、TankChallengeLoot 1.1.3、TankChallenge 1.1.7、HeliChallenge 0.2.12、DailyRewards 0.6.1、GuessNumber 0.2.1、OilRigCards 0.2.1、OilRigWaves 0.3.10、MobileEventRewards 0.2.2、MobileEventCombat 0.3.2、ConvoyEvent 0.4.4、DomeEvent 0.2.9、KittyRaidExtensions 0.4.4、PlantLink 0.2.5、NightGather 0.2.2、NightVote 0.2.2、ServerMenu 0.4.4、ShopRecycling 0.3.5、MeteorShower 1.1.4、TcBatchUpgrade 0.5.2。本批20份及另案2份共22份运行源码与当前仓库字节一致；已有17份配置全部字节不变，未改奖池、权限或重启服务。
+- 实机：回收 ready/healthy/bankObserver/bankProtocol=true，pending/retirementPending=0，更新后的真实 server.save 正常。药丸效果/采集/耐久/华子/重生/催化就绪，待退0；油井 dependencies/patchReady/initialized=true、persistenceFault=false、场景/派波/被动待存/后台合并待办均0。陨石 ready/auditReady/storageReady=true、Idle，待退/待粉末/未决0；移动奖励 ready/worldCurrent=true、storageFailed=false；列车 Ready/MaintenanceIndex=true、CleanupPending=false/Remaining=0。大铁球原 layout/保护/账本正常，既有 testing/verified 设置保留。无待办不等于真实交易或整场战斗已验收。
+- 当前锁箱仍零 shim、单 Carbon/Success/Installed=true，与新平台332项离线证明相符，未强装旧修复。最终未加载/失败均0；两份新增 Carbon/服务器日志未见编译、初始化、非法IL或其他 exception/error 标记。没有发起实战压测、真实测试交易或测试奖品。
+- 维护成本如实保留：本轮旧药丸卸载2483ms，新版卸载3247ms（GC）、首次 Init1270ms/OnServerInitialized2257ms；等待新版本超时后脚本额外 reload 一次，最终 Init740ms/初始化1015ms。新移动战斗初始化1692ms（GC）、坦克1136ms（GC）、陨石855ms等仍是低频同步维护峰值，不能据日常分片修复宣称重载无停顿或所有路径有硬帧上限。
+- 部署前在线1人；原自动陨石场10个节点按既有维护卸载流程结束，新版回到Idle并重新按正常规则排期，未为验收造矿或发奖。只读状态、版本/字节与保存核查已完成，普通玩家完整生产/战斗/客户端体验及长期负载仍待自然运行反馈；旧档迁移和另案新增插件不因此被记为完成。
