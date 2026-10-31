@@ -786,8 +786,8 @@
                   "En": "Area, genes & stock"
                 },
                 "Body": {
-                  "Zh": "同建筑、同层的相邻本人/队友盆，需建造及目标工具柜权限。收获/克隆严格匹配品种与基因。播种填所有空位（含混种盆），只耗随身匹配种苗；用尽汇总剩余空位，不从箱子取苗。",
-                  "En": "Links accessible adjacent planters on one building floor. Harvest/clone matches crop and genes. Planting fills all empty slots, including mixed planters, using carried matching stock; shortage reports unfilled slots."
+                  "Zh": "同建筑、同层的相邻本人/队友盆，按触发盆检查建造与 TC 权限。收获/克隆严格匹配品种与基因。播种填所有空位（含混种盆），只耗随身匹配种苗；用尽汇总剩余空位，不从箱子取苗。",
+                  "En": "Links your/team planters on one building floor; TC access is checked at the triggering planter. Harvest/clone matches crop and genes. All empty slots use carried matching stock; shortages report unfilled slots."
                 }
               },
               {

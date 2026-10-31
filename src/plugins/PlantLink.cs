@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("PlantLink", "OWALabuy", "0.2.5")]
+    [Info("PlantLink", "OWALabuy", "0.2.6")]
     [Description("Manual farm-floor linking and nearby planting assistance for PVE farms.")]
     public class PlantLink : RustPlugin
     {
@@ -652,6 +652,7 @@ namespace Oxide.Plugins
             public LinkAction Action; public string Key; public int Harvests, InventoryBefore;
             public Item Seed, SelectedAfter; public int SeedAmount, BeltSlot;
             public Delivery Output, PreviousOutput;
+            public BuildingPrivlidge RootCupboard; public bool RootAccessCaptured;
         }
         private sealed class Geometry
         {
@@ -855,11 +856,11 @@ namespace Oxide.Plugins
                 !floors.TryGetValue(player.userID, out mode) || (mode.Actions & action) == 0 ||
                 crop == null || crop.IsDestroyed) return null;
             var root = crop.GetParentEntity() as PlanterBox;
-            if (!CanUseFloor(player, root) || !InReach(player, crop, 4f)) return null;
+            if (!TryRootAccess(player, root, out var cupboard) || !InReach(player, crop, 4f)) return null;
             string key = CropKey(crop); if (key == null) return null;
             var trigger = new Trigger { Mode = mode, Player = player, Root = root, Crop = crop, Action = action, Key = key,
                 Harvests = HarvestCount(crop), InventoryBefore = CarriedAmount(player), PreviousOutput = delivery,
-                Output = new Delivery { Player = player } };
+                Output = new Delivery { Player = player }, RootCupboard = cupboard, RootAccessCaptured = true };
             delivery = trigger.Output;
             return trigger;
         }
@@ -890,9 +891,9 @@ namespace Oxide.Plugins
             var root = target.entity as PlanterBox; Item item = __instance.GetItem();
             if (player == null || !player.IsConnected || player.IsDead() || !p.floors.TryGetValue(player.userID, out mode) ||
                 (mode.Actions & LinkAction.Plant) == 0 ||
-                !CanUseFloor(player, root) || !IsPlantable(item) || target.socket == null || !target.socket.female) return;
+                !TryRootAccess(player, root, out var cupboard) || !IsPlantable(item) || target.socket == null || !target.socket.female) return;
             __state = new Trigger { Mode = mode, Player = player, Root = root, Action = LinkAction.Plant,
-                Key = SeedKey(item), Seed = item, SeedAmount = item.amount, BeltSlot = item.position };
+                Key = SeedKey(item), Seed = item, SeedAmount = item.amount, BeltSlot = item.position, RootCupboard = cupboard, RootAccessCaptured = true };
         }
         private static Exception BuildFinal(BaseEntity __result, Trigger __state, Exception __exception)
         {
@@ -928,11 +929,26 @@ namespace Oxide.Plugins
             return crop.Properties.SeedItem.shortname + ":gene:" + GrowableGeneEncoding.EncodeGenesToInt(crop.Genes).ToString(CultureInfo.InvariantCulture);
         }
         private static int HarvestCount(GrowableEntity crop) => ReferenceEquals(crop, null) ? -1 : (int)HarvestCounter.GetValue(crop);
-        private static bool CanUseFloor(BasePlayer player, PlanterBox planter)
+        private static bool CanUseOwnedFloor(BasePlayer player, PlanterBox planter)
         {
+            if (player == null || planter == null || planter.IsDestroyed || planter.OwnerID == 0 || planter is PlanterBoxStatic || planter.PlantPot) return false;
+            if (planter.OwnerID == player.userID) return true;
+            var team = RelationshipManager.ServerInstance.FindTeam(player.currentTeam);
+            return team != null && team.members.Contains(planter.OwnerID);
+        }
+        private static bool TryRootAccess(BasePlayer player, PlanterBox planter, out BuildingPrivlidge cupboard)
+        {
+            cupboard = null;
             if (!CanUse(player, planter) || planter is PlanterBoxStatic || planter.PlantPot) return false;
-            var cupboard = planter.GetBuildingPrivilege();
+            cupboard = planter.GetBuildingPrivilege();
             return cupboard == null || cupboard.IsAuthed(player);
+        }
+        private static bool CanUseFloor(BasePlayer player, PlanterBox planter) => TryRootAccess(player, planter, out var cupboard);
+        private static bool ValidRootAccess(Trigger trigger)
+        {
+            var cupboard = trigger.RootCupboard;
+            return trigger.RootAccessCaptured && CanUseOwnedFloor(trigger.Player, trigger.Root) &&
+                (ReferenceEquals(cupboard, null) || cupboard != null && !cupboard.IsDestroyed && cupboard.IsAuthed(trigger.Player));
         }
 
         private static void GivePre(BasePlayer __instance, Item item)
@@ -976,7 +992,7 @@ namespace Oxide.Plugins
             return scope != null && automaticDepth > 0 && scope.Component == component &&
                 target.player == scope.Batch.Trigger.Player && target.entity == scope.Target.entity && target.socket == scope.Target.socket &&
                 target.valid && Vector3.SqrMagnitude(target.position - scope.Target.position) < .001f &&
-                ValidBatch(scope.Batch) && CanUseFloor(target.player, target.entity as PlanterBox) &&
+                ValidBatch(scope.Batch) && CanUseOwnedFloor(target.player, target.entity as PlanterBox) &&
                 SeedKey(scope.Planner.GetItem()) == scope.Batch.Trigger.Key;
         }
         private static bool PlannerLosPre(Construction.Target target, Construction component, ref bool __result)
@@ -1136,11 +1152,11 @@ namespace Oxide.Plugins
                 if (cells.TryGetValue(FloorCell(x, y), out var entries))
                     foreach (var node in entries) yield return visited.Add(node) ? node : null;
         }
-        private IEnumerable<int> FindFloor(BasePlayer player, PlanterBox root, FloorSearch search)
+        private IEnumerable<int> FindFloor(BasePlayer player, PlanterBox root, FloorSearch search, Trigger access = null)
         {
             Geometry start = ReadGeometry(root);
             yield return 0;
-            if (start == null || !CanUseFloor(player, root)) yield break;
+            if (start == null || (access == null ? !CanUseFloor(player, root) : !ValidRootAccess(access))) yield break;
             if (!buildingRevisions.TryGetValue(start.Building, out var revision))
                 buildingRevisions.Add(start.Building, revision = new BuildingRevision());
             revision.Readers++;
@@ -1170,7 +1186,7 @@ namespace Oxide.Plugins
                             if (planter == null || planter.IsDestroyed || planter.buildingID != start.Building) continue;
                             float probeTop = planter.transform.position.y + SupportProbeUp;
                             if (probeTop + .01f < start.Height - FloorTolerance || probeTop - SupportProbeLength - .01f > start.Height + FloorTolerance) continue;
-                            if (!CanUseFloor(player, planter)) continue;
+                            if (!CanUseOwnedFloor(player, planter)) continue;
                             Geometry node = planter == root ? start : ReadGeometry(planter);
                             if (node != null && node.Building == start.Building && Math.Abs(node.Height - start.Height) <= FloorTolerance) nodes.Add(node);
                         }
@@ -1242,7 +1258,7 @@ namespace Oxide.Plugins
                 if (search.Area.Count == 0) { Say(player, "LinkNoFarm"); yield break; }
                 int empty = 0;
                 foreach (var node in search.Area)
-                { if (CanUseFloor(player, node.Planter)) empty += FemaleSockets(node.Planter).Count(s => !node.Planter.IsOccupied(s)); yield return 0; }
+                { if (CanUseOwnedFloor(player, node.Planter)) empty += FemaleSockets(node.Planter).Count(s => !node.Planter.IsOccupied(s)); yield return 0; }
                 Say(player, "LinkPreview", search.Area.Count, empty, NeighborGap, FloorTolerance);
             }
             finally { pendingPreviews.Remove(player.userID); }
@@ -1279,7 +1295,7 @@ namespace Oxide.Plugins
         {
             var trigger = batch.Trigger; var player = trigger.Player;
             var search = new FloorSearch();
-            foreach (int step in FindFloor(player, trigger.Root, search))
+            foreach (int step in FindFloor(player, trigger.Root, search, trigger))
             {
                 if (!PreparingBatch(batch)) { FinishBatch(batch, batch.StopReason ?? "AreaChanged"); yield break; }
                 yield return step;
@@ -1335,18 +1351,20 @@ namespace Oxide.Plugins
                 if (!ValidBatch(batch)) { FinishBatch(batch, batch.StopReason ?? "AreaChanged"); yield break; }
                 if (batch.Cursor >= batch.Work.Count) { FinishBatch(batch, "BatchDone"); yield break; }
                 Work work = batch.Work[batch.Cursor++];
-                if (!ValidWork(batch, work)) batch.Skipped++;
+                if (!ValidWork(batch, work, true)) batch.Skipped++;
                 else if (work.Action == LinkAction.Plant) PlantLinked(batch, work); else CollectLinked(batch, work);
                 yield return 1;
             }
         }
         private bool PreparingBatch(Batch batch)
         {
-            var p = batch.Trigger.Player;
-            return p != null && p.IsConnected && !p.IsDead() && batch.StopReason == null &&
+            var p = batch.Trigger.Player; var root = batch.Trigger.Root;
+            // Discovery is read-only. The trigger owns the cached TC authorization;
+            // ValidBatch rechecks it before mutation, without per-yield TC discovery.
+            return p != null && p.IsConnected && !p.IsDead() && root != null && !root.IsDestroyed && batch.StopReason == null &&
                 batches.TryGetValue(p.userID, out var current) && current == batch &&
                 floors.TryGetValue(p.userID, out var mode) && mode == batch.Trigger.Mode &&
-                Time.realtimeSinceStartup - batch.Started <= 180f && Time.realtimeSinceStartup - mode.LastActivity < IdleSeconds && CanUseFloor(p, batch.Trigger.Root) &&
+                Time.realtimeSinceStartup - batch.Started <= 180f && Time.realtimeSinceStartup - mode.LastActivity < IdleSeconds &&
                 Vector3.Distance(batch.RootPosition, batch.Trigger.Root.transform.position) <= .05f &&
                 Quaternion.Angle(batch.RootRotation, batch.Trigger.Root.transform.rotation) <= 1f;
         }
@@ -1357,15 +1375,15 @@ namespace Oxide.Plugins
                 batch.Revision == null || batch.Revision.Value != batch.Version || BuildingManager.server.GetBuilding(batch.Building) != batch.SceneBuilding ||
                 !floors.TryGetValue(player.userID, out mode) || mode != batch.Trigger.Mode || batch.StopReason != null ||
                 Time.realtimeSinceStartup - mode.LastActivity >= IdleSeconds ||
-                !CanUseFloor(player, batch.Trigger.Root) || Time.realtimeSinceStartup - batch.Started > 180f) return false;
+                !ValidRootAccess(batch.Trigger) || Time.realtimeSinceStartup - batch.Started > 180f) return false;
             var root = ReadGeometry(batch.Trigger.Root, false); Geometry original;
             return root != null && batch.Area.TryGetValue(batch.Trigger.Root, out original) &&
                 Vector3.Distance(root.Position, original.Position) <= .05f && Quaternion.Angle(root.Rotation, original.Rotation) <= 1f &&
                 root.Building == batch.Building && Math.Abs(root.Height - batch.Height) <= FloorTolerance;
         }
-        private bool ValidWork(Batch batch, Work work)
+        private bool ValidWork(Batch batch, Work work, bool batchValidated = false)
         {
-            if (!ValidBatch(batch) || !CanUseFloor(batch.Trigger.Player, work.Planter)) return false;
+            if ((!batchValidated && !ValidBatch(batch)) || !CanUseOwnedFloor(batch.Trigger.Player, work.Planter)) return false;
             Geometry node = ReadGeometry(work.Planter, false); Geometry original;
             return node != null && batch.Area.TryGetValue(work.Planter, out original) &&
                 Vector3.Distance(node.Position, original.Position) <= .05f && Quaternion.Angle(node.Rotation, original.Rotation) <= 1f &&
