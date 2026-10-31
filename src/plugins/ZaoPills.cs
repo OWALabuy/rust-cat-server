@@ -15,7 +15,7 @@ using HarmonyLib;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "0.5.14")]
+    [Info("ZaoPills", "OWALabuy", "0.5.15")]
     [Description("化学极乐（吃枣药丸）：PVE 制药、材料来源与在线药效。")]
     public partial class ZaoPills : RustPlugin
     {
@@ -1596,6 +1596,25 @@ private sealed class OrganProgress { public int Hits; public float LastHit; publ
 private sealed class HarvestAttack { public BasePlayer Player; public BaseCombatEntity Target; public Item Tool; public JObject Rule; public bool HurtObserved; }
 private sealed class HarvestGather { public BasePlayer Player; public HitInfo Hit; public BaseEntity Entity; public string Key; public string Prefab; public bool Natural; public ResourceDispenser.GatherType Kind; public float Before; public bool Yield; }
 private sealed class PlantHarvest { public BasePlayer Player; public GrowableEntity Plant; public string Key; public int Quantity; public int Grade; public int Harvests; }
+private sealed class CollectHarvest { public string Key; public bool Plant; }
+// Exact native collectible prefabs, checked against the installed AssetSceneManifest.
+// These are distinct from player-deployed GrowableEntity crops. No item-name inference.
+private static readonly Dictionary<string, string> WildPlantCrops = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+{
+    ["assets/bundled/prefabs/autospawn/collectable/corn/corn-collectable.prefab"] = "corn",
+    ["assets/bundled/prefabs/autospawn/collectable/potato/potato-collectable.prefab"] = "potato",
+    ["assets/bundled/prefabs/autospawn/collectable/pumpkin/pumpkin-collectable.prefab"] = "pumpkin",
+    ["assets/bundled/prefabs/autospawn/collectable/wheat/wheat-collectable.prefab"] = "wheat",
+    ["assets/bundled/prefabs/autospawn/collectable/hemp/hemp-collectable.prefab"] = "cloth",
+    ["assets/bundled/prefabs/autospawn/collectable/berry-red/berry-red-collectable.prefab"] = "red.berry",
+    ["assets/bundled/prefabs/autospawn/collectable/berry-yellow/berry-yellow-collectable.prefab"] = "yellow.berry",
+    ["assets/bundled/prefabs/autospawn/collectable/berry-white/berry-white-collectable.prefab"] = "white.berry",
+    ["assets/bundled/prefabs/autospawn/collectable/berry-green/berry-green-collectable.prefab"] = "green.berry",
+    ["assets/bundled/prefabs/autospawn/collectable/berry-blue/berry-blue-collectable.prefab"] = "blue.berry",
+    ["assets/bundled/prefabs/autospawn/collectable/orchid/orchid-collectable.prefab"] = "orchid",
+    ["assets/bundled/prefabs/autospawn/collectable/sunflower/sunflower-collectable.prefab"] = "sunflower",
+    ["assets/bundled/prefabs/autospawn/collectable/rose/rose-collectable.prefab"] = "rose"
+};
 private sealed class FishHarvest { public Item Fish; public BasePlayer Player; public JObject Rule; public int Before; }
 // Track only entities participating in this module, including persisted records restored at startup.
 private readonly Dictionary<string, HashSet<string>> harvestSettledByEntity = new Dictionary<string, HashSet<string>>();
@@ -1906,21 +1925,25 @@ private static void HarvestPlantPost(GrowableEntity __instance, PlantHarvest __s
     if (after <= __state.Harvests || !p.HarvestOnce("plant:" + __state.Key)) return;
     p.GiveReward(__state.Player, "plant_base.q" + __state.Grade, __state.Quantity);
 }
-private static void HarvestCollectPre(CollectibleEntity __instance, BasePlayer reciever, out string __state)
+private static void HarvestCollectPre(CollectibleEntity __instance, BasePlayer reciever, out CollectHarvest __state)
 {
     __state = null; var p = harvestInstance;
-    if (p == null || !p.HarvestReady || reciever == null || !p.NativeNatural(__instance) || __instance.itemList == null ||
+    if (p == null || !p.HarvestReady || reciever == null || reciever.IsNpc || !reciever.IsConnected || !p.NativeNatural(__instance) || __instance.itemList == null ||
         __instance.itemList.Length == 0 || !p.CanUseEntity(reciever, __instance)) return;
-    __state = p.EntityKey(__instance); p.TrackHarvestEntity(__state);
+    string key = p.EntityKey(__instance); if (string.IsNullOrEmpty(key)) return;
+    string crop;
+    bool plant = WildPlantCrops.TryGetValue(__instance.PrefabName, out crop) && p.Rows("crop_biomes").Any(row => S(row, "crop_id") == crop);
+    __state = new CollectHarvest { Key = key, Plant = plant }; p.TrackHarvestEntity(key);
 }
-private static void HarvestCollectPost(CollectibleEntity __instance, BasePlayer reciever, string __state, bool __runOriginal)
+private static void HarvestCollectPost(CollectibleEntity __instance, BasePlayer reciever, CollectHarvest __state, bool __runOriginal)
 {
     var p = harvestInstance;
     if (!__runOriginal || p == null || __state == null || __instance.itemList != null) return;
     foreach (JObject rule in p.SourceRules("ground_collect", __instance.PrefabName))
-        p.SourceGive(reciever, rule, "collect:" + __state + ":" + S(rule, "rule_id"));
-    // Some wild harvestables are CollectibleEntity, not GrowableEntity. Only configured crop fruit identities qualify.
-    // Exact wild prefab bindings are deliberately not guessed from a substring or a loot item name.
+        p.SourceGive(reciever, rule, "collect:" + __state.Key + ":" + S(rule, "rule_id"));
+    // Native pickup (including direct eating) clears itemList only after giving its outputs.
+    if (__state.Plant && reciever != null && reciever.IsConnected && !reciever.IsNpc && p.HarvestOnce("plant:" + __state.Key))
+        p.GiveReward(reciever, "plant_base.q1", I(p.Settings, "plant_base_amount", 2));
 }
 private static void HarvestGatherPre(ResourceDispenser __instance, HitInfo info, out HarvestGather __state)
 {

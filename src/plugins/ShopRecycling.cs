@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.3.5")]
+    [Info("Shop Recycling", "OWALabuy", "0.3.6")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -567,7 +567,8 @@ namespace Oxide.Plugins
                     method.GetParameters().Length == 1 && method.GetParameters()[0].ParameterType == typeof(BinaryWriter) &&
                     method.DeclaringType.GetCustomAttributesData().Any(attribute => attribute.AttributeType.Name == "InfoAttribute" &&
                         attribute.ConstructorArguments.Count == 3 && (Equals(attribute.ConstructorArguments[2].Value, "0.5.12") ||
-                        Equals(attribute.ConstructorArguments[2].Value, "0.5.13") || Equals(attribute.ConstructorArguments[2].Value, "0.5.14")));
+                        Equals(attribute.ConstructorArguments[2].Value, "0.5.13") || Equals(attribute.ConstructorArguments[2].Value, "0.5.14") ||
+                        Equals(attribute.ConstructorArguments[2].Value, "0.5.15")));
             };
             return patches.Prefixes.All(patch => allowed(patch, "prefix")) && patches.Postfixes.All(patch => allowed(patch, "postfix")) &&
                 patches.Finalizers.All(patch => allowed(patch, "finalizer")) && patches.Transpilers.Count == 0;
@@ -595,36 +596,89 @@ namespace Oxide.Plugins
                     .Select(patch => patch.owner + "/" + patch.PatchMethod?.DeclaringType?.FullName + "." + patch.PatchMethod?.Name)));
             }));
         }
+        // Carbon's reviewed Harmony build counts HasBlock(bool) instead of all
+        // markers at a shared IL offset. Save's nested try/fault needs exact counts.
+        // Keep the correction on this thread only during our synchronous rebuild,
+        // then remove both helpers; the native save/proof logic is unchanged.
+        private const string BankFaultRewriteOwner = "owalabuy.shoprecycling.bank-fault-boundaries";
+        [ThreadStatic] private static int bankPatchRewriteDepth;
+        private void WithBankPatchRewrite(Action operation)
+        {
+            if (bankPatchRewriteDepth > 0) { operation(); return; }
+            var fault = typeof(Harmony).Assembly.GetType("HarmonyLib.FaultBlockRewriter");
+            if (fault == null) { operation(); return; }
+            if (typeof(Harmony).Module.ModuleVersionId.ToString() != "b9e6cf65-9433-482b-8860-83cff28d0128")
+                throw new InvalidOperationException("Native bank Harmony fault layout has not been reviewed.");
+            var guard = new Harmony(BankFaultRewriteOwner);
+            try
+            {
+                bankPatchRewriteDepth++;
+                guard.Patch(AccessTools.Method(fault, "FindMatchingBeginException"), prefix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankFaultBegin)));
+                guard.Patch(AccessTools.Method(fault, "FindMatchingEndException"), prefix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankFaultEnd)));
+                operation();
+            }
+            finally { bankPatchRewriteDepth--; guard.UnpatchAll(BankFaultRewriteOwner); }
+        }
+        private static bool BankFaultBegin(List<CodeInstruction> __0, ref int __result)
+        {
+            if (bankPatchRewriteDepth == 0) return true;
+            int depth = 0; __result = -1;
+            for (int i = __0.Count - 1; i >= 0; i--)
+                for (int b = __0[i].blocks.Count - 1; b >= 0; b--)
+                {
+                    var kind = __0[i].blocks[b].blockType;
+                    if (kind == ExceptionBlockType.EndExceptionBlock) depth++;
+                    if (kind == ExceptionBlockType.BeginExceptionBlock)
+                    { if (depth == 0) { __result = i; return false; } depth--; }
+                }
+            return false;
+        }
+        private static bool BankFaultEnd(List<CodeInstruction> __0, int __1, ref int __result)
+        {
+            if (bankPatchRewriteDepth == 0) return true;
+            int depth = 0; __result = -1;
+            for (int i = __1; i < __0.Count; i++)
+                foreach (var block in __0[i].blocks)
+                {
+                    if (block.blockType == ExceptionBlockType.BeginExceptionBlock) depth++;
+                    if (block.blockType == ExceptionBlockType.EndExceptionBlock)
+                    { if (depth == 0) { __result = i; return false; } depth--; }
+                }
+            return false;
+        }
         private void StartBankObserver()
         {
             StopBankObserver();
             try
             {
-                // Remove any wrapper left by an older compiled plugin instance.
-                new Harmony(BankObserverOwner).UnpatchAll(BankObserverOwner);
-                // Version-specific observation is optional: mismatch retains receipts.
-                if (!NativeBankModuleAllowed(typeof(SaveRestore).Module.ModuleVersionId.ToString()))
-                    throw new Exception("Native bank version does not match the audited layout.");
-                var save = AccessTools.Method(typeof(SaveRestore), "Save", new[] { typeof(string), typeof(bool) });
-                var iterator = save?.GetCustomAttribute<System.Runtime.CompilerServices.IteratorStateMachineAttribute>()?.StateMachineType;
-                if (iterator == null || iterator.Name != "<Save>d__24" || AccessTools.Field(iterator, "strFilename")?.FieldType != typeof(string) || NativeSaveBuffer == null)
-                    throw new Exception("Native bank iterator does not match the audited layout.");
-                var move = AccessTools.Method(iterator, "MoveNext");
-                var header = AccessTools.Method(typeof(SaveRestore), "WriteHeader", new[] { typeof(BinaryWriter) });
-                var entities = AccessTools.Method(typeof(SaveRestore), "WriteEntities", new[] { typeof(BinaryWriter) });
-                if (NativeBankFingerprint(move) != "NyjvCRRVB2dG5Em6xa4y9U5po8dPZzBksksa8HOwj9c=" || NativeBankFingerprint(header) != "ldtjkzDLzk0khSqA2TMUU7TEOnItZMUn4BU/Tji+P+s=" || NativeBankFingerprint(entities) != "IvWFL5046Nr0TDotrLPbjImRKngSYp6w5MHJo06Jo3k=")
-                    throw new Exception("Native complete-bank control flow differs from the audited layout.");
-                if (!NativeBankChainsAllowed()) throw new Exception("Native bank has an unreviewed observer or behavior patch: " + NativeBankChainDescription());
-                bankObserver = new Harmony(BankObserverOwner); currentBankObserver = this;
-                bankObserver.Patch(move,
-                    prefix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankMovePrefix)),
-                    postfix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankMovePostfix)),
-                    finalizer: new HarmonyMethod(typeof(ShopRecycling), nameof(BankMoveFinalizer)));
-                bankObserver.Patch(header,
-                    prefix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankHeaderPrefix)));
-                bankObserver.Patch(entities,
-                    prefix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankEntitiesPrefix)),
-                    postfix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankEntitiesPostfix)));
+                WithBankPatchRewrite(() =>
+                {
+                    // Remove any wrapper left by an older compiled plugin instance.
+                    new Harmony(BankObserverOwner).UnpatchAll(BankObserverOwner);
+                    // Version-specific observation is optional: mismatch retains receipts.
+                    if (!NativeBankModuleAllowed(typeof(SaveRestore).Module.ModuleVersionId.ToString()))
+                        throw new Exception("Native bank version does not match the audited layout.");
+                    var save = AccessTools.Method(typeof(SaveRestore), "Save", new[] { typeof(string), typeof(bool) });
+                    var iterator = save?.GetCustomAttribute<System.Runtime.CompilerServices.IteratorStateMachineAttribute>()?.StateMachineType;
+                    if (iterator == null || iterator.Name != "<Save>d__24" || AccessTools.Field(iterator, "strFilename")?.FieldType != typeof(string) || NativeSaveBuffer == null)
+                        throw new Exception("Native bank iterator does not match the audited layout.");
+                    var move = AccessTools.Method(iterator, "MoveNext");
+                    var header = AccessTools.Method(typeof(SaveRestore), "WriteHeader", new[] { typeof(BinaryWriter) });
+                    var entities = AccessTools.Method(typeof(SaveRestore), "WriteEntities", new[] { typeof(BinaryWriter) });
+                    if (NativeBankFingerprint(move) != "NyjvCRRVB2dG5Em6xa4y9U5po8dPZzBksksa8HOwj9c=" || NativeBankFingerprint(header) != "ldtjkzDLzk0khSqA2TMUU7TEOnItZMUn4BU/Tji+P+s=" || NativeBankFingerprint(entities) != "IvWFL5046Nr0TDotrLPbjImRKngSYp6w5MHJo06Jo3k=")
+                        throw new Exception("Native complete-bank control flow differs from the audited layout.");
+                    if (!NativeBankChainsAllowed()) throw new Exception("Native bank has an unreviewed observer or behavior patch: " + NativeBankChainDescription());
+                    bankObserver = new Harmony(BankObserverOwner); currentBankObserver = this;
+                    bankObserver.Patch(move,
+                        prefix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankMovePrefix)),
+                        postfix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankMovePostfix)),
+                        finalizer: new HarmonyMethod(typeof(ShopRecycling), nameof(BankMoveFinalizer)));
+                    bankObserver.Patch(header,
+                        prefix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankHeaderPrefix)));
+                    bankObserver.Patch(entities,
+                        prefix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankEntitiesPrefix)),
+                        postfix: new HarmonyMethod(typeof(ShopRecycling), nameof(BankEntitiesPostfix)));
+                });
             }
             catch (Exception error)
             { StopBankObserver(); PrintWarning("Native recycling receipt retirement unavailable; retained evidence is bounded: " + error.Message); }
@@ -633,7 +687,7 @@ namespace Oxide.Plugins
         {
             bankRetirementGeneration++; bankObservation = null; bankRetirements = null;
             if (ReferenceEquals(currentBankObserver, this)) { currentBankObserver = null; currentBankIterator = null; }
-            try { bankObserver?.UnpatchAll(BankObserverOwner); }
+            try { if (bankObserver != null) WithBankPatchRewrite(() => bankObserver.UnpatchAll(BankObserverOwner)); }
             catch (Exception error) { PrintError("Native bank observer unpatch failed; callbacks are disabled: " + error.Message); }
             finally { bankObserver = null; }
         }
