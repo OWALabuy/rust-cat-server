@@ -1173,7 +1173,7 @@ namespace Oxide.Plugins
         private object CanMoveItem(Item item, PlayerInventory inventory, ItemContainerId target, int slot, int amount)
         {
             if (mutating) return null;
-            if (sourceItems.ContainsKey(item?.uid.Value ?? 0) || inventory?.GetComponent<BasePlayer>() is BasePlayer p && heldPlayers.Contains(p.userID)) return false;
+            if (sourceItems.ContainsKey(item?.uid.Value ?? 0) || inventory?.GetBaseEntity() is BasePlayer p && heldPlayers.Contains(p.userID)) return false;
             return null;
         }
         private object OnItemAction(Item item, string action, BasePlayer p) => Marked(item) && action != "drop" || sourceItems.ContainsKey(item?.uid.Value ?? 0) || p != null && heldPlayers.Contains(p.userID) ? (object)false : null;

@@ -7232,28 +7232,25 @@ namespace Oxide.Plugins
             {
                 public Vector3 pos;
                 public Quaternion rot;
-                public string addition;
+                public TreeEntity.TreeAdditionSpawnData[] additions;
                 public string prefab;
                 public string guid;
                 public float chance;
+                public bool spawnAddition;
+                public bool hadAdditions;
                 public BaseEntity ent;
                 public RespawnInfo(BaseEntity entity)
                 {
-                    if (entity is VineSwingingTree vine)
+                    if (entity is VineSwingingTree vine && vine.StumpPrefab.isValid)
                     {
-                        if (vine.StumpPrefab.isValid)
-                        {
-                            guid = vine.StumpPrefab.guid;
-                            vine.StumpPrefab.guid = string.Empty;
-                        }
+                        guid = vine.StumpPrefab.guid;
+                        vine.StumpPrefab.guid = string.Empty;
                     }
-                    else if (entity is TreeEntity tree)
+                    if (entity is TreeEntity tree)
                     {
-                        if (tree.spawnTreeAddition && tree.treeAdditionPrefab.isValid)
-                        {
-                            chance = 1f;
-                            addition = tree.treeAdditionPrefab.guid;
-                        }
+                        hadAdditions = tree.treeAdditionRefs != null && tree.treeAdditionRefs.Exists(x => !x.IsKilled());
+                        chance = tree.treeAdditionSpawnChance;
+                        additions = tree.treeAdditions;
                     }
                     pos = entity.transform.position;
                     rot = entity.transform.rotation;
@@ -7270,20 +7267,20 @@ namespace Oxide.Plugins
                         }
                         ent.transform.position = pos;
                     }
-                    else
+                    else if (GameManager.server.CreateEntity(prefab, pos, rot).Is(out BaseEntity entity))
                     {
-                        BaseEntity entity = GameManager.server.CreateEntity(prefab, pos, rot);
                         if (entity is TreeEntity tree)
                         {
-                            if (chance != 0)
-                            {
-                                tree.spawnTreeAddition = true;
-                                tree.treeAdditionSpawnChance = chance;
-                                tree.treeAdditionPrefab.guid = addition;
-                            }
-                            else tree.spawnTreeAddition = false;
+                            tree.treeAdditions = hadAdditions ? additions : null;
+                            tree.treeAdditionSpawnChance = hadAdditions ? 1f : 0f;
+                            tree.Spawn();
+                            tree.treeAdditions = additions;
+                            tree.treeAdditionSpawnChance = chance;
                         }
-                        entity.Spawn();
+                        else
+                        {
+                            entity.Spawn();
+                        }
                     }
                 }
             }
@@ -14754,7 +14751,7 @@ namespace Oxide.Plugins
             if (!raid.IsLoading)
             {
                 var sqrDistance = config.Weapons.SamSiteRange * config.Weapons.SamSiteRange;
-                foreach (SamSite.ISamSiteTarget server in SamSite.ISamSiteTarget.serverList)
+                foreach (SamSite.ISamSiteTarget server in SamSite.serverTargets)
                 {
                     if (server == null)
                     {

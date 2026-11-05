@@ -409,7 +409,7 @@ namespace Oxide.Plugins
                     uint width = (uint)bytes[16] << 24 | (uint)bytes[17] << 16 | (uint)bytes[18] << 8 | bytes[19];
                     uint height = (uint)bytes[20] << 24 | (uint)bytes[21] << 16 | (uint)bytes[22] << 8 | bytes[23];
                     Require(width > 0 && height > 0 && width <= 512 && height <= 512, "图标尺寸应在 512×512 以内");
-                    uint crc = FileStorage.server.Store(bytes, FileStorage.Type.png, CommunityEntity.ServerInstance.net.ID);
+                    uint crc = FileStorage.server.StoreByCrc(CommunityEntity.ServerInstance.net.ID, FileStorage.Type.png, bytes);
                     if (crc != 0) iconCrcs[key] = crc;
                 }
                 catch (Exception ex) { PrintWarning("图标加载失败，保留原图：" + key + " / " + ex.Message); }
@@ -2921,7 +2921,7 @@ private void PruneHarvestData()
             public static void Postfix(PlayerInventory __instance, bool bForDisk, ProtoBuf.PlayerInventory __result)
             {
                 if (bForDisk || __result == null) return;
-                effectHost?.MaskPhysicalNvg(__instance.GetComponent<BasePlayer>(), __result.invWear);
+                effectHost?.MaskPhysicalNvg(__instance.GetBaseEntity() as BasePlayer, __result.invWear);
             }
         }
 

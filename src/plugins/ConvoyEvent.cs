@@ -3106,7 +3106,8 @@ namespace Oxide.Plugins
             var source = ContainerEntity(item?.parent); var destination = ContainerEntity(inventory?.FindContainer(target));
             if (Find(destination) != null && !ReferenceEquals(item?.parent, inventory?.FindContainer(target))) return false;
             if (Find(source) == null) return null;
-            return inventory?.GetCastedEntity() == null || Loot(inventory.GetCastedEntity(), source) != null ? (object)false : null;
+            var player = inventory?.GetBaseEntity() as BasePlayer;
+            return player == null || Loot(player, source) != null ? (object)false : null;
         }
         private bool InstallPatches()
         {

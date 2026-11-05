@@ -1,0 +1,80 @@
+{
+  "date": "2026-11-06",
+  "reason": "Rust November API compatibility",
+  "files": [
+    {
+      "plugin": "ImageLibrary",
+      "runtime_path": "carbon/plugins/ImageLibrary.cs",
+      "version_declaration": "[Info(\"Image Library\", \"Absolut & k1lly0u\", \"2.0.69\")]",
+      "sha256": "bca3576ea71e15f86957f8d86e14e7a1a0fe022e1d18d193c0153b4e16e3922a",
+      "source": "https://umod.org/plugins/image-library.cs",
+      "modified": false
+    },
+    {
+      "plugin": "CopyPaste",
+      "runtime_path": "carbon/plugins/CopyPaste.cs",
+      "version_declaration": "[Info(\"Copy Paste\", \"misticos\", \"4.3.1\")]",
+      "sha256": "f66f2e7b66877056b5da798d1608d8e0f018a57cbbc4cd248e66d1083efb9c06",
+      "source": "https://umod.org/plugins/copy-paste.cs",
+      "modified": false
+    },
+    {
+      "plugin": "Backpacks",
+      "runtime_path": "carbon/plugins/Backpacks.cs",
+      "version_declaration": "[Info(\"Backpacks\", \"WhiteThunder\", \"3.17.9\")]",
+      "sha256": "636229cf5290d85cd1176a760e952bdef3bf1a399574132648ce78c875120aee",
+      "source": "src/third-party/backpacks/Backpacks.cs",
+      "modified": false
+    },
+    {
+      "plugin": "ConvoyEvent",
+      "runtime_path": "carbon/plugins/ConvoyEvent.cs",
+      "version_declaration": "[Info(\"ConvoyEvent\", \"PVE Server\", \"0.4.4\")]",
+      "sha256": "a02ce9cca831dac439379c6d962a5da777349376d9c96701d259d83e8ba41357",
+      "source": "src/plugins/ConvoyEvent.cs",
+      "modified": true
+    },
+    {
+      "plugin": "FurnaceProgression",
+      "runtime_path": "carbon/plugins/FurnaceProgression.cs",
+      "version_declaration": "[Info(\"FurnaceProgression\", \"OWALabuy\", \"0.2.2\")]",
+      "sha256": "1ceae173bd5bfa2e24f1f6903aedbd3ad3e6b24f72cd71a7a69a4113e884b3c1",
+      "source": "src/plugins/FurnaceProgression.cs",
+      "modified": true
+    },
+    {
+      "plugin": "OilRigWaves",
+      "runtime_path": "carbon/plugins/OilRigWaves.cs",
+      "version_declaration": "[Info(\"OilRigWaves\", \"OWALabuy\", \"0.3.10\")]",
+      "sha256": "c6fddcadbadc1e0a3febdb0aec1684b5985b156d4c0449af5bb04c16f4934dd0",
+      "source": "src/plugins/OilRigWaves.cs",
+      "modified": true
+    },
+    {
+      "plugin": "PortableMini",
+      "runtime_path": "carbon/plugins/PortableMini.cs",
+      "version_declaration": "[Info(\"Portable Mini\", \"OWALabuy\", \"0.4.2\")]",
+      "sha256": "576c317a25be129e5e6dd77dedf420a27785a7cd8ec5a77cc495cc9784cbd026",
+      "source": "src/plugins/PortableMini.cs",
+      "modified": true
+    },
+    {
+      "plugin": "ZaoPills",
+      "runtime_path": "carbon/plugins/ZaoPills.cs",
+      "version_declaration": "[Info(\"ZaoPills\", \"OWALabuy\", \"0.5.15\")]",
+      "sha256": "d20c4a992a7997ddb74abd1608712722b3b2b9974dcd02d282ce8b1e6a86e133",
+      "source": "src/plugins/ZaoPills.cs",
+      "modified": true
+    },
+    {
+      "plugin": "RaidableBases",
+      "runtime_path": "carbon/plugins/RaidableBases.cs",
+      "sha256": "6beec5cdb5bb7a8e90d38ca7a8a4e3ecd75c81169a26843b3a4db00618c77d94",
+      "source": "src/third-party/raidable-bases/RaidableBases.cs",
+      "modified": true,
+      "adaptation_source": "https://umod.org/plugins/raidable-bases.cs",
+      "adaptation_upstream_version": "3.2.4",
+      "adaptation_upstream_sha256": "3c4df703c0affce16101a7cc80c77ac5bc87134e86dbdc332edf5393421cad2e"
+    }
+  ]
+}

@@ -687,7 +687,7 @@
             public static void Postfix(PlayerInventory __instance, bool bForDisk, ProtoBuf.PlayerInventory __result)
             {
                 if (bForDisk || __result == null) return;
-                effectHost?.MaskPhysicalNvg(__instance.GetComponent<BasePlayer>(), __result.invWear);
+                effectHost?.MaskPhysicalNvg(__instance.GetBaseEntity() as BasePlayer, __result.invWear);
             }
         }
 

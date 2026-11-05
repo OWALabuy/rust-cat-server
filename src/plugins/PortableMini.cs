@@ -581,7 +581,7 @@ namespace Oxide.Plugins
         {
             var mini = ManagedFuelAircraft(item?.parent?.entityOwner as StorageContainer);
             if (mini == null) return null;
-            var player = inventory?.GetCastedEntity();
+            var player = inventory?.GetBaseEntity() as BasePlayer;
             return player == null || player.userID != mini.OwnerID ? (object)false : null;
         }
 

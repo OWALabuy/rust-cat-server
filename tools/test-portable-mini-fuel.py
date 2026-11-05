@@ -33,7 +33,7 @@ class BasePlayer : BaseEntity { public ulong userID; public bool IsAdmin; }
 class ItemContainer { public BaseEntity entityOwner; }
 class Item { public ItemContainer parent; }
 class ItemContainerId {}
-class PlayerInventory { public BasePlayer Player; public BasePlayer GetCastedEntity() => Player; }
+class PlayerInventory { public BasePlayer Player; public BaseEntity GetBaseEntity() => Player; }
 class Test {
     SaveData data = new SaveData();
     Dictionary<ulong,Minicopter> live = new Dictionary<ulong,Minicopter>();

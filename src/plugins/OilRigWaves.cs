@@ -2812,7 +2812,8 @@ namespace Oxide.Plugins
             var r = Claim(sourceEntity);
             if (r == null) return null;
             // Server-side transfers with no player cannot bypass the activity owner list.
-            return inventory?.GetCastedEntity() == null || !TransferAllowed(inventory.GetCastedEntity(), sourceEntity) ? (object)false : null;
+            var player = inventory?.GetBaseEntity() as BasePlayer;
+            return player == null || !TransferAllowed(player, sourceEntity) ? (object)false : null;
         }
         private object CanAcceptItem(ItemContainer destination, Item item, int targetPos, BasePlayer player)
         {

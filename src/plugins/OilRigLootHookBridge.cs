@@ -25,7 +25,7 @@ namespace Oxide.Plugins
         private void OnLootEntity(BasePlayer player, BaseEntity entity) => NextTick(() => Forward(player, entity));
         private object CanMoveItem(Item item, PlayerInventory inventory, ItemContainerId target, int slot, int amount, ItemMoveModifier modifiers)
         {
-            Forward(inventory?.GetComponent<BasePlayer>(), item?.parent?.entityOwner);
+            Forward(inventory?.GetBaseEntity() as BasePlayer, item?.parent?.entityOwner);
             return null;
         }
         private object CanAcceptItem(ItemContainer destination, Item item, int targetPos, BasePlayer player)

@@ -22,4 +22,17 @@ Carbon 使用[官方 production Linux 包](https://github.com/CarbonCommunity/Ca
 
 367个游戏和框架文件已替换，总计5,136,550,472字节，每个文件替换后哈希均与准备清单一致；旧程序留在 `binary-backup/`。安装后复核运行插件、配置、语言、扩展和模块文件与停服基线一致；旧地图和蓝图数据库均不存在，Economics 账户为空，两份启动脚本通过 `bash -n`。
 
-服务保持停止。当前账号无免密 sudo，需要服主启动原有 systemd 服务。开服后须检查新协议与新地图、Carbon/插件加载、PVE/防盗保护、活动箱开锁钩子、称号及活动换档隔离、蓝图与猫币重置，并恢复每日重启定时器。普通玩家客户端及实际玩法验收另行记录，不能以程序安装成功代替。
+服主已启动原有 systemd 服务及每日重启定时器，当前进程无自动异常重启。启动日志确认 Rust `137/2636.290.1`、Carbon `2.0.264.0`，以新种子 `1264853808`、4250大小生成地图。尚未取得 `Server startup complete`；日志开始监听 RCON 不等于地图和插件初始化完成。
+
+## 更新后的插件兼容恢复
+
+首次编译发现9个插件使用旧接口：Backpacks、CopyPaste、ImageLibrary、ConvoyEvent、FurnaceProgression、OilRigWaves、PortableMini、RaidableBases、ZaoPills。旧报错保留在启动日志，需以修复后的实际插件清单判断当前状态。
+
+- Backpacks 更新至 uMod 原版3.17.9、CopyPaste 更新至原版4.3.1、ImageLibrary 更新至原版2.0.69；来源与部署哈希见[清单](../manifests/update-2026-11-06.json)。CopyPaste 和 ImageLibrary 没有本服代码改动，不新增源码副本；Backpacks 沿用已有源码目录与 MIT 声明。ImageLibrary 上游自动将配置 `Version.Patch` 更新，其他配置字段与停服备份一致。
+- 自研车队、熔炉、油井和飞机的物品移动入口改用新版公开 `PlayerInventory.GetBaseEntity()` 获取所属玩家，保留原有空玩家拒绝、归属和权限判断。未部署的 OilRigLootHookBridge 同步源码接口，未因此新增运行插件。
+- ZaoPills 从开发片段重新生成：背包快照补丁使用相同的所属玩家接口，本地图标存储使用 `StoreByCrc`，保持 CUI 的 CRC 引用方式。未修改药效、时长、价格或奖励。
+- RaidableBases 保留本服桥接，仅按 GPL 上游3.2.4局部复用树/藤蔓恢复类和新版 SAM 目标列表位置，记录来源，不整体替换核心。树恢复保留实际存活附属物及原生成数组/概率，不通过删除附属物逻辑绕过编译。
+
+车队、油井、飞机、熔炉、ZaoPills 均通过本机完整插件 API 编译，0错误；熔炉169项生产逻辑/真实文件检查及7项原生冶炼/物品时钟契约、飞机14项燃料归属、树恢复9项生产方法替身、油井7项实际 Carbon 钩子契约通过。替身不证明实际 Unity 生成、磁盘延迟或线上帧耗时。所有运行替换先与本轮停服源码基线比较，旧源码留在备份；没有从其他任务未提交内容覆盖运行端。
+
+日志已确认 Backpacks、车队、CopyPaste、熔炉、ImageLibrary、OilRigWaves、PortableMini 和 ZaoPills 修复后加载。RaidableBases 的实际重编译及完整插件清单、保护依赖与活动换档检查继续等待地图生成后的验证。普通玩家蓝图重置、背包图片物品往返、活动箱保护和实际玩法仍待游戏内验收。
