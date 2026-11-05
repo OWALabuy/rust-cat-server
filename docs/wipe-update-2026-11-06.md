@@ -36,3 +36,11 @@ Carbon 使用[官方 production Linux 包](https://github.com/CarbonCommunity/Ca
 车队、油井、飞机、熔炉、ZaoPills 均通过本机完整插件 API 编译，0错误；熔炉169项生产逻辑/真实文件检查及7项原生冶炼/物品时钟契约、飞机14项燃料归属、树恢复9项生产方法替身、油井7项实际 Carbon 钩子契约通过。替身不证明实际 Unity 生成、磁盘延迟或线上帧耗时。所有运行替换先与本轮停服源码基线比较，旧源码留在备份；没有从其他任务未提交内容覆盖运行端。
 
 日志已确认 Backpacks、车队、CopyPaste、熔炉、ImageLibrary、OilRigWaves、PortableMini 和 ZaoPills 修复后加载。RaidableBases 的实际重编译及完整插件清单、保护依赖与活动换档检查继续等待地图生成后的验证。普通玩家蓝图重置、背包图片物品往返、活动箱保护和实际玩法仍待游戏内验收。
+
+## 回收存档回执协议适配
+
+新原生模块 MVID 为 `1e62a074-0b72-46e8-bf05-a71e227d554d`。完整 resolved IL 比对发现：存档迭代器从 `<Save>d__24` 改名为 `<Save>d__26`，规范化该类名后完整指令、局部变量与异常区间不变；头部增加原生事件剩余时间并写入版本290；实体写入增加 `CanUseSaveCache` 与共享 `UncachedSaveBuffer` 分支，记录长度、原始 payload、成功条数、完整 SaveBuffer 到 `.new` 和最终文件的写入顺序仍保持。新缓存失效链调用 `InvalidateSaveCache`，两类缓存都先清长度/位置再归还池并置空；非缓存分支使用相同 forDisk 序列化。
+
+ShopRecycling 仅增加精确新模块、迭代器与三方法完整 resolved 控制流指纹的对应组合，旧组合保留，未知模块/改变方法体继续拒绝。新指纹依次为 `oR6uFDQturoxQHo/eUvQIeRbNpToO7UR/wdPaMHEN+o=`、`Lh/2dM0mabqVWdJn3RRACdVewr6zP7vKUjhE1u50dlE=`、`jgkWd2szQaXyNKXqy9w/OJm6cpp5Kdpg8IPLue+qmYo=`。当前 Carbon Harmony 模块 `d1169573-e7a6-4e79-b0bd-5ac5e113d774` 的两项 fault 边界方法与旧已审模块的完整 resolved 方法体一致，局部纠正仍仅在线程内同步重建期间生效并移除。
+
+61项实际 Mono/Harmony/生产观察器安装卸载/protobuf、37项新版原生缓存与完整存档契约、94项回收行为及344项真实文件/实物托管和银行验证通过，完整插件编译0错误后部署。未改扣费/发物/回执的保存顺序、限额、价格、`Flush(true)`、最终文件哈希或每帧预算；未通过删回执或放宽未知补丁来兼容新版。Zao 关停观察器源码与既有已审 SHA-256 一致，未修改其载荷格式。

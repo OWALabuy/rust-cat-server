@@ -75,6 +75,15 @@
       "adaptation_source": "https://umod.org/plugins/raidable-bases.cs",
       "adaptation_upstream_version": "3.2.4",
       "adaptation_upstream_sha256": "3c4df703c0affce16101a7cc80c77ac5bc87134e86dbdc332edf5393421cad2e"
+    },
+    {
+      "plugin": "ShopRecycling",
+      "runtime_path": "carbon/plugins/ShopRecycling.cs",
+      "sha256": "e021ad3804a3b2bcf3a680c624ea590821d9758f7dd9d58c68aad6443c88c16e",
+      "source": "src/plugins/ShopRecycling.cs",
+      "modified": true,
+      "reviewed_native_module": "1e62a074-0b72-46e8-bf05-a71e227d554d",
+      "reviewed_harmony_module": "d1169573-e7a6-4e79-b0bd-5ac5e113d774"
     }
   ]
 }

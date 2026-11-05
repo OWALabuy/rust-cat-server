@@ -543,9 +543,8 @@ namespace Oxide.Plugins
             return Digest(Encoding.UTF8.GetBytes(text.ToString()));
         }
         private static bool NativeBankModuleAllowed(string module)
-            // The Halloween update retains the same fully resolved save bodies.
-            // Both reviewed modules still require all three fingerprints below.
-            => module == "616082a0-36f4-4680-a1ab-efc5766796cc" || module == "ee42652c-a91d-4d5d-b107-b9e8ee60adc3";
+            // Each reviewed module still requires its exact iterator and three fingerprints below.
+            => module == "616082a0-36f4-4680-a1ab-efc5766796cc" || module == "ee42652c-a91d-4d5d-b107-b9e8ee60adc3" || module == "1e62a074-0b72-46e8-bf05-a71e227d554d";
         private static bool NativeBankPatchesAllowed(MethodBase target)
         {
             if (target == null) return false;
@@ -607,7 +606,9 @@ namespace Oxide.Plugins
             if (bankPatchRewriteDepth > 0) { operation(); return; }
             var fault = typeof(Harmony).Assembly.GetType("HarmonyLib.FaultBlockRewriter");
             if (fault == null) { operation(); return; }
-            if (typeof(Harmony).Module.ModuleVersionId.ToString() != "b9e6cf65-9433-482b-8860-83cff28d0128")
+            // November Harmony retains identical resolved bodies for both scoped boundary matchers.
+            if (typeof(Harmony).Module.ModuleVersionId.ToString() != "b9e6cf65-9433-482b-8860-83cff28d0128" &&
+                typeof(Harmony).Module.ModuleVersionId.ToString() != "d1169573-e7a6-4e79-b0bd-5ac5e113d774")
                 throw new InvalidOperationException("Native bank Harmony fault layout has not been reviewed.");
             var guard = new Harmony(BankFaultRewriteOwner);
             try
@@ -656,16 +657,21 @@ namespace Oxide.Plugins
                     // Remove any wrapper left by an older compiled plugin instance.
                     new Harmony(BankObserverOwner).UnpatchAll(BankObserverOwner);
                     // Version-specific observation is optional: mismatch retains receipts.
-                    if (!NativeBankModuleAllowed(typeof(SaveRestore).Module.ModuleVersionId.ToString()))
+                    var module = typeof(SaveRestore).Module.ModuleVersionId.ToString();
+                    bool november = module == "1e62a074-0b72-46e8-bf05-a71e227d554d";
+                    if (!NativeBankModuleAllowed(module))
                         throw new Exception("Native bank version does not match the audited layout.");
                     var save = AccessTools.Method(typeof(SaveRestore), "Save", new[] { typeof(string), typeof(bool) });
                     var iterator = save?.GetCustomAttribute<System.Runtime.CompilerServices.IteratorStateMachineAttribute>()?.StateMachineType;
-                    if (iterator == null || iterator.Name != "<Save>d__24" || AccessTools.Field(iterator, "strFilename")?.FieldType != typeof(string) || NativeSaveBuffer == null)
+                    if (iterator == null || iterator.Name != (november ? "<Save>d__26" : "<Save>d__24") || AccessTools.Field(iterator, "strFilename")?.FieldType != typeof(string) || NativeSaveBuffer == null)
                         throw new Exception("Native bank iterator does not match the audited layout.");
                     var move = AccessTools.Method(iterator, "MoveNext");
                     var header = AccessTools.Method(typeof(SaveRestore), "WriteHeader", new[] { typeof(BinaryWriter) });
                     var entities = AccessTools.Method(typeof(SaveRestore), "WriteEntities", new[] { typeof(BinaryWriter) });
-                    if (NativeBankFingerprint(move) != "NyjvCRRVB2dG5Em6xa4y9U5po8dPZzBksksa8HOwj9c=" || NativeBankFingerprint(header) != "ldtjkzDLzk0khSqA2TMUU7TEOnItZMUn4BU/Tji+P+s=" || NativeBankFingerprint(entities) != "IvWFL5046Nr0TDotrLPbjImRKngSYp6w5MHJo06Jo3k=")
+                    bool fingerprintsMatch = november
+                        ? NativeBankFingerprint(move) == "oR6uFDQturoxQHo/eUvQIeRbNpToO7UR/wdPaMHEN+o=" && NativeBankFingerprint(header) == "Lh/2dM0mabqVWdJn3RRACdVewr6zP7vKUjhE1u50dlE=" && NativeBankFingerprint(entities) == "jgkWd2szQaXyNKXqy9w/OJm6cpp5Kdpg8IPLue+qmYo="
+                        : NativeBankFingerprint(move) == "NyjvCRRVB2dG5Em6xa4y9U5po8dPZzBksksa8HOwj9c=" && NativeBankFingerprint(header) == "ldtjkzDLzk0khSqA2TMUU7TEOnItZMUn4BU/Tji+P+s=" && NativeBankFingerprint(entities) == "IvWFL5046Nr0TDotrLPbjImRKngSYp6w5MHJo06Jo3k=";
+                    if (!fingerprintsMatch)
                         throw new Exception("Native complete-bank control flow differs from the audited layout.");
                     if (!NativeBankChainsAllowed()) throw new Exception("Native bank has an unreviewed observer or behavior patch: " + NativeBankChainDescription());
                     bankObserver = new Harmony(BankObserverOwner); currentBankObserver = this;

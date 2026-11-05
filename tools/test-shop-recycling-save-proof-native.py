@@ -44,8 +44,11 @@ class Review {
  var contents=Method(game,"PlayerInventory","OnContentsDirty");
  Check(Has(contents,"BaseNetworkable","InvalidateNetworkCache"),"native inventory content changes invalidate the player entity cache");
  var invalidate=Method(game,"BaseNetworkable","InvalidateNetworkCache");var inv=invalidate.Body.Instructions.ToList();
- foreach(string cache in new[]{"_SaveCache","_NetworkCache"})
- Check(inv.Any(i=>i.OpCode==OpCodes.Stfld&&Field(i,"BaseNetworkable",cache)&&i.Previous.OpCode==OpCodes.Ldnull)&&Has(invalidate,"System.IO.Stream","SetLength"),"InvalidateNetworkCache clears native "+cache+" rather than only setting Item.dirty");
+ var invalidateSave=Method(game,"BaseNetworkable","InvalidateSaveCache");
+ Check(Has(invalidate,"BaseNetworkable","InvalidateSaveCache"),"network invalidation delegates save-cache retirement to the new native helper");
+ foreach(string cache in new[]{"_SaveCache","_NetworkCache"}){
+ var owner=cache=="_SaveCache"?invalidateSave:invalidate;var body=owner.Body.Instructions;
+ Check(body.Any(i=>i.OpCode==OpCodes.Stfld&&Field(i,"BaseNetworkable",cache)&&i.Previous.OpCode==OpCodes.Ldnull)&&Has(owner,"System.IO.Stream","SetLength")&&Has(owner,"System.IO.Stream","set_Position"),"native invalidation resets length/position and clears "+cache+" before reuse rather than only setting Item.dirty");}
  var remove=Method(game,"ItemContainer","Remove");
  Check(At(remove,"System.Collections.Generic.List`1<Item>","Remove")>=0&&At(remove,"ItemContainer","MarkDirty")>At(remove,"System.Collections.Generic.List`1<Item>","Remove"),"successful source-container removal invalidates its saved inventory after list mutation");
  var insert=Method(game,"ItemContainer","Insert");
@@ -61,25 +64,30 @@ class Review {
  Check(Has(itemContainerSave,"Item","Save")&&itemContainerSave.Body.Instructions.Any(i=>Field(i,"ItemContainer","itemList")),"native container snapshot serializes the current item list through Item.Save");
  var entities=Method(game,"SaveRestore","WriteEntities");var ei=entities.Body.Instructions.ToList();
  Check(ei.Count(i=>Field(i,"BaseEntity","saveList"))==1&&Has(entities,"BaseNetworkable","GetSaveCache"),"native entity pass enumerates saveList and gets each cached entity payload");
+ var uncached=Method(game,"BaseNetworkable","WriteUncachedSave");
+ Check(Has(entities,"BaseNetworkable","CanUseSaveCache")&&Has(entities,"BaseNetworkable","WriteUncachedSave")&&ei.Any(i=>Field(i,"SaveRestore","UncachedSaveBuffer")),"new native branch selects cached payload or the explicit shared uncached buffer");
+ Check(Has(uncached,"System.IO.Stream","SetLength")&&uncached.Body.Instructions.Any(i=>Field(i,"BaseNetworkable/SaveInfo","forDisk"))&&Has(uncached,"BaseNetworkable","ToStream"),"uncached branch resets its buffer and serializes current forDisk state before record write");
+ var headerMethod=Method(game,"SaveRestore","WriteHeader");
+ Check(Has(headerMethod,"EventSchedule","SaveHoursRemaining")&&headerMethod.Body.Instructions.Any(i=>Field(i,"SaveRestore/SaveExtraData","EventHoursRemaining"))&&headerMethod.Body.Instructions.Any(i=>i.OpCode==OpCodes.Ldc_I4&&Equals(i.Operand,290)),"new header captures native event times and writes protocol 290 before the entity count");
  Check(entities.Body.ExceptionHandlers.Any(h=>h.HandlerType==ExceptionHandlerType.Catch)&&Has(entities,"UnityEngine.Debug","LogException"),"native entity pass catches cache-serialization exceptions: no outer exception alone is not completeness proof");
  Check(ei.Any(i=>Equals(i.Operand,"Skipping saving entity {0} - because {1}"))&&ei.Any(i=>Equals(i.Operand,"savecache is 0"))&&ei.Any(i=>Equals(i.Operand,"savecache is null")),"native pass explicitly skips empty or null caches; retirement must compare written count with frozen saveList.Count");
  Check(Has(entities,"BaseNetworkable","get_IsDestroyed")&&ei.Any(i=>Equals(i.Operand,"Entity is NULL but is still in saveList - not destroyed properly? ")),"null and destroyed saveList entries are also omitted and must reject a full-pass proof");
  int write=At(entities,"System.IO.MemoryStream","GetBuffer");
  Check(write>=0&&ei.Count(i=>Call(i,"System.IO.BinaryWriter","Write"))==2&&ei.Any(i=>i.OpCode==OpCodes.Conv_U4),"native entity records write uint length then exact MemoryStream bytes");
  Check(ei.Skip(write).Any(i=>i.OpCode==OpCodes.Add)&&ei[^2].OpCode==OpCodes.Ldloc_0&&entities.ReturnType.MetadataType==MetadataType.Int32,"native WriteEntities returns the count incremented after successful record writes");
- var iteratorType=game.GetTypes().Single(t=>t.FullName=="SaveRestore/<Save>d__24");
+ var iteratorType=game.GetTypes().Single(t=>t.FullName=="SaveRestore/<Save>d__26");
  Check(iteratorType.Interfaces.Any(i=>i.InterfaceType.FullName=="System.Collections.IEnumerator")&&iteratorType.Fields.Any(f=>f.Name=="strFilename"&&f.FieldType.FullName=="System.String"),"actual native save iterator exposes the original strFilename for exact-bank association");
  var factory=game.GetTypes().Single(t=>t.FullName=="SaveRestore").Methods.Single(m=>m.Name=="Save"&&m.Parameters.Count==2&&m.Parameters[0].ParameterType.FullName=="System.String");
  Check(factory.Body.Instructions.Any(i=>i.OpCode==OpCodes.Newobj&&i.Operand is MethodReference r&&r.DeclaringType.FullName==iteratorType.FullName)&&factory.Body.Instructions.Any(i=>i.OpCode==OpCodes.Stfld&&Field(i,iteratorType.FullName,"strFilename")),"Save(string,bool) creates this iterator and stores its exact target filename");
- Check(game.Mvid.ToString()=="ee42652c-a91d-4d5d-b107-b9e8ee60adc3","installed native assembly matches the exact reviewed Halloween save-protocol MVID");
+ Check(game.Mvid.ToString()=="1e62a074-0b72-46e8-bf05-a71e227d554d","installed native assembly matches the exact reviewed November save-protocol MVID");
  Console.WriteLine("NATIVE_MVID "+game.Mvid);
- var iterator=Method(game,"SaveRestore/<Save>d__24","MoveNext");var il=iterator.Body.Instructions.ToList();
+ var iterator=Method(game,"SaveRestore/<Save>d__26","MoveNext");var il=iterator.Body.Instructions.ToList();
  int header=At(iterator,"SaveRestore","WriteHeader"),pass=At(iterator,"SaveRestore","WriteEntities"),stream=At(iterator,"System.IO.Stream","CopyTo"),copy=At(iterator,"System.IO.File","Copy");
  Check(header>=0&&header<pass&&pass<stream&&stream<copy&&il.Count(i=>Call(i,"SaveRestore","WriteEntities"))==1,"one native bank writes its header and one entity pass before disk copies");
  Check(il[stream-2].OpCode==OpCodes.Ldsfld&&il[stream-2].Operand is FieldReference f&&f.Name=="SaveBuffer"&&il.Skip(pass).Take(stream-pass).Any(i=>Equals(i.Operand,".new")),"the exact observed SaveBuffer is copied into the native .new file");
  Check(!il.Skip(pass+1).Take(stream-pass-1).Any(i=>i.Operand is MethodReference r&&(r.Name.Contains("Compress")||r.DeclaringType.FullName=="System.IO.BinaryWriter"&&r.Name=="Write"))&&il[copy-1].OpCode==OpCodes.Ldc_I4_1,"no compression or trailing bank writer changes observed bytes before overwrite-copy to final sav");
  Check(iterator.Body.ExceptionHandlers.Count>0&&il.Any(i=>Equals(i.Operand,"Couldn't write save file! We got an exception: ")),"native disk errors are swallowed internally: successful save return cannot retire evidence without actual final-file hash and flush");
- var automated=Method(game,"SaveRestore/<DoAutomatedSave>d__30","MoveNext");
+ var automated=Method(game,game.GetTypes().Single(t=>t.FullName.StartsWith("SaveRestore/<DoAutomatedSave>")).FullName,"MoveNext");
  Check(Has(automated,"ConVar.Server","get_rootFolder")&&Has(automated,"World","get_SaveFileName")&&Has(automated,"SaveRestore","Save"),"normal automated saves use current rootFolder/World.SaveFileName without a plugin-triggered full save");
  Console.WriteLine($"PASS: {checks} installed native inventory-cache/full-bank contracts; IL evidence only, no live save or Unity execution");}}
 '''
