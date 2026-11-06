@@ -20,4 +20,4 @@
 
 2026-09-26：修复自定义 Kitty 标记绕过原生名字与剩余时间选项的问题，使用英文难度文案并同步扩展期限；补充 ContainerIOEntity 的无掉落清空，公共无主到期禁止完成后 TC 掉落。继续使用原生清理流程。
 
-2026-11-06：Rust 更新移除了旧树附属物字段和 SAM 目标列表位置。局部复用 [uMod 上游3.2.4](https://umod.org/plugins/raidable-bases) 的 `RespawnInfo`，记录树附属物数组、实际存活附属物及原生成概率，恢复后保留原配表；SAM 改读 `SamSite.serverTargets`，保留既有范围、归属与防御模式过滤。不整体升级上游，不移除本服 Kitty bridge；代码继续沿用 GPL-3.0-or-later。上游原件及部署哈希见[本次清单](../../../manifests/update-2026-11-06.json)，验证状态见[更新记录](../../../docs/wipe-update-2026-11-06.md)。
+2026-11-06：Rust 更新移除了旧树附属物字段和 SAM 目标列表位置。局部复用 [uMod 上游3.2.4](https://umod.org/plugins/raidable-bases) 的 `RespawnInfo` 与 `HandleHiveAt`，记录树附属物数组、实际存活附属物及原生成概率，恢复后保留原配表；蜂巢按当前树的附属物集合匹配，只处理关联蜂巢，保留未关联蜂巢。SAM 改读 `SamSite.serverTargets`，保留既有范围、归属与防御模式过滤。不整体升级上游，不移除本服 Kitty bridge；代码继续沿用 GPL-3.0-or-later。上游原件及部署哈希见[本次清单](../../../manifests/update-2026-11-06.json)，验证状态见[更新记录](../../../docs/wipe-update-2026-11-06.md)。

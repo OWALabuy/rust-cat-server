@@ -20,12 +20,20 @@ def main():
         depth += (source[end] == '{') - (source[end] == '}')
         end += 1
     production = source[start:end]
+    hive_start = source.index('private void HandleHiveAt(')
+    hive_end = source.index('{', hive_start) + 1
+    depth = 1
+    while depth:
+        depth += (source[hive_end] == '{') - (source[hive_end] == '}')
+        hive_end += 1
+    production += '\n' + source[hive_start:hive_end]
     code = r'''
 using System;using System.Collections.Generic;
-struct Vector3{public int Value;}struct Quaternion{}
+struct Vector3{public int Value;public static Vector3 zero=>default(Vector3);}struct Quaternion{}
 class Transform{public Vector3 position;public Quaternion rotation;}
-class BaseEntity{public bool Dead;public Transform transform=new Transform();public string PrefabName="tree";public virtual void Spawn(){}}
+class BaseEntity{public bool Dead;public Transform transform=new Transform();public string PrefabName="tree";public virtual void Spawn(){}public void SendNetworkUpdateImmediate(){Updates++;}public void SendNetworkUpdate(){Updates++;}public int Updates;public void DelayedSafeKill(){Dead=true;}}
 class Ref{public string guid;public bool isValid=>!string.IsNullOrEmpty(guid);}
+class NaturalBeehive:BaseEntity{public object inventory=new object();}
 class VineSwingingTree:BaseEntity{public Ref StumpPrefab=new Ref();}
 class TreeEntity:BaseEntity{
  public class TreeAdditionSpawnData{}
@@ -37,6 +45,7 @@ static class Extensions{public static bool IsKilled(this BaseEntity e)=>e==null|
 class Factory{public BaseEntity Next;public int Calls;public BaseEntity CreateEntity(string p,Vector3 v,Quaternion q){Calls++;return Next;}}
 static class GameManager{public static Factory server=new Factory();}
 class Test{
+static List<NaturalBeehive> hives=new List<NaturalBeehive>();static int Clears;static void ClearInventory(object x){Clears++;}
 static int checks;static void Check(bool ok,string message){if(!ok)throw new Exception(message);checks++;}
 PRODUCTION
 static void Main(){
@@ -54,6 +63,13 @@ static void Main(){
  var live=new BaseEntity();live.transform.position=new Vector3{Value=7};saved=new RespawnInfo(live);live.transform.position=new Vector3{Value=99};int calls=GameManager.server.Calls;saved.Respawn();
  Check(live.transform.position.Value==7&&calls==GameManager.server.Calls,"surviving entity moves back without creating a duplicate");
  var vine=new VineSwingingTree();vine.StumpPrefab.guid="stump";saved=new RespawnInfo(vine);Check(!vine.StumpPrefab.isValid,"vine stump disabled during displacement");saved.Respawn();Check(vine.StumpPrefab.guid=="stump","surviving vine stump definition restored");
+ var host=new Test();var one=new NaturalBeehive();var two=new NaturalBeehive();var unrelated=new NaturalBeehive();var dead=new NaturalBeehive{Dead=true};var tree=new TreeEntity{treeAdditionRefs=new List<BaseEntity>{one,two}};
+ hives=new List<NaturalBeehive>{dead,one,unrelated,two};Clears=0;host.HandleHiveAt(tree,true);
+ Check(one.Dead&&two.Dead&&Clears==2,"all linked live hives cleared and removed exactly once");Check(hives.Count==1&&ReferenceEquals(hives[0],unrelated)&&!unrelated.Dead,"unrelated hive retained while dead references pruned");
+ one=new NaturalBeehive();two=new NaturalBeehive();tree=new TreeEntity{treeAdditionRefs=new List<BaseEntity>{one,two}};tree.transform.position=new Vector3{Value=12};hives=new List<NaturalBeehive>{one,two};Clears=0;host.HandleHiveAt(tree,false);
+ Check(!one.Dead&&!two.Dead&&Clears==0&&one.transform.position.Value==12&&two.transform.position.Value==12,"multiple surviving linked hives move back without inventory loss");Check(hives.Count==0&&one.Updates==1&&two.Updates==1,"restored hive bookkeeping ends without duplicate update");
+ hives.Add(unrelated);host.HandleHiveAt(new TreeEntity(),true);Check(hives.Count==1&&!unrelated.Dead,"missing tree addition list cannot clear unrelated hives");
+ host.HandleHiveAt(new TreeEntity{treeAdditionRefs=new List<BaseEntity>()},true);Check(hives.Count==1&&!unrelated.Dead,"empty tree addition list cannot claim a nearby hive");
  Console.WriteLine("PASS: "+checks+" production tree/vine restoration checks; stand-ins do not prove Unity spawn behavior.");
 }}
 '''.replace('PRODUCTION', production)

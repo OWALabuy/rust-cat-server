@@ -7380,15 +7380,21 @@ namespace Oxide.Plugins
 
             private void HandleHiveAt(TreeEntity tree, bool kill)
             {
-                if (hives.Count == 0)
+                if (hives.Count == 0 || tree.treeAdditionRefs == null)
                 {
                     return;
                 }
-                foreach (var hive in hives)
+                for (int i = hives.Count - 1; i >= 0; i--)
                 {
-                    if (!hive.IsKilled() && tree.treeAdditionRef == hive)
+                    var hive = hives[i];
+                    if (hive.IsKilled())
                     {
-                        hives.Remove(hive);
+                        hives.RemoveAt(i);
+                        continue;
+                    }
+                    if (tree.treeAdditionRefs.Contains(hive))
+                    {
+                        hives.RemoveAt(i);
                         if (kill)
                         {
                             ClearInventory(hive.inventory);
@@ -7401,7 +7407,6 @@ namespace Oxide.Plugins
                             hive.transform.position = tree.transform.position;
                             hive.SendNetworkUpdate();
                         }
-                        return;
                     }
                 }
             }

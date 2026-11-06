@@ -35,7 +35,7 @@ Carbon 使用[官方 production Linux 包](https://github.com/CarbonCommunity/Ca
 
 车队、油井、飞机、熔炉、ZaoPills 均通过本机完整插件 API 编译，0错误；熔炉169项生产逻辑/真实文件检查及7项原生冶炼/物品时钟契约、飞机14项燃料归属、树恢复9项生产方法替身、油井7项实际 Carbon 钩子契约通过。替身不证明实际 Unity 生成、磁盘延迟或线上帧耗时。所有运行替换先与本轮停服源码基线比较，旧源码留在备份；没有从其他任务未提交内容覆盖运行端。
 
-日志已确认 Backpacks、车队、CopyPaste、熔炉、ImageLibrary、OilRigWaves、PortableMini 和 ZaoPills 修复后加载。RaidableBases 的实际重编译及完整插件清单、保护依赖与活动换档检查继续等待地图生成后的验证。普通玩家蓝图重置、背包图片物品往返、活动箱保护和实际玩法仍待游戏内验收。
+日志已确认 Backpacks、车队、CopyPaste、熔炉、ImageLibrary、OilRigWaves、PortableMini 和 ZaoPills 修复后加载。RaidableBases 再次编译暴露旧单蜂巢字段，已补齐上游 `HandleHiveAt` 集合接口，并将生产恢复替身扩充至15项，覆盖关联多蜂巢的清理/恢复、无关蜂巢保留、空列表和失效引用。补丁部署后的重编译请求暂未返回结果，突袭依赖检查仍报告核心缺失；不能因 `c.plugins` 的失败数为0就算此插件已加载。
 
 ## 回收存档回执协议适配
 
@@ -44,3 +44,14 @@ Carbon 使用[官方 production Linux 包](https://github.com/CarbonCommunity/Ca
 ShopRecycling 仅增加精确新模块、迭代器与三方法完整 resolved 控制流指纹的对应组合，旧组合保留，未知模块/改变方法体继续拒绝。新指纹依次为 `oR6uFDQturoxQHo/eUvQIeRbNpToO7UR/wdPaMHEN+o=`、`Lh/2dM0mabqVWdJn3RRACdVewr6zP7vKUjhE1u50dlE=`、`jgkWd2szQaXyNKXqy9w/OJm6cpp5Kdpg8IPLue+qmYo=`。当前 Carbon Harmony 模块 `d1169573-e7a6-4e79-b0bd-5ac5e113d774` 的两项 fault 边界方法与旧已审模块的完整 resolved 方法体一致，局部纠正仍仅在线程内同步重建期间生效并移除。
 
 61项实际 Mono/Harmony/生产观察器安装卸载/protobuf、37项新版原生缓存与完整存档契约、94项回收行为及344项真实文件/实物托管和银行验证通过，完整插件编译0错误后部署。未改扣费/发物/回执的保存顺序、限额、价格、`Flush(true)`、最终文件哈希或每帧预算；未通过删回执或放宽未知补丁来兼容新版。Zao 关停观察器源码与既有已审 SHA-256 一致，未修改其载荷格式。
+
+## 首次启动后的实际检查与重启准备
+
+- 已出现 `Server startup complete`、`SteamServer Connected`，RCON 回读新协议 `2636.290.1`、新存档创建时间 `2026-11-05T23:54:35Z`；对应北京时间11月6日07:54:35。在线/加入/排队人数均0，导航完成后一次回读56 FPS，不作为长期性能测量。
+- TruePVE、PreventLooting、ZoneManager 均已加载。两个油井均 bound/mapMatches，bindingError 为空，persistenceFault=false；大铁球绑定当前唯一原生 Dome，布局/保护/账本均就绪；列车 ready。保留现有 testing/unverified 标志，不把点位绑定写成活动全面验收。
+- 称号 ready 且档身份匹配；M249Forge 与 Zao 各模块就绪；FurnaceProgression 按日志要求在原生地图初始化后重载，现为 ready/currentMap=true、storageFailed=false。回收 ready/healthy、bankObserver/bankProtocol=true、bankPatches=reviewed。
+- ImageLibrary 外部皮肤元数据请求出现连接重置和回调异常；本服图片导入已成功。ServerItemIcons 重读后12/12、Zao图标30/30，客户端显示待验。该次图标刷新诊断最大287.28ms，不能以图标数量证明启动扫描的帧片达标。
+- `CanHackCrate` 实际回读 `CarbonState=Success Installed=True`，无需旧 shim。新地图文件为 `proceduralmap.4250.1264853808.290.*`，新蓝图数据库为 `player.blueprints.19.db`，Economics 仍为空；在线数据库加锁，未绕锁查询玩家蓝图内容。
+- 地表导航159201/159201瓦片和两座油井导航已完整生成。重启前执行 `server.save`，日志确认保存80050实体及导航并 `Saving complete`，新 `.sav` 已存在。
+
+RaidableBases 重编译请求持续无结果，准备由服主完整重启原服务，使其从已修复源码冷加载。此步尚未完成；新档及导航已保存，不再次清档。启动后仍须核验突袭桥接、完整插件清单和公网查询。普通玩家蓝图重置、背包图片物品往返、活动箱保护和完整玩法验收仍待游戏内完成。

@@ -69,7 +69,7 @@
     {
       "plugin": "RaidableBases",
       "runtime_path": "carbon/plugins/RaidableBases.cs",
-      "sha256": "6beec5cdb5bb7a8e90d38ca7a8a4e3ecd75c81169a26843b3a4db00618c77d94",
+      "sha256": "0f26de5825c30cfda86e9509ec92764e0e3c2f3bb9f5d665a1503f517ed085db",
       "source": "src/third-party/raidable-bases/RaidableBases.cs",
       "modified": true,
       "adaptation_source": "https://umod.org/plugins/raidable-bases.cs",
