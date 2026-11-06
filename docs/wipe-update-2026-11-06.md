@@ -35,7 +35,7 @@ Carbon 使用[官方 production Linux 包](https://github.com/CarbonCommunity/Ca
 
 车队、油井、飞机、熔炉、ZaoPills 均通过本机完整插件 API 编译，0错误；熔炉169项生产逻辑/真实文件检查及7项原生冶炼/物品时钟契约、飞机14项燃料归属、树恢复9项生产方法替身、油井7项实际 Carbon 钩子契约通过。替身不证明实际 Unity 生成、磁盘延迟或线上帧耗时。所有运行替换先与本轮停服源码基线比较，旧源码留在备份；没有从其他任务未提交内容覆盖运行端。
 
-日志已确认 Backpacks、车队、CopyPaste、熔炉、ImageLibrary、OilRigWaves、PortableMini 和 ZaoPills 修复后加载。RaidableBases 再次编译暴露旧单蜂巢字段，已补齐上游 `HandleHiveAt` 集合接口，并将生产恢复替身扩充至15项，覆盖关联多蜂巢的清理/恢复、无关蜂巢保留、空列表和失效引用。补丁部署后的重编译请求暂未返回结果，突袭依赖检查仍报告核心缺失；不能因 `c.plugins` 的失败数为0就算此插件已加载。
+日志已确认 Backpacks、车队、CopyPaste、熔炉、ImageLibrary、OilRigWaves、PortableMini 和 ZaoPills 修复后加载。RaidableBases 再次编译暴露旧单蜂巢字段，已补齐上游 `HandleHiveAt` 集合接口，并将生产恢复替身扩充至15项，覆盖关联多蜂巢的清理/恢复、无关蜂巢保留、空列表和失效引用。其后已实际加载核心并完成选点初始化；此前 `c.plugins` 失败数为0时核心尚未加载，故保留逐插件与依赖回读验证，不能只看失败数量。
 
 ## 回收存档回执协议适配
 
@@ -45,7 +45,7 @@ ShopRecycling 仅增加精确新模块、迭代器与三方法完整 resolved �
 
 61项实际 Mono/Harmony/生产观察器安装卸载/protobuf、37项新版原生缓存与完整存档契约、94项回收行为及344项真实文件/实物托管和银行验证通过，完整插件编译0错误后部署。未改扣费/发物/回执的保存顺序、限额、价格、`Flush(true)`、最终文件哈希或每帧预算；未通过删回执或放宽未知补丁来兼容新版。Zao 关停观察器源码与既有已审 SHA-256 一致，未修改其载荷格式。
 
-## 首次启动后的实际检查与重启准备
+## 首次启动后的实际检查
 
 - 已出现 `Server startup complete`、`SteamServer Connected`，RCON 回读新协议 `2636.290.1`、新存档创建时间 `2026-11-05T23:54:35Z`；对应北京时间11月6日07:54:35。在线/加入/排队人数均0，导航完成后一次回读56 FPS，不作为长期性能测量。
 - TruePVE、PreventLooting、ZoneManager 均已加载。两个油井均 bound/mapMatches，bindingError 为空，persistenceFault=false；大铁球绑定当前唯一原生 Dome，布局/保护/账本均就绪；列车 ready。保留现有 testing/unverified 标志，不把点位绑定写成活动全面验收。
@@ -54,4 +54,10 @@ ShopRecycling 仅增加精确新模块、迭代器与三方法完整 resolved �
 - `CanHackCrate` 实际回读 `CarbonState=Success Installed=True`，无需旧 shim。新地图文件为 `proceduralmap.4250.1264853808.290.*`，新蓝图数据库为 `player.blueprints.19.db`，Economics 仍为空；在线数据库加锁，未绕锁查询玩家蓝图内容。
 - 地表导航159201/159201瓦片和两座油井导航已完整生成。重启前执行 `server.save`，日志确认保存80050实体及导航并 `Saving complete`，新 `.sav` 已存在。
 
-RaidableBases 重编译请求持续无结果，准备由服主完整重启原服务，使其从已修复源码冷加载。此步尚未完成；新档及导航已保存，不再次清档。启动后仍须核验突袭桥接、完整插件清单和公网查询。普通玩家蓝图重置、背包图片物品往返、活动箱保护和完整玩法验收仍待游戏内完成。
+RaidableBases 后续完成加载，编译5760ms，初始化约132秒，4250地图网格初始化约94.7秒，100%选点2130处。因此撤回额外完整重启请求，服主确认未重启；PID保持首次启动进程，未再次清档。最终确认所有正式插件已加载，失败插件0；一次回读86 FPS、在线0人。内网及公网 `owalabuy.tech:28016` 的 A2S_INFO 均返回正确服名、Procedural Map 和版本2636。每日重启定时器 active/waiting，服务无异常自动重启；10份本次插件部署哈希全部匹配清单。
+
+## 仍待处理与验收
+
+- 突袭核心与三档奖池检查已通过，但四份模板均提示 CopyPaste 等待 Steam 定义，当前不能生成基地。实际诊断确认 `Rust.Platform.Steam.SteamPlatform.ItemDefinitions` 与旧 `SteamInventory.Definitions` 均为0；触发原生 `RefreshItemDefinitions` 后仍为空，不能认定接口迁移是阻塞根因。尝试的 CopyPaste 平台读取适配已撤回，恢复与官方4.3.1原件逐字节一致，不跳过 DLC/付费皮肤检查，不用空定义放行。临时服务器专用诊断已卸载，开发与运行目录源文件均移除；Carbon 清单保留1条已卸载诊断的元数据，正式插件无卸载项。
+- BetterLoot 报告新版不存在 `basicblueprintfragment` 和 `advancedblueprintfragment`，相应旧条目无法生成；本轮没有擅自替换物品、改价或改其他奖池，需后续整理旧碎片的掉落与经济入口。
+- ImageLibrary 外部皮肤元数据请求失败仍待核，当前本服12/12活动图标及30/30药品图标已恢复。普通玩家蓝图重置、背包图片物品往返、活动箱保护和完整玩法验收未由服务加载或查询代替。
