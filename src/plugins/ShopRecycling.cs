@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.3.6")]
+    [Info("Shop Recycling", "OWALabuy", "0.3.7")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -52,7 +52,7 @@ namespace Oxide.Plugins
         }
         private class Ledger
         {
-            public string Map, Process, Epoch;
+            public string Map, Scope, Process, Epoch;
             public long Sequence;
             public List<Transaction> Transactions = new List<Transaction>();
         }
@@ -376,6 +376,8 @@ namespace Oxide.Plugins
             {
                 string map = SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);
                 if (SaveRestore.SaveCreatedTime == default(DateTime)) throw new Exception("World identity unavailable");
+                string scope = LedgerWorld();
+                if (scope == null) throw new Exception("World identity unavailable");
                 string journalPath = Path.ChangeExtension(ledgerPath, ".journal");
                 ledger = File.Exists(ledgerPath) ? JsonConvert.DeserializeObject<Ledger>(File.ReadAllText(ledgerPath)) : new Ledger();
                 if (ledger == null || ledger.Transactions == null) throw new Exception("Invalid transaction ledger");
@@ -388,16 +390,21 @@ namespace Oxide.Plugins
                 if (!Guid.TryParseExact(ledger.Epoch, "N", out _)) throw new Exception("Invalid recycling epoch.");
                 transactionJournal = new RecordJournal(journalPath, ledger.Epoch, ledger.Sequence, ReplayTransaction);
                 RebuildTransactions();
-                if (ledger.Map != null && ledger.Map != map && ledger.Transactions.Any(x => x.Phase == "Crediting" || x.Phase == "Review" || HasEscrow(x)))
+                bool sameWorld = ledger.Scope == null ? ledger.Map == map :
+                    ledger.Map != null && ledger.Scope.Contains(":" + ledger.Map + ":") && MapIdentity.SameSave(ledger.Scope, scope);
+                if (!sameWorld && ledger.Transactions.Any(x => x.Phase == "Crediting" || x.Phase == "Review" || HasEscrow(x)))
                     throw new Exception("Unresolved previous-world credit; operator review required");
-                if (ledger.Map != map)
+                if (!sameWorld)
                 {
                     if (ledger.Map != null) File.WriteAllText(ledgerPath + ".previous-world", JsonConvert.SerializeObject(ledger));
-                    ledger = new Ledger { Map = map, Epoch = Guid.NewGuid().ToString("N") };
+                    ledger = new Ledger { Map = map, Scope = scope, Epoch = Guid.NewGuid().ToString("N") };
                     // Publish the new epoch before old frames can be ignored during replay.
                     WriteTransactionSnapshot(0);
                     transactionJournal = new RecordJournal(journalPath, ledger.Epoch, 0, ReplayTransaction);
                 }
+                // Bind fractional native startup time to its persisted whole-second form only here.
+                // Legacy ledgers require an exact timestamp; ambiguous legacy data stays closed for review.
+                ledger.Map = map; ledger.Scope = scope;
                 bool restarted = ledger.Process != System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime().ToString("o");
                 foreach (var tx in ledger.Transactions)
                     if (tx.Phase == "Done" || restarted && tx.Phase == "SavedInProcess") tx.Phase = restarted ? "Paid" : "SavedInProcess";
@@ -1869,8 +1876,10 @@ namespace Oxide.Plugins
             int count = missingRecoveryCounts[tx.Player];
             if (count == 1) missingRecoveryCounts.Remove(tx.Player); else missingRecoveryCounts[tx.Player] = count - 1;
         }
+        private static string LedgerWorld() => SaveRestore.SaveCreatedTime == default(DateTime) || string.IsNullOrEmpty(SaveRestore.WipeId) || World.Size == 0 ? null :
+            MapIdentity.Current(SaveRestore.SaveCreatedTime, unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
         private bool RecoveryWorldMatches() => ledger != null && SaveRestore.SaveCreatedTime != default(DateTime) &&
-            ledger.Map == SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);
+            ledger.Map == SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture) && ledger.Scope == LedgerWorld();
         private void QueueRecovery(string player)
         {
             if (!ready || !healthy || !paidPlayers.TryGetValue(player, out var paid) || paid.Count == 0 ||
@@ -2377,5 +2386,55 @@ private static class RewardFrameBudget
     }
 }
 // END SHARED REWARD FRAME BUDGET
+// BEGIN LOCAL MAP IDENTITY (generated; edit src/shared/MapIdentity.cs)
+// Local save/scene identity and durable quarantine. No entity lookup is allowed before binding.
+private static class MapIdentity
+{
+    public static string Current(System.DateTime created, int seed, int size, string wipe)
+    {
+        if (created == default(System.DateTime) || size <= 0 || string.IsNullOrEmpty(wipe))
+            throw new System.InvalidOperationException("Current save identity unavailable");
+        return wipe + ":" + created.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) + ":" +
+            seed.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+    // Startup binding only: Rust saves its birth time as Epoch integer seconds.
+    // Keep Current raw precision for live work/cleanup fences; never use this for a running plan.
+    public static bool SameSave(string left, string right)
+    {
+        return Parse(left, out var leftWipe, out var leftCreated, out var leftSeed, out var leftSize) &&
+            Parse(right, out var rightWipe, out var rightCreated, out var rightSeed, out var rightSize) &&
+            string.Equals(leftWipe, rightWipe, System.StringComparison.Ordinal) && leftSeed == rightSeed && leftSize == rightSize &&
+            leftCreated.Ticks / System.TimeSpan.TicksPerSecond == rightCreated.Ticks / System.TimeSpan.TicksPerSecond;
+    }
+    private static bool Parse(string value, out string wipe, out System.DateTime created, out int seed, out int size)
+    {
+        wipe = null; created = default(System.DateTime); seed = size = 0;
+        if (string.IsNullOrEmpty(value) || value != value.Trim()) return false;
+        int first = value.IndexOf(':'), last = value.LastIndexOf(':');
+        if (first <= 0 || last <= first) return false;
+        int beforeSize = value.LastIndexOf(':', last - 1);
+        if (beforeSize <= first) return false;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        string birth = value.Substring(first + 1, beforeSize - first - 1);
+        string rawSeed = value.Substring(beforeSize + 1, last - beforeSize - 1), rawSize = value.Substring(last + 1);
+        if (!System.DateTime.TryParseExact(birth, "o", culture, System.Globalization.DateTimeStyles.RoundtripKind, out created) ||
+            created == default(System.DateTime) || created.Kind != System.DateTimeKind.Utc || created.ToString("o", culture) != birth ||
+            !int.TryParse(rawSeed, System.Globalization.NumberStyles.Integer, culture, out seed) || seed.ToString(culture) != rawSeed ||
+            !int.TryParse(rawSize, System.Globalization.NumberStyles.Integer, culture, out size) || size <= 0 || size.ToString(culture) != rawSize) return false;
+        wipe = value.Substring(0, first);
+        return true;
+    }
+    public static void Archive(string statePath, object state)
+    {
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(statePath));
+        string path = statePath + ".map-review-" + System.Guid.NewGuid().ToString("N") + ".json";
+        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
+        using (var writer = new System.IO.StreamWriter(stream))
+        {
+            writer.Write(Newtonsoft.Json.JsonConvert.SerializeObject(state)); writer.Flush(); stream.Flush(true);
+        }
+    }
+}
+// END LOCAL MAP IDENTITY
     }
 }
