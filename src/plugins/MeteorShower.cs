@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("MeteorShower", "OWALabuy", "1.1.4")]
+    [Info("MeteorShower", "OWALabuy", "1.1.5")]
     [Description("PVE meteor showers with giant finite ore, diagonal flight and public reward crates.")]
     public sealed partial class MeteorShower : RustPlugin
     {
@@ -1356,7 +1356,9 @@ namespace Oxide.Plugins
             public readonly List<int> Amounts=new List<int>();public readonly List<ulong> Uids=new List<ulong>();
             public Delivery Result;
             public Action<Delivery> Completed;public Action Aborted;public bool Closed;
-            public readonly HashSet<Item> Cleaned=new HashSet<Item>();
+            // Items already transferred or removed are outside this payment's custody.
+            // Native merges/pickups can retire and reuse their references before the next frame.
+            public readonly HashSet<Item> Released=new HashSet<Item>();
         }
         private bool PaymentRuntimeCurrent(MeteorPayment payment) => MeteorWorkCurrent()&&ReferenceEquals(payment.Audit,audit)&&ReferenceEquals(payment.Journal,auditJournal);
         private bool PaymentCurrent(MeteorPayment payment)
@@ -1436,7 +1438,7 @@ namespace Oxide.Plugins
                     {
                         bool given=player.inventory.GiveItem(item);if(!PaymentCurrent(payment))return;
                         if(item.uid.Value!=payment.Uids[payment.Index]||item.amount<0||item.amount>before){payment.Result.Uncertain=true;payment.Stage=3;payment.Index=0;return;}
-                        if(given||item.parent!=null||item.amount==0){payment.Result.Delivered+=before;payment.Active=null;payment.Index++;return;}
+                        if(given||item.parent!=null||item.amount==0){payment.Result.Delivered+=before;payment.Released.Add(item);payment.Active=null;payment.Index++;return;}
                         payment.Result.Delivered+=before-item.amount;
                     }
                     int rest=item.amount;var world=item.Drop(drop,Vector3.zero,Quaternion.identity) as DroppedItem;
@@ -1445,9 +1447,9 @@ namespace Oxide.Plugins
                     if(world==null||world.IsDestroyed||!ReferenceEquals(world.item,item))
                     {
                         if(item.parent!=null||item.GetWorldEntity()!=null){payment.Result.Uncertain=true;payment.Stage=3;payment.Index=0;return;}
-                        payment.Cleaned.Add(item);item.Remove();
+                        payment.Released.Add(item);item.Remove();
                     }
-                    else{world.OwnerID=0;world.DroppedBy=0;payment.Result.Delivered+=rest;}
+                    else{world.OwnerID=0;world.DroppedBy=0;payment.Result.Delivered+=rest;payment.Released.Add(item);}
                     payment.Active=null;payment.Index++;
                 }
                 finally{if(payment.Node!=null)payment.Node.Settling=settling;}
@@ -1457,10 +1459,10 @@ namespace Oxide.Plugins
             {
                 if(payment.Index>=payment.Items.Count){payment.Stage=5;return;}
                 int index=payment.Index++;var item=payment.Items[index];
-                if(!ReferenceEquals(item,payment.Active)&&!payment.Cleaned.Contains(item)&&item.parent==null&&item.GetWorldEntity()==null)
+                if(!ReferenceEquals(item,payment.Active)&&!payment.Released.Contains(item)&&item.parent==null&&item.GetWorldEntity()==null)
                 {
                     if(item.uid.Value!=payment.Uids[index]||item.amount!=payment.Amounts[index]){payment.Result.Uncertain=true;return;}
-                    payment.Cleaned.Add(item);item.Remove();
+                    payment.Released.Add(item);item.Remove();
                 }
             }
         }

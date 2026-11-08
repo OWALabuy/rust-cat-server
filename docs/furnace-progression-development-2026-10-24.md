@@ -155,3 +155,10 @@ RestoreUponDeath 使用 `CreateItem(ItemData)`，Backpacks 使用 `ItemData.ToIt
 0.2.2 于 2026-10-25 00:18:57 原子更新源码，00:19:01 日志确认加载（1,330ms），原 0.2.1 卸载计时 397ms。部署前确认运行源码仍为上次已部署版本并先做普通服务器保存；运行配置 SHA-256 仍为 `70013f324b8837bfc18120c0f6c5e8578e65012202a14ec663f3663b7790c3f9`，源码 SHA-256 为 `dbbc98b648a8582f81dc50837df99cdd2a86b71578f4ee567be5c32f7d0321bb`。没有改猫币、材料、倍率、权限或生成测试物品。
 
 恢复核实：0.2.2 `enabled=True ready=True currentMap=True scanning=False storageFailed=False`，保留此前 2 台登记设施和 2 笔操作；本次扫描 101,197 个实体及 19,428 个物品，启动观测最大片 18.176ms。上线本身未点火、生成物品或操作玩家账户，实际两堆/五堆持续加工仍由服主游戏内反馈验收。
+
+
+## 2026-11-08 大熔炉恢复核对与解锁
+
+服主反馈炉具无法点火。只读运行诊断为 enabled/ready/currentMap=true、storageFailed=false，两个已升级设施中炼油机为 world，大熔炉为 review。日志在当日 05:11:05 记录 `World inventory differs from recorded/save inventory`；这是该大炉冷启动库存与保存银行不匹配触发的保护，现有证据不能确定最初差异来源，未认定整个升级插件或更新接口失效。
+
+先将炉具快照、备份和日志留在忽略目录 `backups/furnace-review-20261108/`。一次临时只读诊断按两个已知网络 ID 定点读取，不全服扫描、不写物品或账户；大炉当前含矿石而没有木头。服主明确回复“大炉的那个你解锁掉就好了”后，通过既有 `furnaceprogression.resolve <设施> accept-current` 接受当前库存。随后 inspect 确认状态 world、Speed/Output 均 speed-3/output-3、倍率 10/1.5。原物品、分数余量和已购等级保留，逐堆计时按当前库存重建，未补发历史产物或追扣材料/账户；仍需补燃料后实机点火。临时诊断已卸载并删除运行源文件。本次无插件源码、配置或价格变更，也未移除未来冷启动的库存保护。
