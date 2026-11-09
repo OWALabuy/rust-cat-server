@@ -20,6 +20,16 @@
     static CookPlan Cook(State s,List<Slot> slots,List<RecipeInput> recipes,int fuel=1,double fuelAmount=100,double elapsed=1,int outputSlots=2) => PlanCook(s,slots,recipes,fuel,fuelAmount,1,4,1000000,1,0,1,2,outputSlots,elapsed,1);
     static void Main(string[] args)
     {
+        var recovery = Facility(); recovery.Levels["Speed"]="speed-3"; recovery.Fractions["metal.ore"]=.5m; recovery.Progress["item:old"]=3;
+        var resumed = RecoverInventory(recovery,"changed",new Dictionary<string,double>{{"item:current",7}});
+        Check(resumed.Status=="world" && resumed.Levels["Speed"]=="speed-3" && resumed.Fractions["metal.ore"]==.5m,"unmatched inventory resumes with upgrades and fractions retained");
+        Check(!resumed.Progress.ContainsKey("item:old") && resumed.Progress["item:current"]==7 && recovery.Progress.ContainsKey("item:old"),"unmatched inventory uses current clocks without replaying stale timers or mutating original");
+        recovery.Banks.Add(new Bank{Hash="matched",FuelOrdinal=8,Progress=new Dictionary<string,double>{{"item:saved",2}}});
+        resumed=RecoverInventory(recovery,"matched",new Dictionary<string,double>());
+        Check(resumed.FuelOrdinal==8 && resumed.Progress["item:saved"]==2,"unique matching bank still restores saved progress");
+        recovery.Banks.Add(new Bank{Hash="matched",FuelOrdinal=9});
+        resumed=RecoverInventory(recovery,"matched",new Dictionary<string,double>{{"item:current",7}});
+        Check(resumed.Status=="world" && resumed.Progress["item:current"]==7,"ambiguous banks use current inventory without locking ignition");
         Directory.CreateDirectory(args[0]);
         var proposal=JsonConvert.DeserializeObject<Settings>(File.ReadAllText(args[1]),JsonSettings);
         Check(!proposal.Enabled,"populated import template remains disabled on disk");

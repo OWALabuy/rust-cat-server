@@ -16,7 +16,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("FurnaceProgression", "OWALabuy", "0.2.2")]
+    [Info("FurnaceProgression", "OWALabuy", "0.2.3")]
     [Description("Configurable per-facility production progression with portable identities.")]
     public sealed class FurnaceProgression : RustPlugin
     {
@@ -625,14 +625,24 @@ namespace Oxide.Plugins
                 string hash = InventoryHash(oven);
                 if (coldStart || hash != s.Fingerprint)
                 {
-                    var banks = s.Banks.Where(b => b.Hash == hash).ToList();
-                    if (banks.Count == 0 || banks.Any(b => JsonConvert.SerializeObject(b) != JsonConvert.SerializeObject(banks[0]))) { Hold(s, "World inventory differs from recorded/save inventory"); }
-                    else { var updated = Copy(s); updated.Fractions = Copy(banks[0].Fractions); updated.Progress = Copy(banks[0].Progress); updated.FuelOrdinal = banks[0].FuelOrdinal; updated.Fingerprint = hash; Put(updated); }
+                    var clocks = CaptureCookTimes(oven.inventory, new Dictionary<string, double>(), oven.fuelSlots, oven.fuelSlots + oven.inputSlots);
+                    Put(RecoverInventory(s, hash, clocks));
                 }
             }
             if (coldStart && store.Facilities.TryGetValue(s.Id, out var recovered) && recovered.Status == "world")
                 RestoreCookTimes(oven.inventory, recovered, oven.fuelSlots, oven.fuelSlots + oven.inputSlots);
             Track(oven, s.Id);
+        }
+        private static State RecoverInventory(State original, string hash, Dictionary<string, double> currentClocks)
+        {
+            var updated = Copy(original);
+            var banks = original.Banks.Where(b => b.Hash == hash).ToList();
+            // A matching save bank can restore progress; inventory differences no longer lock ignition.
+            if (banks.Count > 0 && banks.All(b => JsonConvert.SerializeObject(b) == JsonConvert.SerializeObject(banks[0])))
+            { updated.Fractions = Copy(banks[0].Fractions); updated.Progress = Copy(banks[0].Progress); updated.FuelOrdinal = banks[0].FuelOrdinal; }
+            else updated.Progress = Copy(currentClocks);
+            updated.Fingerprint = hash;
+            return updated;
         }
         private void Track(BaseOven oven, string id)
         {

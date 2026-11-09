@@ -61,7 +61,7 @@ def main():
         for marker in ('private static readonly JsonSerializerSettings JsonSettings', 'private static T Copy<T>',
                        'private static void Atomic(', 'private static void ValidateState(', 'private static void ValidateSettings(', 'private static bool NeedsDiscovery(',
                        'private static string Kind(', 'private static decimal Gain(', 'private static uint Draw(',
-                       'private static string InputClockKey(', 'private static Dictionary<string, double> CaptureCookTimes(', 'private static void RestoreCookTimes(', 'private static int Whole(', 'private static CookPlan PlanCook(', 'private static void ApplySlots(', 'private State StateOf(',
+                       'private static State RecoverInventory(', 'private static string InputClockKey(', 'private static Dictionary<string, double> CaptureCookTimes(', 'private static void RestoreCookTimes(', 'private static int Whole(', 'private static CookPlan PlanCook(', 'private static void ApplySlots(', 'private State StateOf(',
                        'private bool WriteOperation(', 'private Transfer BeginTransfer(', 'private bool Stamp(',
                        'private static string CarrierShortname(', 'private void CompleteTransfer(', 'private static bool RestorePrefix(', 'private static void RestorePostfix(',
                        'private static Exception RemoveFinalizer(', 'private static bool Marked(', 'private void Observe(',
