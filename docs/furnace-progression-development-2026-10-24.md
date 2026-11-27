@@ -172,3 +172,13 @@ RestoreUponDeath 使用 `CreateItem(ItemData)`，Backpacks 使用 `ItemData.ToIt
 
 
 验证与部署：完整插件在当前 Rust/Carbon DLL编译通过；173项生产方法/真实文件回归通过，仓库检查通过。运行日志确认0.2.3加载，分批恢复结束 ready/currentMap=true、storageFailed=false；随后单独解锁目标大炉，inspect确认 world、speed-3/output-3与10/1.5倍率保留。未补发产物或改变费用，普通玩家实际点火与下一次冷启动体验待验证。
+
+## 2026-11-28 已点火的原版炉具停止加工
+
+现场是未登记升级的工业大炉和炼油机。两台均已点火、有木头、有原料且在原版加工队列内，但物品时钟和库存不动。同服两台已升级小炉仍加工，FurnaceProgression 0.2.3 就绪、无存储故障；最初调查的另两台 10 倍速设施没有原料，和现场炉具并非同一批。
+
+运行日志反复报告 `BaseOven.BudgetedUpdate` 的 `MissingMethodException`。当前 Carbon 的炉速前置补丁在调用其核心倍率方法时引用 `BaseNetworkable.get_prefabID()`，当前 Rust 程序集提供的是同名 `uint` 字段。即使两个 Carbon 全局炉速倍率都为默认禁用值 `-1`，该核心方法的调用仍会因绑定旧接口而失败，原版 `RunJob` 无法继续。已升级炉具走 FurnaceProgression 的独立队列，所以本次仍可加工。
+
+上线独立实现的 `CarbonOvenQueueCompatibility` 0.1.0。它在服务器初始化时核对已验证的 Carbon 核心与钩子程序集 MVID、Rust 接口形状和两项实际倍率值，仅移除那个已识别的前置补丁。先将现有原版队列的计时归零，避免恢复时按故障持续时间集中补算。运行于当前进程，不替换框架二进制。下一次正常启动仍由脚本重新校验该组合，未实测冷启动。更新 Carbon 后应核查新版能独立加工，再移除兼容脚本。卸载脚本不重新装回报错补丁。
+
+当前 DLL 编译通过，2026-11-28 01:15:32 热加载成功，重置 4 个队列时钟。实际场景观察到工业大炉从 100 铁矿降至 68、产出 32 铁片；炼油机从 100 原油降至 94、产出 18 低品燃料，且双方木头都在减少。FurnaceProgression 仍就绪、无存储故障，保有 5 条设施记录及 10 条操作记录。未重启服务器、改升级档案或投放测试物品。当前 Rust 原生 IL 7 项契约检查、FurnaceProgression 173 项方法/真实文件检查也通过。
