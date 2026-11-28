@@ -21,7 +21,7 @@ class Plugin{public bool Throws;public int Calls;public object Call(string name,
 class Test{
  const string Name="HeliChallenge";static long Now=>1000;
  string StatePath=>Path.Combine(Interface.Oxide.DataDirectory,Name+".json");StoredState state;RecordJournal lootJournal;
- bool stateStorageFailed,rewardsStopped,ready,heliRewardScheduled;int heliRewardFrame=-1,heliRewardProcessed;double heliRewardMaxSliceMs;readonly System.Diagnostics.Stopwatch heliRewardClock=new System.Diagnostics.Stopwatch();object settlingCrash;
+ bool stateStorageFailed,rewardsStopped,ready,heliRewardScheduled;int heliRewardFrame=-1,heliRewardProcessed,heliRewardBudgetDenials;double heliRewardMaxSliceMs,heliRewardWorkMs,heliRewardLastEndMs,heliRewardMaxWaitMs;readonly System.Diagnostics.Stopwatch heliRewardClock=new System.Diagnostics.Stopwatch();object settlingCrash;
  Dictionary<string,object> nativeLootBatch=new();Queue<HeliRewardWork>heliRewards=new();HashSet<ulong>heliRewardsQueued=new();
  class Settings{public int LifetimeSeconds=3600;}Settings settings=new();class Crash{public float Expires;}List<Crash>crashes=new();int kept,retires;void Retire(Flight f){retires++;f.Retiring=true;}void KeepNearOwner(Flight f){kept++;}
  Plugin OilRigCards=new(),ZaoPills=new();int fills,snapshots;Dictionary<int,int>fillsPerFrame=new();
@@ -66,6 +66,26 @@ class Test{
 
  {
  Interface.Oxide.DataDirectory=Path.Combine(args[0],"flight-sweep");Directory.CreateDirectory(Interface.Oxide.DataDirectory);var fleet=Boot();for(int i=0;i<64;i++)fleet.state.Flights.Add(new Flight{Id="f-"+i,Owner=10,Tier="easy",Started=Now});fleet.SaveState();fleet.CheckFlights();Check(fleet.kept==0&&fleet.timer.jobs.Count==1,"periodic flight entry defers the entire bounded fleet");fleet.timer.Step();Check(fleet.kept==1,"one shared frame redirects at most one helicopter");fleet.timer.Step(false);Check(fleet.kept==1,"duplicate same-frame continuation does not redirect again");fleet.timer.Drain();Check(fleet.kept==64&&fleet.flightSweep==null,"all64 active helicopters eventually checked");fleet.CheckFlights();RewardFrameBudget.TryTake(Time.frameCount+1);fleet.timer.Step();Check(fleet.kept==64,"reward work from another plugin delays flight AI");fleet.timer.Drain();Check(fleet.kept==128,"competition preserves every flight check");fleet.CheckFlights();fleet.rewardsStopped=true;fleet.timer.Drain();Check(fleet.kept==128&&fleet.flightSweep==null,"unload invalidates queued native redirection");
+ }
+ {
+ Interface.Oxide.DataDirectory=Path.Combine(args[0],"contended-rewards");
+ Directory.CreateDirectory(Interface.Oxide.DataDirectory);
+ var contended=Boot();
+ var crates=Enumerable.Range(1,128).Select(id=>Crate(contended,(ulong)id)).ToArray();
+ contended.settlingCrash=new object();
+ foreach(var crate in crates)contended.SaveHeliClaim(crate.net.ID.Value,contended.ClaimFor(crate));
+ contended.settlingCrash=null;contended.CommitHeliLootBatch();
+ foreach(var crate in crates)contended.QueueHeliReward(crate,contended.ClaimFor(crate));
+ int frames=0,ordinaryGrants=0;
+ while(contended.timer.jobs.Count>0&&frames<256){
+   bool ordinary=RewardFrameBudget.TryTake(Time.frameCount+1);int fillsBeforeFrame=contended.fills;
+   contended.timer.Step();frames++;
+   if(ordinary)ordinaryGrants++;
+   Check(contended.fills-fillsBeforeFrame+(ordinary?1:0)==1,"one shared operation per contended frame");
+ }
+ Check(frames==256&&ordinaryGrants==128&&contended.heliRewardBudgetDenials==128&&contended.heliRewards.Count==0,"both groups progress under continuous ordinary demand");
+ var reopened=Boot();
+ Check(crates.All(c=>c.Filled==1&&c.Opened==1&&!reopened.ClaimFor(c).Pending&&reopened.CanLootEntity(outsider,c) is bool denied&&!denied),"eight maximum-tier queues finish once and remain private after journal replay");
  }
  Console.WriteLine("PASS: "+checks+" production helicopter migration/metadata/native-batch/queue/failure checks with real temporary files");}
 }

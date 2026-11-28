@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("HeliChallenge", "OWALabuy", "0.2.12")]
+    [Info("HeliChallenge", "OWALabuy", "0.2.13")]
     [Description("Player summoned PVE patrol helicopter challenges.")]
     public class HeliChallenge : RustPlugin
     {
@@ -221,6 +221,7 @@ namespace Oxide.Plugins
         private void Unload()
         {
             ready = false; rewardsStopped = true; heliRewards.Clear(); heliRewardsQueued.Clear();
+            RewardFrameBudget.CancelHeliRewardWait();
             rocketHarmony?.UnpatchAll(RocketPatchId);
             rocketHarmony = null;
             firingRocketOwner = null;
@@ -980,8 +981,8 @@ namespace Oxide.Plugins
         private readonly Queue<HeliRewardWork> heliRewards = new Queue<HeliRewardWork>();
         private readonly HashSet<ulong> heliRewardsQueued = new HashSet<ulong>();
         private bool heliRewardScheduled;
-        private int heliRewardFrame = -1, heliRewardProcessed;
-        private double heliRewardMaxSliceMs;
+        private int heliRewardFrame = -1, heliRewardProcessed, heliRewardBudgetDenials;
+        private double heliRewardMaxSliceMs, heliRewardWorkMs, heliRewardLastEndMs, heliRewardMaxWaitMs;
         private readonly System.Diagnostics.Stopwatch heliRewardClock = new System.Diagnostics.Stopwatch();
         private void QueueHeliReward(LootContainer crate, LootClaim claim)
         {
@@ -989,20 +990,39 @@ namespace Oxide.Plugins
             if (heliRewardsQueued.Contains(crate.net.ID.Value)) return;
             if (heliRewards.Count >= 512) { stateStorageFailed = true; ready = false; PrintError("Helicopter reward queue capacity exceeded."); return; }
             heliRewardsQueued.Add(crate.net.ID.Value); heliRewards.Enqueue(new HeliRewardWork { Crate = crate, Claim = claim });
-            if (!heliRewardScheduled) { heliRewardScheduled = true; heliRewardProcessed = 0; heliRewardMaxSliceMs = 0; heliRewardClock.Restart(); timer.Once(0.01f, ContinueHeliRewards); }
+            if (!heliRewardScheduled)
+            {
+                heliRewardScheduled = true;
+                heliRewardProcessed = heliRewardBudgetDenials = 0;
+                heliRewardMaxSliceMs = heliRewardWorkMs = heliRewardLastEndMs = heliRewardMaxWaitMs = 0;
+                heliRewardClock.Restart();
+                timer.Once(0.01f, ContinueHeliRewards);
+            }
         }
         private void ContinueHeliRewards()
         {
             if (rewardsStopped || stateStorageFailed || !ready)
-            { heliRewards.Clear(); heliRewardsQueued.Clear(); heliRewardScheduled = false; return; }
-            if (heliRewards.Count == 0) { heliRewardScheduled = false; return; }
-            if (heliRewardFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { timer.Once(0.01f, ContinueHeliRewards); return; }
-            heliRewardFrame = Time.frameCount;
+            {
+                heliRewards.Clear(); heliRewardsQueued.Clear(); heliRewardScheduled = false;
+                RewardFrameBudget.CancelHeliRewardWait();
+                return;
+            }
+            if (heliRewards.Count == 0) { heliRewardScheduled = false; RewardFrameBudget.CancelHeliRewardWait(); return; }
+            int frame = Time.frameCount;
+            if (heliRewardFrame == frame) { timer.Once(0.01f, ContinueHeliRewards); return; }
+            if (!RewardFrameBudget.TryTakeHeliReward(frame))
+            {
+                heliRewardBudgetDenials++;
+                timer.Once(0.01f, ContinueHeliRewards);
+                return;
+            }
+            heliRewardFrame = frame;
+            double started = heliRewardClock.Elapsed.TotalMilliseconds;
+            heliRewardMaxWaitMs = Math.Max(heliRewardMaxWaitMs, started - heliRewardLastEndMs);
             var work = heliRewards.Dequeue(); var crate = work.Crate; var claim = work.Claim;
             if (crate != null && crate.net != null) heliRewardsQueued.Remove(crate.net.ID.Value);
             if (crate != null && !crate.IsDestroyed && ReferenceEquals(ClaimFor(crate), claim) && crate.OwnerID == claim.Owner && claim.Pending)
             {
-                var clock = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
                     FillCustomLoot(crate, claim.Tier);
@@ -1019,13 +1039,17 @@ namespace Oxide.Plugins
                 catch (Exception ex) { PrintWarning("Helicopter reward input stopped, no replay: " + ex.Message); }
                 claim.Pending = false;
                 if (SaveHeliClaim(crate.net.ID.Value, claim)) ExtinguishChallengeCrate(crate);
-                heliRewardProcessed++; heliRewardMaxSliceMs = Math.Max(heliRewardMaxSliceMs, clock.Elapsed.TotalMilliseconds);
+                heliRewardProcessed++;
             }
+            heliRewardLastEndMs = heliRewardClock.Elapsed.TotalMilliseconds;
+            double sliceMs = heliRewardLastEndMs - started;
+            heliRewardWorkMs += sliceMs;
+            heliRewardMaxSliceMs = Math.Max(heliRewardMaxSliceMs, sliceMs);
             if (heliRewards.Count > 0) timer.Once(0.01f, ContinueHeliRewards);
             else
             {
                 heliRewardScheduled = false;
-                Puts($"Helicopter reward settlement complete: {heliRewardProcessed} crates, max slice {heliRewardMaxSliceMs:F1} ms, elapsed {heliRewardClock.Elapsed.TotalMilliseconds:F0} ms.");
+                Puts($"Helicopter reward settlement complete: {heliRewardProcessed} crates, max slice {heliRewardMaxSliceMs:F1} ms, elapsed {heliRewardLastEndMs:F0} ms, work {heliRewardWorkMs:F1} ms, max wait {heliRewardMaxWaitMs:F1} ms, budget denials {heliRewardBudgetDenials}.");
             }
         }
 
@@ -1302,11 +1326,25 @@ private sealed class RecordJournal
 // Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
 private static class RewardFrameBudget
 {
+    private const int Ordinary = 0, HeliReward = 1, LastGranted = 2;
+    private const uint WaitLeaseFrames = 8;
     private static int[] slot;
-    public static bool TryTake(int frame)
+    private static long[] turns;
+
+    public static bool TryTake(int frame) => TryTake(frame, Ordinary);
+    public static bool TryTakeHeliReward(int frame) => TryTake(frame, HeliReward);
+
+    public static void CancelHeliRewardWait()
+    {
+        if (turns != null) turns[HeliReward] = -1;
+    }
+
+    private static bool TryTake(int frame, int lane)
     {
         if (slot == null)
         {
+            // Keep the original slot during rolling upgrades so old consumers
+            // still share the same one-grant-per-frame ceiling.
             const string key = "owalabuy.rustserver.reward-frame-budget.v1";
             slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
             if (slot == null || slot.Length != 1)
@@ -1315,8 +1353,28 @@ private static class RewardFrameBudget
                 System.AppDomain.CurrentDomain.SetData(key, slot);
             }
         }
-        if (slot[0] == frame) return false;
+        if (turns == null)
+        {
+            const string key = "owalabuy.rustserver.reward-frame-turns.v1";
+            turns = System.AppDomain.CurrentDomain.GetData(key) as long[];
+            if (turns == null)
+            {
+                turns = new long[] { -1, -1, -1 };
+                System.AppDomain.CurrentDomain.SetData(key, turns);
+            }
+        }
+        long otherWait = turns[1 - lane];
+        bool otherWaiting = otherWait >= 0 && unchecked((uint)(frame - (int)otherWait)) <= WaitLeaseFrames;
+        // A denied group gets the next turn after the previous winner. A short
+        // lease releases the turn if its queue stops calling back.
+        if (slot[0] == frame || (turns[LastGranted] == lane && otherWaiting))
+        {
+            turns[lane] = unchecked((uint)frame);
+            return false;
+        }
         slot[0] = frame;
+        turns[LastGranted] = lane;
+        turns[lane] = -1;
         return true;
     }
 }
