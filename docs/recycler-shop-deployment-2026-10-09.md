@@ -27,3 +27,13 @@ GUIShop与ExtendedRecycler完整源码对当前Rust/Carbon程序集编译通过�
 2026-10-09 20:38（Asia/Shanghai）备份 `backups/recycler-shop-20261009T123836Z/` 后增量写入商品、经营补给、制作开关及中英文提示，只更新分解机指南的12个字段；配置写入前校验未发生并行更新。运行源与上次提交一致后替换并热加载，原始配置/源码与新增只读状态命令前的中间源码均保留备份。未重启、清档或修改玩家账户、机器及额度数据。GUIShop为旧商品补充默认空ItemProvider字段，其他商品数值及设置比较不变；清包配置哈希不变。运行核查 `catalog=180 errors=0`（包含供应插件生成/身份探针）、`ready=True healthy=True default_access=True defaults=121 pending=0`；`recycler.status` 确认 `craft_enabled=False personal=True owner_only=True teammates=True item_skin=1594245394`；`serverinfo.status` 确认指南启用、7分类21页。三种语言停用提示和12个指南字段逐项核查，其他指南配置保持。新增 `recycler.status` 仅管理员/服务器可调用，用于只读核查制作和收回设置。
 
 技术核查不等于客户端验收。仍需普通玩家实际购买、扣币、放置转换、本人/队友收回、旧机器兼容、手动回收耐久折价、背包满及中英文提示。既有机器库存可在新价下手动变现，属于有限存量；不自动删除旧机器或补偿旧材料，长期取得成本已改为商店购买。
+
+
+## 2026-11-30 钢门主背包回收误拦
+
+服主反馈钢门不能回收；21:46:35日志为 `Player equipment has not completed native held initialization`，但运行 ready/healthy=true、bankHeld=false、pending=0。真实 GUIShop 的 Armored Door 已启用回收、单价3猫币、允许旧品和装饰皮肤，未因权限或售价关闭。只读原生定义诊断确认单钢门、单铁门、双钢门均使用 ItemModEntity(playerOnlyEntity=true)和完全相同的 `assets/prefabs/tools/planner/building_planner.entity.prefab`；该实体是放置工具，在主背包未生成不代表有未保存弹药。此前把所有缺失 playerOnlyEntity 都当成武器状态缺失，导致门被错误拒绝。先前建议拿到快捷栏仅是临时规避，不能替代修复。
+
+0.3.8仅对原生放置工具的精确prefab路径允许 held为空；其他缺失/未知装备定义仍拒绝，已有实体照常保存并核对UID、payload和弹药。不按物品名称直接放行，不改价格、耐久折价、皮肤权限、到账先后或账本。新增生产回收全流程测试覆盖三种门在主背包无放置工具时正常扣物和到账、门名但未知装备prefab仍拒绝，原未初始化装备与弹药/回调替换测试保留。诊断及部署详情、验证状态见后续补记。
+
+
+验证：安装的Rust/Carbon DLL完整编译0错误，94项回收行为及348项托管/银行检查通过，仓库检查通过。部署前核实 pending=0、运行源码与仓库旧版逐字节一致，卸载后将源码、配置、全部回收账本及托管目录备份至 `backups/recycle-door-investigation-20261130/before-deploy/`，原子替换并加载0.3.8。服务回读 ready/healthy=true、bankObserver/bankProtocol=true、bankPatches=reviewed、pending=0，原18份托管回执保留。只读定义诊断已卸载且运行源码删除；未清币、删交易记录或生成测试门混入经济。实际玩家钢门回收及耐久折价到账仍待复试，不把替身测试或加载成功称为实机交易验收。

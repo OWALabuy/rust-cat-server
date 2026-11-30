@@ -20,7 +20,7 @@ namespace Oxide.Plugins{
 }
 public struct ItemId{public ulong Value;public ItemId(ulong v){Value=v;}}public struct ItemContainerId{}public struct NetworkableId{public ulong Value;}
 public enum ItemCategory{Weapon,Attire,Misc}
-public class ItemMod{public virtual void OnParentChanged(Item i){}}public class ItemModEntity:ItemMod{public bool playerOnlyEntity;}public class ItemModSound:ItemMod{}
+public class ItemMod{public virtual void OnParentChanged(Item i){}}public class GameObjectRef{public string resourcePath;}public class ItemModEntity:ItemMod{public bool playerOnlyEntity;public GameObjectRef entityPrefab;}public class ItemModSound:ItemMod{}
 public class ItemDefinition{public ItemDefinition isRedirectOf;public ItemCategory category;public string shortname;public int stackable=128;public int itemid=>ItemManager.DefinitionId(this);public ItemMod[] itemMods=Array.Empty<ItemMod>();public Cond condition=new Cond();public class Cond{public float max=100;}}
 public class BaseNetworkable{public class SaveInfo{public bool forDisk;public ProtoBuf.Entity msg;}}
 public class NetIdentity{static ulong next=1000;public NetworkableId ID=new NetworkableId{Value=next++};}public class BaseEntity:BaseNetworkable{public NetIdentity net=new NetIdentity();public uint prefabID=1;public static HashSet<BaseEntity> saveList=new HashSet<BaseEntity>();public bool IsDestroyed;public static Action<BaseEntity> BeforeEntitySave;public virtual void Save(SaveInfo s){BeforeEntitySave?.Invoke(this);s.msg.asset=new ProtoBuf.HeldState{Kind=GetType().Name};}}

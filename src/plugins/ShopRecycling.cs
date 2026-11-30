@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.3.7")]
+    [Info("Shop Recycling", "OWALabuy", "0.3.8")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -1194,7 +1194,10 @@ namespace Oxide.Plugins
                     throw new Exception("Unsupported escrow parent callback: " + mod.GetType().FullName);
             }
             var held = item.GetHeldEntity();
-            if (held == null && item.info.itemMods != null && item.info.itemMods.OfType<ItemModEntity>().Any(mod => mod.playerOnlyEntity))
+            // The native building planner is a transient placement tool for doors/deployables.
+            // Its absence in a backpack does not hide item-owned ammunition or equipment state.
+            if (held == null && item.info.itemMods != null && item.info.itemMods.OfType<ItemModEntity>().Any(mod =>
+                mod.playerOnlyEntity && mod.entityPrefab?.resourcePath != "assets/prefabs/tools/planner/building_planner.entity.prefab"))
                 throw new Exception("Player equipment has not completed native held initialization.");
             EscrowAmmo saved = null;
             if (held is BaseProjectile gun)
