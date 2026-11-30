@@ -37,6 +37,11 @@ def prepare(current,catalog):
   cat=categories.setdefault(name,copy.deepcopy(cat_template))
   cat.update({'DisplayName':name,'EnabledCategory':True,'Permission':'','Currency':'','EnableNPC':False,'NPCId':'','NpcIds':[],
    'Items':keys+extras,'Description':('余额：{0} 猫币。农牧产物和加工品可手动批量出售，默认清包保留。' if name=='农业收购' else '余额：{0} 猫币。仅回收无皮肤的原版茶，插件药品请在药品分类出售；默认清包保留。' if name=='原版茶回收' else '余额：{0} 猫币。成品药可购买或手动批量出售；亚硝酸钠、碎玻璃仅购买。默认清包保留，华子按剩余口数折价。' if name=='药品' else '余额：{0} 猫币。家园设施、照明与装饰品。' if name=='经营补给' else '余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。')})
+ # Retired native definitions remain documented, but cannot reappear through legacy category extras.
+ retired={row['shortname'] for row in catalog.get('retired_items',[])}
+ retired_keys={key for key,value in items.items() if value.get('Shortname') in retired}
+ for key in retired_keys:items[key]['EnableBuy']=False;items[key]['EnableSell']=False
+ for category in categories.values():category['Items']=[key for key in category['Items'] if key not in retired_keys]
  result['Safe recycling item keys']=safe
  result['Enable Shop Sell All Button']=True
  # Legacy or deferred rows must not silently restore quotas.

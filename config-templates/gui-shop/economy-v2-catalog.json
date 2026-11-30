@@ -1,5 +1,5 @@
 {
-  "version": 13,
+  "version": 14,
   "items": [
     {
       "shortname": "scrap",
@@ -1665,16 +1665,6 @@
       "any_skin": true
     },
     {
-      "shortname": "basicblueprintfragment",
-      "name": "Basic Blueprint Fragment",
-      "group": "组件",
-      "sell": 1.0,
-      "cleanup": false,
-      "durability": false,
-      "itemid": -143481979,
-      "any_skin": false
-    },
-    {
       "shortname": "batteringram",
       "name": "Battering Ram",
       "group": "武器",
@@ -1844,17 +1834,6 @@
       "durability": true,
       "itemid": -295829489,
       "any_skin": true
-    },
-    {
-      "shortname": "advancedblueprintfragment",
-      "name": "Advanced Blueprint Fragment",
-      "group": "组件",
-      "sell": 20.0,
-      "cleanup": false,
-      "durability": false,
-      "itemid": -1896395719,
-      "any_skin": false,
-      "disable_buy": true
     },
     {
       "shortname": "box.repair.bench",
@@ -4337,6 +4316,31 @@
       "itemid": -1331212963,
       "any_skin": false,
       "cleanup": false
+    }
+  ],
+  "retired_items": [
+    {
+      "shortname": "basicblueprintfragment",
+      "name": "Basic Blueprint Fragment",
+      "group": "组件",
+      "sell": 1.0,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -143481979,
+      "any_skin": false,
+      "reason": "当前Rust已移除原生物品定义，停用买卖入口，不替换为其他物资。"
+    },
+    {
+      "shortname": "advancedblueprintfragment",
+      "name": "Advanced Blueprint Fragment",
+      "group": "组件",
+      "sell": 20.0,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -1896395719,
+      "any_skin": false,
+      "disable_buy": true,
+      "reason": "当前Rust已移除原生物品定义，停用买卖入口，不替换为其他物资。"
     }
   ]
 }

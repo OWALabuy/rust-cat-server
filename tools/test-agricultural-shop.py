@@ -58,7 +58,7 @@ class Tests{
  static object Get(object x,string n)=>x.GetType().GetField(n,flags).GetValue(x);
  static void Check(bool x,string n){if(!x)throw new Exception(n);checks++;}
  static object Nested(string n)=>Activator.CreateInstance(typeof(Oxide.Plugins.ShopRecycling).GetNestedType(n,BindingFlags.NonPublic),true);
- static Item Add(BasePlayer p,ShopItem r,int amount=1,ItemContainer target=null){var i=ItemManager.Create(new ItemDefinition{shortname=r.Shortname,itemid=r.ItemId},amount);i.skin=r.SkinId;if(r.AllowNativeFrequencyMetadata){i.info.Frequency=new ItemModSetFrequency();i.instanceData=new ProtoBuf.Item.InstanceData{dataInt=-1};}if(r.AllowNativeFoodMetadata){i.info.Spoiling=new ItemModFoodSpoiling();i.instanceData=new ProtoBuf.Item.InstanceData{dataFloat=48*3600};}i.MoveToContainer(target??p.inventory.containerMain);return i;}
+ static Item Add(BasePlayer p,ShopItem r,int amount=1,ItemContainer target=null){var i=ItemManager.Create(new ItemDefinition{shortname=r.Shortname,itemid=r.ItemId},amount);i.skin=r.SkinId;if(r.AllowNativeFrequencyMetadata){i.info.Frequency=new ItemModSetFrequency();i.instanceData=new ProtoBuf.Item.InstanceData{dataInt=-1};}if(r.AllowNativeFoodMetadata){i.info.Spoiling=new ItemModFoodSpoiling();i.info.itemMods=new ItemMod[]{i.info.Spoiling};i.instanceData=new ProtoBuf.Item.InstanceData{dataFloat=48*3600};}i.MoveToContainer(target??p.inventory.containerMain);return i;}
  static void Main(string[] args){
  var catalog=JObject.Parse(File.ReadAllText(args[0]));var defaults=catalog["items"].OfType<JObject>().Where(r=>r["cleanup"].Value<bool>()).Select(r=>(string)r["shortname"]).ToList();
  var rows=catalog["items"].OfType<JObject>().Where(r=>new[]{"农牧产物","农业加工","原版茶","农业沿用试价"}.Contains((string)r["group"])).ToList();
@@ -70,9 +70,9 @@ class Tests{
   if(!shop._config.ShopCategories.ContainsKey(category))shop._config.ShopCategories[category]=new ShopCategory();shop._config.ShopCategories[category].Items.Add(key);
  }
  var p=new Oxide.Plugins.ShopRecycling();var settings=Nested("Settings");Set(settings,"Enabled",true);Set(settings,"DefaultSellShortnames",defaults);Set(p,"settings",settings);
- Oxide.Core.Interface.Oxide.DataDirectory=args[1];
+ Oxide.Core.Interface.Oxide.DataDirectory=args[1];ConVar.Server.rootFolder=args[1];
  var gui=new Plugin{Api=(n,a)=>n=="GetRecyclingOffer"?(object)shop.GetRecyclingOffer((BasePlayer)a[0],(Item)a[1],(string)a[2],(string)a[3]):n=="GetRecyclingContainers"?new List<ItemContainer>{player.inventory.containerMain}:n=="CanRecyclingCredit"?(object)true:null};Set(p,"GUIShop",gui);
- var eco=new Plugin{Api=(n,a)=>{if(n=="Balance")return balance;if(n=="Deposit"){deposits++;if(failDeposit)return false;balance=Math.Round(balance+(double)a[1],2);return true;}if(n=="SaveData"){File.WriteAllText(Path.Combine(args[1],"Economics.json"),JsonConvert.SerializeObject(new{Balances=new Dictionary<string,double>{{player.UserIDString,balance}}}));}return null;}};Set(p,"Economics",eco);Call(p,"LoadDefaultMessages");Call(p,"Init");Call(p,"OnServerInitialized");
+ var eco=new Plugin{Api=(n,a)=>{if(n=="Balance")return balance;if(n=="Deposit"){deposits++;if(failDeposit)return false;balance=Math.Round(balance+(double)a[1],2);return true;}if(n=="OnServerSave"){File.WriteAllText(Path.Combine(args[1],"Economics.json"),JsonConvert.SerializeObject(new{Balances=new Dictionary<string,double>{{player.UserIDString,balance}}}));}return null;}};Set(p,"Economics",eco);Call(p,"LoadDefaultMessages");Call(p,"Init");Call(p,"OnServerInitialized");
  foreach(var row in rows){string key=(string)row["name"],cat=(string)row["group"]=="原版茶"?"原版茶回收":"农业收购";var r=shop._config.ShopItems[key];var i=Add(player,r,2);
   var offer=shop.GetRecyclingOffer(player,i,key,cat);Check(offer!=null&&(double)offer["price"]==r.SellPrice,key+" canonical native identity and configured price");
   Check((int)Call(p,"CountSellable",player,key)==2,key+" bulk count follows quote");
@@ -94,7 +94,7 @@ class Tests{
  Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")!=null,"native fresh milk expiry accepted");timer.refrigeratedSeconds=4*3600;timer.dataFloat=24*3600;Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")!=null,"native cold-stored milk remains sellable");
  foreach(float bad in new[]{0f,-1f,48*3600+1f,float.NaN,float.PositiveInfinity}){timer.dataFloat=bad;Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")==null,"invalid spoilage timer "+bad);}timer.dataFloat=24*3600;
  foreach(float bad in new[]{-1f,float.NaN,float.PositiveInfinity}){timer.refrigeratedSeconds=bad;Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")==null,"invalid cold-storage timer "+bad);}timer.refrigeratedSeconds=3600;
- timer.dataInt=3;Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")==null,"plugin integer metadata rejected on food");timer.dataInt=0;timer.blueprintAmount=1;Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")==null,"blueprint metadata rejected on food");timer.blueprintAmount=0;timer.subEntity=new ProtoBuf.Item.NetworkId{Value=5};Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")==null,"linked-entity metadata rejected on food");timer.subEntity=default(ProtoBuf.Item.NetworkId);
+ timer.dataInt=3;Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")==null,"plugin integer metadata rejected on food");timer.dataInt=0;timer.blueprintAmount=1;Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")==null,"blueprint metadata rejected on food");timer.blueprintAmount=0;timer.subEntity=new NetworkableId{Value=5};Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")==null,"linked-entity metadata rejected on food");timer.subEntity=default(NetworkableId);
  normalMilk.instanceData=null;Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")==null,"native expiring food missing timer fails closed");normalMilk.instanceData=timer;normalMilk.info.Spoiling=null;Check(shop.GetRecyclingOffer(player,normalMilk,milk.DisplayName,"农业收购")==null,"configured metadata allowance requires actual native spoil component");normalMilk.info.Spoiling=new ItemModFoodSpoiling();
  Check(Call(p,"SellSingle",player,"农业收购",milk.DisplayName,2)==null&&normalMilk.amount==3&&balance==2&&timer.dataFloat==24*3600&&timer.refrigeratedSeconds==3600,"partial milk sale preserves original native timers");normalMilk.Remove();balance=0;deposits=0;
 
@@ -109,7 +109,7 @@ class Tests{
  charge.info.itemid++;Check(shop.GetRecyclingOffer(player,charge,c4.DisplayName,null)==null,"wrong native C4 ID protected");charge.info.itemid=c4.ItemId;
  rf.blueprintTarget=1;Check(shop.GetRecyclingOffer(player,charge,c4.DisplayName,null)==null,"C4 blueprint metadata protected");rf.blueprintTarget=0;
  rf.blueprintAmount=1;Check(shop.GetRecyclingOffer(player,charge,c4.DisplayName,null)==null,"C4 blueprint amount protected");rf.blueprintAmount=0;
- rf.subEntity=new ProtoBuf.Item.NetworkId{Value=2};Check(shop.GetRecyclingOffer(player,charge,c4.DisplayName,null)==null,"C4 linked entities protected");rf.subEntity=default(ProtoBuf.Item.NetworkId);
+ rf.subEntity=new NetworkableId{Value=2};Check(shop.GetRecyclingOffer(player,charge,c4.DisplayName,null)==null,"C4 linked entities protected");rf.subEntity=default(NetworkableId);
  foreach(float f in new[]{1f,float.NaN,float.PositiveInfinity}){rf.dataFloat=f;Check(shop.GetRecyclingOffer(player,charge,c4.DisplayName,null)==null,"C4 extra float data protected");}rf.dataFloat=0;
  rf.refrigeratedSeconds=1;Check(shop.GetRecyclingOffer(player,charge,c4.DisplayName,null)==null,"C4 extra timer protected");rf.refrigeratedSeconds=0;
  charge.info.Frequency=null;Check(shop.GetRecyclingOffer(player,charge,c4.DisplayName,null)==null,"C4 requires native frequency component");charge.info.Frequency=new ItemModSetFrequency();
@@ -164,8 +164,11 @@ def main():
     spec = importlib.util.spec_from_file_location('recycling_fixtures', ROOT / 'tools/test-shop-recycling.py')
     fixtures = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fixtures)
-    stubs = fixtures.STUBS.replace('public int stackable=128;', 'public ItemModFoodSpoiling Spoiling;public ItemModSetFrequency Frequency;public T GetComponent<T>() where T:class=>(Spoiling as T)??(Frequency as T);public int itemid;public int stackable=128;')
-    stubs += '\npublic class ItemModSetFrequency{}public class ItemModFoodSpoiling{public float TotalSpoilTimeHours=48;}\nnamespace ProtoBuf{public class Item{public class InstanceData{public int dataInt,blueprintTarget,blueprintAmount;public NetworkId subEntity;public float dataFloat,refrigeratedSeconds;}public struct NetworkId{public ulong Value;}}}\n'
+    stubs = fixtures.STUBS.replace('public int itemid=>ItemManager.DefinitionId(this);', 'public int itemid;')
+    stubs = stubs.replace('public int stackable=128;', 'public ItemModFoodSpoiling Spoiling;public ItemModSetFrequency Frequency;public T GetComponent<T>() where T:class=>(Spoiling as T)??(Frequency as T);public int stackable=128;')
+    stubs = stubs.replace('public class Item:IDisposable{', 'public class Item:IDisposable{public class InstanceData{public int dataInt,blueprintTarget,blueprintAmount;public NetworkableId subEntity;public float dataFloat,refrigeratedSeconds;}')
+    stubs = stubs.replace('public static Item Create(ItemDefinition d,int n){', 'public static Item Create(ItemDefinition d,int n){definitions[d.itemid]=d;')
+    stubs += '\npublic class ItemModSetFrequency{}\n'
     source = (ROOT / 'src/third-party/gui-shop/GUIShop.cs').read_text()
     methods = '\n'.join(member(source, s) for s in (
         'private static bool RecyclingSkinMatches(', 'private static bool RecyclingMetadataMatches(', 'private bool RequiresSafeRecycling(', 'private Dictionary<string, object> GetRecyclingOffer('))
@@ -193,6 +196,13 @@ def main():
     second, again = prepare(prepared, catalog)
     assert prepared == second and cleanup == again
     assert len(cleanup['DefaultSellShortnames']) == 122
+    for retired in catalog.get('retired_items', []):
+        for key, product in prepared['Shop - Shop List'].items():
+            if product.get('Shortname') != retired['shortname']:
+                continue
+            assert not product['EnableBuy'] and not product['EnableSell']
+            assert key not in prepared['Safe recycling item keys']
+            assert all(key not in category['Items'] for category in prepared['Shop - Shop Categories'].values())
     for row in rows:
         key = row.get('shop_key', row['name'])
         product = prepared['Shop - Shop List'][key]

@@ -37,3 +37,21 @@ GUIShop与ExtendedRecycler完整源码对当前Rust/Carbon程序集编译通过�
 
 
 验证：安装的Rust/Carbon DLL完整编译0错误，94项回收行为及348项托管/银行检查通过，仓库检查通过。部署前核实 pending=0、运行源码与仓库旧版逐字节一致，卸载后将源码、配置、全部回收账本及托管目录备份至 `backups/recycle-door-investigation-20261130/before-deploy/`，原子替换并加载0.3.8。服务回读 ready/healthy=true、bankObserver/bankProtocol=true、bankPatches=reviewed、pending=0，原18份托管回执保留。只读定义诊断已卸载且运行源码删除；未清币、删交易记录或生成测试门混入经济。实际玩家钢门回收及耐久折价到账仍待复试，不把替身测试或加载成功称为实机交易验收。
+
+
+## 2026-11-30 回收兼容性扩展核查
+
+服主要求不能只修钢门，需要检查大更新后的其他回收物品。本轮范围为GUIShop全部363个EnableSell目录行、314个安全回收键、当前原生定义/皮肤重定向、原生托管回调、食品/频率元数据、武器弹药与附件及现有自定义物品提供器；不将商店核查写成全服所有插件均兼容。只读分批扫描覆盖361个现存匹配定义，记录模块和prefab实际类型，分片最多8定义/1.5ms检查预算，实际最大片0.779ms附近；初始化配置读取约150ms另计，不视为分片内耗时。扫描和隔离物品结果保存在忽略目录 `backups/recycling-compatibility-20261130/`。
+
+实际创建314种配置物品进行隔离探测（含32种药品、4档油井卡、分解机）：物品只进入私有临时容器，不给玩家、不执行Deposit或购买，逐项调用生产GetRecyclingOffer、InspectEscrowTree、NativePayload/TreeBody，再真实SetParent并比较完整物品树，最后清理物品和容器。修复前所有现存物品报价均通过，但39种食品的ItemModFoodSpoiling、夜视仪的ItemModActionContainerChange和医疗针的未创建playerOnlyEntity分别被托管检查拦住；2种旧蓝图碎片无法创建。此探测执行真实Unity/Rust接口，仍不是玩家交易付款或崩溃恢复验收。
+
+0.3.9修正：原生食物回调经当前安装IL追踪，只刷新冷藏标志/显示，不改数量或保鲜时间；托管容器保留同一playerOwner，食品位置/冷藏判定与来源玩家一致，完整元数据比较保留。夜视仪仅允许精确原生容器动作图中最多8个IsOn=false开关，不允许其他动作或开启动作；比较副本仅对原生夜视仪itemid消除该自动关闭位，原始Payload保留完整flags，电量/耐久、其他flags和物品树仍严格比较。医疗针仅按精确原生shortname及MedicalTool prefab允许手持实体暂缺；枪械、喷火器、电锯仍保存弹药和完整原生实体，未知回调/缺失装备继续拒绝。食品保鲜时间、冷藏时长、C4频率和自定义药品身份不放宽。
+
+失效目录：Basic/Advanced Blueprint Fragment的原生定义已移除，转入配表retired_items保留历史值和原因，生成器及运行配置停用买卖并移出分类，不替换物资、不改原价或默认清包122项。另发现未出现在任何启用分类的Dual 50 Cal Turret旧ItemId不同于当前原生定义，未开放或改动该历史隐藏商品；不能据此声称所有未开放旧商品都已修复。补充了农业测试夹具的当前原生回调、实例数据类型及实际OnServerSave保存接口，避免旧夹具无法执行生产托管流程。
+
+
+部署与复测：完整本机API编译0错误，94项基础行为、357项托管/银行、1,243项农业身份与交易、65项实际Mono原生观察器/完整protobuf、69项恢复队列及6项真实检查点检查通过，共1,834项。回归涵盖食品冷藏/保鲜时间、部分出售/余额失败、频率/C4与插件物品保护、皮肤重定向、原生弹药/附件、NVG比较仅忽略自动关机位而原始payload完整保留。农业夹具补到当前保存协议后才计通过，未以旧夹具编译失败或将保存替换为成功充当验证。
+
+在pending=0时卸载回收与GUIShop，核对旧运行源与仓库一致后，将两插件源码、配置、所有回收账本/托管数据备份至上述目录的 `before-deploy/`。运行配置只停用两个移除定义的商品及移出相关安全列表/分类；加载后逐条确认其他商品配置完全相等、ShopRecycling配置原字节不变。先加载原GUIShop再部署0.3.9，实际ready/healthy=true、bankObserver/bankProtocol=true、bankPatches=reviewed、pending=0，18份原托管回执保留。
+
+全部312个剩余安全目录项（包括37个自定义药品/卡/分解机）再次调用真实物品创建、报价和生产托管检查，真实原生父容器移动后完整payload均不变；报价拒绝0、检查错误0，测试物品和私有容器已清理。每帧一个目录项，实际最大片13.997ms、总操作661.268ms，单项内部原生调用未拆分，不能声称1.5ms上限或线上交易帧耗时达标。`recycling.catalogcheck` 回读 catalog=312 errors=0、provider_purchases=2、storefront=337、purchases=72、sales=320、native_sales=275；该目录检查另有一次101ms调用，区别于分帧探测。临时诊断已卸载并删除运行源码。逐项公开结果见[兼容核查清单](../manifests/recycling-compatibility-2026-11-30.json)；普通玩家扣物、到账和实际库存形态仍待复试。

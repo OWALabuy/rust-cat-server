@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Shop Recycling", "OWALabuy", "0.3.8")]
+    [Info("Shop Recycling", "OWALabuy", "0.3.9")]
     [Description("Configurable main-inventory combat cleanup using authorized GUIShop prices.")]
     public class ShopRecycling : RustPlugin
     {
@@ -1116,6 +1116,9 @@ namespace Oxide.Plugins
         }
         private static void NormalizeBody(ProtoBuf.Item data, bool intrinsic)
         {
+            // Native NVG container callbacks turn off only IsOn; battery/condition and all other flags stay exact.
+            // Keep the full original flag in Payload, normalize only the comparison copy.
+            if (data.itemid == -1518883088) data.flags &= ~(int)Item.Flag.IsOn;
             data.slot = 0; data.worldEntity = default(NetworkableId); data.heldEntity = default(NetworkableId); data.ammoCount = 0;
             // The installed pooled protobuf reader alternates absent/empty string
             // defaults across reuse. Canonicalize equivalent empty values before hashing.
@@ -1179,6 +1182,22 @@ namespace Oxide.Plugins
             try { copy.baseNetworkable = null; copy.baseEntity = null; copy.parent = null; return Digest(copy.ToProtoBytes()); }
             finally { copy.baseNetworkable = network; copy.baseEntity = transform; copy.parent = parent; }
         }
+        private static bool SupportedParentCallback(ItemMod mod)
+        {
+            if (mod == null || mod.GetType().Assembly != typeof(ItemMod).Assembly) return false;
+            var method = mod.GetType().GetMethod("OnParentChanged", new[] { typeof(Item) });
+            if (method == null) return false;
+            var owner = method.DeclaringType;
+            if (owner == typeof(ItemMod) || owner == typeof(ItemModEntity) || owner == typeof(ItemModSound)) return true;
+            // Native food callbacks only refresh refrigeration at the same player's location.
+            if (mod.GetType() == typeof(ItemModFoodSpoiling) && owner == typeof(ItemModFoodSpoiling)) return true;
+            // NVG container changes may only turn their native IsOn flag off. Other action graphs stay blocked.
+            if (mod.GetType() != typeof(ItemModActionContainerChange) || owner != typeof(ItemModActionContainerChange)) return false;
+            var actions = ((ItemModActionContainerChange)mod).actions;
+            return actions != null && actions.Length > 0 && actions.Length <= 8 && actions.All(action =>
+                action != null && action.GetType() == typeof(ItemModSwitchFlag) && !((ItemModSwitchFlag)action).state &&
+                ((ItemModSwitchFlag)action).flag == Item.Flag.IsOn);
+        }
         private static void InspectEscrowTree(Item item, HashSet<ulong> ids, List<EscrowAmmo> ammo, int depth = 0)
         {
             if (item == null || !item.IsValid() || item.IsRemoved() || item.uid.Value == 0 || !ids.Add(item.uid.Value) ||
@@ -1188,16 +1207,15 @@ namespace Oxide.Plugins
             // enter a paid transaction for a tree whose detachment is unproven.
             foreach (var mod in item.info.itemMods ?? new ItemMod[0])
             {
-                var method = mod.GetType().GetMethod("OnParentChanged", new[] { typeof(Item) });
-                if (mod.GetType().Assembly != typeof(ItemMod).Assembly || method == null ||
-                    method.DeclaringType != typeof(ItemMod) && method.DeclaringType != typeof(ItemModEntity) && method.DeclaringType != typeof(ItemModSound))
+                if (!SupportedParentCallback(mod))
                     throw new Exception("Unsupported escrow parent callback: " + mod.GetType().FullName);
             }
             var held = item.GetHeldEntity();
             // The native building planner is a transient placement tool for doors/deployables.
             // Its absence in a backpack does not hide item-owned ammunition or equipment state.
             if (held == null && item.info.itemMods != null && item.info.itemMods.OfType<ItemModEntity>().Any(mod =>
-                mod.playerOnlyEntity && mod.entityPrefab?.resourcePath != "assets/prefabs/tools/planner/building_planner.entity.prefab"))
+                mod.playerOnlyEntity && mod.entityPrefab?.resourcePath != "assets/prefabs/tools/planner/building_planner.entity.prefab" &&
+                !(item.info.shortname == "syringe.medical" && mod.entityPrefab?.resourcePath == "assets/prefabs/tools/medical syringe/syringe_medical.entity.prefab")))
                 throw new Exception("Player equipment has not completed native held initialization.");
             EscrowAmmo saved = null;
             if (held is BaseProjectile gun)

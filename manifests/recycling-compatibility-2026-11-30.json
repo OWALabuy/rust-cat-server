@@ -1,0 +1,2547 @@
+{
+  "date": "2026-11-30",
+  "scope": "GUIShop recycling catalog compatibility, not all server plugins",
+  "source_version": "0.3.9",
+  "source_sha256": "7a6113cb99528540443e1159ddbe4c4240f7906f6fbfe017dafa099f40dd544b",
+  "native_assembly_sha256": "71d95c31b278c7139b3757023adbe830b7a4320459e9c3ba6cd1c9fb19035620",
+  "initial_enabled_sell_rows": 363,
+  "definition_probe_count": 361,
+  "initial_safe_catalog": 314,
+  "active_safe_catalog": 312,
+  "before_failure_counts": {
+    "Unsupported escrow parent callback: ItemModActionContainerChange": 1,
+    "Unsupported escrow parent callback: ItemModFoodSpoiling": 39,
+    "definition unavailable": 2,
+    "Player equipment has not completed native held initialization.": 1
+  },
+  "isolated_probes": {
+    "count": 312,
+    "quoted": 312,
+    "escrow_inspection_passed": 312,
+    "complete_payload_unchanged_after_native_parent_move": 312,
+    "max_item_probe_ms": 13.9966,
+    "total_item_probe_ms": 661.2682,
+    "items_per_frame": 1,
+    "test_items_given_to_players": 0,
+    "bank_calls": 0
+  },
+  "retired_shortnames": [
+    "basicblueprintfragment",
+    "advancedblueprintfragment"
+  ],
+  "inactive_legacy_warning": {
+    "key": "Dual 50 Cal Turret",
+    "shortname": "50cal.mounted.left",
+    "configured_itemid": 1248383659,
+    "native_itemid": -1467876094,
+    "visible_in_categories": false,
+    "changed": false
+  },
+  "validation": {
+    "base_behavior": 94,
+    "escrow_bank": 357,
+    "agricultural_identity_transactions": 1243,
+    "actual_mono_native_observer_protobuf": 65,
+    "queued_recovery": 69,
+    "real_checkpoint": 6,
+    "gameplay_validation": "player sale and credit confirmation pending"
+  },
+  "items": [
+    {
+      "key": "Wood",
+      "shortname": "wood",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Stones",
+      "shortname": "stones",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Metal Ore",
+      "shortname": "metal.ore",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Sulfur Ore",
+      "shortname": "sulfur.ore",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "High Quality Metal Ore",
+      "shortname": "hq.metal.ore",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cloth",
+      "shortname": "cloth",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Leather",
+      "shortname": "leather",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Animal Fat",
+      "shortname": "fat.animal",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Roadsign Horse Armor",
+      "shortname": "horse.armor.roadsign",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "High Quality Horse Shoes",
+      "shortname": "horse.shoes.advanced",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Aiming Module",
+      "shortname": "aiming.module.mlrs",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "MLRS Rocket",
+      "shortname": "ammo.rocket.mlrs",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Hammerhead Bolt",
+      "shortname": "ballista.bolt.hammerhead",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Incendiary Bolt",
+      "shortname": "ballista.bolt.incendiary",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Piercer Bolt",
+      "shortname": "ballista.bolt.piercer",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pitchfork Bolt",
+      "shortname": "ballista.bolt.pitchfork",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Mounted Ballista",
+      "shortname": "ballista.mounted",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Ballista",
+      "shortname": "ballista.static",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Battering Ram",
+      "shortname": "batteringram",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Propane Explosive Bomb",
+      "shortname": "catapult.ammo.explosive",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Firebomb",
+      "shortname": "catapult.ammo.incendiary",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Scattershot",
+      "shortname": "catapult.ammo.boulder",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Catapult",
+      "shortname": "catapult",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Siege Tower",
+      "shortname": "siegetower",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "40mm Shotgun Round",
+      "shortname": "ammo.grenadelauncher.buckshot",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "40mm HE Grenade",
+      "shortname": "ammo.grenadelauncher.he",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "40mm Smoke Grenade",
+      "shortname": "ammo.grenadelauncher.smoke",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Fire Arrow",
+      "shortname": "arrow.fire",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pistol Bullet",
+      "shortname": "ammo.pistol",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Incendiary Pistol Bullet",
+      "shortname": "ammo.pistol.fire",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "HV Pistol Ammo",
+      "shortname": "ammo.pistol.hv",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "5.56 Rifle Ammo",
+      "shortname": "ammo.rifle",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Explosive 5.56 Rifle Ammo",
+      "shortname": "ammo.rifle.explosive",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Incendiary 5.56 Rifle Ammo",
+      "shortname": "ammo.rifle.incendiary",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "HV 5.56 Rifle Ammo",
+      "shortname": "ammo.rifle.hv",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rocket",
+      "shortname": "ammo.rocket.basic",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Incendiary Rocket",
+      "shortname": "ammo.rocket.fire",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "High Velocity Rocket",
+      "shortname": "ammo.rocket.hv",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Homing Missile",
+      "shortname": "ammo.rocket.seeker",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "12 Gauge Buckshot",
+      "shortname": "ammo.shotgun",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "12 Gauge Incendiary Shell",
+      "shortname": "ammo.shotgun.fire",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "12 Gauge Slug",
+      "shortname": "ammo.shotgun.slug",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Armored Double Door",
+      "shortname": "door.double.hinged.toptier",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Armored Door",
+      "shortname": "door.hinged.toptier",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Armored Ladder Hatch",
+      "shortname": "floor.ladder.hatch.toptier",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Armored Triangle Ladder Hatch",
+      "shortname": "floor.triangle.ladder.hatch.toptier",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Ladder Hatch",
+      "shortname": "floor.ladder.hatch",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Triangle Ladder Hatch",
+      "shortname": "floor.triangle.ladder.hatch",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Garage Door",
+      "shortname": "wall.frame.garagedoor",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Ballistic helmet",
+      "shortname": "ballistic.helmet",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Ballistic leg armour",
+      "shortname": "ballistic.legarmor",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Ballistic vest",
+      "shortname": "ballistic.vest",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "BDU pants",
+      "shortname": "bdu.pants",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "BDU shirt",
+      "shortname": "bdu.shirt",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Road Sign Gloves",
+      "shortname": "roadsign.gloves",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Bucket Helmet",
+      "shortname": "bucket.helmet",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Coffee Can Helmet",
+      "shortname": "coffeecan.helmet",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Heavy Plate Helmet",
+      "shortname": "heavy.plate.helmet",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Riot Helmet",
+      "shortname": "riot.helmet",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Hoodie",
+      "shortname": "hoodie",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Heavy Plate Jacket",
+      "shortname": "heavy.plate.jacket",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Snow Jacket",
+      "shortname": "jacket.snow",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Metal Facemask",
+      "shortname": "metal.facemask",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Night Vision Goggles",
+      "shortname": "nightvisiongoggles",
+      "before_error": "Unsupported escrow parent callback: ItemModActionContainerChange",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Heavy Plate Pants",
+      "shortname": "heavy.plate.pants",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Road Sign Kilt",
+      "shortname": "roadsign.kilt",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pants",
+      "shortname": "pants",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Boots",
+      "shortname": "shoes.boots",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Hazmat Suit",
+      "shortname": "hazmatsuit",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Metal Chest Plate",
+      "shortname": "metal.plate.torso",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Road Sign Jacket",
+      "shortname": "roadsign.jacket",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Electric Fuse",
+      "shortname": "fuse",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Gears",
+      "shortname": "gears",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Metal Blade",
+      "shortname": "metalblade",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Metal Pipe",
+      "shortname": "metalpipe",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Road Signs",
+      "shortname": "roadsigns",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rope",
+      "shortname": "rope",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Sewing Kit",
+      "shortname": "sewingkit",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Sheet Metal",
+      "shortname": "sheetmetal",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Metal Spring",
+      "shortname": "metalspring",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Tarp",
+      "shortname": "tarp",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Tech Trash",
+      "shortname": "techparts",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rifle Body",
+      "shortname": "riflebody",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Semi Automatic Body",
+      "shortname": "semibody",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "SMG Body",
+      "shortname": "smgbody",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Snap Trap",
+      "shortname": "trap.bear",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Homemade Landmine",
+      "shortname": "trap.landmine",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Test Generator",
+      "shortname": "electric.generator.small",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Shotgun Trap",
+      "shortname": "guntrap",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Apple",
+      "shortname": "apple",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Bread Loaf",
+      "shortname": "bread.loaf",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Egg",
+      "shortname": "egg",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Jar of Honey",
+      "shortname": "honey",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Bear Meat",
+      "shortname": "bearmeat.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Bear Meat",
+      "shortname": "bearmeat",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Big Cat Meat",
+      "shortname": "bigcatmeat.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Big Cat Meat",
+      "shortname": "bigcatmeat",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Chicken",
+      "shortname": "chicken.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Chicken Breast",
+      "shortname": "chicken.raw",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Crocodile Meat",
+      "shortname": "crocodilemeat.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Crocodile Meat",
+      "shortname": "crocodilemeat",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Deer Meat",
+      "shortname": "deermeat.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Deer Meat",
+      "shortname": "deermeat.raw",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Fish",
+      "shortname": "fish.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Fish",
+      "shortname": "fish.raw",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Horse Meat",
+      "shortname": "horsemeat.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Horse Meat",
+      "shortname": "horsemeat.raw",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Pork",
+      "shortname": "meat.pork.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Pork",
+      "shortname": "meat.boar",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Snake Meat",
+      "shortname": "snakemeat.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Snake Meat",
+      "shortname": "snakemeat",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Wolf Meat",
+      "shortname": "wolfmeat.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Wolf Meat",
+      "shortname": "wolfmeat.raw",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Mushroom",
+      "shortname": "mushroom",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Apple Pie",
+      "shortname": "pie.apple",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Bear Pie",
+      "shortname": "pie.bear",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Big Cat Pie",
+      "shortname": "pie.bigcat",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Chicken Pie",
+      "shortname": "pie.chicken",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Crocodile Pie",
+      "shortname": "pie.crocodile",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Fish Pie",
+      "shortname": "pie.fish",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Hunters Pie",
+      "shortname": "pie.hunters",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pork Pie",
+      "shortname": "pie.pork",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pumpkin Pie",
+      "shortname": "pie.pumpkin",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Parachute",
+      "shortname": "parachute",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Heavy Fuse",
+      "shortname": "fuse.highgrade",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Auto Turret",
+      "shortname": "autoturret",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Flame Turret",
+      "shortname": "flameturret",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Black Berry",
+      "shortname": "black.berry",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Blue Berry",
+      "shortname": "blue.berry",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Green Berry",
+      "shortname": "green.berry",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Red Berry",
+      "shortname": "red.berry",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "White Berry",
+      "shortname": "white.berry",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Yellow Berry",
+      "shortname": "yellow.berry",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Corn",
+      "shortname": "corn",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Orchid",
+      "shortname": "orchid",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Potato",
+      "shortname": "potato",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pumpkin",
+      "shortname": "pumpkin",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rose",
+      "shortname": "rose",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Sunflower",
+      "shortname": "sunflower",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Wheat",
+      "shortname": "wheat",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Bone Fragments",
+      "shortname": "bone.fragments",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "CCTV Camera",
+      "shortname": "cctv.camera",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Charcoal",
+      "shortname": "charcoal",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Explosives",
+      "shortname": "explosives",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Fertilizer",
+      "shortname": "fertilizer",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Gun Powder",
+      "shortname": "gunpowder",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Honeycomb",
+      "shortname": "honeycomb",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "High Quality Metal",
+      "shortname": "metal.refined",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Low Grade Fuel",
+      "shortname": "lowgradefuel",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Metal Fragments",
+      "shortname": "metal.fragments",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Scrap",
+      "shortname": "scrap",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Sulfur",
+      "shortname": "sulfur",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Targeting Computer",
+      "shortname": "targeting.computer",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Advanced Cooling Tea",
+      "shortname": "advancedcoolingtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Basic Cooling Tea",
+      "shortname": "coolingtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pure Cooling Tea",
+      "shortname": "purecoolingtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Advanced Crafting Quality Tea",
+      "shortname": "advancedcraftingtea_quality",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Basic Crafting Quality Tea",
+      "shortname": "craftingtea_quality",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pure Crafting Quality Tea",
+      "shortname": "purecraftingtea_quality",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Advanced Harvesting Tea",
+      "shortname": "advanceharvestingtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Basic Harvesting Tea",
+      "shortname": "harvestingtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pure Harvesting Tea",
+      "shortname": "pureharvestingtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Advanced Healing Tea",
+      "shortname": "healingtea.advanced",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Basic Healing Tea",
+      "shortname": "healingtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pure Healing Tea",
+      "shortname": "healingtea.pure",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Advanced Max Health Tea",
+      "shortname": "maxhealthtea.advanced",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Basic Max Health Tea",
+      "shortname": "maxhealthtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pure Max Health Tea",
+      "shortname": "maxhealthtea.pure",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Advanced Ore Tea",
+      "shortname": "oretea.advanced",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Basic Ore Tea",
+      "shortname": "oretea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pure Ore Tea",
+      "shortname": "oretea.pure",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Advanced Rad. Removal Tea",
+      "shortname": "radiationremovetea.advanced",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rad. Removal Tea",
+      "shortname": "radiationremovetea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pure Rad. Removal Tea",
+      "shortname": "radiationremovetea.pure",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Advanced Anti-Rad Tea",
+      "shortname": "radiationresisttea.advanced",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Basic Anti-Rad Tea",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pure Anti-Rad Tea",
+      "shortname": "radiationresisttea.pure",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Advanced Scrap Tea",
+      "shortname": "scraptea.advanced",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Basic Scrap Tea",
+      "shortname": "scraptea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pure Scrap Tea",
+      "shortname": "scraptea.pure",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Advanced Warming Tea",
+      "shortname": "advancedwarmingtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pure Warming Tea",
+      "shortname": "purewarmingtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Basic Warming Tea",
+      "shortname": "warmingtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Advanced Wood Tea",
+      "shortname": "woodtea.advanced",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Basic Wood Tea",
+      "shortname": "woodtea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pure Wood Tea",
+      "shortname": "woodtea.pure",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Timed Explosive Charge",
+      "shortname": "explosive.timed",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Jackhammer",
+      "shortname": "jackhammer",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Blue Keycard",
+      "shortname": "keycard_blue",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Green Keycard",
+      "shortname": "keycard_green",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Red Keycard",
+      "shortname": "keycard_red",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Large Medkit",
+      "shortname": "largemedkit",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Medical Syringe",
+      "shortname": "syringe.medical",
+      "before_error": "Player equipment has not completed native held initialization.",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Smoke Grenade",
+      "shortname": "grenade.smoke",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Variable Zoom Scope",
+      "shortname": "weapon.mod.8x.scope",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Burst Module",
+      "shortname": "weapon.mod.burstmodule",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Extended Magazine",
+      "shortname": "weapon.mod.extendedmags",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Weapon flashlight",
+      "shortname": "weapon.mod.flashlight",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Gas Compression Overdrive",
+      "shortname": "weapon.mod.gascompressionovedrive",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Holosight",
+      "shortname": "weapon.mod.holosight",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Weapon Lasersight",
+      "shortname": "weapon.mod.lasersight",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Muzzle Boost",
+      "shortname": "weapon.mod.muzzleboost",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Muzzle Brake",
+      "shortname": "weapon.mod.muzzlebrake",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Simple Handmade Sight",
+      "shortname": "weapon.mod.simplesight",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Oil Filter Silencer",
+      "shortname": "weapon.mod.oilfiltersilencer",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Military Silencer",
+      "shortname": "weapon.mod.silencer",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Soda Can Silencer",
+      "shortname": "weapon.mod.sodacansilencer",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "8x Zoom Scope",
+      "shortname": "weapon.mod.small.scope",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Targeting Attachment",
+      "shortname": "weapon.mod.targetingattachment",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Assault Rifle",
+      "shortname": "rifle.ak",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Bandage",
+      "shortname": "bandage",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Beancan Grenade",
+      "shortname": "grenade.beancan",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Bolt Action Rifle",
+      "shortname": "rifle.bolt",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Chainsaw",
+      "shortname": "chainsaw",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Double Barrel Shotgun",
+      "shortname": "shotgun.double",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "F1 Grenade",
+      "shortname": "grenade.f1",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Flame Thrower",
+      "shortname": "flamethrower",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Flashbang",
+      "shortname": "grenade.flashbang",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Prototype 17",
+      "shortname": "pistol.prototype17",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Multiple Grenade Launcher",
+      "shortname": "multiplegrenadelauncher",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Hatchet",
+      "shortname": "hatchet",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "High Caliber Revolver",
+      "shortname": "revolver.hc",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "HMLMG",
+      "shortname": "hmlmg",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Homing Missile Launcher",
+      "shortname": "homingmissile.launcher",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "L96 Rifle",
+      "shortname": "rifle.l96",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "LR-300 Assault Rifle",
+      "shortname": "rifle.lr300",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "M16A2",
+      "shortname": "m16a2",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "M249",
+      "shortname": "lmg.m249",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "M39 Rifle",
+      "shortname": "rifle.m39",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "M4 Shotgun",
+      "shortname": "shotgun.m4",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "M92 Pistol",
+      "shortname": "pistol.m92",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Metal Shield",
+      "shortname": "metal.shield",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Military Flame Thrower",
+      "shortname": "military flamethrower",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Mini Crossbow",
+      "shortname": "minicrossbow",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Minigun",
+      "shortname": "minigun",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Molotov Cocktail",
+      "shortname": "grenade.molotov",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "MP5A4",
+      "shortname": "smg.mp5",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pickaxe",
+      "shortname": "pickaxe",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Waterpipe Shotgun",
+      "shortname": "shotgun.waterpipe",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Python Revolver",
+      "shortname": "pistol.python",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Revolver",
+      "shortname": "pistol.revolver",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rocket Launcher",
+      "shortname": "rocket.launcher",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Salvaged Axe",
+      "shortname": "axe.salvaged",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Salvaged Icepick",
+      "shortname": "icepick.salvaged",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Satchel Charge",
+      "shortname": "explosive.satchel",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Pump Shotgun",
+      "shortname": "shotgun.pump",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Semi-Automatic Pistol",
+      "shortname": "pistol.semiauto",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Semi-Automatic Rifle",
+      "shortname": "rifle.semiauto",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "SKS",
+      "shortname": "rifle.sks",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Custom SMG",
+      "shortname": "smg.2",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Spas-12 Shotgun",
+      "shortname": "shotgun.spas12",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Salvaged Sword",
+      "shortname": "salvaged.sword",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Thompson",
+      "shortname": "smg.thompson",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "油井活动卡 · 简单",
+      "shortname": "keycard_red",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "油井活动卡 · 中等",
+      "shortname": "keycard_red",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "油井活动卡 · 困难",
+      "shortname": "keycard_red",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "油井活动卡 · 精英",
+      "shortname": "keycard_red",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Brioche Bread",
+      "shortname": "bread.brioche.loaf",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Beef",
+      "shortname": "beefmeat.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Beef",
+      "shortname": "beefmeat",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cooked Mutton",
+      "shortname": "muttonmeat.cooked",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Raw Mutton",
+      "shortname": "muttonmeat",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Cream",
+      "shortname": "cream",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Milk",
+      "shortname": "milk",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Skimmed Milk",
+      "shortname": "skimmedmilk",
+      "before_error": "Unsupported escrow parent callback: ItemModFoodSpoiling",
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rich Apple Pie",
+      "shortname": "pie.apple.rich",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rich Bear Pie",
+      "shortname": "pie.bear.rich",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Beef Pie",
+      "shortname": "pie.beef",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rich Beef Pie",
+      "shortname": "pie.beef.rich",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rich Big Cat Pie",
+      "shortname": "pie.bigcat.rich",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rich Chicken Pie",
+      "shortname": "pie.chicken.rich",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rich Fish Pie",
+      "shortname": "pie.fish.rich",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rich Hunters Pie",
+      "shortname": "pie.hunters.rich",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Shepherds Pie",
+      "shortname": "pie.mutton",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rich Shepherds Pie",
+      "shortname": "pie.mutton.rich",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rich Pork Pie",
+      "shortname": "pie.pork.rich",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Rich Pumpkin Pie",
+      "shortname": "pie.pumpkin.rich",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Dung",
+      "shortname": "horsedung",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "Wool",
+      "shortname": "wool",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "分解机 / Recycler",
+      "shortname": "box.repair.bench",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "粗制夜视药",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "标准夜视药",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "精制夜视药",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "至纯夜视药",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "粗制深海呼吸药剂",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "精制深海呼吸药剂",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "至纯深海呼吸药剂",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "粗制蓝色小药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "标准蓝色小药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "精制蓝色小药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "至纯蓝色小药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "粗制蓝色中药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "标准蓝色中药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "精制蓝色中药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "至纯蓝色中药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "粗制蓝色大药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "标准蓝色大药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "精制蓝色大药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "至纯蓝色大药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "粗制华子",
+      "shortname": "horse.shoes.basic",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "标准华子",
+      "shortname": "horse.shoes.basic",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "精制华子",
+      "shortname": "horse.shoes.basic",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "至纯华子",
+      "shortname": "horse.shoes.basic",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "巨型蓝色药丸",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "粗制502胶水",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "标准502胶水",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "精制502胶水",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "至纯502胶水",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "粗制蒙汗药",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "标准蒙汗药",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "精制蒙汗药",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    },
+    {
+      "key": "至纯蒙汗药",
+      "shortname": "radiationresisttea",
+      "before_error": null,
+      "quoted": true,
+      "escrow_inspection": "pass",
+      "complete_payload_after_move": "unchanged"
+    }
+  ]
+}

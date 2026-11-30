@@ -111,6 +111,18 @@ TESTS=harness.TESTS[:harness.TESTS.index(' static void Main(){')]+r'''
    Assert(deposits==(callback=="held-save"?1:0)&&ItemManager.All.Count==1,callback+" never allocates preservation or makes an unproved payment");
   }
 
+  foreach(string food in new[]{"milk","apple","bearmeat","fish.cooked","corn"}){
+   p=Setup();prices[food]=3;item=Add(food,player.inventory.containerMain);item.info.itemMods=new ItemMod[]{new ItemModFoodSpoiling()};
+   Assert(Sell(p,food,1)==null&&deposits==1&&item.Destroyed,"native food refresh callback is supported for "+food);
+  }
+  p=Setup();prices["nightvisiongoggles"]=3;item=Add("nightvisiongoggles",player.inventory.containerMain);item.info.itemMods=new ItemMod[]{new ItemModActionContainerChange{actions=new ItemMod[]{new ItemModSwitchFlag{flag=Item.Flag.IsOn,state=false}}}};
+  Assert(Sell(p,"nightvisiongoggles",1)==null&&deposits==1&&item.Destroyed,"reviewed NVG off-only container action is supported");
+  foreach(bool on in new[]{true,false}){
+   p=Setup();prices["nightvisiongoggles"]=3;item=Add("nightvisiongoggles",player.inventory.containerMain);item.info.itemMods=new ItemMod[]{new ItemModActionContainerChange{actions=on?new ItemMod[]{new ItemModSwitchFlag{flag=Item.Flag.IsOn,state=true}}:new ItemMod[]{new ItemMod()}}};
+   Assert(Sell(p,"nightvisiongoggles",1)!=null&&deposits==0&&!item.Destroyed,"unreviewed container action is rejected");
+  }
+  p=Setup();prices["syringe.medical"]=1;item=Add("syringe.medical",player.inventory.containerMain);item.info.itemMods=new ItemMod[]{new ItemModEntity{playerOnlyEntity=true,entityPrefab=new GameObjectRef{resourcePath="assets/prefabs/tools/medical syringe/syringe_medical.entity.prefab"}}};
+  Assert(Sell(p,"syringe.medical",1)==null&&deposits==1&&item.Destroyed,"medical consumable may lack its transient held tool");
   foreach(string door in new[]{"door.hinged.toptier","door.hinged.metal","door.double.hinged.toptier"}){
    p=Setup();prices[door]=3;item=Add(door,player.inventory.containerMain);item.info.itemMods=new ItemMod[]{new ItemModEntity{playerOnlyEntity=true,entityPrefab=new GameObjectRef{resourcePath="assets/prefabs/tools/planner/building_planner.entity.prefab"}}};
    Assert(Sell(p,door,1)==null&&deposits==1&&balance==3&&item.Destroyed,"native placement planner may be absent while recycling backpack "+door);
