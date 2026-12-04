@@ -7,7 +7,7 @@ START='// BEGIN LOCAL MAP IDENTITY (generated; edit src/shared/MapIdentity.cs)'
 END='// END LOCAL MAP IDENTITY'
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true');args=parser.parse_args();block=START+'\n'+(ROOT/'src/shared/MapIdentity.cs').read_text()+END
-    paths=[ROOT/'src/plugins'/f'{name}.cs' for name in ('ConvoyEvent','MobileEventCombat','TankChallengeLoot','KittyRaidExtensions','DomeEvent','ShopRecycling')]
+    paths=[ROOT/'src/plugins'/f'{name}.cs' for name in ('ConvoyEvent','MobileEventCombat','TankChallengeLoot','KittyRaidExtensions','DomeEvent')]
     paths.append(ROOT/'src/zao-pills/ZaoPills.MapIdentity.cs')
     for path in paths:
         name=path.stem;source=path.read_text()

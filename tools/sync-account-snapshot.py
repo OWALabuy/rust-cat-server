@@ -7,7 +7,7 @@ START='// BEGIN LOCAL ACCOUNT SNAPSHOT (generated; edit src/shared/AccountSnapsh
 END='// END LOCAL ACCOUNT SNAPSHOT'
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true');args=parser.parse_args();block=START+'\n'+(ROOT/'src/shared/AccountSnapshot.cs').read_text()+END
-    for name in ('DailyRewards','KittyRaidExtensions','ShopRecycling','ServerMenu'):
+    for name in ('DailyRewards','KittyRaidExtensions','ServerMenu'):
         path=ROOT/'src/plugins'/f'{name}.cs';source=path.read_text()
         if START in source:
             a=source.index(START);b=source.index(END,a)+len(END);expected=source[:a]+block+source[b:]
