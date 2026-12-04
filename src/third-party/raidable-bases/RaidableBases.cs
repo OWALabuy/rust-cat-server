@@ -2527,45 +2527,28 @@ namespace Oxide.Plugins
                     return false;
                 }
 
-                if (!ConVar.AI.useUnityNavmesh)
+                using var points = DisposableList<NavVector3>();
+                if (!Agent.SampleConnectedPositions(Agent.WorldToNavSpace(origin), radius, 0f, 8, points))
                 {
-                    using var points = DisposableList<NavVector3>();
-                    if (!Agent.SampleConnectedPositions(Agent.WorldToNavSpace(origin), radius, 0f, 8, points))
-                    {
-                        return false;
-                    }
-
-                    while (points.Count > 0)
-                    {
-                        int best = 0;
-                        float distance = float.MaxValue;
-                        for (int i = 0; i < points.Count; i++)
-                        {
-                            float d = (Agent.NavToWorldSpace(points[i]) - target).sqrMagnitude;
-                            if (d < distance)
-                            {
-                                distance = d;
-                                best = i;
-                            }
-                        }
-
-                        Vector3 point = Agent.NavToWorldSpace(points[best]);
-                        points.RemoveAt(best);
-                        if (!ReachedPosition(point) && brain.SetDestination(point))
-                        {
-                            return true;
-                        }
-                    }
-
                     return false;
                 }
 
-                bool preserved = HasSupportBelow(origin);
-                for (int i = 0; i < 8; i++)
+                while (points.Count > 0)
                 {
-                    Vector2 offset = UnityEngine.Random.insideUnitCircle * radius;
-                    Vector3 point = i == 0 ? target : new Vector3(origin.x + offset.x, origin.y, origin.z + offset.y);
-                    if (!preserved) point.y = TerrainMeta.HeightMap.GetHeight(point);
+                    int best = 0;
+                    float distance = float.MaxValue;
+                    for (int i = 0; i < points.Count; i++)
+                    {
+                        float d = (Agent.NavToWorldSpace(points[i]) - target).sqrMagnitude;
+                        if (d < distance)
+                        {
+                            distance = d;
+                            best = i;
+                        }
+                    }
+
+                    Vector3 point = Agent.NavToWorldSpace(points[best]);
+                    points.RemoveAt(best);
                     if (!ReachedPosition(point) && brain.SetDestination(point))
                     {
                         return true;
@@ -3500,14 +3483,6 @@ namespace Oxide.Plugins
 
             private void RandomMove(Vector3 v, float radius)
             {
-                if (ConVar.AI.useUnityNavmesh)
-                {
-                    Vector3 destination = v + UnityEngine.Random.onUnitSphere * radius;
-                    destination.y = TerrainMeta.HeightMap.GetHeight(destination);
-                    SetUnityDestination(destination);
-                    return;
-                }
-
                 Vector2 offset = UnityEngine.Random.insideUnitCircle * radius;
                 navigator.TryMoveNear(ServerPosition, new Vector3(v.x + offset.x, v.y, v.z + offset.y), radius);
             }
@@ -3529,15 +3504,7 @@ namespace Oxide.Plugins
                 float marginalDistance = UnityEngine.Random.Range(Mathf.Max(0f, radius - margin), radius + margin);
                 Vector3 tentativePosition = AttackPosition + new Vector3(Mathf.Cos(finalAngleRadians), 0f, Mathf.Sin(finalAngleRadians)) * marginalDistance;
 
-                if (ConVar.AI.useUnityNavmesh)
-                {
-                    tentativePosition.y = TerrainMeta.HeightMap.GetHeight(tentativePosition);
-                    SetUnityDestination(tentativePosition);
-                }
-                else
-                {
-                    navigator.TryMoveNear(ServerPosition, tentativePosition, radius + margin);
-                }
+                navigator.TryMoveNear(ServerPosition, tentativePosition, radius + margin);
             }
 
             public Vector3 GetAimDirection()
@@ -3562,7 +3529,7 @@ namespace Oxide.Plugins
             private void MoveToTarget()
             {
                 Vector3 target = AttackPosition;
-                if (!SetDestination(target) && !ConVar.AI.useUnityNavmesh)
+                if (!SetDestination(target))
                 {
                     navigator.TryMoveNear(ServerPosition, target, 8f);
                 }
@@ -3599,11 +3566,7 @@ namespace Oxide.Plugins
 
             private void SetDestination()
             {
-                if (ConVar.AI.useUnityNavmesh)
-                {
-                    SetUnityDestination(GetRandomRoamPosition(), true);
-                }
-                else if (raid.NearFoundation(ServerPosition, 8f))
+                if (raid.NearFoundation(ServerPosition, 8f))
                 {
                     RandomMove(ServerPosition, 8f);
                 }
@@ -3615,62 +3578,7 @@ namespace Oxide.Plugins
 
             internal bool SetDestination(Vector3 destination)
             {
-                return ConVar.AI.useUnityNavmesh ? SetUnityDestination(destination) : SetRustDestination(destination);
-            }
-
-            private bool SetUnityDestination(Vector3 destination, bool preserveHeight = false)
-            {
-                if (!IsInChaseRange(destination))
-                {
-                    if (isMurderer)
-                    {
-                        float range = Settings.CanLeave ? TargetLostRange : raid.ProtectionRadius * 0.9f;
-                        float distance = UnityEngine.Random.Range(range - 5f, range - 1f);
-                        Vector2 u = UnityEngine.Random.insideUnitCircle.normalized;
-                        destination = raid.Location + new Vector3(u.x, 0f, u.y) * distance;
-                    }
-                    else
-                    {
-                        float range = Settings.CanLeave ? ScientistChaseRange : raid.ProtectionRadius * 0.9f;
-                        Vector3 offset = (destination - raid.Location).normalized * range;
-                        destination = raid.Location + offset;
-                    }
-                }
-
-                if (destination != DestinationOverride)
-                {
-                    if (!preserveHeight)
-                    {
-                        destination.y = TerrainMeta.HeightMap.GetHeight(destination);
-
-                        if (destination.y < -1f)
-                        {
-                            destination = GetRandomRoamPosition();
-                        }
-                    }
-
-                    DestinationOverride = destination;
-                }
-
-                Navigator.SetCurrentSpeed(CurrentSpeed);
-
-                if (Navigator.CurrentNavigationType == BaseNavigator.NavigationType.None && !Rust.Ai.AiManager.ai_dormant && !Rust.Ai.AiManager.nav_disable)
-                {
-                    Navigator.SetCurrentNavigationType(BaseNavigator.NavigationType.NavMesh);
-                }
-
-                if (Navigator.CanUseNavMesh && !Navigator.StuckOffNavmesh)
-                {
-                    if (!Navigator.SetDestination(destination, CurrentSpeed))
-                    {
-                        Navigator.Destination = destination;
-                        npc.finalDestination = destination;
-                    }
-
-                    return true;
-                }
-
-                return false;
+                return SetRustDestination(destination);
             }
 
             internal bool SetRustDestination(Vector3 destination)
@@ -7685,7 +7593,7 @@ namespace Oxide.Plugins
             public Bounds RustNavigationBounds = default;
             private void Encapsulate(BaseEntity entity)
             {
-                if (!ConVar.AI.useUnityNavmesh && entity is DecayEntity)
+                if (entity is DecayEntity)
                 {
                     Bounds bounds = entity.WorldSpaceBounds().ToBounds();
 
@@ -9927,7 +9835,7 @@ namespace Oxide.Plugins
                 Item item;
                 if (ti.isBlueprint && ti.definition.Blueprint != null)
                 {
-                    item = ItemManager.Create(Workbench.GetBlueprintTemplate());
+                    item = ItemManager.Create(ItemManager.FindItemDefinition("blueprintbase"));
                     item.blueprintTarget = ti.definition.itemid;
                     item.amount = amount;
                 }
@@ -13011,7 +12919,7 @@ namespace Oxide.Plugins
             }
         }
 
-        public static bool CanSamplePosition() => ConVar.AI.useUnityNavmesh || RustNavigation.Instance != null && RustNavigation.Instance.IsDefaultNavmeshBuilt();
+        public static bool CanSamplePosition() => RustNavigation.Instance != null && RustNavigation.Instance.IsDefaultNavmeshBuilt();
 
         #region Hooks
 
@@ -13218,7 +13126,7 @@ namespace Oxide.Plugins
 
         private IEnumerator RebuildNavigationCo()
         {
-            if (data.WipeId != SaveRestore.WipeId || ConVar.AI.useUnityNavmesh || Rust.Ai.AiManager.nav_disable)
+            if (data.WipeId != SaveRestore.WipeId || Rust.Ai.AiManager.nav_disable)
             {
                 data.RustNavigationBuilds.Clear();
                 data.WipeId = SaveRestore.WipeId;

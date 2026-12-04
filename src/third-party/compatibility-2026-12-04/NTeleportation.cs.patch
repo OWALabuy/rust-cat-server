@@ -1,0 +1,20 @@
+--- a/carbon/plugins/NTeleportation.cs
++++ b/carbon/plugins/NTeleportation.cs
+@@ -3844,7 +3844,7 @@
+             {
+                 return;
+             }
+-            var text = Utility.GetFileNameWithoutExtension(prefabName);
++            var text = Oxide.Core.Utility.GetFileNameWithoutExtension(prefabName);
+             var position = new Vector3(prefab.position.x, prefab.position.y, prefab.position.z);
+             var rotation = new Quaternion(prefab.rotation.x, prefab.rotation.y, prefab.rotation.z, 0f);
+             if (prefab.id == 316558065)
+@@ -3906,7 +3906,7 @@
+                 }
+                 if (name.Contains('/'))
+                 {
+-                    name = Utility.GetFileNameWithoutExtension(objname);
++                    name = Oxide.Core.Utility.GetFileNameWithoutExtension(objname);
+                 }
+                 if (name.Contains("Oil Rig"))
+                 {

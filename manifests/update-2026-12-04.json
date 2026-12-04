@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-04",
+  "rust": {
+    "app_id": 258550,
+    "branch": "public",
+    "old_build_id": "26431843",
+    "build_id": "27133316",
+    "steamcmd_exit": 0,
+    "steam_state_flags": 4
+  },
+  "carbon": {
+    "source": "https://github.com/CarbonCommunity/Carbon/releases/download/production_build/Carbon.Linux.Release.tar.gz",
+    "track": "production",
+    "sha256": "d454ee701ac54c1a71068698dc85b28aa8e84af9169aa22e13864167d975c105"
+  },
+  "backup": "backups/update-20261204-190509",
+  "verified_offline_backup_files": 2181,
+  "installation": {
+    "files": 467,
+    "bytes": 5227848275,
+    "protected_files": "unchanged"
+  },
+  "compatibility": {
+    "compiled_runtime_sources": 52,
+    "passed": 52,
+    "reference_processing": "Exact staged Carbon publicizer, executed with staged private Mono, separate reference copy. No patched reference DLL installed.",
+    "compiler": "SDK Roslyn 4.11 with native Mono reference libraries. BetterLoot additionally uses exact IsExternalInit source extracted from staged Carbon polyfill catalog; Carbon generator itself requires Roslyn4.14.",
+    "plugins": [
+      {
+        "plugin": "CopyPaste.cs",
+        "old_sha256": "f66f2e7b66877056b5da798d1608d8e0f018a57cbbc4cd248e66d1083efb9c06",
+        "new_sha256": "23e5f7b3d5b61fc9d2122920eb6a689353f133176f31dc9dc355ae8fa2dddb0e",
+        "runtime_path": "carbon/plugins/CopyPaste.cs"
+      },
+      {
+        "plugin": "NTeleportation.cs",
+        "old_sha256": "a9019a361b5ed7254bf742365d1d769512493583b0332d8928a01abb9e5c6c45",
+        "new_sha256": "51f15ecf9b2a64eb3a99c1db40c417972331752f326a6837d506d65979bebe73",
+        "runtime_path": "carbon/plugins/NTeleportation.cs"
+      },
+      {
+        "plugin": "RemoverTool.cs",
+        "old_sha256": "de91ecdc5de0cd41c35afa46d27887c17b1d46b8da76e221dead10f8a1a9b3fc",
+        "new_sha256": "d0609439da52e0e6954c2d7174abdf17e27a48bafa103eb7361722d8239d81d7",
+        "runtime_path": "carbon/plugins/RemoverTool.cs"
+      },
+      {
+        "plugin": "RaidableBases.cs",
+        "old_sha256": "0f26de5825c30cfda86e9509ec92764e0e3c2f3bb9f5d665a1503f517ed085db",
+        "new_sha256": "b1d358b9d69cfc7b684e3db5fc6a87c6fb3500465be6af61486c26e2a0453413",
+        "runtime_path": "carbon/plugins/RaidableBases.cs"
+      }
+    ],
+    "gameplay_validation": "pending server start and in-game checks"
+  },
+  "server_state": "stopped; owner sudo needed to start service and timer",
+  "preserved": {
+    "seed": 865353429,
+    "worldsize": 4250,
+    "map_blueprints_data_configs": "unchanged by update"
+  }
+}

@@ -1,0 +1,11 @@
+--- a/carbon/plugins/RemoverTool.cs
++++ b/carbon/plugins/RemoverTool.cs
+@@ -343,7 +343,7 @@
+                 {
+                     continue;
+                 }
+-                var shortPrefabName = Utility.GetFileNameWithoutExtension(deployablePrefab);
++                var shortPrefabName = Oxide.Core.Utility.GetFileNameWithoutExtension(deployablePrefab);
+                 if (!string.IsNullOrEmpty(shortPrefabName) && !_shortPrefabNameToDeployable.ContainsKey(shortPrefabName))
+                 {
+                     _shortPrefabNameToDeployable.Add(shortPrefabName, itemDefinition.shortname);
