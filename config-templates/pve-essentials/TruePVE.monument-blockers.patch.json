@@ -1,0 +1,9 @@
+{
+  "Entity Groups": [
+    {
+      "name": "resources",
+      "members": "ResourceEntity, TreeEntity, OreResourceEntity, LootContainer, NaturalBeehive, VineSwingingTree, MonumentBlocker",
+      "exclusions": "hobobarrel.deployed"
+    }
+  ]
+}
