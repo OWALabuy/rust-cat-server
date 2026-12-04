@@ -31,7 +31,7 @@
 | `meteor.audit acknowledge <ID>` | 管理员核对实际物品后确认一笔未决记录；不补发，随后重载恢复服务 |
 | `meteor.audit retrycrate <ID> unissued` | 仅核实从未发出的 Review 箱子可重试；已有箱子时拒绝 |
 
-单矿诊断命令迁移为 `meteor.node.*`：`spawn`、`testnear`、`testpoint`、`status`、`list`、`inspect`、`stage`、`clear`；参数沿用[原型说明](../meteor-shower-prototype/README.md)。`stage` 仅改视觉阶段、不改资源库存。`clear all` 是明确的诊断清理，会连本插件奖励箱一起清理；通常停止活动使用 `meteor.stop`，保留已赚箱子。
+单矿诊断命令迁移为 `meteor.node.*`：`spawn`、`testnear`、`testpoint`、`status`、`list`、`inspect`、`stage`、`clear`。`stage` 仅改视觉阶段、不改资源库存。`clear all` 是明确的诊断清理，会连本插件奖励箱一起清理；通常停止活动使用 `meteor.stop`，保留已赚箱子。
 
 ## 中断与数据
 

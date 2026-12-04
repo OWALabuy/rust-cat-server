@@ -334,7 +334,7 @@ Wiki 奖励表与[本地旧箱子核查](22-loot-and-economy-audit.md)、[密码
 | WipeTitles | 现有采集统计涉及矿石实体；流星采矿与 C4 结算是否计入采集统计待定，不能拿原生钩子会触发作为玩法决定 |
 | StackManager 与 Backpacks | 需按实际堆叠和容量处理资源发放，不能用物品默认堆叠数证明本服容量足够 |
 
-[Rain of Fire 作者页](https://umod.org/plugins/rain-of-fire)描述流星雨、资源掉落与起火，不能据此证明可采巨大矿体。[Entity Scale Manager 作者页](https://umod.org/plugins/entity-scale-manager)提供实体缩放 API，可作为免费 MIT 技术候选；尚未安装、未决定依赖，也未验证巨矿适配。后续若复用源码需保留许可与修改说明；现已局部复用其 MIT 缩放写法用于原型，来源与修改范围见[声明](../../src/plugins/MeteorShowerPrototype.NOTICE.md)；不依赖或安装完整上游插件。
+[Rain of Fire 作者页](https://umod.org/plugins/rain-of-fire)描述流星雨、资源掉落与起火，不能据此证明可采巨大矿体。[Entity Scale Manager 作者页](https://umod.org/plugins/entity-scale-manager)提供实体缩放 API，可作为免费 MIT 技术候选；尚未安装、未决定依赖，也未验证巨矿适配。后续若复用源码需保留许可与修改说明；现已局部复用其 MIT 缩放写法用于原型，来源与修改范围见[声明](../../src/plugins/MeteorShower.NOTICE.md)；不依赖或安装完整上游插件。
 
 ## 技术验证与验收
 
