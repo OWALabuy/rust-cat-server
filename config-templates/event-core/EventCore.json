@@ -1,0 +1,7 @@
+{
+  "DefaultLootProtectSeconds": 1800.0,
+  "SweepIntervalSeconds": 10.0,
+  "DirtySaveIntervalSeconds": 30.0,
+  "DeniedMessageCooldownSeconds": 2.0,
+  "AllowAdminBypassLootProtection": false
+}

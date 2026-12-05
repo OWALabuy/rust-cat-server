@@ -98,7 +98,6 @@ def persistence(dotnet):
     for name, addition, plugin, extra in (
         ('test-convoy-persistence', CONVOY, 'ConvoyEvent', 'private bool CleanupWorldMatches('),
         ('test-mobile-combat-persistence', COMBAT, 'MobileEventCombat', None),
-        ('test-tank-loot-persistence', TANK, 'TankChallengeLoot', None),
         ('test-kitty-raid-persistence', RAID, 'KittyRaidExtensions', 'private void OnServerInitialized('),
     ):
         module = load(name)

@@ -1541,7 +1541,7 @@ RCON `zao.status`：`ready=True configValid=True coreStarted=True effectPatchesR
 | 原版自然武直/Bradley 掉落 | 原生死亡创建链验证来源，普通填奖完成后独立追加 | 可参考 OilRigCards 的原生出生适配；需要验证父战斗实体出处及活动排除，不能把任意同 prefab 箱自动纳入 |
 | Dome、移动活动、管理员/测试箱等同 prefab 来源 | 本轮不因外观相同自动追加 | 需自己的明确来源适配和已确认奖励规则，不通过通用出生监听扩大经济来源 |
 
-坦克保护限制尤其关键：[TankChallengeLoot.Transfer](../../src/plugins/TankChallengeLoot.cs) 只有 `creating.Contains(destination)` 时才允许无玩家的生成物进入所属容器，`FinishNative` 会移除该创建状态。因此催化剂不能沿用当前“FinishNative 后调用油井卡”的位置，否则正常 `MoveToContainer` 会被拒绝；不能绕过或全局削弱物品转移保护。现有坦克油井卡调用顺序存在同类潜在拒绝，后续集成应一并核对，当前调查不将它写成已修复。
+坦克保护限制尤其关键：旧版 `TankChallengeLoot.Transfer`（已退役，现统一由 `EventCore` 承接）只有 `creating.Contains(destination)` 时才允许无玩家的生成物进入所属容器，`FinishNative` 会移除该创建状态。因此催化剂不能沿用当前“FinishNative 后调用油井卡”的位置，否则正常 `MoveToContainer` 会被拒绝；不能绕过或全局削弱物品转移保护。现有坦克油井卡调用顺序存在同类潜在拒绝，后续集成应一并核对，当前调查不将它写成已修复。
 
 催化剂仍由 ZaoPills 创建正式身份与持久化回执。挑战插件只负责证明该箱是本场正式奖励，并在完成普通填奖时通知追加；接口应绑定精确箱实例、活动 ID/来源及测试标志，并通过挑战登记反查，不能仅相信一串来源名称。每个战斗奖励箱一生结算一次，失败与未抽中都留记录，重复通知、开箱、重载和多人查看不重抽；不套用地图箱每轮刷新 generation 让封存奖励重新抽奖。追加物品使用原生移动，领取权继续由原活动维护。异常只影响新增材料，不重放原奖池、不补偿重抽。
 
