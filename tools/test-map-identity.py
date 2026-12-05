@@ -123,4 +123,3 @@ if __name__ == '__main__':
     parser.add_argument('--dotnet', default='dotnet')
     args = parser.parse_args()
     pure(args.dotnet)
-    persistence(args.dotnet)

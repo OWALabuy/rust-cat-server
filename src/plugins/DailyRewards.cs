@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.IO;
-using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Oxide.Core;
@@ -13,596 +11,248 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Daily Rewards", "OWALabuy", "0.6.1")]
-    [Description("Daily sign-in, playtime rewards and a free draw in one panel.")]
-    public class DailyRewards : RustPlugin
+    [Info("Daily Rewards", "OWALabuy", "1.0.0")]
+    [Description("Daily playtime milestones, 8-day sign-in cycle, draw tickets, and limited event gifts without OnPlayerInput or WAL bloat.")]
+    public sealed class DailyRewards : RustPlugin
     {
-        [PluginReference] private Plugin Economics, HeliChallenge;
+        private const string MainPanel = "DailyRewards.Panel";
+        private const string EventPanel = "DailyRewards.EventPanel";
+        private const string MainOverlay = "Overlay";
 
-        private const string Panel = "DailyRewards.Panel", EventPanel = "DailyRewards.EventPanel";
-        private const int ShanghaiOffsetHours = 8;
+        [PluginReference]
+        private Plugin Economics;
 
-        private sealed class Reward
+        [PluginReference]
+        private Plugin HeliChallenge;
+
+        private PluginConfig settings;
+        private StoreData data;
+        private bool ready;
+        private bool dirty;
+
+        private Timer sampleTimer;
+        private Timer saveTimer;
+        private int tickCount;
+
+        // Runtime-only player tracking (zero OnPlayerInput!)
+        private readonly Dictionary<ulong, ActivitySample> activity = new Dictionary<ulong, ActivitySample>();
+        private readonly Dictionary<ulong, DateTime> drawCooldowns = new Dictionary<ulong, DateTime>();
+        private readonly Dictionary<ulong, MainUiSession> mainSessions = new Dictionary<ulong, MainUiSession>();
+        private readonly Dictionary<ulong, EventUiSession> eventSessions = new Dictionary<ulong, EventUiSession>();
+
+        #region Config & Data Models
+
+        private sealed class RewardDef
         {
-            [JsonProperty("Item shortname (empty for Economics)")] public string Shortname;
-            [JsonProperty("Amount")] public int Amount;
-            [JsonProperty("Chinese name")] public string NameZh;
-            [JsonProperty("English name")] public string NameEn;
+            [JsonProperty("Item shortname (empty for Economics)")] public string Shortname = string.Empty;
+            [JsonProperty("Amount")] public int Amount = 1;
+            [JsonProperty("Chinese name")] public string NameZh = string.Empty;
+            [JsonProperty("English name")] public string NameEn = string.Empty;
             [JsonProperty("Weight out of 1000 (draw only)")] public int Weight;
-            [JsonProperty("HeliChallenge tier (empty for ordinary item)")] public string HeliTier = "";
+            [JsonProperty("HeliChallenge tier (empty for ordinary item)")] public string HeliTier = string.Empty;
         }
 
-        private sealed class Settings
+        private sealed class CycleDayDef
         {
-            [JsonProperty("Enabled")] public bool Enabled = true;
-            [JsonProperty("Shanghai reset hour")] public int ResetHour = 5;
-            [JsonProperty("Minutes until sign-in")] public int SignInMinutes = 5;
-            [JsonProperty("Minutes before inactivity pauses time")] public int IdleMinutes = 10;
-            [JsonProperty("Ticket lifetime in daily reset cycles")] public int TicketDays = 7;
-            [JsonProperty("Maximum unused tickets")] public int MaxTickets = 21;
-            [JsonProperty("Thirty-minute item")] public Reward Thirty = new Reward { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap" };
-            [JsonProperty("Sixty-minute item")] public Reward Sixty = new Reward { Shortname = "charcoal", Amount = 10000, NameZh = "木炭", NameEn = "charcoal" };
-            [JsonProperty("Ninety-minute item")] public Reward Ninety = new Reward { Shortname = "supply.signal", Amount = 1, NameZh = "简单武直烟", NameEn = "easy heli signal", HeliTier = "easy" };
-            [JsonProperty("Draw pool")] public List<Reward> DrawPool;
-            [JsonProperty("Eight-day base items")] public List<Reward> CycleBase;
-            [JsonProperty("Eight-day sign-in rewards")] public List<SignInDay> CycleDays;
-            [JsonProperty("Limited event gifts")] public List<EventGift> EventGifts;
+            [JsonProperty("Cat coins")] public int CatCoins;
+            [JsonProperty("Extra items")] public List<RewardDef> Extra = new List<RewardDef>();
         }
 
-        private sealed class EventGift
+        private sealed class EventScheduleDef
         {
-            [JsonProperty("id")] public string Id;
-            [JsonProperty("enabled")] public bool Enabled = true;
-            [JsonProperty("order")] public int Order = 100;
-            [JsonProperty("schedule")] public EventSchedule Schedule = new EventSchedule();
-            [JsonProperty("claimPolicy")] public EventPolicy Policy = new EventPolicy();
-            [JsonProperty("theme")] public EventTheme Theme = new EventTheme();
-            [JsonProperty("copy")] public EventCopy Copy = new EventCopy();
-            [JsonProperty("rewards")] public EventRewards Rewards = new EventRewards();
+            [JsonProperty("startUtc")] public string StartUtc = string.Empty;
+            [JsonProperty("endUtc")] public string EndUtc = string.Empty;
+            [JsonProperty("wipeScope")] public string WipeScope = "any";
         }
 
-        private sealed class EventSchedule
-        {
-            [JsonProperty("startUtc")] public string StartUtc = "";
-            [JsonProperty("endUtc")] public string EndUtc = "";
-            [JsonProperty("wipeScope")] public string WipeScope = "openingWipeOnly";
-        }
-
-        private sealed class EventPolicy
+        private sealed class EventClaimPolicyDef
         {
             [JsonProperty("mode")] public string Mode = "perWipe";
             [JsonProperty("max")] public int Max = 1;
         }
 
-        private sealed class EventTheme
+        private sealed class EventThemeDef
         {
-            [JsonProperty("style")] public string Style = "celebration";
-            [JsonProperty("background")] public string Background = "0.30 0.055 0.07 0.98";
-            [JsonProperty("accent")] public string Accent = "0.91 0.68 0.25 1";
-            [JsonProperty("cardImage")] public string CardImage = "";
+            [JsonProperty("style")] public string Style = string.Empty;
+            [JsonProperty("background")] public string Background = "0.18 0.22 0.27 0.96";
+            [JsonProperty("accent")] public string Accent = "0.65 0.47 0.25 1";
+            [JsonProperty("cardImage")] public string CardImage = string.Empty;
         }
 
-        private sealed class EventCopy
+        private sealed class EventCopyLocale
         {
-            [JsonProperty("zh")] public EventWords Zh = new EventWords();
-            [JsonProperty("en")] public EventWords En = new EventWords();
+            [JsonProperty("title")] public string Title = string.Empty;
+            [JsonProperty("summary")] public string Summary = string.Empty;
+            [JsonProperty("body")] public string Body = string.Empty;
+            [JsonProperty("claim")] public string Claim = string.Empty;
         }
 
-        private sealed class EventWords
+        private sealed class EventCopyDef
         {
-            [JsonProperty("title")] public string Title;
-            [JsonProperty("summary")] public string Summary;
-            [JsonProperty("body")] public string Body;
-            [JsonProperty("claim")] public string Claim;
+            [JsonProperty("zh")] public EventCopyLocale Zh = new EventCopyLocale();
+            [JsonProperty("en")] public EventCopyLocale En = new EventCopyLocale();
         }
 
-        private sealed class EventRewards
-        {
-            [JsonProperty("catCoins")] public int CatCoins;
-            [JsonProperty("items")] public List<Reward> Items = new List<Reward>();
-            [JsonProperty("drawGrants")] public List<DrawGrant> DrawGrants = new List<DrawGrant>();
-        }
-
-        private sealed class DrawGrant
+        private sealed class EventDrawGrantDef
         {
             [JsonProperty("poolId")] public string PoolId = "daily";
             [JsonProperty("count")] public int Count;
             [JsonProperty("lifetimeResetCycles")] public int LifetimeResetCycles = 7;
         }
 
-        private sealed class EventSession
+        private sealed class EventRewardsDef
         {
-            public int Token;
-            public int Page;
-            public string SelectedId;
+            [JsonProperty("catCoins")] public int CatCoins;
+            [JsonProperty("items")] public List<RewardDef> Items = new List<RewardDef>();
+            [JsonProperty("drawGrants")] public List<EventDrawGrantDef> DrawGrants = new List<EventDrawGrantDef>();
         }
 
-        private sealed class SignInDay
+        private sealed class EventGiftDef
         {
-            [JsonProperty("Cat coins")] public int CatCoins;
-            [JsonProperty("Extra items")] public List<Reward> Extra;
+            [JsonProperty("id")] public string Id = string.Empty;
+            [JsonProperty("enabled")] public bool Enabled;
+            [JsonProperty("order")] public int Order;
+            [JsonProperty("schedule")] public EventScheduleDef Schedule = new EventScheduleDef();
+            [JsonProperty("claimPolicy")] public EventClaimPolicyDef ClaimPolicy = new EventClaimPolicyDef();
+            [JsonProperty("theme")] public EventThemeDef Theme = new EventThemeDef();
+            [JsonProperty("copy")] public EventCopyDef Copy = new EventCopyDef();
+            [JsonProperty("rewards")] public EventRewardsDef Rewards = new EventRewardsDef();
+        }
+
+        private sealed class PluginConfig
+        {
+            [JsonProperty("Enabled")] public bool Enabled = false;
+            [JsonProperty("Shanghai reset hour")] public int ResetHour = 5;
+            [JsonProperty("Minutes until sign-in")] public int SignInMinutes = 5;
+            [JsonProperty("Minutes before inactivity pauses time")] public int IdleMinutes = 10;
+            [JsonProperty("Ticket lifetime in daily reset cycles")] public int TicketDays = 7;
+            [JsonProperty("Maximum unused tickets")] public int MaxTickets = 21;
+            [JsonProperty("Thirty-minute item")] public RewardDef Thirty = new RewardDef { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap" };
+            [JsonProperty("Sixty-minute item")] public RewardDef Sixty = new RewardDef { Shortname = "charcoal", Amount = 10000, NameZh = "木炭", NameEn = "charcoal" };
+            [JsonProperty("Ninety-minute item")] public RewardDef Ninety = new RewardDef { Shortname = "supply.signal", Amount = 1, NameZh = "简单武直烟", NameEn = "easy heli signal", HeliTier = "easy" };
+            [JsonProperty("Draw pool", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<RewardDef> DrawPool = DefaultDrawPool();
+            [JsonProperty("Eight-day base items", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<RewardDef> CycleBase = DefaultCycleBase();
+            [JsonProperty("Eight-day sign-in rewards", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<CycleDayDef> CycleDays = DefaultCycleDays();
+            [JsonProperty("Limited event gifts", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<EventGiftDef> EventGifts = new List<EventGiftDef>();
         }
 
         private sealed class PlayerRecord
         {
-            public string Day = "";
+            public string Day = string.Empty;
             public double Seconds;
             public bool Signed;
             public bool LoginCounted;
             public int LifetimeLoginDays;
             public int Milestones;
-            public string ReminderDay = "";
+            public string ReminderDay = string.Empty;
             public int CycleNumber = 1;
             public int CycleProgress;
             public int LastCycleDay;
         }
 
-        private sealed class Ticket
+        private sealed class TicketRecord
         {
             public long Id;
             public ulong PlayerId;
-            public string Source;
+            public string Source = string.Empty;
             public DateTime EarnedUtc;
             public DateTime ExpiresUtc;
             public long DrawClaimId;
             public string PoolId = "daily";
-            public int LifetimeResetCycles;
+            public int LifetimeResetCycles = 7;
             public bool PendingActivation;
         }
 
-        private sealed class Claim
+        private sealed class ClaimRecord
         {
             public long Id;
             public ulong PlayerId;
-            public string Source;
-            public string Shortname;
+            public string Source = string.Empty;
+            public string Shortname = string.Empty;
             public int Amount;
-            public string NameZh;
-            public string NameEn;
-            public string HeliTier;
-            // pending -> delivering -> paid. Delivering is never retried automatically.
-            public string State;
+            public string NameZh = string.Empty;
+            public string NameEn = string.Empty;
+            public string HeliTier = string.Empty;
+            public string State = "pending";
             public DateTime CreatedUtc;
         }
 
-        private sealed class SavedData
+        private sealed class StoreData
         {
-            public string Epoch;
-            public long Sequence;
             public long NextTicketId = 1;
             public long NextClaimId = 1;
             public Dictionary<ulong, PlayerRecord> Players = new Dictionary<ulong, PlayerRecord>();
-            public List<Ticket> Tickets = new List<Ticket>();
-            public List<Claim> Claims = new List<Claim>();
-            public Dictionary<string, string> EventWipes = new Dictionary<string, string>();
-            public HashSet<string> EventClaims = new HashSet<string>();
+            public List<TicketRecord> Tickets = new List<TicketRecord>();
+            public List<ClaimRecord> Claims = new List<ClaimRecord>();
+            public HashSet<string> EventClaims = new HashSet<string>(StringComparer.Ordinal);
+            public Dictionary<string, string> EventWipes = new Dictionary<string, string>(StringComparer.Ordinal);
         }
 
-        // BEGIN DAILY LIVE INDEXES
-        private sealed class ClaimCounts { public int Pending, Review; }
-        private readonly Dictionary<long, Claim> claimsById = new Dictionary<long, Claim>();
-        private readonly Dictionary<ulong, SortedSet<Claim>> unpaidByPlayer = new Dictionary<ulong, SortedSet<Claim>>();
-        private readonly Dictionary<ulong, SortedSet<Claim>> pendingDelivery = new Dictionary<ulong, SortedSet<Claim>>();
-        private readonly Dictionary<ulong, ClaimCounts> claimCounts = new Dictionary<ulong, ClaimCounts>();
-        private readonly Dictionary<ulong, Dictionary<string, List<Claim>>> claimsBySource = new Dictionary<ulong, Dictionary<string, List<Claim>>>();
-        private readonly Dictionary<string, List<Claim>> eventClaimsIndex = new Dictionary<string, List<Claim>>();
-        private readonly Dictionary<string, HashSet<Ticket>> pendingEventTickets = new Dictionary<string, HashSet<Ticket>>();
-        private readonly Dictionary<ulong, Claim> latestDrawIndex = new Dictionary<ulong, Claim>();
-        private readonly Dictionary<long, Ticket> ticketsById = new Dictionary<long, Ticket>();
-        private readonly Dictionary<ulong, SortedSet<Ticket>> availableByPlayer = new Dictionary<ulong, SortedSet<Ticket>>(), pendingByPlayer = new Dictionary<ulong, SortedSet<Ticket>>();
-        private readonly SortedSet<Ticket> ticketExpiry = new SortedSet<Ticket>(Comparer<Ticket>.Create((a, b) => { int compared = a.ExpiresUtc.CompareTo(b.ExpiresUtc); return compared != 0 ? compared : a.Id.CompareTo(b.Id); }));
-        private DateTime ticketIndexUtc = DateTime.MinValue;
-        // END DAILY LIVE INDEXES
-        private static string EventSourceKey(string source)
+        private sealed class ActivitySample
         {
-            if (source == null || !source.StartsWith("event-", StringComparison.Ordinal)) return null;
-            int end = source.EndsWith("-coins", StringComparison.Ordinal) ? source.Length - 6 : Math.Max(source.LastIndexOf("-item-", StringComparison.Ordinal), source.LastIndexOf("-ticket-", StringComparison.Ordinal));
-            return end > 6 ? source.Substring(6, end - 6) : null;
+            public Vector3 LastPos;
+            public Quaternion LastRot;
+            public DateTime LastActiveUtc;
+            public DateTime LastSampleUtc;
         }
-        private void IndexNewClaim(Claim claim)
-        {
-            if (claim == null || claim.Id < 1 || claim.PlayerId == 0 || claim.Amount < 1 || claim.Shortname == null ||
-                claim.State != "pending" && claim.State != "delivering" && claim.State != "paid" || claimsById.ContainsKey(claim.Id)) throw new Exception("Invalid/duplicate claim identity or state.");
-            claimsById.Add(claim.Id, claim);
-            if (!claimCounts.ContainsKey(claim.PlayerId)) claimCounts.Add(claim.PlayerId, new ClaimCounts());
-            if (claim.Source != null)
-            {
-                if (!claimsBySource.TryGetValue(claim.PlayerId, out var sources)) claimsBySource.Add(claim.PlayerId, sources = new Dictionary<string, List<Claim>>());
-                if (!sources.TryGetValue(claim.Source, out var matches)) sources.Add(claim.Source, matches = new List<Claim>());
-                matches.Add(claim);
-                if (claim.Source.StartsWith("draw-", StringComparison.Ordinal)) latestDrawIndex[claim.PlayerId] = claim;
-                string eventKey = EventSourceKey(claim.Source);
-                if (eventKey != null)
-                {
-                    if (!eventClaimsIndex.TryGetValue(eventKey, out var claims)) eventClaimsIndex.Add(eventKey, claims = new List<Claim>());
-                    claims.Add(claim);
-                }
-            }
-            AddUnpaidClaim(claim);
-        }
-        private void AddUnpaidClaim(Claim claim)
-        {
-            if (claim.State == "paid") return;
-            if (!unpaidByPlayer.TryGetValue(claim.PlayerId, out var pending)) unpaidByPlayer.Add(claim.PlayerId, pending = new SortedSet<Claim>(Comparer<Claim>.Create((a, b) => b.Id.CompareTo(a.Id))));
-            pending.Add(claim);
-            if (claim.State == "pending")
-            {
-                claimCounts[claim.PlayerId].Pending++;
-                if (!pendingDelivery.TryGetValue(claim.PlayerId, out var deliveries)) pendingDelivery.Add(claim.PlayerId, deliveries = new SortedSet<Claim>(Comparer<Claim>.Create((a, b) => a.Id.CompareTo(b.Id))));
-                deliveries.Add(claim);
-            }
-            else claimCounts[claim.PlayerId].Review++;
-        }
-        private void SetClaimState(Claim claim, string state)
-        {
-            if (claim.State == state) return;
-            var counts = claimCounts[claim.PlayerId];
-            if (claim.State == "pending") counts.Pending--; else if (claim.State == "delivering") counts.Review--;
-            if (unpaidByPlayer.TryGetValue(claim.PlayerId, out var pending))
-            { pending.Remove(claim); if (pending.Count == 0) unpaidByPlayer.Remove(claim.PlayerId); }
-            if (pendingDelivery.TryGetValue(claim.PlayerId, out var deliveries))
-            { deliveries.Remove(claim); if (deliveries.Count == 0) pendingDelivery.Remove(claim.PlayerId); }
-            claim.State = state; AddUnpaidClaim(claim); DirtyClaim(claim);
-        }
-        private IEnumerable<Claim> UnpaidClaims(ulong player, bool oldestFirst = false)
-        {
-            if (!unpaidByPlayer.TryGetValue(player, out var pending)) return Array.Empty<Claim>();
-            return oldestFirst ? pending.Reverse() : pending;
-        }
-        private IEnumerable<Claim> EventClaims(string key)
-        { return eventClaimsIndex.TryGetValue(key, out var claims) ? claims : (IEnumerable<Claim>)Array.Empty<Claim>(); }
-        private void IndexTicket(Ticket ticket)
-        {
-            ticketsById[ticket.Id] = ticket;
-            if (availableByPlayer.TryGetValue(ticket.PlayerId, out var available)) available.Remove(ticket);
-            if (pendingByPlayer.TryGetValue(ticket.PlayerId, out var pending)) pending.Remove(ticket);
-            ticketExpiry.Remove(ticket);
-            string eventKey = EventSourceKey(ticket.Source);
-            if (eventKey != null)
-            {
-                if (pendingEventTickets.TryGetValue(eventKey, out var events))
-                { events.Remove(ticket); if (events.Count == 0) pendingEventTickets.Remove(eventKey); }
-                if (ticket.DrawClaimId == 0 && ticket.PendingActivation)
-                {
-                    if (!pendingEventTickets.TryGetValue(eventKey, out events)) pendingEventTickets.Add(eventKey, events = new HashSet<Ticket>());
-                    events.Add(ticket);
-                }
-            }
-            if (ticket.DrawClaimId != 0) { TrimTicketSets(ticket.PlayerId); return; }
-            if (ticket.PendingActivation)
-            {
-                if (pending == null) pendingByPlayer.Add(ticket.PlayerId, pending = new SortedSet<Ticket>(Comparer<Ticket>.Create((a, b) => a.Id.CompareTo(b.Id))));
-                pending.Add(ticket);
-            }
-            else if (ticket.ExpiresUtc > ticketIndexUtc)
-            {
-                if (available == null) availableByPlayer.Add(ticket.PlayerId, available = new SortedSet<Ticket>(ticketExpiry.Comparer));
-                available.Add(ticket); ticketExpiry.Add(ticket);
-            }
-            TrimTicketSets(ticket.PlayerId);
-        }
-        private void TrimTicketSets(ulong player)
-        {
-            if (availableByPlayer.TryGetValue(player, out var available) && available.Count == 0) availableByPlayer.Remove(player);
-            if (pendingByPlayer.TryGetValue(player, out var pending) && pending.Count == 0) pendingByPlayer.Remove(player);
-        }
-        private void RebuildTicketIndexes(DateTime now)
-        {
-            availableByPlayer.Clear(); pendingByPlayer.Clear(); ticketExpiry.Clear(); ticketsById.Clear(); ticketPositions.Clear(); pendingEventTickets.Clear(); ticketIndexUtc = now;
-            foreach (var ticket in data.Tickets)
-            {
-                if (ticket == null || ticket.Id < 1 || ticket.PlayerId == 0 || ticketsById.ContainsKey(ticket.Id)) throw new Exception("Invalid/duplicate ticket identity.");
-                ticketPositions.Add(ticket.Id, ticketPositions.Count); IndexTicket(ticket);
-            }
-            if (ticketsById.Count > 0 && data.NextTicketId <= ticketsById.Keys.Max()) throw new Exception("Ticket counter overlaps existing IDs.");
-        }
-        private void RefreshTicketClock(DateTime now)
-        {
-            // A backwards UTC correction rebuilds once to preserve the original expiry rules.
-            if (now < ticketIndexUtc) RebuildTicketIndexes(now);
-            ticketIndexUtc = now;
-        }
-        private SortedSet<Ticket> AvailableTicketSet(ulong player, DateTime now)
-        {
-            RefreshTicketClock(now);
-            if (!availableByPlayer.TryGetValue(player, out var available)) return null;
-            while (available.Count > 0 && available.Min.ExpiresUtc <= now)
-            { var expired = available.Min; available.Remove(expired); ticketExpiry.Remove(expired); }
-            TrimTicketSets(player); return available;
-        }
-        private void PruneTicketIndex(DateTime now)
-        {
-            RefreshTicketClock(now);
-            for (int i = 0; i < 128 && ticketExpiry.Count > 0 && ticketExpiry.Min.ExpiresUtc <= now; i++)
-            {
-                var expired = ticketExpiry.Min; ticketExpiry.Remove(expired);
-                if (availableByPlayer.TryGetValue(expired.PlayerId, out var available)) available.Remove(expired);
-                TrimTicketSets(expired.PlayerId);
-            }
-        }
-        private void RebuildDailyIndexes(DateTime now)
-        {
-            claimsById.Clear(); unpaidByPlayer.Clear(); pendingDelivery.Clear(); claimCounts.Clear(); claimsBySource.Clear(); eventClaimsIndex.Clear(); latestDrawIndex.Clear();
-            claimPositions.Clear();
-            foreach (var claim in data.Claims) { claimPositions.Add(claim.Id, claimPositions.Count); IndexNewClaim(claim); }
-            if (claimsById.Count > 0 && data.NextClaimId <= claimsById.Keys.Max()) throw new Exception("Claim counter overlaps existing IDs.");
-            RebuildTicketIndexes(now);
-        }
-        // BEGIN DAILY JOURNAL STATE
-        private RecordJournal dailyJournal;
-        private bool dailyStorageFailed, dailyFlushScheduled;
-        private const int MaximumDirtyActors = 4096;
-        private readonly HashSet<ulong> dirtyActors = new HashSet<ulong>(), dirtyRecords = new HashSet<ulong>();
-        private readonly Dictionary<ulong, HashSet<long>> dirtyClaims = new Dictionary<ulong, HashSet<long>>(), dirtyTickets = new Dictionary<ulong, HashSet<long>>();
-        private readonly Dictionary<ulong, HashSet<string>> dirtyEventClaims = new Dictionary<ulong, HashSet<string>>();
-        private readonly HashSet<string> dirtyEventWipes = new HashSet<string>();
-        private readonly Dictionary<long, int> claimPositions = new Dictionary<long, int>(), ticketPositions = new Dictionary<long, int>();
-        // END DAILY JOURNAL STATE
-        private sealed class DailyDelta
-        {
-            public PlayerRecord Record;
-            public List<Claim> Claims = new List<Claim>();
-            public List<Ticket> Tickets = new List<Ticket>();
-            public List<string> EventClaims = new List<string>();
-        }
-        private sealed class DailyMeta
-        {
-            public long NextClaimId, NextTicketId;
-            public Dictionary<string, string> EventWipes = new Dictionary<string, string>();
-        }
-        private void FailDailyStorage(Exception ex)
-        { ready = false; dailyStorageFailed = true; dailyFlushScheduled = false; ClearDailyDeliveries(); PrintError("Daily storage closed; original files preserved: " + ex); }
-        private bool DirtyActor(ulong actor)
-        {
-            if (dailyStorageFailed) return false;
-            if (actor == 0 || !dirtyActors.Contains(actor) && dirtyActors.Count >= MaximumDirtyActors)
-            { FailDailyStorage(new Exception("Dirty player capacity exceeded.")); return false; }
-            dirtyActors.Add(actor); return true;
-        }
-        private void DirtyRecord(ulong actor)
-        { if (DirtyActor(actor)) dirtyRecords.Add(actor); }
-        private void DirtyClaim(Claim claim)
-        {
-            if (!DirtyActor(claim.PlayerId)) return;
-            if (!dirtyClaims.TryGetValue(claim.PlayerId, out var ids)) dirtyClaims.Add(claim.PlayerId, ids = new HashSet<long>());
-            ids.Add(claim.Id);
-        }
-        private void DirtyTicket(Ticket ticket)
-        {
-            if (!DirtyActor(ticket.PlayerId)) return;
-            if (!dirtyTickets.TryGetValue(ticket.PlayerId, out var ids)) dirtyTickets.Add(ticket.PlayerId, ids = new HashSet<long>());
-            ids.Add(ticket.Id);
-        }
-        private void DirtyEventClaim(ulong actor, string key)
-        {
-            if (!DirtyActor(actor)) return;
-            if (!dirtyEventClaims.TryGetValue(actor, out var keys)) dirtyEventClaims.Add(actor, keys = new HashSet<string>());
-            keys.Add(key);
-        }
-        private DailyDelta PlayerDelta(ulong actor)
-        {
-            var delta = new DailyDelta();
-            if (dirtyRecords.Contains(actor)) delta.Record = data.Players[actor];
-            if (dirtyClaims.TryGetValue(actor, out var claims)) foreach (long id in claims.OrderBy(id => id)) delta.Claims.Add(claimsById[id]);
-            if (dirtyTickets.TryGetValue(actor, out var tickets)) foreach (long id in tickets.OrderBy(id => id)) delta.Tickets.Add(ticketsById[id]);
-            if (dirtyEventClaims.TryGetValue(actor, out var keys)) delta.EventClaims.AddRange(keys);
-            return delta;
-        }
-        private void ClearActorDirty(ulong actor)
-        { dirtyActors.Remove(actor); dirtyRecords.Remove(actor); dirtyClaims.Remove(actor); dirtyTickets.Remove(actor); dirtyEventClaims.Remove(actor); }
-        private void ReplayDailyRecord(string key, JToken value)
-        {
-            if (key == "meta")
-            {
-                var meta = value.ToObject<DailyMeta>();
-                if (meta == null || meta.EventWipes == null || meta.NextClaimId < data.NextClaimId || meta.NextTicketId < data.NextTicketId) throw new Exception("Invalid daily journal counters.");
-                data.NextClaimId = meta.NextClaimId; data.NextTicketId = meta.NextTicketId;
-                foreach (var wipe in meta.EventWipes)
-                { if (string.IsNullOrEmpty(wipe.Key) || string.IsNullOrEmpty(wipe.Value)) throw new Exception("Invalid event binding."); data.EventWipes[wipe.Key] = wipe.Value; }
-                return;
-            }
-            if (!key.StartsWith("p:", StringComparison.Ordinal) || !ulong.TryParse(key.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out ulong actor) || actor == 0 || key != "p:" + actor.ToString(CultureInfo.InvariantCulture)) throw new Exception("Invalid daily journal player.");
-            var delta = value.ToObject<DailyDelta>();
-            if (delta == null || delta.Claims == null || delta.Tickets == null || delta.EventClaims == null) throw new Exception("Missing daily journal records.");
-            if (delta.Record != null) data.Players[actor] = delta.Record;
-            foreach (var claim in delta.Claims)
-            {
-                if (claim == null || claim.Id < 1 || claim.PlayerId != actor) throw new Exception("Daily claim/player mismatch.");
-                if (claimPositions.TryGetValue(claim.Id, out int position))
-                { if (data.Claims[position].PlayerId != actor) throw new Exception("Claim owner changed in journal."); data.Claims[position] = claim; }
-                else { claimPositions.Add(claim.Id, data.Claims.Count); data.Claims.Add(claim); }
-            }
-            foreach (var ticket in delta.Tickets)
-            {
-                if (ticket == null || ticket.Id < 1 || ticket.PlayerId != actor) throw new Exception("Daily ticket/player mismatch.");
-                if (ticketPositions.TryGetValue(ticket.Id, out int position))
-                { if (data.Tickets[position].PlayerId != actor) throw new Exception("Ticket owner changed in journal."); data.Tickets[position] = ticket; }
-                else { ticketPositions.Add(ticket.Id, data.Tickets.Count); data.Tickets.Add(ticket); }
-            }
-            foreach (string eventClaim in delta.EventClaims)
-            {
-                if (string.IsNullOrEmpty(eventClaim) || !eventClaim.EndsWith("|" + actor.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)) throw new Exception("Daily event/player mismatch.");
-                data.EventClaims.Add(eventClaim);
-            }
-        }
-        private void ValidateDailyData()
-        {
-            if (data == null || data.Players == null || data.Tickets == null || data.Claims == null || data.EventWipes == null || data.EventClaims == null ||
-                data.Sequence < 0 || data.NextClaimId < 1 || data.NextTicketId < 1) throw new Exception("Invalid daily ledger.");
-            foreach (var pair in data.Players)
-            {
-                var record = pair.Value;
-                if (pair.Key == 0 || record == null || record.CycleNumber < 1 || record.CycleProgress < 0 || record.CycleProgress > 7 ||
-                    record.LastCycleDay < 0 || record.LastCycleDay > 8 || double.IsNaN(record.Seconds) || double.IsInfinity(record.Seconds) || record.Seconds < 0)
-                    throw new Exception("Invalid daily player progress.");
-            }
-        }
-        private void WriteDailySnapshot(long sequence)
-        {
-            data.Sequence = sequence;
-            string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json"), temporary = path + ".tmp";
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(data, Formatting.Indented));
-            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-            { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
-            if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path);
-        }
-        private void OpenDailyJournal()
-        {
-            ValidateDailyData(); RebuildDailyIndexes(DateTime.UtcNow);
-            string journalPath = Path.Combine(Interface.Oxide.DataDirectory, Name + ".journal");
-            if (string.IsNullOrEmpty(data.Epoch))
-            {
-                if (File.Exists(journalPath) && new FileInfo(journalPath).Length > 0) throw new Exception("Unbound daily journal.");
-                data.Epoch = Guid.NewGuid().ToString("N"); WriteDailySnapshot(0);
-            }
-            if (!Guid.TryParseExact(data.Epoch, "N", out _)) throw new Exception("Invalid daily ledger epoch.");
-            dailyJournal = new RecordJournal(journalPath, data.Epoch, data.Sequence, ReplayDailyRecord);
-            ValidateDailyData(); RebuildDailyIndexes(DateTime.UtcNow);
-            dailyJournal.Checkpoint(WriteDailySnapshot);
-        }
-        private bool CommitDailyActors(ulong[] actors)
-        {
-            if (dailyStorageFailed || dailyJournal == null || data == null) return false;
-            try
-            {
-                var values = new Dictionary<string, object>();
-                foreach (ulong actor in actors) if (dirtyActors.Contains(actor)) values.Add("p:" + actor.ToString(CultureInfo.InvariantCulture), PlayerDelta(actor));
-                if (values.Count == 0 && dirtyEventWipes.Count == 0) return true;
-                var meta = new DailyMeta { NextClaimId = data.NextClaimId, NextTicketId = data.NextTicketId };
-                foreach (string key in dirtyEventWipes) meta.EventWipes.Add(key, data.EventWipes[key]);
-                values.Add("meta", meta);
-                dailyJournal.Append(values);
-                foreach (ulong actor in actors) ClearActorDirty(actor);
-                dirtyEventWipes.Clear(); return true;
-            }
-            catch (Exception ex) { FailDailyStorage(ex); return false; }
-        }
-        private bool SaveData(ulong actor) { return CommitDailyActors(new[] { actor }); }
-        private bool SaveDailyMeta() { return CommitDailyActors(Array.Empty<ulong>()); }
-        private void ScheduleDailyFlush()
-        {
-            if (!ready || dailyStorageFailed || dailyFlushScheduled || dirtyActors.Count == 0) return;
-            dailyFlushScheduled = true; timer.Once(.02f, ContinueDailyFlush);
-        }
-        private void ContinueDailyFlush()
-        {
-            dailyFlushScheduled = false;
-            if (!ready || dailyStorageFailed || dirtyActors.Count == 0) return;
-            if (!RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleDailyFlush(); return; }
-            // Passive playtime progress only. Reward/currency operations synchronously commit their own player first.
-            if (!CommitDailyActors(dirtyActors.Take(32).ToArray())) return;
-            ScheduleDailyFlush();
-        }
-        private void ClearDailyDirty()
-        {
-            dirtyActors.Clear(); dirtyRecords.Clear(); dirtyClaims.Clear(); dirtyTickets.Clear(); dirtyEventClaims.Clear(); dirtyEventWipes.Clear();
-        }
-        private void CheckpointDaily(bool force = false)
-        {
-            if (dailyStorageFailed || dailyJournal == null || data == null) return;
-            try
-            {
-                // Preserve the original save boundary. Large bursts retain one atomic
-                // snapshot instead of synchronously issuing up to 128 fsync batches.
-                if (force || dirtyActors.Count > 128 || dailyJournal.Bytes >= 4L * 1024 * 1024)
-                { dailyJournal.Checkpoint(WriteDailySnapshot, true); ClearDailyDirty(); return; }
-                while (dirtyActors.Count > 0)
-                {
-                    if (!CommitDailyActors(dirtyActors.Take(32).ToArray())) return;
-                    if (dailyJournal.Bytes >= 4L * 1024 * 1024)
-                    { dailyJournal.Checkpoint(WriteDailySnapshot, true); ClearDailyDirty(); return; }
-                }
-                if (!SaveDailyMeta()) return;
-                if (dailyJournal.Bytes >= 4L * 1024 * 1024) dailyJournal.Checkpoint(WriteDailySnapshot, true);
-            }
-            catch (Exception ex) { FailDailyStorage(ex); }
-        }
-        private Settings settings;
-        private SavedData data;
-        private bool ready;
-        private readonly Dictionary<ulong, DateTime> lastActivity = new Dictionary<ulong, DateTime>();
-        private readonly Dictionary<ulong, DateTime> lastSample = new Dictionary<ulong, DateTime>();
-        private readonly HashSet<ulong> openPanels = new HashSet<ulong>();
-        private readonly Dictionary<ulong, EventSession> eventSessions = new Dictionary<ulong, EventSession>();
-        private readonly HashSet<ulong> pendingViews = new HashSet<ulong>();
-        private readonly HashSet<ulong> cycleViews = new HashSet<ulong>();
-        private readonly HashSet<ulong> dailyFromEvent = new HashSet<ulong>();
-        private readonly Dictionary<ulong, string> notices = new Dictionary<ulong, string>();
-        private readonly Dictionary<ulong, string> results = new Dictionary<ulong, string>();
-        private readonly Dictionary<ulong, DateTime> lastDrawRequest = new Dictionary<ulong, DateTime>();
-        private int ticks;
 
-        private static List<Reward> DefaultPool() => new List<Reward>
+        private sealed class MainUiSession
         {
-            new Reward { Shortname = "cloth", Amount = 500, Weight = 350, NameZh = "布", NameEn = "cloth" },
-            new Reward { Shortname = "lowgradefuel", Amount = 300, Weight = 250, NameZh = "低级燃料", NameEn = "low grade fuel" },
-            new Reward { Shortname = "metal.fragments", Amount = 1500, Weight = 200, NameZh = "金属碎片", NameEn = "metal fragments" },
-            new Reward { Shortname = "scrap", Amount = 1000, Weight = 120, NameZh = "废料", NameEn = "scrap" },
-            new Reward { Shortname = "syringe.medical", Amount = 10, Weight = 70, NameZh = "医疗针", NameEn = "medical syringes" },
-            new Reward { Shortname = "", Amount = 150, Weight = 10, NameZh = "猫币", NameEn = "cat coins" }
-        };
+            public string View = "main";
+            public string Notice;
+            public string DrawResultText;
+            public bool FromEvent;
+        }
 
-        private static Reward ItemReward(string shortname, int amount, string zh, string en) =>
-            new Reward { Shortname = shortname, Amount = amount, NameZh = zh, NameEn = en };
-
-        private static List<Reward> DefaultCycleBase() => new List<Reward>
+        private sealed class EventUiSession
         {
-            ItemReward("wood", 5000, "木头", "wood"),
-            ItemReward("stones", 5000, "石头", "stones"),
-            ItemReward("metal.fragments", 3000, "金属碎片", "metal fragments")
-        };
+            public int Token;
+            public int Page;
+            public string SelectedId;
+            public string Notice;
+        }
 
-        private static List<SignInDay> DefaultCycleDays() => new List<SignInDay>
+        private static List<RewardDef> DefaultDrawPool()
         {
-            new SignInDay { CatCoins = 20, Extra = new List<Reward> { ItemReward("scrap", 300, "废料", "scrap"), ItemReward("cloth", 500, "布", "cloth") } },
-            new SignInDay { CatCoins = 25, Extra = new List<Reward> { ItemReward("lowgradefuel", 300, "低级燃料", "low grade fuel"), ItemReward("syringe.medical", 5, "医疗针", "medical syringes"), ItemReward("metal.refined", 50, "高品质金属", "high quality metal") } },
-            new SignInDay { CatCoins = 30, Extra = new List<Reward> { ItemReward("explosive.satchel", 15, "炸药包", "satchel charges"), ItemReward("sulfur", 1000, "硫磺", "sulfur") } },
-            new SignInDay { CatCoins = 35, Extra = new List<Reward> { ItemReward("rocket.launcher", 1, "火箭发射器", "rocket launcher"), ItemReward("ammo.rocket.basic", 4, "普通火箭弹", "rockets"), ItemReward("scrap", 400, "废料", "scrap") } },
-            new SignInDay { CatCoins = 40, Extra = new List<Reward> { ItemReward("charcoal", 5000, "木炭", "charcoal"), ItemReward("ammo.rifle", 240, "5.56 弹药", "5.56 ammo"), ItemReward("syringe.medical", 10, "医疗针", "medical syringes"), ItemReward("metal.refined", 100, "高品质金属", "high quality metal") } },
-            new SignInDay { CatCoins = 45, Extra = new List<Reward> { ItemReward("ammo.rocket.hv", 10, "高速火箭弹", "high velocity rockets"), ItemReward("ammo.rocket.basic", 4, "普通火箭弹", "rockets"), ItemReward("lowgradefuel", 300, "低级燃料", "low grade fuel") } },
-            new SignInDay { CatCoins = 50, Extra = new List<Reward> { ItemReward("ammo.rifle.explosive", 128, "爆炸 5.56 弹", "explosive 5.56 ammo"), ItemReward("sulfur", 1500, "硫磺", "sulfur"), ItemReward("scrap", 500, "废料", "scrap") } },
-            new SignInDay { CatCoins = 75, Extra = new List<Reward> { ItemReward("explosive.timed", 4, "C4", "C4"), ItemReward("ammo.rocket.basic", 4, "普通火箭弹", "rockets"), ItemReward("metal.refined", 150, "高品质金属", "high quality metal") } }
-        };
-
-        private static List<EventGift> DefaultEventGifts() => new List<EventGift>
-        {
-            new EventGift
+            return new List<RewardDef>
             {
-                Id = "legacy-cleanup-2026-10",
-                Copy = new EventCopy {
-                    Zh = new EventWords { Title = "胃来可期 · 历史遗留问题清理补偿", Summary = "猫猫岛系统纪念礼包", Claim = "领取清理补偿",
-                        Body = "【猫猫岛系统公告】\n检测到一项长期占用服主后台资源的亲缘服务，近日因胃部及食道节点故障，进入自动下线流程。\n经核查，该服务早已停止履行维护义务。服主无需参与抢修，也不必继续为它预留资源。\n有人胃来可期，有人未来可期。为庆祝这项历史遗留问题即将清理，现向全体猫猫发放纪念礼包！\n祝大家身体健康，吃嘛嘛香，自己的服务端稳定运行。" },
-                    En = new EventWords { Title = "Gut News · Legacy Cleanup Payout", Summary = "A Cat Island system payout", Claim = "Claim Cleanup Payout",
-                        Body = "[ CAT ISLAND SYSTEM NOTICE ]\nA legacy family service has spent years eating up the owner's backend resources. Failures in its stomach and esophagus modules have now put it on an automatic shutdown schedule.\nMaintenance audit: this service stopped supporting its dependents long ago. The owner owes it no emergency patch, spare bandwidth, or further uptime.\nSome futures look bright. Some guts don't. To mark this long overdue cleanup, every cat gets a commemorative payout.\nStay healthy, eat well, and may your own servers stay online." }
-                },
-                Rewards = new EventRewards { CatCoins = 200, Items = DefaultCycleBase(),
-                    DrawGrants = new List<DrawGrant> { new DrawGrant { PoolId = "daily", Count = 1, LifetimeResetCycles = 7 } } }
-            }
-        };
+                new RewardDef { Shortname = "cloth", Amount = 500, NameZh = "布", NameEn = "cloth", Weight = 350 },
+                new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel", Weight = 250 },
+                new RewardDef { Shortname = "metal.fragments", Amount = 1500, NameZh = "金属碎片", NameEn = "metal fragments", Weight = 200 },
+                new RewardDef { Shortname = "scrap", Amount = 1000, NameZh = "废料", NameEn = "scrap", Weight = 120 },
+                new RewardDef { Shortname = "syringe.medical", Amount = 10, NameZh = "医疗针", NameEn = "medical syringes", Weight = 70 },
+                new RewardDef { Shortname = "", Amount = 150, NameZh = "猫币", NameEn = "cat coins", Weight = 10 }
+            };
+        }
 
-        private static EventGift MigrateLegacyGift(JObject old)
+        private static List<RewardDef> DefaultCycleBase()
         {
-            string zh = (string)old["TitleZh"] ?? "";
-            string en = (string)old["TitleEn"] ?? "";
-            int tickets = (int?)old["DrawTickets"] ?? 0;
-            return new EventGift {
-                Id = (string)old["Id"], Enabled = (bool?)old["Enabled"] ?? true,
-                Schedule = new EventSchedule { StartUtc = (string)old["StartUtc"] ?? "", EndUtc = (string)old["EndUtc"] ?? "",
-                    WipeScope = ((bool?)old["EndAfterCurrentWipe"] ?? true) ? "openingWipeOnly" : "acrossWipes" },
-                Theme = new EventTheme { Background = (string)old["Background"] ?? "0.30 0.055 0.07 0.98",
-                    Accent = (string)old["Accent"] ?? "0.91 0.68 0.25 1" },
-                Copy = new EventCopy { Zh = new EventWords { Title = zh, Summary = zh, Body = (string)old["BodyZh"], Claim = (string)old["ButtonZh"] },
-                    En = new EventWords { Title = en, Summary = en, Body = (string)old["BodyEn"], Claim = (string)old["ButtonEn"] } },
-                Rewards = new EventRewards { CatCoins = (int?)old["CatCoins"] ?? 0,
-                    Items = old["Items"] == null ? new List<Reward>() : old["Items"].ToObject<List<Reward>>(),
-                    DrawGrants = tickets == 0 ? new List<DrawGrant>() : new List<DrawGrant> { new DrawGrant { Count = tickets } } }
+            return new List<RewardDef>
+            {
+                new RewardDef { Shortname = "wood", Amount = 5000, NameZh = "木头", NameEn = "wood" },
+                new RewardDef { Shortname = "stones", Amount = 5000, NameZh = "石头", NameEn = "stones" },
+                new RewardDef { Shortname = "metal.fragments", Amount = 3000, NameZh = "金属碎片", NameEn = "metal fragments" }
+            };
+        }
+
+        private static List<CycleDayDef> DefaultCycleDays()
+        {
+            return new List<CycleDayDef>
+            {
+                new CycleDayDef { CatCoins = 20, Extra = new List<RewardDef> { new RewardDef { Shortname = "scrap", Amount = 300, NameZh = "废料", NameEn = "scrap" }, new RewardDef { Shortname = "cloth", Amount = 500, NameZh = "布", NameEn = "cloth" } } },
+                new CycleDayDef { CatCoins = 25, Extra = new List<RewardDef> { new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel" }, new RewardDef { Shortname = "syringe.medical", Amount = 5, NameZh = "医疗针", NameEn = "medical syringes" }, new RewardDef { Shortname = "metal.refined", Amount = 50, NameZh = "高金", NameEn = "HQM" } } },
+                new CycleDayDef { CatCoins = 30, Extra = new List<RewardDef> { new RewardDef { Shortname = "explosive.satchel", Amount = 15, NameZh = "豆罐炸药", NameEn = "satchel charges" }, new RewardDef { Shortname = "sulfur", Amount = 1000, NameZh = "硫磺", NameEn = "sulfur" } } },
+                new CycleDayDef { CatCoins = 35, Extra = new List<RewardDef> { new RewardDef { Shortname = "rocket.launcher", Amount = 1, NameZh = "火箭发射器", NameEn = "rocket launcher" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets" }, new RewardDef { Shortname = "scrap", Amount = 400, NameZh = "废料", NameEn = "scrap" } } },
+                new CycleDayDef { CatCoins = 40, Extra = new List<RewardDef> { new RewardDef { Shortname = "charcoal", Amount = 5000, NameZh = "木炭", NameEn = "charcoal" }, new RewardDef { Shortname = "ammo.rifle", Amount = 240, NameZh = "5.56 子弹", NameEn = "5.56 ammo" }, new RewardDef { Shortname = "syringe.medical", Amount = 10, NameZh = "医疗针", NameEn = "medical syringes" }, new RewardDef { Shortname = "metal.refined", Amount = 100, NameZh = "高金", NameEn = "HQM" } } },
+                new CycleDayDef { CatCoins = 45, Extra = new List<RewardDef> { new RewardDef { Shortname = "ammo.rocket.hv", Amount = 10, NameZh = "高速火箭弹", NameEn = "HV rockets" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets" }, new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel" } } },
+                new CycleDayDef { CatCoins = 50, Extra = new List<RewardDef> { new RewardDef { Shortname = "ammo.rifle.explosive", Amount = 128, NameZh = "爆炸子弹", NameEn = "explosive ammo" }, new RewardDef { Shortname = "sulfur", Amount = 1500, NameZh = "硫磺", NameEn = "sulfur" }, new RewardDef { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap" } } },
+                new CycleDayDef { CatCoins = 75, Extra = new List<RewardDef> { new RewardDef { Shortname = "explosive.timed", Amount = 4, NameZh = "C4", NameEn = "C4" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets" }, new RewardDef { Shortname = "metal.refined", Amount = 150, NameZh = "高金", NameEn = "HQM" } } }
             };
         }
 
         protected override void LoadDefaultConfig()
         {
-            settings = new Settings { DrawPool = DefaultPool(), CycleBase = DefaultCycleBase(), CycleDays = DefaultCycleDays(), EventGifts = DefaultEventGifts() };
+            settings = new PluginConfig();
             SaveConfig();
         }
 
@@ -611,1549 +261,1642 @@ namespace Oxide.Plugins
             base.LoadConfig();
             try
             {
-                var raw = Config.ReadObject<JObject>();
-                bool migrated = false;
-                var entries = raw?["Limited event gifts"] as JArray;
-                if (entries != null)
-                    for (int i = 0; i < entries.Count; i++)
-                        if (entries[i] is JObject && ((JObject)entries[i])["schedule"] == null)
-                        { entries[i] = JObject.FromObject(MigrateLegacyGift((JObject)entries[i])); migrated = true; }
-                settings = raw == null ? new Settings() : raw.ToObject<Settings>();
-                if (settings.CycleBase == null) { settings.CycleBase = DefaultCycleBase(); migrated = true; }
-                if (settings.CycleDays == null) { settings.CycleDays = DefaultCycleDays(); migrated = true; }
-                if (settings.EventGifts == null) { settings.EventGifts = DefaultEventGifts(); migrated = true; }
-                if (settings.ResetHour < 0 || settings.ResetHour > 23 || settings.SignInMinutes < 1 ||
-                    settings.SignInMinutes > 30 || settings.IdleMinutes < 1 || settings.IdleMinutes > 60 ||
-                    settings.TicketDays < 1 || settings.TicketDays > 30 || settings.MaxTickets < 1 ||
-                    settings.MaxTickets > 100 || settings.MaxTickets < settings.TicketDays * 3 ||
-                    settings.DrawPool == null || settings.DrawPool.Count == 0 || settings.DrawPool.Count > 8)
-                    throw new Exception("Invalid time, capacity or draw pool.");
-                ValidateReward(settings.Thirty);
-                ValidateReward(settings.Sixty);
-                ValidateReward(settings.Ninety);
-                int weight = 0;
-                foreach (var reward in settings.DrawPool)
-                {
-                    ValidateReward(reward);
-                    if (reward.Weight < 1) throw new Exception("Draw weights must be positive.");
-                    weight += reward.Weight;
-                }
-                if (weight != 1000) throw new Exception("Draw weights must total 1000.");
-                if (settings.CycleBase.Count != 3 || settings.CycleDays.Count != 8)
-                    throw new Exception("Eight-day rewards need three base items and eight days.");
-                foreach (var reward in settings.CycleBase) ValidateCycleItem(reward);
-                foreach (var day in settings.CycleDays)
-                {
-                    if (day == null || day.CatCoins < 1 || day.CatCoins > 1000 ||
-                        day.Extra == null || day.Extra.Count < 1 || day.Extra.Count > 6)
-                        throw new Exception("Invalid eight-day reward entry.");
-                    foreach (var reward in day.Extra) ValidateCycleItem(reward);
-                }
-                if (settings.EventGifts.Count > 24) throw new Exception("Too many event gifts.");
-                var eventIds = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var gift in settings.EventGifts)
-                {
-                    if (gift == null || string.IsNullOrEmpty(gift.Id) || gift.Id.Length > 48 ||
-                        gift.Id.IndexOf('|') >= 0 || gift.Id.IndexOfAny(new[] { '\n', '\r', ' ' }) >= 0 ||
-                        !eventIds.Add(gift.Id) || gift.Schedule == null || gift.Policy == null ||
-                        gift.Theme == null || gift.Copy == null || gift.Copy.Zh == null || gift.Copy.En == null ||
-                        gift.Rewards == null || gift.Rewards.Items == null || gift.Rewards.DrawGrants == null ||
-                        gift.Rewards.CatCoins < 0 || gift.Rewards.CatCoins > 1000 || gift.Rewards.Items.Count > 8 ||
-                        gift.Order < -10000 || gift.Order > 10000 || gift.Policy.Max != 1 ||
-                        (gift.Policy.Mode != "perWipe" && gift.Policy.Mode != "oncePerEvent") ||
-                        (gift.Schedule.WipeScope != "openingWipeOnly" && gift.Schedule.WipeScope != "acrossWipes") ||
-                        !ValidWords(gift.Copy.Zh) || !ValidWords(gift.Copy.En) ||
-                        !ValidUiColor(gift.Theme.Background) || !ValidUiColor(gift.Theme.Accent) ||
-                        !string.IsNullOrEmpty(gift.Theme.CardImage)) throw new Exception("Invalid event gift.");
-                    DateTime parsed;
-                    if ((!string.IsNullOrEmpty(gift.Schedule.StartUtc) && !DateTime.TryParse(gift.Schedule.StartUtc, CultureInfo.InvariantCulture,
-                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out parsed)) ||
-                        (!string.IsNullOrEmpty(gift.Schedule.EndUtc) && !DateTime.TryParse(gift.Schedule.EndUtc, CultureInfo.InvariantCulture,
-                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out parsed)) ||
-                        EventTime(gift.Schedule.StartUtc, DateTime.MinValue) >= EventTime(gift.Schedule.EndUtc, DateTime.MaxValue))
-                        throw new Exception("Invalid event gift time.");
-                    foreach (var reward in gift.Rewards.Items) ValidateCycleItem(reward);
-                    int grantCount = 0;
-                    foreach (var grant in gift.Rewards.DrawGrants)
-                    {
-                        if (grant == null || grant.PoolId != "daily" || grant.Count < 1 || grant.Count > 3 ||
-                            grant.LifetimeResetCycles < 1 || grant.LifetimeResetCycles > 30)
-                            throw new Exception("Invalid event draw grant; only daily pool is currently supported.");
-                        grantCount += grant.Count;
-                    }
-                    if (grantCount > 3) throw new Exception("Too many event draw grants.");
-                }
-                if (migrated) SaveConfig();
+                settings = Config.ReadObject<PluginConfig>() ?? new PluginConfig();
             }
             catch (Exception ex)
             {
-                PrintError("Invalid DailyRewards config; disabled: " + ex.Message);
-                settings = new Settings { Enabled = false, DrawPool = DefaultPool() };
+                PrintWarning("Invalid DailyRewards config; disabling: " + ex.Message);
+                settings = new PluginConfig { Enabled = false };
             }
+
+            settings.ResetHour = Mathf.Clamp(settings.ResetHour, 0, 23);
+            settings.SignInMinutes = Mathf.Clamp(settings.SignInMinutes, 1, 30);
+            settings.IdleMinutes = Mathf.Clamp(settings.IdleMinutes, 1, 60);
+            settings.TicketDays = Mathf.Clamp(settings.TicketDays, 1, 30);
+            settings.MaxTickets = Mathf.Clamp(settings.MaxTickets, settings.TicketDays * 3, 100);
+            if (settings.DrawPool == null || settings.DrawPool.Count == 0) settings.DrawPool = DefaultDrawPool();
+            if (settings.CycleBase == null) settings.CycleBase = DefaultCycleBase();
+            if (settings.CycleDays == null || settings.CycleDays.Count != 8) settings.CycleDays = DefaultCycleDays();
+            if (settings.EventGifts == null) settings.EventGifts = new List<EventGiftDef>();
         }
 
-        private static bool ValidWords(EventWords words) => words != null &&
-            !string.IsNullOrWhiteSpace(words.Title) && !string.IsNullOrWhiteSpace(words.Summary) &&
-            !string.IsNullOrWhiteSpace(words.Body) && !string.IsNullOrWhiteSpace(words.Claim);
-
-        private static void ValidateReward(Reward reward)
+        protected override void SaveConfig()
         {
-            if (reward == null || reward.Amount < 1 || reward.Amount > 100000 ||
-                reward.Shortname == null || string.IsNullOrWhiteSpace(reward.NameZh) ||
-                string.IsNullOrWhiteSpace(reward.NameEn) || reward.HeliTier == null ||
-                (reward.Shortname == "supply.signal" && reward.HeliTier != "easy") ||
-                (reward.HeliTier.Length > 0 && (reward.Shortname != "supply.signal" || reward.Amount != 1 ||
-                    reward.HeliTier != "easy")))
-                throw new Exception("Every reward needs an item (or empty currency name), amount and bilingual names.");
+            Config.WriteObject(settings, true);
         }
 
-        private static void ValidateCycleItem(Reward reward)
+        protected override void LoadDefaultMessages()
         {
-            ValidateReward(reward);
-            if (reward.Shortname.Length == 0 || reward.HeliTier.Length > 0)
-                throw new Exception("Eight-day items must be ordinary inventory items.");
-        }
-
-        private static bool ValidUiColor(string value)
-        {
-            if (value == null) return false;
-            var parts = value.Split(' ');
-            if (parts.Length != 4) return false;
-            foreach (var part in parts)
+            lang.RegisterMessages(new Dictionary<string, string>
             {
-                float number;
-                if (!float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out number) ||
-                    float.IsNaN(number) || number < 0 || number > 1) return false;
-            }
-            return true;
+                ["Title"] = "Daily Rewards",
+                ["Status"] = "Today: {0}/90 min | Login days: {1} | Resets at {2}",
+                ["SignedState"] = "Signed in today",
+                ["CanSign"] = "Ready to sign in",
+                ["SignProgress"] = "Sign-in unlocks at {0} min ({1}/{0})",
+                ["SignButton"] = "Sign In",
+                ["CycleButton"] = "8-Day",
+                ["CycleBadge"] = "Cycle {0} · Day {1}/8",
+                ["CycleStage"] = "8-Day Sign-In · Cycle {0} (Completed {1}/8)",
+                ["CycleLegacy"] = "Non-resetting cycle",
+                ["CycleBase"] = "Daily base: {0}",
+                ["CycleDayLine"] = "Day {0}: {1}",
+                ["CycleSigned"] = "Done",
+                ["Locked"] = "Locked",
+                ["Paid"] = "Claimed",
+                ["Pending"] = "Ready",
+                ["Review"] = "Review",
+                ["Ticket"] = "1 draw ticket",
+                ["Tickets"] = "Unused draw tickets: {0}/{1}",
+                ["DrawButton"] = "Draw (1 Ticket)",
+                ["CollectButton"] = "Collect Pending",
+                ["CollectBusy"] = "Collecting...",
+                ["PendingButton"] = "Pending ({0})",
+                ["BackButton"] = "Back",
+                ["PendingTitle"] = "Unclaimed Rewards",
+                ["LatestEight"] = "Showing latest 8 pending rewards.",
+                ["Claims"] = "Pending: {0} | Needs review: {1}",
+                ["Unavailable"] = "Daily rewards are currently unavailable.",
+                ["OpenOnly"] = "Use /daily to open the Daily Rewards panel.",
+                ["AlreadySigned"] = "You have already signed in today.",
+                ["NotYet"] = "Play for {0} minutes first to unlock sign-in.",
+                ["Signed"] = "Signed in! Rewards queued and delivered where space permits.",
+                ["NoTickets"] = "You have no unused draw tickets.",
+                ["DrawResult"] = "You drew: {0} x{1}!",
+                ["LatestDraw"] = "Last draw: {0} x{1}",
+                ["DrawBusy"] = "Please wait 2 seconds between draws.",
+                ["ResultTitle"] = "Draw Result",
+                ["Acknowledge"] = "OK",
+                ["NothingToCollect"] = "No pending rewards to collect.",
+                ["Collected"] = "Delivered {0} reward(s).",
+                ["DrawPending"] = "Won {0} x{1}, saved to pending claims.",
+                ["DeliveryUnavailable"] = "Delivery temporarily unavailable.",
+                ["EconomicsMissing"] = "Economics plugin unavailable; coins kept in pending.",
+                ["CoinLimit"] = "Balance limit reached; coins kept in pending.",
+                ["HeliMissing"] = "HeliChallenge unavailable; signal kept in pending.",
+                ["InventoryFull"] = "Main inventory needs {0} free slot(s); kept in pending.",
+                ["NeedsReview"] = "A reward delivery was interrupted; contact an admin.",
+                ["Reminder"] = "You have daily rewards or tickets ready! Type /daily to open."
+            }, this, "en");
+
+            var zh = new Dictionary<string, string>
+            {
+                ["Title"] = "每日签到与在线奖励",
+                ["Status"] = "今日活跃：{0}/90 分钟 | 累计登录：{1} 天 | 下次重置：{2}",
+                ["SignedState"] = "今日已签到",
+                ["CanSign"] = "今日可签到",
+                ["SignProgress"] = "在线满 {0} 分钟解锁签到（{1}/{0}）",
+                ["SignButton"] = "立即签到",
+                ["CycleButton"] = "八日签",
+                ["CycleBadge"] = "第 {0} 轮 · 第 {1}/8 天",
+                ["CycleStage"] = "八日累签 · 第 {0} 轮（已完成 {1}/8 天）",
+                ["CycleLegacy"] = "断签不重置",
+                ["CycleBase"] = "每日固定基础：{0}",
+                ["CycleDayLine"] = "第 {0} 天：{1}",
+                ["CycleSigned"] = "已领",
+                ["Locked"] = "未解锁",
+                ["Paid"] = "已领",
+                ["Pending"] = "待领取",
+                ["Review"] = "待核对",
+                ["Ticket"] = "抽奖券 x1",
+                ["Tickets"] = "可用抽奖券：{0}/{1}",
+                ["DrawButton"] = "每日抽奖（消耗1券）",
+                ["CollectButton"] = "一键领取待领奖品",
+                ["CollectBusy"] = "领取中...",
+                ["PendingButton"] = "待领 ({0})",
+                ["BackButton"] = "返回",
+                ["PendingTitle"] = "未领取奖品",
+                ["LatestEight"] = "仅显示最近 8 条待领记录。",
+                ["Claims"] = "待领取：{0} | 待核对：{1}",
+                ["Unavailable"] = "每日奖励暂未开放。",
+                ["OpenOnly"] = "请输入 /daily 打开每日奖励面板。",
+                ["AlreadySigned"] = "你今天已经签到过了。",
+                ["NotYet"] = "今日活跃满 {0} 分钟后才能签到。",
+                ["Signed"] = "签到成功！奖励已自动发放，背包满时保留在待领取列表。",
+                ["NoTickets"] = "当前没有可用抽奖券。",
+                ["DrawResult"] = "抽中：{0} x{1}！",
+                ["LatestDraw"] = "上次抽中：{0} x{1}",
+                ["DrawBusy"] = "请间隔 2 秒再抽奖。",
+                ["ResultTitle"] = "抽奖结果",
+                ["Acknowledge"] = "知道了",
+                ["NothingToCollect"] = "当前没有待领取的奖励。",
+                ["Collected"] = "成功领取 {0} 项奖励。",
+                ["DrawPending"] = "已抽中 {0} x{1}，暂存于待领取列表。",
+                ["DeliveryUnavailable"] = "奖励发放暂不可用。",
+                ["EconomicsMissing"] = "经济插件未就绪，猫币暂存待领取。",
+                ["CoinLimit"] = "猫币余额达上限，暂存待领取。",
+                ["HeliMissing"] = "武直插件未就绪，武直烟暂存待领取。",
+                ["InventoryFull"] = "主背包需要 {0} 个空位，奖励已暂存待领取。",
+                ["NeedsReview"] = "存在发放中断记录，请联系管理员核对。",
+                ["Reminder"] = "你有可领取的每日签到/在线奖励或即将过期抽奖券，输入 /daily 查看！"
+            };
+
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
         }
 
-        protected override void SaveConfig() => Config.WriteObject(settings, true);
-
-        private void Init()
+        private string Msg(BasePlayer player, string key, params object[] args)
         {
-            RegisterMessages();
-            try { string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json"); data = File.Exists(path) ? JsonConvert.DeserializeObject<SavedData>(File.ReadAllText(path)) : new SavedData(); }
-            catch (Exception ex) { data = null; FailDailyStorage(ex); return; }
-            if (data == null || data.Players == null || data.Tickets == null || data.Claims == null)
-            { PrintError("Daily data is incomplete; disabled to protect rewards."); data = null; return; }
-            if (data.EventWipes == null) data.EventWipes = new Dictionary<string, string>();
-            if (data.EventClaims == null) data.EventClaims = new HashSet<string>();
-            if (data.NextTicketId < 1 || data.NextClaimId < 1)
-            { PrintError("Daily reward IDs are invalid; disabled to protect rewards."); data = null; }
-            if (data != null)
-                foreach (var record in data.Players.Values)
-                    if (record == null || record.CycleNumber < 1 || record.CycleProgress < 0 ||
-                        record.CycleProgress > 7 || record.LastCycleDay < 0 || record.LastCycleDay > 8)
-                    { PrintError("Eight-day progress is invalid; disabled to protect rewards."); data = null; break; }
-            if (data != null)
-                try { OpenDailyJournal(); }
-                catch (Exception ex) { FailDailyStorage(ex); data = null; }
+            string format = lang.GetMessage(key, this, player?.UserIDString);
+            if (string.IsNullOrEmpty(format)) return key;
+            return args == null || args.Length == 0 ? format : string.Format(CultureInfo.InvariantCulture, format, args);
         }
+
+        private bool IsChinese(BasePlayer player)
+        {
+            string code = player != null ? lang.GetLanguage(player.UserIDString) : "zh-CN";
+            return string.IsNullOrEmpty(code) || code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        }
+
+        #endregion
+
+        #region Lifecycle & Persistence
 
         private void OnServerInitialized()
         {
-            if (data == null || !settings.Enabled) return;
-            foreach (var reward in AllRewards())
-                if (reward.Shortname.Length > 0 && ItemManager.FindItemDefinition(reward.Shortname) == null)
-                { PrintError("Unknown reward item " + reward.Shortname + "; DailyRewards disabled."); return; }
-            string wipe = SaveRestore.WipeId;
-            if (string.IsNullOrEmpty(wipe)) { PrintError("Wipe identity unavailable; DailyRewards disabled."); return; }
-            bool bound = false;
-            foreach (var gift in settings.EventGifts)
-                if (gift.Enabled && gift.Schedule.WipeScope == "openingWipeOnly" &&
-                    DateTime.UtcNow >= EventTime(gift.Schedule.StartUtc, DateTime.MinValue) &&
-                    DateTime.UtcNow < EventTime(gift.Schedule.EndUtc, DateTime.MaxValue) &&
-                    !data.EventWipes.ContainsKey(gift.Id))
-                { data.EventWipes[gift.Id] = wipe; dirtyEventWipes.Add(gift.Id); bound = true; }
-            if (bound && !SaveDailyMeta()) return;
+            LoadStore();
             ready = true;
-            foreach (var player in BasePlayer.activePlayerList) TrackPlayer(player);
-            timer.Every(10f, Tick);
-            int interrupted = 0;
-            foreach (var counts in claimCounts.Values) interrupted += counts.Review;
-            if (interrupted > 0) PrintWarning(interrupted + " daily claim(s) require dailyrewards.claims and dailyrewards.resolve.");
+
+            DateTime now = DateTime.UtcNow;
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            {
+                if (p != null && !p.IsNpc) InitActivitySample(p, now);
+            }
+
+            sampleTimer = timer.Every(10f, TickActivityAndUi);
+            saveTimer = timer.Every(30f, () => SaveStore(false));
         }
 
-        private IEnumerable<Reward> AllRewards()
+        private void OnServerSave()
         {
-            yield return settings.Thirty;
-            yield return settings.Sixty;
-            yield return settings.Ninety;
-            foreach (var reward in settings.DrawPool) yield return reward;
-            foreach (var reward in settings.CycleBase) yield return reward;
-            foreach (var day in settings.CycleDays)
-                foreach (var reward in day.Extra) yield return reward;
-            foreach (var gift in settings.EventGifts)
-                foreach (var reward in gift.Rewards.Items) yield return reward;
+            SaveStore(false);
         }
 
         private void Unload()
         {
-            foreach (var player in BasePlayer.activePlayerList) if (player != null)
-            { CuiHelper.DestroyUi(player, Panel); CuiHelper.DestroyUi(player, EventPanel); }
-            CheckpointDaily(true);
-            ready = false; dailyFlushScheduled = false; ClearDailyDeliveries(); checkedEconomics = null;
-        }
+            ready = false;
+            sampleTimer?.Destroy();
+            sampleTimer = null;
+            saveTimer?.Destroy();
+            saveTimer = null;
 
-        private void OnServerSave() => CheckpointDaily();
+            foreach (ulong uid in new List<ulong>(mainSessions.Keys))
+            {
+                BasePlayer p = BasePlayer.FindByID(uid);
+                if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, MainPanel);
+            }
+            foreach (ulong uid in new List<ulong>(eventSessions.Keys))
+            {
+                BasePlayer p = BasePlayer.FindByID(uid);
+                if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, EventPanel);
+            }
+            mainSessions.Clear();
+            eventSessions.Clear();
+            activity.Clear();
+            drawCooldowns.Clear();
+
+            SaveStore(false);
+        }
 
         private void OnPlayerConnected(BasePlayer player)
         {
-            TrackPlayer(player);
-            timer.Once(3f, () => NotifyIfDue(player));
-        }
+            if (player == null || player.IsNpc || !ready) return;
+            InitActivitySample(player, DateTime.UtcNow);
 
-        private void NotifyIfDue(BasePlayer player)
-        {
-            if (!ready || player == null || !player.IsConnected || player.IsNpc) return;
-            var now = DateTime.UtcNow;
-            var record = Record(player.userID, now);
-            if (record.ReminderDay == record.Day) return;
-            bool due = !record.Signed && record.Seconds >= settings.SignInMinutes * 60;
-            if (!due)
-                foreach (var claim in UnpaidClaims(player.userID))
-                    if (claim.State == "pending") { due = true; break; }
-            if (!due)
+            timer.Once(3f, () =>
             {
-                if (ActivateTickets(player.userID, now) && !SaveData(player.userID)) return;
-                var ticket = OldestTicket(player.userID, now);
-                due = ticket != null && (ticket.ExpiresUtc - now).TotalHours <= 24;
-            }
-            if (!due) return;
-            record.ReminderDay = record.Day; DirtyRecord(player.userID);
-            if (SaveData(player.userID)) SendReply(player, Msg("Reminder", player));
+                if (player == null || !player.IsConnected || !ready || !settings.Enabled) return;
+                DateTime now = DateTime.UtcNow;
+                string day = DayKey(now);
+                PlayerRecord rec = GetOrCreatePlayer(player.userID, day);
+                if (rec.ReminderDay == day) return;
+
+                bool canSign = !rec.Signed && rec.Seconds >= settings.SignInMinutes * 60;
+                bool hasPending = CountPlayerClaims(player.userID, "pending") > 0;
+                bool expiringTicket = HasExpiringTicket(player.userID, now);
+                if (canSign || hasPending || expiringTicket)
+                {
+                    rec.ReminderDay = day;
+                    dirty = true;
+                    SendReply(player, Msg(player, "Reminder"));
+                }
+            });
         }
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null) return;
-            Sample(player, DateTime.UtcNow, true);
-            if (ready) SaveData(player.userID);
-            lastActivity.Remove(player.userID);
-            lastSample.Remove(player.userID);
-            openPanels.Remove(player.userID);
-            eventSessions.Remove(player.userID);
-            dailyFromEvent.Remove(player.userID);
-            pendingViews.Remove(player.userID);
-            cycleViews.Remove(player.userID);
-            notices.Remove(player.userID);
-            results.Remove(player.userID);
-            lastDrawRequest.Remove(player.userID);
-            CuiHelper.DestroyUi(player, Panel);
+            activity.Remove(player.userID);
+            if (mainSessions.Remove(player.userID)) CuiHelper.DestroyUi(player, MainPanel);
+            if (eventSessions.Remove(player.userID)) CuiHelper.DestroyUi(player, EventPanel);
         }
 
-        private void TrackPlayer(BasePlayer player)
-        {
-            if (!ready || player == null || player.IsNpc || !player.IsConnected) return;
-            var now = DateTime.UtcNow;
-            lastActivity[player.userID] = now;
-            lastSample[player.userID] = now;
-        }
+        // Low-frequency activity hooks (NO OnPlayerInput!)
+        private void OnPlayerChat(BasePlayer player) => MarkActive(player);
+        private void OnLootEntity(BasePlayer player, BaseEntity entity) => MarkActive(player);
+        private void OnDispenserGather(ResourceDispenser dispenser, BaseEntity entity, Item item) => MarkActive(entity as BasePlayer);
+        private void OnCollectiblePickup(CollectibleEntity collectible, BasePlayer player) => MarkActive(player);
+        private void OnEntityBuilt(Planner plan, GameObject go) => MarkActive(plan?.GetOwnerPlayer());
 
-        private void OnPlayerInput(BasePlayer player, InputState input)
+        private void MarkActive(BasePlayer player)
         {
-            if (!ready || player == null || player.IsNpc || input == null) return;
-            if (input.IsDown(BUTTON.FORWARD) || input.IsDown(BUTTON.BACKWARD) ||
-                input.IsDown(BUTTON.LEFT) || input.IsDown(BUTTON.RIGHT) ||
-                input.IsDown(BUTTON.FIRE_PRIMARY) || input.IsDown(BUTTON.USE))
-                lastActivity[player.userID] = DateTime.UtcNow;
-        }
-
-        private void OnLootEntity(BasePlayer player, BaseEntity entity)
-        { if (player != null && !player.IsNpc) lastActivity[player.userID] = DateTime.UtcNow; }
-
-        private void Tick()
-        {
-            if (!ready) return;
-            var now = DateTime.UtcNow;
-            PruneTicketIndex(now);
-            bool bound = false;
-            foreach (var gift in settings.EventGifts)
-                if (gift.Enabled && gift.Schedule.WipeScope == "openingWipeOnly" &&
-                    now >= EventTime(gift.Schedule.StartUtc, DateTime.MinValue) &&
-                    now < EventTime(gift.Schedule.EndUtc, DateTime.MaxValue) &&
-                    !data.EventWipes.ContainsKey(gift.Id))
-                { data.EventWipes[gift.Id] = SaveRestore.WipeId; dirtyEventWipes.Add(gift.Id); bound = true; }
-            if (bound && !SaveDailyMeta()) return;
-            foreach (var player in BasePlayer.activePlayerList) Sample(player, now);
-            ticks++;
-            if (ticks % 6 == 0) ScheduleDailyFlush();
-            if (ticks % 3 == 0)
-                foreach (var player in BasePlayer.activePlayerList)
-                    if (player != null && openPanels.Contains(player.userID)) ShowPanel(player);
-        }
-
-        private void Sample(BasePlayer player, DateTime now, bool disconnecting = false)
-        {
-            if (!ready || player == null || player.IsNpc || (!player.IsConnected && !disconnecting)) return;
-            var record = Record(player.userID, now);
-            if (!lastSample.TryGetValue(player.userID, out var previous)) { TrackPlayer(player); return; }
-            lastSample[player.userID] = now;
-            double elapsed = Math.Min(15d, Math.Max(0d, (now - previous).TotalSeconds));
-            if (DayKey(previous) != DayKey(now)) return;
-            if (player.IsSleeping() || player.IsDead() || player.IsFlying) return;
-            if (!lastActivity.TryGetValue(player.userID, out var active) ||
-                (now - active).TotalMinutes >= settings.IdleMinutes) return;
-            record.Seconds += elapsed; if (elapsed > 0d) DirtyRecord(player.userID);
-            bool changed = false;
-            if (!record.LoginCounted && record.Seconds >= settings.SignInMinutes * 60)
-            { record.LoginCounted = true; record.LifetimeLoginDays++; changed = true; }
-            int[] thresholds = { 30, 60, 90 };
-            Reward[] rewards = { settings.Thirty, settings.Sixty, settings.Ninety };
-            for (int i = 0; i < thresholds.Length; i++)
+            if (player == null || player.IsNpc) return;
+            DateTime now = DateTime.UtcNow;
+            if (activity.TryGetValue(player.userID, out ActivitySample sample))
             {
-                int bit = 1 << i;
-                if ((record.Milestones & bit) != 0 || record.Seconds < thresholds[i] * 60) continue;
-                record.Milestones |= bit;
-                CreateClaim(player.userID, "playtime-" + thresholds[i] + "-" + record.Day, rewards[i], now);
-                if (i > 0) AddTicket(player.userID, "playtime-" + thresholds[i] + "-" + record.Day, now);
-                changed = true;
+                sample.LastActiveUtc = now;
             }
-            if (changed) { DirtyRecord(player.userID); SaveData(player.userID); }
+            else
+            {
+                InitActivitySample(player, now);
+            }
         }
 
-        private string DayKey(DateTime utc) => utc.AddHours(ShanghaiOffsetHours - settings.ResetHour).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-
-        private DateTime NextResetUtc(DateTime utc)
+        private void InitActivitySample(BasePlayer player, DateTime now)
         {
-            var local = utc.AddHours(ShanghaiOffsetHours);
-            var next = local.Date.AddHours(settings.ResetHour);
-            if (local >= next) next = next.AddDays(1);
-            return next.AddHours(-ShanghaiOffsetHours);
+            activity[player.userID] = new ActivitySample
+            {
+                LastPos = player.transform.position,
+                LastRot = player.eyes != null ? player.eyes.rotation : Quaternion.identity,
+                LastActiveUtc = now,
+                LastSampleUtc = now
+            };
         }
 
-        private PlayerRecord Record(ulong id, DateTime now)
+        private void LoadStore()
         {
-            if (!data.Players.TryGetValue(id, out var record))
-            { record = new PlayerRecord(); data.Players[id] = record; DirtyRecord(id); }
+            StoreData loaded = null;
+            try
+            {
+                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                {
+                    loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
+                }
+            }
+            catch (Exception ex)
+            {
+                PrintWarning("Could not load DailyRewards data; starting fresh: " + ex.Message);
+            }
+
+            data = loaded ?? new StoreData();
+            if (data.Players == null) data.Players = new Dictionary<ulong, PlayerRecord>();
+            if (data.Tickets == null) data.Tickets = new List<TicketRecord>();
+            if (data.Claims == null) data.Claims = new List<ClaimRecord>();
+            if (data.EventClaims == null) data.EventClaims = new HashSet<string>(StringComparer.Ordinal);
+            if (data.EventWipes == null) data.EventWipes = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            PruneOldRecords();
+        }
+
+        private void PruneOldRecords()
+        {
+            DateTime cutoff = DateTime.UtcNow.AddDays(-14);
+            int beforeClaims = data.Claims.Count;
+            int beforeTickets = data.Tickets.Count;
+
+            long maxClaim = 0;
+            for (int i = data.Claims.Count - 1; i >= 0; i--)
+            {
+                ClaimRecord c = data.Claims[i];
+                if (c == null) { data.Claims.RemoveAt(i); continue; }
+                if (c.Id > maxClaim) maxClaim = c.Id;
+                if (c.State == "paid" && c.CreatedUtc != default(DateTime) && c.CreatedUtc < cutoff)
+                {
+                    data.Claims.RemoveAt(i);
+                }
+            }
+            if (data.NextClaimId <= maxClaim) data.NextClaimId = maxClaim + 1;
+
+            long maxTicket = 0;
+            DateTime now = DateTime.UtcNow;
+            for (int i = data.Tickets.Count - 1; i >= 0; i--)
+            {
+                TicketRecord t = data.Tickets[i];
+                if (t == null) { data.Tickets.RemoveAt(i); continue; }
+                if (t.Id > maxTicket) maxTicket = t.Id;
+                if (t.DrawClaimId != 0 || (!t.PendingActivation && t.ExpiresUtc < now.AddDays(-7)))
+                {
+                    data.Tickets.RemoveAt(i);
+                }
+            }
+            if (data.NextTicketId <= maxTicket) data.NextTicketId = maxTicket + 1;
+
+            if (data.Claims.Count != beforeClaims || data.Tickets.Count != beforeTickets)
+            {
+                dirty = true;
+            }
+        }
+
+        private void SaveStore(bool force)
+        {
+            if (data == null || (!dirty && !force)) return;
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject(Name, data);
+                dirty = false;
+            }
+            catch (Exception ex)
+            {
+                PrintError("Failed to save DailyRewards data: " + ex.Message);
+            }
+        }
+
+        #endregion
+
+        #region Public Interop APIs (Called by ServerMenu)
+
+        public bool IsServerMenuAvailable()
+        {
+            return ready && settings != null && settings.Enabled;
+        }
+
+        public bool IsEventGiftAvailable()
+        {
+            return ready && settings != null && settings.Enabled && GetVisibleEvents(0UL, DateTime.UtcNow).Count > 0;
+        }
+
+        public int GetEventGiftCount(BasePlayer player)
+        {
+            if (!ready || settings == null || !settings.Enabled || player == null || player.IsNpc) return 0;
+            DateTime now = DateTime.UtcNow;
+            int count = 0;
+            foreach (EventGiftDef g in GetVisibleEvents(player.userID, now))
+            {
+                if (IsEventOpen(g, now) && !HasClaimedEvent(g, player.userID))
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        public void OpenEventGift(BasePlayer player)
+        {
+            if (!ready || settings == null || !settings.Enabled || player == null || player.IsNpc || !player.IsConnected) return;
+            if (mainSessions.Remove(player.userID)) CuiHelper.DestroyUi(player, MainPanel);
+
+            eventSessions[player.userID] = new EventUiSession
+            {
+                Token = UnityEngine.Random.Range(100000, 999999)
+            };
+            RenderEventPanel(player);
+        }
+
+        #endregion
+
+        #region Playtime Tick, Sign-in, Draw & Event Logic
+
+        private void TickActivityAndUi()
+        {
+            if (!ready || !settings.Enabled) return;
+
+            tickCount++;
+            DateTime now = DateTime.UtcNow;
             string day = DayKey(now);
-            if (record.Day != day)
+
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
             {
-                record.Day = day;
-                record.Seconds = 0;
-                record.Signed = false;
-                record.LoginCounted = false;
-                record.Milestones = 0; DirtyRecord(id);
+                if (player == null || player.IsNpc || !player.IsConnected) continue;
+                SamplePlayerPlaytime(player, now, day);
             }
-            return record;
-        }
 
-        private void AddTicket(ulong id, string source, DateTime now)
-        {
-            if (AvailableTickets(id, now) >= settings.MaxTickets) return;
-            var ticket = new Ticket { Id = data.NextTicketId++, PlayerId = id,
-                Source = source, PoolId = "daily", EarnedUtc = now,
-                ExpiresUtc = NextResetUtc(now).AddDays(settings.TicketDays - 1) };
-            data.Tickets.Add(ticket); IndexTicket(ticket); DirtyTicket(ticket);
-        }
-
-        private void GrantEventTicket(ulong id, string source, DrawGrant grant, DateTime now)
-        {
-            var ticket = new Ticket { Id = data.NextTicketId++, PlayerId = id, Source = source,
-                PoolId = grant.PoolId, EarnedUtc = now, LifetimeResetCycles = grant.LifetimeResetCycles,
-                PendingActivation = true };
-            data.Tickets.Add(ticket); IndexTicket(ticket); DirtyTicket(ticket);
-            ActivateTickets(id, now);
-        }
-
-        private bool ActivateTickets(ulong id, DateTime now)
-        {
-            int slots = settings.MaxTickets - AvailableTickets(id, now);
-            bool changed = false;
-            if (slots <= 0) return false;
-            if (!pendingByPlayer.TryGetValue(id, out var pending)) return false;
-            foreach (var ticket in pending.Take(slots).ToArray())
+            if (tickCount % 3 == 0 && mainSessions.Count > 0)
             {
-                ticket.PendingActivation = false;
-                ticket.ExpiresUtc = NextResetUtc(now).AddDays(ticket.LifetimeResetCycles - 1);
-                IndexTicket(ticket); DirtyTicket(ticket);
-                changed = true;
-                slots--;
+                foreach (ulong uid in new List<ulong>(mainSessions.Keys))
+                {
+                    BasePlayer p = BasePlayer.FindByID(uid);
+                    if (p != null && p.IsConnected) RenderMainPanel(p);
+                }
             }
-            return changed;
         }
 
-        private int PendingTickets(ulong id)
-        { return pendingByPlayer.TryGetValue(id, out var pending) ? pending.Count : 0; }
-        private int AvailableTickets(ulong id, DateTime now)
-        { return AvailableTicketSet(id, now)?.Count ?? 0; }
-        private Ticket OldestTicket(ulong id, DateTime now)
+        private void SamplePlayerPlaytime(BasePlayer player, DateTime now, string day)
         {
-            var available = AvailableTicketSet(id, now);
-            if (available != null) foreach (var ticket in available)
-                if (ticket.PoolId == null || ticket.PoolId == "daily") return ticket;
-            return null;
+            if (!activity.TryGetValue(player.userID, out ActivitySample sample))
+            {
+                InitActivitySample(player, now);
+                return;
+            }
+
+            Vector3 curPos = player.transform.position;
+            Quaternion curRot = player.eyes != null ? player.eyes.rotation : Quaternion.identity;
+            if ((curPos - sample.LastPos).sqrMagnitude > 0.01f || Quaternion.Angle(curRot, sample.LastRot) > 1.0f)
+            {
+                sample.LastPos = curPos;
+                sample.LastRot = curRot;
+                sample.LastActiveUtc = now;
+            }
+
+            double elapsed = Math.Min(15.0, Math.Max(0.0, (now - sample.LastSampleUtc).TotalSeconds));
+            sample.LastSampleUtc = now;
+
+            if (player.IsSleeping() || player.IsDead() || player.IsFlying) return;
+            if ((now - sample.LastActiveUtc).TotalMinutes >= settings.IdleMinutes) return;
+
+            PlayerRecord rec = GetOrCreatePlayer(player.userID, day);
+            if (elapsed <= 0.0) return;
+
+            rec.Seconds += elapsed;
+            dirty = true;
+
+            if (!rec.LoginCounted && rec.Seconds >= settings.SignInMinutes * 60)
+            {
+                rec.LoginCounted = true;
+                rec.LifetimeLoginDays++;
+            }
+
+            // 30m / 60m / 90m milestones
+            if ((rec.Milestones & 1) == 0 && rec.Seconds >= 1800)
+            {
+                rec.Milestones |= 1;
+                CreateRewardClaim(player.userID, "playtime-30-" + day, settings.Thirty, now);
+            }
+            if ((rec.Milestones & 2) == 0 && rec.Seconds >= 3600)
+            {
+                rec.Milestones |= 2;
+                CreateRewardClaim(player.userID, "playtime-60-" + day, settings.Sixty, now);
+                GrantDrawTicket(player.userID, "playtime-60-" + day, "daily", settings.TicketDays, now, false);
+            }
+            if ((rec.Milestones & 4) == 0 && rec.Seconds >= 5400)
+            {
+                rec.Milestones |= 4;
+                CreateRewardClaim(player.userID, "playtime-90-" + day, settings.Ninety, now);
+                GrantDrawTicket(player.userID, "playtime-90-" + day, "daily", settings.TicketDays, now, false);
+            }
         }
 
-        private Claim CreateClaim(ulong id, string source, Reward reward, DateTime now)
+        private PlayerRecord GetOrCreatePlayer(ulong userId, string day)
         {
-            var claim = new Claim { Id = data.NextClaimId++, PlayerId = id, Source = source,
-                Shortname = reward.Shortname, Amount = reward.Amount, NameZh = reward.NameZh,
-                NameEn = reward.NameEn, HeliTier = reward.HeliTier,
-                State = "pending", CreatedUtc = now };
-            data.Claims.Add(claim); IndexNewClaim(claim); DirtyClaim(claim);
-            return claim;
+            if (!data.Players.TryGetValue(userId, out PlayerRecord rec))
+            {
+                rec = new PlayerRecord { Day = day, CycleNumber = 1 };
+                data.Players[userId] = rec;
+                dirty = true;
+                return rec;
+            }
+            if (rec.Day != day)
+            {
+                rec.Day = day;
+                rec.Seconds = 0;
+                rec.Signed = false;
+                rec.LoginCounted = false;
+                rec.Milestones = 0;
+                dirty = true;
+            }
+            if (rec.CycleNumber < 1) rec.CycleNumber = 1;
+            return rec;
         }
 
-        private Reward DrawReward()
+        private void PerformSignIn(BasePlayer player, MainUiSession session)
         {
-            int roll = UnityEngine.Random.Range(0, 1000);
-            foreach (var reward in settings.DrawPool)
-            { roll -= reward.Weight; if (roll < 0) return reward; }
+            DateTime now = DateTime.UtcNow;
+            string day = DayKey(now);
+            PlayerRecord rec = GetOrCreatePlayer(player.userID, day);
+
+            if (rec.Signed)
+            {
+                session.Notice = Msg(player, "AlreadySigned");
+                return;
+            }
+            if (rec.Seconds < settings.SignInMinutes * 60)
+            {
+                session.Notice = Msg(player, "NotYet", settings.SignInMinutes);
+                return;
+            }
+
+            int cycleDay = rec.CycleProgress + 1;
+            if (cycleDay < 1 || cycleDay > 8) cycleDay = 1;
+
+            rec.Signed = true;
+            rec.LastCycleDay = cycleDay;
+            if (cycleDay >= 8)
+            {
+                rec.CycleProgress = 0;
+                rec.CycleNumber++;
+            }
+            else
+            {
+                rec.CycleProgress = cycleDay;
+            }
+
+            CycleDayDef dayDef = settings.CycleDays[cycleDay - 1];
+            string src = "sign-" + day;
+            var created = new List<ClaimRecord>();
+
+            if (dayDef.CatCoins > 0)
+            {
+                created.Add(CreateCoinClaim(player.userID, src, dayDef.CatCoins, now));
+            }
+            foreach (RewardDef item in settings.CycleBase)
+            {
+                created.Add(CreateRewardClaim(player.userID, src, item, now));
+            }
+            foreach (RewardDef item in dayDef.Extra)
+            {
+                created.Add(CreateRewardClaim(player.userID, src, item, now));
+            }
+
+            GrantDrawTicket(player.userID, src, "daily", settings.TicketDays, now, false);
+            dirty = true;
+
+            DeliverClaims(player, created, out _, out string lastErr);
+            SaveStore(false);
+            session.Notice = string.IsNullOrEmpty(lastErr) ? Msg(player, "Signed") : lastErr;
+        }
+
+        private void PerformDraw(BasePlayer player, MainUiSession session)
+        {
+            DateTime now = DateTime.UtcNow;
+            if (drawCooldowns.TryGetValue(player.userID, out DateTime prev) && (now - prev).TotalSeconds < 2.0)
+            {
+                session.Notice = Msg(player, "DrawBusy");
+                return;
+            }
+            drawCooldowns[player.userID] = now;
+
+            ActivatePendingTickets(player.userID, now);
+
+            TicketRecord ticket = FindOldestActiveTicket(player.userID, now);
+            if (ticket == null)
+            {
+                session.Notice = Msg(player, "NoTickets");
+                return;
+            }
+
+            RewardDef rolled = RollDrawPrize();
+            ClaimRecord claim = CreateRewardClaim(player.userID, "draw-" + ticket.Id, rolled, now);
+            ticket.DrawClaimId = claim.Id;
+            dirty = true;
+
+            DeliverClaims(player, new List<ClaimRecord> { claim }, out int delivered, out string err);
+            SaveStore(false);
+
+            string itemName = LocalizedRewardName(player, claim);
+            session.DrawResultText = Msg(player, "DrawResult", itemName, claim.Amount);
+            session.Notice = delivered > 0
+                ? Msg(player, "LatestDraw", itemName, claim.Amount)
+                : (!string.IsNullOrEmpty(err) ? err : Msg(player, "DrawPending", itemName, claim.Amount));
+        }
+
+        private void PerformCollectPending(BasePlayer player, out string notice)
+        {
+            var pending = new List<ClaimRecord>();
+            foreach (ClaimRecord c in data.Claims)
+            {
+                if (c.PlayerId == player.userID && c.State == "pending") pending.Add(c);
+            }
+            if (pending.Count == 0)
+            {
+                notice = Msg(player, "NothingToCollect");
+                return;
+            }
+
+            DeliverClaims(player, pending, out int delivered, out string lastErr);
+            SaveStore(false);
+            notice = delivered > 0 && string.IsNullOrEmpty(lastErr)
+                ? Msg(player, "Collected", delivered)
+                : (delivered > 0 ? Msg(player, "Collected", delivered) + " " + lastErr : lastErr);
+        }
+
+        private void DeliverClaims(BasePlayer player, List<ClaimRecord> claims, out int deliveredCount, out string lastError)
+        {
+            deliveredCount = 0;
+            lastError = null;
+            if (player == null || !player.IsConnected || player.IsDead())
+            {
+                lastError = Msg(player, "DeliveryUnavailable");
+                return;
+            }
+
+            foreach (ClaimRecord c in claims)
+            {
+                if (c == null || c.State != "pending") continue;
+                if (TryDeliverSingleClaim(player, c, out string err))
+                {
+                    deliveredCount++;
+                }
+                else if (!string.IsNullOrEmpty(err))
+                {
+                    lastError = err;
+                }
+            }
+        }
+
+        private bool TryDeliverSingleClaim(BasePlayer player, ClaimRecord claim, out string error)
+        {
+            error = null;
+            if (string.IsNullOrEmpty(claim.Shortname))
+            {
+                // Cat coins via Economics (clean, zero Economics.OnServerSave / AccountSnapshot!)
+                if (Economics == null || !Economics.IsLoaded)
+                {
+                    error = Msg(player, "EconomicsMissing");
+                    return false;
+                }
+
+                double limit = ReadEconomicsBalanceLimit();
+                double before = GetEconomicsBalance(player.UserIDString);
+                if (limit > 0 && before + claim.Amount > limit)
+                {
+                    error = Msg(player, "CoinLimit");
+                    return false;
+                }
+
+                try
+                {
+                    bool ok = Economics.Call("Deposit", player.UserIDString, (double)claim.Amount) is bool b && b;
+                    if (ok)
+                    {
+                        claim.State = "paid";
+                        dirty = true;
+                        return true;
+                    }
+                    double after = GetEconomicsBalance(player.UserIDString);
+                    if (Math.Abs(after - before) < 0.001)
+                    {
+                        error = Msg(player, "DeliveryUnavailable");
+                        return false;
+                    }
+                    claim.State = "delivering";
+                    dirty = true;
+                    error = Msg(player, "NeedsReview");
+                    return false;
+                }
+                catch (Exception ex)
+                {
+                    PrintError("DailyRewards coin delivery error: " + ex);
+                    claim.State = "delivering";
+                    dirty = true;
+                    error = Msg(player, "NeedsReview");
+                    return false;
+                }
+            }
+
+            // Item or HeliChallenge signal
+            ItemContainer main = player.inventory?.containerMain;
+            if (main == null)
+            {
+                error = Msg(player, "DeliveryUnavailable");
+                return false;
+            }
+
+            if (claim.Shortname == "supply.signal" && !string.IsNullOrEmpty(claim.HeliTier))
+            {
+                if (HeliChallenge == null || !HeliChallenge.IsLoaded)
+                {
+                    error = Msg(player, "HeliMissing");
+                    return false;
+                }
+                if (main.capacity - main.itemList.Count < claim.Amount)
+                {
+                    error = Msg(player, "InventoryFull", claim.Amount);
+                    return false;
+                }
+
+                int moved = 0;
+                try
+                {
+                    for (int i = 0; i < claim.Amount; i++)
+                    {
+                        Item sig = HeliChallenge.Call("CreateSignal", claim.HeliTier) as Item;
+                        if (sig == null || sig.info.shortname != "supply.signal" || sig.skin == 0 || !sig.MoveToContainer(main))
+                        {
+                            sig?.Remove();
+                            break;
+                        }
+                        moved++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    PrintError("DailyRewards signal delivery error: " + ex);
+                }
+
+                if (moved == claim.Amount)
+                {
+                    claim.State = "paid";
+                    dirty = true;
+                    return true;
+                }
+                if (moved > 0)
+                {
+                    claim.State = "delivering";
+                    dirty = true;
+                    error = Msg(player, "NeedsReview");
+                }
+                else
+                {
+                    error = Msg(player, "HeliMissing");
+                }
+                return false;
+            }
+
+            ItemDefinition def = ItemManager.FindItemDefinition(claim.Shortname);
+            if (def == null)
+            {
+                error = Msg(player, "DeliveryUnavailable");
+                return false;
+            }
+
+            int stack = Math.Max(1, def.stackable);
+            int slots = (claim.Amount + stack - 1) / stack;
+            if (main.capacity - main.itemList.Count < slots)
+            {
+                error = Msg(player, "InventoryFull", slots);
+                return false;
+            }
+
+            int rem = claim.Amount;
+            int done = 0;
+            try
+            {
+                while (rem > 0)
+                {
+                    int chunk = Math.Min(rem, stack);
+                    Item item = ItemManager.Create(def, chunk);
+                    if (item == null || !item.MoveToContainer(main))
+                    {
+                        item?.Remove();
+                        break;
+                    }
+                    rem -= chunk;
+                    done += chunk;
+                }
+            }
+            catch (Exception ex)
+            {
+                PrintError("DailyRewards item delivery error: " + ex);
+            }
+
+            if (rem == 0)
+            {
+                claim.State = "paid";
+                dirty = true;
+                return true;
+            }
+            if (done > 0)
+            {
+                claim.State = "delivering";
+                dirty = true;
+                error = Msg(player, "NeedsReview");
+            }
+            return false;
+        }
+
+        private RewardDef RollDrawPrize()
+        {
+            int total = 0;
+            foreach (RewardDef r in settings.DrawPool) total += Math.Max(0, r.Weight);
+            int roll = UnityEngine.Random.Range(0, Math.Max(1, total));
+            int acc = 0;
+            foreach (RewardDef r in settings.DrawPool)
+            {
+                acc += Math.Max(0, r.Weight);
+                if (roll < acc) return r;
+            }
             return settings.DrawPool[settings.DrawPool.Count - 1];
         }
 
-        private bool IsServerMenuAvailable() => ready && settings != null && settings.Enabled;
-
-        private static DateTime EventTime(string value, DateTime fallback) => string.IsNullOrEmpty(value) ? fallback :
-            DateTime.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
-
-        private bool EventOpen(EventGift gift, DateTime now)
+        private ClaimRecord CreateCoinClaim(ulong userId, string source, int amount, DateTime now)
         {
-            if (!gift.Enabled || now < EventTime(gift.Schedule.StartUtc, DateTime.MinValue) ||
-                now >= EventTime(gift.Schedule.EndUtc, DateTime.MaxValue)) return false;
-            string bound;
-            return gift.Schedule.WipeScope != "openingWipeOnly" ||
-                (data.EventWipes.TryGetValue(gift.Id, out bound) && bound == SaveRestore.WipeId);
-        }
-
-        private bool EventVisible(EventGift gift, DateTime now)
-        {
-            if (!ready || !gift.Enabled || now >= EventTime(gift.Schedule.EndUtc, DateTime.MaxValue)) return false;
-            string bound;
-            if (gift.Schedule.WipeScope == "openingWipeOnly" &&
-                data.EventWipes.TryGetValue(gift.Id, out bound) && bound != SaveRestore.WipeId) return false;
-            return true;
-        }
-
-        private List<EventGift> VisibleEvents(ulong playerId, DateTime now)
-        {
-            var list = new List<EventGift>();
-            if (!ready || settings == null || data == null) return list;
-            foreach (var gift in settings.EventGifts)
+            var c = new ClaimRecord
             {
-                if (EventVisible(gift, now)) list.Add(gift);
-                else if (data.EventClaims.Contains(EventKey(gift, playerId)) && EventPendingCount(gift, playerId) > 0)
-                    list.Add(gift);
-            }
-            list.Sort((a, b) => {
-                int rank = EventRank(a, playerId, now).CompareTo(EventRank(b, playerId, now));
-                return rank != 0 ? rank : a.Order.CompareTo(b.Order);
-            });
-            return list;
+                Id = data.NextClaimId++,
+                PlayerId = userId,
+                Source = source,
+                Shortname = string.Empty,
+                Amount = amount,
+                NameZh = "猫币",
+                NameEn = "cat coins",
+                State = "pending",
+                CreatedUtc = now
+            };
+            data.Claims.Add(c);
+            dirty = true;
+            return c;
         }
 
-        private int EventRank(EventGift gift, ulong id, DateTime now)
+        private ClaimRecord CreateRewardClaim(ulong userId, string source, RewardDef r, DateTime now)
         {
-            bool claimed = data.EventClaims.Contains(EventKey(gift, id));
-            if (EventOpen(gift, now) && !claimed) return 0;
-            if (claimed && EventPendingCount(gift, id) > 0) return 1;
+            var c = new ClaimRecord
+            {
+                Id = data.NextClaimId++,
+                PlayerId = userId,
+                Source = source,
+                Shortname = r.Shortname ?? string.Empty,
+                Amount = r.Amount,
+                NameZh = r.NameZh ?? string.Empty,
+                NameEn = r.NameEn ?? string.Empty,
+                HeliTier = r.HeliTier ?? string.Empty,
+                State = "pending",
+                CreatedUtc = now
+            };
+            data.Claims.Add(c);
+            dirty = true;
+            return c;
+        }
+
+        private void GrantDrawTicket(ulong userId, string source, string poolId, int lifetimeCycles, DateTime now, bool queueIfFull)
+        {
+            int activeCount = CountActiveTickets(userId, now);
+            bool pending = activeCount >= settings.MaxTickets;
+            if (pending && !queueIfFull) return;
+
+            var t = new TicketRecord
+            {
+                Id = data.NextTicketId++,
+                PlayerId = userId,
+                Source = source,
+                EarnedUtc = now,
+                ExpiresUtc = pending ? DateTime.MaxValue : NextResetUtc(now).AddDays(Math.Max(0, lifetimeCycles - 1)),
+                PoolId = string.IsNullOrEmpty(poolId) ? "daily" : poolId,
+                LifetimeResetCycles = Math.Max(1, lifetimeCycles),
+                PendingActivation = pending
+            };
+            data.Tickets.Add(t);
+            dirty = true;
+        }
+
+        private void ActivatePendingTickets(ulong userId, DateTime now)
+        {
+            int activeCount = CountActiveTickets(userId, now);
+            if (activeCount >= settings.MaxTickets) return;
+
+            foreach (TicketRecord t in data.Tickets)
+            {
+                if (activeCount >= settings.MaxTickets) break;
+                if (t.PlayerId != userId || !t.PendingActivation || t.DrawClaimId != 0) continue;
+
+                t.PendingActivation = false;
+                t.ExpiresUtc = NextResetUtc(now).AddDays(Math.Max(0, t.LifetimeResetCycles - 1));
+                activeCount++;
+                dirty = true;
+            }
+        }
+
+        #endregion
+
+        #region Limited Event Gifts
+
+        private List<EventGiftDef> GetVisibleEvents(ulong userId, DateTime now)
+        {
+            var result = new List<EventGiftDef>();
+            if (settings.EventGifts == null) return result;
+
+            foreach (EventGiftDef g in settings.EventGifts)
+            {
+                if (g == null || !g.Enabled || string.IsNullOrEmpty(g.Id)) continue;
+                if (!TryParseUtc(g.Schedule?.StartUtc, out DateTime start) || !TryParseUtc(g.Schedule?.EndUtc, out DateTime end)) continue;
+
+                bool wipeOk = CheckEventWipeScope(g, start, end, now);
+                bool claimed = userId != 0UL && HasClaimedEvent(g, userId);
+
+                if (wipeOk && now < end)
+                {
+                    result.Add(g);
+                }
+                else if (claimed && HasPendingEventItems(g.Id, userId))
+                {
+                    result.Add(g);
+                }
+            }
+
+            result.Sort((a, b) =>
+            {
+                int ra = EventSortRank(a, userId, now);
+                int rb = EventSortRank(b, userId, now);
+                return ra != rb ? ra.CompareTo(rb) : a.Order.CompareTo(b.Order);
+            });
+            return result;
+        }
+
+        private int EventSortRank(EventGiftDef g, ulong userId, DateTime now)
+        {
+            bool claimed = userId != 0UL && HasClaimedEvent(g, userId);
+            if (!claimed && IsEventOpen(g, now)) return 0;
+            if (claimed && HasPendingEventItems(g.Id, userId)) return 1;
             if (claimed) return 2;
             return 3;
         }
 
-        private EventGift FindEvent(string id)
+        private bool CheckEventWipeScope(EventGiftDef g, DateTime start, DateTime end, DateTime now)
         {
-            foreach (var gift in settings.EventGifts) if (gift.Id == id) return gift;
-            return null;
-        }
+            if (!string.Equals(g.Schedule?.WipeScope, "openingWipeOnly", StringComparison.OrdinalIgnoreCase)) return true;
 
-        private EventGift ActiveEvent(DateTime now)
-        {
-            if (!ready || settings == null || data == null) return null;
-            foreach (var gift in settings.EventGifts) if (EventOpen(gift, now)) return gift;
-            return null;
-        }
+            string wipe = SaveRestore.WipeId ?? string.Empty;
+            if (string.IsNullOrEmpty(wipe)) return false;
 
-        private bool IsEventGiftAvailable() => ready && VisibleEvents(0, DateTime.UtcNow).Count > 0;
-
-        private int GetEventGiftCount(BasePlayer player)
-        {
-            if (player == null || !ready) return 0;
-            int count = 0;
-            foreach (var gift in VisibleEvents(player.userID, DateTime.UtcNow))
-                if (EventOpen(gift, DateTime.UtcNow) && !data.EventClaims.Contains(EventKey(gift, player.userID))) count++;
-            return count;
-        }
-
-        private void OpenEventGift(BasePlayer player)
-        {
-            if (player == null || !player.IsConnected || player.IsNpc || player.IsDead() || player.IsSleeping() ||
-                !ready || VisibleEvents(player.userID, DateTime.UtcNow).Count == 0) return;
-            openPanels.Remove(player.userID);
-            CuiHelper.DestroyUi(player, Panel);
-            eventSessions[player.userID] = new EventSession();
-            ShowEventPanel(player);
-        }
-
-        private static string EventKey(EventGift gift, ulong playerId) => gift.Policy.Mode == "oncePerEvent" ?
-            gift.Id + "|once|" + playerId.ToString(CultureInfo.InvariantCulture) :
-            gift.Id + "|" + SaveRestore.WipeId + "|" + playerId.ToString(CultureInfo.InvariantCulture);
-
-        private int EventPendingCount(EventGift gift, ulong playerId)
-        {
-            int count = 0;
-            foreach (var claim in EventClaims(EventKey(gift, playerId)))
-                if (claim.State != "paid") count++;
-            if (pendingEventTickets.TryGetValue(EventKey(gift, playerId), out var pending)) count += pending.Count;
-            return count;
-        }
-
-        [ConsoleCommand("dailyrewards.event")]
-        private void EventAction(ConsoleSystem.Arg arg)
-        {
-            var player = arg.Player();
-            if (player == null || !player.IsConnected || player.IsNpc || player.IsDead() || player.IsSleeping() ||
-                arg.Args == null || arg.Args.Length != 2 || !ready) return;
-            EventSession session;
-            int token;
-            if (!eventSessions.TryGetValue(player.userID, out session) ||
-                !int.TryParse(arg.Args[0].ToString(), out token) || token != session.Token) return;
-            string action = arg.Args[1].ToString();
-            if (action == "close") { eventSessions.Remove(player.userID); CuiHelper.DestroyUi(player, EventPanel); return; }
-            var list = VisibleEvents(player.userID, DateTime.UtcNow);
-            if (action == "back") session.SelectedId = null;
-            else if (action == "prev") { session.Page = Math.Max(0, session.Page - 1); session.SelectedId = null; }
-            else if (action == "next") { session.Page++; session.SelectedId = null; }
-            else if (action.StartsWith("select", StringComparison.Ordinal))
+            if (data.EventWipes.TryGetValue(g.Id, out string bound))
             {
-                int index;
-                if (!int.TryParse(action.Substring(6), out index) || index < 0 || index >= list.Count) return;
-                session.SelectedId = list[index].Id;
+                return string.Equals(bound, wipe, StringComparison.Ordinal);
             }
-            else if (action == "claim")
+            if (now >= start && now < end)
             {
-                var selected = FindEvent(session.SelectedId);
-                if (selected == null) return;
-                ClaimEvent(player, selected);
-            }
-            else if (action == "collect") Collect(player);
-            else if (action == "daily")
-            {
-                if (FindEvent(session.SelectedId) == null) return;
-                eventSessions.Remove(player.userID); CuiHelper.DestroyUi(player, EventPanel);
-                dailyFromEvent.Add(player.userID);
-                openPanels.Add(player.userID); ShowPanel(player); return;
-            }
-            else if (action != "refresh") return;
-            ShowEventPanel(player);
-        }
-
-        private void ClaimEvent(BasePlayer player, EventGift gift)
-        {
-            var now = DateTime.UtcNow;
-            if (!EventOpen(gift, now)) { notices[player.userID] = English(player) ? "This event is not open." : "活动尚未开放或已经结束。"; return; }
-            string key = EventKey(gift, player.userID);
-            if (data.EventClaims.Contains(key)) { notices[player.userID] = English(player) ? "Already claimed." : "已经领取。"; return; }
-            var claims = new List<Claim>();
-            string source = "event-" + key;
-            if (gift.Rewards.CatCoins > 0) claims.Add(CreateClaim(player.userID, source + "-coins", new Reward
-            { Shortname = "", Amount = gift.Rewards.CatCoins, NameZh = "猫币", NameEn = "cat coins" }, now));
-            for (int i = 0; i < gift.Rewards.Items.Count; i++)
-                claims.Add(CreateClaim(player.userID, source + "-item-" + i, gift.Rewards.Items[i], now));
-            int grantIndex = 0;
-            foreach (var grant in gift.Rewards.DrawGrants)
-                for (int i = 0; i < grant.Count; i++) GrantEventTicket(player.userID, source + "-ticket-" + grantIndex++, grant, now);
-            data.EventClaims.Add(key); DirtyEventClaim(player.userID, key);
-            if (!SaveData(player.userID)) { notices[player.userID] = Msg("Unavailable", player); return; }
-            QueueDailyClaims(player, claims);
-            if (ready && !notices.ContainsKey(player.userID))
-                notices[player.userID] = English(player) ? "Claim recorded. Pending rewards remain available." : "领取已登记，待发奖励可继续领取。";
-        }
-
-        private void ShowEventPanel(BasePlayer player)
-        {
-            EventSession session;
-            if (player == null || !player.IsConnected || !eventSessions.TryGetValue(player.userID, out session)) return;
-            CuiHelper.DestroyUi(player, EventPanel);
-            var now = DateTime.UtcNow;
-            if (ActivateTickets(player.userID, now)) SaveData(player.userID);
-            var list = VisibleEvents(player.userID, now);
-            bool english = English(player);
-            session.Token = UnityEngine.Random.Range(100000, 999999999);
-            string cmd = "dailyrewards.event " + session.Token + " ";
-            var ui = new CuiElementContainer();
-            var root = ui.Add(new CuiPanel { Image = { Color = "0.12 0.16 0.20 0.98" }, CursorEnabled = true,
-                RectTransform = { AnchorMin = "0.16 0.12", AnchorMax = "0.84 0.88" } }, "Overlay", EventPanel);
-            Button(ui, root, "X", cmd + "close", "0.90 0.92", "0.97 0.98", "0.46 0.13 0.12 1");
-            EventGift gift = session.SelectedId == null ? null : FindEvent(session.SelectedId);
-            if (gift != null && !list.Contains(gift)) { gift = null; session.SelectedId = null; }
-            if (gift == null)
-            {
-                Label(ui, root, english ? "Events" : "限时活动", 23, "0.05 0.90", "0.85 0.98");
-                int pages = Math.Max(1, (list.Count + 3) / 4);
-                session.Page = Math.Min(session.Page, pages - 1);
-                for (int row = 0; row < 4 && session.Page * 4 + row < list.Count; row++)
-                {
-                    int index = session.Page * 4 + row;
-                    var item = list[index];
-                    var words = english ? item.Copy.En : item.Copy.Zh;
-                    float top = 0.88f - row * 0.19f;
-                    float bottom = top - 0.17f;
-                    string status = EventRank(item, player.userID, now) == 0 ? (english ? "Ready to claim" : "可领取") :
-                        EventRank(item, player.userID, now) == 1 ? (english ? "Pending rewards" : "有待发奖励") :
-                        EventRank(item, player.userID, now) == 2 ? (english ? "Claimed" : "已领取") :
-                        (english ? "Coming soon" : "即将开放");
-                    string deadline = EventDeadline(item, english);
-                    string label = words.Title + "\n" + status + " · " + deadline;
-                    Button(ui, root, label, cmd + "select" + index,
-                        "0.05 " + bottom.ToString("0.000", CultureInfo.InvariantCulture),
-                        "0.95 " + top.ToString("0.000", CultureInfo.InvariantCulture), item.Theme.Background);
-                }
-                if (session.Page > 0) Button(ui, root, english ? "Previous" : "上一页", cmd + "prev", "0.05 0.04", "0.25 0.11", "0.28 0.34 0.42 1");
-                Label(ui, root, (session.Page + 1) + " / " + pages, 13, "0.47 0.04", "0.55 0.11");
-                if (session.Page + 1 < pages) Button(ui, root, english ? "Next" : "下一页", cmd + "next", "0.75 0.04", "0.95 0.11", "0.28 0.34 0.42 1");
-            }
-            else
-            {
-                var words = english ? gift.Copy.En : gift.Copy.Zh;
-                ui.Add(new CuiPanel { Image = { Color = gift.Theme.Accent }, RectTransform = {
-                    AnchorMin = "0.02 0.985", AnchorMax = "0.98 0.995" } }, root);
-                Button(ui, root, english ? "← Events" : "← 活动列表", cmd + "back", "0.04 0.92", "0.25 0.98", "0.28 0.34 0.42 1");
-                Label(ui, root, words.Title, 21, "0.05 0.84", "0.94 0.91");
-                Label(ui, root, words.Body, 13, "0.06 0.44", "0.94 0.83");
-                string deadline = EventDeadline(gift, english);
-                Label(ui, root, deadline + " · " + (english ? "Rewards: " : "奖励：") + RewardSummary(gift, player), 12, "0.06 0.33", "0.94 0.44");
-                Label(ui, root, EventDeliverySummary(gift, player), 11, "0.06 0.23", "0.94 0.33");
-                bool claimed = data.EventClaims.Contains(EventKey(gift, player.userID));
-                int pending = EventPendingCount(gift, player.userID);
-                string policy = gift.Policy.Mode == "perWipe" ? (english ? "Once per wipe" : "每档一次") : (english ? "Once per event" : "活动期间一次");
-                string status = claimed ? (english ? "Claimed" : "已领取") : EventOpen(gift, now) ? (english ? "Ready to claim" : "可领取") : (english ? "Not open" : "尚未开放或已结束");
-                Label(ui, root, policy + " · " + status + " · " + (english ? "Pending: " : "待发：") + pending,
-                    13, "0.06 0.18", "0.94 0.23");
-                if (!claimed && EventOpen(gift, now)) Button(ui, root, words.Claim, cmd + "claim", "0.06 0.10", "0.50 0.19", gift.Theme.Accent);
-                if (pending > 0) Button(ui, root, english ? "Collect pending" : "领取待发", cmd + "collect", "0.52 0.10", "0.73 0.19", "0.48 0.24 0.19 1");
-                if (gift.Rewards.DrawGrants.Count > 0) Button(ui, root, english ? "Daily draw" : "每日抽奖", cmd + "daily", "0.76 0.10", "0.94 0.19", "0.28 0.34 0.42 1");
-                string notice;
-                if (notices.TryGetValue(player.userID, out notice)) Label(ui, root, notice, 12, "0.06 0.02", "0.94 0.10");
-            }
-            CuiHelper.AddUi(player, ui);
-        }
-
-        private static string EventDeadline(EventGift gift, bool english)
-        {
-            if (string.IsNullOrEmpty(gift.Schedule.EndUtc)) return english ? "Ends with this wipe" : "本档结束时关闭";
-            DateTime end = EventTime(gift.Schedule.EndUtc, DateTime.MaxValue);
-            end = end > DateTime.MaxValue.AddHours(-ShanghaiOffsetHours) ? DateTime.MaxValue : end.AddHours(ShanghaiOffsetHours);
-            return (english ? "Ends: " : "截止：") + end.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture) + (english ? " UTC+8" : " 北京时间");
-        }
-
-        private string EventDeliverySummary(EventGift gift, BasePlayer player)
-        {
-            bool english = English(player);
-            var parts = new List<string>();
-            foreach (var claim in EventClaims(EventKey(gift, player.userID)))
-            {
-                string state = claim.State == "paid" ? (english ? "delivered" : "已到账") :
-                    claim.State == "delivering" ? (english ? "review" : "需核对") : (english ? "pending" : "待发");
-                parts.Add(RewardName(claim, player) + ": " + state);
-            }
-            if (parts.Count == 0) return "";
-            return string.Join("  ·  ", parts.ToArray());
-        }
-
-        private string RewardSummary(EventGift gift, BasePlayer player)
-        {
-            bool english = English(player);
-            string summary = gift.Rewards.CatCoins + (english ? " cat coins" : " 猫币");
-            foreach (var item in gift.Rewards.Items) summary += " · " + item.Amount + " " + RewardName(item, player);
-            foreach (var grant in gift.Rewards.DrawGrants) summary += " · " + grant.Count + (english ? " daily draw" : " 次每日抽奖");
-            return summary;
-        }
-
-        [ChatCommand("daily")]
-        private void DailyCommand(BasePlayer player, string command, string[] args)
-        {
-            if (player == null || !player.IsConnected || player.IsNpc) return;
-            if (!ready) { SendReply(player, Msg("Unavailable", player)); return; }
-            if (args != null && args.Length > 0) { SendReply(player, Msg("OpenOnly", player)); return; }
-            Sample(player, DateTime.UtcNow);
-            eventSessions.Remove(player.userID);
-            dailyFromEvent.Remove(player.userID);
-            CuiHelper.DestroyUi(player, EventPanel);
-            openPanels.Add(player.userID);
-            pendingViews.Remove(player.userID);
-            cycleViews.Remove(player.userID);
-            ShowPanel(player);
-        }
-
-        [ConsoleCommand("dailyrewards.action")]
-        private void Action(ConsoleSystem.Arg arg)
-        {
-            var player = arg.Player();
-            if (player == null || player.IsNpc || !player.IsConnected || !openPanels.Contains(player.userID)) return;
-            if (arg.Args == null || arg.Args.Length != 1) return;
-            string action = arg.Args[0].ToString();
-            if (action == "close")
-            { openPanels.Remove(player.userID); dailyFromEvent.Remove(player.userID); pendingViews.Remove(player.userID); cycleViews.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); return; }
-            if (action == "events" && dailyFromEvent.Contains(player.userID))
-            { openPanels.Remove(player.userID); dailyFromEvent.Remove(player.userID); CuiHelper.DestroyUi(player, Panel); OpenEventGift(player); return; }
-            if (results.ContainsKey(player.userID) && action != "ack" && action != "refresh") return;
-            if (!ready) { notices[player.userID] = Msg("Unavailable", player); ShowPanel(player); return; }
-            var now = DateTime.UtcNow;
-            Sample(player, now);
-            if (action != "refresh") notices.Remove(player.userID);
-            if (action == "claims") { pendingViews.Add(player.userID); cycleViews.Remove(player.userID); }
-            else if (action == "cycle") { cycleViews.Add(player.userID); pendingViews.Remove(player.userID); }
-            else if (action == "main") { pendingViews.Remove(player.userID); cycleViews.Remove(player.userID); }
-            else if (action == "ack") results.Remove(player.userID);
-            else if (action == "sign") SignIn(player, now);
-            else if (action == "draw") Draw(player, now);
-            else if (action == "collect") Collect(player);
-            else if (action != "refresh") return;
-            ShowPanel(player);
-        }
-
-        private void SignIn(BasePlayer player, DateTime now)
-        {
-            var record = Record(player.userID, now);
-            if (record.Signed) { notices[player.userID] = Msg("AlreadySigned", player); return; }
-            if (record.Seconds < settings.SignInMinutes * 60)
-            { notices[player.userID] = Msg("NotYet", player); return; }
-            int cycleDay = record.CycleProgress + 1;
-            string source = "cycle-" + record.CycleNumber + "-day-" + cycleDay + "-" + record.Day;
-            var claims = new List<Claim>();
-            var day = settings.CycleDays[cycleDay - 1];
-            claims.Add(CreateClaim(player.userID, source + "-coins", new Reward {
-                Shortname = "", Amount = day.CatCoins, NameZh = "猫币", NameEn = "cat coins" }, now));
-            for (int i = 0; i < settings.CycleBase.Count; i++)
-                claims.Add(CreateClaim(player.userID, source + "-base-" + i, settings.CycleBase[i], now));
-            for (int i = 0; i < day.Extra.Count; i++)
-                claims.Add(CreateClaim(player.userID, source + "-extra-" + i, day.Extra[i], now));
-            record.Signed = true;
-            AddTicket(player.userID, "sign-" + record.Day, now);
-            record.LastCycleDay = cycleDay;
-            if (cycleDay == 8) { record.CycleProgress = 0; record.CycleNumber++; }
-            else record.CycleProgress = cycleDay;
-            DirtyRecord(player.userID);
-            if (!SaveData(player.userID)) { notices[player.userID] = Msg("Unavailable", player); return; }
-            QueueDailyClaims(player, claims);
-        }
-
-        private void Draw(BasePlayer player, DateTime now)
-        {
-            if (lastDrawRequest.TryGetValue(player.userID, out var last) && (now - last).TotalSeconds < 2)
-            { notices[player.userID] = Msg("DrawBusy", player); return; }
-            lastDrawRequest[player.userID] = now;
-            if (ActivateTickets(player.userID, now) && !SaveData(player.userID)) return;
-            var ticket = OldestTicket(player.userID, now);
-            if (ticket == null) { notices[player.userID] = Msg("NoTickets", player); return; }
-            var prize = DrawReward();
-            var claim = CreateClaim(player.userID, "draw-" + ticket.Id, prize, now);
-            ticket.DrawClaimId = claim.Id; IndexTicket(ticket); DirtyTicket(ticket);
-            ActivateTickets(player.userID, now);
-            if (!SaveData(player.userID)) { notices[player.userID] = Msg("Unavailable", player); return; }
-            QueueDailyClaims(player, new[] { claim });
-            results[player.userID] = DrawResultText(claim, player);
-        }
-
-        private const int MaximumCollectors = 256, MaximumDeliveryQueue = 4096;
-        private sealed class DailyCollection
-        {
-            public ulong PlayerId;
-            public BasePlayer Player;
-            public readonly Queue<Claim> Claims = new Queue<Claim>();
-            public readonly HashSet<long> Seen = new HashSet<long>();
-            public bool FullNotified, BankNotified;
-        }
-        private readonly Queue<DailyCollection> deliveries = new Queue<DailyCollection>();
-        private readonly Dictionary<ulong, DailyCollection> collectors = new Dictionary<ulong, DailyCollection>();
-        private int queuedDeliveries, deliveryAttempts;
-        private bool deliveryScheduled;
-        private double maximumDeliveryMs;
-        private void Collect(BasePlayer player)
-        {
-            notices.Remove(player.userID);
-            if (collectors.ContainsKey(player.userID)) return;
-            if (pendingDelivery.TryGetValue(player.userID, out var pending) && pending.Count > 0)
-                QueueDailyClaims(player, pending.Take(MaximumDeliveryQueue + 1));
-            else if (claimCounts.TryGetValue(player.userID, out var counts) && counts.Review > 0) DeliveryNotice(player, "NeedsReview");
-            else notices[player.userID] = Msg("NothingToCollect", player);
-        }
-        private void QueueDailyClaims(BasePlayer player, IEnumerable<Claim> claims)
-        {
-            if (!ready || dailyStorageFailed || player == null || player.userID == 0 || !player.IsConnected || player.IsNpc) return;
-            bool fresh = !collectors.TryGetValue(player.userID, out var work);
-            if (fresh) work = new DailyCollection { PlayerId = player.userID, Player = player };
-            foreach (var claim in claims.Take(MaximumDeliveryQueue + 1))
-            {
-                if (claim == null || claim.PlayerId != work.PlayerId || claim.State != "pending" || work.Seen.Contains(claim.Id)) continue;
-                if (queuedDeliveries >= MaximumDeliveryQueue || fresh && collectors.Count >= MaximumCollectors)
-                { DeliveryNotice(player, "CollectBusy"); break; }
-                if (fresh) { collectors.Add(player.userID, work); deliveries.Enqueue(work); fresh = false; }
-                work.Seen.Add(claim.Id); work.Claims.Enqueue(claim); queuedDeliveries++;
-            }
-            ScheduleDelivery();
-        }
-        private void ClearDailyDeliveries()
-        { deliveries.Clear(); collectors.Clear(); queuedDeliveries = 0; deliveryScheduled = false; }
-        private void ScheduleDelivery()
-        {
-            if (deliveryScheduled || !ready || dailyStorageFailed || deliveries.Count == 0) return;
-            deliveryScheduled = true; timer.Once(.02f, ContinueDelivery);
-        }
-        private string DrawResultText(Claim claim, BasePlayer player)
-        {
-            return string.Format(Msg("DrawResult", player), claim.Amount, RewardName(claim, player)) +
-                (claim.State == "paid" && ready ? "" : "\n" + Msg(claim.State == "delivering" || !ready ? "NeedsReview" : "DrawPending", player));
-        }
-        private void ContinueDelivery()
-        {
-            deliveryScheduled = false;
-            if (!ready || dailyStorageFailed || deliveries.Count == 0) return;
-            if (!RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleDelivery(); return; }
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            var work = deliveries.Dequeue();
-            var player = work.Player;
-            try
-            {
-                if (player != null && player.IsConnected && !player.IsDead() && !player.IsSleeping())
-                {
-                    CheckCoinProvider();
-                    for (int skipped = 0; skipped < 32 && work.Claims.Count > 0; skipped++)
-                    {
-                        var claim = work.Claims.Dequeue(); queuedDeliveries--; work.Seen.Remove(claim.Id);
-                        if (!claimsById.TryGetValue(claim.Id, out var current) || !ReferenceEquals(current, claim) || claim.PlayerId != work.PlayerId || claim.State != "pending") continue;
-                        var main = player.inventory?.containerMain;
-                        if (claim.Shortname.Length > 0 && (main == null || main.capacity <= main.itemList.Count))
-                        { if (!work.FullNotified) { DeliveryNotice(player, "InventoryFull"); work.FullNotified = true; } continue; }
-                        if (claim.Shortname.Length == 0 && (Economics == null || !Economics.IsLoaded || coinStorageFailed))
-                        { if (!work.BankNotified) { DeliveryNotice(player, "EconomicsMissing"); work.BankNotified = true; } continue; }
-                        deliveryAttempts++; TryDeliver(player, claim);
-                        if (results.ContainsKey(work.PlayerId) && ReferenceEquals(LatestDrawClaim(work.PlayerId), claim))
-                        { results[work.PlayerId] = DrawResultText(claim, player); if (openPanels.Contains(work.PlayerId) && work.Claims.Count > 0) ShowPanel(player); }
-                        break; // One complete native/inventory/bank operation shares the global frame slot.
-                    }
-                }
-                if (!ready || dailyStorageFailed) { ClearDailyDeliveries(); return; }
-                if (player != null && player.IsConnected && !player.IsDead() && !player.IsSleeping() && work.Claims.Count > 0) deliveries.Enqueue(work);
-                else
-                {
-                    queuedDeliveries -= work.Claims.Count; work.Claims.Clear(); collectors.Remove(work.PlayerId);
-                    if (player != null && player.IsConnected)
-                    {
-                        if (claimCounts.TryGetValue(work.PlayerId, out var counts) && counts.Review > 0) DeliveryNotice(player, "NeedsReview");
-                        if (openPanels.Contains(work.PlayerId)) ShowPanel(player);
-                        if (eventSessions.ContainsKey(work.PlayerId)) ShowEventPanel(player);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                if (ready && !dailyStorageFailed)
-                { queuedDeliveries -= work.Claims.Count; collectors.Remove(work.PlayerId); }
-                else ClearDailyDeliveries();
-                PrintError("Daily collection stopped for current player: " + ex);
-            }
-            finally { maximumDeliveryMs = Math.Max(maximumDeliveryMs, clock.Elapsed.TotalMilliseconds); ScheduleDelivery(); }
-        }
-
-        private Plugin checkedEconomics;
-        private bool coinStorageFailed;
-        private decimal? coinBalanceLimit;
-        private long largestCoinSnapshot;
-        private void OnPluginUnloaded(Plugin plugin)
-        {
-            if (!ReferenceEquals(checkedEconomics, plugin)) return;
-            checkedEconomics = null; coinStorageFailed = true; coinBalanceLimit = null;
-        }
-        private void CheckCoinProvider()
-        {
-            if (ReferenceEquals(checkedEconomics, Economics)) return;
-            checkedEconomics = Economics; coinStorageFailed = false; coinBalanceLimit = null;
-        }
-        private static bool CoinNumber(object value, out decimal number)
-        { return AccountSnapshot.TryNumber(value, out number); }
-        private bool CoinBalance(ulong actor, out decimal balance)
-        {
-            balance = 0;
-            try { return Economics != null && Economics.IsLoaded && CoinNumber(Economics.Call("Balance", actor.ToString(CultureInfo.InvariantCulture)), out balance); }
-            catch { return false; }
-        }
-        private bool PrepareCoinPayment(BasePlayer player, Claim claim, out decimal before, out decimal expected)
-        {
-            before = expected = 0; CheckCoinProvider();
-            if (coinStorageFailed || !CoinBalance(player.userID, out before)) { DeliveryNotice(player, "EconomicsMissing"); return false; }
-            try
-            {
-                expected = checked(before + claim.Amount);
-                // The provider rounds binary floating-point balances; verify it can represent the full owed amount.
-                if (!CoinNumber(Math.Round((double)before + claim.Amount, 2), out decimal represented) || represented != expected)
-                { DeliveryNotice(player, "EconomicsMissing"); return false; }
-            }
-            catch (OverflowException) { DeliveryNotice(player, "EconomicsMissing"); return false; }
-            try
-            {
-                if (!coinBalanceLimit.HasValue)
-                {
-                    var config = JObject.Parse(File.ReadAllText(Path.Combine(Interface.Oxide.ConfigDirectory, "Economics.json")));
-                    var value = config["Balance limit for accounts (0 to disable)"] ?? config["Maximum balance for accounts (0 to disable)"];
-                    if (value == null) throw new Exception("Unknown Economics balance policy.");
-                    decimal configured = value.Value<decimal>();
-                    if (configured < 0) throw new Exception("Invalid Economics balance policy.");
-                    coinBalanceLimit = configured;
-                }
-                decimal limit = coinBalanceLimit.Value;
-                if (limit > 0 && expected > limit) { DeliveryNotice(player, "CoinLimit"); return false; }
+                data.EventWipes[g.Id] = wipe;
+                dirty = true;
                 return true;
             }
-            catch (Exception ex) { coinStorageFailed = true; DeliveryNotice(player, "EconomicsMissing"); PrintWarning("Cannot prepare daily currency payment: " + ex.Message); return false; }
+            return now < start;
         }
-        private bool CoinSnapshotMatches(ulong actor, decimal expected)
+
+        private bool IsEventOpen(EventGiftDef g, DateTime now)
         {
-            bool matches = AccountSnapshot.Matches(Path.Combine(Interface.Oxide.DataDirectory, "Economics.json"),
-                new Dictionary<string, decimal> { [actor.ToString(CultureInfo.InvariantCulture)] = expected }, out long bytes);
-            largestCoinSnapshot = Math.Max(largestCoinSnapshot, bytes); return matches;
+            if (g == null || !g.Enabled) return false;
+            if (!TryParseUtc(g.Schedule?.StartUtc, out DateTime start) || !TryParseUtc(g.Schedule?.EndUtc, out DateTime end)) return false;
+            return now >= start && now < end && CheckEventWipeScope(g, start, end, now);
         }
-        private bool ConfirmCoinPayment(ulong actor, decimal expected)
+
+        private string EventClaimKey(EventGiftDef g, ulong userId)
         {
-            try
+            bool once = string.Equals(g.ClaimPolicy?.Mode, "once", StringComparison.OrdinalIgnoreCase);
+            string scope = once ? "once" : (SaveRestore.WipeId ?? "wipe");
+            return $"{g.Id}|{scope}|{userId}";
+        }
+
+        private bool HasClaimedEvent(EventGiftDef g, ulong userId)
+        {
+            return data.EventClaims.Contains(EventClaimKey(g, userId));
+        }
+
+        private bool HasPendingEventItems(string eventId, ulong userId)
+        {
+            string prefix = "event-" + eventId;
+            foreach (ClaimRecord c in data.Claims)
             {
-                if (!CoinBalance(actor, out decimal actual) || actual != expected) throw new Exception("Currency provider did not credit the complete reward.");
-                Economics.Call("OnServerSave");
-                if (!CoinSnapshotMatches(actor, expected)) throw new Exception("Currency snapshot does not confirm the credit.");
-                return true;
+                if (c.PlayerId == userId && c.State == "pending" && c.Source.StartsWith(prefix, StringComparison.Ordinal)) return true;
             }
-            catch (Exception ex)
-            { coinStorageFailed = true; PrintError("Daily currency delivery requires review; later currency claims held: " + ex.Message); return false; }
+            return false;
         }
-        private void TryDeliver(BasePlayer player, Claim claim)
+
+        private void ClaimEventGift(BasePlayer player, EventGiftDef g, EventUiSession session)
         {
-            if (!ready || player == null || claim == null || claim.PlayerId != player.userID || !player.IsConnected || player.IsNpc || claim.State != "pending") return;
-            if (claim.Shortname.Length == 0)
+            DateTime now = DateTime.UtcNow;
+            if (!IsEventOpen(g, now))
             {
-                if (!PrepareCoinPayment(player, claim, out decimal before, out decimal expected)) return;
-                SetClaimState(claim, "delivering");
-                if (!SaveData(player.userID)) return;
-                object result = null;
-                try { result = Economics.Call("Deposit", player.UserIDString, (double)claim.Amount); }
-                catch (Exception ex) { PrintError("Economics deposit claim " + claim.Id + ": " + ex); }
-                if (Equals(result, true) && ConfirmCoinPayment(player.userID, expected)) SetClaimState(claim, "paid");
-                else if (Equals(result, false) && CoinBalance(player.userID, out decimal unchanged) && unchanged == before) SetClaimState(claim, "pending");
-                if (!SaveData(player.userID)) return;
-                if (claim.State == "pending") DeliveryNotice(player, "DeliveryUnavailable");
-                if (claim.State == "delivering")
-                { coinStorageFailed = true; DeliveryNotice(player, "NeedsReview"); PrintWarning("Unconfirmed Economics result for claim " + claim.Id); }
+                session.Notice = IsChinese(player) ? "该活动当前未开放领取。" : "This event gift is not open.";
+                return;
+            }
+            string key = EventClaimKey(g, player.userID);
+            if (data.EventClaims.Contains(key))
+            {
+                session.Notice = IsChinese(player) ? "你已领取过该活动礼包。" : "You already claimed this event gift.";
                 return;
             }
 
-            var definition = ItemManager.FindItemDefinition(claim.Shortname);
-            if (definition == null) { DeliveryNotice(player, "DeliveryUnavailable"); PrintError("Unknown claim item " + claim.Shortname + " for " + claim.Id); return; }
-            if (claim.Shortname == "supply.signal" && claim.HeliTier != "easy")
-            { DeliveryNotice(player, "DeliveryUnavailable"); PrintError("Signal claim " + claim.Id + " has no valid HeliChallenge tier; kept pending."); return; }
-            if (!string.IsNullOrEmpty(claim.HeliTier) && HeliChallenge == null)
-            { DeliveryNotice(player, "HeliMissing"); return; }
-            var main = player.inventory?.containerMain;
-            int stackSize = Math.Max(1, definition.stackable);
-            int needed = (int)(((long)claim.Amount + stackSize - 1) / stackSize);
-            if (main == null || main.capacity - main.itemList.Count < needed)
-            { DeliveryNotice(player, "InventoryFull"); return; }
+            data.EventClaims.Add(key);
+            string src = "event-" + g.Id;
+            var created = new List<ClaimRecord>();
 
-            if (needed > 64) { DeliveryNotice(player, "DeliveryUnavailable"); PrintWarning("Claim " + claim.Id + " exceeds the per-delivery stack budget; retained pending."); return; }
-            var items = new List<Item>();
-            try
+            if (g.Rewards != null)
             {
-                int left = claim.Amount;
-                while (left > 0)
+                if (g.Rewards.CatCoins > 0)
                 {
-                    int amount = Math.Min(left, stackSize);
-                    Item item = null;
-                    if (!string.IsNullOrEmpty(claim.HeliTier))
-                    {
-                        try { item = HeliChallenge.Call("CreateSignal", claim.HeliTier) as Item; }
-                        catch (Exception ex) { PrintError("Heli signal claim " + claim.Id + ": " + ex); }
-                    }
-                    else item = ItemManager.CreateByName(claim.Shortname, amount);
-                    if (item != null && (item.info == null || item.info.shortname != claim.Shortname ||
-                        item.amount != amount || (!string.IsNullOrEmpty(claim.HeliTier) && item.skin == 0)))
-                    { item.Remove(); item = null; }
-                    if (item == null)
-                    {
-                        foreach (var created in items) created.Remove();
-                        DeliveryNotice(player, "DeliveryUnavailable");
-                        PrintError("Unable to create item for claim " + claim.Id);
-                        return;
-                    }
-                    items.Add(item);
-                    left -= amount;
+                    created.Add(CreateCoinClaim(player.userID, src, g.Rewards.CatCoins, now));
                 }
-                SetClaimState(claim, "delivering");
-                if (!SaveData(player.userID)) { foreach (var item in items) item.Remove(); return; }
-                int moved = 0;
-                foreach (var item in items)
-                { if (!item.MoveToContainer(main)) break; moved++; }
-                for (int i = moved; i < items.Count; i++) items[i].Remove();
-                if (moved == 0) SetClaimState(claim, "pending");
-                else if (moved == items.Count) SetClaimState(claim, "paid");
-                if (!SaveData(player.userID)) return;
-                if (claim.State == "pending") DeliveryNotice(player, "InventoryFull");
-                if (claim.State == "delivering")
-                { DeliveryNotice(player, "NeedsReview"); PrintWarning("Partial item delivery for claim " + claim.Id); }
+                if (g.Rewards.Items != null)
+                {
+                    foreach (RewardDef item in g.Rewards.Items)
+                    {
+                        created.Add(CreateRewardClaim(player.userID, src, item, now));
+                    }
+                }
+                if (g.Rewards.DrawGrants != null)
+                {
+                    foreach (EventDrawGrantDef grant in g.Rewards.DrawGrants)
+                    {
+                        for (int i = 0; i < grant.Count; i++)
+                        {
+                            GrantDrawTicket(player.userID, src, grant.PoolId, grant.LifetimeResetCycles, now, true);
+                        }
+                    }
+                }
             }
-            catch (Exception ex)
+
+            dirty = true;
+            DeliverClaims(player, created, out int delivered, out string err);
+            SaveStore(false);
+            session.Notice = string.IsNullOrEmpty(err)
+                ? (IsChinese(player) ? $"领取成功！已发放 {delivered} 项奖励。" : $"Claimed! Delivered {delivered} reward(s).")
+                : err;
+        }
+
+        #endregion
+
+        #region Commands
+
+        [ChatCommand("daily")]
+        private void CmdDaily(BasePlayer player, string cmd, string[] args)
+        {
+            if (player == null || player.IsNpc || !player.IsConnected) return;
+            if (!ready || !settings.Enabled)
             {
-                foreach (var item in items) if (item != null && item.parent == null) item.Remove();
-                PrintError("Daily claim " + claim.Id + " native delivery interrupted: " + ex);
-                DeliveryNotice(player, claim.State == "delivering" ? "NeedsReview" : "DeliveryUnavailable");
+                SendReply(player, Msg(player, "Unavailable"));
+                return;
             }
+            if (args != null && args.Length > 0)
+            {
+                SendReply(player, Msg(player, "OpenOnly"));
+                return;
+            }
+
+            if (eventSessions.Remove(player.userID)) CuiHelper.DestroyUi(player, EventPanel);
+            MarkActive(player);
+
+            mainSessions[player.userID] = new MainUiSession { View = "main" };
+            RenderMainPanel(player);
         }
 
-        private void DeliveryNotice(BasePlayer player, string key)
+        [ConsoleCommand("dailyrewards.action")]
+        private void CmdAction(ConsoleSystem.Arg arg)
         {
-            string current;
-            if (!notices.TryGetValue(player.userID, out current) || current != Msg("NeedsReview", player))
-                notices[player.userID] = Msg(key, player);
+            BasePlayer player = arg.Player();
+            if (player == null || !player.IsConnected || !ready || !settings.Enabled) return;
+            if (!mainSessions.TryGetValue(player.userID, out MainUiSession session)) return;
+
+            string action = arg.GetString(0, string.Empty).ToLowerInvariant();
+            if (!string.IsNullOrEmpty(session.DrawResultText)
+                && action != "ack" && action != "refresh" && action != "close" && action != "events")
+            {
+                return;
+            }
+
+            switch (action)
+            {
+                case "close":
+                    mainSessions.Remove(player.userID);
+                    CuiHelper.DestroyUi(player, MainPanel);
+                    return;
+                case "events":
+                    mainSessions.Remove(player.userID);
+                    CuiHelper.DestroyUi(player, MainPanel);
+                    OpenEventGift(player);
+                    return;
+                case "ack":
+                    session.DrawResultText = null;
+                    break;
+                case "main":
+                case "claims":
+                case "cycle":
+                    session.View = action;
+                    break;
+                case "sign":
+                    PerformSignIn(player, session);
+                    break;
+                case "draw":
+                    PerformDraw(player, session);
+                    break;
+                case "collect":
+                    PerformCollectPending(player, out string notice);
+                    session.Notice = notice;
+                    break;
+                case "refresh":
+                    break;
+            }
+
+            RenderMainPanel(player);
         }
 
-        private bool English(BasePlayer player) => lang.GetLanguage(player.UserIDString).StartsWith("en", StringComparison.OrdinalIgnoreCase);
-        private string Msg(string key, BasePlayer player) => lang.GetMessage(key, this, player.UserIDString);
-        private string RewardName(Claim claim, BasePlayer player) => English(player) ? claim.NameEn : claim.NameZh;
-        private string RewardName(Reward reward, BasePlayer player) => English(player) ? reward.NameEn : reward.NameZh;
-
-        private void ShowPanel(BasePlayer player)
+        [ConsoleCommand("dailyrewards.event")]
+        private void CmdEventAction(ConsoleSystem.Arg arg)
         {
-            if (player == null || !player.IsConnected || !openPanels.Contains(player.userID)) return;
-            CuiHelper.DestroyUi(player, Panel);
+            BasePlayer player = arg.Player();
+            if (player == null || !player.IsConnected || player.IsDead() || player.IsSleeping() || !ready || !settings.Enabled) return;
+            if (!eventSessions.TryGetValue(player.userID, out EventUiSession session)) return;
+
+            int token = arg.GetInt(0, 0);
+            if (token != session.Token) return;
+
+            string action = arg.GetString(1, string.Empty).ToLowerInvariant();
+            DateTime now = DateTime.UtcNow;
+            List<EventGiftDef> visible = GetVisibleEvents(player.userID, now);
+
+            if (action == "close")
+            {
+                eventSessions.Remove(player.userID);
+                CuiHelper.DestroyUi(player, EventPanel);
+                return;
+            }
+            if (action == "daily")
+            {
+                eventSessions.Remove(player.userID);
+                CuiHelper.DestroyUi(player, EventPanel);
+                mainSessions[player.userID] = new MainUiSession { View = "main", FromEvent = true };
+                RenderMainPanel(player);
+                return;
+            }
+            if (action == "back")
+            {
+                session.SelectedId = null;
+                session.Notice = null;
+            }
+            else if (action == "prev")
+            {
+                session.Page = Math.Max(0, session.Page - 1);
+            }
+            else if (action == "next")
+            {
+                int pages = Math.Max(1, (visible.Count + 3) / 4);
+                session.Page = Math.Min(pages - 1, session.Page + 1);
+            }
+            else if (action.StartsWith("select", StringComparison.Ordinal) && int.TryParse(action.Substring(6), out int idx))
+            {
+                if (idx >= 0 && idx < visible.Count)
+                {
+                    session.SelectedId = visible[idx].Id;
+                    session.Notice = null;
+                }
+            }
+            else if (action == "claim" && !string.IsNullOrEmpty(session.SelectedId))
+            {
+                EventGiftDef gift = visible.Find(g => g.Id == session.SelectedId);
+                if (gift != null) ClaimEventGift(player, gift, session);
+            }
+            else if (action == "collect")
+            {
+                PerformCollectPending(player, out string notice);
+                session.Notice = notice;
+            }
+
+            RenderEventPanel(player);
+        }
+
+        [ConsoleCommand("dailyrewards.status")]
+        private void CmdStatus(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null) return;
+            DateTime now = DateTime.UtcNow;
+            arg.ReplyWith(
+                $"enabled={settings?.Enabled == true} ready={ready} players={data?.Players?.Count ?? 0} " +
+                $"tickets={data?.Tickets?.Count ?? 0} claims={data?.Claims?.Count ?? 0} " +
+                $"eventVisible={GetVisibleEvents(0UL, now).Count} eventClaims={data?.EventClaims?.Count ?? 0}");
+        }
+
+        [ConsoleCommand("dailyrewards.claims")]
+        private void CmdClaims(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null) return;
+            var lines = new List<string>();
+            foreach (ClaimRecord c in data.Claims)
+            {
+                if (c.State == "delivering")
+                {
+                    lines.Add($"id={c.Id} player={c.PlayerId} reward={(string.IsNullOrEmpty(c.Shortname) ? "coins" : c.Shortname)} amount={c.Amount}");
+                }
+            }
+            arg.ReplyWith(lines.Count == 0 ? "No interrupted daily claims." : string.Join("\n", lines));
+        }
+
+        [ConsoleCommand("dailyrewards.resolve")]
+        private void CmdResolve(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null) return;
+            long id = arg.GetLong(0, 0L);
+            string action = arg.GetString(1, string.Empty).ToLowerInvariant();
+            if (id <= 0 || (action != "paid" && action != "retry"))
+            {
+                arg.ReplyWith("Usage: dailyrewards.resolve <claim-id> paid|retry");
+                return;
+            }
+
+            ClaimRecord c = data.Claims.Find(x => x.Id == id);
+            if (c == null || c.State != "delivering")
+            {
+                arg.ReplyWith("No delivering claim found for id=" + id);
+                return;
+            }
+
+            c.State = action == "paid" ? "paid" : "pending";
+            dirty = true;
+            SaveStore(true);
+            arg.ReplyWith($"Resolved daily claim {id} -> {c.State}.");
+        }
+
+        #endregion
+
+        #region CUI Rendering
+
+        private void RenderMainPanel(BasePlayer player)
+        {
+            if (player == null || !player.IsConnected || !mainSessions.TryGetValue(player.userID, out MainUiSession session)) return;
+
+            DateTime now = DateTime.UtcNow;
+            string day = DayKey(now);
+            PlayerRecord rec = GetOrCreatePlayer(player.userID, day);
+            ActivatePendingTickets(player.userID, now);
+
+            int pendingCount = CountPlayerClaims(player.userID, "pending");
+            int reviewCount = CountPlayerClaims(player.userID, "delivering");
+            int activeTickets = CountActiveTickets(player.userID, now);
+            int queuedTickets = CountQueuedTickets(player.userID);
+
+            CuiHelper.DestroyUi(player, MainPanel);
             var ui = new CuiElementContainer();
-            var root = ui.Add(new CuiPanel
+
+            ui.Add(new CuiPanel
             {
                 Image = { Color = "0.06 0.09 0.12 0.97" },
                 RectTransform = { AnchorMin = "0.22 0.12", AnchorMax = "0.78 0.88" },
                 CursorEnabled = true
-            }, "Overlay", Panel);
-            Label(ui, root, Msg("Title", player), 19, "0.04 0.92", "0.51 0.99");
-            bool pendingView = pendingViews.Contains(player.userID);
-            bool cycleView = cycleViews.Contains(player.userID);
-            Button(ui, root, Msg(cycleView ? "BackButton" : "CycleButton", player),
-                cycleView ? "dailyrewards.action main" : "dailyrewards.action cycle",
-                "0.52 0.93", "0.65 0.99", "0.38 0.31 0.18 1");
-            Button(ui, root, Msg(pendingView ? "BackButton" : "PendingButton", player),
-                pendingView ? "dailyrewards.action main" : "dailyrewards.action claims",
-                "0.66 0.93", "0.84 0.99", "0.20 0.41 0.50 1");
-            Button(ui, root, "X", "dailyrewards.action close", "0.86 0.93", "0.96 0.99", "0.44 0.19 0.18 1");
-            if (dailyFromEvent.Contains(player.userID))
-                Button(ui, root, English(player) ? "Events" : "活动", "dailyrewards.action events", "0.38 0.93", "0.51 0.99", "0.28 0.34 0.42 1");
-            if (!ready)
-            { Label(ui, root, Msg("Unavailable", player), 15, "0.05 0.4", "0.95 0.6"); CuiHelper.AddUi(player, ui); return; }
-            var now = DateTime.UtcNow;
-            var record = Record(player.userID, now);
-            var reset = NextResetUtc(now).AddHours(ShanghaiOffsetHours);
-            Label(ui, root, string.Format(Msg("Status", player), Math.Min(90, (int)(record.Seconds / 60)),
-                record.LifetimeLoginDays, reset.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)), 12,
-                "0.04 0.85", "0.96 0.91");
-            var oldest = OldestTicket(player.userID, now);
-            if (pendingView) ShowPending(ui, root, player);
-            else if (cycleView) ShowCycle(ui, root, player, record);
+            }, MainOverlay, MainPanel);
+
+            // Header
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = Msg(player, "Title"), FontSize = 19, Align = TextAnchor.MiddleLeft, Color = "0.96 0.90 0.72 1" },
+                RectTransform = { AnchorMin = "0.04 0.92", AnchorMax = "0.37 0.99" }
+            }, MainPanel);
+
+            if (session.FromEvent)
+            {
+                AddButton(ui, MainPanel, "0.38 0.93", "0.51 0.99", "0.28 0.34 0.42 1", "dailyrewards.action events", IsChinese(player) ? "活动" : "Events", 12);
+            }
+
+            AddButton(ui, MainPanel, "0.52 0.93", "0.65 0.99", "0.38 0.31 0.18 1",
+                session.View == "cycle" ? "dailyrewards.action main" : "dailyrewards.action cycle",
+                session.View == "cycle" ? Msg(player, "BackButton") : Msg(player, "CycleButton"), 12);
+
+            AddButton(ui, MainPanel, "0.66 0.93", "0.84 0.99", "0.20 0.41 0.50 1",
+                session.View == "claims" ? "dailyrewards.action main" : "dailyrewards.action claims",
+                session.View == "claims" ? Msg(player, "BackButton") : Msg(player, "PendingButton", pendingCount), 12);
+
+            AddButton(ui, MainPanel, "0.86 0.93", "0.96 0.99", "0.44 0.19 0.18 1", "dailyrewards.action close", "X", 14);
+
+            // Status bar
+            int mins = (int)(rec.Seconds / 60.0);
+            string resetCst = NextResetUtc(now).AddHours(8).ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
+            AddLabel(ui, MainPanel, "0.04 0.85", "0.96 0.91", Msg(player, "Status", mins, rec.LifetimeLoginDays, resetCst), 12, TextAnchor.MiddleLeft, "0.85 0.88 0.90 1");
+
+            if (session.View == "main")
+            {
+                bool canSign = !rec.Signed && rec.Seconds >= settings.SignInMinutes * 60;
+                int displayDay = rec.Signed ? Math.Max(1, rec.LastCycleDay) : (rec.CycleProgress + 1);
+                string signText = Msg(player, "CycleBadge", rec.CycleNumber, displayDay) + " · "
+                    + (rec.Signed ? Msg(player, "SignedState") : (canSign ? Msg(player, "CanSign") : Msg(player, "SignProgress", settings.SignInMinutes, mins)));
+                AddLabel(ui, MainPanel, "0.04 0.77", "0.72 0.84", signText, 13, TextAnchor.MiddleLeft, "1 1 1 1");
+                AddButton(ui, MainPanel, "0.73 0.77", "0.96 0.84", canSign ? "0.20 0.48 0.34 1" : "0.27 0.29 0.31 1",
+                    "dailyrewards.action sign", Msg(player, "SignButton"), 13);
+
+                // 3 playtime milestone rows
+                var milestones = new[]
+                {
+                    new { Mins = 30, Bit = 1, Reward = settings.Thirty, ExtraTicket = false },
+                    new { Mins = 60, Bit = 2, Reward = settings.Sixty, ExtraTicket = true },
+                    new { Mins = 90, Bit = 4, Reward = settings.Ninety, ExtraTicket = true }
+                };
+                for (int i = 0; i < milestones.Length; i++)
+                {
+                    var m = milestones[i];
+                    float top = 0.74f - i * 0.075f;
+                    bool unlocked = (rec.Milestones & m.Bit) != 0;
+                    string rName = LocalizedRewardName(player, m.Reward);
+                    string line = $"{m.Mins} min: {rName} x{m.Reward.Amount}" + (m.ExtraTicket ? " + " + Msg(player, "Ticket") : string.Empty)
+                        + "  [" + (unlocked ? Msg(player, "Paid") : Msg(player, "Locked")) + "]";
+                    AddLabel(ui, MainPanel, $"0.04 {top - 0.068f:0.###}", $"0.96 {top:0.###}", line, 12, TextAnchor.MiddleLeft, unlocked ? "0.60 0.90 0.65 1" : "0.80 0.82 0.85 1");
+                }
+
+                string ticketLine = Msg(player, "Tickets", activeTickets, settings.MaxTickets)
+                    + (queuedTickets > 0 ? $" (+{queuedTickets})" : string.Empty);
+                AddLabel(ui, MainPanel, "0.04 0.43", "0.96 0.49", ticketLine, 13, TextAnchor.MiddleLeft, "0.96 0.85 0.55 1");
+
+                // Draw pool 2-column grid
+                for (int i = 0; i < settings.DrawPool.Count && i < 8; i++)
+                {
+                    RewardDef r = settings.DrawPool[i];
+                    int row = i / 2;
+                    int col = i % 2;
+                    float left = col == 0 ? 0.04f : 0.51f;
+                    float top = 0.42f - row * 0.055f;
+                    string text = $"{LocalizedRewardName(player, r)} x{r.Amount} ({r.Weight / 10f:0.#}%)";
+                    AddLabel(ui, MainPanel, $"{left:0.###} {top - 0.05f:0.###}", $"{left + 0.45f:0.###} {top:0.###}", text, 11, TextAnchor.MiddleLeft, "0.85 0.88 0.90 1");
+                }
+            }
+            else if (session.View == "cycle")
+            {
+                AddLabel(ui, MainPanel, "0.04 0.77", "0.96 0.84", Msg(player, "CycleStage", rec.CycleNumber, rec.CycleProgress) + " · " + Msg(player, "CycleLegacy"), 13, TextAnchor.MiddleLeft, "0.96 0.90 0.72 1");
+                var baseParts = new List<string>();
+                foreach (RewardDef b in settings.CycleBase) baseParts.Add($"{LocalizedRewardName(player, b)} x{b.Amount}");
+                AddLabel(ui, MainPanel, "0.04 0.69", "0.96 0.76", Msg(player, "CycleBase", string.Join(", ", baseParts)), 11, TextAnchor.MiddleLeft, "0.82 0.86 0.90 1");
+
+                for (int d = 0; d < 8; d++)
+                {
+                    CycleDayDef def = settings.CycleDays[d];
+                    int row = d / 2;
+                    int col = d % 2;
+                    float left = col == 0 ? 0.04f : 0.51f;
+                    float top = 0.68f - row * 0.12f;
+
+                    var items = new List<string>();
+                    if (def.CatCoins > 0) items.Add((IsChinese(player) ? "猫币" : "Coins") + " x" + def.CatCoins);
+                    foreach (RewardDef ex in def.Extra) items.Add($"{LocalizedRewardName(player, ex)} x{ex.Amount}");
+                    bool done = d < rec.CycleProgress;
+                    string txt = Msg(player, "CycleDayLine", d + 1, string.Join(", ", items)) + (done ? " [" + Msg(player, "CycleSigned") + "]" : string.Empty);
+                    AddLabel(ui, MainPanel, $"{left:0.###} {top - 0.11f:0.###}", $"{left + 0.45f:0.###} {top:0.###}", txt, 11, TextAnchor.MiddleLeft, done ? "0.60 0.90 0.65 1" : "0.90 0.90 0.92 1");
+                }
+            }
+            else if (session.View == "claims")
+            {
+                AddLabel(ui, MainPanel, "0.04 0.76", "0.96 0.83", Msg(player, "PendingTitle"), 14, TextAnchor.MiddleLeft, "0.96 0.90 0.72 1");
+                var open = new List<ClaimRecord>();
+                for (int i = data.Claims.Count - 1; i >= 0 && open.Count < 8; i--)
+                {
+                    ClaimRecord c = data.Claims[i];
+                    if (c.PlayerId == player.userID && (c.State == "pending" || c.State == "delivering")) open.Add(c);
+                }
+
+                for (int i = 0; i < open.Count; i++)
+                {
+                    ClaimRecord c = open[i];
+                    float top = 0.74f - i * 0.07f;
+                    string status = c.State == "pending" ? Msg(player, "Pending") : Msg(player, "Review");
+                    string txt = $"{LocalizedRewardName(player, c)} x{c.Amount}  [{status}]";
+                    AddLabel(ui, MainPanel, $"0.04 {top - 0.06f:0.###}", $"0.96 {top:0.###}", txt, 12, TextAnchor.MiddleLeft, "0.92 0.92 0.92 1");
+                }
+                if (open.Count == 8)
+                {
+                    AddLabel(ui, MainPanel, "0.04 0.24", "0.96 0.29", Msg(player, "LatestEight"), 11, TextAnchor.MiddleLeft, "0.75 0.78 0.80 1");
+                }
+            }
+
+            // Footer
+            if (!string.IsNullOrEmpty(session.Notice))
+            {
+                AddLabel(ui, MainPanel, "0.04 0.19", "0.96 0.24", session.Notice, 12, TextAnchor.MiddleLeft, "0.95 0.85 0.60 1");
+            }
+
+            if (session.View == "cycle")
+            {
+                bool canSign = !rec.Signed && rec.Seconds >= settings.SignInMinutes * 60;
+                AddButton(ui, MainPanel, "0.04 0.10", "0.34 0.18", canSign ? "0.20 0.48 0.34 1" : "0.27 0.29 0.31 1",
+                    "dailyrewards.action sign", Msg(player, "SignButton"), 13);
+            }
             else
             {
-            string signState = record.Signed ? Msg("SignedState", player) :
-                record.Seconds >= settings.SignInMinutes * 60 ? Msg("CanSign", player) :
-                string.Format(Msg("SignProgress", player), settings.SignInMinutes);
-            string badge = record.Signed && record.LastCycleDay == 0 ? Msg("CycleLegacy", player) :
-                string.Format(Msg("CycleBadge", player), record.Signed ? record.LastCycleDay : record.CycleProgress + 1);
-            Label(ui, root, badge + "  " + signState, 12, "0.04 0.77", "0.72 0.84");
-            Button(ui, root, Msg("SignButton", player), "dailyrewards.action sign", "0.73 0.77", "0.96 0.84",
-                record.Signed || record.Seconds < settings.SignInMinutes * 60 ? "0.27 0.29 0.31 1" : "0.20 0.48 0.34 1");
-            int[] minutes = { 30, 60, 90 };
-            Reward[] fixedRewards = { settings.Thirty, settings.Sixty, settings.Ninety };
-            for (int i = 0; i < 3; i++)
-            {
-                float top = 0.74f - i * 0.075f;
-                string state = (record.Milestones & (1 << i)) == 0 ? Msg("Locked", player) :
-                    FixedClaimState(player.userID, record.Day, minutes[i], player);
-                string line = minutes[i] + "m  " + fixedRewards[i].Amount + " × " + RewardName(fixedRewards[i], player) +
-                    (i > 0 ? "  +1 " + Msg("Ticket", player) : "") + "    " + state;
-                Label(ui, root, line, 12, "0.04 " + F(top - 0.068f), "0.96 " + F(top));
+                AddButton(ui, MainPanel, "0.04 0.10", "0.34 0.18", activeTickets > 0 ? "0.47 0.34 0.17 1" : "0.27 0.29 0.31 1",
+                    "dailyrewards.action draw", Msg(player, "DrawButton"), 13);
             }
-            string expiry = oldest == null ? "—" : oldest.ExpiresUtc.AddHours(ShanghaiOffsetHours).ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
-            Label(ui, root, string.Format(Msg("Tickets", player), AvailableTickets(player.userID, now), expiry) +
-                (PendingTickets(player.userID) > 0 ? (English(player) ? " · queued: " : " · 待激活：") + PendingTickets(player.userID) : ""), 13,
-                "0.04 0.43", "0.96 0.49");
-            for (int i = 0; i < settings.DrawPool.Count && i < 8; i++)
+
+            AddButton(ui, MainPanel, "0.36 0.10", "0.76 0.18", pendingCount > 0 ? "0.20 0.41 0.50 1" : "0.27 0.29 0.31 1",
+                "dailyrewards.action collect", Msg(player, "CollectButton"), 13);
+
+            AddButton(ui, MainPanel, "0.80 0.10", "0.96 0.18", "0.27 0.29 0.31 1", "dailyrewards.action refresh", "↻", 16);
+
+            AddLabel(ui, MainPanel, "0.04 0.03", "0.96 0.09", Msg(player, "Claims", pendingCount, reviewCount), 12, TextAnchor.MiddleLeft, "0.78 0.82 0.86 1");
+
+            // Draw result modal
+            if (!string.IsNullOrEmpty(session.DrawResultText))
             {
-                var reward = settings.DrawPool[i];
-                string line = reward.Amount + " × " + RewardName(reward, player) + "   " +
-                    (reward.Weight / 10f).ToString("0.#", CultureInfo.InvariantCulture) + "%";
-                int column = i % 2;
-                int row = i / 2;
-                float left = column == 0 ? 0.04f : 0.51f;
-                float top = 0.42f - row * 0.055f;
-                Label(ui, root, line, 11, F(left) + " " + F(top - 0.05f), F(left + 0.44f) + " " + F(top));
-            }
-            }
-            if (cycleView)
-                Button(ui, root, Msg("SignButton", player), "dailyrewards.action sign", "0.04 0.10", "0.34 0.18",
-                    record.Signed || record.Seconds < settings.SignInMinutes * 60 ? "0.27 0.29 0.31 1" : "0.20 0.48 0.34 1");
-            else if (!pendingView)
-                Button(ui, root, Msg("DrawButton", player), "dailyrewards.action draw", "0.04 0.10", "0.34 0.18",
-                    oldest == null ? "0.27 0.29 0.31 1" : "0.47 0.34 0.17 1");
-            Button(ui, root, Msg("CollectButton", player), "dailyrewards.action collect", "0.36 0.10", "0.76 0.18", "0.20 0.41 0.50 1");
-            Button(ui, root, "↻", "dailyrewards.action refresh", "0.80 0.10", "0.96 0.18", "0.27 0.29 0.31 1");
-            claimCounts.TryGetValue(player.userID, out var counts);
-            int pending = counts?.Pending ?? 0, review = counts?.Review ?? 0;
-            Label(ui, root, string.Format(Msg("Claims", player), pending, review), 11, "0.04 0.03", "0.96 0.09");
-            string message = "";
-            if (!pendingView && !cycleView && !results.ContainsKey(player.userID))
-            {
-                var latest = LatestDrawClaim(player.userID);
-                if (latest != null && (now - latest.CreatedUtc).TotalMinutes < 30)
-                    message = string.Format(Msg("LatestDraw", player), latest.Amount, RewardName(latest, player));
-            }
-            if (notices.TryGetValue(player.userID, out var notice)) message += " " + notice;
-            if (message.Length > 0) Label(ui, root, message, 12, "0.04 0.19", "0.96 0.24");
-            if (results.TryGetValue(player.userID, out var result))
-            {
-                string modal = ui.Add(new CuiPanel
+                string modal = MainPanel + ".Modal";
+                ui.Add(new CuiPanel
                 {
                     Image = { Color = "0.16 0.22 0.27 0.99" },
                     RectTransform = { AnchorMin = "0.13 0.31", AnchorMax = "0.87 0.64" }
-                }, root);
-                Label(ui, modal, Msg("ResultTitle", player), 19, "0.06 0.73", "0.94 0.94");
-                Label(ui, modal, result, 15, "0.06 0.29", "0.94 0.70");
-                Button(ui, modal, Msg("Acknowledge", player), "dailyrewards.action ack",
-                    "0.28 0.06", "0.72 0.25", "0.20 0.48 0.34 1");
+                }, MainPanel, modal);
+                AddLabel(ui, modal, "0.06 0.68", "0.94 0.94", Msg(player, "ResultTitle"), 17, TextAnchor.MiddleCenter, "0.96 0.88 0.62 1");
+                AddLabel(ui, modal, "0.06 0.30", "0.94 0.66", session.DrawResultText, 16, TextAnchor.MiddleCenter, "1 1 1 1");
+                AddButton(ui, modal, "0.28 0.06", "0.72 0.25", "0.20 0.48 0.34 1", "dailyrewards.action ack", Msg(player, "Acknowledge"), 14);
             }
+
             CuiHelper.AddUi(player, ui);
         }
 
-        private void ShowPending(CuiElementContainer ui, string root, BasePlayer player)
+        private void RenderEventPanel(BasePlayer player)
         {
-            Label(ui, root, Msg("PendingTitle", player), 14, "0.04 0.76", "0.96 0.83");
-            int shown = 0;
-            foreach (var claim in UnpaidClaims(player.userID).Take(8))
-            {
-                float top = 0.74f - shown * 0.07f;
-                string state = Msg(claim.State == "pending" ? "Pending" : "Review", player);
-                string line = RewardName(claim, player) + " × " + claim.Amount + "    " + state;
-                Label(ui, root, line, 12, "0.04 " + F(top - 0.06f), "0.96 " + F(top));
-                shown++;
-            }
-            if (shown == 0) Label(ui, root, Msg("NothingToCollect", player), 13, "0.04 0.60", "0.96 0.70");
-            if (shown == 8) Label(ui, root, Msg("LatestEight", player), 11, "0.04 0.16", "0.96 0.22");
-        }
+            if (player == null || !player.IsConnected || !eventSessions.TryGetValue(player.userID, out EventUiSession session)) return;
 
-        private void ShowCycle(CuiElementContainer ui, string root, BasePlayer player, PlayerRecord record)
-        {
-            string stage = record.Signed && record.LastCycleDay == 0 ? Msg("CycleLegacy", player) :
-                string.Format(Msg("CycleStage", player), record.Signed ? record.LastCycleDay : record.CycleProgress + 1);
-            Label(ui, root, stage, 15, "0.04 0.77", "0.96 0.84");
-            string baseItems = Msg("CycleBase", player);
-            foreach (var reward in settings.CycleBase)
-                baseItems += "  " + reward.Amount + " " + RewardName(reward, player);
-            Label(ui, root, baseItems, 12, "0.04 0.69", "0.96 0.76");
-            for (int i = 0; i < settings.CycleDays.Count; i++)
+            DateTime now = DateTime.UtcNow;
+            List<EventGiftDef> visible = GetVisibleEvents(player.userID, now);
+            bool zh = IsChinese(player);
+            string cmdPrefix = $"dailyrewards.event {session.Token} ";
+
+            CuiHelper.DestroyUi(player, EventPanel);
+            var ui = new CuiElementContainer();
+
+            ui.Add(new CuiPanel
             {
-                var day = settings.CycleDays[i];
-                int column = i / 4;
-                int row = i % 4;
-                float left = column == 0 ? 0.04f : 0.51f;
-                float top = 0.68f - row * 0.12f;
-                string line = string.Format(Msg("CycleDayLine", player), i + 1, day.CatCoins);
-                for (int j = 0; j < day.Extra.Count; j++)
+                Image = { Color = "0.12 0.16 0.20 0.98" },
+                RectTransform = { AnchorMin = "0.16 0.12", AnchorMax = "0.84 0.88" },
+                CursorEnabled = true
+            }, MainOverlay, EventPanel);
+
+            AddButton(ui, EventPanel, "0.90 0.92", "0.97 0.98", "0.46 0.13 0.12 1", cmdPrefix + "close", "X", 14);
+
+            EventGiftDef selected = !string.IsNullOrEmpty(session.SelectedId) ? visible.Find(g => g.Id == session.SelectedId) : null;
+            if (selected == null)
+            {
+                AddLabel(ui, EventPanel, "0.05 0.91", "0.88 0.98", zh ? "限时活动礼包" : "Limited Event Gifts", 18, TextAnchor.MiddleLeft, "0.96 0.90 0.72 1");
+
+                int pages = Math.Max(1, (visible.Count + 3) / 4);
+                session.Page = Mathf.Clamp(session.Page, 0, pages - 1);
+                int start = session.Page * 4;
+
+                for (int row = 0; row < 4 && start + row < visible.Count; row++)
                 {
-                    if (j > 0) line += " · ";
-                    line += day.Extra[j].Amount + " " + RewardName(day.Extra[j], player);
+                    int idx = start + row;
+                    EventGiftDef g = visible[idx];
+                    EventCopyLocale copy = zh ? g.Copy?.Zh : g.Copy?.En;
+                    float top = 0.88f - row * 0.19f;
+                    string bg = string.IsNullOrEmpty(g.Theme?.Background) ? "0.18 0.22 0.27 0.96" : g.Theme.Background;
+                    string statusTag = HasClaimedEvent(g, player.userID)
+                        ? (zh ? "[已领取]" : "[Claimed]")
+                        : (IsEventOpen(g, now) ? (zh ? "[可领取]" : "[Ready]") : (zh ? "[敬请期待]" : "[Soon]"));
+
+                    string text = $"{copy?.Title ?? g.Id}  {statusTag}\n{copy?.Summary ?? string.Empty}";
+                    AddButton(ui, EventPanel, $"0.05 {top - 0.17f:0.###}", $"0.95 {top:0.###}", bg, cmdPrefix + "select" + idx, text, 13);
                 }
-                Label(ui, root, line, 11, F(left) + " " + F(top - 0.11f), F(left + 0.45f) + " " + F(top));
+
+                AddButton(ui, EventPanel, "0.05 0.04", "0.25 0.11", "0.24 0.30 0.36 1", cmdPrefix + "prev", zh ? "上一页" : "Prev", 12);
+                AddLabel(ui, EventPanel, "0.27 0.04", "0.73 0.11", $"{session.Page + 1} / {pages}", 13, TextAnchor.MiddleCenter, "0.9 0.9 0.9 1");
+                AddButton(ui, EventPanel, "0.75 0.04", "0.95 0.11", "0.24 0.30 0.36 1", cmdPrefix + "next", zh ? "下一页" : "Next", 12);
             }
+            else
+            {
+                EventCopyLocale copy = zh ? selected.Copy?.Zh : selected.Copy?.En;
+                string accent = string.IsNullOrEmpty(selected.Theme?.Accent) ? "0.65 0.47 0.25 1" : selected.Theme.Accent;
+
+                ui.Add(new CuiPanel
+                {
+                    Image = { Color = accent },
+                    RectTransform = { AnchorMin = "0.02 0.985", AnchorMax = "0.98 0.995" }
+                }, EventPanel);
+
+                AddButton(ui, EventPanel, "0.04 0.92", "0.25 0.98", "0.24 0.30 0.36 1", cmdPrefix + "back", zh ? "← 返回活动" : "← Events", 12);
+                AddLabel(ui, EventPanel, "0.05 0.84", "0.95 0.91", copy?.Title ?? selected.Id, 18, TextAnchor.MiddleLeft, "0.96 0.90 0.72 1");
+                AddLabel(ui, EventPanel, "0.05 0.44", "0.95 0.83", copy?.Body ?? string.Empty, 13, TextAnchor.UpperLeft, "0.90 0.92 0.94 1");
+
+                string rewardLine = BuildEventRewardSummary(player, selected);
+                AddLabel(ui, EventPanel, "0.05 0.28", "0.95 0.43", rewardLine, 12, TextAnchor.MiddleLeft, "0.95 0.88 0.68 1");
+
+                bool canClaim = IsEventOpen(selected, now) && !HasClaimedEvent(selected, player.userID);
+                string claimLabel = !string.IsNullOrEmpty(copy?.Claim) ? copy.Claim : (zh ? "领取礼包" : "Claim Gift");
+                AddButton(ui, EventPanel, "0.06 0.10", "0.50 0.19", canClaim ? accent : "0.27 0.29 0.31 1", cmdPrefix + "claim", claimLabel, 14);
+                AddButton(ui, EventPanel, "0.52 0.10", "0.73 0.19", "0.48 0.24 0.19 1", cmdPrefix + "collect", zh ? "领取待领" : "Collect", 12);
+                AddButton(ui, EventPanel, "0.76 0.10", "0.94 0.19", "0.28 0.34 0.42 1", cmdPrefix + "daily", zh ? "每日抽奖" : "Daily Draw", 12);
+
+                if (!string.IsNullOrEmpty(session.Notice))
+                {
+                    AddLabel(ui, EventPanel, "0.05 0.02", "0.95 0.09", session.Notice, 12, TextAnchor.MiddleLeft, "0.95 0.85 0.60 1");
+                }
+            }
+
+            CuiHelper.AddUi(player, ui);
         }
 
-        private Claim LatestDrawClaim(ulong id)
-        { return latestDrawIndex.TryGetValue(id, out var claim) ? claim : null; }
-        private string FixedClaimState(ulong id, string day, int minute, BasePlayer player)
+        private string BuildEventRewardSummary(BasePlayer player, EventGiftDef g)
         {
-            string source = "playtime-" + minute + "-" + day;
-            if (claimsBySource.TryGetValue(id, out var sources) && sources.TryGetValue(source, out var claims) && claims.Count > 0)
-                return Msg(claims[0].State == "paid" ? "Paid" : claims[0].State == "pending" ? "Pending" : "Review", player);
-            return Msg("Review", player);
+            var parts = new List<string>();
+            if (g.Rewards != null)
+            {
+                if (g.Rewards.CatCoins > 0) parts.Add((IsChinese(player) ? "猫币" : "Coins") + " x" + g.Rewards.CatCoins);
+                if (g.Rewards.Items != null)
+                {
+                    foreach (RewardDef item in g.Rewards.Items) parts.Add($"{LocalizedRewardName(player, item)} x{item.Amount}");
+                }
+                if (g.Rewards.DrawGrants != null)
+                {
+                    foreach (EventDrawGrantDef dg in g.Rewards.DrawGrants)
+                    {
+                        if (dg.Count > 0) parts.Add((IsChinese(player) ? "抽奖券" : "Draw Tickets") + " x" + dg.Count);
+                    }
+                }
+            }
+            return (IsChinese(player) ? "礼包内容：" : "Rewards: ") + string.Join(", ", parts);
         }
 
-        private static string F(float number) => number.ToString("0.###", CultureInfo.InvariantCulture);
-
-        private static void Label(CuiElementContainer ui, string parent, string text, int size, string min, string max)
+        private static void AddLabel(CuiElementContainer ui, string parent, string min, string max, string text, int size, TextAnchor align, string color)
         {
-            ui.Add(new CuiLabel { Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleLeft,
-                Color = "0.94 0.95 0.96 1" }, RectTransform = { AnchorMin = min, AnchorMax = max } }, parent);
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = text, FontSize = size, Align = align, Color = color },
+                RectTransform = { AnchorMin = min, AnchorMax = max }
+            }, parent);
         }
 
-        private static void Button(CuiElementContainer ui, string parent, string text, string command,
-            string min, string max, string color)
+        private static void AddButton(CuiElementContainer ui, string parent, string min, string max, string color, string cmd, string text, int size)
         {
-            ui.Add(new CuiButton { Button = { Command = command, Color = color },
+            ui.Add(new CuiButton
+            {
+                Button = { Color = color, Command = cmd },
                 RectTransform = { AnchorMin = min, AnchorMax = max },
-                Text = { Text = text, FontSize = 12, Align = TextAnchor.MiddleCenter } }, parent);
+                Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" }
+            }, parent);
         }
 
-        [ConsoleCommand("dailyrewards.status")]
-        private void StatusCommand(ConsoleSystem.Arg arg)
+        #endregion
+
+        #region Helpers
+
+        private string DayKey(DateTime utc)
         {
-            if (arg.Connection != null) return;
-            arg.ReplyWith("enabled=" + settings.Enabled + " ready=" + ready +
-                " players=" + (data?.Players.Count ?? 0) +
-                " tickets=" + (data?.Tickets.Count ?? 0) +
-                " claims=" + (data?.Claims.Count ?? 0) +
-                " eventActive=" + (ActiveEvent(DateTime.UtcNow)?.Id ?? "none") +
-                " eventVisible=" + (ready ? VisibleEvents(0, DateTime.UtcNow).Count : 0) +
-                " eventClaims=" + (data?.EventClaims.Count ?? 0) + " coinStorageFailed=" + coinStorageFailed + " largestCoinSnapshot=" + largestCoinSnapshot + " queuedDeliveries=" + queuedDeliveries + " deliveryAttempts=" + deliveryAttempts + " maximumDeliveryMs=" + maximumDeliveryMs.ToString("F2", CultureInfo.InvariantCulture));
+            return utc.AddHours(8 - settings.ResetHour).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         }
 
-        [ConsoleCommand("dailyrewards.claims")]
-        private void ClaimsCommand(ConsoleSystem.Arg arg)
+        private DateTime NextResetUtc(DateTime utc)
         {
-            if (arg.Connection != null || data == null) return;
+            DateTime cst = utc.AddHours(8);
+            DateTime todayReset = new DateTime(cst.Year, cst.Month, cst.Day, settings.ResetHour, 0, 0, DateTimeKind.Unspecified);
+            if (cst >= todayReset) todayReset = todayReset.AddDays(1);
+            return DateTime.SpecifyKind(todayReset.AddHours(-8), DateTimeKind.Utc);
+        }
+
+        private static bool TryParseUtc(string raw, out DateTime utc)
+        {
+            return DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out utc);
+        }
+
+        private int CountPlayerClaims(ulong userId, string state)
+        {
             int count = 0;
-            foreach (var pending in unpaidByPlayer.Values) foreach (var claim in pending)
+            for (int i = 0; i < data.Claims.Count; i++)
             {
-                if (claim.State != "delivering") continue;
-                arg.ReplyWith("id=" + claim.Id + " player=" + claim.PlayerId + " reward=" +
-                    (claim.Shortname.Length == 0 ? "Economics" : claim.Shortname) + " amount=" + claim.Amount);
-                count++;
+                ClaimRecord c = data.Claims[i];
+                if (c.PlayerId == userId && c.State == state) count++;
             }
-            if (count == 0) arg.ReplyWith("No interrupted daily claims.");
+            return count;
         }
 
-        [ConsoleCommand("dailyrewards.resolve")]
-        private void ResolveCommand(ConsoleSystem.Arg arg)
+        private int CountActiveTickets(ulong userId, DateTime now)
         {
-            if (arg.Connection != null || data == null) return;
-            if (arg.Args == null || arg.Args.Length != 2 || !long.TryParse(arg.Args[0].ToString(), out var id) ||
-                (arg.Args[1].ToString() != "paid" && arg.Args[1].ToString() != "retry"))
-            { arg.ReplyWith("Usage: dailyrewards.resolve <claim-id> paid|retry (verify inventory or Economics first)"); return; }
-            if (claimsById.TryGetValue(id, out var claim) && claim.State == "delivering")
+            int count = 0;
+            for (int i = 0; i < data.Tickets.Count; i++)
             {
-                string old = claim.State;
-                SetClaimState(claim, arg.Args[1].ToString() == "paid" ? "paid" : "pending");
-                if (!SaveData(claim.PlayerId)) { SetClaimState(claim, old); arg.ReplyWith("Save failed; no delivery attempted."); return; }
-                arg.ReplyWith("Claim " + id + " set to " + claim.State + ".");
-                return;
+                TicketRecord t = data.Tickets[i];
+                if (t.PlayerId == userId && t.DrawClaimId == 0 && !t.PendingActivation && t.ExpiresUtc > now) count++;
             }
-            arg.ReplyWith("No interrupted claim with that ID.");
+            return count;
         }
 
-        private void RegisterMessages()
+        private int CountQueuedTickets(ulong userId)
         {
-            var en = new Dictionary<string, string>
+            int count = 0;
+            for (int i = 0; i < data.Tickets.Count; i++)
             {
-                ["Title"] = "Daily rewards & free draw", ["Status"] = "Today's active total: {0}/90 min     Login days: {1}     Reset: {2} CST",
-                ["SignedState"] = "Signed in today", ["CanSign"] = "Sign-in ready (+1 draw and rewards)",
-                ["SignProgress"] = "Sign-in unlocks after {0} active minutes", ["SignButton"] = "Sign in",
-                ["CycleButton"] = "8 days", ["CycleBadge"] = "Day {0}/8", ["CycleStage"] = "Day {0}/8 · missed days do not reset",
-                ["CycleLegacy"] = "Signed in before the new cycle; Day 1 starts tomorrow",
-                ["CycleBase"] = "Every sign-in: +1 draw and", ["CycleDayLine"] = "Day {0} · {1} cat coins\n",
-                ["CycleSigned"] = "Day {0}/8 signed in. Rewards delivered or saved under Pending.",
-                ["Locked"] = "Locked", ["Paid"] = "Received", ["Pending"] = "Ready to collect",
-                ["Review"] = "Staff review", ["Ticket"] = "draw", ["Tickets"] = "Draws: {0}     Earliest expiry: {1} CST",
-                ["DrawButton"] = "Draw once", ["CollectButton"] = "Collect available rewards",
-                ["CollectBusy"] = "Reward collection is busy. Try Collect again shortly.",
-                ["PendingButton"] = "Pending", ["BackButton"] = "Back", ["PendingTitle"] = "Rewards waiting for delivery",
-                ["LatestEight"] = "Showing the latest eight; Collect processes all pending rewards.",
-                ["Claims"] = "Pending rewards: {0}     Needs staff review: {1}",
-                ["Unavailable"] = "Daily rewards are unavailable. Contact an admin to check pending rewards.",
-                ["OpenOnly"] = "Type /daily to open the panel; use its buttons for rewards.",
-                ["AlreadySigned"] = "Already signed in today.", ["NotYet"] = "More active playtime is needed.",
-                ["Signed"] = "Signed in. Your draw was added.", ["NoTickets"] = "No free draws available.",
-                ["DrawResult"] = "{1} × {0}",
-                ["LatestDraw"] = "Latest draw: {0} × {1}.", ["DrawBusy"] = "Draw is processing; check the result before drawing again.",
-                ["ResultTitle"] = "Draw result", ["Acknowledge"] = "OK",
-                ["NothingToCollect"] = "No pending rewards.", ["Collected"] = "Available rewards processed; see pending count.",
-                ["DrawPending"] = "Reward pending. Open Pending to collect.",
-                ["DeliveryUnavailable"] = "Reward delivery failed. Contact an admin; the reward remains pending.",
-                ["EconomicsMissing"] = "Coins could not be delivered. They remain pending; try again later.",
-                ["CoinLimit"] = "Coin balance limit would be exceeded. Spend some coins, then collect again.",
-                ["HeliMissing"] = "The heli signal remains pending. Try collecting it later.",
-                ["InventoryFull"] = "Main inventory is full. Reward remains pending.",
-                ["NeedsReview"] = "Delivery was interrupted. Staff must check this reward.",
-                ["Reminder"] = "Daily rewards are ready or a draw is expiring. Type /daily to open your panel."
-            };
-            var zh = new Dictionary<string, string>
-            {
-                ["Title"] = "每日奖励与免费抽奖", ["Status"] = "今日累计有效在线：{0}/90 分钟    累计登录：{1} 天    刷新：{2} 北京时间",
-                ["SignedState"] = "今日已签到", ["CanSign"] = "可以签到（+1 抽及奖励）",
-                ["SignProgress"] = "有效在线满 {0} 分钟后可签到", ["SignButton"] = "签到",
-                ["CycleButton"] = "八日奖励", ["CycleBadge"] = "第 {0}/8 日", ["CycleStage"] = "第 {0}/8 日 · 中断不回退",
-                ["CycleLegacy"] = "今天已按旧规则签到，明天开始第 1 日",
-                ["CycleBase"] = "每日签到：+1 抽，并领取", ["CycleDayLine"] = "第 {0} 日 · {1} 猫币\n",
-                ["CycleSigned"] = "第 {0}/8 日签到成功；奖励已发放或保存在待领页。",
-                ["Locked"] = "未解锁", ["Paid"] = "已领取", ["Pending"] = "待领取",
-                ["Review"] = "待管理员核对", ["Ticket"] = "抽", ["Tickets"] = "抽奖次数：{0}    最近到期：{1} 北京时间",
-                ["DrawButton"] = "抽一次", ["CollectButton"] = "领取可领的奖励",
-                ["CollectBusy"] = "领奖繁忙，请稍后再点领取。",
-                ["PendingButton"] = "待领", ["BackButton"] = "返回", ["PendingTitle"] = "待发放的奖励",
-                ["LatestEight"] = "仅显示最近八笔；领取按钮会处理全部待领奖励。",
-                ["Claims"] = "待领取：{0}    待管理员核对：{1}",
-                ["Unavailable"] = "每日奖励暂不可用，请联系管理员核对待领奖励。",
-                ["OpenOnly"] = "输入 /daily 打开面板，然后使用面板按钮。",
-                ["AlreadySigned"] = "今天已经签到了。", ["NotYet"] = "有效在线时间还不够。",
-                ["Signed"] = "签到成功，已增加抽奖次数。", ["NoTickets"] = "目前没有可用的免费抽奖次数。",
-                ["DrawResult"] = "{1} × {0}",
-                ["LatestDraw"] = "最近一次抽奖：{0} × {1}。", ["DrawBusy"] = "抽奖正在处理，请先查看结果。",
-                ["ResultTitle"] = "抽奖结果", ["Acknowledge"] = "知道了",
-                ["NothingToCollect"] = "没有待领奖励。", ["Collected"] = "已处理可领奖励，请查看待领数量。",
-                ["DrawPending"] = "奖励待领，请到待领页领取。",
-                ["DeliveryUnavailable"] = "奖励暂时无法发放，仍保留待领，请联系管理员。",
-                ["EconomicsMissing"] = "猫币暂时无法发放，奖励保留待领，请稍后领取。",
-                ["CoinLimit"] = "猫币余额将超上限，消费后再领取。",
-                ["HeliMissing"] = "武直烟暂时无法发放，奖励保留待领，请稍后领取。",
-                ["InventoryFull"] = "主物品栏空间不足，奖励保留待领。",
-                ["NeedsReview"] = "发奖中断，须由管理员核对。",
-                ["Reminder"] = "有可领的每日奖励，或抽奖次数即将到期。输入 /daily 查看面板。"
-            };
-            lang.RegisterMessages(en, this, "en");
-            lang.RegisterMessages(zh, this, "zh");
-            lang.RegisterMessages(zh, this, "zh-CN");
-        }
-// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
-// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
-// Only plain record values cross this boundary; no game objects or background threads.
-private sealed class RecordJournal
-{
-    private const int MaximumRecordBytes = 1024 * 1024;
-    private const long MaximumJournalBytes = 64L * 1024 * 1024;
-    private readonly string path, scope;
-    private bool dirty, faulted, incompleteTail;
-    public long Sequence { get; private set; }
-    public long Bytes { get; private set; }
-    private sealed class Frame
-    {
-        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
-        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
-        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
-        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
-    }
-    // Keep encoded decimal digits without sacrificing very small/large game floats.
-    // The default JToken reader also interprets ISO-looking player/item names as dates.
-    private sealed class RecordReader : Newtonsoft.Json.JsonTextReader
-    {
-        private readonly string json;
-        private int line = 1, lineStart;
-        public RecordReader(string value) : base(new System.IO.StringReader(value))
-        { json = value; DateParseHandling = Newtonsoft.Json.DateParseHandling.None; CloseInput = true; }
-        private static bool NumberCharacter(char value)
-        { return value >= '0' && value <= '9' || value == '+' || value == '-' || value == '.' || value == 'e' || value == 'E'; }
-        public override bool Read()
-        {
-            bool result = base.Read();
-            if (!result || TokenType != Newtonsoft.Json.JsonToken.Float || !(Value is double)) return result;
-            while (line < LineNumber && lineStart < json.Length)
-            {
-                while (lineStart < json.Length && json[lineStart] != '\r' && json[lineStart] != '\n') lineStart++;
-                if (lineStart < json.Length && json[lineStart++] == '\r' && lineStart < json.Length && json[lineStart] == '\n') lineStart++;
-                line++;
+                TicketRecord t = data.Tickets[i];
+                if (t.PlayerId == userId && t.DrawClaimId == 0 && t.PendingActivation) count++;
             }
-            int end = lineStart + LinePosition, start = end;
-            if (end > json.Length) return result;
-            while (start > lineStart && NumberCharacter(json[start - 1])) start--;
-            if (start < end && decimal.TryParse(json.Substring(start, end - start), System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out decimal exact) && exact != 0 && (double)exact == (double)Value)
-                SetToken(Newtonsoft.Json.JsonToken.Float, exact, false);
-            return result;
+            return count;
         }
-    }
-    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
-    {
-        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
-        path = file; scope = identity; Sequence = checkpoint;
-        if (!System.IO.File.Exists(path)) return;
-        using (var stream = System.IO.File.OpenRead(path))
-        using (var reader = new System.IO.BinaryReader(stream))
-        using (var hash = System.Security.Cryptography.SHA256.Create())
-        {
-            Bytes = stream.Length;
-            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
-            dirty = Bytes > 0;
-            while (stream.Position < stream.Length)
-            {
-                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
-                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
-                int length = reader.ReadInt32(), complement = reader.ReadInt32();
-                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
-                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
-                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
-                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
-                Frame frame;
-                using (var json = new RecordReader(System.Text.Encoding.UTF8.GetString(payload)))
-                    frame = Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings
-                    { DateParseHandling = Newtonsoft.Json.DateParseHandling.None, CheckAdditionalContent = true }).Deserialize<Frame>(json);
-                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
-                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
-                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
-                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
-                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
-                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
-                Sequence = frame.Sequence;
-            }
-        }
-    }
-    public void Append(string key, object value)
-    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
-    public void Append(System.Collections.Generic.Dictionary<string, object> values)
-    {
-        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
-        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
-        try
-        {
-            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
-            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
-            foreach (var entry in values)
-            {
-                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
-                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
-            }
-            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
-            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
-            using (var writer = new System.IO.BinaryWriter(stream))
-            using (var hash = System.Security.Cryptography.SHA256.Create())
-            {
-                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
-                writer.Flush(); stream.Flush(true);
-            }
-            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
-        }
-        catch { faulted = true; throw; }
-    }
-    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
-    {
-        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
-        if (!dirty && !force) return;
-        try
-        {
-            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
-            writeSnapshot(Sequence);
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
-            Bytes = 0; dirty = false; incompleteTail = false;
-        }
-        catch { faulted = true; throw; }
-    }
-}
-// END LOCAL RECORD JOURNAL
-// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
-// Main-thread-only slot shared by independently compiled challenge plugins.
-// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
-private static class RewardFrameBudget
-{
-    private const int Ordinary = 0, HeliReward = 1, LastGranted = 2;
-    private const uint WaitLeaseFrames = 8;
-    private static int[] slot;
-    private static long[] turns;
 
-    public static bool TryTake(int frame) => TryTake(frame, Ordinary);
-    public static bool TryTakeHeliReward(int frame) => TryTake(frame, HeliReward);
-
-    public static void CancelHeliRewardWait()
-    {
-        if (turns != null) turns[HeliReward] = -1;
-    }
-
-    private static bool TryTake(int frame, int lane)
-    {
-        if (slot == null)
+        private TicketRecord FindOldestActiveTicket(ulong userId, DateTime now)
         {
-            // Keep the original slot during rolling upgrades so old consumers
-            // still share the same one-grant-per-frame ceiling.
-            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
-            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
-            if (slot == null || slot.Length != 1)
+            TicketRecord best = null;
+            for (int i = 0; i < data.Tickets.Count; i++)
             {
-                slot = new[] { int.MinValue };
-                System.AppDomain.CurrentDomain.SetData(key, slot);
+                TicketRecord t = data.Tickets[i];
+                if (t.PlayerId != userId || t.DrawClaimId != 0 || t.PendingActivation || t.ExpiresUtc <= now) continue;
+                if (best == null || t.ExpiresUtc < best.ExpiresUtc || (t.ExpiresUtc == best.ExpiresUtc && t.Id < best.Id))
+                {
+                    best = t;
+                }
             }
+            return best;
         }
-        if (turns == null)
+
+        private bool HasExpiringTicket(ulong userId, DateTime now)
         {
-            const string key = "owalabuy.rustserver.reward-frame-turns.v1";
-            turns = System.AppDomain.CurrentDomain.GetData(key) as long[];
-            if (turns == null)
+            DateTime soon = now.AddHours(24);
+            for (int i = 0; i < data.Tickets.Count; i++)
             {
-                turns = new long[] { -1, -1, -1 };
-                System.AppDomain.CurrentDomain.SetData(key, turns);
+                TicketRecord t = data.Tickets[i];
+                if (t.PlayerId == userId && t.DrawClaimId == 0 && !t.PendingActivation && t.ExpiresUtc > now && t.ExpiresUtc <= soon)
+                {
+                    return true;
+                }
             }
-        }
-        long otherWait = turns[1 - lane];
-        bool otherWaiting = otherWait >= 0 && unchecked((uint)(frame - (int)otherWait)) <= WaitLeaseFrames;
-        // A denied group gets the next turn after the previous winner. A short
-        // lease releases the turn if its queue stops calling back.
-        if (slot[0] == frame || (turns[LastGranted] == lane && otherWaiting))
-        {
-            turns[lane] = unchecked((uint)frame);
             return false;
         }
-        slot[0] = frame;
-        turns[LastGranted] = lane;
-        turns[lane] = -1;
-        return true;
-    }
-}
-// END SHARED REWARD FRAME BUDGET
-// BEGIN LOCAL ACCOUNT SNAPSHOT (generated; edit src/shared/AccountSnapshot.cs)
-// Local account-file confirmation, independently implemented for standard Economics snapshots.
-// Call the account owner's save API first. This helper syncs/reads bytes; it never edits balances.
-private static class AccountSnapshot
-{
-    public static bool TryNumber(object value, out decimal number)
-    {
-        number = 0;
-        if (!(value is double) && !(value is float) && !(value is decimal) && !(value is long) && !(value is int)) return false;
-        try
+
+        private string LocalizedRewardName(BasePlayer player, RewardDef r)
         {
-            double raw = System.Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
-            if (double.IsNaN(raw) || double.IsInfinity(raw)) return false;
-            if (!decimal.TryParse(raw.ToString("R", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out number)) return false;
-            number = decimal.Round(number, 2); return true;
+            return IsChinese(player) ? (string.IsNullOrEmpty(r.NameZh) ? r.NameEn : r.NameZh) : (string.IsNullOrEmpty(r.NameEn) ? r.NameZh : r.NameEn);
         }
-        catch { return false; }
-    }
-    public static bool Matches(string path, System.Collections.Generic.IDictionary<string, decimal> expected, out long bytes)
-    {
-        bytes = 0;
-        if (expected == null || expected.Count == 0 || expected.Count > 32) return false;
-        return Read(path, expected, out bytes);
-    }
-    public static bool HasBalances(string path, out long bytes)
-    {
-        return Read(path, null, out bytes);
-    }
-    private static bool Read(string path, System.Collections.Generic.IDictionary<string, decimal> expected, out long bytes)
-    {
-        bytes = 0;
-        var found = new System.Collections.Generic.HashSet<string>();
-        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.Read))
+
+        private string LocalizedRewardName(BasePlayer player, ClaimRecord c)
         {
-            stream.Flush(true); bytes = stream.Length;
-            using (var text = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8))
-            using (var reader = new Newtonsoft.Json.JsonTextReader(text))
+            return IsChinese(player) ? (string.IsNullOrEmpty(c.NameZh) ? c.NameEn : c.NameZh) : (string.IsNullOrEmpty(c.NameEn) ? c.NameZh : c.NameEn);
+        }
+
+        private double GetEconomicsBalance(string userId)
+        {
+            object res = Economics?.Call("Balance", userId);
+            return res != null ? Convert.ToDouble(res, CultureInfo.InvariantCulture) : 0.0;
+        }
+
+        private double ReadEconomicsBalanceLimit()
+        {
+            try
             {
-                bool balances = false, complete = false;
-                if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.StartObject) return false;
-                while (reader.Read())
-                {
-                    if (reader.TokenType == Newtonsoft.Json.JsonToken.EndObject && reader.Depth == 0) { complete = true; break; }
-                    if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName || reader.Depth != 1) return false;
-                    string property = (string)reader.Value;
-                    if (!reader.Read()) return false;
-                    if (property != "Balances") { reader.Skip(); continue; }
-                    if (balances || reader.TokenType != Newtonsoft.Json.JsonToken.StartObject) return false;
-                    balances = true;
-                    while (reader.Read() && !(reader.TokenType == Newtonsoft.Json.JsonToken.EndObject && reader.Depth == 1))
-                    {
-                        if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName || reader.Depth != 2) return false;
-                        string account = (string)reader.Value;
-                        if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.Integer && reader.TokenType != Newtonsoft.Json.JsonToken.Float) return false;
-                        if (expected != null && expected.TryGetValue(account, out decimal wanted))
-                        {
-                            if (!found.Add(account) || !TryNumber(reader.Value, out decimal actual) || actual != wanted) return false;
-                        }
-                    }
-                    if (reader.TokenType != Newtonsoft.Json.JsonToken.EndObject || reader.Depth != 1) return false;
-                }
-                return complete && balances && (expected == null || found.Count == expected.Count) && !reader.Read();
+                string cfgPath = Path.Combine(Interface.Oxide.ConfigDirectory, "Economics.json");
+                if (!File.Exists(cfgPath)) return 0.0;
+                JObject obj = JObject.Parse(File.ReadAllText(cfgPath));
+                JToken tok = obj["Balance limit for accounts (0 to disable)"] ?? obj["Maximum balance for accounts (0 to disable)"];
+                return tok != null ? tok.Value<double>() : 0.0;
+            }
+            catch
+            {
+                return 0.0;
             }
         }
-    }
-}
-// END LOCAL ACCOUNT SNAPSHOT
+
+        #endregion
     }
 }

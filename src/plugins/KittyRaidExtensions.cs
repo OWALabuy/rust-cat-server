@@ -1,60 +1,84 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 KittyRaidExtensions contributors
+// Kitty Raid Extensions — private paid raids and public auto-refill raids over RaidableBases Kitty bridge v6.
+
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.IO;
-using System.Text;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using Oxide.Core;
 using Oxide.Core.Plugins;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Kitty Raid Extensions", "KittyRaid contributors", "0.4.4")]
-    [Description("Difficulty pools, private raid territories and Economics purchases for the GPL free RaidableBases.")]
-    public class KittyRaidExtensions : RustPlugin
+    [Info("Kitty Raid Extensions", "KittyRaid contributors", "1.0.0")]
+    [Description("Private paid raids, public raid refill scheduling, and clean territory/loot protection over RaidableBases bridge v6.")]
+    public sealed class KittyRaidExtensions : RustPlugin
     {
-        [PluginReference] private Plugin RaidableBases, Economics;
-        private const string UsePermission = "kittyraidextensions.use";
-        private const string AdminPermission = "kittyraidextensions.admin";
-        private const string BypassPermission = "kittyraidextensions.bypass";
-        private Settings settings;
-        private Ledger ledger;
-        private bool initialized;
-        private bool stopping;
-        private readonly Dictionary<BaseEntity, Purchase> protectedDrops = new Dictionary<BaseEntity, Purchase>();
-        private readonly Dictionary<string, Zone> zones = new Dictionary<string, Zone>();
+        private const int RequiredBridgeVersion = 6;
+        private const string PermUse = "kittyraidextensions.use";
+        private const string PermAdmin = "kittyraidextensions.admin";
+        private const string PermBypass = "kittyraidextensions.bypass";
+        private const string ChatPrefix = "【小猫咪突袭】";
+        private const ulong SteamIdMin = 76561197960265728UL;
+
+        private static readonly Regex SafeIdRegex = new Regex("^[a-z0-9_-]+$", RegexOptions.Compiled);
+        private static readonly Regex SafeNameRegex = new Regex("^[a-zA-Z0-9_-]+$", RegexOptions.Compiled);
+        private static readonly Regex HexColorRegex = new Regex("^#?[0-9a-fA-F]{6}$", RegexOptions.Compiled);
+
+        [PluginReference] private Plugin RaidableBases;
+        [PluginReference] private Plugin Economics;
+        [PluginReference] private Plugin TruePVE;
+
+        private PluginConfig settings;
+        private StoreData store;
+        private bool ready;
+        private bool dirty;
+        private bool unloading;
+
+        private Timer pollTimer;
+        private Timer zoneTimer;
+        private Timer saveTimer;
+
+        // Live runtime state
+        private readonly Dictionary<string, RaidZone> activeZones = new Dictionary<string, RaidZone>(StringComparer.Ordinal);
+        private readonly Dictionary<ulong, string> protectedDrops = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, Vector3> lastOutside = new Dictionary<ulong, Vector3>();
-        private readonly Dictionary<ulong, float> messages = new Dictionary<ulong, float>();
+        private readonly Dictionary<ulong, float> deniedNoticeAt = new Dictionary<ulong, float>();
         private readonly HashSet<ulong> busyPlayers = new HashSet<ulong>();
 
-        public class PoolConfig
+        #region Config & Data Models
+
+        private sealed class PoolConfig
         {
             public string DisplayName = "简单";
             public double Price = 100;
-            public float Radius = 50;
-            public string LootTable = "";
+            public float Radius = 50f;
+            public string LootTable = "easy";
             public string MarkerColor = "00AA00";
             public List<string> Templates = new List<string>();
         }
 
-        public class PublicConfig
+        private sealed class PublicConfig
         {
-            public bool Enabled = false;
-            public Dictionary<string, int> Counts = new Dictionary<string, int> { ["easy"] = 1, ["normal"] = 1, ["hard"] = 1 };
-            public int RefillMinSeconds = 300, RefillMaxSeconds = 600;
-            public int UnclaimedMinutes = 45, ClaimedMinutes = 60;
+            public bool Enabled = true;
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+            public Dictionary<string, int> Counts = new Dictionary<string, int>
+            {
+                ["easy"] = 1,
+                ["normal"] = 1,
+                ["hard"] = 1
+            };
+            public int RefillMinSeconds = 300;
+            public int RefillMaxSeconds = 600;
+            public int UnclaimedMinutes = 45;
+            public int ClaimedMinutes = 60;
             public bool PauseWhenEmpty = true;
         }
 
-        public class Settings
+        private sealed class PluginConfig
         {
-            public PublicConfig Public = new PublicConfig();
             public bool Enabled = true;
             public bool IncludeTeamAtPurchase = true;
             public int MaxConcurrent = 3;
@@ -62,1307 +86,1266 @@ namespace Oxide.Plugins
             public int SpawnTimeoutSeconds = 300;
             public int MaxRaidMinutes = 60;
             public float ZoneCheckSeconds = 0.25f;
-            public Dictionary<string, PoolConfig> Pools = new Dictionary<string, PoolConfig>
-            {
-                ["easy"] = new PoolConfig { DisplayName = "简单", Price = 100, Radius = 50, LootTable = "easy", MarkerColor = "00AA00" },
-                ["normal"] = new PoolConfig { DisplayName = "普通", Price = 300, Radius = 60, LootTable = "normal", MarkerColor = "FFD700" },
-                ["hard"] = new PoolConfig { DisplayName = "困难", Price = 800, Radius = 75, LootTable = "hard", MarkerColor = "D62828" }
-            };
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+            public Dictionary<string, PoolConfig> Pools = DefaultPools();
+            public PublicConfig Public = new PublicConfig();
         }
 
-        public class Purchase
+        private sealed class RaidRecord
         {
+            public string Id = string.Empty;
             public bool Public;
             public int Slot;
-            public long Claimed;
-            public string Id;
             public ulong Owner;
             public List<ulong> Members = new List<ulong>();
-            public string Pool;
-            public string Template;
+            public string Pool = string.Empty;
+            public string Template = string.Empty;
             public double Price;
-            public string State;
+            public string State = "queued"; // queued | active | review | refund_due | closed | refunded
             public long Created;
             public long Delivered;
-            public string Note;
-            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string BankOperation;
-            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public decimal? BalanceBefore;
-            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public decimal? BalanceExpected;
+            public long Claimed;
+            public string Note = string.Empty;
         }
 
-        public class Ledger
+        private sealed class StoreData
         {
-            public string SaveIdentity;
-            public string Epoch;
-            public long Sequence;
-            public Dictionary<string, long> PublicNext = new Dictionary<string, long>();
-            public List<Purchase> Purchases = new List<Purchase>();
+            public string WipeId = string.Empty;
+            public uint Seed;
+            public uint WorldSize;
+            public Dictionary<string, long> PublicNext = new Dictionary<string, long>(StringComparer.Ordinal);
+            public List<RaidRecord> Purchases = new List<RaidRecord>();
             public Dictionary<ulong, long> Cooldowns = new Dictionary<ulong, long>();
         }
 
-        private class Snapshot
+        private sealed class RaidZone
         {
-            public string State;
-            public float X, Y, Z, Radius;
-            public bool HasLocation, Delivered;
-        }
-
-        private class Zone
-        {
-            public Purchase Purchase;
+            public string RaidId;
             public Vector3 Center;
             public float Radius;
         }
 
-        // Pure policy functions are tested without a running Unity server.
-        public static class Policy
+        private sealed class BridgeStatus
         {
-            public static bool IsOpen(string state) => state == "queued" || state == "active" || state == "debit_intent";
-            public static bool HasAccess(ulong player, ulong owner, List<ulong> members, bool bypass)
-                => bypass || player == owner || (members != null && members.Contains(player));
-            public static bool Inside(float x, float z, float cx, float cz, float radius)
-                => (x - cx) * (x - cx) + (z - cz) * (z - cz) <= radius * radius;
-            public static bool ValidPrice(double value) => !double.IsNaN(value) && !double.IsInfinity(value) && value >= 0;
-            public static bool NeedsReview(string state) => state == "debit_intent" || state == "refund_intent";
-            public static bool Refundable(string state, bool delivered) => state == "queued" && !delivered;
+            public string State = "missing";
+            public float X;
+            public float Y;
+            public float Z;
+            public float Radius;
+            public bool HasLocation;
+            public bool Delivered;
         }
 
-        protected override void LoadDefaultConfig() { settings = new Settings(); SaveConfig(); }
+        private static Dictionary<string, PoolConfig> DefaultPools()
+        {
+            return new Dictionary<string, PoolConfig>
+            {
+                ["easy"] = new PoolConfig { DisplayName = "简单", Price = 100, Radius = 50f, LootTable = "easy", MarkerColor = "00AA00", Templates = new List<string> { "kitty_easy_01" } },
+                ["normal"] = new PoolConfig { DisplayName = "普通", Price = 300, Radius = 60f, LootTable = "normal", MarkerColor = "FFD700", Templates = new List<string> { "kitty_medium_01" } },
+                ["hard"] = new PoolConfig { DisplayName = "困难", Price = 800, Radius = 75f, LootTable = "hard", MarkerColor = "D62828", Templates = new List<string> { "kitty_hard_01", "kitty_hard_02" } }
+            };
+        }
+
+        protected override void LoadDefaultConfig()
+        {
+            settings = new PluginConfig();
+            SaveConfig();
+        }
+
         protected override void LoadConfig()
         {
             base.LoadConfig();
-            settings = Config.ReadObject<Settings>();
-            if (settings == null || settings.Pools == null) throw new Exception("Invalid KittyRaidExtensions config");
-            if (settings.MaxConcurrent < 1 || settings.SpawnTimeoutSeconds < 30 || settings.MaxRaidMinutes < 1 ||
-                settings.CooldownSeconds < 0 || settings.ZoneCheckSeconds < 0.1f || settings.ZoneCheckSeconds > 2f ||
-                float.IsNaN(settings.ZoneCheckSeconds)) throw new Exception("Invalid timing or concurrency settings");
-            var auto = settings.Public;
-            if (auto == null || auto.Counts == null || auto.RefillMinSeconds < 30 || auto.RefillMaxSeconds < auto.RefillMinSeconds ||
-                auto.RefillMaxSeconds > 86400 || auto.UnclaimedMinutes < 1 || auto.ClaimedMinutes < 1 ||
-                auto.Counts.Any(x => !settings.Pools.ContainsKey(x.Key) || x.Value < 0 || x.Value > 10))
-                throw new Exception("Invalid public raid settings");
-            foreach (var pair in settings.Pools)
-            {
-                var pool = pair.Value;
-                if (!Regex.IsMatch(pair.Key, "^[a-z0-9_-]+$") || pool == null || pool.Templates == null ||
-                    !Policy.ValidPrice(pool.Price) || Math.Round(pool.Price, 2) != pool.Price || pool.Radius < 25 || pool.Radius > 150 || float.IsNaN(pool.Radius) ||
-                    string.IsNullOrEmpty(pool.LootTable) || !Regex.IsMatch(pool.LootTable, "^[a-zA-Z0-9_-]+$") ||
-                    string.IsNullOrWhiteSpace(pool.DisplayName) || pool.DisplayName.Length > 24 ||
-                    string.IsNullOrEmpty(pool.MarkerColor) || !Regex.IsMatch(pool.MarkerColor, "^#?[0-9a-fA-F]{6}$") ||
-                    pool.Templates.Any(t => t == null || !Regex.IsMatch(t, "^[a-zA-Z0-9_-]+$")))
-                    throw new Exception("Invalid pool: " + pair.Key);
-            }
-        }
-        protected override void SaveConfig() => Config.WriteObject(settings, true);
-        private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        // BEGIN KITTY LIVE INDEXES
-        private readonly Dictionary<string, Purchase> purchasesById = new Dictionary<string, Purchase>();
-        private readonly Dictionary<string, Purchase> privateOpen = new Dictionary<string, Purchase>(), publicOpen = new Dictionary<string, Purchase>(), refundWork = new Dictionary<string, Purchase>();
-        private readonly Dictionary<ulong, HashSet<string>> memberRaids = new Dictionary<ulong, HashSet<string>>(), ownerReviews = new Dictionary<ulong, HashSet<string>>();
-        private readonly Dictionary<string, List<ulong>> indexedMembers = new Dictionary<string, List<ulong>>();
-        private readonly Dictionary<string, ulong> indexedOwners = new Dictionary<string, ulong>();
-        private readonly Dictionary<string, int> purchaseOrder = new Dictionary<string, int>();
-        private readonly Dictionary<string, Purchase> publicSlots = new Dictionary<string, Purchase>();
-        // END KITTY LIVE INDEXES
-        // BEGIN KITTY POLL STATE
-        private readonly LinkedList<Purchase> openPoll = new LinkedList<Purchase>(), refundPoll = new LinkedList<Purchase>();
-        private readonly Dictionary<string, LinkedListNode<Purchase>> openPollNodes = new Dictionary<string, LinkedListNode<Purchase>>(), refundPollNodes = new Dictionary<string, LinkedListNode<Purchase>>();
-        private bool pollScheduled;
-        private int pollPhase, openRemaining, refundRemaining, queuedPollCount;
-        private IEnumerator<KeyValuePair<string, int>> refillSlots;
-        private readonly Dictionary<string, string> indexedStates = new Dictionary<string, string>();
-        private double maximumPollMs;
-        // END KITTY POLL STATE
-        private void IndexPoll(Purchase purchase)
-        {
-            if (indexedStates.TryGetValue(purchase.Id, out string previous) && previous == "queued") queuedPollCount--;
-            indexedStates[purchase.Id] = purchase.State;
-            if (purchase.State == "queued") queuedPollCount++;
-            bool open = Policy.IsOpen(purchase.State), refund = purchase.State == "refund_due";
-            if (open && !openPollNodes.ContainsKey(purchase.Id)) openPollNodes.Add(purchase.Id, openPoll.AddLast(purchase));
-            else if (!open && openPollNodes.TryGetValue(purchase.Id, out var node)) { openPoll.Remove(node); openPollNodes.Remove(purchase.Id); }
-            if (refund && !refundPollNodes.ContainsKey(purchase.Id)) refundPollNodes.Add(purchase.Id, refundPoll.AddLast(purchase));
-            else if (!refund && refundPollNodes.TryGetValue(purchase.Id, out var due)) { refundPoll.Remove(due); refundPollNodes.Remove(purchase.Id); }
-        }
-        private void RemoveRaidMember(ulong member, string id)
-        {
-            if (!memberRaids.TryGetValue(member, out var raids)) return;
-            raids.Remove(id); if (raids.Count == 0) memberRaids.Remove(member);
-        }
-        private void IndexPurchase(Purchase purchase)
-        {
-            if (purchase == null || string.IsNullOrEmpty(purchase.Id) || purchase.Members == null || !Policy.ValidPrice(purchase.Price)) throw new Exception("Invalid purchase record.");
-            if (!purchasesById.ContainsKey(purchase.Id)) purchaseOrder.Add(purchase.Id, purchaseOrder.Count);
-            purchasesById[purchase.Id] = purchase;
-            if (indexedMembers.TryGetValue(purchase.Id, out var members)) foreach (ulong member in members) RemoveRaidMember(member, purchase.Id);
-            indexedMembers.Remove(purchase.Id);
-            if (indexedOwners.TryGetValue(purchase.Id, out ulong owner) && ownerReviews.TryGetValue(owner, out var reviews))
-            { reviews.Remove(purchase.Id); if (reviews.Count == 0) ownerReviews.Remove(owner); }
-            indexedOwners[purchase.Id] = purchase.Owner;
-            privateOpen.Remove(purchase.Id); publicOpen.Remove(purchase.Id); refundWork.Remove(purchase.Id);
-            string slot = purchase.Pool + "/" + purchase.Slot;
-            if (publicSlots.TryGetValue(slot, out var existing) && existing.Id == purchase.Id) publicSlots.Remove(slot);
-            if (Policy.IsOpen(purchase.State))
-            {
-                if (purchase.Public)
-                {
-                    if (publicSlots.TryGetValue(slot, out existing) && existing.Id != purchase.Id) throw new Exception("Duplicate open public slot.");
-                    publicSlots[slot] = purchase; publicOpen.Add(purchase.Id, purchase);
-                }
-                else privateOpen.Add(purchase.Id, purchase);
-                members = purchase.Members.Concat(purchase.Owner == 0 ? Array.Empty<ulong>() : new[] { purchase.Owner }).Distinct().ToList();
-                indexedMembers.Add(purchase.Id, members);
-                foreach (ulong member in members)
-                {
-                    if (!memberRaids.TryGetValue(member, out var raids)) memberRaids.Add(member, raids = new HashSet<string>());
-                    raids.Add(purchase.Id);
-                }
-            }
-            if (purchase.State == "refund_due") refundWork.Add(purchase.Id, purchase);
-            if (purchase.State == "review" || Policy.NeedsReview(purchase.State))
-            {
-                if (!ownerReviews.TryGetValue(purchase.Owner, out reviews)) ownerReviews.Add(purchase.Owner, reviews = new HashSet<string>());
-                reviews.Add(purchase.Id);
-            }
-            IndexPoll(purchase);
-        }
-        private Purchase FindPurchase(string id)
-        { return id != null && purchasesById.TryGetValue(id, out var purchase) ? purchase : null; }
-        private bool HasOpenRaid(ulong member, string except = null)
-        { return memberRaids.TryGetValue(member, out var raids) && raids.Count > (except != null && raids.Contains(except) ? 1 : 0); }
-        private bool HasReview(ulong owner)
-        { return ownerReviews.TryGetValue(owner, out var reviews) && reviews.Any(id => purchasesById[id].State == "review"); }
-        private Purchase LatestUncertain(ulong owner)
-        {
-            if (!ownerReviews.TryGetValue(owner, out var reviews)) return null;
-            Purchase latest = null;
-            foreach (string id in reviews)
-            {
-                var purchase = purchasesById[id];
-                if (Policy.NeedsReview(purchase.State) && (latest == null || purchaseOrder[id] > purchaseOrder[latest.Id])) latest = purchase;
-            }
-            return latest;
-        }
-        private void RebuildPurchaseIndexes()
-        {
-            openPoll.Clear(); refundPoll.Clear(); openPollNodes.Clear(); refundPollNodes.Clear(); indexedStates.Clear(); queuedPollCount = 0;
-            purchasesById.Clear(); privateOpen.Clear(); publicOpen.Clear(); refundWork.Clear(); memberRaids.Clear(); ownerReviews.Clear(); indexedMembers.Clear(); indexedOwners.Clear(); purchaseOrder.Clear(); publicSlots.Clear();
-            foreach (var purchase in ledger.Purchases)
-            {
-                if (purchase == null || purchasesById.ContainsKey(purchase.Id)) throw new Exception("Invalid/duplicate purchase identity.");
-                IndexPurchase(purchase);
-            }
-        }
-        private RecordJournal purchaseJournal;
-        private bool ledgerFailed;
-        private readonly Dictionary<string, int> purchasePositions = new Dictionary<string, int>();
-        private void ReplayPurchaseRecord(string key, Newtonsoft.Json.Linq.JToken value)
-        {
-            if (key.StartsWith("p:", StringComparison.Ordinal))
-            {
-                var purchase = value.ToObject<Purchase>();
-                if (purchase == null || key != "p:" + purchase.Id) throw new Exception("Invalid purchase journal identity.");
-                if (purchasePositions.TryGetValue(purchase.Id, out int position)) ledger.Purchases[position] = purchase;
-                else { purchasePositions.Add(purchase.Id, ledger.Purchases.Count); ledger.Purchases.Add(purchase); }
-            }
-            else if (key.StartsWith("c:", StringComparison.Ordinal))
-            {
-                if (!ulong.TryParse(key.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out ulong owner) || owner == 0) throw new Exception("Invalid cooldown owner.");
-                ledger.Cooldowns[owner] = value.ToObject<long>();
-            }
-            else if (key.StartsWith("s:", StringComparison.Ordinal)) ledger.PublicNext[key.Substring(2)] = value.ToObject<long>();
-            else throw new Exception("Unknown purchase journal key.");
-        }
-        private void WritePurchaseSnapshot(long sequence)
-        {
-            ledger.Sequence = sequence;
-            string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json"), temporary = path + ".tmp";
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(ledger, Formatting.Indented));
-            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-            { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
-            if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path);
-        }
-        private void ValidatePurchaseLedger()
-        {
-            if (ledger == null || ledger.Sequence < 0 || ledger.Purchases == null || ledger.Cooldowns == null || ledger.PublicNext == null) throw new Exception("Invalid purchase ledger.");
-            var ids = new HashSet<string>();
-            foreach (var purchase in ledger.Purchases)
-                if (purchase == null || string.IsNullOrEmpty(purchase.Id) || !ids.Add(purchase.Id) || purchase.Members == null || !Policy.ValidPrice(purchase.Price) ||
-                    !new[] { "debit_intent", "queued", "active", "refund_due", "refund_intent", "refunded", "review", "closed" }.Contains(purchase.State))
-                    throw new Exception("Invalid persisted purchase record.");
-            if (ledger.Cooldowns.Any(entry => entry.Key == 0 || entry.Value < 0) || ledger.PublicNext.Any(entry => string.IsNullOrEmpty(entry.Key) || entry.Value < 0)) throw new Exception("Invalid cooldown deadline.");
-        }
-        private void OpenPurchaseJournal()
-        {
-            ValidatePurchaseLedger(); RebuildPurchaseIndexes(); purchasePositions.Clear();
-            for (int i = 0; i < ledger.Purchases.Count; i++) purchasePositions.Add(ledger.Purchases[i].Id, i);
-            string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".journal");
-            if (string.IsNullOrEmpty(ledger.Epoch))
-            {
-                if (File.Exists(path) && new FileInfo(path).Length > 0) throw new Exception("Unbound purchase journal.");
-                ledger.Epoch = Guid.NewGuid().ToString("N"); WritePurchaseSnapshot(0);
-            }
-            if (!Guid.TryParseExact(ledger.Epoch, "N", out _)) throw new Exception("Invalid purchase epoch.");
-            purchaseJournal = new RecordJournal(path, ledger.Epoch, ledger.Sequence, ReplayPurchaseRecord);
-            ValidatePurchaseLedger(); RebuildPurchaseIndexes();
-        }
-        private void SaveLedger(Purchase purchase = null)
-        {
-            if (ledgerFailed || purchaseJournal == null) throw new IOException("Purchase storage unavailable; uncertain memory cannot be saved.");
             try
             {
-                if (purchase == null) purchaseJournal.Checkpoint(WritePurchaseSnapshot);
-                else
-                {
-                    var values = new Dictionary<string, object> { ["p:" + purchase.Id] = purchase };
-                    if (purchase.Owner != 0 && ledger.Cooldowns.TryGetValue(purchase.Owner, out long cooldown)) values.Add("c:" + purchase.Owner.ToString(CultureInfo.InvariantCulture), cooldown);
-                    string slot = purchase.Pool + "/" + purchase.Slot;
-                    if (purchase.Public && ledger.PublicNext.TryGetValue(slot, out long due)) values.Add("s:" + slot, due);
-                    purchaseJournal.Append(values); IndexPurchase(purchase);
-                }
+                settings = Config.ReadObject<PluginConfig>() ?? new PluginConfig();
             }
-            catch { ledgerFailed = true; initialized = false; throw; } // Existing zones keep enforcing protection.
+            catch (Exception ex)
+            {
+                PrintWarning("Invalid KittyRaidExtensions config; using defaults: " + ex.Message);
+                settings = new PluginConfig();
+            }
+
+            SanitizeConfig();
         }
-        private void OnServerSave()
+
+        protected override void SaveConfig()
         {
-            if (ledgerFailed || purchaseJournal == null || purchaseJournal.Bytes < 4L * 1024 * 1024) return;
-            try { SaveLedger(); } catch (Exception ex) { PrintError("Purchase checkpoint failed: " + ex); }
+            Config.WriteObject(settings, true);
         }
+
+        private void SanitizeConfig()
+        {
+            settings.MaxConcurrent = Math.Max(1, settings.MaxConcurrent);
+            settings.CooldownSeconds = Math.Max(0, settings.CooldownSeconds);
+            settings.SpawnTimeoutSeconds = Math.Max(30, settings.SpawnTimeoutSeconds);
+            settings.MaxRaidMinutes = Math.Max(1, settings.MaxRaidMinutes);
+            settings.ZoneCheckSeconds = Mathf.Clamp(settings.ZoneCheckSeconds, 0.1f, 2f);
+            if (settings.Pools == null) settings.Pools = DefaultPools();
+            if (settings.Public == null) settings.Public = new PublicConfig();
+            if (settings.Public.Counts == null) settings.Public.Counts = new Dictionary<string, int>();
+            settings.Public.RefillMinSeconds = Math.Max(30, settings.Public.RefillMinSeconds);
+            settings.Public.RefillMaxSeconds = Mathf.Clamp(settings.Public.RefillMaxSeconds, settings.Public.RefillMinSeconds, 86400);
+            settings.Public.UnclaimedMinutes = Math.Max(1, settings.Public.UnclaimedMinutes);
+            settings.Public.ClaimedMinutes = Math.Max(1, settings.Public.ClaimedMinutes);
+
+            foreach (KeyValuePair<string, PoolConfig> pair in new List<KeyValuePair<string, PoolConfig>>(settings.Pools))
+            {
+                PoolConfig p = pair.Value;
+                if (p == null || !SafeIdRegex.IsMatch(pair.Key) || string.IsNullOrWhiteSpace(p.DisplayName)
+                    || string.IsNullOrEmpty(p.LootTable) || !SafeNameRegex.IsMatch(p.LootTable)
+                    || string.IsNullOrEmpty(p.MarkerColor) || !HexColorRegex.IsMatch(p.MarkerColor))
+                {
+                    settings.Pools.Remove(pair.Key);
+                    continue;
+                }
+                p.Price = Math.Max(0, Math.Round(p.Price, 2));
+                p.Radius = Mathf.Clamp(p.Radius, 25f, 150f);
+                if (p.Templates == null) p.Templates = new List<string>();
+                p.Templates.RemoveAll(t => string.IsNullOrEmpty(t) || !SafeNameRegex.IsMatch(t));
+            }
+        }
+
+        #endregion
+
+        #region Lifecycle & Persistence
 
         private void Init()
         {
-            permission.RegisterPermission(UsePermission, this);
-            permission.RegisterPermission(AdminPermission, this);
-            permission.RegisterPermission(BypassPermission, this);
-            try
-            {
-                // Corrupt data must stop loading: resetting a ledger could duplicate charges/refunds.
-                string path = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
-                ledger = File.Exists(path) ? JsonConvert.DeserializeObject<Ledger>(File.ReadAllText(path)) : new Ledger();
-                if (ledger == null) throw new Exception("Null purchase ledger; preserve original file.");
-                if (ledger.PublicNext == null) ledger.PublicNext = new Dictionary<string, long>();
-                OpenPurchaseJournal();
-                foreach (var purchase in ledger.Purchases.Where(p => Policy.NeedsReview(p.State)))
-                {
-                    purchase.Note = "Interrupted " + purchase.State + ": inspect Economics transaction log before resolving.";
-                    purchase.State = "review";
-                    PrintWarning("Payment needs review: " + purchase.Id + " " + purchase.Note);
-                }
-                RebuildPurchaseIndexes();
-                // Recovery is a cold checkpoint: persist every reviewed interrupted intent before accepting new requests.
-                purchaseJournal.Checkpoint(WritePurchaseSnapshot, true);
-            }
-            catch { ledgerFailed = true; initialized = false; throw; }
+            permission.RegisterPermission(PermUse, this);
+            permission.RegisterPermission(PermAdmin, this);
+            permission.RegisterPermission(PermBypass, this);
         }
 
         private void OnServerInitialized()
         {
-            if (ledgerFailed || purchaseJournal == null) return;
-            try { BindRaidMap(); }
-            catch (Exception ex) { ledgerFailed = true; PrintError("Map binding failed before raid recovery: " + ex.Message); return; }
-            initialized = true;
-            timer.Every(1f, Tick);
-            timer.Every(settings.ZoneCheckSeconds, EnforceZones);
-            Tick();
+            unloading = false;
+            LoadStore();
+            SyncDamageHookSubscription();
+
+            pollTimer = timer.Every(1f, TickPollAndPublicRefill);
+            zoneTimer = timer.Every(settings.ZoneCheckSeconds, EnforceZones);
+            saveTimer = timer.Every(30f, () => SaveStore(false));
+            ready = true;
         }
 
-        private void BindRaidMap()
+        private void OnNewSave(string filename)
         {
-            string current = MapIdentity.Current(SaveRestore.SaveCreatedTime, unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
-            if (MapIdentity.SameSave(ledger.SaveIdentity, current))
+            CleanupAllOpenRaids(false);
+            store = CreateFreshStore();
+            dirty = true;
+            SaveStore(true);
+        }
+
+        private void OnServerSave()
+        {
+            SaveStore(false);
+        }
+
+        private void OnPluginLoaded(Plugin plugin)
+        {
+            if (plugin != null && plugin.Name == "TruePVE") SyncDamageHookSubscription();
+        }
+
+        private void OnPluginUnloaded(Plugin plugin)
+        {
+            if (plugin != null && plugin.Name == "TruePVE") SyncDamageHookSubscription();
+        }
+
+        private void Unload()
+        {
+            unloading = true;
+            ready = false;
+
+            pollTimer?.Destroy();
+            pollTimer = null;
+            zoneTimer?.Destroy();
+            zoneTimer = null;
+            saveTimer?.Destroy();
+            saveTimer = null;
+
+            CleanupAllOpenRaids(true);
+            KillAllProtectedDrops();
+            SaveStore(false);
+
+            activeZones.Clear();
+            protectedDrops.Clear();
+            lastOutside.Clear();
+            deniedNoticeAt.Clear();
+            busyPlayers.Clear();
+        }
+
+        private void SyncDamageHookSubscription()
+        {
+            if (TruePVE != null && TruePVE.IsLoaded)
             {
-                if (ledger.SaveIdentity != current)
-                { ledger.SaveIdentity = current; purchaseJournal.Checkpoint(WritePurchaseSnapshot, true); }
+                Subscribe(nameof(CanEntityTakeDamage));
+                Unsubscribe(nameof(OnEntityTakeDamage));
+            }
+            else
+            {
+                Unsubscribe(nameof(CanEntityTakeDamage));
+                Subscribe(nameof(OnEntityTakeDamage));
+            }
+        }
+
+        private void LoadStore()
+        {
+            string wipeId = SaveRestore.WipeId ?? string.Empty;
+            StoreData loaded = null;
+
+            try
+            {
+                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                {
+                    loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
+                }
+            }
+            catch (Exception ex)
+            {
+                PrintWarning("Could not load KittyRaidExtensions data; starting fresh: " + ex.Message);
+            }
+
+            bool sameWipe = loaded != null
+                && !string.IsNullOrEmpty(wipeId)
+                && loaded.WipeId == wipeId
+                && loaded.Seed == World.Seed
+                && loaded.WorldSize == World.Size;
+
+            if (!sameWipe)
+            {
+                store = CreateFreshStore();
+                // Keep any unresolved review/refund_due private purchases across wipes
+                if (loaded?.Purchases != null)
+                {
+                    foreach (RaidRecord r in loaded.Purchases)
+                    {
+                        if (r != null && !r.Public && (r.State == "review" || r.State == "refund_due"))
+                        {
+                            store.Purchases.Add(r);
+                        }
+                    }
+                }
+                dirty = true;
                 return;
             }
-            if (ledger.Purchases.Count > 0) MapIdentity.Archive(Path.Combine(Interface.Oxide.DataDirectory, Name + ".json"), ledger);
-            foreach (var purchase in ledger.Purchases.Where(p => Policy.IsOpen(p.State) || p.State == "refund_due"))
+
+            store = loaded;
+            if (store.PublicNext == null) store.PublicNext = new Dictionary<string, long>(StringComparer.Ordinal);
+            if (store.Purchases == null) store.Purchases = new List<RaidRecord>();
+            if (store.Cooldowns == null) store.Cooldowns = new Dictionary<ulong, long>();
+
+            // Prune closed/refunded history and expired cooldowns so JSON stays tiny
+            long now = NowUnix();
+            int before = store.Purchases.Count;
+            store.Purchases.RemoveAll(r => r == null || r.State == "closed" || r.State == "refunded");
+            foreach (ulong uid in new List<ulong>(store.Cooldowns.Keys))
             {
-                purchase.State = purchase.Public ? "closed" : "review";
-                purchase.Note = "Previous or unbound save: review original-world settlement; do not refund into this save.";
+                if (store.Cooldowns[uid] <= now) store.Cooldowns.Remove(uid);
             }
-            ledger.SaveIdentity = current; ledger.PublicNext.Clear(); ledger.Cooldowns.Clear();
-            zones.Clear(); RebuildPurchaseIndexes();
-            purchaseJournal.Checkpoint(WritePurchaseSnapshot, true);
-        }
-        private bool BridgeReady() => RaidableBases != null && RaidableBases.IsLoaded && Equals(RaidableBases.Call("KittyApiVersion"), 6);
-        private Snapshot Status(Purchase purchase)
-        {
-            var json = RaidableBases.Call("KittyStatus", purchase.Id) as string;
-            if (json == null) throw new Exception("KittyStatus returned no response");
-            return JsonConvert.DeserializeObject<Snapshot>(json);
+            if (store.Purchases.Count != before) dirty = true;
         }
 
-        [ChatCommand("buyraid")]
-        private void BuyRaid(BasePlayer player, string command, string[] args)
+        private static StoreData CreateFreshStore()
         {
-            if (!permission.UserHasPermission(player.UserIDString, UsePermission))
-            { Tell(player, "你没有购买突袭的权限。"); return; }
-            if (args.Length != 1) { ShowPools(player); return; }
-            PurchaseRaid(player, args[0].ToLowerInvariant(), false);
+            return new StoreData
+            {
+                WipeId = SaveRestore.WipeId ?? string.Empty,
+                Seed = World.Seed,
+                WorldSize = World.Size
+            };
+        }
+
+        private void SaveStore(bool force)
+        {
+            if (store == null || (!dirty && !force)) return;
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject(Name, store);
+                dirty = false;
+            }
+            catch (Exception ex)
+            {
+                PrintError("Failed to save KittyRaidExtensions data: " + ex.Message);
+            }
+        }
+
+        #endregion
+
+        #region Chat & Console Commands
+
+        [ChatCommand("buyraid")]
+        private void CmdBuyRaid(BasePlayer player, string cmd, string[] args)
+        {
+            if (player == null || player.IsNpc || !player.IsConnected) return;
+            if (!permission.UserHasPermission(player.UserIDString, PermUse))
+            {
+                Tell(player, "你没有购买突袭基地的权限。");
+                return;
+            }
+            if (args == null || args.Length != 1)
+            {
+                ShowPools(player);
+                return;
+            }
+
+            string poolKey = args[0].ToLowerInvariant();
+            if (!settings.Pools.ContainsKey(poolKey))
+            {
+                ShowPools(player);
+                return;
+            }
+
+            TryStartPrivateRaid(player, poolKey, false);
         }
 
         [ChatCommand("kittyraid")]
-        private void KittyRaid(BasePlayer player, string command, string[] args)
+        private void CmdKittyRaid(BasePlayer player, string cmd, string[] args)
         {
-            if (!player.IsAdmin && !permission.UserHasPermission(player.UserIDString, AdminPermission)) return;
-            if (args.Length == 2 && args[0] == "spawn") { PurchaseRaid(player, args[1].ToLowerInvariant(), true); return; }
-            if (args.Length == 1 && args[0] == "check") { Tell(player, CheckPools()); return; }
+            if (player == null || (!player.IsAdmin && !permission.UserHasPermission(player.UserIDString, PermAdmin))) return;
+            if (args == null || args.Length == 0)
+            {
+                Tell(player, "/kittyraid check 检查模板；/kittyraid spawn easy 免费生成自己和队友的测试基地。");
+                return;
+            }
+
+            string sub = args[0].ToLowerInvariant();
+            if (sub == "check")
+            {
+                Tell(player, CheckPools());
+                return;
+            }
+            if (sub == "spawn" && args.Length >= 2)
+            {
+                TryStartPrivateRaid(player, args[1].ToLowerInvariant(), true);
+                return;
+            }
+
             Tell(player, "/kittyraid check 检查模板；/kittyraid spawn easy 免费生成自己和队友的测试基地。");
         }
 
         [ConsoleCommand("kittyraid.check")]
-        private void ConsoleCheck(ConsoleSystem.Arg arg)
+        private void CmdConsoleCheck(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && arg.Connection.authLevel < 2) return;
             arg.ReplyWith(CheckPools());
         }
 
         [ConsoleCommand("kittyraid.ledger")]
-        private void ConsoleLedger(ConsoleSystem.Arg arg)
+        private void CmdConsoleLedger(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && arg.Connection.authLevel < 2) return;
-            arg.ReplyWith(string.Join("\n", ledger.Purchases.Where(p => p.State != "closed" && p.State != "refunded")
-                .Select(p => $"{p.Id} {p.Owner} {p.Pool}/{p.Template} {p.Price} {p.State} {p.Note}")));
+            var lines = new List<string>();
+            foreach (RaidRecord r in store.Purchases)
+            {
+                if (r.State != "closed" && r.State != "refunded")
+                {
+                    lines.Add($"{r.Id} {r.Owner} {r.Pool}/{r.Template} {r.Price:0.##} {r.State} {r.Note}");
+                }
+            }
+            arg.ReplyWith(lines.Count == 0 ? "No open purchases." : string.Join("\n", lines));
         }
 
         [ConsoleCommand("kittyraid.resolve")]
-        private void ConsoleResolve(ConsoleSystem.Arg arg)
+        private void CmdConsoleResolve(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && arg.Connection.authLevel < 2) return;
-            if (arg.Args == null || arg.Args.Length != 2) { arg.ReplyWith("kittyraid.resolve <id> refund|close (after inspecting Economics logs)"); return; }
-            var purchase = FindPurchase(arg.Args[0].ToString());
-            if (purchase == null || purchase.State != "review") { arg.ReplyWith("No review entry found"); return; }
-            if (arg.Args[1] == "refund") { purchase.State = "refund_due"; SaveLedger(purchase); Refund(purchase); }
-            else if (arg.Args[1] == "close") { purchase.State = "closed"; SaveLedger(purchase); }
-            else { arg.ReplyWith("Expected refund or close"); return; }
-            arg.ReplyWith(purchase.State);
+            string id = arg.GetString(0, string.Empty);
+            string action = arg.GetString(1, string.Empty).ToLowerInvariant();
+            if (string.IsNullOrEmpty(id) || (action != "refund" && action != "close"))
+            {
+                arg.ReplyWith("Usage: kittyraid.resolve <id> refund|close");
+                return;
+            }
+
+            RaidRecord rec = store.Purchases.Find(r => r.Id == id);
+            if (rec == null || rec.State != "review")
+            {
+                arg.ReplyWith("No review purchase found for id=" + id);
+                return;
+            }
+
+            if (action == "refund")
+            {
+                rec.State = "refund_due";
+                TryRefund(rec);
+                arg.ReplyWith($"Purchase {id} -> {rec.State}.");
+            }
+            else
+            {
+                rec.State = "closed";
+                store.Purchases.Remove(rec);
+                dirty = true;
+                SaveStore(true);
+                arg.ReplyWith($"Purchase {id} closed.");
+            }
         }
 
-        private string CheckPools()
+        [ConsoleCommand("kittyraid.public")]
+        private void CmdConsolePublic(ConsoleSystem.Arg arg)
         {
-            if (!BridgeReady()) return "需要带 Kitty bridge v6 的免费版 RaidableBases。";
-            var lines = new List<string>();
-            foreach (var entry in settings.Pools)
+            if (arg.Connection != null && !arg.IsAdmin) return;
+            var lines = new List<string>
             {
-                var lootError = RaidableBases.Call("KittyValidateLoot", entry.Value.LootTable) as string;
-                lines.Add(entry.Key + "/loot: " + (lootError ?? "OK"));
-                if (entry.Value.Templates.Count == 0) lines.Add(entry.Key + ": 模板池为空（不会扣钱）");
-                foreach (var template in entry.Value.Templates)
-                    lines.Add(entry.Key + "/" + template + ": " + (RaidableBases.Call("KittyValidate", template, entry.Value.LootTable) as string ?? "OK"));
+                $"PublicEnabled={settings.Public.Enabled} BridgeReady={IsBridgeReady()} Zones={activeZones.Count}"
+            };
+
+            foreach (KeyValuePair<string, int> pair in settings.Public.Counts)
+            {
+                int activeCount = 0;
+                int queuedCount = 0;
+                foreach (RaidRecord r in store.Purchases)
+                {
+                    if (!r.Public || r.Pool != pair.Key) continue;
+                    if (r.State == "active") activeCount++;
+                    else if (r.State == "queued") queuedCount++;
+                }
+                lines.Add($"  {pair.Key}: {activeCount} active, {queuedCount} queued / {pair.Value}");
             }
-            return string.Join("\n", lines);
+            arg.ReplyWith(string.Join("\n", lines));
         }
 
         private void ShowPools(BasePlayer player)
         {
-            Tell(player, "用法：/buyraid <难度>。仅买家及购买时的队友可进入。\n" +
-                string.Join("\n", settings.Pools.Select(p => $"{p.Key} — {p.Value.DisplayName}，{p.Value.Price:0.##} 猫币")));
-        }
-
-        private void PurchaseRaid(BasePlayer player, string poolKey, bool free)
-        {
-            if (!busyPlayers.Add(player.userID)) return;
-            try { PurchaseInternal(player, poolKey, free); }
-            catch (Exception ex)
+            var lines = new List<string> { "用法：/buyraid <难度>（私密突袭，仅购买时的队友可进）：" };
+            foreach (KeyValuePair<string, PoolConfig> pair in settings.Pools)
             {
-                var uncertain = LatestUncertain(player.userID);
-                if (uncertain != null) { uncertain.State = "review"; uncertain.Note = ex.Message; SaveLedger(uncertain); }
-                PrintError(ex.ToString()); Tell(player, "购买结果待核对，请联系管理员，勿重复付款。");
+                lines.Add($"  {pair.Key} — {pair.Value.DisplayName}，{pair.Value.Price:0.##} 猫币");
             }
-            finally { busyPlayers.Remove(player.userID); }
+            Tell(player, string.Join("\n", lines));
         }
 
-        private Plugin bankInstance;
-        private bool bankFailed;
-        private decimal? bankLimit;
-        private long largestBankSnapshot;
-        private void RefreshBank()
+        private string CheckPools()
         {
-            if (ReferenceEquals(bankInstance, Economics)) return;
-            bankInstance = Economics; bankFailed = false; bankLimit = null;
-        }
-        private void OnPluginUnloaded(Plugin plugin)
-        {
-            if (!ReferenceEquals(bankInstance, plugin)) return;
-            bankInstance = null; bankFailed = true; bankLimit = null;
-        }
-        private bool BankBalance(ulong owner, out decimal balance)
-        {
-            balance = 0;
-            try { return Economics != null && Economics.IsLoaded && AccountSnapshot.TryNumber(Economics.Call("Balance", owner.ToString(CultureInfo.InvariantCulture)), out balance); }
-            catch { return false; }
-        }
-        private bool PrepareBank(ulong owner, double price, bool credit, out decimal before, out decimal expected)
-        {
-            before = expected = 0;
-            if (price == 0) return true;
-            RefreshBank();
-            if (bankFailed || !Policy.ValidPrice(price) || Math.Round(price, 2) != price || !AccountSnapshot.TryNumber(price, out decimal amount) || !BankBalance(owner, out before)) return false;
-            try
+            if (!IsBridgeReady()) return "RaidableBases bridge v6 未就绪。";
+
+            var lines = new List<string> { "RaidableBases bridge v6 OK" };
+            foreach (KeyValuePair<string, PoolConfig> pair in settings.Pools)
             {
-                expected = checked(before + (credit ? amount : -amount));
-                if (!AccountSnapshot.TryNumber(Math.Round((double)before + (credit ? price : -price), 2), out decimal represented) || represented != expected) return false;
-                if (credit)
+                PoolConfig p = pair.Value;
+                string lootErr = RaidableBases.Call("KittyValidateLoot", p.LootTable) as string;
+                lines.Add($"[{pair.Key}] loot={p.LootTable}: {(string.IsNullOrEmpty(lootErr) ? "OK" : lootErr)}");
+                foreach (string tpl in p.Templates)
                 {
-                    if (!bankLimit.HasValue)
-                    {
-                        var config = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(Interface.Oxide.ConfigDirectory, "Economics.json")));
-                        var value = config["Balance limit for accounts (0 to disable)"] ?? config["Maximum balance for accounts (0 to disable)"];
-                        if (value == null || value.Value<decimal>() < 0) throw new Exception("Unknown Economics balance limit.");
-                        bankLimit = value.Value<decimal>();
-                    }
-                    if (bankLimit > 0 && expected > bankLimit) return false;
+                    string tplErr = RaidableBases.Call("KittyValidate", tpl, p.LootTable) as string;
+                    lines.Add($"  template={tpl}: {(string.IsNullOrEmpty(tplErr) ? "OK" : tplErr)}");
                 }
-                return true;
             }
-            catch (OverflowException) { return false; }
-            catch (Exception ex) { bankFailed = true; PrintError("Raid payment provider unavailable: " + ex.Message); return false; }
+            return string.Join("\n", lines);
         }
-        private object CallBank(string operation, ulong owner, double amount)
+
+        #endregion
+
+        #region Private & Public Raid Lifecycle
+
+        private bool IsBridgeReady()
         {
-            if (amount == 0) return true;
-            try { return Economics.Call(operation, owner.ToString(CultureInfo.InvariantCulture), amount); }
-            catch (Exception ex) { bankFailed = true; PrintError("Raid payment requires review: " + ex.Message); return null; }
+            return RaidableBases != null && RaidableBases.IsLoaded
+                && RaidableBases.Call("KittyApiVersion") is int v && v == RequiredBridgeVersion;
         }
-        private bool ConfirmBank(ulong owner, decimal expected)
+
+        private void TryStartPrivateRaid(BasePlayer player, string poolKey, bool free)
         {
-            try
+            if (!ready || !settings.Enabled || !IsBridgeReady())
             {
-                if (!BankBalance(owner, out decimal balance) || balance != expected) throw new Exception("Actual balance does not match full payment.");
-                Economics.Call("OnServerSave");
-                bool matches = AccountSnapshot.Matches(Path.Combine(Interface.Oxide.DataDirectory, "Economics.json"),
-                    new Dictionary<string, decimal> { [owner.ToString(CultureInfo.InvariantCulture)] = expected }, out long bytes);
-                largestBankSnapshot = Math.Max(largestBankSnapshot, bytes);
-                if (!matches) throw new Exception("Persisted balance does not confirm payment.");
-                return true;
-            }
-            catch (Exception ex) { bankFailed = true; PrintError("Raid payment requires persisted balance review: " + ex.Message); return false; }
-        }
-        private bool BankUnchanged(ulong owner, decimal before)
-        { return BankBalance(owner, out decimal balance) && balance == before; }
-        private void PurchaseInternal(BasePlayer player, string poolKey, bool free)
-        {
-            if (!initialized || ledgerFailed || stopping || !settings.Enabled || !BridgeReady()) { Tell(player, "突袭服务未就绪。"); return; }
-            if (!settings.Pools.TryGetValue(poolKey, out var pool)) { ShowPools(player); return; }
-            if (pool.Templates.Count == 0) { Tell(player, "此难度暂不可用，未扣款，请稍后重试。"); return; }
-            if (HasReview(player.userID)) { Tell(player, "你有待核对的付款记录，请联系管理员。"); return; }
-            if (privateOpen.Count >= settings.MaxConcurrent) { Tell(player, "当前突袭已满，请稍后再试。"); return; }
-            if (HasOpenRaid(player.userID))
-            { Tell(player, "你已经参加了一个突袭，请先完成它。"); return; }
-            if (!free && ledger.Cooldowns.TryGetValue(player.userID, out var until) && until > Now)
-            { Tell(player, $"购买冷却还剩 {until - Now} 秒。"); return; }
-            var members = new List<ulong> { player.userID };
-            var team = RelationshipManager.ServerInstance.FindPlayersTeam(player.userID);
-            if (settings.IncludeTeamAtPurchase && team != null) members.AddRange(team.members);
-            members = members.Distinct().ToList();
-            if (members.Any(member => HasOpenRaid(member)))
-            { Tell(player, "队友正在参加其他突袭，请先完成它。"); return; }
-            var template = pool.Templates[UnityEngine.Random.Range(0, pool.Templates.Count)];
-            var validation = RaidableBases.Call("KittyValidate", template, pool.LootTable) as string;
-            if (validation != null) { PrintWarning("Raid template unavailable: " + validation); Tell(player, "此难度暂不可用，请联系管理员。"); return; }
-            double price = free ? 0 : pool.Price;
-            if (!PrepareBank(player.userID, price, false, out decimal before, out decimal expected)) { Tell(player, "购买暂不可用，未扣款，请稍后重试。"); return; }
-            var purchase = new Purchase { Id = Guid.NewGuid().ToString("N"), Owner = player.userID, Members = members,
-                Pool = poolKey, Template = template, Price = price, State = "debit_intent", Created = Now,
-                BankOperation = "withdraw", BalanceBefore = before, BalanceExpected = expected };
-            ledger.Purchases.Add(purchase);
-            SaveLedger(purchase);
-            object debit = CallBank("Withdraw", purchase.Owner, price);
-            bool paid = Equals(debit, true) && (price == 0 || ConfirmBank(purchase.Owner, expected));
-            if (!paid)
-            {
-                bool rejected = Equals(debit, false) && (price == 0 || BankUnchanged(purchase.Owner, before));
-                purchase.State = rejected ? "closed" : "review";
-                if (!rejected) bankFailed = true;
-                purchase.Note = rejected ? "Withdraw rejected without balance change" : "Withdraw not durably confirmed; inspect Economics log";
-                SaveLedger(purchase);
-                Tell(player, purchase.State == "closed" ? "扣款被拒绝，请检查余额；余额充足时联系管理员。" : "扣款结果待核对，请联系管理员，勿重复付款。");
+                Tell(player, "突袭系统暂未就绪，请稍后再试。");
                 return;
             }
-            purchase.State = "queued";
-            SaveLedger(purchase);
-            var error = RaidableBases.Call("KittySpawn", purchase.Id, template, player, pool.Radius, pool.LootTable,
-                members, "Private PVE | " + EnglishDifficulty(poolKey), pool.MarkerColor) as string;
-            if (error != null) { CancelAndRefund(purchase, error); PrintWarning("Raid creation failed: " + error); Tell(player, "基地未能生成，请联系管理员核对退款。"); return; }
-            Tell(player, $"已提交 {pool.DisplayName} 突袭，费用 {price:0.##} 猫币。正在寻找位置；失败或超时将退款。");
-        }
+            if (!settings.Pools.TryGetValue(poolKey, out PoolConfig pool) || pool.Templates.Count == 0)
+            {
+                Tell(player, "未找到该难度池或暂无可用基地模板。");
+                return;
+            }
+            if (!busyPlayers.Add(player.userID))
+            {
+                Tell(player, "正在处理中，请稍候。");
+                return;
+            }
 
-        private void Tick()
-        {
-            if (!initialized || ledgerFailed || stopping || pollPhase != 0) return;
-            openRemaining = openPoll.Count; refundRemaining = Math.Min(8, refundPoll.Count);
-            pollPhase = 1; SchedulePoll();
-        }
-        private void SchedulePoll()
-        {
-            if (pollScheduled || pollPhase == 0 || !initialized || ledgerFailed || stopping) return;
-            pollScheduled = true; timer.Once(.02f, ContinuePoll);
-        }
-        private void ContinuePoll()
-        {
-            pollScheduled = false;
-            if (!initialized || ledgerFailed || stopping) { pollPhase = 0; return; }
-            if (!RewardFrameBudget.TryTake(Time.frameCount)) { SchedulePoll(); return; }
-            var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                if (pollPhase == 2)
-                { if (RefillPublic()) { refillSlots?.Dispose(); refillSlots = null; pollPhase = 0; } return; }
-                for (int i = 0; i < 8 && (i == 0 || clock.Elapsed.TotalMilliseconds < 2d); i++)
+                if (store.Purchases.Exists(r => !r.Public && r.Owner == player.userID && (r.State == "review" || r.State == "refund_due")))
                 {
-                    Purchase purchase;
-                    if (openRemaining > 0 && openPoll.First != null)
-                    {
-                        var node = openPoll.First; openPoll.RemoveFirst(); openPoll.AddLast(node); openRemaining--; purchase = node.Value;
-                        string previous = purchase.State;
-                        if (purchase.Public) PollPublic(purchase); else PollPrivate(purchase);
-                        if (purchase.State != previous) break;
-                    }
-                    else if (refundRemaining > 0 && refundPoll.First != null)
-                    {
-                        openRemaining = 0;
-                        var node = refundPoll.First; refundPoll.RemoveFirst(); refundPoll.AddLast(node); refundRemaining--; purchase = node.Value;
-                        Refund(purchase); break;
-                    }
-                    else { openRemaining = refundRemaining = 0; break; }
-                    if (!initialized || ledgerFailed || stopping) { pollPhase = 0; return; }
+                    Tell(player, "你有待核对或待退款的突袭记录，请联系管理员处理后再购买。");
+                    return;
                 }
-                if (openRemaining <= 0 && refundRemaining <= 0 || openPoll.Count == 0 && refundPoll.Count == 0) pollPhase = 2;
+
+                int openPrivate = 0;
+                foreach (RaidRecord r in store.Purchases)
+                {
+                    if (!r.Public && (r.State == "queued" || r.State == "active")) openPrivate++;
+                }
+                if (openPrivate >= settings.MaxConcurrent)
+                {
+                    Tell(player, $"当前全服私密突袭已达上限（{settings.MaxConcurrent} 座），请稍后再试。");
+                    return;
+                }
+
+                long now = NowUnix();
+                if (!free && store.Cooldowns.TryGetValue(player.userID, out long cdUntil) && cdUntil > now)
+                {
+                    Tell(player, $"购买冷却中，剩余 {cdUntil - now} 秒。");
+                    return;
+                }
+
+                List<ulong> members = CollectTeamSnapshot(player.userID);
+                foreach (ulong m in members)
+                {
+                    if (FindOpenRaidForMember(m) != null)
+                    {
+                        Tell(player, "你或队友已有进行中的突袭，完成后再购买下一座。");
+                        return;
+                    }
+                }
+
+                string template = pool.Templates[UnityEngine.Random.Range(0, pool.Templates.Count)];
+                string validateErr = RaidableBases.Call("KittyValidate", template, pool.LootTable) as string;
+                if (!string.IsNullOrEmpty(validateErr))
+                {
+                    Tell(player, "基地模板校验未通过：" + validateErr);
+                    return;
+                }
+
+                double price = free ? 0.0 : pool.Price;
+                if (price > 0.0)
+                {
+                    if (Economics == null || !Economics.IsLoaded)
+                    {
+                        Tell(player, "经济插件未就绪，未扣款。");
+                        return;
+                    }
+                    double bal = GetBalance(player.UserIDString);
+                    if (bal < price)
+                    {
+                        Tell(player, $"猫币不足（需要 {price:0.##}，当前 {bal:0.##}）。");
+                        return;
+                    }
+                    if (!(Economics.Call("Withdraw", player.UserIDString, price) is bool paid && paid))
+                    {
+                        Tell(player, "扣款失败，请稍后重试。");
+                        return;
+                    }
+                }
+
+                var rec = new RaidRecord
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    Public = false,
+                    Owner = player.userID,
+                    Members = members,
+                    Pool = poolKey,
+                    Template = template,
+                    Price = price,
+                    State = "queued",
+                    Created = now
+                };
+                store.Purchases.Add(rec);
+                dirty = true;
+
+                string markerName = "Private PVE | " + EnglishDifficulty(poolKey);
+                string spawnErr = RaidableBases.Call(
+                    "KittySpawn",
+                    rec.Id,
+                    template,
+                    player,
+                    pool.Radius,
+                    pool.LootTable,
+                    new List<ulong>(members),
+                    markerName,
+                    pool.MarkerColor) as string;
+
+                if (!string.IsNullOrEmpty(spawnErr))
+                {
+                    CancelAndRefund(rec, spawnErr);
+                    Tell(player, "未能排队生成突袭基地：" + spawnErr + (price > 0 ? "（已自动退款）" : string.Empty));
+                    return;
+                }
+
+                SaveStore(false);
+                Tell(player, $"已排队生成{pool.DisplayName}私密突袭基地，请稍候...");
             }
-            catch (Exception ex) { refillSlots?.Dispose(); refillSlots = null; pollPhase = 0; PrintError("Raid polling stopped for this cycle: " + ex); }
-            finally { maximumPollMs = Math.Max(maximumPollMs, clock.Elapsed.TotalMilliseconds); SchedulePoll(); }
+            finally
+            {
+                busyPlayers.Remove(player.userID);
+            }
         }
-        private void PollPrivate(Purchase purchase)
+
+        private void TickPollAndPublicRefill()
         {
-            if (purchase.Public) return;
-            if (purchase.State == "refund_due") { Refund(purchase); return; }
-            if (purchase.State != "queued" && purchase.State != "active") return;
-            if (!BridgeReady()) return; // Preserve cached protection until the core returns.
-            var status = Status(purchase);
-            if (status.HasLocation && status.State != "ended" && status.State != "cancelled")
-                zones[purchase.Id] = new Zone { Purchase = purchase, Center = new Vector3(status.X, status.Y, status.Z), Radius = status.Radius };
-            if (purchase.State == "queued" && status.Delivered)
+            if (!ready || unloading || !IsBridgeReady()) return;
+
+            long now = NowUnix();
+            int queuedCount = 0;
+
+            foreach (RaidRecord rec in new List<RaidRecord>(store.Purchases))
             {
-                purchase.State = "active";
-                purchase.Delivered = Now;
-                RaidableBases.Call("KittySetDeadline", purchase.Id, purchase.Delivered + settings.MaxRaidMinutes * 60L);
-                ledger.Cooldowns[purchase.Owner] = Now + settings.CooldownSeconds;
-                SaveLedger(purchase);
-                Notify(purchase, $"基地已就绪！{purchase.Pool} / {purchase.Template}，坐标 X={status.X:0} Z={status.Z:0}。地图上可查看基地标记。仅购买时的队友可进入。");
+                if (rec.State == "refund_due")
+                {
+                    TryRefund(rec);
+                    continue;
+                }
+                if (rec.State != "queued" && rec.State != "active") continue;
+
+                BridgeStatus status = QueryStatus(rec.Id);
+                bool gone = status == null || status.State == "missing" || status.State == "ended" || status.State == "cancelled";
+
+                if (!gone && status.HasLocation)
+                {
+                    activeZones[rec.Id] = new RaidZone
+                    {
+                        RaidId = rec.Id,
+                        Center = new Vector3(status.X, status.Y, status.Z),
+                        Radius = status.Radius > 0f ? status.Radius : GetPoolRadius(rec.Pool)
+                    };
+                }
+
+                if (rec.State == "queued")
+                {
+                    if (gone)
+                    {
+                        if (rec.Public) CloseRaid(rec, "生成取消");
+                        else CancelAndRefund(rec, "生成未完成或服务器重启");
+                        continue;
+                    }
+                    if (status.Delivered)
+                    {
+                        rec.State = "active";
+                        rec.Delivered = now;
+                        dirty = true;
+
+                        long deadline = rec.Public
+                            ? now + settings.Public.UnclaimedMinutes * 60L
+                            : now + settings.MaxRaidMinutes * 60L;
+                        RaidableBases.Call("KittySetDeadline", rec.Id, deadline);
+
+                        if (rec.Public)
+                        {
+                            Puts($"Public raid ready: {rec.Pool}/{rec.Slot} {rec.Template}");
+                        }
+                        else
+                        {
+                            if (settings.CooldownSeconds > 0 && rec.Price > 0)
+                            {
+                                store.Cooldowns[rec.Owner] = now + settings.CooldownSeconds;
+                            }
+                            BasePlayer owner = BasePlayer.FindByID(rec.Owner);
+                            if (owner != null && owner.IsConnected)
+                            {
+                                Tell(owner, $"基地已就绪！{rec.Pool} / {rec.Template}，坐标 X={status.X:0} Z={status.Z:0}。地图上可查看基地标记，仅购买时的队友可进入。");
+                            }
+                        }
+                        continue;
+                    }
+
+                    if (now - rec.Created >= settings.SpawnTimeoutSeconds)
+                    {
+                        if (rec.Public)
+                        {
+                            RaidableBases.Call("KittyCancel", rec.Id);
+                            CloseRaid(rec, "公共生成超时");
+                        }
+                        else
+                        {
+                            CancelAndRefund(rec, "生成超时");
+                        }
+                        continue;
+                    }
+
+                    queuedCount++;
+                }
+                else if (rec.State == "active")
+                {
+                    long limitSeconds = rec.Public
+                        ? (rec.Owner == 0 ? settings.Public.UnclaimedMinutes * 60L : settings.Public.ClaimedMinutes * 60L)
+                        : settings.MaxRaidMinutes * 60L;
+                    long baseTime = rec.Public && rec.Owner != 0 && rec.Claimed > 0 ? rec.Claimed : rec.Delivered;
+                    bool expired = baseTime > 0 && (now - baseTime >= limitSeconds);
+
+                    if (gone || expired)
+                    {
+                        if (expired && !gone) RaidableBases.Call("KittyCancel", rec.Id);
+                        CloseRaid(rec, expired ? "超时结束" : "已结束");
+                    }
+                }
             }
-            if (status.State == "missing" || status.State == "ended" || status.State == "cancelled")
+
+            // Serial public raid refill (only when nothing is currently queued)
+            if (queuedCount == 0 && settings.Enabled && settings.Public.Enabled)
             {
-                if (purchase.State == "queued") CancelAndRefund(purchase, "生成未完成或服务器重启");
-                else Close(purchase);
-            }
-            else if (purchase.State == "queued" && Now - purchase.Created >= settings.SpawnTimeoutSeconds)
-                CancelAndRefund(purchase, "生成超时");
-            else if (purchase.State == "active" && Now - purchase.Delivered >= settings.MaxRaidMinutes * 60L)
-            {
-                if (Equals(RaidableBases.Call("KittyCancel", purchase.Id), true)) Close(purchase);
+                if (!settings.Public.PauseWhenEmpty || BasePlayer.activePlayerList.Count > 0)
+                {
+                    TrySpawnNextPublicRaid(now);
+                }
             }
         }
 
-
-        private static string EnglishDifficulty(string pool) => pool == "normal" ? "Medium" : pool == "easy" ? "Easy" : pool == "hard" ? "Hard" : pool;
-
-        private void PollPublic(Purchase raid)
+        private void TrySpawnNextPublicRaid(long now)
         {
-            if (!BridgeReady()) return;
-            var status = Status(raid);
-            if (status.HasLocation && status.State != "ended" && status.State != "cancelled")
-                zones[raid.Id] = new Zone { Purchase = raid, Center = new Vector3(status.X, status.Y, status.Z), Radius = status.Radius };
-            if (status.Delivered && raid.State == "queued")
+            foreach (KeyValuePair<string, int> pair in settings.Public.Counts)
             {
-                raid.State = "active"; raid.Delivered = Now; SaveLedger(raid);
-                RaidableBases.Call("KittySetDeadline", raid.Id, raid.Delivered + settings.Public.UnclaimedMinutes * 60L);
-                Puts("Public raid ready: " + raid.Pool + "/" + raid.Slot + " " + raid.Template);
+                string poolKey = pair.Key;
+                int quota = Mathf.Clamp(pair.Value, 0, 10);
+                if (quota <= 0 || !settings.Pools.TryGetValue(poolKey, out PoolConfig pool) || pool.Templates.Count == 0) continue;
+
+                for (int slot = 0; slot < quota; slot++)
+                {
+                    string slotKey = poolKey + "/" + slot;
+                    if (store.Purchases.Exists(r => r.Public && r.Pool == poolKey && r.Slot == slot && (r.State == "queued" || r.State == "active")))
+                    {
+                        continue;
+                    }
+                    if (store.PublicNext.TryGetValue(slotKey, out long nextAt) && nextAt > now)
+                    {
+                        continue;
+                    }
+
+                    string template = pool.Templates[UnityEngine.Random.Range(0, pool.Templates.Count)];
+                    string valErr = RaidableBases.Call("KittyValidate", template, pool.LootTable) as string;
+                    if (!string.IsNullOrEmpty(valErr))
+                    {
+                        store.PublicNext[slotKey] = now + 60;
+                        dirty = true;
+                        continue;
+                    }
+
+                    var rec = new RaidRecord
+                    {
+                        Id = Guid.NewGuid().ToString("N"),
+                        Public = true,
+                        Slot = slot,
+                        Owner = 0UL,
+                        Pool = poolKey,
+                        Template = template,
+                        State = "queued",
+                        Created = now
+                    };
+                    store.Purchases.Add(rec);
+                    dirty = true;
+
+                    string markerName = "Public PVE | " + EnglishDifficulty(poolKey);
+                    string err = RaidableBases.Call(
+                        "KittySpawnPublic",
+                        rec.Id,
+                        template,
+                        pool.Radius,
+                        pool.LootTable,
+                        markerName,
+                        pool.MarkerColor) as string;
+
+                    if (!string.IsNullOrEmpty(err))
+                    {
+                        store.Purchases.Remove(rec);
+                        store.PublicNext[slotKey] = now + 60;
+                        dirty = true;
+                    }
+                    return; // Spawn at most 1 public raid per tick
+                }
             }
-            bool gone = status.State == "missing" || status.State == "ended" || status.State == "cancelled";
-            bool expired = raid.State == "queued" ? Now - raid.Created >= settings.SpawnTimeoutSeconds :
-                Now - (raid.Claimed > 0 ? raid.Claimed : raid.Delivered) >= (raid.Claimed > 0 ? settings.Public.ClaimedMinutes : settings.Public.UnclaimedMinutes) * 60L;
-            if ((gone || expired) && Equals(RaidableBases.Call("KittyCancel", raid.Id), true)) Close(raid);
         }
 
+        private void CancelAndRefund(RaidRecord rec, string reason)
+        {
+            RaidableBases?.Call("KittyCancel", rec.Id);
+            RaidableBases?.Call("KittyForget", rec.Id);
+            activeZones.Remove(rec.Id);
 
-        private IEnumerable<KeyValuePair<string, int>> PublicSlotCandidates()
-        {
-            foreach (var quota in settings.Public.Counts)
-                for (int slot = 0; slot < quota.Value; slot++) yield return new KeyValuePair<string, int>(quota.Key, slot);
-        }
-        private bool RefillPublic()
-        {
-            if (!BridgeReady() || !settings.Enabled || !settings.Public.Enabled || settings.Public.PauseWhenEmpty && BasePlayer.activePlayerList.Count == 0 || queuedPollCount > 0) return true;
-            if (refillSlots == null) refillSlots = PublicSlotCandidates().GetEnumerator();
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            for (int scanned = 0; scanned < 32 && (scanned == 0 || clock.Elapsed.TotalMilliseconds < 2d); scanned++)
+            rec.Note = reason;
+            if (rec.Price <= 0)
             {
-                if (!refillSlots.MoveNext()) return true;
-                var candidate = refillSlots.Current;
-                var pool = settings.Pools[candidate.Key];
-                if (pool.Templates.Count == 0) continue;
-                string key = candidate.Key + "/" + candidate.Value;
-                if (publicSlots.ContainsKey(key) || ledger.PublicNext.TryGetValue(key, out long due) && due > Now) continue;
-                var template = pool.Templates[UnityEngine.Random.Range(0, pool.Templates.Count)];
-                if (RaidableBases.Call("KittyValidate", template, pool.LootTable) is string) return true;
-                var raid = new Purchase { Id = Guid.NewGuid().ToString("N"), Public = true, Slot = candidate.Value, Pool = candidate.Key,
-                    Template = template, State = "queued", Created = Now };
-                ledger.Purchases.Add(raid); SaveLedger(raid);
-                var error = RaidableBases.Call("KittySpawnPublic", raid.Id, template, pool.Radius, pool.LootTable,
-                    "Public PVE | " + EnglishDifficulty(candidate.Key), pool.MarkerColor) as string;
-                if (error != null) { PrintWarning("Public spawn: " + error); Close(raid); }
-                return true;
+                rec.State = "closed";
+                store.Purchases.Remove(rec);
+                dirty = true;
+                return;
             }
-            return false;
+
+            rec.State = "refund_due";
+            dirty = true;
+            TryRefund(rec);
+        }
+
+        private void TryRefund(RaidRecord rec)
+        {
+            if (rec == null || rec.Price <= 0 || Economics == null || !Economics.IsLoaded) return;
+
+            try
+            {
+                if (Economics.Call("Deposit", rec.Owner.ToString(CultureInfo.InvariantCulture), rec.Price) is bool ok && ok)
+                {
+                    rec.State = "refunded";
+                    store.Purchases.Remove(rec);
+                    dirty = true;
+                    SaveStore(false);
+                    BasePlayer owner = BasePlayer.FindByID(rec.Owner);
+                    if (owner != null && owner.IsConnected)
+                    {
+                        Tell(owner, $"突袭未生成（{rec.Note}），已退还 {rec.Price:0.##} 猫币。");
+                    }
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                PrintError("KittyRaidExtensions refund error: " + ex);
+            }
+
+            rec.State = "review";
+            dirty = true;
+            SaveStore(true);
+        }
+
+        private void CloseRaid(RaidRecord rec, string note)
+        {
+            if (rec == null) return;
+            activeZones.Remove(rec.Id);
+            RaidableBases?.Call("KittyForget", rec.Id);
+
+            if (rec.Public)
+            {
+                string slotKey = rec.Pool + "/" + rec.Slot;
+                int refill = UnityEngine.Random.Range(settings.Public.RefillMinSeconds, settings.Public.RefillMaxSeconds + 1);
+                store.PublicNext[slotKey] = NowUnix() + refill;
+
+                if (rec.Owner == 0UL)
+                {
+                    KillProtectedDropsForRaid(rec.Id);
+                }
+            }
+
+            rec.State = "closed";
+            rec.Note = note;
+            store.Purchases.Remove(rec);
+            dirty = true;
+        }
+
+        private void CleanupAllOpenRaids(bool refundQueuedPrivate)
+        {
+            if (store?.Purchases == null) return;
+            foreach (RaidRecord rec in new List<RaidRecord>(store.Purchases))
+            {
+                if (rec.State != "queued" && rec.State != "active") continue;
+                BridgeStatus status = IsBridgeReady() ? QueryStatus(rec.Id) : null;
+                RaidableBases?.Call("KittyCancel", rec.Id);
+                RaidableBases?.Call("KittyForget", rec.Id);
+
+                if (refundQueuedPrivate && !rec.Public && rec.State == "queued" && (status == null || !status.Delivered))
+                {
+                    CancelAndRefund(rec, "扩展卸载或重载");
+                }
+                else
+                {
+                    CloseRaid(rec, "卸载清理");
+                }
+            }
+        }
+
+        #endregion
+
+        #region RaidableBases Bridge Hooks & Zone/Loot/Damage Protection
+
+        private void OnKittyRaidLocation(string requestId, Vector3 position, float radius)
+        {
+            if (string.IsNullOrEmpty(requestId)) return;
+            activeZones[requestId] = new RaidZone { RaidId = requestId, Center = position, Radius = radius };
+            EnforceZones();
         }
 
         private object OnKittyRaidClaim(string requestId, BasePlayer player)
         {
-            if (ledgerFailed || stopping || player == null || !player.IsConnected) return false;
-            var raid = FindPurchase(requestId);
-            if (raid == null || !raid.Public || !Policy.IsOpen(raid.State)) return false;
-            // The core may retry after the durable ownership frame but before its own SetOwner.
-            if (raid.Owner != 0) return raid.Owner == player.userID ? (object)new List<ulong>(raid.Members) : false;
-            var members = new List<ulong> { player.userID };
-            var team = RelationshipManager.ServerInstance.FindPlayersTeam(player.userID);
-            if (team != null) members.AddRange(team.members);
-            members = members.Distinct().ToList();
-            if (members.Any(member => HasOpenRaid(member, requestId)))
-            { Tell(player, "你或队友已有进行中的突袭，完成后再开打下一座。"); return false; }
-            ulong previousOwner = raid.Owner; var previousMembers = raid.Members; long previousClaimed = raid.Claimed;
-            raid.Owner = player.userID; raid.Members = members; raid.Claimed = Now;
-            try { SaveLedger(raid); }
-            catch { raid.Owner = previousOwner; raid.Members = previousMembers; raid.Claimed = previousClaimed; throw; }
-            // Core SetOwner follows this callback; refresh on the next tick after ownership is installed.
-            NextTick(() => RaidableBases?.Call("KittySetDeadline", raid.Id, raid.Claimed + settings.Public.ClaimedMinutes * 60L));
-            Tell(player, "已取得本场公共突袭归属，仅你和此刻的队友可进入和领取奖励。");
-            NextTick(EnforceZones);
-            return members;
-        }
+            if (string.IsNullOrEmpty(requestId) || player == null || player.IsNpc) return false;
+            RaidRecord raid = store?.Purchases.Find(r => r.Id == requestId && r.Public && (r.State == "active" || r.State == "queued"));
+            if (raid == null) return false;
 
-        [ConsoleCommand("kittyraid.public")]
-        private void PublicStatus(ConsoleSystem.Arg arg)
-        {
-            if (arg.Connection != null && !arg.IsAdmin) return;
-            arg.ReplyWith("Enabled=" + settings.Public.Enabled + "; pollOpen=" + openPoll.Count + "; refundWork=" + refundPoll.Count + "; maximumPollMs=" + maximumPollMs.ToString("F2", CultureInfo.InvariantCulture) + "; largestBankSnapshot=" + largestBankSnapshot + "\n" + string.Join("\n", settings.Public.Counts.Select(q =>
-                q.Key + ": " + publicOpen.Values.Count(p => p.Pool == q.Key && p.State == "active") + " active, " +
-                publicOpen.Values.Count(p => p.Pool == q.Key && p.State == "queued") + " queued / " + q.Value)));
-        }
-
-        private void Close(Purchase purchase)
-        {
-            if (purchase.Public && purchase.State != "closed")
-                ledger.PublicNext[purchase.Pool + "/" + purchase.Slot] = Now + UnityEngine.Random.Range(settings.Public.RefillMinSeconds, settings.Public.RefillMaxSeconds + 1);
-            purchase.State = "closed";
-            zones.Remove(purchase.Id);
-            RaidableBases?.Call("KittyForget", purchase.Id);
-            SaveLedger(purchase);
-            if (purchase.Public && purchase.Owner == 0) QueueDropCleanup(purchase);
-        }
-
-        // BEGIN KITTY DROP CLEANUP
-        // Current native drops only: group nodes are reused for cleanup, not copied into an unbounded job queue.
-        private sealed class DropGroup
-        {
-            public Purchase Purchase; public bool Closing;
-            public readonly LinkedList<BaseEntity> Entities = new LinkedList<BaseEntity>();
-            public LinkedListNode<DropGroup> Node;
-        }
-        private readonly Dictionary<string, DropGroup> dropGroups = new Dictionary<string, DropGroup>();
-        private readonly Dictionary<BaseEntity, LinkedListNode<BaseEntity>> dropNodes = new Dictionary<BaseEntity, LinkedListNode<BaseEntity>>();
-        private readonly LinkedList<DropGroup> dropGroupOrder = new LinkedList<DropGroup>();
-        private int closedDropGroups, dropCleanupFrame = -1;
-        private bool dropCleanupScheduled;
-        private void TrackDrop(BaseEntity entity, Purchase purchase)
-        {
-            ForgetDrop(entity);
-            if (!dropGroups.TryGetValue(purchase.Id, out var group))
+            if (raid.Owner != 0UL)
             {
-                group = new DropGroup { Purchase = purchase }; dropGroups.Add(purchase.Id, group);
-                group.Node = dropGroupOrder.AddLast(group);
+                return raid.Owner == player.userID ? (object)new List<ulong>(raid.Members) : false;
             }
-            protectedDrops.Add(entity, purchase); dropNodes.Add(entity, group.Entities.AddLast(entity));
-            if (purchase.State == "closed") QueueDropCleanup(purchase);
-        }
-        private void ForgetDrop(BaseEntity entity)
-        {
-            if (!protectedDrops.TryGetValue(entity, out var purchase)) return;
-            protectedDrops.Remove(entity);
-            if (!dropNodes.TryGetValue(entity, out var node)) return;
-            dropNodes.Remove(entity); node.List?.Remove(node);
-            if (!dropGroups.TryGetValue(purchase.Id, out var group) || group.Entities.Count != 0) return;
-            if (group.Closing) closedDropGroups--;
-            dropGroupOrder.Remove(group.Node); dropGroups.Remove(purchase.Id);
-        }
-        private void QueueDropCleanup(Purchase purchase)
-        {
-            if (!dropGroups.TryGetValue(purchase.Id, out var group)) return;
-            if (!group.Closing) { group.Closing = true; closedDropGroups++; }
-            ScheduleDropCleanup();
-        }
-        private void ScheduleDropCleanup()
-        {
-            if (stopping || closedDropGroups == 0 || dropCleanupScheduled) return;
-            dropCleanupScheduled = true; timer.Once(.02f, ContinueDropCleanup);
-        }
-        private void ContinueDropCleanup()
-        {
-            dropCleanupScheduled = false;
-            if (stopping || closedDropGroups == 0) return;
-            if (dropCleanupFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleDropCleanup(); return; }
-            dropCleanupFrame = Time.frameCount;
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            for (int visited = 0; visited < 32 && dropGroupOrder.First != null && (visited == 0 || clock.Elapsed.TotalMilliseconds < 1d); visited++)
+
+            List<ulong> members = CollectTeamSnapshot(player.userID);
+            foreach (ulong m in members)
             {
-                var group = dropGroupOrder.First.Value;
-                dropGroupOrder.Remove(group.Node); dropGroupOrder.AddLast(group.Node);
-                if (!group.Closing) continue;
-                var entity = group.Entities.First.Value;
-                if (protectedDrops.TryGetValue(entity, out var purchase) && ReferenceEquals(purchase, group.Purchase) && purchase.Public && purchase.Owner == 0 && purchase.State == "closed")
+                RaidRecord existing = FindOpenRaidForMember(m);
+                if (existing != null && existing.Id != raid.Id)
                 {
-                    try { if (entity != null && !entity.IsDestroyed) entity.Kill(); }
-                    catch (Exception error) { PrintError("Public raid drop cleanup retained for retry: " + error.Message); ScheduleDropCleanup(); return; }
+                    Tell(player, "你或队友已有进行中的突袭，完成后再开打下一座。");
+                    return false;
                 }
-                ForgetDrop(entity); break;
             }
-            ScheduleDropCleanup();
-        }
-        // END KITTY DROP CLEANUP
 
-        private void CancelAndRefund(Purchase purchase, string reason)
-        {
-            // The bridge cancels the actual request, not a matching filename or a future unrelated raid.
-            if (!BridgeReady() || !Equals(RaidableBases.Call("KittyCancel", purchase.Id), true)) return;
-            zones.Remove(purchase.Id);
-            RaidableBases.Call("KittyForget", purchase.Id);
-            purchase.State = "refund_due";
-            purchase.Note = reason;
-            SaveLedger(purchase);
-            Refund(purchase);
-        }
+            long now = NowUnix();
+            raid.Owner = player.userID;
+            raid.Members = members;
+            raid.Claimed = now;
+            dirty = true;
+            SaveStore(false);
 
-        private void Refund(Purchase purchase)
-        {
-            if (purchase.State != "refund_due" || !PrepareBank(purchase.Owner, purchase.Price, true, out decimal before, out decimal expected)) return;
-            purchase.State = "refund_intent"; purchase.BankOperation = "deposit";
-            purchase.BalanceBefore = before; purchase.BalanceExpected = expected;
-            SaveLedger(purchase);
-            object result = CallBank("Deposit", purchase.Owner, purchase.Price);
-            bool success = Equals(result, true) && (purchase.Price == 0 || ConfirmBank(purchase.Owner, expected));
-            bool rejected = Equals(result, false) && BankUnchanged(purchase.Owner, before);
-            purchase.State = success ? "refunded" : rejected ? "refund_due" : "review";
-            if (!success && !rejected) { bankFailed = true; purchase.Note += "; Refund not durably confirmed; inspect Economics log"; }
-            SaveLedger(purchase);
-            if (success) Notify(purchase, $"突袭未生成，已退回 {purchase.Price:0.##} 猫币。原因：{purchase.Note}");
-        }
-
-        private bool Allowed(BasePlayer player, Zone zone) => player != null && (zone.Purchase.Public && zone.Purchase.Owner == 0 || Policy.HasAccess(player.userID,
-            zone.Purchase.Owner, zone.Purchase.Members, permission.UserHasPermission(player.UserIDString, BypassPermission)));
-        private static bool Contains(Zone zone, Vector3 position) => Policy.Inside(position.x, position.z, zone.Center.x, zone.Center.z, zone.Radius);
-        private Zone DeniedZone(BasePlayer player, Vector3 position) => zones.Values.FirstOrDefault(z => Contains(z, position) && !Allowed(player, z));
-
-        // BEGIN KITTY ZONE SWEEP
-        private int zoneSweepRemaining, zoneSweepCursor, zoneSweepFrame = -1;
-        private bool zoneSweepScheduled;
-        private void EnforceZones()
-        {
-            if (stopping || zones.Count == 0 || zoneSweepRemaining > 0) return;
-            zoneSweepRemaining = BasePlayer.activePlayerList.Count;
-            ScheduleZoneSweep();
-        }
-        private void ScheduleZoneSweep()
-        {
-            if (stopping || zoneSweepScheduled || zoneSweepRemaining == 0) return;
-            zoneSweepScheduled = true; timer.Once(.02f, ContinueZoneSweep);
-        }
-        private void ContinueZoneSweep()
-        {
-            zoneSweepScheduled = false;
-            if (stopping || zones.Count == 0) { zoneSweepRemaining = 0; return; }
-            if (zoneSweepFrame == Time.frameCount || !RewardFrameBudget.TryTake(Time.frameCount)) { ScheduleZoneSweep(); return; }
-            zoneSweepFrame = Time.frameCount;
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            for (int visited = 0; visited < 128 && zoneSweepRemaining > 0 && (visited == 0 || clock.Elapsed.TotalMilliseconds < 1d); visited++)
-            {
-                int count = BasePlayer.activePlayerList.Count;
-                if (count == 0) { zoneSweepRemaining = 0; break; }
-                if (zoneSweepCursor >= count) zoneSweepCursor = 0;
-                var player = BasePlayer.activePlayerList[zoneSweepCursor++]; zoneSweepRemaining--;
-                if (player == null || player.IsDead() || !player.IsConnected) continue;
-                var denied = DeniedZone(player, player.transform.position);
-                if (denied != null) { Eject(player, denied); break; } // At most one native safe-position search per shared slot.
-                lastOutside[player.userID] = player.transform.position;
-            }
-            ScheduleZoneSweep();
-        }
-        // END KITTY ZONE SWEEP
-
-        private void OnPlayerEnteredRaidableBase(BasePlayer player, Vector3 position) => EnforcePlayer(player);
-        private void OnKittyRaidLocation(string requestId, Vector3 position, float radius)
-        {
-            var purchase = FindPurchase(requestId);
-            if (purchase == null || !Policy.IsOpen(purchase.State)) return;
-            zones[requestId] = new Zone { Purchase = purchase, Center = position, Radius = radius };
-            EnforceZones();
-        }
-        private void OnPlayerConnected(BasePlayer player) => NextTick(() => EnforcePlayer(player));
-        private void OnPlayerRespawned(BasePlayer player) => NextTick(() => EnforcePlayer(player));
-        private void OnPlayerDisconnected(BasePlayer player, string reason) { lastOutside.Remove(player.userID); messages.Remove(player.userID); }
-        private void EnforcePlayer(BasePlayer player)
-        {
-            if (player == null || !player.IsConnected) return;
-            var zone = DeniedZone(player, player.transform.position);
-            if (zone != null) Eject(player, zone);
-        }
-
-        private bool SafePosition(BasePlayer player, Vector3 candidate, out Vector3 result)
-        {
-            result = candidate;
-            if (DeniedZone(player, candidate) != null) return false;
-            int mask = LayerMask.GetMask("Terrain", "World", "Construction", "Deployed");
-            float y = TerrainMeta.HeightMap.GetHeight(candidate);
-            if (!Physics.Raycast(new Vector3(candidate.x, y + 150f, candidate.z), Vector3.down, out var hit, 350f, mask)) return false;
-            if (hit.normal.y < 0.65f || hit.point.y < TerrainMeta.WaterMap.GetHeight(hit.point)) return false;
-            result = hit.point + Vector3.up * 0.2f;
-            return !Physics.CheckCapsule(result + Vector3.up * 0.5f, result + Vector3.up * 1.5f, 0.35f, mask);
-        }
-
-        private void Eject(BasePlayer player, Zone zone)
-        {
-            Vector3 target = Vector3.zero;
-            bool found = lastOutside.TryGetValue(player.userID, out var previous) && SafePosition(player, previous, out target);
-            for (int i = 0; !found && i < 48; i++)
-            {
-                float angle = i * Mathf.PI * 2f / 16f;
-                float distance = zone.Radius + 12f + (i / 16) * 15f;
-                var candidate = zone.Center + new Vector3(Mathf.Cos(angle) * distance, 0, Mathf.Sin(angle) * distance);
-                found = SafePosition(player, candidate, out target);
-            }
-            if (!found)
-            {
-                // No blind teleport to water, inside foundations, or another private zone.
-                player.Kick("你进入了私人突袭区域且没有安全退出点，请联系管理员。");
-                return;
-            }
-            player.EndLooting();
-            if (player.isMounted) player.GetMounted()?.DismountPlayer(player, true);
-            player.SetParent(null, true, true);
-            player.Teleport(target);
-            lastOutside[player.userID] = target;
-            DeniedMessage(player);
-        }
-
-        private object CanLootEntity(BasePlayer player, BaseEntity entity) => BlockInteraction(player, entity);
-        private object OnItemPickup(Item item, BasePlayer player) => BlockInteraction(player, item?.GetWorldEntity());
-        private void OnEntitySpawned(BaseEntity entity)
-        {
-            if (!(entity is DroppedItemContainer || entity is LootableCorpse || entity is DroppedItem)) return;
-            // Capture player ownership before the raid core can normalize corpse IDs.
-            if (entity is DroppedItem initialItem && initialItem.DroppedBy != 0 ||
-                entity is DroppedItemContainer initialBag && initialBag.playerSteamID >= 76561197960265728UL ||
-                entity is PlayerCorpse initialCorpse && initialCorpse.playerSteamID >= 76561197960265728UL) return;
             NextTick(() =>
             {
-                if (entity == null || entity.IsDestroyed) return;
-                // Player belongings stay under the server's ordinary death/drop policy.
-                if (entity is DroppedItem item && item.DroppedBy != 0 ||
-                    entity is DroppedItemContainer bag && bag.playerSteamID >= 76561197960265728UL ||
-                    entity is PlayerCorpse corpse && corpse.playerSteamID >= 76561197960265728UL) return;
-                var zone = zones.Values.FirstOrDefault(z => z.Purchase.Public && Contains(z, entity.transform.position));
-                if (zone != null) TrackDrop(entity, zone.Purchase);
+                RaidableBases?.Call("KittySetDeadline", raid.Id, now + settings.Public.ClaimedMinutes * 60L);
+                EnforceZones();
             });
-        }
-        private void OnEntityKill(BaseNetworkable entity)
-        {
-            if (entity is BaseEntity dropped) ForgetDrop(dropped);
-        }
-        private object CanPickupEntity(BasePlayer player, BaseCombatEntity entity) => BlockInteraction(player, entity);
-        private object CanUseLockedEntity(BasePlayer player, BaseLock entity) => BlockInteraction(player, entity);
-        private object BlockInteraction(BasePlayer player, BaseEntity entity)
-        {
-            if (player != null && entity != null && protectedDrops.TryGetValue(entity, out var raid) &&
-                (raid.Owner == 0 || !Policy.HasAccess(player.userID, raid.Owner, raid.Members, false)))
-            { DeniedMessage(player); return false; }
-            if (player != null && entity != null && zones.Values.Any(z => z.Purchase.Public && z.Purchase.Owner == 0 && Contains(z, entity.transform.position)))
-            { Tell(player, "先攻击基地建筑、门或守卫取得本场归属，再搜刮奖励。"); return false; }
-            if (player != null && entity != null && (DeniedZone(player, entity.transform.position) != null || DeniedZone(player, player.transform.position) != null))
-            { DeniedMessage(player); return false; }
-            return null;
+
+            Tell(player, "已取得本场公共突袭归属，仅你和此刻的队友可进入和领取奖励。");
+            return new List<ulong>(members);
         }
 
-        private object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hit) => BlockDamage(entity, hit);
-        private object CanEntityTakeDamage(BaseCombatEntity entity, HitInfo hit) => BlockDamage(entity, hit);
-        private object BlockDamage(BaseCombatEntity entity, HitInfo hit)
+        private void OnPlayerEnteredRaidableBase(BasePlayer player, Vector3 position)
         {
-            if (entity == null || hit == null || zones.Count == 0) return null;
-            var attacker = hit.InitiatorPlayer;
-            ulong owner = attacker != null ? attacker.userID : hit.Initiator != null ? hit.Initiator.OwnerID : 0;
-            // NPCs have nonzero virtual user IDs; some integrations even assign Steam-shaped IDs.
-            // Enforce player ownership only. NPC/environmental policy remains with the raid core/PVE plugins.
-            if (attacker != null && attacker.IsNpc || !owner.IsSteamId()) return null;
-            bool bypass = permission.UserHasPermission(owner.ToString(), BypassPermission);
-            foreach (var zone in zones.Values)
+            CheckSinglePlayerZone(player);
+        }
+
+        private void OnPlayerConnected(BasePlayer player)
+        {
+            if (player != null && !player.IsNpc) timer.Once(1f, () => CheckSinglePlayerZone(player));
+        }
+
+        private void OnPlayerRespawned(BasePlayer player)
+        {
+            CheckSinglePlayerZone(player);
+        }
+
+        private void EnforceZones()
+        {
+            if (activeZones.Count == 0) return;
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
             {
-                if (zone.Purchase.Public && zone.Purchase.Owner == 0) continue;
-                if (Policy.HasAccess(owner, zone.Purchase.Owner, zone.Purchase.Members, bypass)) continue;
-                if (!Contains(zone, entity.transform.position) && (attacker == null || !Contains(zone, attacker.transform.position))) continue;
-                hit.damageTypes.Clear();
-                hit.DidHit = false;
-                hit.DoHitEffects = false;
-                if (attacker != null) DeniedMessage(attacker);
+                CheckSinglePlayerZone(p);
+            }
+        }
+
+        private void CheckSinglePlayerZone(BasePlayer player)
+        {
+            if (player == null || player.IsNpc || !player.IsConnected || player.IsDead()) return;
+
+            RaidZone deniedZone = FindDeniedZoneForPlayer(player, player.transform.position);
+            if (deniedZone == null)
+            {
+                lastOutside[player.userID] = player.transform.position;
+                return;
+            }
+
+            EjectPlayer(player, deniedZone);
+        }
+
+        private void EjectPlayer(BasePlayer player, RaidZone zone)
+        {
+            Vector3 safe = FindSafeEjectPosition(player, zone);
+            player.GetMounted()?.DismountPlayer(player, true);
+            player.SetParent(null, true);
+            player.EndLooting();
+            player.Teleport(safe);
+            NotifyDenied(player, "该突袭基地归属其他队伍，已将你移出战区。");
+        }
+
+        private Vector3 FindSafeEjectPosition(BasePlayer player, RaidZone zone)
+        {
+            if (lastOutside.TryGetValue(player.userID, out Vector3 prev) && IsSafeEjectSpot(player, prev))
+            {
+                return prev;
+            }
+
+            float[] rings = { zone.Radius + 12f, zone.Radius + 27f, zone.Radius + 45f, zone.Radius + 75f };
+            for (int r = 0; r < rings.Length; r++)
+            {
+                for (int a = 0; a < 16; a++)
+                {
+                    float rad = a * (Mathf.PI * 2f / 16f);
+                    Vector3 candidate = zone.Center + new Vector3(Mathf.Cos(rad) * rings[r], 0f, Mathf.Sin(rad) * rings[r]);
+                    if (TryGroundSafeSpot(player, candidate, out Vector3 grounded)) return grounded;
+                }
+            }
+
+            // Fallback: push outward along terrain (never kick the player!)
+            Vector3 away = player.transform.position - zone.Center;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.01f) away = Vector3.forward;
+            Vector3 fallback = zone.Center + away.normalized * (zone.Radius + 20f);
+            float y = TerrainMeta.HeightMap != null ? TerrainMeta.HeightMap.GetHeight(fallback) : player.transform.position.y;
+            return new Vector3(fallback.x, y + 0.5f, fallback.z);
+        }
+
+        private bool TryGroundSafeSpot(BasePlayer player, Vector3 xz, out Vector3 spot)
+        {
+            spot = xz;
+            float terrainY = TerrainMeta.HeightMap != null ? TerrainMeta.HeightMap.GetHeight(xz) : xz.y;
+            Vector3 origin = new Vector3(xz.x, terrainY + 6f, xz.z);
+            if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 14f,
+                LayerMask.GetMask("Terrain", "World", "Construction", "Deployed"), QueryTriggerInteraction.Ignore))
+            {
                 return false;
             }
+            if (hit.normal.y < 0.65f) return false;
+            Vector3 pos = hit.point + Vector3.up * 0.2f;
+            if (!IsSafeEjectSpot(player, pos)) return false;
+            spot = pos;
+            return true;
+        }
+
+        private bool IsSafeEjectSpot(BasePlayer player, Vector3 pos)
+        {
+            if (FindDeniedZoneForPlayer(player, pos) != null) return false;
+            if (WaterLevel.Test(pos + Vector3.up * 0.25f, true, true, player)) return false;
+            return !Physics.CheckCapsule(pos + Vector3.up * 0.5f, pos + Vector3.up * 1.5f, 0.4f,
+                LayerMask.GetMask("Construction", "World", "Deployed"));
+        }
+
+        private void OnEntitySpawned(BaseEntity entity)
+        {
+            if (activeZones.Count == 0 || entity == null) return;
+            if (!(entity is DroppedItemContainer) && !(entity is LootableCorpse) && !(entity is DroppedItem)) return;
+
+            NextTick(() =>
+            {
+                if (entity == null || entity.IsDestroyed || entity.net == null || activeZones.Count == 0) return;
+                if (IsPlayerBelonging(entity)) return;
+
+                RaidZone zone = FindZoneAt(entity.transform.position);
+                if (zone == null) return;
+                RaidRecord raid = store.Purchases.Find(r => r.Id == zone.RaidId);
+                if (raid != null && raid.Public)
+                {
+                    protectedDrops[entity.net.ID.Value] = raid.Id;
+                }
+            });
+        }
+
+        private void OnEntityKill(BaseNetworkable entity)
+        {
+            if (entity?.net == null) return;
+            protectedDrops.Remove(entity.net.ID.Value);
+        }
+
+        private object CanLootEntity(BasePlayer player, BaseEntity entity) => CheckInteraction(player, entity);
+        private object OnItemPickup(Item item, BasePlayer player) => CheckInteraction(player, item?.GetWorldEntity());
+        private object CanPickupEntity(BasePlayer player, BaseEntity entity) => CheckInteraction(player, entity);
+        private object CanUseLockedEntity(BasePlayer player, BaseLock baseLock) => CheckInteraction(player, baseLock?.GetParentEntity() ?? baseLock);
+
+        private object CheckInteraction(BasePlayer player, BaseEntity entity)
+        {
+            if (activeZones.Count == 0 && protectedDrops.Count == 0) return null;
+            if (player == null || player.IsNpc) return null;
+
+            if (entity?.net != null && protectedDrops.TryGetValue(entity.net.ID.Value, out string dropRaidId))
+            {
+                RaidRecord raid = store.Purchases.Find(r => r.Id == dropRaidId);
+                if (raid != null)
+                {
+                    if (raid.Owner == 0UL)
+                    {
+                        NotifyDenied(player, "先攻击基地建筑、门或守卫取得本场归属，再搜刮奖励。");
+                        return false;
+                    }
+                    if (!IsRaidOwnerOrMember(raid, player.userID))
+                    {
+                        NotifyDenied(player, "该突袭战利品归属其他队伍。");
+                        return false;
+                    }
+                }
+            }
+
+            if (entity != null)
+            {
+                RaidZone entZone = FindZoneAt(entity.transform.position);
+                if (entZone != null)
+                {
+                    RaidRecord raid = store.Purchases.Find(r => r.Id == entZone.RaidId);
+                    if (raid != null)
+                    {
+                        if (raid.Public && raid.Owner == 0UL)
+                        {
+                            NotifyDenied(player, "先攻击基地建筑、门或守卫取得本场归属，再搜刮奖励。");
+                            return false;
+                        }
+                        if (!CanPlayerAccessRaid(raid, player))
+                        {
+                            NotifyDenied(player, "该突袭基地归属其他队伍。");
+                            return false;
+                        }
+                    }
+                }
+            }
+
+            if (FindDeniedZoneForPlayer(player, player.transform.position) != null)
+            {
+                NotifyDenied(player, "该突袭基地归属其他队伍。");
+                return false;
+            }
+
             return null;
         }
 
-        private void DeniedMessage(BasePlayer player)
-        {
-            if (messages.TryGetValue(player.userID, out var until) && until > Time.realtimeSinceStartup) return;
-            messages[player.userID] = Time.realtimeSinceStartup + 5f;
-            Tell(player, "这是其他队伍的私人突袭区域，禁止进入和干扰。");
-        }
-        private void Tell(BasePlayer player, string message) => SendReply(player, "【小猫咪突袭】" + message);
-        private void Notify(Purchase purchase, string message)
-        {
-            var player = BasePlayer.FindByID(purchase.Owner);
-            if (player != null && player.IsConnected) Tell(player, message);
-            Puts(purchase.Id + " " + message);
-        }
+        private object CanEntityTakeDamage(BaseEntity victim, HitInfo hit) => BlockUnauthorizedDamage(victim, hit);
+        private object OnEntityTakeDamage(BaseCombatEntity victim, HitInfo hit) => BlockUnauthorizedDamage(victim, hit);
 
-        private void Unload()
+        private object BlockUnauthorizedDamage(BaseEntity victim, HitInfo hit)
         {
-            stopping = true; pollPhase = 0; pollScheduled = false; refillSlots?.Dispose(); refillSlots = null;
-            if (ledger == null) return;
-            // Cleanup continues even when storage fails. Refunds require a durable intent; cancellation does not.
-            foreach (var purchase in privateOpen.Values.Concat(publicOpen.Values).Where(p => p.State == "queued" || p.State == "active").ToArray())
-            {
-                try
-                {
-                    if (!BridgeReady()) continue;
-                    var status = Status(purchase);
-                    if (!ledgerFailed && !purchase.Public && Policy.Refundable(purchase.State, status.Delivered))
-                        CancelAndRefund(purchase, "扩展卸载或重载");
-                    else if (Equals(RaidableBases.Call("KittyCancel", purchase.Id), true))
-                    {
-                        if (!ledgerFailed) Close(purchase);
-                        else { zones.Remove(purchase.Id); RaidableBases.Call("KittyForget", purchase.Id); }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    PrintError("Raid unload cleanup failed for " + purchase.Id + ": " + ex.Message);
-                    try { if (BridgeReady()) RaidableBases.Call("KittyCancel", purchase.Id); }
-                    catch (Exception cancel) { PrintError("Raid cancellation requires operator cleanup: " + purchase.Id + " " + cancel.Message); }
-                }
-            }
-            foreach (var entity in protectedDrops.Keys.ToArray())
-                if (entity != null && !entity.IsDestroyed) entity.Kill();
-            protectedDrops.Clear(); dropNodes.Clear(); dropGroups.Clear(); dropGroupOrder.Clear(); closedDropGroups = 0;
-            if (!ledgerFailed && purchaseJournal != null) try { SaveLedger(); } catch (Exception ex) { PrintError("Purchase checkpoint failed: " + ex); }
-        }
-// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)
-// Independently implemented local record journal. Embedded by tools/sync-record-journal.py.
-// Only plain record values cross this boundary; no game objects or background threads.
-private sealed class RecordJournal
-{
-    private const int MaximumRecordBytes = 1024 * 1024;
-    private const long MaximumJournalBytes = 64L * 1024 * 1024;
-    private readonly string path, scope;
-    private bool dirty, faulted, incompleteTail;
-    public long Sequence { get; private set; }
-    public long Bytes { get; private set; }
-    private sealed class Frame
-    {
-        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public int Version = 1;
-        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public string Scope;
-        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public long Sequence;
-        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always)] public System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken> Values;
-    }
-    // Keep encoded decimal digits without sacrificing very small/large game floats.
-    // The default JToken reader also interprets ISO-looking player/item names as dates.
-    private sealed class RecordReader : Newtonsoft.Json.JsonTextReader
-    {
-        private readonly string json;
-        private int line = 1, lineStart;
-        public RecordReader(string value) : base(new System.IO.StringReader(value))
-        { json = value; DateParseHandling = Newtonsoft.Json.DateParseHandling.None; CloseInput = true; }
-        private static bool NumberCharacter(char value)
-        { return value >= '0' && value <= '9' || value == '+' || value == '-' || value == '.' || value == 'e' || value == 'E'; }
-        public override bool Read()
-        {
-            bool result = base.Read();
-            if (!result || TokenType != Newtonsoft.Json.JsonToken.Float || !(Value is double)) return result;
-            while (line < LineNumber && lineStart < json.Length)
-            {
-                while (lineStart < json.Length && json[lineStart] != '\r' && json[lineStart] != '\n') lineStart++;
-                if (lineStart < json.Length && json[lineStart++] == '\r' && lineStart < json.Length && json[lineStart] == '\n') lineStart++;
-                line++;
-            }
-            int end = lineStart + LinePosition, start = end;
-            if (end > json.Length) return result;
-            while (start > lineStart && NumberCharacter(json[start - 1])) start--;
-            if (start < end && decimal.TryParse(json.Substring(start, end - start), System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out decimal exact) && exact != 0 && (double)exact == (double)Value)
-                SetToken(Newtonsoft.Json.JsonToken.Float, exact, false);
-            return result;
-        }
-    }
-    public RecordJournal(string file, string identity, long checkpoint, System.Action<string, Newtonsoft.Json.Linq.JToken> apply)
-    {
-        if (string.IsNullOrEmpty(identity) || checkpoint < 0) throw new System.IO.InvalidDataException("Invalid journal identity/checkpoint.");
-        path = file; scope = identity; Sequence = checkpoint;
-        if (!System.IO.File.Exists(path)) return;
-        using (var stream = System.IO.File.OpenRead(path))
-        using (var reader = new System.IO.BinaryReader(stream))
-        using (var hash = System.Security.Cryptography.SHA256.Create())
-        {
-            Bytes = stream.Length;
-            if (Bytes > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal size limit exceeded.");
-            dirty = Bytes > 0;
-            while (stream.Position < stream.Length)
-            {
-                // Only an incomplete last frame may be a torn append. Complete corruption fails closed.
-                if (stream.Length - stream.Position < 8) { incompleteTail = true; break; }
-                int length = reader.ReadInt32(), complement = reader.ReadInt32();
-                if (length < 1 || length > MaximumRecordBytes || complement != ~length) throw new System.IO.InvalidDataException("Invalid journal length.");
-                if (stream.Length - stream.Position < length + 32) { incompleteTail = true; break; }
-                byte[] payload = reader.ReadBytes(length), checksum = reader.ReadBytes(32), actual = hash.ComputeHash(payload);
-                for (int i = 0; i < actual.Length; i++) if (actual[i] != checksum[i]) throw new System.IO.InvalidDataException("Journal checksum mismatch.");
-                Frame frame;
-                using (var json = new RecordReader(System.Text.Encoding.UTF8.GetString(payload)))
-                    frame = Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings
-                    { DateParseHandling = Newtonsoft.Json.DateParseHandling.None, CheckAdditionalContent = true }).Deserialize<Frame>(json);
-                if (frame == null || frame.Version != 1 || string.IsNullOrEmpty(frame.Scope) || frame.Sequence < 1 ||
-                    frame.Values == null || frame.Values.Count < 1 || frame.Values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal frame.");
-                foreach (var entry in frame.Values) if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Invalid journal key.");
-                if (frame.Scope != scope || frame.Sequence <= checkpoint) continue;
-                if (Sequence == long.MaxValue || frame.Sequence != Sequence + 1) throw new System.IO.InvalidDataException("Journal sequence gap.");
-                foreach (var entry in frame.Values) apply(entry.Key, entry.Value);
-                Sequence = frame.Sequence;
-            }
-        }
-    }
-    public void Append(string key, object value)
-    { Append(new System.Collections.Generic.Dictionary<string, object> { [key] = value }); }
-    public void Append(System.Collections.Generic.Dictionary<string, object> values)
-    {
-        if (faulted) throw new System.IO.IOException("Journal failed; reload required.");
-        if (incompleteTail) throw new System.IO.IOException("Checkpoint incomplete journal tail before appending.");
-        try
-        {
-            if (values == null || values.Count < 1 || values.Count > 4096) throw new System.IO.InvalidDataException("Invalid journal batch.");
-            var frame = new Frame { Scope = scope, Sequence = checked(Sequence + 1), Values = new System.Collections.Generic.Dictionary<string, Newtonsoft.Json.Linq.JToken>() };
-            foreach (var entry in values)
-            {
-                if (string.IsNullOrEmpty(entry.Key)) throw new System.IO.InvalidDataException("Empty journal key.");
-                frame.Values.Add(entry.Key, entry.Value == null ? Newtonsoft.Json.Linq.JValue.CreateNull() : Newtonsoft.Json.Linq.JToken.FromObject(entry.Value));
-            }
-            byte[] payload = System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(frame, Newtonsoft.Json.Formatting.None));
-            if (payload.Length > MaximumRecordBytes || Bytes + payload.Length + 40 > MaximumJournalBytes) throw new System.IO.InvalidDataException("Journal capacity exceeded; checkpoint required.");
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read))
-            using (var writer = new System.IO.BinaryWriter(stream))
-            using (var hash = System.Security.Cryptography.SHA256.Create())
-            {
-                writer.Write(payload.Length); writer.Write(~payload.Length); writer.Write(payload); writer.Write(hash.ComputeHash(payload));
-                writer.Flush(); stream.Flush(true);
-            }
-            Bytes += payload.Length + 40; Sequence = frame.Sequence; dirty = true;
-        }
-        catch { faulted = true; throw; }
-    }
-    public void Checkpoint(System.Action<long> writeSnapshot, bool force = false)
-    {
-        if (faulted) throw new System.IO.IOException("Journal failed; uncertain writes cannot be checkpointed.");
-        if (!dirty && !force) return;
-        try
-        {
-            // Snapshot atomically commits Sequence before truncation. Retained old frames cannot regress it.
-            writeSnapshot(Sequence);
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-            using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read)) stream.Flush(true);
-            Bytes = 0; dirty = false; incompleteTail = false;
-        }
-        catch { faulted = true; throw; }
-    }
-}
-// END LOCAL RECORD JOURNAL
-// BEGIN LOCAL ACCOUNT SNAPSHOT (generated; edit src/shared/AccountSnapshot.cs)
-// Local account-file confirmation, independently implemented for standard Economics snapshots.
-// Call the account owner's save API first. This helper syncs/reads bytes; it never edits balances.
-private static class AccountSnapshot
-{
-    public static bool TryNumber(object value, out decimal number)
-    {
-        number = 0;
-        if (!(value is double) && !(value is float) && !(value is decimal) && !(value is long) && !(value is int)) return false;
-        try
-        {
-            double raw = System.Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
-            if (double.IsNaN(raw) || double.IsInfinity(raw)) return false;
-            if (!decimal.TryParse(raw.ToString("R", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out number)) return false;
-            number = decimal.Round(number, 2); return true;
-        }
-        catch { return false; }
-    }
-    public static bool Matches(string path, System.Collections.Generic.IDictionary<string, decimal> expected, out long bytes)
-    {
-        bytes = 0;
-        if (expected == null || expected.Count == 0 || expected.Count > 32) return false;
-        return Read(path, expected, out bytes);
-    }
-    public static bool HasBalances(string path, out long bytes)
-    {
-        return Read(path, null, out bytes);
-    }
-    private static bool Read(string path, System.Collections.Generic.IDictionary<string, decimal> expected, out long bytes)
-    {
-        bytes = 0;
-        var found = new System.Collections.Generic.HashSet<string>();
-        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.Read))
-        {
-            stream.Flush(true); bytes = stream.Length;
-            using (var text = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8))
-            using (var reader = new Newtonsoft.Json.JsonTextReader(text))
-            {
-                bool balances = false, complete = false;
-                if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.StartObject) return false;
-                while (reader.Read())
-                {
-                    if (reader.TokenType == Newtonsoft.Json.JsonToken.EndObject && reader.Depth == 0) { complete = true; break; }
-                    if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName || reader.Depth != 1) return false;
-                    string property = (string)reader.Value;
-                    if (!reader.Read()) return false;
-                    if (property != "Balances") { reader.Skip(); continue; }
-                    if (balances || reader.TokenType != Newtonsoft.Json.JsonToken.StartObject) return false;
-                    balances = true;
-                    while (reader.Read() && !(reader.TokenType == Newtonsoft.Json.JsonToken.EndObject && reader.Depth == 1))
-                    {
-                        if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName || reader.Depth != 2) return false;
-                        string account = (string)reader.Value;
-                        if (!reader.Read() || reader.TokenType != Newtonsoft.Json.JsonToken.Integer && reader.TokenType != Newtonsoft.Json.JsonToken.Float) return false;
-                        if (expected != null && expected.TryGetValue(account, out decimal wanted))
-                        {
-                            if (!found.Add(account) || !TryNumber(reader.Value, out decimal actual) || actual != wanted) return false;
-                        }
-                    }
-                    if (reader.TokenType != Newtonsoft.Json.JsonToken.EndObject || reader.Depth != 1) return false;
-                }
-                return complete && balances && (expected == null || found.Count == expected.Count) && !reader.Read();
-            }
-        }
-    }
-}
-// END LOCAL ACCOUNT SNAPSHOT
-// BEGIN SHARED REWARD FRAME BUDGET (generated; edit src/shared/RewardFrameBudget.cs)
-// Main-thread-only slot shared by independently compiled challenge plugins.
-// Only primitive data is shared, so plugin reloads cannot retain old game/plugin objects.
-private static class RewardFrameBudget
-{
-    private const int Ordinary = 0, HeliReward = 1, LastGranted = 2;
-    private const uint WaitLeaseFrames = 8;
-    private static int[] slot;
-    private static long[] turns;
+            if (activeZones.Count == 0 || victim == null || hit == null) return null;
 
-    public static bool TryTake(int frame) => TryTake(frame, Ordinary);
-    public static bool TryTakeHeliReward(int frame) => TryTake(frame, HeliReward);
+            BasePlayer attacker = hit.InitiatorPlayer;
+            if (attacker == null || attacker.IsNpc || !attacker.userID.IsSteamId()) return null;
+            if (permission.UserHasPermission(attacker.UserIDString, PermBypass)) return null;
 
-    public static void CancelHeliRewardWait()
-    {
-        if (turns != null) turns[HeliReward] = -1;
-    }
+            RaidZone denied = FindDeniedZoneForPlayer(attacker, victim.transform.position)
+                ?? FindDeniedZoneForPlayer(attacker, attacker.transform.position);
+            if (denied == null) return null;
 
-    private static bool TryTake(int frame, int lane)
-    {
-        if (slot == null)
-        {
-            // Keep the original slot during rolling upgrades so old consumers
-            // still share the same one-grant-per-frame ceiling.
-            const string key = "owalabuy.rustserver.reward-frame-budget.v1";
-            slot = System.AppDomain.CurrentDomain.GetData(key) as int[];
-            if (slot == null || slot.Length != 1)
-            {
-                slot = new[] { int.MinValue };
-                System.AppDomain.CurrentDomain.SetData(key, slot);
-            }
-        }
-        if (turns == null)
-        {
-            const string key = "owalabuy.rustserver.reward-frame-turns.v1";
-            turns = System.AppDomain.CurrentDomain.GetData(key) as long[];
-            if (turns == null)
-            {
-                turns = new long[] { -1, -1, -1 };
-                System.AppDomain.CurrentDomain.SetData(key, turns);
-            }
-        }
-        long otherWait = turns[1 - lane];
-        bool otherWaiting = otherWait >= 0 && unchecked((uint)(frame - (int)otherWait)) <= WaitLeaseFrames;
-        // A denied group gets the next turn after the previous winner. A short
-        // lease releases the turn if its queue stops calling back.
-        if (slot[0] == frame || (turns[LastGranted] == lane && otherWaiting))
-        {
-            turns[lane] = unchecked((uint)frame);
+            hit.damageTypes.Clear();
+            hit.DidHit = false;
+            hit.DoHitEffects = false;
+            NotifyDenied(attacker, "该突袭基地归属其他队伍，无法造成伤害。");
             return false;
         }
-        slot[0] = frame;
-        turns[LastGranted] = lane;
-        turns[lane] = -1;
-        return true;
-    }
-}
-// END SHARED REWARD FRAME BUDGET
-// BEGIN LOCAL MAP IDENTITY (generated; edit src/shared/MapIdentity.cs)
-// Local save/scene identity and durable quarantine. No entity lookup is allowed before binding.
-private static class MapIdentity
-{
-    public static string Current(System.DateTime created, int seed, int size, string wipe)
-    {
-        if (created == default(System.DateTime) || size <= 0 || string.IsNullOrEmpty(wipe))
-            throw new System.InvalidOperationException("Current save identity unavailable");
-        return wipe + ":" + created.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) + ":" +
-            seed.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture);
-    }
-    // Startup binding only: Rust saves its birth time as Epoch integer seconds.
-    // Keep Current raw precision for live work/cleanup fences; never use this for a running plan.
-    public static bool SameSave(string left, string right)
-    {
-        return Parse(left, out var leftWipe, out var leftCreated, out var leftSeed, out var leftSize) &&
-            Parse(right, out var rightWipe, out var rightCreated, out var rightSeed, out var rightSize) &&
-            string.Equals(leftWipe, rightWipe, System.StringComparison.Ordinal) && leftSeed == rightSeed && leftSize == rightSize &&
-            leftCreated.Ticks / System.TimeSpan.TicksPerSecond == rightCreated.Ticks / System.TimeSpan.TicksPerSecond;
-    }
-    private static bool Parse(string value, out string wipe, out System.DateTime created, out int seed, out int size)
-    {
-        wipe = null; created = default(System.DateTime); seed = size = 0;
-        if (string.IsNullOrEmpty(value) || value != value.Trim()) return false;
-        int first = value.IndexOf(':'), last = value.LastIndexOf(':');
-        if (first <= 0 || last <= first) return false;
-        int beforeSize = value.LastIndexOf(':', last - 1);
-        if (beforeSize <= first) return false;
-        var culture = System.Globalization.CultureInfo.InvariantCulture;
-        string birth = value.Substring(first + 1, beforeSize - first - 1);
-        string rawSeed = value.Substring(beforeSize + 1, last - beforeSize - 1), rawSize = value.Substring(last + 1);
-        if (!System.DateTime.TryParseExact(birth, "o", culture, System.Globalization.DateTimeStyles.RoundtripKind, out created) ||
-            created == default(System.DateTime) || created.Kind != System.DateTimeKind.Utc || created.ToString("o", culture) != birth ||
-            !int.TryParse(rawSeed, System.Globalization.NumberStyles.Integer, culture, out seed) || seed.ToString(culture) != rawSeed ||
-            !int.TryParse(rawSize, System.Globalization.NumberStyles.Integer, culture, out size) || size <= 0 || size.ToString(culture) != rawSize) return false;
-        wipe = value.Substring(0, first);
-        return true;
-    }
-    public static void Archive(string statePath, object state)
-    {
-        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(statePath));
-        string path = statePath + ".map-review-" + System.Guid.NewGuid().ToString("N") + ".json";
-        using (var stream = new System.IO.FileStream(path, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
-        using (var writer = new System.IO.StreamWriter(stream))
+
+        #endregion
+
+        #region Helpers
+
+        private BridgeStatus QueryStatus(string requestId)
         {
-            writer.Write(Newtonsoft.Json.JsonConvert.SerializeObject(state)); writer.Flush(); stream.Flush(true);
+            string raw = RaidableBases?.Call("KittyStatus", requestId) as string;
+            if (string.IsNullOrEmpty(raw)) return null;
+            try
+            {
+                return JsonConvert.DeserializeObject<BridgeStatus>(raw);
+            }
+            catch
+            {
+                return null;
+            }
         }
-    }
-}
-// END LOCAL MAP IDENTITY
+
+        private RaidZone FindZoneAt(Vector3 pos)
+        {
+            foreach (RaidZone z in activeZones.Values)
+            {
+                if (FlatDistance(pos, z.Center) <= z.Radius) return z;
+            }
+            return null;
+        }
+
+        private RaidZone FindDeniedZoneForPlayer(BasePlayer player, Vector3 pos)
+        {
+            foreach (RaidZone z in activeZones.Values)
+            {
+                if (FlatDistance(pos, z.Center) > z.Radius) continue;
+                RaidRecord raid = store.Purchases.Find(r => r.Id == z.RaidId);
+                if (raid != null && !CanPlayerAccessRaid(raid, player)) return z;
+            }
+            return null;
+        }
+
+        private bool CanPlayerAccessRaid(RaidRecord raid, BasePlayer player)
+        {
+            if (raid == null || player == null) return true;
+            if (raid.Public && raid.Owner == 0UL) return true;
+            if (IsRaidOwnerOrMember(raid, player.userID)) return true;
+            return permission.UserHasPermission(player.UserIDString, PermBypass);
+        }
+
+        private static bool IsRaidOwnerOrMember(RaidRecord raid, ulong userId)
+        {
+            return raid.Owner == userId || (raid.Members != null && raid.Members.Contains(userId));
+        }
+
+        private RaidRecord FindOpenRaidForMember(ulong userId)
+        {
+            foreach (RaidRecord r in store.Purchases)
+            {
+                if (r.State != "queued" && r.State != "active") continue;
+                if (IsRaidOwnerOrMember(r, userId)) return r;
+            }
+            return null;
+        }
+
+        private List<ulong> CollectTeamSnapshot(ulong ownerId)
+        {
+            var members = new HashSet<ulong> { ownerId };
+            if (settings.IncludeTeamAtPurchase)
+            {
+                RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(ownerId);
+                if (team?.members != null)
+                {
+                    foreach (ulong id in team.members) if (id != 0UL) members.Add(id);
+                }
+            }
+            return new List<ulong>(members);
+        }
+
+        private float GetPoolRadius(string poolKey)
+        {
+            return settings.Pools.TryGetValue(poolKey, out PoolConfig p) ? p.Radius : 60f;
+        }
+
+        private static bool IsPlayerBelonging(BaseEntity entity)
+        {
+            if (entity is DroppedItem di && di.DroppedBy != 0UL) return true;
+            if (entity is DroppedItemContainer dic && dic.playerSteamID >= SteamIdMin) return true;
+            if (entity is PlayerCorpse pc && pc.playerSteamID >= SteamIdMin) return true;
+            return false;
+        }
+
+        private void KillProtectedDropsForRaid(string raidId)
+        {
+            foreach (KeyValuePair<ulong, string> pair in new List<KeyValuePair<ulong, string>>(protectedDrops))
+            {
+                if (pair.Value != raidId) continue;
+                protectedDrops.Remove(pair.Key);
+                BaseEntity ent = BaseNetworkable.serverEntities.Find(new NetworkableId(pair.Key)) as BaseEntity;
+                if (ent != null && !ent.IsDestroyed) ent.Kill();
+            }
+        }
+
+        private void KillAllProtectedDrops()
+        {
+            foreach (ulong id in new List<ulong>(protectedDrops.Keys))
+            {
+                BaseEntity ent = BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as BaseEntity;
+                if (ent != null && !ent.IsDestroyed) ent.Kill();
+            }
+            protectedDrops.Clear();
+        }
+
+        private void Tell(BasePlayer player, string message)
+        {
+            if (player != null && player.IsConnected) SendReply(player, ChatPrefix + message);
+        }
+
+        private void NotifyDenied(BasePlayer player, string message)
+        {
+            if (player == null || !player.IsConnected) return;
+            float now = Time.realtimeSinceStartup;
+            if (deniedNoticeAt.TryGetValue(player.userID, out float last) && now - last < 5f) return;
+            deniedNoticeAt[player.userID] = now;
+            Tell(player, message);
+        }
+
+        private double GetBalance(string userId)
+        {
+            object res = Economics?.Call("Balance", userId);
+            return res != null ? Convert.ToDouble(res, CultureInfo.InvariantCulture) : 0.0;
+        }
+
+        private static string EnglishDifficulty(string poolKey)
+        {
+            switch (poolKey)
+            {
+                case "easy": return "Easy";
+                case "normal": return "Medium";
+                case "hard": return "Hard";
+                default: return poolKey;
+            }
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        private static long NowUnix()
+        {
+            return DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        }
+
+        #endregion
     }
 }

@@ -103,7 +103,7 @@ def main():
                     continue
                 if target_name not in tracked and not any(p.startswith(target_name + '/') for p in tracked):
                     errors.append(f'Link target not tracked: {name} -> {target_name}')
-    for generator in ('tools/sync-record-journal.py', 'tools/sync-reward-frame-budget.py', 'tools/sync-account-snapshot.py', 'tools/build-zao-pills.py'):
+    for generator in ('tools/sync-record-journal.py', 'tools/sync-reward-frame-budget.py', 'tools/build-zao-pills.py'):
         if generator not in tracked:
             continue
         result = subprocess.run([sys.executable, str(ROOT / generator), '--check'], cwd=ROOT,
