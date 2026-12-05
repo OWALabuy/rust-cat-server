@@ -1,113 +1,250 @@
 {
   "AutomaticScheduling": false,
-  "DeckLayoutValidated": false,
+  "DeckLayoutValidated": true,
   "SpeedMetresPerSecond": 6.0,
   "EnginePrefab": "assets/content/vehicles/trains/locomotive/locomotive.entity.prefab",
   "WagonPrefab": "assets/content/vehicles/trains/wagons/trainwagona.entity.prefab",
+  "TankWagonPrefab": "assets/content/vehicles/trains/wagons/trainwagona.entity.prefab",
   "ScientistPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab",
+  "HeavyScientistPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab",
   "TurretPrefab": "assets/prefabs/npc/autoturret/autoturret_deployed.prefab",
   "CratePrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
   "TurretLocalPosition": {
-    "x": 0,
+    "x": 0.0,
     "y": 1.8,
-    "z": 5.2
+    "z": 4.5
   },
-  "ValidatedTiers": [],
-  "HeavyScientistPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab",
-  "TankWagonPrefab": "assets/content/vehicles/trains/wagons/trainwagona.entity.prefab",
   "TankLocalPosition": {
-    "x": 0,
+    "x": 0.0,
     "y": 1.8,
-    "z": 0
+    "z": 0.0
   },
   "DeckMovementSpeed": 0.8,
   "DeckHalfWidth": 1.9,
-  "DeckHalfLength": 6,
+  "DeckHalfLength": 6.0,
   "GuardNpcPositions": [
-    {
-      "x": -1.45,
-      "y": 1.8,
-      "z": -4
-    },
-    {
-      "x": 1.45,
-      "y": 1.8,
-      "z": -4
-    },
-    {
-      "x": -1.45,
-      "y": 1.8,
-      "z": -1
-    },
-    {
-      "x": 1.45,
-      "y": 1.8,
-      "z": -1
-    },
-    {
-      "x": -1.45,
-      "y": 1.8,
-      "z": 2
-    },
-    {
-      "x": 1.45,
-      "y": 1.8,
-      "z": 2
-    }
+    { "x": -1.45, "y": 1.8, "z": -4.0 },
+    { "x": 1.45, "y": 1.8, "z": -4.0 },
+    { "x": -1.45, "y": 1.8, "z": -1.0 },
+    { "x": 1.45, "y": 1.8, "z": -1.0 },
+    { "x": -1.45, "y": 1.8, "z": 2.0 },
+    { "x": 1.45, "y": 1.8, "z": 2.0 }
   ],
   "CargoNpcPositions": [
-    {
-      "x": -1.55,
-      "y": 1.8,
-      "z": -4
-    },
-    {
-      "x": 1.55,
-      "y": 1.8,
-      "z": -4
-    },
-    {
-      "x": -1.55,
-      "y": 1.8,
-      "z": -1
-    },
-    {
-      "x": 1.55,
-      "y": 1.8,
-      "z": -1
-    },
-    {
-      "x": -1.55,
-      "y": 1.8,
-      "z": 2
-    },
-    {
-      "x": 1.55,
-      "y": 1.8,
-      "z": 2
-    }
+    { "x": -1.55, "y": 1.8, "z": -4.0 },
+    { "x": 1.55, "y": 1.8, "z": -4.0 },
+    { "x": -1.55, "y": 1.8, "z": -1.0 },
+    { "x": 1.55, "y": 1.8, "z": -1.0 },
+    { "x": -1.55, "y": 1.8, "z": 2.0 },
+    { "x": 1.55, "y": 1.8, "z": 2.0 }
   ],
   "CargoCratePositions": [
-    {
-      "x": 0,
-      "y": 1.8,
-      "z": -3
-    },
-    {
-      "x": 0,
-      "y": 1.8,
-      "z": 0
-    },
-    {
-      "x": 0,
-      "y": 1.8,
-      "z": 3
-    }
+    { "x": 0.0, "y": 1.8, "z": -3.0 },
+    { "x": 0.0, "y": 1.8, "z": 0.0 },
+    { "x": 0.0, "y": 1.8, "z": 3.0 }
+  ],
+  "ValidatedTiers": [
+    "normal",
+    "elite",
+    "heavy",
+    "hell"
   ],
   "AutomaticTierWeights": {
-    "normal": 0,
-    "elite": 0,
-    "heavy": 1,
-    "hell": 1
+    "normal": 50,
+    "elite": 30,
+    "heavy": 15,
+    "hell": 5
+  },
+  "Schedule": {
+    "MinIntervalSeconds": 3600,
+    "MaxIntervalSeconds": 5400,
+    "PreAnnounceSeconds": 300,
+    "PatrolMaxSeconds": 3600.0,
+    "BlockedDespawnSeconds": 60.0,
+    "AbandonTimeoutSeconds": 300.0,
+    "LootDurationSeconds": 1200.0,
+    "BossLootDurationSeconds": 1200.0,
+    "BossCrashTimeoutSeconds": 60.0,
+    "FireLifetimeSeconds": 12.0
+  },
+  "Combat": {
+    "ClaimMaxTargetDistance": 100.0,
+    "ClaimMaxCenterDistance": 150.0,
+    "CombatZoneRadius": 150.0,
+    "HeliLeashRadius": 200.0,
+    "EscortHeight": 55.0,
+    "EscortOrbitRadius": 45.0,
+    "NormalNpcHealth": 150.0,
+    "HeavyNpcHealth": 300.0,
+    "TurretHealth": 1000.0,
+    "TankHealth": 1000.0,
+    "HeliHealth": 10000.0,
+    "HeliMainRotorHealth": 750.0,
+    "HeliTailRotorHealth": 375.0,
+    "TankCrateCount": 3,
+    "HeliCrateCount": 4,
+    "NormalWeapon": "rifle.ak",
+    "TurretWeapon": "rifle.ak",
+    "TurretAmmo": "ammo.rifle",
+    "TurretAmmoRefillThreshold": 30,
+    "TurretAmmoRefillAmount": 128,
+    "HeavyWeaponCycle": [
+      "lmg.m249",
+      "lmg.m249",
+      "flamethrower",
+      "shotgun.spas12"
+    ]
+  },
+  "Marker": {
+    "Radius": 0.25,
+    "ColorHex": "#E6730D",
+    "OutlineHex": "#000000",
+    "Alpha": 0.65,
+    "UpdateIntervalSeconds": 5.0
+  },
+  "Tiers": {
+    "normal": {
+      "Name": "普通",
+      "OutputRewardTier": "easy",
+      "Roles": [
+        "guard",
+        "cargo"
+      ],
+      "NormalPerWagon": [
+        4,
+        2
+      ],
+      "HeavyPerWagon": [
+        0,
+        0
+      ],
+      "TurretsPerWagon": [
+        1,
+        1
+      ],
+      "CratesPerWagon": [
+        0,
+        2
+      ],
+      "Helis": 0,
+      "CardDropChance": 0.2,
+      "SignalDropChance": 0.05
+    },
+    "elite": {
+      "Name": "精英",
+      "OutputRewardTier": "medium",
+      "Roles": [
+        "guard",
+        "cargo",
+        "cargo"
+      ],
+      "NormalPerWagon": [
+        2,
+        3,
+        3
+      ],
+      "HeavyPerWagon": [
+        4,
+        0,
+        0
+      ],
+      "TurretsPerWagon": [
+        1,
+        0,
+        1
+      ],
+      "CratesPerWagon": [
+        0,
+        2,
+        1
+      ],
+      "Helis": 0,
+      "CardDropChance": 0.25,
+      "SignalDropChance": 0.08
+    },
+    "heavy": {
+      "Name": "重装",
+      "OutputRewardTier": "hard",
+      "Roles": [
+        "tank",
+        "guard",
+        "cargo",
+        "cargo"
+      ],
+      "NormalPerWagon": [
+        0,
+        2,
+        4,
+        4
+      ],
+      "HeavyPerWagon": [
+        0,
+        4,
+        2,
+        2
+      ],
+      "TurretsPerWagon": [
+        0,
+        1,
+        0,
+        1
+      ],
+      "CratesPerWagon": [
+        0,
+        0,
+        2,
+        2
+      ],
+      "Helis": 1,
+      "CardDropChance": 0.3,
+      "SignalDropChance": 0.1
+    },
+    "hell": {
+      "Name": "地狱",
+      "OutputRewardTier": "elite",
+      "Roles": [
+        "tank",
+        "guard",
+        "cargo",
+        "tank",
+        "guard",
+        "cargo"
+      ],
+      "NormalPerWagon": [
+        0,
+        2,
+        4,
+        0,
+        2,
+        4
+      ],
+      "HeavyPerWagon": [
+        0,
+        4,
+        2,
+        0,
+        4,
+        2
+      ],
+      "TurretsPerWagon": [
+        0,
+        1,
+        1,
+        0,
+        1,
+        1
+      ],
+      "CratesPerWagon": [
+        0,
+        0,
+        3,
+        0,
+        0,
+        3
+      ],
+      "Helis": 2,
+      "CardDropChance": 0.35,
+      "SignalDropChance": 0.12
+    }
   }
 }

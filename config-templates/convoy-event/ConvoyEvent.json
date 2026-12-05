@@ -2,9 +2,210 @@
   "AutomaticScheduling": false,
   "SpeedMetresPerSecond": 4.0,
   "AutomaticTierWeights": {
-    "normal": 0,
-    "elite": 0,
-    "heavy": 1,
-    "hell": 1
+    "normal": 50,
+    "elite": 30,
+    "heavy": 15,
+    "hell": 5
+  },
+  "Schedule": {
+    "MinIntervalSeconds": 3600,
+    "MaxIntervalSeconds": 5400,
+    "PreAnnounceSeconds": 300,
+    "PatrolMaxSeconds": 3600.0,
+    "AbandonTimeoutSeconds": 300.0,
+    "ReturnTimeoutSeconds": 60.0,
+    "LootDurationSeconds": 1200.0,
+    "BossLootDurationSeconds": 1200.0,
+    "BossCrashTimeoutSeconds": 60.0,
+    "FireLifetimeSeconds": 12.0
+  },
+  "Combat": {
+    "ClaimMaxTargetDistance": 100.0,
+    "ClaimMaxCenterDistance": 150.0,
+    "CombatZoneRadius": 150.0,
+    "HeliLeashRadius": 200.0,
+    "EscortHeight": 55.0,
+    "EscortOrbitRadius": 45.0,
+    "GuardRoamRadius": 20.0,
+    "VehicleSpacing": 12.0,
+    "NormalNpcHealth": 150.0,
+    "HeavyNpcHealth": 300.0,
+    "TankHealth": 1000.0,
+    "HeliHealth": 10000.0,
+    "HeliMainRotorHealth": 750.0,
+    "HeliTailRotorHealth": 375.0,
+    "TankCrateCount": 3,
+    "HeliCrateCount": 4,
+    "NormalWeapon": "rifle.ak",
+    "HeavyWeaponCycle": [
+      "lmg.m249",
+      "lmg.m249",
+      "flamethrower",
+      "shotgun.spas12"
+    ]
+  },
+  "MilitaryBonus": {
+    "Enabled": true,
+    "DistinctComponents": 4,
+    "Components": [
+      "gears",
+      "metalpipe",
+      "metalspring",
+      "metalblade",
+      "sewingkit",
+      "rope",
+      "roadsigns",
+      "techparts"
+    ],
+    "DefaultMinAmount": 3,
+    "DefaultMaxAmount": 6,
+    "TechPartsMinAmount": 1,
+    "TechPartsMaxAmount": 2,
+    "LowGradeFuelMin": 60,
+    "LowGradeFuelMax": 100
+  },
+  "Marker": {
+    "Radius": 0.25,
+    "ColorHex": "#FFFF00",
+    "OutlineHex": "#000000",
+    "Alpha": 0.65,
+    "UpdateIntervalSeconds": 5.0
+  },
+  "Tiers": {
+    "normal": {
+      "Name": "普通",
+      "OutputRewardTier": "easy",
+      "Vehicles": [
+        "bike",
+        "bike",
+        "transport",
+        "escort"
+      ],
+      "RegularPerCar": [
+        1,
+        1,
+        2,
+        4
+      ],
+      "HeavyPerCar": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "MainCrates": 2,
+      "MilitaryCrates": 2,
+      "Helis": 0,
+      "CardDropChance": 0.2,
+      "SignalDropChance": 0.05
+    },
+    "elite": {
+      "Name": "精英",
+      "OutputRewardTier": "medium",
+      "Vehicles": [
+        "sidecar",
+        "sidecar",
+        "vendor",
+        "escort",
+        "escort"
+      ],
+      "RegularPerCar": [
+        2,
+        2,
+        2,
+        1,
+        1
+      ],
+      "HeavyPerCar": [
+        0,
+        0,
+        0,
+        2,
+        2
+      ],
+      "MainCrates": 3,
+      "MilitaryCrates": 3,
+      "Helis": 0,
+      "CardDropChance": 0.25,
+      "SignalDropChance": 0.08
+    },
+    "heavy": {
+      "Name": "重装",
+      "OutputRewardTier": "hard",
+      "Vehicles": [
+        "sidecar",
+        "sidecar",
+        "transport",
+        "tank",
+        "vendor",
+        "escort",
+        "escort"
+      ],
+      "RegularPerCar": [
+        2,
+        2,
+        2,
+        0,
+        2,
+        1,
+        1
+      ],
+      "HeavyPerCar": [
+        0,
+        0,
+        2,
+        0,
+        0,
+        3,
+        3
+      ],
+      "MainCrates": 4,
+      "MilitaryCrates": 4,
+      "Helis": 1,
+      "CardDropChance": 0.3,
+      "SignalDropChance": 0.1
+    },
+    "hell": {
+      "Name": "地狱",
+      "OutputRewardTier": "elite",
+      "Vehicles": [
+        "sidecar",
+        "sidecar",
+        "transport",
+        "tank",
+        "vendor",
+        "escort",
+        "tank",
+        "escort",
+        "escort"
+      ],
+      "RegularPerCar": [
+        2,
+        2,
+        3,
+        0,
+        2,
+        1,
+        0,
+        1,
+        1
+      ],
+      "HeavyPerCar": [
+        0,
+        0,
+        3,
+        0,
+        0,
+        3,
+        0,
+        3,
+        3
+      ],
+      "MainCrates": 6,
+      "MilitaryCrates": 6,
+      "Helis": 2,
+      "CardDropChance": 0.35,
+      "SignalDropChance": 0.12
+    }
   }
 }

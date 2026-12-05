@@ -28,12 +28,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin ZaoPills;
 
-        // Legacy fallback checks until these plugins also migrate onto EventCore.
+        // Legacy fallback check until DomeEvent also migrates onto EventCore.
         [PluginReference]
         private Plugin DomeEvent;
-
-        [PluginReference]
-        private Plugin MobileEventCombat;
 
         private PluginConfig settings;
         private StoreData data;
@@ -1265,7 +1262,6 @@ namespace Oxide.Plugins
                 return true;
             }
             if (DomeEvent != null && DomeEvent.IsLoaded && DomeEvent.Call("OwnsDamage", hit) is bool d && d) return true;
-            if (MobileEventCombat != null && MobileEventCombat.IsLoaded && MobileEventCombat.Call("OwnsDamage", hit) is bool m && m) return true;
             return false;
         }
 
@@ -1277,11 +1273,6 @@ namespace Oxide.Plugins
                 if (EventCore.Call("IsEventEntity", entity) is bool owned && owned) return true;
             }
             if (DomeEvent != null && DomeEvent.IsLoaded && DomeEvent.Call("IsSpawningRewards") is bool ds && ds) return true;
-            if (MobileEventCombat != null && MobileEventCombat.IsLoaded)
-            {
-                if (MobileEventCombat.Call("IsSpawningRewards") is bool ms && ms) return true;
-                if (MobileEventCombat.Call("OwnsEntity", entity) is bool mo && mo) return true;
-            }
             return false;
         }
 

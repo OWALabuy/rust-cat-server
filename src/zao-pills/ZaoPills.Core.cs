@@ -1,5 +1,5 @@
         [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot, RestoreUponDeath;
-        [PluginReference] private Plugin HeliChallenge, TankChallenge, TankChallengeLoot, DomeEvent, MobileEventCombat;
+        [PluginReference] private Plugin EventCore, HeliChallenge, TankChallenge, DomeEvent;
         private JObject cfg = new JObject();
         private readonly Dictionary<string, JObject> items = new Dictionary<string, JObject>(StringComparer.Ordinal);
         private readonly Dictionary<string, JObject> drugs = new Dictionary<string, JObject>(StringComparer.Ordinal);

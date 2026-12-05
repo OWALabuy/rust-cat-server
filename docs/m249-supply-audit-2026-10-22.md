@@ -58,7 +58,7 @@ BetterLoot 当前所有容器监听均关闭，武直箱、坦克箱、密码箱
 | 礼包 | 当前 `Kits/kits_data.json` 未发现 M249 配置 | 未据 Kits 源码的物品 ID 字典推断有礼包发枪 |
 | 原版事件 | `print_server_events` 确认原版巡逻武直自动事件关闭，道路坦克事件开启 | 不把原版随机武直计入持续供给；道路坦克、发射场原生坦克实际完成/箱数未在本轮实测 |
 
-车队/列车在结束后随机 60–90 分钟再安排下一场，不能解释为固定每小时必产一场奖励。无人认领撤离不算通关产出。相关源码：[车队](../src/plugins/ConvoyEvent.cs)、[列车](../src/plugins/ArmoredTrainEvent.cs)、[Boss 共用组件](../src/plugins/MobileEventCombat.cs)、[额外奖励](../src/plugins/MobileEventRewards.cs)、[大铁球](../src/plugins/DomeEvent.cs)、[基地加权生成](../src/third-party/raidable-bases/RaidableBases.cs)。
+车队/列车在结束后随机 60–90 分钟再安排下一场，不能解释为固定每小时必产一场奖励。无人认领撤离不算通关产出。相关源码：[车队](../src/plugins/ConvoyEvent.cs)、[列车](../src/plugins/ArmoredTrainEvent.cs)、[活动公共底座](../src/plugins/EventCore.cs)（原 `MobileEventCombat.cs` 与 `MobileEventRewards.cs` 已退役合并）、[大铁球](../src/plugins/DomeEvent.cs)、[基地加权生成](../src/third-party/raidable-bases/RaidableBases.cs)。
 
 ## 数量级与策划含义
 

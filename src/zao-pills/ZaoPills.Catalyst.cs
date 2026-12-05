@@ -376,15 +376,20 @@ private bool ApplyBossCatalyst(LootContainer crate, string source, string eventI
 }
 private bool CatalystOtherBossScope()
 {
-    foreach (var plugin in new[] { HeliChallenge, TankChallenge, DomeEvent, MobileEventCombat })
+    if (EventCore != null && EventCore.IsLoaded && EventCore.Call("IsOtherEventSpawningRewards", "ZaoPills") is bool coreActive && coreActive) return true;
+    foreach (var plugin in new[] { HeliChallenge, TankChallenge, DomeEvent })
         if (plugin != null && plugin.IsLoaded && plugin.Call("IsSpawningRewards") is bool active && active) return true;
     return false;
 }
 private bool CatalystBossUnclaimed(LootContainer crate)
 {
     if (crate == null || crate.IsDestroyed || crate.OwnerID != 0) return false;
-    foreach (var plugin in new[] { TankChallenge, TankChallengeLoot, MobileEventCombat })
-        if (plugin != null && plugin.IsLoaded && plugin.Call("OwnsEntity", crate) is bool owned && owned) return false;
+    if (EventCore != null && EventCore.IsLoaded)
+    {
+        if (EventCore.Call("IsEventEntity", crate) is bool coreOwned && coreOwned) return false;
+        if (EventCore.Call("IsLootProtected", crate) is bool coreLoot && coreLoot) return false;
+    }
+    if (TankChallenge != null && TankChallenge.IsLoaded && TankChallenge.Call("OwnsEntity", crate) is bool tankOwned && tankOwned) return false;
     return HeliChallenge == null || !HeliChallenge.IsLoaded || HeliChallenge.Call("CatalystRewardSource", crate) == null;
 }
 private bool CatalystNativeBossCaller()

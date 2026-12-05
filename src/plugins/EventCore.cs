@@ -7,11 +7,11 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("EventCore", "OWALabuy", "1.0.0")]
-    [Description("Shared lightweight PVE event core: loot ownership, entity/combat registry, map markers, and rocket attribution.")]
+    [Info("EventCore", "OWALabuy", "1.1.0")]
+    [Description("Shared lightweight PVE event core: loot ownership, entity/combat registry, map markers, fire/rocket attribution, and escort heli hooks.")]
     public sealed class EventCore : RustPlugin
     {
-        private const string PatchId = "owalabuy.eventcore.firerocket";
+        private const string PatchId = "owalabuy.eventcore";
         private const string VendingMarkerPrefab = "assets/prefabs/tools/map/genericradiusmarker.prefab";
         private const string LabelMarkerPrefab = "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab";
 
@@ -31,9 +31,15 @@ namespace Oxide.Plugins
         private readonly Dictionary<string, int> rewardSpawnDepth = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly Dictionary<ulong, float> deniedNotifyCooldown = new Dictionary<ulong, float>();
         private readonly HashSet<ulong> trackedHelis = new HashSet<ulong>();
+        private readonly Dictionary<ulong, bool> escortHelis = new Dictionary<ulong, bool>();
+        private readonly Dictionary<string, float> eventFireLifetimes = new Dictionary<string, float>(StringComparer.Ordinal);
+        private readonly Dictionary<string, HashSet<ulong>> eventFireIds = new Dictionary<string, HashSet<ulong>>(StringComparer.Ordinal);
+        private readonly Dictionary<ulong, string> fireIdToEvent = new Dictionary<ulong, string>();
 
-        // Synchronous FireRocket attribution scope (main thread only)
+        // Synchronous attribution scopes (main thread only)
         private PatrolHelicopter firingHeli;
+        private BaseEntity fireAttributionSource;
+        private string fireAttributionEventTag;
 
         #region Config & Data Models
 
@@ -153,6 +159,10 @@ namespace Oxide.Plugins
             lootClaims.Clear();
             entities.Clear();
             trackedHelis.Clear();
+            escortHelis.Clear();
+            eventFireLifetimes.Clear();
+            eventFireIds.Clear();
+            fireIdToEvent.Clear();
             RemoveAllMarkers();
 
             data = CreateFreshStore();
@@ -179,12 +189,18 @@ namespace Oxide.Plugins
             }
 
             firingHeli = null;
+            fireAttributionSource = null;
+            fireAttributionEventTag = null;
             RemoveAllMarkers();
             SaveStore(false);
 
             lootClaims.Clear();
             entities.Clear();
             trackedHelis.Clear();
+            escortHelis.Clear();
+            eventFireLifetimes.Clear();
+            eventFireIds.Clear();
+            fireIdToEvent.Clear();
             rewardSpawnDepth.Clear();
             deniedNotifyCooldown.Clear();
             instance = null;
@@ -315,6 +331,7 @@ namespace Oxide.Plugins
                 {
                     entities.Remove(id);
                     trackedHelis.Remove(id);
+                    escortHelis.Remove(id);
                 }
             }
         }
@@ -325,13 +342,46 @@ namespace Oxide.Plugins
 
         private void OnEntitySpawned(BaseEntity entity)
         {
-            if (firingHeli == null || entity == null) return;
-            if (entity.creatorEntity != null) return;
+            if (entity == null) return;
 
-            string prefab = entity.ShortPrefabName;
-            if (prefab != null && prefab.IndexOf("rocket_heli", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (firingHeli != null && entity.creatorEntity == null)
             {
-                entity.creatorEntity = firingHeli;
+                string prefab = entity.ShortPrefabName;
+                if (prefab != null && prefab.IndexOf("rocket_heli", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    entity.creatorEntity = firingHeli;
+                    if (entity.net != null && entities.TryGetValue(firingHeli.net.ID.Value, out EventEntityRecord heliRec))
+                    {
+                        TrackEventFireEntity(heliRec.EventTag, entity.net.ID.Value);
+                    }
+                    return;
+                }
+            }
+
+            if (fireAttributionSource != null && entity is FireBall fireBall)
+            {
+                if (fireBall.creatorEntity == null)
+                {
+                    fireBall.creatorEntity = fireAttributionSource;
+                }
+
+                string tag = fireAttributionEventTag;
+                if (!string.IsNullOrEmpty(tag))
+                {
+                    if (eventFireLifetimes.TryGetValue(tag, out float lifetime) && lifetime > 0f)
+                    {
+                        fireBall.lifeTimeMin = lifetime;
+                        fireBall.lifeTimeMax = lifetime;
+                        fireBall.canMerge = false;
+                        fireBall.ignoreNPC = true;
+                        fireBall.CancelInvoke(fireBall.Extinguish);
+                        fireBall.Invoke(fireBall.Extinguish, lifetime);
+                    }
+                    if (fireBall.net != null)
+                    {
+                        TrackEventFireEntity(tag, fireBall.net.ID.Value);
+                    }
+                }
             }
         }
 
@@ -347,6 +397,17 @@ namespace Oxide.Plugins
 
             entities.Remove(id);
             trackedHelis.Remove(id);
+            escortHelis.Remove(id);
+
+            if (fireIdToEvent.TryGetValue(id, out string fireTag))
+            {
+                fireIdToEvent.Remove(id);
+                if (eventFireIds.TryGetValue(fireTag, out HashSet<ulong> set))
+                {
+                    set.Remove(id);
+                    if (set.Count == 0) eventFireIds.Remove(fireTag);
+                }
+            }
         }
 
         private object CanLootEntity(BasePlayer player, StorageContainer container)
@@ -376,6 +437,17 @@ namespace Oxide.Plugins
 
             BasePlayer player = playerLoot?.containerMain?.playerOwner ?? playerLoot?.containerBelt?.playerOwner;
             return CheckLootAccess(player, ownerEntity.net.ID.Value);
+        }
+
+        private ItemContainer.CanAcceptResult? CanAcceptItem(ItemContainer container, Item item, int targetPos)
+        {
+            if (lootClaims.Count == 0 || container?.entityOwner?.net == null) return null;
+            if (!lootClaims.TryGetValue(container.entityOwner.net.ID.Value, out LootClaim claim)) return null;
+
+            if (IsEventSpawningRewards(claim.EventTag)) return null;
+            if (item?.parent == container) return null;
+
+            return ItemContainer.CanAcceptResult.CannotAccept;
         }
 
         private object OnLootSpawn(LootContainer container)
@@ -483,22 +555,53 @@ namespace Oxide.Plugins
 
         #endregion
 
-        #region Single Consolidated PatrolHelicopter FireRocket Attribution
+        #region Consolidated Event Harmony Hooks (O(1) Guarded)
 
         private void InstallRocketPatch()
         {
             harmony = new Harmony(PatchId);
-            var target = AccessTools.Method(typeof(PatrolHelicopterAI), "FireRocket", new[] { typeof(Vector3) });
-            var prefix = AccessTools.Method(typeof(EventCore), nameof(FireRocketPrefix));
-            var finalizer = AccessTools.Method(typeof(EventCore), nameof(FireRocketFinalizer));
-            if (target != null && prefix != null && finalizer != null)
+
+            PatchMethod(
+                AccessTools.Method(typeof(PatrolHelicopterAI), "FireRocket", new[] { typeof(Vector3) }),
+                nameof(FireRocketPrefix),
+                nameof(FireRocketFinalizer));
+
+            PatchMethod(
+                AccessTools.Method(typeof(PatrolHelicopterAI), "GetCloseMonument", new[] { typeof(float) }),
+                nameof(GetCloseMonumentPrefix),
+                null);
+
+            PatchMethod(
+                AccessTools.Method(typeof(PatrolHelicopterAI), "State_Orbit_Think", new[] { typeof(float) }),
+                nameof(StateOrbitThinkPrefix),
+                null);
+
+            PatchMethod(
+                AccessTools.Method(typeof(FlameExplosive), "FlameExplode", new[] { typeof(Vector3) }),
+                nameof(FlameExplodePrefix),
+                nameof(FireScopeFinalizer));
+
+            PatchMethod(
+                AccessTools.Method(typeof(FireBall), "TryToSpread", Type.EmptyTypes),
+                nameof(FireSpreadPrefix),
+                nameof(FireScopeFinalizer));
+
+            PatchMethod(
+                AccessTools.Method(typeof(FlameThrower), "FlameTick", Type.EmptyTypes),
+                nameof(FlameThrowerTickPrefix),
+                nameof(FireScopeFinalizer));
+        }
+
+        private void PatchMethod(System.Reflection.MethodInfo target, string prefixName, string finalizerName)
+        {
+            if (target == null)
             {
-                harmony.Patch(target, prefix: new HarmonyMethod(prefix), finalizer: new HarmonyMethod(finalizer));
+                PrintWarning("EventCore could not locate target method for " + (prefixName ?? finalizerName));
+                return;
             }
-            else
-            {
-                PrintWarning("Could not patch PatrolHelicopterAI.FireRocket; event helicopter rocket attribution unavailable.");
-            }
+            HarmonyMethod prefix = prefixName != null ? new HarmonyMethod(AccessTools.Method(typeof(EventCore), prefixName)) : null;
+            HarmonyMethod finalizer = finalizerName != null ? new HarmonyMethod(AccessTools.Method(typeof(EventCore), finalizerName)) : null;
+            harmony.Patch(target, prefix: prefix, finalizer: finalizer);
         }
 
         private static void FireRocketPrefix(PatrolHelicopterAI __instance)
@@ -519,6 +622,97 @@ namespace Oxide.Plugins
             {
                 instance.firingHeli = null;
             }
+        }
+
+        private static bool GetCloseMonumentPrefix(PatrolHelicopterAI __instance, ref MonumentInfo __result)
+        {
+            EventCore core = instance;
+            if (core == null || core.escortHelis.Count == 0) return true;
+
+            PatrolHelicopter heli = __instance?.helicopterBase;
+            if (heli?.net != null && core.escortHelis.ContainsKey(heli.net.ID.Value))
+            {
+                __result = null;
+                return false;
+            }
+            return true;
+        }
+
+        private static bool StateOrbitThinkPrefix(PatrolHelicopterAI __instance)
+        {
+            EventCore core = instance;
+            if (core == null || core.escortHelis.Count == 0) return true;
+
+            PatrolHelicopter heli = __instance?.helicopterBase;
+            if (heli?.net != null && core.escortHelis.TryGetValue(heli.net.ID.Value, out bool orbiting) && orbiting)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        private static void FlameExplodePrefix(FlameExplosive __instance)
+        {
+            EventCore core = instance;
+            if (core == null || core.entities.Count == 0 || __instance == null) return;
+
+            EventEntityRecord rec = core.ResolveRecord(__instance);
+            if (rec != null)
+            {
+                core.fireAttributionSource = rec.Entity ?? __instance.creatorEntity ?? __instance;
+                core.fireAttributionEventTag = rec.EventTag;
+            }
+        }
+
+        private static void FireSpreadPrefix(FireBall __instance)
+        {
+            EventCore core = instance;
+            if (core == null || core.entities.Count == 0 || __instance == null) return;
+
+            EventEntityRecord rec = core.ResolveRecord(__instance);
+            if (rec != null)
+            {
+                core.fireAttributionSource = rec.Entity ?? __instance.creatorEntity ?? __instance;
+                core.fireAttributionEventTag = rec.EventTag;
+            }
+        }
+
+        private static void FlameThrowerTickPrefix(FlameThrower __instance)
+        {
+            EventCore core = instance;
+            if (core == null || core.entities.Count == 0 || __instance == null) return;
+
+            BasePlayer owner = __instance.GetOwnerPlayer();
+            if (owner == null) return;
+
+            EventEntityRecord rec = core.ResolveRecord(owner);
+            if (rec != null)
+            {
+                core.fireAttributionSource = owner;
+                core.fireAttributionEventTag = rec.EventTag;
+            }
+        }
+
+        private static void FireScopeFinalizer()
+        {
+            EventCore core = instance;
+            if (core != null)
+            {
+                core.fireAttributionSource = null;
+                core.fireAttributionEventTag = null;
+            }
+        }
+
+        private void TrackEventFireEntity(string eventTag, ulong netId)
+        {
+            if (string.IsNullOrEmpty(eventTag) || netId == 0) return;
+            if (!eventFireIds.TryGetValue(eventTag, out HashSet<ulong> set))
+            {
+                set = new HashSet<ulong>();
+                eventFireIds[eventTag] = set;
+            }
+            set.Add(netId);
+            fireIdToEvent[netId] = eventTag;
         }
 
         #endregion
@@ -620,6 +814,41 @@ namespace Oxide.Plugins
             return result;
         }
 
+        public int ExtendLootProtection(string eventTag, float durationSeconds, bool requireNonEmpty = true)
+        {
+            if (string.IsNullOrEmpty(eventTag) || durationSeconds <= 0f || lootClaims.Count == 0) return 0;
+
+            long now = NowUnix();
+            long target = now + (long)Math.Ceiling(durationSeconds);
+            int extended = 0;
+
+            foreach (KeyValuePair<ulong, LootClaim> pair in lootClaims)
+            {
+                LootClaim claim = pair.Value;
+                if (claim.EventTag != eventTag || (!claim.LockedPending && claim.ExpiresUnix <= now)) continue;
+
+                BaseEntity live = BaseNetworkable.serverEntities.Find(new NetworkableId(pair.Key)) as BaseEntity;
+                if (live == null || live.IsDestroyed) continue;
+
+                if (requireNonEmpty && live is StorageContainer container)
+                {
+                    if (container.inventory == null || container.inventory.itemList == null || container.inventory.itemList.Count == 0)
+                    {
+                        continue;
+                    }
+                }
+
+                if (claim.ExpiresUnix < target)
+                {
+                    claim.ExpiresUnix = target;
+                    dirty = true;
+                    extended++;
+                }
+            }
+
+            return extended;
+        }
+
         #endregion
 
         #region Public API: Entity & Combat Ownership
@@ -660,6 +889,49 @@ namespace Oxide.Plugins
             ulong id = entity.net.ID.Value;
             entities.Remove(id);
             trackedHelis.Remove(id);
+            escortHelis.Remove(id);
+        }
+
+        public void SetHeliEscortMode(PatrolHelicopter heli, bool orbiting)
+        {
+            if (heli == null || heli.IsDestroyed || heli.net == null) return;
+            ulong id = heli.net.ID.Value;
+            trackedHelis.Add(id);
+            escortHelis[id] = orbiting;
+        }
+
+        public void SetEventFireLifetime(string eventTag, float seconds)
+        {
+            if (string.IsNullOrEmpty(eventTag)) return;
+            if (seconds <= 0f)
+            {
+                eventFireLifetimes.Remove(eventTag);
+            }
+            else
+            {
+                eventFireLifetimes[eventTag] = seconds;
+            }
+        }
+
+        public int ClearEventFire(string eventTag)
+        {
+            if (string.IsNullOrEmpty(eventTag) || !eventFireIds.TryGetValue(eventTag, out HashSet<ulong> set)) return 0;
+
+            var ids = new List<ulong>(set);
+            eventFireIds.Remove(eventTag);
+
+            int killed = 0;
+            foreach (ulong id in ids)
+            {
+                fireIdToEvent.Remove(id);
+                BaseEntity entity = BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as BaseEntity;
+                if (entity != null && !entity.IsDestroyed)
+                {
+                    entity.Kill();
+                    killed++;
+                }
+            }
+            return killed;
         }
 
         public bool IsEventEntity(BaseEntity entity)
@@ -708,6 +980,13 @@ namespace Oxide.Plugins
             }
         }
 
+        public bool IsEventSpawningRewards(string eventTag)
+        {
+            return !string.IsNullOrEmpty(eventTag)
+                && rewardSpawnDepth.TryGetValue(eventTag, out int depth)
+                && depth > 0;
+        }
+
         public bool IsOtherEventSpawningRewards(string myEventTag)
         {
             if (rewardSpawnDepth.Count == 0) return false;
@@ -722,7 +1001,7 @@ namespace Oxide.Plugins
         {
             if (string.IsNullOrEmpty(eventTag)) return 0;
 
-            int killed = 0;
+            int killed = ClearEventFire(eventTag);
             var toRemove = new List<EventEntityRecord>();
             foreach (EventEntityRecord rec in entities.Values)
             {
@@ -733,6 +1012,7 @@ namespace Oxide.Plugins
             {
                 entities.Remove(rec.NetId);
                 trackedHelis.Remove(rec.NetId);
+                escortHelis.Remove(rec.NetId);
                 if (rec.Entity == null || rec.Entity.IsDestroyed) continue;
 
                 if (rec.Entity is PatrolHelicopter heli) heli.maxCratesToSpawn = 0;
@@ -783,7 +1063,7 @@ namespace Oxide.Plugins
         #region Public API: Map Markers & Team Helpers
 
         public string CreateMarker(string eventTag, Vector3 position, string label, float radius = 0f,
-            string colorHex = "#FF4444", float alpha = 0.35f)
+            string colorHex = "#FF4444", float alpha = 0.35f, string outlineHex = null)
         {
             string id = Guid.NewGuid().ToString("N");
             var pair = new MarkerPair { Id = id, EventTag = eventTag ?? string.Empty };
@@ -794,6 +1074,7 @@ namespace Oxide.Plugins
                 if (vm != null)
                 {
                     vm.markerShopName = label;
+                    vm.enabled = false;
                     vm.enableSaving = false;
                     vm.Spawn();
                     pair.Label = vm;
@@ -810,7 +1091,9 @@ namespace Oxide.Plugins
                     if (ColorUtility.TryParseHtmlString(colorHex, out Color parsed))
                     {
                         rad.color1 = parsed;
-                        rad.color2 = parsed;
+                        rad.color2 = !string.IsNullOrEmpty(outlineHex) && ColorUtility.TryParseHtmlString(outlineHex, out Color outline)
+                            ? outline
+                            : parsed;
                     }
                     rad.enableSaving = false;
                     rad.Spawn();
