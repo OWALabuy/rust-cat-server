@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
-TARGETS=('src/plugins/PortableMini.cs','src/plugins/WipeTitles.cs','src/zao-pills/ZaoPills.Storage.cs')
+TARGETS=('src/zao-pills/ZaoPills.Storage.cs',)
 START='// BEGIN LOCAL RECORD JOURNAL (generated; edit src/shared/RecordJournal.cs)'
 END='// END LOCAL RECORD JOURNAL'
 

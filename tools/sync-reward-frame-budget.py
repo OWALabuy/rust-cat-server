@@ -9,7 +9,7 @@ END='// END SHARED REWARD FRAME BUDGET'
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true')
-    consumers=('PortableMini', 'M249Forge')
+    consumers=('M249Forge',)
     parser.add_argument('--plugin',action='append',choices=consumers,help='Limit generation to owned plugin files; repeat for multiple files.')
     args=parser.parse_args()
     block=START+'\n'+(ROOT/'src/shared/RewardFrameBudget.cs').read_text()+END

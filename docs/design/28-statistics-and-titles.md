@@ -69,7 +69,7 @@ BetterChat 当前本地源码提供 `API_RegisterThirdPartyTitle` 与 `OnBetterC
 
 ## 2026-09-26 实现与技术验证
 
-顺序：先创建本策划，再编写代码，随后离线验证。自研源码：[WipeTitles.cs](../../src/plugins/WipeTitles.cs)；配置示例：[WipeTitles.json](../../config-templates/wipe-titles/WipeTitles.json)；可重复测试：[test-wipe-titles.py](../../tools/test-wipe-titles.py)。
+顺序：先创建本策划，再编写代码，随后离线验证。自研源码：[WipeTitles.cs](../../src/plugins/WipeTitles.cs)；配置示例：[WipeTitles.json](../../config-templates/wipe-titles/WipeTitles.json)。
 
 | 阶段 | 状态 |
 | --- | --- |
