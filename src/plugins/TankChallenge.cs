@@ -36,7 +36,7 @@ namespace Oxide.Plugins
         private Plugin EventCore;
 
         [PluginReference]
-        private Plugin OilRigCards;
+        private Plugin OilRigWaves;
 
         [PluginReference]
         private Plugin ZaoPills;
@@ -1447,11 +1447,11 @@ namespace Oxide.Plugins
                 {
                     try
                     {
-                        OilRigCards?.Call("ApplyBossCard", crate, "boss_tank");
+                        OilRigWaves?.Call("ApplyBossCard", crate, "boss_tank");
                     }
                     catch (Exception ex)
                     {
-                        PrintWarning("OilRigCards.ApplyBossCard failed: " + ex.Message);
+                        PrintWarning("OilRigWaves.ApplyBossCard failed: " + ex.Message);
                     }
                 }
             }

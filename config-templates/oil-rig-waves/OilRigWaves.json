@@ -1,0 +1,116 @@
+{
+  "Enabled": false,
+  "MaxConcurrent": 2,
+  "MaxLivingNpcs": 140,
+  "DeliveryTimeoutSeconds": 300,
+  "LootWarningSeconds": 60,
+  "Cards": {
+    "Enabled": true,
+    "EnableBossAdapter": true,
+    "EnableNativeAdapter": false,
+    "EnableTestCommand": false,
+    "Skins": {
+      "easy": 910260901,
+      "medium": 910260902,
+      "hard": 910260903,
+      "elite": 910260904
+    },
+    "Names": {
+      "easy": "油井活动卡 · 简单",
+      "medium": "油井活动卡 · 中等",
+      "hard": "油井活动卡 · 困难",
+      "elite": "油井活动卡 · 精英"
+    },
+    "DropChances": {
+      "oilrig": 0.2,
+      "dome": 0.1,
+      "boss_heli": 0.1,
+      "boss_tank": 0.07,
+      "wild_military": 0.1,
+      "wild_elite": 0.1,
+      "wild_locked": 0.1
+    }
+  },
+  "Timers": {
+    "ActivationTimeoutSeconds": 1200,
+    "CombatTimeoutSeconds": 7200,
+    "AbsenceTimeoutSeconds": 1200,
+    "FirstWaveDelaySeconds": 60,
+    "WaveIntervalSeconds": 60,
+    "HelipadClearDistance": 40.0,
+    "HudRefreshSeconds": 5,
+    "PostFinishCrateProtectSeconds": 1800.0
+  },
+  "SmallRigTiers": {
+    "easy": { "Waves": 3, "HeavyPerWave": 6, "ExtraCrates": 2, "LootSeconds": 1800 },
+    "medium": { "Waves": 4, "HeavyPerWave": 6, "ExtraCrates": 4, "LootSeconds": 2100 },
+    "hard": { "Waves": 5, "HeavyPerWave": 6, "ExtraCrates": 6, "LootSeconds": 2400 },
+    "elite": { "Waves": 6, "HeavyPerWave": 6, "ExtraCrates": 8, "LootSeconds": 2700 }
+  },
+  "LargeRigTiers": {
+    "easy": { "Waves": 4, "HeavyPerWave": 10, "ExtraCrates": 4, "LootSeconds": 2100 },
+    "medium": { "Waves": 5, "HeavyPerWave": 10, "ExtraCrates": 6, "LootSeconds": 2400 },
+    "hard": { "Waves": 6, "HeavyPerWave": 10, "ExtraCrates": 8, "LootSeconds": 2700 },
+    "elite": { "Waves": 7, "HeavyPerWave": 10, "ExtraCrates": 10, "LootSeconds": 3000 }
+  },
+  "Layouts": [
+    {
+      "Id": "small-oilrig",
+      "MonumentPrefab": "assets/bundled/prefabs/autospawn/monument/offshore/oilrig_2.prefab",
+      "Large": false,
+      "Reader": { "X": 26.23204, "Y": 27.0059814, "Z": -7.65036 },
+      "MainCrate": { "X": 27.0659, "Y": 27.1812668, "Z": -9.36541 },
+      "Door": { "X": 27.074976, "Y": 27.1919975, "Z": -7.708254 },
+      "ZoneCenter": { "X": 18.7174988, "Y": 14.91, "Z": -16.68471 },
+      "ZoneSize": { "X": 79.99717, "Y": 90.28, "Z": 84.94948 },
+      "Landing": { "X": 38.7160835, "Y": 31.5149975, "Z": -10.39332 },
+      "Approach": { "X": 158.71608, "Y": 91.515, "Z": -10.39332 },
+      "Crates": [
+        { "X": 17.93, "Y": 30.02, "Z": 0.5 },
+        { "X": 17.93, "Y": 30.02, "Z": 3.91 },
+        { "X": 9.29, "Y": 30.0, "Z": -2.84 },
+        { "X": 6.65, "Y": 30.02, "Z": 1.79 },
+        { "X": 10.05, "Y": 30.0, "Z": -31.89 },
+        { "X": 13.22, "Y": 30.03, "Z": -29.49 },
+        { "X": 12.57, "Y": 30.03, "Z": -25.16 },
+        { "X": 9.12, "Y": 29.99, "Z": -24.34 }
+      ],
+      "NativeMainPrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate_oilrig.prefab",
+      "CratePrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
+      "Ch47Prefab": "assets/prefabs/npc/ch47/ch47scientists.entity.prefab",
+      "HeavyPassengerPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab",
+      "MatchTolerance": 1.0,
+      "LandingClearance": 8.0
+    },
+    {
+      "Id": "large-oilrig",
+      "MonumentPrefab": "assets/bundled/prefabs/autospawn/monument/offshore/oilrig_1.prefab",
+      "Large": true,
+      "Reader": { "X": -12.0038195, "Y": 36.398, "Z": 2.544951 },
+      "MainCrate": { "X": -13.1002588, "Y": 36.401844, "Z": -1.15582037 },
+      "Door": { "X": -12.1019754, "Y": 36.3211441, "Z": 1.65389013 },
+      "ZoneCenter": { "X": 6.466014, "Y": 35.0590019, "Z": -0.02 },
+      "ZoneSize": { "X": 83.2680359, "Y": 126.342, "Z": 119.979958 },
+      "Landing": { "X": 28.10003, "Y": 45.13, "Z": 4.850019 },
+      "Approach": { "X": 148.100037, "Y": 105.13, "Z": 4.850019 },
+      "Crates": [
+        { "X": 15.88, "Y": 36.4, "Z": 11.51 },
+        { "X": 12.3, "Y": 36.4, "Z": 11.7 },
+        { "X": 11.17, "Y": 36.4, "Z": 7.45 },
+        { "X": 11.28, "Y": 36.4, "Z": 4.51 },
+        { "X": 15.14, "Y": 36.4, "Z": 4.05 },
+        { "X": 14.92, "Y": 36.4, "Z": 1.79 },
+        { "X": 2.26, "Y": 36.4, "Z": 1.09 },
+        { "X": 15.81, "Y": 36.15, "Z": -2.6 },
+        { "X": 12.41, "Y": 36.15, "Z": -2.35 },
+        { "X": 9.53, "Y": 36.15, "Z": -2.22 }
+      ],
+      "NativeMainPrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate_oilrig.prefab",
+      "CratePrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
+      "Ch47Prefab": "assets/prefabs/npc/ch47/ch47scientists.entity.prefab",
+      "HeavyPassengerPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab",
+      "MatchTolerance": 1.0,
+      "LandingClearance": 8.0
+    }
+  ]
+}

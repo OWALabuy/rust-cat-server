@@ -1530,7 +1530,7 @@ RCON `zao.status`：`ready=True configValid=True coreStarted=True effectPatchesR
 
 运行核实：HeliChallenge、TankChallengeLoot、OilRigCards 的源码与运行文件一致；TankChallenge 只有一处历史斜杠文本差异，相关结算逻辑一致。BetterLoot 的武直/Bradley Watched Prefabs 都为 false；HeliChallenge 四档 `Custom items per crate` 都为 0，即目前采用原版奖池。保留与 BetterLoot 的兼容仍有必要：其普通填奖流程会清空容器，并将容量收缩到实际物品数；未来启用后不能假设固定延迟足以保护追加结果。
 
-已有可复用接入结构：[HeliChallenge](../../src/plugins/HeliChallenge.cs) 在普通填奖后调用 OilRigCards 的 `ApplyBossCard`；[TankChallenge](../../src/plugins/TankChallenge.cs) 在每个原生掉落箱结算处也有该调用；[OilRigCards](../../src/plugins/OilRigCards.cs) 使用独立回执、正式来源适配、保留原物品的追加方式。可参考这套独立实现的结构，不把油井卡奖表替换为催化剂，也不将它们的抽奖/去重合在一起。已有调用代码不等于每种油井卡投放已成功验收。
+已有可复用接入结构：[HeliChallenge](../../src/plugins/HeliChallenge.cs) 在普通填奖后调用 `OilRigWaves`（原 `OilRigCards`）的 `ApplyBossCard`；[TankChallenge](../../src/plugins/TankChallenge.cs) 在每个原生掉落箱结算处也有该调用；[OilRigWaves](../../src/plugins/OilRigWaves.cs) 使用独立回执、正式来源适配、保留原物品的追加方式。可参考这套独立实现的结构，不把油井卡奖表替换为催化剂，也不将它们的抽奖/去重合在一起。已有调用代码不等于每种油井卡投放已成功验收。
 
 建议接入点如下，仍待实现与行为验证：
 

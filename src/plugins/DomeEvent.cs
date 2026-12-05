@@ -16,7 +16,8 @@ namespace Oxide.Plugins
     [Description("Opt-in, layout-gated Dome PVE event. Offline first implementation; disabled by default.")]
     public sealed class DomeEvent : RustPlugin
     {
-        [PluginReference] private Plugin ZoneManager, TruePVE, PreventLooting, HeliChallenge, OilRigCards;
+        [PluginReference] private Plugin ZoneManager, TruePVE, PreventLooting, HeliChallenge, OilRigWaves;
+        private Plugin OilRigCards => OilRigWaves;
         private const string PatchId = "local.rustserver.domeevent.v1";
         private const string UiName = "DomeEvent.Status";
         private const string DataName = "DomeEvent/state";

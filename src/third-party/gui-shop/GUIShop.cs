@@ -297,7 +297,8 @@ namespace Oxide.Plugins
     {
         #region References
 
-        [PluginReference] Plugin Economics, Kits, ImageLibrary, ServerRewards, LangAPI, HeliChallenge, TankChallenge, ShopRecycling, OilRigCards;
+        [PluginReference] Plugin Economics, Kits, ImageLibrary, ServerRewards, LangAPI, HeliChallenge, TankChallenge, ShopRecycling, OilRigWaves;
+        private Plugin OilRigCards => OilRigWaves;
 
         #endregion
 

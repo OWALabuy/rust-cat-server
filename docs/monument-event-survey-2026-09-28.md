@@ -142,13 +142,13 @@ ZoneCenter/ZoneSize暂用已观察设施与箱位的包围范围加余量；Appr
 
 服主明确要求先部署已有改动，再写独立小插件治理重复箱。本轮活动内容修复先部署OilRigWaves 0.2.3：部署前重新核实0活跃场次、1处已结束场景残留敌人；运行源码逐字节等于已审阅的0.2.1前身，源码等于已提交0.2.3，无运行端并发更新。备份运行源码、配置、活动账本和临时桥至忽略的 `carbon/backups/oilrig-permanent-deploy-20261003-210759/`，21:08热加载成功。现有卸载维护流程清理已结束场景的活动科学家，不生成箱或重复结算；部署后保留敌人场景数为0、活动数为0、两座布局均自动绑定、依赖和保护补丁正常、无持久化故障。永久正确开箱/取物回调生效后移除运行OilRigLootHookBridge并归档；其源码只作事故历史，临时 `oilrigloot.inspect` 随桥下线，诊断迁至 `oilrig.status`。未更改玩家命令、权限、卡成本或奖池。
 
-独立新增 [OilRigSpawnRestore](../src/plugins/OilRigSpawnRestore.cs) 0.1.0，属于基础运行保护，独立实现，不依赖OilRigWaves/卡模块/BetterLoot，目的为阻止读档丢出生关联导致额外箱收益及入口冲突，不改变正常单箱奖池或原生刷新间隔。只处理当前实际地图内官方大小油井的HackedCrateSpawn、单个GenericSpawnPoint、单原生预制体及容量1；候选限出生点水平3米、垂直1.25米范围。独立实现以已核实的原生API行为为依据，没有复制第三方插件源码。
+独立新增 `src/plugins/OilRigSpawnRestore.cs`（现已合并入 [OilRigWaves.cs](../src/plugins/OilRigWaves.cs)）0.1.0，属于基础运行保护，独立实现，不依赖OilRigWaves/卡模块/BetterLoot，目的为阻止读档丢出生关联导致额外箱收益及入口冲突，不改变正常单箱奖池或原生刷新间隔。只处理当前实际地图内官方大小油井的HackedCrateSpawn、单个GenericSpawnPoint、单原生预制体及容量1；候选限出生点水平3米、垂直1.25米范围。独立实现以已核实的原生API行为为依据，没有复制第三方插件源码。
 
 技术路径：在Init安装 `SaveRestore.Load(string,bool)` 成功返回后的修复补丁，在服务器初始化/独立热加载时复核，并在 `SpawnGroup.Spawn(int)` 原生补箱前再次修复；部分读档期间阻止这两个组补箱。唯一候选须为无Owner、允许保存、无父级且完全缺失出生组件；已有完整关联只校验不重复登记，部分/外来关联、异常容量/几何、多个箱及异常组计数均拒绝猜测并拦截相应原生补箱，不影响其它出生组。
 
 恢复仅增加原生SpawnPointInstance、设置Entity/group/point、登记原生组、恢复出生点不可用状态及原生Retire生命周期标记。**不调用Notify**，避免重放GenericSpawnPoint的Unity出生事件及效果；不调用CreateEntity、Spawn、Clear、Kill、补奖或破解接口。登记失败撤销本次组件和组计数，恢复原出生点状态，保留箱体。箱子正常消失后走原生注销及出生点释放；独立插件卸载保留已恢复的原生组件，不主动注销活箱。无持久化身份账本，不会把旧图实体编号套到新图。两条控制台命令仅服务器/RCON可用：`oilrigspawn.status`只读显示补丁、修复/拦截次数、箱数与关联；`oilrigspawn.reconcile`立即复核关联，不生成/清理实体。游戏升级导致API变化时记录错误并停用修复，需核查补丁兼容性。
 
-验证：[生产方法替身测试](../tools/test-oil-rig-spawn-restore.py) 39项断言通过，覆盖普通/破解/已领取状态保持、模拟存档恢复、幂等、正常销毁注销、空箱位允许原生出生、新图及无关组隔离、重复箱保留与补箱阻断、部分关联拒绝、异常登记回滚及重试。运行 `python3 tools/test-oil-rig-spawn-restore.py --dotnet /tmp/meteor-dotnet/dotnet --compile` 可同时做真实本机DLL编译和替身检查。实际程序集IL已核对原生组登记、组件销毁注销及GenericSpawnPoint出生/退出事件；运行Carbon.Harmony.log确认补箱前置和读档后置调用确实写入替换方法，而非只相信元数据。原活动600项生产断言、13项绑定及6项运行钩子契约检查通过，OilRigWaves及独立修复/一次性清理辅助源码真实DLL编译0错误。
+验证：历史 `tools/test-oil-rig-spawn-restore.py`（已随合并重写清理）39项断言通过，覆盖普通/破解/已领取状态保持、模拟存档恢复、幂等、正常销毁注销、空箱位允许原生出生、新图及无关组隔离、重复箱保留与补箱阻断、部分关联拒绝、异常登记回滚及重试。运行 `python3 tools/test-oil-rig-spawn-restore.py --dotnet /tmp/meteor-dotnet/dotnet --compile` 可同时做真实本机DLL编译和替身检查。实际程序集IL已核对原生组登记、组件销毁注销及GenericSpawnPoint出生/退出事件；运行Carbon.Harmony.log确认补箱前置和读档后置调用确实写入替换方法，而非只相信元数据。原活动600项生产断言、13项绑定及6项运行钩子契约检查通过，OilRigWaves及独立修复/一次性清理辅助源码真实DLL编译0错误。
 
 部署和现存重复箱治理：21:15独立插件加载，21:18补充服务器复核命令后重新加载；备份在忽略的 `carbon/backups/oilrig-spawn-restore-deploy-20261003-211508/`。现场准确识别小油2箱/1关联冲突并阻断继续补箱，大油0箱/0计数保持正常等待刷新。此次整体修复中，另用一次性命令精确核验当前地图、已测绘旧额外实体、保留主箱身份及完整双向原生关联、0活跃场次、旧箱无活动归属、无Owner/父级、未破解/未搜刮且无人挂接UI、附近确为上述两箱；保存12个物品的完整protobuf JSON快照后仅清理已确认的旧重复箱。没有把自动删箱逻辑放进独立修复。回执和物品证据在忽略的 `carbon/data/OilRigLegacyCleanup/`；一次性源码和运行工具均已移除并归档，不留下通用删除命令。
 

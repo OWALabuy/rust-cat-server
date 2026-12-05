@@ -23,7 +23,7 @@ namespace Oxide.Plugins
         private Plugin EventCore;
 
         [PluginReference]
-        private Plugin OilRigCards;
+        private Plugin OilRigWaves;
 
         [PluginReference]
         private Plugin ZaoPills;
@@ -1118,16 +1118,16 @@ namespace Oxide.Plugins
 
             try
             {
-                var cardResult = OilRigCards?.Call("ApplyBossCard", crate, "boss_heli") as Dictionary<string, object>;
+                var cardResult = OilRigWaves?.Call("ApplyBossCard", crate, "boss_heli") as Dictionary<string, object>;
                 if (cardResult != null && cardResult.TryGetValue("ok", out object ok) && ok is bool b && !b
                     && cardResult.TryGetValue("error", out object err))
                 {
-                    PrintWarning("OilRigCards.ApplyBossCard warning: " + err);
+                    PrintWarning("OilRigWaves.ApplyBossCard warning: " + err);
                 }
             }
             catch (Exception ex)
             {
-                PrintWarning("OilRigCards.ApplyBossCard failed: " + ex.Message);
+                PrintWarning("OilRigWaves.ApplyBossCard failed: " + ex.Message);
             }
 
             try

@@ -13,7 +13,8 @@ namespace Oxide.Plugins
     [Description("At-most-once completion rewards for the independently implemented mobile PVE events.")]
     public class MobileEventRewards : RustPlugin
     {
-        [PluginReference] private Plugin OilRigCards, HeliChallenge;
+        [PluginReference] private Plugin OilRigWaves, HeliChallenge;
+        private Plugin OilRigCards => OilRigWaves;
         private const string DataFile = "MobileEventRewards/ledger";
         private Ledger ledger;
         private bool ready, granting, storageFailed;
