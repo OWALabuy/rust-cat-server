@@ -24,6 +24,19 @@
   "CandidatesPerTick": 64,
   "RetryMinutes": 10.0,
   "AvoidNaturalResources": false,
+  "AllowRivers": true,
+  "MapMarkers": {
+    "Enabled": true,
+    "ShowSmall": false,
+    "ShowMedium": true,
+    "ShowLarge": true,
+    "Radius": 0.18,
+    "Alpha": 0.65,
+    "LabelLanguage": "bilingual",
+    "LargeColorHex": "#FF8C1A",
+    "SmallMediumColorHex": "#33BFFF",
+    "OutlineHex": "#000000"
+  },
   "C4Counts": [
     5,
     10,
@@ -58,42 +71,11 @@
     ]
   },
   "Points": [],
-  "AllowRivers": true,
-  "MapMarkers": {
-    "Enabled": true,
-    "ShowSmall": false,
-    "ShowMedium": true,
-    "ShowLarge": true,
-    "Radius": 0.18,
-    "Alpha": 0.65,
-    "LabelLanguage": "bilingual"
-  },
-  "MedicinePowder": {
-    "Enabled": true,
-    "Budgets": {
-      "stone": [
-        40,
-        80,
-        120
-      ],
-      "metal": [
-        40,
-        80,
-        120
-      ],
-      "sulfur": [
-        40,
-        80,
-        120
-      ],
-      "hqm": [
-        80,
-        160,
-        240
-      ]
-    }
-  },
   "FixedPointSeed": null,
   "FixedPointSize": null,
-  "FixedPointWipe": null
+  "FixedPointWipe": null,
+  "MedicinePowder": {
+    "Enabled": false,
+    "Budgets": {}
+  }
 }

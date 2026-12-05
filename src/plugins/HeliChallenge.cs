@@ -28,10 +28,6 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin ZaoPills;
 
-        // Legacy fallback check until DomeEvent also migrates onto EventCore.
-        [PluginReference]
-        private Plugin DomeEvent;
-
         private PluginConfig settings;
         private StoreData data;
         private Timer checkTimer;
@@ -1256,13 +1252,8 @@ namespace Oxide.Plugins
 
         private bool IsOwnedByOtherEvent(HitInfo hit)
         {
-            if (EventCore != null && EventCore.IsLoaded
-                && EventCore.Call("IsDamageOwnedByOtherEvent", hit, EventTag) is bool owned && owned)
-            {
-                return true;
-            }
-            if (DomeEvent != null && DomeEvent.IsLoaded && DomeEvent.Call("OwnsDamage", hit) is bool d && d) return true;
-            return false;
+            return EventCore != null && EventCore.IsLoaded
+                && EventCore.Call("IsDamageOwnedByOtherEvent", hit, EventTag) is bool owned && owned;
         }
 
         private bool IsOtherEventClaimingEntity(BaseEntity entity)
@@ -1272,7 +1263,6 @@ namespace Oxide.Plugins
                 if (EventCore.Call("IsOtherEventSpawningRewards", EventTag) is bool spawning && spawning) return true;
                 if (EventCore.Call("IsEventEntity", entity) is bool owned && owned) return true;
             }
-            if (DomeEvent != null && DomeEvent.IsLoaded && DomeEvent.Call("IsSpawningRewards") is bool ds && ds) return true;
             return false;
         }
 

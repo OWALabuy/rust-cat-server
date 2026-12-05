@@ -7,7 +7,7 @@
 - 插件源码 `src/plugins/MeteorShowerPrototype.cs`（原型已退役清理，正式版见 [MeteorShower.cs](../src/plugins/MeteorShower.cs)）：四类原生矿体，10/20/30 米三档宽度目标；管理员定点生成，最多同时 3 块。
 - 配置示例 `config-templates/meteor-shower-prototype/README.md`（已清理）：默认关闭；测试矿默认 15 分钟后清理，可设 1～30 分钟。这是测试实体寿命，**不修改正式矿石留到下一波的规则**。
 - 来源声明（已合入 [MeteorShower.NOTICE.md](../src/plugins/MeteorShower.NOTICE.md)）：局部缩放桥接改编自免费 MIT Entity Scale Manager，其余为本服测试实现。
-- [行为验证工具](../tools/test-meteor-prototype.py)及[本机 DLL 编译工具](../tools/compile-monument-events.py)：均不加载插件、不生成运行实体。
+- 历史原型验证工具 `tools/test-meteor-prototype.py`（已随 `MeteorShower v2.0.0` 重写清理）及[本机 DLL 编译工具](../tools/compile-monument-events.py)：均不加载插件、不生成运行实体。
 
 0.2.0 已实现单矿共享固定库存、镐采份额、C4 贴放预留、逐次入包/公开掉落接口、采尽后单次精英箱/已解锁密码箱，以及发奖前后审计。默认 `EnableDepletion=false`、`EnableRewards=false` 保留旧观察模式；此前运行只启用有限库存模拟；2026-10-03 02:29 经服主授权改为手动真实结算，按已批准库存入包/掉落和返还 C4，含箱矿采尽后生成真实箱。真实接口通过替身检查，游戏内逐项验收尚在进行。流星飞行、预告、整波选点、自动刷新和完整中断恢复仍未实现。
 

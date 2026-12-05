@@ -8,7 +8,7 @@
 
 - [DomeEvent.cs](../src/plugins/DomeEvent.cs)：单个活动插件，不新增通用活动框架。
 - [配置示例](../config-templates/dome-event/DomeEvent.json)及[配置说明](../config-templates/dome-event/README.md)：Enabled、Verified 均为 false，点位列表为空，半径为零；它们是禁用模板，不是测试通过的 Dome 布局。
-- [行为测试](../tools/test-dome-event.py)：抽取源码中的纯状态规则后编译执行，未在 Python 中重写另一套状态逻辑。
+- 历史行为测试脚本原位于 `tools/test-dome-event.py`（已随基于 `EventCore` 的 `DomeEvent v1.0.0` 重写一并退役清理）。
 
 实现覆盖免费开始破解球内密码箱认领，锁定操作者与当时全部原生队友；先生成 10,000 血武直，确认唯一死亡结算产生 4 箱后，再生成顶部 2 普通＋2 重装科学家（2026-09-27缩减定案，取消地面科学家）。科学家清完才进行唯一结算，球内箱解锁并生成球顶 1 个密码箱，不增加按钮或刷卡。
 

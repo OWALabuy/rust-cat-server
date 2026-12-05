@@ -2,32 +2,54 @@
   "Enabled": false,
   "Layout": {
     "Verified": false,
-    "MonumentName": "",
+    "MonumentName": "assets/bundled/prefabs/autospawn/monument/small/sphere_tank.prefab",
     "CenterOffset": {
-      "X": 0,
-      "Y": 0,
-      "Z": 0
+      "X": -4.07,
+      "Y": 47.64,
+      "Z": 6.13
     },
-    "Radius": 0,
+    "Radius": 150.0,
     "InsideBox": {
-      "X": 0,
-      "Y": 0,
-      "Z": 0
+      "X": -4.07,
+      "Y": 47.64,
+      "Z": 6.13
     },
     "TopBox": {
-      "X": 0,
-      "Y": 0,
-      "Z": 0
+      "X": 0.24,
+      "Y": 71.64,
+      "Z": -7.27
     },
     "Helicopter": {
-      "X": 0,
-      "Y": 0,
-      "Z": 0
+      "X": 75.93,
+      "Y": 107.64,
+      "Z": 6.13
     },
     "GroundNormal": [],
     "GroundHeavy": [],
-    "TopNormal": [],
-    "TopHeavy": []
+    "TopNormal": [
+      {
+        "X": -1.55,
+        "Y": 71.64,
+        "Z": -7.55
+      },
+      {
+        "X": -4.48,
+        "Y": 71.64,
+        "Z": 5.88
+      }
+    ],
+    "TopHeavy": [
+      {
+        "X": 1.03,
+        "Y": 71.64,
+        "Z": 6.89
+      },
+      {
+        "X": 6.9,
+        "Y": 71.64,
+        "Z": 1.35
+      }
+    ]
   },
   "CratePrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
   "NormalScientistPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab",
@@ -35,5 +57,33 @@
   "MarkerPrefab": "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab",
   "MarkerName": "大铁球活动",
   "HelicopterLootTier": "easy",
-  "AllowUnverifiedTesting": false
+  "AllowUnverifiedTesting": false,
+  "Schedule": {
+    "MinIntervalSeconds": 1800,
+    "MaxIntervalSeconds": 3600,
+    "IdleSeconds": 3000.0,
+    "LootSeconds": 1200.0,
+    "LootWarningSeconds": 120.0,
+    "BoundaryGraceSeconds": 30.0,
+    "PostFinishLootProtectSeconds": 1800.0,
+    "FireLifetimeSeconds": 12.0
+  },
+  "Combat": {
+    "HelicopterHealth": 10000.0,
+    "HelicopterCrates": 4,
+    "RoofClearanceMetres": 20.0
+  },
+  "Marker": {
+    "ColorHex": "#FFFF00",
+    "OutlineHex": "#000000",
+    "Alpha": 0.35,
+    "UpdateIntervalSeconds": 5.0
+  },
+  "Ui": {
+    "Enabled": true,
+    "AnchorMin": "0.35 0.93",
+    "AnchorMax": "0.65 0.975",
+    "BackgroundColor": "0.04 0.06 0.09 0.85",
+    "FontSize": 13
+  }
 }
