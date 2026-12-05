@@ -45,9 +45,7 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 ## 吃枣药丸/化学极乐
 
-[ZaoPills.cs](plugins/ZaoPills.cs) 为本服独立开发的制药插件。源码分块维护在 [zao-pills](zao-pills/)，由 `python3 tools/build-zao-pills.py` 拼装为单个 Carbon/Oxide 插件；不得直接编辑运行目录作为草稿。配表与生成方式见[配置示例](../config-templates/zao-pills/README.md)，规则以[最新策划](../docs/design/35-zao-pills-design.md)为准。当前首版源码及离线技术检查已完成，2026-10-03 按服主授权部署 0.1.6，30 张物品图标和三个自研菜单已接入，夜视滤镜、普通调制台配方原料接收、矿点粉末及奖励自动合堆已更新；游戏内完整玩法验收仍待进行，图标边缘正在按服主反馈修订。配置模板默认关闭，运行来源启用范围及管理员正式物品发放命令见最新策划；卡房范围机制已按服主要求移除。
-
-重生原药的热重载交接与 0.5.12 正常关停封存见[性能审计](../docs/plugin-performance-audit-2026-10-21.md)。`zao-pills/ZaoPills.RespawnShutdown.cs` 为本服独立实现；只有原生存档、档身份、账本和原 UID 证明齐全才冷恢复原药，其他载荷保留核对。它不覆盖进程被强杀或未完成封存，也不作为通用物品生成器。
+[ZaoPills.cs](plugins/ZaoPills.cs) 为本服独立开发的单文件制药插件（v2.0.0 已由原 15 分片重构整合为单一干净源码），涵盖材料采集、猫爪活体采心、调制台“化学极乐”UI、药效面板、个人白天、502 胶水、蒙汗药、华子、自杀重生药以及箱子/Boss 神经催化剂掉落，使用统一轻量 Carbon JSON 持久化（`ZaoPills/State.json`）。配表与生成方式见[配置示例](../config-templates/zao-pills/README.md)，规则以[最新策划](../docs/design/35-zao-pills-design.md)为准；不得直接编辑运行目录作为草稿。
 
 ## 通用自定义物品图标
 
@@ -70,12 +68,6 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 实现、恢复边界、技术验证与待验清单见[交付记录](../docs/meteor-shower-development-2026-10-03.md)，配置与故障核对命令见[模板说明](../config-templates/meteor-shower/README.md)，本服后端复用和 MIT 缩放桥接许可见[来源声明](plugins/MeteorShower.NOTICE.md)。
 
-## 本服共用增量日志
+## 本服共用底层辅助（历史遗留）
 
-`shared/RecordJournal.cs` 是本服独立实现的纯数据日志，不单独作为插件加载。`python3 tools/sync-record-journal.py` 将其嵌入坦克、油井、移动活动、称号、菜单、交易及药丸等消费方，完整路径以该脚本的 TARGETS 为准；药丸再执行 `python3 tools/build-zao-pills.py`。修改共用实现后须同时生成并审阅所有使用方，仓库检查会核对生成结果。文件格式、迁移、恢复、回滚及逐插件性能状态见[性能审计](../docs/plugin-performance-audit-2026-10-21.md)。
-
-`shared/RewardFrameBudget.cs` 通过主线程 AppDomain 中的整数数组让坦克奖励、科学家生成/初始化、油井退卡/派波、车队与列车部署/清理、移动战斗清理、回收缺失回执、武直/猜数字/每日奖励与每日被动进度写入等重活共享帧槽，跨插件重载保留同一帧占用，不持有旧插件或游戏对象。修改后执行 `python3 tools/sync-reward-frame-budget.py`；它限制相关工作每帧处理量，不能限制 Rust 原生死亡流程或单次磁盘同步的耗时。
-
-`shared/AccountSnapshot.cs` 统一本服对标准 Economics 余额文件的同步/流式核查。`python3 tools/sync-account-snapshot.py` 将其嵌入 DailyRewards 和 KittyRaidExtensions；它不修改账户值，也不替代提供方的保存 API。余额仍由 Economics 管理，完整文件的读取/保存成本须单独测量。
-
-`shared/MapIdentity.cs` 提供本服完整档身份、启动时原生时间精度比较及持久隔离。`python3 tools/sync-map-identity.py` 将其生成到药丸私有分块；药丸随后重新拼装。启动归一须先保存，运行中的工作计划仍核精确世界字段。非空旧弱账不自动补 WipeId，已确认空窗的状态须先持久归档，详细边界见[性能审计](../docs/plugin-performance-audit-2026-10-21.md)。
+`shared/RecordJournal.cs`、`shared/MapIdentity.cs`、`shared/RewardFrameBudget.cs` 与 `shared/AccountSnapshot.cs` 为历史共用组件；现网已重写的活动、QoL 与 `ZaoPills v2.0.0` 均已改用标准 Carbon JSON 持久化并移除此类样板，仅保留供尚未整合的历史原型按需参考。

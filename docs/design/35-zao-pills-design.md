@@ -1287,7 +1287,7 @@ PVE 边界：目标不扩展至玩家。动物中的他人马匹、养殖动物�
 
 首版源码已写入开发目录，由三个子 agent 分别完成制作/采集、药效、配表与校验，主 agent 集成并交叉审查。独立实现，未复制商业插件源码或素材；读取现有 TruePVE、PreventLooting、BetterLoot、PlantAura 及 RestoreUponDeath 的接口/源码来核对兼容边界，不新增采购前提。
 
-- [单文件插件](../../src/plugins/ZaoPills.cs)由[源码分块](../../src/zao-pills/)生成，维护 Core、Validation、Crafting、Harvesting、Effects 五部分。修改分块后运行 `python3 tools/build-zao-pills.py`，不在热加载目录编辑。
+- [单文件插件](../../src/plugins/ZaoPills.cs)（早期由 `src/zao-pills/` 分块拼装，v2.0.0 起已重构整合为单一干净源码，不再在热加载目录编辑）。
 - [配表示例与说明](../../config-templates/zao-pills/README.md)含 14 张 CSV、通用设置及生成 JSON：33 个物品定义、20 个药品变体、20 个配方（19 个普通药＋采集器）。巨型只有药效与物品定义，没有合成/普通箱来源，Boss 接入另定。
 - 已编写真实台内填料与即时合成、原料严格品质匹配、原生消费入口、个人药效菜单/药品说明、主动结束、个人白天与绿色层、水下呼吸、总生命上限、在线剩余时间持久化、成熟收获/吃取、矿点/散矿、尸体、剖鱼、解绑水下箱、活摘和原版战利品追加逻辑。源码存在不代表各行为已经在本服通过验收。
 - 自定义材料与药品堆叠 2000，采集器 1；原版配方原料遵循服务器实际堆叠上限。模组身份不依赖中文名、图标 CRC 或玩家语言；本地整数标识不代表已有 Workshop 美术。
@@ -1343,7 +1343,7 @@ Rust 世界存档和插件 JSON 不是同一个事务：突然强杀进程时不
 - RCON 已核实 TruePVE、PreventLooting、BetterLoot、Plant Aura、Restore Upon Death 等现有依赖/兼容插件加载；`zao.status` 返回 `ready=True configValid=True coreStarted=True effectPatchesReady=True HarvestReady=True enabled=True sources=87 organTargets=37 lootRules=5`，`c.plugins` 为 0 failed、0 unloaded。
 - 最终源码用本机 DLL 编译 0 错误；既有制作事务 12 项通过，新增测试药效状态隔离实际 C# 检查 12 断言通过，现有校验及提醒测试保持通过。热加载的初始化/卸载出现一次性耗时告警（642/796 ms），尚未完成大规模自动收获性能验收。加载后增量 Core 日志没有本插件新异常。这些结果不等于玩家界面/视效/药效及重启已全部验收。
 
-[源码分块](../../src/zao-pills/)新增 Testing 部分；拼装插件现在包含六个部分。配置模板保持默认关闭，实际启用配置留在运行目录，没有把测试开关夹进全服玩家权限。
+`src/zao-pills/`（历史分块目录，v2.0.0 已合并至 [ZaoPills.cs](../../src/plugins/ZaoPills.cs)）新增 Testing 部分；配置模板保持默认关闭，实际启用配置留在运行目录，没有把测试开关夹进全服玩家权限。
 
 ### 获取测试道具
 
