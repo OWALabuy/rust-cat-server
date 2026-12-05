@@ -78,10 +78,4 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 `shared/AccountSnapshot.cs` 统一本服对标准 Economics 余额文件的同步/流式核查。`python3 tools/sync-account-snapshot.py` 将其嵌入 DailyRewards 和 KittyRaidExtensions；它不修改账户值，也不替代提供方的保存 API。余额仍由 Economics 管理，完整文件的读取/保存成本须单独测量。
 
-`shared/MapIdentity.cs` 提供本服完整档身份、启动时原生时间精度比较及持久隔离。`python3 tools/sync-map-identity.py` 将其生成到车队、移动战斗、坦克归属、突袭、大铁球及药丸私有分块；药丸随后重新拼装。启动归一须先保存，运行中的工作计划仍核精确世界字段。非空旧弱账不自动补 WipeId，已确认空窗的状态须先持久归档，详细边界见[性能审计](../docs/plugin-performance-audit-2026-10-21.md)。
-
-## Carbon 锁箱钩子维护
-
-[CarbonCrateHackFix.cs](plugins/CarbonCrateHackFix.cs) 为本服独立实现的维护组件，针对已核对的 Carbon `CanHackCrate` 注入位置与当前原生方法栈不匹配，恢复油井激活和大铁球认领所需入口。没有复制第三方源码，不改奖池、权限或生成实体；仅接受已验证的方法/模块指纹，未知版本拒绝安装。版本、技术验证及实际部署状态见[性能审计批次六十五](../docs/plugin-performance-audit-2026-10-21.md#批次六十五carbon-锁箱钩子兼容修复2026-10-22)。
-
-管理员/服务器命令 `cratehackfix.status` 查看指纹、补丁数量与恢复结果，`cratehackfix.native` 输出方法诊断，`cratehackfix.retry` 在闸门通过后重试。平台仍含坏钩子时，卸载保留进程内唯一静态补丁，防止立即重新生成非法 IL；不持有插件实例、计时器或游戏对象，相同源码热重载接管同一补丁。平台已修正并确认不再需要时才撤除，不能将普通卸载当作撤回该进程修复。进程重启后须重新加载组件；更换平台版本须重新核对指纹。2026-10-23 的框架更新与 0.1.4 重新核验见[审计批次七十](../docs/plugin-performance-audit-2026-10-21.md#批次七十框架更新后的锁箱兼容重新核验2026-10-23)。
+`shared/MapIdentity.cs` 提供本服完整档身份、启动时原生时间精度比较及持久隔离。`python3 tools/sync-map-identity.py` 将其生成到药丸私有分块；药丸随后重新拼装。启动归一须先保存，运行中的工作计划仍核精确世界字段。非空旧弱账不自动补 WipeId，已确认空窗的状态须先持久归档，详细边界见[性能审计](../docs/plugin-performance-audit-2026-10-21.md)。

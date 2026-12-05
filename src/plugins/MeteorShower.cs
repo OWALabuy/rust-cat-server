@@ -141,9 +141,13 @@ namespace Oxide.Plugins
             public bool AvoidNaturalResources = false;
             public bool AllowRivers = true;
             public MapMarkersConfig MapMarkers = new MapMarkersConfig();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<int> C4Counts = new List<int> { 5, 10, 15 };
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, int> MineralWeights = DefaultMineralWeights();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, List<int>> ResourceBudgets = DefaultResourceBudgets();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<FixedPointConfig> Points = new List<FixedPointConfig>();
             public uint? FixedPointSeed;
             public uint? FixedPointSize;

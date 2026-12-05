@@ -16,6 +16,7 @@ namespace Oxide.Plugins
         private bool powerConflict;
         private int previousSimulation;
         private int lastSimulation;
+        private Timer maintainTimer;
 
         private class Settings
         {
@@ -54,7 +55,7 @@ namespace Oxide.Plugins
                 if (tank != null && !tank.IsDestroyed) tanks.Add(tank);
             }
             Maintain();
-            timer.Every(settings.Interval, Maintain);
+            maintainTimer = timer.Every(settings.Interval, Maintain);
             Puts($"Enabled={settings.Enabled}, power={settings.Power}, water={settings.Water}, tanks={tanks.Count}. Use publicutilities.status for diagnostics.");
             if (settings.Enabled && settings.Water && tanks.Count == 0)
                 PrintWarning("No native water treatment tanks found; water maintenance will wait for spawned tanks.");
@@ -156,6 +157,8 @@ namespace Oxide.Plugins
         private void Unload()
         {
             stopped = true;
+            maintainTimer?.Destroy();
+            maintainTimer = null;
             if (ownsPower && Powergrid.simulatePowerPlantFuses == lastSimulation)
                 Powergrid.simulatePowerPlantFuses = previousSimulation;
             ownsPower = false;

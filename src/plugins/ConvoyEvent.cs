@@ -116,11 +116,13 @@ namespace Oxide.Plugins
         {
             public bool AutomaticScheduling = false;
             public float SpeedMetresPerSecond = 4.0f;
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, int> AutomaticTierWeights = DefaultTierWeights();
             public ScheduleConfig Schedule = new ScheduleConfig();
             public CombatConfig Combat = new CombatConfig();
             public MilitaryBonusConfig MilitaryBonus = new MilitaryBonusConfig();
             public MarkerConfig Marker = new MarkerConfig();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, TierConfig> Tiers = DefaultTiers();
         }
 
@@ -157,6 +159,7 @@ namespace Oxide.Plugins
             public int TankCrateCount = 3;
             public int HeliCrateCount = 4;
             public string NormalWeapon = "rifle.ak";
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<string> HeavyWeaponCycle = new List<string> { "lmg.m249", "lmg.m249", "flamethrower", "shotgun.spas12" };
         }
 
@@ -164,6 +167,7 @@ namespace Oxide.Plugins
         {
             public bool Enabled = true;
             public int DistinctComponents = 4;
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<string> Components = new List<string>
             {
                 "gears", "metalpipe", "metalspring", "metalblade",

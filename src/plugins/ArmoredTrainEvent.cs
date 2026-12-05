@@ -101,14 +101,20 @@ namespace Oxide.Plugins
             public float DeckMovementSpeed = 0.8f;
             public float DeckHalfWidth = 1.9f;
             public float DeckHalfLength = 6.0f;
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vector3> GuardNpcPositions = DefaultGuardPositions();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vector3> CargoNpcPositions = DefaultCargoPositions();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vector3> CargoCratePositions = DefaultCratePositions();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<string> ValidatedTiers = new List<string> { "normal", "elite", "heavy", "hell" };
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, int> AutomaticTierWeights = DefaultTierWeights();
             public ScheduleConfig Schedule = new ScheduleConfig();
             public CombatConfig Combat = new CombatConfig();
             public MarkerConfig Marker = new MarkerConfig();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, TierConfig> Tiers = DefaultTiers();
         }
 
@@ -148,6 +154,7 @@ namespace Oxide.Plugins
             public string TurretAmmo = "ammo.rifle";
             public int TurretAmmoRefillThreshold = 30;
             public int TurretAmmoRefillAmount = 128;
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<string> HeavyWeaponCycle = new List<string> { "lmg.m249", "lmg.m249", "flamethrower", "shotgun.spas12" };
         }
 

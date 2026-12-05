@@ -90,13 +90,17 @@ namespace Oxide.Plugins
             public Vec3 InsideBox = new Vec3(-4.07f, 47.64f, 6.13f);
             public Vec3 TopBox = new Vec3(0.24f, 71.64f, -7.27f);
             public Vec3 Helicopter = new Vec3(75.93f, 107.64f, 6.13f);
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vec3> GroundNormal = new List<Vec3>();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vec3> GroundHeavy = new List<Vec3>();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vec3> TopNormal = new List<Vec3>
             {
                 new Vec3(-1.55f, 71.64f, -7.55f),
                 new Vec3(-4.48f, 71.64f, 5.88f)
             };
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vec3> TopHeavy = new List<Vec3>
             {
                 new Vec3(1.03f, 71.64f, 6.89f),
