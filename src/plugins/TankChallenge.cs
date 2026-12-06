@@ -822,14 +822,19 @@ namespace Oxide.Plugins
             if (plane == null) return false;
 
             plane.enableSaving = false;
+            plane.InitDropPosition(dropPoint);
             plane.Spawn();
 
-            // Set private fields once at spawn (zero CargoPlane.Update Harmony patch!).
+            // CargoPlane.ServerInit -> UpdateDropPosition randomizes start/end/rotation; override all of them together.
             PlaneDroppedField?.SetValue(plane, true);
             PlaneStartField?.SetValue(plane, startPos);
             PlaneEndField?.SetValue(plane, endPos);
             PlaneDurationField?.SetValue(plane, settings.PlaneDropDelaySeconds * 2f);
             PlaneTakenField?.SetValue(plane, 0f);
+            plane.transform.position = startPos;
+            plane.transform.rotation = Quaternion.LookRotation(heading);
+            plane.transform.hasChanged = true;
+            plane.SendNetworkUpdateImmediate();
 
             battle.Plane = plane;
             auxEntityToBattle[plane.net.ID.Value] = battle;
@@ -1700,7 +1705,7 @@ namespace Oxide.Plugins
                 hit.damageTypes.Clear();
                 hit.DidHit = false;
                 hit.DoHitEffects = false;
-                return false;
+                return true;
             }
             return null;
         }
