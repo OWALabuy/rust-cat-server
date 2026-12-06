@@ -393,7 +393,7 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiButton
             {
-                Button = { Color = "0.12 0.16 0.20 0.90", Command = "menu" },
+                Button = { Color = "0.12 0.16 0.20 0.90", Command = "servermenu.open" },
                 RectTransform =
                 {
                     AnchorMin = settings.EntryAnchor,
@@ -456,6 +456,14 @@ namespace Oxide.Plugins
             SendReply(player, "/menu | /menu button | /menu clock");
         }
 
+        [ConsoleCommand("servermenu.open")]
+        private void CmdConsoleMenuOpen(ConsoleSystem.Arg arg)
+        {
+            BasePlayer player = arg.Player();
+            if (player == null || player.IsNpc || !player.IsConnected || !ready || !settings.Enabled) return;
+            ToggleMenu(player);
+        }
+
         [ConsoleCommand("menu")]
         private void CmdConsoleMenu(ConsoleSystem.Arg arg)
         {
@@ -463,6 +471,12 @@ namespace Oxide.Plugins
             if (player == null || player.IsNpc || !player.IsConnected || !ready || !settings.Enabled) return;
             if (arg.HasArgs(1)) return;
             ToggleMenu(player);
+        }
+
+        [ConsoleCommand("global.menu")]
+        private void CmdConsoleGlobalMenu(ConsoleSystem.Arg arg)
+        {
+            CmdConsoleMenu(arg);
         }
 
         [ConsoleCommand("servermenu.action")]
