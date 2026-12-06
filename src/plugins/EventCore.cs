@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using HarmonyLib;
 using Oxide.Core;
+using Oxide.Core.Plugins;
 using UnityEngine;
 
 namespace Oxide.Plugins
@@ -85,6 +86,8 @@ namespace Oxide.Plugins
         {
             public string Id;
             public string EventTag;
+            public bool HasLabel;
+            public bool HasRadius;
             public VendingMachineMapMarker Label;
             public MapMarkerGenericRadius Radius;
         }
@@ -173,6 +176,22 @@ namespace Oxide.Plugins
         private void OnServerSave()
         {
             SaveStore(false);
+        }
+
+        private void OnPlayerConnected(BasePlayer player)
+        {
+            if (player == null || markers.Count == 0) return;
+            timer.Once(2f, () =>
+            {
+                if (markers.Count == 0) return;
+                foreach (MarkerPair pair in markers.Values)
+                {
+                    if (pair.Radius != null && !pair.Radius.IsDestroyed)
+                    {
+                        pair.Radius.SendUpdate();
+                    }
+                }
+            });
         }
 
         private void Unload()
@@ -719,6 +738,7 @@ namespace Oxide.Plugins
 
         #region Public API: Loot Protection
 
+        [HookMethod("ProtectLoot")]
         public bool ProtectLoot(BaseEntity entity, IEnumerable<ulong> allowedSteamIds, float durationSeconds,
             string eventTag, string sourceId = null, ulong primaryOwner = 0, bool lockedPending = false)
         {
@@ -751,6 +771,7 @@ namespace Oxide.Plugins
             return true;
         }
 
+        [HookMethod("SetLootReady")]
         public bool SetLootReady(BaseEntity entity)
         {
             if (entity?.net == null || !lootClaims.TryGetValue(entity.net.ID.Value, out LootClaim claim)) return false;
@@ -760,6 +781,7 @@ namespace Oxide.Plugins
             return true;
         }
 
+        [HookMethod("UnprotectLoot")]
         public bool UnprotectLoot(BaseEntity entity)
         {
             if (entity?.net == null) return false;
@@ -768,12 +790,14 @@ namespace Oxide.Plugins
             return true;
         }
 
+        [HookMethod("IsLootProtected")]
         public bool IsLootProtected(BaseEntity entity)
         {
             if (entity?.net == null) return false;
             return lootClaims.TryGetValue(entity.net.ID.Value, out LootClaim claim) && claim.ExpiresUnix > NowUnix();
         }
 
+        [HookMethod("CanPlayerLoot")]
         public bool CanPlayerLoot(BasePlayer player, BaseEntity entity)
         {
             if (entity?.net == null || !lootClaims.TryGetValue(entity.net.ID.Value, out LootClaim claim)) return true;
@@ -782,6 +806,7 @@ namespace Oxide.Plugins
             return IsAllowedByClaim(player, claim);
         }
 
+        [HookMethod("GetLootInfo")]
         public Dictionary<string, object> GetLootInfo(BaseEntity entity)
         {
             if (entity?.net == null || !lootClaims.TryGetValue(entity.net.ID.Value, out LootClaim claim)) return null;
@@ -798,6 +823,7 @@ namespace Oxide.Plugins
             };
         }
 
+        [HookMethod("GetLootIdsByEvent")]
         public List<ulong> GetLootIdsByEvent(string eventTag)
         {
             var result = new List<ulong>();
@@ -814,6 +840,7 @@ namespace Oxide.Plugins
             return result;
         }
 
+        [HookMethod("ExtendLootProtection")]
         public int ExtendLootProtection(string eventTag, float durationSeconds, bool requireNonEmpty = true)
         {
             if (string.IsNullOrEmpty(eventTag) || durationSeconds <= 0f || lootClaims.Count == 0) return 0;
@@ -853,6 +880,7 @@ namespace Oxide.Plugins
 
         #region Public API: Entity & Combat Ownership
 
+        [HookMethod("RegisterEntity")]
         public bool RegisterEntity(BaseEntity entity, string eventTag, ulong primaryOwner = 0,
             IEnumerable<ulong> allowedSteamIds = null, string sourceId = null)
         {
@@ -883,6 +911,7 @@ namespace Oxide.Plugins
             return true;
         }
 
+        [HookMethod("UnregisterEntity")]
         public void UnregisterEntity(BaseEntity entity)
         {
             if (entity?.net == null) return;
@@ -892,6 +921,7 @@ namespace Oxide.Plugins
             escortHelis.Remove(id);
         }
 
+        [HookMethod("SetHeliEscortMode")]
         public void SetHeliEscortMode(PatrolHelicopter heli, bool orbiting)
         {
             if (heli == null || heli.IsDestroyed || heli.net == null) return;
@@ -900,6 +930,7 @@ namespace Oxide.Plugins
             escortHelis[id] = orbiting;
         }
 
+        [HookMethod("SetEventFireLifetime")]
         public void SetEventFireLifetime(string eventTag, float seconds)
         {
             if (string.IsNullOrEmpty(eventTag)) return;
@@ -913,6 +944,7 @@ namespace Oxide.Plugins
             }
         }
 
+        [HookMethod("ClearEventFire")]
         public int ClearEventFire(string eventTag)
         {
             if (string.IsNullOrEmpty(eventTag) || !eventFireIds.TryGetValue(eventTag, out HashSet<ulong> set)) return 0;
@@ -934,16 +966,19 @@ namespace Oxide.Plugins
             return killed;
         }
 
+        [HookMethod("IsEventEntity")]
         public bool IsEventEntity(BaseEntity entity)
         {
             return ResolveRecord(entity) != null;
         }
 
+        [HookMethod("GetEntityEventTag")]
         public string GetEntityEventTag(BaseEntity entity)
         {
             return ResolveRecord(entity)?.EventTag;
         }
 
+        [HookMethod("GetDamageEventTag")]
         public string GetDamageEventTag(HitInfo hit)
         {
             if (hit == null || entities.Count == 0) return null;
@@ -954,12 +989,14 @@ namespace Oxide.Plugins
             return rec?.EventTag;
         }
 
+        [HookMethod("IsDamageOwnedByOtherEvent")]
         public bool IsDamageOwnedByOtherEvent(HitInfo hit, string myEventTag)
         {
             string tag = GetDamageEventTag(hit);
             return tag != null && tag != myEventTag;
         }
 
+        [HookMethod("BeginRewardSpawn")]
         public void BeginRewardSpawn(string eventTag)
         {
             if (string.IsNullOrEmpty(eventTag)) return;
@@ -967,6 +1004,7 @@ namespace Oxide.Plugins
             rewardSpawnDepth[eventTag] = depth + 1;
         }
 
+        [HookMethod("EndRewardSpawn")]
         public void EndRewardSpawn(string eventTag)
         {
             if (string.IsNullOrEmpty(eventTag)) return;
@@ -980,6 +1018,7 @@ namespace Oxide.Plugins
             }
         }
 
+        [HookMethod("IsEventSpawningRewards")]
         public bool IsEventSpawningRewards(string eventTag)
         {
             return !string.IsNullOrEmpty(eventTag)
@@ -987,6 +1026,7 @@ namespace Oxide.Plugins
                 && depth > 0;
         }
 
+        [HookMethod("IsOtherEventSpawningRewards")]
         public bool IsOtherEventSpawningRewards(string myEventTag)
         {
             if (rewardSpawnDepth.Count == 0) return false;
@@ -997,6 +1037,7 @@ namespace Oxide.Plugins
             return false;
         }
 
+        [HookMethod("CleanupEvent")]
         public int CleanupEvent(string eventTag, bool removeLootClaims = false)
         {
             if (string.IsNullOrEmpty(eventTag)) return 0;
@@ -1062,26 +1103,34 @@ namespace Oxide.Plugins
 
         #region Public API: Map Markers & Team Helpers
 
+        [HookMethod("CreateMarker")]
         public string CreateMarker(string eventTag, Vector3 position, string label, float radius = 0f,
             string colorHex = "#FF4444", float alpha = 0.35f, string outlineHex = null)
         {
             string id = Guid.NewGuid().ToString("N");
-            var pair = new MarkerPair { Id = id, EventTag = eventTag ?? string.Empty };
+            var pair = new MarkerPair
+            {
+                Id = id,
+                EventTag = eventTag ?? string.Empty,
+                HasLabel = !string.IsNullOrEmpty(label),
+                HasRadius = radius > 0f
+            };
 
-            if (!string.IsNullOrEmpty(label))
+            if (pair.HasLabel)
             {
                 var vm = GameManager.server.CreateEntity(LabelMarkerPrefab, position) as VendingMachineMapMarker;
                 if (vm != null)
                 {
-                    vm.markerShopName = label;
                     vm.enabled = false;
                     vm.enableSaving = false;
                     vm.Spawn();
+                    vm.markerShopName = label;
+                    vm.SendNetworkUpdate();
                     pair.Label = vm;
                 }
             }
 
-            if (radius > 0f)
+            if (pair.HasRadius)
             {
                 var rad = GameManager.server.CreateEntity(VendingMarkerPrefab, position) as MapMarkerGenericRadius;
                 if (rad != null)
@@ -1098,6 +1147,7 @@ namespace Oxide.Plugins
                     rad.enableSaving = false;
                     rad.Spawn();
                     rad.SendUpdate();
+                    rad.SendNetworkUpdate();
                     pair.Radius = rad;
                 }
             }
@@ -1106,9 +1156,17 @@ namespace Oxide.Plugins
             return id;
         }
 
+        [HookMethod("UpdateMarker")]
         public bool UpdateMarker(string markerId, Vector3 position, string label = null)
         {
             if (string.IsNullOrEmpty(markerId) || !markers.TryGetValue(markerId, out MarkerPair pair)) return false;
+
+            if ((pair.HasLabel && (pair.Label == null || pair.Label.IsDestroyed))
+                || (pair.HasRadius && (pair.Radius == null || pair.Radius.IsDestroyed)))
+            {
+                RemoveMarker(markerId);
+                return false;
+            }
 
             if (pair.Label != null && !pair.Label.IsDestroyed)
             {
@@ -1121,11 +1179,13 @@ namespace Oxide.Plugins
             {
                 pair.Radius.transform.position = position;
                 pair.Radius.SendUpdate();
+                pair.Radius.SendNetworkUpdate();
             }
 
             return true;
         }
 
+        [HookMethod("RemoveMarker")]
         public void RemoveMarker(string markerId)
         {
             if (string.IsNullOrEmpty(markerId) || !markers.TryGetValue(markerId, out MarkerPair pair)) return;
@@ -1133,6 +1193,7 @@ namespace Oxide.Plugins
             KillMarkerPair(pair);
         }
 
+        [HookMethod("RemoveMarkersByEvent")]
         public void RemoveMarkersByEvent(string eventTag)
         {
             if (string.IsNullOrEmpty(eventTag) || markers.Count == 0) return;
@@ -1159,6 +1220,7 @@ namespace Oxide.Plugins
             if (pair.Radius != null && !pair.Radius.IsDestroyed) pair.Radius.Kill();
         }
 
+        [HookMethod("GetCurrentTeamMembers")]
         public HashSet<ulong> GetCurrentTeamMembers(ulong ownerId)
         {
             var members = new HashSet<ulong>();
@@ -1176,6 +1238,7 @@ namespace Oxide.Plugins
             return members;
         }
 
+        [HookMethod("IsCurrentTeamMember")]
         public bool IsCurrentTeamMember(ulong ownerId, ulong playerId)
         {
             if (ownerId == 0 || playerId == 0) return false;

@@ -466,6 +466,7 @@ namespace Oxide.Plugins
 
         #region Public Interop APIs
 
+        [HookMethod("IsSpawningRewards")]
         public bool IsSpawningRewards()
         {
             return spawningRewards;
@@ -1475,22 +1476,24 @@ namespace Oxide.Plugins
                 s.MarkerId = null;
             }
 
-            if (string.IsNullOrEmpty(s.MarkerId))
+            if (!string.IsNullOrEmpty(s.MarkerId))
             {
-                s.MarkerId = EventCore?.Call(
-                    "CreateMarker",
-                    EventTag,
-                    eventCenter,
-                    label,
-                    settings.Layout.Radius / 150f,
-                    settings.Marker.ColorHex,
-                    settings.Marker.Alpha,
-                    settings.Marker.OutlineHex) as string;
+                if (EventCore?.Call("UpdateMarker", s.MarkerId, eventCenter, label) is bool ok && ok)
+                {
+                    return;
+                }
+                s.MarkerId = null;
             }
-            else
-            {
-                EventCore?.Call("UpdateMarker", s.MarkerId, eventCenter, label);
-            }
+
+            s.MarkerId = EventCore?.Call(
+                "CreateMarker",
+                EventTag,
+                eventCenter,
+                label,
+                settings.Layout.Radius / 150f,
+                settings.Marker.ColorHex,
+                settings.Marker.Alpha,
+                settings.Marker.OutlineHex) as string;
         }
 
         private void UpdateMemberUi(ActiveSession s)

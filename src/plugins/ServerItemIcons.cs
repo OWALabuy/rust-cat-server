@@ -548,6 +548,7 @@ namespace Oxide.Plugins
             return true;
         }
 
+        [HookMethod("GetIcon")]
         private string GetIcon(string shortname, ulong skin)
         {
             uint crc = Lookup(shortname, skin);

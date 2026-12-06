@@ -605,16 +605,19 @@ namespace Oxide.Plugins
 
         #region Public Interop APIs (Called by ServerMenu)
 
+        [HookMethod("IsServerMenuAvailable")]
         public bool IsServerMenuAvailable()
         {
             return ready && settings != null && settings.Enabled;
         }
 
+        [HookMethod("IsEventGiftAvailable")]
         public bool IsEventGiftAvailable()
         {
             return ready && settings != null && settings.Enabled && GetVisibleEvents(0UL, DateTime.UtcNow).Count > 0;
         }
 
+        [HookMethod("GetEventGiftCount")]
         public int GetEventGiftCount(BasePlayer player)
         {
             if (!ready || settings == null || !settings.Enabled || player == null || player.IsNpc) return 0;
@@ -630,6 +633,7 @@ namespace Oxide.Plugins
             return count;
         }
 
+        [HookMethod("OpenEventGift")]
         public void OpenEventGift(BasePlayer player)
         {
             if (!ready || settings == null || !settings.Enabled || player == null || player.IsNpc || !player.IsConnected) return;

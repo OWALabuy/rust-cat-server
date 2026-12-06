@@ -3537,22 +3537,24 @@ namespace Oxide.Plugins
                 run.MarkerId = null;
             }
 
-            if (string.IsNullOrEmpty(run.MarkerId))
+            if (!string.IsNullOrEmpty(run.MarkerId))
             {
-                run.MarkerId = EventCore?.Call(
-                    "CreateMarker",
-                    EventTag,
-                    pos,
-                    label,
-                    settings.Marker.Radius,
-                    settings.Marker.ColorHex,
-                    settings.Marker.Alpha,
-                    settings.Marker.OutlineHex) as string;
+                if (EventCore?.Call("UpdateMarker", run.MarkerId, pos, label) is bool ok && ok)
+                {
+                    return;
+                }
+                run.MarkerId = null;
             }
-            else
-            {
-                EventCore?.Call("UpdateMarker", run.MarkerId, pos, label);
-            }
+
+            run.MarkerId = EventCore?.Call(
+                "CreateMarker",
+                EventTag,
+                pos,
+                label,
+                settings.Marker.Radius,
+                settings.Marker.ColorHex,
+                settings.Marker.Alpha,
+                settings.Marker.OutlineHex) as string;
         }
 
         private string BuildMarkerLabel(ActiveConvoy run)

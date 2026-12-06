@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Reflection;
 using Newtonsoft.Json;
 using Oxide.Core;
+using Oxide.Core.Plugins;
 using UnityEngine;
 
 namespace Oxide.Plugins
@@ -672,6 +673,7 @@ namespace Oxide.Plugins
             return true;
         }
 
+        [HookMethod("GetServerMenuState")]
         private object GetServerMenuState(BasePlayer player)
         {
             if (player == null || !player.IsConnected || player.IsNpc || !serverReady ||
@@ -687,6 +689,7 @@ namespace Oxide.Plugins
             };
         }
 
+        [HookMethod("SetServerMenuStowTime")]
         private bool SetServerMenuStowTime(BasePlayer player, string value)
         {
             if (GetServerMenuState(player) == null)

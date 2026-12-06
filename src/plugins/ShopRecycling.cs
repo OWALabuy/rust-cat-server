@@ -344,6 +344,7 @@ namespace Oxide.Plugins
         #region Public API (GUIShop Integration)
 
         // Called by GUIShop for items in SafeRecyclingItems / RequireExactIdentity.
+        [HookMethod("SellSingle")]
         private string SellSingle(BasePlayer player, string shopKey, string itemKey, int amount)
         {
             string accessError = CheckPlayer(player);
@@ -397,6 +398,7 @@ namespace Oxide.Plugins
         }
 
         // Called by GUIShop to show sellable count in the shop UI.
+        [HookMethod("CountSellable")]
         private int CountSellable(BasePlayer player, string itemKey)
         {
             if (CheckPlayer(player) != null) return 0;

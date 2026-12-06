@@ -379,11 +379,13 @@ namespace Oxide.Plugins
 
         #region Public Cross-Plugin API (Preserved Contracts)
 
+        [HookMethod("IsRewardReady")]
         public bool IsRewardReady()
         {
             return ready && settings != null && settings.Enabled && EventCore != null && EventCore.IsLoaded;
         }
 
+        [HookMethod("CreateSignal")]
         public Item CreateSignal(string tierKey)
         {
             if (string.IsNullOrEmpty(tierKey) || settings?.Tiers == null) return null;
@@ -396,11 +398,13 @@ namespace Oxide.Plugins
             return item;
         }
 
+        [HookMethod("IsSpawningRewards")]
         public bool IsSpawningRewards()
         {
             return settlingBattle != null;
         }
 
+        [HookMethod("OwnsEntity")]
         public bool OwnsEntity(BaseEntity entity)
         {
             if (entity?.net == null) return false;
@@ -415,11 +419,13 @@ namespace Oxide.Plugins
             return lootInfo != null && lootInfo.TryGetValue("eventTag", out object tag) && tag as string == EventTag;
         }
 
+        [HookMethod("OwnsDamage")]
         public bool OwnsDamage(HitInfo hit)
         {
             return ResolveSourceBattle(hit) != null;
         }
 
+        [HookMethod("CatalystRewardSource")]
         public string CatalystRewardSource(LootContainer crate)
         {
             if (!ready || crate == null || crate.IsDestroyed || crate.net == null || crate.PrefabName != CratePrefab)

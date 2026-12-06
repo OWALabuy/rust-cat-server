@@ -1694,8 +1694,10 @@ namespace Oxide.Plugins
             return def.ItemId;
         }
 
+        [HookMethod("CanShopBuy")]
         private bool CanShopBuy(string shortname, ulong skin) => ShopMedicineId(shortname, skin) != null;
 
+        [HookMethod("CreateShopItem")]
         private Item CreateShopItem(string shortname, ulong skin)
         {
             string id = ShopMedicineId(shortname, skin);
@@ -1706,6 +1708,7 @@ namespace Oxide.Plugins
             return null;
         }
 
+        [HookMethod("IsShopItem")]
         private bool IsShopItem(Item actual, string shortname, ulong skin)
         {
             string id = ShopMedicineId(shortname, skin);
@@ -1729,6 +1732,7 @@ namespace Oxide.Plugins
             return actual.name == def.DisplayName || actual.name == SmokingDisplayName(actual, def, smoke);
         }
 
+        [HookMethod("GetShopConditionFactor")]
         private double GetShopConditionFactor(Item actual, string shortname, ulong skin)
         {
             if (!IsShopItem(actual, shortname, skin)) return -1d;
@@ -4080,6 +4084,7 @@ namespace Oxide.Plugins
         }
 
         // Reserved hook for future XP plugin
+        [HookMethod("IsZaoDrugDeathExperienceExempt")]
         private bool IsZaoDrugDeathExperienceExempt(BasePlayer player, HitInfo info)
         {
             return ready && player != null && info != null &&
@@ -4661,6 +4666,7 @@ namespace Oxide.Plugins
         }
 
         // Cross-plugin API called by HeliChallenge & TankChallenge
+        [HookMethod("ApplyBossCatalyst")]
         private bool ApplyBossCatalyst(LootContainer crate, string source, string eventId)
         {
             if (!ready || crate?.net == null || crate.IsDestroyed || crate.inventory == null) return false;

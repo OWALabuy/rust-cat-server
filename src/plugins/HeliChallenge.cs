@@ -476,6 +476,7 @@ namespace Oxide.Plugins
 
         #region Public Cross-Plugin API (Preserved Contracts)
 
+        [HookMethod("CreateSignal")]
         public Item CreateSignal(string tierKey)
         {
             if (string.IsNullOrEmpty(tierKey) || settings?.Tiers == null) return null;
@@ -488,16 +489,19 @@ namespace Oxide.Plugins
             return item;
         }
 
+        [HookMethod("IsRewardReady")]
         public bool IsRewardReady()
         {
             return ready && settings != null && settings.Enabled && data != null && skinToTier.Count == TierOrder.Length;
         }
 
+        [HookMethod("IsSpawningRewards")]
         public bool IsSpawningRewards()
         {
             return settlingCrash != null;
         }
 
+        [HookMethod("CatalystRewardSource")]
         public string CatalystRewardSource(LootContainer crate)
         {
             if (!ready || crate == null || crate.IsDestroyed || crate.inventory == null) return null;
@@ -513,11 +517,13 @@ namespace Oxide.Plugins
             return sourceId;
         }
 
+        [HookMethod("EventIntegrationVersion")]
         public int EventIntegrationVersion()
         {
             return 1;
         }
 
+        [HookMethod("EventLootUsesVanilla")]
         public bool EventLootUsesVanilla(string tierKey)
         {
             return !string.IsNullOrEmpty(tierKey)

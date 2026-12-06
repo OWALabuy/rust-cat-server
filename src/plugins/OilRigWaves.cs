@@ -875,6 +875,7 @@ namespace Oxide.Plugins
 
         #region Unified Activity Card API (Replaces OilRigCards)
 
+        [HookMethod("IsReady")]
         public bool IsReady()
         {
             return ready && settings != null && settings.Cards != null && settings.Cards.Enabled;
@@ -887,12 +888,14 @@ namespace Oxide.Plugins
                 : DefaultCardSkins();
         }
 
+        [HookMethod("IdentifyCard")]
         public string IdentifyCard(Item item)
         {
             if (item?.info == null || item.info.shortname != CardShortname || item.skin == 0) return null;
             return skinToTier.TryGetValue(item.skin, out string tier) ? tier : null;
         }
 
+        [HookMethod("CreateCard")]
         public Item CreateCard(string tier)
         {
             if (!IsReady() || string.IsNullOrEmpty(tier)) return null;
@@ -909,6 +912,7 @@ namespace Oxide.Plugins
             return item;
         }
 
+        [HookMethod("ApplyBossCard")]
         public Dictionary<string, object> ApplyBossCard(LootContainer crate, string source)
         {
             if (!IsReady() || !settings.Cards.EnableBossAdapter) return CardReply(true, string.Empty, "disabled");
@@ -923,6 +927,7 @@ namespace Oxide.Plugins
             return RollAndInsertCardOnce(crate, source, null);
         }
 
+        [HookMethod("RegisterEventCrate")]
         public Dictionary<string, object> RegisterEventCrate(LootContainer crate, string eventId, string source, string difficulty)
         {
             if (!IsReady()) return CardReply(false, "Card system not ready");
@@ -942,6 +947,7 @@ namespace Oxide.Plugins
             return CardReply(true, string.Empty, "registered");
         }
 
+        [HookMethod("FinalizeEventCrate")]
         public Dictionary<string, object> FinalizeEventCrate(LootContainer crate)
         {
             if (!IsReady()) return CardReply(false, "Card system not ready");
@@ -955,6 +961,7 @@ namespace Oxide.Plugins
             return RollAndInsertCardOnce(crate, reg.Source, reg.Difficulty);
         }
 
+        [HookMethod("CancelEventCrate")]
         public Dictionary<string, object> CancelEventCrate(LootContainer crate, string eventId)
         {
             if (crate?.net != null && pendingCardCrates.TryGetValue(crate.net.ID.Value, out RegisteredCardCrate reg)
@@ -965,6 +972,7 @@ namespace Oxide.Plugins
             return CardReply(true, string.Empty, "cancelled");
         }
 
+        [HookMethod("ReleaseEventCrate")]
         public Dictionary<string, object> ReleaseEventCrate(LootContainer crate, string eventId)
         {
             return CancelEventCrate(crate, eventId);
