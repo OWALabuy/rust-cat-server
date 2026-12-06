@@ -108,9 +108,12 @@ namespace Oxide.Plugins
             public uint TargetColour;
             public Queue<BuildingBlock> Queue;
             public Timer StepTimer;
+            public int TotalCount;
             public int DoneCount;
             public int MissingMaterials;
+            public int CoolingDown;
             public int Skipped;
+            public readonly Dictionary<int, int> SpentCosts = new Dictionary<int, int>();
         }
 
         private static Dictionary<string, List<SkinOption>> DefaultSkins()
@@ -184,7 +187,7 @@ namespace Oxide.Plugins
                 ["RepairButton"] = "Batch Repair (TC)",
                 ["RepairQuoteButton"] = "Repair Quote",
                 ["RepairPreview"] = "Repair {0} blocks (cooling down: {1}). Cost: {2}",
-                ["RepairDone"] = "Repaired {0} blocks (missing materials: {1}, skipped: {2}).",
+                ["RepairDone"] = "Repaired {0} blocks (missing: {1}, cooling: {2}, skipped: {3}). Spent: {4}.",
                 ["NoRepairBlocks"] = "No damaged owned blocks ready to repair (cooling down: {0}).",
                 ["Collapse"] = "Collapse",
                 ["Expand"] = "Building Menu",
@@ -214,10 +217,11 @@ namespace Oxide.Plugins
                 ["Busy"] = "This building already has a maintenance job running.",
                 ["SkinUnavailable"] = "You do not own that building skin.",
                 ["NoBlocks"] = "No eligible blocks to update.",
+                ["Running"] = "Processing {0} blocks... keep the cupboard open.",
                 ["Cancelled"] = "Maintenance stopped early. Completed {0} blocks.",
                 ["AccessChanged"] = "Access or cupboard changed; job stopped after {0} blocks.",
                 ["Error"] = "Operation failed; try again.",
-                ["UpgradeDone"] = "Upgraded {0} blocks (missing materials: {1}, skipped: {2}).",
+                ["UpgradeDone"] = "Upgraded {0} blocks (missing: {1}, skipped: {2}). Spent: {3}.",
                 ["ReskinDone"] = "Reskinned {0} blocks (skipped: {1}).",
                 ["WoodItem"] = "Wood",
                 ["StoneItem"] = "Stone",
@@ -234,7 +238,7 @@ namespace Oxide.Plugins
                 ["RepairButton"] = "批量维修（扣领地柜）",
                 ["RepairQuoteButton"] = "维修报价",
                 ["RepairPreview"] = "可维修 {0} 块（攻击冷却中 {1} 块），预计消耗：{2}",
-                ["RepairDone"] = "维修完成：成功 {0} 块（缺料 {1}，跳过 {2}）。",
+                ["RepairDone"] = "维修完成：成功 {0} 块（缺料 {1}，冷却 {2}，跳过 {3}），消耗：{4}。",
                 ["NoRepairBlocks"] = "当前没有可维修的己方受损建筑块（冷却中 {0} 块）。",
                 ["Collapse"] = "收起",
                 ["Expand"] = "建筑批量面板",
@@ -264,10 +268,11 @@ namespace Oxide.Plugins
                 ["Busy"] = "该建筑正在执行批量任务，请等待完成。",
                 ["SkinUnavailable"] = "你尚未拥有该建筑皮肤。",
                 ["NoBlocks"] = "没有需要变更的建筑块。",
+                ["Running"] = "正在处理 {0} 块，请保持领地柜打开...",
                 ["Cancelled"] = "任务已中断，已完成 {0} 块。",
                 ["AccessChanged"] = "权限或领地柜状态变化，已完成 {0} 块后停止。",
                 ["Error"] = "执行异常，请重试。",
-                ["UpgradeDone"] = "升级完成：成功 {0} 块（缺料 {1}，跳过 {2}）。",
+                ["UpgradeDone"] = "升级完成：成功 {0} 块（缺料 {1}，跳过 {2}），消耗：{3}。",
                 ["ReskinDone"] = "换皮完成：成功 {0} 块（跳过 {1}）。",
                 ["WoodItem"] = "木头",
                 ["StoneItem"] = "石头",
@@ -620,24 +625,35 @@ namespace Oxide.Plugins
 
             HashSet<ulong> team = GetAllowedOwners(player);
             var eligible = new List<BuildingBlock>();
+            int coolingCount = 0;
 
             for (int i = 0; i < blocks.Count; i++)
             {
                 BuildingBlock block = blocks[i];
                 if (!IsBlockEligibleOwner(block, building, tc, team)) continue;
 
-                bool match = kind == JobKind.Repair
-                    ? (IsRepairDamaged(block) && !IsRepairCoolingDown(block))
-                    : (kind == JobKind.Upgrade
-                        ? IsUpgradeEligible(block, targetGrade, targetSkin)
-                        : IsReskinEligible(block, targetGrade, targetSkin, targetColour));
+                if (kind == JobKind.Repair)
+                {
+                    if (!IsRepairDamaged(block)) continue;
+                    if (IsRepairCoolingDown(block))
+                    {
+                        coolingCount++;
+                        continue;
+                    }
+                    eligible.Add(block);
+                    continue;
+                }
+
+                bool match = kind == JobKind.Upgrade
+                    ? IsUpgradeEligible(block, targetGrade, targetSkin)
+                    : IsReskinEligible(block, targetGrade, targetSkin, targetColour);
 
                 if (match) eligible.Add(block);
             }
 
             if (eligible.Count == 0)
             {
-                state.Notice = kind == JobKind.Repair ? Msg(player, "NoRepairBlocks", 0) : Msg(player, "NoBlocks");
+                state.Notice = kind == JobKind.Repair ? Msg(player, "NoRepairBlocks", coolingCount) : Msg(player, "NoBlocks");
                 RenderPanel(player, state);
                 return;
             }
@@ -657,6 +673,8 @@ namespace Oxide.Plugins
                 TargetGrade = targetGrade,
                 TargetSkin = targetSkin,
                 TargetColour = targetColour,
+                TotalCount = eligible.Count,
+                CoolingDown = coolingCount,
                 Queue = new Queue<BuildingBlock>(eligible)
             };
 
@@ -664,6 +682,12 @@ namespace Oxide.Plugins
             jobsByPlayer[player.userID] = job;
             job.StepTimer = timer.Every(settings.BatchDelaySeconds, () => StepJob(job));
             StepJob(job);
+
+            if (jobsByPlayer.TryGetValue(player.userID, out ActiveJob stillRunning) && ReferenceEquals(stillRunning, job))
+            {
+                state.Notice = Msg(player, "Running", job.TotalCount);
+                RenderPanel(player, state);
+            }
         }
 
         private void StepJob(ActiveJob job)
@@ -756,6 +780,7 @@ namespace Oxide.Plugins
                 block.ResetUpkeepTime();
                 block.SendNetworkUpdateImmediate();
                 DestroyEscrow(escrow);
+                AddCostMap(job.SpentCosts, cost);
                 job.DoneCount++;
             }
             catch (Exception ex)
@@ -786,9 +811,14 @@ namespace Oxide.Plugins
 
         private void ProcessRepairBlock(ActiveJob job, BuildingBlock block)
         {
-            if (!IsRepairDamaged(block) || IsRepairCoolingDown(block))
+            if (!IsRepairDamaged(block))
             {
                 job.Skipped++;
+                return;
+            }
+            if (IsRepairCoolingDown(block))
+            {
+                job.CoolingDown++;
                 return;
             }
 
@@ -818,6 +848,7 @@ namespace Oxide.Plugins
                 block.health = block.MaxHealth();
                 block.SendNetworkUpdateImmediate();
                 DestroyEscrow(escrow);
+                AddCostMap(job.SpentCosts, cost);
                 job.DoneCount++;
             }
             catch (Exception ex)
@@ -830,10 +861,13 @@ namespace Oxide.Plugins
 
         private void FinishJob(ActiveJob job)
         {
+            ReleaseJob(job);
+            if (job == null) return;
+
             string summary;
             if (job.Kind == JobKind.Upgrade)
             {
-                summary = Msg(job.Player, "UpgradeDone", job.DoneCount, job.MissingMaterials, job.Skipped);
+                summary = Msg(job.Player, "UpgradeDone", job.DoneCount, job.MissingMaterials, job.Skipped, FormatCosts(job.Player, job.SpentCosts));
             }
             else if (job.Kind == JobKind.Reskin)
             {
@@ -841,36 +875,42 @@ namespace Oxide.Plugins
             }
             else
             {
-                summary = Msg(job.Player, "RepairDone", job.DoneCount, job.MissingMaterials, job.Skipped);
+                summary = Msg(job.Player, "RepairDone", job.DoneCount, job.MissingMaterials, job.CoolingDown, job.Skipped, FormatCosts(job.Player, job.SpentCosts));
             }
 
-            CleanupJob(job, summary);
+            NotifyJobResult(job, summary);
         }
 
         private void CancelJob(ActiveJob job, string notice)
         {
-            CleanupJob(job, notice);
+            ReleaseJob(job);
+            NotifyJobResult(job, notice);
         }
 
-        private void CleanupJob(ActiveJob job, string notice)
+        private void ReleaseJob(ActiveJob job)
         {
             if (job == null) return;
             job.StepTimer?.Destroy();
             job.StepTimer = null;
 
-            jobsByBuilding.Remove(job.BuildingId);
-            if (job.Player != null)
+            if (jobsByBuilding.TryGetValue(job.BuildingId, out ActiveJob buildingJob) && ReferenceEquals(buildingJob, job))
+            {
+                jobsByBuilding.Remove(job.BuildingId);
+            }
+            if (job.Player != null && jobsByPlayer.TryGetValue(job.Player.userID, out ActiveJob playerJob) && ReferenceEquals(playerJob, job))
             {
                 jobsByPlayer.Remove(job.Player.userID);
-                if (!string.IsNullOrEmpty(notice))
-                {
-                    SendReply(job.Player, notice);
-                    if (uiStates.TryGetValue(job.Player.userID, out PlayerUiState state) && state.Cupboard == job.Cupboard)
-                    {
-                        state.Notice = notice;
-                        if (HasAccess(job.Player, job.Cupboard, true)) RenderPanel(job.Player, state);
-                    }
-                }
+            }
+        }
+
+        private void NotifyJobResult(ActiveJob job, string notice)
+        {
+            if (job?.Player == null || string.IsNullOrEmpty(notice)) return;
+            SendReply(job.Player, notice);
+            if (uiStates.TryGetValue(job.Player.userID, out PlayerUiState state) && state.Cupboard == job.Cupboard)
+            {
+                state.Notice = notice;
+                if (HasAccess(job.Player, job.Cupboard, true)) RenderPanel(job.Player, state);
             }
         }
 
@@ -1216,6 +1256,17 @@ namespace Oxide.Plugins
             var map = new Dictionary<int, int>();
             AccumulateCost(map, amounts);
             return map;
+        }
+
+        private static void AddCostMap(Dictionary<int, int> totals, Dictionary<int, int> delta)
+        {
+            if (totals == null || delta == null) return;
+            foreach (KeyValuePair<int, int> pair in delta)
+            {
+                if (pair.Value <= 0) continue;
+                totals.TryGetValue(pair.Key, out int cur);
+                totals[pair.Key] = cur + pair.Value;
+            }
         }
 
         private static bool CanCupboardPay(BuildingPrivlidge tc, Dictionary<int, int> cost)
