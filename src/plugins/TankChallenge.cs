@@ -56,6 +56,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, Battle> auxEntityToBattle = new Dictionary<ulong, Battle>();
         private readonly Dictionary<ulong, HashSet<ulong>> npcLoadoutUids = new Dictionary<ulong, HashSet<ulong>>();
         private readonly Dictionary<ulong, Battle> openCatalystCrates = new Dictionary<ulong, Battle>();
+        private readonly HashSet<ulong> queuedSignals = new HashSet<ulong>();
 
         private Battle settlingBattle;
         private Battle convertingCorpseBattle;
@@ -298,6 +299,7 @@ namespace Oxide.Plugins
             auxEntityToBattle.Clear();
             npcLoadoutUids.Clear();
             openCatalystCrates.Clear();
+            queuedSignals.Clear();
             settlingBattle = null;
             convertingCorpseBattle = null;
 
@@ -559,21 +561,36 @@ namespace Oxide.Plugins
         {
             if (player == null || entity == null) return;
             SupplySignal signal = entity as SupplySignal;
-            if (signal == null || !skinToTier.TryGetValue(signal.skinID, out string tierKey)) return;
-
-            Vector3 throwPos = player.transform.position;
-            signal.CancelInvoke();
-            signal.Kill();
-
-            string error = ValidateSummon(player, tierKey, throwPos, out Vector3 landing, out List<Vector3> patrol);
-            if (error != null)
-            {
-                RefundSignalImmediateOrQueue(player.userID, tierKey);
-                SendReply(player, $"无法召唤坦克，坦克烟已退回：{error}");
+            if (signal == null || signal.IsDestroyed || signal.net == null || !skinToTier.TryGetValue(signal.skinID, out string tierKey))
                 return;
-            }
 
-            StartBattle(player, tierKey, throwPos, landing, patrol, false);
+            // Cancel vanilla supply drop immediately, then validate/refund on NextTick after Rust consumes the thrown item.
+            signal.CancelInvoke();
+            ulong signalId = signal.net.ID.Value;
+            if (!queuedSignals.Add(signalId)) return;
+            Vector3 throwPos = player.transform.position;
+
+            NextTick(() =>
+            {
+                queuedSignals.Remove(signalId);
+                if (signal != null && !signal.IsDestroyed)
+                {
+                    signal.CancelInvoke();
+                    signal.Kill();
+                }
+
+                string error = ValidateSummon(player, tierKey, throwPos, out Vector3 landing, out List<Vector3> patrol);
+                if (error != null)
+                {
+                    Puts($"坦克召唤被拒绝：player={player.displayName}({player.userID}) tier={tierKey} pos={throwPos} reason={error}");
+                    RefundSignalImmediateOrQueue(player.userID, tierKey);
+                    SendReply(player, $"无法召唤坦克，坦克烟已退回：{error}");
+                    return;
+                }
+
+                Puts($"坦克召唤已接受：player={player.displayName}({player.userID}) tier={tierKey} landing={landing} waypoints={patrol.Count}");
+                StartBattle(player, tierKey, throwPos, landing, patrol, false);
+            });
         }
 
         private string ValidateSummon(BasePlayer player, string tierKey, Vector3 center, out Vector3 landing, out List<Vector3> patrol)
@@ -632,7 +649,7 @@ namespace Oxide.Plugins
             patrol = null;
 
             const int angleSamples = 24;
-            float[] radii = { 45f, 55f, 38f };
+            float[] radii = { 25f, 35f, 45f, 55f, 18f, 65f };
 
             for (int rIdx = 0; rIdx < radii.Length; rIdx++)
             {
@@ -661,47 +678,43 @@ namespace Oxide.Plugins
         private List<Vector3> BuildPatrolLoop(Vector3 center, Vector3 landing)
         {
             var points = new List<Vector3> { landing };
-            float maxDist = settings.ArenaRadius - 12f;
+            float maxDist = settings.ArenaRadius - 10f;
 
-            // Try building a clean 3-4 point triangle/square around landing within arena.
             Vector3 toCenter = new Vector3(center.x - landing.x, 0f, center.z - landing.z);
-            Vector3 forward = toCenter.sqrMagnitude > 1f ? toCenter.normalized : Vector3.forward;
-            Vector3 right = new Vector3(-forward.z, 0f, forward.x);
+            float baseAngle = toCenter.sqrMagnitude > 1f
+                ? Mathf.Atan2(toCenter.z, toCenter.x)
+                : 0f;
 
-            Vector3[] offsets =
+            // Sample 8 radial directions around landing at 22m and 16m so clearings of any shape work.
+            float[] distances = { 24f, 16f };
+            for (int dIdx = 0; dIdx < distances.Length && points.Count < 4; dIdx++)
             {
-                forward * 28f + right * 18f,
-                forward * 34f - right * 18f,
-                right * 26f,
-                -right * 26f,
-                forward * 24f
-            };
+                float dist = distances[dIdx];
+                for (int i = 0; i < 8 && points.Count < 4; i++)
+                {
+                    float angle = baseAngle + i * (Mathf.PI * 0.25f);
+                    Vector3 candidate = new Vector3(
+                        landing.x + Mathf.Cos(angle) * dist,
+                        landing.y,
+                        landing.z + Mathf.Sin(angle) * dist);
+                    if (FlatDistance(candidate, center) > maxDist) continue;
+                    if (!IsValidTankPoint(candidate, out Vector3 ground)) continue;
 
-            foreach (Vector3 off in offsets)
-            {
-                if (points.Count >= 4) break;
-                Vector3 candidate = landing + off;
-                if (FlatDistance(candidate, center) > maxDist) continue;
-                if (!IsValidTankPoint(candidate, out Vector3 ground)) continue;
+                    Vector3 prev = points[points.Count - 1];
+                    if (FlatDistance(prev, ground) < 10f) continue;
+                    if (!IsSegmentClear(prev, ground)) continue;
 
-                Vector3 prev = points[points.Count - 1];
-                if (FlatDistance(prev, ground) < 12f) continue;
-                if (!IsSegmentClear(prev, ground)) continue;
-
-                points.Add(ground);
+                    points.Add(ground);
+                }
             }
 
-            if (points.Count >= 2 && IsSegmentClear(points[points.Count - 1], points[0]))
-            {
-                return points;
-            }
             return points.Count >= 2 ? points : null;
         }
 
         private static bool IsSegmentClear(Vector3 a, Vector3 b)
         {
             float dist = FlatDistance(a, b);
-            int steps = Math.Max(2, Mathf.CeilToInt(dist / 4f));
+            int steps = Math.Max(2, Mathf.CeilToInt(dist / 5f));
             for (int i = 1; i < steps; i++)
             {
                 Vector3 p = Vector3.Lerp(a, b, i / (float)steps);
@@ -721,14 +734,18 @@ namespace Oxide.Plugins
             float y = TerrainMeta.HeightMap.GetHeight(pos);
             ground = new Vector3(pos.x, y, pos.z);
 
-            if (WaterLevel.Test(ground + Vector3.up * 0.25f, true, true)) return false;
+            if (TerrainMeta.WaterMap != null && TerrainMeta.WaterMap.GetHeight(ground) > ground.y - 0.3f)
+                return false;
+            if (WaterLevel.Test(ground + Vector3.up * 0.25f, true, false))
+                return false;
 
             Vector3 normal = TerrainMeta.HeightMap.GetNormal(ground);
             if (Vector3.Angle(normal, Vector3.up) > 25f) return false;
 
-            // Check clearance for Bradley footprint (~4.5m half-extent).
-            int blockMask = LayerMask.GetMask("Construction", "Deployed", "Tree", "World", "Prevent Building", "Vehicle World");
-            if (Physics.CheckBox(ground + Vector3.up * 2.2f, new Vector3(3.2f, 1.8f, 3.8f), Quaternion.identity, blockMask))
+            // Ignore trigger colliders (monument/road/TC triggers) and align box to terrain normal so slopes don't clip.
+            int blockMask = LayerMask.GetMask("Construction", "Deployed", "Tree", "World", "Vehicle World");
+            Quaternion orient = Quaternion.FromToRotation(Vector3.up, normal);
+            if (Physics.CheckBox(ground + normal * 2.3f, new Vector3(2.8f, 1.4f, 3.4f), orient, blockMask, QueryTriggerInteraction.Ignore))
             {
                 return false;
             }
@@ -830,7 +847,8 @@ namespace Oxide.Plugins
                 return;
             }
 
-            tank.DoAI = false;
+            // Keep DoAI = true so BradleyAPC.DoSimpleAI invokes OnBradleyApcThink (which replaces native AI cleanly).
+            tank.DoAI = true;
             tank.ScientistSpawnCount = 0;
             tank.ScientistSpawns = new List<BradleyAPC.ScientistSpawnGroup>();
             tank.maxCratesToSpawn = battle.CrateCount;
@@ -1082,6 +1100,11 @@ namespace Oxide.Plugins
 
         private void StepDescent(Battle battle, BradleyAPC tank)
         {
+            tank.throttle = 0f;
+            tank.turning = 0f;
+            MainGunTargetField?.SetValue(tank, null);
+            tank.targetList.Clear();
+
             Rigidbody body = tank.myRigidBody;
             if (body == null) return;
 
@@ -1152,7 +1175,7 @@ namespace Oxide.Plugins
                 {
                     battle.NextObstacleCheckAt = now + 0.5f;
                     int mask = LayerMask.GetMask("Construction", "Deployed", "Tree", "World");
-                    if (Physics.Raycast(pos + Vector3.up * 1.5f, tank.transform.forward, 6f, mask))
+                    if (Physics.Raycast(pos + Vector3.up * 1.5f, tank.transform.forward, 6f, mask, QueryTriggerInteraction.Ignore))
                     {
                         battle.ReverseUntil = now + 1.5f;
                         battle.PatrolIndex = (battle.PatrolIndex + 1) % battle.PatrolWaypoints.Count;
@@ -1177,18 +1200,19 @@ namespace Oxide.Plugins
                     if (speed > speedLimit) tank.ApplyBrakes(1f);
                 }
 
-                tank.DoPhysicsMove();
                 if (tank.impactDamager != null) tank.impactDamager.damageEnabled = false;
             }
 
-            // Aim and fire at live team targets.
+            // Aim at live team targets; BradleyAPC.FixedUpdate executes DoPhysicsMove() and DoWeapons() right after DoSimpleAI().
+            if (battle.IsTest)
+            {
+                MainGunTargetField?.SetValue(tank, null);
+                tank.targetList.Clear();
+                return;
+            }
             BaseCombatEntity target = tank.targetList.Count > 0 ? tank.targetList[0].entity as BaseCombatEntity : null;
             MainGunTargetField?.SetValue(tank, target);
             tank.DoWeaponAiming();
-            if (!battle.IsTest)
-            {
-                tank.DoWeapons();
-            }
         }
 
         private static void DisableTriggers(BradleyAPC tank)
@@ -1508,7 +1532,7 @@ namespace Oxide.Plugins
                 if (!NavMesh.SamplePosition(raw, out NavMeshHit hit, 5f, NavMesh.AllAreas)) continue;
 
                 Vector3 p = hit.position;
-                if (WaterLevel.Test(p + Vector3.up * 0.25f, true, true)) continue;
+                if (WaterLevel.Test(p + Vector3.up * 0.25f, true, false)) continue;
                 if (TerrainMeta.HeightMap != null && Vector3.Angle(TerrainMeta.HeightMap.GetNormal(p), Vector3.up) > 35f) continue;
 
                 bool tooClose = false;

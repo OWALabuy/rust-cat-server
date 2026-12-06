@@ -40,6 +40,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<HelicopterTurret, ActiveFlight> turretToFlight = new Dictionary<HelicopterTurret, ActiveFlight>();
         private readonly List<CrashWindow> crashWindows = new List<CrashWindow>();
         private readonly HashSet<LootContainer> pendingCrates = new HashSet<LootContainer>();
+        private readonly HashSet<ulong> queuedSignals = new HashSet<ulong>();
         private CrashWindow settlingCrash;
 
         #region Config & Data Models
@@ -328,6 +329,7 @@ namespace Oxide.Plugins
             turretToFlight.Clear();
             crashWindows.Clear();
             pendingCrates.Clear();
+            queuedSignals.Clear();
 
             data = CreateFreshStore();
             dirty = true;
@@ -365,6 +367,7 @@ namespace Oxide.Plugins
                 EventCore?.Call("SetLootReady", crate);
             }
             pendingCrates.Clear();
+            queuedSignals.Clear();
 
             flights.Clear();
             turretToFlight.Clear();
@@ -644,28 +647,42 @@ namespace Oxide.Plugins
         {
             if (player == null || entity == null) return;
             SupplySignal signal = entity as SupplySignal;
-            if (signal == null || !skinToTier.TryGetValue(signal.skinID, out string tierKey)) return;
+            if (signal == null || signal.IsDestroyed || signal.net == null || !skinToTier.TryGetValue(signal.skinID, out string tierKey))
+                return;
 
+            // Cancel vanilla supply drop immediately, then validate/refund on NextTick after Rust consumes the thrown item.
             signal.CancelInvoke();
-            signal.Kill();
+            ulong signalId = signal.net.ID.Value;
+            if (!queuedSignals.Add(signalId)) return;
 
-            string rejectReason = ValidateSummon(player, tierKey);
-            if (rejectReason != null)
+            NextTick(() =>
             {
-                GiveSignals(player, tierKey, 1);
-                SendReply(player, Msg(player, "SummonRejected", rejectReason));
-                return;
-            }
+                queuedSignals.Remove(signalId);
+                if (signal != null && !signal.IsDestroyed)
+                {
+                    signal.CancelInvoke();
+                    signal.Kill();
+                }
 
-            if (!SummonHelicopter(player, tierKey))
-            {
-                GiveSignals(player, tierKey, 1);
-                SendReply(player, Msg(player, "SpawnFailed"));
-                return;
-            }
+                string rejectReason = ValidateSummon(player, tierKey);
+                if (rejectReason != null)
+                {
+                    Puts($"武直召唤被拒绝：player={player.displayName}({player.userID}) tier={tierKey} reason={rejectReason}");
+                    GiveSignals(player, tierKey, 1);
+                    SendReply(player, Msg(player, "SummonRejected", rejectReason));
+                    return;
+                }
 
-            TierConfig tier = settings.Tiers[tierKey];
-            SendReply(player, Msg(player, "Summoned", TierDisplayName(player, tier), tier.Crates));
+                if (!SummonHelicopter(player, tierKey))
+                {
+                    GiveSignals(player, tierKey, 1);
+                    SendReply(player, Msg(player, "SpawnFailed"));
+                    return;
+                }
+
+                TierConfig tier = settings.Tiers[tierKey];
+                SendReply(player, Msg(player, "Summoned", TierDisplayName(player, tier), tier.Crates));
+            });
         }
 
         private string ValidateSummon(BasePlayer player, string tierKey)
