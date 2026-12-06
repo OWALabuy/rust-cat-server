@@ -62,9 +62,12 @@
     "MinIntervalSeconds": 1800,
     "MaxIntervalSeconds": 3600,
     "IdleSeconds": 3000.0,
+    "CombatAbsenceSeconds": 600.0,
     "LootSeconds": 1200.0,
     "LootWarningSeconds": 120.0,
-    "BoundaryGraceSeconds": 30.0,
+    "HeliRecoverSeconds": 20.0,
+    "NpcRecoverSeconds": 15.0,
+    "DependencyGraceSeconds": 15.0,
     "PostFinishLootProtectSeconds": 1800.0,
     "FireLifetimeSeconds": 12.0
   },

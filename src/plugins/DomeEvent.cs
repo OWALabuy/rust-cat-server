@@ -31,9 +31,6 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin OilRigWaves;
 
-        [PluginReference]
-        private Plugin HeliChallenge;
-
         private static DomeEvent instance;
 
         private PluginConfig settings;
@@ -113,9 +110,12 @@ namespace Oxide.Plugins
             public int MinIntervalSeconds = 1800;
             public int MaxIntervalSeconds = 3600;
             public float IdleSeconds = 3000f;
+            public float CombatAbsenceSeconds = 600f;
             public float LootSeconds = 1200f;
             public float LootWarningSeconds = 120f;
-            public float BoundaryGraceSeconds = 30f;
+            public float HeliRecoverSeconds = 20f;
+            public float NpcRecoverSeconds = 15f;
+            public float DependencyGraceSeconds = 15f;
             public float PostFinishLootProtectSeconds = 1800f;
             public float FireLifetimeSeconds = 12f;
         }
@@ -186,11 +186,15 @@ namespace Oxide.Plugins
             public float AbsentUntilRt;
             public float LootUntilRt;
             public float HeliOutsideSinceRt;
+            public float LastHeliPullAt;
+            public float DepMissingSinceRt;
             public float LastMarkerAt;
             public string LastMarkerLabel;
             public string MarkerId;
             public bool LootWarned;
             public bool SettlingQueued;
+            public bool HeliDefeated;
+            public int SettleRetries;
             public ulong LastValidHeliAttacker;
 
             public HackableLockedCrate InsideBox;
@@ -199,6 +203,7 @@ namespace Oxide.Plugins
             public PatrolHelicopterAI HeliAi;
             public readonly List<LootContainer> HeliBoxes = new List<LootContainer>();
             public readonly Dictionary<ulong, ScientistNPC> Npcs = new Dictionary<ulong, ScientistNPC>();
+            public readonly Dictionary<ulong, Vector3> NpcHomes = new Dictionary<ulong, Vector3>();
             public readonly Dictionary<ulong, float> NpcOutsideSince = new Dictionary<ulong, float>();
             public readonly HashSet<ulong> DefeatedNpcs = new HashSet<ulong>();
             public readonly HashSet<ulong> Members = new HashSet<ulong>();
@@ -251,9 +256,12 @@ namespace Oxide.Plugins
                 settings.Schedule.MaxIntervalSeconds = settings.Schedule.MinIntervalSeconds;
             }
             if (settings.Schedule.IdleSeconds < 60f) settings.Schedule.IdleSeconds = 3000f;
+            if (settings.Schedule.CombatAbsenceSeconds < 60f) settings.Schedule.CombatAbsenceSeconds = 600f;
             if (settings.Schedule.LootSeconds < 60f) settings.Schedule.LootSeconds = 1200f;
             if (settings.Schedule.LootWarningSeconds < 0f) settings.Schedule.LootWarningSeconds = 120f;
-            if (settings.Schedule.BoundaryGraceSeconds < 5f) settings.Schedule.BoundaryGraceSeconds = 30f;
+            if (settings.Schedule.HeliRecoverSeconds < 5f) settings.Schedule.HeliRecoverSeconds = 20f;
+            if (settings.Schedule.NpcRecoverSeconds < 5f) settings.Schedule.NpcRecoverSeconds = 15f;
+            if (settings.Schedule.DependencyGraceSeconds < 5f) settings.Schedule.DependencyGraceSeconds = 15f;
             if (settings.Schedule.PostFinishLootProtectSeconds < 60f) settings.Schedule.PostFinishLootProtectSeconds = 1800f;
             settings.Schedule.FireLifetimeSeconds = Mathf.Clamp(settings.Schedule.FireLifetimeSeconds, 1f, 20f);
 
@@ -345,6 +353,22 @@ namespace Oxide.Plugins
             if (plugin != null && plugin.Name == "EventCore")
             {
                 EventCore?.Call("SetEventFireLifetime", EventTag, settings.Schedule.FireLifetimeSeconds);
+                ActiveSession s = active;
+                if (s != null)
+                {
+                    foreach (BaseEntity ent in ownedEntities.Values)
+                    {
+                        if (ent != null && !ent.IsDestroyed)
+                        {
+                            EventCore?.Call("RegisterEntity", ent, EventTag, 0UL, null, s.Id);
+                        }
+                    }
+                    if (s.Heli != null && !s.Heli.IsDestroyed)
+                    {
+                        EventCore?.Call("SetHeliEscortMode", s.Heli, false);
+                    }
+                    s.DepMissingSinceRt = 0f;
+                }
             }
         }
 
@@ -472,6 +496,7 @@ namespace Oxide.Plugins
             return spawningRewards;
         }
 
+        [HookMethod("OwnsEntity")]
         public bool OwnsEntity(BaseEntity entity)
         {
             if (entity?.net == null) return false;
@@ -479,6 +504,7 @@ namespace Oxide.Plugins
             return EventCore?.Call("GetEntityEventTag", entity) as string == EventTag;
         }
 
+        [HookMethod("OwnsDamage")]
         public bool OwnsDamage(HitInfo hit)
         {
             return IsOurDamageSource(hit);
@@ -539,7 +565,7 @@ namespace Oxide.Plugins
             Vector3 v = local.ToVector3();
             if (float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z)) return false;
             Vector3 world = monument.transform.TransformPoint(v);
-            return Vector3.Distance(world, center) <= maxDist;
+            return FlatDistance(world, center) <= maxDist;
         }
 
         private Vector3 WorldPoint(Vec3 local)
@@ -560,10 +586,6 @@ namespace Oxide.Plugins
             if (OilRigWaves == null || !OilRigWaves.IsLoaded) return false;
             if (!(OilRigWaves.Call("IsReady") is bool oilReady && oilReady)) return false;
 
-            if (HeliChallenge == null || !HeliChallenge.IsLoaded) return false;
-            if (!(HeliChallenge.Call("EventIntegrationVersion") is int ver && ver >= 1)) return false;
-            if (!(HeliChallenge.Call("EventLootUsesVanilla", settings.HelicopterLootTier) is bool vanilla && vanilla)) return false;
-
             return true;
         }
 
@@ -571,7 +593,7 @@ namespace Oxide.Plugins
         {
             foreach (BasePlayer p in BasePlayer.activePlayerList)
             {
-                if (p != null && !p.IsNpc && Vector3.Distance(p.transform.position, eventCenter) <= settings.Layout.Radius)
+                if (p != null && !p.IsNpc && FlatDistance(p.transform.position, eventCenter) <= settings.Layout.Radius)
                 {
                     return true;
                 }
@@ -596,15 +618,15 @@ namespace Oxide.Plugins
             var lines = new List<string>
             {
                 $"DomeEvent v{Version} Enabled={settings.Enabled} Verified={settings.Layout.Verified} AllowTest={settings.AllowUnverifiedTesting}",
-                $"Deps: EventCore={EventCore?.IsLoaded == true} OilRigWaves={OilRigWaves?.IsLoaded == true} HeliChallenge={HeliChallenge?.IsLoaded == true} RewardDepsReady={AreDependenciesReady(true)}",
+                $"Deps: EventCore={EventCore?.IsLoaded == true} OilRigWaves={OilRigWaves?.IsLoaded == true} RewardDepsReady={AreDependenciesReady(true)}",
                 $"Layout: Resolved={layoutResolved} Center={eventCenter:F1} Radius={settings.Layout.Radius:0} NextIn={nextIn}s Online={BasePlayer.activePlayerList.Count} Nearby={IsPlayerNearbyCenter()}",
                 $"Session: {(active == null ? "none" : $"{active.Id} Phase={active.Phase} Members={active.Members.Count} Status={BuildStatusText(active)}")} LastEnd={lastEndReason}"
             };
 
             if (active?.Heli != null && !active.Heli.IsDestroyed)
             {
-                float dist = Vector3.Distance(active.Heli.transform.position, eventCenter);
-                lines.Add($"Heli: pos={active.Heli.transform.position:F1} dist={dist:F1}m state={active.HeliAi?._currentState} hp={active.Heli.health:0}/{active.Heli.MaxHealth():0}");
+                float dist = FlatDistance(active.Heli.transform.position, eventCenter);
+                lines.Add($"Heli: pos={active.Heli.transform.position:F1} flatDist={dist:F1}m state={active.HeliAi?._currentState} hp={active.Heli.health:0}/{active.Heli.MaxHealth():0}");
             }
 
             List<MonumentInfo> monuments = TerrainMeta.Path != null ? TerrainMonumentsField?.GetValue(TerrainMeta.Path) as List<MonumentInfo> : null;
@@ -680,10 +702,19 @@ namespace Oxide.Plugins
 
             ActiveSession s = active;
 
-            if (!AreDependenciesReady(s.Phase != SessionPhase.Looting))
+            // Tolerate brief hot-reloads of EventCore; only abort if core protection stays absent past grace period.
+            if (!AreDependenciesReady(false))
             {
-                EndSession("保护或奖励依赖不可用", true);
-                return;
+                if (s.DepMissingSinceRt <= 0f) s.DepMissingSinceRt = rtNow;
+                if (rtNow - s.DepMissingSinceRt >= settings.Schedule.DependencyGraceSeconds)
+                {
+                    EndSession("EventCore 保护依赖持续不可用", true);
+                    return;
+                }
+            }
+            else
+            {
+                s.DepMissingSinceRt = 0f;
             }
 
             switch (s.Phase)
@@ -878,7 +909,7 @@ namespace Oxide.Plugins
         {
             if (s.Heli == null || s.Heli.IsDestroyed)
             {
-                if (s.HeliBoxes.Count > 0)
+                if (s.HeliDefeated || s.HeliBoxes.Count > 0)
                 {
                     StartScientistsPhase(s);
                 }
@@ -893,6 +924,13 @@ namespace Oxide.Plugins
             if (ai == null) return;
 
             HeliSpawnTimeField?.SetValue(ai, Time.realtimeSinceStartup);
+
+            // Once downed and crashing, let the crash finish naturally without boundary pulls or cancellations.
+            if (s.HeliDefeated || ai._currentState == PatrolHelicopterAI.aiState.DEATH)
+            {
+                s.HeliOutsideSinceRt = 0f;
+                return;
+            }
 
             if (ai._targetList != null && HeliRemoveTargetMethod != null)
             {
@@ -909,14 +947,30 @@ namespace Oxide.Plugins
                 ai.strafe_target = null;
             }
 
-            if (Vector3.Distance(s.Heli.transform.position, eventCenter) > settings.Layout.Radius)
+            if (FlatDistance(s.Heli.transform.position, eventCenter) > settings.Layout.Radius)
             {
                 if (s.HeliOutsideSinceRt <= 0f) s.HeliOutsideSinceRt = rtNow;
-                ai.SetTargetDestination(ClampHeliDestination(eventCenter), 2f, 1f);
 
-                if (rtNow - s.HeliOutsideSinceRt >= settings.Schedule.BoundaryGraceSeconds)
+                if (rtNow - s.LastHeliPullAt >= 3f)
                 {
-                    EndSession("活动武直离开战区超时", true);
+                    s.LastHeliPullAt = rtNow;
+                    ai.strafe_target = null;
+                    ai.ExitCurrentState();
+                    StartLocalOrbit(ai);
+                }
+
+                if (rtNow - s.HeliOutsideSinceRt >= settings.Schedule.HeliRecoverSeconds)
+                {
+                    Vector3 recoverPos = WorldPoint(settings.Layout.Helicopter);
+                    s.Heli.transform.position = recoverPos;
+                    s.Heli.transform.hasChanged = true;
+                    s.Heli.SendNetworkUpdate();
+                    ai.strafe_target = null;
+                    ai.ExitCurrentState();
+                    StartLocalOrbit(ai);
+                    s.HeliOutsideSinceRt = 0f;
+                    s.LastHeliPullAt = rtNow;
+                    Puts($"Recovered Dome helicopter back to orbit for session {s.Id}.");
                 }
             }
             else
@@ -972,6 +1026,7 @@ namespace Oxide.Plugins
 
                 ulong id = npc.net.ID.Value;
                 s.Npcs[id] = npc;
+                s.NpcHomes[id] = pos;
             }
         }
 
@@ -989,14 +1044,19 @@ namespace Oxide.Plugins
                     continue;
                 }
 
-                if (Vector3.Distance(npc.transform.position, eventCenter) > settings.Layout.Radius)
+                if (FlatDistance(npc.transform.position, eventCenter) > settings.Layout.Radius)
                 {
                     if (!s.NpcOutsideSince.ContainsKey(id)) s.NpcOutsideSince[id] = rtNow;
-                    npc.Brain?.Navigator?.SetDestination(eventCenter, BaseNavigator.NavigationSpeed.Fast);
-                    if (rtNow - s.NpcOutsideSince[id] >= settings.Schedule.BoundaryGraceSeconds)
+                    Vector3 home = s.NpcHomes.TryGetValue(id, out Vector3 savedHome) ? savedHome : eventCenter;
+                    npc.Brain?.Navigator?.SetDestination(home, BaseNavigator.NavigationSpeed.Fast);
+                    if (rtNow - s.NpcOutsideSince[id] >= settings.Schedule.NpcRecoverSeconds)
                     {
-                        EndSession("科学家离开战区超时", true);
-                        return;
+                        npc.Brain?.Navigator?.Stop();
+                        npc.ServerPosition = home;
+                        npc.transform.position = home;
+                        npc.Brain?.Navigator?.PlaceOnNavMesh(2f);
+                        npc.SendNetworkUpdate();
+                        s.NpcOutsideSince.Remove(id);
                     }
                 }
                 else
@@ -1041,6 +1101,19 @@ namespace Oxide.Plugins
             if (s.InsideBox == null || s.InsideBox.IsDestroyed || s.TopBox == null || s.TopBox.IsDestroyed)
             {
                 EndSession("主密码箱缺失，结算中断", true);
+                return;
+            }
+
+            if (!AreDependenciesReady(true))
+            {
+                int maxRetries = Math.Max(1, Mathf.CeilToInt(settings.Schedule.DependencyGraceSeconds));
+                if (s.SettleRetries < maxRetries)
+                {
+                    s.SettleRetries++;
+                    timer.Once(1f, () => FinalizeSettlement(sessionId));
+                    return;
+                }
+                EndSession("奖励依赖持续不可用，结算中断", true);
                 return;
             }
 
@@ -1141,7 +1214,7 @@ namespace Oxide.Plugins
             }
             else if (s.AbsentUntilRt <= 0f)
             {
-                s.AbsentUntilRt = rtNow + settings.Schedule.IdleSeconds;
+                s.AbsentUntilRt = rtNow + settings.Schedule.CombatAbsenceSeconds;
             }
             else if (rtNow >= s.AbsentUntilRt)
             {
@@ -1170,9 +1243,11 @@ namespace Oxide.Plugins
             ActiveSession s = active;
             if (s == null) return;
 
+            SessionPhase prevPhase = s.Phase;
             active = null;
             activeHeliNetId = 0UL;
             lastEndReason = reason;
+            Puts($"Session {s.Id} ended in phase {prevPhase}: {reason} (cancelled={cancelled}, members={s.Members.Count}).");
 
             if (!string.IsNullOrEmpty(s.MarkerId))
             {
@@ -1257,7 +1332,7 @@ namespace Oxide.Plugins
             if (active.Phase == SessionPhase.Waiting && ReferenceEquals(crate, active.InsideBox))
             {
                 if (IsRealAlivePlayer(player)
-                    && Vector3.Distance(player.transform.position, eventCenter) <= settings.Layout.Radius
+                    && FlatDistance(player.transform.position, eventCenter) <= settings.Layout.Radius
                     && Time.realtimeSinceStartup < active.OpenUntilRt
                     && AreDependenciesReady(true))
                 {
@@ -1326,7 +1401,7 @@ namespace Oxide.Plugins
             {
                 return vehicle.OwnerID != 0
                     && s.Members.Contains(vehicle.OwnerID)
-                    && Vector3.Distance(vehicle.transform.position, eventCenter) <= settings.Layout.Radius;
+                    && FlatDistance(vehicle.transform.position, eventCenter) <= settings.Layout.Radius;
             }
 
             return false;
@@ -1337,6 +1412,7 @@ namespace Oxide.Plugins
             if (active == null || heli?.net == null || heli.net.ID.Value != activeHeliNetId) return;
 
             ActiveSession s = active;
+            s.HeliDefeated = true;
             spawningRewards = true;
             EventCore?.Call("BeginRewardSpawn", EventTag);
 
@@ -1629,7 +1705,14 @@ namespace Oxide.Plugins
         {
             if (s == null || !IsRealAlivePlayer(player)) return false;
             if (!s.Members.Contains(player.userID)) return false;
-            return Vector3.Distance(player.transform.position, eventCenter) <= settings.Layout.Radius;
+            return FlatDistance(player.transform.position, eventCenter) <= settings.Layout.Radius;
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
         private bool HasPresentFighter(ActiveSession s)
