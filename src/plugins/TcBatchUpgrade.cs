@@ -171,9 +171,12 @@ namespace Oxide.Plugins
             Config.WriteObject(settings, true);
         }
 
+        private Dictionary<string, string> defaultEn;
+        private Dictionary<string, string> defaultZh;
+
         protected override void LoadDefaultMessages()
         {
-            lang.RegisterMessages(new Dictionary<string, string>
+            defaultEn = new Dictionary<string, string>
             {
                 ["Title"] = "TC Batch Upgrade",
                 ["MaintenanceTitle"] = "TC Building Maintenance",
@@ -220,9 +223,10 @@ namespace Oxide.Plugins
                 ["StoneItem"] = "Stone",
                 ["MetalItem"] = "Metal Frags",
                 ["HqmItem"] = "HQM"
-            }, this, "en");
+            };
+            lang.RegisterMessages(defaultEn, this, "en");
 
-            var zh = new Dictionary<string, string>
+            defaultZh = new Dictionary<string, string>
             {
                 ["Title"] = "领地柜批量升级",
                 ["MaintenanceTitle"] = "领地柜批量升级与维修",
@@ -271,15 +275,33 @@ namespace Oxide.Plugins
                 ["HqmItem"] = "高金"
             };
 
-            lang.RegisterMessages(zh, this, "zh-CN");
-            lang.RegisterMessages(zh, this, "zh");
+            lang.RegisterMessages(defaultZh, this, "zh-CN");
+            lang.RegisterMessages(defaultZh, this, "zh");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
             string format = lang.GetMessage(key, this, player?.UserIDString);
             if (string.IsNullOrEmpty(format)) return key;
-            return args == null || args.Length == 0 ? format : string.Format(CultureInfo.InvariantCulture, format, args);
+            if (args == null || args.Length == 0) return format;
+
+            try
+            {
+                return string.Format(CultureInfo.InvariantCulture, format, args);
+            }
+            catch (FormatException)
+            {
+                Dictionary<string, string> fallbackMap = IsChinese(player) ? defaultZh : defaultEn;
+                if (fallbackMap != null && fallbackMap.TryGetValue(key, out string fallback) && !string.IsNullOrEmpty(fallback))
+                {
+                    try
+                    {
+                        return string.Format(CultureInfo.InvariantCulture, fallback, args);
+                    }
+                    catch (FormatException) { }
+                }
+                return format;
+            }
         }
 
         private bool IsChinese(BasePlayer player)
