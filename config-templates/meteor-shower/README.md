@@ -1,6 +1,6 @@
 # 流星雨完整首版配置
 
-源码 [MeteorShower.cs](../../src/plugins/MeteorShower.cs)，[规则](../../docs/design/41-meteor-shower-event.md)，[交付和验收记录](../../docs/meteor-shower-development-2026-10-03.md)。模板默认 `Enabled=false`、`Automatic=false`；运行配置单独维护在 `carbon/configs/MeteorShower.json`。模板不是部署命令。
+源码 [MeteorShower.cs](../../src/plugins/MeteorShower.cs)，玩法规则见 [世界与公共活动](../../docs/systems/world-events.md)。模板默认 `Enabled=false`、`Automatic=false`；运行配置单独维护在 `carbon/configs/MeteorShower.json`。
 
 `EnableRewards=true` 使用正式物品和现有奖池，玩家自备 C4；`EnableDepletion=true` 保留有限库存。自动活动要求两项同时开启。夜采倍率不叠加。原型 `MeteorShowerPrototype` 与查看工具 `MeteorShowerTestView` 应先卸载，避免两套命令/生命周期并存；历史源码、已发物品与原型审计保留。
 

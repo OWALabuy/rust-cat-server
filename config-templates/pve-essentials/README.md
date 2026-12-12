@@ -1,6 +1,6 @@
 # 第二批 PVE 测试配置
 
-对应 [安装记录](../../docs/pve-essentials-install.md)。这是 2026-09-22 安装采用的无凭据样例，目标版本见插件清单；省略字段由该版本插件补默认值。不要直接覆盖其他任务后来修改的运行配置。
+对应 [服务器基础配置](../../docs/ops/server-setup.md)。这是无凭据配置样例，不要直接覆盖运行配置。
 
 - 五个 JSON 对应 `carbon/configs/` 中同名文件。
 - `lang/` 对应 `carbon/lang/`；中文资源适配 `zh` 和 `zh-CN`。
@@ -18,4 +18,4 @@ TruePVE.train-wagons.patch.json为合并片段，不是完整配置，不可直�
 
 `TruePVE.monument-blockers.patch.json` 为当前 resources 组的参考片段。实际合并时只向现有 members 追加 `MonumentBlocker`，保留其他成员、排除项和全部规则，不以片段覆盖整份运行配置。沿用已有 `anything can hurt resources` 规则；新增类型仍由原生抗性决定有效伤害。TruePVE 按具体类型名匹配，不因 MonumentBlocker 继承 ResourceEntity 而自动命中资源组。
 
-本次已保存配置并在线更新单个分组、清除分组缓存，未卸载 TruePVE；实际规则检查和临时维护工具清理见[修复记录](../../docs/monument-blockers-fix-2026-12-04.md)。后续常规重载/启动会从文件读取新增成员，实际爆炸破障仍需玩家验证。
+TruePVE 规则分组与纪念碑障碍破坏规则说明见 [服务器基础配置](../../docs/ops/server-setup.md)。

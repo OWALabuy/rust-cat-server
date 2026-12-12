@@ -1,6 +1,6 @@
 # 服务器操作菜单
 
-源码：[ServerMenu.cs](../../src/plugins/ServerMenu.cs)。设计：[操作菜单 V1](../../docs/design/16-server-info-portal.md)。交付状态见[首次开发与部署记录](../../docs/server-menu-deployment-2026-09-30.md)及[持久化、人数与转账更新](../../docs/server-menu-update-2026-10-01.md)。
+源码：[ServerMenu.cs](../../src/plugins/ServerMenu.cs)。功能说明见 [日常活动与 QoL](../../docs/systems/daily-and-qol.md)。
 
 - `/menu`：打开/关闭菜单；F1 的 `menu` 也可使用。
 - `/menu button`：隐藏/显示右上角小入口，偏好保存成功后跨重连、重载、重启和地图清档保留；保存失败保持原状态。

@@ -64,7 +64,7 @@ def main():
     config = json.loads((ROOT / 'config-templates/furnace-progression/FurnaceProgression.json').read_text())
     for language in ('zh', 'en'):
         svg = render(source, config, language)
-        target = ROOT / ('docs/design/assets/furnace-progression/ui-preview' + ('-en' if language == 'en' else '') + '.svg')
+        target = ROOT / ('docs/assets/furnace-progression/ui-preview' + ('-en' if language == 'en' else '') + '.svg')
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(svg)
         if args.png:

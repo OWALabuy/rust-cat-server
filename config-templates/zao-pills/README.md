@@ -1,10 +1,10 @@
 # 吃枣药丸配表
 
-这些文件是开发示例，不是已部署的运行配置。策划依据为[吃枣药丸策划](../../docs/design/35-zao-pills-design.md)。示例包含 28 种持续药效茶变体、单档亚硝酸钠和碎玻璃、4 档华子、猫爪采集器及对应配方，另有神经催化剂；所有名称与简介统一中文。
+这些文件是开发示例，不是已部署的运行配置。策划依据为 [吃枣药丸文档](../../docs/systems/zao-pills.md)。示例包含 28 种持续药效茶变体、单档亚硝酸钠和碎玻璃、4 档华子、猫爪采集器及对应配方，另有神经催化剂；所有名称与简介统一中文。
 
 编辑 `tables/*.csv` 中的数值和文案，再生成 JSON；不要手动维护两套数据。`settings.json` 只放通用设置。所有 CSV 使用 UTF-8、英文稳定字段名；布尔填写 `0` / `1`，概率为 `0`～`1`。含逗号、引号或换行的文案使用标准 CSV 引号。皮肤 ID 必须按文本列保存完整十进制整数，不能让表格软件转成浮点数或科学计数法。
 
-2026-10-13：按服主个人博文口吻重写30个成品简介，采用短口语、自嘲和少量猫语，各档分别写一条主题句；必要功能说明保留，效果和时长仍由配置生成。全文见[反差文案库](../../docs/design/40-kitty-pve-copy-library.md)。配表和生成JSON已同步，服主确认采用后于17:17增量部署，运行文案及缓存核对一致、各模块就绪；数值、配方、身份和关键操作提示保持原样。巨型药丸的来源简介改为“不能合成”，与已有商店购买能力一致。重新打开调制台或药品说明查看新简介，客户端显示待验收。
+成品口语主题句与文案库见 [反差文案库](../../docs/ideas/copy-library.md)；配表与导出的 JSON 保持同步。
 
 ```sh
 python3 tools/zao_pills_config.py validate
@@ -25,7 +25,7 @@ python3 tools/test-zao-pills-config.py
 
 `icon_key` 是稳定美术资产引用。[icons](icons/) 已包含 30 张专用透明 PNG，[资产清单](icons.manifest.json)记录映射、来源方式与哈希；它不是 `Item.iconImageId` 的 FileStorage CRC，也不是另一个物品身份。背包简介的原生附加标签尚需技术验证，CSV 简介已可供调制台及药效 UI 使用，不宣称直接替换原版详情底部简介。
 
-2026-10-03：按服主批准的[风格总览](../../docs/design/assets/zao-pills/icon-study-v1.png)裁图，并使用内置 image_gen 补齐其余 14 张图标；[风格规范](../../docs/design/assets/zao-pills/icon-style-v1.json)及同目录提示词文件用于后续扩展。图片统一 512×512，主体居中，原版三种配料仍使用原图。运行目录为 Carbon 数据目录下的 `ZaoPills/icons/<icon_key>.png`。0.1.3 已接入背包、制作、药效和药品说明菜单；`zao.icons` 是管理员只读诊断，`zao.icons reload` 重新读取图标并刷新已有玩家物品，不发放或移动物品。
+图标风格参考 [风格总览](../../docs/assets/zao-pills/icon-study-v1.png) 与 [风格规范](../../docs/assets/zao-pills/icon-style-v1.json)。图片统一 512×512，主体居中，原版三种配料使用原图；运行目录为 Carbon 数据目录下的 `ZaoPills/icons/<icon_key>.png`。`zao.icons` 为管理员只读诊断，`zao.icons reload` 重载图标并刷新已有玩家物品。
 
 `python3 tools/prepare-zao-pills-icons.py` 检查覆盖、格式、透明度、安全边距与重复图片，并生成 64/128 像素预览，不部署。后续新增图标使用已完成单图作参考，逐张检查深浅底轮廓；文件校验不能代替视觉验收。服主已反馈游戏中存在毛边；初查发现总览裁图残留半透明灰底，粗制LSD进入单图去灰边对照，其他资产仍待逐项视觉确认。
 
@@ -111,7 +111,7 @@ python3 tools/test-zao-pills-rewards.py
 python3 tools/test-zao-pills-transactions.py
 ```
 
-管理员使用正式道具：`/zaotest give huazi.q4 1`、`/zaotest give neural_catalyst 1`，或 `/zaotest kit drugs` 领取含华子的药品包、`/zaotest kit materials` 领取含 5000 布与催化剂的材料包。管理员入口不改变原生布堆叠；`zao.status` 分别报告总体、华子及催化剂来源就绪状态。2026-10-04 已部署 0.2.1，华子与催化剂模块均就绪；现有 StackManager 配置布上限为 10000，本轮没有修改堆叠。上线细节及待验项目见[策划部署记录](../../docs/design/35-zao-pills-design.md)。
+管理员测试发药：`/zaotest give huazi.q4 1`、`/zaotest give neural_catalyst 1`，或 `/zaotest kit drugs`、`/zaotest kit materials`；`zao.status` 查看运行状态。详细规则见 [吃枣药丸文档](../../docs/systems/zao-pills.md)。
 
 
 ## 药品商店：0.2.2
@@ -122,7 +122,7 @@ ZaoPills.Shop分块提供 `CanShopBuy(shortname,skin)`、`CreateShopItem(shortna
 
 GUIShop逐商品 `ItemProvider=ZaoPills`、`UseProviderConditionFactor=true`；目录字段分别为 `provider` 与 `provider_condition_factor`。购买模块未就绪时在扣币前拒绝，交付失败沿用供应商品退款。回收倍率由药品模块提供，适配配置中的华子最大耐久/口数，不能通过关闭普通装备耐久折价获得满根金额。巨型 `boss_only` 仍限制配方和自然奖池，商店购买是服主批准的单独来源，不改成normal。
 
-`/zaotest` 沿用服主2026-10-03明确要求的正式道具发放用途，不恢复独立测试身份；这些物品在身份层面无法与自然所得区分。技术测试在隔离替身中运行，运行目录探针创建后删除，不交付玩家或改变余额。部署和游戏内验收状态见[药品策划最新记录](../../docs/design/35-zao-pills-design.md)。
+`/zaotest` 发放正式道具用于管理员测试，完整说明见 [吃枣药丸文档](../../docs/systems/zao-pills.md)。
 
 ## 单档亚硝酸钠：0.3.0开发，0.3.1已部署
 
@@ -156,7 +156,7 @@ python3 tools/compile-zao-pills.py
 
 消费/退款按对应正式药物身份和同一UID处理，待退或未结算回执不允许另一种重生药覆盖。持久化回执升级为Version2，新增物品身份及碎玻璃三项快照；Version1旧记录只迁移为亚硝酸钠，不凭空补出血量。回执与Rust存档的非原子限制及不确定消费人工核对规则继续适用，保存范围损坏时关闭服用，不默认补满。更新后不要直接降级至只能读取Version1的0.3.0代码。
 
-可用既有管理员正式接口 `/zaotest give broken_glass 1`，或 `/zaotest kit drugs`。2026-10-10 21:55按服主授权增量部署，`respawnReady=True respawnProfiles=2 respawnReview=0`，运行源码与仓库一致；没有给在线玩家自动发药或操作其死亡。命令、原生服用、生命Buff与实际复活效果仍待服主游戏内验收，见[部署记录](../../docs/design/35-zao-pills-design.md)。
+可用管理员命令 `/zaotest give broken_glass 1` 或 `/zaotest kit drugs` 获取重生药，规则见 [吃枣药丸文档](../../docs/systems/zao-pills.md)。
 
 ## 502胶水0.4.0
 

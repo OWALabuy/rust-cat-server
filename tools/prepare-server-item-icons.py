@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / 'config-templates/server-item-icons'
-ART = ROOT / 'docs/design/assets/server-item-icons'
+ART = ROOT / 'docs/assets/server-item-icons'
 
 
 def sha(path):

@@ -4,7 +4,7 @@ import argparse,csv
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=ROOT/'docs/design/assets/m249-upgrade-economy/forge-ui.svg');p.add_argument('--png',type=Path);p.add_argument('--entry-output',type=Path);p.add_argument('--entry-png',type=Path);a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=ROOT/'docs/assets/m249-upgrade-economy/forge-ui.svg');p.add_argument('--png',type=Path);p.add_argument('--entry-output',type=Path);p.add_argument('--entry-png',type=Path);a=p.parse_args()
  source=(ROOT/'src/plugins/M249Forge.cs').read_text()
  for token in ('OffsetMin = "-330 -190"','OffsetMax = "330 190"','x=.04f+n*.15f','x+.13f,.85f','"0.08 0.30","0.27 0.57"','"0.29 0.37","0.42 0.52"','"0.43 0.37","0.54 0.52"','"0.58 0.37","0.88 0.52"','"0.58 0.32"','"0.88 0.34"','"0.05 0.09","0.31 0.22"','"0.32 0.09","0.59 0.22"','"0.65 0.075","0.94 0.23"'):
   if token not in source:raise SystemExit('Preview layout needs source reconciliation: '+token)

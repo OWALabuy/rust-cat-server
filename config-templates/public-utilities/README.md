@@ -1,10 +1,10 @@
 # PublicUtilities 0.1.0
 
-源码：[PublicUtilities.cs](../../src/plugins/PublicUtilities.cs)。需求与经济影响见[专项记录](../../docs/design/43-public-utilities.md)。独立实现，无前置付费插件；使用本机原生公共设施接口。
+源码：[PublicUtilities.cs](../../src/plugins/PublicUtilities.cs)。功能说明见 [日常活动与 QoL](../../docs/systems/daily-and-qol.md)。独立实现，无前置付费插件；使用本机原生公共设施接口。
 
 ## 配置
 
-[PublicUtilities.json](PublicUtilities.json) 是配置示例，默认 `Enabled=false`；2026-10-09 后续按服主要求部署，运行配置启用全功能，模板仍默认关闭。实际结果见[部署记录](../../docs/public-utilities-deployment-2026-10-09.md)。
+[PublicUtilities.json](PublicUtilities.json) 是配置示例，默认 `Enabled=false`；运行配置按需开启。
 
 | 字段 | 含义 |
 | --- | --- |

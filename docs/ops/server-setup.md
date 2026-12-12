@@ -1,0 +1,46 @@
+# 服务器基础配置、插件与运维基线
+
+## 1. 启动脚本与地图参数
+
+本服通过两份受控启动脚本运行（均读取未入库的 `public.env` 与 `carbon/tools/environment.sh`，日志输出至 `logs/public-server.log`，端口 `28015` 游戏 / `28016` 查询 / `28017` WebRCON）：
+
+- [start-public.sh](../../start-public.sh)：绑定本地 `127.0.0.1`。
+- [start-public-wireguard.sh](../../start-public-wireguard.sh)：绑定 WireGuard 地址（`server.ip 10.77.0.2`、`rcon.ip 10.78.0.2`），设置 `+server.autouploadmap false`。
+- **地图基线**：`Procedural Map`，尺寸固定 **`+server.worldsize 4250`**（保证生成完整地表铁路），当前种子 `865353429`（更换种子时**两份脚本须同步修改**并用 `bash -n` 校验）。
+- `server.cfg` 关键项：`server.pve false`（由 TruePVE 托管）、`events.set_event_enabled patrol_heli false`、`patrolhelicopterai.use_danger_zones false`、`patrolhelicopterai.monument_crash false`、`hackablelockedcrate.requiredhackseconds 300`。
+
+---
+
+## 2. 每日自动重启
+
+- 时区 `Asia/Shanghai`（UTC+8），模板位于 `config-templates/systemd/`。
+- `rust-public-daily-restart.timer` 每日 **04:55** 触发（`Persistent=false`），由 `tools/daily-restart.py` 执行：
+  1. `04:55`、`04:59`、`04:59:50` 双语全服播报。
+  2. `04:59:53` 执行 RCON `server.save`（保存失败则中止重启并记日志）。
+  3. `05:00` 执行 `systemctl restart rust-public.service`（停服超时 `120s`）。
+
+---
+
+## 3. 核心第三方插件与权限基线
+
+| 插件 | 作用与关键配置 | 本地改动/备注 |
+| --- | --- | --- |
+| `TruePVE`（2.4.4） | PVE 战斗与建筑保护总规则（禁 PVP/抄家/杀睡人；原生队伍共享；禁非队友偷种植箱） | 补丁允许玩家拆多余铁路车厢、允许火烧 NPC 尸体掉包 |
+| `PreventLooting`（1.16.1） | 保护箱子、熔炉、尸体、睡人、掉落包与领地柜授权 | 仅拥有者/原生队友/管理员 |
+| `RestoreUponDeath`（0.6.5） + `Backpacks`（3.17.9） | 正常死亡 100% 保留主背包/快捷栏/装备/原生背包及虚拟背包 | `src/third-party/backpacks/` |
+| `NTeleportation`（1.9.6） | 仅开 `/home`（2 个家、5s 读条、300s 冷却、免费、须有领地柜地基）；关闭 TPR/Town/TPB；标点传送 `tpmarker` 未对玩家开放 | 含 Rust 兼容性补丁 |
+| `RemoverTool`（4.3.48） | 仅放行 `removertool.normal`（限本人/队友实体、单次 60s/25 个、冷却 60s、非空箱禁拆） | 含 Rust 兼容性补丁 |
+| `ExtendedRecycler`（1.2.8） | 个人分解机改为 `/shop` 买（800 猫币），`/recycler.craft` 关闭；本人或队友可锤子收回 | `src/third-party/extended-recycler/` |
+| `Economics`（3.9.2） + `GUIShop`（2.4.50） | 猫币账户与商店价格主库 | 含防错退款与精确身份校验 |
+| `BetterLoot`（4.4.0） + `RaidableBases`（3.2.x） | 战利品与 NPC 突袭基地底座 | `src/third-party/raidable-bases/`（含 Kitty 桥接） |
+| `BetterChat`（5.2.15） | 单聊天标签 `[玩家]` / `[管理员]`，接入 `WipeTitles` 榜首称号 | — |
+| `QuickSort` + `SortButton` + `Kits` + `ServerInfo` | 存取/箱内排序、新手/建家包、`/info` 21 页双语指南 | — |
+| `ZoneManager` + `AdminLogger` + `CopyPaste` + `ImageLibrary` + `InfiniteVendingStock` | 区域/日志/粘贴/图标/NPC 无限补货基础组件 | `CopyPaste` 与 `InfiniteVendingStock` 含本地适配 |
+
+### `default` 组基础权限基线
+`removertool.normal`、`extendedrecycler.use`、`nteleportation.home`、`restoreupondeath.default`、`guishop.use`、`tcbatchupgrade.use`、`maininventorysort.use`、`sortbutton.use`、`kittyraidextensions.use`、`servermenu.transfer`（以及 `QuickSort`/`Backpacks`/`Kits` 基础权限；`removertool.admin/all/structure/override`、`nteleportation.tpmarker` 等高危权限保持零授权）。
+
+### 已知待跟进运行事项
+- 堆叠使用 Carbon 内置 `StackManager`（不另装堆叠插件；布上限 10000 供华子配方，高金矿 1000）。
+- `BetterLoot` 中已退役的 `basicblueprintfragment` / `advancedblueprintfragment` 条目待清理警告。
+- 若 Rust 更新后原版未升级熔炉卡顿，核对 `CarbonOvenQueueCompatibility` 或 Carbon 新版修复状态。

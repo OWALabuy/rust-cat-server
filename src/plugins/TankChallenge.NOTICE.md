@@ -1,6 +1,6 @@
 # TankChallenge / TankChallengeLoot 来源与交付边界
 
-本服玩家召唤坦克活动的独立实现，规则见 `docs/design/36-player-tank-challenge.md`。未使用商业插件代码或素材。
+本服玩家召唤坦克活动的独立实现，规则见 [玩家召唤挑战](../../docs/systems/challenges.md)。未使用商业插件代码或素材。
 
 分档烟与战斗/搜刮两种队伍口径参考本服 `HeliChallenge`。实例级 Harmony 管理、生成作用域、原生死亡链、伤害触发器禁用及容器转移保护局部参考本服 `MobileEventCombat`、`DomeEvent`、`ArmoredTrainEvent`。通过本机程序集检查 API 和原生副作用，调用原生物理、科学家配装及死亡奖池；未复制 Rust 反编译源码。
 

@@ -1,6 +1,6 @@
 # OilRigWaves 配置准备
 
-`OilRigWaves.example.json` 是默认关闭的配置示例。没有生产点位，不能直接开服启用。模块还要求 OilRigCards、ZoneManager、TruePVE、PreventLooting、BetterLoot；应先完成 [开发与验收记录](../../docs/oil-rig-waves-development-2026-09-26.md) 中的实机项目。
+`OilRigWaves.example.json` 是默认关闭的配置示例。模块依赖 `EventCore`、`TruePVE`、`PreventLooting`、`BetterLoot`，详细规则见 [世界与公共活动](../../docs/systems/world-events.md)。
 
 每个油井配置一条 `Layouts`，在隔离验证通过后才填 `Verified: true`，并确认总配置 `ProtectionAndLootIntegrationVerified`。这些标志只是服主记录验收决定，不是代码自动判断已安全。服主明确授权未验收实测时，可另外打开 `AllowUnverifiedTesting`（默认 false）：绕过上述人工验收标志及 `ValidatedSeats` 人工记录，不绕过地图身份、布局完整性、预制体真实座位数量、依赖、归属或扣卡检查。此模式仍需 `Enabled: true`，`oilrig.status` 会明确显示 `unverifiedTesting: true`；不得据此填写已验收。大、小油井分别采集，不复制商业插件坐标。
 

@@ -10,7 +10,7 @@ prefab 路径为待实机验证的候选；需在隔离测试环境验证科学�
 
 依赖：ZoneManager、TruePVE、PreventLooting、提供事件兼容 API 的 HeliChallenge，以及 Enabled 且账本有效的 OilRigCards。HeliChallenge 的 easy 档必须报告沿用原生奖池；自定义武直池时拒绝开放，不自行再填一遍。两个最终密码箱通过 OilRigCards 各参与一次 10% 中等油井卡机会，武直四箱不注册卡片机会。
 
-运行数据位于 Carbon/Oxide 数据目录，不提交仓库。保存地图档身份、场次终态、固定名单、实体随机 Owner token 与归属；新档不会绑定或清理旧档网络 ID。模板保持默认关闭；实际服务器已另行授权开放实测，完整游戏内验收仍未完成，参见 [开发记录](../../docs/dome-event-development-2026-09-26.md)。
+运行数据位于 Carbon/Oxide 数据目录，不提交仓库。模板默认关闭，玩法规则与命令见 [世界与公共活动](../../docs/systems/world-events.md)。
 
 ## 2026-09-28 实机测试模式
 

@@ -1,6 +1,6 @@
 [Unit]
 Description=Warn, save, and restart CatServer at 05:00 Asia/Shanghai
-Documentation=file:/home/owalabuy/awa/rustserver/docs/daily-restart-2026-09-24.md
+Documentation=file:/home/owalabuy/awa/rustserver/docs/ops/server-setup.md
 
 [Service]
 Type=oneshot

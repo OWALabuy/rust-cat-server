@@ -2,7 +2,7 @@
 
 插件源码：[FurnaceProgression.cs](../../src/plugins/FurnaceProgression.cs)。2026-10-24 服主确认完整曲线并要求上线，正式 [FurnaceProgression.json](FurnaceProgression.json) 已填入三类设施共 27 档。模板保留 `Enabled=false` 供主动导入，实际运行 `carbon/configs/FurnaceProgression.json` 已设为 `true`；C# 首次生成配置仍为空且关闭，数值不写入代码。
 
-已确认三项全满猫币小炉 295、大炉 1,760、炼油机 515，木头分别 31,000/170,000/59,000；其它材料见[完整曲线](../../docs/design/48-furnace-upgrade-economy.md)。不收废料或零件。[旧提案文件](FurnaceProgression.proposal.json) 保留同一曲线的讨论快照，不作为部署入口。来源见[经济快照](economy-evidence-2026-10-24.json)，用 `python3 tools/model-furnace-economy.py` 重算正式模板；部署及游戏内验收分别记录在[开发交付](../../docs/furnace-progression-development-2026-10-24.md)。
+三项全满猫币小炉 295、大炉 1,760、炼油机 515，木头分别 31,000/170,000/59,000；完整 27 档曲线与规则见 [装备与生产成长](../../docs/systems/progression.md)。[旧提案文件](FurnaceProgression.proposal.json) 与 [经济快照](economy-evidence-2026-10-24.json) 供 `python3 tools/model-furnace-economy.py` 重算使用。
 
 `Facilities` 分别配置 `furnace`、`furnace.large`、`small.oil.refinery`。每种设施的 `Tracks` 必须包含 `Speed`、`Output`、`Charcoal`，每条是按升级顺序排列的数组，不规定必须为 3 级。大炉和炼油器也显式填写自己的费用，不在代码中默认为小炉的两倍。
 

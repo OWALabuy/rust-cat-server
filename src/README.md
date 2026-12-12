@@ -4,7 +4,7 @@
 
 ## 公共设施自动维护
 
-[PublicUtilities.cs](plugins/PublicUtilities.cs) 0.1.0 为本服独立实现，使用原生模拟保险丝和水箱压力接口维持公共供电、供水，不生成维护物品。已确认全功能范围，离线行为检查与本机 API 编译通过，2026-10-09 按服主要求部署启用，服务端最高电网阶段与满压供水已核实，普通玩家使用待验；见[专项记录](../docs/design/43-public-utilities.md)、[配置示例](../config-templates/public-utilities/README.md)及[部署记录](../docs/public-utilities-deployment-2026-10-09.md)。
+[PublicUtilities.cs](plugins/PublicUtilities.cs) 0.1.0 为本服独立实现，使用原生模拟保险丝和水箱压力接口维持公共供电、供水，不生成维护物品；功能与配置示例见 [日常活动与 QoL](../docs/systems/daily-and-qol.md) 及 [配置示例](../config-templates/public-utilities/README.md)。
 
 ## 初始源码快照
 
@@ -33,25 +33,23 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 ## 种植联动
 
-[PlantLink.cs](plugins/PlantLink.cs) 0.2.6 沿已归档的 `PlantAura.cs` 0.1.2 演进；复用 Farm Tools 的 MIT 种植插槽逻辑，来源和许可证保存在 [PlantLink.NOTICE.md](plugins/PlantLink.NOTICE.md)。`/plink` 提供同层播种、成熟收获/枯株清理及取克隆，`/paura` 保留附近光环。首版离线技术验证通过，2026-10-08 已按服主要求部署并更新 `/info`，游戏内验收待反馈；迁移、故障边界和待验项目见[开发记录](../docs/plant-link-development-2026-10-08.md)。
+[PlantLink.cs](plugins/PlantLink.cs) 沿已归档的 `PlantAura.cs` 演进；复用 Farm Tools 的 MIT 种植插槽逻辑，来源和许可证保存在 [PlantLink.NOTICE.md](plugins/PlantLink.NOTICE.md)。`/plink` 提供同层播种、成熟收获/枯株清理及取克隆，`/paura` 保留附近光环；规则见 [装备与生产成长](../docs/systems/progression.md)。
 
 ## 移动遭遇活动
 
 `plugins/ConvoyEvent.cs` 与 `plugins/ArmoredTrainEvent.cs` 为本服独立实现的道路车队和地表列车。玩法参考 Adem 的商业插件公开介绍；未使用其商业源码或付费素材。地图标记参考本服抄家活动使用的原生 API，具体代码复用情况见各插件的 `.NOTICE.md`。
 
-四档扩展使用共用 `plugins/MobileEventCombat.cs` 处理本场坦克、武直、火焰和分段掉落，使用 `plugins/MobileEventRewards.cs` 按场次结算油井卡/武直烟，复用OilRigCards及HeliChallenge的既有物品身份。源码、配置示例及验证状态以[集成记录](../docs/mobile-events-development-2026-09-26.md)为准；四档已按服主后续要求于22:48部署加载，22:54已按服主授权开启四档自动刷新，尚未通过四档实机验收。
-
-两项分别调度，可同时存在；细则见[已确认策划](../docs/design/32-armored-train-and-convoy.md)，交叉验证与游戏内验收边界见[集成记录](../docs/mobile-events-development-2026-09-26.md)。首版源码离线编译及规则验证已完成，已按服主要求部署进行实机排障，后续已按服主要求开启四档自动刷新；这不等于真实移动、甲板与战斗行为已验收。当前结果见[部署记录](../docs/mobile-events-deployment-2026-09-26.md)。
+四档装甲车队（[ConvoyEvent.cs](plugins/ConvoyEvent.cs)）与装甲列车（[ArmoredTrainEvent.cs](plugins/ArmoredTrainEvent.cs)）已将战斗与奖励逻辑合入主插件并复用 [EventCore.cs](plugins/EventCore.cs)；细则与编组见 [世界与公共活动](../docs/systems/world-events.md)。
 
 ## 吃枣药丸/化学极乐
 
-[ZaoPills.cs](plugins/ZaoPills.cs) 为本服独立开发的单文件制药插件（v2.0.0 已由原 15 分片重构整合为单一干净源码），涵盖材料采集、猫爪活体采心、调制台“化学极乐”UI、药效面板、个人白天、502 胶水、蒙汗药、华子、自杀重生药以及箱子/Boss 神经催化剂掉落，使用统一轻量 Carbon JSON 持久化（`ZaoPills/State.json`）。配表与生成方式见[配置示例](../config-templates/zao-pills/README.md)，规则以[最新策划](../docs/design/35-zao-pills-design.md)为准；不得直接编辑运行目录作为草稿。
+[ZaoPills.cs](plugins/ZaoPills.cs) 为本服独立开发的单文件制药插件（v2.0.0），涵盖材料采集、猫爪活体采心、调制台“化学极乐”UI、药效面板、个人白天、502 胶水、蒙汗药、华子、自杀重生药以及箱子/Boss 神经催化剂掉落，使用统一轻量 Carbon JSON 持久化（`ZaoPills/State.json`）。配表与生成方式见 [配置示例](../config-templates/zao-pills/README.md)，规则以 [吃枣药丸文档](../docs/systems/zao-pills.md) 为准。
 
 ## 通用自定义物品图标
 
 [ServerItemIcons.cs](plugins/ServerItemIcons.cs) 为本服独立实现的显示组件，复用已安装 ImageLibrary 的本地图片导入与缓存。2026-10-03 首版覆盖武直烟、坦克烟、油井卡各四档，共 12 张；按原生物品 shortname 与既有 skin 精确绑定，仅修改图标字段，不改变数量、皮肤身份、权限、消耗、奖励或原生堆叠判断。属于显示便利改进，不新增成长收益。吃枣药丸继续自行管理其 30 张图标。
 
-绑定表见[配置模板](../config-templates/server-item-icons/ServerItemIcons.json)，导出图及哈希见[素材清单](../config-templates/server-item-icons/icons.manifest.json)，统一美术约定及完整生成提示保存在[风格记录](../docs/design/assets/server-item-icons/style-and-prompts-v1.json)。素材为本轮独立生成，采用简化军用物品轮廓、绿/蓝/紫/金四档、大号 1–4 标记及透明背景；[64 像素预览](../docs/design/assets/server-item-icons/preview-64-v1.png)用于后续扩展对照。`python3 tools/prepare-server-item-icons.py` 校验透明度、尺寸、边距、唯一身份并生成预览，不部署；`--inputs` 接受本地生成原图清单进行裁切与缩放。
+绑定表见 [配置模板](../config-templates/server-item-icons/ServerItemIcons.json)，导出图及哈希见 [素材清单](../config-templates/server-item-icons/icons.manifest.json)，统一美术约定及完整生成提示保存在 [风格记录](../docs/assets/server-item-icons/style-and-prompts-v1.json)。素材采用简化军用物品轮廓、绿/蓝/紫/金四档、大号 1–4 标记及透明背景；[64 像素预览](../docs/assets/server-item-icons/preview-64-v1.png) 用于后续扩展对照。`python3 tools/prepare-server-item-icons.py` 校验透明度、尺寸、边距、唯一身份并生成预览，不部署；`--inputs` 接受本地生成原图清单进行裁切与缩放。
 
 部署配置至 `carbon/configs/ServerItemIcons.json`，图片至 `carbon/data/ServerItemIcons/icons/`，最后放入插件。加载后刷新已有库存/储物/掉落物，后续物品进入容器时应用图标；堆叠前同步同身份物品的新旧图标 CRC，保留原生堆叠结果。管理员 `servericons.status` 查看注册和在线背包匹配数量，`servericons.reload` 仅重读图片；修改绑定表须重载本显示插件。可供其他自研菜单调用 `GetIcon(shortname, skin)` 获取图片 CRC；GUIShop 等现有商品菜单尚未接入该接口，不属于本轮已验证范围。
 
@@ -59,14 +57,14 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 ## 流星雨巨矿原型
 
-`MeteorShowerPrototype.cs`（已清理，正式版见下方 [MeteorShower.cs](plugins/MeteorShower.cs)）曾为默认关闭的受控测试原型，使用四类原生矿体和 10/20/30 米尺寸。缩放桥接的 MIT 局部复用及本服箱子 API 复用已合入 [MeteorShower.NOTICE.md](plugins/MeteorShower.NOTICE.md)，历史记录见[开发记录](../docs/meteor-shower-prototype-development-2026-10-03.md)。正式玩法以[专项策划](../docs/design/41-meteor-shower-event.md)为准。
+[MeteorShower.cs](plugins/MeteorShower.cs) 为本服正式版流星雨插件（缩放桥接 MIT 局部复用见 [MeteorShower.NOTICE.md](plugins/MeteorShower.NOTICE.md)），玩法规则见 [世界与公共活动](../docs/systems/world-events.md)，配置模板见 [模板说明](../config-templates/meteor-shower/README.md)。
 
 
 ## 流星雨完整首版
 
 [MeteorShower.cs](plugins/MeteorShower.cs) 1.0.0 沿用上面的已部分实机验收单矿后端，接入 7～10 颗预告、安全选点、巨大矿体斜向坠落、90～120 分钟随机刷新、逐枚 C4 耐久返还票据及独立奖励箱期限。正式配置启用有限库存和正式奖励，睡前自动刷新关闭；完整波次仍待次日游戏内验收。原型及查看工具运行端卸载并归档，历史源码与审计保留；旧管理员命令迁移为 `meteor.node.*`，整波用 `meteor.start`、`meteor.status`、`meteor.auto` 和 `meteor.stop`。
 
-实现、恢复边界、技术验证与待验清单见[交付记录](../docs/meteor-shower-development-2026-10-03.md)，配置与故障核对命令见[模板说明](../config-templates/meteor-shower/README.md)，本服后端复用和 MIT 缩放桥接许可见[来源声明](plugins/MeteorShower.NOTICE.md)。
+配置与命令见 [模板说明](../config-templates/meteor-shower/README.md)，本服后端复用和 MIT 缩放桥接许可见 [来源声明](plugins/MeteorShower.NOTICE.md)。
 
 ## 本服共用底层辅助（历史遗留）
 

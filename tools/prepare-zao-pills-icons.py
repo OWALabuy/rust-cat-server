@@ -15,7 +15,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
-ART = ROOT / 'docs/design/assets/zao-pills'
+ART = ROOT / 'docs/assets/zao-pills'
 BASE = ROOT / 'config-templates/zao-pills'
 ICONS = BASE / 'icons'
 

@@ -20,7 +20,7 @@
 
 这些值在本次运行配置 `GlobalItemsMultiplier=1` 下为绝对上限，不是原版倍率；`Config.Items` 优先于类别倍率，模块还会应用 `GlobalItemsMultiplier`。部署前比较当前配置，核对物品是否在 StackManager 原始数据中，以及是否被特殊物品限制跳过。保留类别倍率、全局倍率、黑名单及其他单物品设置。
 
-复用现有 Carbon 内置 StackManager；不新增堆叠插件，不强制合并不同基因、身份或鲜度的物品。配置只提高容量；仍按原生及现有插件的合堆、保鲜和容器规则操作。详细实施、技术验证与待验收范围见 [F16 堆叠记录](../../docs/design/10-potions-and-mining.md)。
+复用现有 Carbon 内置 StackManager；不新增堆叠插件，不强制合并不同基因、身份或鲜度的物品。配置只提高容量；仍按原生及现有插件的合堆、保鲜和容器规则操作。基础运维基线见 [服务器基础配置](../../docs/ops/server-setup.md)。
 
 本轮同时核对 24 种农用/加工/供水设施，原先已达到 20 或更高的 16 种保留原值，包括各类种植盆、鸡舍、堆肥器、喂食槽和加工台。
 
@@ -32,13 +32,13 @@
 
 2026-10-04，服主要求各种子弹每栈上限改为 1024。`bullet-items.json` 同样是只合并 `Config.Items` 的增量示例，共 14 种：3 种手枪弹、4 种步枪弹（含爆炸弹）、3 种霰弹、手工弹、钉枪钉、彩弹及雪球枪弹药。当前 `GlobalItemsMultiplier=1`，单物品数值就是有效定义上限。
 
-本次按枪弹范围实施，火箭弹、40 毫米榴弹、迫击炮弹、箭矢、飞镖及其他非子弹弹药沿用既有配置。详见 [F16 堆叠记录](../../docs/design/10-potions-and-mining.md)。
+本次按枪弹范围实施，火箭弹、40 毫米榴弹、迫击炮弹、箭矢、飞镖及其他非子弹弹药沿用既有配置。详见 [服务器基础配置](../../docs/ops/server-setup.md)。
 
 ## 高金矿每栈 1000
 
 2026-10-05，服主要求高金矿 `hq.metal.ore` 每栈上限改为 1000。`hq-metal-ore.json` 是只合并 `Config.Items` 的增量示例，仅 1 项。当前 `GlobalItemsMultiplier=1`，单物品数值就是有效定义上限。
 
-仅指高金矿（高品质金属矿石 `hq.metal.ore`），不涉及高金成品 `metal.refined`（本就为 1000）或其他矿种。详见 [F16 堆叠记录](../../docs/design/10-potions-and-mining.md)。
+仅指高金矿（高品质金属矿石 `hq.metal.ore`），不涉及高金成品 `metal.refined`（本就为 1000）或其他矿种。详见 [服务器基础配置](../../docs/ops/server-setup.md)。
 
 ## 火药每栈 10000
 
