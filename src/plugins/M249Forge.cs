@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("M249Forge", "OWALabuy", "0.2.3")]
+    [Info("M249Forge", "OWALabuy", "0.2.4")]
     [Description("Per-weapon M249 progression at tier-three workbenches.")]
     public class M249Forge : RustPlugin
     {
@@ -28,6 +28,11 @@ namespace Oxide.Plugins
         private Settings settings;
         private ForgeStore store;
         private Harmony patches;
+        private readonly Dictionary<string,Harmony> providerPatches = new Dictionary<string,Harmony>();
+        private readonly Dictionary<string,Plugin> boundProviders = new Dictionary<string,Plugin>();
+        private bool nativeReady, dependenciesReady, dependencyWaiting, dependencyRecoveryQueued;
+        private string dependencyIssue;
+        private long capturedShots, scaledHits; private int lastScaledMultiplier;
         private bool ready, stopped, mutating;
         private string map;
         private DateTime mapBirth; private int mapSeed, mapSize; private string mapWipe;
@@ -71,7 +76,7 @@ namespace Oxide.Plugins
         private sealed class DamageStamp { }
         private sealed class SkinState { public string Id, Token, Operation; public Item Before; public ulong Uid; public BasePlayer Player; }
         private sealed class RestoreState { public string Id, Token, Operation; public ulong OldUid; }
-        private sealed class RestoreBridge { public FieldInfo Text; public bool Argument; }
+        private sealed class RestoreBridge { public FieldInfo Text; public bool Argument; public string Provider; }
         private readonly Dictionary<MethodBase,RestoreBridge> restoreBridges = new Dictionary<MethodBase,RestoreBridge>();
         private sealed class Job
         {
@@ -344,8 +349,8 @@ namespace Oxide.Plugins
         private static string Digest(byte[] bytes) { using (var h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant(); }
         private string CurrentMap() => MapIdentity.Current(SaveRestore.SaveCreatedTime, unchecked((int)World.Seed), (int)World.Size, SaveRestore.WipeId);
         private bool Current() => !stopped && map != null && mapBirth == SaveRestore.SaveCreatedTime && mapSeed == unchecked((int)World.Seed) && mapSize == (int)World.Size && mapWipe == SaveRestore.WipeId;
-        private bool Dependencies() => Economics != null && Economics.IsLoaded && GUIShop != null && GUIShop.IsLoaded && TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded;
-        private bool Available() => ready && settings.Enabled && Current() && store != null && !store.Failed && Dependencies();
+        private bool Dependencies() => Economics != null && Economics.IsLoaded && GUIShop != null && GUIShop.IsLoaded && TruePVE != null && TruePVE.IsLoaded && PreventLooting != null && PreventLooting.IsLoaded && Backpacks != null && Backpacks.IsLoaded && RestoreUponDeath != null && RestoreUponDeath.IsLoaded;
+        private bool Available() => ready && nativeReady && dependenciesReady && settings.Enabled && Current() && store != null && !store.Failed && Dependencies();
         private static bool IsM2(Item item)
         {
             if (item?.info == null || item.amount != 1 || item.IsBlueprint()) return false;
@@ -384,10 +389,10 @@ namespace Oxide.Plugins
                 InstallPatches();
                 if (!store.NeedsStartupScan) { ready = true; Puts("Forge indexed; empty ledger, no world scan required; enabled=" + settings.Enabled); }
                 else { startup = BaseNetworkable.serverEntities.GetEnumerator(); NextTick(ScanStartup); }
-                timer.Every(1f, () => { ExpireShots(); CheckViews(); });
+                timer.Every(1f, () => { ExpireShots(); CheckViews(); PollDependencies(); });
                 foreach(var p in BasePlayer.activePlayerList)if(p.inventory?.loot?.entitySource is Workbench b)AttachWorkbench(p,b);
             }
-            catch (Exception e) { ready = false; patches?.UnpatchAll(PatchId); PrintError("Forge initialization closed: " + e); }
+            catch (Exception e) { ready = false; nativeReady=false; ResetDependencyPatches(); patches?.UnpatchAll(PatchId); PrintError("Forge initialization closed: " + e); }
         }
         private void QueueStartup(Item item)
         {
@@ -879,25 +884,55 @@ namespace Oxide.Plugins
             Patch(typeof(BaseProjectile),"AssignInitiator",new[]{typeof(HitInfo)},null,nameof(ServerShotPostfix));
             foreach(string name in new[]{"CLProject","StartReload","Reload"})Patch(typeof(BaseProjectile),name,new[]{typeof(BaseEntity.RPCMessage)},nameof(ReservedWeaponPrefix),null);
             Patch(typeof(RepairBench),"ChangeSkin",new[]{typeof(BaseEntity.RPCMessage)},nameof(SkinPrefix),nameof(SkinPostfix));
-            if(GUIShop==null||!GUIShop.IsLoaded)throw new Exception("GUIShop required for upgraded-weapon buyback veto");
-            var offer=AccessTools.Method(GUIShop.GetType(),"GetRecyclingOffer",new[]{typeof(BasePlayer),typeof(Item),typeof(string),typeof(string)});
-            if(offer==null)throw new Exception("GUIShop offer contract changed");
-            patches.Patch(offer,prefix:new HarmonyMethod(typeof(M249Forge),nameof(OfferPrefix)));
-            InstallRestoreBridge(RestoreUponDeath,null,"text","CreateItem",true);
-            InstallRestoreBridge(Backpacks,"ItemData","Text","ToItem",false);
+            nativeReady=true;
+            InstallDependencyPatches();dependenciesReady=true;
+        }
+        private void InstallDependencyPatches()
+        {
+            if(!Dependencies())throw new Exception("Forge dependencies not loaded");
+            BindDependencyProvider("GUIShop",GUIShop);
+            BindDependencyProvider("Backpacks",Backpacks);
+            BindDependencyProvider("RestoreUponDeath",RestoreUponDeath);
+        }
+        private void RemoveDependencyProvider(string name)
+        {
+            if(providerPatches.TryGetValue(name,out var owner))owner.UnpatchAll(PatchId+".provider."+name);
+            providerPatches.Remove(name);boundProviders.Remove(name);
+            foreach(var bridge in restoreBridges.ToArray())if(bridge.Value.Provider==name)restoreBridges.Remove(bridge.Key);
+        }
+        private void BindDependencyProvider(string name,Plugin provider)
+        {
+            if(name!="GUIShop"&&name!="Backpacks"&&name!="RestoreUponDeath")return;
+            if(provider==null)throw new Exception("Missing dependency provider: "+name);
+            if(boundProviders.TryGetValue(name,out var bound)&&ReferenceEquals(bound,provider))return;
+            RemoveDependencyProvider(name);
+            var owner=new Harmony(PatchId+".provider."+name);providerPatches[name]=owner;
+            try
+            {
+                if(name=="GUIShop")
+                {
+                    var offer=AccessTools.Method(provider.GetType(),"GetRecyclingOffer",new[]{typeof(BasePlayer),typeof(Item),typeof(string),typeof(string)});
+                    if(offer==null)throw new Exception("GUIShop offer contract changed");
+                    owner.Patch(offer,prefix:new HarmonyMethod(typeof(M249Forge),nameof(OfferPrefix)));
+                }
+                else if(name=="Backpacks")InstallRestoreBridge(provider,"ItemData","Text","ToItem",false);
+                else InstallRestoreBridge(provider,null,"text","CreateItem",true);
+                boundProviders[name]=provider;
+            }
+            catch{RemoveDependencyProvider(name);throw;}
         }
         private static bool ReservedWeaponPrefix(BaseProjectile __instance) => host==null||!host.Locked(__instance.GetItem());
         private void InstallRestoreBridge(Plugin plugin,string nested,string field,string methodName,bool argument)
         {
-            if(plugin==null||!plugin.IsLoaded)throw new Exception("Death/backpack restoration dependency not loaded");
+            if(plugin==null)throw new Exception("Death/backpack restoration dependency missing");
             var carrier=nested==null?plugin.GetType().GetNestedType("ItemData",BindingFlags.Public|BindingFlags.NonPublic):plugin.GetType().GetNestedType(nested,BindingFlags.Public|BindingFlags.NonPublic);
             var owner=argument?plugin.GetType():carrier;
             if(owner==null||carrier==null)throw new Exception("Missing restoration data contract");
             var method=AccessTools.GetDeclaredMethods(owner).SingleOrDefault(m=>m.Name==methodName&&m.ReturnType==typeof(Item));
             var text=AccessTools.Field(carrier,field);
             if(method==null||text==null||text.FieldType!=typeof(string))throw new Exception("Restoration item/text contract changed");
-            restoreBridges[method]=new RestoreBridge{Text=text,Argument=argument};
-            patches.Patch(method,prefix:new HarmonyMethod(typeof(M249Forge),nameof(RestorePrefix)),postfix:new HarmonyMethod(typeof(M249Forge),nameof(RestorePostfix)));
+            restoreBridges[method]=new RestoreBridge{Text=text,Argument=argument,Provider=plugin.Name};
+            providerPatches[plugin.Name].Patch(method,prefix:new HarmonyMethod(typeof(M249Forge),nameof(RestorePrefix)),postfix:new HarmonyMethod(typeof(M249Forge),nameof(RestorePostfix)));
         }
         private static bool RestorePrefix(MethodBase __originalMethod,object __instance,object[] __args,out RestoreState __state)
         {
@@ -957,7 +992,7 @@ namespace Oxide.Plugins
             if(!h.Bind(__3?.GetItem(),out var g))return;
             h.ExpireShots();if(h.shots.Count>=4096)return;
             var key=new ShotKey(__instance.userID,__0);var s=new Shot{Key=key,Player=__instance,Weapon=__3,Fired=fired.firedTime,Expires=Time.realtimeSinceStartup+12f,Multiplier=h.Recipes[g.Level].Multiplier};
-            h.shots[key]=s;h.shotExpiry.Enqueue(s);
+            h.shots[key]=s;h.shotExpiry.Enqueue(s);h.capturedShots++;
         }
         private static void ServerShotPostfix(BaseProjectile __instance,HitInfo __0)
         {
@@ -982,7 +1017,7 @@ namespace Oxide.Plugins
             }
             else if(h.serverShots.TryGetValue(__0,out var server)&&ReferenceEquals(server.Weapon,__0.Weapon)&&ReferenceEquals(server.Initiator,__0.Initiator))multiplier=server.Multiplier;
             if(multiplier<=1)return;
-            h.damageStamps.Add(__0,new DamageStamp());
+            h.damageStamps.Add(__0,new DamageStamp());h.scaledHits++;h.lastScaledMultiplier=multiplier;
             __0.damageTypes.Scale(Rust.DamageType.Bullet,multiplier);__0.damageTypes.Scale(Rust.DamageType.Heat,multiplier);
         }
         private static bool SkinPrefix(RepairBench __instance,BaseEntity.RPCMessage __0,out SkinState __state)
@@ -1014,18 +1049,75 @@ namespace Oxide.Plugins
             if(!h.store.Write(new Dictionary<string,object>{{"skin:"+record.Id,completed}}))return;
             h.Bind(item,out _);
         }
+        private static bool IsDependency(Plugin plugin)
+        {
+            if(plugin==null)return false;
+            switch(plugin.Name)
+            {
+                case "Economics":case "GUIShop":case "TruePVE":case "PreventLooting":case "Backpacks":case "RestoreUponDeath":return true;
+                default:return false;
+            }
+        }
+        private void ResetDependencyPatches()
+        {
+            dependenciesReady=false;
+            foreach(var name in providerPatches.Keys.ToArray())RemoveDependencyProvider(name);
+            restoreBridges.Clear();
+        }
+        private void SuspendDependency(Plugin plugin)
+        {
+            dependenciesReady=false;RemoveDependencyProvider(plugin.Name);dependencyWaiting=true;dependencyIssue="waiting:"+plugin.Name;
+            // Index completion and hard storage/recovery failures are independent of dependency health.
+            foreach(var job in jobs.Values.ToArray())Fail(job,"Dependency unloaded: "+plugin.Name);
+            foreach(var player in BasePlayer.activePlayerList)Close(player,true);
+            PrintWarning("Forge paused until dependency bindings recover: "+plugin.Name);
+        }
+        private void QueueDependencyRecovery()
+        {
+            if(dependencyRecoveryQueued||!nativeReady||!Current()||store==null||store.Failed)return;
+            dependencyRecoveryQueued=true;
+            NextTick(()=>{dependencyRecoveryQueued=false;RecoverDependencies();});
+        }
+        private void RecoverDependencies()
+        {
+            if(!nativeReady||!Current()||store==null||store.Failed||dependenciesReady||!Dependencies())return;
+            dependencyWaiting=false;
+            try
+            {
+                InstallDependencyPatches();dependenciesReady=true;dependencyIssue=null;
+                Puts("Forge dependency bindings restored; indexed="+ready+", available="+Available());
+            }
+            catch(Exception error)
+            {
+                dependenciesReady=false;dependencyIssue="contract-error";
+                PrintError("Forge dependency recovery closed: "+error.Message+"; reload M249Forge after fixing dependency contract");
+            }
+        }
+        private void PollDependencies()
+        {
+            if(dependencyWaiting&&!dependenciesReady&&Dependencies())QueueDependencyRecovery();
+        }
+        private void OnPluginLoaded(Plugin plugin)
+        {
+            if(!IsDependency(plugin)||!nativeReady||!Current())return;
+            if(dependenciesReady)SuspendDependency(plugin);
+            // Protect the newly loaded shop / reconstruction methods before deferring reference injection.
+            try{BindDependencyProvider(plugin.Name,plugin);}
+            catch(Exception error){dependenciesReady=false;dependencyWaiting=false;dependencyIssue="contract-error:"+plugin.Name;PrintError("Forge provider binding failed: "+error.Message);return;}
+            dependencyWaiting=true;QueueDependencyRecovery();
+        }
         private void OnPluginUnloaded(Plugin plugin)
         {
-            if(plugin==Economics||plugin==TruePVE||plugin==PreventLooting||plugin==GUIShop||plugin==Backpacks||plugin==RestoreUponDeath){ready=false;foreach(var p in BasePlayer.activePlayerList)Close(p,true);}
+            if(IsDependency(plugin)&&nativeReady&&Current())SuspendDependency(plugin);
         }
         private void OnNewSave(string filename) { ready=false;stopped=true;PrintWarning("Map changed; reload forge after native map initialization. Old ledger remains isolated."); }
         private void Unload()
         {
-            ready=false;stopped=true;startup?.Dispose();startup=null;
+            ready=false;nativeReady=false;stopped=true;startup?.Dispose();startup=null;
             foreach(var j in jobs.Values.ToArray())Fail(j,"Plugin unloading");
             foreach(var j in failedEscrows.Values.ToArray())PreserveEscrow(j);
             foreach(var p in BasePlayer.activePlayerList)Close(p,true);
-            try{patches?.UnpatchAll(PatchId);}finally{if(ReferenceEquals(host,this))host=null;}
+            try{ResetDependencyPatches();patches?.UnpatchAll(PatchId);}finally{if(ReferenceEquals(host,this))host=null;}
             // An uncertain operation is retained in its append-only record. No automatic refund.
             bindings.Clear();liveGuns.Clear();shots.Clear();shotExpiry.Clear();work.Clear();benchUi.Clear();entryQueued.Clear();
         }
@@ -1033,7 +1125,26 @@ namespace Oxide.Plugins
         private void Status(ConsoleSystem.Arg arg)
         {
             if(arg.Connection!=null&&!arg.IsAdmin)return;
-            arg.ReplyWith("enabled="+settings.Enabled+" ready="+Available()+" currentMap="+Current()+" scanning="+(startup!=null)+" startupVisits="+startupVisits+" startupWaits="+startupWaits+" startupQueue="+startupItems.Count+" maxStartupMs="+maxStartupMs.ToString("F2",CultureInfo.InvariantCulture)+" techTreeRequests="+techTreeRequests+" lootEnds="+lootEnds+" pendingEntry="+entryQueued.Count+" lootSignals="+lootSignals+" nativeBenchOpens="+nativeBenchOpens+" entryDraws="+entryDraws+" guns="+(store?.Guns.Count??0)+" operations="+(store?.Plans.Count??0)+" reviews="+reviewAccounts.Count+" jobs="+jobs.Count+" bindings="+bindings.Count+" shotRecords="+shots.Count+" journalBytes="+(store?.Journal?.Bytes??0)+" damageLookups="+damageLookups+" inputVisits="+inputVisits+" bankBytes="+bankBytes+" maxWorkMs="+maxWorkMs.ToString("F2",CultureInfo.InvariantCulture)+" maxBankMs="+maxBankMs.ToString("F2",CultureInfo.InvariantCulture));
+            arg.ReplyWith("enabled="+settings.Enabled+" ready="+Available()+" indexed="+ready+" nativeReady="+nativeReady+" adaptersReady="+dependenciesReady+" dependenciesLoaded="+Dependencies()+" dependencyIssue="+(dependencyIssue??"none")+" ledgerHealthy="+(store!=null&&!store.Failed)+" capturedShots="+capturedShots+" scaledHits="+scaledHits+" lastMultiplier="+lastScaledMultiplier+" currentMap="+Current()+" scanning="+(startup!=null)+" startupVisits="+startupVisits+" startupWaits="+startupWaits+" startupQueue="+startupItems.Count+" maxStartupMs="+maxStartupMs.ToString("F2",CultureInfo.InvariantCulture)+" techTreeRequests="+techTreeRequests+" lootEnds="+lootEnds+" pendingEntry="+entryQueued.Count+" lootSignals="+lootSignals+" nativeBenchOpens="+nativeBenchOpens+" entryDraws="+entryDraws+" guns="+(store?.Guns.Count??0)+" operations="+(store?.Plans.Count??0)+" reviews="+reviewAccounts.Count+" jobs="+jobs.Count+" bindings="+bindings.Count+" shotRecords="+shots.Count+" journalBytes="+(store?.Journal?.Bytes??0)+" damageLookups="+damageLookups+" inputVisits="+inputVisits+" bankBytes="+bankBytes+" maxWorkMs="+maxWorkMs.ToString("F2",CultureInfo.InvariantCulture)+" maxBankMs="+maxBankMs.ToString("F2",CultureInfo.InvariantCulture));
+        }
+        [ConsoleCommand("m249forge.weapons")]
+        private void Weapons(ConsoleSystem.Arg arg)
+        {
+            if(arg.Connection!=null&&!arg.IsAdmin)return;
+            int count=0;
+            foreach(var player in BasePlayer.activePlayerList)
+            {
+                if(player==null||!player.IsConnected||player.IsNpc)continue;
+                foreach(var item in Inventory(player))
+                {
+                    if(!IsM2(item)||!Marked(item))continue;
+                    string id=null;bool identified=store!=null&&store.Identify(item.text,out id);
+                    Gun gun=null;if(identified)store.Guns.TryGetValue(id,out gun);
+                    bool valid=gun!=null&&gun.State=="active"&&gun.Uid==item.uid.Value;
+                    arg.ReplyWith("upgradedM249="+(++count)+" held="+ReferenceEquals(player.GetActiveItem(),item)+" ledger="+valid+" state="+(gun?.State??"unrecognized")+" multiplier="+(valid?Recipes[gun.Level].Multiplier:1)+" forgeAvailable="+Available());
+                }
+            }
+            if(count==0)arg.ReplyWith("No marked M249 in connected players' main/belt inventories.");
         }
         [ConsoleCommand("m249forge.sessions")]
         private void Sessions(ConsoleSystem.Arg arg)
