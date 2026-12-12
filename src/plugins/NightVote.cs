@@ -63,25 +63,25 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["OpenV2"] = "Evening is approaching. Type /vt to skip night. At least half of online players must agree ({0} votes now); passing immediately advances to the next morning and skips night gathering bonuses.",
-                ["Count"] = "Skip night votes: {0}/{1} required.",
-                ["Failed"] = "Skip night vote did not pass. Night will continue normally.",
-                ["SkippedV2"] = "Vote passed; advanced immediately to {0:00}:00 the next morning.",
-                ["NoVote"] = "There is no active night vote.",
-                ["AlreadyVoted"] = "You have already voted yes.",
-                ["StatusV2"] = "Skip night votes: {0}/{1} required. Type /vt to vote yes.",
-                ["UsageV2"] = "Use /vt to vote yes, or /vt status to check."
+                ["OpenV2"] = "[Daylight] Sunset ahead. Type /vt to force the sun into overtime ({0} votes needed; skips tonight's 5x gather).",
+                ["Count"] = "[Daylight] Overtime petition: {0}/{1}.",
+                ["Failed"] = "[Daylight] Petition failed. Enjoy the dark (and 5x manual gather).",
+                ["SkippedV2"] = "[Daylight] Approved. The sun has been dragged back to {0:00}:00.",
+                ["NoVote"] = "[Daylight] No active night-skip vote right now.",
+                ["AlreadyVoted"] = "[Daylight] You already signed the petition.",
+                ["StatusV2"] = "[Daylight] Votes: {0}/{1}. Type /vt to sign.",
+                ["UsageV2"] = "Usage: /vt (vote) or /vt status."
             };
             var zh = new Dictionary<string, string>
             {
-                ["OpenV2"] = "傍晚将至，输入 /vt 投票跳夜；在线玩家至少一半赞成即通过（目前需 {0} 票）。通过后立即到次日早晨，也会跳过今晚的夜采加成时段。",
-                ["Count"] = "跳夜赞成票：{0}/{1}。",
-                ["Failed"] = "跳夜投票未通过，今晚照常进行。",
-                ["SkippedV2"] = "投票已通过，立即切到次日 {0:00}:00。",
-                ["NoVote"] = "当前没有进行中的跳夜投票。",
-                ["AlreadyVoted"] = "你已经投过赞成票。",
-                ["StatusV2"] = "跳夜赞成票：{0}/{1}。输入 /vt 投赞成票。",
-                ["UsageV2"] = "输入 /vt 投赞成票，或 /vt status 查看进度。"
+                ["OpenV2"] = "[昼夜调度] 天快黑了。输入 /vt 联名要求太阳加班（需 {0} 票；通过将跳过今晚 5 倍夜采）。",
+                ["Count"] = "[昼夜调度] 联名进度：{0}/{1}。",
+                ["Failed"] = "[昼夜调度] 联名未凑齐，今晚照常天黑（手采享 5 倍夜班津贴）。",
+                ["SkippedV2"] = "[昼夜调度] 联名通过，已强制将太阳拖回 {0:00}:00 上岗。",
+                ["NoVote"] = "[昼夜调度] 当前没有进行中的跳夜联名。",
+                ["AlreadyVoted"] = "[昼夜调度] 你已经签过名了。",
+                ["StatusV2"] = "[昼夜调度] 联名进度：{0}/{1}，输入 /vt 跟票。",
+                ["UsageV2"] = "用法：/vt 投票跳夜，/vt status 查票数。"
             };
 
             lang.RegisterMessages(en, this, "en");

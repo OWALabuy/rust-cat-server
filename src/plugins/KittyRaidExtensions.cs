@@ -209,6 +209,99 @@ namespace Oxide.Plugins
 
         #region Lifecycle & Persistence
 
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["Prefix"] = "[Raid] ",
+                ["NoPerm"] = "You don't have permission to buy raid bases.",
+                ["AdminUsage"] = "/kittyraid check (validate templates); /kittyraid spawn easy (free test base).",
+                ["BuyUsageHeader"] = "Usage: /buyraid <tier> (private base locked to your current team):",
+                ["BuyUsageRow"] = "  {0} — {1}, {2} Cat Coins",
+                ["NotReady"] = "Raid bases aren't ready yet. Try again shortly.",
+                ["UnknownPool"] = "Unknown difficulty or no templates configured.",
+                ["Busy"] = "Request already processing. Hold on.",
+                ["PendingReview"] = "You have an unresolved raid refund; contact staff before buying another.",
+                ["ServerCap"] = "Server private raid cap reached ({0}). Try again shortly.",
+                ["Cooldown"] = "Buy cooldown: {0}s left.",
+                ["AlreadyActive"] = "You or a teammate already have an active raid. Finish it first.",
+                ["TemplateInvalid"] = "Base template check failed: {0}",
+                ["EconomyDown"] = "Economy offline. No coins charged.",
+                ["NotEnoughCoins"] = "Not enough Cat Coins (need {0}, have {1}).",
+                ["ChargeFailed"] = "Payment failed. Try again shortly.",
+                ["SpawnFailed"] = "Failed to spawn raid base: {0}{1}",
+                ["AutoRefundSuffix"] = " (auto-refunded)",
+                ["Queued"] = "Spawning {0} private raid base... hold tight.",
+                ["PrivateReady"] = "Private base ready ({0} at X={1} Z={2}). Marked on map, locked to your team.",
+                ["Refunded"] = "Raid didn't spawn ({0}). Refunded {1} Cat Coins.",
+                ["PublicClaimed"] = "Public raid base claimed! Locked to you and your current teammates.",
+                ["DeniedOutside"] = "Another team's raid base. Politely escorted outside the bubble.",
+                ["ClaimFirst"] = "Hit a wall, door, or guard first to claim this public base before looting.",
+                ["LootLocked"] = "Locked to another team. Keep paws off.",
+                ["BaseLocked"] = "Another team's raid base — no damage allowed.",
+                ["Tier.easy"] = "Easy",
+                ["Tier.normal"] = "Normal",
+                ["Tier.hard"] = "Hard"
+            }, this, "en");
+
+            var zh = new Dictionary<string, string>
+            {
+                ["Prefix"] = "[突袭] ",
+                ["NoPerm"] = "你没有购买突袭基地的权限。",
+                ["AdminUsage"] = "/kittyraid check 检查模板；/kittyraid spawn easy 免费生成测试基地。",
+                ["BuyUsageHeader"] = "用法：/buyraid <难度>（私人基地，锁定当前队友）：",
+                ["BuyUsageRow"] = "  {0} — {1}，{2} 猫币",
+                ["NotReady"] = "突袭系统暂未就绪，稍后再试。",
+                ["UnknownPool"] = "找不到该难度或暂无基地模板。",
+                ["Busy"] = "正在处理中，稍等。",
+                ["PendingReview"] = "你有未结清的突袭退款记录，先找管理员处理。",
+                ["ServerCap"] = "全服私人突袭已达上限（{0} 座），稍后再买。",
+                ["Cooldown"] = "购买冷却中，还剩 {0} 秒。",
+                ["AlreadyActive"] = "你或队友已有进行中的突袭，打完再开下一座。",
+                ["TemplateInvalid"] = "基地模板校验失败：{0}",
+                ["EconomyDown"] = "经济服务未就绪，未扣款。",
+                ["NotEnoughCoins"] = "猫币不够（需要 {0}，当前 {1}）。",
+                ["ChargeFailed"] = "扣款失败，稍后再试。",
+                ["SpawnFailed"] = "生成突袭基地失败：{0}{1}",
+                ["AutoRefundSuffix"] = "（已自动退款）",
+                ["Queued"] = "正在生成{0}私人突袭基地，稍等...",
+                ["PrivateReady"] = "私人基地已就位（{0}，坐标 X={1} Z={2}），地图已标出，仅本队可进。",
+                ["Refunded"] = "基地未能生成（{0}），已退还 {1} 猫币。",
+                ["PublicClaimed"] = "已认领这座公共突袭基地，仅你和当前队友可进。",
+                ["DeniedOutside"] = "非本队突袭基地，已将您礼貌请出护盾圈。",
+                ["ClaimFirst"] = "先打一枪建筑、门或守卫完成认领，再舔箱子。",
+                ["LootLocked"] = "非本队归属，请管好爪子。",
+                ["BaseLocked"] = "非本队突袭基地，无法造成伤害。",
+                ["Tier.easy"] = "简单",
+                ["Tier.normal"] = "普通",
+                ["Tier.hard"] = "困难"
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
+        }
+
+        private bool IsChinese(BasePlayer player)
+        {
+            if (player == null) return false;
+            string code = lang.GetLanguage(player.UserIDString);
+            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string Msg(BasePlayer player, string key, params object[] args)
+        {
+            string uid = IsChinese(player) ? player.UserIDString : null;
+            string fmt = lang.GetMessage(key, this, uid);
+            return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
+        }
+
+        private string PoolLabel(BasePlayer player, string poolKey, PoolConfig pool)
+        {
+            string key = "Tier." + poolKey;
+            string localized = Msg(player, key);
+            if (!string.IsNullOrEmpty(localized) && localized != key) return localized;
+            return IsChinese(player) && pool != null ? pool.DisplayName : EnglishDifficulty(poolKey);
+        }
+
         private void Init()
         {
             permission.RegisterPermission(PermUse, this);
@@ -379,7 +472,7 @@ namespace Oxide.Plugins
             if (player == null || player.IsNpc || !player.IsConnected) return;
             if (!permission.UserHasPermission(player.UserIDString, PermUse))
             {
-                Tell(player, "你没有购买突袭基地的权限。");
+                Tell(player, Msg(player, "NoPerm"));
                 return;
             }
             if (args == null || args.Length != 1)
@@ -404,7 +497,7 @@ namespace Oxide.Plugins
             if (player == null || (!player.IsAdmin && !permission.UserHasPermission(player.UserIDString, PermAdmin))) return;
             if (args == null || args.Length == 0)
             {
-                Tell(player, "/kittyraid check 检查模板；/kittyraid spawn easy 免费生成自己和队友的测试基地。");
+                Tell(player, Msg(player, "AdminUsage"));
                 return;
             }
 
@@ -420,7 +513,7 @@ namespace Oxide.Plugins
                 return;
             }
 
-            Tell(player, "/kittyraid check 检查模板；/kittyraid spawn easy 免费生成自己和队友的测试基地。");
+            Tell(player, Msg(player, "AdminUsage"));
         }
 
         [ConsoleCommand("kittyraid.check")]
@@ -506,10 +599,10 @@ namespace Oxide.Plugins
 
         private void ShowPools(BasePlayer player)
         {
-            var lines = new List<string> { "用法：/buyraid <难度>（私密突袭，仅购买时的队友可进）：" };
+            var lines = new List<string> { Msg(player, "BuyUsageHeader") };
             foreach (KeyValuePair<string, PoolConfig> pair in settings.Pools)
             {
-                lines.Add($"  {pair.Key} — {pair.Value.DisplayName}，{pair.Value.Price:0.##} 猫币");
+                lines.Add(Msg(player, "BuyUsageRow", pair.Key, PoolLabel(player, pair.Key, pair.Value), pair.Value.Price.ToString("0.##", CultureInfo.InvariantCulture)));
             }
             Tell(player, string.Join("\n", lines));
         }
@@ -547,17 +640,17 @@ namespace Oxide.Plugins
         {
             if (!ready || !settings.Enabled || !IsBridgeReady())
             {
-                Tell(player, "突袭系统暂未就绪，请稍后再试。");
+                Tell(player, Msg(player, "NotReady"));
                 return;
             }
             if (!settings.Pools.TryGetValue(poolKey, out PoolConfig pool) || pool.Templates.Count == 0)
             {
-                Tell(player, "未找到该难度池或暂无可用基地模板。");
+                Tell(player, Msg(player, "UnknownPool"));
                 return;
             }
             if (!busyPlayers.Add(player.userID))
             {
-                Tell(player, "正在处理中，请稍候。");
+                Tell(player, Msg(player, "Busy"));
                 return;
             }
 
@@ -565,7 +658,7 @@ namespace Oxide.Plugins
             {
                 if (store.Purchases.Exists(r => !r.Public && r.Owner == player.userID && (r.State == "review" || r.State == "refund_due")))
                 {
-                    Tell(player, "你有待核对或待退款的突袭记录，请联系管理员处理后再购买。");
+                    Tell(player, Msg(player, "PendingReview"));
                     return;
                 }
 
@@ -576,14 +669,14 @@ namespace Oxide.Plugins
                 }
                 if (openPrivate >= settings.MaxConcurrent)
                 {
-                    Tell(player, $"当前全服私密突袭已达上限（{settings.MaxConcurrent} 座），请稍后再试。");
+                    Tell(player, Msg(player, "ServerCap", settings.MaxConcurrent));
                     return;
                 }
 
                 long now = NowUnix();
                 if (!free && store.Cooldowns.TryGetValue(player.userID, out long cdUntil) && cdUntil > now)
                 {
-                    Tell(player, $"购买冷却中，剩余 {cdUntil - now} 秒。");
+                    Tell(player, Msg(player, "Cooldown", cdUntil - now));
                     return;
                 }
 
@@ -592,7 +685,7 @@ namespace Oxide.Plugins
                 {
                     if (FindOpenRaidForMember(m) != null)
                     {
-                        Tell(player, "你或队友已有进行中的突袭，完成后再购买下一座。");
+                        Tell(player, Msg(player, "AlreadyActive"));
                         return;
                     }
                 }
@@ -601,7 +694,7 @@ namespace Oxide.Plugins
                 string validateErr = RaidableBases.Call("KittyValidate", template, pool.LootTable) as string;
                 if (!string.IsNullOrEmpty(validateErr))
                 {
-                    Tell(player, "基地模板校验未通过：" + validateErr);
+                    Tell(player, Msg(player, "TemplateInvalid", validateErr));
                     return;
                 }
 
@@ -610,18 +703,18 @@ namespace Oxide.Plugins
                 {
                     if (Economics == null || !Economics.IsLoaded)
                     {
-                        Tell(player, "经济插件未就绪，未扣款。");
+                        Tell(player, Msg(player, "EconomyDown"));
                         return;
                     }
                     double bal = GetBalance(player.UserIDString);
                     if (bal < price)
                     {
-                        Tell(player, $"猫币不足（需要 {price:0.##}，当前 {bal:0.##}）。");
+                        Tell(player, Msg(player, "NotEnoughCoins", price.ToString("0.##", CultureInfo.InvariantCulture), bal.ToString("0.##", CultureInfo.InvariantCulture)));
                         return;
                     }
                     if (!(Economics.Call("Withdraw", player.UserIDString, price) is bool paid && paid))
                     {
-                        Tell(player, "扣款失败，请稍后重试。");
+                        Tell(player, Msg(player, "ChargeFailed"));
                         return;
                     }
                 }
@@ -656,12 +749,12 @@ namespace Oxide.Plugins
                 if (!string.IsNullOrEmpty(spawnErr))
                 {
                     CancelAndRefund(rec, spawnErr);
-                    Tell(player, "未能排队生成突袭基地：" + spawnErr + (price > 0 ? "（已自动退款）" : string.Empty));
+                    Tell(player, Msg(player, "SpawnFailed", spawnErr, price > 0 ? Msg(player, "AutoRefundSuffix") : string.Empty));
                     return;
                 }
 
                 SaveStore(false);
-                Tell(player, $"已排队生成{pool.DisplayName}私密突袭基地，请稍候...");
+                Tell(player, Msg(player, "Queued", PoolLabel(player, poolKey, pool)));
             }
             finally
             {
@@ -730,7 +823,8 @@ namespace Oxide.Plugins
                             BasePlayer owner = BasePlayer.FindByID(rec.Owner);
                             if (owner != null && owner.IsConnected)
                             {
-                                Tell(owner, $"基地已就绪！{rec.Pool} / {rec.Template}，坐标 X={status.X:0} Z={status.Z:0}。地图上可查看基地标记，仅购买时的队友可进入。");
+                                settings.Pools.TryGetValue(rec.Pool, out PoolConfig pcfg);
+                                Tell(owner, Msg(owner, "PrivateReady", PoolLabel(owner, rec.Pool, pcfg), status.X.ToString("0", CultureInfo.InvariantCulture), status.Z.ToString("0", CultureInfo.InvariantCulture)));
                             }
                         }
                         continue;
@@ -877,7 +971,7 @@ namespace Oxide.Plugins
                     BasePlayer owner = BasePlayer.FindByID(rec.Owner);
                     if (owner != null && owner.IsConnected)
                     {
-                        Tell(owner, $"突袭未生成（{rec.Note}），已退还 {rec.Price:0.##} 猫币。");
+                        Tell(owner, Msg(owner, "Refunded", rec.Note, rec.Price.ToString("0.##", CultureInfo.InvariantCulture)));
                     }
                     return;
                 }
@@ -965,7 +1059,7 @@ namespace Oxide.Plugins
                 RaidRecord existing = FindOpenRaidForMember(m);
                 if (existing != null && existing.Id != raid.Id)
                 {
-                    Tell(player, "你或队友已有进行中的突袭，完成后再开打下一座。");
+                    Tell(player, Msg(player, "AlreadyActive"));
                     return false;
                 }
             }
@@ -983,7 +1077,7 @@ namespace Oxide.Plugins
                 EnforceZones();
             });
 
-            Tell(player, "已取得本场公共突袭归属，仅你和此刻的队友可进入和领取奖励。");
+            Tell(player, Msg(player, "PublicClaimed"));
             return new List<ulong>(members);
         }
 
@@ -1032,7 +1126,7 @@ namespace Oxide.Plugins
             player.SetParent(null, true);
             player.EndLooting();
             player.Teleport(safe);
-            NotifyDenied(player, "该突袭基地归属其他队伍，已将你移出战区。");
+            NotifyDenied(player, Msg(player, "DeniedOutside"));
         }
 
         private Vector3 FindSafeEjectPosition(BasePlayer player, RaidZone zone)
@@ -1130,12 +1224,12 @@ namespace Oxide.Plugins
                 {
                     if (raid.Owner == 0UL)
                     {
-                        NotifyDenied(player, "先攻击基地建筑、门或守卫取得本场归属，再搜刮奖励。");
+                        NotifyDenied(player, Msg(player, "ClaimFirst"));
                         return false;
                     }
                     if (!IsRaidOwnerOrMember(raid, player.userID))
                     {
-                        NotifyDenied(player, "该突袭战利品归属其他队伍。");
+                        NotifyDenied(player, Msg(player, "LootLocked"));
                         return false;
                     }
                 }
@@ -1151,12 +1245,12 @@ namespace Oxide.Plugins
                     {
                         if (raid.Public && raid.Owner == 0UL)
                         {
-                            NotifyDenied(player, "先攻击基地建筑、门或守卫取得本场归属，再搜刮奖励。");
+                            NotifyDenied(player, Msg(player, "ClaimFirst"));
                             return false;
                         }
                         if (!CanPlayerAccessRaid(raid, player))
                         {
-                            NotifyDenied(player, "该突袭基地归属其他队伍。");
+                            NotifyDenied(player, Msg(player, "LootLocked"));
                             return false;
                         }
                     }
@@ -1165,7 +1259,7 @@ namespace Oxide.Plugins
 
             if (FindDeniedZoneForPlayer(player, player.transform.position) != null)
             {
-                NotifyDenied(player, "该突袭基地归属其他队伍。");
+                NotifyDenied(player, Msg(player, "LootLocked"));
                 return false;
             }
 
@@ -1190,7 +1284,7 @@ namespace Oxide.Plugins
             hit.damageTypes.Clear();
             hit.DidHit = false;
             hit.DoHitEffects = false;
-            NotifyDenied(attacker, "该突袭基地归属其他队伍，无法造成伤害。");
+            NotifyDenied(attacker, Msg(attacker, "BaseLocked"));
             return false;
         }
 
@@ -1305,7 +1399,7 @@ namespace Oxide.Plugins
 
         private void Tell(BasePlayer player, string message)
         {
-            if (player != null && player.IsConnected) SendReply(player, ChatPrefix + message);
+            if (player != null && player.IsConnected) SendReply(player, Msg(player, "Prefix") + message);
         }
 
         private void NotifyDenied(BasePlayer player, string message)

@@ -464,6 +464,96 @@ namespace Oxide.Plugins
 
         #region Lifecycle & Persistence
 
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["Tier.normal"] = "Normal",
+                ["Tier.elite"] = "Elite",
+                ["Tier.heavy"] = "Heavy",
+                ["Tier.hell"] = "Hell",
+                ["PreAnnounce"] = "[Notice] [{0}] Armored Train enters the rails in {1}m. Bring heavy ordnance.",
+                ["PatrolStarted"] = "[Notice] [{0}] Armored Train is rolling! Clear all guards, turrets & escorts for {1} locked crates.",
+                ["Claimed"] = "[Notice] [{0}] Armored Train claimed! Zone: {1}m. Leaving for {2}m releases claim (kill progress kept).",
+                ["Released"] = "[Notice] [{0}] Armored Train released and back on patrol (defeated guards, turrets & bosses stay down).",
+                ["Cleared"] = "[Notice] [{0}] Armored Train cleared! Claiming team has {1}m to loot {2} locked crates.",
+                ["Ended"] = "[Notice] [{0}] Armored Train ended: {1}.",
+                ["EndWipe"] = "map wipe",
+                ["EndUnload"] = "plugin reload",
+                ["EndAdmin"] = "stopped by staff",
+                ["EndSpawnFail"] = "train spawn failed",
+                ["EndMissingCar"] = "missing rail car",
+                ["EndCouplingFail"] = "rail car coupling failed",
+                ["EndDeckFail"] = "deck guards or crates failed to spawn",
+                ["EndAiTimeout"] = "guard AI setup timed out",
+                ["EndInterrupted"] = "train formation interrupted",
+                ["EndPatrolCap"] = "patrol time limit reached",
+                ["EndLootDone"] = "loot timer expired",
+                ["EndOffTrack"] = "train left track",
+                ["EndBlocked"] = "tracks blocked ahead"
+            }, this, "en");
+
+            var zh = new Dictionary<string, string>
+            {
+                ["Tier.normal"] = "普通",
+                ["Tier.elite"] = "精英",
+                ["Tier.heavy"] = "重装",
+                ["Tier.hell"] = "地狱",
+                ["PreAnnounce"] = "[园区通告] [{0}]装甲列车将于 {1} 分钟后驶入铁路，有意拦截请备好重火力。",
+                ["PatrolStarted"] = "[园区通告] [{0}]装甲列车已上轨巡逻！清完守军、炮塔与护卫解锁 {1} 个主箱。",
+                ["Claimed"] = "[园区通告] [{0}]装甲列车已被队伍认领（战区 {1} 米），全队离场 {2} 分钟将释出归属并保留进度。",
+                ["Released"] = "[园区通告] [{0}]装甲列车已释出归属并恢复巡逻（剩余守军、炮塔与 Boss 不重生、不回血）。",
+                ["Cleared"] = "[园区通告] [{0}]装甲列车全清！归属队伍可在 {1} 分钟内搬空 {2} 个主箱。",
+                ["Ended"] = "[园区通告] [{0}]装甲列车已结束：{1}。",
+                ["EndWipe"] = "新档重置",
+                ["EndUnload"] = "插件重载",
+                ["EndAdmin"] = "管理员终止",
+                ["EndSpawnFail"] = "编组生成失败",
+                ["EndMissingCar"] = "车厢缺失",
+                ["EndCouplingFail"] = "车厢挂钩失败",
+                ["EndDeckFail"] = "甲板守军或箱子创建失败",
+                ["EndAiTimeout"] = "甲板守军初始化超时",
+                ["EndInterrupted"] = "编组异常撤离",
+                ["EndPatrolCap"] = "巡逻超时撤离",
+                ["EndLootDone"] = "搜刮时间结束",
+                ["EndOffTrack"] = "脱离轨道撤离",
+                ["EndBlocked"] = "前方轨道受阻撤离"
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
+        }
+
+        private bool IsChinese(BasePlayer player)
+        {
+            if (player == null) return false;
+            string code = lang.GetLanguage(player.UserIDString);
+            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string Msg(BasePlayer player, string key, params object[] args)
+        {
+            string uid = IsChinese(player) ? player.UserIDString : null;
+            string fmt = lang.GetMessage(key, this, uid);
+            return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
+        }
+
+        private string TierLabel(BasePlayer player, string tierKey)
+        {
+            string key = "Tier." + (tierKey ?? string.Empty);
+            string val = Msg(player, key);
+            if (!string.IsNullOrEmpty(val) && val != key) return val;
+            return settings.Tiers.TryGetValue(tierKey ?? string.Empty, out TierConfig tc) ? tc.Name : (tierKey ?? string.Empty);
+        }
+
+        private void BroadcastKey(string key, Func<BasePlayer, object[]> argsFactory)
+        {
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            {
+                if (p == null || p.IsNpc || !p.IsConnected) continue;
+                SendReply(p, Msg(p, key, argsFactory != null ? argsFactory(p) : null));
+            }
+        }
+
         private void Init()
         {
             instance = this;
@@ -489,7 +579,7 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string filename)
         {
-            EndActiveTrain("新档重置", true);
+            EndActiveTrain("EndWipe", true);
             CacheSurfaceTracks();
             store = CreateFreshStore();
             dirty = true;
@@ -515,7 +605,7 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            EndActiveTrain("插件卸载", true);
+            EndActiveTrain("EndUnload", true);
             CleanupHistoricalCorpses();
 
             if (harmony != null)
@@ -799,7 +889,7 @@ namespace Oxide.Plugins
                 arg.ReplyWith("No active armored train event.");
                 return;
             }
-            EndActiveTrain("管理员结束装甲列车活动", true);
+            EndActiveTrain("EndAdmin", true);
             arg.ReplyWith("ArmoredTrainEvent stopped.");
         }
 
@@ -1150,7 +1240,7 @@ namespace Oxide.Plugins
             {
                 error = ex.Message;
                 PrintError("ArmoredTrainEvent spawn failed: " + ex);
-                EndActiveTrain("装甲列车编组生成失败", true);
+                EndActiveTrain("EndSpawnFail", true);
                 return false;
             }
         }
@@ -1262,7 +1352,7 @@ namespace Oxide.Plugins
                 TrainCar b = run.Cars[i];
                 if (a == null || a.IsDestroyed || b == null || b.IsDestroyed)
                 {
-                    EndActiveTrain("列车车厢缺失，编组取消", true);
+                    EndActiveTrain("EndMissingCar", true);
                     return;
                 }
                 if (!a.coupling.IsCoupledTo(b) && !a.coupling.TryCouple(b, TriggerTrainCollisions.Location.Rear))
@@ -1278,7 +1368,7 @@ namespace Oxide.Plugins
                     timer.Once(0.25f, () => FinishTrainCouplingAndPopulate(runId, retriesLeft - 1));
                     return;
                 }
-                EndActiveTrain("车厢未能全部挂钩，编组取消", true);
+                EndActiveTrain("EndCouplingFail", true);
                 return;
             }
 
@@ -1290,7 +1380,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 PrintError("ArmoredTrainEvent deck population failed: " + ex);
-                EndActiveTrain("甲板守军或战利品创建失败，活动取消", true);
+                EndActiveTrain("EndDeckFail", true);
             }
         }
 
@@ -1651,7 +1741,7 @@ namespace Oxide.Plugins
                     timer.Once(0.25f, () => WaitForDeckAiReady(runId, attemptsLeft - 1));
                     return;
                 }
-                EndActiveTrain("甲板守军AI初始化超时", true);
+                EndActiveTrain("EndAiTimeout", true);
                 return;
             }
 
@@ -1674,7 +1764,7 @@ namespace Oxide.Plugins
             EventCore?.Call("SetEventFireLifetime", EventTag, settings.Schedule.FireLifetimeSeconds);
             UpdateMapMarker(true);
 
-            PrintToChat($"[{run.Tier.Name}]装甲列车开始地表巡逻：清除全部守军、炮塔与陆空护卫后开放 {run.MainCrates.Count} 个主箱。");
+            BroadcastKey("PatrolStarted", p => new object[] { TierLabel(p, run.TierKey), run.MainCrates.Count });
         }
 
         private void RegisterTrainCar(TrainCar car)
@@ -1758,8 +1848,7 @@ namespace Oxide.Plugins
                         store.NextSpawnUnix = unixNow + settings.Schedule.PreAnnounceSeconds;
                     }
                     dirty = true;
-                    string tierName = settings.Tiers.TryGetValue(store.NextTier, out TierConfig tc) ? tc.Name : store.NextTier;
-                    PrintToChat($"[{tierName}]装甲列车将在 {settings.Schedule.PreAnnounceSeconds / 60} 分钟后开始巡逻。");
+                    BroadcastKey("PreAnnounce", p => new object[] { TierLabel(p, store.NextTier), settings.Schedule.PreAnnounceSeconds / 60 });
                 }
 
                 if (unixNow >= store.NextSpawnUnix)
@@ -1782,7 +1871,7 @@ namespace Oxide.Plugins
 
             if (!AreTrainCarsIntact(run))
             {
-                EndActiveTrain("列车编组异常中断，安全撤离", true);
+                EndActiveTrain("EndInterrupted", true);
                 return;
             }
 
@@ -1809,7 +1898,7 @@ namespace Oxide.Plugins
                 run.PatrolSeconds += elapsed;
                 if (run.PatrolSeconds >= settings.Schedule.PatrolMaxSeconds)
                 {
-                    EndActiveTrain("列车无人认领巡逻累计达到时限，撤离", false);
+                    EndActiveTrain("EndPatrolCap", false);
                     return;
                 }
 
@@ -1839,7 +1928,7 @@ namespace Oxide.Plugins
                 StopTrain(run);
                 if (rtNow >= run.LootUntilRealtime)
                 {
-                    EndActiveTrain("装甲列车搜刮时间结束", false);
+                    EndActiveTrain("EndLootDone", false);
                     return;
                 }
             }
@@ -1855,7 +1944,7 @@ namespace Oxide.Plugins
             TrainEngine engine = run.Engine;
             if (engine == null || engine.IsDestroyed || engine.FrontTrackSection == null || engine.completeTrain == null)
             {
-                EndActiveTrain("列车失去轨道，安全撤离", true);
+                EndActiveTrain("EndOffTrack", true);
                 return;
             }
 
@@ -1893,7 +1982,7 @@ namespace Oxide.Plugins
                 run.BlockedSeconds += elapsed;
                 if (run.BlockedSeconds >= settings.Schedule.BlockedDespawnSeconds)
                 {
-                    EndActiveTrain("前方阻塞，列车安全撤离", false);
+                    EndActiveTrain("EndBlocked", false);
                 }
             }
             else
@@ -2311,7 +2400,7 @@ namespace Oxide.Plugins
             RefreshNearbyTeamTurrets(run);
             UpdateMapMarker(true);
 
-            PrintToChat($"[{run.Tier.Name}]装甲列车已被队伍认领；战区 {settings.Combat.CombatZoneRadius:0} 米，离场 {settings.Schedule.AbandonTimeoutSeconds / 60f:0} 分钟后将保留进度重新巡逻。");
+            BroadcastKey("Claimed", p => new object[] { TierLabel(p, run.TierKey), settings.Combat.CombatZoneRadius.ToString("0", CultureInfo.InvariantCulture), (settings.Schedule.AbandonTimeoutSeconds / 60f).ToString("0", CultureInfo.InvariantCulture) });
             return true;
         }
 
@@ -2331,7 +2420,7 @@ namespace Oxide.Plugins
 
             RefreshNearbyTeamTurrets(run);
             UpdateMapMarker(true);
-            PrintToChat($"[{run.Tier.Name}]装甲列车解除归属并重新巡逻，剩余守军、炮塔与Boss不重生、不回血。");
+            BroadcastKey("Released", p => new object[] { TierLabel(p, run.TierKey) });
         }
 
         private void SetTrainTurretsOnline(ActiveTrain run, bool online)
@@ -2376,7 +2465,7 @@ namespace Oxide.Plugins
             UpdateMapMarker(true);
 
             int mins = Mathf.RoundToInt(settings.Schedule.LootDurationSeconds / 60f);
-            PrintToChat($"[{run.Tier.Name}]装甲列车全部敌人已清除！归属队伍可立即搜刮 {run.MainCrates.Count} 个主箱，持续 {mins} 分钟。");
+            BroadcastKey("Cleared", p => new object[] { TierLabel(p, run.TierKey), mins, run.MainCrates.Count });
         }
 
         private void GrantCompletionBonuses(ActiveTrain run)
@@ -2517,7 +2606,7 @@ namespace Oxide.Plugins
 
             if (!unloading)
             {
-                PrintToChat($"[{run.Tier.Name}]装甲列车活动已结束：{reason}。");
+                BroadcastKey("Ended", p => new object[] { TierLabel(p, run.TierKey), Msg(p, reason) });
             }
         }
 
@@ -3052,7 +3141,7 @@ namespace Oxide.Plugins
                     break;
             }
 
-            return $"[{run.Tier.Name}]装甲列车 | {state} | 战区{settings.Combat.CombatZoneRadius:0}米";
+            return $"[{run.Tier.Name}]装甲列车 / Train | {state}";
         }
 
         private static Vector3 GetTrainCenter(ActiveTrain run)

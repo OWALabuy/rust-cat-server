@@ -115,15 +115,46 @@ namespace Oxide.Plugins
             AnnounceTransition(night);
         }
 
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["NightStart"] = "[Night Shift] Darkness falls: {0}x manual gather ({1}).",
+                ["NightEnd"] = "[Night Shift] Sunrise. Manual gather back to 1x."
+            }, this, "en");
+
+            var zh = new Dictionary<string, string>
+            {
+                ["NightStart"] = "[夜班津贴] 天黑了：手采{1}享 {0} 倍产出。",
+                ["NightEnd"] = "[夜班津贴] 天亮了，手采恢复 1 倍。"
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
+        }
+
+        private string FormatResources(bool chinese)
+        {
+            var names = new List<string>(settings.Shortnames.Count);
+            for (int i = 0; i < settings.Shortnames.Count; i++)
+            {
+                string sn = settings.Shortnames[i];
+                switch (sn)
+                {
+                    case "wood": names.Add(chinese ? "木头" : "wood"); break;
+                    case "stones": names.Add(chinese ? "石头" : "stone"); break;
+                    case "metal.ore": names.Add(chinese ? "铁矿" : "metal"); break;
+                    case "sulfur.ore": names.Add(chinese ? "硫磺矿" : "sulfur"); break;
+                    default: names.Add(sn); break;
+                }
+            }
+            return string.Join(chinese ? "/" : ", ", names);
+        }
+
         private void AnnounceTransition(bool night)
         {
-            string resources = string.Join(", ", settings.Shortnames);
-            string zh = night
-                ? $"夜晚到来：指定资源手动采集现为 {settings.NightMultiplier} 倍（{resources}）。"
-                : "白天到来：夜间采集加成已结束，手动采集恢复原倍。";
-            string en = night
-                ? $"Night has begun: manual gathering is now {settings.NightMultiplier}x for {resources}."
-                : "Day has begun: night gathering bonuses ended; manual gathering is back to normal.";
+            string key = night ? "NightStart" : "NightEnd";
+            string resZh = FormatResources(true);
+            string resEn = FormatResources(false);
 
             foreach (BasePlayer player in BasePlayer.activePlayerList)
             {
@@ -133,7 +164,9 @@ namespace Oxide.Plugins
                 }
 
                 string language = lang.GetLanguage(player.UserIDString) ?? "en";
-                SendReply(player, language.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? zh : en);
+                bool isZh = language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+                string fmt = lang.GetMessage(key, this, isZh ? player.UserIDString : null);
+                SendReply(player, night ? string.Format(fmt, settings.NightMultiplier, isZh ? resZh : resEn) : fmt);
             }
         }
 

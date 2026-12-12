@@ -243,42 +243,42 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Unavailable"] = "Helicopter challenges are currently closed.",
-                ["Status"] = "Helicopters: {0}. Active: {1}/{2}.",
+                ["Unavailable"] = "Patrol Heli challenges are currently closed.",
+                ["Status"] = "Heli status: {0} | Active: {1}/{2}.",
                 ["Ready"] = "ready",
-                ["Cooldown"] = "{0}s cooldown",
+                ["Cooldown"] = "{0}s CD",
                 ["GiveUsage"] = "Usage: /heligive easy|medium|hard|elite [1-20]",
-                ["Given"] = "Granted {0}/{1} {2} heli signals. Any that did not fit in your inventory were dropped nearby.",
-                ["SummonRejected"] = "Could not summon a helicopter. Your signal was returned: {0}.",
-                ["SpawnFailed"] = "Helicopter spawn failed. Your signal was returned.",
-                ["Summoned"] = "{0} helicopter incoming. Defeat it for {1} crates. It will leave after one hour.",
-                ["ReasonClosed"] = "the event is closed",
-                ["ReasonPermission"] = "you do not have permission",
-                ["ReasonUnavailable"] = "cannot summon now; try again when alive",
-                ["ReasonServerLimit"] = "the server has reached its helicopter limit",
-                ["ReasonTierActive"] = "you already have a helicopter of this tier active",
-                ["ReasonCooldown"] = "this tier is on cooldown",
-                ["ReasonSafeZone"] = "you are in a safe zone"
+                ["Given"] = "Issued {0}/{1} {2} heli signal(s) (overflow dropped nearby).",
+                ["SummonRejected"] = "Couldn't call heli (signal returned): {0}.",
+                ["SpawnFailed"] = "Heli spawn failed. Signal returned.",
+                ["Summoned"] = "{0} Patrol Heli inbound ({1} crates, 1h limit). Neighbors are excluded from this exercise.",
+                ["ReasonClosed"] = "event is closed",
+                ["ReasonPermission"] = "no permission",
+                ["ReasonUnavailable"] = "must be alive and ready",
+                ["ReasonServerLimit"] = "server heli cap reached",
+                ["ReasonTierActive"] = "you already have this tier active",
+                ["ReasonCooldown"] = "tier on cooldown",
+                ["ReasonSafeZone"] = "cannot summon in a safe zone"
             }, this, "en");
 
             var zh = new Dictionary<string, string>
             {
-                ["Unavailable"] = "武直活动暂未开放。",
-                ["Status"] = "武直状态：{0}。全服进行中：{1}/{2}。",
-                ["Ready"] = "可召唤",
+                ["Unavailable"] = "武直挑战暂未开放。",
+                ["Status"] = "武直状态：{0}｜进行中：{1}/{2}。",
+                ["Ready"] = "可叫",
                 ["Cooldown"] = "冷却 {0} 秒",
                 ["GiveUsage"] = "用法：/heligive easy|medium|hard|elite [1-20]",
-                ["Given"] = "已发放 {0}/{1} 枚{2}武直烟；背包放不下的已掉在附近。",
-                ["SummonRejected"] = "未能召唤武直，武直烟已退回：{0}。",
-                ["SpawnFailed"] = "武直生成失败，武直烟已退回。",
-                ["Summoned"] = "{0}武直即将抵达。击落可得 {1} 箱；一小时后未击落将离开。",
+                ["Given"] = "已发放 {0}/{1} 枚{2}武直烟（满包掉脚下）。",
+                ["SummonRejected"] = "无法呼叫武直，烟已退回：{0}。",
+                ["SpawnFailed"] = "武直生成失败，烟已退回。",
+                ["Summoned"] = "已呼叫 {0} 武直（击落掉 {1} 箱，限时 1 小时）。邻居不在本次演习范围内。",
                 ["ReasonClosed"] = "活动未开放",
-                ["ReasonPermission"] = "没有参与权限",
-                ["ReasonUnavailable"] = "当前无法召唤，存活后再试",
+                ["ReasonPermission"] = "没有权限",
+                ["ReasonUnavailable"] = "当前状态无法召唤",
                 ["ReasonServerLimit"] = "全服武直已达上限",
-                ["ReasonTierActive"] = "本档武直仍在场",
-                ["ReasonCooldown"] = "本档仍在冷却",
-                ["ReasonSafeZone"] = "当前处于安全区"
+                ["ReasonTierActive"] = "该档位武直仍在场",
+                ["ReasonCooldown"] = "该档位冷却中",
+                ["ReasonSafeZone"] = "不能在安全区召唤"
             };
 
             lang.RegisterMessages(zh, this, "zh-CN");

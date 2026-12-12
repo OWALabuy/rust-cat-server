@@ -477,6 +477,174 @@ namespace Oxide.Plugins
             permission.RegisterPermission(PermissionCardTest, this);
         }
 
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["Tier.easy"] = "Easy",
+                ["Tier.medium"] = "Medium",
+                ["Tier.hard"] = "Hard",
+                ["Tier.elite"] = "Elite",
+                ["SiteLarge"] = "Large Oil Rig",
+                ["SiteSmall"] = "Small Oil Rig",
+                ["StatusRefundHint"] = " | Pending card refunds: {0} (/oilrig claim)",
+                ["StatusLine"] = "Swipe an Oil Rig card at Small/Large Oil Rig's red door ({0}/{1} active).{2}",
+                ["TestCardUsage"] = "Usage: /oilrigcard.test easy|medium|hard|elite",
+                ["TestCardGiven"] = "Issued {0} Oil Rig card.",
+                ["ErrClosed"] = "Oil Rig waves are currently closed (card kept).",
+                ["ErrPlayerState"] = "Cannot swipe right now (card kept).",
+                ["ErrWrongReader"] = "Rig cards only work on Small/Large Oil Rig red doors (card kept).",
+                ["ErrSiteBusy"] = "This Oil Rig already has an active run (card kept).",
+                ["ErrServerCap"] = "Server Oil Rig cap reached ({0}) (card kept).",
+                ["ErrBadTier"] = "This tier isn't configured (card kept).",
+                ["ErrNpcCap"] = "Server heavy-NPC cap reached — try again shortly (card kept).",
+                ["ErrOutsiders"] = "Non-team players are on the rig (card kept).",
+                ["ErrDoorState"] = "Red card door isn't closed or ready (card kept).",
+                ["ErrCrateSuffix"] = "{0} (card kept).",
+                ["ErrCrateMissing"] = "Main locked crate hasn't spawned yet",
+                ["ErrCrateDuplicate"] = "Duplicate main crates detected; contact staff",
+                ["ErrCrateActive"] = "Main locked crate is already hacking or unlocked",
+                ["ErrLeftovers"] = "Residual heavies or CH47 still on the rig — clear them first (card kept).",
+                ["CardSwiped"] = "{0} Rig Card accepted! Trigger the main crate within {1}m to start waves.",
+                ["CrateLockedWait"] = "Bonus crates unlock once every wave lands.",
+                ["MainCrateBattle"] = "Waves active — crates unlock automatically after the final drop.",
+                ["MainCrateOpen"] = "Main crate is already unlocked.",
+                ["MembersOnlyTrigger"] = "Only locked team members on the rig can trigger the crate.",
+                ["ErrNativeConflict"] = "Vanilla heavies or CH47 active on the rig — try again shortly.",
+                ["WavesStarted"] = "Oil Rig waves live ({0}: {1} waves x {2} heavies). First CH47 arrives in {3}s.",
+                ["LootWarning"] = "Only {0}s left to loot Oil Rig crates!",
+                ["AllWavesLanded"] = "All {0} waves delivered! Every crate is unlocked ({1}m loot timer starts on first open).",
+                ["LootTimerStarted"] = "Loot timer started ({0}m). Empty all crates to finish early.",
+                ["RunFinished"] = "Oil Rig event finished: {0}.",
+                ["RefundNote"] = " (card refunded; run /oilrig claim if bag is full)",
+                ["RunCancelled"] = "Oil Rig event cancelled: {0}{1}.",
+                ["EndWipe"] = "map wipe",
+                ["EndReload"] = "plugin reload",
+                ["EndNotActivated"] = "main crate wasn't triggered within 20m",
+                ["EndCrateLost"] = "main crate disappeared unexpectedly",
+                ["EndAbandoned"] = "team left the rig for 20m",
+                ["EndTimeout"] = "2-hour fight cap reached",
+                ["EndLootExpired"] = "loot timer ended",
+                ["EndLootCleared"] = "all crates looted",
+                ["EndHelipadBlocked"] = "helipad blocked by a vehicle",
+                ["EndNoHelipad"] = "no valid helipad landing zone",
+                ["EndCh47Failed"] = "CH47 failed to spawn",
+                ["EndBoardingShort"] = "wave {0} heavy boarding incomplete ({1}/{2})",
+                ["EndWaveTimeout"] = "wave {0} CH47 delivery timed out",
+                ["MembersOnlyAttack"] = "Only locked team members inside the rig zone can fight event enemies.",
+                ["HudAwaiting"] = "{0} · {1} | Trigger main crate\nTime left {2}",
+                ["HudNextWave"] = " | Next {0}",
+                ["HudLastWave"] = " | Final drop inbound",
+                ["HudBattle"] = "{0} · {1} | Wave {2}/{3}{4}\nLanded {5}/{6} · Alive {7} · Left {8}",
+                ["HudAwaitingLoot"] = "{0} · {1} | Crates unlocked (open to start timer)\nAlive {2} · Abandon {3}",
+                ["HudLooting"] = "{0} · {1} | Looting (empty all crates to finish)\nTime left {2}",
+                ["ClaimNone"] = "No refunded Oil Rig cards waiting.",
+                ["ClaimBagFull"] = "Inventory full. Free a slot, then run /oilrig claim.",
+                ["ClaimPartial"] = "Claimed {0} card(s); {1} still stored (bag full).",
+                ["ClaimAll"] = "Claimed all {0} refunded Oil Rig card(s)."
+            }, this, "en");
+
+            var zh = new Dictionary<string, string>
+            {
+                ["Tier.easy"] = "简单",
+                ["Tier.medium"] = "中等",
+                ["Tier.hard"] = "困难",
+                ["Tier.elite"] = "精英",
+                ["SiteLarge"] = "大油井",
+                ["SiteSmall"] = "小油井",
+                ["StatusRefundHint"] = " | 待领退卡：{0} 张（/oilrig claim）",
+                ["StatusLine"] = "大小油井红卡门刷油井活动卡开打（进行中 {0}/{1}）。{2}",
+                ["TestCardUsage"] = "用法：/oilrigcard.test easy|medium|hard|elite",
+                ["TestCardGiven"] = "已发放 {0} 油井活动卡。",
+                ["ErrClosed"] = "油井活动暂未开放（未扣卡）。",
+                ["ErrPlayerState"] = "当前状态无法刷卡（未扣卡）。",
+                ["ErrWrongReader"] = "油井活动卡只能刷大小油井红卡门（未扣卡）。",
+                ["ErrSiteBusy"] = "这座油井正在打活动（未扣卡）。",
+                ["ErrServerCap"] = "全服油井活动已达上限（{0} 场，未扣卡）。",
+                ["ErrBadTier"] = "该档位配置不可用（未扣卡）。",
+                ["ErrNpcCap"] = "全服重装人数达上限，稍后再刷（未扣卡）。",
+                ["ErrOutsiders"] = "油井上有外队玩家，请先清场再刷（未扣卡）。",
+                ["ErrDoorState"] = "红卡门未关闭或状态异常（未扣卡）。",
+                ["ErrCrateSuffix"] = "{0}（未扣卡）。",
+                ["ErrCrateMissing"] = "油井主密码箱还没刷新",
+                ["ErrCrateDuplicate"] = "检测到重复主箱，请联系管理员处理",
+                ["ErrCrateActive"] = "油井主密码箱已在破解或已解锁",
+                ["ErrLeftovers"] = "油井还有残留重装或 CH47，清完再刷（未扣卡）。",
+                ["CardSwiped"] = "已刷入 {0} 油井卡！请在 {1} 分钟内摸主密码箱叫重装上班。",
+                ["CrateLockedWait"] = "所有增援波次送达后箱子会自动解锁。",
+                ["MainCrateBattle"] = "活动已开打，全部波次抵达后自动解锁所有箱子。",
+                ["MainCrateOpen"] = "主密码箱已解锁，直接开舔。",
+                ["MembersOnlyTrigger"] = "只有本场锁定队员在油井上才能摸主箱。",
+                ["ErrNativeConflict"] = "油井有原生重装或运输机冲突，稍后再试。",
+                ["WavesStarted"] = "油井增援开启（{0} · {1} 波 × {2} 名重装），第 1 架 CH47 将在 {3} 秒后抵达。",
+                ["LootWarning"] = "油井搜刮倒计时只剩 {0} 秒，快搬空！",
+                ["AllWavesLanded"] = "全部 {0} 波重装已送达！所有密码箱已解锁，首开箱后倒计时 {1} 分钟。",
+                ["LootTimerStarted"] = "搜刮倒计时开启（{0} 分钟），搬空全部箱子提前结束。",
+                ["RunFinished"] = "油井活动结束：{0}。",
+                ["RefundNote"] = "（卡已退还，包满用 /oilrig claim 补领）",
+                ["RunCancelled"] = "油井活动取消：{0}{1}。",
+                ["EndWipe"] = "新档重置",
+                ["EndReload"] = "插件重载",
+                ["EndNotActivated"] = "20 分钟内未触发主密码箱",
+                ["EndCrateLost"] = "主密码箱异常消失",
+                ["EndAbandoned"] = "全队撤离油井超 20 分钟",
+                ["EndTimeout"] = "超过 2 小时战斗上限",
+                ["EndLootExpired"] = "搜刮时间结束",
+                ["EndLootCleared"] = "全部箱子已搬空",
+                ["EndHelipadBlocked"] = "停机坪被载具堵住，无法派波",
+                ["EndNoHelipad"] = "未找到可用停机坪落点",
+                ["EndCh47Failed"] = "增援 CH47 生成失败",
+                ["EndBoardingShort"] = "第 {0} 波重装登机异常（{1}/{2}）",
+                ["EndWaveTimeout"] = "第 {0} 波运输机投送超时",
+                ["MembersOnlyAttack"] = "非本场锁定队员，无法攻击活动敌人。",
+                ["HudAwaiting"] = "{0} · {1} | 等待摸主密码箱\n激活剩余 {2}",
+                ["HudNextWave"] = " | 下波 {0}",
+                ["HudLastWave"] = " | 最后一波抵达中",
+                ["HudBattle"] = "{0} · {1} | 波次 {2}/{3}{4}\n已抵达 {5}/{6} · 存活 {7} · 剩余 {8}",
+                ["HudAwaitingLoot"] = "{0} · {1} | 箱子已解锁（首开箱开始计时）\n存活敌人 {2} · 离场 {3}",
+                ["HudLooting"] = "{0} · {1} | 搜刮阶段（搬空提前结束）\n剩余时间 {2}",
+                ["ClaimNone"] = "没有待领的退还油井卡。",
+                ["ClaimBagFull"] = "背包满了，腾出空位后再输 /oilrig claim。",
+                ["ClaimPartial"] = "已领 {0} 张退卡，还有 {1} 张因包满暂存。",
+                ["ClaimAll"] = "已领回全部 {0} 张退还油井卡。"
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
+        }
+
+        private bool IsChinese(BasePlayer player)
+        {
+            if (player == null) return false;
+            string code = lang.GetLanguage(player.UserIDString);
+            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string Msg(BasePlayer player, string key, params object[] args)
+        {
+            string uid = IsChinese(player) ? player.UserIDString : null;
+            string fmt = lang.GetMessage(key, this, uid);
+            return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
+        }
+
+        private string TierLabel(BasePlayer player, string tierKey) => Msg(player, "Tier." + tierKey);
+
+        private void NoticeKey(BasePlayer player, string key, params object[] args)
+        {
+            if (player == null || !player.IsConnected) return;
+            Notice(player, Msg(player, key, args));
+        }
+
+        private void BroadcastKey(ActiveRun run, string key, Func<BasePlayer, object[]> argsFactory = null)
+        {
+            foreach (ulong id in run.Members)
+            {
+                BasePlayer p = BasePlayer.FindByID(id);
+                if (p == null || !p.IsConnected) continue;
+                object[] args = argsFactory != null ? argsFactory(p) : null;
+                SendReply(p, Msg(p, key, args));
+            }
+        }
+
         private void OnServerInitialized()
         {
             instance = this;
@@ -492,7 +660,7 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string filename)
         {
-            CancelAllRuns(false, "新档重置");
+            CancelAllRuns(false, "EndWipe");
             CleanupAllRetained();
             data = CreateFreshStore();
             dirty = true;
@@ -518,7 +686,7 @@ namespace Oxide.Plugins
                 harmony = null;
             }
 
-            CancelAllRuns(true, "插件重载");
+            CancelAllRuns(true, "EndReload");
             CleanupAllRetained();
 
             foreach (BasePlayer p in BasePlayer.activePlayerList)
@@ -1097,13 +1265,13 @@ namespace Oxide.Plugins
             ActiveRun myRun = FindPlayerRun(player.userID);
             if (myRun != null)
             {
-                SendReply(player, BuildHudText(myRun).Replace("\n", " | "));
+                SendReply(player, BuildHudText(myRun, player).Replace("\n", " | "));
                 return;
             }
 
             int pending = data.PendingRefunds.TryGetValue(player.userID, out List<string> list) ? list.Count : 0;
-            string refundHint = pending > 0 ? $" | 待领取退卡：{pending} 张（/oilrig claim）" : string.Empty;
-            SendReply(player, $"大小油井红卡门刷油井活动卡开启波次活动（当前进行中 {runsBySite.Count}/{settings.MaxConcurrent}）。{refundHint}");
+            string refundHint = pending > 0 ? Msg(player, "StatusRefundHint", pending) : string.Empty;
+            SendReply(player, Msg(player, "StatusLine", runsBySite.Count, settings.MaxConcurrent, refundHint));
         }
 
         [ChatCommand("oilrigcard.test")]
@@ -1116,11 +1284,11 @@ namespace Oxide.Plugins
             Item card = CreateCard(tier);
             if (card == null)
             {
-                SendReply(player, "用法：/oilrigcard.test easy|medium|hard|elite");
+                SendReply(player, Msg(player, "TestCardUsage"));
                 return;
             }
             player.GiveItem(card);
-            SendReply(player, $"已发放 {tier} 油井活动卡。");
+            SendReply(player, Msg(player, "TestCardGiven", TierLabel(player, tier)));
         }
 
         [ConsoleCommand("oilrig.status")]
@@ -1186,7 +1354,7 @@ namespace Oxide.Plugins
             // Always block vanilla swipe for event cards so an invalid swipe never consumes durability/card.
             if (!ready || !settings.Enabled || EventCore == null || !EventCore.IsLoaded)
             {
-                Notice(player, "油井活动暂未开放，活动卡未消耗。");
+                NoticeKey(player, "ErrClosed");
                 return false;
             }
 
@@ -1196,39 +1364,39 @@ namespace Oxide.Plugins
                 || reader.IsInvoking(reader.GrantCard) || reader.IsInvoking(reader.FailCard)
                 || Vector3.Distance(player.transform.position, reader.transform.position) > 3f)
             {
-                Notice(player, "当前状态无法刷卡，活动卡未消耗。");
+                NoticeKey(player, "ErrPlayerState");
                 return false;
             }
 
             if (reader.net == null || !readerToSite.TryGetValue(reader.net.ID.Value, out BoundSite site))
             {
-                Notice(player, "油井活动卡只能在大小油井顶层红卡门读卡器使用，卡未消耗。");
+                NoticeKey(player, "ErrWrongReader");
                 return false;
             }
 
             if (runsBySite.ContainsKey(site.Layout.Id))
             {
-                Notice(player, "该油井正在进行活动，活动卡未消耗。");
+                NoticeKey(player, "ErrSiteBusy");
                 return false;
             }
 
             if (runsBySite.Count >= settings.MaxConcurrent)
             {
-                Notice(player, $"全服同时进行的油井活动已达上限（{settings.MaxConcurrent}），卡未消耗。");
+                NoticeKey(player, "ErrServerCap", settings.MaxConcurrent);
                 return false;
             }
 
             Dictionary<string, TierWaveConfig> tierTable = site.Layout.Large ? settings.LargeRigTiers : settings.SmallRigTiers;
             if (!tierTable.TryGetValue(tierKey, out TierWaveConfig tier))
             {
-                Notice(player, "该档位配置不可用，卡未消耗。");
+                NoticeKey(player, "ErrBadTier");
                 return false;
             }
 
             int expectedNpcs = tier.Waves * tier.HeavyPerWave;
             if (CountReservedNpcs() + expectedNpcs > settings.MaxLivingNpcs)
             {
-                Notice(player, "当前油井增援人数达到服务器上限，请稍后再试，卡未消耗。");
+                NoticeKey(player, "ErrNpcCap");
                 return false;
             }
 
@@ -1241,7 +1409,7 @@ namespace Oxide.Plugins
                 if (other == null || other.IsNpc || !other.IsConnected || members.Contains(other.userID)) continue;
                 if (IsInsideSite(site, other.transform.position))
                 {
-                    Notice(player, "油井内有非本队玩家，活动卡未消耗。");
+                    NoticeKey(player, "ErrOutsiders");
                     return false;
                 }
             }
@@ -1250,21 +1418,21 @@ namespace Oxide.Plugins
             Door door = FindSiteDoor(site);
             if (door == null || door.IsOpen())
             {
-                Notice(player, "红卡门未关闭或状态异常，活动卡未消耗。");
+                NoticeKey(player, "ErrDoorState");
                 return false;
             }
 
             HackableLockedCrate mainCrate = FindUniqueUntouchedMainCrate(site, out string crateError);
             if (mainCrate == null)
             {
-                Notice(player, crateError + "，活动卡未消耗。");
+                NoticeKey(player, "ErrCrateSuffix", Msg(player, crateError));
                 return false;
             }
 
             // Check no living heavy scientists or active CH47 conflicting on this rig.
             if (HasRigEnemyConflict(site))
             {
-                Notice(player, "油井仍有残留重装科学家或增援运输机，请等待清空后再刷卡，卡未消耗。");
+                NoticeKey(player, "ErrLeftovers");
                 return false;
             }
 
@@ -1300,7 +1468,7 @@ namespace Oxide.Plugins
                 EventTag, run.Id, 0UL, true);
             RegisterEventCrate(mainCrate, run.Id, "oilrig", tierKey);
 
-            BroadcastToMembers(run, $"已刷入 {TierChineseName(tierKey)} 油井活动卡！请在 {settings.Timers.ActivationTimeoutSeconds / 60} 分钟内解锁主密码箱正式开打。");
+            BroadcastKey(run, "CardSwiped", p => new object[] { TierLabel(p, tierKey), settings.Timers.ActivationTimeoutSeconds / 60 });
             UpdateHudForRun(run, true);
             return false;
         }
@@ -1312,7 +1480,7 @@ namespace Oxide.Plugins
             // Extra crates cannot be hacked directly (they unlock automatically on wave completion).
             if (extraCrateToRun.ContainsKey(crate.net.ID.Value))
             {
-                Notice(player, "活动奖励箱会在全部增援波次抵达后自动解锁。");
+                NoticeKey(player, "CrateLockedWait");
                 return false;
             }
 
@@ -1321,25 +1489,25 @@ namespace Oxide.Plugins
             // Always return false to prevent vanilla StartHacking() and vanilla CH47 spawn!
             if (run.Phase != "AwaitingActivation")
             {
-                Notice(player, run.Phase == "Battle" ? "活动已开始，全部波次抵达后箱子将自动解锁。" : "主密码箱已解锁，可直接开启。");
+                NoticeKey(player, run.Phase == "Battle" ? "MainCrateBattle" : "MainCrateOpen");
                 return false;
             }
 
             if (player == null || !run.Members.Contains(player.userID) || !IsInsideSite(run.Site, player.transform.position))
             {
-                Notice(player, "仅本场固定成员在油井内可激活主密码箱。");
+                NoticeKey(player, "MembersOnlyTrigger");
                 return false;
             }
 
             if (Time.realtimeSinceStartup >= run.ActivationDeadline)
             {
-                CancelRun(run, false, "20 分钟内未激活主密码箱");
+                CancelRun(run, false, "EndNotActivated");
                 return false;
             }
 
             if (HasRigEnemyConflict(run.Site))
             {
-                Notice(player, "油井当前存在原生重装或运输机冲突，请稍后重试。");
+                NoticeKey(player, "ErrNativeConflict");
                 return false;
             }
 
@@ -1379,9 +1547,9 @@ namespace Oxide.Plugins
             }
 
             run.MarkerId = EventCore.Call("CreateMarker", EventTag, run.Site.WorldZoneCenter,
-                "油井活动 · " + TierChineseName(run.TierKey), 0f, "#FF5533", 0.35f) as string;
+                $"油井 · {TierChineseName(run.TierKey)} / Oil Rig · {TierEnglishName(run.TierKey)}", 0f, "#FF5533", 0.35f) as string;
 
-            BroadcastToMembers(run, $"油井活动正式开启（{TierChineseName(run.TierKey)} · {run.Tier.Waves} 波，每波 {run.Tier.HeavyPerWave} 名重装）！第 1 波增援将于 {settings.Timers.FirstWaveDelaySeconds} 秒后抵达。");
+            BroadcastKey(run, "WavesStarted", p => new object[] { TierLabel(p, run.TierKey), run.Tier.Waves, run.Tier.HeavyPerWave, settings.Timers.FirstWaveDelaySeconds });
             UpdateHudForRun(run, true);
         }
 
@@ -1426,12 +1594,12 @@ namespace Oxide.Plugins
                 {
                     if (run.MainCrate == null || run.MainCrate.IsDestroyed)
                     {
-                        CancelRun(run, true, "主密码箱异常消失");
+                        CancelRun(run, true, "EndCrateLost");
                         continue;
                     }
                     if (now >= run.ActivationDeadline)
                     {
-                        CancelRun(run, false, "超过 20 分钟未激活主密码箱");
+                        CancelRun(run, false, "EndNotActivated");
                         continue;
                     }
                     UpdateHudForRun(run, false);
@@ -1447,7 +1615,7 @@ namespace Oxide.Plugins
                     }
                     else if (now >= run.AbsenceDeadline)
                     {
-                        CancelRun(run, false, "全队离开油井超过 20 分钟");
+                        CancelRun(run, false, "EndAbandoned");
                         continue;
                     }
                 }
@@ -1457,7 +1625,7 @@ namespace Oxide.Plugins
                 {
                     if (now >= run.CombatDeadline)
                     {
-                        CancelRun(run, false, "超过 2 小时战斗上限");
+                        CancelRun(run, false, "EndTimeout");
                         continue;
                     }
 
@@ -1487,12 +1655,12 @@ namespace Oxide.Plugins
                     if (!run.LootWarningSent && remaining <= settings.LootWarningSeconds && remaining > 0f)
                     {
                         run.LootWarningSent = true;
-                        BroadcastToMembers(run, $"油井活动领奖时间仅剩 {settings.LootWarningSeconds} 秒，请尽快拿完物资！");
+                        BroadcastKey(run, "LootWarning", _ => new object[] { settings.LootWarningSeconds });
                     }
 
                     if (remaining <= 0f || AllRewardCratesEmptied(run))
                     {
-                        FinishRunNormally(run, remaining <= 0f ? "领奖时间结束" : "所有奖励箱已清空");
+                        FinishRunNormally(run, remaining <= 0f ? "EndLootExpired" : "EndLootCleared");
                         continue;
                     }
                 }
@@ -1512,7 +1680,7 @@ namespace Oxide.Plugins
             {
                 if (veh != null && !veh.IsDestroyed && !(veh is CH47HelicopterAIController))
                 {
-                    CancelRun(run, true, "停机坪被载具阻挡，无法派波");
+                    CancelRun(run, true, "EndHelipadBlocked");
                     return;
                 }
             }
@@ -1520,7 +1688,7 @@ namespace Oxide.Plugins
             CH47LandingZone pad = CH47LandingZone.GetClosest(run.Site.WorldLanding);
             if (pad == null || Vector3.Distance(pad.transform.position, run.Site.WorldLanding) > 12f)
             {
-                CancelRun(run, true, "未找到有效停机坪着陆区");
+                CancelRun(run, true, "EndNoHelipad");
                 return;
             }
 
@@ -1538,7 +1706,7 @@ namespace Oxide.Plugins
                 Quaternion.LookRotation(run.Site.WorldLanding - holdPos)) as CH47HelicopterAIController;
             if (heli == null)
             {
-                CancelRun(run, true, "增援运输机生成失败");
+                CancelRun(run, true, "EndCh47Failed");
                 return;
             }
 
@@ -1588,7 +1756,7 @@ namespace Oxide.Plugins
 
             if (delivery.Passengers.Count < delivery.ExpectedPassengers)
             {
-                CancelRun(run, true, $"第 {waveNum} 波重装科学家登机不完整（{delivery.Passengers.Count}/{delivery.ExpectedPassengers}）");
+                CancelRun(run, true, "EndBoardingShort", waveNum, delivery.Passengers.Count, delivery.ExpectedPassengers);
                 return;
             }
 
@@ -1649,7 +1817,7 @@ namespace Oxide.Plugins
                 }
                 else if (now >= d.DeadlineAt)
                 {
-                    CancelRun(run, true, $"第 {d.WaveNumber} 波运输机投送超时");
+                    CancelRun(run, true, "EndWaveTimeout", d.WaveNumber);
                     return;
                 }
             }
@@ -1703,7 +1871,7 @@ namespace Oxide.Plugins
                 EventCore.Call("SetLootReady", crate);
             }
 
-            BroadcastToMembers(run, $"全部 {run.Tier.Waves} 波增援已抵达！所有密码箱已解锁，首次打开任意奖励箱后将开始 {run.Tier.LootSeconds / 60} 分钟领奖倒计时。");
+            BroadcastKey(run, "AllWavesLanded", _ => new object[] { run.Tier.Waves, run.Tier.LootSeconds / 60 });
             UpdateHudForRun(run, true);
         }
 
@@ -1714,7 +1882,7 @@ namespace Oxide.Plugins
             run.LootDeadline = Time.realtimeSinceStartup + run.Tier.LootSeconds;
             run.LootWarningSent = false;
 
-            BroadcastToMembers(run, $"领奖倒计时已开始（{run.Tier.LootSeconds / 60} 分钟），清空所有奖励箱将提前结束本次活动。");
+            BroadcastKey(run, "LootTimerStarted", _ => new object[] { run.Tier.LootSeconds / 60 });
             UpdateHudForRun(run, true);
         }
 
@@ -1786,10 +1954,10 @@ namespace Oxide.Plugins
 
             runsBySite.Remove(run.Site.Layout.Id);
             runsById.Remove(run.Id);
-            BroadcastToMembers(run, $"油井活动结束：{reason}。");
+            BroadcastKey(run, "RunFinished", p => new object[] { Msg(p, reason) });
         }
 
-        private void CancelRun(ActiveRun run, bool refundCard, string reason)
+        private void CancelRun(ActiveRun run, bool refundCard, string reason, params object[] reasonArgs)
         {
             if (run == null || run.Ended) return;
             run.Ended = true;
@@ -1844,8 +2012,12 @@ namespace Oxide.Plugins
                 QueueOrDeliverRefund(run.Owner, run.TierKey);
             }
 
-            string refundText = refundCard ? "，活动卡已退还（若背包已满请输入 /oilrig claim 领取）" : string.Empty;
-            BroadcastToMembers(run, $"油井活动取消：{reason}{refundText}。");
+            BroadcastKey(run, "RunCancelled", p =>
+            {
+                string reasonText = Msg(p, reason, reasonArgs);
+                string refundText = refundCard ? Msg(p, "RefundNote") : string.Empty;
+                return new object[] { reasonText, refundText };
+            });
         }
 
         private void CancelAllRuns(bool refundUnsettled, string reason)
@@ -2133,7 +2305,7 @@ namespace Oxide.Plugins
                 {
                     if (attacker != null && !attacker.IsNpc)
                     {
-                        Notice(attacker, "仅本场固定成员在活动区内可攻击活动敌人。");
+                        NoticeKey(attacker, "MembersOnlyAttack");
                     }
                     return false;
                 }
@@ -2201,12 +2373,12 @@ namespace Oxide.Plugins
             if (!force && now < run.NextHudUpdateAt) return;
             run.NextHudUpdateAt = now + settings.Timers.HudRefreshSeconds;
 
-            string text = BuildHudText(run);
             foreach (ulong memberId in run.Members)
             {
                 BasePlayer p = BasePlayer.FindByID(memberId);
                 if (p == null || !p.IsConnected) continue;
 
+                string text = BuildHudText(run, p);
                 if (lastHudText.TryGetValue(memberId, out string prev) && prev == text) continue;
                 lastHudText[memberId] = text;
 
@@ -2237,28 +2409,29 @@ namespace Oxide.Plugins
             }
         }
 
-        private string BuildHudText(ActiveRun run)
+        private string BuildHudText(ActiveRun run, BasePlayer player)
         {
             float now = Time.realtimeSinceStartup;
-            string siteName = run.Site.Layout.Large ? "大油井" : "小油井";
-            string tierName = TierChineseName(run.TierKey);
+            string siteName = Msg(player, run.Site.Layout.Large ? "SiteLarge" : "SiteSmall");
+            string tierName = TierLabel(player, run.TierKey);
 
             if (run.Phase == "AwaitingActivation")
             {
-                return $"{siteName} · {tierName} | 等待解锁主密码箱\n激活剩余 {FormatClock(run.ActivationDeadline - now)}";
+                return Msg(player, "HudAwaiting", siteName, tierName, FormatClock(run.ActivationDeadline - now));
             }
             if (run.Phase == "Battle")
             {
                 string nextWave = run.WavesDispatched < run.Tier.Waves
-                    ? $" | 下波 {FormatClock(run.NextWaveAt - now)}"
-                    : " | 等待最后波次落地";
-                return $"{siteName} · {tierName} | 波次 {run.WavesDispatched}/{run.Tier.Waves}{nextWave}\n已抵达 {run.TotalLandedNpcs}/{run.TotalExpectedNpcs} · 存活 {run.LivingNpcs.Count} · 剩余 {FormatClock(run.CombatDeadline - now)}";
+                    ? Msg(player, "HudNextWave", FormatClock(run.NextWaveAt - now))
+                    : Msg(player, "HudLastWave");
+                return Msg(player, "HudBattle", siteName, tierName, run.WavesDispatched, run.Tier.Waves, nextWave,
+                    run.TotalLandedNpcs, run.TotalExpectedNpcs, run.LivingNpcs.Count, FormatClock(run.CombatDeadline - now));
             }
             if (run.Phase == "AwaitingLoot")
             {
-                return $"{siteName} · {tierName} | 奖励箱已解锁（等待首次开箱）\n存活敌人 {run.LivingNpcs.Count} · 离场倒计时 {FormatClock(run.AbsenceDeadline - now)}";
+                return Msg(player, "HudAwaitingLoot", siteName, tierName, run.LivingNpcs.Count, FormatClock(run.AbsenceDeadline - now));
             }
-            return $"{siteName} · {tierName} | 领奖阶段（清空所有奖励箱提前结束）\n剩余时间 {FormatClock(run.LootDeadline - now)}";
+            return Msg(player, "HudLooting", siteName, tierName, FormatClock(run.LootDeadline - now));
         }
 
         private void QueueOrDeliverRefund(ulong userId, string tierKey)
@@ -2287,7 +2460,7 @@ namespace Oxide.Plugins
         {
             if (!data.PendingRefunds.TryGetValue(player.userID, out List<string> list) || list.Count == 0)
             {
-                if (!silentIfEmpty) SendReply(player, "你当前没有待领取的油井活动卡退卡。");
+                if (!silentIfEmpty) SendReply(player, Msg(player, "ClaimNone"));
                 return;
             }
 
@@ -2310,15 +2483,15 @@ namespace Oxide.Plugins
 
             if (delivered == 0)
             {
-                SendReply(player, "主背包已满，请腾出空位后再输入 /oilrig claim 领取退卡。");
+                SendReply(player, Msg(player, "ClaimBagFull"));
             }
             else if (list.Count > 0)
             {
-                SendReply(player, $"已领取 {delivered} 张退卡，仍有 {list.Count} 张因背包满暂存。");
+                SendReply(player, Msg(player, "ClaimPartial", delivered, list.Count));
             }
             else
             {
-                SendReply(player, $"已领取全部 {delivered} 张退还的油井活动卡。");
+                SendReply(player, Msg(player, "ClaimAll", delivered));
             }
         }
 
@@ -2365,11 +2538,11 @@ namespace Oxide.Plugins
                 }
             }
 
-            if (match == null) { error = "油井主密码箱尚未刷新"; return null; }
-            if (totalNativeOnRig != 1) { error = "油井检测到重复原生主密码箱，请管理员执行 oilrig.reconcile"; return null; }
+            if (match == null) { error = "ErrCrateMissing"; return null; }
+            if (totalNativeOnRig != 1) { error = "ErrCrateDuplicate"; return null; }
             if (match.HasFlag(HackableLockedCrate.Flag_Hacking) || match.HasFlag(HackableLockedCrate.Flag_FullyHacked) || match.isLootable)
             {
-                error = "油井主密码箱已被激活或已解锁";
+                error = "ErrCrateActive";
                 return null;
             }
             return match;
@@ -2558,6 +2731,18 @@ namespace Oxide.Plugins
             {
                 BasePlayer p = BasePlayer.FindByID(id);
                 if (p != null && p.IsConnected) SendReply(p, message);
+            }
+        }
+
+        private static string TierEnglishName(string tierKey)
+        {
+            switch (tierKey)
+            {
+                case "easy": return "Easy";
+                case "medium": return "Medium";
+                case "hard": return "Hard";
+                case "elite": return "Elite";
+                default: return tierKey ?? string.Empty;
             }
         }
 

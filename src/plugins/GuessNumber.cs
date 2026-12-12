@@ -143,34 +143,34 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Open"] = "Guess the number (1-5) in global chat! Cooldown: {0}s. Closes after {1:0.#} min of inactivity.",
+                ["Open"] = "[Quick Draw] Type 1-5 in chat. First right guess wins ({0}s CD, closes after {1:0.#}m idle).",
                 ["TooSoon"] = "Wait {0}s before guessing again.",
-                ["TimedOut"] = "Guess the number ended with no winner.",
-                ["Cancelled"] = "Guess the number round was cancelled.",
-                ["Winner"] = "{0} guessed the right number and won {1} x {2}!",
-                ["Delivered"] = "Delivered {0} x {1} to your main inventory.",
-                ["InventoryFull"] = "Main inventory needs {0} free slot(s). Free space and use /guessclaim.",
-                ["ClaimReminder"] = "You have unclaimed Guess Number prize(s). Use /guessclaim to collect.",
-                ["NoClaim"] = "You have no unclaimed Guess Number prizes.",
-                ["ClaimBusy"] = "Claim delivery is already running; try again shortly.",
-                ["NeedsReview"] = "Prize delivery was interrupted; please contact an admin.",
-                ["SaveFailed"] = "Could not save prize record; please try again."
+                ["TimedOut"] = "[Quick Draw] Nobody guessed in time. Round closed.",
+                ["Cancelled"] = "[Quick Draw] Round cancelled.",
+                ["Winner"] = "[Quick Draw] {0} nailed it and took {1}x {2}!",
+                ["Delivered"] = "Delivered {0}x {1} to your bag.",
+                ["InventoryFull"] = "Prize saved. Free {0} bag slot(s), then run /guessclaim.",
+                ["ClaimReminder"] = "You have an unclaimed Quick Draw prize. Run /guessclaim.",
+                ["NoClaim"] = "No unclaimed prizes waiting.",
+                ["ClaimBusy"] = "Claim already in progress. Try again shortly.",
+                ["NeedsReview"] = "Delivery interrupted. Contact staff.",
+                ["SaveFailed"] = "Failed to save prize record. Try again."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
             {
-                ["Open"] = "猜数字开始啦！在公屏发送 1-5 即可参与（每人冷却 {0} 秒，{1:0.#} 分钟无人猜自动结束）。",
-                ["TooSoon"] = "请等待 {0} 秒后再猜。",
-                ["TimedOut"] = "本轮猜数字无人猜中，已结束。",
-                ["Cancelled"] = "本轮猜数字已取消。",
-                ["Winner"] = "恭喜 {0} 猜中数字，获得 {1} 个{2}！",
-                ["Delivered"] = "已发放 {0} 个{1} 到主背包。",
-                ["InventoryFull"] = "主背包需要 {0} 个空位，清理后输入 /guessclaim 领取。",
-                ["ClaimReminder"] = "你有未领取的猜数字奖品，输入 /guessclaim 领取。",
-                ["NoClaim"] = "你当前没有待领取的猜数字奖品。",
-                ["ClaimBusy"] = "正在发放奖品，请稍候。",
-                ["NeedsReview"] = "奖品发放异常中断，请联系管理员核对。",
-                ["SaveFailed"] = "奖品记录保存失败，请稍后重试。"
+                ["Open"] = "[整点摸鱼] 公屏发 1-5 猜数字，首个猜中拿奖（冷却 {0} 秒，{1:0.#} 分钟无人猜结束）。",
+                ["TooSoon"] = "慢点，隔 {0} 秒再猜。",
+                ["TimedOut"] = "[整点摸鱼] 没人猜中，本轮散场。",
+                ["Cancelled"] = "[整点摸鱼] 本轮已取消。",
+                ["Winner"] = "[整点摸鱼] {0} 蒙中了！带走 {1} × {2}。",
+                ["Delivered"] = "已发放 {0} × {1} 到主背包。",
+                ["InventoryFull"] = "奖品已暂存。主背包腾出 {0} 格后输 /guessclaim 补领。",
+                ["ClaimReminder"] = "你有待领的摸鱼奖品，输 /guessclaim 领取。",
+                ["NoClaim"] = "没有待领的奖品。",
+                ["ClaimBusy"] = "正在发奖，稍等。",
+                ["NeedsReview"] = "发奖中断，请联系管理员核对。",
+                ["SaveFailed"] = "奖品保存失败，稍后再试。"
             };
 
             lang.RegisterMessages(zh, this, "zh-CN");

@@ -252,6 +252,123 @@ namespace Oxide.Plugins
 
         #region Lifecycle & Persistence
 
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["Tier.easy"] = "Easy",
+                ["Tier.medium"] = "Medium",
+                ["Tier.hard"] = "Hard",
+                ["Tier.elite"] = "Elite",
+                ["PendingLogin"] = "You have {0} refunded Bradley signal(s) waiting. Run /tank refund.",
+                ["NoActive"] = "No active Bradley challenge to leave.",
+                ["StatusReady"] = "ready",
+                ["StatusCooldown"] = "{0}m CD",
+                ["StatusPending"] = " | Pending refunds: {0} (/tank refund)",
+                ["StatusLine"] = "Bradley ({0}/{1} active) | {2} | /tank leave to abort{3}",
+                ["SummonRejected"] = "Couldn't drop Bradley (signal returned): {0}",
+                ["ErrClosed"] = "event is currently closed",
+                ["ErrPlayerState"] = "must be alive and ready",
+                ["ErrSafeZone"] = "cannot summon in a safe zone",
+                ["ErrAlreadyActive"] = "you already have an active Bradley fight",
+                ["ErrServerCap"] = "server Bradley cap reached ({0})",
+                ["ErrCooldown"] = "tier on cooldown (~{0}m left)",
+                ["ErrTooClose"] = "too close to another Bradley fight (need {0}m spacing)",
+                ["ErrTerrain"] = "ground too rough for an airdrop — move to flat terrain",
+                ["PlaneFailed"] = "Transport plane failed to spawn. Signal returned.",
+                ["PlaneInbound"] = "{0} Bradley transport inbound — drops in ~{1}s ({2} crates).",
+                ["TankLanded"] = "{0} Bradley on the ground. Good luck.",
+                ["TankDestroyed"] = "Bradley destroyed! Crates unlocked — {0} guard scientists inbound.",
+                ["RefundNote"] = " (signal returned, cooldown cleared)",
+                ["BattleEnded"] = "{0} Bradley ended: {1}{2}.",
+                ["EndWipe"] = "map wipe",
+                ["EndReload"] = "plugin reload",
+                ["EndLeave"] = "aborted by player",
+                ["EndAdmin"] = "cleared by staff",
+                ["EndSpawnFailed"] = "Bradley failed to spawn",
+                ["EndTimeout"] = "1-hour limit reached",
+                ["EndAbandoned"] = "team left the zone for 5m",
+                ["EndDropTimeout"] = "airdrop timed out",
+                ["EndDropLost"] = "Bradley lost during airdrop",
+                ["EndLandingTimeout"] = "landing timed out",
+                ["EndLost"] = "Bradley lost unexpectedly",
+                ["EndOutOfBounds"] = "Bradley flipped or left bounds",
+                ["EndStuck"] = "Bradley got stuck",
+                ["EndComplete"] = "all enemies cleared",
+                ["EndNoGuards"] = "Bradley destroyed (no guard reinforcements)",
+                ["RefundNone"] = "No refunded Bradley signals waiting.",
+                ["RefundBagFull"] = "Inventory full. Free a slot, then run /tank refund.",
+                ["RefundPartial"] = "Claimed {0} signal(s); {1} still stored (bag full).",
+                ["RefundAll"] = "Claimed all {0} refunded Bradley signal(s)."
+            }, this, "en");
+
+            var zh = new Dictionary<string, string>
+            {
+                ["Tier.easy"] = "简单",
+                ["Tier.medium"] = "中等",
+                ["Tier.hard"] = "困难",
+                ["Tier.elite"] = "精英",
+                ["PendingLogin"] = "你有 {0} 枚退还的坦克烟待领，输 /tank refund 领取。",
+                ["NoActive"] = "你当前没有进行中的坦克挑战。",
+                ["StatusReady"] = "可叫",
+                ["StatusCooldown"] = "冷却 {0} 分",
+                ["StatusPending"] = " | 待领退烟：{0} 枚（/tank refund）",
+                ["StatusLine"] = "坦克挑战（{0}/{1} 进行中）| {2} | /tank leave 认栽{3}",
+                ["SummonRejected"] = "无法空投坦克，烟已退回：{0}。",
+                ["ErrClosed"] = "活动暂未开放",
+                ["ErrPlayerState"] = "当前状态无法召唤",
+                ["ErrSafeZone"] = "不能在安全区召唤",
+                ["ErrAlreadyActive"] = "你已经有一场坦克在进行中",
+                ["ErrServerCap"] = "全服坦克已达上限（{0} 场）",
+                ["ErrCooldown"] = "该档位冷却中（剩约 {0} 分钟）",
+                ["ErrTooClose"] = "离别人家坦克太近了（至少间隔 {0} 米）",
+                ["ErrTerrain"] = "这儿地形太坑，换块平地再扔",
+                ["PlaneFailed"] = "运输机生成失败，烟已退回。",
+                ["PlaneInbound"] = "{0} 坦克运输机已起飞，约 {1} 秒后空投到附近平地（击毁 {2} 箱）。",
+                ["TankLanded"] = "{0} 坦克已落地，祝演习顺利。",
+                ["TankDestroyed"] = "坦克已报废！箱子已灭火可舔，增援科学家（{0} 名）正在赶来收尾。",
+                ["RefundNote"] = "（烟已退回，冷却已清）",
+                ["BattleEnded"] = "{0} 坦克挑战结束：{1}{2}。",
+                ["EndWipe"] = "新档重置",
+                ["EndReload"] = "插件重载",
+                ["EndLeave"] = "主动认栽",
+                ["EndAdmin"] = "管理员清理",
+                ["EndSpawnFailed"] = "坦克生成失败",
+                ["EndTimeout"] = "超时 1 小时",
+                ["EndAbandoned"] = "全队离场超 5 分钟",
+                ["EndDropTimeout"] = "空投超时",
+                ["EndDropLost"] = "空投阶段异常消失",
+                ["EndLandingTimeout"] = "着陆超时",
+                ["EndLost"] = "坦克异常消失",
+                ["EndOutOfBounds"] = "坦克越界或翻车",
+                ["EndStuck"] = "坦克卡死",
+                ["EndComplete"] = "全员清场",
+                ["EndNoGuards"] = "坦克已毁，无增援",
+                ["RefundNone"] = "没有待领的退还坦克烟。",
+                ["RefundBagFull"] = "背包满了，腾出空位后再输 /tank refund。",
+                ["RefundPartial"] = "已领 {0} 枚退还坦克烟，还有 {1} 枚因包满暂存。",
+                ["RefundAll"] = "已领回全部 {0} 枚退还坦克烟。"
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
+        }
+
+        private bool IsChinese(BasePlayer player)
+        {
+            if (player == null) return false;
+            string code = lang.GetLanguage(player.UserIDString);
+            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string Msg(BasePlayer player, string key, params object[] args)
+        {
+            string uid = IsChinese(player) ? player.UserIDString : null;
+            string fmt = lang.GetMessage(key, this, uid);
+            return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
+        }
+
+        private string TierLabel(BasePlayer player, string tierKey) => Msg(player, "Tier." + tierKey);
+
         private void OnServerInitialized()
         {
             LoadStore();
@@ -264,7 +381,7 @@ namespace Oxide.Plugins
         {
             foreach (Battle b in new List<Battle>(battles.Values))
             {
-                EndBattle(b, false, "新档重置");
+                EndBattle(b, false, "EndWipe");
             }
             data = CreateFreshStore();
             dirty = true;
@@ -287,7 +404,7 @@ namespace Oxide.Plugins
             foreach (Battle b in new List<Battle>(battles.Values))
             {
                 bool refundable = !b.IsTest && (b.Phase == "delivery" || b.Phase == "descending" || b.Phase == "tank");
-                EndBattle(b, refundable, "插件重载");
+                EndBattle(b, refundable, "EndReload");
             }
 
             EventCore?.Call("CleanupEvent", EventTag, false);
@@ -315,7 +432,7 @@ namespace Oxide.Plugins
                 {
                     if (player != null && player.IsConnected)
                     {
-                        SendReply(player, $"你有 {pending.Count} 枚待领取的退还坦克烟，输入 /tank refund 领取。");
+                        SendReply(player, Msg(player, "PendingLogin", pending.Count));
                     }
                 });
             }
@@ -459,10 +576,10 @@ namespace Oxide.Plugins
             {
                 if (!ownerToBattle.TryGetValue(player.userID, out Battle active))
                 {
-                    SendReply(player, "你当前没有进行中的坦克挑战。");
+                    SendReply(player, Msg(player, "NoActive"));
                     return;
                 }
-                EndBattle(active, false, "主动放弃");
+                EndBattle(active, false, "EndLeave");
                 return;
             }
 
@@ -470,15 +587,17 @@ namespace Oxide.Plugins
             var parts = new List<string>(TierOrder.Length);
             foreach (string key in TierOrder)
             {
-                TierConfig tier = settings.Tiers[key];
                 long until = GetCooldownUntil(player.userID, key);
-                string status = until > now ? Math.Ceiling((until - now) / 60d).ToString(CultureInfo.InvariantCulture) + " 分钟" : "可召唤";
-                parts.Add($"{tier.Name}: {status}");
+                string status = until > now
+                    ? Msg(player, "StatusCooldown", Math.Ceiling((until - now) / 60d).ToString(CultureInfo.InvariantCulture))
+                    : Msg(player, "StatusReady");
+                parts.Add($"{TierLabel(player, key)}: {status}");
             }
 
             int pendingCount = data.PendingRefunds.TryGetValue(player.userID, out List<string> list) ? list.Count : 0;
-            string extra = pendingCount > 0 ? $" | 待领退还：{pendingCount} 枚（/tank refund）" : string.Empty;
-            SendReply(player, $"坦克挑战（进行中 {battles.Count}/{settings.MaxActive}）| {string.Join("，", parts)} | /tank leave 放弃{extra}");
+            string extra = pendingCount > 0 ? Msg(player, "StatusPending", pendingCount) : string.Empty;
+            string sep = IsChinese(player) ? "，" : ", ";
+            SendReply(player, Msg(player, "StatusLine", battles.Count, settings.MaxActive, string.Join(sep, parts), extra));
         }
 
         [ConsoleCommand("tankchallenge.status")]
@@ -544,7 +663,7 @@ namespace Oxide.Plugins
             foreach (Battle b in new List<Battle>(battles.Values))
             {
                 bool refundable = !b.IsTest && (b.Phase == "delivery" || b.Phase == "descending" || b.Phase == "tank");
-                EndBattle(b, refundable, "管理员清理");
+                EndBattle(b, refundable, "EndAdmin");
             }
             arg.ReplyWith($"Ended {count} active tank challenges.");
         }
@@ -590,7 +709,7 @@ namespace Oxide.Plugins
                 {
                     Puts($"坦克召唤被拒绝：player={player.displayName}({player.userID}) tier={tierKey} pos={throwPos} reason={error}");
                     RefundSignalImmediateOrQueue(player.userID, tierKey);
-                    SendReply(player, $"无法召唤坦克，坦克烟已退回：{error}");
+                    SendReply(player, Msg(player, "SummonRejected", error));
                     return;
                 }
 
@@ -606,23 +725,23 @@ namespace Oxide.Plugins
 
             if (!ready || !settings.Enabled || EventCore == null || !EventCore.IsLoaded)
             {
-                return "活动暂未开放";
+                return Msg(player, "ErrClosed");
             }
             if (!player.IsConnected || player.IsDead() || player.IsSleeping() || player.IsNpc)
             {
-                return "当前状态无法召唤";
+                return Msg(player, "ErrPlayerState");
             }
             if (player.InSafeZone())
             {
-                return "不能在安全区内召唤";
+                return Msg(player, "ErrSafeZone");
             }
             if (ownerToBattle.ContainsKey(player.userID))
             {
-                return "你当前已有进行中的坦克挑战";
+                return Msg(player, "ErrAlreadyActive");
             }
             if (battles.Count >= settings.MaxActive)
             {
-                return $"全服同时进行的坦克挑战已达上限（{settings.MaxActive}）";
+                return Msg(player, "ErrServerCap", settings.MaxActive);
             }
 
             long until = GetCooldownUntil(player.userID, tierKey);
@@ -630,20 +749,20 @@ namespace Oxide.Plugins
             if (until > now)
             {
                 int mins = (int)Math.Ceiling((until - now) / 60d);
-                return $"该档位冷却中，剩余约 {mins} 分钟";
+                return Msg(player, "ErrCooldown", mins);
             }
 
             foreach (Battle other in battles.Values)
             {
                 if (FlatDistance(center, other.Center) < settings.MinChallengeSpacing)
                 {
-                    return $"距离其他坦克挑战过近（需至少间隔 {settings.MinChallengeSpacing:0} 米）";
+                    return Msg(player, "ErrTooClose", settings.MinChallengeSpacing.ToString("0", CultureInfo.InvariantCulture));
                 }
             }
 
             if (!FindLandingAndPatrol(center, out landing, out patrol))
             {
-                return "附近没有足够平坦开阔的空投落点，请换到空地再扔";
+                return Msg(player, "ErrTerrain");
             }
 
             return null;
@@ -792,7 +911,7 @@ namespace Oxide.Plugins
             if (!SpawnCargoPlane(battle))
             {
                 if (!isTest) RefundSignalImmediateOrQueue(player.userID, tierKey);
-                SendReply(player, "空投飞机生成失败，坦克烟已退回。");
+                SendReply(player, Msg(player, "PlaneFailed"));
                 return;
             }
 
@@ -804,7 +923,7 @@ namespace Oxide.Plugins
             }
 
             battle.DropTimer = timer.Once(settings.PlaneDropDelaySeconds, () => ReleaseTank(battle));
-            SendReply(player, $"{tier.Name}坦克空投飞机已起飞，约 {settings.PlaneDropDelaySeconds:0} 秒后投放到附近空地（击毁可得 {battle.CrateCount} 箱）。");
+            SendReply(player, Msg(player, "PlaneInbound", TierLabel(player, tierKey), settings.PlaneDropDelaySeconds.ToString("0", CultureInfo.InvariantCulture), battle.CrateCount));
         }
 
         private bool SpawnCargoPlane(Battle battle)
@@ -854,7 +973,7 @@ namespace Oxide.Plugins
             BradleyAPC tank = GameManager.server.CreateEntity(TankPrefab, spawnPos, Quaternion.identity) as BradleyAPC;
             if (tank == null)
             {
-                EndBattle(battle, !battle.IsTest, "坦克实体生成失败");
+                EndBattle(battle, !battle.IsTest, "EndSpawnFailed");
                 return;
             }
 
@@ -908,7 +1027,7 @@ namespace Oxide.Plugins
                 // 1. Overall 1-hour lifetime check (no refund).
                 if (now - battle.StartedUnix >= settings.LifetimeSeconds)
                 {
-                    EndBattle(battle, false, "挑战超过一小时");
+                    EndBattle(battle, false, "EndTimeout");
                     continue;
                 }
 
@@ -920,7 +1039,7 @@ namespace Oxide.Plugins
                 }
                 else if (rtNow - battle.LastTeamSeenAt >= settings.AbsenceSeconds)
                 {
-                    EndBattle(battle, false, "全队离场超过五分钟");
+                    EndBattle(battle, false, "EndAbandoned");
                     continue;
                 }
 
@@ -929,7 +1048,7 @@ namespace Oxide.Plugins
                 {
                     if (rtNow - battle.PhaseStartedAt > settings.PlaneDropDelaySeconds + 40f)
                     {
-                        EndBattle(battle, !battle.IsTest, "空投超时");
+                        EndBattle(battle, !battle.IsTest, "EndDropTimeout");
                     }
                     continue;
                 }
@@ -938,12 +1057,12 @@ namespace Oxide.Plugins
                 {
                     if (battle.Tank == null || battle.Tank.IsDestroyed)
                     {
-                        EndBattle(battle, !battle.IsTest, "空投阶段坦克异常消失");
+                        EndBattle(battle, !battle.IsTest, "EndDropLost");
                         continue;
                     }
                     if (rtNow - battle.PhaseStartedAt > settings.DescentTimeoutSeconds)
                     {
-                        EndBattle(battle, !battle.IsTest, "坦克着陆超时");
+                        EndBattle(battle, !battle.IsTest, "EndLandingTimeout");
                     }
                     continue;
                 }
@@ -952,7 +1071,7 @@ namespace Oxide.Plugins
                 {
                     if (battle.Tank == null || battle.Tank.IsDestroyed)
                     {
-                        EndBattle(battle, !battle.IsTest, "坦克异常消失");
+                        EndBattle(battle, !battle.IsTest, "EndLost");
                         continue;
                     }
 
@@ -960,7 +1079,7 @@ namespace Oxide.Plugins
                     float tilt = Vector3.Angle(battle.Tank.transform.up, Vector3.up);
                     if (tilt > 40f || FlatDistance(pos, battle.Center) > settings.ArenaRadius + 15f)
                     {
-                        EndBattle(battle, !battle.IsTest, "坦克越界或倾覆");
+                        EndBattle(battle, !battle.IsTest, "EndOutOfBounds");
                         continue;
                     }
 
@@ -971,7 +1090,7 @@ namespace Oxide.Plugins
                     }
                     else if (rtNow - battle.LastProgressAt > settings.StuckTimeoutSeconds)
                     {
-                        EndBattle(battle, !battle.IsTest, "坦克持续卡住");
+                        EndBattle(battle, !battle.IsTest, "EndStuck");
                     }
                     continue;
                 }
@@ -996,7 +1115,7 @@ namespace Oxide.Plugins
 
                     if (alive == 0)
                     {
-                        EndBattle(battle, false, "挑战完成");
+                        EndBattle(battle, false, "EndComplete");
                     }
                 }
             }
@@ -1153,7 +1272,7 @@ namespace Oxide.Plugins
                     BasePlayer owner = BasePlayer.FindByID(battle.Owner);
                     if (owner != null && owner.IsConnected)
                     {
-                        SendReply(owner, $"{battle.Tier.Name}坦克已落地，挑战开始！");
+                        SendReply(owner, Msg(owner, "TankLanded", TierLabel(owner, battle.TierKey)));
                     }
                 }
             }
@@ -1497,7 +1616,7 @@ namespace Oxide.Plugins
             List<Vector3> spots = FindScientistSpawnPoints(battle, totalToSpawn);
             if (spots.Count == 0)
             {
-                EndBattle(battle, false, "坦克已击毁，本场没有科学家增援");
+                EndBattle(battle, false, "EndNoGuards");
                 return;
             }
 
@@ -1514,14 +1633,14 @@ namespace Oxide.Plugins
 
             if (spawned == 0)
             {
-                EndBattle(battle, false, "坦克已击毁，本场没有科学家增援");
+                EndBattle(battle, false, "EndNoGuards");
                 return;
             }
 
             BasePlayer owner = BasePlayer.FindByID(battle.Owner);
             if (owner != null && owner.IsConnected)
             {
-                SendReply(owner, $"坦克已击毁！奖励箱已解锁，已派出 {spawned} 名科学家增援。");
+                SendReply(owner, Msg(owner, "TankDestroyed", spawned));
             }
         }
 
@@ -1826,8 +1945,9 @@ namespace Oxide.Plugins
             BasePlayer owner = BasePlayer.FindByID(battle.Owner);
             if (owner != null && owner.IsConnected)
             {
-                string refundText = refund && !battle.IsTest ? "，坦克烟已退还且本次冷却已清除" : string.Empty;
-                SendReply(owner, $"{battle.Tier.Name}坦克挑战结束：{reason}{refundText}。");
+                string reasonText = Msg(owner, reason);
+                string refundText = refund && !battle.IsTest ? Msg(owner, "RefundNote") : string.Empty;
+                SendReply(owner, Msg(owner, "BattleEnded", TierLabel(owner, battle.TierKey), reasonText, refundText));
             }
         }
 
@@ -1857,7 +1977,7 @@ namespace Oxide.Plugins
         {
             if (!data.PendingRefunds.TryGetValue(player.userID, out List<string> queue) || queue.Count == 0)
             {
-                SendReply(player, "你当前没有待领取的退还坦克烟。");
+                SendReply(player, Msg(player, "RefundNone"));
                 return;
             }
 
@@ -1884,15 +2004,15 @@ namespace Oxide.Plugins
 
             if (delivered == 0)
             {
-                SendReply(player, "背包空间不足，请留出空位后再输入 /tank refund。");
+                SendReply(player, Msg(player, "RefundBagFull"));
             }
             else if (queue.Count > 0)
             {
-                SendReply(player, $"已领取 {delivered} 枚退还坦克烟，仍有 {queue.Count} 枚因背包满暂存。");
+                SendReply(player, Msg(player, "RefundPartial", delivered, queue.Count));
             }
             else
             {
-                SendReply(player, $"已领取全部 {delivered} 枚退还坦克烟。");
+                SendReply(player, Msg(player, "RefundAll", delivered));
             }
         }
 

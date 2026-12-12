@@ -275,6 +275,88 @@ namespace Oxide.Plugins
 
         #region Lifecycle & Persistence
 
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["OpenAnnounce"] = "[Notice] Dome supply crate is live! Touch the inner crate to claim for free (closes in 50m if unclaimed).",
+                ["Claimed"] = "Dome claimed! Drop the heli first, then clear rooftop scientists. Absence timer tracks live team members.",
+                ["HeliDown"] = "Heli down! {0} normal + {1} heavy scientists deployed on top. Heli crates are ready to loot.",
+                ["Cleared"] = "Dome cleared! Inner and rooftop locked crates are open — 20m before cleanup.",
+                ["LootWarn"] = "Dome crates despawn in 2m! Grab everything you want (heli debris stays).",
+                ["EndCleared"] = "Dome event finished — all crates looted.",
+                ["EndTimedOut"] = "Dome event ended: time's up, unlooted crates cleared.",
+                ["EndCancelled"] = "Dome event ended early and unlooted crates were cleared. Contact staff if anything broke.",
+                ["HudPrefix"] = "Dome | ",
+                ["HudClosed"] = "Closed",
+                ["HudWaiting"] = "Open to claim {0}",
+                ["HudHeli"] = "Heli · 1 left{0}",
+                ["HudScientists"] = "Scientists · {0} left{1}",
+                ["HudSettling"] = "Unlocking...",
+                ["HudLooting"] = "Loot left {0}",
+                ["HudEnded"] = "Ended",
+                ["HudAbsentTimer"] = " · Abandon {0}",
+                ["HudAbsentPaused"] = " · In zone"
+            }, this, "en");
+
+            var zh = new Dictionary<string, string>
+            {
+                ["OpenAnnounce"] = "[园区通告] 大铁球补给箱已就位！摸球内密码箱免费认领（50 分钟无人认领关闭）。",
+                ["Claimed"] = "已认领大铁球：先放倒武直，再请走球顶科学家。离场倒计时按存活队员判定。",
+                ["HeliDown"] = "武直已坠毁！球顶增援 {0} 名普通 + {1} 名重装科学家，武直箱已可开舔。",
+                ["Cleared"] = "大铁球通关！球内与球顶密码箱已解锁，20 分钟后清理未取箱子。",
+                ["LootWarn"] = "大铁球箱子 2 分钟后清理，快搬空（残骸保留）。",
+                ["EndCleared"] = "大铁球箱子已搬空，活动结束。",
+                ["EndTimedOut"] = "大铁球搜刮时间结束，未取箱子已清理。",
+                ["EndCancelled"] = "大铁球因故提前结束，未取箱子已清理；如有异常请联系管理员。",
+                ["HudPrefix"] = "大铁球 | ",
+                ["HudClosed"] = "未开放",
+                ["HudWaiting"] = "待认领 {0}",
+                ["HudHeli"] = "武直阶段 · 剩余 1{0}",
+                ["HudScientists"] = "科学家阶段 · 剩余 {0}{1}",
+                ["HudSettling"] = "解锁中...",
+                ["HudLooting"] = "搜刮剩余 {0}",
+                ["HudEnded"] = "已结束",
+                ["HudAbsentTimer"] = " · 离场 {0}",
+                ["HudAbsentPaused"] = " · 战区内"
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
+        }
+
+        private bool IsChinese(BasePlayer player)
+        {
+            if (player == null) return false;
+            string code = lang.GetLanguage(player.UserIDString);
+            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string Msg(BasePlayer player, string key, params object[] args)
+        {
+            string uid = IsChinese(player) ? player.UserIDString : null;
+            string fmt = lang.GetMessage(key, this, uid);
+            return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
+        }
+
+        private void BroadcastKey(string key, params object[] args)
+        {
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            {
+                if (p == null || p.IsNpc || !p.IsConnected) continue;
+                SendReply(p, Msg(p, key, args));
+            }
+        }
+
+        private void SayMembersKey(ActiveSession s, string key, params object[] args)
+        {
+            if (s == null) return;
+            foreach (ulong id in s.Members)
+            {
+                BasePlayer p = BasePlayer.FindByID(id);
+                if (p != null && p.IsConnected) SendReply(p, Msg(p, key, args));
+            }
+        }
+
         private void Init()
         {
             instance = this;
@@ -757,7 +839,7 @@ namespace Oxide.Plugins
                     if (!s.LootWarned && settings.Schedule.LootWarningSeconds > 0f && s.LootUntilRt - rtNow <= settings.Schedule.LootWarningSeconds)
                     {
                         s.LootWarned = true;
-                        SayMembers(s, "活动箱将在2分钟内清理，请及时领取；未取物品将损失，残骸保留。");
+                        SayMembersKey(s, "LootWarn");
                     }
                     if (rtNow >= s.LootUntilRt)
                     {
@@ -795,7 +877,7 @@ namespace Oxide.Plugins
                 s.InsideBox = inside;
 
                 UpdateMapMarker(s, true);
-                PrintToChat("大铁球活动已开放：开始破解球内密码箱免费认领，单人或小队均可。50分钟无人认领则关闭。");
+                BroadcastKey("OpenAnnounce");
             }
             catch (Exception ex)
             {
@@ -835,7 +917,7 @@ namespace Oxide.Plugins
             s.AbsentUntilRt = 0f;
             UpdateMapMarker(s, false);
             UpdateMemberUi(s);
-            SayMembers(s, "已认领大铁球活动：先击落武直，再清理科学家。离场倒计时按本场存活成员判定。");
+            SayMembersKey(s, "Claimed");
         }
 
         private bool SpawnDomeHelicopter(ActiveSession s)
@@ -1001,7 +1083,7 @@ namespace Oxide.Plugins
 
                 UpdateMapMarker(s, false);
                 UpdateMemberUi(s);
-                SayMembers(s, $"武直已击落，科学家增援：顶部 {settings.Layout.TopNormal.Count} 名普通＋{settings.Layout.TopHeavy.Count} 名重装。武直战利品现在可领取。");
+                SayMembersKey(s, "HeliDown", settings.Layout.TopNormal.Count, settings.Layout.TopHeavy.Count);
             }
             catch (Exception ex)
             {
@@ -1143,7 +1225,7 @@ namespace Oxide.Plugins
 
             UpdateMapMarker(s, false);
             UpdateMemberUi(s);
-            SayMembers(s, "大铁球通关！球内和球顶密码箱已开放。20分钟后清理活动箱，未取物品损失。");
+            SayMembersKey(s, "Cleared");
         }
 
         private HackableLockedCrate SpawnEventCrate(ActiveSession s, Vector3 pos)
@@ -1260,7 +1342,7 @@ namespace Oxide.Plugins
 
             if (!unloading && s.Members.Count > 0)
             {
-                SayMembers(s, PlayerEndMessage(reason, cancelled));
+                SayMembersKey(s, PlayerEndMessageKey(reason, cancelled));
             }
 
             // Release OilRigWaves crate bindings & destroy event crates (corpses & debris remain naturally protected in EventCore)
@@ -1308,17 +1390,17 @@ namespace Oxide.Plugins
             container.Kill();
         }
 
-        private static string PlayerEndMessage(string reason, bool cancelled)
+        private static string PlayerEndMessageKey(string reason, bool cancelled)
         {
             if (!cancelled && reason.IndexOf("取空", StringComparison.Ordinal) >= 0)
             {
-                return "大铁球活动箱已取空，活动结束。";
+                return "EndCleared";
             }
             if (!cancelled && (reason.IndexOf("时间", StringComparison.Ordinal) >= 0 || reason.IndexOf("超时", StringComparison.Ordinal) >= 0 || reason.IndexOf("倒计时", StringComparison.Ordinal) >= 0))
             {
-                return "大铁球活动时间结束，未取箱内物资将清理。";
+                return "EndTimedOut";
             }
-            return "大铁球活动因故结束，未取活动箱将清理；有奖励疑问请联系管理员。";
+            return "EndCancelled";
         }
 
         #endregion
@@ -1576,12 +1658,12 @@ namespace Oxide.Plugins
         {
             if (!settings.Ui.Enabled || s == null || s.Members.Count == 0) return;
 
-            string text = "大铁球 | " + BuildStatusText(s);
             foreach (ulong memberId in s.Members)
             {
                 BasePlayer p = BasePlayer.FindByID(memberId);
                 if (p == null || !p.IsConnected) continue;
 
+                string text = Msg(p, "HudPrefix") + BuildStatusTextForPlayer(s, p);
                 if (uiTexts.TryGetValue(memberId, out string prev) && prev == text) continue;
                 uiTexts[memberId] = text;
 
@@ -1610,6 +1692,36 @@ namespace Oxide.Plugins
                 if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, UiName);
             }
             uiTexts.Clear();
+        }
+
+        private string BuildStatusTextForPlayer(ActiveSession s, BasePlayer player)
+        {
+            if (s == null) return Msg(player, "HudClosed");
+            float rtNow = Time.realtimeSinceStartup;
+
+            switch (s.Phase)
+            {
+                case SessionPhase.Waiting:
+                    return Msg(player, "HudWaiting", FormatMmSs(s.OpenUntilRt - rtNow));
+                case SessionPhase.Helicopter:
+                    return Msg(player, "HudHeli", AbsenceTextForPlayer(s, player, rtNow));
+                case SessionPhase.Scientists:
+                    int rem = Math.Max(0, s.Npcs.Count - s.DefeatedNpcs.Count);
+                    return Msg(player, "HudScientists", rem, AbsenceTextForPlayer(s, player, rtNow));
+                case SessionPhase.Settling:
+                    return Msg(player, "HudSettling");
+                case SessionPhase.Looting:
+                    return Msg(player, "HudLooting", FormatMmSs(s.LootUntilRt - rtNow));
+                default:
+                    return Msg(player, "HudEnded");
+            }
+        }
+
+        private string AbsenceTextForPlayer(ActiveSession s, BasePlayer player, float rtNow)
+        {
+            return s.AbsentUntilRt > 0f
+                ? Msg(player, "HudAbsentTimer", FormatMmSs(s.AbsentUntilRt - rtNow))
+                : Msg(player, "HudAbsentPaused");
         }
 
         private string BuildStatusText(ActiveSession s)

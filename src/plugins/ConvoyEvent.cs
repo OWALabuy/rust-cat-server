@@ -506,6 +506,94 @@ namespace Oxide.Plugins
 
         #region Lifecycle & Persistence
 
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["Tier.normal"] = "Normal",
+                ["Tier.elite"] = "Elite",
+                ["Tier.heavy"] = "Heavy",
+                ["Tier.hell"] = "Hell",
+                ["PreAnnounce"] = "[Notice] {0} Armored Convoy rolls out in {1}m. Bring heavy ordnance.",
+                ["PatrolStarted"] = "[Notice] {0} Armored Convoy is on the road! First hit claims it — clear all guards & bosses for {1} locked crates + {2} roof crates.",
+                ["ClaimTerrainBlocked"] = "Can't safely deploy guards on this stretch. Convoy keeps moving — hit again on clearer road.",
+                ["ClaimDeployFailed"] = "Guard deployment failed. Convoy stays on patrol — try again shortly.",
+                ["Claimed"] = "[Notice] {0} Armored Convoy claimed! Zone: {1}m. Clear every guard & boss to unlock the crates.",
+                ["Released"] = "[Notice] {0} Armored Convoy released and back on patrol (kill progress kept).",
+                ["AbandonReboarding"] = "[Notice] {0} Armored Convoy's claiming team left the zone — guards reboarding to resume patrol (progress kept).",
+                ["Reboarded"] = "[Notice] {0} Armored Convoy guards are back aboard and patrolling again.",
+                ["Cleared"] = "[Notice] {0} Armored Convoy cleared! Claiming team has {1}m to loot locked & roof crates.",
+                ["Ended"] = "[Notice] {0} Armored Convoy ended: {1}.",
+                ["EndWipe"] = "map wipe",
+                ["EndUnload"] = "plugin reload",
+                ["EndAdmin"] = "stopped by staff",
+                ["EndSpawnFail"] = "spawn failed",
+                ["EndRoadEnd"] = "reached end of road",
+                ["EndGuardInit"] = "guard setup timed out",
+                ["EndPatrolCap"] = "patrol time limit reached",
+                ["EndLootDone"] = "loot timer expired"
+            }, this, "en");
+
+            var zh = new Dictionary<string, string>
+            {
+                ["Tier.normal"] = "普通",
+                ["Tier.elite"] = "精英",
+                ["Tier.heavy"] = "重装",
+                ["Tier.hell"] = "地狱",
+                ["PreAnnounce"] = "[园区通告] {0}装甲车队将于 {1} 分钟后出勤，有意拦截请备好重火力。",
+                ["PatrolStarted"] = "[园区通告] {0}装甲车队已上路！首击认领，清场解 {1} 主箱 + {2} 车顶箱。",
+                ["ClaimTerrainBlocked"] = "这段路太窄，守军下不了车，等开到宽点儿的路再打。",
+                ["ClaimDeployFailed"] = "守军下车失败，车队继续巡逻，稍后再打。",
+                ["Claimed"] = "[园区通告] {0}装甲车队已被队伍认领（战区 {1} 米），清完守军与 Boss 解锁主箱。",
+                ["Released"] = "[园区通告] {0}装甲车队已释出归属并恢复巡逻（保留击杀进度）。",
+                ["AbandonReboarding"] = "[园区通告] {0}装甲车队归属队伍离场超时，守军正在回车恢复巡逻（保留进度）。",
+                ["Reboarded"] = "[园区通告] {0}装甲车队守军已归车，重新开始巡逻。",
+                ["Cleared"] = "[园区通告] {0}装甲车队全清！归属队伍可在 {1} 分钟内搬空主箱与车顶箱。",
+                ["Ended"] = "[园区通告] {0}装甲车队已结束：{1}。",
+                ["EndWipe"] = "新档重置",
+                ["EndUnload"] = "插件重载",
+                ["EndAdmin"] = "管理员终止",
+                ["EndSpawnFail"] = "生成失败",
+                ["EndRoadEnd"] = "抵达路段终点撤离",
+                ["EndGuardInit"] = "守军初始化超时",
+                ["EndPatrolCap"] = "巡逻超时撤离",
+                ["EndLootDone"] = "搜刮时间结束"
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
+        }
+
+        private bool IsChinese(BasePlayer player)
+        {
+            if (player == null) return false;
+            string code = lang.GetLanguage(player.UserIDString);
+            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string Msg(BasePlayer player, string key, params object[] args)
+        {
+            string uid = IsChinese(player) ? player.UserIDString : null;
+            string fmt = lang.GetMessage(key, this, uid);
+            return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
+        }
+
+        private string TierLabel(BasePlayer player, string tierKey)
+        {
+            string key = "Tier." + (tierKey ?? string.Empty);
+            string val = Msg(player, key);
+            if (!string.IsNullOrEmpty(val) && val != key) return val;
+            return settings.Tiers.TryGetValue(tierKey ?? string.Empty, out TierConfig tc) ? tc.Name : (tierKey ?? string.Empty);
+        }
+
+        private void BroadcastKey(string key, Func<BasePlayer, object[]> argsFactory)
+        {
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            {
+                if (p == null || p.IsNpc || !p.IsConnected) continue;
+                SendReply(p, Msg(p, key, argsFactory != null ? argsFactory(p) : null));
+            }
+        }
+
         private void Init()
         {
             instance = this;
@@ -530,7 +618,7 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string filename)
         {
-            EndActiveConvoy("新档重置", true);
+            EndActiveConvoy("EndWipe", true);
             store = CreateFreshStore();
             dirty = true;
             SaveStore(true);
@@ -553,7 +641,7 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            EndActiveConvoy("插件卸载", true);
+            EndActiveConvoy("EndUnload", true);
             CleanupHistoricalCorpses();
             RestoreAllContacts();
             ClearCombatZone();
@@ -827,7 +915,7 @@ namespace Oxide.Plugins
                 arg.ReplyWith("No active convoy event.");
                 return;
             }
-            EndActiveConvoy("管理员停止", true);
+            EndActiveConvoy("EndAdmin", true);
             arg.ReplyWith("ConvoyEvent stopped.");
         }
 
@@ -931,7 +1019,7 @@ namespace Oxide.Plugins
             {
                 error = ex.Message;
                 PrintError("ConvoyEvent spawn failed: " + ex);
-                EndActiveConvoy("生成失败", true);
+                EndActiveConvoy("EndSpawnFail", true);
                 return false;
             }
         }
@@ -1940,7 +2028,7 @@ namespace Oxide.Plugins
                     if ((run.TravelDirection > 0 && next >= run.Road.Length - 10f)
                         || (run.TravelDirection < 0 && next <= 10f))
                     {
-                        run.DriveFault = "非闭环道路终点安全撤离";
+                        run.DriveFault = "EndRoadEnd";
                         run.DriveArmed = false;
                         return;
                     }
@@ -2492,7 +2580,7 @@ namespace Oxide.Plugins
                     run.Phase = EventPhase.Patrol;
                     run.DriveArmed = true;
                     UpdateMapMarker(true);
-                    PrintToChat($"{run.Tier.Name}装甲车队守军已归车，重新开始巡逻。");
+                    BroadcastKey("Reboarded", p => new object[] { TierLabel(p, run.TierKey) });
                 }
             }
         }
@@ -2553,8 +2641,7 @@ namespace Oxide.Plugins
                         store.NextSpawnUnix = unixNow + settings.Schedule.PreAnnounceSeconds;
                     }
                     dirty = true;
-                    string tierName = settings.Tiers.TryGetValue(store.NextTier, out TierConfig tc) ? tc.Name : store.NextTier;
-                    PrintToChat($"{tierName}装甲车队将在 {settings.Schedule.PreAnnounceSeconds / 60} 分钟后出发。");
+                    BroadcastKey("PreAnnounce", p => new object[] { TierLabel(p, store.NextTier), settings.Schedule.PreAnnounceSeconds / 60 });
                 }
 
                 if (unixNow >= store.NextSpawnUnix)
@@ -2581,11 +2668,11 @@ namespace Oxide.Plugins
                     run.Phase = EventPhase.Patrol;
                     run.DriveArmed = true;
                     UpdateMapMarker(true);
-                    PrintToChat($"{run.Tier.Name}装甲车队已出发巡逻：攻击认领后清除全部守军与Boss解锁 {run.Tier.MainCrates} 个主箱与 {run.MilitaryCrates.Count} 个车顶军事箱。");
+                    BroadcastKey("PatrolStarted", p => new object[] { TierLabel(p, run.TierKey), run.Tier.MainCrates, run.MilitaryCrates.Count });
                 }
                 else if (rtNow - run.PreparingSince > 30f)
                 {
-                    EndActiveConvoy("守军初始化超时", true);
+                    EndActiveConvoy("EndGuardInit", true);
                 }
                 return;
             }
@@ -2601,7 +2688,7 @@ namespace Oxide.Plugins
                 run.PatrolSeconds += elapsed;
                 if (run.PatrolSeconds >= settings.Schedule.PatrolMaxSeconds)
                 {
-                    EndActiveConvoy("巡逻累计达到时限，车队撤离", false);
+                    EndActiveConvoy("EndPatrolCap", false);
                     return;
                 }
 
@@ -2640,7 +2727,7 @@ namespace Oxide.Plugins
             {
                 if (rtNow >= run.LootUntilRealtime)
                 {
-                    EndActiveConvoy("搜刮时间结束，装甲车队撤离", false);
+                    EndActiveConvoy("EndLootDone", false);
                     return;
                 }
             }
@@ -2840,7 +2927,7 @@ namespace Oxide.Plugins
 
             if (!PlanGuardDismount(run, out Dictionary<GuardInfo, Vector3> landings))
             {
-                SendReply(player, "当前路段无法让全部守军安全下车，车队继续巡逻；请稍后再攻击认领。");
+                SendReply(player, Msg(player, "ClaimTerrainBlocked"));
                 return false;
             }
 
@@ -2854,7 +2941,7 @@ namespace Oxide.Plugins
             {
                 run.Members.Clear();
                 run.DriveArmed = true;
-                SendReply(player, "守军下车失败，车队保留巡逻，请稍后重试。");
+                SendReply(player, Msg(player, "ClaimDeployFailed"));
                 return false;
             }
 
@@ -2863,7 +2950,7 @@ namespace Oxide.Plugins
 
             RefreshNearbyTeamTurrets(run);
             UpdateMapMarker(true);
-            PrintToChat($"{run.Tier.Name}装甲车队已被队伍认领，战区 {settings.Combat.CombatZoneRadius:0} 米；守军与Boss全清后解锁主箱。");
+            BroadcastKey("Claimed", p => new object[] { TierLabel(p, run.TierKey), settings.Combat.CombatZoneRadius.ToString("0", CultureInfo.InvariantCulture) });
             return true;
         }
 
@@ -2886,14 +2973,14 @@ namespace Oxide.Plugins
                 run.Phase = EventPhase.Patrol;
                 run.DriveArmed = true;
                 UpdateMapMarker(true);
-                PrintToChat($"{run.Tier.Name}装甲车队已解除归属并重新巡逻（保留击杀进度）。");
+                BroadcastKey("Released", p => new object[] { TierLabel(p, run.TierKey) });
                 return;
             }
 
             run.Phase = EventPhase.Returning;
             run.ReturnStartedAt = rtNow;
             UpdateMapMarker(true);
-            PrintToChat($"{run.Tier.Name}装甲车队归属队伍离场超时，守军正在返回车辆并恢复巡逻（保留击杀进度）。");
+            BroadcastKey("AbandonReboarding", p => new object[] { TierLabel(p, run.TierKey) });
         }
 
         private void TrySettleVictory(ActiveConvoy run)
@@ -2937,7 +3024,7 @@ namespace Oxide.Plugins
             UpdateMapMarker(true);
 
             int mins = Mathf.RoundToInt(settings.Schedule.LootDurationSeconds / 60f);
-            PrintToChat($"{run.Tier.Name}装甲车队已全清！归属队伍可立即搜刮主箱与车顶军事箱，持续 {mins} 分钟。");
+            BroadcastKey("Cleared", p => new object[] { TierLabel(p, run.TierKey), mins });
         }
 
         private void GrantCompletionBonuses(ActiveConvoy run)
@@ -3074,7 +3161,7 @@ namespace Oxide.Plugins
 
             if (!unloading)
             {
-                PrintToChat($"{run.Tier.Name}装甲车队活动已结束：{reason}。");
+                BroadcastKey("Ended", p => new object[] { TierLabel(p, run.TierKey), Msg(p, reason) });
             }
         }
 
@@ -3584,7 +3671,7 @@ namespace Oxide.Plugins
                     break;
             }
 
-            return $"{run.Tier.Name}装甲车队 | {state} | 战区{settings.Combat.CombatZoneRadius:0}米";
+            return $"{run.Tier.Name}装甲车队 / Convoy | {state}";
         }
 
         private bool IsOurEntity(BaseEntity entity)

@@ -121,14 +121,14 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["LootProtected"] = "This event loot belongs to another team. Unlocks in {0}.",
-                ["LootPreparing"] = "Event loot is still being prepared. Please wait a moment."
+                ["LootProtected"] = "Locked to another team. Keep paws off ({0} left).",
+                ["LootPreparing"] = "Loot still spawning. Hold on."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
             {
-                ["LootProtected"] = "该活动战利品归其他队伍所有，剩余保护时间 {0}。",
-                ["LootPreparing"] = "活动战利品正在生成中，请稍候。"
+                ["LootProtected"] = "非本队归属，请管好爪子（{0} 后解锁）。",
+                ["LootPreparing"] = "战利品正在装箱，稍等。"
             };
 
             lang.RegisterMessages(zh, this, "zh-CN");
