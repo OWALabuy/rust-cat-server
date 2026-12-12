@@ -140,28 +140,28 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["TimeUsage"] = "Use /mini to summon, /mini time to check, /mini time <1-3600 whole seconds> to set, or /mini time reset for the server default.",
-                ["StowTime"] = "Your minicopter stows {0} seconds after the last rider exits; boarding cancels the countdown. Change with /mini time <seconds> (1-3600).",
-                ["TimeSaved"] = "Saved: stow after {0} seconds without riders. An empty aircraft starts a fresh countdown now. Use /mini time reset for the server default.",
-                ["TimeSaveFailed"] = "Could not save the delay. Your previous setting and countdown were kept; please try again later.",
-                ["Unavailable"] = "Your minicopter is temporarily unavailable. Please contact an admin.",
-                ["RestoreFailed"] = "Your stored minicopter could not be restored safely. Its contents were kept; please contact an admin.",
-                ["FuelFailed"] = "Could not fill the minicopter fuel tank; summon cancelled.",
-                ["Ready"] = "Your minicopter is ready. You can recall it with /mini at any time; riders left behind may fall.",
-                ["Recalled"] = "Your minicopter has returned. Riders were dismounted at its previous location."
+                ["TimeUsage"] = "Usage: /mini (summon/recall), /mini time [1-3600|reset].",
+                ["StowTime"] = "Auto-stows {0}s after everyone exits. Change with /mini time <1-3600>.",
+                ["TimeSaved"] = "Saved: auto-stows after {0}s empty (/mini time reset for default).",
+                ["TimeSaveFailed"] = "Failed to save timer. Previous setting kept; try again.",
+                ["Unavailable"] = "Minicopter service unavailable. Contact staff.",
+                ["RestoreFailed"] = "Couldn't safely restore your mini (contents kept). Contact staff.",
+                ["FuelFailed"] = "Fuel tank fill failed. Summon cancelled.",
+                ["Ready"] = "Minicopter ready. Recall anytime with /mini (mid-air passengers are on their own).",
+                ["Recalled"] = "Minicopter recalled. Previous riders were dropped where they sat."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
             {
-                ["TimeUsage"] = "召唤：/mini；查询收起时间：/mini time；设置：/mini time 秒数（1～3600 的整数）；恢复服务器默认：/mini time reset。",
-                ["StowTime"] = "本机最后一人下机 {0} 秒后自动收起，重新上机取消计时。可用 /mini time 秒数 修改（1～3600）。",
-                ["TimeSaved"] = "已保存：最后一人下机 {0} 秒后收起；若当前飞机无人乘坐，从现在重新计时。用 /mini time reset 恢复服务器默认。",
-                ["TimeSaveFailed"] = "收起时间保存失败，原设置及计时未变，请稍后重试。",
+                ["TimeUsage"] = "用法：/mini 唤出或召回；/mini time [1-3600|reset] 调自动收回时长。",
+                ["StowTime"] = "全员离座 {0} 秒后自动收回；用 /mini time <1-3600> 修改。",
+                ["TimeSaved"] = "已改为离座 {0} 秒后自动收回（/mini time reset 恢复默认）。",
+                ["TimeSaveFailed"] = "保存失败，沿用原时长，稍后再试。",
                 ["Unavailable"] = "随身飞机暂不可用，请联系管理员。",
-                ["RestoreFailed"] = "飞机状态无法安全恢复，已保留存储数据，请联系管理员。",
-                ["FuelFailed"] = "无法向飞机油箱加入燃料，已取消召唤。",
-                ["Ready"] = "小飞机已就位。别人也能驾驶，但你随时可用 /mini 取回；机上人员可能从高空坠落。",
-                ["Recalled"] = "小飞机已取回；原机上人员已在原处离座。"
+                ["RestoreFailed"] = "飞机恢复异常（机内物品已保住），请联系管理员。",
+                ["FuelFailed"] = "加注燃油失败，已取消召唤。",
+                ["Ready"] = "小飞机已停好，随时 /mini 召回（空中召回不保乘客落地姿势）。",
+                ["Recalled"] = "飞机已收回。原机乘客已就地自由落体。"
             };
             lang.RegisterMessages(zh, this, "zh");
             lang.RegisterMessages(zh, this, "zh-CN");

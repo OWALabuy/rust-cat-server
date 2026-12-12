@@ -38,4 +38,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-2026-10-12 玩家文案整改：精简中英故障提示，修正中文空格/价格译文，玩家图片故障提示与原日志诊断分开；普通物品在图形界面交易后不重复发送成功消息，命令/礼包与非图形交付保留结果，安全回收沿用其到账提示。未改变价格、商品身份、权限或交易结算，未部署。
+- Bilingual UI & lang cleanup: route shop welcome header, buy/sell/qty/pagination/close labels, category names and category descriptions through `lang` (`zh*` uses `zh-CN`/`zh`, all other client locales fall back to `en`), and rewrite verbose machine-translated error messages without changing catalog keys, prices, quotas or settlement logic.

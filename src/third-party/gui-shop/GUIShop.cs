@@ -1156,63 +1156,100 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                {"PlayerShopUnavailable", "The shop is unavailable. Contact an admin."},
-                {"RecyclingButton", "Recycle combat loot"},
-                {"RecyclingShopUnavailable", "Shop recycling is unavailable."},
+                {"PlayerShopUnavailable", "Shop unavailable. Contact staff."},
+                {"RecyclingButton", "Quick-Sell"},
+                {"RecyclingShopUnavailable", "Quick-Sell unavailable."},
                 {"ItemProviderUnavailable", "This item is temporarily unavailable."},
-                {"ItemProviderDeliveryFailed", "Could not deliver {0} item(s). Their purchase price has been refunded."},
-                {"RecyclingUnavailable", "Recycling is unavailable. Please try again later."},
-                {"NoSellableItems", "No eligible items were found in the inventory containers allowed for selling."},
-                {"RecyclingVeto", "You cannot use the shop right now."},
+                {"ItemProviderDeliveryFailed", "Couldn't deliver {0} item(s). Purchase price refunded."},
+                {"RecyclingUnavailable", "Quick-Sell unavailable. Try again later."},
+                {"NoSellableItems", "No sellable items found in your main inventory."},
+                {"RecyclingVeto", "You can't use the shop right now."},
 
-                {"ShopInvalid", "This is not a shop <color=#32CD32>{0}</color> update default shop setting!\nAvailable Shops are:\n{1}"},
-                {"Economics", "Transactions are unavailable. Try again later; contact an admin if this persists."},
-                {"EconomicsMaxDebt", "Transaction declined you are already at max economics debt"},
-                {"EconomicsExceedsDebt", "Transaction declined this would exceed max economics debt limit of {0}"},
-                {"CustomInvalidID", "Transactions are unavailable. Contact an admin."},
-                {"MaxEconomicsBalance", "Transaction declined your already at max economics limit"},
-                {"EconomicsExceedsLimit", "Transaction declined this would exceed max earnable economics limit of {0}"},
-                {"ServerRewards", "Transactions are unavailable. Try again later; contact an admin if this persists."},
-                {"TakeCurrency", "GUIShop has failed to take this currency upon purchase {0}"},
-                {"Bought", "You've successfully bought {0} {1}."},
-                {"Sold", "You've successfully sold {0} {1}."},
-                {"Cooldown", "You can only purchase this item every {0} seconds."},
-                {"InventoryFull", "Your inventory is full. Free some space and try again."},
-                {"InventorySlots", "You need at least {0} free inventory slots."},
-                {"ErrorShop", "There is something wrong with this shop. Please contact an admin."},
-                {"GlobalShopsDisabled", "Global Shops are disabled. This server uses NPC vendors!"},
-                {"DeniedActionInShop", "You are not allowed to {0} in this shop"},
-                {"ShopItemItemInvalid", "WARNING: It seems like this sell item you have is not a valid item! Please contact an Admin!"},
-                {"ItemNotValidbuy", "WARNING: It seems like it's not a valid item to buy, Please contact an Admin!"},
-                {"ItemNotValidsell", "WARNING: It seems like it's not a valid item to sell, Please contact an Admin!"},
-                {"RedeemKitFail", "WARNING: There was an error while giving you this kit, Please contact an Admin!"},
-                {"NotKit", "This is not a valid kit name assigned to this shop item: {0}"},
-                {"BuyCmd", "Can't buy multiple of this item!"},
-                {"SellCmd", "Can't sell multiple of this item!"},
-                {"BuyPriceFail", "WARNING: No buy price was given by the admin, you can't buy this item"},
-                {"SellPriceFail", "WARNING: No sell price was given by the admin, you can't sell this item"},
-                {"NotEnoughMoney", "You need {0} coins to buy {1}x {2}"},
-                {"NotEnoughMoneyCustom", "You need {0} currency to buy {1}x {2}"},
-                {"CustomCurrencyFail", "Transactions are unavailable. Contact an admin."},
-                {"NotEnoughSell", "You don't have enough of this item."},
-                {"NotNothingShopFail", "You cannot buy Zero of this item."},
-                {"ItemNoExist", "WARNING: The item you are trying to buy doesn't seem to exist! Please contact an Admin!"},
-                {"ItemNoExistTake", "The item you are trying to sell is not sellable at this time."},
-                {"ItemIsNotBlueprintable", "This shop item {0} cannot be set as a Blueprint!"},
-                {"BuildingBlocked", "You cannot shop while in a building blocked area. "},
-                {"BlockedMonuments", "You may not use the shop while near a Monument!"},
-                {"ItemNotEnabled", "The shop keeper has disabled this item."},
-                {"ItemNotFound", "Item was not found"},
-                {"CantSellCommands", "You can not sell Commands back to the shop."},
-                {"CantSellKits", "You can not sell Kits back to the shop."},
+                {"UI.Welcome", "CatServer Facility Shop"},
+                {"UI.BuyLabel", "Buy"},
+                {"UI.SellLabel", "Sell"},
+                {"UI.AmountLabel", "Qty"},
+                {"UI.AmountLabel2", "Qty"},
+                {"UI.BackButton", "Prev"},
+                {"UI.ForwardButton", "Next"},
+                {"UI.CloseButton", "Close"},
+
+                {"战利品收购", "Loot Buyback"},
+                {"基础补缺", "Essentials"},
+                {"经营补给", "Home & Gear"},
+                {"挑战补给", "Boss Signals"},
+                {"药品", "Zao Pills"},
+                {"农业收购", "Farm & Food"},
+                {"原版茶回收", "Vanilla Teas"},
+                {"枪械回收", "Weapons"},
+                {"组件回收", "Components"},
+                {"枪配回收", "Attachments"},
+                {"装备设施回收", "Armor & Gear"},
+                {"门卡买卖", "Keycards"},
+                {"油井卡回收", "Rig Cards"},
+
+                {"CatDesc.战利品收购", "Balance: {0} Cat Coins | No sell caps, scaled by durability. Use Quick-Sell for main bag."},
+                {"CatDesc.基础补缺", "Balance: {0} Cat Coins | Emergency raw mats and basic supplies."},
+                {"CatDesc.经营补给", "Balance: {0} Cat Coins | Personal recyclers, lights & decor (kept by Quick-Sell)."},
+                {"CatDesc.挑战补给", "Balance: {0} Cat Coins | 4-tier Heli & Bradley signals. Use /buyraid for raid bases."},
+                {"CatDesc.药品", "Balance: {0} Cat Coins | Life Sciences stock (kept by Quick-Sell). Cigs pay per puff left."},
+                {"CatDesc.农业收购", "Balance: {0} Cat Coins | Sell crops, meat & baked goods manually (kept by Quick-Sell)."},
+                {"CatDesc.原版茶回收", "Balance: {0} Cat Coins | Unmodified vanilla teas only; sell Zao Pills in their own tab."},
+                {"CatDesc.枪械回收", "Balance: {0} Cat Coins | Scaled by durability; attachments & ammo return safely. No forged M249s."},
+                {"CatDesc.组件回收", "Balance: {0} Cat Coins | Scrap and crafting components, no sell limits."},
+                {"CatDesc.枪配回收", "Balance: {0} Cat Coins | Optics and weapon attachments buyback."},
+                {"CatDesc.装备设施回收", "Balance: {0} Cat Coins | Armor, tools, doors, and base gear buyback."},
+                {"CatDesc.门卡买卖", "Balance: {0} Cat Coins | Vanilla green, blue, and red keycards."},
+                {"CatDesc.油井卡回收", "Balance: {0} Cat Coins | Buyback only for 4-tier Oil Rig event cards."},
+
+                {"ShopInvalid", "Invalid shop <color=#32CD32>{0}</color>. Available:\n{1}"},
+                {"Economics", "Economy unavailable. Try again shortly."},
+                {"EconomicsMaxDebt", "Transaction declined: max debt reached."},
+                {"EconomicsExceedsDebt", "Transaction declined: exceeds debt limit ({0})."},
+                {"CustomInvalidID", "Transactions unavailable. Contact staff."},
+                {"MaxEconomicsBalance", "Wallet cap reached. Spend some coins first."},
+                {"EconomicsExceedsLimit", "Transaction declined: exceeds wallet cap ({0})."},
+                {"ServerRewards", "Economy unavailable. Try again shortly."},
+                {"TakeCurrency", "Payment failed ({0})."},
+                {"Bought", "Bought {0}x {1}."},
+                {"Sold", "Sold {0}x {1}."},
+                {"Cooldown", "Wait {0}s before buying this again."},
+                {"InventoryFull", "Inventory full. Free up space and retry."},
+                {"InventorySlots", "Free up at least {0} inventory slot(s)."},
+                {"ErrorShop", "Shop error. Contact staff."},
+                {"GlobalShopsDisabled", "Global shop is disabled; use NPC vendors."},
+                {"DeniedActionInShop", "You can't {0} in this tab."},
+                {"ShopItemItemInvalid", "This item can't be sold here."},
+                {"ItemNotValidbuy", "This item can't be bought right now."},
+                {"ItemNotValidsell", "This item can't be sold here."},
+                {"RedeemKitFail", "Failed to deliver kit. Contact staff."},
+                {"NotKit", "Invalid kit: {0}."},
+                {"BuyCmd", "Buy one at a time."},
+                {"SellCmd", "Sell one at a time."},
+                {"BuyPriceFail", "This item is not for sale."},
+                {"SellPriceFail", "This item can't be sold."},
+                {"NotEnoughMoney", "Need {0} Cat Coins for {1}x {2}."},
+                {"NotEnoughMoneyCustom", "Need {0} currency for {1}x {2}."},
+                {"CustomCurrencyFail", "Transactions unavailable. Contact staff."},
+                {"NotEnoughSell", "Not enough items to sell."},
+                {"NotNothingShopFail", "Quantity must be at least 1."},
+                {"ItemNoExist", "Item not found. Contact staff."},
+                {"ItemNoExistTake", "This item can't be sold here."},
+                {"ItemIsNotBlueprintable", "{0} cannot be issued as a blueprint."},
+                {"BuildingBlocked", "Can't use the shop while building blocked."},
+                {"BlockedMonuments", "Can't use the shop near a monument."},
+                {"ItemNotEnabled", "This item is currently disabled."},
+                {"ItemNotFound", "Item not found."},
+                {"CantSellCommands", "Commands can't be sold."},
+                {"CantSellKits", "Kits can't be sold."},
                 //{"CannotSellWhileEquiped", "You can not sell the item if you have it Equipt."},
-                {"GUIShopResponse", "The shop is preparing. Try opening it shortly."},
-                {"NPCResponseClose", "Thanks for shopping at {0} come again soon!"},
-                {"NPCResponseOpen", "Welcome to the {0} what would you like to purchase? Press E to start shopping!"},
-                {"NoPerm", "You do not have permission to shop at {0}"},
-                {"WipeReady", "Dear {0}, all shops are closed for \n {1} minutes"},
-                {"ImageLibraryFailure", "ImageLibrary appears to be missing or occupied by other plugins load orders. GUIShop is unusable. \n Reload GUIShop and increase the config counter check limit to higher than {0}."},
-                {"NoPermUse", "You do not have permission to use the shop."},
+                {"GUIShopResponse", "Shop is still loading. Try again in a moment."},
+                {"NPCResponseClose", "Thanks for visiting {0}."},
+                {"NPCResponseOpen", "Welcome to {0}. Press E to trade."},
+                {"NoPerm", "You don't have access to {0}."},
+                {"WipeReady", "{0}, shops are locked for {1}m after wipe."},
+                {"ImageLibraryFailure", "Shop icons failed to load (counter {0}). Contact staff."},
+                {"NoPermUse", "You don't have permission to use the shop."},
                 {"Commands", "Commands"},
                 {"Attire", "Attire"},
                 {"Misc", "Misc"},
@@ -1572,62 +1609,99 @@ namespace Oxide.Plugins
                 {"Airdrop Call", "Trucada Airdrop"},
             }, this, "ca"); // Catalan
 
-            lang.RegisterMessages(new Dictionary<string, string>
+            var zhMessages = new Dictionary<string, string>
             {
                 {"PlayerShopUnavailable", "商店暂不可用，请联系管理员。"},
-                {"RecyclingButton", "战后一键清包"},
-                {"RecyclingShopUnavailable", "商店回收暂时不可用。"},
-                {"ItemProviderUnavailable", "此物品暂时不可购买。"},
-                {"ItemProviderDeliveryFailed", "未能交付{0}件物品，已退回对应购买金额。"},
-                {"RecyclingUnavailable", "回收暂不可用，请稍后再试。"},
-                {"NoSellableItems", "可出售的背包栏位中没有符合回收条件的物品。"},
-                {"RecyclingVeto", "当前状态暂时不能使用商店。"},
+                {"RecyclingButton", "一键清包"},
+                {"RecyclingShopUnavailable", "一键清包暂不可用。"},
+                {"ItemProviderUnavailable", "此物品暂时停售。"},
+                {"ItemProviderDeliveryFailed", "有 {0} 件未能交付，已原额退还猫币。"},
+                {"RecyclingUnavailable", "回收暂不可用，稍后再试。"},
+                {"NoSellableItems", "主背包里没有可回收的战利品。"},
+                {"RecyclingVeto", "当前状态下不能打开商店。"},
 
-                {"Economics", "交易暂不可用，请稍后重试；持续失败请联系管理员。"},
-                {"EconomicsMaxDebt", "交易被拒绝 您已经处于最大经济债务状态"},
-                {"EconomicsExceedsDebt", "交易被拒绝，这将超过经济债务上限 {0}"},
+                {"UI.Welcome", "小猫咪园区商店"},
+                {"UI.BuyLabel", "买入"},
+                {"UI.SellLabel", "卖出"},
+                {"UI.AmountLabel", "数量"},
+                {"UI.AmountLabel2", "数量"},
+                {"UI.BackButton", "上一页"},
+                {"UI.ForwardButton", "下一页"},
+                {"UI.CloseButton", "关闭"},
+
+                {"战利品收购", "战利品收购"},
+                {"基础补缺", "基础补缺"},
+                {"经营补给", "经营补给"},
+                {"挑战补给", "挑战补给"},
+                {"药品", "吃枣药丸"},
+                {"农业收购", "农业收购"},
+                {"原版茶回收", "原版茶回收"},
+                {"枪械回收", "枪械回收"},
+                {"组件回收", "组件回收"},
+                {"枪配回收", "枪配回收"},
+                {"装备设施回收", "装备设施回收"},
+                {"门卡买卖", "门卡买卖"},
+                {"油井卡回收", "油井卡回收"},
+
+                {"CatDesc.战利品收购", "余额 {0} 猫币｜卖货不限额，装备按耐久折价；可点一键清包。"},
+                {"CatDesc.基础补缺", "余额 {0} 猫币｜救急原材料与常规物资。"},
+                {"CatDesc.经营补给", "余额 {0} 猫币｜个人分解机、照明与家园摆件（清包保留）。"},
+                {"CatDesc.挑战补给", "余额 {0} 猫币｜四档武直烟与坦克烟；买突袭基地请用 /buyraid。"},
+                {"CatDesc.药品", "余额 {0} 猫币｜生命科学部成品药（清包保留）；华子按剩余口数折价。"},
+                {"CatDesc.农业收购", "余额 {0} 猫币｜农牧产物与烘焙食品手动出售（清包保留）。"},
+                {"CatDesc.原版茶回收", "余额 {0} 猫币｜仅收无皮肤原版茶，插件药请去“吃枣药丸”分类。"},
+                {"CatDesc.枪械回收", "余额 {0} 猫币｜按耐久折价，卖出前自动退回配件与子弹；升级大菠萝禁售。"},
+                {"CatDesc.组件回收", "余额 {0} 猫币｜废料与机械零件回收，不限额。"},
+                {"CatDesc.枪配回收", "余额 {0} 猫币｜瞄具与枪口配件回收。"},
+                {"CatDesc.装备设施回收", "余额 {0} 猫币｜护甲、工具、门与防御设施回收。"},
+                {"CatDesc.门卡买卖", "余额 {0} 猫币｜原生绿/蓝/红卡买卖。"},
+                {"CatDesc.油井卡回收", "余额 {0} 猫币｜仅回收四档油井活动卡，不出售。"},
+
+                {"Economics", "经济服务暂不可用，稍后再试。"},
+                {"EconomicsMaxDebt", "交易拒绝：已达负债上限。"},
+                {"EconomicsExceedsDebt", "交易拒绝：将超出负债上限 {0}。"},
                 {"CustomInvalidID", "交易暂不可用，请联系管理员。"},
-                {"MaxEconomicsBalance", "交易被拒绝 您已经达到最大经济限制"},
-                {"EconomicsExceedsLimit", "交易被拒绝，这将超过 {0} 的最大可赚取经济限制"},
-                {"ServerRewards", "交易暂不可用，请稍后重试；持续失败请联系管理员。"},
-                {"TakeCurrency", "GUIShop 在购买时未能使用此货币 {0}"},
-                {"Bought", "您已成功购买{0} x {1}。"},
-                {"Sold", "您已成功售出{0} x {1}。"},
-                {"Cooldown", "您只能每{0}秒购买此商品。"},
-                {"InventoryFull", "背包已满，请腾出空间后重试。"},
-                {"InventorySlots", "请腾出至少 {0} 个背包空格。"},
-                {"ErrorShop", "这家商店有问题。请联系管理员。"},
-                {"GlobalShopsDisabled", "禁用全球商店。该服务器使用NPC供应商！"},
-                {"DeniedActionInShop", "此商店不允许您{0}"},
-                {"ShopItemItemInvalid", "警告：看来您拥有的这个销售商品不是有效商品！请联系管理员！"},
-                {"ItemNotValidbuy", "警告：看来这不是有效的商品，请与管理员联系！"},
-                {"ItemNotValidsell", "警告：看来这不是有效的商品，请与管理员联系！"},
-                {"RedeemKitFail", "警告：为您提供此工具包时出错，请与管理员联系！"},
-                {"NotKit", "这不是分配给此商店商品的有效套件名称 {0}"},
-                {"BuyCmd", "无法购买此商品的多个！"},
-                {"BuyPriceFail", "警告：管理员未给出购买价格，您不能购买此商品"},
-                {"SellPriceFail", "警告：管理员未给出出售价格，您不能出售该物品"},
-                {"NotEnoughMoney", "购买 {1} 件 {2} 需要 {0} 猫币"},
-                {"NotEnoughMoneyCustom", "您需要{0}货币才能购买{1} x {2}"},
+                {"MaxEconomicsBalance", "猫币已达上限，花掉一点再来卖。"},
+                {"EconomicsExceedsLimit", "交易拒绝：将超出余额上限 {0}。"},
+                {"ServerRewards", "经济服务暂不可用，稍后再试。"},
+                {"TakeCurrency", "扣款失败（{0}）。"},
+                {"Bought", "已买入 {0} × {1}。"},
+                {"Sold", "已卖出 {0} × {1}。"},
+                {"Cooldown", "冷却中，隔 {0} 秒才能再买。"},
+                {"InventoryFull", "背包满了，腾出空位再试。"},
+                {"InventorySlots", "背包满了，先腾出 {0} 格空位。"},
+                {"ErrorShop", "商店加载异常，请联系管理员。"},
+                {"GlobalShopsDisabled", "全局商店已关闭，请找 NPC 交易。"},
+                {"DeniedActionInShop", "当前分类不支持 {0}。"},
+                {"ShopItemItemInvalid", "这件物品不能在这儿卖（请确认非升级枪或特制道具）。"},
+                {"ItemNotValidbuy", "这件物品当前无法购买。"},
+                {"ItemNotValidsell", "这件物品不能在这儿卖。"},
+                {"RedeemKitFail", "礼包发放失败，请联系管理员。"},
+                {"NotKit", "无效礼包：{0}。"},
+                {"BuyCmd", "此商品一次只能买 1 件。"},
+                {"BuyPriceFail", "该商品仅回收，不出售。"},
+                {"SellPriceFail", "该商品仅出售，不回收。"},
+                {"NotEnoughMoney", "猫币不够，买 {1} × {2} 需要 {0} 猫币。"},
+                {"NotEnoughMoneyCustom", "买 {1} × {2} 需要 {0}。"},
                 {"CustomCurrencyFail", "交易暂不可用，请联系管理员。"},
-                {"NotEnoughSell", "可出售数量不足，请减少出售数量。"},
-                {"NotNothingShopFail", "您不能购买此商品的零。"},
-                {"ItemNoExist", "警告：您尝试购买的商品似乎不存在！请联系管理员！"},
-                {"ItemNoExistTake", "您要出售的商品目前无法出售。"},
-                {"ItemIsNotBlueprintable", "此商店商品 {0} 不能设置为蓝图！联系管理员"},
-                {"BuildingBlocked", "您不能在建筑物受阻区域购物。"},
-                {"BlockedMonuments", "您在纪念碑附近不能使用商店！"},
-                {"ItemNotEnabled", "店主已禁用此项目。"},
-                {"ItemNotFound", "找不到项目"},
-                {"CantSellCommands", "您不能将Commands卖回商店。"},
-                {"CantSellKits", "您不能将套件卖回商店。"},
+                {"NotEnoughSell", "背包里数量不够，调小出售数量试试。"},
+                {"NotNothingShopFail", "数量至少为 1。"},
+                {"ItemNoExist", "商品不存在，请联系管理员。"},
+                {"ItemNoExistTake", "这件物品不能在这儿卖。"},
+                {"ItemIsNotBlueprintable", "{0} 无法作为蓝图发放。"},
+                {"BuildingBlocked", "在建筑禁止区内不能用商店。"},
+                {"BlockedMonuments", "在纪念碑附近不能用商店。"},
+                {"ItemNotEnabled", "该商品已下架。"},
+                {"ItemNotFound", "找不到该商品。"},
+                {"CantSellCommands", "指令类商品不可回收。"},
+                {"CantSellKits", "礼包不可回收。"},
                 //{"CannotSellWhileEquiped", "如果拥有此设备，则无法出售。"},
-                {"GUIShopResponse", "商店正在准备，请稍后打开。"},
-                {"NPCResponseClose", "感谢您在{0}购物，很快再来！"},
-                {"NPCResponseOpen", "欢迎来到{0}，您想购买什么？按E键开始购物！"},
-                {"NoPerm", "您无权在 购物 {0}"},
-                {"WipeReady", "亲爱的{0}，所有商店都关门 \n {1} 分钟"},
-                {"ImageLibraryFailure", "ImageLibrary 似乎丢失或被其他插件加载顺序占用。GUIShop 无法使用。 \n 重新加载 GUIShop 并将配置计数器检查限制增加到高于 {0}"},
+                {"GUIShopResponse", "商店正在初始化，稍等片刻再打开。"},
+                {"NPCResponseClose", "欢迎下次再来 {0}。"},
+                {"NPCResponseOpen", "欢迎来到 {0}，按 E 打开商店。"},
+                {"NoPerm", "没有权限访问 {0}。"},
+                {"WipeReady", "{0}，开档保护期商店将关闭 {1} 分钟。"},
+                {"ImageLibraryFailure", "商店图标未就绪（{0}），请联系管理员。"},
                 {"NoPermUse", "你没有使用商店的权限。"},
                 {"Commands", "指令"},
                 {"Attire", "服装"},
@@ -1638,16 +1712,18 @@ namespace Oxide.Plugins
                 {"Component", "零件"},
                 {"Traps", "陷阱"},
                 {"Electrical", "电器"},
-                {"Fun", "好玩"},
-                {"Food", "餐饮"},
+                {"Fun", "娱乐"},
+                {"Food", "饮食"},
                 {"Resources", "资源"},
                 {"Tool", "工具"},
                 {"Weapon", "武器"},
-                {"Medical", "医疗类"},
-                {"Minicopter", "微型直升机"},
+                {"Medical", "医疗"},
+                {"Minicopter", "小飞机"},
                 {"Sedan", "轿车"},
                 {"Airdrop Call", "呼叫空投"},
-            }, this, "zh-CN"); //Simplified Chinese
+            };
+            lang.RegisterMessages(zhMessages, this, "zh-CN");
+            lang.RegisterMessages(zhMessages, this, "zh"); //Simplified Chinese
 
             lang.RegisterMessages(new Dictionary<string, string>
             {
@@ -1853,8 +1929,19 @@ namespace Oxide.Plugins
                 {"Airdrop Call", "Вызов Аирдропа"},
             }, this, "ru"); // Russian
         }
-        private string Lang(string key, string id = null) => lang.GetMessage(key, this, id);
-        private string Lang(string key, string id = null, params object[] args) => string.Format(lang.GetMessage(key, this, id), args);
+        private string EffectiveLangId(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            string code = lang.GetLanguage(id);
+            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? id : null;
+        }
+        private string Lang(string key, string id = null) => lang.GetMessage(key, this, EffectiveLangId(id));
+        private string Lang(string key, string id = null, params object[] args) => string.Format(lang.GetMessage(key, this, EffectiveLangId(id)), args);
+        private string LangOrFallback(string key, string fallback, string id = null)
+        {
+            string value = Lang(key, id);
+            return !string.IsNullOrEmpty(value) && value != key ? value : fallback;
+        }
 
         #endregion
 
@@ -2660,7 +2747,7 @@ namespace Oxide.Plugins
                 {
                     Text =
                     {
-                        Text = GetText(_config.WelcomeMsg, "label", player), //Updated to config output. https://i.imgur.com/Y9n5KgO.png
+                        Text = GetText(LangOrFallback("UI.Welcome", _config.WelcomeMsg, player.UserIDString), "label", player), //Updated to config output. https://i.imgur.com/Y9n5KgO.png
                         FontSize = 30,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleCenter
@@ -2709,7 +2796,7 @@ namespace Oxide.Plugins
                 {
                     Text =
                     {
-                        Text = GetText(_config.AmountLabel, "label", player),
+                        Text = GetText(LangOrFallback("UI.AmountLabel", _config.AmountLabel, player.UserIDString), "label", player),
                         FontSize = 20,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleLeft
@@ -2726,7 +2813,7 @@ namespace Oxide.Plugins
                 {
                     Text =
                     {
-                        Text = GetText(_config.BuyLabel, "label", player), //Updated
+                        Text = GetText(LangOrFallback("UI.BuyLabel", _config.BuyLabel, player.UserIDString), "label", player), //Updated
                         FontSize = 20,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleCenter
@@ -2743,7 +2830,7 @@ namespace Oxide.Plugins
                 {
                     Text =
                     {
-                        Text = GetText(_config.SellLabel, "label", player), //Sell $
+                        Text = GetText(LangOrFallback("UI.SellLabel", _config.SellLabel, player.UserIDString), "label", player), //Sell $
                         FontSize = 20,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleCenter
@@ -2760,7 +2847,7 @@ namespace Oxide.Plugins
                 {
                     Text =
                     {
-                        Text = GetText(_config.AmountLabel2, "label", player),
+                        Text = GetText(LangOrFallback("UI.AmountLabel2", _config.AmountLabel2, player.UserIDString), "label", player),
                         FontSize = 20,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleCenter
@@ -2787,7 +2874,7 @@ namespace Oxide.Plugins
                     },
                     Text =
                     {
-                        Text = GetText(_config.CloseButtonlabel, "label", player),
+                        Text = GetText(LangOrFallback("UI.CloseButton", _config.CloseButtonlabel, player.UserIDString), "label", player),
                         FontSize = 20,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleCenter
@@ -3156,7 +3243,7 @@ namespace Oxide.Plugins
                     },
                     Text =
                     {
-                        Text = GetText(_config.ForwardButtonText, "label", player), //_config.ForwardButtonText
+                        Text = GetText("+", "label", player), //_config.ForwardButtonText
                         Color = GetUITextColor(player, _config.TextColor),
                         FontSize = 30, Align = TextAnchor.MiddleCenter,
                         Font = "robotocondensed-regular.ttf"
@@ -3179,7 +3266,7 @@ namespace Oxide.Plugins
                     },
                     Text =
                     {
-                        Text = GetText(_config.BackButtonText, "label", player),
+                        Text = GetText("-", "label", player),
                         Color = GetUITextColor(player, _config.TextColor),
                         FontSize = 30, Align = TextAnchor.MiddleCenter,
                         Font = "robotocondensed-regular.ttf"
@@ -3292,9 +3379,9 @@ namespace Oxide.Plugins
                         },
                         Text =
                         {
-                            Text = GetText(_config.BackButtonText, "label", player),
+                            Text = GetText(LangOrFallback("UI.BackButton", _config.BackButtonText, player.UserIDString), "label", player),
                             Color = GetUITextColor(player, _config.TextColor),
-                            FontSize = 30,
+                            FontSize = 20,
                             Align = TextAnchor.MiddleCenter,
                             Font = "robotocondensed-regular.ttf"
                         }
@@ -3319,9 +3406,9 @@ namespace Oxide.Plugins
                         },
                         Text =
                         {
-                            Text = GetText(_config.ForwardButtonText, "label", player),
+                            Text = GetText(LangOrFallback("UI.ForwardButton", _config.ForwardButtonText, player.UserIDString), "label", player),
                             Color = GetUITextColor(player, _config.TextColor),
-                            FontSize = 30,
+                            FontSize = 20,
                             Align = TextAnchor.MiddleCenter,
                             Font = "robotocondensed-regular.ttf"
                         }
@@ -3699,7 +3786,8 @@ namespace Oxide.Plugins
 
             CuiElementContainer container;
 
-            _guishopDescription.Text.Text = string.Format(shop.Description, playerCoins);
+            string descTemplate = LangOrFallback("CatDesc." + shop.DisplayName, shop.Description, player.UserIDString);
+            _guishopDescription.Text.Text = string.Format(descTemplate, playerCoins);
             _guishopDescription.Text.Color = GetUITextColor(player, shop.DescriptionColor ?? _config.TextColor);
 
             if (fullPaint)

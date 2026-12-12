@@ -2,7 +2,7 @@
   "_kits": {
     "starter": {
       "Name": "starter",
-      "Description": "新手起步 / Starter supplies · 每次地图重置限领 1 次 / once per map wipe",
+      "Description": "Starter tools (1/wipe)",
       "RequiredPermission": "",
       "MaximumUses": 1,
       "RequiredAuth": 0,
@@ -82,7 +82,7 @@
     },
     "home": {
       "Name": "home",
-      "Description": "建家礼包 / Home building kit · 每次地图重置限领 1 次 / once per map wipe",
+      "Description": "2x2 base kit (1/wipe)",
       "RequiredPermission": "",
       "MaximumUses": 1,
       "RequiredAuth": 0,

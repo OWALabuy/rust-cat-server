@@ -216,8 +216,8 @@ namespace Oxide.Plugins
                 if (connectedHinted.Add(player.userID))
                 {
                     SendReply(player, IsZh(player)
-                        ? "输入 /menu 可随时打开服务器菜单（可在控制台 bind f6 menu 绑定快捷键）。"
-                        : "Type /menu to open the server menu (you can bind f6 menu in F1 console).");
+                        ? "按 /menu 打开园区终端（F1 可绑定：bind f6 menu）。"
+                        : "Type /menu for the facility terminal (F1: bind f6 menu).");
                 }
                 if (!player.IsDead() && !player.IsSleeping())
                 {
@@ -401,7 +401,7 @@ namespace Oxide.Plugins
                     OffsetMin = settings.EntryOffsetMin,
                     OffsetMax = settings.EntryOffsetMax
                 },
-                Text = { Text = IsZh(player) ? "服务器菜单" : "Server menu", FontSize = 14, Align = TextAnchor.MiddleCenter, Color = ColorTitle }
+                Text = { Text = IsZh(player) ? "园区终端" : "Menu", FontSize = 14, Align = TextAnchor.MiddleCenter, Color = ColorTitle }
             }, "Overlay", EntryName);
             CuiHelper.AddUi(player, ui);
         }
@@ -439,7 +439,7 @@ namespace Oxide.Plugins
                 dirty = true;
                 RefreshEntryButton(player);
                 SendReply(player, IsZh(player)
-                    ? $"菜单入口按钮：{(data.HiddenEntries.Contains(player.userID) ? "已隐藏" : "已显示")}。"
+                    ? $"终端按钮：{(data.HiddenEntries.Contains(player.userID) ? "已隐藏" : "已显示")}。"
                     : $"Menu button: {(data.HiddenEntries.Contains(player.userID) ? "Hidden" : "Visible")}.");
                 return;
             }
@@ -448,8 +448,8 @@ namespace Oxide.Plugins
             {
                 TogglePlayerClock(player);
                 SendReply(player, IsZh(player)
-                    ? $"游戏时钟：{(data.HiddenClocks.Contains(player.userID) ? "已关闭" : "已开启")}。"
-                    : $"Game clock: {(data.HiddenClocks.Contains(player.userID) ? "Off" : "On")}.");
+                    ? $"右上角时钟：{(data.HiddenClocks.Contains(player.userID) ? "已关闭" : "已开启")}。"
+                    : $"Clock HUD: {(data.HiddenClocks.Contains(player.userID) ? "Off" : "On")}.");
                 return;
             }
 
@@ -520,7 +520,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/shop");
                         return;
                     }
-                    session.Notice = IsZh(player) ? "商店暂不可用或无权限。" : "Shop is unavailable.";
+                    session.Notice = IsZh(player) ? "商店暂不可用。" : "Shop unavailable.";
                     break;
                 case "daily":
                     if (settings.Daily && DailyRewards != null && DailyRewards.IsLoaded && DailyRewards.Call("IsServerMenuAvailable") is bool ok && ok)
@@ -529,7 +529,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/daily");
                         return;
                     }
-                    session.Notice = IsZh(player) ? "每日奖励暂未开放。" : "Daily rewards unavailable.";
+                    session.Notice = IsZh(player) ? "每日打卡暂不可用。" : "Daily check-in unavailable.";
                     break;
                 case "events":
                     if (settings.EventGift && DailyRewards != null && DailyRewards.IsLoaded && DailyRewards.Call("IsEventGiftAvailable") is bool evOk && evOk)
@@ -538,7 +538,7 @@ namespace Oxide.Plugins
                         DailyRewards.Call("OpenEventGift", player);
                         return;
                     }
-                    session.Notice = IsZh(player) ? "当前没有进行中的限时活动。" : "No active event gifts.";
+                    session.Notice = IsZh(player) ? "当前没有开放中的活动礼包。" : "No active event gifts.";
                     break;
                 case "kits":
                     if (settings.Kits && Kits != null && Kits.IsLoaded)
@@ -556,7 +556,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/info");
                         return;
                     }
-                    session.Notice = IsZh(player) ? "帮助手册暂不可用。" : "Guide unavailable.";
+                    session.Notice = IsZh(player) ? "访客手册暂不可用。" : "Handbook unavailable.";
                     break;
                 case "clock":
                     TogglePlayerClock(player);
@@ -597,7 +597,7 @@ namespace Oxide.Plugins
                 case "transferrefresh":
                     if (!CanUseTransfer(player))
                     {
-                        session.Notice = IsZh(player) ? "转账功能暂未开放或无权限。" : "Transfer unavailable.";
+                        session.Notice = IsZh(player) ? "转账功能暂不可用。" : "Transfers unavailable.";
                         break;
                     }
                     BuildTransferCandidates(player, session);
@@ -635,7 +635,7 @@ namespace Oxide.Plugins
                     }
                     else
                     {
-                        session.Notice = IsZh(player) ? "请输入有效正数金额（最多两位小数）。" : "Enter a valid positive amount (up to 2 decimals).";
+                        session.Notice = IsZh(player) ? "请输入大于 0 的金额（最多两位小数）。" : "Enter a positive amount (up to 2 decimals).";
                     }
                     break;
                 case "transferedit":
@@ -708,13 +708,13 @@ namespace Oxide.Plugins
         {
             if (PortableMini == null || !PortableMini.IsLoaded)
             {
-                session.Notice = IsZh(player) ? "个人小飞插件未就绪。" : "PortableMini unavailable.";
+                session.Notice = IsZh(player) ? "随身飞机暂不可用。" : "Minicopter service unavailable.";
                 return;
             }
             bool ok = PortableMini.Call("SetServerMenuStowTime", player, value) is bool b && b;
             session.Notice = ok
-                ? (IsZh(player) ? "自动收回时间已更新。" : "Auto-stow time updated.")
-                : (IsZh(player) ? "请输入 1-3600 的整数秒数。" : "Enter an integer between 1 and 3600.");
+                ? (IsZh(player) ? "自动收回时长已更新。" : "Auto-stow timer updated.")
+                : (IsZh(player) ? "请输入 1-3600 的整数秒数。" : "Enter a whole number between 1 and 3600.");
         }
 
         private void BuildTransferCandidates(BasePlayer player, MenuSession session)
@@ -737,20 +737,20 @@ namespace Oxide.Plugins
             bool zh = IsZh(player);
             if (!CanUseTransfer(player) || Economics == null || !Economics.IsLoaded)
             {
-                session.Notice = zh ? "经济插件暂不可用，未扣款。" : "Economics unavailable.";
+                session.Notice = zh ? "经济服务暂不可用，未扣款。" : "Economy unavailable. No coins charged.";
                 return;
             }
 
             if (HasUnresolvedTransfer(player.userID) || HasUnresolvedTransfer(session.TransferTargetId))
             {
-                session.Notice = zh ? "存在未完成转账核对记录，暂不能发起新转账。" : "An unresolved transfer exists; contact an admin.";
+                session.Notice = zh ? "存在未结清转账，请先联系管理员。" : "Pending transfer audit; contact staff first.";
                 return;
             }
 
             BasePlayer target = BasePlayer.FindByID(session.TransferTargetId);
             if (target == null || !target.IsConnected)
             {
-                session.Notice = zh ? "对方已离线，转账取消。" : "Recipient is offline.";
+                session.Notice = zh ? "对方刚离线，转账取消。" : "Recipient went offline. Transfer cancelled.";
                 return;
             }
 
@@ -760,14 +760,14 @@ namespace Oxide.Plugins
 
             if (senderBefore < amountD)
             {
-                session.Notice = zh ? "余额不足。" : "Insufficient balance.";
+                session.Notice = zh ? "钱包空了，猫币不够。" : "Not enough Cat Coins.";
                 return;
             }
 
             double limit = ReadEconomicsBalanceLimit();
             if (limit > 0 && recipientBefore + amountD > limit)
             {
-                session.Notice = zh ? "对方余额将超出上限，转账取消。" : "Recipient balance would exceed limit.";
+                session.Notice = zh ? "对方钱包装不下了，转账取消。" : "Recipient wallet would exceed cap.";
                 return;
             }
 
@@ -794,11 +794,11 @@ namespace Oxide.Plugins
                     TrimFinishedTransfers();
                     SaveStore(false);
                     session.Notice = zh
-                        ? $"已向 {session.TransferTargetName} 转账 {session.TransferAmount:0.##} 猫币。"
-                        : $"Transferred {session.TransferAmount:0.##} to {session.TransferTargetName}.";
+                        ? $"已向 {session.TransferTargetName} 转出 {session.TransferAmount:0.##} 猫币（0 手续费）。"
+                        : $"Sent {session.TransferAmount:0.##} Cat Coins to {session.TransferTargetName} (0 fee).";
                     SendReply(target, IsZh(target)
-                        ? $"收到来自 {player.displayName} 的转账：{session.TransferAmount:0.##} 猫币。"
-                        : $"Received {session.TransferAmount:0.##} from {player.displayName}.");
+                        ? $"收到 {player.displayName} 转来的 {session.TransferAmount:0.##} 猫币。"
+                        : $"Received {session.TransferAmount:0.##} Cat Coins from {player.displayName}.");
                     return;
                 }
 
@@ -808,13 +808,13 @@ namespace Oxide.Plugins
                 {
                     rec.State = "cancelled";
                     SaveStore(false);
-                    session.Notice = zh ? "转账被拒绝，双方余额无变化。" : "Transfer rejected; balances unchanged.";
+                    session.Notice = zh ? "转账未通过，余额未变动。" : "Transfer declined. Balances unchanged.";
                 }
                 else
                 {
                     rec.State = "review";
                     SaveStore(true);
-                    session.Notice = zh ? "转账状态异常，已记入人工核对，请勿重复转账。" : "Transfer status uncertain; recorded for admin review.";
+                    session.Notice = zh ? "转账结果待核实，请勿重复提交并联系管理员。" : "Transfer status unclear. Do not retry; contact staff.";
                 }
             }
             catch (Exception ex)
@@ -822,7 +822,7 @@ namespace Oxide.Plugins
                 PrintError("ServerMenu transfer error: " + ex);
                 rec.State = "review";
                 SaveStore(true);
-                session.Notice = zh ? "转账发生异常，已记入人工核对。" : "Transfer failed; recorded for admin review.";
+                session.Notice = zh ? "转账异常，已记录待核对。" : "Transfer error logged for staff review.";
             }
         }
 
@@ -906,8 +906,8 @@ namespace Oxide.Plugins
             }, "Overlay", PanelName);
 
             // Top bar
-            AddLabel(ui, PanelName, "0.04 0.86", "0.70 0.96", zh ? "小猫咪 PVE · 服务器菜单" : "Kitty PVE · Server Menu", 22, TextAnchor.MiddleLeft, ColorTitle);
-            AddButton(ui, PanelName, "0.73 0.87", "0.87 0.95", ColorBtn, cmd + "lang", zh ? "English" : "中文", 13);
+            AddLabel(ui, PanelName, "0.04 0.86", "0.70 0.96", zh ? "小猫咪 PVE · 园区终端" : "CatServer PvE · Terminal", 22, TextAnchor.MiddleLeft, ColorTitle);
+            AddButton(ui, PanelName, "0.73 0.87", "0.87 0.95", ColorBtn, cmd + "lang", zh ? "EN" : "中文", 13);
             AddButton(ui, PanelName, "0.89 0.87", "0.97 0.95", ColorRed, cmd + "close", zh ? "关闭" : "Close", 13);
 
             if (session.Page == "home")
@@ -952,54 +952,54 @@ namespace Oxide.Plugins
         {
             // Balance + Transfer + Refresh
             string balText = settings.Balance && Economics != null && Economics.IsLoaded
-                ? (zh ? $"当前余额：{GetBalance(player.UserIDString):0.##} 猫币" : $"Balance: {GetBalance(player.UserIDString):0.##}")
+                ? (zh ? $"猫币余额：{GetBalance(player.UserIDString):0.##}" : $"Cat Coins: {GetBalance(player.UserIDString):0.##}")
                 : (zh ? "余额：暂不可用" : "Balance: unavailable");
             AddLabel(ui, PanelName, "0.04 0.785", "0.60 0.85", balText, 17, TextAnchor.MiddleLeft, ColorTitle);
 
             if (CanUseTransfer(player))
             {
-                AddButton(ui, PanelName, "0.62 0.79", "0.78 0.85", ColorGold, cmd + "transfer", zh ? "玩家转账" : "Transfer", 13);
+                AddButton(ui, PanelName, "0.62 0.79", "0.78 0.85", ColorGold, cmd + "transfer", zh ? "转账" : "Transfer", 13);
             }
             AddButton(ui, PanelName, "0.80 0.79", "0.96 0.85", ColorBtn, cmd + "refresh", zh ? "刷新" : "Refresh", 13);
 
             int online = CountOnlinePlayers();
             int offline = Math.Max(0, knownAccounts.Count - online);
-            string popText = zh ? $"在线玩家：{online}  |  离线玩家：{offline}" : $"Online: {online}  |  Offline: {offline}";
+            string popText = zh ? $"在线：{online}  |  离线：{offline}" : $"Online: {online}  |  Offline: {offline}";
             AddLabel(ui, PanelName, "0.04 0.735", "0.96 0.785", popText, 14, TextAnchor.MiddleLeft, ColorText);
 
             // Left panel: Shop & Rewards
             ui.Add(new CuiPanel { Image = { Color = ColorSub }, RectTransform = { AnchorMin = "0.035 0.32", AnchorMax = "0.48 0.73" } }, PanelName);
-            AddLabel(ui, PanelName, "0.055 0.64", "0.46 0.71", zh ? "商店与奖励" : "Shop & rewards", 16, TextAnchor.MiddleLeft, ColorTitle);
-            AddButton(ui, PanelName, "0.055 0.55", "0.46 0.62", ColorGold, cmd + "shop", zh ? "打开商店" : "Open shop", 14);
-            AddButton(ui, PanelName, "0.055 0.435", "0.255 0.50", ColorBtn, cmd + "daily", zh ? "每日奖励" : "Daily rewards", 13);
-            AddButton(ui, PanelName, "0.27 0.435", "0.46 0.50", ColorBtn, cmd + "kits", zh ? "新手礼包" : "Kits", 13);
+            AddLabel(ui, PanelName, "0.055 0.64", "0.46 0.71", zh ? "商店与补贴" : "Shop & Perks", 16, TextAnchor.MiddleLeft, ColorTitle);
+            AddButton(ui, PanelName, "0.055 0.55", "0.46 0.62", ColorGold, cmd + "shop", zh ? "园区商店" : "Open Shop", 14);
+            AddButton(ui, PanelName, "0.055 0.435", "0.255 0.50", ColorBtn, cmd + "daily", zh ? "每日打卡" : "Daily Check-In", 13);
+            AddButton(ui, PanelName, "0.27 0.435", "0.46 0.50", ColorBtn, cmd + "kits", zh ? "入门礼包" : "Kits", 13);
 
             int giftCount = settings.EventGift && DailyRewards != null && DailyRewards.IsLoaded && DailyRewards.Call("GetEventGiftCount", player) is int gc ? gc : 0;
-            string evLabel = zh ? (giftCount > 0 ? $"限时活动 ({giftCount})" : "限时活动") : (giftCount > 0 ? $"Events ({giftCount})" : "Events");
+            string evLabel = zh ? (giftCount > 0 ? $"活动礼包 ({giftCount})" : "活动礼包") : (giftCount > 0 ? $"Event Gifts ({giftCount})" : "Event Gifts");
             AddButton(ui, PanelName, "0.055 0.345", "0.46 0.42", giftCount > 0 ? ColorRed : ColorBtn, cmd + "events", evLabel, 13);
 
             // Right panel: Personal Travel
             ui.Add(new CuiPanel { Image = { Color = ColorSub }, RectTransform = { AnchorMin = "0.50 0.32", AnchorMax = "0.965 0.73" } }, PanelName);
-            AddLabel(ui, PanelName, "0.52 0.64", "0.945 0.71", zh ? "个人出行" : "Personal travel", 16, TextAnchor.MiddleLeft, ColorTitle);
-            AddButton(ui, PanelName, "0.52 0.50", "0.945 0.61", ColorGold, cmd + "miniconfirm", zh ? "召唤 / 收回个人小飞" : "Summon / recall mini", 14);
-            AddButton(ui, PanelName, "0.52 0.345", "0.945 0.43", ColorBtn, cmd + "minisettings", zh ? "小飞自动收回设置" : "Mini settings", 13);
+            AddLabel(ui, PanelName, "0.52 0.64", "0.945 0.71", zh ? "个人出行" : "Personal Flight", 16, TextAnchor.MiddleLeft, ColorTitle);
+            AddButton(ui, PanelName, "0.52 0.50", "0.945 0.61", ColorGold, cmd + "miniconfirm", zh ? "唤出 / 召回个人飞机" : "Summon / Recall Mini", 14);
+            AddButton(ui, PanelName, "0.52 0.345", "0.945 0.43", ColorBtn, cmd + "minisettings", zh ? "自动收回时长设置" : "Auto-Stow Timer", 13);
 
             // Bottom panel: Guide & Clock
             ui.Add(new CuiPanel { Image = { Color = ColorSub }, RectTransform = { AnchorMin = "0.035 0.12", AnchorMax = "0.965 0.29" } }, PanelName);
-            AddButton(ui, PanelName, "0.055 0.155", "0.30 0.255", ColorBtn, cmd + "guide", zh ? "玩家指南 /info" : "Player guide", 14);
-            AddLabel(ui, PanelName, "0.32 0.155", "0.64 0.255", (zh ? "游戏时间：" : "Game time: ") + FormatGameClock(), 14, TextAnchor.MiddleCenter, ColorText);
+            AddButton(ui, PanelName, "0.055 0.155", "0.30 0.255", ColorBtn, cmd + "guide", zh ? "访客手册 /info" : "Handbook /info", 14);
+            AddLabel(ui, PanelName, "0.32 0.155", "0.64 0.255", (zh ? "园区时间：" : "Time: ") + FormatGameClock(), 14, TextAnchor.MiddleCenter, ColorText);
             bool clockOn = settings.ShowClock && !data.HiddenClocks.Contains(player.userID);
             AddButton(ui, PanelName, "0.66 0.155", "0.94 0.255", ColorBtn, cmd + "clock",
-                zh ? $"右上角时钟：{(clockOn ? "开" : "关")}" : $"Clock: {(clockOn ? "On" : "Off")}", 13);
+                zh ? $"右上角时钟：{(clockOn ? "开" : "关")}" : $"HUD Clock: {(clockOn ? "On" : "Off")}", 13);
         }
 
         private void RenderMiniConfirmPage(CuiElementContainer ui, string cmd, bool zh)
         {
             string body = zh
-                ? "确认召唤或收回个人小飞？\n若当前在空中收回或下机可能摔落，请先确认安全。"
-                : "Confirm summon or recall of your personal minicopter?\nRecalling mid-air may cause a fall.";
+                ? "确认唤出或召回个人飞机？\n若原机正在空中，机上乘客将就地体验自由落体。"
+                : "Summon or recall your personal mini?\nAnyone aboard mid-air will experience immediate gravity.";
             AddLabel(ui, PanelName, "0.10 0.40", "0.90 0.72", body, 16, TextAnchor.MiddleCenter, ColorText);
-            AddButton(ui, PanelName, "0.20 0.16", "0.48 0.27", ColorGold, cmd + "minirun", zh ? "确认执行 /mini" : "Summon / recall", 15);
+            AddButton(ui, PanelName, "0.20 0.16", "0.48 0.27", ColorGold, cmd + "minirun", zh ? "确认 /mini" : "Confirm /mini", 15);
             AddButton(ui, PanelName, "0.52 0.16", "0.80 0.27", ColorBtn, cmd + "home", zh ? "取消" : "Cancel", 15);
         }
 
@@ -1090,8 +1090,8 @@ namespace Oxide.Plugins
         private void RenderTransferConfirmPage(CuiElementContainer ui, MenuSession session, string cmd, bool zh)
         {
             string summary = zh
-                ? $"确认向 {session.TransferTargetName} 转账 {session.TransferAmount:0.##} 猫币？\n手续费：0"
-                : $"Confirm transfer of {session.TransferAmount:0.##} to {session.TransferTargetName}?\nFee: 0";
+                ? $"确认向 {session.TransferTargetName} 转出 {session.TransferAmount:0.##} 猫币？（0 手续费）"
+                : $"Send {session.TransferAmount:0.##} Cat Coins to {session.TransferTargetName}? (0 fee)";
             AddLabel(ui, PanelName, "0.10 0.45", "0.90 0.72", summary, 17, TextAnchor.MiddleCenter, ColorTitle);
             AddButton(ui, PanelName, "0.16 0.20", "0.46 0.32", ColorGold, cmd + "transferexecute", zh ? "确认转账" : "Confirm transfer", 15);
             AddButton(ui, PanelName, "0.50 0.20", "0.70 0.32", ColorBtn, cmd + "transferedit", zh ? "修改金额" : "Edit amount", 14);

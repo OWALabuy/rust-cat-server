@@ -12,7 +12,7 @@
     "Block Map Marker Teleport (RaidableBases)": true,
     "Block Map Marker Teleport (AbandonedBases)": true,
     "Chat Steam64ID": 0,
-    "Chat Name": "<color=#65c6c4>传送 / Teleport</color>",
+    "Chat Name": "<color=#65c6c4>[TP]</color>",
     "Use Quick Teleport": false
   },
   "Home": {

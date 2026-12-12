@@ -339,7 +339,7 @@
       "schedule": {
         "startUtc": "",
         "endUtc": "",
-        "wipeScope": "openingWipeOnly"
+        "wipeScope": "any"
       },
       "claimPolicy": {
         "mode": "perWipe",
@@ -353,16 +353,16 @@
       },
       "copy": {
         "zh": {
-          "title": "胃来可期 · 历史遗留问题清理补偿",
-          "summary": "猫猫岛系统纪念礼包",
-          "body": "【猫猫岛系统公告】\n检测到一项长期占用服主后台资源的亲缘服务，近日因胃部及食道节点故障，进入自动下线流程。\n经核查，该服务早已停止履行维护义务。服主无需参与抢修，也不必继续为它预留资源。\n有人胃来可期，有人未来可期。为庆祝这项历史遗留问题即将清理，现向全体猫猫发放纪念礼包！\n祝大家身体健康，吃嘛嘛香，自己的服务端稳定运行。",
-          "claim": "领取清理补偿"
+          "title": "胃来可期 · 历史遗留服务已归档",
+          "summary": "园区常驻纪念礼包",
+          "body": "【系统归档通告】\n此前因胃部及食道节点故障进入下线流程的亲缘服务，按排期早已彻底停止响应。\n服主无需复查日志，也不必尝试重启。相关端口已永久关闭，释放出的资源全部留给眼前的好日子。\n有人胃来可期，有人未来可期——如今尘埃落定，原清理补偿转为园区常驻福利（每档可领一次）。\n祝大家身体健康，吃嘛嘛香，自己的服务端稳定运行。",
+          "claim": "领取归档补偿"
         },
         "en": {
-          "title": "Gut News · Legacy Cleanup Payout",
-          "summary": "A Cat Island system payout",
-          "body": "[ CAT ISLAND SYSTEM NOTICE ]\nA legacy family service has spent years eating up the owner's backend resources. Failures in its stomach and esophagus modules have now put it on an automatic shutdown schedule.\nMaintenance audit: this service stopped supporting its dependents long ago. The owner owes it no emergency patch, spare bandwidth, or further uptime.\nSome futures look bright. Some guts don't. To mark this long overdue cleanup, every cat gets a commemorative payout.\nStay healthy, eat well, and may your own servers stay online.",
-          "claim": "Claim Cleanup Payout"
+          "title": "Gut News · Legacy Service Decommissioned",
+          "summary": "Permanent facility commemorative payout",
+          "body": "[ SYSTEM ARCHIVE NOTICE ]\nThe legacy family service previously scheduled for shutdown over stomach and esophagus failures has long since timed out.\nNo log audit required. No restart planned. Its ports are permanently closed, and all freed resources go straight back into living well.\nSome futures look bright; some guts didn't. With the cleanup complete, this payout is now permanent (once per wipe).\nStay healthy, eat well, and may your own servers stay online.",
+          "claim": "Claim Payout"
         }
       },
       "rewards": {

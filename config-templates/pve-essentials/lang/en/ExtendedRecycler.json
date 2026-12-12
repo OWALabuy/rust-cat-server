@@ -1,15 +1,15 @@
 {
-  "Name": "分解机 / Recycler",
-  "Pickup": "You picked up recycler!",
-  "Receive": "You received recycler!",
-  "Disabled": "Pickup disabled!",
-  "Build": "You must have ability to build to do that!",
-  "Damaged": "Recycler was recently damaged, you can pick it up in next 30s!",
-  "NoCraft": "Recycler crafting is disabled. Buy one in /shop.",
-  "Owner": "Only the owner or their teammates can pick up this recycler.",
-  "Craft": "For craft you need more resources:\n{0}",
-  "Permission": "You need permission to do that!",
-  "Claimed": "You claimed a recycler! your current balance is {0}.",
-  "LimitExceeded": "You reached your crafting limit!",
-  "Balance": "Your current balance is {0}."
+  "Name": "Recycler",
+  "Pickup": "Recycler picked up.",
+  "Receive": "Recycler added to your inventory.",
+  "Disabled": "Recycler pickup is disabled.",
+  "Build": "You need building privilege here.",
+  "Damaged": "Recently damaged. Wait 30s before picking up.",
+  "NoCraft": "Recycler crafting is off. Buy one in /shop.",
+  "Owner": "Only the owner or teammates can pick this up.",
+  "Craft": "Missing resources:\n{0}",
+  "Permission": "No permission.",
+  "Claimed": "Recycler claimed. Remaining allowance: {0}.",
+  "LimitExceeded": "Crafting limit reached.",
+  "Balance": "Remaining allowance: {0}."
 }

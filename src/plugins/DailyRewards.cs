@@ -289,106 +289,106 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Title"] = "Daily Rewards",
-                ["Status"] = "Today: {0}/90 min | Login days: {1} | Resets at {2}",
-                ["SignedState"] = "Signed in today",
-                ["CanSign"] = "Ready to sign in",
-                ["SignProgress"] = "Sign-in unlocks at {0} min ({1}/{0})",
-                ["SignButton"] = "Sign In",
-                ["CycleButton"] = "8-Day",
+                ["Title"] = "Facility Daily Check-In",
+                ["Status"] = "Active today: {0}/90m | Login days: {1} | Resets {2}",
+                ["SignedState"] = "Checked in today",
+                ["CanSign"] = "Check-in ready",
+                ["SignProgress"] = "Play {0} active min to check in ({1}/{0})",
+                ["SignButton"] = "Check In",
+                ["CycleButton"] = "8-Day Loop",
                 ["CycleBadge"] = "Cycle {0} · Day {1}/8",
-                ["CycleStage"] = "8-Day Sign-In · Cycle {0} (Completed {1}/8)",
-                ["CycleLegacy"] = "Non-resetting cycle",
-                ["CycleBase"] = "Daily base: {0}",
+                ["CycleStage"] = "8-Day Loop · Cycle {0} ({1}/8 done)",
+                ["CycleLegacy"] = "Missed days never reset",
+                ["CycleBase"] = "Every check-in: {0}",
                 ["CycleDayLine"] = "Day {0}: {1}",
-                ["CycleSigned"] = "Done",
+                ["CycleSigned"] = "Claimed",
                 ["Locked"] = "Locked",
                 ["Paid"] = "Claimed",
-                ["Pending"] = "Ready",
-                ["Review"] = "Review",
+                ["Pending"] = "Pending",
+                ["Review"] = "Staff Check",
                 ["Ticket"] = "1 draw ticket",
-                ["Tickets"] = "Unused draw tickets: {0}/{1}",
+                ["Tickets"] = "Draw tickets: {0}/{1}",
                 ["DrawButton"] = "Draw (1 Ticket)",
                 ["CollectButton"] = "Collect Pending",
                 ["CollectBusy"] = "Collecting...",
                 ["PendingButton"] = "Pending ({0})",
                 ["BackButton"] = "Back",
-                ["PendingTitle"] = "Unclaimed Rewards",
-                ["LatestEight"] = "Showing latest 8 pending rewards.",
-                ["Claims"] = "Pending: {0} | Needs review: {1}",
-                ["Unavailable"] = "Daily rewards are currently unavailable.",
-                ["OpenOnly"] = "Use /daily to open the Daily Rewards panel.",
-                ["AlreadySigned"] = "You have already signed in today.",
-                ["NotYet"] = "Play for {0} minutes first to unlock sign-in.",
-                ["Signed"] = "Signed in! Rewards queued and delivered where space permits.",
-                ["NoTickets"] = "You have no unused draw tickets.",
-                ["DrawResult"] = "You drew: {0} x{1}!",
+                ["PendingTitle"] = "Pending Rewards",
+                ["LatestEight"] = "Showing latest 8 pending entries.",
+                ["Claims"] = "Pending: {0} | Staff check: {1}",
+                ["Unavailable"] = "Daily check-in unavailable.",
+                ["OpenOnly"] = "Type /daily to open the check-in panel.",
+                ["AlreadySigned"] = "Already checked in today.",
+                ["NotYet"] = "Play {0} active minutes to unlock check-in.",
+                ["Signed"] = "Checked in! Rewards sent (overflow saved under Pending).",
+                ["NoTickets"] = "No draw tickets left. Earn more via check-in or 60/90m playtime.",
+                ["DrawResult"] = "Won {0} x{1}!",
                 ["LatestDraw"] = "Last draw: {0} x{1}",
-                ["DrawBusy"] = "Please wait 2 seconds between draws.",
+                ["DrawBusy"] = "Wait 2 seconds between draws.",
                 ["ResultTitle"] = "Draw Result",
                 ["Acknowledge"] = "OK",
-                ["NothingToCollect"] = "No pending rewards to collect.",
-                ["Collected"] = "Delivered {0} reward(s).",
-                ["DrawPending"] = "Won {0} x{1}, saved to pending claims.",
-                ["DeliveryUnavailable"] = "Delivery temporarily unavailable.",
-                ["EconomicsMissing"] = "Economics plugin unavailable; coins kept in pending.",
-                ["CoinLimit"] = "Balance limit reached; coins kept in pending.",
-                ["HeliMissing"] = "HeliChallenge unavailable; signal kept in pending.",
-                ["InventoryFull"] = "Main inventory needs {0} free slot(s); kept in pending.",
-                ["NeedsReview"] = "A reward delivery was interrupted; contact an admin.",
-                ["Reminder"] = "You have daily rewards or tickets ready! Type /daily to open."
+                ["NothingToCollect"] = "No pending rewards.",
+                ["Collected"] = "Collected {0} reward(s).",
+                ["DrawPending"] = "Won {0} x{1} — saved under Pending.",
+                ["DeliveryUnavailable"] = "Reward delivery unavailable. Try again later.",
+                ["EconomicsMissing"] = "Economy offline; coins saved under Pending.",
+                ["CoinLimit"] = "Wallet cap reached; coins saved under Pending.",
+                ["HeliMissing"] = "Heli service offline; signal saved under Pending.",
+                ["InventoryFull"] = "Need {0} free bag slot(s); saved under Pending.",
+                ["NeedsReview"] = "Delivery interrupted. Contact staff to verify.",
+                ["Reminder"] = "Daily rewards ready or a draw ticket is expiring — run /daily."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
             {
-                ["Title"] = "每日签到与在线奖励",
-                ["Status"] = "今日活跃：{0}/90 分钟 | 累计登录：{1} 天 | 下次重置：{2}",
-                ["SignedState"] = "今日已签到",
-                ["CanSign"] = "今日可签到",
-                ["SignProgress"] = "在线满 {0} 分钟解锁签到（{1}/{0}）",
-                ["SignButton"] = "立即签到",
-                ["CycleButton"] = "八日签",
+                ["Title"] = "园区每日打卡",
+                ["Status"] = "今日活跃：{0}/90 分 | 累计登录：{1} 天 | 重置：{2}",
+                ["SignedState"] = "今日已打卡",
+                ["CanSign"] = "可以打卡",
+                ["SignProgress"] = "活跃满 {0} 分钟解锁打卡（{1}/{0}）",
+                ["SignButton"] = "立即打卡",
+                ["CycleButton"] = "八日循环",
                 ["CycleBadge"] = "第 {0} 轮 · 第 {1}/8 天",
-                ["CycleStage"] = "八日累签 · 第 {0} 轮（已完成 {1}/8 天）",
-                ["CycleLegacy"] = "断签不重置",
-                ["CycleBase"] = "每日固定基础：{0}",
+                ["CycleStage"] = "八日打卡 · 第 {0} 轮（已完成 {1}/8 天）",
+                ["CycleLegacy"] = "断签不清零",
+                ["CycleBase"] = "每日基础：{0}",
                 ["CycleDayLine"] = "第 {0} 天：{1}",
                 ["CycleSigned"] = "已领",
                 ["Locked"] = "未解锁",
                 ["Paid"] = "已领",
-                ["Pending"] = "待领取",
+                ["Pending"] = "待领",
                 ["Review"] = "待核对",
                 ["Ticket"] = "抽奖券 x1",
-                ["Tickets"] = "可用抽奖券：{0}/{1}",
-                ["DrawButton"] = "每日抽奖（消耗1券）",
-                ["CollectButton"] = "一键领取待领奖品",
+                ["Tickets"] = "抽奖券：{0}/{1}",
+                ["DrawButton"] = "抽一次（1 券）",
+                ["CollectButton"] = "一键领待领",
                 ["CollectBusy"] = "领取中...",
                 ["PendingButton"] = "待领 ({0})",
                 ["BackButton"] = "返回",
-                ["PendingTitle"] = "未领取奖品",
-                ["LatestEight"] = "仅显示最近 8 条待领记录。",
-                ["Claims"] = "待领取：{0} | 待核对：{1}",
-                ["Unavailable"] = "每日奖励暂未开放。",
-                ["OpenOnly"] = "请输入 /daily 打开每日奖励面板。",
-                ["AlreadySigned"] = "你今天已经签到过了。",
-                ["NotYet"] = "今日活跃满 {0} 分钟后才能签到。",
-                ["Signed"] = "签到成功！奖励已自动发放，背包满时保留在待领取列表。",
-                ["NoTickets"] = "当前没有可用抽奖券。",
-                ["DrawResult"] = "抽中：{0} x{1}！",
+                ["PendingTitle"] = "待领奖品",
+                ["LatestEight"] = "仅列最近 8 笔，点一键领会全部发放。",
+                ["Claims"] = "待领：{0} | 待核对：{1}",
+                ["Unavailable"] = "每日打卡暂不可用。",
+                ["OpenOnly"] = "输入 /daily 打开每日打卡面板。",
+                ["AlreadySigned"] = "今天已经打过卡了。",
+                ["NotYet"] = "再活跃满 {0} 分钟才能打卡。",
+                ["Signed"] = "打卡成功！奖励已入包，包满的暂存在“待领”。",
+                ["NoTickets"] = "抽奖券用光了，打卡或在线满 60/90 分钟再领。",
+                ["DrawResult"] = "抽中 {0} x{1}！",
                 ["LatestDraw"] = "上次抽中：{0} x{1}",
-                ["DrawBusy"] = "请间隔 2 秒再抽奖。",
+                ["DrawBusy"] = "慢点抽，隔 2 秒再来。",
                 ["ResultTitle"] = "抽奖结果",
                 ["Acknowledge"] = "知道了",
-                ["NothingToCollect"] = "当前没有待领取的奖励。",
-                ["Collected"] = "成功领取 {0} 项奖励。",
-                ["DrawPending"] = "已抽中 {0} x{1}，暂存于待领取列表。",
-                ["DeliveryUnavailable"] = "奖励发放暂不可用。",
-                ["EconomicsMissing"] = "经济插件未就绪，猫币暂存待领取。",
-                ["CoinLimit"] = "猫币余额达上限，暂存待领取。",
-                ["HeliMissing"] = "武直插件未就绪，武直烟暂存待领取。",
-                ["InventoryFull"] = "主背包需要 {0} 个空位，奖励已暂存待领取。",
-                ["NeedsReview"] = "存在发放中断记录，请联系管理员核对。",
-                ["Reminder"] = "你有可领取的每日签到/在线奖励或即将过期抽奖券，输入 /daily 查看！"
+                ["NothingToCollect"] = "没有待领的奖品。",
+                ["Collected"] = "已领取 {0} 项奖品。",
+                ["DrawPending"] = "抽中 {0} x{1}，已暂存待领。",
+                ["DeliveryUnavailable"] = "发奖暂不可用，稍后再试。",
+                ["EconomicsMissing"] = "经济服务未就绪，猫币暂存待领。",
+                ["CoinLimit"] = "猫币已达上限，花掉一点再来领。",
+                ["HeliMissing"] = "武直服务未就绪，信号烟暂存待领。",
+                ["InventoryFull"] = "主背包需要 {0} 个空位，已暂存待领。",
+                ["NeedsReview"] = "有发放中断记录，请联系管理员核对。",
+                ["Reminder"] = "有可领的每日打卡/在线补贴，或抽奖券快过期了——输入 /daily 查收。"
             };
 
             lang.RegisterMessages(zh, this, "zh-CN");
@@ -1142,6 +1142,17 @@ namespace Oxide.Plugins
 
         #region Limited Event Gifts
 
+        private static bool TryResolveSchedule(EventScheduleDef schedule, out DateTime start, out DateTime end)
+        {
+            start = DateTime.MinValue;
+            end = DateTime.MaxValue;
+            if (schedule == null) return true;
+
+            if (!string.IsNullOrWhiteSpace(schedule.StartUtc) && !TryParseUtc(schedule.StartUtc, out start)) return false;
+            if (!string.IsNullOrWhiteSpace(schedule.EndUtc) && !TryParseUtc(schedule.EndUtc, out end)) return false;
+            return start < end;
+        }
+
         private List<EventGiftDef> GetVisibleEvents(ulong userId, DateTime now)
         {
             var result = new List<EventGiftDef>();
@@ -1150,7 +1161,7 @@ namespace Oxide.Plugins
             foreach (EventGiftDef g in settings.EventGifts)
             {
                 if (g == null || !g.Enabled || string.IsNullOrEmpty(g.Id)) continue;
-                if (!TryParseUtc(g.Schedule?.StartUtc, out DateTime start) || !TryParseUtc(g.Schedule?.EndUtc, out DateTime end)) continue;
+                if (!TryResolveSchedule(g.Schedule, out DateTime start, out DateTime end)) continue;
 
                 bool wipeOk = CheckEventWipeScope(g, start, end, now);
                 bool claimed = userId != 0UL && HasClaimedEvent(g, userId);
@@ -1206,7 +1217,7 @@ namespace Oxide.Plugins
         private bool IsEventOpen(EventGiftDef g, DateTime now)
         {
             if (g == null || !g.Enabled) return false;
-            if (!TryParseUtc(g.Schedule?.StartUtc, out DateTime start) || !TryParseUtc(g.Schedule?.EndUtc, out DateTime end)) return false;
+            if (!TryResolveSchedule(g.Schedule, out DateTime start, out DateTime end)) return false;
             return now >= start && now < end && CheckEventWipeScope(g, start, end, now);
         }
 
@@ -1687,7 +1698,7 @@ namespace Oxide.Plugins
             EventGiftDef selected = !string.IsNullOrEmpty(session.SelectedId) ? visible.Find(g => g.Id == session.SelectedId) : null;
             if (selected == null)
             {
-                AddLabel(ui, EventPanel, "0.05 0.91", "0.88 0.98", zh ? "限时活动礼包" : "Limited Event Gifts", 18, TextAnchor.MiddleLeft, "0.96 0.90 0.72 1");
+                AddLabel(ui, EventPanel, "0.05 0.91", "0.88 0.98", zh ? "园区活动礼包" : "Facility Event Gifts", 18, TextAnchor.MiddleLeft, "0.96 0.90 0.72 1");
 
                 int pages = Math.Max(1, (visible.Count + 3) / 4);
                 session.Page = Mathf.Clamp(session.Page, 0, pages - 1);
