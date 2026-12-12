@@ -19,12 +19,14 @@ namespace Oxide.Plugins
                 ["NoPermission"] = "You cannot sort your inventory.",
                 ["Unavailable"] = "Your main inventory is unavailable."
             }, this, "en");
-            lang.RegisterMessages(new Dictionary<string, string>
+            var zh = new Dictionary<string, string>
             {
-                ["Done"] = "主背包已整理。",
+                ["Done"] = "主背包已理顺。",
                 ["NoPermission"] = "你没有整理背包的权限。",
-                ["Unavailable"] = "主背包暂时不可用。"
-            }, this, "zh-CN");
+                ["Unavailable"] = "主背包暂不可用。"
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
         }
 
         [ChatCommand("sortinv")]

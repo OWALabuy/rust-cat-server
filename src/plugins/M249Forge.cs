@@ -367,6 +367,72 @@ namespace Oxide.Plugins
             if (p?.inventory?.containerMain != null) foreach (var i in p.inventory.containerMain.itemList) yield return i;
             if (p?.inventory?.containerBelt != null) foreach (var i in p.inventory.containerBelt.itemList) yield return i;
         }
+        private static readonly Dictionary<string, string> DefaultEn = new Dictionary<string, string>
+        {
+            ["Title"] = "Weapon Forge",
+            ["MultSuffix"] = "{0}x",
+            ["NoGun"] = "No M249 in inventory",
+            ["MaxReached"] = "Maxed ({0}x)",
+            ["Coins"] = "{0} Cat Coins",
+            ["UpgradeButton"] = "Forge",
+            ["Forging"] = "Forging...",
+            ["NotEnoughGuns"] = "Not enough standard M249s.",
+            ["NotEnoughCoins"] = "Not enough Cat Coins.",
+            ["EconomyBusy"] = "Economy busy. Try again shortly.",
+            ["QueueBusy"] = "Forge busy. Try again shortly.",
+            ["NeedReturnSpace"] = "Free bag space for returned attachments and ammo.",
+            ["BalanceChanged"] = "Balance changed. Reopen the forge.",
+            ["PaymentFailed"] = "Payment didn't go through. Try again.",
+            ["NotFinished"] = "Forge didn't finish. Reopen the workbench.",
+            ["Interrupted"] = "Forge interrupted; items & records kept. Contact staff."
+        };
+
+        private static readonly Dictionary<string, string> DefaultZh = new Dictionary<string, string>
+        {
+            ["Title"] = "武器合成",
+            ["MultSuffix"] = "{0}倍",
+            ["NoGun"] = "背包里没有 M249",
+            ["MaxReached"] = "已满级（{0}倍）",
+            ["Coins"] = "{0} 猫币",
+            ["UpgradeButton"] = "锻造升级",
+            ["Forging"] = "锻造中…",
+            ["NotEnoughGuns"] = "普通 M249 数量不够。",
+            ["NotEnoughCoins"] = "猫币不够。",
+            ["EconomyBusy"] = "经济服务忙，稍后再试。",
+            ["QueueBusy"] = "锻造队列忙，稍后再试。",
+            ["NeedReturnSpace"] = "背包先腾出空位，好退还材料枪的配件和子弹。",
+            ["BalanceChanged"] = "猫币余额刚变了，重新打开面板再试。",
+            ["PaymentFailed"] = "扣款未完成，再试一次。",
+            ["NotFinished"] = "锻造未完成，重新打开工作台。",
+            ["Interrupted"] = "锻造中断，物品与扣款记录已保住，请联系管理员。"
+        };
+
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(DefaultEn, this, "en");
+            lang.RegisterMessages(DefaultZh, this, "zh-CN");
+            lang.RegisterMessages(DefaultZh, this, "zh");
+        }
+
+        private bool IsChinese(BasePlayer p)
+        {
+            if (p == null || lang == null) return false;
+            string code = lang.GetLanguage(p.UserIDString);
+            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string Msg(BasePlayer p, string key, params object[] args)
+        {
+            bool zh = IsChinese(p);
+            string fmt = lang != null ? lang.GetMessage(key, this, zh ? p.UserIDString : null) : null;
+            if (string.IsNullOrEmpty(fmt) || fmt == key)
+            {
+                (zh ? DefaultZh : DefaultEn).TryGetValue(key, out fmt);
+                if (string.IsNullOrEmpty(fmt)) fmt = key;
+            }
+            return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
+        }
+
         private void OnServerInitialized()
         {
             stopped = false; host = this;
@@ -545,7 +611,7 @@ namespace Oxide.Plugins
         {
             entryDraws++; CuiHelper.DestroyUi(p,Entry); var ui = new CuiElementContainer();
             bool techTree=UiLayer(p)=="TechTree";
-            ui.Add(new CuiButton { Button = { Color = "0.22 0.43 0.22 1", Command = "m249forge.ui open" }, Text = { Text = "武器合成", FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = techTree?"1 1":"0.5 0.5", AnchorMax = techTree?"1 1":"0.5 0.5", OffsetMin = techTree?"-250 -105":"175 -295", OffsetMax = techTree?"-70 -67":"355 -258" } }, UiLayer(p), Entry);
+            ui.Add(new CuiButton { Button = { Color = "0.22 0.43 0.22 1", Command = "m249forge.ui open" }, Text = { Text = Msg(p, "Title"), FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = techTree?"1 1":"0.5 0.5", AnchorMax = techTree?"1 1":"0.5 0.5", OffsetMin = techTree?"-250 -105":"175 -295", OffsetMax = techTree?"-70 -67":"355 -258" } }, UiLayer(p), Entry);
             CuiHelper.AddUi(p,ui);
         }
         private static void Label(CuiElementContainer ui, string parent, string text, string min, string max, int size = 16, string color = "0.92 0.92 0.90 1") => ui.Add(new CuiLabel { Text = { Text = text, FontSize = size, Color = color, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = min, AnchorMax = max } },parent);
@@ -563,34 +629,34 @@ namespace Oxide.Plugins
             v.Page = Math.Max(0,Math.Min(v.Page,Math.Max(0,(candidates.Count-1)/6))); v.Token = Guid.NewGuid().ToString("N");
             CuiHelper.DestroyUi(p,Panel); var ui = new CuiElementContainer();
             ui.Add(new CuiPanel { Image = { Color = "0.095 0.105 0.10 0.98" }, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-330 -190", OffsetMax = "330 190" }, CursorEnabled = true },UiLayer(p),Panel);
-            Label(ui,Panel,"武器合成","0.03 0.88","0.35 0.98",20); Button(ui,Panel,"×","m249forge.ui close","0.92 0.88","0.99 0.98","0.15 0.16 0.15 1");
+            Label(ui,Panel,Msg(p,"Title"),"0.03 0.88","0.35 0.98",20); Button(ui,Panel,"×","m249forge.ui close","0.92 0.88","0.99 0.98","0.15 0.16 0.15 1");
             for (int n=0;n<6 && v.Page*6+n<candidates.Count;n++)
             {
                 var item=candidates[v.Page*6+n];float x=.04f+n*.15f; string tile=Panel+".gun"+n;
                 ui.Add(new CuiPanel { Image={Color=item==main?"0.35 0.48 0.27 1":"0.18 0.19 0.18 1"},RectTransform={AnchorMin=Point(x,.64f),AnchorMax=Point(x+.13f,.85f)}},Panel,tile);
                 Icon(ui,tile,item,"0.05 0.1","0.95 0.95");
-                if(Bind(item,out var g))Label(ui,tile,Recipes[g.Level].Multiplier+"倍","0 0","1 0.25",12);
+                if(Bind(item,out var g))Label(ui,tile,Msg(p,"MultSuffix",Recipes[g.Level].Multiplier),"0 0","1 0.25",12);
                 Button(ui,tile,"","m249forge.ui select "+v.Token+" "+item.uid.Value,"0 0","1 1","0 0 0 0");
             }
             if(candidates.Count>6){Button(ui,Panel,"‹","m249forge.ui page "+v.Token+" -1","0.01 0.64","0.04 0.85");Button(ui,Panel,"›","m249forge.ui page "+v.Token+" 1","0.96 0.64","0.99 0.85");}
-            if(main==null){Label(ui,Panel,"背包中没有M249","0.1 0.3","0.9 0.6");CuiHelper.AddUi(p,ui);return;}
+            if(main==null){Label(ui,Panel,Msg(p,"NoGun"),"0.1 0.3","0.9 0.6");CuiHelper.AddUi(p,ui);return;}
             int level=Bind(main,out var gun)?gun.Level:-1;int mult=level<0?1:Recipes[level].Multiplier;
-            Icon(ui,Panel,main,"0.08 0.30","0.27 0.57");Label(ui,Panel,mult+"倍","0.29 0.37","0.42 0.52",24);
-            if(level==Recipes.Length-1){Label(ui,Panel,"已达"+mult+"倍","0.5 0.33","0.9 0.57",22);CuiHelper.AddUi(p,ui);return;}
-            var recipe=Recipes[level+1];Label(ui,Panel,"→","0.43 0.37","0.54 0.52",26);Label(ui,Panel,recipe.Multiplier+"倍","0.58 0.37","0.88 0.52",27);
+            Icon(ui,Panel,main,"0.08 0.30","0.27 0.57");Label(ui,Panel,Msg(p,"MultSuffix",mult),"0.29 0.37","0.42 0.52",24);
+            if(level==Recipes.Length-1){Label(ui,Panel,Msg(p,"MaxReached",mult),"0.5 0.33","0.9 0.57",22);CuiHelper.AddUi(p,ui);return;}
+            var recipe=Recipes[level+1];Label(ui,Panel,"→","0.43 0.37","0.54 0.52",26);Label(ui,Panel,Msg(p,"MultSuffix",recipe.Multiplier),"0.58 0.37","0.88 0.52",27);
             ui.Add(new CuiPanel{Image={Color="0.45 0.68 0.29 1"},RectTransform={AnchorMin="0.58 0.32",AnchorMax="0.88 0.34"}},Panel);
             int donors=Inventory(p).Count(i=>i!=main&&Ordinary(i)); bool coins=Balance(p.userID,out var balance)&&balance>=recipe.Coins;
             Label(ui,Panel,"M249 × "+recipe.Guns,"0.05 0.09","0.31 0.22",17,donors>=recipe.Guns?"0.9 0.9 0.85 1":"0.95 0.45 0.33 1");
-            Label(ui,Panel,recipe.Coins+" 猫币","0.32 0.09","0.59 0.22",17,coins?"0.9 0.9 0.85 1":"0.95 0.45 0.33 1");
+            Label(ui,Panel,Msg(p,"Coins",recipe.Coins),"0.32 0.09","0.59 0.22",17,coins?"0.9 0.9 0.85 1":"0.95 0.45 0.33 1");
             bool can=donors>=recipe.Guns&&coins&&!reviewAccounts.Contains(p.userID)&&!jobs.ContainsKey(p.userID);
-            Button(ui,Panel,"升级",can?"m249forge.ui upgrade "+v.Token:"","0.65 0.075","0.94 0.23",can?"0.29 0.48 0.25 1":"0.22 0.24 0.22 1");
+            Button(ui,Panel,Msg(p,"UpgradeButton"),can?"m249forge.ui upgrade "+v.Token:"","0.65 0.075","0.94 0.23",can?"0.29 0.48 0.25 1":"0.22 0.24 0.22 1");
             CuiHelper.AddUi(p,ui);
         }
         private void DrawBusy(BasePlayer p)
         {
             CuiHelper.DestroyUi(p,Panel);var ui=new CuiElementContainer();
             ui.Add(new CuiPanel{Image={Color="0.095 0.105 0.10 0.98"},RectTransform={AnchorMin="0.5 0.5",AnchorMax="0.5 0.5",OffsetMin="-240 -90",OffsetMax="240 90"},CursorEnabled=true},UiLayer(p),Panel);
-            Label(ui,Panel,"合成中…","0.1 0.25","0.9 0.75",22);
+            Label(ui,Panel,Msg(p,"Forging"),"0.1 0.25","0.9 0.75",22);
             Button(ui,Panel,"×","m249forge.ui close","0.9 0.75","0.99 0.98","0.15 0.16 0.15 1");CuiHelper.AddUi(p,ui);
         }
         [ConsoleCommand("m249forge.ui")]
@@ -632,10 +698,10 @@ namespace Oxide.Plugins
             bool upgraded=Bind(main,out var gun);if(!upgraded&&!Ordinary(main))return;
             int from=upgraded?gun.Level:-1;if(from>=Recipes.Length-1)return;
             var recipe=Recipes[from+1];var donors=Inventory(p).Where(i=>i!=main&&Ordinary(i)).Take(recipe.Guns).ToList();
-            if(donors.Count!=recipe.Guns){p.ChatMessage("普通M249不足。");return;}
-            if(!Balance(p.userID,out var before)||before<recipe.Coins){p.ChatMessage("猫币不足。");return;}
-            if(!WalletSnapshotWithinBudget()){p.ChatMessage("猫币服务暂不可用，请稍后再试。");return;}
-            if(work.Count>=8){p.ChatMessage("正在处理合成，请稍后再试。");return;}
+            if(donors.Count!=recipe.Guns){p.ChatMessage(Msg(p,"NotEnoughGuns"));return;}
+            if(!Balance(p.userID,out var before)||before<recipe.Coins){p.ChatMessage(Msg(p,"NotEnoughCoins"));return;}
+            if(!WalletSnapshotWithinBudget()){p.ChatMessage(Msg(p,"EconomyBusy"));return;}
+            if(work.Count>=8){p.ChatMessage(Msg(p,"QueueBusy"));return;}
             var plan=new Plan{Id=Guid.NewGuid().ToString("N"),GunId=upgraded?gun.Id:Guid.NewGuid().ToString("N"),Player=p.userID,MainUid=uid,From=from,To=from+1,Fee=recipe.Coins,Before=before};
             var j=new Job{Player=p,Bench=b,Main=main,Donors=donors,Plan=plan};jobs[p.userID]=j;reserved[uid]=plan.Id;
             foreach(var i in donors)reserved[i.uid.Value]=plan.Id;
@@ -710,8 +776,8 @@ namespace Oxide.Plugins
                 }
                 else if(j.Stage=="prepare")
                 {
-                    if(!ReturnSpace(j)){CancelBeforePayment(j,"请腾出配件和弹药的返还空间。");return;}
-                    if(!Balance(j.Plan.Player,out var actual)||actual!=j.Plan.Before||actual<j.Plan.Fee){CancelBeforePayment(j,"余额已变化，请重新打开合成。");return;}
+                    if(!ReturnSpace(j)){CancelBeforePayment(j,Msg(j.Player,"NeedReturnSpace"));return;}
+                    if(!Balance(j.Plan.Player,out var actual)||actual!=j.Plan.Before||actual<j.Plan.Fee){CancelBeforePayment(j,Msg(j.Player,"BalanceChanged"));return;}
                     if(!store.Begin(j.Plan))throw new Exception("Cannot persist upgrade intent/capacity exhausted");
                     j.Stage="pay";
                 }
@@ -719,13 +785,13 @@ namespace Oxide.Plugins
                 {
                     if(escrowJob!=null&&!ReferenceEquals(escrowJob,j)){work.Enqueue(j);return;}
                     if(!WalletSnapshotWithinBudget())throw new Exception("Wallet snapshot exceeds reviewed single-commit byte bound");
-                    if(!ReturnSpace(j)){CancelBeforePayment(j,"请腾出配件和弹药的返还空间。");return;}
+                    if(!ReturnSpace(j)){CancelBeforePayment(j,Msg(j.Player,"NeedReturnSpace"));return;}
                     // Never infer rejection from the return value alone: callbacks can mutate and then throw.
                     j.PaymentStarted=true;object result=null;try{result=Economics.Call("Withdraw",j.Plan.Player.ToString(CultureInfo.InvariantCulture),(double)j.Plan.Fee);}catch{ }
                     if(!Balance(j.Plan.Player,out var after))throw new Exception("Uncertain wallet result");
                     if(!(result is bool ok)||!ok||after!=j.Plan.Before-j.Plan.Fee)
                     {
-                        if(after==j.Plan.Before && result is bool rejected && !rejected){if(!store.Step(j.Plan.Id,"cancelled"))throw new Exception("Cannot persist cancellation");Release(j);j.Player.ChatMessage("扣款未完成，请重新尝试。");return;}
+                        if(after==j.Plan.Before && result is bool rejected && !rejected){if(!store.Step(j.Plan.Id,"cancelled"))throw new Exception("Cannot persist cancellation");Release(j);j.Player.ChatMessage(Msg(j.Player,"PaymentFailed"));return;}
                         throw new Exception("Uncertain wallet result: before="+j.Plan.Before.ToString(CultureInfo.InvariantCulture)+" after="+after.ToString(CultureInfo.InvariantCulture)+" returned="+(result?.ToString()??"null")+"; no automatic refund/retry");
                     }
                     var bankClock=System.Diagnostics.Stopwatch.StartNew();
@@ -812,13 +878,13 @@ namespace Oxide.Plugins
         }
         private void Fail(Job j,string why)
         {
-            if(!store.Plans.ContainsKey(j.Plan.Id)){Release(j);if(j.Player!=null&&j.Player.IsConnected)j.Player.ChatMessage("合成未完成，请重新打开工作台。");return;}
+            if(!store.Plans.ContainsKey(j.Plan.Id)){Release(j);if(j.Player!=null&&j.Player.IsConnected)j.Player.ChatMessage(Msg(j.Player,"NotFinished"));return;}
             if(!j.PaymentStarted&&!store.Failed&&store.Step(j.Plan.Id,"cancelled")){Release(j);return;}
             Review(j.Plan,why,true);jobs.Remove(j.Plan.Player);
             Close(j.Player,false);
             PreserveEscrow(j);
             if(ReferenceEquals(escrowJob,j))escrowJob=null;
-            if(j.Player!=null&&j.Player.IsConnected)j.Player.ChatMessage("合成中断，物品与扣款记录已保留，请联系管理员处理。");
+            if(j.Player!=null&&j.Player.IsConnected)j.Player.ChatMessage(Msg(j.Player,"Interrupted"));
             // Preserve the complete native input payloads and every intermediate receipt.
             // Never auto-refund an uncertain wallet call or auto-mint from an old world bank.
         }
@@ -836,7 +902,7 @@ namespace Oxide.Plugins
                 if(bag==null)throw new Exception("Cannot create recovery container");
                 j.Escrow.capacity=Math.Max(j.Escrow.capacity,j.Escrow.itemList.Count+1);
                 bag.inventory=j.Escrow;j.Escrow.entityOwner=bag;j.Escrow.playerOwner=null;
-                bag.OwnerID=j.Plan.Player;bag.playerSteamID=j.Plan.Player;bag.playerName="武器合成";
+                bag.OwnerID=j.Plan.Player;bag.playerSteamID=j.Plan.Player;bag.playerName=Msg(j.Player,"Title");
                 mutating=true;try{if(j.Ammo!=null&&!j.Ammo.IsRemoved()){if(!j.Ammo.MoveToContainer(j.Escrow,-1,false))throw new Exception("Cannot preserve pending ammunition");j.Ammo=null;}}finally{mutating=false;}
                 if(spawn)bag.Spawn();bag.CancelInvoke(bag.RemoveMe);
                 ulong entity=bag.net.ID.Value,container=bag.inventory.uid.Value;

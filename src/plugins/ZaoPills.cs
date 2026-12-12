@@ -94,44 +94,418 @@ namespace Oxide.Plugins
             ["assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab"] = "advancedblueprintfragment"
         };
 
-        private static readonly Dictionary<string, string> FamilyTitles = new Dictionary<string, string>(StringComparer.Ordinal)
+        private static readonly HashSet<string> KnownFamilies = new HashSet<string>(StringComparer.Ordinal)
         {
-            ["sleep_bag"] = "蒙汗药",
-            ["durability"] = "502胶水",
-            ["night_vision"] = "LSD",
-            ["deep_breath"] = "液态氧",
-            ["blue_small"] = "蓝色小药丸",
-            ["blue_mid"] = "蓝色中药丸",
-            ["blue_large"] = "蓝色大药丸",
-            ["huazi"] = "华子",
-            ["sodium_nitrite"] = "亚硝酸钠",
-            ["broken_glass"] = "碎玻璃",
-            ["tools"] = "采集工具"
+            "sleep_bag", "durability", "night_vision", "deep_breath",
+            "blue_small", "blue_mid", "blue_large", "huazi",
+            "sodium_nitrite", "broken_glass", "tools"
         };
 
-        private static readonly Dictionary<string, string> OrganTargetNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        private static readonly HashSet<string> KnownOrganTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["chicken"] = "鸡",
-            ["boar"] = "野猪",
-            ["stag"] = "鹿",
-            ["snake"] = "蛇",
-            ["cow"] = "奶牛",
-            ["bull"] = "公牛",
-            ["sheep"] = "羊",
-            ["rabbit"] = "兔",
-            ["squirrel"] = "松鼠",
-            ["frog"] = "青蛙",
-            ["seaturtle"] = "海龟",
-            ["wolf2"] = "狼",
-            ["bear"] = "熊",
-            ["polarbear"] = "北极熊",
-            ["tiger"] = "虎",
-            ["crocodile"] = "鳄鱼",
-            ["panther"] = "豹",
-            ["simpleshark"] = "鲨鱼",
-            ["ridablehorse"] = "马",
-            ["simplechicken"] = "鸡"
+            "chicken", "boar", "stag", "snake", "cow", "bull", "sheep", "rabbit",
+            "squirrel", "frog", "seaturtle", "wolf2", "bear", "polarbear",
+            "tiger", "crocodile", "panther", "simpleshark", "ridablehorse", "simplechicken"
         };
+
+        private static readonly Dictionary<string, string> DefaultEn = new Dictionary<string, string>
+        {
+            // Families
+            ["family.sleep_bag"] = "Knockout Drops",
+            ["family.durability"] = "502 Glue",
+            ["family.night_vision"] = "LSD",
+            ["family.deep_breath"] = "Liquid Oxygen",
+            ["family.blue_small"] = "Small Blue Pill",
+            ["family.blue_mid"] = "Mid Blue Pill",
+            ["family.blue_large"] = "Large Blue Pill",
+            ["family.huazi"] = "Huazi",
+            ["family.sodium_nitrite"] = "Sodium Nitrite",
+            ["family.broken_glass"] = "Broken Glass",
+            ["family.tools"] = "Harvest Tools",
+            ["family.other"] = "Other Recipes",
+
+            // Organ targets
+            ["target.chicken"] = "Chicken",
+            ["target.simplechicken"] = "Chicken",
+            ["target.boar"] = "Boar",
+            ["target.stag"] = "Stag",
+            ["target.snake"] = "Snake",
+            ["target.cow"] = "Cow",
+            ["target.bull"] = "Bull",
+            ["target.sheep"] = "Sheep",
+            ["target.rabbit"] = "Rabbit",
+            ["target.squirrel"] = "Squirrel",
+            ["target.frog"] = "Frog",
+            ["target.seaturtle"] = "Sea Turtle",
+            ["target.wolf2"] = "Wolf",
+            ["target.bear"] = "Bear",
+            ["target.polarbear"] = "Polar Bear",
+            ["target.tiger"] = "Tiger",
+            ["target.crocodile"] = "Crocodile",
+            ["target.panther"] = "Panther",
+            ["target.simpleshark"] = "Shark",
+            ["target.ridablehorse"] = "Horse",
+            ["target.heavy_scientist"] = "Heavy Scientist (eligible)",
+            ["target.scientist"] = "Scientist (eligible)",
+            ["target.other"] = "Other Target",
+
+            // Quality & time
+            ["quality.1"] = "Crude",
+            ["quality.2"] = "Standard",
+            ["quality.3"] = "Refined",
+            ["quality.4"] = "Pure",
+            ["quality.0"] = "Standard",
+            ["time.hm"] = "{0}h {1}m",
+            ["time.ms"] = "{0}m {1}s",
+            ["time.hours"] = "{0}h",
+            ["time.minutes"] = "{0}m",
+
+            // Drug facts
+            ["facts.smoke"] = "Instant +{0} HP/puff, {1} puffs/cig; right-click to puff ({2}s CD), dizzy for {3}s (cannot attack). No cost at full HP; cannot repair or equip on animals.",
+            ["facts.sleep_bag"] = "No cooldown on your own bags & beds",
+            ["facts.max_health"] = "Max HP {0} (does not heal)",
+            ["facts.breath"] = "Breathe underwater without a diving tank",
+            ["facts.durability"] = "-{0}% durability wear on use",
+            ["facts.durability_repair"] = "Repairs {0}% of recoverable max durability every 5s (held item, skips 0 durability)",
+            ["facts.night_green"] = "Personal daylight + green filter",
+            ["facts.night_clear"] = "Personal daylight",
+            ["facts.duration"] = "Duration {0} (online time)",
+            ["facts.sep"] = "; ",
+
+            // UI - Buffs & Guide
+            ["ui.buff_btn"] = "Effects",
+            ["ui.buff_title"] = "Chemical Bliss · Active Effects",
+            ["ui.book_title"] = "Chemical Bliss · Pill Guide",
+            ["ui.close"] = "Close",
+            ["ui.book_btn"] = "Pill Guide",
+            ["ui.lists_btn"] = "Gear & Targets",
+            ["ui.active_btn"] = "Active Effects",
+            ["ui.no_buffs"] = "No active effects.",
+            ["ui.cancel_btn"] = "End (No Refund)",
+            ["ui.confirm_end"] = "End Effect",
+            ["ui.keep_effect"] = "Keep Effect",
+            ["ui.footer_short"] = "Pauses offline · Kept on normal death",
+            ["ui.footer_full"] = "Pauses offline · Kept on normal death · Same tier refreshes, stronger replaces (Blue Pills: size > quality)",
+            ["ui.prev"] = "Prev",
+            ["ui.next"] = "Next",
+            ["ui.green_filter"] = ", green filter",
+            ["ui.max_hp_row"] = "Max HP {0}",
+            ["ui.durability_row"] = "Wear -{0}%{1}\nEligible held gear only (no Huazi / Cat Claw)",
+            ["ui.durability_repair_part"] = "; repairs {0}% max/5s",
+            ["ui.row_fmt"] = "{0}\nLeft: {1}\n{2}",
+
+            // UI - Lists
+            ["ui.list_targets_title"] = "Cat Claw Targets",
+            ["ui.list_gear_title"] = "502 Glue Eligible Gear",
+            ["ui.tab_gear"] = "Glue Gear",
+            ["ui.tab_targets"] = "Claw Targets",
+            ["ui.adult_only"] = " (Adult only)",
+            ["ui.hits_fmt"] = "{0}{1} · {2} · {3} hits",
+            ["ui.wear_reduce"] = "Wear -",
+            ["ui.wear_repair"] = " / Repair",
+            ["ui.no_targets"] = "No harvest targets enabled.",
+            ["ui.no_gear"] = "No eligible gear configured.",
+            ["ui.targets_footer"] = "PvE- or ownership-protected targets cannot be harvested.",
+            ["ui.gear_footer"] = "Applies to currently held item only; repair is Pure-only and skips 0 durability or lost max cap.",
+
+            // UI - Mixing Table Craft
+            ["ui.craft_entry"] = "Chemical Bliss",
+            ["ui.craft_header"] = "Chemical Bliss  <color=#9AAFA2>ZaoPills</color>",
+            ["ui.ingredients_hdr"] = "<color=#9AAFA2>Ingredients / craft</color>\n{0}",
+            ["ui.fill_hint"] = "Fill from Bag",
+            ["ui.fill_1"] = "Fill 1",
+            ["ui.fill_max"] = "Fill Max",
+            ["ui.craft_1"] = "Craft 1",
+            ["ui.craft_max"] = "Craft Max",
+
+            // Smoking HUD
+            ["smoke.hud"] = "{0} · {1}/{2} puffs left · Right-click to puff",
+            ["smoke.cd"] = "Cooldown: {0}s",
+            ["smoke.dizzy"] = " · Dizzy (no attack): {0}s",
+
+            // Notices
+            ["notice.drug_unavailable"] = "This pill is temporarily unavailable (not consumed). Please contact an admin.",
+            ["notice.drug_rejected"] = "A stronger effect of the same type is already active. Pill not consumed.",
+            ["notice.drug_used"] = "Consumed {0}. Duration: {1} (online time).",
+            ["notice.drug_ended"] = "{0} has worn off.",
+            ["notice.table_running"] = "Mixing table is currently running. Stop it first.",
+            ["notice.craft_failed"] = "Action failed; materials restored.",
+            ["notice.recipe_unavailable"] = "This recipe is temporarily unavailable (materials untouched). Contact an admin.",
+            ["notice.no_materials"] = "Not enough materials in the mixing table.",
+            ["notice.no_space_clear"] = "Not enough space in the mixing table for the output. Clear a slot first.",
+            ["notice.no_space"] = "Not enough space in the mixing table for the output.",
+            ["notice.crafted_partial"] = "Crafted {0}; mixing table full, leftover materials kept.",
+            ["notice.fill_unavailable"] = "This recipe is temporarily unavailable (nothing moved). Contact an admin.",
+            ["notice.fill_no_materials"] = "Not enough materials across your inventory and mixing table.",
+            ["notice.fill_no_space"] = "Not enough space in the mixing table. Nothing moved.",
+            ["notice.huazi_need_slot"] = "Need 1 free inventory slot for the remaining Huazi. Not consumed.",
+            ["notice.respawn_busy"] = "Respawn pill already pending. Finish respawning first.",
+            ["notice.respawn_blocked"] = "Death was blocked; respawn pill refunded (or queued if inventory is full).",
+            ["notice.respawn_refunded"] = "Delivered your previously refunded respawn pill.",
+            ["notice.plant_no_genes"] = "Unable to read plant genetics; herb base not granted.",
+            ["notice.plant_untracked"] = "Plant origin not verified; newly planted crops will yield herb base normally.",
+            ["organ.progress"] = "{0}: {1}/{2}",
+
+            // Admin
+            ["admin.only"] = "Admin only.",
+            ["admin.no_config"] = "No valid config loaded; admin grants disabled.",
+            ["admin.give_usage"] = "Usage: /zaotest give <item_id> [1-2000]. See /zaotest list.",
+            ["admin.kit_usage"] = "Usage: /zaotest kit materials | drugs.",
+            ["admin.help"] = "/zaotest list\n/zaotest give <item_id> [amount]\n/zaotest kit materials (default)\n/zaotest kit drugs",
+            ["admin.need_alive"] = "Must be alive with an accessible inventory.",
+            ["admin.no_space"] = "Not enough free inventory slots; nothing granted.",
+            ["admin.create_fail"] = "Failed to create item: {0}",
+            ["admin.bag_reject"] = "Inventory rejected item; grant rolled back.",
+            ["admin.granted"] = "Granted {0} item stacks.",
+
+            // Localized equivalents of messages.csv keys
+            ["msg.plant_base.q1.description"] = "Grade-specific herb base. Wild plants give Crude; farming yields higher grades.",
+            ["msg.plant_base.q2.description"] = "Grade-specific herb base. Wild plants give Crude; farming yields higher grades.",
+            ["msg.plant_base.q3.description"] = "Grade-specific herb base. Wild plants give Crude; farming yields higher grades.",
+            ["msg.plant_base.q4.description"] = "Grade-specific herb base. Wild plants give Crude; farming yields higher grades.",
+            ["msg.mineral_powder.description"] = "Pharma reagent from mining nodes, ground ore pickups, or eligible crates.",
+            ["msg.bio_concentrate.description"] = "Pharma reagent from harvesting animal/NPC corpses, gutting fish, or eligible crates.",
+            ["msg.blue_algae.description"] = "Chance drop when untying underwater buoy crates. Used for Liquid Oxygen.",
+            ["msg.ordinary_heart.description"] = "Live-harvested with a Cat Claw Harvester. Used for Mid Blue Pills.",
+            ["msg.strong_heart.description"] = "Live-harvested from tough targets with a Cat Claw Harvester. Used for Large Blue Pills.",
+            ["msg.cat_claw.description"] = "Live extraction blade. Ordinary/Strong hearts need 3/6 hits (1 wear/hit; resets after 5m idle). Protected targets excluded (see Gear & Targets).",
+            ["msg.night_vision.q1.description"] = "Downed it. Daylight's back. Wait—why is everything neon green... Keeps weather.",
+            ["msg.night_vision.q2.description"] = "Sun hasn't clocked in yet and I'm already smashing barrels. Still green though. Keeps weather.",
+            ["msg.night_vision.q3.description"] = "Wasn't it midnight a second ago? Nice, back to work. Keeps weather.",
+            ["msg.night_vision.q4.description"] = "Nighttime? Looks like high noon over here. Guess I'll smash a few more barrels. Keeps weather.",
+            ["msg.deep_breath.q1.description"] = "Go back up already? The crates are right down here.",
+            ["msg.deep_breath.q3.description"] = "Left the diving tank at home, remembered the backpack. Surprisingly comfy down here.",
+            ["msg.deep_breath.q4.description"] = "Promised myself just one crate and back up. Now I live here.",
+            ["msg.blue_small.q1.description"] = "Health bar got longer, still empty inside... guess I need a Huazi.",
+            ["msg.blue_small.q2.description"] = "I just came out to smack barrels, why am I getting shot again?",
+            ["msg.blue_small.q3.description"] = "Barrels, nodes, then a quick hunt. Busy day being a cat.",
+            ["msg.blue_small.q4.description"] = "Said I'd grab some scrap and head right home. That was six hours ago.",
+            ["msg.blue_mid.q1.description"] = "Hold on bear, don't run—let's have a heart-to-heart.",
+            ["msg.blue_mid.q2.description"] = "Cats are biological specimens too, so a longer health bar makes total sense.",
+            ["msg.blue_mid.q3.description"] = "Taking hits while harvesting hearts. Honestly a pretty fair arrangement.",
+            ["msg.blue_mid.q4.description"] = "Left home with a knife, came back with a heart. Solid outing.",
+            ["msg.blue_large.q1.description"] = "Did that scientist just call me reckless? Cute. Keep shooting.",
+            ["msg.blue_large.q2.description"] = "The scientist is still firing and I'm already studying his heart.",
+            ["msg.blue_large.q3.description"] = "Swore I only came to Oil Rig for the crate. Why am I eyeing their hearts again?",
+            ["msg.blue_large.q4.description"] = "Overprepared this time. Let's head up and see how it goes.",
+            ["msg.blue_giant.description"] = "I really am a smart cat. Hard to drop now, huh? Not craftable.",
+            ["msg.night.summary"] = "Personal daylight vision",
+            ["msg.breath.summary"] = "Underwater breathing",
+            ["msg.life.summary"] = "Max HP boost",
+            ["msg.life.cancel_title"] = "End Max HP Boost?",
+            ["msg.life.cancel_body"] = "Max HP will drop from {max_health_before} to {max_health_after}; current HP {current_health} will become {health_after_cancel}. Pill and remaining time are not refunded.",
+            ["msg.breath.warning60"] = "Liquid Oxygen expires in 60s. Surface or equip a diving tank.",
+            ["msg.breath.warning15"] = "Liquid Oxygen expires in 15s!",
+            ["msg.ui.craft_title"] = "Chemical Bliss (ZaoPills)",
+            ["msg.ui.buff_title"] = "Effects",
+            ["msg.ui.no_buffs"] = "No active effects",
+            ["msg.drug.rejected"] = "A stronger effect of this type is already active.",
+            ["msg.drug.used"] = "Consumed {drug_name}.",
+            ["msg.drug.ended"] = "{drug_name} has worn off.",
+            ["msg.craft.no_space"] = "Mixing table full. Free a slot first.",
+            ["msg.craft.no_materials"] = "Not enough materials in the mixing table.",
+            ["msg.craft.running"] = "Mixing table is running. Stop it first.",
+            ["msg.craft.no_access"] = "Cannot use this mixing table.",
+            ["msg.craft.success"] = "Craft complete. Output placed in the mixing table.",
+            ["msg.source.denied"] = "This target is protected and cannot be harvested.",
+            ["msg.huazi.q1.description"] = "Got my head bashed in again. Hold on, let me take a puff first.",
+            ["msg.huazi.q2.description"] = "Too much gunfire out there. Let me finish this drag before getting shot again.",
+            ["msg.huazi.q3.description"] = "Been fighting all day. Squatting behind a wall for a quick smoke.",
+            ["msg.huazi.q4.description"] = "Even a 10,000-HP apex cat has to crouch in a corner for a cigarette. Busy life.",
+            ["msg.neural_catalyst.description"] = "Found in high-tier exploration. Used to craft Pure Huazi.",
+            ["msg.sodium_nitrite.description"] = "Hungry, thirsty—might as well start fresh. Fatal on use; respawns with full food & water (bypasses suicide cooldown).",
+            ["msg.sodium_nitrite.use"] = "So salty... so bitter... meow.",
+            ["msg.sodium_nitrite.respawn"] = "Full stomach, fresh lease on cat life.",
+            ["msg.broken_glass.description"] = "Just topped off my HP and now I have to refill on respawn? No thanks. Fatal on use; restores pre-death HP, food & water (capped at respawn max HP), keeps buffs.",
+            ["msg.broken_glass.use"] = "Crunched down Broken Glass. Vitals recorded.",
+            ["msg.broken_glass.respawn"] = "Broken Glass active: pre-death HP, food & water restored.",
+            ["msg.durability.q1.description"] = "Meh glue. Gun still breaks, just takes a little longer. See Gear & Targets; ammo/fuel still consumed.",
+            ["msg.durability.q2.description"] = "Drank glue and I still have to repair? Fine, at least it wears slower. See Gear & Targets; ammo/fuel still consumed.",
+            ["msg.durability.q3.description"] = "Now we're talking. Finally don't have to babysit my gun durability. See Gear & Targets; ammo/fuel still consumed.",
+            ["msg.durability.q4.description"] = "A miracle occurred: I drank glue and my gun started repairing itself. See Gear & Targets; ammo/fuel still consumed, does not restore lost max cap.",
+            ["msg.durability.summary"] = "Held whitelisted gear only (no Huazi / Cat Claw)",
+            ["msg.durability.warning60"] = "{drug_name} expires in 1 min. Normal wear will resume.",
+            ["msg.durability.warning15"] = "{drug_name} expires in 15s. Watch your gear durability.",
+            ["msg.sleep_bag.summary"] = "No cooldown on your own bags & beds",
+            ["msg.sleep_bag.warning60"] = "Knockout Drops expire in 1 min. Bag cooldowns will resume.",
+            ["msg.sleep_bag.warning15"] = "Bag cooldowns resume in 15s.",
+            ["msg.sleep_bag.q1.description"] = "Who drugged me? Oh, right—me. Death screen timer still applies.",
+            ["msg.sleep_bag.q2.description"] = "Who drugged me? Oh, right—me. Death screen timer still applies.",
+            ["msg.sleep_bag.q3.description"] = "Rough world out there. Heading home for a nap. Death screen timer still applies.",
+            ["msg.sleep_bag.q4.description"] = "Rough world out there. Heading home for a nap. Death screen timer still applies."
+        };
+
+        private static readonly Dictionary<string, string> DefaultZh = new Dictionary<string, string>
+        {
+            // Families
+            ["family.sleep_bag"] = "蒙汗药",
+            ["family.durability"] = "502胶水",
+            ["family.night_vision"] = "LSD",
+            ["family.deep_breath"] = "液态氧",
+            ["family.blue_small"] = "蓝色小药丸",
+            ["family.blue_mid"] = "蓝色中药丸",
+            ["family.blue_large"] = "蓝色大药丸",
+            ["family.huazi"] = "华子",
+            ["family.sodium_nitrite"] = "亚硝酸钠",
+            ["family.broken_glass"] = "碎玻璃",
+            ["family.tools"] = "采集工具",
+            ["family.other"] = "其他配方",
+
+            // Organ targets
+            ["target.chicken"] = "鸡",
+            ["target.simplechicken"] = "鸡",
+            ["target.boar"] = "野猪",
+            ["target.stag"] = "鹿",
+            ["target.snake"] = "蛇",
+            ["target.cow"] = "奶牛",
+            ["target.bull"] = "公牛",
+            ["target.sheep"] = "羊",
+            ["target.rabbit"] = "兔",
+            ["target.squirrel"] = "松鼠",
+            ["target.frog"] = "青蛙",
+            ["target.seaturtle"] = "海龟",
+            ["target.wolf2"] = "狼",
+            ["target.bear"] = "熊",
+            ["target.polarbear"] = "北极熊",
+            ["target.tiger"] = "虎",
+            ["target.crocodile"] = "鳄鱼",
+            ["target.panther"] = "豹",
+            ["target.simpleshark"] = "鲨鱼",
+            ["target.ridablehorse"] = "马",
+            ["target.heavy_scientist"] = "重装科学家（指定类型）",
+            ["target.scientist"] = "普通科学家（指定类型）",
+            ["target.other"] = "其他目标",
+
+            // Quality & time
+            ["quality.1"] = "粗制",
+            ["quality.2"] = "标准",
+            ["quality.3"] = "精制",
+            ["quality.4"] = "至纯",
+            ["quality.0"] = "无品质",
+            ["time.hm"] = "{0}小时{1}分",
+            ["time.ms"] = "{0}分{1}秒",
+            ["time.hours"] = "{0} 小时",
+            ["time.minutes"] = "{0} 分钟",
+
+            // Drug facts
+            ["facts.smoke"] = "每口立回 {0} 血，每根 {1} 口；右键抽一口（间隔 {2} 秒），眩晕 {3} 秒期间不能攻击。满血不消耗，不可修理或给动物装备。",
+            ["facts.sleep_bag"] = "自己的睡袋和床无冷却",
+            ["facts.max_health"] = "生命上限 {0}（不补血）",
+            ["facts.breath"] = "水下自由呼吸，不占氧气罐位",
+            ["facts.durability"] = "耐久减耗 {0}%",
+            ["facts.durability_repair"] = "每 5 秒修复手持装备可恢复上限的 {0}%（不修 0 耐久）",
+            ["facts.night_green"] = "个人白天 + 绿色滤镜",
+            ["facts.night_clear"] = "个人白天",
+            ["facts.duration"] = "持续 {0}（在线计时）",
+            ["facts.sep"] = "；",
+
+            // UI - Buffs & Guide
+            ["ui.buff_btn"] = "药效",
+            ["ui.buff_title"] = "化学极乐 · 当前药效",
+            ["ui.book_title"] = "化学极乐 · 药品说明",
+            ["ui.close"] = "关闭",
+            ["ui.book_btn"] = "药品说明",
+            ["ui.lists_btn"] = "采集与装备",
+            ["ui.active_btn"] = "当前药效",
+            ["ui.no_buffs"] = "当前没有药效。",
+            ["ui.cancel_btn"] = "结束（不退药）",
+            ["ui.confirm_end"] = "确认结束",
+            ["ui.keep_effect"] = "保留药效",
+            ["ui.footer_short"] = "离线暂停 · 普通死亡保留",
+            ["ui.footer_full"] = "离线暂停 · 普通死亡保留 · 同档刷新，更强替换，不叠加（蓝丸先比规格再比品质）",
+            ["ui.prev"] = "上一页",
+            ["ui.next"] = "下一页",
+            ["ui.green_filter"] = "，绿色滤镜",
+            ["ui.max_hp_row"] = "生命上限 {0}",
+            ["ui.durability_row"] = "耐久减耗 {0}%{1}\n仅当前手持白名单装备（华子、猫爪除外）",
+            ["ui.durability_repair_part"] = "；每 5 秒修可恢复上限 {0}%",
+            ["ui.row_fmt"] = "{0}\n剩余 {1}\n{2}",
+
+            // UI - Lists
+            ["ui.list_targets_title"] = "猫爪采集目标",
+            ["ui.list_gear_title"] = "502胶水适用装备",
+            ["ui.tab_gear"] = "胶水装备",
+            ["ui.tab_targets"] = "猫爪目标",
+            ["ui.adult_only"] = "（仅成年）",
+            ["ui.hits_fmt"] = "{0}{1} · {2} · {3} 次命中",
+            ["ui.wear_reduce"] = "减耗",
+            ["ui.wear_repair"] = " / 修复",
+            ["ui.no_targets"] = "当前没有开放的采集目标。",
+            ["ui.no_gear"] = "当前没有适用装备。",
+            ["ui.targets_footer"] = "受 PVE 或归属保护的目标不能采集。",
+            ["ui.gear_footer"] = "仅作用于当前手持装备；修复仅限至纯，不修 0 耐久或受损耐久上限。",
+
+            // UI - Mixing Table Craft
+            ["ui.craft_entry"] = "化学极乐",
+            ["ui.craft_header"] = "化学极乐  <color=#9AAFA2>吃枣药丸</color>",
+            ["ui.ingredients_hdr"] = "<color=#9AAFA2>每份材料</color>\n{0}",
+            ["ui.fill_hint"] = "从背包填料",
+            ["ui.fill_1"] = "从背包填1份",
+            ["ui.fill_max"] = "从背包填最大量",
+            ["ui.craft_1"] = "合成1份",
+            ["ui.craft_max"] = "合成最大量",
+
+            // Smoking HUD
+            ["smoke.hud"] = "{0} · 剩余 {1}/{2} 口 · 右键抽一口",
+            ["smoke.cd"] = "再次使用：{0} 秒",
+            ["smoke.dizzy"] = " · 眩晕（不能攻击）：{0} 秒",
+
+            // Notices
+            ["notice.drug_unavailable"] = "此药暂不能使用（未消耗），请联系管理员。",
+            ["notice.drug_rejected"] = "已有更强同类药效，本次未服用。",
+            ["notice.drug_used"] = "已服用 {0}，持续 {1}（累计在线）。",
+            ["notice.drug_ended"] = "{0} 药效已结束。",
+            ["notice.table_running"] = "调制台正在运行，请先停止。",
+            ["notice.craft_failed"] = "操作失败，材料已恢复。",
+            ["notice.recipe_unavailable"] = "此药暂不能制作（材料未消耗），请联系管理员。",
+            ["notice.no_materials"] = "调制台材料不足，请按配方补齐。",
+            ["notice.no_space_clear"] = "调制台空间不足，先腾出格子。",
+            ["notice.no_space"] = "调制台空间不足。",
+            ["notice.crafted_partial"] = "已合成 {0} 份；调制台已满，余料保留。",
+            ["notice.fill_unavailable"] = "此配方暂不可用（材料未移动），请联系管理员。",
+            ["notice.fill_no_materials"] = "背包和调制台材料不足，请按配方补齐。",
+            ["notice.fill_no_space"] = "调制台空间不足，未移动材料。",
+            ["notice.huazi_need_slot"] = "抽华子需要 1 个空格放剩余整根，本次未消耗。",
+            ["notice.respawn_busy"] = "重生药已生效，请先完成复活。",
+            ["notice.respawn_blocked"] = "死亡被阻止，重生药已退回（背包满时腾出空格自动补发）。",
+            ["notice.respawn_refunded"] = "已补发之前退回的重生药。",
+            ["notice.plant_no_genes"] = "植物基因暂无法读取，本次未结算药基。",
+            ["notice.plant_untracked"] = "该株种植来源未确认，重新种下的植株可正常产药基。",
+            ["organ.progress"] = "{0}：{1}/{2}",
+
+            // Admin
+            ["admin.only"] = "仅管理员可用。",
+            ["admin.no_config"] = "无有效配置，管理员发放关闭。",
+            ["admin.give_usage"] = "用法：/zaotest give <item_id> [数量1-2000]，ID 见 /zaotest list。",
+            ["admin.kit_usage"] = "用法：/zaotest kit materials | drugs。",
+            ["admin.help"] = "/zaotest list\n/zaotest give <item_id> [数量]\n/zaotest kit materials（默认）\n/zaotest kit drugs",
+            ["admin.need_alive"] = "请在存活且背包可用时领取。",
+            ["admin.no_space"] = "背包空格不足，未发放。",
+            ["admin.create_fail"] = "物品创建失败：{0}",
+            ["admin.bag_reject"] = "背包拒绝放入，已撤回。",
+            ["admin.granted"] = "已发放 {0} 格物品。"
+        };
+
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(DefaultEn, this, "en");
+            lang.RegisterMessages(DefaultZh, this, "zh-CN");
+            lang.RegisterMessages(DefaultZh, this, "zh");
+        }
+
+        private bool IsChinese(BasePlayer player)
+        {
+            if (player == null) return false;
+            string code = lang.GetLanguage(player.UserIDString);
+            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string L(BasePlayer player, string key, params object[] args)
+        {
+            string userId = IsChinese(player) ? player.UserIDString : null;
+            string text = lang.GetMessage(key, this, userId);
+            return args == null || args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
+        }
 
         #endregion
 
@@ -835,9 +1209,9 @@ namespace Oxide.Plugins
             return dot > 0 ? recipe.OutputItemId.Substring(0, dot) : recipe.OutputItemId;
         }
 
-        private static string FamilyTitle(string family)
+        private string FamilyTitle(BasePlayer player, string family)
         {
-            return FamilyTitles.TryGetValue(family, out var title) ? title : "其他配方";
+            return KnownFamilies.Contains(family) ? L(player, "family." + family) : L(player, "family.other");
         }
 
         #endregion
@@ -1586,10 +1960,20 @@ namespace Oxide.Plugins
             return item.MoveToContainer(container, -1, allowStack: true, ignoreStackLimit: false, sourcePlayer: player, allowSwap: false);
         }
 
-        private string Msg(string key, Dictionary<string, string> values = null)
+        private string Msg(BasePlayer player, string key, Dictionary<string, string> values = null)
         {
             if (string.IsNullOrEmpty(key)) return "";
-            string text = config.Messages.TryGetValue(key, out var found) ? found : key;
+            string text;
+            if (IsChinese(player))
+            {
+                text = config.Messages.TryGetValue(key, out var found) ? found : key;
+            }
+            else
+            {
+                string langKey = "msg." + key;
+                string localized = lang.GetMessage(langKey, this, null);
+                text = localized != langKey ? localized : (config.Messages.TryGetValue(key, out var found) ? found : key);
+            }
             if (values != null)
             {
                 foreach (var pair in values)
@@ -1994,7 +2378,7 @@ namespace Oxide.Plugins
             ActiveDrug next = BuildActiveDrug(drug);
             if (next == null || !IsEffectRendererAvailable(next))
             {
-                Notice(player, "此药暂不能使用，药品未消耗，请联系管理员。");
+                Notice(player, L(player, "notice.drug_unavailable"));
                 return false;
             }
 
@@ -2003,7 +2387,7 @@ namespace Oxide.Plugins
             groups.TryGetValue(next.GroupId, out var current);
             if (CompareEffectPriority(next.Strength, next.Quality, current) < 0)
             {
-                Notice(player, "已有更强的同类药效，本次未服用。");
+                Notice(player, L(player, "notice.drug_rejected"));
                 return false;
             }
 
@@ -2037,7 +2421,7 @@ namespace Oxide.Plugins
             player.SendNetworkUpdate();
             RefreshSleepBagOptions(player);
             if (effectOpenPanels.Contains(player.userID)) ShowEffectPanel(player);
-            Notice(player, $"已服用{EffectDisplayName(next)}，持续 {FormatDuration(next.Remaining)}（累计在线）。");
+            Notice(player, L(player, "notice.drug_used", EffectDisplayName(next), FormatDuration(player, next.Remaining)));
             return true;
         }
 
@@ -2108,7 +2492,7 @@ namespace Oxide.Plugins
                     groups.Remove(group);
                     expired = true;
                     if (allowNotify && player.IsConnected && !player.IsDead())
-                        Notice(player, EffectDisplayName(active) + "药效已结束。");
+                        Notice(player, L(player, "notice.drug_ended", EffectDisplayName(active)));
                     continue;
                 }
 
@@ -2124,7 +2508,7 @@ namespace Oxide.Plugins
                             continue;
                         active.RemindersSent.Add(rem.ReminderId);
                         if (before > rem.SecondsBeforeEnd && player.IsConnected && !player.IsDead())
-                            ShowEffectReminder(player, Msg(rem.MessageKey, BuildEffectTemplateValues(player, active)));
+                            ShowEffectReminder(player, Msg(player, rem.MessageKey, BuildEffectTemplateValues(player, active)));
                     }
                 }
             }
@@ -2206,23 +2590,23 @@ namespace Oxide.Plugins
                 : active.DisplayName;
         }
 
-        private static string QualityName(int quality)
+        private string QualityName(BasePlayer player, int quality)
         {
             switch (quality)
             {
-                case 1: return "粗制";
-                case 2: return "标准";
-                case 3: return "精制";
-                case 4: return "至纯";
-                default: return "无品质";
+                case 1: return L(player, "quality.1");
+                case 2: return L(player, "quality.2");
+                case 3: return L(player, "quality.3");
+                case 4: return L(player, "quality.4");
+                default: return L(player, "quality.0");
             }
         }
 
-        private static string FormatDuration(double seconds)
+        private string FormatDuration(BasePlayer player, double seconds)
         {
             int total = Math.Max(0, (int)Math.Ceiling(seconds));
-            if (total >= 3600) return $"{total / 3600}小时{(total % 3600) / 60}分";
-            return $"{total / 60}分{total % 60}秒";
+            if (total >= 3600) return L(player, "time.hm", total / 3600, (total % 3600) / 60);
+            return L(player, "time.ms", total / 60, total % 60);
         }
 
         private Dictionary<string, string> BuildEffectTemplateValues(BasePlayer player, ActiveDrug active)
@@ -2233,8 +2617,8 @@ namespace Oxide.Plugins
             return new Dictionary<string, string>
             {
                 ["drug_name"] = EffectDisplayName(active),
-                ["quality_name"] = QualityName(active.Quality),
-                ["remaining_time"] = FormatDuration(active.Remaining),
+                ["quality_name"] = QualityName(player, active.Quality),
+                ["remaining_time"] = FormatDuration(player, active.Remaining),
                 ["remaining_seconds"] = Math.Ceiling(active.Remaining).ToString(CultureInfo.InvariantCulture),
                 ["max_health_before"] = before.ToString("0.##", CultureInfo.InvariantCulture),
                 ["max_health_after"] = after.ToString("0.##", CultureInfo.InvariantCulture),
@@ -2243,32 +2627,36 @@ namespace Oxide.Plugins
             };
         }
 
-        private string DrugFacts(string itemId)
+        private string DrugFacts(BasePlayer player, string itemId)
         {
             if (smokingByItemId.TryGetValue(itemId, out var smoke))
             {
-                return $"每口立即回血 {smoke.HealPerPuff.ToString("0", CultureInfo.InvariantCulture)}，每根 {smoke.PuffsPerItem} 口；右键抽一口，间隔 {smoke.PuffIntervalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} 秒；眩晕 {smoke.DizzinessSeconds.ToString("0.#", CultureInfo.InvariantCulture)} 秒，期间不能攻击。满血不消耗；不能修理或装备给动物。";
+                return L(player, "facts.smoke",
+                    smoke.HealPerPuff.ToString("0", CultureInfo.InvariantCulture),
+                    smoke.PuffsPerItem,
+                    smoke.PuffIntervalSeconds.ToString("0.#", CultureInfo.InvariantCulture),
+                    smoke.DizzinessSeconds.ToString("0.#", CultureInfo.InvariantCulture));
             }
             if (!drugsByItemId.TryGetValue(itemId, out var drug)) return "";
             int sec = drug.DurationSeconds;
             string duration = sec % 3600 == 0
-                ? (sec / 3600).ToString(CultureInfo.InvariantCulture) + " 小时"
-                : (sec / 60f).ToString("0.#", CultureInfo.InvariantCulture) + " 分钟";
+                ? L(player, "time.hours", (sec / 3600).ToString(CultureInfo.InvariantCulture))
+                : L(player, "time.minutes", (sec / 60f).ToString("0.#", CultureInfo.InvariantCulture));
             var facts = new List<string>();
             foreach (var ef in drug.Effects)
             {
                 switch (ef.EffectKind)
                 {
-                    case "sleep_bag_cooldown": facts.Add("自己的睡袋和床无冷却"); break;
-                    case "max_health": facts.Add($"生命上限 {ef.NumericValue.ToString("0.##", CultureInfo.InvariantCulture)}，不补血"); break;
-                    case "underwater_breathing": facts.Add("水下自由呼吸，不占氧气罐装备位"); break;
-                    case "durability": facts.Add($"使用耐久减耗 {(ef.NumericValue * 100f).ToString("0.#", CultureInfo.InvariantCulture)}%"); break;
-                    case "durability_repair": facts.Add($"每5秒修复当前手持装备可恢复上限的 {(ef.NumericValue * 100f).ToString("0.#", CultureInfo.InvariantCulture)}%（排除0耐久）"); break;
-                    case "night_vision": facts.Add(ef.Mode == "green_daylight" ? "个人白天＋绿色滤镜" : "个人白天"); break;
+                    case "sleep_bag_cooldown": facts.Add(L(player, "facts.sleep_bag")); break;
+                    case "max_health": facts.Add(L(player, "facts.max_health", ef.NumericValue.ToString("0.##", CultureInfo.InvariantCulture))); break;
+                    case "underwater_breathing": facts.Add(L(player, "facts.breath")); break;
+                    case "durability": facts.Add(L(player, "facts.durability", (ef.NumericValue * 100f).ToString("0.#", CultureInfo.InvariantCulture))); break;
+                    case "durability_repair": facts.Add(L(player, "facts.durability_repair", (ef.NumericValue * 100f).ToString("0.#", CultureInfo.InvariantCulture))); break;
+                    case "night_vision": facts.Add(L(player, ef.Mode == "green_daylight" ? "facts.night_green" : "facts.night_clear")); break;
                 }
             }
-            facts.Add($"持续 {duration}（在线计时）");
-            return string.Join("；", facts);
+            facts.Add(L(player, "facts.duration", duration));
+            return string.Join(L(player, "facts.sep"), facts);
         }
 
         // --- Harmony Patches for Effects ---
@@ -2621,7 +3009,7 @@ namespace Oxide.Plugins
             ui.Add(new CuiButton
             {
                 Button = { Command = "zao.buff.open", Color = "0.20 0.31 0.22 0.95" },
-                Text = { Text = "药效", FontSize = 14, Align = TextAnchor.MiddleCenter },
+                Text = { Text = L(player, "ui.buff_btn"), FontSize = 14, Align = TextAnchor.MiddleCenter },
                 RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "255 -360", OffsetMax = "340 -326" }
             }, "Inventory", BuffButtonUi);
             CuiHelper.AddUi(player, ui);
@@ -2631,19 +3019,21 @@ namespace Oxide.Plugins
         {
             string summary = "";
             if (uiProfilesById.TryGetValue(active.UiProfile, out var prof) && !string.IsNullOrEmpty(prof.SummaryKey))
-                summary = Msg(prof.SummaryKey, BuildEffectTemplateValues(player, active));
+                summary = Msg(player, prof.SummaryKey, BuildEffectTemplateValues(player, active));
             if (active.GroupId == "night_vision" && active.VisionMode == "green_daylight")
-                summary += "，绿色滤镜";
+                summary += L(player, "ui.green_filter");
             if (active.GroupId == "life_boost")
-                summary = "生命上限 " + player.MaxHealth().ToString("0.##", CultureInfo.InvariantCulture);
+                summary = L(player, "ui.max_hp_row", player.MaxHealth().ToString("0.##", CultureInfo.InvariantCulture));
             if (active.GroupId == "durability")
             {
-                summary = $"耐久减耗 {(active.DurabilityReduction * 100f).ToString("0.#", CultureInfo.InvariantCulture)}%" +
-                    (active.DurabilityRepairFraction > 0f
-                        ? $"；每5秒修复可恢复上限的 {(active.DurabilityRepairFraction * 100f).ToString("0.#", CultureInfo.InvariantCulture)}%"
-                        : "") + "\n仅指定手持装备；华子、猫爪除外";
+                string repairPart = active.DurabilityRepairFraction > 0f
+                    ? L(player, "ui.durability_repair_part", (active.DurabilityRepairFraction * 100f).ToString("0.#", CultureInfo.InvariantCulture))
+                    : "";
+                summary = L(player, "ui.durability_row",
+                    (active.DurabilityReduction * 100f).ToString("0.#", CultureInfo.InvariantCulture),
+                    repairPart);
             }
-            return $"{EffectDisplayName(active)}\n剩余 {FormatDuration(active.Remaining)}\n{summary}";
+            return L(player, "ui.row_fmt", EffectDisplayName(active), FormatDuration(player, active.Remaining), summary);
         }
 
         private void ShowEffectPanel(BasePlayer player)
@@ -2684,9 +3074,9 @@ namespace Oxide.Plugins
                 CursorEnabled = false
             }, "Inventory", BuffPanelUi);
 
-            ui.Add(new CuiLabel { Text = { Text = "化学极乐 · 当前药效", FontSize = 20, Align = TextAnchor.MiddleLeft }, RectTransform = { AnchorMin = "0.035 0.90", AnchorMax = "0.8 0.99" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = "0.3 0.15 0.15 1" }, Text = { Text = "关闭", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.83 0.925", AnchorMax = "0.97 0.98" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.book 0", Color = "0.2 0.3 0.23 1" }, Text = { Text = "药品说明", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.63 0.925", AnchorMax = "0.81 0.98" } }, BuffPanelUi);
+            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.buff_title"), FontSize = 20, Align = TextAnchor.MiddleLeft }, RectTransform = { AnchorMin = "0.035 0.90", AnchorMax = "0.8 0.99" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = "0.3 0.15 0.15 1" }, Text = { Text = L(player, "ui.close"), FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.83 0.925", AnchorMax = "0.97 0.98" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.book 0", Color = "0.2 0.3 0.23 1" }, Text = { Text = L(player, "ui.book_btn"), FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.63 0.925", AnchorMax = "0.81 0.98" } }, BuffPanelUi);
 
             const int rowHeight = 92;
             int contentHeight = Math.Max(375, ordered.Count * rowHeight);
@@ -2713,7 +3103,7 @@ namespace Oxide.Plugins
 
             if (ordered.Count == 0)
             {
-                ui.Add(new CuiLabel { Text = { Text = "当前没有药效。", FontSize = 18, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.1 0.3", AnchorMax = "0.9 0.8" } }, BuffPanelUi);
+                ui.Add(new CuiLabel { Text = { Text = L(player, "ui.no_buffs"), FontSize = 18, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.1 0.3", AnchorMax = "0.9 0.8" } }, BuffPanelUi);
             }
 
             for (int i = 0; i < ordered.Count; i++)
@@ -2734,13 +3124,13 @@ namespace Oxide.Plugins
                     ui.Add(new CuiButton
                     {
                         Button = { Command = "zao.buff.cancel " + active.InstanceId, Color = "0.45 0.20 0.18 1" },
-                        Text = { Text = "结束（不退药）", FontSize = 12, Align = TextAnchor.MiddleCenter },
+                        Text = { Text = L(player, "ui.cancel_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter },
                         RectTransform = { AnchorMin = "0.80 0.3", AnchorMax = "0.98 0.75" }
                     }, rowName);
                 }
             }
 
-            ui.Add(new CuiLabel { Text = { Text = "离线暂停，普通死亡保留", FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.20 0.025", AnchorMax = "0.80 0.09" } }, BuffPanelUi);
+            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.footer_short"), FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.20 0.025", AnchorMax = "0.80 0.09" } }, BuffPanelUi);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -2755,10 +3145,10 @@ namespace Oxide.Plugins
                 CursorEnabled = false
             }, "Inventory", BuffConfirmUi);
             var values = BuildEffectTemplateValues(player, active);
-            ui.Add(new CuiLabel { Text = { Text = Msg(prof.CancelTitleKey, values), FontSize = 20, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.04 0.75", AnchorMax = "0.96 0.96" } }, BuffConfirmUi);
-            ui.Add(new CuiLabel { Text = { Text = Msg(prof.CancelBodyKey, values), FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.06 0.25", AnchorMax = "0.94 0.76" } }, BuffConfirmUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.confirm " + active.InstanceId, Color = "0.45 0.16 0.13 1" }, Text = { Text = "确认结束", FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.15 0.06", AnchorMax = "0.45 0.22" } }, BuffConfirmUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.dismiss", Color = "0.2 0.32 0.24 1" }, Text = { Text = "保留药效", FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.55 0.06", AnchorMax = "0.85 0.22" } }, BuffConfirmUi);
+            ui.Add(new CuiLabel { Text = { Text = Msg(player, prof.CancelTitleKey, values), FontSize = 20, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.04 0.75", AnchorMax = "0.96 0.96" } }, BuffConfirmUi);
+            ui.Add(new CuiLabel { Text = { Text = Msg(player, prof.CancelBodyKey, values), FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.06 0.25", AnchorMax = "0.94 0.76" } }, BuffConfirmUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.confirm " + active.InstanceId, Color = "0.45 0.16 0.13 1" }, Text = { Text = L(player, "ui.confirm_end"), FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.15 0.06", AnchorMax = "0.45 0.22" } }, BuffConfirmUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.dismiss", Color = "0.2 0.32 0.24 1" }, Text = { Text = L(player, "ui.keep_effect"), FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.55 0.06", AnchorMax = "0.85 0.22" } }, BuffConfirmUi);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -2781,10 +3171,10 @@ namespace Oxide.Plugins
                 RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-325 -260", OffsetMax = "325 260" },
                 CursorEnabled = false
             }, "Inventory", BuffPanelUi);
-            ui.Add(new CuiLabel { Text = { Text = "化学极乐 · 药品说明", FontSize = 20, Align = TextAnchor.MiddleLeft }, RectTransform = { AnchorMin = "0.03 0.90", AnchorMax = "0.43 0.99" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = "0.2 0.3 0.23 1" }, Text = { Text = "采集与装备", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.44 0.925", AnchorMax = "0.63 0.98" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.open", Color = "0.2 0.3 0.23 1" }, Text = { Text = "当前药效", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.65 0.925", AnchorMax = "0.82 0.98" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = "0.3 0.15 0.15 1" }, Text = { Text = "关闭", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.84 0.925", AnchorMax = "0.97 0.98" } }, BuffPanelUi);
+            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.book_title"), FontSize = 20, Align = TextAnchor.MiddleLeft }, RectTransform = { AnchorMin = "0.03 0.90", AnchorMax = "0.43 0.99" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = "0.2 0.3 0.23 1" }, Text = { Text = L(player, "ui.lists_btn"), FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.44 0.925", AnchorMax = "0.63 0.98" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.open", Color = "0.2 0.3 0.23 1" }, Text = { Text = L(player, "ui.active_btn"), FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.65 0.925", AnchorMax = "0.82 0.98" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = "0.3 0.15 0.15 1" }, Text = { Text = L(player, "ui.close"), FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.84 0.925", AnchorMax = "0.97 0.98" } }, BuffPanelUi);
 
             for (int i = 0; i < Math.Min(perPage, variants.Count - page * perPage); i++)
             {
@@ -2799,28 +3189,28 @@ namespace Oxide.Plugins
                 }, BuffPanelUi, rowName);
                 AddItemIcon(ui, rowName, def, new CuiRectTransformComponent { AnchorMin = "0.015 0.68", AnchorMax = "0.10 0.95" });
                 ui.Add(new CuiLabel { Text = { Text = def.DisplayName, FontSize = 15, Align = TextAnchor.MiddleLeft }, RectTransform = { AnchorMin = "0.12 0.67", AnchorMax = "0.98 0.97" } }, rowName);
-                ui.Add(new CuiLabel { Text = { Text = $"{DrugFacts(drug.ItemId)}\n{Msg(def.DescriptionKey)}", FontSize = 13, Align = TextAnchor.UpperLeft }, RectTransform = { AnchorMin = "0.03 0.06", AnchorMax = "0.97 0.64" } }, rowName);
+                ui.Add(new CuiLabel { Text = { Text = $"{DrugFacts(player, drug.ItemId)}\n{Msg(player, def.DescriptionKey)}", FontSize = 13, Align = TextAnchor.UpperLeft }, RectTransform = { AnchorMin = "0.03 0.06", AnchorMax = "0.97 0.64" } }, rowName);
             }
 
             ui.Add(new CuiLabel { Text = { Text = $"{page + 1} / {maxPage + 1}", FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.20 0.015", AnchorMax = "0.80 0.085" } }, BuffPanelUi);
-            ui.Add(new CuiLabel { Text = { Text = "离线暂停，普通死亡保留；同档刷新，更强替换，不叠加。", FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.03 0.09", AnchorMax = "0.97 0.125" } }, BuffPanelUi);
+            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.footer_full"), FontSize = 11, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.03 0.09", AnchorMax = "0.97 0.125" } }, BuffPanelUi);
             if (page > 0)
-                ui.Add(new CuiButton { Button = { Command = "zao.buff.book " + (page - 1), Color = "0.25 0.3 0.25 1" }, Text = { Text = "上一页", FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.03 0.025", AnchorMax = "0.18 0.08" } }, BuffPanelUi);
+                ui.Add(new CuiButton { Button = { Command = "zao.buff.book " + (page - 1), Color = "0.25 0.3 0.25 1" }, Text = { Text = L(player, "ui.prev"), FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.03 0.025", AnchorMax = "0.18 0.08" } }, BuffPanelUi);
             if (page < maxPage)
-                ui.Add(new CuiButton { Button = { Command = "zao.buff.book " + (page + 1), Color = "0.25 0.3 0.25 1" }, Text = { Text = "下一页", FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.82 0.025", AnchorMax = "0.97 0.08" } }, BuffPanelUi);
+                ui.Add(new CuiButton { Button = { Command = "zao.buff.book " + (page + 1), Color = "0.25 0.3 0.25 1" }, Text = { Text = L(player, "ui.next"), FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.82 0.025", AnchorMax = "0.97 0.08" } }, BuffPanelUi);
             CuiHelper.AddUi(player, ui);
         }
 
-        private static string OrganTargetDisplayName(string prefab)
+        private string OrganTargetDisplayName(BasePlayer player, string prefab)
         {
-            if (string.IsNullOrEmpty(prefab)) return "其他目标";
+            if (string.IsNullOrEmpty(prefab)) return L(player, "target.other");
             if (prefab.IndexOf("scientist", StringComparison.OrdinalIgnoreCase) >= 0)
-                return prefab.IndexOf("heavy", StringComparison.OrdinalIgnoreCase) >= 0 ? "重装科学家（指定类型）" : "普通科学家（指定类型）";
+                return L(player, prefab.IndexOf("heavy", StringComparison.OrdinalIgnoreCase) >= 0 ? "target.heavy_scientist" : "target.scientist");
             int slash = prefab.LastIndexOf('/');
             string file = slash >= 0 ? prefab.Substring(slash + 1) : prefab;
             int dot = file.IndexOf('.');
-            string key = dot > 0 ? file.Substring(0, dot) : file;
-            return OrganTargetNames.TryGetValue(key, out string name) ? name : "其他目标";
+            string key = (dot > 0 ? file.Substring(0, dot) : file).ToLowerInvariant();
+            return KnownOrganTargets.Contains(key) ? L(player, "target." + key) : L(player, "target.other");
         }
 
         private void ShowEffectLists(BasePlayer player, bool showTargets)
@@ -2831,7 +3221,11 @@ namespace Oxide.Plugins
                 foreach (var ot in organTargetsByPrefab.Values)
                 {
                     string heartName = itemsById.TryGetValue(ot.HeartItemId, out var hd) ? hd.DisplayName : ot.HeartItemId;
-                    lines.Add($"{OrganTargetDisplayName(ot.TargetPrefab)}{(ot.AdultOnly ? "（仅成年）" : "")} · {heartName} · {ot.RequiredHits}次命中");
+                    lines.Add(L(player, "ui.hits_fmt",
+                        OrganTargetDisplayName(player, ot.TargetPrefab),
+                        ot.AdultOnly ? L(player, "ui.adult_only") : "",
+                        heartName,
+                        ot.RequiredHits));
                 }
             }
             else
@@ -2840,20 +3234,20 @@ namespace Oxide.Plugins
                 {
                     var def = ItemManager.FindItemDefinition(dt.NativeShortname);
                     if (def == null) continue;
-                    lines.Add($"{def.displayName.english} · {(dt.ReduceWear ? "减耗" : "")}{(dt.AllowRepair ? " / 修复" : "")}");
+                    lines.Add($"{def.displayName.english} · {(dt.ReduceWear ? L(player, "ui.wear_reduce") : "")}{(dt.AllowRepair ? L(player, "ui.wear_repair") : "")}");
                 }
             }
             lines = lines.Distinct().OrderBy(l => l, StringComparer.Ordinal).ToList();
-            if (lines.Count == 0) lines.Add(showTargets ? "当前没有开放的采集目标。" : "当前没有适用装备。");
+            if (lines.Count == 0) lines.Add(L(player, showTargets ? "ui.no_targets" : "ui.no_gear"));
 
             CuiHelper.DestroyUi(player, BuffPanelUi);
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel { Image = { Color = "0.09 0.11 0.10 0.98" }, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-325 -260", OffsetMax = "325 260" } }, "Inventory", BuffPanelUi);
-            ui.Add(new CuiLabel { Text = { Text = showTargets ? "猫爪采集目标" : "502胶水适用装备", FontSize = 20, Align = TextAnchor.MiddleLeft }, RectTransform = { AnchorMin = "0.03 0.90", AnchorMax = "0.53 0.99" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.book 0", Color = "0.2 0.3 0.23 1" }, Text = { Text = "药品说明", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.65 0.925", AnchorMax = "0.82 0.98" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = "0.3 0.15 0.15 1" }, Text = { Text = "关闭", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.84 0.925", AnchorMax = "0.97 0.98" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = showTargets ? "0.2 0.3 0.23 1" : "0.26 0.42 0.32 1" }, Text = { Text = "胶水装备", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.03 0.82", AnchorMax = "0.26 0.88" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists targets", Color = showTargets ? "0.26 0.42 0.32 1" : "0.2 0.3 0.23 1" }, Text = { Text = "猫爪目标", FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.28 0.82", AnchorMax = "0.51 0.88" } }, BuffPanelUi);
+            ui.Add(new CuiLabel { Text = { Text = L(player, showTargets ? "ui.list_targets_title" : "ui.list_gear_title"), FontSize = 20, Align = TextAnchor.MiddleLeft }, RectTransform = { AnchorMin = "0.03 0.90", AnchorMax = "0.53 0.99" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.book 0", Color = "0.2 0.3 0.23 1" }, Text = { Text = L(player, "ui.book_btn"), FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.65 0.925", AnchorMax = "0.82 0.98" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = "0.3 0.15 0.15 1" }, Text = { Text = L(player, "ui.close"), FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.84 0.925", AnchorMax = "0.97 0.98" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = showTargets ? "0.2 0.3 0.23 1" : "0.26 0.42 0.32 1" }, Text = { Text = L(player, "ui.tab_gear"), FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.03 0.82", AnchorMax = "0.26 0.88" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists targets", Color = showTargets ? "0.26 0.42 0.32 1" : "0.2 0.3 0.23 1" }, Text = { Text = L(player, "ui.tab_targets"), FontSize = 14, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.28 0.82", AnchorMax = "0.51 0.88" } }, BuffPanelUi);
 
             int height = Math.Max(355, lines.Count * 24);
             string scroll = BuffPanelUi + ".lists";
@@ -2878,7 +3272,7 @@ namespace Oxide.Plugins
             {
                 ui.Add(new CuiLabel { Text = { Text = lines[i], FontSize = 14, Align = TextAnchor.MiddleLeft }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = $"8 {-24 * (i + 1)}", OffsetMax = $"-8 {-24 * i}" } }, scroll);
             }
-            ui.Add(new CuiLabel { Text = { Text = showTargets ? "受 PVE 或财产保护的目标不能采集。" : "仅作用于当前手持装备；修复仅限至纯，不修0耐久或损失的耐久上限。", FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.03 0.015", AnchorMax = "0.97 0.10" } }, BuffPanelUi);
+            ui.Add(new CuiLabel { Text = { Text = L(player, showTargets ? "ui.targets_footer" : "ui.gear_footer"), FontSize = 12, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = "0.03 0.015", AnchorMax = "0.97 0.10" } }, BuffPanelUi);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -3088,7 +3482,7 @@ namespace Oxide.Plugins
             {
                 Button = { Command = "zao.craft open", Color = "0.23 0.4 0.3 0.95" },
                 RectTransform = { AnchorMin = "0.025 0.88", AnchorMax = "0.025 0.88", OffsetMin = "0 0", OffsetMax = "132 26" },
-                Text = { Text = "化学极乐", FontSize = 16, Align = TextAnchor.MiddleCenter }
+                Text = { Text = L(player, "ui.craft_entry"), FontSize = 15, Align = TextAnchor.MiddleCenter }
             }, "Overlay", CraftEntryUi);
             CuiHelper.AddUi(player, ui);
         }
@@ -3130,7 +3524,7 @@ namespace Oxide.Plugins
                 {
                     if (station.IsOn())
                     {
-                        Notice(player, "调制台正在调制，请先停止。");
+                        Notice(player, L(player, "notice.table_running"));
                         return;
                     }
                     if (action == "fill") CraftFill(player, station, recipe, maximum);
@@ -3139,7 +3533,7 @@ namespace Oxide.Plugins
                 catch (Exception ex)
                 {
                     PrintError("合成操作失败：" + ex.Message);
-                    Notice(player, "操作失败，已恢复材料。");
+                    Notice(player, L(player, "notice.craft_failed"));
                 }
                 finally
                 {
@@ -3175,8 +3569,8 @@ namespace Oxide.Plugins
                 RectTransform = { AnchorMin = "0.025 0.52", AnchorMax = "0.635 0.52", OffsetMin = "0 0", OffsetMax = "0 280" }
             }, "Overlay", CraftUi);
 
-            AddCraftText(ui, CraftUi, "化学极乐  <color=#9AAFA2>吃枣药丸</color>", MakeRect("0 0", "1 0", "12 250", "-65 275"), 17);
-            AddCraftButton(ui, CraftUi, "关闭", "zao.craft close", MakeRect("1 0", "1 0", "-58 250", "-12 273"));
+            AddCraftText(ui, CraftUi, L(player, "ui.craft_header"), MakeRect("0 0", "1 0", "12 250", "-65 275"), 17);
+            AddCraftButton(ui, CraftUi, L(player, "ui.close"), "zao.craft close", MakeRect("1 0", "1 0", "-58 250", "-12 273"));
 
             string familyScroll = CraftUi + ".families";
             AddCraftScroll(ui, familyScroll, MakeRect("0 0", "0 0", "12 10", "148 242"), Math.Max(232, orderedFamilies.Count * 25));
@@ -3184,7 +3578,7 @@ namespace Oxide.Plugins
             {
                 string fam = orderedFamilies[n];
                 RecipeDef first = recipesByFamily[fam][0];
-                AddCraftButton(ui, familyScroll, FamilyTitle(fam), "zao.craft select " + first.RecipeId,
+                AddCraftButton(ui, familyScroll, FamilyTitle(player, fam), "zao.craft select " + first.RecipeId,
                     MakeRect("0 1", "1 1", $"0 {-n * 25 - 23}", $"-2 {-n * 25}"), fam == family);
             }
 
@@ -3207,12 +3601,12 @@ namespace Oxide.Plugins
             }
 
             ItemDef product = itemsById[chosen.OutputItemId];
-            string desc = Msg(product.DescriptionKey);
+            string desc = Msg(player, product.DescriptionKey);
             if (string.IsNullOrWhiteSpace(desc)) desc = product.DisplayName;
-            string facts = DrugFacts(chosen.OutputItemId);
+            string facts = DrugFacts(player, chosen.OutputItemId);
             if (!string.IsNullOrWhiteSpace(facts)) desc = facts + "\n" + desc;
             if (drugsByItemId.ContainsKey(chosen.OutputItemId))
-                desc += "\n离线暂停，普通死亡保留；同档刷新，更强替换，不叠加。";
+                desc += "\n" + L(player, "ui.footer_full");
 
             int descHeight = Math.Max(82, desc.Split('\n').Sum(line => Math.Max(1, (line.Length + 27) / 28)) * 17 + 8);
             string descScroll = CraftUi + ".description";
@@ -3220,7 +3614,7 @@ namespace Oxide.Plugins
             AddCraftText(ui, descScroll, desc, MakeRect("0 1", "1 1", $"5 {-descHeight}", "-5 -3"), 12);
 
             string ingredients = string.Join("\n", chosen.Inputs.Select(r => $"{itemsById[r.InputItemId].DisplayName} × {r.Amount}"));
-            AddCraftText(ui, CraftUi, "<color=#9AAFA2>每份材料</color>\n" + ingredients, MakeRect("0 0", "1 0", "160 40", "-100 122"), 11);
+            AddCraftText(ui, CraftUi, L(player, "ui.ingredients_hdr", ingredients), MakeRect("0 0", "1 0", "160 40", "-100 122"), 11);
 
             AddItemIcon(ui, CraftUi, product, MakeRect("1 0", "1 0", "-80 54", "-16 118"));
             ui.Add(new CuiElement
@@ -3233,7 +3627,7 @@ namespace Oxide.Plugins
                     MakeRect("1 0", "1 0", "-80 54", "-16 118")
                 }
             });
-            AddCraftText(ui, CraftUi, "从背包填料", MakeRect("1 0", "1 0", "-82 39", "-12 53"), 10);
+            AddCraftText(ui, CraftUi, L(player, "ui.fill_hint"), MakeRect("1 0", "1 0", "-82 39", "-12 53"), 10);
 
             string actions = CraftUi + ".actions";
             ui.Add(new CuiElement
@@ -3242,10 +3636,10 @@ namespace Oxide.Plugins
                 Parent = CraftUi,
                 Components = { new CuiImageComponent { Color = "0 0 0 0" }, MakeRect("0 0", "1 0", "160 8", "-12 32") }
             });
-            AddCraftButton(ui, actions, "从背包填1份", "zao.craft fill " + selected, MakeRect("0 0", "0.30 1", "0 0", "-4 0"));
-            AddCraftButton(ui, actions, "从背包填最大量", "zao.craft fill " + selected + " max", MakeRect("0.30 0", "0.52 1", "0 0", "-4 0"));
-            AddCraftButton(ui, actions, "合成1份", "zao.craft make " + selected + " 1", MakeRect("0.52 0", "0.74 1", "0 0", "-4 0"), true);
-            AddCraftButton(ui, actions, "合成最大量", "zao.craft make " + selected + " max", MakeRect("0.74 0", "1 1", "0 0", "0 0"), true);
+            AddCraftButton(ui, actions, L(player, "ui.fill_1"), "zao.craft fill " + selected, MakeRect("0 0", "0.30 1", "0 0", "-4 0"));
+            AddCraftButton(ui, actions, L(player, "ui.fill_max"), "zao.craft fill " + selected + " max", MakeRect("0.30 0", "0.52 1", "0 0", "-4 0"));
+            AddCraftButton(ui, actions, L(player, "ui.craft_1"), "zao.craft make " + selected + " 1", MakeRect("0.52 0", "0.74 1", "0 0", "-4 0"), true);
+            AddCraftButton(ui, actions, L(player, "ui.craft_max"), "zao.craft make " + selected + " max", MakeRect("0.74 0", "1 1", "0 0", "0 0"), true);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -3477,7 +3871,7 @@ namespace Oxide.Plugins
         {
             if (!IsRecipeModuleReady(recipe.OutputItemId))
             {
-                Notice(player, "此药暂不能制作，材料未消耗，请联系管理员。");
+                Notice(player, L(player, "notice.recipe_unavailable"));
                 return;
             }
             int possible = ComputeMaxCrafts(recipe.Inputs, station.inventory.itemList);
@@ -3485,7 +3879,7 @@ namespace Oxide.Plugins
             int count = maximum ? Math.Min(possible, (int)Math.Min(int.MaxValue, capBound)) : 1;
             if (possible < count || count == 0)
             {
-                Notice(player, "调制台材料不足，请按配方补齐。");
+                Notice(player, L(player, "notice.no_materials"));
                 return;
             }
 
@@ -3508,14 +3902,14 @@ namespace Oxide.Plugins
                     break;
                 if (!maximum)
                 {
-                    Notice(player, "调制台没有空间容纳成品，请先腾出格子。");
+                    Notice(player, L(player, "notice.no_space_clear"));
                     return;
                 }
             }
 
             if (count == 0)
             {
-                Notice(player, "调制台没有空间容纳成品。");
+                Notice(player, L(player, "notice.no_space"));
                 return;
             }
 
@@ -3523,7 +3917,7 @@ namespace Oxide.Plugins
             var held = ReserveIngredients(station.inventory.itemList, needs);
             CommitCraftLayout(station.inventory, layout, held);
             if (maximum && count < possible)
-                Notice(player, $"已合成 {count} 份；调制台空间不足，余料保留。");
+                Notice(player, L(player, "notice.crafted_partial", count));
         }
 
         private bool PlanCraftFill(ItemContainer station, List<RecipeInputDef> inputs, int count, out Dictionary<string, int> needs, out List<CraftSlot> layout)
@@ -3544,7 +3938,7 @@ namespace Oxide.Plugins
         {
             if (!IsRecipeModuleReady(recipe.OutputItemId))
             {
-                Notice(player, "此配方暂不可用，材料未搬入，请联系管理员。");
+                Notice(player, L(player, "notice.fill_unavailable"));
                 return;
             }
             var backpack = new List<Item>(player.inventory.containerMain.itemList.Count + player.inventory.containerBelt.itemList.Count);
@@ -3555,7 +3949,7 @@ namespace Oxide.Plugins
             int count = maximum ? possible : 1;
             if (possible < count || count == 0)
             {
-                Notice(player, "背包和调制台材料不足，请按配方补齐。");
+                Notice(player, L(player, "notice.fill_no_materials"));
                 return;
             }
 
@@ -3575,7 +3969,7 @@ namespace Oxide.Plugins
 
             if (count == 0 || !PlanCraftFill(station.inventory, recipe.Inputs, count, out needs, out layout))
             {
-                Notice(player, "调制台空间不足，未移动材料。");
+                Notice(player, L(player, "notice.fill_no_space"));
                 return;
             }
 
@@ -3813,7 +4207,7 @@ namespace Oxide.Plugins
 
             if (!TrySplitOneCigarette(player, item, prof))
             {
-                Notice(player, "抽华子需要一个空格放置剩余整根华子；本次未消耗。");
+                Notice(player, L(player, "notice.huazi_need_slot"));
                 return;
             }
 
@@ -3919,9 +4313,9 @@ namespace Oxide.Plugins
 
             string text = prof == null
                 ? ""
-                : $"{def.DisplayName} · 剩余 {SmokingPuffsLeft(active, prof)}/{prof.PuffsPerItem} 口 · 右键抽一口";
-            if (cd > 0) text += (text.Length > 0 ? "\n" : "") + $"再次使用：{cd} 秒";
-            if (dizzy > 0) text += $" · 眩晕，不能攻击：{dizzy} 秒";
+                : L(player, "smoke.hud", def.DisplayName, SmokingPuffsLeft(active, prof), prof.PuffsPerItem);
+            if (cd > 0) text += (text.Length > 0 ? "\n" : "") + L(player, "smoke.cd", cd);
+            if (dizzy > 0) text += L(player, "smoke.dizzy", dizzy);
 
             string key = text + ":" + (dizzy > 0);
             if (smokingUiKeys.TryGetValue(player.userID, out string prior) && prior == key) return;
@@ -3988,7 +4382,7 @@ namespace Oxide.Plugins
 
             if (state.PendingRespawns.ContainsKey(player.userID) || !respawnInProgress.Add(player.userID))
             {
-                Notice(player, "当前不能再次服用重生药，请先完成复活。");
+                Notice(player, L(player, "notice.respawn_busy"));
                 return;
             }
 
@@ -4036,7 +4430,7 @@ namespace Oxide.Plugins
 
                 HitInfo suicideHit = new HitInfo(player, player, Rust.DamageType.Suicide, 1f);
                 pendingRespawnHits[player.userID] = suicideHit;
-                Notice(player, Msg(prof.UseMessageKey));
+                Notice(player, Msg(player, prof.UseMessageKey));
 
                 try { player.Die(suicideHit); }
                 catch (Exception ex) { PrintWarning("重生药触发死亡异常：" + ex.Message); }
@@ -4057,7 +4451,7 @@ namespace Oxide.Plugins
                         state.PendingRespawnRefunds[player.userID] = medicine;
                     }
                     stateDirty = true;
-                    Notice(player, "死亡被阻止，重生药已退回；背包满时将在腾出空格后自动补发。");
+                    Notice(player, L(player, "notice.respawn_blocked"));
                 }
             }
             finally
@@ -4121,7 +4515,7 @@ namespace Oxide.Plugins
             player.metabolism.MarkNeedsFullSnapshot();
             player.SendNetworkUpdate();
             if (respawnByItemId.TryGetValue(pending.ItemId, out var prof))
-                Notice(player, Msg(prof.RespawnMessageKey));
+                Notice(player, Msg(player, prof.RespawnMessageKey));
         }
 
         private void HandleRespawnOnConnect(BasePlayer player)
@@ -4147,7 +4541,7 @@ namespace Oxide.Plugins
             {
                 state.PendingRespawnRefunds.Remove(player.userID);
                 stateDirty = true;
-                Notice(player, "已补发之前退回的重生药。");
+                Notice(player, L(player, "notice.respawn_refunded"));
             }
             else
             {
@@ -4303,7 +4697,7 @@ namespace Oxide.Plugins
             {
                 if (plant.Genes == null)
                 {
-                    Notice(player, "植物基因暂无法读取，本次未结算药基。");
+                    Notice(player, L(player, "notice.plant_no_genes"));
                     return;
                 }
                 int hCount = plant.Genes.GetGeneTypeCount(GrowableGenetics.GeneType.Hardiness);
@@ -4313,7 +4707,7 @@ namespace Oxide.Plugins
             }
             else if (!IsNaturalEntity(plant))
             {
-                Notice(player, "该株种植来源尚未确认；重新种下的新植株可正常产药基。");
+                Notice(player, L(player, "notice.plant_untracked"));
                 return;
             }
 
@@ -4578,7 +4972,7 @@ namespace Oxide.Plugins
             finally { applyingCatClawWear = false; }
 
             string heartName = itemsById.TryGetValue(rule.HeartItemId, out var hd) ? hd.DisplayName : rule.HeartItemId;
-            Notice(attacker, $"{heartName}：{prog.Hits}/{rule.RequiredHits}");
+            Notice(attacker, L(attacker, "organ.progress", heartName, prog.Hits, rule.RequiredHits));
 
             if (prog.Hits < rule.RequiredHits) return;
             if (!settledOrganEntities.Add(targetId)) return;
@@ -5042,7 +5436,7 @@ namespace Oxide.Plugins
             BasePlayer player = arg.Player();
             if (player == null)
             {
-                arg.ReplyWith("zao.test 仅限游戏内管理员使用；查看运行状态请用 zao.status。");
+                arg.ReplyWith("zao.test is in-game admin only; use zao.status for server status.");
                 return;
             }
             string[] args = arg.Args == null ? Array.Empty<string>() : arg.Args.Select(v => v.ToString()).ToArray();
@@ -5072,7 +5466,7 @@ namespace Oxide.Plugins
             if (caller == null && arg.Connection != null && arg.Connection.authLevel < 2) return;
             if (!configValid || !coreStarted)
             {
-                arg.ReplyWith("ZaoPills 尚未初始化。");
+                arg.ReplyWith("ZaoPills is not initialized yet.");
                 return;
             }
             if (arg.GetString(0, "") == "reload")
@@ -5107,12 +5501,12 @@ namespace Oxide.Plugins
         {
             if (player == null || !player.IsAdmin)
             {
-                if (player != null) Notice(player, "仅管理员可使用该命令。");
+                if (player != null) Notice(player, L(player, "admin.only"));
                 return;
             }
             if (!configValid)
             {
-                Notice(player, "当前没有有效配置，管理员发放关闭。");
+                Notice(player, L(player, "admin.no_config"));
                 return;
             }
 
@@ -5121,7 +5515,7 @@ namespace Oxide.Plugins
             {
                 var lines = itemsById.Values
                     .OrderBy(i => i.ItemId, StringComparer.Ordinal)
-                    .Select(i => $"{i.ItemId}：{i.DisplayName}")
+                    .Select(i => $"{i.ItemId}: {i.DisplayName}")
                     .ToList();
                 for (int i = 0; i < lines.Count; i += 9)
                     Notice(player, string.Join("\n", lines.Skip(i).Take(9)));
@@ -5135,7 +5529,7 @@ namespace Oxide.Plugins
                 if (args.Length < 2 || args.Length > 3 || !itemsById.ContainsKey(args[1]) ||
                     (args.Length == 3 && (!int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out amount) || amount < 1 || amount > 2000)))
                 {
-                    Notice(player, "用法：/zaotest give <item_id> [数量1-2000]，物品ID见 /zaotest list。");
+                    Notice(player, L(player, "admin.give_usage"));
                     return;
                 }
                 grants[args[1]] = amount;
@@ -5145,7 +5539,7 @@ namespace Oxide.Plugins
                 string kind = args.Length > 1 ? args[1].ToLowerInvariant() : "materials";
                 if (args.Length > 2 || (kind != "materials" && kind != "drugs"))
                 {
-                    Notice(player, "用法：/zaotest kit materials 或 /zaotest kit drugs。");
+                    Notice(player, L(player, "admin.kit_usage"));
                     return;
                 }
                 if (kind == "drugs")
@@ -5173,7 +5567,7 @@ namespace Oxide.Plugins
             }
             else
             {
-                Notice(player, "/zaotest list\n/zaotest give <item_id> [数量]\n/zaotest kit materials（默认）\n/zaotest kit drugs");
+                Notice(player, L(player, "admin.help"));
                 return;
             }
 
@@ -5184,7 +5578,7 @@ namespace Oxide.Plugins
         {
             if (!player.IsConnected || player.IsDead() || player.IsWounded() || player.inventory == null)
             {
-                Notice(player, "请在存活且可操作背包时领取物品。");
+                Notice(player, L(player, "admin.need_alive"));
                 return;
             }
 
@@ -5207,12 +5601,12 @@ namespace Oxide.Plugins
                     {
                         if (freeSlots.Count == 0)
                         {
-                            Notice(player, "背包空格不足，本次未发放；请清理背包后重试。");
+                            Notice(player, L(player, "admin.no_space"));
                             return;
                         }
                         int chunk = Math.Min(left, limit);
                         Item item = CreateCustomItem(kv.Key, chunk);
-                        if (item == null) throw new InvalidOperationException("物品创建失败：" + kv.Key);
+                        if (item == null) throw new InvalidOperationException(L(player, "admin.create_fail", kv.Key));
                         var slot = freeSlots.Dequeue();
                         planned.Add(Tuple.Create(item, slot.Item1, slot.Item2));
                         left -= chunk;
@@ -5222,9 +5616,9 @@ namespace Oxide.Plugins
                 foreach (var entry in planned)
                 {
                     if (!entry.Item1.MoveToContainer(entry.Item2, entry.Item3, false, false, player, false))
-                        throw new InvalidOperationException("背包拒绝物品放入，本次已撤回。");
+                        throw new InvalidOperationException(L(player, "admin.bag_reject"));
                 }
-                Notice(player, $"已发放 {planned.Count} 格物品。");
+                Notice(player, L(player, "admin.granted", planned.Count));
                 planned.Clear();
             }
             catch (Exception ex)

@@ -1,14 +1,14 @@
 message_key,text
-plant_base.q1.description,配方须使用指定品质药基。野外取得粗制药基，高品质通过种植取得。
-plant_base.q2.description,配方须使用指定品质药基。野外取得粗制药基，高品质通过种植取得。
-plant_base.q3.description,配方须使用指定品质药基。野外取得粗制药基，高品质通过种植取得。
-plant_base.q4.description,配方须使用指定品质药基。野外取得粗制药基，高品质通过种植取得。
-mineral_powder.description,挖矿、拾取自然散矿或搜刮指定箱子取得的制药原料。
-bio_concentrate.description,刨取可采集的动物或战斗 NPC 尸体、剖鱼或搜刮指定箱子取得。
-blue_algae.description,成功解开浮标下水箱时有机会取得，用于液态氧。
-ordinary_heart.description,用猫爪采集器从可采集目标取得，用于蓝色中药丸。
-strong_heart.description,用猫爪采集器从强韧目标取得，用于蓝色大药丸。
-cat_claw.description,活体采集刀。普通/强韧心脏需3/6次有效命中；每次耗1耐久，5分钟未命中清空进度。不能采集受保护目标。药品说明 → 采集与装备可查看目标。
+plant_base.q1.description,指定品质药基。野外采粗制，种植得高品质。
+plant_base.q2.description,指定品质药基。野外采粗制，种植得高品质。
+plant_base.q3.description,指定品质药基。野外采粗制，种植得高品质。
+plant_base.q4.description,指定品质药基。野外采粗制，种植得高品质。
+mineral_powder.description,挖矿、捡地面散矿或开箱取得的制药原料。
+bio_concentrate.description,刨动物/NPC 尸体、剖鱼或开箱取得的制药原料。
+blue_algae.description,解开浮标水下箱有机会取得，用于液态氧。
+ordinary_heart.description,用猫爪采集器活体采得，用于蓝色中药丸。
+strong_heart.description,用猫爪采集器从强韧目标活体采得，用于蓝色大药丸。
+cat_claw.description,活体采集刀。普通/强韧心脏需 3/6 次命中，每次耗 1 耐久，5 分钟未命中清零。受保护目标不可采（目标见「采集与装备」）。
 night_vision.q1.description,喝完了 天亮了 怎么还绿成这样啊。。。 保留天气。
 night_vision.q2.description,太阳还没上班 我已经开始刨桶了 怎么还是绿的啊 保留天气。
 night_vision.q3.description,刚才明明还是晚上的 这下可以继续干活了喵 保留天气。
@@ -16,59 +16,59 @@ night_vision.q4.description,天黑了？本喵这里还是白天啊 那就再刨
 deep_breath.q1.description,刚下水就想回家？箱子都在下面了 本喵可舍不得
 deep_breath.q3.description,氧气罐放家里了 背包倒是没忘 这次就挺舒服的喵
 deep_breath.q4.description,下去之前说拿个箱子就上来 结果越捡越不想回家
-blue_small.q1.description,血条长了 里面还是空的。。。本喵还得找根华子 蓝色药丸先比较规格，再比较品质。
-blue_small.q2.description,我只是出来刨个桶 怎么又被打了啊 蓝色药丸先比较规格，再比较品质。
-blue_small.q3.description,刨桶 刨矿 刨完再去打个猎 我今天也挺忙的 蓝色药丸先比较规格，再比较品质。
-blue_small.q4.description,出门的时候说捡点垃圾就回来 结果又玩了一整天 蓝色药丸先比较规格，再比较品质。
-blue_mid.q1.description,熊啊 你先别跑 我跟你商量点掏心窝子的事 蓝色药丸先比较规格，再比较品质。
-blue_mid.q2.description,小猫咪也算生物吧 那血条长一点很正常对吧 蓝色药丸先比较规格，再比较品质。
-blue_mid.q3.description,一边挨打 一边掏心 我觉得这个安排挺合理的 蓝色药丸先比较规格，再比较品质。
-blue_mid.q4.description,出门时揣了把刀 回家时揣了颗心 玩得还是挺开心的 蓝色药丸先比较规格，再比较品质。
-blue_large.q1.description,科学家刚才说我不自量力？好好好 你接着打 蓝色药丸先比较规格，再比较品质。
-blue_large.q2.description,科学家还在开枪 我已经开始研究他的心脏了 蓝色药丸先比较规格，再比较品质。
-blue_large.q3.description,上油井之前说好只拿箱子的 怎么又惦记起科学家的心了 蓝色药丸先比较规格，再比较品质。
-blue_large.q4.description,这次准备得灰常充分 先上去看看 再说 蓝色药丸先比较规格，再比较品质。
-blue_giant.description,我可真是一只聪明的猫 现在应该没那么容易挂了吧 蓝色药丸先比较规格，再比较品质。不能合成。
+blue_small.q1.description,血条长了 里面还是空的。。。本喵还得找根华子
+blue_small.q2.description,我只是出来刨个桶 怎么又被打了啊
+blue_small.q3.description,刨桶 刨矿 刨完再去打个猎 我今天也挺忙的
+blue_small.q4.description,出门的时候说捡点垃圾就回来 结果又玩了一整天
+blue_mid.q1.description,熊啊 你先别跑 我跟你商量点掏心窝子的事
+blue_mid.q2.description,小猫咪也算生物吧 那血条长一点很正常对吧
+blue_mid.q3.description,一边挨打 一边掏心 我觉得这个安排挺合理的
+blue_mid.q4.description,出门时揣了把刀 回家时揣了颗心 玩得还是挺开心的
+blue_large.q1.description,科学家刚才说我不自量力？好好好 你接着打
+blue_large.q2.description,科学家还在开枪 我已经开始研究他的心脏了
+blue_large.q3.description,上油井之前说好只拿箱子的 怎么又惦记起科学家的心了
+blue_large.q4.description,这次准备得灰常充分 先上去看看 再说
+blue_giant.description,我可真是一只聪明的猫 现在应该没那么容易挂了吧 不能合成。
 night.summary,个人白天视野
 breath.summary,水下自由呼吸
 life.summary,生命强化
 life.cancel_title,结束生命强化？
-life.cancel_body,生命上限将从{max_health_before}回落至{max_health_after}；当前生命{current_health}将变为{health_after_cancel}。已消费药品和剩余时间不退还。
-breath.warning60,液态氧药效将在60秒后结束，请准备上浮或使用氧气罐。
-breath.warning15,液态氧药效将在15秒后结束！
+life.cancel_body,生命上限将从 {max_health_before} 回落至 {max_health_after}；当前血量 {current_health} 将变为 {health_after_cancel}。不退药，不退时间。
+breath.warning60,液态氧还有 60 秒结束，请准备上浮或换氧气罐。
+breath.warning15,液态氧还有 15 秒结束！
 ui.craft_title,化学极乐（吃枣药丸）
 ui.buff_title,药效
 ui.no_buffs,暂无药效
-drug.rejected,已有更强的同类药效，本次未服用。
-drug.used,已服用{drug_name}。
-drug.ended,{drug_name}已结束。
-craft.no_space,调制台空间不足，请取走物品后重试。
+drug.rejected,已有更强同类药效，本次未服用。
+drug.used,已服用 {drug_name}。
+drug.ended,{drug_name} 药效已结束。
+craft.no_space,调制台空间不足，先腾格子再试。
 craft.no_materials,调制台材料不足，请按配方补齐。
-craft.running,调制台正在调制，请完成后再制作。
+craft.running,调制台正在运行，请先停止。
 craft.no_access,无法使用此调制台。
 craft.success,合成完成，成品已放入调制台。
 source.denied,当前目标受保护，不能采集。
-huazi.q1.description,又被打得满头包了 躲一下 让我先抽一口 超出生命上限的回血无效。每次右键抽一口，长按不连抽；冷却中不消耗。
-huazi.q2.description,枪声好吵啊 等我抽完这口再出去挨打 超出生命上限的回血无效。每次右键抽一口，长按不连抽；冷却中不消耗。
-huazi.q3.description,打架打了一天了 好累啊 我先蹲墙后抽一口 超出生命上限的回血无效。每次右键抽一口，长按不连抽；冷却中不消耗。
-huazi.q4.description,一万血的大猫也要蹲墙角抽烟 好忙啊 好忙啊 超出生命上限的回血无效。每次右键抽一口，长按不连抽；冷却中不消耗。
+huazi.q1.description,又被打得满头包了 躲一下 让我先抽一口
+huazi.q2.description,枪声好吵啊 等我抽完这口再出去挨打
+huazi.q3.description,打架打了一天了 好累啊 我先蹲墙后抽一口
+huazi.q4.description,一万血的大猫也要蹲墙角抽烟 好忙啊 好忙啊
 neural_catalyst.description,高级探索取得，用于制作至纯华子。
-sodium_nitrite.description,饭也没吃 水也没喝 干脆重新来过罢 服用后死亡，本次复活补满食水，血量按普通复活规则。自杀冷却期间可用。
+sodium_nitrite.description,饭也没吃 水也没喝 干脆重新来过罢 服用后自杀，复活补满食水（无视自杀冷却）。
 sodium_nitrite.use,好咸好苦喵
 sodium_nitrite.respawn,吃饱喝足重新做猫
-broken_glass.description,刚把血回满 重生又得从头回？本喵不干 服用后死亡，本次复活恢复服用前血量和食水，血量不超过复活时上限。药效剩余时间保留，其他状态按普通死亡处理。
-broken_glass.use,服用碎玻璃，记录当前血量和食水。
-broken_glass.respawn,碎玻璃已恢复本次死亡前的血量和食水。
-durability.q1.description,这个胶也就这样吧 枪还是会坏 但能多撑一会儿 适用装备见“采集与装备”；华子、猫爪除外。弹药、燃料照常消耗。
-durability.q2.description,喝了胶水还要修枪？行吧 至少没刚才那么费了 适用装备见“采集与装备”；华子、猫爪除外。弹药、燃料照常消耗。
-durability.q3.description,这把稳了吧 哈哈哈喵 终于不用老惦记修枪了 适用装备见“采集与装备”；华子、猫爪除外。弹药、燃料照常消耗。
-durability.q4.description,奇迹发生了 我喝的是胶水 枪居然开始自己修了 适用装备见“采集与装备”；华子、猫爪除外。弹药、燃料照常消耗。不恢复修理损失的耐久上限。
-durability.summary,仅指定手持装备；华子、猫爪除外
-durability.warning60,{drug_name}还有1分钟结束，结束后装备恢复正常磨损。
-durability.warning15,{drug_name}还有15秒结束，注意装备剩余耐久。
+broken_glass.description,刚把血回满 重生又得从头回？本喵不干 服用后自杀，复活恢复服用前血量与食水（不超过当前上限），药效保留。
+broken_glass.use,嚼下碎玻璃，已记录当前血量与食水。
+broken_glass.respawn,碎玻璃生效，已恢复死亡前的血量与食水。
+durability.q1.description,这个胶也就这样吧 枪还是会坏 但能多撑一会儿 适用装备见「采集与装备」，不省弹药燃料。
+durability.q2.description,喝了胶水还要修枪？行吧 至少没刚才那么费了 适用装备见「采集与装备」，不省弹药燃料。
+durability.q3.description,这把稳了吧 哈哈哈喵 终于不用老惦记修枪了 适用装备见「采集与装备」，不省弹药燃料。
+durability.q4.description,奇迹发生了 我喝的是胶水 枪居然开始自己修了 适用装备见「采集与装备」，不省弹药燃料，不修受损耐久上限。
+durability.summary,仅当前手持白名单装备（华子、猫爪除外）
+durability.warning60,{drug_name} 还有 1 分钟结束，结束后恢复正常磨损。
+durability.warning15,{drug_name} 还有 15 秒结束，注意装备耐久。
 sleep_bag.summary,自己的睡袋和床无冷却
-sleep_bag.warning60,蒙汗药还有1分钟结束，睡袋即将恢复冷却。
-sleep_bag.warning15,睡袋冷却将在15秒后恢复。
+sleep_bag.warning60,蒙汗药还有 1 分钟结束，睡袋即将恢复冷却。
+sleep_bag.warning15,蒙汗药还有 15 秒结束，睡袋冷却即将恢复。
 sleep_bag.q1.description,谁下的药啊 哦 我自己 死亡界面等待保留。
 sleep_bag.q2.description,谁下的药啊 哦 我自己 死亡界面等待保留。
 sleep_bag.q3.description,江湖险恶 我先回家睡觉了 死亡界面等待保留。

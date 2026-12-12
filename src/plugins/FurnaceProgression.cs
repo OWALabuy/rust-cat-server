@@ -406,30 +406,30 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Title"] = "Facility Upgrades",
-                ["Subtitle"] = "Uses your coins and main-inventory materials.",
+                ["Title"] = "Furnace Upgrades",
+                ["Subtitle"] = "Pulls coins and materials from your main bag.",
                 ["Upgrade"] = "Upgrade",
-                ["Max"] = "Max",
+                ["Max"] = "Maxed",
                 ["Speed"] = "Speed",
-                ["Output"] = "Product yield",
-                ["Charcoal"] = "Charcoal yield",
-                ["Multiplier"] = "{0}×",
+                ["Output"] = "Output",
+                ["Charcoal"] = "Charcoal",
+                ["Multiplier"] = "{0}x",
                 ["Coins"] = "{0} Cat Coins",
-                ["Unavailable"] = "This facility is temporarily unavailable. Contact an admin.",
-                ["NeedsReview"] = "This facility needs an admin check before upgrading.",
+                ["Unavailable"] = "Upgrade panel unavailable. Contact staff.",
+                ["NeedsReview"] = "This unit is locked for staff review.",
                 ["QueueBusy"] = "Too many upgrades queued. Try again shortly.",
-                ["Consolidate"] = "Merge your material stacks and try again.",
-                ["MaterialsMissing"] = "Not enough materials in your main inventory.",
-                ["PaymentUnavailable"] = "Not enough coins, or payment is unavailable. Try again later.",
-                ["SaveFailed"] = "Could not save. Contact an admin.",
-                ["PaymentFailed"] = "Payment failed. Try again later.",
-                ["UpgradeReview"] = "This upgrade needs an admin check. Keep your materials for now."
+                ["Consolidate"] = "Stack your materials together and retry.",
+                ["MaterialsMissing"] = "Not enough materials in your main bag.",
+                ["PaymentUnavailable"] = "Not enough Cat Coins, or economy is offline.",
+                ["SaveFailed"] = "Failed to save upgrade. Contact staff.",
+                ["PaymentFailed"] = "Payment failed. Try again shortly.",
+                ["UpgradeReview"] = "Upgrade needs staff verification. Keep your materials for now."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
             {
-                ["Title"] = "设施升级",
-                ["Subtitle"] = "使用你的猫币和主背包材料",
+                ["Title"] = "炉具升级",
+                ["Subtitle"] = "消耗本人猫币与主背包材料",
                 ["Upgrade"] = "升级",
                 ["Max"] = "满级",
                 ["Speed"] = "速度",
@@ -437,15 +437,15 @@ namespace Oxide.Plugins
                 ["Charcoal"] = "木炭得率",
                 ["Multiplier"] = "{0} 倍",
                 ["Coins"] = "{0} 猫币",
-                ["Unavailable"] = "这台设施暂时无法使用，请联系管理员。",
-                ["NeedsReview"] = "这台设施需要管理员处理，暂时无法升级。",
-                ["QueueBusy"] = "操作较多，请稍后重试。",
-                ["Consolidate"] = "请合并材料堆后重试。",
-                ["MaterialsMissing"] = "主背包材料不足。",
-                ["PaymentUnavailable"] = "猫币不足或暂时无法支付，请稍后重试。",
+                ["Unavailable"] = "炉具升级暂不可用，请联系管理员。",
+                ["NeedsReview"] = "这台炉具待管理员核对，暂无法升级。",
+                ["QueueBusy"] = "队列忙，稍后再点。",
+                ["Consolidate"] = "先把背包里的同类材料合堆再试。",
+                ["MaterialsMissing"] = "主背包材料不够。",
+                ["PaymentUnavailable"] = "猫币不够，或经济服务未就绪。",
                 ["SaveFailed"] = "保存失败，请联系管理员。",
-                ["PaymentFailed"] = "支付失败，请稍后重试。",
-                ["UpgradeReview"] = "升级需要管理员处理，请暂时保留材料。"
+                ["PaymentFailed"] = "扣款失败，稍后再试。",
+                ["UpgradeReview"] = "升级异常待核对，先别动背包材料。"
             };
 
             lang.RegisterMessages(zh, this, "zh-CN");

@@ -456,124 +456,114 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["NearHelpV020"] = "<size=16><color=#71d97a>PlantLink nearby /paura</color></size>\n" +
-                    "<size=12>Hold a seed or clone: <color=#71d97a>/paura</color> harvests ripe crops, clears dying plants and replants.\n" +
-                    "Empty hand: <color=#71d97a>/paura</color> harvests and clears dying plants.\n" +
-                    "<color=#71d97a>/paura h</color> harvest ripe crops and clear dying plants\n" +
-                    "<color=#71d97a>/paura c</color> take clones only\n" +
-                    "<color=#71d97a>/paura p</color> plant held seeds or clones only\n" +
-                    "<color=#71d97a>/paura h p</color> harvest and replant\n" +
-                    "<color=#71d97a>/paura c p</color> take clones and replant\n" +
-                    "Add a radius from 1 to 4 m, e.g. <color=#71d97a>/paura h p 2</color> (default: 4 m).\n" +
-                    "<color=#71d97a>/paura status</color> check mode; <color=#71d97a>/paura off</color> stop.\n" +
-                    "Stops after 30 seconds without a successful action, or when you switch to a tool.</size>",
-                ["Started"] = "Plant Aura on: {0}, {1} m.",
-                ["Status"] = "Plant Aura: {0}, {1} m, {2} s until idle close.",
-                ["Off"] = "Plant Aura closed: {0}.",
-                ["Manual"] = "manually stopped",
-                ["Idle"] = "30 seconds without planting or collecting",
-                ["Tool"] = "switched to a non-plantable item",
-                ["Death"] = "player died",
-                ["Reload"] = "plugin reloaded",
-                ["InvalidArgs"] = "Invalid arguments. Type /paura help for examples.",
-                ["NeedSeed"] = "Hold a seed or clone to use planting mode.",
-                ["NeedEmptyOrSeed"] = "Hold a seed or clone, or use an empty hand for collection only.",
-                ["CloneUnavailable"] = "Cloning is unavailable. Try again later.",
-                ["Full"] = "Inventory space is insufficient; nearby crops were skipped. Free space and try again.",
+                ["NearHelpV020"] = "<color=#71d97a>/paura — Auto-Farm Aura (1-4m)</color>\n" +
+                    "/paura [h|c] [p] [1-4]  (h=harvest/clear, c=clone, p=replant)\n" +
+                    "/paura status · /paura off  (auto-stops after 30s idle or tool switch)",
+                ["Started"] = "Farm Aura on: {0} ({1}m).",
+                ["Status"] = "Farm Aura: {0} ({1}m, {2}s idle left).",
+                ["Off"] = "Farm Aura off ({0}).",
+                ["Manual"] = "stopped",
+                ["Idle"] = "30s idle",
+                ["Tool"] = "switched tool",
+                ["Death"] = "died",
+                ["Reload"] = "reloaded",
+                ["InvalidArgs"] = "Bad args. Run /paura help.",
+                ["NeedSeed"] = "Hold a seed or clone to plant.",
+                ["NeedEmptyOrSeed"] = "Hold a seed/clone, or empty hand to harvest.",
+                ["CloneUnavailable"] = "Cloning unavailable right now.",
+                ["Full"] = "Need at least 4 free bag slots — skipped nearby crops.",
                 ["Harvest"] = "harvest",
                 ["Clone"] = "clone",
                 ["Plant"] = "plant",
-                ["LinkHelpV021"] = "<color=#71d97a>PlantLink /plink</color>\n/plink: link planting, ripe harvest and cloning after a manual action.\n/plink p: plant; /plink h: harvest; /plink c: clone. Combine as needed.\nSame floor and connected planters; collection matches crop type and exact genes. All empty slots may be planted.\nSeeds come from your carried inventory; harvest overflow drops at your feet.\n/plink off: stop; /plink status: check; /plink preview: preview the area.\n/paura: nearby mode. /paura help shows usage.\nStops after 30 seconds without planting/collection, or on off, death, disconnect or maintenance.",
-                ["LinkOnV021"] = "PlantLink floor mode on: {0}. Perform a manual action on one crop; 30 s without success closes this mode.",
-                ["LinkStatusV021"] = "PlantLink: {0}; {1}; idle close in {2} s.",
-                ["BatchActive"] = "linking",
-                ["BatchNone"] = "waiting for a manual action",
-                ["LinkOff"] = "PlantLink floor mode closed: {0}.",
-                ["LinkUnavailable"] = "Floor mode is unavailable; nearby /paura remains available.",
-                ["LinkRecovered"] = "Previously retained output delivered at your feet: {0}.",
-                ["LinkArgs"] = "Use /plink [h c p], preview, status, off, or near. Type /plink help.",
+                ["LinkHelpV021"] = "<color=#71d97a>/plink — Floor-Wide Crop Link</color>\n" +
+                    "/plink [h|c|p] — tend one crop; connected planters on that floor match genes & follow.\n" +
+                    "/plink preview · /plink status · /plink off · /paura (nearby aura)\n" +
+                    "Uses carried seeds; overflow drops at your feet. Auto-stops after 30s idle.",
+                ["LinkOnV021"] = "PlantLink on ({0}). Tend one crop to trigger the floor (30s idle auto-off).",
+                ["LinkStatusV021"] = "PlantLink: {0} | {1} | {2}s left.",
+                ["BatchActive"] = "running",
+                ["BatchNone"] = "armed",
+                ["LinkOff"] = "PlantLink off ({0}).",
+                ["LinkUnavailable"] = "Floor mode unavailable; /paura still works.",
+                ["LinkRecovered"] = "Recovered output dropped at your feet: {0}.",
+                ["LinkArgs"] = "Usage: /plink [h c p] | preview | status | off | help",
                 ["SummaryHarvest"] = "harvested {0}",
                 ["SummaryClone"] = "cloned {0}",
                 ["SummaryClear"] = "cleared {0}",
                 ["SummaryPlant"] = "planted {0}",
                 ["SummarySkipped"] = "skipped {0}",
-                ["SummaryRemaining"] = "{0} empty slots remain",
-                ["SummaryDropped"] = "{0} items dropped at your feet",
+                ["SummaryRemaining"] = "{0} empty left",
+                ["SummaryDropped"] = "{0} dropped",
                 ["SummaryEmpty"] = "No eligible crops.",
-                ["LinkPreview"] = "Linked farm: {0} planters, {1} empty slots.",
-                ["FarmBusy"] = "Farm changed during the preview. Try again.",
-                ["LinkNoFarm"] = "Look at an accessible planter on a building floor or foundation.",
-                ["LinkSummary"] = "PlantLink: {0} planters; harvested {1}, cloned {2}, cleared {3}, planted {4}; skipped {5}, unfilled {6}. Bag +{7}, dropped {8}. {9}",
-                ["ModeSwitch"] = "mode changed",
-                ["SeedChanged"] = "held seed or tool changed",
-                ["NoSeeds"] = "matching carried seeds exhausted",
-                ["BatchDone"] = "completed",
-                ["BatchInterrupted"] = "batch interrupted",
-                ["AreaChanged"] = "farm access or floor changed",
-                ["DeliveryFailed"] = "output drop failed; batch stopped",
-                ["AreaTooLarge"] = "farm exceeds the current 512-planter limit",
-                ["Creative"] = "floor planting requires ordinary material consumption; leave creative free-build mode"
+                ["LinkPreview"] = "Connected: {0} planters, {1} empty slots.",
+                ["FarmBusy"] = "Planters changed during scan. Try again.",
+                ["LinkNoFarm"] = "Look at an owned planter on a floor or foundation.",
+                ["LinkSummary"] = "PlantLink ({0} planters): harvested {1}, cloned {2}, cleared {3}, planted {4} | skipped {5}, empty {6} | bag +{7}, dropped {8}. {9}",
+                ["ModeSwitch"] = "mode switched",
+                ["SeedChanged"] = "held item changed",
+                ["NoSeeds"] = "out of matching seeds",
+                ["BatchDone"] = "done",
+                ["BatchInterrupted"] = "interrupted",
+                ["AreaChanged"] = "access or floor changed",
+                ["DeliveryFailed"] = "drop failed; stopped",
+                ["AreaTooLarge"] = "exceeds 512-planter limit",
+                ["Creative"] = "exit creative free-build mode first"
             };
 
             var zh = new Dictionary<string, string>
             {
-                ["NearHelpV020"] = "<size=16><color=#71d97a>种植联动：附近光环 /paura</color></size>\n" +
-                    "<size=12>手持种子或克隆体：<color=#71d97a>/paura</color> 收成熟作物、清枯株并补种。\n" +
-                    "空手：<color=#71d97a>/paura</color> 收成熟作物并清枯株。\n" +
-                    "<color=#71d97a>/paura h</color> 收成熟作物并清理枯株\n" +
-                    "<color=#71d97a>/paura c</color> 只取克隆体\n" +
-                    "<color=#71d97a>/paura p</color> 只补种手上的种子或克隆体\n" +
-                    "<color=#71d97a>/paura h p</color> 收获并补种\n" +
-                    "<color=#71d97a>/paura c p</color> 取克隆并补种\n" +
-                    "末尾可加 1–4 米范围，如 <color=#71d97a>/paura h p 2</color>；默认 4 米。\n" +
-                    "<color=#71d97a>/paura status</color> 查看状态；<color=#71d97a>/paura off</color> 关闭。\n" +
-                    "30 秒没有成功种收，或切换到其他工具时自动关闭。</size>",
-                ["Started"] = "种植光环已开启：{0}，范围 {1} 米。",
-                ["Status"] = "种植光环：{0}，范围 {1} 米，闲置关闭还剩 {2} 秒。",
-                ["Off"] = "种植光环已关闭：{0}。",
+                ["NearHelpV020"] = "<color=#71d97a>/paura — 近身种植光环（1-4 米）</color>\n" +
+                    "/paura [h|c] [p] [1-4]（h 收获清枯、c 克隆、p 补种）\n" +
+                    "/paura status 查状态 · /paura off 关闭（30 秒闲置或切工具自动关）",
+                ["Started"] = "种植光环已开：{0}（{1} 米）。",
+                ["Status"] = "种植光环：{0}（{1} 米，{2} 秒后闲置关）。",
+                ["Off"] = "种植光环已关（{0}）。",
                 ["Manual"] = "手动关闭",
-                ["Idle"] = "30 秒内没有成功种植或收集",
-                ["Tool"] = "切换到了不可种植道具",
-                ["Death"] = "玩家死亡",
-                ["Reload"] = "插件重载",
-                ["InvalidArgs"] = "参数不正确。输入 /paura help 查看示例。",
-                ["NeedSeed"] = "补种模式需要手持种子或克隆体。",
-                ["NeedEmptyOrSeed"] = "请手持种子或克隆体；纯收集模式也可以空手。",
-                ["CloneUnavailable"] = "取克隆暂不可用，请稍后再试。",
-                ["Full"] = "背包空间不足，已跳过附近作物；请清包后重试。",
+                ["Idle"] = "30 秒无操作",
+                ["Tool"] = "切走工具",
+                ["Death"] = "死亡",
+                ["Reload"] = "重载",
+                ["InvalidArgs"] = "参数不对，输 /paura help 看用法。",
+                ["NeedSeed"] = "补种要先手里拿着种子或克隆体。",
+                ["NeedEmptyOrSeed"] = "请拿种子/克隆体，或空手只收割。",
+                ["CloneUnavailable"] = "取克隆暂不可用，稍后再试。",
+                ["Full"] = "主背包至少留 4 个空位，已跳过附近作物。",
                 ["Harvest"] = "收获",
-                ["Clone"] = "取克隆",
+                ["Clone"] = "克隆",
                 ["Plant"] = "补种",
-                ["LinkHelpV021"] = "<color=#71d97a>种植联动 /plink</color>\n/plink：开启整层播种、成熟收获和取克隆；手动操作一株触发一批。\n/plink p：播种；/plink h：收获；/plink c：取克隆，可组合。\n区域为同建筑、同层的相邻盆群；收获/克隆严格匹配品种和基因，播种填所有空位。\n只消耗随身种苗，满包产物掉在本人脚边。\n/plink off：关闭；/plink status：查看状态；/plink preview：预览范围。\n/paura：附近光环，输入 /paura help 查看用法。\n30秒无种收、死亡、断线或维护时关闭。",
-                ["LinkOnV021"] = "整层种植联动已开启：{0}。请手动操作一株作物，30 秒无成功种收自动关闭。",
-                ["LinkStatusV021"] = "整层种植联动：{0}；{1}；闲置关闭还剩{2}秒。",
-                ["BatchActive"] = "正在联动",
-                ["BatchNone"] = "等待手动操作",
-                ["LinkOff"] = "整层种植联动已关闭：{0}。",
-                ["LinkUnavailable"] = "整层模式暂不可用，可继续使用附近光环 /paura。",
-                ["LinkRecovered"] = "之前保留的产物已恢复落地到脚边：{0}。",
-                ["LinkArgs"] = "用法：/plink [h c p]、preview、status、off 或 near。输入 /plink help 查看说明。",
-                ["SummaryHarvest"] = "收获{0}株",
-                ["SummaryClone"] = "取克隆{0}株",
-                ["SummaryClear"] = "清理{0}株",
-                ["SummaryPlant"] = "种植{0}株",
-                ["SummarySkipped"] = "跳过{0}株",
-                ["SummaryRemaining"] = "剩余{0}个空位",
-                ["SummaryDropped"] = "{0}份产物掉在脚边",
+                ["LinkHelpV021"] = "<color=#71d97a>/plink — 整层种植联动</color>\n" +
+                    "/plink [h|c|p]：正常收/克隆/种一株，整层连通种植箱同基因自动跟进。\n" +
+                    "/plink preview 看连通数 · /plink status · /plink off · /paura 近身光环\n" +
+                    "只耗随身种苗，满包掉脚下，30 秒无操作自动关。",
+                ["LinkOnV021"] = "整层联动已开（{0}）：正常处理一株即可触发整层（30 秒闲置自动关）。",
+                ["LinkStatusV021"] = "整层联动：{0}｜{1}｜剩余 {2} 秒。",
+                ["BatchActive"] = "执行中",
+                ["BatchNone"] = "待触发",
+                ["LinkOff"] = "整层联动已关（{0}）。",
+                ["LinkUnavailable"] = "整层联动暂不可用，先用 /paura。",
+                ["LinkRecovered"] = "上次未发完的产物已掉在脚下：{0}。",
+                ["LinkArgs"] = "用法：/plink [h c p] | preview | status | off | help",
+                ["SummaryHarvest"] = "收 {0} 株",
+                ["SummaryClone"] = "克隆 {0} 株",
+                ["SummaryClear"] = "清枯 {0} 株",
+                ["SummaryPlant"] = "种 {0} 株",
+                ["SummarySkipped"] = "跳过 {0} 株",
+                ["SummaryRemaining"] = "余 {0} 空位",
+                ["SummaryDropped"] = "{0} 份掉脚下",
                 ["SummaryEmpty"] = "没有符合条件的作物。",
-                ["LinkPreview"] = "联动范围：{0}个盆，{1}个空位。",
-                ["FarmBusy"] = "预览时农田发生变化，请重试。",
-                ["LinkNoFarm"] = "请看向有权操作、位于建筑楼面或地基上的种植盆。",
-                ["LinkSummary"] = "种植联动：{0} 盆；收获 {1} 株、克隆 {2} 株、清理 {3} 株、种植 {4} 株；跳过 {5}、未填 {6}。入包 +{7}、落地 {8}。{9}",
-                ["ModeSwitch"] = "切换了模式",
-                ["SeedChanged"] = "切换了种苗或工具",
-                ["NoSeeds"] = "随身匹配种苗已用尽",
-                ["BatchDone"] = "已完成",
-                ["BatchInterrupted"] = "批次已中断",
-                ["AreaChanged"] = "农田权限或楼面发生变化",
-                ["DeliveryFailed"] = "产物落地失败，批次已停止",
-                ["AreaTooLarge"] = "农田超过当前 512 盆处理上限",
-                ["Creative"] = "整层播种需要正常消耗材料，请先退出创造免费建造模式"
+                ["LinkPreview"] = "连通范围：{0} 个种植箱，{1} 个空位。",
+                ["FarmBusy"] = "扫描时农田变动，再试一次。",
+                ["LinkNoFarm"] = "准星请对准有权限、放在地板上的种植箱。",
+                ["LinkSummary"] = "联动完成（{0} 箱）：收 {1}、克隆 {2}、清枯 {3}、种 {4}｜跳过 {5}、空位 {6}｜入包 +{7}、落地 {8}。{9}",
+                ["ModeSwitch"] = "切换模式",
+                ["SeedChanged"] = "换了手上的种苗或工具",
+                ["NoSeeds"] = "随身种苗用光了",
+                ["BatchDone"] = "完成",
+                ["BatchInterrupted"] = "已中断",
+                ["AreaChanged"] = "权限或楼层变动",
+                ["DeliveryFailed"] = "产物落地失败，已停止",
+                ["AreaTooLarge"] = "超出 512 箱上限",
+                ["Creative"] = "请先退出免费建造模式"
             };
 
             lang.RegisterMessages(en, this, "en");
