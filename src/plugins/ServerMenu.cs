@@ -22,14 +22,34 @@ namespace Oxide.Plugins
         private const string EntryName = "ServerMenu.Entry";
         private const string ClockName = "ServerMenu.Clock";
 
-        private const string ColorBg = "0.075 0.10 0.13 0.98";
-        private const string ColorSub = "0.12 0.16 0.20 1";
-        private const string ColorGold = "0.65 0.47 0.25 1";
-        private const string ColorBtn = "0.20 0.25 0.29 1";
-        private const string ColorRed = "0.57 0.16 0.15 1";
-        private const string ColorTitle = "0.94 0.86 0.70 1";
-        private const string ColorText = "0.88 0.90 0.92 1";
-        private const string ColorNotice = "0.88 0.80 0.65 1";
+        // Native Rust UI Palette (Facepunch charcoal + olive green + terracotta + warm brass)
+        private const string BlurBackdrop = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
+        private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
+
+        private const string ColorBackdrop = "0.06 0.06 0.055 0.72";
+        private const string ColorBg = "0.115 0.115 0.108 0.96";
+        private const string ColorHeader = "0.082 0.082 0.077 0.98";
+        private const string ColorCard = "0.155 0.155 0.145 0.94";
+        private const string ColorWell = "0.085 0.085 0.080 0.95";
+        private const string ColorLine = "0.28 0.28 0.26 0.45";
+
+        private const string ColorGreen = "0.33 0.45 0.19 0.96";
+        private const string ColorGreenText = "0.88 0.96 0.74 1";
+        private const string ColorBlue = "0.18 0.31 0.41 0.96";
+        private const string ColorBlueText = "0.76 0.90 0.99 1";
+        private const string ColorGold = "0.34 0.27 0.14 0.96";
+        private const string ColorGoldBar = "0.80 0.60 0.26 1";
+        private const string ColorGoldText = "0.95 0.84 0.56 1";
+        private const string ColorBtn = "0.22 0.22 0.205 0.95";
+        private const string ColorBtnMuted = "0.165 0.165 0.155 0.85";
+        private const string ColorRed = "0.52 0.19 0.14 0.95";
+        private const string ColorRedSoft = "0.33 0.15 0.13 0.94";
+        private const string ColorRedText = "0.98 0.84 0.80 1";
+
+        private const string ColorTitle = "0.95 0.94 0.90 1";
+        private const string ColorText = "0.83 0.82 0.79 1";
+        private const string ColorMuted = "0.58 0.58 0.55 1";
+        private const string ColorNotice = "0.92 0.78 0.46 1";
 
         [PluginReference] private Plugin Economics;
         [PluginReference] private Plugin GUIShop;
@@ -37,6 +57,9 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin DailyRewards;
         [PluginReference] private Plugin Kits;
         [PluginReference] private Plugin ServerInfo;
+        [PluginReference] private Plugin WipeTitles;
+        [PluginReference] private Plugin Backpacks;
+        [PluginReference] private Plugin NTeleportation;
 
         private PluginConfig settings;
         private StoreData data;
@@ -75,6 +98,9 @@ namespace Oxide.Plugins
             public string ClockOffsetMin = "-126 -24";
             public string ClockOffsetMax = "-6 -4";
             public bool EventGift = true;
+            public bool Stats = true;
+            public bool Backpack = true;
+            public bool Teleport = true;
         }
 
         private sealed class TransferRecord
@@ -108,6 +134,9 @@ namespace Oxide.Plugins
             public string TransferAmountInput = string.Empty;
             public decimal TransferAmount;
             public List<KeyValuePair<ulong, string>> TransferCandidates = new List<KeyValuePair<ulong, string>>();
+            public string HomeInput = "home";
+            public int TpPage;
+            public List<KeyValuePair<ulong, string>> TpCandidates = new List<KeyValuePair<ulong, string>>();
         }
 
         protected override void LoadDefaultConfig()
@@ -391,18 +420,36 @@ namespace Oxide.Plugins
             if (player.IsDead() || player.IsSleeping() || sessions.ContainsKey(player.userID)) return;
 
             var ui = new CuiElementContainer();
-            ui.Add(new CuiButton
+            ui.Add(new CuiPanel
             {
-                Button = { Color = "0.12 0.16 0.20 0.90", Command = "servermenu.open" },
+                Image = { Color = "0.095 0.095 0.088 0.84", Material = BlurPanel },
                 RectTransform =
                 {
                     AnchorMin = settings.EntryAnchor,
                     AnchorMax = settings.EntryAnchor,
                     OffsetMin = settings.EntryOffsetMin,
                     OffsetMax = settings.EntryOffsetMax
-                },
-                Text = { Text = IsZh(player) ? "园区终端" : "Menu", FontSize = 14, Align = TextAnchor.MiddleCenter, Color = ColorTitle }
+                }
             }, "Overlay", EntryName);
+
+            // Left Rust-amber indicator bar + subtle bottom hairline
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = ColorGoldBar },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" }
+            }, EntryName);
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = ColorLine },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" }
+            }, EntryName);
+
+            ui.Add(new CuiButton
+            {
+                Button = { Color = "0 0 0 0", Command = "servermenu.open" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "4 0", OffsetMax = "0 0" },
+                Text = { Text = IsZh(player) ? "园区终端" : "MENU", FontSize = 12, Align = TextAnchor.MiddleCenter, Color = ColorTitle }
+            }, EntryName);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -490,7 +537,7 @@ namespace Oxide.Plugins
             if (token != session.Token) return;
 
             string action = arg.GetString(1, string.Empty).ToLowerInvariant();
-            bool isInput = action == "miniinput" || action == "amountinput";
+            bool isInput = action == "miniinput" || action == "amountinput" || action == "homeinput";
 
             if (!isInput)
             {
@@ -558,6 +605,108 @@ namespace Oxide.Plugins
                     }
                     session.Notice = IsZh(player) ? "访客手册暂不可用。" : "Handbook unavailable.";
                     break;
+                case "stats":
+                    if (settings.Stats && WipeTitles != null && WipeTitles.IsLoaded)
+                    {
+                        CloseMenu(player);
+                        player.SendConsoleCommand("chat.say", "/stats");
+                        return;
+                    }
+                    session.Notice = IsZh(player) ? "统计与称号暂不可用。" : "Stats & Titles unavailable.";
+                    break;
+                case "backpack":
+                    if (settings.Backpack && Backpacks != null && Backpacks.IsLoaded)
+                    {
+                        CloseMenu(player);
+                        object opened = Backpacks.Call("API_TryOpenBackpack", player, player.userID);
+                        if (!(opened is bool b && b))
+                        {
+                            player.SendConsoleCommand("chat.say", "/backpack");
+                        }
+                        return;
+                    }
+                    session.Notice = IsZh(player) ? "背包系统暂不可用。" : "Backpacks unavailable.";
+                    break;
+                case "teleport":
+                case "tprefresh":
+                    if (!settings.Teleport || NTeleportation == null || !NTeleportation.IsLoaded)
+                    {
+                        session.Notice = IsZh(player) ? "传送系统暂不可用。" : "Teleport unavailable.";
+                        break;
+                    }
+                    BuildTeleportCandidates(player, session);
+                    session.Page = "teleport";
+                    session.TpPage = 0;
+                    session.Notice = string.Empty;
+                    break;
+                case "tpprev":
+                    session.TpPage = Math.Max(0, session.TpPage - 1);
+                    break;
+                case "tpnext":
+                    int tpPages = Math.Max(1, (session.TpCandidates.Count + 7) / 8);
+                    session.TpPage = Math.Min(tpPages - 1, session.TpPage + 1);
+                    break;
+                case "homeinput":
+                    session.HomeInput = arg.GetString(2, string.Empty).Trim();
+                    return;
+                case "tphome":
+                case "tpsethome":
+                case "tpremovehome":
+                {
+                    string hName = string.IsNullOrWhiteSpace(session.HomeInput) ? "home" : session.HomeInput.Trim();
+                    string slash = action == "tphome" ? "/home " : (action == "tpsethome" ? "/sethome " : "/removehome ");
+                    CloseMenu(player);
+                    player.SendConsoleCommand("chat.say", slash + hName);
+                    return;
+                }
+                case "tplisthomes":
+                    CloseMenu(player);
+                    player.SendConsoleCommand("chat.say", "/listhomes");
+                    return;
+                case "tpa":
+                    CloseMenu(player);
+                    player.SendConsoleCommand("chat.say", "/tpa");
+                    return;
+                case "tpc":
+                    CloseMenu(player);
+                    player.SendConsoleCommand("chat.say", "/tpc");
+                    return;
+                case "tpb":
+                    CloseMenu(player);
+                    player.SendConsoleCommand("chat.say", "/tpb");
+                    return;
+                case "tprpick":
+                {
+                    int tpIdx = arg.GetInt(2, -1);
+                    if (tpIdx >= 0 && tpIdx < session.TpCandidates.Count)
+                    {
+                        string targetName = session.TpCandidates[tpIdx].Value;
+                        CloseMenu(player);
+                        player.SendConsoleCommand("chat.say", "/tpr " + targetName);
+                        return;
+                    }
+                    break;
+                }
+                case "minipreset":
+                {
+                    string preset = arg.GetString(2, string.Empty).Trim();
+                    if (!string.IsNullOrEmpty(preset))
+                    {
+                        session.MiniInput = preset;
+                        HandleMiniSetting(player, session, preset);
+                    }
+                    break;
+                }
+                case "amountpreset":
+                {
+                    string preset = arg.GetString(2, string.Empty).Trim();
+                    if (!string.IsNullOrEmpty(preset))
+                    {
+                        session.TransferAmountInput = preset;
+                        session.Notice = string.Empty;
+                    }
+                    break;
+                }
                 case "clock":
                     TogglePlayerClock(player);
                     break;
@@ -888,6 +1037,17 @@ namespace Oxide.Plugins
             RefreshClockHud(player, FormatGameClock());
         }
 
+        private void BuildTeleportCandidates(BasePlayer sender, MenuSession session)
+        {
+            session.TpCandidates.Clear();
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            {
+                if (p == null || p.IsNpc || !p.IsConnected || p.userID == sender.userID) continue;
+                session.TpCandidates.Add(new KeyValuePair<ulong, string>(p.userID, string.IsNullOrWhiteSpace(p.displayName) ? p.UserIDString : p.displayName));
+            }
+            session.TpCandidates.Sort((a, b) => string.Compare(a.Value, b.Value, StringComparison.OrdinalIgnoreCase));
+        }
+
         private void RenderMenu(BasePlayer player, MenuSession session)
         {
             if (player == null || !player.IsConnected) return;
@@ -898,113 +1058,276 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, PanelName);
             var ui = new CuiElementContainer();
 
+            // Full-screen frosted blur backdrop (click outside to close)
             ui.Add(new CuiPanel
             {
-                Image = { Color = ColorBg },
-                RectTransform = { AnchorMin = "0.15 0.175", AnchorMax = "0.85 0.825" },
+                Image = { Color = ColorBackdrop, Material = BlurBackdrop },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
                 CursorEnabled = true
             }, "Overlay", PanelName);
 
-            // Top bar
-            AddLabel(ui, PanelName, "0.04 0.86", "0.70 0.96", zh ? "小猫咪 PVE · 园区终端" : "CatServer PvE · Terminal", 22, TextAnchor.MiddleLeft, ColorTitle);
-            AddButton(ui, PanelName, "0.73 0.87", "0.87 0.95", ColorBtn, cmd + "lang", zh ? "EN" : "中文", 13);
-            AddButton(ui, PanelName, "0.89 0.87", "0.97 0.95", ColorRed, cmd + "close", zh ? "关闭" : "Close", 13);
+            ui.Add(new CuiButton
+            {
+                Button = { Color = "0 0 0 0", Command = cmd + "close" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                Text = { Text = string.Empty }
+            }, PanelName);
+
+            // Fixed 840x520 centered native Rust shell
+            const string Win = PanelName + ".Win";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = ColorBg, Material = BlurPanel },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-420 -260", OffsetMax = "420 260" }
+            }, PanelName, Win);
+
+            // Top accent line (2px) & header bar (54px)
+            AddBox(ui, Win, ColorHeader, 0, 0, 840, 54);
+            AddBox(ui, Win, ColorGoldBar, 0, 0, 840, 2);
+            AddBox(ui, Win, ColorLine, 0, 54, 840, 1);
+
+            string title = zh ? "小猫咪 PVE  ·  园区终端" : "CATSERVER PVE  ·  TERMINAL";
+            AddText(ui, Win, title, 18, 22, 11, 460, 32, TextAnchor.MiddleLeft, ColorTitle);
+
+            // Header controls: Lang toggle + Refresh + Close
+            AddBtn(ui, Win, zh ? "EN" : "中文", cmd + "lang", 674, 13, 52, 28, ColorBtn, ColorText, 12);
+            AddBtn(ui, Win, zh ? "刷新" : "Sync", cmd + "refresh", 732, 13, 52, 28, ColorBtn, ColorText, 12);
+            AddBtn(ui, Win, "×", cmd + "close", 790, 13, 32, 28, ColorRedSoft, ColorRedText, 16);
 
             if (session.Page == "home")
             {
-                RenderHomePage(ui, player, cmd, zh);
+                RenderHomePage(ui, Win, player, cmd, zh);
+            }
+            else if (session.Page == "teleport")
+            {
+                RenderTeleportPage(ui, Win, session, cmd, zh);
             }
             else if (session.Page == "confirm")
             {
-                RenderMiniConfirmPage(ui, cmd, zh);
+                RenderMiniConfirmPage(ui, Win, cmd, zh);
             }
             else if (session.Page == "settings")
             {
-                RenderMiniSettingsPage(ui, player, session, cmd, zh);
+                RenderMiniSettingsPage(ui, Win, player, session, cmd, zh);
             }
             else if (session.Page == "transferList")
             {
-                RenderTransferListPage(ui, session, cmd, zh);
+                RenderTransferListPage(ui, Win, session, cmd, zh);
             }
             else if (session.Page == "transferAmount")
             {
-                RenderTransferAmountPage(ui, session, cmd, zh);
+                RenderTransferAmountPage(ui, Win, session, cmd, zh);
             }
             else if (session.Page == "transferConfirm")
             {
-                RenderTransferConfirmPage(ui, session, cmd, zh);
+                RenderTransferConfirmPage(ui, Win, session, cmd, zh);
             }
             else if (session.Page == "transferResult")
             {
-                AddLabel(ui, PanelName, "0.08 0.45", "0.92 0.65", session.Notice, 16, TextAnchor.MiddleCenter, ColorTitle);
-                AddButton(ui, PanelName, "0.38 0.25", "0.62 0.36", ColorGold, cmd + "home", zh ? "返回首页" : "Home", 14);
+                AddBox(ui, Win, ColorCard, 170, 160, 500, 190);
+                AddBox(ui, Win, ColorGoldBar, 170, 160, 500, 2);
+                AddText(ui, Win, session.Notice, 15, 194, 188, 452, 82, TextAnchor.MiddleCenter, ColorTitle);
+                AddBtn(ui, Win, zh ? "返回首页" : "Back to Home", cmd + "home", 345, 290, 150, 36, ColorGreen, ColorGreenText, 13);
             }
 
-            if (!string.IsNullOrEmpty(session.Notice) && session.Page != "transferResult")
-            {
-                AddLabel(ui, PanelName, "0.04 0.025", "0.96 0.095", session.Notice, 13, TextAnchor.MiddleLeft, ColorNotice);
-            }
+            // Bottom status / notice bar (34px)
+            AddBox(ui, Win, ColorWell, 0, 486, 840, 34);
+            AddBox(ui, Win, ColorLine, 0, 485, 840, 1);
+            string foot = !string.IsNullOrEmpty(session.Notice) && session.Page != "transferResult"
+                ? session.Notice
+                : (zh ? "点击窗口外空白处关闭  ·  /menu button 可显隐右上角入口" : "Click outside to close  ·  /menu button toggles corner button");
+            AddText(ui, Win, foot, 11, 22, 491, 796, 24, TextAnchor.MiddleLeft,
+                !string.IsNullOrEmpty(session.Notice) && session.Page != "transferResult" ? ColorNotice : ColorMuted);
 
             CuiHelper.AddUi(player, ui);
         }
 
-        private void RenderHomePage(CuiElementContainer ui, BasePlayer player, string cmd, bool zh)
+        private void RenderHomePage(CuiElementContainer ui, string win, BasePlayer player, string cmd, bool zh)
         {
-            // Balance + Transfer + Refresh
-            string balText = settings.Balance && Economics != null && Economics.IsLoaded
-                ? (zh ? $"猫币余额：{GetBalance(player.UserIDString):0.##}" : $"Cat Coins: {GetBalance(player.UserIDString):0.##}")
-                : (zh ? "余额：暂不可用" : "Balance: unavailable");
-            AddLabel(ui, PanelName, "0.04 0.785", "0.60 0.85", balText, 17, TextAnchor.MiddleLeft, ColorTitle);
-
+            // Row 1: 3 KPI stat cards (y=68, h=62)
+            // KPI 1: Balance + Transfer
+            AddBox(ui, win, ColorCard, 20, 68, 344, 62);
+            AddBox(ui, win, ColorGoldBar, 20, 68, 3, 62);
+            AddText(ui, win, zh ? "猫币余额" : "CAT COINS", 10, 34, 75, 160, 16, TextAnchor.MiddleLeft, ColorMuted);
+            string balValue = settings.Balance && Economics != null && Economics.IsLoaded
+                ? GetBalance(player.UserIDString).ToString("N0", CultureInfo.InvariantCulture)
+                : "--";
+            AddText(ui, win, balValue, 20, 34, 93, 210, 28, TextAnchor.MiddleLeft, ColorGoldText);
             if (CanUseTransfer(player))
             {
-                AddButton(ui, PanelName, "0.62 0.79", "0.78 0.85", ColorGold, cmd + "transfer", zh ? "转账" : "Transfer", 13);
+                AddBtn(ui, win, zh ? "转账" : "Send", cmd + "transfer", 268, 82, 82, 34, ColorGold, ColorGoldText, 12);
             }
-            AddButton(ui, PanelName, "0.80 0.79", "0.96 0.85", ColorBtn, cmd + "refresh", zh ? "刷新" : "Refresh", 13);
 
+            // KPI 2: Players Online / Offline
+            AddBox(ui, win, ColorCard, 376, 68, 210, 62);
+            AddBox(ui, win, ColorGreen, 376, 68, 3, 62);
             int online = CountOnlinePlayers();
             int offline = Math.Max(0, knownAccounts.Count - online);
-            string popText = zh ? $"在线：{online}  |  离线：{offline}" : $"Online: {online}  |  Offline: {offline}";
-            AddLabel(ui, PanelName, "0.04 0.735", "0.96 0.785", popText, 14, TextAnchor.MiddleLeft, ColorText);
+            AddText(ui, win, zh ? "园区人数" : "POPULATION", 10, 390, 75, 180, 16, TextAnchor.MiddleLeft, ColorMuted);
+            AddText(ui, win, zh ? $"在线 {online}   <color=#94948c>离线 {offline}</color>" : $"Online {online}   <color=#94948c>Off {offline}</color>",
+                15, 390, 94, 184, 26, TextAnchor.MiddleLeft, ColorTitle);
 
-            // Left panel: Shop & Rewards
-            ui.Add(new CuiPanel { Image = { Color = ColorSub }, RectTransform = { AnchorMin = "0.035 0.32", AnchorMax = "0.48 0.73" } }, PanelName);
-            AddLabel(ui, PanelName, "0.055 0.64", "0.46 0.71", zh ? "商店与补贴" : "Shop & Perks", 16, TextAnchor.MiddleLeft, ColorTitle);
-            AddButton(ui, PanelName, "0.055 0.55", "0.46 0.62", ColorGold, cmd + "shop", zh ? "园区商店" : "Open Shop", 14);
-            AddButton(ui, PanelName, "0.055 0.435", "0.255 0.50", ColorBtn, cmd + "daily", zh ? "每日打卡" : "Daily Check-In", 13);
-            AddButton(ui, PanelName, "0.27 0.435", "0.46 0.50", ColorBtn, cmd + "kits", zh ? "入门礼包" : "Kits", 13);
+            // KPI 3: Server Time + Clock HUD Toggle
+            AddBox(ui, win, ColorCard, 598, 68, 222, 62);
+            AddBox(ui, win, ColorBlue, 598, 68, 3, 62);
+            AddText(ui, win, zh ? "园区时间" : "SERVER TIME", 10, 612, 75, 110, 16, TextAnchor.MiddleLeft, ColorMuted);
+            AddText(ui, win, FormatGameClock(), 18, 612, 94, 100, 26, TextAnchor.MiddleLeft, ColorTitle);
+            bool clockOn = settings.ShowClock && !data.HiddenClocks.Contains(player.userID);
+            AddBtn(ui, win, zh ? (clockOn ? "时钟:开" : "时钟:关") : (clockOn ? "HUD:ON" : "HUD:OFF"),
+                cmd + "clock", 726, 82, 80, 34, clockOn ? ColorBlue : ColorBtnMuted, clockOn ? ColorBlueText : ColorMuted, 11);
+
+            // Row 2: 3 Equal Action Columns (y=144, h=328, w=258 each, gap=13)
+            // Column 1: Shop, Perks & Storage
+            int c1 = 20;
+            AddBox(ui, win, ColorCard, c1, 144, 258, 328);
+            AddBox(ui, win, ColorGreen, c1, 144, 258, 3);
+            AddText(ui, win, zh ? "商店与物资" : "SHOP & STORAGE", 12, c1 + 14, 156, 230, 22, TextAnchor.MiddleLeft, ColorTitle);
+            AddBox(ui, win, ColorLine, c1 + 14, 182, 230, 1);
+
+            AddBtn(ui, win, zh ? "园区商店  /shop" : "Open Shop  /shop", cmd + "shop", c1 + 14, 196, 230, 44, ColorGreen, ColorGreenText, 14);
+            AddBtn(ui, win, zh ? "每日打卡" : "Daily", cmd + "daily", c1 + 14, 250, 111, 40, ColorBtn, ColorTitle, 13);
+            AddBtn(ui, win, zh ? "入门礼包" : "Kits", cmd + "kits", c1 + 133, 250, 111, 40, ColorBtn, ColorTitle, 13);
 
             int giftCount = settings.EventGift && DailyRewards != null && DailyRewards.IsLoaded && DailyRewards.Call("GetEventGiftCount", player) is int gc ? gc : 0;
-            string evLabel = zh ? (giftCount > 0 ? $"活动礼包 ({giftCount})" : "活动礼包") : (giftCount > 0 ? $"Event Gifts ({giftCount})" : "Event Gifts");
-            AddButton(ui, PanelName, "0.055 0.345", "0.46 0.42", giftCount > 0 ? ColorRed : ColorBtn, cmd + "events", evLabel, 13);
+            string evLabel = zh ? (giftCount > 0 ? $"活动礼包  ({giftCount} 可领)" : "活动礼包") : (giftCount > 0 ? $"Event Gifts  ({giftCount})" : "Event Gifts");
+            AddBtn(ui, win, evLabel, cmd + "events", c1 + 14, 300, 230, 40, giftCount > 0 ? ColorRed : ColorBtn, giftCount > 0 ? ColorRedText : ColorTitle, 13);
 
-            // Right panel: Personal Travel
-            ui.Add(new CuiPanel { Image = { Color = ColorSub }, RectTransform = { AnchorMin = "0.50 0.32", AnchorMax = "0.965 0.73" } }, PanelName);
-            AddLabel(ui, PanelName, "0.52 0.64", "0.945 0.71", zh ? "个人出行" : "Personal Flight", 16, TextAnchor.MiddleLeft, ColorTitle);
-            AddButton(ui, PanelName, "0.52 0.50", "0.945 0.61", ColorGold, cmd + "miniconfirm", zh ? "唤出 / 召回个人飞机" : "Summon / Recall Mini", 14);
-            AddButton(ui, PanelName, "0.52 0.345", "0.945 0.43", ColorBtn, cmd + "minisettings", zh ? "自动收回时长设置" : "Auto-Stow Timer", 13);
+            bool bpReady = settings.Backpack && Backpacks != null && Backpacks.IsLoaded;
+            AddBtn(ui, win, zh ? "随身背包  /backpack" : "Backpack  /backpack", cmd + "backpack", c1 + 14, 350, 230, 44,
+                bpReady ? ColorBtn : ColorBtnMuted, bpReady ? ColorTitle : ColorMuted, 13);
+            AddText(ui, win, zh ? "死亡保物生效 · 背包跨死亡保留" : "Keep-loot active · Backpack persists on death",
+                11, c1 + 14, 410, 230, 44, TextAnchor.MiddleLeft, ColorMuted);
 
-            // Bottom panel: Guide & Clock
-            ui.Add(new CuiPanel { Image = { Color = ColorSub }, RectTransform = { AnchorMin = "0.035 0.12", AnchorMax = "0.965 0.29" } }, PanelName);
-            AddButton(ui, PanelName, "0.055 0.155", "0.30 0.255", ColorBtn, cmd + "guide", zh ? "访客手册 /info" : "Handbook /info", 14);
-            AddLabel(ui, PanelName, "0.32 0.155", "0.64 0.255", (zh ? "园区时间：" : "Time: ") + FormatGameClock(), 14, TextAnchor.MiddleCenter, ColorText);
-            bool clockOn = settings.ShowClock && !data.HiddenClocks.Contains(player.userID);
-            AddButton(ui, PanelName, "0.66 0.155", "0.94 0.255", ColorBtn, cmd + "clock",
-                zh ? $"右上角时钟：{(clockOn ? "开" : "关")}" : $"HUD Clock: {(clockOn ? "On" : "Off")}", 13);
+            // Column 2: Teleport & Personal Flight
+            int c2 = 291;
+            AddBox(ui, win, ColorCard, c2, 144, 258, 328);
+            AddBox(ui, win, ColorBlue, c2, 144, 258, 3);
+            AddText(ui, win, zh ? "传送与出行" : "TELEPORT & FLIGHT", 12, c2 + 14, 156, 230, 22, TextAnchor.MiddleLeft, ColorTitle);
+            AddBox(ui, win, ColorLine, c2 + 14, 182, 230, 1);
+
+            bool tpReady = settings.Teleport && NTeleportation != null && NTeleportation.IsLoaded;
+            AddBtn(ui, win, zh ? "传送中心  (家 / 玩家)" : "Teleport Hub  (Home / TPR)", cmd + "teleport", c2 + 14, 196, 230, 44,
+                tpReady ? ColorBlue : ColorBtnMuted, tpReady ? ColorBlueText : ColorMuted, 13);
+            AddBtn(ui, win, zh ? "接受传送 /tpa" : "Accept /tpa", cmd + "tpa", c2 + 14, 250, 111, 36,
+                tpReady ? ColorGreen : ColorBtnMuted, tpReady ? ColorGreenText : ColorMuted, 12);
+            AddBtn(ui, win, zh ? "返回原位 /tpb" : "Back /tpb", cmd + "tpb", c2 + 133, 250, 111, 36,
+                tpReady ? ColorBtn : ColorBtnMuted, tpReady ? ColorText : ColorMuted, 12);
+
+            AddBox(ui, win, ColorLine, c2 + 14, 300, 230, 1);
+            AddBtn(ui, win, zh ? "唤出 / 召回个人飞机" : "Summon / Recall Mini", cmd + "miniconfirm", c2 + 14, 314, 230, 44, ColorGold, ColorGoldText, 13);
+            AddBtn(ui, win, zh ? "飞机自动收回设置" : "Auto-Stow Timer", cmd + "minisettings", c2 + 14, 368, 230, 38, ColorBtn, ColorText, 12);
+            AddText(ui, win, zh ? "快捷指令：/home · /tpr · /mini" : "Quick chat: /home · /tpr · /mini",
+                11, c2 + 14, 418, 230, 36, TextAnchor.MiddleLeft, ColorMuted);
+
+            // Column 3: Profile, Titles & Handbook
+            int c3 = 562;
+            AddBox(ui, win, ColorCard, c3, 144, 258, 328);
+            AddBox(ui, win, ColorGoldBar, c3, 144, 258, 3);
+            AddText(ui, win, zh ? "档案与手册" : "PROFILE & GUIDE", 12, c3 + 14, 156, 230, 22, TextAnchor.MiddleLeft, ColorTitle);
+            AddBox(ui, win, ColorLine, c3 + 14, 182, 230, 1);
+
+            bool statsReady = settings.Stats && WipeTitles != null && WipeTitles.IsLoaded;
+            AddBtn(ui, win, zh ? "统计与称号  /stats" : "Stats & Titles  /stats", cmd + "stats", c3 + 14, 196, 230, 44,
+                statsReady ? ColorGold : ColorBtnMuted, statsReady ? ColorGoldText : ColorMuted, 13);
+            AddBtn(ui, win, zh ? "访客手册  /info" : "Handbook  /info", cmd + "guide", c3 + 14, 250, 230, 44, ColorBtn, ColorTitle, 13);
+
+            // Recessed info box filling the lower half cleanly
+            AddBox(ui, win, ColorWell, c3 + 14, 308, 230, 148);
+            AddText(ui, win, zh ? "园区速查" : "QUICK COMMANDS", 11, c3 + 26, 318, 206, 20, TextAnchor.MiddleLeft, ColorGoldText);
+            string tips = zh
+                ? "/skip  投票跳夜\n/plink  种植箱串联\n/sort  整理主背包\n/oilrig  油井波次\n/tcupconfirm  批量升级"
+                : "/skip  Vote skip night\n/plink  Link planters\n/sort  Sort inventory\n/oilrig  Oil Rig waves\n/tcupconfirm  TC batch";
+            AddText(ui, win, tips, 12, c3 + 26, 342, 206, 106, TextAnchor.UpperLeft, ColorText);
         }
 
-        private void RenderMiniConfirmPage(CuiElementContainer ui, string cmd, bool zh)
+        private void RenderTeleportPage(CuiElementContainer ui, string win, MenuSession session, string cmd, bool zh)
         {
+            // Sub-header breadcrumb
+            AddBtn(ui, win, zh ? "← 返回首页" : "← Home", cmd + "home", 20, 68, 104, 30, ColorBtn, ColorText, 12);
+            AddText(ui, win, zh ? "传送中心  ·  回家与玩家互传" : "TELEPORT HUB  ·  HOMES & TPR", 15, 138, 68, 460, 30, TextAnchor.MiddleLeft, ColorTitle);
+            AddBtn(ui, win, zh ? "刷新在线" : "Refresh", cmd + "tprefresh", 726, 68, 94, 30, ColorBtn, ColorText, 12);
+
+            // Left panel: Homes & Quick Actions (w=320)
+            AddBox(ui, win, ColorCard, 20, 112, 320, 360);
+            AddBox(ui, win, ColorBlue, 20, 112, 320, 3);
+            AddText(ui, win, zh ? "我的家 (Homes)" : "SAVED HOMES", 13, 36, 126, 288, 22, TextAnchor.MiddleLeft, ColorTitle);
+            AddText(ui, win, zh ? "输入家名称（默认 home）：" : "Home name (default: home):", 11, 36, 152, 288, 18, TextAnchor.MiddleLeft, ColorMuted);
+
+            string homeBox = PanelName + ".HomeBox";
+            AddBox(ui, win, ColorWell, 36, 176, 288, 36, homeBox);
+            AddBox(ui, win, ColorLine, 36, 211, 288, 1);
+            ui.Add(new CuiElement
+            {
+                Name = PanelName + ".HomeInput",
+                Parent = homeBox,
+                Components =
+                {
+                    new CuiInputFieldComponent { Text = session.HomeInput, CharsLimit = 24, FontSize = 14, Align = TextAnchor.MiddleLeft, Color = ColorTitle, Command = cmd + "homeinput " },
+                    new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "10 2", OffsetMax = "-10 -2" }
+                }
+            });
+
+            AddBtn(ui, win, zh ? "传送回家  /home" : "Teleport Home", cmd + "tphome", 36, 224, 288, 40, ColorGreen, ColorGreenText, 13);
+            AddBtn(ui, win, zh ? "设为家 /sethome" : "Set Home", cmd + "tpsethome", 36, 274, 140, 36, ColorBlue, ColorBlueText, 12);
+            AddBtn(ui, win, zh ? "删家 /removehome" : "Remove Home", cmd + "tpremovehome", 184, 274, 140, 36, ColorRedSoft, ColorRedText, 12);
+            AddBtn(ui, win, zh ? "查看已设家列表  /listhomes" : "List Saved Homes", cmd + "tplisthomes", 36, 320, 288, 34, ColorBtn, ColorText, 12);
+
+            AddBox(ui, win, ColorLine, 36, 368, 288, 1);
+            AddText(ui, win, zh ? "快捷指令" : "QUICK ACTIONS", 11, 36, 378, 288, 18, TextAnchor.MiddleLeft, ColorMuted);
+            AddBtn(ui, win, zh ? "接受 /tpa" : "Accept", cmd + "tpa", 36, 402, 92, 36, ColorGreen, ColorGreenText, 12);
+            AddBtn(ui, win, zh ? "取消 /tpc" : "Cancel", cmd + "tpc", 134, 402, 92, 36, ColorRedSoft, ColorRedText, 12);
+            AddBtn(ui, win, zh ? "返回 /tpb" : "Back", cmd + "tpb", 232, 402, 92, 36, ColorBtn, ColorText, 12);
+
+            // Right panel: Online players TPR (w=468)
+            AddBox(ui, win, ColorCard, 352, 112, 468, 360);
+            AddBox(ui, win, ColorGoldBar, 352, 112, 468, 3);
+            AddText(ui, win, zh ? "请求传送到在线玩家  (/tpr)" : "REQUEST TELEPORT TO PLAYER  (/tpr)", 13, 368, 126, 436, 22, TextAnchor.MiddleLeft, ColorTitle);
+
+            int pages = Math.Max(1, (session.TpCandidates.Count + 7) / 8);
+            session.TpPage = Mathf.Clamp(session.TpPage, 0, pages - 1);
+            int start = session.TpPage * 8;
+
+            if (session.TpCandidates.Count == 0)
+            {
+                AddText(ui, win, zh ? "当前没有其他在线玩家。" : "No other online players.", 14, 368, 240, 436, 40, TextAnchor.MiddleCenter, ColorMuted);
+            }
+            else
+            {
+                for (int i = 0; i < 8 && start + i < session.TpCandidates.Count; i++)
+                {
+                    int idx = start + i;
+                    int row = i / 2;
+                    int col = i % 2;
+                    int bx = 368 + col * 222;
+                    int by = 160 + row * 62;
+                    AddBtn(ui, win, session.TpCandidates[idx].Value, cmd + "tprpick " + idx, bx, by, 212, 50, ColorBtn, ColorTitle, 13);
+                }
+            }
+
+            AddBtn(ui, win, zh ? "上一页" : "Prev", cmd + "tpprev", 368, 422, 96, 32, ColorBtn, ColorText, 12);
+            AddText(ui, win, $"{session.TpPage + 1} / {pages}", 12, 474, 422, 224, 32, TextAnchor.MiddleCenter, ColorMuted);
+            AddBtn(ui, win, zh ? "下一页" : "Next", cmd + "tpnext", 708, 422, 96, 32, ColorBtn, ColorText, 12);
+        }
+
+        private void RenderMiniConfirmPage(CuiElementContainer ui, string win, string cmd, bool zh)
+        {
+            AddBox(ui, win, ColorCard, 150, 148, 540, 226);
+            AddBox(ui, win, ColorGoldBar, 150, 148, 540, 3);
+            AddText(ui, win, zh ? "唤出 / 召回个人飞机" : "SUMMON / RECALL MINI", 16, 174, 168, 492, 28, TextAnchor.MiddleCenter, ColorGoldText);
+
             string body = zh
                 ? "确认唤出或召回个人飞机？\n若原机正在空中，机上乘客将就地体验自由落体。"
                 : "Summon or recall your personal mini?\nAnyone aboard mid-air will experience immediate gravity.";
-            AddLabel(ui, PanelName, "0.10 0.40", "0.90 0.72", body, 16, TextAnchor.MiddleCenter, ColorText);
-            AddButton(ui, PanelName, "0.20 0.16", "0.48 0.27", ColorGold, cmd + "minirun", zh ? "确认 /mini" : "Confirm /mini", 15);
-            AddButton(ui, PanelName, "0.52 0.16", "0.80 0.27", ColorBtn, cmd + "home", zh ? "取消" : "Cancel", 15);
+            AddText(ui, win, body, 14, 174, 210, 492, 76, TextAnchor.MiddleCenter, ColorText);
+            AddBtn(ui, win, zh ? "确认 /mini" : "Confirm /mini", cmd + "minirun", 230, 308, 175, 42, ColorGreen, ColorGreenText, 14);
+            AddBtn(ui, win, zh ? "取消" : "Cancel", cmd + "home", 435, 308, 175, 42, ColorBtn, ColorText, 14);
         }
 
-        private void RenderMiniSettingsPage(CuiElementContainer ui, BasePlayer player, MenuSession session, string cmd, bool zh)
+        private void RenderMiniSettingsPage(CuiElementContainer ui, string win, BasePlayer player, MenuSession session, string cmd, bool zh)
         {
+            AddBtn(ui, win, zh ? "← 返回首页" : "← Home", cmd + "home", 20, 68, 104, 30, ColorBtn, ColorText, 12);
+            AddText(ui, win, zh ? "个人飞机 · 自动收回时长" : "PERSONAL MINI · AUTO-STOW TIMER", 15, 138, 68, 500, 30, TextAnchor.MiddleLeft, ColorTitle);
+
             string current = "?";
             bool isDef = true;
             if (PortableMini?.Call("GetServerMenuState", player) is Dictionary<string, object> state)
@@ -1013,31 +1336,45 @@ namespace Oxide.Plugins
                 if (state.TryGetValue("UsesDefault", out object d) && d is bool b) isDef = b;
             }
 
-            AddLabel(ui, PanelName, "0.10 0.66", "0.90 0.76",
+            AddBox(ui, win, ColorCard, 120, 134, 600, 276);
+            AddBox(ui, win, ColorBlue, 120, 134, 600, 3);
+            AddText(ui, win,
                 zh ? $"当前离机自动收回时间：{current} 秒{(isDef ? "（默认）" : string.Empty)}" : $"Current auto-stow: {current}s{(isDef ? " (default)" : string.Empty)}",
-                16, TextAnchor.MiddleLeft, ColorTitle);
+                15, 148, 158, 544, 28, TextAnchor.MiddleLeft, ColorGoldText);
 
-            ui.Add(new CuiPanel { Image = { Color = ColorSub }, RectTransform = { AnchorMin = "0.10 0.50", AnchorMax = "0.50 0.60" } }, PanelName, "ServerMenu.InputBox");
+            string boxName = PanelName + ".InputBox";
+            AddBox(ui, win, ColorWell, 148, 204, 290, 40, boxName);
+            AddBox(ui, win, ColorLine, 148, 243, 290, 1);
             ui.Add(new CuiElement
             {
-                Name = "ServerMenu.Input",
-                Parent = "ServerMenu.InputBox",
+                Name = PanelName + ".Input",
+                Parent = boxName,
                 Components =
                 {
-                    new CuiInputFieldComponent { Text = session.MiniInput, CharsLimit = 4, FontSize = 15, Align = TextAnchor.MiddleLeft, Color = "1 1 1 1", Command = cmd + "miniinput " },
-                    new CuiRectTransformComponent { AnchorMin = "0.05 0.05", AnchorMax = "0.95 0.95" }
+                    new CuiInputFieldComponent { Text = session.MiniInput, CharsLimit = 4, FontSize = 15, Align = TextAnchor.MiddleLeft, Color = ColorTitle, Command = cmd + "miniinput " },
+                    new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "12 2", OffsetMax = "-12 -2" }
                 }
             });
 
-            AddButton(ui, PanelName, "0.54 0.50", "0.72 0.60", ColorGold, cmd + "minisave", zh ? "保存" : "Save", 14);
-            AddButton(ui, PanelName, "0.74 0.50", "0.92 0.60", ColorBtn, cmd + "minireset", zh ? "恢复默认" : "Default", 13);
-            AddButton(ui, PanelName, "0.10 0.20", "0.30 0.30", ColorBtn, cmd + "home", zh ? "返回" : "Back", 14);
+            AddBtn(ui, win, zh ? "保存" : "Save", cmd + "minisave", 452, 204, 114, 40, ColorGreen, ColorGreenText, 13);
+            AddBtn(ui, win, zh ? "恢复默认" : "Default", cmd + "minireset", 576, 204, 114, 40, ColorBtn, ColorText, 13);
+
+            AddText(ui, win, zh ? "快捷预设：" : "Quick presets:", 12, 148, 266, 544, 20, TextAnchor.MiddleLeft, ColorMuted);
+            string[] presets = { "60", "180", "300", "600" };
+            for (int i = 0; i < presets.Length; i++)
+            {
+                AddBtn(ui, win, presets[i] + (zh ? " 秒" : "s"), cmd + "minipreset " + presets[i], 148 + i * 138, 294, 126, 36, ColorBtn, ColorTitle, 12);
+            }
         }
 
-        private void RenderTransferListPage(CuiElementContainer ui, MenuSession session, string cmd, bool zh)
+        private void RenderTransferListPage(CuiElementContainer ui, string win, MenuSession session, string cmd, bool zh)
         {
-            AddLabel(ui, PanelName, "0.04 0.76", "0.70 0.84", zh ? "选择在线收款玩家（0 手续费）" : "Select online recipient (0 fee)", 16, TextAnchor.MiddleLeft, ColorTitle);
-            AddButton(ui, PanelName, "0.74 0.76", "0.96 0.84", ColorBtn, cmd + "transferrefresh", zh ? "刷新名单" : "Refresh", 13);
+            AddBtn(ui, win, zh ? "← 返回首页" : "← Home", cmd + "home", 20, 68, 104, 30, ColorBtn, ColorText, 12);
+            AddText(ui, win, zh ? "猫币转账  ·  选择在线收款人（0 手续费）" : "TRANSFER CAT COINS  ·  SELECT RECIPIENT (0 FEE)", 15, 138, 68, 560, 30, TextAnchor.MiddleLeft, ColorTitle);
+            AddBtn(ui, win, zh ? "刷新名单" : "Refresh", cmd + "transferrefresh", 726, 68, 94, 30, ColorBtn, ColorText, 12);
+
+            AddBox(ui, win, ColorCard, 20, 112, 800, 360);
+            AddBox(ui, win, ColorGoldBar, 20, 112, 800, 3);
 
             int pages = Math.Max(1, (session.TransferCandidates.Count + 5) / 6);
             session.TransferPage = Mathf.Clamp(session.TransferPage, 0, pages - 1);
@@ -1045,7 +1382,7 @@ namespace Oxide.Plugins
 
             if (session.TransferCandidates.Count == 0)
             {
-                AddLabel(ui, PanelName, "0.10 0.45", "0.90 0.60", zh ? "当前没有其他在线玩家。" : "No other online players.", 15, TextAnchor.MiddleCenter, ColorText);
+                AddText(ui, win, zh ? "当前没有其他在线玩家。" : "No other online players.", 15, 40, 240, 760, 40, TextAnchor.MiddleCenter, ColorMuted);
             }
             else
             {
@@ -1054,66 +1391,102 @@ namespace Oxide.Plugins
                     int idx = start + i;
                     int row = i / 2;
                     int col = i % 2;
-                    float left = col == 0 ? 0.06f : 0.52f;
-                    float top = 0.70f - row * 0.14f;
-                    AddButton(ui, PanelName, $"{left:0.###} {top - 0.11f:0.###}", $"{left + 0.42f:0.###} {top:0.###}", ColorSub, cmd + "transferpick " + idx, session.TransferCandidates[idx].Value, 14);
+                    int bx = 42 + col * 384;
+                    int by = 140 + row * 82;
+                    AddBtn(ui, win, session.TransferCandidates[idx].Value, cmd + "transferpick " + idx, bx, by, 372, 64, ColorBtn, ColorTitle, 14);
                 }
             }
 
-            AddButton(ui, PanelName, "0.06 0.14", "0.24 0.23", ColorBtn, cmd + "transferprev", zh ? "上一页" : "Prev", 13);
-            AddLabel(ui, PanelName, "0.26 0.14", "0.52 0.23", $"{session.TransferPage + 1} / {pages}", 13, TextAnchor.MiddleCenter, ColorText);
-            AddButton(ui, PanelName, "0.54 0.14", "0.72 0.23", ColorBtn, cmd + "transfernext", zh ? "下一页" : "Next", 13);
-            AddButton(ui, PanelName, "0.76 0.14", "0.94 0.23", ColorBtn, cmd + "home", zh ? "返回" : "Home", 13);
+            AddBtn(ui, win, zh ? "上一页" : "Prev", cmd + "transferprev", 42, 418, 120, 34, ColorBtn, ColorText, 12);
+            AddText(ui, win, $"{session.TransferPage + 1} / {pages}", 13, 180, 418, 480, 34, TextAnchor.MiddleCenter, ColorMuted);
+            AddBtn(ui, win, zh ? "下一页" : "Next", cmd + "transfernext", 678, 418, 120, 34, ColorBtn, ColorText, 12);
         }
 
-        private void RenderTransferAmountPage(CuiElementContainer ui, MenuSession session, string cmd, bool zh)
+        private void RenderTransferAmountPage(CuiElementContainer ui, string win, MenuSession session, string cmd, bool zh)
         {
-            AddLabel(ui, PanelName, "0.10 0.66", "0.90 0.76", (zh ? "收款人：" : "Recipient: ") + session.TransferTargetName, 17, TextAnchor.MiddleLeft, ColorTitle);
+            AddBtn(ui, win, zh ? "← 重选收款人" : "← Recipients", cmd + "transfer", 20, 68, 124, 30, ColorBtn, ColorText, 12);
+            AddText(ui, win, (zh ? "收款人：" : "Recipient: ") + session.TransferTargetName, 16, 158, 68, 560, 30, TextAnchor.MiddleLeft, ColorGoldText);
 
-            ui.Add(new CuiPanel { Image = { Color = ColorSub }, RectTransform = { AnchorMin = "0.10 0.50", AnchorMax = "0.56 0.60" } }, PanelName, "ServerMenu.AmountBox");
+            AddBox(ui, win, ColorCard, 120, 134, 600, 276);
+            AddBox(ui, win, ColorGoldBar, 120, 134, 600, 3);
+            AddText(ui, win, zh ? "输入转账金额（猫币，0 手续费）：" : "Enter transfer amount (Cat Coins, 0 fee):", 13, 148, 158, 544, 24, TextAnchor.MiddleLeft, ColorText);
+
+            string boxName = PanelName + ".AmountBox";
+            AddBox(ui, win, ColorWell, 148, 196, 360, 42, boxName);
+            AddBox(ui, win, ColorLine, 148, 237, 360, 1);
             ui.Add(new CuiElement
             {
-                Name = "ServerMenu.Amount",
-                Parent = "ServerMenu.AmountBox",
+                Name = PanelName + ".Amount",
+                Parent = boxName,
                 Components =
                 {
-                    new CuiInputFieldComponent { Text = session.TransferAmountInput, CharsLimit = 15, FontSize = 15, Align = TextAnchor.MiddleLeft, Color = "1 1 1 1", Command = cmd + "amountinput " },
-                    new CuiRectTransformComponent { AnchorMin = "0.05 0.05", AnchorMax = "0.95 0.95" }
+                    new CuiInputFieldComponent { Text = session.TransferAmountInput, CharsLimit = 15, FontSize = 16, Align = TextAnchor.MiddleLeft, Color = ColorTitle, Command = cmd + "amountinput " },
+                    new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "12 2", OffsetMax = "-12 -2" }
                 }
             });
 
-            AddButton(ui, PanelName, "0.60 0.50", "0.90 0.60", ColorGold, cmd + "transferreview", zh ? "核对转账" : "Review transfer", 14);
-            AddButton(ui, PanelName, "0.10 0.20", "0.34 0.30", ColorBtn, cmd + "transfer", zh ? "换其他人" : "Choose another", 13);
-            AddButton(ui, PanelName, "0.38 0.20", "0.58 0.30", ColorBtn, cmd + "home", zh ? "返回首页" : "Home", 13);
+            AddBtn(ui, win, zh ? "核对转账" : "Review", cmd + "transferreview", 522, 196, 170, 42, ColorGreen, ColorGreenText, 14);
+
+            AddText(ui, win, zh ? "快捷填入：" : "Quick fill:", 12, 148, 260, 544, 20, TextAnchor.MiddleLeft, ColorMuted);
+            string[] presets = { "100", "500", "1000", "5000" };
+            for (int i = 0; i < presets.Length; i++)
+            {
+                AddBtn(ui, win, presets[i], cmd + "amountpreset " + presets[i], 148 + i * 138, 288, 126, 36, ColorBtn, ColorGoldText, 13);
+            }
+
+            AddBtn(ui, win, zh ? "返回首页" : "Home", cmd + "home", 148, 352, 140, 36, ColorBtn, ColorText, 12);
         }
 
-        private void RenderTransferConfirmPage(CuiElementContainer ui, MenuSession session, string cmd, bool zh)
+        private void RenderTransferConfirmPage(CuiElementContainer ui, string win, MenuSession session, string cmd, bool zh)
         {
+            AddBox(ui, win, ColorCard, 140, 142, 560, 236);
+            AddBox(ui, win, ColorGoldBar, 140, 142, 560, 3);
+            AddText(ui, win, zh ? "确认猫币转账" : "CONFIRM TRANSFER", 16, 168, 164, 504, 28, TextAnchor.MiddleCenter, ColorGoldText);
+
             string summary = zh
-                ? $"确认向 {session.TransferTargetName} 转出 {session.TransferAmount:0.##} 猫币？（0 手续费）"
-                : $"Send {session.TransferAmount:0.##} Cat Coins to {session.TransferTargetName}? (0 fee)";
-            AddLabel(ui, PanelName, "0.10 0.45", "0.90 0.72", summary, 17, TextAnchor.MiddleCenter, ColorTitle);
-            AddButton(ui, PanelName, "0.16 0.20", "0.46 0.32", ColorGold, cmd + "transferexecute", zh ? "确认转账" : "Confirm transfer", 15);
-            AddButton(ui, PanelName, "0.50 0.20", "0.70 0.32", ColorBtn, cmd + "transferedit", zh ? "修改金额" : "Edit amount", 14);
-            AddButton(ui, PanelName, "0.74 0.20", "0.90 0.32", ColorBtn, cmd + "home", zh ? "取消" : "Home", 14);
+                ? $"向  <color=#f2ece0>{session.TransferTargetName}</color>  转出  <color=#f2d68f>{session.TransferAmount:0.##}</color>  猫币？\n（实时到账 · 0 手续费）"
+                : $"Send  <color=#f2d68f>{session.TransferAmount:0.##}</color>  Cat Coins to  <color=#f2ece0>{session.TransferTargetName}</color>?\n(Instant · 0 fee)";
+            AddText(ui, win, summary, 15, 168, 206, 504, 76, TextAnchor.MiddleCenter, ColorText);
+
+            AddBtn(ui, win, zh ? "确认转出" : "Confirm Send", cmd + "transferexecute", 184, 306, 180, 42, ColorGreen, ColorGreenText, 14);
+            AddBtn(ui, win, zh ? "修改金额" : "Edit Amount", cmd + "transferedit", 380, 306, 130, 42, ColorBtn, ColorText, 13);
+            AddBtn(ui, win, zh ? "取消" : "Cancel", cmd + "home", 526, 306, 130, 42, ColorRedSoft, ColorRedText, 13);
         }
 
-        private static void AddLabel(CuiElementContainer ui, string parent, string min, string max, string text, int size, TextAnchor align, string color)
+        // Top-left pixel coordinate helpers inside the 840x520 window
+        private static CuiRectTransformComponent Rect(int x, int y, int w, int h) => new CuiRectTransformComponent
+        {
+            AnchorMin = "0 1",
+            AnchorMax = "0 1",
+            OffsetMin = $"{x} {-(y + h)}",
+            OffsetMax = $"{x + w} {-y}"
+        };
+
+        private static string AddBox(CuiElementContainer ui, string parent, string color, int x, int y, int w, int h, string name = null)
+        {
+            return ui.Add(new CuiPanel
+            {
+                Image = { Color = color },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent, name);
+        }
+
+        private static void AddText(CuiElementContainer ui, string parent, string text, int size, int x, int y, int w, int h, TextAnchor align, string color)
         {
             ui.Add(new CuiLabel
             {
                 Text = { Text = text, FontSize = size, Align = align, Color = color },
-                RectTransform = { AnchorMin = min, AnchorMax = max }
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
             }, parent);
         }
 
-        private static void AddButton(CuiElementContainer ui, string parent, string min, string max, string color, string cmd, string text, int size)
+        private static void AddBtn(CuiElementContainer ui, string parent, string text, string command, int x, int y, int w, int h, string bgColor, string textColor, int size)
         {
             ui.Add(new CuiButton
             {
-                Button = { Color = color, Command = cmd },
-                RectTransform = { AnchorMin = min, AnchorMax = max },
-                Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleCenter, Color = "0.97 0.97 0.97 1" }
+                Button = { Color = bgColor, Command = command },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" },
+                Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleCenter, Color = textColor }
             }, parent);
         }
 

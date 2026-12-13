@@ -528,46 +528,69 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             var root = state.PanelName;
 
+            // Full-screen frosted blur backdrop (click outside to close)
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.035 0.045 0.055 0.98" },
+                Image = { Color = "0.06 0.06 0.055 0.72", Material = "assets/content/ui/uibackgroundblur-ingamemenu.mat" },
                 CursorEnabled = true,
-                RectTransform =
-                {
-                    AnchorMin = _config.Position.AnchorMin(),
-                    AnchorMax = _config.Position.AnchorMax()
-                }
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" }
             }, "Overlay", root);
 
-            // Left sidebar
-            AddPanel(ui, root, "0.055 0.07 0.085 1", 0f, 0f, 0.215f, 1f);
-            AddPanel(ui, root, "0.13 0.16 0.19 1", 0.215f, 0.025f, 0.216f, 0.975f);
-            AddLabel(ui, root, _config.BrandTitle ?? "CatServer", 25, 0.025f, 0.90f, 0.205f, 0.963f, "0.96 0.79 0.48 1");
-            AddLabel(ui, root, _config.BrandSubtitle.Get(zh), 13, 0.025f, 0.854f, 0.205f, 0.905f, "0.62 0.67 0.72 1");
+            ui.Add(new CuiButton
+            {
+                Button = { Color = "0 0 0 0", Command = "serverinfo.guide " + state.Token + " close" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                Text = { Text = string.Empty }
+            }, root);
+
+            // Centered 1000x620 Native Rust Window
+            var win = root + ".Win";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = "0.115 0.115 0.108 0.96", Material = "assets/content/ui/uibackgroundblur.mat" },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-500 -310", OffsetMax = "500 310" }
+            }, root, win);
+
+            // Top 2px Rust-amber hairline
+            AddPanel(ui, win, "0.80 0.60 0.26 1", 0f, 0.996f, 1f, 1f);
+
+            // Left sidebar (Native Rust recessed charcoal)
+            AddPanel(ui, win, "0.082 0.082 0.077 0.98", 0f, 0f, 0.215f, 0.996f);
+            AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.215f, 0f, 0.2165f, 0.996f);
+            AddLabel(ui, win, _config.BrandTitle ?? "CatServer", 23, 0.022f, 0.90f, 0.205f, 0.963f, "0.95 0.84 0.56 1");
+            AddLabel(ui, win, _config.BrandSubtitle.Get(zh), 12, 0.022f, 0.854f, 0.205f, 0.902f, "0.58 0.58 0.55 1");
+            AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.022f, 0.842f, 0.193f, 0.844f);
 
             for (var i = 0; i < sections.Count; i++)
             {
-                var top = 0.80f - i * 0.085f;
+                var top = 0.818f - i * 0.082f;
                 var active = sections[i].Id == section.Id;
-                AddButton(ui, root, sections[i].Title.Get(zh), "section " + sections[i].Id, state,
-                    0.025f, top - 0.064f, 0.19f, top, active, 15);
+                AddButton(ui, win, sections[i].Title.Get(zh), "section " + sections[i].Id, state,
+                    0.022f, top - 0.064f, 0.193f, top, active, 14);
+                if (active)
+                {
+                    AddPanel(ui, win, "0.80 0.60 0.26 1", 0.022f, top - 0.064f, 0.026f, top);
+                }
             }
 
             var footer = _config.SidebarFooter.Get(zh);
             if (!string.IsNullOrEmpty(footer))
             {
-                AddLabel(ui, root, footer, 12, 0.025f, 0.035f, 0.205f, 0.145f, "0.55 0.61 0.67 1");
+                AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.022f, 0.155f, 0.193f, 0.157f);
+                AddLabel(ui, win, footer, 11, 0.022f, 0.030f, 0.205f, 0.142f, "0.58 0.58 0.55 1");
             }
 
-            // Header bar
-            AddLabel(ui, root, section.Title.Get(zh), 13, 0.245f, 0.918f, 0.60f, 0.965f, "0.62 0.67 0.72 1");
-            AddButton(ui, root, "中文", "language zh", state, 0.755f, 0.923f, 0.83f, 0.975f, zh, 13);
-            AddButton(ui, root, "EN", "language en", state, 0.835f, 0.923f, 0.905f, 0.975f, !zh, 13);
-            AddButton(ui, root, "×", "close", state, 0.924f, 0.923f, 0.972f, 0.975f, false, 18);
+            // Header bar (right content pane)
+            AddPanel(ui, win, "0.085 0.085 0.080 0.95", 0.2165f, 0.910f, 1f, 0.996f);
+            AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.2165f, 0.908f, 1f, 0.910f);
+            AddLabel(ui, win, section.Title.Get(zh), 13, 0.242f, 0.928f, 0.66f, 0.972f, "0.58 0.58 0.55 1");
+            AddButton(ui, win, "中文", "language zh", state, 0.775f, 0.928f, 0.835f, 0.976f, zh, 12);
+            AddButton(ui, win, "EN", "language en", state, 0.840f, 0.928f, 0.895f, 0.976f, !zh, 12);
+            AddCloseButton(ui, win, state, 0.935f, 0.928f, 0.975f, 0.976f);
 
             // Page title and summary
-            AddLabel(ui, root, page.Title.Get(zh), 24, 0.245f, 0.840f, 0.97f, 0.910f, "0.96 0.97 0.98 1");
-            AddLabel(ui, root, page.Summary.Get(zh), 14, 0.245f, 0.786f, 0.97f, 0.840f, "0.70 0.75 0.80 1");
+            AddLabel(ui, win, page.Title.Get(zh), 22, 0.242f, 0.836f, 0.975f, 0.898f, "0.95 0.94 0.90 1");
+            AddLabel(ui, win, page.Summary.Get(zh), 13, 0.242f, 0.785f, 0.975f, 0.836f, "0.68 0.67 0.64 1");
 
             // Sub-page buttons
             var subRows = pages.Count <= 1 ? 0 : (pages.Count <= 4 ? 1 : 2);
@@ -577,10 +600,15 @@ namespace Oxide.Plugins
                 {
                     var col = i % 4;
                     var row = i / 4;
-                    var x = 0.245f + col * 0.183f;
-                    var top = 0.773f - row * 0.060f;
-                    AddButton(ui, root, pages[i].Title.Get(zh), "page " + pages[i].Id, state,
-                        x, top - 0.048f, x + 0.172f, top, page.Id == pages[i].Id, 13);
+                    var x = 0.242f + col * 0.184f;
+                    var top = 0.772f - row * 0.058f;
+                    var active = page.Id == pages[i].Id;
+                    AddButton(ui, win, pages[i].Title.Get(zh), "page " + pages[i].Id, state,
+                        x, top - 0.046f, x + 0.174f, top, active, 12);
+                    if (active)
+                    {
+                        AddPanel(ui, win, "0.80 0.60 0.26 1", x, top - 0.046f, x + 0.174f, top - 0.042f);
+                    }
                 }
             }
 
@@ -591,38 +619,41 @@ namespace Oxide.Plugins
             if (subRows == 0)
             {
                 cardHeight = 0.315f;
-                rowStep = 0.345f;
+                rowStep = 0.342f;
                 topRowY = 0.435f;
             }
             else if (subRows == 1)
             {
                 cardHeight = 0.285f;
-                rowStep = 0.312f;
+                rowStep = 0.310f;
                 topRowY = 0.405f;
             }
             else
             {
-                cardHeight = 0.258f;
-                rowStep = 0.284f;
-                topRowY = 0.375f;
+                cardHeight = 0.256f;
+                rowStep = 0.280f;
+                topRowY = 0.376f;
             }
 
             for (var i = 0; i < page.Blocks.Count; i++)
             {
                 var col = i % 2;
                 var row = i / 2;
-                var x = 0.245f + col * 0.367f;
+                var x = 0.242f + col * 0.369f;
                 var y = topRowY - row * rowStep;
-                var card = AddPanel(ui, root, "0.075 0.09 0.11 1", x, y, x + 0.352f, y + cardHeight);
-                AddPanel(ui, card, "0.60 0.40 0.22 1", 0f, 0.14f, 0.006f, 0.86f);
-                AddLabel(ui, card, page.Blocks[i].Heading.Get(zh), 16, 0.055f, 0.75f, 0.945f, 0.93f, "0.96 0.79 0.48 1");
-                AddLabel(ui, card, page.Blocks[i].Body.Get(zh), 13, 0.055f, 0.06f, 0.945f, 0.72f, "0.84 0.88 0.91 1");
+                var card = AddPanel(ui, win, "0.155 0.155 0.145 0.94", x, y, x + 0.355f, y + cardHeight);
+                AddPanel(ui, card, "0.80 0.60 0.26 1", 0f, 0f, 0.009f, 1f);
+                AddLabel(ui, card, page.Blocks[i].Heading.Get(zh), 15, 0.052f, 0.75f, 0.948f, 0.93f, "0.95 0.84 0.56 1");
+                AddLabel(ui, card, page.Blocks[i].Body.Get(zh), 13, 0.052f, 0.06f, 0.948f, 0.72f, "0.84 0.83 0.80 1");
             }
 
+            // Bottom hint strip
+            AddPanel(ui, win, "0.085 0.085 0.080 0.95", 0.2165f, 0f, 1f, 0.058f);
+            AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.2165f, 0.058f, 1f, 0.060f);
             var bottomHint = _config.BottomHint.Get(zh);
             if (!string.IsNullOrEmpty(bottomHint))
             {
-                AddLabel(ui, root, bottomHint, 12, 0.245f, 0.025f, 0.975f, 0.070f, "0.50 0.56 0.62 1");
+                AddLabel(ui, win, bottomHint, 11, 0.242f, 0.008f, 0.975f, 0.048f, "0.58 0.58 0.55 1");
             }
 
             CuiHelper.AddUi(player, ui);
@@ -762,7 +793,7 @@ namespace Oxide.Plugins
             {
                 Button =
                 {
-                    Color = active ? "0.31 0.23 0.145 1" : "0.11 0.135 0.16 1",
+                    Color = active ? "0.34 0.27 0.14 0.96" : "0.18 0.18 0.17 0.92",
                     Command = "serverinfo.guide " + state.Token + " " + action
                 },
                 Text =
@@ -770,7 +801,28 @@ namespace Oxide.Plugins
                     Text = text,
                     FontSize = size,
                     Align = TextAnchor.MiddleCenter,
-                    Color = active ? "0.96 0.79 0.48 1" : "0.77 0.82 0.86 1"
+                    Color = active ? "0.95 0.84 0.56 1" : "0.84 0.83 0.80 1"
+                },
+                RectTransform = { AnchorMin = Anchor(x1, y1), AnchorMax = Anchor(x2, y2) }
+            }, parent);
+        }
+
+        private static void AddCloseButton(CuiElementContainer ui, string parent, PlayerGuideState state,
+            float x1, float y1, float x2, float y2)
+        {
+            ui.Add(new CuiButton
+            {
+                Button =
+                {
+                    Color = "0.33 0.15 0.13 0.94",
+                    Command = "serverinfo.guide " + state.Token + " close"
+                },
+                Text =
+                {
+                    Text = "×",
+                    FontSize = 17,
+                    Align = TextAnchor.MiddleCenter,
+                    Color = "0.98 0.84 0.80 1"
                 },
                 RectTransform = { AnchorMin = Anchor(x1, y1), AnchorMax = Anchor(x2, y2) }
             }, parent);

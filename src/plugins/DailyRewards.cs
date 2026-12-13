@@ -1490,6 +1490,45 @@ namespace Oxide.Plugins
 
         #region CUI Rendering
 
+        private const string BlurBackdrop = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
+        private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
+
+        private const string UiBackdrop = "0.06 0.06 0.055 0.72";
+        private const string UiBg = "0.115 0.115 0.108 0.96";
+        private const string UiHeader = "0.082 0.082 0.077 0.98";
+        private const string UiCard = "0.155 0.155 0.145 0.94";
+        private const string UiSlot = "0.095 0.095 0.088 0.95";
+        private const string UiRowA = "0.148 0.148 0.138 0.90";
+        private const string UiRowB = "0.125 0.125 0.118 0.78";
+        private const string UiWell = "0.085 0.085 0.080 0.95";
+        private const string UiLine = "0.28 0.28 0.26 0.45";
+
+        private const string UiGreen = "0.33 0.45 0.19 0.96";
+        private const string UiGreenBar = "0.46 0.62 0.24 1";
+        private const string UiGreenText = "0.88 0.96 0.74 1";
+        private const string UiGold = "0.34 0.27 0.14 0.96";
+        private const string UiGoldBar = "0.80 0.60 0.26 1";
+        private const string UiGoldText = "0.95 0.84 0.56 1";
+        private const string UiBlue = "0.18 0.31 0.41 0.96";
+        private const string UiBlueText = "0.76 0.90 0.99 1";
+        private const string UiBtn = "0.22 0.22 0.205 0.95";
+        private const string UiBtnMuted = "0.165 0.165 0.155 0.85";
+        private const string UiRedSoft = "0.33 0.15 0.13 0.94";
+        private const string UiRedText = "0.98 0.84 0.80 1";
+
+        private const string UiTitle = "0.95 0.94 0.90 1";
+        private const string UiText = "0.84 0.83 0.80 1";
+        private const string UiMuted = "0.58 0.58 0.55 1";
+        private const string UiNotice = "0.92 0.78 0.46 1";
+
+        private static int ResolveIconItemId(string shortname)
+        {
+            string lookup = string.IsNullOrEmpty(shortname) ? "scrap" : shortname;
+            ItemDefinition def = ItemManager.FindItemDefinition(lookup);
+            if (def == null) def = ItemManager.FindItemDefinition("scrap");
+            return def != null ? def.itemid : 0;
+        }
+
         private void RenderMainPanel(BasePlayer player)
         {
             if (player == null || !player.IsConnected || !mainSessions.TryGetValue(player.userID, out MainUiSession session)) return;
@@ -1499,6 +1538,7 @@ namespace Oxide.Plugins
             PlayerRecord rec = GetOrCreatePlayer(player.userID, day);
             ActivatePendingTickets(player.userID, now);
 
+            bool zh = IsChinese(player);
             int pendingCount = CountPlayerClaims(player.userID, "pending");
             int reviewCount = CountPlayerClaims(player.userID, "delivering");
             int activeTickets = CountActiveTickets(player.userID, now);
@@ -1507,51 +1547,90 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, MainPanel);
             var ui = new CuiElementContainer();
 
+            // Full-screen frosted blur backdrop (click outside to close)
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.06 0.09 0.12 0.97" },
-                RectTransform = { AnchorMin = "0.22 0.12", AnchorMax = "0.78 0.88" },
+                Image = { Color = UiBackdrop, Material = BlurBackdrop },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
                 CursorEnabled = true
             }, MainOverlay, MainPanel);
 
-            // Header
-            ui.Add(new CuiLabel
+            ui.Add(new CuiButton
             {
-                Text = { Text = Msg(player, "Title"), FontSize = 19, Align = TextAnchor.MiddleLeft, Color = "0.96 0.90 0.72 1" },
-                RectTransform = { AnchorMin = "0.04 0.92", AnchorMax = "0.37 0.99" }
+                Button = { Color = "0 0 0 0", Command = "dailyrewards.action close" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                Text = { Text = string.Empty }
             }, MainPanel);
+
+            // Centered 840x580 Native Rust Window
+            const string Win = MainPanel + ".Win";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBg, Material = BlurPanel },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-420 -290", OffsetMax = "420 290" }
+            }, MainPanel, Win);
+
+            // Header bar (54px)
+            AddBox(ui, Win, UiHeader, 0, 0, 840, 54);
+            AddBox(ui, Win, UiGoldBar, 0, 0, 840, 2);
+            AddBox(ui, Win, UiLine, 0, 54, 840, 1);
+
+            AddText(ui, Win, Msg(player, "Title"), 18, 22, 10, 280, 34, TextAnchor.MiddleLeft, UiTitle);
+
+            // Header navigation tabs
+            int navX = 790;
+            AddBtn(ui, Win, "×", "dailyrewards.action close", navX, 13, 32, 28, UiRedSoft, UiRedText, 16);
+
+            bool claimsActive = session.View == "claims";
+            navX -= 136;
+            AddBtn(ui, Win, claimsActive ? Msg(player, "BackButton") : Msg(player, "PendingButton", pendingCount),
+                claimsActive ? "dailyrewards.action main" : "dailyrewards.action claims",
+                navX, 13, 128, 28, claimsActive ? UiGold : (pendingCount > 0 ? UiBlue : UiBtn),
+                claimsActive ? UiGoldText : (pendingCount > 0 ? UiBlueText : UiText), 12);
+
+            bool cycleActive = session.View == "cycle";
+            navX -= 114;
+            AddBtn(ui, Win, cycleActive ? Msg(player, "BackButton") : Msg(player, "CycleButton"),
+                cycleActive ? "dailyrewards.action main" : "dailyrewards.action cycle",
+                navX, 13, 106, 28, cycleActive ? UiGold : UiBtn, cycleActive ? UiGoldText : UiText, 12);
 
             if (session.FromEvent)
             {
-                AddButton(ui, MainPanel, "0.38 0.93", "0.51 0.99", "0.28 0.34 0.42 1", "dailyrewards.action events", IsChinese(player) ? "活动" : "Events", 12);
+                navX -= 92;
+                AddBtn(ui, Win, zh ? "活动礼包" : "Events", "dailyrewards.action events", navX, 13, 84, 28, UiBtn, UiGoldText, 12);
             }
 
-            AddButton(ui, MainPanel, "0.52 0.93", "0.65 0.99", "0.38 0.31 0.18 1",
-                session.View == "cycle" ? "dailyrewards.action main" : "dailyrewards.action cycle",
-                session.View == "cycle" ? Msg(player, "BackButton") : Msg(player, "CycleButton"), 12);
-
-            AddButton(ui, MainPanel, "0.66 0.93", "0.84 0.99", "0.20 0.41 0.50 1",
-                session.View == "claims" ? "dailyrewards.action main" : "dailyrewards.action claims",
-                session.View == "claims" ? Msg(player, "BackButton") : Msg(player, "PendingButton", pendingCount), 12);
-
-            AddButton(ui, MainPanel, "0.86 0.93", "0.96 0.99", "0.44 0.19 0.18 1", "dailyrewards.action close", "X", 14);
-
-            // Status bar
+            // Status strip (y=62, h=28)
             int mins = (int)(rec.Seconds / 60.0);
             string resetCst = NextResetUtc(now).AddHours(8).ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
-            AddLabel(ui, MainPanel, "0.04 0.85", "0.96 0.91", Msg(player, "Status", mins, rec.LifetimeLoginDays, resetCst), 12, TextAnchor.MiddleLeft, "0.85 0.88 0.90 1");
+            AddBox(ui, Win, UiWell, 20, 64, 800, 28);
+            AddText(ui, Win, Msg(player, "Status", mins, rec.LifetimeLoginDays, resetCst), 11, 32, 64, 776, 28, TextAnchor.MiddleLeft, UiMuted);
 
             if (session.View == "main")
             {
+                // Top Card: Daily Sign-in & Playtime Milestones (y=102, h=172)
+                AddBox(ui, Win, UiCard, 20, 102, 800, 172);
+                AddBox(ui, Win, UiGreenBar, 20, 102, 3, 172);
+
                 bool canSign = !rec.Signed && rec.Seconds >= settings.SignInMinutes * 60;
                 int displayDay = rec.Signed ? Math.Max(1, rec.LastCycleDay) : (rec.CycleProgress + 1);
-                string signText = Msg(player, "CycleBadge", rec.CycleNumber, displayDay) + " · "
+                string signText = Msg(player, "CycleBadge", rec.CycleNumber, displayDay) + "   ·   "
                     + (rec.Signed ? Msg(player, "SignedState") : (canSign ? Msg(player, "CanSign") : Msg(player, "SignProgress", settings.SignInMinutes, mins)));
-                AddLabel(ui, MainPanel, "0.04 0.77", "0.72 0.84", signText, 13, TextAnchor.MiddleLeft, "1 1 1 1");
-                AddButton(ui, MainPanel, "0.73 0.77", "0.96 0.84", canSign ? "0.20 0.48 0.34 1" : "0.27 0.29 0.31 1",
-                    "dailyrewards.action sign", Msg(player, "SignButton"), 13);
+                AddText(ui, Win, signText, 14, 36, 112, 580, 28, TextAnchor.MiddleLeft, UiTitle);
 
-                // 3 playtime milestone rows
+                AddBtn(ui, Win, rec.Signed ? Msg(player, "SignedState") : Msg(player, "SignButton"), "dailyrewards.action sign",
+                    640, 110, 166, 34, canSign ? UiGreen : UiBtnMuted, canSign ? UiGreenText : UiMuted, 13);
+
+                // Visual 90-minute playtime progress bar
+                float ratio = Mathf.Clamp01((float)(rec.Seconds / (90.0 * 60.0)));
+                AddBox(ui, Win, UiWell, 36, 152, 770, 10);
+                int fillW = Mathf.RoundToInt(770f * ratio);
+                if (fillW > 0)
+                {
+                    AddBox(ui, Win, UiGreenBar, 36, 152, fillW, 10);
+                }
+
+                // 3 Playtime Milestone Cards side-by-side (y=172, h=88)
                 var milestones = new[]
                 {
                     new { Mins = 30, Bit = 1, Reward = settings.Thirty, ExtraTicket = false },
@@ -1561,56 +1640,107 @@ namespace Oxide.Plugins
                 for (int i = 0; i < milestones.Length; i++)
                 {
                     var m = milestones[i];
-                    float top = 0.74f - i * 0.075f;
+                    int mx = 36 + i * 260;
                     bool unlocked = (rec.Milestones & m.Bit) != 0;
+                    AddBox(ui, Win, UiWell, mx, 172, 250, 88);
+                    AddBox(ui, Win, unlocked ? UiGreenBar : UiLine, mx, 172, 250, 2);
+
+                    // Item icon slot (52x52)
+                    AddBox(ui, Win, UiSlot, mx + 10, 190, 54, 54);
+                    AddItemIcon(ui, Win, ResolveIconItemId(m.Reward.Shortname), mx + 14, 194, 46, 46);
+
+                    AddText(ui, Win, $"{m.Mins} min", 11, mx + 74, 180, 80, 18, TextAnchor.MiddleLeft, UiMuted);
+                    AddBox(ui, Win, unlocked ? UiGreen : UiBtnMuted, mx + 170, 180, 70, 18);
+                    AddText(ui, Win, unlocked ? Msg(player, "Paid") : Msg(player, "Locked"), 10, mx + 170, 180, 70, 18,
+                        TextAnchor.MiddleCenter, unlocked ? UiGreenText : UiMuted);
+
                     string rName = LocalizedRewardName(player, m.Reward);
-                    string line = $"{m.Mins} min: {rName} x{m.Reward.Amount}" + (m.ExtraTicket ? " + " + Msg(player, "Ticket") : string.Empty)
-                        + "  [" + (unlocked ? Msg(player, "Paid") : Msg(player, "Locked")) + "]";
-                    AddLabel(ui, MainPanel, $"0.04 {top - 0.068f:0.###}", $"0.96 {top:0.###}", line, 12, TextAnchor.MiddleLeft, unlocked ? "0.60 0.90 0.65 1" : "0.80 0.82 0.85 1");
+                    AddText(ui, Win, $"{rName} ×{m.Reward.Amount}", 13, mx + 74, 202, 168, 22, TextAnchor.MiddleLeft,
+                        unlocked ? UiGreenText : UiTitle);
+                    if (m.ExtraTicket)
+                    {
+                        AddText(ui, Win, "+ " + Msg(player, "Ticket"), 11, mx + 74, 226, 168, 20, TextAnchor.MiddleLeft, UiGoldText);
+                    }
                 }
 
-                string ticketLine = Msg(player, "Tickets", activeTickets, settings.MaxTickets)
-                    + (queuedTickets > 0 ? $" (+{queuedTickets})" : string.Empty);
-                AddLabel(ui, MainPanel, "0.04 0.43", "0.96 0.49", ticketLine, 13, TextAnchor.MiddleLeft, "0.96 0.85 0.55 1");
+                // Bottom Card: Draw Pool (y=286, h=198)
+                AddBox(ui, Win, UiCard, 20, 286, 800, 198);
+                AddBox(ui, Win, UiGoldBar, 20, 286, 3, 198);
 
-                // Draw pool 2-column grid
+                string ticketLine = Msg(player, "Tickets", activeTickets, settings.MaxTickets)
+                    + (queuedTickets > 0 ? $"  (+{queuedTickets})" : string.Empty);
+                AddText(ui, Win, ticketLine, 14, 36, 296, 560, 26, TextAnchor.MiddleLeft, UiGoldText);
+                AddText(ui, Win, zh ? "每日奖池概率一览" : "DAILY DRAW POOL", 11, 610, 296, 196, 26, TextAnchor.MiddleRight, UiMuted);
+
+                // 4-column x 2-row item icon tiles
                 for (int i = 0; i < settings.DrawPool.Count && i < 8; i++)
                 {
                     RewardDef r = settings.DrawPool[i];
-                    int row = i / 2;
-                    int col = i % 2;
-                    float left = col == 0 ? 0.04f : 0.51f;
-                    float top = 0.42f - row * 0.055f;
-                    string text = $"{LocalizedRewardName(player, r)} x{r.Amount} ({r.Weight / 10f:0.#}%)";
-                    AddLabel(ui, MainPanel, $"{left:0.###} {top - 0.05f:0.###}", $"{left + 0.45f:0.###} {top:0.###}", text, 11, TextAnchor.MiddleLeft, "0.85 0.88 0.90 1");
+                    int row = i / 4;
+                    int col = i % 4;
+                    int tx = 36 + col * 195;
+                    int ty = 330 + row * 74;
+
+                    AddBox(ui, Win, UiWell, tx, ty, 185, 66);
+                    AddBox(ui, Win, UiSlot, tx + 8, ty + 9, 48, 48);
+                    AddItemIcon(ui, Win, ResolveIconItemId(r.Shortname), tx + 11, ty + 12, 42, 42);
+
+                    AddText(ui, Win, LocalizedRewardName(player, r), 12, tx + 64, ty + 8, 114, 20, TextAnchor.MiddleLeft, UiTitle);
+                    AddText(ui, Win, $"×{r.Amount}", 12, tx + 64, ty + 28, 114, 18, TextAnchor.MiddleLeft, UiGoldText);
+                    AddText(ui, Win, $"{r.Weight / 10f:0.#}%", 10, tx + 64, ty + 45, 114, 16, TextAnchor.MiddleLeft, UiMuted);
                 }
             }
             else if (session.View == "cycle")
             {
-                AddLabel(ui, MainPanel, "0.04 0.77", "0.96 0.84", Msg(player, "CycleStage", rec.CycleNumber, rec.CycleProgress) + " · " + Msg(player, "CycleLegacy"), 13, TextAnchor.MiddleLeft, "0.96 0.90 0.72 1");
+                // 8-Day Sign-in Cycle Grid (y=102, h=382)
+                AddBox(ui, Win, UiCard, 20, 102, 800, 62);
+                AddBox(ui, Win, UiGoldBar, 20, 102, 3, 62);
+                AddText(ui, Win, Msg(player, "CycleStage", rec.CycleNumber, rec.CycleProgress) + "   ·   " + Msg(player, "CycleLegacy"),
+                    14, 36, 108, 768, 24, TextAnchor.MiddleLeft, UiGoldText);
                 var baseParts = new List<string>();
-                foreach (RewardDef b in settings.CycleBase) baseParts.Add($"{LocalizedRewardName(player, b)} x{b.Amount}");
-                AddLabel(ui, MainPanel, "0.04 0.69", "0.96 0.76", Msg(player, "CycleBase", string.Join(", ", baseParts)), 11, TextAnchor.MiddleLeft, "0.82 0.86 0.90 1");
+                foreach (RewardDef b in settings.CycleBase) baseParts.Add($"{LocalizedRewardName(player, b)} ×{b.Amount}");
+                AddText(ui, Win, Msg(player, "CycleBase", string.Join(" · ", baseParts)), 11, 36, 134, 768, 22, TextAnchor.MiddleLeft, UiText);
 
-                for (int d = 0; d < 8; d++)
+                for (int d = 0; d < 8 && d < settings.CycleDays.Count; d++)
                 {
                     CycleDayDef def = settings.CycleDays[d];
-                    int row = d / 2;
-                    int col = d % 2;
-                    float left = col == 0 ? 0.04f : 0.51f;
-                    float top = 0.68f - row * 0.12f;
+                    int row = d / 4;
+                    int col = d % 4;
+                    int dx = 20 + col * 203;
+                    int dy = 176 + row * 156;
+                    bool done = d < rec.CycleProgress;
+                    bool isNext = !rec.Signed && d == rec.CycleProgress;
+
+                    AddBox(ui, Win, done ? UiWell : UiCard, dx, dy, 191, 144);
+                    AddBox(ui, Win, done ? UiGreenBar : (isNext ? UiGoldBar : UiLine), dx, dy, 191, 3);
+
+                    AddText(ui, Win, zh ? $"第 {d + 1} 天" : $"DAY {d + 1}", 13, dx + 12, dy + 10, 90, 22, TextAnchor.MiddleLeft,
+                        done ? UiGreenText : (isNext ? UiGoldText : UiTitle));
+
+                    if (done)
+                    {
+                        AddBox(ui, Win, UiGreen, dx + 122, dy + 12, 58, 18);
+                        AddText(ui, Win, Msg(player, "CycleSigned"), 10, dx + 122, dy + 12, 58, 18, TextAnchor.MiddleCenter, UiGreenText);
+                    }
+
+                    // Icon for primary reward of the day
+                    string iconShort = def.Extra.Count > 0 && !string.IsNullOrEmpty(def.Extra[0].Shortname)
+                        ? def.Extra[0].Shortname : "scrap";
+                    AddBox(ui, Win, UiSlot, dx + 12, dy + 40, 44, 44);
+                    AddItemIcon(ui, Win, ResolveIconItemId(iconShort), dx + 15, dy + 43, 38, 38);
 
                     var items = new List<string>();
-                    if (def.CatCoins > 0) items.Add((IsChinese(player) ? "猫币" : "Coins") + " x" + def.CatCoins);
-                    foreach (RewardDef ex in def.Extra) items.Add($"{LocalizedRewardName(player, ex)} x{ex.Amount}");
-                    bool done = d < rec.CycleProgress;
-                    string txt = Msg(player, "CycleDayLine", d + 1, string.Join(", ", items)) + (done ? " [" + Msg(player, "CycleSigned") + "]" : string.Empty);
-                    AddLabel(ui, MainPanel, $"{left:0.###} {top - 0.11f:0.###}", $"{left + 0.45f:0.###} {top:0.###}", txt, 11, TextAnchor.MiddleLeft, done ? "0.60 0.90 0.65 1" : "0.90 0.90 0.92 1");
+                    if (def.CatCoins > 0) items.Add((zh ? "猫币" : "Coins") + $" ×{def.CatCoins}");
+                    foreach (RewardDef ex in def.Extra) items.Add($"{LocalizedRewardName(player, ex)} ×{ex.Amount}");
+                    AddText(ui, Win, string.Join("\n", items), 11, dx + 64, dy + 40, 118, 94, TextAnchor.UpperLeft, done ? UiMuted : UiText);
                 }
             }
             else if (session.View == "claims")
             {
-                AddLabel(ui, MainPanel, "0.04 0.76", "0.96 0.83", Msg(player, "PendingTitle"), 14, TextAnchor.MiddleLeft, "0.96 0.90 0.72 1");
+                AddBox(ui, Win, UiCard, 20, 102, 800, 382);
+                AddBox(ui, Win, UiBlue, 20, 102, 3, 382);
+                AddText(ui, Win, Msg(player, "PendingTitle"), 14, 36, 112, 500, 24, TextAnchor.MiddleLeft, UiGoldText);
+
                 var open = new List<ClaimRecord>();
                 for (int i = data.Claims.Count - 1; i >= 0 && open.Count < 8; i--)
                 {
@@ -1618,57 +1748,77 @@ namespace Oxide.Plugins
                     if (c.PlayerId == player.userID && (c.State == "pending" || c.State == "delivering")) open.Add(c);
                 }
 
-                for (int i = 0; i < open.Count; i++)
+                if (open.Count == 0)
                 {
-                    ClaimRecord c = open[i];
-                    float top = 0.74f - i * 0.07f;
-                    string status = c.State == "pending" ? Msg(player, "Pending") : Msg(player, "Review");
-                    string txt = $"{LocalizedRewardName(player, c)} x{c.Amount}  [{status}]";
-                    AddLabel(ui, MainPanel, $"0.04 {top - 0.06f:0.###}", $"0.96 {top:0.###}", txt, 12, TextAnchor.MiddleLeft, "0.92 0.92 0.92 1");
+                    AddText(ui, Win, zh ? "当前没有待领取物品。" : "No pending items to collect.", 14, 36, 250, 768, 40, TextAnchor.MiddleCenter, UiMuted);
                 }
-                if (open.Count == 8)
+                else
                 {
-                    AddLabel(ui, MainPanel, "0.04 0.24", "0.96 0.29", Msg(player, "LatestEight"), 11, TextAnchor.MiddleLeft, "0.75 0.78 0.80 1");
+                    for (int i = 0; i < open.Count; i++)
+                    {
+                        ClaimRecord c = open[i];
+                        int cy = 146 + i * 38;
+                        bool isPending = c.State == "pending";
+                        AddBox(ui, Win, i % 2 == 0 ? UiRowA : UiRowB, 36, cy, 768, 34);
+                        AddItemIcon(ui, Win, ResolveIconItemId(c.Shortname), 44, cy + 3, 28, 28);
+                        AddText(ui, Win, $"{LocalizedRewardName(player, c)}  ×{c.Amount}", 13, 82, cy, 520, 34, TextAnchor.MiddleLeft, UiTitle);
+
+                        AddBox(ui, Win, isPending ? UiBlue : UiGold, 684, cy + 7, 108, 20);
+                        AddText(ui, Win, isPending ? Msg(player, "Pending") : Msg(player, "Review"), 11, 684, cy + 7, 108, 20,
+                            TextAnchor.MiddleCenter, isPending ? UiBlueText : UiGoldText);
+                    }
+                    if (open.Count == 8)
+                    {
+                        AddText(ui, Win, Msg(player, "LatestEight"), 11, 36, 456, 768, 20, TextAnchor.MiddleLeft, UiMuted);
+                    }
                 }
             }
 
-            // Footer
-            if (!string.IsNullOrEmpty(session.Notice))
-            {
-                AddLabel(ui, MainPanel, "0.04 0.19", "0.96 0.24", session.Notice, 12, TextAnchor.MiddleLeft, "0.95 0.85 0.60 1");
-            }
-
+            // Action Bar (y=496, h=42)
             if (session.View == "cycle")
             {
                 bool canSign = !rec.Signed && rec.Seconds >= settings.SignInMinutes * 60;
-                AddButton(ui, MainPanel, "0.04 0.10", "0.34 0.18", canSign ? "0.20 0.48 0.34 1" : "0.27 0.29 0.31 1",
-                    "dailyrewards.action sign", Msg(player, "SignButton"), 13);
+                AddBtn(ui, Win, Msg(player, "SignButton"), "dailyrewards.action sign",
+                    20, 496, 260, 40, canSign ? UiGreen : UiBtnMuted, canSign ? UiGreenText : UiMuted, 13);
             }
             else
             {
-                AddButton(ui, MainPanel, "0.04 0.10", "0.34 0.18", activeTickets > 0 ? "0.47 0.34 0.17 1" : "0.27 0.29 0.31 1",
-                    "dailyrewards.action draw", Msg(player, "DrawButton"), 13);
+                AddBtn(ui, Win, Msg(player, "DrawButton"), "dailyrewards.action draw",
+                    20, 496, 260, 40, activeTickets > 0 ? UiGold : UiBtnMuted, activeTickets > 0 ? UiGoldText : UiMuted, 13);
             }
 
-            AddButton(ui, MainPanel, "0.36 0.10", "0.76 0.18", pendingCount > 0 ? "0.20 0.41 0.50 1" : "0.27 0.29 0.31 1",
-                "dailyrewards.action collect", Msg(player, "CollectButton"), 13);
+            AddBtn(ui, Win, Msg(player, "CollectButton") + (pendingCount > 0 ? $" ({pendingCount})" : string.Empty),
+                "dailyrewards.action collect", 292, 496, 420, 40,
+                pendingCount > 0 ? UiBlue : UiBtnMuted, pendingCount > 0 ? UiBlueText : UiMuted, 13);
 
-            AddButton(ui, MainPanel, "0.80 0.10", "0.96 0.18", "0.27 0.29 0.31 1", "dailyrewards.action refresh", "↻", 16);
+            AddBtn(ui, Win, zh ? "刷新" : "Refresh", "dailyrewards.action refresh", 724, 496, 96, 40, UiBtn, UiText, 12);
 
-            AddLabel(ui, MainPanel, "0.04 0.03", "0.96 0.09", Msg(player, "Claims", pendingCount, reviewCount), 12, TextAnchor.MiddleLeft, "0.78 0.82 0.86 1");
+            // Footer strip (y=546, h=34)
+            AddBox(ui, Win, UiWell, 0, 546, 840, 34);
+            AddBox(ui, Win, UiLine, 0, 545, 840, 1);
+            string footerText = !string.IsNullOrEmpty(session.Notice)
+                ? session.Notice
+                : Msg(player, "Claims", pendingCount, reviewCount);
+            AddText(ui, Win, footerText, 11, 22, 551, 796, 24, TextAnchor.MiddleLeft,
+                !string.IsNullOrEmpty(session.Notice) ? UiNotice : UiMuted);
 
-            // Draw result modal
+            // Draw result modal overlay
             if (!string.IsNullOrEmpty(session.DrawResultText))
             {
-                string modal = MainPanel + ".Modal";
+                string dimmer = MainPanel + ".Dim";
                 ui.Add(new CuiPanel
                 {
-                    Image = { Color = "0.16 0.22 0.27 0.99" },
-                    RectTransform = { AnchorMin = "0.13 0.31", AnchorMax = "0.87 0.64" }
-                }, MainPanel, modal);
-                AddLabel(ui, modal, "0.06 0.68", "0.94 0.94", Msg(player, "ResultTitle"), 17, TextAnchor.MiddleCenter, "0.96 0.88 0.62 1");
-                AddLabel(ui, modal, "0.06 0.30", "0.94 0.66", session.DrawResultText, 16, TextAnchor.MiddleCenter, "1 1 1 1");
-                AddButton(ui, modal, "0.28 0.06", "0.72 0.25", "0.20 0.48 0.34 1", "dailyrewards.action ack", Msg(player, "Acknowledge"), 14);
+                    Image = { Color = "0.04 0.04 0.04 0.78" },
+                    RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" }
+                }, Win, dimmer);
+
+                string modal = MainPanel + ".Modal";
+                AddBox(ui, dimmer, UiBg, 190, 175, 460, 220, modal);
+                AddBox(ui, modal, UiGoldBar, 0, 0, 460, 3);
+                AddBox(ui, modal, UiLine, 0, 219, 460, 1);
+                AddText(ui, modal, Msg(player, "ResultTitle"), 17, 24, 22, 412, 32, TextAnchor.MiddleCenter, UiGoldText);
+                AddText(ui, modal, session.DrawResultText, 16, 24, 68, 412, 74, TextAnchor.MiddleCenter, UiTitle);
+                AddBtn(ui, modal, Msg(player, "Acknowledge"), "dailyrewards.action ack", 130, 158, 200, 40, UiGreen, UiGreenText, 14);
             }
 
             CuiHelper.AddUi(player, ui);
@@ -1686,114 +1836,200 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, EventPanel);
             var ui = new CuiElementContainer();
 
+            // Full-screen frosted blur backdrop (click outside to close)
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.12 0.16 0.20 0.98" },
-                RectTransform = { AnchorMin = "0.16 0.12", AnchorMax = "0.84 0.88" },
+                Image = { Color = UiBackdrop, Material = BlurBackdrop },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
                 CursorEnabled = true
             }, MainOverlay, EventPanel);
 
-            AddButton(ui, EventPanel, "0.90 0.92", "0.97 0.98", "0.46 0.13 0.12 1", cmdPrefix + "close", "X", 14);
+            ui.Add(new CuiButton
+            {
+                Button = { Color = "0 0 0 0", Command = cmdPrefix + "close" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                Text = { Text = string.Empty }
+            }, EventPanel);
+
+            // Centered 800x540 Native Rust Window
+            const string Win = EventPanel + ".Win";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBg, Material = BlurPanel },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-400 -270", OffsetMax = "400 270" }
+            }, EventPanel, Win);
 
             EventGiftDef selected = !string.IsNullOrEmpty(session.SelectedId) ? visible.Find(g => g.Id == session.SelectedId) : null;
+            string topAccent = selected != null && !string.IsNullOrEmpty(selected.Theme?.Accent) ? selected.Theme.Accent : UiGoldBar;
+
+            // Header bar (54px)
+            AddBox(ui, Win, UiHeader, 0, 0, 800, 54);
+            AddBox(ui, Win, topAccent, 0, 0, 800, 2);
+            AddBox(ui, Win, UiLine, 0, 54, 800, 1);
+            AddBtn(ui, Win, "×", cmdPrefix + "close", 750, 13, 32, 28, UiRedSoft, UiRedText, 16);
+
             if (selected == null)
             {
-                AddLabel(ui, EventPanel, "0.05 0.91", "0.88 0.98", zh ? "园区活动礼包" : "Facility Event Gifts", 18, TextAnchor.MiddleLeft, "0.96 0.90 0.72 1");
+                AddText(ui, Win, zh ? "园区活动礼包" : "FACILITY EVENT GIFTS", 18, 22, 10, 680, 34, TextAnchor.MiddleLeft, UiTitle);
 
                 int pages = Math.Max(1, (visible.Count + 3) / 4);
                 session.Page = Mathf.Clamp(session.Page, 0, pages - 1);
                 int start = session.Page * 4;
 
-                for (int row = 0; row < 4 && start + row < visible.Count; row++)
+                if (visible.Count == 0)
                 {
-                    int idx = start + row;
-                    EventGiftDef g = visible[idx];
-                    EventCopyLocale copy = zh ? g.Copy?.Zh : g.Copy?.En;
-                    float top = 0.88f - row * 0.19f;
-                    string bg = string.IsNullOrEmpty(g.Theme?.Background) ? "0.18 0.22 0.27 0.96" : g.Theme.Background;
-                    string statusTag = HasClaimedEvent(g, player.userID)
-                        ? (zh ? "[已领取]" : "[Claimed]")
-                        : (IsEventOpen(g, now) ? (zh ? "[可领取]" : "[Ready]") : (zh ? "[敬请期待]" : "[Soon]"));
+                    AddText(ui, Win, zh ? "当前没有开放中的活动礼包。" : "No active event gifts right now.", 15, 24, 220, 752, 40, TextAnchor.MiddleCenter, UiMuted);
+                }
+                else
+                {
+                    for (int row = 0; row < 4 && start + row < visible.Count; row++)
+                    {
+                        int idx = start + row;
+                        EventGiftDef g = visible[idx];
+                        EventCopyLocale copy = zh ? g.Copy?.Zh : g.Copy?.En;
+                        int cy = 72 + row * 98;
+                        string accent = string.IsNullOrEmpty(g.Theme?.Accent) ? UiGoldBar : g.Theme.Accent;
+                        bool claimed = HasClaimedEvent(g, player.userID);
+                        bool open = IsEventOpen(g, now);
 
-                    string text = $"{copy?.Title ?? g.Id}  {statusTag}\n{copy?.Summary ?? string.Empty}";
-                    AddButton(ui, EventPanel, $"0.05 {top - 0.17f:0.###}", $"0.95 {top:0.###}", bg, cmdPrefix + "select" + idx, text, 13);
+                        string card = EventPanel + ".Card." + row;
+                        AddBox(ui, Win, UiCard, 24, cy, 752, 86, card);
+                        AddBox(ui, card, accent, 0, 0, 4, 86);
+
+                        AddText(ui, card, copy?.Title ?? g.Id, 16, 20, 12, 540, 26, TextAnchor.MiddleLeft, UiGoldText);
+                        AddText(ui, card, copy?.Summary ?? string.Empty, 12, 20, 42, 620, 34, TextAnchor.UpperLeft, UiText);
+
+                        string tagBg = claimed ? UiBtnMuted : (open ? UiGreen : UiBlue);
+                        string tagFg = claimed ? UiMuted : (open ? UiGreenText : UiBlueText);
+                        string tagText = claimed ? (zh ? "已领取" : "Claimed") : (open ? (zh ? "可领取" : "Ready") : (zh ? "敬请期待" : "Soon"));
+                        AddBox(ui, card, tagBg, 650, 29, 86, 28);
+                        AddText(ui, card, tagText, 12, 650, 29, 86, 28, TextAnchor.MiddleCenter, tagFg);
+
+                        // Transparent click overlay over the whole card
+                        ui.Add(new CuiButton
+                        {
+                            Button = { Color = "0 0 0 0", Command = cmdPrefix + "select" + idx },
+                            RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                            Text = { Text = string.Empty }
+                        }, card);
+                    }
                 }
 
-                AddButton(ui, EventPanel, "0.05 0.04", "0.25 0.11", "0.24 0.30 0.36 1", cmdPrefix + "prev", zh ? "上一页" : "Prev", 12);
-                AddLabel(ui, EventPanel, "0.27 0.04", "0.73 0.11", $"{session.Page + 1} / {pages}", 13, TextAnchor.MiddleCenter, "0.9 0.9 0.9 1");
-                AddButton(ui, EventPanel, "0.75 0.04", "0.95 0.11", "0.24 0.30 0.36 1", cmdPrefix + "next", zh ? "下一页" : "Next", 12);
+                // Pager bar
+                AddBox(ui, Win, UiWell, 0, 488, 800, 52);
+                AddBox(ui, Win, UiLine, 0, 487, 800, 1);
+                AddBtn(ui, Win, zh ? "上一页" : "Prev", cmdPrefix + "prev", 24, 498, 120, 32, UiBtn, UiText, 12);
+                AddText(ui, Win, $"{session.Page + 1} / {pages}", 13, 160, 498, 480, 32, TextAnchor.MiddleCenter, UiMuted);
+                AddBtn(ui, Win, zh ? "下一页" : "Next", cmdPrefix + "next", 656, 498, 120, 32, UiBtn, UiText, 12);
             }
             else
             {
                 EventCopyLocale copy = zh ? selected.Copy?.Zh : selected.Copy?.En;
-                string accent = string.IsNullOrEmpty(selected.Theme?.Accent) ? "0.65 0.47 0.25 1" : selected.Theme.Accent;
 
-                ui.Add(new CuiPanel
+                AddBtn(ui, Win, zh ? "← 返回活动" : "← Events", cmdPrefix + "back", 18, 13, 108, 28, UiBtn, UiText, 12);
+                AddText(ui, Win, copy?.Title ?? selected.Id, 17, 140, 10, 580, 34, TextAnchor.MiddleLeft, UiGoldText);
+
+                // Letter / story body card
+                AddBox(ui, Win, UiCard, 24, 70, 752, 246);
+                AddBox(ui, Win, topAccent, 24, 70, 3, 246);
+                AddText(ui, Win, copy?.Body ?? string.Empty, 13, 44, 86, 712, 214, TextAnchor.UpperLeft, UiText);
+
+                // Rewards bundle card with real Rust item icons
+                AddBox(ui, Win, UiWell, 24, 328, 752, 98);
+                AddText(ui, Win, zh ? "礼包内容" : "GIFT CONTENTS", 11, 38, 336, 200, 18, TextAnchor.MiddleLeft, UiMuted);
+
+                var rewardTiles = new List<KeyValuePair<int, string>>();
+                if (selected.Rewards != null)
                 {
-                    Image = { Color = accent },
-                    RectTransform = { AnchorMin = "0.02 0.985", AnchorMax = "0.98 0.995" }
-                }, EventPanel);
-
-                AddButton(ui, EventPanel, "0.04 0.92", "0.25 0.98", "0.24 0.30 0.36 1", cmdPrefix + "back", zh ? "← 返回活动" : "← Events", 12);
-                AddLabel(ui, EventPanel, "0.05 0.84", "0.95 0.91", copy?.Title ?? selected.Id, 18, TextAnchor.MiddleLeft, "0.96 0.90 0.72 1");
-                AddLabel(ui, EventPanel, "0.05 0.44", "0.95 0.83", copy?.Body ?? string.Empty, 13, TextAnchor.UpperLeft, "0.90 0.92 0.94 1");
-
-                string rewardLine = BuildEventRewardSummary(player, selected);
-                AddLabel(ui, EventPanel, "0.05 0.28", "0.95 0.43", rewardLine, 12, TextAnchor.MiddleLeft, "0.95 0.88 0.68 1");
-
-                bool canClaim = IsEventOpen(selected, now) && !HasClaimedEvent(selected, player.userID);
-                string claimLabel = !string.IsNullOrEmpty(copy?.Claim) ? copy.Claim : (zh ? "领取礼包" : "Claim Gift");
-                AddButton(ui, EventPanel, "0.06 0.10", "0.50 0.19", canClaim ? accent : "0.27 0.29 0.31 1", cmdPrefix + "claim", claimLabel, 14);
-                AddButton(ui, EventPanel, "0.52 0.10", "0.73 0.19", "0.48 0.24 0.19 1", cmdPrefix + "collect", zh ? "领取待领" : "Collect", 12);
-                AddButton(ui, EventPanel, "0.76 0.10", "0.94 0.19", "0.28 0.34 0.42 1", cmdPrefix + "daily", zh ? "每日抽奖" : "Daily Draw", 12);
-
-                if (!string.IsNullOrEmpty(session.Notice))
-                {
-                    AddLabel(ui, EventPanel, "0.05 0.02", "0.95 0.09", session.Notice, 12, TextAnchor.MiddleLeft, "0.95 0.85 0.60 1");
+                    if (selected.Rewards.CatCoins > 0)
+                        rewardTiles.Add(new KeyValuePair<int, string>(ResolveIconItemId("scrap"), (zh ? "猫币" : "Coins") + $" ×{selected.Rewards.CatCoins}"));
+                    if (selected.Rewards.Items != null)
+                    {
+                        foreach (RewardDef item in selected.Rewards.Items)
+                            rewardTiles.Add(new KeyValuePair<int, string>(ResolveIconItemId(item.Shortname), $"{LocalizedRewardName(player, item)} ×{item.Amount}"));
+                    }
+                    if (selected.Rewards.DrawGrants != null)
+                    {
+                        foreach (EventDrawGrantDef dg in selected.Rewards.DrawGrants)
+                        {
+                            if (dg.Count > 0)
+                                rewardTiles.Add(new KeyValuePair<int, string>(ResolveIconItemId("paper"), (zh ? "抽奖券" : "Tickets") + $" ×{dg.Count}"));
+                        }
+                    }
                 }
+
+                int tileCount = Math.Min(4, rewardTiles.Count);
+                for (int i = 0; i < tileCount; i++)
+                {
+                    int tx = 38 + i * 184;
+                    AddBox(ui, Win, UiCard, tx, 360, 174, 54);
+                    AddBox(ui, Win, UiSlot, tx + 6, 366, 42, 42);
+                    AddItemIcon(ui, Win, rewardTiles[i].Key, tx + 9, 369, 36, 36);
+                    AddText(ui, Win, rewardTiles[i].Value, 12, tx + 54, 366, 114, 42, TextAnchor.MiddleLeft, UiGoldText);
+                }
+
+                // Action buttons row
+                bool canClaim = IsEventOpen(selected, now) && !HasClaimedEvent(selected, player.userID);
+                bool claimed = HasClaimedEvent(selected, player.userID);
+                string claimLabel = claimed
+                    ? (zh ? "本档已领取" : "Claimed This Wipe")
+                    : (!string.IsNullOrEmpty(copy?.Claim) ? copy.Claim : (zh ? "领取礼包" : "Claim Gift"));
+                AddBtn(ui, Win, claimLabel, cmdPrefix + "claim", 24, 442, 364, 44,
+                    canClaim ? UiGreen : UiBtnMuted, canClaim ? UiGreenText : UiMuted, 14);
+                AddBtn(ui, Win, zh ? "领取待领物品" : "Collect Pending", cmdPrefix + "collect", 400, 442, 182, 44, UiBlue, UiBlueText, 12);
+                AddBtn(ui, Win, zh ? "去每日打卡" : "Daily Check-In", cmdPrefix + "daily", 594, 442, 182, 44, UiBtn, UiText, 12);
+
+                // Footer strip
+                AddBox(ui, Win, UiWell, 0, 504, 800, 36);
+                AddBox(ui, Win, UiLine, 0, 503, 800, 1);
+                AddText(ui, Win, !string.IsNullOrEmpty(session.Notice) ? session.Notice : (zh ? "点击窗口外空白处关闭" : "Click outside to close"),
+                    11, 24, 510, 752, 24, TextAnchor.MiddleLeft, !string.IsNullOrEmpty(session.Notice) ? UiNotice : UiMuted);
             }
 
             CuiHelper.AddUi(player, ui);
         }
 
-        private string BuildEventRewardSummary(BasePlayer player, EventGiftDef g)
+        private static string AddBox(CuiElementContainer ui, string parent, string color, int x, int y, int w, int h, string name = null)
         {
-            var parts = new List<string>();
-            if (g.Rewards != null)
+            return ui.Add(new CuiPanel
             {
-                if (g.Rewards.CatCoins > 0) parts.Add((IsChinese(player) ? "猫币" : "Coins") + " x" + g.Rewards.CatCoins);
-                if (g.Rewards.Items != null)
-                {
-                    foreach (RewardDef item in g.Rewards.Items) parts.Add($"{LocalizedRewardName(player, item)} x{item.Amount}");
-                }
-                if (g.Rewards.DrawGrants != null)
-                {
-                    foreach (EventDrawGrantDef dg in g.Rewards.DrawGrants)
-                    {
-                        if (dg.Count > 0) parts.Add((IsChinese(player) ? "抽奖券" : "Draw Tickets") + " x" + dg.Count);
-                    }
-                }
-            }
-            return (IsChinese(player) ? "礼包内容：" : "Rewards: ") + string.Join(", ", parts);
+                Image = { Color = color },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent, name);
         }
 
-        private static void AddLabel(CuiElementContainer ui, string parent, string min, string max, string text, int size, TextAnchor align, string color)
+        private static void AddText(CuiElementContainer ui, string parent, string text, int size, int x, int y, int w, int h, TextAnchor align, string color)
         {
             ui.Add(new CuiLabel
             {
                 Text = { Text = text, FontSize = size, Align = align, Color = color },
-                RectTransform = { AnchorMin = min, AnchorMax = max }
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
             }, parent);
         }
 
-        private static void AddButton(CuiElementContainer ui, string parent, string min, string max, string color, string cmd, string text, int size)
+        private static void AddBtn(CuiElementContainer ui, string parent, string text, string command, int x, int y, int w, int h, string bgColor, string textColor, int size)
         {
             ui.Add(new CuiButton
             {
-                Button = { Color = color, Command = cmd },
-                RectTransform = { AnchorMin = min, AnchorMax = max },
-                Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" }
+                Button = { Color = bgColor, Command = command },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" },
+                Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleCenter, Color = textColor }
             }, parent);
+        }
+
+        private static void AddItemIcon(CuiElementContainer ui, string parent, int itemId, int x, int y, int w, int h)
+        {
+            if (itemId == 0) return;
+            ui.Add(new CuiElement
+            {
+                Name = CuiHelper.GetGuid(),
+                Parent = parent,
+                Components =
+                {
+                    new CuiImageComponent { ItemId = itemId, SkinId = 0 },
+                    new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+                }
+            });
         }
 
         #endregion

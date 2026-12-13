@@ -1382,182 +1382,326 @@ namespace Oxide.Plugins
             return true;
         }
 
+        private const string BlurBackdrop = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
+        private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
+
+        private const string UiBackdrop = "0.06 0.06 0.055 0.72";
+        private const string UiBg = "0.115 0.115 0.108 0.96";
+        private const string UiHeader = "0.082 0.082 0.077 0.98";
+        private const string UiCard = "0.155 0.155 0.145 0.94";
+        private const string UiRowA = "0.148 0.148 0.138 0.90";
+        private const string UiRowB = "0.125 0.125 0.118 0.78";
+        private const string UiRowSelf = "0.24 0.21 0.13 0.94";
+        private const string UiWell = "0.085 0.085 0.080 0.95";
+        private const string UiLine = "0.28 0.28 0.26 0.45";
+
+        private const string UiGreen = "0.33 0.45 0.19 0.96";
+        private const string UiGreenText = "0.88 0.96 0.74 1";
+        private const string UiGold = "0.34 0.27 0.14 0.96";
+        private const string UiGoldBar = "0.80 0.60 0.26 1";
+        private const string UiGoldText = "0.95 0.84 0.56 1";
+        private const string UiSilverText = "0.82 0.85 0.88 1";
+        private const string UiBronzeText = "0.82 0.58 0.40 1";
+        private const string UiBlue = "0.18 0.31 0.41 0.96";
+        private const string UiBtn = "0.22 0.22 0.205 0.95";
+        private const string UiBtnMuted = "0.16 0.16 0.15 0.82";
+        private const string UiRedSoft = "0.33 0.15 0.13 0.94";
+        private const string UiRedText = "0.98 0.84 0.80 1";
+
+        private const string UiTitle = "0.95 0.94 0.90 1";
+        private const string UiText = "0.84 0.83 0.80 1";
+        private const string UiMuted = "0.58 0.58 0.55 1";
+
         private void Show(BasePlayer player, View view)
         {
             RenamePlayer(player.userID, Plain(player.displayName));
 
+            string activeLang = Language(player.userID, player.UserIDString);
+            bool zh = activeLang.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+
             var ui = new CuiElementContainer();
             CuiHelper.DestroyUi(player, Panel);
 
+            // Full-screen frosted blur backdrop (click outside to close)
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.065 0.08 0.10 0.98" },
+                Image = { Color = UiBackdrop, Material = BlurBackdrop },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                CursorEnabled = true
+            }, "Overlay", Panel);
+
+            ui.Add(new CuiButton
+            {
+                Button = { Color = "0 0 0 0", Command = "wipetitles.ui close" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                Text = { Text = string.Empty }
+            }, Panel);
+
+            // Centered 980x610 Native Rust Window
+            const string Win = Panel + ".Win";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBg, Material = BlurPanel },
                 RectTransform =
                 {
                     AnchorMin = "0.5 0.5",
                     AnchorMax = "0.5 0.5",
-                    OffsetMin = "-500 -310",
-                    OffsetMax = "500 310"
-                },
-                CursorEnabled = true
-            }, "Overlay", Panel);
+                    OffsetMin = "-490 -305",
+                    OffsetMax = "490 305"
+                }
+            }, Panel, Win);
 
-            Label(ui, Text(player, "Heading"), 23, 25, 561, 590, 39, "0.93 0.78 0.48 1");
-            Button(ui, "中文", "language zh-CN", 700, 565, 65, 30);
-            Button(ui, "EN", "language en", 773, 565, 55, 30);
-            Button(ui, Text(player, "Close"), "close", 890, 565, 85, 30);
+            // Header bar (54px)
+            Box(ui, Win, UiHeader, 0, 0, 980, 54);
+            Box(ui, Win, UiGoldBar, 0, 0, 980, 2);
+            Box(ui, Win, UiLine, 0, 54, 980, 1);
 
+            Label(ui, Win, Text(player, "Heading"), 19, 22, 10, 420, 34, UiTitle);
+            Label(ui, Win, Text(player, "Wipe", DateLabel(data.Wipe)), 11, 446, 12, 236, 30, UiMuted, TextAnchor.MiddleRight);
+
+            Btn(ui, Win, "中文", "language zh-CN", 700, 13, 52, 28, zh ? UiGold : UiBtn, zh ? UiGoldText : UiText, 12);
+            Btn(ui, Win, "EN", "language en", 756, 13, 46, 28, !zh ? UiGold : UiBtn, !zh ? UiGoldText : UiText, 12);
+            Btn(ui, Win, Text(player, "Refresh"), "refresh", 812, 13, 106, 28, UiBtn, UiText, 12);
+            Btn(ui, Win, "×", "close", 928, 13, 32, 28, UiRedSoft, UiRedText, 16);
+
+            // 4-tab bar (y=64, h=36)
+            int tabW = 228;
+            int tabGap = 9;
             for (int i = 0; i < Tabs.Length; i++)
             {
                 string tab = Tabs[i];
-                Button(ui, Text(player, tab), "tab " + tab, 25 + 242 * i, 512, 228, 36, view.Tab == tab);
+                int tx = 20 + i * (tabW + tabGap);
+                bool active = view.Tab == tab;
+                Btn(ui, Win, Text(player, tab), "tab " + tab, tx, 64, tabW, 36, active ? UiGold : UiCard, active ? UiGoldText : UiText, 13);
+                if (active)
+                {
+                    Box(ui, Win, UiGoldBar, tx, 98, tabW, 2);
+                }
             }
-
-            Label(ui, Text(player, "Wipe", DateLabel(data.Wipe)), 12, 25, 477, 650, 25);
-            Button(ui, Text(player, "Refresh"), "refresh", 880, 477, 95, 27);
 
             if (view.Tab == "stats")
             {
-                DrawStats(ui, player);
+                DrawStats(ui, Win, player);
             }
             else if (view.Tab == "titles")
             {
-                DrawTitles(ui, player);
+                DrawTitles(ui, Win, player);
             }
             else if (view.Tab == "ranking")
             {
-                DrawRanking(ui, player, view);
+                DrawRanking(ui, Win, player, view);
             }
             else
             {
-                DrawHistory(ui, player, view);
+                DrawHistory(ui, Win, player, view);
             }
 
-            Label(ui, Text(player, Eligible(player) ? "Rules" : "Excluded"), 12, 25, 12, 950, 28, "0.64 0.71 0.77 1");
+            // Footer bar (34px)
+            Box(ui, Win, UiWell, 0, 576, 980, 34);
+            Box(ui, Win, UiLine, 0, 575, 980, 1);
+            Label(ui, Win, Text(player, Eligible(player) ? "Rules" : "Excluded"), 11, 22, 581, 936, 24, UiMuted);
             CuiHelper.AddUi(player, ui);
         }
 
-        private void DrawStats(CuiElementContainer ui, BasePlayer player)
+        private void DrawStats(CuiElementContainer ui, string win, BasePlayer player)
         {
-            Label(ui, Text(player, "titles"), 13, 25, 442, 180, 26);
-            Label(ui, Text(player, "Score"), 13, 205, 442, 195, 26);
-            Label(ui, Text(player, "Rank"), 13, 410, 442, 70, 26);
-            Label(ui, Text(player, "Leader"), 13, 490, 442, 240, 26);
-            Label(ui, Text(player, "Gap"), 13, 735, 442, 240, 26);
+            // Table header bar
+            Box(ui, win, UiWell, 20, 112, 940, 30);
+            Box(ui, win, UiLine, 20, 142, 940, 1);
+            Label(ui, win, Text(player, "titles"), 12, 34, 112, 175, 30, UiMuted);
+            Label(ui, win, Text(player, "Score"), 12, 215, 112, 175, 30, UiMuted);
+            Label(ui, win, Text(player, "Rank"), 12, 396, 112, 74, 30, UiMuted, TextAnchor.MiddleCenter);
+            Label(ui, win, Text(player, "Leader"), 12, 484, 112, 220, 30, UiMuted);
+            Label(ui, win, Text(player, "Gap"), 12, 712, 112, 236, 30, UiMuted, TextAnchor.MiddleRight);
 
             for (int i = 0; i < Ids.Length; i++)
             {
                 string id = Ids[i];
-                int y = 410 - 30 * i;
+                int y = 148 + i * 41;
                 long score = GetScore(player.userID, id);
                 int rank = GetRank(player.userID, id);
                 ulong leader;
                 leaders.TryGetValue(id, out leader);
+                bool isLeader = leader == player.userID && leader != 0;
 
-                Label(ui, Text(player, "Title." + id), 13, 25, y, 180, 28);
-                Label(ui, Number(score) + " " + Text(player, "Unit." + id), 12, 205, y, 200, 28);
-                Label(ui, rank == 0 ? "—" : rank.ToString(CultureInfo.InvariantCulture), 13, 410, y, 70, 28);
-                Label(ui, leader == 0 ? Text(player, "NoLeader") : Plain(data.Players[leader].Name), 12, 490, y, 240, 28);
+                string rowBg = isLeader ? UiRowSelf : (i % 2 == 0 ? UiRowA : UiRowB);
+                Box(ui, win, rowBg, 20, y, 940, 37);
+                if (isLeader)
+                {
+                    Box(ui, win, UiGoldBar, 20, y, 3, 37);
+                }
 
-                string gap = leader == player.userID
-                    ? Text(player, "Leading")
-                    : leader == 0
+                Label(ui, win, Text(player, "Title." + id), 13, 34, y, 175, 37, isLeader ? UiGoldText : UiTitle);
+                Label(ui, win, Number(score) + " <color=#94948c>" + Text(player, "Unit." + id) + "</color>", 13, 215, y, 175, 37, UiText);
+
+                string rankColor = rank == 1 ? UiGoldText : (rank == 2 ? UiSilverText : (rank == 3 ? UiBronzeText : UiMuted));
+                string rankText = rank == 0 ? "—" : ("#" + rank.ToString(CultureInfo.InvariantCulture));
+                Label(ui, win, rankText, 13, 396, y, 74, 37, rankColor, TextAnchor.MiddleCenter);
+
+                Label(ui, win, leader == 0 ? Text(player, "NoLeader") : Plain(data.Players[leader].Name), 12, 484, y, 220, 37,
+                    leader == 0 ? UiMuted : UiText);
+
+                if (isLeader)
+                {
+                    Box(ui, win, UiGreen, 838, y + 7, 108, 23);
+                    Label(ui, win, Text(player, "Leading"), 11, 838, y + 7, 108, 23, UiGreenText, TextAnchor.MiddleCenter);
+                }
+                else
+                {
+                    string gap = leader == 0
                         ? Text(player, "GapThreshold", Number(Math.Max(0L, settings.Minimums[id] - score)))
                         : Text(player, "GapLeader", Number(GetScore(leader, id) - score + 1));
-
-                Label(ui, gap, 12, 735, y, 240, 28);
+                    Label(ui, win, gap, 12, 712, y, 236, 37, UiMuted, TextAnchor.MiddleRight);
+                }
             }
         }
 
-        private void DrawTitles(CuiElementContainer ui, BasePlayer player)
+        private void DrawTitles(CuiElementContainer ui, string win, BasePlayer player)
         {
-            Button(ui, Text(player, "Hide"), "wear none", 790, 440, 185, 28);
             PlayerData record = GetOrCreatePlayer(player.userID);
+            int ownedCount = 0;
+            for (int i = 0; i < Ids.Length; i++)
+            {
+                if (Owns(player.userID, Ids[i])) ownedCount++;
+            }
+
+            // Sub-toolbar
+            Box(ui, win, UiWell, 20, 112, 940, 34);
+            string wearingLabel = !string.IsNullOrEmpty(record.Wearing) && Owns(player.userID, record.Wearing)
+                ? Text(player, "Title." + record.Wearing)
+                : "—";
+            bool zh = Language(player.userID, player.UserIDString).StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            string summary = zh
+                ? $"已解锁称号：<color=#f2d68f>{ownedCount} / {Ids.Length}</color>    当前佩戴：<color=#e0f5bd>{wearingLabel}</color>"
+                : $"Unlocked: <color=#f2d68f>{ownedCount} / {Ids.Length}</color>    Active: <color=#e0f5bd>{wearingLabel}</color>";
+            Label(ui, win, summary, 12, 34, 112, 700, 34, UiText);
+            Btn(ui, win, Text(player, "Hide"), "wear none", 796, 116, 156, 26, UiBtn, UiText, 12);
 
             for (int i = 0; i < Ids.Length; i++)
             {
                 string id = Ids[i];
-                int x = 25 + (i % 2) * 480;
-                int y = 377 - (i / 2) * 63;
+                int col = i % 2;
+                int row = i / 2;
+                int x = 20 + col * 476;
+                int y = 156 + row * 82;
                 bool owns = Owns(player.userID, id);
                 bool wearing = record.Wearing == id;
 
-                Label(ui, Text(player, "Title." + id), 15, x, y + 22, 280, 28,
-                    owns ? "0.93 0.78 0.48 1" : "0.64 0.71 0.77 1");
-                Label(ui, Text(player, "Scope." + id), 11, x, y, 355, 24);
+                Box(ui, win, owns ? UiCard : UiWell, x, y, 464, 74);
+                Box(ui, win, wearing ? UiGreen : (owns ? UiGoldBar : UiLine), x, y, 3, 74);
+
+                Label(ui, win, Text(player, "Title." + id), 15, x + 16, y + 10, 315, 26,
+                    wearing ? UiGreenText : (owns ? UiGoldText : UiMuted));
+                Label(ui, win, Text(player, "Scope." + id), 11, x + 16, y + 38, 320, 26,
+                    owns ? UiText : UiMuted);
 
                 if (owns)
                 {
-                    Button(ui, Text(player, wearing ? "Wearing" : "Wear"), "wear " + id, x + 350, y + 17, 105, 29, wearing);
+                    Btn(ui, win, Text(player, wearing ? "Wearing" : "Wear"), "wear " + id,
+                        x + 346, y + 21, 104, 32, wearing ? UiGreen : UiGold, wearing ? UiGreenText : UiGoldText, 12);
                 }
                 else
                 {
-                    Label(ui, Text(player, "Locked"), 12, x + 355, y + 17, 100, 29);
+                    Box(ui, win, UiBtnMuted, x + 346, y + 23, 104, 28);
+                    Label(ui, win, Text(player, "Locked"), 11, x + 346, y + 23, 104, 28, UiMuted, TextAnchor.MiddleCenter);
                 }
             }
         }
 
-        private void DrawRanking(CuiElementContainer ui, BasePlayer player, View view)
+        private void DrawRanking(CuiElementContainer ui, string win, BasePlayer player, View view)
         {
+            // Left category list (216px wide)
+            Box(ui, win, UiWell, 20, 112, 216, 450);
             for (int i = 0; i < Ids.Length; i++)
             {
-                Button(ui, Text(player, "Title." + Ids[i]), "metric " + Ids[i], 25, 430 - i * 31, 190, 27, view.Metric == Ids[i]);
+                int by = 120 + i * 43;
+                bool active = view.Metric == Ids[i];
+                Btn(ui, win, Text(player, "Title." + Ids[i]), "metric " + Ids[i], 28, by, 200, 37,
+                    active ? UiGold : UiCard, active ? UiGoldText : UiText, 12);
+                if (active)
+                {
+                    Box(ui, win, UiGoldBar, 28, by, 3, 37);
+                }
             }
 
+            // Right detail card (712px wide)
+            int rx = 248;
+            Box(ui, win, UiCard, rx, 112, 712, 450);
+            Box(ui, win, UiGoldBar, rx, 112, 712, 2);
+
             string id = view.Metric;
-            Label(ui, Text(player, "Title." + id), 20, 240, 428, 380, 33, "0.93 0.78 0.48 1");
-            Label(ui, Text(player, "Minimum", Number(settings.Minimums[id])), 12, 670, 428, 300, 33);
-            Label(ui, Text(player, "Scope." + id), 12, 240, 397, 700, 25);
+            Box(ui, win, UiWell, rx + 14, 124, 684, 56);
+            Label(ui, win, Text(player, "Title." + id), 18, rx + 26, 128, 390, 28, UiGoldText);
+            Label(ui, win, Text(player, "Scope." + id), 11, rx + 26, 154, 480, 22, UiMuted);
+            Label(ui, win, Text(player, "Minimum", Number(settings.Minimums[id])), 12, rx + 470, 134, 216, 36, UiText, TextAnchor.MiddleRight);
 
             List<ulong> top = GetTopRanked(id, 10);
             for (int i = 0; i < top.Count; i++)
             {
                 ulong userId = top[i];
-                int y = 362 - i * 28;
-                Label(ui, (i + 1).ToString(CultureInfo.InvariantCulture), 14, 240, y, 50, 27);
-                Label(ui, Plain(data.Players[userId].Name), 14, 295, y, 375, 27);
-                Label(ui, Number(GetScore(userId, id)) + " " + Text(player, "Unit." + id), 13, 685, y, 290, 27);
+                int y = 188 + i * 33;
+                bool isSelf = userId == player.userID;
+                Box(ui, win, isSelf ? UiRowSelf : (i % 2 == 0 ? UiRowA : UiRowB), rx + 14, y, 684, 29);
+                if (i == 0) Box(ui, win, UiGoldBar, rx + 14, y, 3, 29);
+                else if (isSelf) Box(ui, win, UiGreen, rx + 14, y, 3, 29);
+
+                string rColor = i == 0 ? UiGoldText : (i == 1 ? UiSilverText : (i == 2 ? UiBronzeText : UiMuted));
+                Label(ui, win, "#" + (i + 1).ToString(CultureInfo.InvariantCulture), 13, rx + 24, y, 48, 29, rColor, TextAnchor.MiddleLeft);
+                Label(ui, win, Plain(data.Players[userId].Name), 13, rx + 76, y, 380, 29, isSelf ? UiGoldText : UiTitle);
+                Label(ui, win, Number(GetScore(userId, id)) + " <color=#94948c>" + Text(player, "Unit." + id) + "</color>",
+                    13, rx + 462, y, 224, 29, UiText, TextAnchor.MiddleRight);
             }
 
+            // Bottom pinned My Rank strip
             int rank = GetRank(player.userID, id);
-            Label(ui, Text(player, "MyRank", Number(GetScore(player.userID, id)),
-                rank == 0 ? "—" : rank.ToString(CultureInfo.InvariantCulture)), 14, 240, 54, 730, 28);
+            Box(ui, win, UiWell, rx + 14, 522, 684, 30);
+            Box(ui, win, UiBlue, rx + 14, 522, 3, 30);
+            Label(ui, win, Text(player, "MyRank", Number(GetScore(player.userID, id)),
+                rank == 0 ? "—" : ("#" + rank.ToString(CultureInfo.InvariantCulture))), 13, rx + 28, 522, 658, 30, UiTitle);
         }
 
-        private void DrawHistory(CuiElementContainer ui, BasePlayer player, View view)
+        private void DrawHistory(CuiElementContainer ui, string win, BasePlayer player, View view)
         {
             if (data.History.Count == 0)
             {
-                Label(ui, Text(player, "NoHistory"), 18, 25, 350, 950, 50);
+                Box(ui, win, UiCard, 20, 112, 940, 450);
+                Label(ui, win, Text(player, "NoHistory"), 16, 40, 290, 900, 50, UiMuted, TextAnchor.MiddleCenter);
                 return;
             }
 
             view.History = Math.Min(view.History, data.History.Count - 1);
             Archive old = data.History[view.History];
 
-            Label(ui, Text(player, "HistoryPage", view.History + 1, data.History.Count, settings.HistoryLimit), 14, 25, 438, 570, 30);
+            // Header bar with wipe info & pager
+            Box(ui, win, UiWell, 20, 112, 940, 44);
+            Label(ui, win, Text(player, "HistoryPage", view.History + 1, data.History.Count, settings.HistoryLimit), 13, 34, 114, 300, 22, UiGoldText);
+            Label(ui, win, Text(player, "Wipe", DateLabel(old.Wipe)) + "   ·   " + Text(player, "Ended", DateLabel(old.EndedUtc)),
+                11, 34, 134, 620, 20, UiMuted);
+
             if (view.History > 0)
             {
-                Button(ui, Text(player, "Prev"), "history " + (view.History - 1), 690, 438, 130, 28);
+                Btn(ui, win, Text(player, "Prev"), "history " + (view.History - 1), 710, 120, 114, 28, UiBtn, UiText, 12);
             }
             if (view.History + 1 < data.History.Count)
             {
-                Button(ui, Text(player, "Next"), "history " + (view.History + 1), 840, 438, 130, 28);
+                Btn(ui, win, Text(player, "Next"), "history " + (view.History + 1), 834, 120, 114, 28, UiBtn, UiText, 12);
             }
-
-            Label(ui, Text(player, "Wipe", DateLabel(old.Wipe)) + "    " + Text(player, "Ended", DateLabel(old.EndedUtc)),
-                12, 25, 406, 950, 27);
 
             for (int i = 0; i < Ids.Length; i++)
             {
                 string id = Ids[i];
-                int y = 374 - i * 28;
+                int y = 164 + i * 39;
                 Champion champion;
                 old.Champions.TryGetValue(id, out champion);
 
-                Label(ui, Text(player, "Title." + id), 13, 25, y, 265, 27);
-                Label(ui, champion == null ? Text(player, "NoLeader") : Plain(champion.Name), 13, 315, y, 390, 27);
-                Label(ui, champion == null ? "—" : Number(champion.Value), 13, 730, y, 245, 27);
+                Box(ui, win, i % 2 == 0 ? UiRowA : UiRowB, 20, y, 940, 35);
+                if (champion != null) Box(ui, win, UiGoldBar, 20, y, 3, 35);
+
+                Label(ui, win, Text(player, "Title." + id), 13, 34, y, 250, 35, UiTitle);
+                Label(ui, win, champion == null ? Text(player, "NoLeader") : Plain(champion.Name), 13, 300, y, 390, 35,
+                    champion == null ? UiMuted : UiGoldText);
+                Label(ui, win, champion == null ? "—" : (Number(champion.Value) + " <color=#94948c>" + Text(player, "Unit." + id) + "</color>"),
+                    13, 700, y, 246, 35, UiText, TextAnchor.MiddleRight);
             }
         }
 
@@ -1601,39 +1745,34 @@ namespace Oxide.Plugins
                 : "—";
         }
 
-        private static void Label(CuiElementContainer ui, string text, int size, int x, int y, int width, int height, string color = "0.9 0.93 0.96 1")
+        private static void Box(CuiElementContainer ui, string parent, string color, int x, int y, int w, int h)
+        {
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = color },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent);
+        }
+
+        private static void Label(CuiElementContainer ui, string parent, string text, int size, int x, int y, int w, int h,
+            string color = UiText, TextAnchor align = TextAnchor.MiddleLeft)
         {
             ui.Add(new CuiLabel
             {
-                Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleLeft, Color = color },
-                RectTransform =
-                {
-                    AnchorMin = "0 0",
-                    AnchorMax = "0 0",
-                    OffsetMin = x + " " + y,
-                    OffsetMax = (x + width) + " " + (y + height)
-                }
-            }, Panel);
+                Text = { Text = text, FontSize = size, Align = align, Color = color },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent);
         }
 
-        private static void Button(CuiElementContainer ui, string text, string action, int x, int y, int width, int height, bool selected = false)
+        private static void Btn(CuiElementContainer ui, string parent, string text, string action, int x, int y, int w, int h,
+            string bgColor, string textColor, int size)
         {
             ui.Add(new CuiButton
             {
-                Button =
-                {
-                    Command = "wipetitles.ui " + action,
-                    Color = selected ? "0.36 0.28 0.14 1" : "0.15 0.19 0.24 1"
-                },
-                Text = { Text = text, FontSize = 13, Align = TextAnchor.MiddleCenter },
-                RectTransform =
-                {
-                    AnchorMin = "0 0",
-                    AnchorMax = "0 0",
-                    OffsetMin = x + " " + y,
-                    OffsetMax = (x + width) + " " + (y + height)
-                }
-            }, Panel);
+                Button = { Command = "wipetitles.ui " + action, Color = bgColor },
+                Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleCenter, Color = textColor },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent);
         }
 
         #endregion
