@@ -35,7 +35,7 @@ namespace Oxide.Plugins
         private int tickCount;
 
         // Runtime-only player tracking (zero OnPlayerInput!)
-        private readonly Dictionary<ulong, ActivitySample> activity = new Dictionary<ulong, ActivitySample>();
+        private readonly Dictionary<ulong, DateTime> lastSampleUtc = new Dictionary<ulong, DateTime>();
         private readonly Dictionary<ulong, DateTime> drawCooldowns = new Dictionary<ulong, DateTime>();
         private readonly Dictionary<ulong, MainUiSession> mainSessions = new Dictionary<ulong, MainUiSession>();
         private readonly Dictionary<ulong, EventUiSession> eventSessions = new Dictionary<ulong, EventUiSession>();
@@ -124,7 +124,6 @@ namespace Oxide.Plugins
             [JsonProperty("Enabled")] public bool Enabled = false;
             [JsonProperty("Shanghai reset hour")] public int ResetHour = 5;
             [JsonProperty("Minutes until sign-in")] public int SignInMinutes = 5;
-            [JsonProperty("Minutes before inactivity pauses time")] public int IdleMinutes = 10;
             [JsonProperty("Ticket lifetime in daily reset cycles")] public int TicketDays = 7;
             [JsonProperty("Maximum unused tickets")] public int MaxTickets = 21;
             [JsonProperty("Thirty-minute item")] public RewardDef Thirty = new RewardDef { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap" };
@@ -186,14 +185,6 @@ namespace Oxide.Plugins
             public List<ClaimRecord> Claims = new List<ClaimRecord>();
             public HashSet<string> EventClaims = new HashSet<string>(StringComparer.Ordinal);
             public Dictionary<string, string> EventWipes = new Dictionary<string, string>(StringComparer.Ordinal);
-        }
-
-        private sealed class ActivitySample
-        {
-            public Vector3 LastPos;
-            public Quaternion LastRot;
-            public DateTime LastActiveUtc;
-            public DateTime LastSampleUtc;
         }
 
         private sealed class MainUiSession
@@ -271,7 +262,6 @@ namespace Oxide.Plugins
 
             settings.ResetHour = Mathf.Clamp(settings.ResetHour, 0, 23);
             settings.SignInMinutes = Mathf.Clamp(settings.SignInMinutes, 1, 30);
-            settings.IdleMinutes = Mathf.Clamp(settings.IdleMinutes, 1, 60);
             settings.TicketDays = Mathf.Clamp(settings.TicketDays, 1, 30);
             settings.MaxTickets = Mathf.Clamp(settings.MaxTickets, settings.TicketDays * 3, 100);
             if (settings.DrawPool == null || settings.DrawPool.Count == 0) settings.DrawPool = DefaultDrawPool();
@@ -290,10 +280,10 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["Title"] = "Facility Daily Check-In",
-                ["Status"] = "Active today: {0}/90m | Login days: {1} | Resets {2}",
+                ["Status"] = "Online today: {0}/90m | Login days: {1} | Resets {2}",
                 ["SignedState"] = "Checked in today",
                 ["CanSign"] = "Check-in ready",
-                ["SignProgress"] = "Play {0} active min to check in ({1}/{0})",
+                ["SignProgress"] = "Stay online {0} min to check in ({1}/{0})",
                 ["SignButton"] = "Check In",
                 ["CycleButton"] = "8-Day Loop",
                 ["CycleBadge"] = "Cycle {0} · Day {1}/8",
@@ -319,7 +309,7 @@ namespace Oxide.Plugins
                 ["Unavailable"] = "Daily check-in unavailable.",
                 ["OpenOnly"] = "Type /daily to open the check-in panel.",
                 ["AlreadySigned"] = "Already checked in today.",
-                ["NotYet"] = "Play {0} active minutes to unlock check-in.",
+                ["NotYet"] = "Stay online {0} minutes to unlock check-in.",
                 ["Signed"] = "Checked in! Rewards sent (overflow saved under Pending).",
                 ["NoTickets"] = "No draw tickets left. Earn more via check-in or 60/90m playtime.",
                 ["DrawResult"] = "Won {0} x{1}!",
@@ -342,10 +332,10 @@ namespace Oxide.Plugins
             var zh = new Dictionary<string, string>
             {
                 ["Title"] = "园区每日打卡",
-                ["Status"] = "今日活跃：{0}/90 分 | 累计登录：{1} 天 | 重置：{2}",
+                ["Status"] = "今日在线：{0}/90 分 | 累计登录：{1} 天 | 重置：{2}",
                 ["SignedState"] = "今日已打卡",
                 ["CanSign"] = "可以打卡",
-                ["SignProgress"] = "活跃满 {0} 分钟解锁打卡（{1}/{0}）",
+                ["SignProgress"] = "在线满 {0} 分钟解锁打卡（{1}/{0}）",
                 ["SignButton"] = "立即打卡",
                 ["CycleButton"] = "八日循环",
                 ["CycleBadge"] = "第 {0} 轮 · 第 {1}/8 天",
@@ -371,7 +361,7 @@ namespace Oxide.Plugins
                 ["Unavailable"] = "每日打卡暂不可用。",
                 ["OpenOnly"] = "输入 /daily 打开每日打卡面板。",
                 ["AlreadySigned"] = "今天已经打过卡了。",
-                ["NotYet"] = "再活跃满 {0} 分钟才能打卡。",
+                ["NotYet"] = "再在线满 {0} 分钟才能打卡。",
                 ["Signed"] = "打卡成功！奖励已入包，包满的暂存在“待领”。",
                 ["NoTickets"] = "抽奖券用光了，打卡或在线满 60/90 分钟再领。",
                 ["DrawResult"] = "抽中 {0} x{1}！",
@@ -420,7 +410,7 @@ namespace Oxide.Plugins
             DateTime now = DateTime.UtcNow;
             foreach (BasePlayer p in BasePlayer.activePlayerList)
             {
-                if (p != null && !p.IsNpc) InitActivitySample(p, now);
+                if (p != null && !p.IsNpc) lastSampleUtc[p.userID] = now;
             }
 
             sampleTimer = timer.Every(10f, TickActivityAndUi);
@@ -434,6 +424,16 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
+            if (ready && settings != null && settings.Enabled)
+            {
+                DateTime now = DateTime.UtcNow;
+                string day = DayKey(now);
+                foreach (BasePlayer p in BasePlayer.activePlayerList)
+                {
+                    if (p != null && !p.IsNpc && p.IsConnected) SamplePlayerPlaytime(p, now, day);
+                }
+            }
+
             ready = false;
             sampleTimer?.Destroy();
             sampleTimer = null;
@@ -452,7 +452,7 @@ namespace Oxide.Plugins
             }
             mainSessions.Clear();
             eventSessions.Clear();
-            activity.Clear();
+            lastSampleUtc.Clear();
             drawCooldowns.Clear();
 
             SaveStore(false);
@@ -461,7 +461,7 @@ namespace Oxide.Plugins
         private void OnPlayerConnected(BasePlayer player)
         {
             if (player == null || player.IsNpc || !ready) return;
-            InitActivitySample(player, DateTime.UtcNow);
+            lastSampleUtc[player.userID] = DateTime.UtcNow;
 
             timer.Once(3f, () =>
             {
@@ -486,41 +486,14 @@ namespace Oxide.Plugins
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null) return;
-            activity.Remove(player.userID);
+            if (ready && settings != null && settings.Enabled && !player.IsNpc)
+            {
+                DateTime now = DateTime.UtcNow;
+                SamplePlayerPlaytime(player, now, DayKey(now));
+            }
+            lastSampleUtc.Remove(player.userID);
             if (mainSessions.Remove(player.userID)) CuiHelper.DestroyUi(player, MainPanel);
             if (eventSessions.Remove(player.userID)) CuiHelper.DestroyUi(player, EventPanel);
-        }
-
-        // Low-frequency activity hooks (NO OnPlayerInput!)
-        private void OnPlayerChat(BasePlayer player) => MarkActive(player);
-        private void OnLootEntity(BasePlayer player, BaseEntity entity) => MarkActive(player);
-        private void OnDispenserGather(ResourceDispenser dispenser, BaseEntity entity, Item item) => MarkActive(entity as BasePlayer);
-        private void OnCollectiblePickup(CollectibleEntity collectible, BasePlayer player) => MarkActive(player);
-        private void OnEntityBuilt(Planner plan, GameObject go) => MarkActive(plan?.GetOwnerPlayer());
-
-        private void MarkActive(BasePlayer player)
-        {
-            if (player == null || player.IsNpc) return;
-            DateTime now = DateTime.UtcNow;
-            if (activity.TryGetValue(player.userID, out ActivitySample sample))
-            {
-                sample.LastActiveUtc = now;
-            }
-            else
-            {
-                InitActivitySample(player, now);
-            }
-        }
-
-        private void InitActivitySample(BasePlayer player, DateTime now)
-        {
-            activity[player.userID] = new ActivitySample
-            {
-                LastPos = player.transform.position,
-                LastRot = player.eyes != null ? player.eyes.rotation : Quaternion.identity,
-                LastActiveUtc = now,
-                LastSampleUtc = now
-            };
         }
 
         private void LoadStore()
@@ -676,26 +649,14 @@ namespace Oxide.Plugins
 
         private void SamplePlayerPlaytime(BasePlayer player, DateTime now, string day)
         {
-            if (!activity.TryGetValue(player.userID, out ActivitySample sample))
+            if (!lastSampleUtc.TryGetValue(player.userID, out DateTime prev))
             {
-                InitActivitySample(player, now);
+                lastSampleUtc[player.userID] = now;
                 return;
             }
 
-            Vector3 curPos = player.transform.position;
-            Quaternion curRot = player.eyes != null ? player.eyes.rotation : Quaternion.identity;
-            if ((curPos - sample.LastPos).sqrMagnitude > 0.01f || Quaternion.Angle(curRot, sample.LastRot) > 1.0f)
-            {
-                sample.LastPos = curPos;
-                sample.LastRot = curRot;
-                sample.LastActiveUtc = now;
-            }
-
-            double elapsed = Math.Min(15.0, Math.Max(0.0, (now - sample.LastSampleUtc).TotalSeconds));
-            sample.LastSampleUtc = now;
-
-            if (player.IsSleeping() || player.IsDead() || player.IsFlying) return;
-            if ((now - sample.LastActiveUtc).TotalMinutes >= settings.IdleMinutes) return;
+            double elapsed = Math.Min(15.0, Math.Max(0.0, (now - prev).TotalSeconds));
+            lastSampleUtc[player.userID] = now;
 
             PlayerRecord rec = GetOrCreatePlayer(player.userID, day);
             if (elapsed <= 0.0) return;
@@ -1315,7 +1276,6 @@ namespace Oxide.Plugins
             }
 
             if (eventSessions.Remove(player.userID)) CuiHelper.DestroyUi(player, EventPanel);
-            MarkActive(player);
 
             mainSessions[player.userID] = new MainUiSession { View = "main" };
             RenderMainPanel(player);

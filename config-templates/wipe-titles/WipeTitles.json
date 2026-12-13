@@ -1,6 +1,7 @@
 {
   "Enabled": true,
   "ExcludeAdmins": true,
+  "ShowAdminsInPlaytime": true,
   "SaveSeconds": 60,
   "HistoryLimit": 12,
   "TitleColor": "#E5BD68",

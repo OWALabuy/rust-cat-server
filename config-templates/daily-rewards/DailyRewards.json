@@ -2,7 +2,6 @@
   "Enabled": true,
   "Shanghai reset hour": 5,
   "Minutes until sign-in": 5,
-  "Minutes before inactivity pauses time": 10,
   "Ticket lifetime in daily reset cycles": 7,
   "Maximum unused tickets": 21,
   "Thirty-minute item": {

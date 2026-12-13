@@ -2,7 +2,7 @@
   "中文": {
     "TextLines": [
       "<color=#F5C97A>本档统计与称号  /stats</color>",
-      "查看个人统计、我的称号、本档排行与历届荣誉，可切换中英文。",
+      "查看个人统计、我的称号、本档排行、在线时长与历届荣誉，可切换中英文。",
       "打猎、刨桶、采矿、伐木和种田，共 12 项冠军称号。",
       "例如：野猪之王、刨桶之王、大麻大亨。",
       "达到起榜门槛后，单项第一持有称号；同分先达到者优先。",
@@ -17,7 +17,7 @@
   "English": {
     "TextLines": [
       "<color=#F5C97A>Wipe statistics and titles  /stats</color>",
-      "View your stats, titles, rankings and past champions. Chinese / EN supported.",
+      "View your stats, titles, rankings, playtime and past champions. Chinese / EN supported.",
       "Hunt, break barrels, gather and farm to compete for 12 champion titles.",
       "Examples: Boar King, Barrel King and Hemp Baron.",
       "Reach the minimum and lead a category. First to reach a tied score wins.",
