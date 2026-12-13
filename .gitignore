@@ -3,6 +3,7 @@
 !/.gitignore
 !/.gitattributes
 !/.editorconfig
+!/LICENSE
 !/README.md
 !/AGENTS.md
 !/docs/

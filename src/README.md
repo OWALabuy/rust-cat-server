@@ -18,7 +18,7 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 
 ## 许可与待补材料
 
-这两份突袭相关源码原本就有 GPL-3.0-or-later 声明；本轮不改许可证。GNU GPL v3 正文保存在 [licenses/GPL-3.0.txt](licenses/GPL-3.0.txt)。其余自研内容暂不额外授予公开许可。
+这两份突袭相关源码原本就有 GPL-3.0-or-later 声明；保持原许可不变，GNU GPL v3 正文保存在 [licenses/GPL-3.0.txt](licenses/GPL-3.0.txt)。其余未另行声明许可的自研源码遵循仓库根目录的 [MIT 许可证](../LICENSE)；第三方适配目录与带 `.NOTICE.md` 的文件保留各自上游许可与来源声明。
 
 旧运行文件头引用的原始 `LICENSE`、`NOTICE.md`、`patches/bridge.cs.txt` 未找到。现已补写[本地修改声明](third-party/raidable-bases/NOTICE.md)并修正源码头部引用；当前完整修改版可防止桥接代码丢失，但仍没有原始补丁、上游原始文件哈希或可重放的补丁生成流程。
 
