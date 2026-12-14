@@ -123,3 +123,22 @@
 3. **统一“园区编制与考勤”黑话**：`/stats` 在线时长榜对应“园区考勤打卡表”，`WipeTitles` 称号对应“园区编制职称”，入夜 5 倍采集配轻提示“【夜班铃响】全岛进入 5 倍加班模式”。
 4. **自研道具统一“生命科学部质检免责说明书”**：新药、Boss 掉落物、挖矿显卡等均采用“1 句核心效果 + 1 句冷面质检/免责声明”格式。
 5. **双周清档仪式感**：清档前 48 小时发布“仓鼠症强制治愈通告”鼓励清空库存狂欢；新档首日发布简短“上期园区财报”（出勤榜首、掏心总数、制药物数量、击落武直总数等）。
+
+---
+
+## 6. 园区反鸡汤格言库（仅进服随机弹一句）
+
+*投放原则：仅在玩家进服时随机弹出 1 句（按玩家语言匹配 ZH/EN），不做周期性公屏刷屏。*
+
+| 序号 | 中文版（ZH） | 英文版（EN） |
+| --- | --- | --- |
+| 1 | 打不死我的，通常会换个弹匣往死里打我。 | What doesn't kill you usually reloads and tries harder. |
+| 2 | 在哪里跌倒，就在哪里多拍两个睡袋，方便下次摔得更顺手。 | Where you fall down, place two extra sleeping bags so you can fall down faster. |
+| 3 | 时间会治愈一切伤痛；治不好的，周四清档也能一键物理格式化。 | Time heals all wounds. Whatever it misses, Thursday's wipe will format cleanly. |
+| 4 | 早睡早起身体好，但熬到天黑采集有 5 倍。 | Early to bed, early to rise makes you healthy—and misses the 5x night gather. |
+| 5 | 当你觉得自己已经跌到谷底时别灰心——下面还有水下实验室和重装科学家。 | When you feel like you've hit rock bottom, chin up—Underwater Labs goes even deeper. |
+| 6 | 只要你肯吃苦，就会有吃不完的苦——以及吃不完的吃枣药丸。 | Hard work always pays off—mostly in the form of more work and questionable pills. |
+| 7 | 办法总比困难多；如果还是打不过，说明火箭弹带得还不够多。 | There's always a solution—and if there isn't, you didn't bring enough rockets. |
+| 8 | 条条大路通罗马，但你连家门口那段公路的桶都还没刨完。 | All roads lead to Rome, yet you're still breaking barrels outside your own front door. |
+| 9 | 钱不是万能的，但 30,000 猫币加 130 把普通大菠萝真的能换一把 20 倍。 | Money can't buy happiness, but 30,000 Cat Coins and 130 M249s can definitely buy a 20x M249. |
+| 10 | 塞翁失马焉知非福，但你开小飞机撞上电线杆的时候，确实纯属倒霉。 | Every cloud has a silver lining—except the power pole your Minicopter just hugged. |
