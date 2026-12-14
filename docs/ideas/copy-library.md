@@ -102,3 +102,20 @@
 | 8. 民航局随身小飞机安全公报 | 【园区民航安全公报】本服“随身小飞机”允许访客在任意平地召唤与一键收回直升机，极大提升了前往油井与一头撞死在高压电线杆上的通勤效率。如因飞行员个人技术导致机毁人亡，请凭死亡保物清单自行收拾体面，园区不提供驾照补考服务。 | [ FACILITY AVIATION BULLETIN ] Pocket Minicopters may be deployed and recalled on any flat ground, dramatically improving commute times to Oil Rig—and into power poles. Should pilot error result in sudden fiery disassembly, please reassemble your dignity via Keep-Inventory; the Facility does not offer flight-school retakes. |
 | 9. 财务部战后一键清包说明 | 【财务部典当行通告】刚打完装甲车队满身破铜烂铁懒得分类？园区贴心推出“一键清包”服务：60 秒内把您主背包的战利品折算成干干净净的猫币，并原封不动退还瞄具与子弹。至于这些来路不明的二手军火随后流向何处，请各位访客不要多问。 | [ TREASURY LIQUIDATION NOTICE ] Fresh off an Armored Convoy with a backpack full of questionable hardware? Our One-Click Quick-Sell turns your loot into spotless Cat Coins in 60 seconds while thoughtfully returning your scopes and ammo. Visitors are kindly advised not to ask where the lightly-used military hardware goes next. |
 | 10. 基础设施绝不跑路承诺书 | 【基础设施运行公报】本园区由服主家中一台常年不关机的 Linux 笔记本与 3M 家宽小水管倾情驱动——无充值入口、无 VIP 催氪、无商业大服跑路风险。只要家里不断电、小猫咪不踩电源键，园区大门永远为您敞开。 | [ INFRASTRUCTURE RELIABILITY PLEDGE ] Powered proudly by a tireless home Linux laptop on a heroic 3 Mbps residential uplink—zero pay-to-win, zero VIP nag screens, and zero commercial rug-pull risk. As long as the power stays on and the cat avoids the power button, the Facility remains open. |
+
+---
+
+## 5. 服务器文化建设方向（“小猫咪生物科技园区”世界观）
+
+围绕“温馨田园外壳 × 冷面生物科技园区公文”的统一气质，沉淀可持续的社区文化：
+
+1. **奇葩死因“园区事故简报”（中英双语公屏轻播报）**：
+   - 摔死：`【基建部简报】访客 {name} 亲身复核了本岛重力加速度，结论：依然很疼。`
+   - 野生动物击杀：`【生态部通告】访客 {name} 试图与野生动物讲道理，谈判已破裂。`
+   - 科学家/武直/坦克击杀：`【安保部说明】访客 {name} 在科研考察中与本地重装员工发生剧烈意见分歧。`
+   - 溺水：`【海事提醒】访客 {name} 忘记携带液态氧，已转入深海静默模式。`
+   - 游戏内主动重生（`kill` / 亚硝酸钠 / 碎玻璃）：待进一步细化更冷面犀利的“肉体报废/跳过通勤”园区公文梗。
+2. **园区历史档案与荣誉墙**：在 `/info` 或自研道具说明中沉淀真实老玩家的高光、外号与贡献（如 `GG---Boy` 写入速效救心丸致敬），增强小服归属感。
+3. **统一“园区编制与考勤”黑话**：`/stats` 在线时长榜对应“园区考勤打卡表”，`WipeTitles` 称号对应“园区编制职称”，入夜 5 倍采集配轻提示“【夜班铃响】全岛进入 5 倍加班模式”。
+4. **自研道具统一“生命科学部质检免责说明书”**：新药、Boss 掉落物、挖矿显卡等均采用“1 句核心效果 + 1 句冷面质检/免责声明”格式。
+5. **双周清档仪式感**：清档前 48 小时发布“仓鼠症强制治愈通告”鼓励清空库存狂欢；新档首日发布简短“上期园区财报”（出勤榜首、掏心总数、制药物数量、击落武直总数等）。
