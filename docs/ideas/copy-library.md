@@ -109,12 +109,16 @@
 
 围绕“温馨田园外壳 × 冷面生物科技园区公文”的统一气质，沉淀可持续的社区文化：
 
-1. **奇葩死因“园区事故简报”（中英双语公屏轻播报）**：
-   - 摔死：`【基建部简报】访客 {name} 亲身复核了本岛重力加速度，结论：依然很疼。`
-   - 野生动物击杀：`【生态部通告】访客 {name} 试图与野生动物讲道理，谈判已破裂。`
-   - 科学家/武直/坦克击杀：`【安保部说明】访客 {name} 在科研考察中与本地重装员工发生剧烈意见分歧。`
-   - 溺水：`【海事提醒】访客 {name} 忘记携带液态氧，已转入深海静默模式。`
-   - 游戏内主动重生（`kill` / 亚硝酸钠 / 碎玻璃）：待进一步细化更冷面犀利的“肉体报废/跳过通勤”园区公文梗。
+1. **奇葩死因与主动重生“园区事故简报”（中英双语公屏轻播报）**：
+   - 主动重生 · 工头不批假：`访客 {name} 试图通过原地注销提前结束今日排班，已被睡袋终端强制驳回——理由：现在岛上招人比较难。` / `Visitor {name} attempted to end their shift early via spontaneous expiration. Request denied by Sleeping Bag Terminal: recruiting replacements is tough right now.`
+   - 主动重生 · 资产寿命对比：`访客 {name} 已主动报废当前肉体。系统评估：您家里的领地柜和 2×2 火柴盒，大概率比您这具载体活得久。` / `Visitor {name} has decommissioned their current body. System audit: your Tool Cupboard and 2x2 starter box will statistically outlive this chassis.`
+   - 主动重生 · 通勤成本核算：`访客 {name} 算了一笔账，发现跑回家要 3 分钟、原地格式化只要 1 秒，于是果断选择了更具性价比的通勤方式。` / `Visitor {name} did the math: walking home takes 3 minutes, self-formatting takes 1 second. Management applauds this commute optimization.`
+   - 吃重生药（亚硝酸钠 / 碎玻璃）：`【生命科学部】访客 {name} 优雅地咽下了一份园区特调，现已在睡袋打印机排队出货；旧肉体将就地堆肥，绝不浪费。` / `[ LIFE SCIENCES ] Visitor {name} gracefully consumed a Facility specialty and is now queued at the sleeping-bag printer. Previous chassis will be composted on site.`
+   - 摔死 / 小飞机硬着陆：`访客 {name} 与随身小飞机同步完成硬着陆。好消息：死亡保物包完好无损；坏消息：电线杆也没事。` / `Visitor {name} and their Minicopter achieved simultaneous lithobraking. Good news: Keep-Inventory is intact. Bad news: so is the power pole.`
+   - 野生动物击杀：`访客 {name} 现场演示了什么叫“我进服只是想安静种地”。野生棕熊对本次外卖配送速度表示满意。` / `Visitor {name} demonstrated 'I only joined for peaceful farming' in practice. Local wildlife rated the delivery speed 5 stars.`
+   - 科学家 / 油井 / 车队 / 武直击杀：`访客 {name} 去油井找重装科学家掏心窝子，结果科学家先下手了。建议下次把速效救心丸揣包里。` / `Visitor {name} went to Oil Rig for a heart-to-heart with Heavy Scientists; the scientists went first. Keep Heart Savers in your bag next shift.`
+   - 溺水：`【海事提醒】访客 {name} 忘记携带液态氧，已转入深海静默模式。` / `[ MARITIME NOTICE ] Visitor {name} forgot their Liquid Oxygen and has entered deep-sea silent mode.`
+   - 凌晨考勤自嘲彩蛋：`【园区考勤提醒】机房里那台 2021 年的笔记本和 3M 小水管都能 7×24 小时连轴转，访客您也别急着下线，再刨十个桶凑个整。` / `[ ATTENDANCE NOTICE ] A 2021 laptop on 3 Mbps broadband is pulling 24/7 shifts without complaining—surely you can whack ten more barrels before logging off.`
 2. **园区历史档案与荣誉墙**：在 `/info` 或自研道具说明中沉淀真实老玩家的高光、外号与贡献（如 `GG---Boy` 写入速效救心丸致敬），增强小服归属感。
 3. **统一“园区编制与考勤”黑话**：`/stats` 在线时长榜对应“园区考勤打卡表”，`WipeTitles` 称号对应“园区编制职称”，入夜 5 倍采集配轻提示“【夜班铃响】全岛进入 5 倍加班模式”。
 4. **自研道具统一“生命科学部质检免责说明书”**：新药、Boss 掉落物、挖矿显卡等均采用“1 句核心效果 + 1 句冷面质检/免责声明”格式。
