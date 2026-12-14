@@ -16,7 +16,7 @@
 | `MainInventorySort`（0.1.0） | `/sortinv` | `maininventorysort.use` | 整理主背包格位顺序（不合堆、不跨容器、不重建物品） | 无状态 |
 | `ServerItemIcons`（1.0.0） | 无 | 管理 `servericons.status\|reload` | 为 12 种定制道具（4 武直烟、4 坦克烟、4 油井卡）加载本地自定义图标 | 无状态 |
 | `ServerInfo`（1.0.0 改） | `/info` | 无 | 6 板块 14 页中英双语访客手册（跟随客户端语言 + 右上角手动切换） | 无状态 |
-| `Kits`（4.4.9） | `/kit`、`/kit starter`、`/kit home` | 无 | 每档免费领 1 次新手工具包与 2×2 建家包（无复活自动礼包） | 清档重置领取次数 |
+| `Kits`（4.4.9） | `/kit`、`/kit starter`、`/kit home` | 无 | 每档免费领 1 次新手工具包与 2×2 建家包（含领地柜、床、大箱、一级台、小熔炉、双铁门+密码锁、双货架；无复活自动礼包） | 清档重置领取次数 |
 | `SortButton` + `QuickSort` | 容器 UI / `/qs` | `sortbutton.use` | 箱内排序（仅本人/队友普通储物箱）与背包↔容器快捷存取 | 无状态 |
 | `InfiniteVendingStock`（1.0.4） | 无 | 无 | 非租赁 NPC 售货机自动补货至 100 万库存 | 无状态 |
 | 原生密码箱解密时长 | 无（`server.cfg`） | 无 | `hackablelockedcrate.requiredhackseconds 300`（原生箱 5 分钟，原版 15 分钟） | 写入 `server.cfg` |

@@ -82,7 +82,7 @@
     },
     "home": {
       "Name": "home",
-      "Description": "2x2 base kit (1/wipe)",
+      "Description": "2x2 base kit w/ WB1, furnace, doors & shelves (1/wipe)",
       "RequiredPermission": "",
       "MaximumUses": 1,
       "RequiredAuth": 0,
@@ -170,6 +170,60 @@
           "Position": 8,
           "Condition": 100,
           "MaxCondition": 100,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "workbench1",
+          "Amount": 1,
+          "Position": 9,
+          "Condition": 1,
+          "MaxCondition": 1,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "furnace",
+          "Amount": 1,
+          "Position": 10,
+          "Condition": 100,
+          "MaxCondition": 100,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "door.hinged.metal",
+          "Amount": 1,
+          "Position": 11,
+          "Condition": 100,
+          "MaxCondition": 100,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "door.hinged.metal",
+          "Amount": 1,
+          "Position": 12,
+          "Condition": 100,
+          "MaxCondition": 100,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "lock.code",
+          "Amount": 2,
+          "Position": 13,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "shelves",
+          "Amount": 2,
+          "Position": 14,
+          "Condition": 0,
+          "MaxCondition": 0,
           "Ammo": 0,
           "Skin": 0
         }
