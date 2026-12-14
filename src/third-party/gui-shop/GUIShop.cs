@@ -1185,7 +1185,7 @@ namespace Oxide.Plugins
                 {"组件回收", "Components"},
                 {"枪配回收", "Attachments"},
                 {"装备设施回收", "Armor & Gear"},
-                {"门卡买卖", "Keycards"},
+                {"卡及蓝图", "Cards & Blueprints"},
                 {"油井卡回收", "Rig Cards"},
 
                 {"CatDesc.战利品收购", "Balance: {0} Cat Coins | No sell caps, scaled by durability. Use Quick-Sell for main bag."},
@@ -1199,7 +1199,7 @@ namespace Oxide.Plugins
                 {"CatDesc.组件回收", "Balance: {0} Cat Coins | Scrap and crafting components, no sell limits."},
                 {"CatDesc.枪配回收", "Balance: {0} Cat Coins | Optics and weapon attachments buyback."},
                 {"CatDesc.装备设施回收", "Balance: {0} Cat Coins | Armor, tools, doors, and base gear buyback."},
-                {"CatDesc.门卡买卖", "Balance: {0} Cat Coins | Vanilla green, blue, and red keycards."},
+                {"CatDesc.卡及蓝图", "Balance: {0} Cat Coins | Vanilla keycards and tech-tree blueprints."},
                 {"CatDesc.油井卡回收", "Balance: {0} Cat Coins | Buyback only for 4-tier Oil Rig event cards."},
 
                 {"ShopInvalid", "Invalid shop <color=#32CD32>{0}</color>. Available:\n{1}"},
@@ -1640,7 +1640,7 @@ namespace Oxide.Plugins
                 {"组件回收", "组件回收"},
                 {"枪配回收", "枪配回收"},
                 {"装备设施回收", "装备设施回收"},
-                {"门卡买卖", "门卡买卖"},
+                {"卡及蓝图", "卡及蓝图"},
                 {"油井卡回收", "油井卡回收"},
 
                 {"CatDesc.战利品收购", "余额 {0} 猫币｜卖货不限额，装备按耐久折价；可点一键清包。"},
@@ -1654,7 +1654,7 @@ namespace Oxide.Plugins
                 {"CatDesc.组件回收", "余额 {0} 猫币｜废料与机械零件回收，不限额。"},
                 {"CatDesc.枪配回收", "余额 {0} 猫币｜瞄具与枪口配件回收。"},
                 {"CatDesc.装备设施回收", "余额 {0} 猫币｜护甲、工具、门与防御设施回收。"},
-                {"CatDesc.门卡买卖", "余额 {0} 猫币｜原生绿/蓝/红卡买卖。"},
+                {"CatDesc.卡及蓝图", "余额 {0} 猫币｜原生绿/蓝/红卡与三档科技树蓝图买卖。"},
                 {"CatDesc.油井卡回收", "余额 {0} 猫币｜仅回收四档油井活动卡，不出售。"},
 
                 {"Economics", "经济服务暂不可用，稍后再试。"},

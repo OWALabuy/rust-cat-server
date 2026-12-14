@@ -1513,6 +1513,39 @@
       "any_skin": false
     },
     {
+      "shortname": "blueprintfragment",
+      "name": "Blueprint Fragment",
+      "group": "普通卡",
+      "sell": 0.3,
+      "cleanup": false,
+      "durability": false,
+      "buy": 0.8,
+      "itemid": -143481979,
+      "any_skin": false
+    },
+    {
+      "shortname": "blueprintpage",
+      "name": "Blueprint Page",
+      "group": "普通卡",
+      "sell": 1.2,
+      "cleanup": false,
+      "durability": false,
+      "buy": 3.0,
+      "itemid": -1716287874,
+      "any_skin": false
+    },
+    {
+      "shortname": "blueprintbook",
+      "name": "Blueprint Book",
+      "group": "普通卡",
+      "sell": 3.0,
+      "cleanup": false,
+      "durability": false,
+      "buy": 8.0,
+      "itemid": -1896395719,
+      "any_skin": false
+    },
+    {
       "shortname": "keycard_red",
       "name": "油井活动卡 · 简单",
       "group": "油井活动卡",

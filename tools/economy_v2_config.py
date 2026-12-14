@@ -6,9 +6,18 @@ import argparse,copy,json,datetime,os,tempfile,shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 CATALOG=ROOT/'config-templates/gui-shop/economy-v2-catalog.json'
-GROUPS={'基础资源':'基础补缺','武器':'枪械回收','弹药与爆炸物':'战利品收购','组件':'组件回收','枪配':'枪配回收','装备与设施':'装备设施回收','农业沿用试价':'农业收购','农牧产物':'农业收购','农业加工':'农业收购','原版茶':'原版茶回收','普通卡':'门卡买卖','油井活动卡':'油井卡回收','经营补给':'经营补给','药品':'药品'}
+GROUPS={'基础资源':'基础补缺','武器':'枪械回收','弹药与爆炸物':'战利品收购','组件':'组件回收','枪配':'枪配回收','装备与设施':'装备设施回收','农业沿用试价':'农业收购','农牧产物':'农业收购','农业加工':'农业收购','原版茶':'原版茶回收','普通卡':'卡及蓝图','油井活动卡':'油井卡回收','经营补给':'经营补给','药品':'药品'}
+RENAMED_CATEGORIES={'门卡买卖':'卡及蓝图'}
 def prepare(current,catalog):
- result=copy.deepcopy(current);items=result['Shop - Shop List'];categories=result['Shop - Shop Categories'];safe=[];groups={}
+ result=copy.deepcopy(current);items=result['Shop - Shop List']
+ raw_categories=result['Shop - Shop Categories']
+ categories={}
+ for key,val in raw_categories.items():
+  target_key=RENAMED_CATEGORIES.get(key,key)
+  if target_key not in categories:
+   categories[target_key]=val
+ result['Shop - Shop Categories']=categories
+ safe=[];groups={}
  template=copy.deepcopy(items['Wood']);cat_template=copy.deepcopy(categories['农业收购'])
  for row in catalog['items']+catalog.get('purchases',[]):
   can_sell='sell' in row
@@ -36,7 +45,7 @@ def prepare(current,catalog):
   extras=[k for k in existing['Items']if k not in managed]if existing else []
   cat=categories.setdefault(name,copy.deepcopy(cat_template))
   cat.update({'DisplayName':name,'EnabledCategory':True,'Permission':'','Currency':'','EnableNPC':False,'NPCId':'','NpcIds':[],
-   'Items':keys+extras,'Description':('余额：{0} 猫币。农牧产物和加工品可手动批量出售，默认清包保留。' if name=='农业收购' else '余额：{0} 猫币。仅回收无皮肤的原版茶，插件药品请在药品分类出售；默认清包保留。' if name=='原版茶回收' else '余额：{0} 猫币。成品药可购买或手动批量出售；亚硝酸钠、碎玻璃仅购买。默认清包保留，华子按剩余口数折价。' if name=='药品' else '余额：{0} 猫币。家园设施、照明与装饰品。' if name=='经营补给' else '余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。')})
+   'Items':keys+extras,'Description':('余额：{0} 猫币。农牧产物和加工品可手动批量出售，默认清包保留。' if name=='农业收购' else '余额：{0} 猫币。仅回收无皮肤的原版茶，插件药品请在药品分类出售；默认清包保留。' if name=='原版茶回收' else '余额：{0} 猫币。成品药可购买或手动批量出售；亚硝酸钠、碎玻璃仅购买。默认清包保留，华子按剩余口数折价。' if name=='药品' else '余额：{0} 猫币。家园设施、照明与装饰品。' if name=='经营补给' else '余额：{0} 猫币。原生绿/蓝/红卡与三档科技树蓝图买卖，默认清包保留。' if name=='卡及蓝图' else '余额：{0} 猫币。回收无数量额度；装备按耐久折价。可点“战后一键清包”，仅处理主背包。')})
  # Retired native definitions remain documented, but cannot reappear through legacy category extras.
  retired={row['shortname'] for row in catalog.get('retired_items',[])}
  retired_keys={key for key,value in items.items() if value.get('Shortname') in retired}
