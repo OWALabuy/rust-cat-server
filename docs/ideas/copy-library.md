@@ -143,3 +143,18 @@
 | 8 | 条条大路通罗马，但你连家门口那段公路的桶都还没刨完。 | All roads lead to Rome, yet you're still breaking barrels outside your own front door. |
 | 9 | 钱不是万能的，但 30,000 猫币加 130 把普通大菠萝真的能换一把 20 倍。 | Money can't buy happiness, but 30,000 Cat Coins and 130 M249s can definitely buy a 20x M249. |
 | 10 | 塞翁失马焉知非福，但你开小飞机撞上电线杆的时候，确实纯属倒霉。 | Every cloud has a silver lining—except the power pole your Minicopter just hugged. |
+
+---
+
+## 7. 园区四大部世界观架构（《1984》反差梗）
+
+核心标语（可用于 `/info` 首页、公告落款或园区接待处海报）：
+> **伟大的圣猫正在看着你。** / **BIG CAT IS WATCHING YOU.**
+> *（小字备注：主要看你有没有在油井摸鱼，以及周四清档前有没有把硫磺打完。）*
+
+| 部门（ZH / EN） | 挂靠系统 | 表面定位 vs 实权反差 | 双语部训 |
+| --- | --- | --- | --- |
+| **友爱部** / Ministry of Love | `ZaoPills`（吃枣药丸） | 名义倡导全岛相亲相爱；实权负责猫爪采集器活体掏心、炼药与亚硝酸钠/碎玻璃自助重生 | 玩家之间相亲相爱，科学家自愿捐心。 / Harmony among visitors; all scientist heart donations are strictly voluntary. |
+| **和平部** / Ministry of Peace | `M249Forge`、武直/坦克/油井/车队/列车/突袭基地 | 名义维护 PVE 零抄家和平净土；实权负责 130 把大菠萝熔炼 20 倍核武与全岛重火力刷本 | 一切为了和平——尤其是用 20 倍 M249 和火箭筒维和。 / Peace through superior firepower—specifically 20x M249s and rockets. |
+| **富裕部** / Ministry of Plenty | `GUIShop`、`ShopRecycling`、`FurnaceProgression`、`PlantLink` | 名义统筹共同富裕与田园农耕；实权负责一键清包、27 档工业炉、一键连收大麻农场及未来 1 猫币剩菜盲盒/助学贷 | 物资极其丰沛；周四清档时由系统免费帮您断舍离。 / Abundance for all—until Thursday's complimentary incineration. |
+| **真理部** / Ministry of Truth | `ServerInfo`、`WipeTitles`（`/stats`）、进服格言与公屏彩蛋 | 名义发布客观统计与安全通告；实权负责园区考勤表、“零安全事故”审计简报与反鸡汤格言 | 过去 30 天园区安全事故为 0（不含所有死亡样本）。 / Zero safety incidents in 30 days (all fatal incidents excluded). |
