@@ -135,7 +135,7 @@
 | --- | --- | --- |
 | 1 | 打不死我的，通常会换个弹匣往死里打我。 | What doesn't kill you usually reloads and tries harder. |
 | 2 | 在哪里跌倒，就在哪里多拍两个睡袋，方便下次摔得更顺手。 | Where you fall down, place two extra sleeping bags so you can fall down faster. |
-| 3 | 时间会治愈一切伤痛；治不好的，周四清档也能一键物理格式化。 | Time heals all wounds. Whatever it misses, Thursday's wipe will format cleanly. |
+| 3 | 时间会治愈一切伤痛；治不好的，双周清档也能一键物理格式化。 | Time heals all wounds. Whatever it misses, the biweekly wipe will format cleanly. |
 | 4 | 早睡早起身体好，但熬到天黑采集有 5 倍。 | Early to bed, early to rise makes you healthy—and misses the 5x night gather. |
 | 5 | 当你觉得自己已经跌到谷底时别灰心——下面还有水下实验室和重装科学家。 | When you feel like you've hit rock bottom, chin up—Underwater Labs goes even deeper. |
 | 6 | 只要你肯吃苦，就会有吃不完的苦——以及吃不完的吃枣药丸。 | Hard work always pays off—mostly in the form of more work and questionable pills. |
@@ -146,15 +146,49 @@
 
 ---
 
-## 7. 园区四大部世界观架构（《1984》反差梗）
+## 7. 园区四大部世界观与双语语录（《1984》双言巧语流）
 
 核心标语（可用于 `/info` 首页、公告落款或园区接待处海报）：
 > **伟大的圣猫正在看着你。** / **BIG CAT IS WATCHING YOU.**
-> *（小字备注：主要看你有没有在油井摸鱼，以及周四清档前有没有把硫磺打完。）*
 
-| 部门（ZH / EN） | 挂靠系统 | 表面定位 vs 实权反差 | 双语部训 |
-| --- | --- | --- | --- |
-| **友爱部** / Ministry of Love | `ZaoPills`（吃枣药丸） | 名义倡导全岛相亲相爱；实权负责猫爪采集器活体掏心、炼药与亚硝酸钠/碎玻璃自助重生 | 玩家之间相亲相爱，科学家自愿捐心。 / Harmony among visitors; all scientist heart donations are strictly voluntary. |
-| **和平部** / Ministry of Peace | `M249Forge`、武直/坦克/油井/车队/列车/突袭基地 | 名义维护 PVE 零抄家和平净土；实权负责 130 把大菠萝熔炼 20 倍核武与全岛重火力刷本 | 一切为了和平——尤其是用 20 倍 M249 和火箭筒维和。 / Peace through superior firepower—specifically 20x M249s and rockets. |
-| **富裕部** / Ministry of Plenty | `GUIShop`、`ShopRecycling`、`FurnaceProgression`、`PlantLink` | 名义统筹共同富裕与田园农耕；实权负责一键清包、27 档工业炉、一键连收大麻农场及未来 1 猫币剩菜盲盒/助学贷 | 物资极其丰沛；周四清档时由系统免费帮您断舍离。 / Abundance for all—until Thursday's complimentary incineration. |
-| **真理部** / Ministry of Truth | `ServerInfo`、`WipeTitles`（`/stats`）、进服格言与公屏彩蛋 | 名义发布客观统计与安全通告；实权负责园区考勤表、“零安全事故”审计简报与反鸡汤格言 | 过去 30 天园区安全事故为 0（不含所有死亡样本）。 / Zero safety incidents in 30 days (all fatal incidents excluded). |
+*风格基准：冷血官僚红头文件腔 + 极致双言巧语（绝不承认自己在干坏事，一本正经把压榨、清洗、团灭和双周清档包装成关怀与喜讯），严格贴合本服**双周清档 + 死亡不掉落**设定。*
+
+### 友爱部 / Ministry of Love
+*挂靠：`ZaoPills`（吃枣药丸）、死亡/重生播报与园区纪律。*
+
+| 中文版（ZH） | 英文版（EN） |
+| --- | --- |
+| 怀疑圣猫不爱你的居民，请自觉前往 101 号猫窝领取一颗亚硝酸钠，直到你发自内心爱上圣猫为止。 | Residents doubting Big Cat's affection must report to Catbox 101 for a sodium nitrite capsule until you genuinely love Big Cat. |
+| 你在园区内的一切痛苦都是暂时的——尤其是服用了本部门特供碎玻璃之后。 | All suffering within the Facility is temporary—especially after consuming our complimentary crushed glass. |
+| 请微笑面对死亡，监控显示你刚才死得不够体面。 | Please smile while dying. Surveillance shows your last death lacked dignity. |
+| 记住：没有不可替代的居民，只有按时刷新的资源点。 | Remember: there are no irreplaceable residents—only respawning resource nodes. |
+
+### 富裕部 / Ministry of Plenty
+*挂靠：`GUIShop`、`ShopRecycling`、`FurnaceProgression`、`PlantLink`、双周清档及未来助学贷/剩菜盲盒。*
+
+| 中文版（ZH） | 英文版（EN） |
+| --- | --- |
+| 经统计，全体居民人均身家 50 万猫币（注：含圣猫本喵账户）。感觉贫穷系个人情绪管理失当。 | Statistics confirm an average wealth of 500,000 Cat Coins per resident (including Big Cat's vault). Feeling poor is a personal attitude failure. |
+| 本部门高度关切你的仓库负重与精神内耗，已于每十四天为你贴心安排免费的全家产焚烧服务，助你轻装上阵。 | Out of deep concern for your storage clutter and mental burden, we provide complimentary total asset incineration every two weeks. |
+| 努力刨桶，明天圣猫就能换一台更好的服务器。 | Keep hitting barrels—tomorrow, Big Cat gets a nicer server. |
+| 债务可以留到下个档期，但你的房子不行。 | Your debt carries over to next wipe. Your base does not. |
+
+### 和平部 / Ministry of Peace
+*挂靠：`M249Forge`、武直/坦克/油井/车队/列车/突袭基地。*
+
+| 中文版（ZH） | 英文版（EN） |
+| --- | --- |
+| 他们没有被击毙，他们只是在 20 倍 M249 的诚挚劝导下，自愿放弃了呼吸权。 | They were not killed; they voluntarily surrendered their breathing privileges after sincere persuasion from a 20x M249. |
+| PVE 的意思是：请安静地被环境殴打，不要互相抢着挨打。 | PVE means: please get beaten by the environment in an orderly fashion, without fighting over whose turn it is. |
+| 火力不足恐惧症患者，请向和平部提交 130 把大菠萝以证明你的和平诚意。 | Those suffering from insufficient firepower may submit 130 M249s to MiniPax as proof of peaceful intent. |
+
+### 真理部 / Ministry of Truth
+*挂靠：`ServerInfo`、`WipeTitles`（`/stats`）、进服格言与园区公告。*
+
+| 中文版（ZH） | 英文版（EN） |
+| --- | --- |
+| 上个档期从未存在过。任何声称自己昨天还住在豪华大别墅的居民，均按思想罪处理。 | Last wipe never existed. Residents claiming they owned a compound yesterday will be reported for thoughtcrime. |
+| 你的尸体已由清洁部移入记忆洞。从此刻起，你从未死过，只是以一种更安静的形式继续热爱园区。 | Your corpse has been filed into the memory hole. From this moment on, you never died—you merely continue loving the Facility in a quieter form. |
+| 本服不存在非酋。如果连抽十次都是废品，请检讨自己对圣猫的信仰是否掺了杂质。 | Bad RNG does not exist here. Ten trash rolls in a row simply indicate impurities in your devotion to Big Cat. |
+| 你没有卡顿，是你的大脑帧率跟不上圣猫的意志。 | You are not lagging; your brain's framerate simply fails to keep up with Big Cat's will. |
+| 本周死亡人数：0（注：死掉的会自动取消居民身份）。 | Deaths this week: 0 (Note: deceased residents automatically lose residency status). |
