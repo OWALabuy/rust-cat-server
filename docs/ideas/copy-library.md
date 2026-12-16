@@ -149,17 +149,17 @@
 ## 7. 园区四大部世界观与双语语录（《1984》双言巧语流）
 
 核心标语（可用于 `/info` 首页、公告落款或园区接待处海报）：
-> **伟大的圣猫正在看着你。** / **BIG CAT IS WATCHING YOU.**
+> **大猫正在看着你。** / **BIG CAT IS WATCHING YOU.**
 
 *风格基准：冷血官僚红头文件腔 + 极致双言巧语（绝不承认自己在干坏事，一本正经把压榨、清洗、团灭和双周清档包装成关怀与喜讯），严格贴合本服**双周清档 + 死亡不掉落**设定。*
-*创作边界：黑色幽默只指向服务器自身、圣猫体制、NPC、破机房与玩法机制，不人身攻击、贬低或羞辱玩家本人。*
+*创作边界：黑色幽默只指向服务器自身、大猫体制、NPC、破机房与玩法机制，不人身攻击、贬低或羞辱玩家本人。*
 
 ### 友爱部 / Ministry of Love
 *挂靠：`ZaoPills`（吃枣药丸）、死亡/重生播报与园区纪律。*
 
 | 中文版（ZH） | 英文版（EN） |
 | --- | --- |
-| 怀疑圣猫不爱你的居民，请自觉前往 101 号猫窝领取一颗亚硝酸钠，直到你发自内心爱上圣猫为止。 | Residents doubting Big Cat's affection must report to Catbox 101 for a sodium nitrite capsule until you genuinely love Big Cat. |
+| 怀疑大猫不爱你的居民，请自觉前往 101 号猫窝领取一颗亚硝酸钠，直到你发自内心爱上大猫为止。 | Residents doubting Big Cat's affection must report to Catbox 101 for a sodium nitrite capsule until you genuinely love Big Cat. |
 | 你在园区内的一切痛苦都是暂时的——尤其是服用了本部门特供碎玻璃之后。 | All suffering within the Facility is temporary—especially after consuming our complimentary crushed glass. |
 | 请微笑面对死亡，监控显示你刚才死得不够体面。 | Please smile while dying. Surveillance shows your last death lacked dignity. |
 | 记住：没有不可替代的居民，只有按时刷新的资源点。 | Remember: there are no irreplaceable residents—only respawning resource nodes. |
@@ -172,9 +172,9 @@
 
 | 中文版（ZH） | 英文版（EN） |
 | --- | --- |
-| 经统计，全体居民人均身家 50 万猫币（注：含圣猫本喵账户）。感觉贫穷系个人情绪管理失当。 | Statistics confirm an average wealth of 500,000 Cat Coins per resident (including Big Cat's vault). Feeling poor is a personal attitude failure. |
+| 经统计，全体居民人均身家 50 万猫币（注：含大猫本喵账户）。感觉贫穷系个人情绪管理失当。 | Statistics confirm an average wealth of 500,000 Cat Coins per resident (including Big Cat's vault). Feeling poor is a personal attitude failure. |
 | 本部门高度关切你的仓库负重与精神内耗，已于每十四天为你贴心安排免费的全家产焚烧服务，助你轻装上阵。 | Out of deep concern for your storage clutter and mental burden, we provide complimentary total asset incineration every two weeks. |
-| 努力刨桶，明天圣猫就能换一台更好的服务器。 | Keep hitting barrels—tomorrow, Big Cat gets a nicer server. |
+| 努力刨桶，明天大猫就能换一台更好的服务器。 | Keep hitting barrels—tomorrow, Big Cat gets a nicer server. |
 | 债务可以留到下个档期，但你的房子不行。 | Your debt carries over to next wipe. Your base does not. |
 | 你囤了十四天却舍不得打的十万硫磺，已由富裕部追授为“本档最忠诚陪葬品”。 | The 100,000 sulfur you hoarded for two weeks without firing has been posthumously honored as "Most Loyal Grave Goods." |
 | 同层一键连收大麻农场是重大人道主义进步——它让你腾出右手去按鼠标左键刨更多桶。 | One-click floor harvesting is a humanitarian milestone: it frees your hands to hit even more barrels. |
@@ -189,7 +189,7 @@
 | PVE 的意思是：请安静地被环境殴打，不要互相抢着挨打。 | PVE means: please get beaten by the environment in an orderly fashion, without fighting over whose turn it is. |
 | 火力不足恐惧症患者，请向和平部提交 130 把大菠萝以证明你的和平诚意。 | Those suffering from insufficient firepower may submit 130 M249s to MiniPax as proof of peaceful intent. |
 | 油井上的科学家全副武装，纯粹是因为他们生性腼腆，不喜欢未经预约的掏心交流。 | Oil Rig Scientists are heavily armed solely because they are shy and dislike unscheduled heart-to-heart talks. |
-| 本服绝不允许玩家互伤——打哭你的权力，只能由圣猫雇佣的正规 NPC 垄断。 | PvP is strictly forbidden: the monopoly on making you cry belongs exclusively to licensed Facility NPCs. |
+| 本服绝不允许玩家互伤——打哭你的权力，只能由大猫雇佣的正规 NPC 垄断。 | PvP is strictly forbidden: the monopoly on making you cry belongs exclusively to licensed Facility NPCs. |
 | 如果四档召唤坦克把你送回了睡袋，请不要气馁，这证明你的门票买得物超所值。 | If a Tier-4 Bradley sends you back to your sleeping bag, take heart—your ticket delivered maximum value. |
 
 ### 真理部 / Ministry of Truth
@@ -199,9 +199,9 @@
 | --- | --- |
 | 上个档期从未存在过。任何声称自己昨天还住在豪华大别墅的居民，均按思想罪处理。 | Last wipe never existed. Residents claiming they owned a compound yesterday will be reported for thoughtcrime. |
 | 你的尸体已由清洁部移入记忆洞。从此刻起，你从未死过，只是以一种更安静的形式继续热爱园区。 | Your corpse has been filed into the memory hole. From this moment on, you never died—you merely continue loving the Facility in a quieter form. |
-| 本服不存在非酋。如果连抽十次都是废品，请检讨自己对圣猫的信仰是否掺了杂质。 | Bad RNG does not exist here. Ten trash rolls in a row simply indicate impurities in your devotion to Big Cat. |
-| 你没有卡顿，是你的大脑帧率跟不上圣猫的意志。 | You are not lagging; your brain's framerate simply fails to keep up with Big Cat's will. |
+| 本服不存在非酋。如果连抽十次都是废品，请检讨自己对大猫的信仰是否掺了杂质。 | Bad RNG does not exist here. Ten trash rolls in a row simply indicate impurities in your devotion to Big Cat. |
+| 你没有卡顿，是你的大脑帧率跟不上大猫的意志。 | You are not lagging; your brain's framerate simply fails to keep up with Big Cat's will. |
 | 本周死亡人数：0（注：死掉的会自动取消居民身份）。 | Deaths this week: 0 (Note: deceased residents automatically lose residency status). |
 | 在 `/stats` 在线时长榜排第一的居民，已荣获“本周最缺乏现实社交证明”荣誉证书。 | The #1 resident on `/stats` playtime has been awarded our "Certified Absence of Real-Life Socializing" diploma. |
 | 投票跳过黑夜不是民主胜利，是少数夜班矿工被多数早睡叛徒合法背刺的历史见证。 | Voting to skip night is not democracy—it is legal betrayal of night-shift 5x miners by early-bedtime traitors. |
-| 如果你发现任何 Bug，请立即忘记它；在修复公告发布之前，它都是圣猫精心设计的隐藏机制。 | If you encounter a bug, forget it immediately. Until patched, it is a deliberate blessing from Big Cat. |
+| 如果你发现任何 Bug，请立即忘记它；在修复公告发布之前，它都是大猫精心设计的隐藏机制。 | If you encounter a bug, forget it immediately. Until patched, it is a deliberate blessing from Big Cat. |
