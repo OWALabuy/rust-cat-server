@@ -152,6 +152,7 @@
 > **伟大的圣猫正在看着你。** / **BIG CAT IS WATCHING YOU.**
 
 *风格基准：冷血官僚红头文件腔 + 极致双言巧语（绝不承认自己在干坏事，一本正经把压榨、清洗、团灭和双周清档包装成关怀与喜讯），严格贴合本服**双周清档 + 死亡不掉落**设定。*
+*创作边界：黑色幽默只指向服务器自身、圣猫体制、NPC、破机房与玩法机制，不人身攻击、贬低或羞辱玩家本人。*
 
 ### 友爱部 / Ministry of Love
 *挂靠：`ZaoPills`（吃枣药丸）、死亡/重生播报与园区纪律。*
@@ -162,6 +163,9 @@
 | 你在园区内的一切痛苦都是暂时的——尤其是服用了本部门特供碎玻璃之后。 | All suffering within the Facility is temporary—especially after consuming our complimentary crushed glass. |
 | 请微笑面对死亡，监控显示你刚才死得不够体面。 | Please smile while dying. Surveillance shows your last death lacked dignity. |
 | 记住：没有不可替代的居民，只有按时刷新的资源点。 | Remember: there are no irreplaceable residents—only respawning resource nodes. |
+| 把 502 胶水喝进肚子里修枪，充分体现了园区居民“先保资产、后保内脏”的崇高觉悟。 | Drinking Superglue to repair your rifle demonstrates our residents' noble ethos: assets first, organs second. |
+| 蒙汗药消除了睡袋冷却，彻底消灭了居民在死亡后偷懒休息的恶劣风气。 | Sleeping-bag cooldown removal has successfully eliminated the decadent habit of resting after death. |
+| 抽华子原地僵直 4 秒不是副作用，是园区强制安排的带薪静默反思时间。 | The 4-second cigarette stun is not a side effect—it is mandatory paid silent reflection. |
 
 ### 富裕部 / Ministry of Plenty
 *挂靠：`GUIShop`、`ShopRecycling`、`FurnaceProgression`、`PlantLink`、双周清档及未来助学贷/剩菜盲盒。*
@@ -172,6 +176,9 @@
 | 本部门高度关切你的仓库负重与精神内耗，已于每十四天为你贴心安排免费的全家产焚烧服务，助你轻装上阵。 | Out of deep concern for your storage clutter and mental burden, we provide complimentary total asset incineration every two weeks. |
 | 努力刨桶，明天圣猫就能换一台更好的服务器。 | Keep hitting barrels—tomorrow, Big Cat gets a nicer server. |
 | 债务可以留到下个档期，但你的房子不行。 | Your debt carries over to next wipe. Your base does not. |
+| 你囤了十四天却舍不得打的十万硫磺，已由富裕部追授为“本档最忠诚陪葬品”。 | The 100,000 sulfur you hoarded for two weeks without firing has been posthumously honored as "Most Loyal Grave Goods." |
+| 同层一键连收大麻农场是重大人道主义进步——它让你腾出右手去按鼠标左键刨更多桶。 | One-click floor harvesting is a humanitarian milestone: it frees your hands to hit even more barrels. |
+| 园区坚持零充值、零 VIP，确保每一位居民都能在绝对公平的起点上一起当免费苦力。 | Zero pay-to-win and zero VIP ensure every resident starts as an unpaid laborer on a level playing field. |
 
 ### 和平部 / Ministry of Peace
 *挂靠：`M249Forge`、武直/坦克/油井/车队/列车/突袭基地。*
@@ -181,6 +188,9 @@
 | 他们没有被击毙，他们只是在 20 倍 M249 的诚挚劝导下，自愿放弃了呼吸权。 | They were not killed; they voluntarily surrendered their breathing privileges after sincere persuasion from a 20x M249. |
 | PVE 的意思是：请安静地被环境殴打，不要互相抢着挨打。 | PVE means: please get beaten by the environment in an orderly fashion, without fighting over whose turn it is. |
 | 火力不足恐惧症患者，请向和平部提交 130 把大菠萝以证明你的和平诚意。 | Those suffering from insufficient firepower may submit 130 M249s to MiniPax as proof of peaceful intent. |
+| 油井上的科学家全副武装，纯粹是因为他们生性腼腆，不喜欢未经预约的掏心交流。 | Oil Rig Scientists are heavily armed solely because they are shy and dislike unscheduled heart-to-heart talks. |
+| 本服绝不允许玩家互伤——打哭你的权力，只能由圣猫雇佣的正规 NPC 垄断。 | PvP is strictly forbidden: the monopoly on making you cry belongs exclusively to licensed Facility NPCs. |
+| 如果四档召唤坦克把你送回了睡袋，请不要气馁，这证明你的门票买得物超所值。 | If a Tier-4 Bradley sends you back to your sleeping bag, take heart—your ticket delivered maximum value. |
 
 ### 真理部 / Ministry of Truth
 *挂靠：`ServerInfo`、`WipeTitles`（`/stats`）、进服格言与园区公告。*
@@ -192,3 +202,6 @@
 | 本服不存在非酋。如果连抽十次都是废品，请检讨自己对圣猫的信仰是否掺了杂质。 | Bad RNG does not exist here. Ten trash rolls in a row simply indicate impurities in your devotion to Big Cat. |
 | 你没有卡顿，是你的大脑帧率跟不上圣猫的意志。 | You are not lagging; your brain's framerate simply fails to keep up with Big Cat's will. |
 | 本周死亡人数：0（注：死掉的会自动取消居民身份）。 | Deaths this week: 0 (Note: deceased residents automatically lose residency status). |
+| 在 `/stats` 在线时长榜排第一的居民，已荣获“本周最缺乏现实社交证明”荣誉证书。 | The #1 resident on `/stats` playtime has been awarded our "Certified Absence of Real-Life Socializing" diploma. |
+| 投票跳过黑夜不是民主胜利，是少数夜班矿工被多数早睡叛徒合法背刺的历史见证。 | Voting to skip night is not democracy—it is legal betrayal of night-shift 5x miners by early-bedtime traitors. |
+| 如果你发现任何 Bug，请立即忘记它；在修复公告发布之前，它都是圣猫精心设计的隐藏机制。 | If you encounter a bug, forget it immediately. Until patched, it is a deliberate blessing from Big Cat. |
