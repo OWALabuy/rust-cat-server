@@ -27,6 +27,7 @@
 | 未来玩法 | [dungeon.md](ideas/dungeon.md) | 搜打撤 + 轻肉鸽地下城（独立专项，含局内禁传送与死亡掉包规则） |
 | 未来玩法 | [experience-skills.md](ideas/experience-skills.md) | 跨档保留经验账户、自研技能树、死亡只扣当前级经验 |
 | 未来玩法 | [backlog-ideas.md](ideas/backlog-ideas.md) | 权限商店、农业订单、显卡挖矿、NPC 靶场、小丑牌、永久生命、离线维护等轻提案 |
+| 未来玩法 | [big-cat-monument.md](ideas/big-cat-monument.md) | 胜利广场 · 大猫凝视碑（跨档原创零下载纪念碑、三原版花自愿忠诚核验抽奖） |
 | 文案素材 | [copy-library.md](ideas/copy-library.md) | 小猫咪 PVE 反差梗、药品主题句与宣传原句库 |
 | 运维手册 | [server-setup.md](ops/server-setup.md) | 基础第三方插件、权限基线、4250 地图与每日重启配置 |
 | 运维手册 | [wipe-guide.md](ops/wipe-guide.md) | 双周清档操作步骤、数据保留清单与跨档隔离要点 |
@@ -47,4 +48,4 @@
 1. **野外常驻首领**（[roaming-bosses.md](ideas/roaming-bosses.md)）：近战首领核心机制已定，优先拍板技能轮转优先级与完整奖池，再进入开发。
 2. **猫币权限商店**（[backlog-ideas.md](ideas/backlog-ideas.md)）：明确秒搓、连射、火箭筒连发、随身分解机的权限期限、清档继承与价格。
 3. **经验与死亡扣经验**（[experience-skills.md](ideas/experience-skills.md)）：敲定首批经验来源、曲线与惩罚比例，再接自研技能树和亚硝酸钠免扣接口。
-4. **农业订单 / 显卡挖矿 / 搜打撤地下城**（[backlog-ideas.md](ideas/backlog-ideas.md)、[dungeon.md](ideas/dungeon.md)）：按服主节奏逐项立项。
+4. **胜利广场 · 大猫凝视碑 / 农业订单 / 显卡挖矿 / 搜打撤地下城**（[big-cat-monument.md](ideas/big-cat-monument.md)、[backlog-ideas.md](ideas/backlog-ideas.md)、[dungeon.md](ideas/dungeon.md)）：按服主节奏逐项立项。
