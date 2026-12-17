@@ -1,0 +1,504 @@
+{
+  "Enabled": true,
+  "Join quotes": {
+    "Enabled": true,
+    "Send on connect": true,
+    "Connect delay seconds": 3.0,
+    "Quote command cooldown seconds": 5.0,
+    "Recent history size per player": 6,
+    "Quotes": [
+      {
+        "TagZh": "友爱部",
+        "TagEn": "Ministry of Love",
+        "Color": "#E87A90",
+        "Zh": "怀疑大猫不爱你的居民，请自觉前往 101 号猫窝领取一颗亚硝酸钠，直到你发自内心爱上大猫为止。",
+        "En": "Residents doubting Big Cat's affection must report to Catbox 101 for a sodium nitrite capsule until you genuinely love Big Cat."
+      },
+      {
+        "TagZh": "友爱部",
+        "TagEn": "Ministry of Love",
+        "Color": "#E87A90",
+        "Zh": "你在园区内的一切痛苦都是暂时的——尤其是服用了本部门特供碎玻璃之后。",
+        "En": "All suffering within the Facility is temporary—especially after consuming our complimentary crushed glass."
+      },
+      {
+        "TagZh": "友爱部",
+        "TagEn": "Ministry of Love",
+        "Color": "#E87A90",
+        "Zh": "请微笑面对死亡，监控显示你刚才死得不够体面。",
+        "En": "Please smile while dying. Surveillance shows your last death lacked dignity."
+      },
+      {
+        "TagZh": "友爱部",
+        "TagEn": "Ministry of Love",
+        "Color": "#E87A90",
+        "Zh": "记住：没有不可替代的居民，只有按时刷新的资源点。",
+        "En": "Remember: there are no irreplaceable residents—only respawning resource nodes."
+      },
+      {
+        "TagZh": "友爱部",
+        "TagEn": "Ministry of Love",
+        "Color": "#E87A90",
+        "Zh": "把 502 胶水喝进肚子里修枪，充分体现了园区居民“先保资产、后保内脏”的崇高觉悟。",
+        "En": "Drinking Superglue to repair your rifle demonstrates our residents' noble ethos: assets first, organs second."
+      },
+      {
+        "TagZh": "友爱部",
+        "TagEn": "Ministry of Love",
+        "Color": "#E87A90",
+        "Zh": "蒙汗药消除了睡袋冷却，彻底消灭了居民在死亡后偷懒休息的恶劣风气。",
+        "En": "Sleeping-bag cooldown removal has successfully eliminated the decadent habit of resting after death."
+      },
+      {
+        "TagZh": "友爱部",
+        "TagEn": "Ministry of Love",
+        "Color": "#E87A90",
+        "Zh": "抽华子原地僵直 4 秒不是副作用，是园区强制安排的带薪静默反思时间。",
+        "En": "The 4-second cigarette stun is not a side effect—it is mandatory paid silent reflection."
+      },
+      {
+        "TagZh": "富裕部",
+        "TagEn": "Ministry of Plenty",
+        "Color": "#F5C97A",
+        "Zh": "经统计，全体居民人均身家 50 万猫币（注：含大猫本喵账户）。感觉贫穷系个人情绪管理失当。",
+        "En": "Statistics confirm an average wealth of 500,000 Cat Coins per resident (including Big Cat's vault). Feeling poor is a personal attitude failure."
+      },
+      {
+        "TagZh": "富裕部",
+        "TagEn": "Ministry of Plenty",
+        "Color": "#F5C97A",
+        "Zh": "本部门高度关切你的仓库负重与精神内耗，已于每十四天为你贴心安排免费的全家产焚烧服务，助你轻装上阵。",
+        "En": "Out of deep concern for your storage clutter and mental burden, we provide complimentary total asset incineration every two weeks."
+      },
+      {
+        "TagZh": "富裕部",
+        "TagEn": "Ministry of Plenty",
+        "Color": "#F5C97A",
+        "Zh": "努力刨桶，明天大猫就能换一台更好的服务器。",
+        "En": "Keep hitting barrels—tomorrow, Big Cat gets a nicer server."
+      },
+      {
+        "TagZh": "富裕部",
+        "TagEn": "Ministry of Plenty",
+        "Color": "#F5C97A",
+        "Zh": "债务可以留到下个档期，但你的房子不行。",
+        "En": "Your debt carries over to next wipe. Your base does not."
+      },
+      {
+        "TagZh": "富裕部",
+        "TagEn": "Ministry of Plenty",
+        "Color": "#F5C97A",
+        "Zh": "你囤了十四天却舍不得打的十万硫磺，已由富裕部追授为“本档最忠诚陪葬品”。",
+        "En": "The 100,000 sulfur you hoarded for two weeks without firing has been posthumously honored as \"Most Loyal Grave Goods.\""
+      },
+      {
+        "TagZh": "富裕部",
+        "TagEn": "Ministry of Plenty",
+        "Color": "#F5C97A",
+        "Zh": "同层一键连收大麻农场是重大人道主义进步——它让你腾出右手去按鼠标左键刨更多桶。",
+        "En": "One-click floor harvesting is a humanitarian milestone: it frees your hands to hit even more barrels."
+      },
+      {
+        "TagZh": "富裕部",
+        "TagEn": "Ministry of Plenty",
+        "Color": "#F5C97A",
+        "Zh": "园区坚持零充值、零 VIP，确保每一位居民都能在绝对公平的起点上一起当免费苦力。",
+        "En": "Zero pay-to-win and zero VIP ensure every resident starts as an unpaid laborer on a level playing field."
+      },
+      {
+        "TagZh": "和平部",
+        "TagEn": "Ministry of Peace",
+        "Color": "#F28C52",
+        "Zh": "他们没有被击毙，他们只是在 20 倍 M249 的诚挚劝导下，自愿放弃了呼吸权。",
+        "En": "They were not killed; they voluntarily surrendered their breathing privileges after sincere persuasion from a 20x M249."
+      },
+      {
+        "TagZh": "和平部",
+        "TagEn": "Ministry of Peace",
+        "Color": "#F28C52",
+        "Zh": "PVE 的意思是：请安静地被环境殴打，不要互相抢着挨打。",
+        "En": "PVE means: please get beaten by the environment in an orderly fashion, without fighting over whose turn it is."
+      },
+      {
+        "TagZh": "和平部",
+        "TagEn": "Ministry of Peace",
+        "Color": "#F28C52",
+        "Zh": "火力不足恐惧症患者，请向和平部提交 130 把大菠萝以证明你的和平诚意。",
+        "En": "Those suffering from insufficient firepower may submit 130 M249s to MiniPax as proof of peaceful intent."
+      },
+      {
+        "TagZh": "和平部",
+        "TagEn": "Ministry of Peace",
+        "Color": "#F28C52",
+        "Zh": "油井上的科学家全副武装，纯粹是因为他们生性腼腆，不喜欢未经预约的掏心交流。",
+        "En": "Oil Rig Scientists are heavily armed solely because they are shy and dislike unscheduled heart-to-heart talks."
+      },
+      {
+        "TagZh": "和平部",
+        "TagEn": "Ministry of Peace",
+        "Color": "#F28C52",
+        "Zh": "本服绝不允许玩家互伤——打哭你的权力，只能由大猫雇佣的正规 NPC 垄断。",
+        "En": "PvP is strictly forbidden: the monopoly on making you cry belongs exclusively to licensed Facility NPCs."
+      },
+      {
+        "TagZh": "和平部",
+        "TagEn": "Ministry of Peace",
+        "Color": "#F28C52",
+        "Zh": "如果四档召唤坦克把你送回了睡袋，请不要气馁，这证明你的门票买得物超所值。",
+        "En": "If a Tier-4 Bradley sends you back to your sleeping bag, take heart—your ticket delivered maximum value."
+      },
+      {
+        "TagZh": "真理部",
+        "TagEn": "Ministry of Truth",
+        "Color": "#7EC8E3",
+        "Zh": "上个档期从未存在过。任何声称自己昨天还住在豪华大别墅的居民，均按思想罪处理。",
+        "En": "Last wipe never existed. Residents claiming they owned a compound yesterday will be reported for thoughtcrime."
+      },
+      {
+        "TagZh": "真理部",
+        "TagEn": "Ministry of Truth",
+        "Color": "#7EC8E3",
+        "Zh": "你的尸体已由清洁部移入记忆洞。从此刻起，你从未死过，只是以一种更安静的形式继续热爱园区。",
+        "En": "Your corpse has been filed into the memory hole. From this moment on, you never died—you merely continue loving the Facility in a quieter form."
+      },
+      {
+        "TagZh": "真理部",
+        "TagEn": "Ministry of Truth",
+        "Color": "#7EC8E3",
+        "Zh": "本服不存在非酋。如果连抽十次都是废品，请检讨自己对大猫的信仰是否掺了杂质。",
+        "En": "Bad RNG does not exist here. Ten trash rolls in a row simply indicate impurities in your devotion to Big Cat."
+      },
+      {
+        "TagZh": "真理部",
+        "TagEn": "Ministry of Truth",
+        "Color": "#7EC8E3",
+        "Zh": "你没有卡顿，是你的大脑帧率跟不上大猫的意志。",
+        "En": "You are not lagging; your brain's framerate simply fails to keep up with Big Cat's will."
+      },
+      {
+        "TagZh": "真理部",
+        "TagEn": "Ministry of Truth",
+        "Color": "#7EC8E3",
+        "Zh": "本周死亡人数：0（注：死掉的会自动取消居民身份）。",
+        "En": "Deaths this week: 0 (Note: deceased residents automatically lose residency status)."
+      },
+      {
+        "TagZh": "真理部",
+        "TagEn": "Ministry of Truth",
+        "Color": "#7EC8E3",
+        "Zh": "在 /stats 在线时长榜排第一的居民，已荣获“本周最缺乏现实社交证明”荣誉证书。",
+        "En": "The #1 resident on /stats playtime has been awarded our \"Certified Absence of Real-Life Socializing\" diploma."
+      },
+      {
+        "TagZh": "真理部",
+        "TagEn": "Ministry of Truth",
+        "Color": "#7EC8E3",
+        "Zh": "投票跳过黑夜不是民主胜利，是少数夜班矿工被多数早睡叛徒合法背刺的历史见证。",
+        "En": "Voting to skip night is not democracy—it is legal betrayal of night-shift 5x miners by early-bedtime traitors."
+      },
+      {
+        "TagZh": "真理部",
+        "TagEn": "Ministry of Truth",
+        "Color": "#7EC8E3",
+        "Zh": "如果你发现任何 Bug，请立即忘记它；在修复公告发布之前，它都是大猫精心设计的隐藏机制。",
+        "En": "If you encounter a bug, forget it immediately. Until patched, it is a deliberate blessing from Big Cat."
+      },
+      {
+        "TagZh": "园区格言",
+        "TagEn": "Facility Motto",
+        "Color": "#A8D8A8",
+        "Zh": "打不死我的，通常会换个弹匣往死里打我。",
+        "En": "What doesn't kill you usually reloads and tries harder."
+      },
+      {
+        "TagZh": "园区格言",
+        "TagEn": "Facility Motto",
+        "Color": "#A8D8A8",
+        "Zh": "在哪里跌倒，就在哪里多拍两个睡袋，方便下次摔得更顺手。",
+        "En": "Where you fall down, place two extra sleeping bags so you can fall down faster."
+      },
+      {
+        "TagZh": "园区格言",
+        "TagEn": "Facility Motto",
+        "Color": "#A8D8A8",
+        "Zh": "时间会治愈一切伤痛；治不好的，双周清档也能一键物理格式化。",
+        "En": "Time heals all wounds. Whatever it misses, the biweekly wipe will format cleanly."
+      },
+      {
+        "TagZh": "园区格言",
+        "TagEn": "Facility Motto",
+        "Color": "#A8D8A8",
+        "Zh": "早睡早起身体好，但熬到天黑采集有 5 倍。",
+        "En": "Early to bed, early to rise makes you healthy—and misses the 5x night gather."
+      },
+      {
+        "TagZh": "园区格言",
+        "TagEn": "Facility Motto",
+        "Color": "#A8D8A8",
+        "Zh": "当你觉得自己已经跌到谷底时别灰心——下面还有水下实验室和重装科学家。",
+        "En": "When you feel like you've hit rock bottom, chin up—Underwater Labs goes even deeper."
+      },
+      {
+        "TagZh": "园区格言",
+        "TagEn": "Facility Motto",
+        "Color": "#A8D8A8",
+        "Zh": "只要你肯吃苦，就会有吃不完的苦——以及吃不完的吃枣药丸。",
+        "En": "Hard work always pays off—mostly in the form of more work and questionable pills."
+      },
+      {
+        "TagZh": "园区格言",
+        "TagEn": "Facility Motto",
+        "Color": "#A8D8A8",
+        "Zh": "办法总比困难多；如果还是打不过，说明火箭弹带得还不够多。",
+        "En": "There's always a solution—and if there isn't, you didn't bring enough rockets."
+      },
+      {
+        "TagZh": "园区格言",
+        "TagEn": "Facility Motto",
+        "Color": "#A8D8A8",
+        "Zh": "条条大路通罗马，但你连家门口那段公路的桶都还没刨完。",
+        "En": "All roads lead to Rome, yet you're still breaking barrels outside your own front door."
+      },
+      {
+        "TagZh": "园区格言",
+        "TagEn": "Facility Motto",
+        "Color": "#A8D8A8",
+        "Zh": "钱不是万能的，但 30,000 猫币加 130 把普通大菠萝真的能换一把 20 倍。",
+        "En": "Money can't buy happiness, but 30,000 Cat Coins and 130 M249s can definitely buy a 20x M249."
+      },
+      {
+        "TagZh": "园区格言",
+        "TagEn": "Facility Motto",
+        "Color": "#A8D8A8",
+        "Zh": "塞翁失马焉知非福，但你开小飞机撞上电线杆的时候，确实纯属倒霉。",
+        "En": "Every cloud has a silver lining—except the power pole your Minicopter just hugged."
+      }
+    ]
+  },
+  "Death broadcasts": {
+    "Enabled": true,
+    "Per player cooldown seconds": 15.0,
+    "Ignore disconnected sleepers": true,
+    "Minicopter dismount memory seconds": 6.0,
+    "Categories": {
+      "suicide": [
+        {
+          "TagZh": "友爱部",
+          "TagEn": "Ministry of Love",
+          "Color": "#E87A90",
+          "Zh": "访客 {name} 试图通过原地注销逃避今日排班，已由睡袋终端驳回并强制返岗。",
+          "En": "Visitor {name} attempted to skip today's shift via self-deletion. Denied by Sleeping Bag Terminal; reassigned to duty."
+        },
+        {
+          "TagZh": "富裕部",
+          "TagEn": "Ministry of Plenty",
+          "Color": "#F5C97A",
+          "Zh": "访客 {name} 采用 1 秒肉体折旧替代 3 分钟步行通勤，获评本班次降本增效标兵。",
+          "En": "Visitor {name} replaced a 3-minute walk with 1-second chassis liquidation—commended for commute optimization."
+        },
+        {
+          "TagZh": "真理部",
+          "TagEn": "Ministry of Truth",
+          "Color": "#7EC8E3",
+          "Zh": "经核实，访客 {name} 从未自杀，仅按计划将旧载体移入记忆洞并完成无痛换壳。",
+          "En": "Records confirm Visitor {name} never died—merely filed their old chassis into the memory hole for a scheduled swap."
+        }
+      ],
+      "zao_sodium": [
+        {
+          "TagZh": "友爱部",
+          "TagEn": "Ministry of Love",
+          "Color": "#E87A90",
+          "Zh": "访客 {name} 自觉服用 101 号特供亚硝酸钠，思想觉悟显著提升，现已满食水返岗。",
+          "En": "Visitor {name} voluntarily took Catbox 101 Sodium Nitrite, raised morale, and returned to duty fully fed."
+        }
+      ],
+      "zao_glass": [
+        {
+          "TagZh": "友爱部",
+          "TagEn": "Ministry of Love",
+          "Color": "#E87A90",
+          "Zh": "访客 {name} 咽下特供碎玻璃并完整保留了血线，充分践行“先保状态、后保食道”的园区精神。",
+          "En": "Visitor {name} swallowed complimentary Crushed Glass while preserving full vitals—stats first, esophagus second."
+        }
+      ],
+      "minicopter": [
+        {
+          "TagZh": "真理部",
+          "TagEn": "Ministry of Truth",
+          "Color": "#7EC8E3",
+          "Zh": "访客 {name} 驾驶随身小飞机完成垂直硬着陆。经测绘，电线杆与死亡保物包均情绪稳定。",
+          "En": "Visitor {name} achieved vertical lithobraking via Pocket Minicopter. Both the power pole and Keep-Inventory remain stable."
+        }
+      ],
+      "fall": [
+        {
+          "TagZh": "真理部",
+          "TagEn": "Ministry of Truth",
+          "Color": "#7EC8E3",
+          "Zh": "访客 {name} 亲身核验了全岛重力参数，结果符合大猫预期；旧躯体已由清洁部妥善折叠。",
+          "En": "Visitor {name} field-verified island gravity—results match Big Cat's specs; previous chassis neatly folded by Sanitation."
+        }
+      ],
+      "animal": [
+        {
+          "TagZh": "友爱部",
+          "TagEn": "Ministry of Love",
+          "Color": "#E87A90",
+          "Zh": "访客 {name} 积极响应跨物种亲善号召，已自愿成为本地野生动物的温热口粮。",
+          "En": "Visitor {name} championed interspecies harmony by volunteering as a warm meal for local wildlife."
+        },
+        {
+          "TagZh": "富裕部",
+          "TagEn": "Ministry of Plenty",
+          "Color": "#F5C97A",
+          "Zh": "喜讯：在访客 {name} 的无私投喂下，本岛肉食动物营养达标率提升至 100%。",
+          "En": "Good news: thanks to Visitor {name}'s selfless donation, local predator nutrition targets have reached 100%."
+        }
+      ],
+      "scientist": [
+        {
+          "TagZh": "和平部",
+          "TagEn": "Ministry of Peace",
+          "Color": "#F28C52",
+          "Zh": "访客 {name} 在与园区武装科学家的深度交流中，自愿放弃了继续呼吸的权利。",
+          "En": "Following an intensive exchange with armed Facility Scientists, Visitor {name} voluntarily surrendered breathing privileges."
+        }
+      ],
+      "heavy_ordnance": [
+        {
+          "TagZh": "和平部",
+          "TagEn": "Ministry of Peace",
+          "Color": "#F28C52",
+          "Zh": "访客 {name} 被大猫雇佣的正规重火力礼貌护送回睡袋，充分证明本服门票物超所值。",
+          "En": "Visitor {name} was politely escorted back to their sleeping bag by licensed heavy ordnance—maximum ticket value confirmed."
+        }
+      ],
+      "drowning": [
+        {
+          "TagZh": "真理部",
+          "TagEn": "Ministry of Truth",
+          "Color": "#7EC8E3",
+          "Zh": "访客 {name} 未携带液态氧便主动转入深海静默模式，海事局对其潜水决心予以通报表扬。",
+          "En": "Without Liquid Oxygen, Visitor {name} entered voluntary deep-sea silent mode. Maritime Bureau commends their resolve."
+        }
+      ],
+      "radiation": [
+        {
+          "TagZh": "友爱部",
+          "TagEn": "Ministry of Love",
+          "Color": "#E87A90",
+          "Zh": "访客 {name} 吸收了超额园区正能量（辐射），现已发光发热并退回睡袋冷却。",
+          "En": "Visitor {name} absorbed excess Facility positivity (radiation) and has been returned to their sleeping bag to cool down."
+        }
+      ],
+      "explosion_fire": [
+        {
+          "TagZh": "和平部",
+          "TagEn": "Ministry of Peace",
+          "Color": "#F28C52",
+          "Zh": "访客 {name} 在近距离质检爆炸物时过于投入，现场已完成无害化气化处理。",
+          "En": "Visitor {name} showed excessive enthusiasm during close-range ordnance QA; harmless vaporization complete."
+        }
+      ],
+      "cold_heat": [
+        {
+          "TagZh": "富裕部",
+          "TagEn": "Ministry of Plenty",
+          "Color": "#F5C97A",
+          "Zh": "访客 {name} 以实际行动响应园区节能号召，拒绝生火取暖，现已进入低温休眠。",
+          "En": "Supporting Facility energy savings, Visitor {name} declined heating and entered voluntary cryosleep."
+        }
+      ],
+      "fallback": [
+        {
+          "TagZh": "真理部",
+          "TagEn": "Ministry of Truth",
+          "Color": "#7EC8E3",
+          "Zh": "访客 {name} 的旧躯体已移入记忆洞。请放心，本周园区死亡人数依然为 0。",
+          "En": "Visitor {name}'s previous chassis has been filed into the memory hole. Weekly Facility deaths remain at 0."
+        }
+      ]
+    }
+  },
+  "Geek commands": {
+    "Enabled": true,
+    "Cooldown seconds": 5.0,
+    "Facility name Zh": "小猫咪生物科技园区",
+    "Facility name En": "CatServer Biotech Facility",
+    "Host label Zh": "2021 款笔记本 / 3M 家宽小水管",
+    "Host label En": "2021 Laptop / 3Mbps Residential Uplink",
+    "OS label": "CatOS 1984.4250 LTS (Linux x86_64)",
+    "Kernel label": "Rust + Carbon PvE Kernel",
+    "Sudo denied Zh": "访客 {name} 不在园区 sudoers 列表中，此事已上报给大猫与友爱部。",
+    "Sudo denied En": "{name} is not in the Facility sudoers file. This incident will be reported to Big Cat and the Ministry of Love.",
+    "Sudo admin Zh": "root 大猫 {name} 您已掌握最高权限，请直接下达旨意，无需套娃。",
+    "Sudo admin En": "Root Big Cat {name}, you already hold supreme clearance. No need to sudo yourself.",
+    "Sudo easter eggs": [
+      {
+        "Match": "rm -rf",
+        "TagZh": "富裕部 · sudo",
+        "TagEn": "Ministry of Plenty · sudo",
+        "Color": "#F5C97A",
+        "Zh": "检测到访客 {name} 试图对全岛提前执行物理格式化。富裕部提醒：请耐心等待双周清档，切勿抢跑。",
+        "En": "Unauthorized early wipe attempt by {name}. Ministry of Plenty reminds you to wait for the scheduled biweekly format."
+      },
+      {
+        "Match": "reboot",
+        "TagZh": "真理部 · sudo",
+        "TagEn": "Ministry of Truth · sudo",
+        "Color": "#7EC8E3",
+        "Zh": "机房断电与重启权限由小猫咪爪子独占，访客 {name} 无权插手。",
+        "En": "Power-button privileges belong exclusively to the server cat's paws, {name}."
+      },
+      {
+        "Match": "shutdown",
+        "TagZh": "真理部 · sudo",
+        "TagEn": "Ministry of Truth · sudo",
+        "Color": "#7EC8E3",
+        "Zh": "机房断电与关机权限由小猫咪爪子独占，访客 {name} 无权插手。",
+        "En": "Shutdown privileges belong exclusively to the server cat's paws, {name}."
+      },
+      {
+        "Match": "poweroff",
+        "TagZh": "真理部 · sudo",
+        "TagEn": "Ministry of Truth · sudo",
+        "Color": "#7EC8E3",
+        "Zh": "机房断电权限由小猫咪爪子独占，访客 {name} 无权插手。",
+        "En": "Power-off privileges belong exclusively to the server cat's paws, {name}."
+      },
+      {
+        "Match": "sandwich",
+        "TagZh": "富裕部 · sudo",
+        "TagEn": "Ministry of Plenty · sudo",
+        "Color": "#F5C97A",
+        "Zh": "拒绝。请访客 {name} 自行前往食堂领取南瓜，或联系生命科学部试用吃枣药丸。",
+        "En": "Denied. Visitor {name}, please report to the canteen for pumpkins or try ZaoPills."
+      },
+      {
+        "Match": "su",
+        "TagZh": "友爱部 · sudo",
+        "TagEn": "Ministry of Love · sudo",
+        "Color": "#E87A90",
+        "Zh": "访客 {name} 的提权申请已转发至 101 号猫窝审核，预计排队时间：本档结束。",
+        "En": "Privilege escalation request from {name} forwarded to Catbox 101. Estimated queue time: end of wipe."
+      },
+      {
+        "Match": "apt",
+        "TagZh": "真理部 · sudo",
+        "TagEn": "Ministry of Truth · sudo",
+        "Color": "#7EC8E3",
+        "Zh": "园区 3M 家宽小水管负载已满，软件包更新已推迟至下个世纪。",
+        "En": "3 Mbps residential uplink saturated; package updates postponed to the next century."
+      },
+      {
+        "Match": "pacman",
+        "TagZh": "真理部 · sudo",
+        "TagEn": "Ministry of Truth · sudo",
+        "Color": "#7EC8E3",
+        "Zh": "园区 3M 家宽小水管负载已满，滚挂风险已由真理部提前扼杀。",
+        "En": "3 Mbps residential uplink saturated; rolling-release breakage prevented by the Ministry of Truth."
+      }
+    ]
+  }
+}

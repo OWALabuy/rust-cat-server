@@ -110,16 +110,30 @@
 
 围绕“温馨田园外壳 × 冷面生物科技园区公文”的统一气质，沉淀可持续的社区文化：
 
-1. **奇葩死因与主动重生“园区事故简报”（中英双语公屏轻播报）**：
-   - 主动重生 · 工头不批假：`访客 {name} 试图通过原地注销提前结束今日排班，已被睡袋终端强制驳回——理由：现在岛上招人比较难。` / `Visitor {name} attempted to end their shift early via spontaneous expiration. Request denied by Sleeping Bag Terminal: recruiting replacements is tough right now.`
-   - 主动重生 · 资产寿命对比：`访客 {name} 已主动报废当前肉体。系统评估：您家里的领地柜和 2×2 火柴盒，大概率比您这具载体活得久。` / `Visitor {name} has decommissioned their current body. System audit: your Tool Cupboard and 2x2 starter box will statistically outlive this chassis.`
-   - 主动重生 · 通勤成本核算：`访客 {name} 算了一笔账，发现跑回家要 3 分钟、原地格式化只要 1 秒，于是果断选择了更具性价比的通勤方式。` / `Visitor {name} did the math: walking home takes 3 minutes, self-formatting takes 1 second. Management applauds this commute optimization.`
-   - 吃重生药（亚硝酸钠 / 碎玻璃）：`【生命科学部】访客 {name} 优雅地咽下了一份园区特调，现已在睡袋打印机排队出货；旧肉体将就地堆肥，绝不浪费。` / `[ LIFE SCIENCES ] Visitor {name} gracefully consumed a Facility specialty and is now queued at the sleeping-bag printer. Previous chassis will be composted on site.`
-   - 摔死 / 小飞机硬着陆：`访客 {name} 与随身小飞机同步完成硬着陆。好消息：死亡保物包完好无损；坏消息：电线杆也没事。` / `Visitor {name} and their Minicopter achieved simultaneous lithobraking. Good news: Keep-Inventory is intact. Bad news: so is the power pole.`
-   - 野生动物击杀：`访客 {name} 现场演示了什么叫“我进服只是想安静种地”。野生棕熊对本次外卖配送速度表示满意。` / `Visitor {name} demonstrated 'I only joined for peaceful farming' in practice. Local wildlife rated the delivery speed 5 stars.`
-   - 科学家 / 油井 / 车队 / 武直击杀：`访客 {name} 去油井找重装科学家掏心窝子，结果科学家先下手了。建议下次把速效救心丸揣包里。` / `Visitor {name} went to Oil Rig for a heart-to-heart with Heavy Scientists; the scientists went first. Keep Heart Savers in your bag next shift.`
-   - 溺水：`【海事提醒】访客 {name} 忘记携带液态氧，已转入深海静默模式。` / `[ MARITIME NOTICE ] Visitor {name} forgot their Liquid Oxygen and has entered deep-sea silent mode.`
-   - 凌晨考勤自嘲彩蛋：`【园区考勤提醒】机房里那台 2021 年的笔记本和 3M 小水管都能 7×24 小时连轴转，访客您也别急着下线，再刨十个桶凑个整。` / `[ ATTENDANCE NOTICE ] A 2021 laptop on 3 Mbps broadband is pulling 24/7 shifts without complaining—surely you can whack ten more barrels before logging off.`
+1. **四大部风味死因简报（已落地 `CatFacilityFlavor`，按接收者客户端语言分推 ZH/EN）**：
+   - 主动重生（友爱部 / 富裕部 / 真理部）：
+     - `[友爱部] 访客 {name} 试图通过原地注销逃避今日排班，已由睡袋终端驳回并强制返岗。` / `[Ministry of Love] Visitor {name} attempted to skip today's shift via self-deletion. Denied by Sleeping Bag Terminal; reassigned to duty.`
+     - `[富裕部] 访客 {name} 采用 1 秒肉体折旧替代 3 分钟步行通勤，获评本班次降本增效标兵。` / `[Ministry of Plenty] Visitor {name} replaced a 3-minute walk with 1-second chassis liquidation—commended for commute optimization.`
+     - `[真理部] 经核实，访客 {name} 从未自杀，仅按计划将旧载体移入记忆洞并完成无痛换壳。` / `[Ministry of Truth] Records confirm Visitor {name} never died—merely filed their old chassis into the memory hole for a scheduled swap.`
+   - 服用重生药（亚硝酸钠 / 碎玻璃，友爱部）：
+     - `[友爱部] 访客 {name} 自觉服用 101 号特供亚硝酸钠，思想觉悟显著提升，现已满食水返岗。` / `[Ministry of Love] Visitor {name} voluntarily took Catbox 101 Sodium Nitrite, raised morale, and returned to duty fully fed.`
+     - `[友爱部] 访客 {name} 咽下特供碎玻璃并完整保留了血线，充分践行“先保状态、后保食道”的园区精神。` / `[Ministry of Love] Visitor {name} swallowed complimentary Crushed Glass while preserving full vitals—stats first, esophagus second.`
+   - 小飞机硬着陆 / 高处摔死（真理部）：
+     - `[真理部] 访客 {name} 驾驶随身小飞机完成垂直硬着陆。经测绘，电线杆与死亡保物包均情绪稳定。` / `[Ministry of Truth] Visitor {name} achieved vertical lithobraking via Pocket Minicopter. Both the power pole and Keep-Inventory remain stable.`
+     - `[真理部] 访客 {name} 亲身核验了全岛重力参数，结果符合大猫预期；旧躯体已由清洁部妥善折叠。` / `[Ministry of Truth] Visitor {name} field-verified island gravity—results match Big Cat's specs; previous chassis neatly folded by Sanitation.`
+   - 野生动物击杀（友爱部 / 富裕部）：
+     - `[友爱部] 访客 {name} 积极响应跨物种亲善号召，已自愿成为本地野生动物的温热口粮。` / `[Ministry of Love] Visitor {name} championed interspecies harmony by volunteering as a warm meal for local wildlife.`
+     - `[富裕部] 喜讯：在访客 {name} 的无私投喂下，本岛肉食动物营养达标率提升至 100%。` / `[Ministry of Plenty] Good news: thanks to Visitor {name}'s selfless donation, local predator nutrition targets have reached 100%.`
+   - 科学家 / 武直 / 坦克击杀（和平部）：
+     - `[和平部] 访客 {name} 在与园区武装科学家的深度交流中，自愿放弃了继续呼吸的权利。` / `[Ministry of Peace] Following an intensive exchange with armed Facility Scientists, Visitor {name} voluntarily surrendered breathing privileges.`
+     - `[和平部] 访客 {name} 被大猫雇佣的正规重火力礼貌护送回睡袋，充分证明本服门票物超所值。` / `[Ministry of Peace] Visitor {name} was politely escorted back to their sleeping bag by licensed heavy ordnance—maximum ticket value confirmed.`
+   - 溺水 / 辐射 / 爆炸火焰 / 严寒 / 兜底：
+     - `[真理部] 访客 {name} 未携带液态氧便主动转入深海静默模式，海事局对其潜水决心予以通报表扬。` / `[Ministry of Truth] Without Liquid Oxygen, Visitor {name} entered voluntary deep-sea silent mode. Maritime Bureau commends their resolve.`
+     - `[友爱部] 访客 {name} 吸收了超额园区正能量（辐射），现已发光发热并退回睡袋冷却。` / `[Ministry of Love] Visitor {name} absorbed excess Facility positivity (radiation) and has been returned to their sleeping bag to cool down.`
+     - `[和平部] 访客 {name} 在近距离质检爆炸物时过于投入，现场已完成无害化气化处理。` / `[Ministry of Peace] Visitor {name} showed excessive enthusiasm during close-range ordnance QA; harmless vaporization complete.`
+     - `[富裕部] 访客 {name} 以实际行动响应园区节能号召，拒绝生火取暖，现已进入低温休眠。` / `[Ministry of Plenty] Supporting Facility energy savings, Visitor {name} declined heating and entered voluntary cryosleep.`
+     - `[真理部] 访客 {name} 的旧躯体已移入记忆洞。请放心，本周园区死亡人数依然为 0。` / `[Ministry of Truth] Visitor {name}'s previous chassis has been filed into the memory hole. Weekly Facility deaths remain at 0.`
+   - 凌晨考勤自嘲备用句：`【园区考勤提醒】机房里那台 2021 年的笔记本和 3M 小水管都能 7×24 小时连轴转，访客您也别急着下线，再刨十个桶凑个整。` / `[ ATTENDANCE NOTICE ] A 2021 laptop on 3 Mbps broadband is pulling 24/7 shifts without complaining—surely you can whack ten more barrels before logging off.`
 2. **园区历史档案与荣誉墙**：在 `/info` 或自研道具说明中沉淀真实老玩家的高光、外号与贡献（如 `GG---Boy` 写入速效救心丸致敬），增强小服归属感。
 3. **统一“园区编制与考勤”黑话**：`/stats` 在线时长榜对应“园区考勤打卡表”，`WipeTitles` 称号对应“园区编制职称”，入夜 5 倍采集配轻提示“【夜班铃响】全岛进入 5 倍加班模式”。
 4. **自研道具统一“生命科学部质检免责说明书”**：新药、Boss 掉落物、挖矿显卡等均采用“1 句核心效果 + 1 句冷面质检/免责声明”格式。

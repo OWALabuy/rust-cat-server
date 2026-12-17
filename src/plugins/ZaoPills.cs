@@ -4481,10 +4481,19 @@ namespace Oxide.Plugins
         [HookMethod("IsZaoDrugDeathExperienceExempt")]
         private bool IsZaoDrugDeathExperienceExempt(BasePlayer player, HitInfo info)
         {
-            return ready && player != null && info != null &&
-                pendingRespawnHits.TryGetValue(player.userID, out var expected) && ReferenceEquals(expected, info) &&
-                state.PendingRespawns.TryGetValue(player.userID, out var pending) &&
-                pending.ItemId == SodiumItemId && pending.LifeId == player.respawnId;
+            return GetZaoRespawnDeathDrugId(player, info) == SodiumItemId;
+        }
+
+        // Read-only hook for death flavor / analytics plugins to identify ZaoPills respawn deaths
+        [HookMethod("GetZaoRespawnDeathDrugId")]
+        private string GetZaoRespawnDeathDrugId(BasePlayer player, HitInfo info)
+        {
+            if (!ready || player == null || info == null) return null;
+            if (!pendingRespawnHits.TryGetValue(player.userID, out var expected) || !ReferenceEquals(expected, info))
+                return null;
+            if (state.PendingRespawns.TryGetValue(player.userID, out var pending) && pending.LifeId == player.respawnId)
+                return pending.ItemId;
+            return null;
         }
 
         private void ApplyPendingRespawnRestore(BasePlayer player)

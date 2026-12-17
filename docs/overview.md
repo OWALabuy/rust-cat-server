@@ -15,7 +15,7 @@
 | 玩家召唤挑战 | [challenges.md](systems/challenges.md) | 四档召唤武直（`HeliChallenge`）、四档召唤坦克（`TankChallenge`） |
 | 吃枣药丸 | [zao-pills.md](systems/zao-pills.md) | 材料/器官采集、调制台合成、全部已上线药品（含 LSD/液态氧/蓝丸/华子/502/蒙汗药/重生药） |
 | 装备与生产成长 | [progression.md](systems/progression.md) | `M249Forge` 十档锻造、`FurnaceProgression` 27 档炉具升级、`PlantLink` 同层种植联动 |
-| 日常与 QoL | [daily-and-qol.md](systems/daily-and-qol.md) | 签到抽奖与限时活动、菜单转账、随身飞机、领地柜批量、清档称号、猜数字、跳夜、夜晚 5 倍、公共水电 |
+| 日常与 QoL | [daily-and-qol.md](systems/daily-and-qol.md) | 签到抽奖与限时活动、菜单转账、随身飞机、领地柜批量、清档称号、园区语录/死因播报与极客终端、猜数字、跳夜、夜晚 5 倍、公共水电 |
 
 ---
 
