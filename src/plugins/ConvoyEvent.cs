@@ -326,8 +326,8 @@ namespace Oxide.Plugins
             public float OrigWindForce;
             public bool EscortControlled;
             public bool Downed;
-            public float DownedAt;
             public bool Dead;
+            public ulong LastValidAttacker;
         }
 
         private sealed class BossDeathWindow
@@ -2792,19 +2792,7 @@ namespace Oxide.Plugins
 
                 if (ai.IsDead)
                 {
-                    if (!hs.Downed)
-                    {
-                        hs.Downed = true;
-                        hs.DownedAt = rtNow;
-                    }
-                    else if (rtNow - hs.DownedAt >= settings.Schedule.BossCrashTimeoutSeconds)
-                    {
-                        PrintWarning("ConvoyEvent escort helicopter crash timed out; forcing cleanup.");
-                        hs.Heli.maxCratesToSpawn = 0;
-                        hs.Heli.Kill();
-                        MarkBossDefeated(run, hs.NetId);
-                        hs.Dead = true;
-                    }
+                    DetonateEscortHeli(run, hs, null);
                     continue;
                 }
 
@@ -3305,7 +3293,20 @@ namespace Oxide.Plugins
                     {
                         hit.damageTypes.ScaleAll(10f);
                     }
+                    if (directOrHeli && activeHelis.TryGetValue(vid, out HeliState hitHeli))
+                    {
+                        hitHeli.LastValidAttacker = attacker.userID;
+                    }
                     return directOrHeli ? (bool?)true : false;
+                }
+
+                // Native PatrolHelicopter internal Generic hull damage (weakspot destruction / crash kill)
+                if (activeHelis.TryGetValue(vid, out HeliState internalHeli)
+                    && !internalHeli.Dead
+                    && internalHeli.LastValidAttacker != 0UL
+                    && IsHeliInternalGenericDamage(hit))
+                {
+                    return true;
                 }
 
                 // Team-owned player AutoTurret exception: Scientists ONLY (never tanks/helis)
@@ -3366,6 +3367,96 @@ namespace Oxide.Plugins
 
             ts.Dead = true;
             BeginBossDeathWindow(active, id, tank.transform.position, settings.Combat.TankCrateCount);
+        }
+
+        private object OnPatrolHelicopterKill(PatrolHelicopter heli, HitInfo info)
+        {
+            if (active == null || heli?.net == null) return null;
+            ulong id = heli.net.ID.Value;
+            if (!activeHelis.TryGetValue(id, out HeliState hs)) return null;
+
+            if (hs.Dead || active.Phase != EventPhase.Battle) return true;
+
+            bool validKill = false;
+            if (info != null)
+            {
+                BasePlayer attacker = info.InitiatorPlayer;
+                if (attacker != null && !attacker.IsNpc)
+                {
+                    bool directOrHeli = ReferenceEquals(info.Initiator, attacker)
+                        || info.Initiator is TimedExplosive
+                        || info.Initiator is BaseProjectile;
+                    validKill = directOrHeli && IsFighter(active, attacker);
+                }
+                else if (hs.LastValidAttacker != 0UL && IsHeliInternalGenericDamage(info))
+                {
+                    validKill = true;
+                }
+            }
+            if (!validKill) return true;
+
+            DetonateEscortHeli(active, hs, info);
+            return true;
+        }
+
+        private void DetonateEscortHeli(ActiveConvoy run, HeliState hs, HitInfo info)
+        {
+            if (run == null || hs == null || hs.Dead) return;
+            hs.Dead = true;
+            hs.Downed = true;
+
+            PatrolHelicopter heli = hs.Heli;
+            if (heli == null || heli.IsDestroyed)
+            {
+                MarkBossDefeated(run, hs.NetId);
+                return;
+            }
+
+            if (hs.Ai != null)
+            {
+                HeliClearTargetsMethod?.Invoke(hs.Ai, null);
+                hs.Ai.leftGun?.ClearTarget();
+                hs.Ai.rightGun?.ClearTarget();
+            }
+
+            BeginBossDeathWindow(run, hs.NetId, heli.transform.position, settings.Combat.HeliCrateCount);
+            HitInfo killInfo = info ?? new HitInfo(null, heli, Rust.DamageType.Generic, heli.MaxHealth(), heli.transform.position);
+            heli.Die(killInfo);
+        }
+
+        private static bool IsHeliInternalGenericDamage(HitInfo hit)
+        {
+            return hit != null
+                && hit.Initiator == null
+                && hit.InitiatorPlayer == null
+                && hit.Weapon == null
+                && hit.WeaponPrefab == null
+                && !hit.UseProtection
+                && hit.damageTypes != null
+                && hit.damageTypes.GetMajorityDamageType() == Rust.DamageType.Generic;
+        }
+
+        private static void UnlockAndExtinguishCrate(LootContainer crate)
+        {
+            if (crate == null || crate.IsDestroyed) return;
+            if (crate is LockedByEntCrate locked) locked.SetLockingEnt(null);
+            if (crate.children != null && crate.children.Count > 0)
+            {
+                for (int i = crate.children.Count - 1; i >= 0; i--)
+                {
+                    if (crate.children[i] is FireBall fire && !fire.IsDestroyed)
+                    {
+                        fire.Kill();
+                    }
+                }
+            }
+            using (var flags = crate.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate))
+            {
+                flags.Set(BaseEntity.Flags.OnFire, false);
+                flags.Set(BaseEntity.Flags.Locked, false);
+            }
+            crate.isLootable = true;
+            crate.SendNetworkUpdateImmediate();
         }
 
         private void OnEntityDeath(PatrolHelicopter heli, HitInfo info)
@@ -3438,6 +3529,7 @@ namespace Oxide.Plugins
                     }
                     crate.isLootable = true;
                     crate.SendNetworkUpdate();
+                    NextTick(() => UnlockAndExtinguishCrate(crate));
 
                     window.CratesCaptured++;
                     EventCore?.Call("ProtectLoot", crate, window.Members, settings.Schedule.BossLootDurationSeconds, EventTag, window.EventId, 0UL, false);
@@ -3523,8 +3615,8 @@ namespace Oxide.Plugins
         private object CanHelicopterTarget(PatrolHelicopterAI ai, BasePlayer player)
         {
             if (activeHelis.Count == 0 || ai?.helicopterBase?.net == null) return null;
-            if (!activeHelis.ContainsKey(ai.helicopterBase.net.ID.Value)) return null;
-            if (active == null || active.Phase != EventPhase.Battle || !IsFighter(active, player)) return false;
+            if (!activeHelis.TryGetValue(ai.helicopterBase.net.ID.Value, out HeliState hs)) return null;
+            if (hs.Dead || hs.Downed || ai.IsDead || active == null || active.Phase != EventPhase.Battle || !IsFighter(active, player)) return false;
             return null;
         }
 
@@ -3536,8 +3628,8 @@ namespace Oxide.Plugins
         private object OnHelicopterTarget(HelicopterTurret turret, BaseCombatEntity target)
         {
             if (activeHelis.Count == 0 || turret?._heliAI?.helicopterBase?.net == null) return null;
-            if (!activeHelis.ContainsKey(turret._heliAI.helicopterBase.net.ID.Value)) return null;
-            if (active == null || active.Phase != EventPhase.Battle || !IsFighter(active, target as BasePlayer)) return false;
+            if (!activeHelis.TryGetValue(turret._heliAI.helicopterBase.net.ID.Value, out HeliState hs)) return null;
+            if (hs.Dead || hs.Downed || turret._heliAI.IsDead || active == null || active.Phase != EventPhase.Battle || !IsFighter(active, target as BasePlayer)) return false;
             return null;
         }
 

@@ -148,6 +148,7 @@ namespace Oxide.Plugins
             public float LastReturnTime;
             public bool Retiring;
             public bool Downed;
+            public ulong LastValidAttacker;
         }
 
         private sealed class CrashWindow
@@ -943,7 +944,7 @@ namespace Oxide.Plugins
             if (flights.Count == 0 || ai?.helicopterBase?.net == null) return null;
             if (!flights.TryGetValue(ai.helicopterBase.net.ID.Value, out ActiveFlight flight)) return null;
 
-            return !flight.Retiring && player != null && IsCurrentMember(flight, player.userID)
+            return !flight.Retiring && !flight.Downed && !ai.IsDead && player != null && IsCurrentMember(flight, player.userID)
                 ? (object)null
                 : false;
         }
@@ -958,7 +959,8 @@ namespace Oxide.Plugins
             if (turretToFlight.Count == 0 || turret == null) return null;
             if (!turretToFlight.TryGetValue(turret, out ActiveFlight flight)) return null;
 
-            return !flight.Retiring && player != null && IsCurrentMember(flight, player.userID)
+            return !flight.Retiring && !flight.Downed && (turret._heliAI == null || !turret._heliAI.IsDead)
+                && player != null && IsCurrentMember(flight, player.userID)
                 ? (object)null
                 : true;
         }
@@ -971,12 +973,20 @@ namespace Oxide.Plugins
             if (victim is PatrolHelicopter && flights.Count > 0 && victim.net != null
                 && flights.TryGetValue(victim.net.ID.Value, out ActiveFlight victimFlight))
             {
-                if (victimFlight.Downed || victimFlight.Retiring || hit.InitiatorPlayer == null
-                    || !IsCurrentMember(victimFlight, hit.InitiatorPlayer.userID))
+                if (victimFlight.Downed || victimFlight.Retiring)
                 {
                     return CancelDamage(hit);
                 }
-                return null;
+                if (hit.InitiatorPlayer != null && IsCurrentMember(victimFlight, hit.InitiatorPlayer.userID))
+                {
+                    victimFlight.LastValidAttacker = hit.InitiatorPlayer.userID;
+                    return null;
+                }
+                if (victimFlight.LastValidAttacker != 0UL && IsHeliInternalGenericDamage(hit))
+                {
+                    return null;
+                }
+                return CancelDamage(hit);
             }
 
             // Fast O(1) exit for 99.99% of normal Rust damage (trees, ore, decay, animals, guns).
@@ -1024,8 +1034,14 @@ namespace Oxide.Plugins
             if (flights.Count == 0 || heli?.net == null) return null;
             if (!flights.TryGetValue(heli.net.ID.Value, out ActiveFlight flight)) return null;
 
-            if (flight.Retiring || flight.Downed || info?.InitiatorPlayer == null
-                || !IsCurrentMember(flight, info.InitiatorPlayer.userID))
+            if (flight.Retiring || flight.Downed)
+            {
+                return true;
+            }
+
+            bool validKill = (info?.InitiatorPlayer != null && IsCurrentMember(flight, info.InitiatorPlayer.userID))
+                || (flight.LastValidAttacker != 0UL && IsHeliInternalGenericDamage(info));
+            if (!validKill)
             {
                 return true;
             }
@@ -1247,6 +1263,18 @@ namespace Oxide.Plugins
                 current = next;
             }
             return null;
+        }
+
+        private static bool IsHeliInternalGenericDamage(HitInfo hit)
+        {
+            return hit != null
+                && hit.Initiator == null
+                && hit.InitiatorPlayer == null
+                && hit.Weapon == null
+                && hit.WeaponPrefab == null
+                && !hit.UseProtection
+                && hit.damageTypes != null
+                && hit.damageTypes.GetMajorityDamageType() == Rust.DamageType.Generic;
         }
 
         private static bool IsHeliDamage(HitInfo hit)

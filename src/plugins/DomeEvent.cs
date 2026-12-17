@@ -1007,10 +1007,14 @@ namespace Oxide.Plugins
 
             HeliSpawnTimeField?.SetValue(ai, Time.realtimeSinceStartup);
 
-            // Once downed and crashing, let the crash finish naturally without boundary pulls or cancellations.
-            if (s.HeliDefeated || ai._currentState == PatrolHelicopterAI.aiState.DEATH)
+            if (s.HeliDefeated)
             {
                 s.HeliOutsideSinceRt = 0f;
+                return;
+            }
+            if (ai.IsDead || ai._currentState == PatrolHelicopterAI.aiState.DEATH)
+            {
+                DetonateDomeHelicopter(s, s.Heli, null);
                 return;
             }
 
@@ -1459,9 +1463,10 @@ namespace Oxide.Plugins
                 if (s.Phase != SessionPhase.Helicopter && s.Phase != SessionPhase.Scientists) return false;
 
                 BasePlayer attacker = hit.InitiatorPlayer;
-                if (isHeli && attacker == null && ReferenceEquals(hit.Initiator, victim) && s.LastValidHeliAttacker != 0UL)
+                if (isHeli && !s.HeliDefeated && attacker == null && s.LastValidHeliAttacker != 0UL
+                    && (ReferenceEquals(hit.Initiator, victim) || IsHeliInternalGenericDamage(hit)))
                 {
-                    // Weakspot destruction internal hull damage callback
+                    // Weakspot destruction / native internal Generic hull damage callback
                     return true;
                 }
 
@@ -1489,9 +1494,109 @@ namespace Oxide.Plugins
             return false;
         }
 
+        private object OnPatrolHelicopterKill(PatrolHelicopter heli, HitInfo info)
+        {
+            if (active == null || heli?.net == null || heli.net.ID.Value != activeHeliNetId) return null;
+
+            ActiveSession s = active;
+            if (s.HeliDefeated || s.Phase != SessionPhase.Helicopter) return true;
+
+            bool validKill = false;
+            if (info != null)
+            {
+                BasePlayer attacker = info.InitiatorPlayer;
+                if (attacker != null && !attacker.IsNpc)
+                {
+                    validKill = IsFighter(s, attacker);
+                }
+                else if (s.LastValidHeliAttacker != 0UL
+                    && (ReferenceEquals(info.Initiator, heli) || IsHeliInternalGenericDamage(info)))
+                {
+                    validKill = true;
+                }
+            }
+            if (!validKill) return true;
+
+            DetonateDomeHelicopter(s, heli, info);
+            return true;
+        }
+
+        private void DetonateDomeHelicopter(ActiveSession s, PatrolHelicopter heli, HitInfo info)
+        {
+            if (s == null || s.HeliDefeated) return;
+            s.HeliDefeated = true;
+
+            if (s.HeliAi != null)
+            {
+                s.HeliAi.leftGun?.ClearTarget();
+                s.HeliAi.rightGun?.ClearTarget();
+            }
+
+            spawningRewards = true;
+            EventCore?.Call("BeginRewardSpawn", EventTag);
+
+            string sessionId = s.Id;
+            try
+            {
+                if (heli != null && !heli.IsDestroyed)
+                {
+                    HitInfo killInfo = info ?? new HitInfo(null, heli, Rust.DamageType.Generic, heli.MaxHealth(), heli.transform.position);
+                    heli.Die(killInfo);
+                }
+            }
+            finally
+            {
+                NextTick(() =>
+                {
+                    spawningRewards = false;
+                    EventCore?.Call("EndRewardSpawn", EventTag);
+                    if (active != null && active.Id == sessionId && active.Phase == SessionPhase.Helicopter)
+                    {
+                        StartScientistsPhase(active);
+                    }
+                });
+            }
+        }
+
+        private static bool IsHeliInternalGenericDamage(HitInfo hit)
+        {
+            return hit != null
+                && hit.Initiator == null
+                && hit.InitiatorPlayer == null
+                && hit.Weapon == null
+                && hit.WeaponPrefab == null
+                && !hit.UseProtection
+                && hit.damageTypes != null
+                && hit.damageTypes.GetMajorityDamageType() == Rust.DamageType.Generic;
+        }
+
+        private static void UnlockAndExtinguishCrate(LootContainer crate)
+        {
+            if (crate == null || crate.IsDestroyed) return;
+            if (crate is LockedByEntCrate locked) locked.SetLockingEnt(null);
+            if (crate.children != null && crate.children.Count > 0)
+            {
+                for (int i = crate.children.Count - 1; i >= 0; i--)
+                {
+                    if (crate.children[i] is FireBall fire && !fire.IsDestroyed)
+                    {
+                        fire.Kill();
+                    }
+                }
+            }
+            using (var flags = crate.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate))
+            {
+                flags.Set(BaseEntity.Flags.OnFire, false);
+                flags.Set(BaseEntity.Flags.Locked, false);
+            }
+            crate.isLootable = true;
+            crate.SendNetworkUpdateImmediate();
+        }
+
         private void OnEntityDeath(PatrolHelicopter heli, HitInfo info)
         {
             if (active == null || heli?.net == null || heli.net.ID.Value != activeHeliNetId) return;
+            if (active.HeliDefeated) return;
 
             ActiveSession s = active;
             s.HeliDefeated = true;
@@ -1549,6 +1654,7 @@ namespace Oxide.Plugins
                     }
                     crate.isLootable = true;
                     crate.SendNetworkUpdate();
+                    NextTick(() => UnlockAndExtinguishCrate(crate));
 
                     s.HeliBoxes.Add(crate);
                     if (crate.net != null) activeCrateIds.Add(crate.net.ID.Value);
@@ -1587,7 +1693,7 @@ namespace Oxide.Plugins
         private object CanHelicopterTarget(PatrolHelicopterAI ai, BasePlayer player)
         {
             if (activeHeliNetId == 0UL || ai?.helicopterBase?.net == null || ai.helicopterBase.net.ID.Value != activeHeliNetId) return null;
-            return active != null && IsFighter(active, player) ? null : (object)false;
+            return active != null && !active.HeliDefeated && !ai.IsDead && IsFighter(active, player) ? null : (object)false;
         }
 
         private object CanHelicopterStrafeTarget(PatrolHelicopterAI ai, BasePlayer player)
@@ -1598,7 +1704,7 @@ namespace Oxide.Plugins
         private object OnHelicopterTarget(HelicopterTurret turret, BaseCombatEntity target)
         {
             if (activeHeliNetId == 0UL || turret?._heliAI?.helicopterBase?.net == null || turret._heliAI.helicopterBase.net.ID.Value != activeHeliNetId) return null;
-            return active != null && IsFighter(active, target as BasePlayer) ? null : (object)false;
+            return active != null && !active.HeliDefeated && !turret._heliAI.IsDead && IsFighter(active, target as BasePlayer) ? null : (object)false;
         }
 
         private object OnNpcTarget(BaseEntity npc, BaseEntity target)
