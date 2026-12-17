@@ -1276,7 +1276,7 @@ namespace Oxide.Plugins
 
             if (cachedHostUptimeSeconds < 0d)
             {
-                cachedHostUptimeSeconds = Environment.TickCount64 / 1000d;
+                cachedHostUptimeSeconds = Time.realtimeSinceStartupAsDouble;
             }
 
             try
