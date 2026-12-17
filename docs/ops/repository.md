@@ -36,7 +36,7 @@
 
 ## 3. Rust / Carbon 版本更新流程
 
-1. 停服与停每日重启定时器，做完整 SHA-256 离线备份。
+1. 停服与停每日重启定时器，做完整 SHA-256 离线备份；确保 `carbon/config.json` 中 `SelfUpdating.Enabled` 与 `HookUpdates` 保持 `false`（禁止 Carbon 脱离 Rust 版本单独自更新）。
 2. 用 SteamCMD 在隔离临时目录拉取新版 Rust 服务端，下载对应 Carbon `production_build` 压缩包，仅原子替换二进制（不动配置、数据与插件目录）。
 3. 使用新 DLL 批量离线编译全部运行插件，修复 API 变更后再开服，并将更新结果与文件哈希归档至 `manifests/update-<日期>.json`。
 
