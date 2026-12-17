@@ -1,0 +1,34 @@
+{
+  "date": "2026-12-17",
+  "rust": {
+    "app_id": 258550,
+    "branch": "public",
+    "old_build_id": "27133316",
+    "build_id": "27387971",
+    "version": "131710-dcf5d2/2637.291.1",
+    "steamcmd_exit": 0,
+    "steam_state_flags": 4
+  },
+  "carbon": {
+    "version": "2.0.271.0",
+    "tag": "2026.12.03.1",
+    "commit": "f715215",
+    "self_updating_enabled": false,
+    "hook_updates_enabled": false
+  },
+  "backup": "backups/update-20261217-144303",
+  "installation": {
+    "files_updated": 289,
+    "bytes_updated": 2006866391,
+    "protected_files": "unchanged"
+  },
+  "runtime_verification": {
+    "plugins_total": 47,
+    "plugins_loaded": 47,
+    "plugins_failed": 0,
+    "carbon_hook_errors": 0,
+    "zao_pills_active": true,
+    "cat_facility_flavor_loaded": true,
+    "steam_connected": true
+  }
+}
