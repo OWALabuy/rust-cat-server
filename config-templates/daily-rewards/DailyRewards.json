@@ -365,29 +365,29 @@
         }
       },
       "rewards": {
-        "catCoins": 200,
+        "catCoins": 30,
         "items": [
           {
-            "Item shortname (empty for Economics)": "wood",
-            "Amount": 5000,
-            "Chinese name": "木头",
-            "English name": "wood",
+            "Item shortname (empty for Economics)": "pumpkin",
+            "Amount": 20,
+            "Chinese name": "南瓜",
+            "English name": "pumpkin",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
           {
-            "Item shortname (empty for Economics)": "stones",
-            "Amount": 5000,
-            "Chinese name": "石头",
-            "English name": "stones",
+            "Item shortname (empty for Economics)": "pie.pumpkin",
+            "Amount": 2,
+            "Chinese name": "南瓜派",
+            "English name": "pumpkin pie",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
           {
-            "Item shortname (empty for Economics)": "metal.fragments",
-            "Amount": 3000,
-            "Chinese name": "金属碎片",
-            "English name": "metal fragments",
+            "Item shortname (empty for Economics)": "maxhealthtea.advanced",
+            "Amount": 2,
+            "Chinese name": "高级生命上限茶",
+            "English name": "advanced max health tea",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           }
