@@ -119,14 +119,14 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["NightStart"] = "[Night Shift] Darkness falls: {0}x manual gather ({1}).",
-                ["NightEnd"] = "[Night Shift] Sunrise. Manual gather back to 1x."
+                ["NightStart"] = "[Ministry of Plenty] Night shift bell: {0}x manual gather ({1}). Refusing sleep is proof of devotion to Big Cat.",
+                ["NightEnd"] = "[Ministry of Plenty] Dawn breaks. Manual gather back to 1x; maintain full enthusiasm."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
             {
-                ["NightStart"] = "[夜班津贴] 天黑了：手采{1}享 {0} 倍产出。",
-                ["NightEnd"] = "[夜班津贴] 天亮了，手采恢复 1 倍。"
+                ["NightStart"] = "[富裕部] 园区夜班铃响：手采{1}配额上调至 {0} 倍。拒绝早睡是热爱大猫的具体表现。",
+                ["NightEnd"] = "[富裕部] 天亮了，手采配额回调至 1 倍；请勿留恋夜班，继续保持干劲。"
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");

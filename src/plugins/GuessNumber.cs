@@ -143,14 +143,14 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Open"] = "[Quick Draw] Type 1-5 in chat. First right guess wins ({0}s CD, closes after {1:0.#}m idle).",
+                ["Open"] = "[Ministry of Truth] Thought-sync inspection: type 1-5 to match Big Cat's mind. First match gets rations; {0}s cooldown, closes after {1:0.#}m.",
                 ["TooSoon"] = "Wait {0}s before guessing again.",
-                ["TimedOut"] = "[Quick Draw] Nobody guessed in time. Round closed.",
-                ["Cancelled"] = "[Quick Draw] Round cancelled.",
-                ["Winner"] = "[Quick Draw] {0} nailed it and took {1}x {2}!",
+                ["TimedOut"] = "[Ministry of Truth] Nobody matched Big Cat's thoughts. This inspection has been filed into the memory hole.",
+                ["Cancelled"] = "[Ministry of Truth] Thought-sync inspection cancelled.",
+                ["Winner"] = "[Ministry of Truth] Resident {0} read Big Cat's will accurately! Issued rations: {1}x {2}.",
                 ["Delivered"] = "Delivered {0}x {1} to your bag.",
                 ["InventoryFull"] = "Prize saved. Free {0} bag slot(s), then run /guessclaim.",
-                ["ClaimReminder"] = "You have an unclaimed Quick Draw prize. Run /guessclaim.",
+                ["ClaimReminder"] = "[Ministry of Truth] You have unclaimed thought-sync rations. Run /guessclaim.",
                 ["NoClaim"] = "No unclaimed prizes waiting.",
                 ["ClaimBusy"] = "Claim already in progress. Try again shortly.",
                 ["NeedsReview"] = "Delivery interrupted. Contact staff.",
@@ -159,14 +159,14 @@ namespace Oxide.Plugins
 
             var zh = new Dictionary<string, string>
             {
-                ["Open"] = "[整点摸鱼] 公屏发 1-5 猜数字，首个猜中拿奖（冷却 {0} 秒，{1:0.#} 分钟无人猜结束）。",
+                ["Open"] = "[真理部] 思想同步抽查：公屏回复 1-5 猜大猫此刻所想，首个心意相通者领配给；每人间隔 {0} 秒，{1:0.#} 分钟无人答中自动归档。",
                 ["TooSoon"] = "慢点，隔 {0} 秒再猜。",
-                ["TimedOut"] = "[整点摸鱼] 没人猜中，本轮散场。",
-                ["Cancelled"] = "[整点摸鱼] 本轮已取消。",
-                ["Winner"] = "[整点摸鱼] {0} 蒙中了！带走 {1} × {2}。",
+                ["TimedOut"] = "[真理部] 无人猜中大猫心思。本次抽查记录已移入记忆洞。",
+                ["Cancelled"] = "[真理部] 本轮思想抽查已取消。",
+                ["Winner"] = "[真理部] 居民 {0} 精准读懂了大猫意志！特批配给：{1} × {2}。",
                 ["Delivered"] = "已发放 {0} × {1} 到主背包。",
                 ["InventoryFull"] = "奖品已暂存。主背包腾出 {0} 格后输 /guessclaim 补领。",
-                ["ClaimReminder"] = "你有待领的摸鱼奖品，输 /guessclaim 领取。",
+                ["ClaimReminder"] = "[真理部] 你有待签收的思想同步配给，输 /guessclaim 领取。",
                 ["NoClaim"] = "没有待领的奖品。",
                 ["ClaimBusy"] = "正在发奖，稍等。",
                 ["NeedsReview"] = "发奖中断，请联系管理员核对。",

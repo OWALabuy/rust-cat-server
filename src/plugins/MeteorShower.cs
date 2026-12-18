@@ -383,9 +383,9 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["IncomingNow"] = "[Weather] Giant meteors dropping now! Look up.",
-                ["IncomingWarning"] = "[Weather] Giant meteors inbound in ~{0}m — zero casualties, heavy ore & pill powder (bring C4 for large nodes).",
-                ["Postponed"] = "[Weather] Meteor shower postponed — couldn't find enough clear landing spots.",
+                ["IncomingNow"] = "[Ministry of Plenty] Orbital ration meteors landing now! Look up in gratitude.",
+                ["IncomingWarning"] = "[Ministry of Plenty] Orbital ration drop in ~{0}m: zero casualties, rich ore & pill powder. Bring C4 for large nodes; do not question their origin.",
+                ["Postponed"] = "[Ministry of Plenty] Orbital drop postponed—insufficient clear landing sites.",
                 ["C4Reserved"] = "Meteor ore: C4 reserved {0} {1} ({2} still open).",
                 ["C4ReservedDry"] = "Meteor preview: C4 reserved {0} {1} ({2} open, no items).",
                 ["Gathered"] = "Meteor ore: +{0} {1} (left: {2}, reserved: {3}).",
@@ -408,9 +408,9 @@ namespace Oxide.Plugins
 
             var zh = new Dictionary<string, string>
             {
-                ["IncomingNow"] = "[气象预警] 巨型陨石正在降落！抬头看天。",
-                ["IncomingWarning"] = "[气象预警] 约 {0} 分钟后将有巨型陨石落入荒野——零伤亡，但含大量矿石与药粉（大矿请带 C4）。",
-                ["Postponed"] = "[气象预警] 本波流星雨暂缓，荒野空地不够安全落点。",
+                ["IncomingNow"] = "[富裕部] 轨道配给陨石正在着陆！请各位居民抬头致敬。",
+                ["IncomingWarning"] = "[富裕部] 轨道空投预警：约 {0} 分钟后荒野将降落高产陨石，零伤亡且富含矿石与药粉；大型陨石需 C4 破拆，请勿质疑来源。",
+                ["Postponed"] = "[富裕部] 本波轨道空投暂缓，荒野空地不足以保证安全落点。",
                 ["C4Reserved"] = "流星矿：这颗 C4 已锁定 {0} {1}（还可采 {2}）。",
                 ["C4ReservedDry"] = "流星矿预览（不发物）：已锁定 {0} {1}（还可采 {2}）。",
                 ["Gathered"] = "流星矿：+{0} {1}（剩余 {2}，已锁 {3}）。",

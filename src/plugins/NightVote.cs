@@ -63,24 +63,24 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["OpenV2"] = "[Daylight] Sunset ahead. Type /vt to force the sun into overtime ({0} votes needed; skips tonight's 5x gather).",
-                ["Count"] = "[Daylight] Overtime petition: {0}/{1}.",
-                ["Failed"] = "[Daylight] Petition failed. Enjoy the dark (and 5x manual gather).",
-                ["SkippedV2"] = "[Daylight] Approved. The sun has been dragged back to {0:00}:00.",
-                ["NoVote"] = "[Daylight] No active night-skip vote right now.",
-                ["AlreadyVoted"] = "[Daylight] You already signed the petition.",
-                ["StatusV2"] = "[Daylight] Votes: {0}/{1}. Type /vt to sign.",
+                ["OpenV2"] = "[Ministry of Truth] Unauthorized sunset detected. Type /vt to revise celestial history—{0} votes erase tonight and its 5x shift.",
+                ["Count"] = "[Ministry of Truth] Revision petition: {0}/{1}.",
+                ["Failed"] = "[Ministry of Truth] Petition failed. Darkness proceeds as scheduled—Ministry of Plenty has authorized 5x night quotas.",
+                ["SkippedV2"] = "[Ministry of Truth] Approved. Records confirm it has always been {0:00}:00; tonight never happened.",
+                ["NoVote"] = "[Ministry of Truth] No active celestial revision right now.",
+                ["AlreadyVoted"] = "[Ministry of Truth] Your signature is already on file.",
+                ["StatusV2"] = "[Ministry of Truth] Revision votes: {0}/{1}. Type /vt to sign.",
                 ["UsageV2"] = "Usage: /vt (vote) or /vt status."
             };
             var zh = new Dictionary<string, string>
             {
-                ["OpenV2"] = "[昼夜调度] 天快黑了。输入 /vt 联名要求太阳加班（需 {0} 票；通过将跳过今晚 5 倍夜采）。",
-                ["Count"] = "[昼夜调度] 联名进度：{0}/{1}。",
-                ["Failed"] = "[昼夜调度] 联名未凑齐，今晚照常天黑（手采享 5 倍夜班津贴）。",
-                ["SkippedV2"] = "[昼夜调度] 联名通过，已强制将太阳拖回 {0:00}:00 上岗。",
-                ["NoVote"] = "[昼夜调度] 当前没有进行中的跳夜联名。",
-                ["AlreadyVoted"] = "[昼夜调度] 你已经签过名了。",
-                ["StatusV2"] = "[昼夜调度] 联名进度：{0}/{1}，输入 /vt 跟票。",
+                ["OpenV2"] = "[真理部] 检测到天色企图变暗。输入 /vt 联名更正天体运行，集齐 {0} 票即抹除黑夜并取消今晚 5 倍夜班。",
+                ["Count"] = "[真理部] 联名更正进度：{0}/{1}。",
+                ["Failed"] = "[真理部] 联名未凑齐，今夜按计划维持天黑——富裕部已为留守矿工开放 5 倍配额。",
+                ["SkippedV2"] = "[真理部] 联名通过：经档案核实，此刻一直都是 {0:00}:00，黑夜从未发生过。",
+                ["NoVote"] = "[真理部] 当前没有进行中的天体更正联名。",
+                ["AlreadyVoted"] = "[真理部] 你的联名已归档，请勿重复表忠。",
+                ["StatusV2"] = "[真理部] 联名进度：{0}/{1}，输入 /vt 参与更正。",
                 ["UsageV2"] = "用法：/vt 投票跳夜，/vt status 查票数。"
             };
 

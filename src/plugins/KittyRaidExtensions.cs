@@ -213,7 +213,7 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Prefix"] = "[Raid] ",
+                ["Prefix"] = "[Ministry of Peace] ",
                 ["NoPerm"] = "You don't have permission to buy raid bases.",
                 ["AdminUsage"] = "/kittyraid check (validate templates); /kittyraid spawn easy (free test base).",
                 ["BuyUsageHeader"] = "Usage: /buyraid <tier> (private base locked to your current team):",
@@ -232,13 +232,13 @@ namespace Oxide.Plugins
                 ["SpawnFailed"] = "Failed to spawn raid base: {0}{1}",
                 ["AutoRefundSuffix"] = " (auto-refunded)",
                 ["Queued"] = "Spawning {0} private raid base... hold tight.",
-                ["PrivateReady"] = "Private base ready ({0} at X={1} Z={2}). Marked on map, locked to your team.",
+                ["PrivateReady"] = "{0} insurgent compound marked at X={1} Z={2}. Cordon locked to your team.",
                 ["Refunded"] = "Raid didn't spawn ({0}). Refunded {1} Cat Coins.",
-                ["PublicClaimed"] = "Public raid base claimed! Locked to you and your current teammates.",
-                ["DeniedOutside"] = "Another team's raid base. Politely escorted outside the bubble.",
+                ["PublicClaimed"] = "Pacification rights claimed for this insurgent compound; locked to your team.",
+                ["DeniedOutside"] = "Compound assigned to another team—Ministry of Love has politely removed you from the cordon.",
                 ["ClaimFirst"] = "Hit a wall, door, or guard first to claim this public base before looting.",
-                ["LootLocked"] = "Locked to another team. Keep paws off.",
-                ["BaseLocked"] = "Another team's raid base — no damage allowed.",
+                ["LootLocked"] = "Surveillance confirms these spoils belong to another team. Keep paws off.",
+                ["BaseLocked"] = "Another team's assigned combat zone—interference prohibited.",
                 ["Tier.easy"] = "Easy",
                 ["Tier.normal"] = "Normal",
                 ["Tier.hard"] = "Hard"
@@ -246,7 +246,7 @@ namespace Oxide.Plugins
 
             var zh = new Dictionary<string, string>
             {
-                ["Prefix"] = "[突袭] ",
+                ["Prefix"] = "[和平部] ",
                 ["NoPerm"] = "你没有购买突袭基地的权限。",
                 ["AdminUsage"] = "/kittyraid check 检查模板；/kittyraid spawn easy 免费生成测试基地。",
                 ["BuyUsageHeader"] = "用法：/buyraid <难度>（私人基地，锁定当前队友）：",
@@ -265,13 +265,13 @@ namespace Oxide.Plugins
                 ["SpawnFailed"] = "生成突袭基地失败：{0}{1}",
                 ["AutoRefundSuffix"] = "（已自动退款）",
                 ["Queued"] = "正在生成{0}私人突袭基地，稍等...",
-                ["PrivateReady"] = "私人基地已就位（{0}，坐标 X={1} Z={2}），地图已标出，仅本队可进。",
+                ["PrivateReady"] = "{0}叛军据点坐标已标定于 X={1} Z={2}，战区仅向本队开放。",
                 ["Refunded"] = "基地未能生成（{0}），已退还 {1} 猫币。",
-                ["PublicClaimed"] = "已认领这座公共突袭基地，仅你和当前队友可进。",
-                ["DeniedOutside"] = "非本队突袭基地，已将您礼貌请出护盾圈。",
+                ["PublicClaimed"] = "已接管这座叛军据点的清剿权，战区仅向本队开放。",
+                ["DeniedOutside"] = "此叛军据点归属他队，友爱部已将您礼貌移出戒严圈。",
                 ["ClaimFirst"] = "先打一枪建筑、门或守卫完成认领，再舔箱子。",
-                ["LootLocked"] = "非本队归属，请管好爪子。",
-                ["BaseLocked"] = "非本队突袭基地，无法造成伤害。",
+                ["LootLocked"] = "监控显示此战利品归属他队，请管好爪子。",
+                ["BaseLocked"] = "此据点归属他队战区，禁止跨区开火。",
                 ["Tier.easy"] = "简单",
                 ["Tier.normal"] = "普通",
                 ["Tier.hard"] = "困难"

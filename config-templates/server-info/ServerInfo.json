@@ -9,8 +9,8 @@
   },
   "BrandTitle": "CatServer",
   "BrandSubtitle": {
-    "Zh": "小猫咪 PVE · 访客手册",
-    "En": "PvE Facility · Handbook"
+    "Zh": "小猫咪 PVE · 园区手册（真理部审定）",
+    "En": "CatServer PvE · Handbook (MiniTrue)"
   },
   "SidebarFooter": {
     "Zh": "无 EAC · Linux / Proton 通道\nQQ 群 957294766",
@@ -21,8 +21,8 @@
     "En": "/menu Terminal    ·    /info Handbook"
   },
   "WelcomeMessage": {
-    "Zh": "<color=#F5C97A>欢迎访客 {name} 进入小猫咪 PVE 园区</color>\n<color=#F5C97A>/info</color> 查阅访客手册 · <color=#F5C97A>/menu</color> 打开园区终端 · <color=#F5C97A>/kit</color> 领入门物资",
-    "En": "<color=#F5C97A>Welcome, {name}, to CatServer PvE Facility</color>\n<color=#F5C97A>/info</color> handbook · <color=#F5C97A>/menu</color> terminal · <color=#F5C97A>/kit</color> starter supplies"
+    "Zh": "<color=#F5C97A>[真理部] 欢迎居民 {name} 准时返岗。大猫正在看着你。</color>\n<color=#F5C97A>/info</color> 园区手册 · <color=#F5C97A>/menu</color> 园区终端 · <color=#F5C97A>/kit</color> 领入门配给",
+    "En": "<color=#F5C97A>[Ministry of Truth] Welcome back on shift, {name}. Big Cat is watching you.</color>\n<color=#F5C97A>/info</color> handbook · <color=#F5C97A>/menu</color> terminal · <color=#F5C97A>/kit</color> starter rations"
   },
   "GuideSections": [
     {
@@ -44,8 +44,8 @@
             "En": "CatServer PvE"
           },
           "Summary": {
-            "Zh": "园区内严禁伤害访客。科研人员不属于访客。",
-            "En": "Harming guests is strictly prohibited. Scientists are not guests."
+            "Zh": "大猫正在看着你。园区严禁伤害居民——科研人员不属于居民。",
+            "En": "Big Cat is watching you. Harming residents is forbidden—scientists are not residents."
           },
           "Blocks": [
             {
@@ -54,8 +54,8 @@
                 "En": "Facility Overview"
               },
               "Body": {
-                "Zh": "无 EAC，Linux / Proton / Steam Deck 直连——服主也是 Linux 玩家，给咱们留个正经养老坑。\n纯 PVE，不互伤、不抄家。死亡不掉装：经评估，您身上的装备比您本人更难补货。",
-                "En": "EAC-Free (Linux, Proton & Steam Deck) — built by a Linux player so we finally have a proper home.\nPure PvE, no raiding. Keep gear on death — per audit, your loadout is harder to replace than you are."
+                "Zh": "无 EAC，Linux / Proton / Steam Deck 直连。纯 PVE 不互伤、不抄家，死亡保物。\n园区下设四大部：真理部管手册考勤，富裕部管配给商店，和平部管重火力演习，友爱部管吃枣药丸与 101 号思想感化。",
+                "En": "EAC-Free (Linux, Proton & Steam Deck). Pure PvE, no raiding, Keep-Inventory on death.\nRun by Four Ministries: Truth (handbook & attendance), Plenty (rations & shop), Peace (heavy exercises), and Love (Zao Pills & Catbox 101)."
               }
             },
             {
@@ -867,8 +867,8 @@
                 "En": "Biweekly Wipes"
               },
               "Body": {
-                "Zh": "每两周彻底消杀一次地图：建筑、装备、升级枪与炉具清空。\n日常累计签到、抽奖券、待领奖品与近 12 档冠军履历跨档留档。",
-                "En": "Biweekly facility decontamination: map, bases, gear, forged guns & furnaces reset.\nDaily check-in streaks, tickets, unclaimed rewards & 12-wipe hall of fame stay on file."
+                "Zh": "富裕部每两周例行物理格式化全岛：建筑、装备、升级枪与炉具归零（真理部提示：上个档期从未存在过）。\n每日累计打卡、抽奖券、待领配给与近 12 档编制冠军永久留档。",
+                "En": "Ministry of Plenty formats the island every two weeks: map, bases, gear, forged guns & furnaces reset (Ministry of Truth reminder: last wipe never existed).\nCheck-in streaks, tickets, unclaimed rations & 12-wipe hall of fame remain on file."
               }
             }
           ]
