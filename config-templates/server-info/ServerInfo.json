@@ -601,8 +601,8 @@
                 "En": "Armored Train"
               },
               "Body": {
-                "Zh": "沿地表铁路巡逻，同为四档编组并自带车载炮塔，炮塔与 Boss 均需击毁。\n战利品归属与掉落规则同车队；车体本身无敌不可驾驶。",
-                "En": "Patrols surface rails across 4 tiers with mounted turrets that must be destroyed alongside bosses.\nSame claim & drop rules as Convoy; train cars cannot be driven."
+                "Zh": "沿地表铁路巡逻，自带车载炮塔，炮塔与 Boss 均需击毁；车体无敌不可驾驶。\n重装/地狱档额外增配主密码箱（5 / 7 箱）并提升油井卡与武直烟掉率。",
+                "En": "Patrols surface rails with mounted turrets that must be destroyed alongside bosses; cars cannot be driven.\nHeavy/Hell tiers award extra locked crates (5 / 7) and higher card & heli signal drop rates."
               }
             },
             {

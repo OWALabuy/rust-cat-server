@@ -50,10 +50,10 @@
     "hell"
   ],
   "AutomaticTierWeights": {
-    "normal": 50,
-    "elite": 30,
-    "heavy": 15,
-    "hell": 5
+    "normal": 0,
+    "elite": 0,
+    "heavy": 1,
+    "hell": 1
   },
   "Schedule": {
     "MinIntervalSeconds": 3600,
@@ -91,7 +91,7 @@
     "HeavyWeaponCycle": [
       "lmg.m249",
       "lmg.m249",
-      "flamethrower",
+      "rifle.lr300",
       "shotgun.spas12"
     ]
   },
@@ -192,12 +192,12 @@
       "CratesPerWagon": [
         0,
         0,
-        2,
+        3,
         2
       ],
       "Helis": 1,
-      "CardDropChance": 0.3,
-      "SignalDropChance": 0.1
+      "CardDropChance": 0.35,
+      "SignalDropChance": 0.13
     },
     "hell": {
       "Name": "地狱",
@@ -236,15 +236,15 @@
       ],
       "CratesPerWagon": [
         0,
-        0,
+        1,
         3,
         0,
         0,
         3
       ],
       "Helis": 2,
-      "CardDropChance": 0.35,
-      "SignalDropChance": 0.12
+      "CardDropChance": 0.4,
+      "SignalDropChance": 0.15
     }
   }
 }

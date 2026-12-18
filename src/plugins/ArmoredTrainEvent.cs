@@ -155,7 +155,7 @@ namespace Oxide.Plugins
             public int TurretAmmoRefillThreshold = 30;
             public int TurretAmmoRefillAmount = 128;
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
-            public List<string> HeavyWeaponCycle = new List<string> { "lmg.m249", "lmg.m249", "flamethrower", "shotgun.spas12" };
+            public List<string> HeavyWeaponCycle = new List<string> { "lmg.m249", "lmg.m249", "rifle.lr300", "shotgun.spas12" };
         }
 
         private sealed class MarkerConfig
@@ -362,10 +362,10 @@ namespace Oxide.Plugins
                     NormalPerWagon = new List<int> { 0, 2, 4, 4 },
                     HeavyPerWagon = new List<int> { 0, 4, 2, 2 },
                     TurretsPerWagon = new List<int> { 0, 1, 0, 1 },
-                    CratesPerWagon = new List<int> { 0, 0, 2, 2 },
+                    CratesPerWagon = new List<int> { 0, 0, 3, 2 },
                     Helis = 1,
-                    CardDropChance = 0.30f,
-                    SignalDropChance = 0.10f
+                    CardDropChance = 0.35f,
+                    SignalDropChance = 0.13f
                 },
                 ["hell"] = new TierConfig
                 {
@@ -375,10 +375,10 @@ namespace Oxide.Plugins
                     NormalPerWagon = new List<int> { 0, 2, 4, 0, 2, 4 },
                     HeavyPerWagon = new List<int> { 0, 4, 2, 0, 4, 2 },
                     TurretsPerWagon = new List<int> { 0, 1, 1, 0, 1, 1 },
-                    CratesPerWagon = new List<int> { 0, 0, 3, 0, 0, 3 },
+                    CratesPerWagon = new List<int> { 0, 1, 3, 0, 0, 3 },
                     Helis = 2,
-                    CardDropChance = 0.35f,
-                    SignalDropChance = 0.12f
+                    CardDropChance = 0.40f,
+                    SignalDropChance = 0.15f
                 }
             };
         }
@@ -446,7 +446,7 @@ namespace Oxide.Plugins
             if (settings.Combat.HeliLeashRadius < settings.Combat.CombatZoneRadius) settings.Combat.HeliLeashRadius = 200f;
             if (settings.Combat.HeavyWeaponCycle == null || settings.Combat.HeavyWeaponCycle.Count == 0)
             {
-                settings.Combat.HeavyWeaponCycle = new List<string> { "lmg.m249", "lmg.m249", "flamethrower", "shotgun.spas12" };
+                settings.Combat.HeavyWeaponCycle = new List<string> { "lmg.m249", "lmg.m249", "rifle.lr300", "shotgun.spas12" };
             }
 
             Dictionary<string, TierConfig> defaults = DefaultTiers();
