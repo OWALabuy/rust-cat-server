@@ -489,8 +489,8 @@
                 "En": "Bradley Tank"
               },
               "Body": {
-                "Zh": "/shop 买四档坦克烟，找平坦坡地投掷由运输机空投（冷却 15 分钟）。\n击毁掉 9-27 箱并刷守卫科学家；/tank 查状态，异常退烟用 /tank refund。",
-                "En": "Toss a 4-tier Tank Signal on flat ground for an airdropped Bradley (15m CD).\nDrops 9-27 crates plus guard scientists. Use /tank or /tank refund."
+                "Zh": "/shop 买四档坦克烟，找平坦坡地投掷由运输机空投（冷却 15 分钟）。\n击毁掉 4-13 箱并刷守卫科学家；/tank 查状态，异常退烟用 /tank refund。",
+                "En": "Toss a 4-tier Tank Signal on flat ground for an airdropped Bradley (15m CD).\nDrops 4-13 crates plus guard scientists. Use /tank or /tank refund."
               }
             },
             {

@@ -162,10 +162,10 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, int>(StringComparer.Ordinal)
             {
-                ["easy"] = 9,
-                ["medium"] = 15,
-                ["hard"] = 21,
-                ["elite"] = 27
+                ["easy"] = 4,
+                ["medium"] = 7,
+                ["hard"] = 10,
+                ["elite"] = 13
             };
         }
 
