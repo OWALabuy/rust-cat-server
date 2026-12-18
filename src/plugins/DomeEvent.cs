@@ -1777,14 +1777,24 @@ namespace Oxide.Plugins
                 var container = new CuiElementContainer();
                 container.Add(new CuiPanel
                 {
-                    Image = { Color = settings.Ui.BackgroundColor },
+                    Image = { Color = "0.095 0.095 0.088 0.86", Material = "assets/content/ui/uibackgroundblur.mat" },
                     RectTransform = { AnchorMin = settings.Ui.AnchorMin, AnchorMax = settings.Ui.AnchorMax },
                     CursorEnabled = false
                 }, "Hud", UiName);
+                container.Add(new CuiPanel
+                {
+                    Image = { Color = "0.80 0.60 0.26 0.95" },
+                    RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" }
+                }, UiName);
+                container.Add(new CuiPanel
+                {
+                    Image = { Color = "0.28 0.28 0.26 0.45" },
+                    RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" }
+                }, UiName);
                 container.Add(new CuiLabel
                 {
-                    Text = { Text = text, FontSize = settings.Ui.FontSize, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" },
-                    RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" }
+                    Text = { Text = text, FontSize = settings.Ui.FontSize, Align = TextAnchor.MiddleCenter, Color = "0.95 0.94 0.90 1" },
+                    RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "8 0", OffsetMax = "-6 0" }
                 }, UiName);
                 CuiHelper.AddUi(p, container);
             }

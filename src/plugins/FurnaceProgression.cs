@@ -1419,16 +1419,43 @@ namespace Oxide.Plugins
 
         #region CUI & Commands
 
+        private const string BlurBackdrop = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
+        private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
+        private const string UiBackdrop = "0.06 0.06 0.055 0.72";
+        private const string UiBg = "0.115 0.115 0.108 0.96";
+        private const string UiHeader = "0.082 0.082 0.077 0.98";
+        private const string UiCard = "0.155 0.155 0.145 0.94";
+        private const string UiSlot = "0.095 0.095 0.088 0.95";
+        private const string UiWell = "0.085 0.085 0.080 0.95";
+        private const string UiLine = "0.28 0.28 0.26 0.45";
+        private const string UiGreen = "0.33 0.45 0.19 0.96";
+        private const string UiGreenBar = "0.46 0.62 0.24 1";
+        private const string UiGreenText = "0.88 0.96 0.74 1";
+        private const string UiGoldBar = "0.80 0.60 0.26 1";
+        private const string UiGoldText = "0.95 0.84 0.56 1";
+        private const string UiBtnMuted = "0.165 0.165 0.155 0.85";
+        private const string UiRedSoft = "0.33 0.15 0.13 0.94";
+        private const string UiRedText = "0.98 0.84 0.80 1";
+        private const string UiTitle = "0.95 0.94 0.90 1";
+        private const string UiMuted = "0.58 0.58 0.55 1";
+
         private void DrawEntryButton(BasePlayer player)
         {
             CuiHelper.DestroyUi(player, EntryUi);
             var ui = new CuiElementContainer();
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = "0.095 0.095 0.088 0.90", Material = BlurPanel },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "185 -300", OffsetMax = "325 -264" }
+            }, "Overlay", EntryUi);
+            AddBlock(ui, EntryUi, null, 0, 0, 3, 36, UiGreenBar);
+            AddBlock(ui, EntryUi, null, 0, 35, 140, 1, UiLine);
             ui.Add(new CuiButton
             {
-                Button = { Color = "0.26 0.41 0.25 1", Command = "furnaceprogression.ui open" },
-                Text = { Text = Msg(player, "Upgrade"), FontSize = 16, Align = TextAnchor.MiddleCenter },
-                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "185 -300", OffsetMax = "325 -265" }
-            }, "Overlay", EntryUi);
+                Button = { Color = "0 0 0 0", Command = "furnaceprogression.ui open" },
+                Text = { Text = Msg(player, "Upgrade"), FontSize = 14, Align = TextAnchor.MiddleCenter, Color = UiGreenText },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "4 0", OffsetMax = "0 0" }
+            }, EntryUi);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -1450,22 +1477,40 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, PanelUi);
             var ui = new CuiElementContainer();
 
+            // Full-screen frosted blur backdrop (click outside to close)
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.09 0.10 0.10 0.98" },
+                Image = { Color = UiBackdrop, Material = BlurBackdrop },
                 CursorEnabled = true,
-                RectTransform =
-                {
-                    AnchorMin = "0.5 0.5",
-                    AnchorMax = "0.5 0.5",
-                    OffsetMin = FormatPoint(-UiWidth / 2f, -UiHeight / 2f),
-                    OffsetMax = FormatPoint(UiWidth / 2f, UiHeight / 2f)
-                }
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" }
             }, "Overlay", PanelUi);
 
-            AddLabel(ui, PanelUi, Msg(player, "Title"), 32, 12, 640, 30, 22);
-            AddLabel(ui, PanelUi, Msg(player, "Subtitle"), 32, 42, 680, 20, 12, TextAnchor.MiddleLeft, "0.66 0.7 0.66 1");
-            AddButton(ui, PanelUi, "×", "furnaceprogression.ui close", 692, 12, 36, 30, "0.16 0.18 0.17 1", 20);
+            ui.Add(new CuiButton
+            {
+                Button = { Color = "0 0 0 0", Command = "furnaceprogression.ui close" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                Text = { Text = string.Empty }
+            }, PanelUi);
+
+            // Centered 760x510 Native Rust Window
+            const string Win = PanelUi + ".Win";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBg, Material = BlurPanel },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-380 -255", OffsetMax = "380 255" }
+            }, PanelUi, Win);
+
+            // Header bar (58px)
+            AddBlock(ui, Win, null, 0, 0, 760, 58, UiHeader);
+            AddBlock(ui, Win, null, 0, 0, 760, 2, UiGoldBar);
+            AddBlock(ui, Win, null, 0, 58, 760, 1, UiLine);
+
+            AddLabel(ui, Win, Msg(player, "Title"), 22, 8, 660, 26, 18, TextAnchor.MiddleLeft, UiTitle);
+            AddLabel(ui, Win, Msg(player, "Subtitle"), 22, 34, 660, 18, 11, TextAnchor.MiddleLeft, UiMuted);
+            AddButton(ui, Win, "×", "furnaceprogression.ui close", 710, 14, 32, 28, UiRedSoft, 16, UiRedText);
+
+            ItemDefinition scrapDef = ItemManager.FindItemDefinition("scrap");
+            int scrapId = scrapDef != null ? scrapDef.itemid : 0;
 
             for (int i = 0; i < Routes.Length; i++)
             {
@@ -1473,16 +1518,20 @@ namespace Oxide.Plugins
                 string rowName = PanelUi + ".row" + i;
                 LevelConfig next = NextLevel(state, kind, route);
                 decimal current = GetMultiplier(state, route);
+                int ry = 74 + i * 136;
 
-                AddBlock(ui, PanelUi, rowName, 32, 72 + i * (UiRowHeight + UiRowGap), 696, UiRowHeight, "0.14 0.16 0.15 1");
-                AddLabel(ui, rowName, Msg(player, route), 16, 10, 210, 26);
+                AddBlock(ui, Win, rowName, 22, ry, 716, 124, UiCard);
+                AddBlock(ui, rowName, null, 0, 0, 3, 124, next == null ? UiGoldBar : UiGreenBar);
+                AddBlock(ui, rowName, null, 3, 36, 713, 1, UiLine);
+
+                AddLabel(ui, rowName, Msg(player, route), 16, 6, 220, 26, 15, TextAnchor.MiddleLeft, UiTitle);
 
                 string effect = Msg(player, "Multiplier", current.ToString("0.####", CultureInfo.InvariantCulture));
                 if (next != null)
                 {
-                    effect += " → " + Msg(player, "Multiplier", next.Multiplier.ToString("0.####", CultureInfo.InvariantCulture));
+                    effect += "  →  " + Msg(player, "Multiplier", next.Multiplier.ToString("0.####", CultureInfo.InvariantCulture));
                 }
-                AddLabel(ui, rowName, effect, 236, 10, 444, 26, 16, TextAnchor.MiddleRight, "0.72 0.84 0.65 1");
+                AddLabel(ui, rowName, effect, 240, 6, 460, 26, 15, TextAnchor.MiddleRight, next == null ? UiGoldText : UiGreenText);
 
                 if (next != null)
                 {
@@ -1491,7 +1540,28 @@ namespace Oxide.Plugins
                     {
                         AddMaterialTile(ui, rowName, next.Materials[m], m);
                     }
-                    AddLabel(ui, rowName, Msg(player, "Coins", next.Coins.ToString("#,0.##", CultureInfo.InvariantCulture)), 268, 44, 256, 68, 16, TextAnchor.MiddleCenter);
+
+                    // Recessed Cat Coins cost box with scrap icon
+                    AddBlock(ui, rowName, null, 286, 48, 250, 64, UiWell);
+                    if (scrapId != 0)
+                    {
+                        ui.Add(new CuiElement
+                        {
+                            Name = CuiHelper.GetGuid(),
+                            Parent = rowName,
+                            Components =
+                            {
+                                new CuiImageComponent { ItemId = scrapId, SkinId = 0 },
+                                TopLeftRect(298, 60, 40, 40)
+                            }
+                        });
+                    }
+                    AddLabel(ui, rowName, Msg(player, "Coins", next.Coins.ToString("#,0.##", CultureInfo.InvariantCulture)),
+                        348, 48, 180, 64, 15, TextAnchor.MiddleLeft, UiGoldText);
+                }
+                else
+                {
+                    AddLabel(ui, rowName, Msg(player, "Max"), 16, 48, 520, 64, 14, TextAnchor.MiddleLeft, UiMuted);
                 }
 
                 AddButton(
@@ -1499,9 +1569,15 @@ namespace Oxide.Plugins
                     rowName,
                     Msg(player, next == null ? "Max" : "Upgrade"),
                     next == null ? string.Empty : "furnaceprogression.ui buy " + view.Nonce + " " + route,
-                    548, 52, 132, 52,
-                    next == null ? "0.2 0.22 0.2 1" : "0.28 0.44 0.27 1");
+                    556, 54, 144, 52,
+                    next == null ? UiBtnMuted : UiGreen,
+                    14,
+                    next == null ? UiMuted : UiGreenText);
             }
+
+            // Bottom strip
+            AddBlock(ui, Win, null, 0, 482, 760, 28, UiWell);
+            AddBlock(ui, Win, null, 0, 481, 760, 1, UiLine);
 
             CuiHelper.AddUi(player, ui);
         }
@@ -1653,12 +1729,12 @@ namespace Oxide.Plugins
             }, parent, name);
         }
 
-        private static void AddButton(CuiElementContainer ui, string parent, string text, string command, float x, float y, float width, float height, string color, int size = 16)
+        private static void AddButton(CuiElementContainer ui, string parent, string text, string command, float x, float y, float width, float height, string color, int size = 16, string textColor = "0.95 0.94 0.90 1")
         {
             ui.Add(new CuiButton
             {
                 Button = { Color = color, Command = command },
-                Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleCenter },
+                Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleCenter, Color = textColor },
                 RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = FormatPoint(x, -y - height), OffsetMax = FormatPoint(x + width, -y) }
             }, parent);
         }
@@ -1666,7 +1742,7 @@ namespace Oxide.Plugins
         private static void AddMaterialTile(CuiElementContainer ui, string parent, MaterialCost material, int index)
         {
             string tileName = parent + ".material" + index;
-            AddBlock(ui, parent, tileName, 16 + index * 76, 44, 68, 68, "0.22 0.24 0.23 1");
+            AddBlock(ui, parent, tileName, 16 + index * 74, 48, 66, 64, UiSlot);
 
             ItemDefinition def = ItemManager.FindItemDefinition(material.Shortname);
             if (def != null)
@@ -1678,13 +1754,13 @@ namespace Oxide.Plugins
                     Components =
                     {
                         new CuiImageComponent { ItemId = def.itemid, SkinId = 0 },
-                        TopLeftRect(10, 1, 48, 48)
+                        TopLeftRect(12, 3, 42, 42)
                     }
                 });
             }
 
             string number = material.Amount.ToString("N0", CultureInfo.InvariantCulture);
-            AddLabel(ui, tileName, number, 0, 47, 68, 21, number.Length > 8 ? 11 : 14, TextAnchor.MiddleCenter);
+            AddLabel(ui, tileName, number, 0, 44, 66, 19, number.Length > 8 ? 10 : 12, TextAnchor.MiddleCenter, UiTitle);
         }
 
         #endregion

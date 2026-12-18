@@ -607,57 +607,226 @@ namespace Oxide.Plugins
         {
             foreach (var pair in benches.ToArray()) { var p = BasePlayer.FindByID(pair.Key); if (p == null || !BenchAccess(p,pair.Value)) { if (p != null) Close(p,true); else {benches.Remove(pair.Key);benchUi.Remove(pair.Key);} } }
         }
+        private const string BlurBackdrop = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
+        private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
+        private const string UiBackdrop = "0.06 0.06 0.055 0.72";
+        private const string UiBg = "0.115 0.115 0.108 0.96";
+        private const string UiHeader = "0.082 0.082 0.077 0.98";
+        private const string UiCard = "0.155 0.155 0.145 0.94";
+        private const string UiSlot = "0.095 0.095 0.088 0.95";
+        private const string UiWell = "0.085 0.085 0.080 0.95";
+        private const string UiLine = "0.28 0.28 0.26 0.45";
+        private const string UiGreen = "0.33 0.45 0.19 0.96";
+        private const string UiGreenBar = "0.46 0.62 0.24 1";
+        private const string UiGreenText = "0.88 0.96 0.74 1";
+        private const string UiGold = "0.34 0.27 0.14 0.96";
+        private const string UiGoldBar = "0.80 0.60 0.26 1";
+        private const string UiGoldText = "0.95 0.84 0.56 1";
+        private const string UiBtn = "0.22 0.22 0.205 0.95";
+        private const string UiBtnMuted = "0.165 0.165 0.155 0.85";
+        private const string UiRedSoft = "0.33 0.15 0.13 0.94";
+        private const string UiRedText = "0.98 0.84 0.80 1";
+        private const string UiTitle = "0.95 0.94 0.90 1";
+        private const string UiMuted = "0.58 0.58 0.55 1";
+
         private void DrawEntry(BasePlayer p)
         {
-            entryDraws++; CuiHelper.DestroyUi(p,Entry); var ui = new CuiElementContainer();
-            bool techTree=UiLayer(p)=="TechTree";
-            ui.Add(new CuiButton { Button = { Color = "0.22 0.43 0.22 1", Command = "m249forge.ui open" }, Text = { Text = Msg(p, "Title"), FontSize = 15, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = techTree?"1 1":"0.5 0.5", AnchorMax = techTree?"1 1":"0.5 0.5", OffsetMin = techTree?"-250 -105":"175 -295", OffsetMax = techTree?"-70 -67":"355 -258" } }, UiLayer(p), Entry);
-            CuiHelper.AddUi(p,ui);
+            entryDraws++;
+            CuiHelper.DestroyUi(p, Entry);
+            var ui = new CuiElementContainer();
+            bool techTree = UiLayer(p) == "TechTree";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = "0.095 0.095 0.088 0.90", Material = BlurPanel },
+                RectTransform =
+                {
+                    AnchorMin = techTree ? "1 1" : "0.5 0.5",
+                    AnchorMax = techTree ? "1 1" : "0.5 0.5",
+                    OffsetMin = techTree ? "-250 -105" : "175 -295",
+                    OffsetMax = techTree ? "-70 -67" : "355 -258"
+                }
+            }, UiLayer(p), Entry);
+            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, Entry);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" } }, Entry);
+            ui.Add(new CuiButton
+            {
+                Button = { Color = "0 0 0 0", Command = "m249forge.ui open" },
+                Text = { Text = Msg(p, "Title"), FontSize = 14, Align = TextAnchor.MiddleCenter, Color = UiGoldText },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "4 0", OffsetMax = "0 0" }
+            }, Entry);
+            CuiHelper.AddUi(p, ui);
         }
-        private static void Label(CuiElementContainer ui, string parent, string text, string min, string max, int size = 16, string color = "0.92 0.92 0.90 1") => ui.Add(new CuiLabel { Text = { Text = text, FontSize = size, Color = color, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = min, AnchorMax = max } },parent);
-        private static void Button(CuiElementContainer ui, string parent, string text, string command, string min, string max, string color = "0.25 0.43 0.25 1") => ui.Add(new CuiButton { Button = { Command = command, Color = color }, Text = { Text = text, FontSize = 16, Align = TextAnchor.MiddleCenter }, RectTransform = { AnchorMin = min, AnchorMax = max } },parent);
-        private static string Point(float x,float y) => x.ToString("0.###",CultureInfo.InvariantCulture)+" "+y.ToString("0.###",CultureInfo.InvariantCulture);
-        private void Icon(CuiElementContainer ui, string parent, Item item, string min, string max)
+
+        private static void Box(CuiElementContainer ui, string parent, string color, int x, int y, int w, int h, string name = null) =>
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = color },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent, name);
+
+        private static void Label(CuiElementContainer ui, string parent, string text, int x, int y, int w, int h, int size = 15, string color = UiTitle, TextAnchor align = TextAnchor.MiddleCenter) =>
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = text, FontSize = size, Color = color, Align = align },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent);
+
+        private static void Button(CuiElementContainer ui, string parent, string text, string command, int x, int y, int w, int h, string bg, string fg, int size = 14) =>
+            ui.Add(new CuiButton
+            {
+                Button = { Command = command, Color = bg },
+                Text = { Text = text, FontSize = size, Color = fg, Align = TextAnchor.MiddleCenter },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent);
+
+        private void IconPx(CuiElementContainer ui, string parent, Item item, int x, int y, int w, int h)
         {
-            ui.Add(new CuiElement { Parent = parent, Components = { new CuiImageComponent { ItemId = item.info.itemid, SkinId = item.skin }, new CuiRectTransformComponent { AnchorMin = min, AnchorMax = max } } });
+            ui.Add(new CuiElement
+            {
+                Parent = parent,
+                Components =
+                {
+                    new CuiImageComponent { ItemId = item.info.itemid, SkinId = item.skin },
+                    new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+                }
+            });
         }
+
         private void Draw(BasePlayer p, View v)
         {
-            if (!benches.TryGetValue(p.userID,out var b) || !BenchAccess(p,b)) { Close(p,true); return; }
-            var candidates = Inventory(p).Where(i => IsM2(i) && (Ordinary(i) || Bind(i,out _))).Take(30).ToList();
-            var main = candidates.FirstOrDefault(i => i.uid.Value == v.Selected) ?? candidates.FirstOrDefault(); v.Selected = main?.uid.Value ?? 0;
-            v.Page = Math.Max(0,Math.Min(v.Page,Math.Max(0,(candidates.Count-1)/6))); v.Token = Guid.NewGuid().ToString("N");
-            CuiHelper.DestroyUi(p,Panel); var ui = new CuiElementContainer();
-            ui.Add(new CuiPanel { Image = { Color = "0.095 0.105 0.10 0.98" }, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-330 -190", OffsetMax = "330 190" }, CursorEnabled = true },UiLayer(p),Panel);
-            Label(ui,Panel,Msg(p,"Title"),"0.03 0.88","0.35 0.98",20); Button(ui,Panel,"×","m249forge.ui close","0.92 0.88","0.99 0.98","0.15 0.16 0.15 1");
-            for (int n=0;n<6 && v.Page*6+n<candidates.Count;n++)
+            if (!benches.TryGetValue(p.userID, out var b) || !BenchAccess(p, b)) { Close(p, true); return; }
+            var candidates = Inventory(p).Where(i => IsM2(i) && (Ordinary(i) || Bind(i, out _))).Take(30).ToList();
+            var main = candidates.FirstOrDefault(i => i.uid.Value == v.Selected) ?? candidates.FirstOrDefault();
+            v.Selected = main?.uid.Value ?? 0;
+            v.Page = Math.Max(0, Math.Min(v.Page, Math.Max(0, (candidates.Count - 1) / 6)));
+            v.Token = Guid.NewGuid().ToString("N");
+
+            CuiHelper.DestroyUi(p, Panel);
+            var ui = new CuiElementContainer();
+
+            // Full-screen frosted blur backdrop (click outside to close)
+            ui.Add(new CuiPanel
             {
-                var item=candidates[v.Page*6+n];float x=.04f+n*.15f; string tile=Panel+".gun"+n;
-                ui.Add(new CuiPanel { Image={Color=item==main?"0.35 0.48 0.27 1":"0.18 0.19 0.18 1"},RectTransform={AnchorMin=Point(x,.64f),AnchorMax=Point(x+.13f,.85f)}},Panel,tile);
-                Icon(ui,tile,item,"0.05 0.1","0.95 0.95");
-                if(Bind(item,out var g))Label(ui,tile,Msg(p,"MultSuffix",Recipes[g.Level].Multiplier),"0 0","1 0.25",12);
-                Button(ui,tile,"","m249forge.ui select "+v.Token+" "+item.uid.Value,"0 0","1 1","0 0 0 0");
+                Image = { Color = UiBackdrop, Material = BlurBackdrop },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                CursorEnabled = true
+            }, UiLayer(p), Panel);
+
+            ui.Add(new CuiButton
+            {
+                Button = { Color = "0 0 0 0", Command = "m249forge.ui close" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                Text = { Text = string.Empty }
+            }, Panel);
+
+            // Centered 680x400 Native Rust Window
+            const string Win = Panel + ".Win";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBg, Material = BlurPanel },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-340 -200", OffsetMax = "340 200" }
+            }, Panel, Win);
+
+            // Header bar (50px)
+            Box(ui, Win, UiHeader, 0, 0, 680, 50);
+            Box(ui, Win, UiGoldBar, 0, 0, 680, 2);
+            Box(ui, Win, UiLine, 0, 50, 680, 1);
+            Label(ui, Win, Msg(p, "Title"), 20, 8, 420, 34, 18, UiTitle, TextAnchor.MiddleLeft);
+            Button(ui, Win, "×", "m249forge.ui close", 632, 11, 32, 28, UiRedSoft, UiRedText, 16);
+
+            // Weapon selector strip (y=64, h=86)
+            Box(ui, Win, UiWell, 20, 64, 640, 86);
+            if (candidates.Count > 6)
+            {
+                Button(ui, Win, "‹", "m249forge.ui page " + v.Token + " -1", 26, 72, 24, 70, UiBtn, UiTitle, 16);
+                Button(ui, Win, "›", "m249forge.ui page " + v.Token + " 1", 630, 72, 24, 70, UiBtn, UiTitle, 16);
             }
-            if(candidates.Count>6){Button(ui,Panel,"‹","m249forge.ui page "+v.Token+" -1","0.01 0.64","0.04 0.85");Button(ui,Panel,"›","m249forge.ui page "+v.Token+" 1","0.96 0.64","0.99 0.85");}
-            if(main==null){Label(ui,Panel,Msg(p,"NoGun"),"0.1 0.3","0.9 0.6");CuiHelper.AddUi(p,ui);return;}
-            int level=Bind(main,out var gun)?gun.Level:-1;int mult=level<0?1:Recipes[level].Multiplier;
-            Icon(ui,Panel,main,"0.08 0.30","0.27 0.57");Label(ui,Panel,Msg(p,"MultSuffix",mult),"0.29 0.37","0.42 0.52",24);
-            if(level==Recipes.Length-1){Label(ui,Panel,Msg(p,"MaxReached",mult),"0.5 0.33","0.9 0.57",22);CuiHelper.AddUi(p,ui);return;}
-            var recipe=Recipes[level+1];Label(ui,Panel,"→","0.43 0.37","0.54 0.52",26);Label(ui,Panel,Msg(p,"MultSuffix",recipe.Multiplier),"0.58 0.37","0.88 0.52",27);
-            ui.Add(new CuiPanel{Image={Color="0.45 0.68 0.29 1"},RectTransform={AnchorMin="0.58 0.32",AnchorMax="0.88 0.34"}},Panel);
-            int donors=Inventory(p).Count(i=>i!=main&&Ordinary(i)); bool coins=Balance(p.userID,out var balance)&&balance>=recipe.Coins;
-            Label(ui,Panel,"M249 × "+recipe.Guns,"0.05 0.09","0.31 0.22",17,donors>=recipe.Guns?"0.9 0.9 0.85 1":"0.95 0.45 0.33 1");
-            Label(ui,Panel,Msg(p,"Coins",recipe.Coins),"0.32 0.09","0.59 0.22",17,coins?"0.9 0.9 0.85 1":"0.95 0.45 0.33 1");
-            bool can=donors>=recipe.Guns&&coins&&!reviewAccounts.Contains(p.userID)&&!jobs.ContainsKey(p.userID);
-            Button(ui,Panel,Msg(p,"UpgradeButton"),can?"m249forge.ui upgrade "+v.Token:"","0.65 0.075","0.94 0.23",can?"0.29 0.48 0.25 1":"0.22 0.24 0.22 1");
-            CuiHelper.AddUi(p,ui);
+            for (int n = 0; n < 6 && v.Page * 6 + n < candidates.Count; n++)
+            {
+                var item = candidates[v.Page * 6 + n];
+                int tx = 58 + n * 95;
+                bool isSelected = item == main;
+                string tile = Panel + ".gun" + n;
+                Box(ui, Win, isSelected ? UiGold : UiCard, tx, 72, 87, 70, tile);
+                if (isSelected) Box(ui, tile, UiGoldBar, 0, 68, 87, 2);
+                IconPx(ui, tile, item, 15, 4, 57, 46);
+                if (Bind(item, out var g))
+                {
+                    Label(ui, tile, Msg(p, "MultSuffix", Recipes[g.Level].Multiplier), 0, 48, 87, 19, 11, isSelected ? UiGoldText : UiGreenText);
+                }
+                ui.Add(new CuiButton { Button = { Command = "m249forge.ui select " + v.Token + " " + item.uid.Value, Color = "0 0 0 0" }, Text = { Text = string.Empty }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" } }, tile);
+            }
+
+            if (main == null)
+            {
+                Box(ui, Win, UiCard, 20, 164, 640, 214);
+                Label(ui, Win, Msg(p, "NoGun"), 40, 240, 600, 60, 16, UiMuted);
+                CuiHelper.AddUi(p, ui);
+                return;
+            }
+
+            int level = Bind(main, out var gun) ? gun.Level : -1;
+            int mult = level < 0 ? 1 : Recipes[level].Multiplier;
+
+            // Center upgrade showcase card (y=164, h=124)
+            Box(ui, Win, UiCard, 20, 164, 640, 124);
+            Box(ui, Win, UiGreenBar, 20, 164, 3, 124);
+            Box(ui, Win, UiSlot, 40, 178, 120, 96);
+            IconPx(ui, Win, main, 50, 184, 100, 84);
+            Label(ui, Win, Msg(p, "MultSuffix", mult), 174, 200, 120, 52, 24, UiTitle);
+
+            if (level == Recipes.Length - 1)
+            {
+                Label(ui, Win, Msg(p, "MaxReached", mult), 310, 196, 330, 60, 20, UiGoldText);
+                CuiHelper.AddUi(p, ui);
+                return;
+            }
+
+            var recipe = Recipes[level + 1];
+            Label(ui, Win, "→", 300, 200, 56, 52, 26, UiMuted);
+            Label(ui, Win, Msg(p, "MultSuffix", recipe.Multiplier), 368, 196, 260, 48, 28, UiGreenText);
+            Box(ui, Win, UiGreenBar, 408, 250, 180, 3);
+
+            // Bottom cost & upgrade action bar (y=302, h=76)
+            int donors = Inventory(p).Count(i => i != main && Ordinary(i));
+            bool coins = Balance(p.userID, out var balance) && balance >= recipe.Coins;
+            bool enoughDonors = donors >= recipe.Guns;
+
+            Box(ui, Win, UiWell, 20, 302, 200, 76);
+            Box(ui, Win, enoughDonors ? UiGreenBar : "0.66 0.23 0.16 1", 20, 302, 3, 76);
+            Label(ui, Win, "M249 × " + recipe.Guns, 32, 312, 178, 30, 16, enoughDonors ? UiTitle : UiRedText, TextAnchor.MiddleLeft);
+            Label(ui, Win, $"{donors} / {recipe.Guns}", 32, 344, 178, 22, 12, enoughDonors ? UiGreenText : UiRedText, TextAnchor.MiddleLeft);
+
+            Box(ui, Win, UiWell, 232, 302, 212, 76);
+            Box(ui, Win, coins ? UiGoldBar : "0.66 0.23 0.16 1", 232, 302, 3, 76);
+            Label(ui, Win, Msg(p, "Coins", recipe.Coins), 244, 322, 190, 36, 16, coins ? UiGoldText : UiRedText, TextAnchor.MiddleLeft);
+
+            bool can = enoughDonors && coins && !reviewAccounts.Contains(p.userID) && !jobs.ContainsKey(p.userID);
+            Button(ui, Win, Msg(p, "UpgradeButton"), can ? "m249forge.ui upgrade " + v.Token : "",
+                456, 302, 204, 76, can ? UiGreen : UiBtnMuted, can ? UiGreenText : UiMuted, 16);
+            CuiHelper.AddUi(p, ui);
         }
+
         private void DrawBusy(BasePlayer p)
         {
-            CuiHelper.DestroyUi(p,Panel);var ui=new CuiElementContainer();
-            ui.Add(new CuiPanel{Image={Color="0.095 0.105 0.10 0.98"},RectTransform={AnchorMin="0.5 0.5",AnchorMax="0.5 0.5",OffsetMin="-240 -90",OffsetMax="240 90"},CursorEnabled=true},UiLayer(p),Panel);
-            Label(ui,Panel,Msg(p,"Forging"),"0.1 0.25","0.9 0.75",22);
-            Button(ui,Panel,"×","m249forge.ui close","0.9 0.75","0.99 0.98","0.15 0.16 0.15 1");CuiHelper.AddUi(p,ui);
+            CuiHelper.DestroyUi(p, Panel);
+            var ui = new CuiElementContainer();
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBackdrop, Material = BlurBackdrop },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                CursorEnabled = true
+            }, UiLayer(p), Panel);
+            const string Win = Panel + ".Win";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBg, Material = BlurPanel },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-240 -85", OffsetMax = "240 85" }
+            }, Panel, Win);
+            Box(ui, Win, UiGoldBar, 0, 0, 480, 2);
+            Label(ui, Win, Msg(p, "Forging"), 24, 52, 432, 76, 20, UiGoldText);
+            Button(ui, Win, "×", "m249forge.ui close", 436, 12, 32, 28, UiRedSoft, UiRedText, 16);
+            CuiHelper.AddUi(p, ui);
         }
         [ConsoleCommand("m249forge.ui")]
         private void Ui(ConsoleSystem.Arg arg)

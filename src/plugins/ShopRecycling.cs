@@ -969,6 +969,26 @@ namespace Oxide.Plugins
 
         #region UI (Inventory Button & Preview Modal)
 
+        private const string BlurBackdrop = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
+        private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
+        private const string UiBackdrop = "0.06 0.06 0.055 0.72";
+        private const string UiBg = "0.115 0.115 0.108 0.96";
+        private const string UiHeader = "0.082 0.082 0.077 0.98";
+        private const string UiRowA = "0.148 0.148 0.138 0.90";
+        private const string UiRowB = "0.125 0.125 0.118 0.78";
+        private const string UiWell = "0.085 0.085 0.080 0.95";
+        private const string UiLine = "0.28 0.28 0.26 0.45";
+        private const string UiGreen = "0.33 0.45 0.19 0.96";
+        private const string UiGreenBar = "0.46 0.62 0.24 1";
+        private const string UiGreenText = "0.88 0.96 0.74 1";
+        private const string UiGoldText = "0.95 0.84 0.56 1";
+        private const string UiBtn = "0.22 0.22 0.205 0.95";
+        private const string UiRedSoft = "0.33 0.15 0.13 0.94";
+        private const string UiRedText = "0.98 0.84 0.80 1";
+        private const string UiTitle = "0.95 0.94 0.90 1";
+        private const string UiText = "0.84 0.83 0.80 1";
+        private const string UiMuted = "0.58 0.58 0.55 1";
+
         private void ShowPreview(BasePlayer player)
         {
             string accessError = CheckPlayer(player);
@@ -996,76 +1016,142 @@ namespace Oxide.Plugins
                 ExpiresUtc = DateTime.UtcNow.AddSeconds(settings.PreviewSeconds)
             };
 
-            var body = new StringBuilder();
-            body.Append(Msg("PreviewTitle", player)).Append("\n\n");
-            foreach (SaleLine line in lines)
-            {
-                string lineTotal = (line.Amount * line.UnitPrice).ToString("0.####", CultureInfo.InvariantCulture);
-                body.Append(Msg("PreviewLine", player, line.DisplayName, line.Amount, lineTotal)).Append('\n');
-            }
-            body.Append('\n').Append(Msg("PreviewTotal", player, total.ToString("0.00", CultureInfo.InvariantCulture)));
-            if (skipped > 0)
-            {
-                body.Append('\n').Append(Msg("PreviewSkipped", player, skipped));
-            }
-
             var ui = new CuiElementContainer();
+
+            // Full-screen frosted blur backdrop (click outside cancels)
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.08 0.10 0.13 0.98" },
-                RectTransform = { AnchorMin = "0.22 0.16", AnchorMax = "0.78 0.87" },
+                Image = { Color = UiBackdrop, Material = BlurBackdrop },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
                 CursorEnabled = true
             }, "Overlay", PreviewUi);
 
-            ui.Add(new CuiLabel
+            ui.Add(new CuiButton
             {
-                Text =
-                {
-                    Text = body.ToString(),
-                    FontSize = lines.Count > 18 ? 12 : 15,
-                    Align = TextAnchor.UpperLeft,
-                    Color = "1 1 1 1"
-                },
-                RectTransform = { AnchorMin = "0.04 0.15", AnchorMax = "0.96 0.96" }
+                Button = { Color = "0 0 0 0", Command = "shop.recycle.cancel", Close = PreviewUi },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" },
+                Text = { Text = string.Empty }
             }, PreviewUi);
+
+            // Centered 680x540 Native Rust Window
+            const string Win = PreviewUi + ".Win";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBg, Material = BlurPanel },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-340 -270", OffsetMax = "340 270" }
+            }, PreviewUi, Win);
+
+            // Header bar (52px)
+            AddRecycleBox(ui, Win, UiHeader, 0, 0, 680, 52);
+            AddRecycleBox(ui, Win, UiGreenBar, 0, 0, 680, 2);
+            AddRecycleBox(ui, Win, UiLine, 0, 52, 680, 1);
+            AddRecycleText(ui, Win, Msg("PreviewTitle", player), 17, 20, 9, 560, 34, TextAnchor.MiddleLeft, UiTitle);
+            ui.Add(new CuiButton
+            {
+                Button = { Command = "shop.recycle.cancel", Close = PreviewUi, Color = UiRedSoft },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "632 -40", OffsetMax = "664 -12" },
+                Text = { Text = "×", FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiRedText }
+            }, Win);
+
+            // Scrollable zebra-striped item manifest (y=66, h=338)
+            const int rowH = 38;
+            int contentH = Math.Max(336, lines.Count * rowH);
+            string scroll = PreviewUi + ".Scroll";
+            ui.Add(new CuiElement
+            {
+                Name = scroll,
+                Parent = Win,
+                Components =
+                {
+                    new CuiImageComponent { Color = UiWell },
+                    new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "20 -404", OffsetMax = "660 -66" },
+                    new CuiScrollViewComponent
+                    {
+                        Vertical = true,
+                        Horizontal = false,
+                        MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped,
+                        Elasticity = 0f,
+                        Inertia = true,
+                        DecelerationRate = 0.15f,
+                        ScrollSensitivity = 24f,
+                        VerticalNormalizedPosition = 1f,
+                        ContentTransform = new CuiRectTransform { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -" + contentH, OffsetMax = "-10 0", Pivot = "0.5 1" },
+                        VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 7, HandleColor = "0.46 0.62 0.24 0.85", TrackColor = "0.06 0.06 0.06 0.8" }
+                    }
+                }
+            });
+
+            for (int i = 0; i < lines.Count; i++)
+            {
+                SaleLine line = lines[i];
+                int ry = i * rowH;
+                string lineTotal = (line.Amount * line.UnitPrice).ToString("0.####", CultureInfo.InvariantCulture);
+
+                AddRecycleBox(ui, scroll, i % 2 == 0 ? UiRowA : UiRowB, 0, ry, 630, rowH - 2);
+                ItemDefinition def = ItemManager.FindItemDefinition(line.Shortname);
+                if (def != null)
+                {
+                    ui.Add(new CuiElement
+                    {
+                        Name = CuiHelper.GetGuid(),
+                        Parent = scroll,
+                        Components =
+                        {
+                            new CuiImageComponent { ItemId = def.itemid, SkinId = line.Item != null ? line.Item.skin : 0UL },
+                            new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"10 {-(ry + 32)}", OffsetMax = $"38 {-(ry + 4)}" }
+                        }
+                    });
+                }
+                AddRecycleText(ui, scroll, line.DisplayName, 13, 48, ry, 340, rowH - 2, TextAnchor.MiddleLeft, UiTitle);
+                AddRecycleText(ui, scroll, "×" + line.Amount.ToString("N0", CultureInfo.InvariantCulture), 12, 394, ry, 96, rowH - 2, TextAnchor.MiddleRight, UiMuted);
+                AddRecycleText(ui, scroll, "+" + lineTotal, 13, 498, ry, 118, rowH - 2, TextAnchor.MiddleRight, UiGoldText);
+            }
+
+            // Summary well (y=414, h=48)
+            AddRecycleBox(ui, Win, UiWell, 20, 414, 640, 48);
+            AddRecycleBox(ui, Win, UiGreenBar, 20, 414, 3, 48);
+            AddRecycleText(ui, Win, Msg("PreviewTotal", player, total.ToString("0.00", CultureInfo.InvariantCulture)),
+                15, 34, 416, 400, 26, TextAnchor.MiddleLeft, UiGoldText);
+            if (skipped > 0)
+            {
+                AddRecycleText(ui, Win, Msg("PreviewSkipped", player, skipped), 11, 34, 440, 610, 20, TextAnchor.MiddleLeft, UiMuted);
+            }
+
+            // Footer action buttons (y=474, h=46)
+            ui.Add(new CuiButton
+            {
+                Button = { Command = "shop.recycle.confirm " + token, Color = UiGreen },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "20 -520", OffsetMax = "456 -474" },
+                Text = { Text = Msg("Confirm", player, total.ToString("0.00", CultureInfo.InvariantCulture)), FontSize = 15, Align = TextAnchor.MiddleCenter, Color = UiGreenText }
+            }, Win);
 
             ui.Add(new CuiButton
             {
-                Button =
-                {
-                    Command = "shop.recycle.confirm " + token,
-                    Color = "0.18 0.5 0.25 1"
-                },
-                RectTransform = { AnchorMin = "0.1 0.03", AnchorMax = "0.63 0.11" },
-                Text =
-                {
-                    Text = Msg("Confirm", player, total.ToString("0.00", CultureInfo.InvariantCulture)),
-                    FontSize = 16,
-                    Align = TextAnchor.MiddleCenter,
-                    Color = "1 1 1 1"
-                }
-            }, PreviewUi);
-
-            ui.Add(new CuiButton
-            {
-                Button =
-                {
-                    Command = "shop.recycle.cancel",
-                    Close = PreviewUi,
-                    Color = "0.4 0.2 0.2 1"
-                },
-                RectTransform = { AnchorMin = "0.68 0.03", AnchorMax = "0.9 0.11" },
-                Text =
-                {
-                    Text = Msg("Cancel", player),
-                    FontSize = 16,
-                    Align = TextAnchor.MiddleCenter,
-                    Color = "1 1 1 1"
-                }
-            }, PreviewUi);
+                Button = { Command = "shop.recycle.cancel", Close = PreviewUi, Color = UiBtn },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "468 -520", OffsetMax = "660 -474" },
+                Text = { Text = Msg("Cancel", player), FontSize = 14, Align = TextAnchor.MiddleCenter, Color = UiText }
+            }, Win);
 
             CuiHelper.DestroyUi(player, PreviewUi);
             CuiHelper.AddUi(player, ui);
+        }
+
+        private static void AddRecycleBox(CuiElementContainer ui, string parent, string color, int x, int y, int w, int h)
+        {
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = color },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent);
+        }
+
+        private static void AddRecycleText(CuiElementContainer ui, string parent, string text, int size, int x, int y, int w, int h, TextAnchor align, string color)
+        {
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = text, FontSize = size, Align = align, Color = color },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent);
         }
 
         private void QueueButtonRefresh(ulong userId)
@@ -1147,28 +1233,25 @@ namespace Oxide.Plugins
 
             ButtonConfig btn = settings.InventoryButton;
             var ui = new CuiElementContainer();
-            ui.Add(new CuiButton
+            ui.Add(new CuiPanel
             {
-                Button =
-                {
-                    Command = "shop.recycle",
-                    Color = btn.Color
-                },
+                Image = { Color = "0.095 0.095 0.088 0.90", Material = BlurPanel },
                 RectTransform =
                 {
                     AnchorMin = btn.AnchorMin,
                     AnchorMax = btn.AnchorMax,
                     OffsetMin = btn.OffsetMin,
                     OffsetMax = btn.OffsetMax
-                },
-                Text =
-                {
-                    Text = Msg("InventoryButton", player),
-                    FontSize = btn.FontSize,
-                    Align = TextAnchor.MiddleCenter,
-                    Color = "1 1 1 1"
                 }
             }, "Inventory", ButtonUi);
+            ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, ButtonUi);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" } }, ButtonUi);
+            ui.Add(new CuiButton
+            {
+                Button = { Command = "shop.recycle", Color = "0 0 0 0" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "4 0", OffsetMax = "0 0" },
+                Text = { Text = Msg("InventoryButton", player), FontSize = btn.FontSize, Align = TextAnchor.MiddleCenter, Color = UiGreenText }
+            }, ButtonUi);
 
             CuiHelper.DestroyUi(player, ButtonUi);
             CuiHelper.AddUi(player, ui);

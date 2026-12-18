@@ -2451,13 +2451,23 @@ namespace Oxide.Plugins
                 var ui = new CuiElementContainer();
                 ui.Add(new CuiPanel
                 {
-                    Image = { Color = "0.08 0.12 0.16 0.85" },
-                    RectTransform = { AnchorMin = "0.32 0.93", AnchorMax = "0.68 0.985" }
+                    Image = { Color = "0.095 0.095 0.088 0.86", Material = "assets/content/ui/uibackgroundblur.mat" },
+                    RectTransform = { AnchorMin = "0.5 1", AnchorMax = "0.5 1", OffsetMin = "-230 -44", OffsetMax = "230 -10" }
                 }, "Hud", HudUi);
+                ui.Add(new CuiPanel
+                {
+                    Image = { Color = "0.80 0.60 0.26 0.95" },
+                    RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" }
+                }, HudUi);
+                ui.Add(new CuiPanel
+                {
+                    Image = { Color = "0.28 0.28 0.26 0.45" },
+                    RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" }
+                }, HudUi);
                 ui.Add(new CuiLabel
                 {
-                    Text = { Text = text, FontSize = 13, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" },
-                    RectTransform = { AnchorMin = "0.02 0.05", AnchorMax = "0.98 0.95" }
+                    Text = { Text = text, FontSize = 12, Align = TextAnchor.MiddleCenter, Color = "0.95 0.94 0.90 1" },
+                    RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "8 0", OffsetMax = "-6 0" }
                 }, HudUi);
 
                 CuiHelper.DestroyUi(p, HudUi);

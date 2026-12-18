@@ -918,6 +918,25 @@ namespace Oxide.Plugins
 
         #region CUI Rendering
 
+        private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
+        private const string UiBg = "0.115 0.115 0.108 0.95";
+        private const string UiHeader = "0.082 0.082 0.077 0.98";
+        private const string UiCard = "0.155 0.155 0.145 0.94";
+        private const string UiWell = "0.085 0.085 0.080 0.95";
+        private const string UiLine = "0.28 0.28 0.26 0.45";
+        private const string UiGreen = "0.33 0.45 0.19 0.96";
+        private const string UiGreenText = "0.88 0.96 0.74 1";
+        private const string UiBlue = "0.18 0.31 0.41 0.96";
+        private const string UiBlueText = "0.76 0.90 0.99 1";
+        private const string UiGold = "0.34 0.27 0.14 0.96";
+        private const string UiGoldBar = "0.80 0.60 0.26 1";
+        private const string UiGoldText = "0.95 0.84 0.56 1";
+        private const string UiBtn = "0.22 0.22 0.205 0.95";
+        private const string UiBtnMuted = "0.16 0.16 0.15 0.82";
+        private const string UiTitle = "0.95 0.94 0.90 1";
+        private const string UiText = "0.84 0.83 0.80 1";
+        private const string UiMuted = "0.58 0.58 0.55 1";
+
         private void RenderPanel(BasePlayer player, PlayerUiState state)
         {
             if (player == null || !player.IsConnected || state == null) return;
@@ -927,12 +946,19 @@ namespace Oxide.Plugins
 
             if (state.Collapsed)
             {
+                container.Add(new CuiPanel
+                {
+                    Image = { Color = "0.095 0.095 0.088 0.88", Material = BlurPanel },
+                    RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "18 -60", OffsetMax = "194 -24" }
+                }, "Overlay", PanelName);
+                AddTcBox(container, PanelName, UiGoldBar, 0, 0, 3, 36);
+                AddTcBox(container, PanelName, UiLine, 0, 35, 176, 1);
                 container.Add(new CuiButton
                 {
-                    Button = { Color = "0.08 0.12 0.16 0.94", Command = "tcbatchupgrade.toggle" },
-                    RectTransform = { AnchorMin = "0.02 0.86", AnchorMax = "0.20 0.92" },
-                    Text = { Text = Msg(player, "Expand"), FontSize = 14, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" }
-                }, "Overlay", PanelName);
+                    Button = { Color = "0 0 0 0", Command = "tcbatchupgrade.toggle" },
+                    RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "4 0", OffsetMax = "0 0" },
+                    Text = { Text = Msg(player, "Expand"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = UiTitle }
+                }, PanelName);
                 CuiHelper.AddUi(player, container);
                 return;
             }
@@ -941,144 +967,149 @@ namespace Oxide.Plugins
             bool showColours = containerGrade && state.HasSelection && state.SelectedSkin == ContainerSkinId;
             bool zh = IsChinese(player);
 
-            container.Add(new CuiPanel
-            {
-                Image = { Color = "0.08 0.12 0.16 0.94" },
-                RectTransform = { AnchorMin = containerGrade ? "0.02 0.32" : "0.02 0.50", AnchorMax = "0.315 0.92" },
-                CursorEnabled = true
-            }, "Overlay", PanelName);
-
-            container.Add(new CuiLabel
-            {
-                Text = { Text = Msg(player, "MaintenanceTitle"), FontSize = 16, Align = TextAnchor.MiddleLeft, Color = "1 1 1 1" },
-                RectTransform = { AnchorMin = "0.02 0.86", AnchorMax = "0.80 0.98" }
-            }, PanelName);
-
-            container.Add(new CuiButton
-            {
-                Button = { Color = "0.24 0.32 0.38 1", Command = "tcbatchupgrade.toggle" },
-                RectTransform = { AnchorMin = "0.82 0.88", AnchorMax = "0.98 0.97" },
-                Text = { Text = Msg(player, "Collapse"), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" }
-            }, PanelName);
-
-            // 4 Grade buttons
-            string[] gradeKeys = { "Wood", "Stone", "Metal", "Armored" };
-            for (int g = 1; g <= 4; g++)
-            {
-                float left = 0.03f + (g - 1) * 0.245f;
-                string color = state.SelectedGrade == g ? "0.36 0.55 0.42 1" : "0.20 0.42 0.35 1";
-                container.Add(new CuiButton
-                {
-                    Button = { Color = color, Command = "tcbatchupgrade.grade " + g },
-                    RectTransform = { AnchorMin = $"{left:0.###} 0.72", AnchorMax = $"{left + 0.23f:0.###} 0.84" },
-                    Text = { Text = Msg(player, gradeKeys[g - 1]), FontSize = 16, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" }
-                }, PanelName);
-            }
-
-            // Skin grid (Default + configured skins for selected grade)
             var skinList = new List<SkinOption> { new SkinOption { Id = 0UL, Name = Msg(player, "Vanilla"), NameZh = Msg(player, "Vanilla") } };
             if (settings.Skins.TryGetValue(state.SelectedGrade.ToString(CultureInfo.InvariantCulture), out List<SkinOption> cfgSkins) && cfgSkins != null)
             {
                 skinList.AddRange(cfgSkins);
             }
 
-            float skinHeight = containerGrade ? 0.08f : 0.14f;
-            float skinTopBase = containerGrade ? 0.70f : 0.68f;
+            int skinRows = skinList.Count > 4 ? 2 : 1;
+            int y = 0;
+            int headerH = 42;
+            y += headerH + 10; // grades start at 52
+            int gradeY = y;
+            y += 34 + 10; // skins start at 96
+            int skinY = y;
+            int skinH = 40;
+            y += skinRows * (skinH + 6) + 4;
+            int colourY = y;
+            if (showColours)
+            {
+                y += 24 + 4 * 28 + 10;
+            }
+            int noticeY = y;
+            int noticeH = 38;
+            y += noticeH + 10;
+            int action1Y = y;
+            y += 36 + 8;
+            int action2Y = y;
+            y += 34 + 14;
+            int totalH = y;
+
+            container.Add(new CuiPanel
+            {
+                Image = { Color = UiBg, Material = BlurPanel },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"18 -{22 + totalH}", OffsetMax = "394 -22" },
+                CursorEnabled = true
+            }, "Overlay", PanelName);
+
+            // Header bar (376x42)
+            AddTcBox(container, PanelName, UiHeader, 0, 0, 376, headerH);
+            AddTcBox(container, PanelName, UiGoldBar, 0, 0, 376, 2);
+            AddTcBox(container, PanelName, UiLine, 0, headerH, 376, 1);
+            AddTcText(container, PanelName, Msg(player, "MaintenanceTitle"), 14, 14, 6, 276, 30, TextAnchor.MiddleLeft, UiTitle);
+            AddTcBtn(container, PanelName, Msg(player, "Collapse"), "tcbatchupgrade.toggle", 302, 8, 62, 26, UiBtn, UiText, 11);
+
+            // 4 Grade tabs
+            string[] gradeKeys = { "Wood", "Stone", "Metal", "Armored" };
+            for (int g = 1; g <= 4; g++)
+            {
+                int gx = 12 + (g - 1) * 89;
+                bool active = state.SelectedGrade == g;
+                AddTcBtn(container, PanelName, Msg(player, gradeKeys[g - 1]), "tcbatchupgrade.grade " + g,
+                    gx, gradeY, 84, 34, active ? UiGreen : UiCard, active ? UiGreenText : UiText, 13);
+                if (active)
+                {
+                    AddTcBox(container, PanelName, "0.46 0.62 0.24 1", gx, gradeY + 32, 84, 2);
+                }
+            }
+
+            // Skin selector grid (4 cols x 1-2 rows)
             for (int i = 0; i < skinList.Count && i < 8; i++)
             {
                 SkinOption opt = skinList[i];
                 int row = i / 4;
                 int col = i % 4;
-                float left = 0.03f + col * 0.245f;
-                float top = skinTopBase - row * 0.16f;
-                float bottom = top - skinHeight;
+                int sx = 12 + col * 89;
+                int sy = skinY + row * (skinH + 6);
 
                 bool owned = PlayerOwnsSkin(player, opt.Id);
                 bool selected = state.HasSelection && state.SelectedSkin == opt.Id;
-                string btnColor = selected ? "0.52 0.48 0.24 1" : (owned ? "0.32 0.38 0.54 1" : "0.25 0.25 0.25 1");
+                string bg = selected ? UiGold : (owned ? UiBtn : UiBtnMuted);
+                string fg = selected ? UiGoldText : (owned ? UiTitle : UiMuted);
                 string label = zh && !string.IsNullOrEmpty(opt.NameZh) ? opt.NameZh : opt.Name;
                 if (!owned) label += "\n(" + Msg(player, "Locked") + ")";
 
-                container.Add(new CuiButton
+                AddTcBtn(container, PanelName, label, $"tcbatchupgrade.select {state.SelectedGrade} {opt.Id}", sx, sy, 84, skinH, bg, fg, 11);
+                if (selected)
                 {
-                    Button = { Color = btnColor, Command = $"tcbatchupgrade.select {state.SelectedGrade} {opt.Id}" },
-                    RectTransform = { AnchorMin = $"{left:0.###} {bottom:0.###}", AnchorMax = $"{left + 0.23f:0.###} {top:0.###}" },
-                    Text = { Text = label, FontSize = 11, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" }
-                }, PanelName);
+                    AddTcBox(container, PanelName, UiGoldBar, sx, sy + skinH - 2, 84, 2);
+                }
             }
 
             // Shipping Container 16-colour picker
             if (showColours)
             {
-                container.Add(new CuiLabel
-                {
-                    Text = { Text = Msg(player, "ContainerColour"), FontSize = 11, Align = TextAnchor.MiddleLeft, Color = "0.9 0.9 0.9 1" },
-                    RectTransform = { AnchorMin = "0.03 0.56", AnchorMax = "0.48 0.60" }
-                }, PanelName);
-
-                container.Add(new CuiButton
-                {
-                    Button = { Color = state.SelectedColour == 0U ? "0.36 0.55 0.42 1" : "0.30 0.38 0.57 1", Command = "tcbatchupgrade.colour 0" },
-                    RectTransform = { AnchorMin = "0.52 0.56", AnchorMax = "0.97 0.60" },
-                    Text = { Text = Msg(player, "RandomColour"), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" }
-                }, PanelName);
+                AddTcText(container, PanelName, Msg(player, "ContainerColour"), 11, 12, colourY, 170, 20, TextAnchor.MiddleLeft, UiMuted);
+                bool randActive = state.SelectedColour == 0U;
+                AddTcBtn(container, PanelName, Msg(player, "RandomColour"), "tcbatchupgrade.colour 0",
+                    190, colourY - 1, 174, 22, randActive ? UiGreen : UiBtn, randActive ? UiGreenText : UiText, 11);
 
                 for (int i = 0; i < ContainerColours.Length; i++)
                 {
                     ColourInfo c = ContainerColours[i];
                     int row = i / 4;
                     int col = i % 4;
-                    float left = 0.03f + col * 0.245f;
-                    float top = 0.54f - row * 0.055f;
+                    int cx = 12 + col * 89;
+                    int cy = colourY + 26 + row * 28;
                     string label = (state.SelectedColour == c.Id ? "✓ " : string.Empty) + (zh ? c.Zh : c.En);
-
-                    container.Add(new CuiButton
-                    {
-                        Button = { Color = c.Rgba, Command = "tcbatchupgrade.colour " + c.Id },
-                        RectTransform = { AnchorMin = $"{left:0.###} {top - 0.05f:0.###}", AnchorMax = $"{left + 0.23f:0.###} {top:0.###}" },
-                        Text = { Text = label, FontSize = 10, Align = TextAnchor.MiddleCenter, Color = c.LightText ? "1 1 1 1" : "0.08 0.08 0.08 1" }
-                    }, PanelName);
+                    AddTcBtn(container, PanelName, label, "tcbatchupgrade.colour " + c.Id,
+                        cx, cy, 84, 24, c.Rgba, c.LightText ? "1 1 1 1" : "0.08 0.08 0.08 1", 10);
                 }
             }
 
-            // Status / notice label
-            container.Add(new CuiLabel
-            {
-                Text = { Text = state.Notice ?? Msg(player, "ChooseAction"), FontSize = 11, Align = TextAnchor.MiddleLeft, Color = "0.95 0.90 0.72 1" },
-                RectTransform = { AnchorMin = containerGrade ? "0.03 0.22" : "0.03 0.24", AnchorMax = containerGrade ? "0.97 0.32" : "0.97 0.39" }
-            }, PanelName);
+            // Status / notice well
+            AddTcBox(container, PanelName, UiWell, 12, noticeY, 352, noticeH);
+            AddTcBox(container, PanelName, UiGoldBar, 12, noticeY, 2, noticeH);
+            AddTcText(container, PanelName, state.Notice ?? Msg(player, "ChooseAction"), 11, 20, noticeY + 2, 336, noticeH - 4, TextAnchor.MiddleLeft, UiGoldText);
 
-            // Action buttons
-            string actionTop = containerGrade ? "0.21" : "0.23";
-            container.Add(new CuiButton
-            {
-                Button = { Color = "0.20 0.48 0.34 1", Command = "tcbatchupgrade.run upgrade" },
-                RectTransform = { AnchorMin = "0.03 0.12", AnchorMax = "0.48 " + actionTop },
-                Text = { Text = Msg(player, "UpgradeButton"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" }
-            }, PanelName);
+            // Primary action buttons
+            AddTcBtn(container, PanelName, Msg(player, "UpgradeButton"), "tcbatchupgrade.run upgrade", 12, action1Y, 172, 36, UiGreen, UiGreenText, 12);
+            AddTcBtn(container, PanelName, Msg(player, "ReskinButton"), "tcbatchupgrade.run skin", 192, action1Y, 172, 36, UiBlue, UiBlueText, 12);
 
-            container.Add(new CuiButton
-            {
-                Button = { Color = "0.30 0.38 0.57 1", Command = "tcbatchupgrade.run skin" },
-                RectTransform = { AnchorMin = "0.52 0.12", AnchorMax = "0.97 " + actionTop },
-                Text = { Text = Msg(player, "ReskinButton"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" }
-            }, PanelName);
-
-            container.Add(new CuiButton
-            {
-                Button = { Color = "0.45 0.34 0.17 1", Command = "tcbatchupgrade.run repair" },
-                RectTransform = { AnchorMin = "0.03 0.02", AnchorMax = "0.69 0.10" },
-                Text = { Text = Msg(player, "RepairButton"), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" }
-            }, PanelName);
-
-            container.Add(new CuiButton
-            {
-                Button = { Color = "0.24 0.32 0.38 1", Command = "tcbatchupgrade.run repairquote" },
-                RectTransform = { AnchorMin = "0.72 0.02", AnchorMax = "0.97 0.10" },
-                Text = { Text = Msg(player, "RepairQuoteButton"), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = "1 1 1 1" }
-            }, PanelName);
+            // Repair buttons
+            AddTcBtn(container, PanelName, Msg(player, "RepairButton"), "tcbatchupgrade.run repair", 12, action2Y, 244, 34, UiGold, UiGoldText, 11);
+            AddTcBtn(container, PanelName, Msg(player, "RepairQuoteButton"), "tcbatchupgrade.run repairquote", 264, action2Y, 100, 34, UiBtn, UiText, 11);
 
             CuiHelper.AddUi(player, container);
+        }
+
+        private static void AddTcBox(CuiElementContainer ui, string parent, string color, int x, int y, int w, int h)
+        {
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = color },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent);
+        }
+
+        private static void AddTcText(CuiElementContainer ui, string parent, string text, int size, int x, int y, int w, int h, TextAnchor align, string color)
+        {
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = text, FontSize = size, Align = align, Color = color },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" }
+            }, parent);
+        }
+
+        private static void AddTcBtn(CuiElementContainer ui, string parent, string text, string command, int x, int y, int w, int h, string bg, string fg, int size)
+        {
+            ui.Add(new CuiButton
+            {
+                Button = { Color = bg, Command = command },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"{x} {-(y + h)}", OffsetMax = $"{x + w} {-y}" },
+                Text = { Text = text, FontSize = size, Align = TextAnchor.MiddleCenter, Color = fg }
+            }, parent);
         }
 
         #endregion
