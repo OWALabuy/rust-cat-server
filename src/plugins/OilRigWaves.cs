@@ -518,19 +518,19 @@ namespace Oxide.Plugins
                 ["ErrCrateDuplicate"] = "Duplicate main crates detected; contact staff",
                 ["ErrCrateActive"] = "Main locked crate is already hacking or unlocked",
                 ["ErrLeftovers"] = "Residual heavies or CH47 still on the rig — clear them first (card kept).",
-                ["CardSwiped"] = "[Ministry of Peace] {0} Oil Rig clearance active! Trigger the main crate within {1}m to draw out heavy hostiles.",
+                ["CardSwiped"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Oil Rig clearance active! Trigger the main crate within {1}m to draw out heavy hostiles.",
                 ["CrateLockedWait"] = "Bonus crates unlock once every wave lands.",
                 ["MainCrateBattle"] = "Waves active — crates unlock automatically after the final drop.",
                 ["MainCrateOpen"] = "Main crate is already unlocked.",
                 ["MembersOnlyTrigger"] = "Only locked team members on the rig can trigger the crate.",
                 ["ErrNativeConflict"] = "Vanilla heavies or CH47 active on the rig — try again shortly.",
-                ["WavesStarted"] = "[Ministry of Peace] {0} Oil Rig assault live: {1} hostile waves of {2} heavies inbound; first CH47 arrives in {3}s.",
-                ["LootWarning"] = "[Ministry of Peace] Only {0}s left to clear Oil Rig crates.",
-                ["AllWavesLanded"] = "[Ministry of Peace] All {0} waves deployed—every locked crate is open! {1}m collection window starts on first loot.",
+                ["WavesStarted"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Oil Rig assault live: {1} hostile waves of {2} heavies inbound; first CH47 arrives in {3}s.",
+                ["LootWarning"] = "<color=#F28C52>[Ministry of Peace]</color> Only {0}s left to clear Oil Rig crates.",
+                ["AllWavesLanded"] = "<color=#F28C52>[Ministry of Peace]</color> All {0} waves deployed—every locked crate is open! {1}m collection window starts on first loot.",
                 ["LootTimerStarted"] = "Loot timer started ({0}m). Empty all crates to finish early.",
-                ["RunFinished"] = "[Ministry of Peace] Oil Rig operation closed: {0}.",
+                ["RunFinished"] = "<color=#F28C52>[Ministry of Peace]</color> Oil Rig operation closed: {0}.",
                 ["RefundNote"] = " (card refunded; run /oilrig claim if bag is full)",
-                ["RunCancelled"] = "[Ministry of Peace] Oil Rig operation aborted: {0}{1}.",
+                ["RunCancelled"] = "<color=#F28C52>[Ministry of Peace]</color> Oil Rig operation aborted: {0}{1}.",
                 ["EndWipe"] = "map wipe",
                 ["EndReload"] = "plugin reload",
                 ["EndNotActivated"] = "main crate wasn't triggered within 20m",
@@ -583,19 +583,19 @@ namespace Oxide.Plugins
                 ["ErrCrateDuplicate"] = "检测到重复主箱，请联系管理员处理",
                 ["ErrCrateActive"] = "油井主密码箱已在破解或已解锁",
                 ["ErrLeftovers"] = "油井还有残留重装或 CH47，清完再刷（未扣卡）。",
-                ["CardSwiped"] = "[和平部] {0} 油井战区通行令已生效！请在 {1} 分钟内启动主密码箱，引出敌方重装增援。",
+                ["CardSwiped"] = "<color=#F28C52>[和平部]</color> {0} 油井战区通行令已生效！请在 {1} 分钟内启动主密码箱，引出敌方重装增援。",
                 ["CrateLockedWait"] = "所有增援波次送达后箱子会自动解锁。",
                 ["MainCrateBattle"] = "活动已开打，全部波次抵达后自动解锁所有箱子。",
                 ["MainCrateOpen"] = "主密码箱已解锁，直接开舔。",
                 ["MembersOnlyTrigger"] = "只有本场锁定队员在油井上才能摸主箱。",
                 ["ErrNativeConflict"] = "油井有原生重装或运输机冲突，稍后再试。",
-                ["WavesStarted"] = "[和平部] {0}油井清剿打响：敌方将派 {1} 波增援、每波 {2} 名重装，首架敌机 {3} 秒后抵近。",
-                ["LootWarning"] = "[和平部] 油井收缴倒计时仅余 {0} 秒，请抓紧撤离物资。",
-                ["AllWavesLanded"] = "[和平部] 全部 {0} 波敌军已投入战场，全数密码箱解锁！首开箱后享有 {1} 分钟战利品收缴权。",
+                ["WavesStarted"] = "<color=#F28C52>[和平部]</color> {0}油井清剿打响：敌方将派 {1} 波增援、每波 {2} 名重装，首架敌机 {3} 秒后抵近。",
+                ["LootWarning"] = "<color=#F28C52>[和平部]</color> 油井收缴倒计时仅余 {0} 秒，请抓紧撤离物资。",
+                ["AllWavesLanded"] = "<color=#F28C52>[和平部]</color> 全部 {0} 波敌军已投入战场，全数密码箱解锁！首开箱后享有 {1} 分钟战利品收缴权。",
                 ["LootTimerStarted"] = "搜刮倒计时开启（{0} 分钟），搬空全部箱子提前结束。",
-                ["RunFinished"] = "[和平部] 油井清剿行动结案：{0}。",
+                ["RunFinished"] = "<color=#F28C52>[和平部]</color> 油井清剿行动结案：{0}。",
                 ["RefundNote"] = "（卡已退还，包满用 /oilrig claim 补领）",
-                ["RunCancelled"] = "[和平部] 油井行动提前终止：{0}{1}。",
+                ["RunCancelled"] = "<color=#F28C52>[和平部]</color> 油井行动提前终止：{0}{1}。",
                 ["EndWipe"] = "新档重置",
                 ["EndReload"] = "插件重载",
                 ["EndNotActivated"] = "20 分钟内未触发主密码箱",
@@ -634,8 +634,7 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string uid = IsChinese(player) ? player.UserIDString : null;
-            string fmt = lang.GetMessage(key, this, uid);
+            string fmt = lang.GetMessage(key, this, player?.UserIDString);
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 

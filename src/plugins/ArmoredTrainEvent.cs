@@ -472,12 +472,12 @@ namespace Oxide.Plugins
                 ["Tier.elite"] = "Elite",
                 ["Tier.heavy"] = "Heavy",
                 ["Tier.hell"] = "Hell",
-                ["PreAnnounce"] = "[Ministry of Peace] Rail alert: a [{0}] rogue Armored Train enters surface tracks in {1}m. Prepare heavy ordnance.",
-                ["PatrolStarted"] = "[Ministry of Peace] [{0}] Armored Train is on the rails! Destroy all guards, turrets & escorts to seize {1} locked crates.",
-                ["Claimed"] = "[Ministry of Peace] [{0}] Armored Train intercepted! {1}m martial zone active; leaving for {2}m forfeits claim.",
-                ["Released"] = "[Ministry of Peace] [{0}] Armored Train cordon lifted—surviving crew rolling again; all kill progress stays.",
-                ["Cleared"] = "[Ministry of Peace] Victory: [{0}] Armored Train fully pacified! Vanguard has {1}m to clear {2} locked crates.",
-                ["Ended"] = "[Ministry of Peace] [{0}] Armored Train archived: {1}.",
+                ["PreAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Rail alert: a [{0}] rogue Armored Train enters surface tracks in {1}m. Prepare heavy ordnance.",
+                ["PatrolStarted"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train is on the rails! Destroy all guards, turrets & escorts to seize {1} locked crates.",
+                ["Claimed"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train intercepted! {1}m martial zone active; leaving for {2}m forfeits claim.",
+                ["Released"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train cordon lifted—surviving crew rolling again; all kill progress stays.",
+                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Victory: [{0}] Armored Train fully pacified! Vanguard has {1}m to clear {2} locked crates.",
+                ["Ended"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train archived: {1}.",
                 ["EndWipe"] = "map wipe",
                 ["EndUnload"] = "plugin reload",
                 ["EndAdmin"] = "stopped by staff",
@@ -499,12 +499,12 @@ namespace Oxide.Plugins
                 ["Tier.elite"] = "精英",
                 ["Tier.heavy"] = "重装",
                 ["Tier.hell"] = "地狱",
-                ["PreAnnounce"] = "[和平部] 铁路战情：一列[{0}]非法装甲列车将于 {1} 分钟后闯入地表铁轨，请备好重火力截击。",
-                ["PatrolStarted"] = "[和平部] [{0}]装甲列车已闯入园区铁轨！肃清全车守军、炮塔与护卫，收缴 {1} 个军用主箱。",
-                ["Claimed"] = "[和平部] [{0}]装甲列车已被先锋截停，{1} 米内划为戒严战区；全员离场超 {2} 分钟将移交战权。",
-                ["Released"] = "[和平部] [{0}]装甲列车戒严解除，残余车组恢复流窜；已毁炮塔与战果永久保留。",
-                ["Cleared"] = "[和平部] 捷报：[{0}]装甲列车已全数和平化！先锋队伍请在 {1} 分钟内搬空 {2} 个主箱。",
-                ["Ended"] = "[和平部] [{0}]装甲列车战情归档：{1}。",
+                ["PreAnnounce"] = "<color=#F28C52>[和平部]</color> 铁路战情：一列[{0}]非法装甲列车将于 {1} 分钟后闯入地表铁轨，请备好重火力截击。",
+                ["PatrolStarted"] = "<color=#F28C52>[和平部]</color> [{0}]装甲列车已闯入园区铁轨！肃清全车守军、炮塔与护卫，收缴 {1} 个军用主箱。",
+                ["Claimed"] = "<color=#F28C52>[和平部]</color> [{0}]装甲列车已被先锋截停，{1} 米内划为戒严战区；全员离场超 {2} 分钟将移交战权。",
+                ["Released"] = "<color=#F28C52>[和平部]</color> [{0}]装甲列车戒严解除，残余车组恢复流窜；已毁炮塔与战果永久保留。",
+                ["Cleared"] = "<color=#F28C52>[和平部]</color> 捷报：[{0}]装甲列车已全数和平化！先锋队伍请在 {1} 分钟内搬空 {2} 个主箱。",
+                ["Ended"] = "<color=#F28C52>[和平部]</color> [{0}]装甲列车战情归档：{1}。",
                 ["EndWipe"] = "新档重置",
                 ["EndUnload"] = "插件重载",
                 ["EndAdmin"] = "管理员终止",
@@ -532,8 +532,7 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string uid = IsChinese(player) ? player.UserIDString : null;
-            string fmt = lang.GetMessage(key, this, uid);
+            string fmt = lang.GetMessage(key, this, player?.UserIDString);
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 
@@ -2592,7 +2591,8 @@ namespace Oxide.Plugins
 
             ScheduleNextRun();
 
-            if (!unloading)
+            bool silentPatrolEnd = (reason == "EndPatrolCap" || reason == "EndBlocked") && run.Phase == TrainPhase.Patrol;
+            if (!unloading && !silentPatrolEnd)
             {
                 BroadcastKey("Ended", p => new object[] { TierLabel(p, run.TierKey), Msg(p, reason) });
             }

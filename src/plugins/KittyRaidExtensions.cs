@@ -213,7 +213,7 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Prefix"] = "[Ministry of Peace] ",
+                ["Prefix"] = "<color=#F28C52>[Ministry of Peace]</color> ",
                 ["NoPerm"] = "You don't have permission to buy raid bases.",
                 ["AdminUsage"] = "/kittyraid check (validate templates); /kittyraid spawn easy (free test base).",
                 ["BuyUsageHeader"] = "Usage: /buyraid <tier> (private base locked to your current team):",
@@ -246,7 +246,7 @@ namespace Oxide.Plugins
 
             var zh = new Dictionary<string, string>
             {
-                ["Prefix"] = "[和平部] ",
+                ["Prefix"] = "<color=#F28C52>[和平部]</color> ",
                 ["NoPerm"] = "你没有购买突袭基地的权限。",
                 ["AdminUsage"] = "/kittyraid check 检查模板；/kittyraid spawn easy 免费生成测试基地。",
                 ["BuyUsageHeader"] = "用法：/buyraid <难度>（私人基地，锁定当前队友）：",
@@ -289,8 +289,7 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string uid = IsChinese(player) ? player.UserIDString : null;
-            string fmt = lang.GetMessage(key, this, uid);
+            string fmt = lang.GetMessage(key, this, player?.UserIDString);
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 

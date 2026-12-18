@@ -310,23 +310,23 @@ namespace Oxide.Plugins
                 ["OpenOnly"] = "Type /daily to open the check-in panel.",
                 ["AlreadySigned"] = "Already checked in today.",
                 ["NotYet"] = "Stay online {0} minutes to unlock check-in.",
-                ["Signed"] = "[Ministry of Plenty] Check-in recorded! Rations delivered (overflow saved under Pending).",
+                ["Signed"] = "<color=#F5C97A>[Ministry of Plenty]</color> Check-in recorded! Rations delivered (overflow saved under Pending).",
                 ["NoTickets"] = "No draw tickets left. Earn more via check-in or 60/90m playtime.",
-                ["DrawResult"] = "[Ministry of Plenty] Devotion verified—issued {0} x{1}!",
+                ["DrawResult"] = "<color=#F5C97A>[Ministry of Plenty]</color> Devotion verified—issued {0} x{1}!",
                 ["LatestDraw"] = "Last draw: {0} x{1}",
                 ["DrawBusy"] = "Wait 2 seconds between draws.",
                 ["ResultTitle"] = "Draw Result",
                 ["Acknowledge"] = "OK",
                 ["NothingToCollect"] = "No pending rewards.",
                 ["Collected"] = "Collected {0} reward(s).",
-                ["DrawPending"] = "[Ministry of Plenty] Devotion verified—{0} x{1} saved under Pending.",
+                ["DrawPending"] = "<color=#F5C97A>[Ministry of Plenty]</color> Devotion verified—{0} x{1} saved under Pending.",
                 ["DeliveryUnavailable"] = "Reward delivery unavailable. Try again later.",
                 ["EconomicsMissing"] = "Economy offline; coins saved under Pending.",
                 ["CoinLimit"] = "Wallet cap reached; coins saved under Pending.",
                 ["HeliMissing"] = "Heli service offline; signal saved under Pending.",
                 ["InventoryFull"] = "Need {0} free bag slot(s); saved under Pending.",
                 ["NeedsReview"] = "Delivery interrupted. Contact staff to verify.",
-                ["Reminder"] = "[Ministry of Plenty] Daily rations ready or a ticket is expiring—run /daily to collect."
+                ["Reminder"] = "<color=#F5C97A>[Ministry of Plenty]</color> Daily rations ready or a ticket is expiring—run /daily to collect."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -362,23 +362,23 @@ namespace Oxide.Plugins
                 ["OpenOnly"] = "输入 /daily 打开每日打卡面板。",
                 ["AlreadySigned"] = "今天已经打过卡了。",
                 ["NotYet"] = "再在线满 {0} 分钟才能打卡。",
-                ["Signed"] = "[富裕部] 打卡签收成功！配给已入包，包满部分暂存“待领”。",
+                ["Signed"] = "<color=#F5C97A>[富裕部]</color> 打卡签收成功！配给已入包，包满部分暂存“待领”。",
                 ["NoTickets"] = "抽奖券用光了，打卡或在线满 60/90 分钟再领。",
-                ["DrawResult"] = "[富裕部] 经思想纯度核验，配发 {0} x{1}！",
+                ["DrawResult"] = "<color=#F5C97A>[富裕部]</color> 经思想纯度核验，配发 {0} x{1}！",
                 ["LatestDraw"] = "上次抽中：{0} x{1}",
                 ["DrawBusy"] = "慢点抽，隔 2 秒再来。",
                 ["ResultTitle"] = "抽奖结果",
                 ["Acknowledge"] = "知道了",
                 ["NothingToCollect"] = "没有待领的奖品。",
                 ["Collected"] = "已领取 {0} 项奖品。",
-                ["DrawPending"] = "[富裕部] 经思想纯度核验，配发 {0} x{1}（已暂存待领）。",
+                ["DrawPending"] = "<color=#F5C97A>[富裕部]</color> 经思想纯度核验，配发 {0} x{1}（已暂存待领）。",
                 ["DeliveryUnavailable"] = "发奖暂不可用，稍后再试。",
                 ["EconomicsMissing"] = "经济服务未就绪，猫币暂存待领。",
                 ["CoinLimit"] = "猫币已达上限，花掉一点再来领。",
                 ["HeliMissing"] = "武直服务未就绪，信号烟暂存待领。",
                 ["InventoryFull"] = "主背包需要 {0} 个空位，已暂存待领。",
                 ["NeedsReview"] = "有发放中断记录，请联系管理员核对。",
-                ["Reminder"] = "[富裕部] 今日配给或出勤津贴已备妥（或抽奖券快过期），请输 /daily 按时签收。"
+                ["Reminder"] = "<color=#F5C97A>[富裕部]</color> 今日配给或出勤津贴已备妥（或抽奖券快过期），请输 /daily 按时签收。"
             };
 
             lang.RegisterMessages(zh, this, "zh-CN");

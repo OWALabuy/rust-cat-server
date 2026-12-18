@@ -119,14 +119,14 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["NightStart"] = "[Ministry of Plenty] Night shift bell: {0}x manual gather ({1}). Refusing sleep is proof of devotion to Big Cat.",
-                ["NightEnd"] = "[Ministry of Plenty] Dawn breaks. Manual gather back to 1x; maintain full enthusiasm."
+                ["NightStart"] = "<color=#F5C97A>[Ministry of Plenty]</color> Night shift bell: {0}x manual gather ({1}). Refusing sleep is proof of devotion to Big Cat.",
+                ["NightEnd"] = "<color=#F5C97A>[Ministry of Plenty]</color> Dawn breaks. Manual gather back to 1x; maintain full enthusiasm."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
             {
-                ["NightStart"] = "[富裕部] 园区夜班铃响：手采{1}配额上调至 {0} 倍。拒绝早睡是热爱大猫的具体表现。",
-                ["NightEnd"] = "[富裕部] 天亮了，手采配额回调至 1 倍；请勿留恋夜班，继续保持干劲。"
+                ["NightStart"] = "<color=#F5C97A>[富裕部]</color> 园区夜班铃响：手采{1}配额上调至 {0} 倍。拒绝早睡是热爱大猫的具体表现。",
+                ["NightEnd"] = "<color=#F5C97A>[富裕部]</color> 天亮了，手采配额回调至 1 倍；请勿留恋夜班，继续保持干劲。"
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
@@ -165,7 +165,7 @@ namespace Oxide.Plugins
 
                 string language = lang.GetLanguage(player.UserIDString) ?? "en";
                 bool isZh = language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-                string fmt = lang.GetMessage(key, this, isZh ? player.UserIDString : null);
+                string fmt = lang.GetMessage(key, this, player.UserIDString);
                 SendReply(player, night ? string.Format(fmt, settings.NightMultiplier, isZh ? resZh : resEn) : fmt);
             }
         }

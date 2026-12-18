@@ -514,16 +514,16 @@ namespace Oxide.Plugins
                 ["Tier.elite"] = "Elite",
                 ["Tier.heavy"] = "Heavy",
                 ["Tier.hell"] = "Hell",
-                ["PreAnnounce"] = "[Ministry of Peace] Alert: a {0} rogue Armored Convoy enters the main road in {1}m. Prepare heavy ordnance.",
-                ["PatrolStarted"] = "[Ministry of Peace] {0} rogue Armored Convoy is on the road! First strike claims pacification rights—clear all hostiles for {1} locked and {2} roof crates.",
+                ["PreAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Alert: a {0} rogue Armored Convoy enters the main road in {1}m. Prepare heavy ordnance.",
+                ["PatrolStarted"] = "<color=#F28C52>[Ministry of Peace]</color> {0} rogue Armored Convoy is on the road! First strike claims pacification rights—clear all hostiles for {1} locked and {2} roof crates.",
                 ["ClaimTerrainBlocked"] = "Can't safely deploy guards on this stretch. Convoy keeps moving — hit again on clearer road.",
                 ["ClaimDeployFailed"] = "Guard deployment failed. Convoy stays on patrol — try again shortly.",
-                ["Claimed"] = "[Ministry of Peace] {0} Armored Convoy intercepted! {1}m martial zone active—eliminate all hostiles to seize the cargo.",
-                ["Released"] = "[Ministry of Peace] {0} Armored Convoy cordon lifted—surviving hostiles back on the move; kill progress stays.",
-                ["AbandonReboarding"] = "[Ministry of Peace] Vanguard withdrew—surviving {0} Convoy forces are reboarding; progress stays.",
-                ["Reboarded"] = "[Ministry of Peace] Surviving {0} Convoy forces are back on the road.",
-                ["Cleared"] = "[Ministry of Peace] Victory: {0} Armored Convoy fully pacified! Vanguard has {1}m to seize all crates.",
-                ["Ended"] = "[Ministry of Peace] {0} Armored Convoy archived: {1}.",
+                ["Claimed"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Armored Convoy intercepted! {1}m martial zone active—eliminate all hostiles to seize the cargo.",
+                ["Released"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Armored Convoy cordon lifted—surviving hostiles back on the move; kill progress stays.",
+                ["AbandonReboarding"] = "<color=#F28C52>[Ministry of Peace]</color> Vanguard withdrew—surviving {0} Convoy forces are reboarding; progress stays.",
+                ["Reboarded"] = "<color=#F28C52>[Ministry of Peace]</color> Surviving {0} Convoy forces are back on the road.",
+                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Victory: {0} Armored Convoy fully pacified! Vanguard has {1}m to seize all crates.",
+                ["Ended"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Armored Convoy archived: {1}.",
                 ["EndWipe"] = "map wipe",
                 ["EndUnload"] = "plugin reload",
                 ["EndAdmin"] = "stopped by staff",
@@ -540,16 +540,16 @@ namespace Oxide.Plugins
                 ["Tier.elite"] = "精英",
                 ["Tier.heavy"] = "重装",
                 ["Tier.hell"] = "地狱",
-                ["PreAnnounce"] = "[和平部] 战情速报：一支{0}非法装甲车队将于 {1} 分钟后渗入主路，请爱国居民备好重火力迎敌。",
-                ["PatrolStarted"] = "[和平部] {0}非法装甲车队已侵入园区公路！首击即授予维和专权，肃清全敌解锁 {1} 主箱与 {2} 车顶箱。",
+                ["PreAnnounce"] = "<color=#F28C52>[和平部]</color> 战情速报：一支{0}非法装甲车队将于 {1} 分钟后渗入主路，请爱国居民备好重火力迎敌。",
+                ["PatrolStarted"] = "<color=#F28C52>[和平部]</color> {0}非法装甲车队已侵入园区公路！首击即授予维和专权，肃清全敌解锁 {1} 主箱与 {2} 车顶箱。",
                 ["ClaimTerrainBlocked"] = "这段路太窄，守军下不了车，等开到宽点儿的路再打。",
                 ["ClaimDeployFailed"] = "守军下车失败，车队继续巡逻，稍后再打。",
-                ["Claimed"] = "[和平部] {0}装甲车队已被爱国先锋截停，{1} 米内划为戒严战区，全歼守军即可收缴战利品。",
-                ["Released"] = "[和平部] {0}装甲车队战区戒严解除，残余敌军恢复流窜，既有战果照常保留。",
-                ["AbandonReboarding"] = "[和平部] 截击部队久离战区，{0}装甲车队残部正重整登车，既有战果保留。",
-                ["Reboarded"] = "[和平部] {0}装甲车队残部已重新上路流窜。",
-                ["Cleared"] = "[和平部] 捷报：{0}装甲车队已被彻底和平化！维和先锋享有 {1} 分钟战利品收缴权。",
-                ["Ended"] = "[和平部] {0}装甲车队战情归档：{1}。",
+                ["Claimed"] = "<color=#F28C52>[和平部]</color> {0}装甲车队已被爱国先锋截停，{1} 米内划为戒严战区，全歼守军即可收缴战利品。",
+                ["Released"] = "<color=#F28C52>[和平部]</color> {0}装甲车队战区戒严解除，残余敌军恢复流窜，既有战果照常保留。",
+                ["AbandonReboarding"] = "<color=#F28C52>[和平部]</color> 截击部队久离战区，{0}装甲车队残部正重整登车，既有战果保留。",
+                ["Reboarded"] = "<color=#F28C52>[和平部]</color> {0}装甲车队残部已重新上路流窜。",
+                ["Cleared"] = "<color=#F28C52>[和平部]</color> 捷报：{0}装甲车队已被彻底和平化！维和先锋享有 {1} 分钟战利品收缴权。",
+                ["Ended"] = "<color=#F28C52>[和平部]</color> {0}装甲车队战情归档：{1}。",
                 ["EndWipe"] = "新档重置",
                 ["EndUnload"] = "插件重载",
                 ["EndAdmin"] = "管理员终止",
@@ -572,8 +572,7 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string uid = IsChinese(player) ? player.UserIDString : null;
-            string fmt = lang.GetMessage(key, this, uid);
+            string fmt = lang.GetMessage(key, this, player?.UserIDString);
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 
@@ -2580,7 +2579,6 @@ namespace Oxide.Plugins
                     run.Phase = EventPhase.Patrol;
                     run.DriveArmed = true;
                     UpdateMapMarker(true);
-                    BroadcastKey("Reboarded", p => new object[] { TierLabel(p, run.TierKey) });
                 }
             }
         }
@@ -3147,7 +3145,8 @@ namespace Oxide.Plugins
 
             ScheduleNextRun();
 
-            if (!unloading)
+            bool silentPatrolEnd = (reason == "EndPatrolCap" || reason == "EndRoadEnd") && run.Phase == EventPhase.Patrol;
+            if (!unloading && !silentPatrolEnd)
             {
                 BroadcastKey("Ended", p => new object[] { TierLabel(p, run.TierKey), Msg(p, reason) });
             }

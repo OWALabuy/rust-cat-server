@@ -279,14 +279,14 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["OpenAnnounce"] = "[Ministry of Peace] Unregistered crates spotted at The Dome. Touch the inner crate to lead pacification; closes in 50m if unclaimed.",
-                ["Claimed"] = "[Ministry of Peace] Vanguard deployed: down the patrol heli, then clear rooftop hostiles.",
-                ["HeliDown"] = "[Ministry of Peace] Patrol heli downed! {0} regular + {1} heavy hostiles deployed on top; wreck crates unlocked.",
-                ["Cleared"] = "[Ministry of Peace] Peace restored at The Dome! Inner and rooftop locked crates are open—Sanitation clears the site in 20m.",
-                ["LootWarn"] = "[Ministry of Peace] Sanitation clears remaining Dome crates in 2m.",
-                ["EndCleared"] = "[Ministry of Peace] All Dome supplies secured by loyal residents. Operation closed.",
-                ["EndTimedOut"] = "[Ministry of Peace] Dome collection window closed; unclaimed supplies confiscated.",
-                ["EndCancelled"] = "[Ministry of Peace] Dome sector sealed early; remaining supplies recalled.",
+                ["OpenAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Unregistered crates spotted at The Dome. Touch the inner crate to lead pacification; closes in 50m if unclaimed.",
+                ["Claimed"] = "<color=#F28C52>[Ministry of Peace]</color> Vanguard deployed: down the patrol heli, then clear rooftop hostiles.",
+                ["HeliDown"] = "<color=#F28C52>[Ministry of Peace]</color> Patrol heli downed! {0} regular + {1} heavy hostiles deployed on top; wreck crates unlocked.",
+                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Peace restored at The Dome! Inner and rooftop locked crates are open—Sanitation clears the site in 20m.",
+                ["LootWarn"] = "<color=#F28C52>[Ministry of Peace]</color> Sanitation clears remaining Dome crates in 2m.",
+                ["EndCleared"] = "<color=#F28C52>[Ministry of Peace]</color> All Dome supplies secured by loyal residents. Operation closed.",
+                ["EndTimedOut"] = "<color=#F28C52>[Ministry of Peace]</color> Dome collection window closed; unclaimed supplies confiscated.",
+                ["EndCancelled"] = "<color=#F28C52>[Ministry of Peace]</color> Dome sector sealed early; remaining supplies recalled.",
                 ["HudPrefix"] = "Dome | ",
                 ["HudClosed"] = "Closed",
                 ["HudWaiting"] = "Open to claim {0}",
@@ -301,14 +301,14 @@ namespace Oxide.Plugins
 
             var zh = new Dictionary<string, string>
             {
-                ["OpenAnnounce"] = "[和平部] 大铁球发现未登记物资箱！摸球内密码箱即可接管本次维和行动，50 分钟无人响应自动撤收。",
-                ["Claimed"] = "[和平部] 维和先锋已就位：先击落警戒武直，再肃清球顶守军。",
-                ["HeliDown"] = "[和平部] 警戒武直已击落！球顶空降 {0} 名常规与 {1} 名重装武装，残骸配给箱已解锁。",
-                ["Cleared"] = "[和平部] 大铁球已恢复绝对和平！球内与球顶密码箱全部解锁，20 分钟后由清洁部收场。",
-                ["LootWarn"] = "[和平部] 清洁部将在 2 分钟后清空大铁球剩余配给箱。",
-                ["EndCleared"] = "[和平部] 大铁球配给已悉数移交爱国居民，本轮维和行动圆满结案。",
-                ["EndTimedOut"] = "[和平部] 大铁球收缴期结束，余留物资已充公归档。",
-                ["EndCancelled"] = "[和平部] 大铁球战区因故紧急封闭，未取物资已回收。",
+                ["OpenAnnounce"] = "<color=#F28C52>[和平部]</color> 大铁球发现未登记物资箱！摸球内密码箱即可接管本次维和行动，50 分钟无人响应自动撤收。",
+                ["Claimed"] = "<color=#F28C52>[和平部]</color> 维和先锋已就位：先击落警戒武直，再肃清球顶守军。",
+                ["HeliDown"] = "<color=#F28C52>[和平部]</color> 警戒武直已击落！球顶空降 {0} 名常规与 {1} 名重装武装，残骸配给箱已解锁。",
+                ["Cleared"] = "<color=#F28C52>[和平部]</color> 大铁球已恢复绝对和平！球内与球顶密码箱全部解锁，20 分钟后由清洁部收场。",
+                ["LootWarn"] = "<color=#F28C52>[和平部]</color> 清洁部将在 2 分钟后清空大铁球剩余配给箱。",
+                ["EndCleared"] = "<color=#F28C52>[和平部]</color> 大铁球配给已悉数移交爱国居民，本轮维和行动圆满结案。",
+                ["EndTimedOut"] = "<color=#F28C52>[和平部]</color> 大铁球收缴期结束，余留物资已充公归档。",
+                ["EndCancelled"] = "<color=#F28C52>[和平部]</color> 大铁球战区因故紧急封闭，未取物资已回收。",
                 ["HudPrefix"] = "大铁球 | ",
                 ["HudClosed"] = "未开放",
                 ["HudWaiting"] = "待认领 {0}",
@@ -333,8 +333,7 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string uid = IsChinese(player) ? player.UserIDString : null;
-            string fmt = lang.GetMessage(key, this, uid);
+            string fmt = lang.GetMessage(key, this, player?.UserIDString);
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 

@@ -502,8 +502,7 @@ namespace Oxide.Plugins
 
         private string L(BasePlayer player, string key, params object[] args)
         {
-            string userId = IsChinese(player) ? player.UserIDString : null;
-            string text = lang.GetMessage(key, this, userId);
+            string text = lang.GetMessage(key, this, player?.UserIDString);
             return args == null || args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
         }
 
@@ -1971,7 +1970,7 @@ namespace Oxide.Plugins
             else
             {
                 string langKey = "msg." + key;
-                string localized = lang.GetMessage(langKey, this, null);
+                string localized = lang.GetMessage(langKey, this, player?.UserIDString);
                 text = localized != langKey ? localized : (config.Messages.TryGetValue(key, out var found) ? found : key);
             }
             if (values != null)

@@ -121,13 +121,13 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["LootProtected"] = "[Ministry of Love] Surveillance confirms this crate belongs to another team. Keep paws off ({0} left).",
+                ["LootProtected"] = "<color=#E87A90>[Ministry of Love]</color> Surveillance confirms this crate belongs to another team. Keep paws off ({0} left).",
                 ["LootPreparing"] = "Loot still spawning. Hold on."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
             {
-                ["LootProtected"] = "[友爱部] 监控显示此箱非本队配给，请管好爪子（{0} 后解锁）。",
+                ["LootProtected"] = "<color=#E87A90>[友爱部]</color> 监控显示此箱非本队配给，请管好爪子（{0} 后解锁）。",
                 ["LootPreparing"] = "战利品正在装箱，稍等。"
             };
 

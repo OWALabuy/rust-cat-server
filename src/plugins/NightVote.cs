@@ -63,24 +63,24 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["OpenV2"] = "[Ministry of Truth] Unauthorized sunset detected. Type /vt to revise celestial history—{0} votes erase tonight and its 5x shift.",
-                ["Count"] = "[Ministry of Truth] Revision petition: {0}/{1}.",
-                ["Failed"] = "[Ministry of Truth] Petition failed. Darkness proceeds as scheduled—Ministry of Plenty has authorized 5x night quotas.",
-                ["SkippedV2"] = "[Ministry of Truth] Approved. Records confirm it has always been {0:00}:00; tonight never happened.",
-                ["NoVote"] = "[Ministry of Truth] No active celestial revision right now.",
-                ["AlreadyVoted"] = "[Ministry of Truth] Your signature is already on file.",
-                ["StatusV2"] = "[Ministry of Truth] Revision votes: {0}/{1}. Type /vt to sign.",
+                ["OpenV2"] = "<color=#7EC8E3>[Ministry of Truth]</color> Unauthorized sunset detected. Type /vt to revise celestial history—{0} votes erase tonight and its 5x shift.",
+                ["Count"] = "<color=#7EC8E3>[Ministry of Truth]</color> Revision petition: {0}/{1}.",
+                ["Failed"] = "<color=#7EC8E3>[Ministry of Truth]</color> Petition failed. Darkness proceeds as scheduled—Ministry of Plenty has authorized 5x night quotas.",
+                ["SkippedV2"] = "<color=#7EC8E3>[Ministry of Truth]</color> Approved. Records confirm it has always been {0:00}:00; tonight never happened.",
+                ["NoVote"] = "<color=#7EC8E3>[Ministry of Truth]</color> No active celestial revision right now.",
+                ["AlreadyVoted"] = "<color=#7EC8E3>[Ministry of Truth]</color> Your signature is already on file.",
+                ["StatusV2"] = "<color=#7EC8E3>[Ministry of Truth]</color> Revision votes: {0}/{1}. Type /vt to sign.",
                 ["UsageV2"] = "Usage: /vt (vote) or /vt status."
             };
             var zh = new Dictionary<string, string>
             {
-                ["OpenV2"] = "[真理部] 检测到天色企图变暗。输入 /vt 联名更正天体运行，集齐 {0} 票即抹除黑夜并取消今晚 5 倍夜班。",
-                ["Count"] = "[真理部] 联名更正进度：{0}/{1}。",
-                ["Failed"] = "[真理部] 联名未凑齐，今夜按计划维持天黑——富裕部已为留守矿工开放 5 倍配额。",
-                ["SkippedV2"] = "[真理部] 联名通过：经档案核实，此刻一直都是 {0:00}:00，黑夜从未发生过。",
-                ["NoVote"] = "[真理部] 当前没有进行中的天体更正联名。",
-                ["AlreadyVoted"] = "[真理部] 你的联名已归档，请勿重复表忠。",
-                ["StatusV2"] = "[真理部] 联名进度：{0}/{1}，输入 /vt 参与更正。",
+                ["OpenV2"] = "<color=#7EC8E3>[真理部]</color> 检测到天色企图变暗。输入 /vt 联名更正天体运行，集齐 {0} 票即抹除黑夜并取消今晚 5 倍夜班。",
+                ["Count"] = "<color=#7EC8E3>[真理部]</color> 联名更正进度：{0}/{1}。",
+                ["Failed"] = "<color=#7EC8E3>[真理部]</color> 联名未凑齐，今夜按计划维持天黑——富裕部已为留守矿工开放 5 倍配额。",
+                ["SkippedV2"] = "<color=#7EC8E3>[真理部]</color> 联名通过：经档案核实，此刻一直都是 {0:00}:00，黑夜从未发生过。",
+                ["NoVote"] = "<color=#7EC8E3>[真理部]</color> 当前没有进行中的天体更正联名。",
+                ["AlreadyVoted"] = "<color=#7EC8E3>[真理部]</color> 你的联名已归档，请勿重复表忠。",
+                ["StatusV2"] = "<color=#7EC8E3>[真理部]</color> 联名进度：{0}/{1}，输入 /vt 参与更正。",
                 ["UsageV2"] = "用法：/vt 投票跳夜，/vt status 查票数。"
             };
 

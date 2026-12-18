@@ -423,10 +423,10 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer p, string key, params object[] args)
         {
-            bool zh = IsChinese(p);
-            string fmt = lang != null ? lang.GetMessage(key, this, zh ? p.UserIDString : null) : null;
+            string fmt = lang != null ? lang.GetMessage(key, this, p?.UserIDString) : null;
             if (string.IsNullOrEmpty(fmt) || fmt == key)
             {
+                bool zh = IsChinese(p);
                 (zh ? DefaultZh : DefaultEn).TryGetValue(key, out fmt);
                 if (string.IsNullOrEmpty(fmt)) fmt = key;
             }

@@ -276,11 +276,11 @@ namespace Oxide.Plugins
                 ["ErrTooClose"] = "too close to another Bradley fight (need {0}m spacing)",
                 ["ErrTerrain"] = "ground too rough for an airdrop — move to flat terrain",
                 ["PlaneFailed"] = "Transport plane failed to spawn. Signal returned.",
-                ["PlaneInbound"] = "[Ministry of Peace] {0} armored target transport inbound—Bradley drops in ~{1}s for {2} crates.",
-                ["TankLanded"] = "[Ministry of Peace] {0} Bradley has landed. Live-fire pacification begins.",
-                ["TankDestroyed"] = "[Ministry of Peace] Target Bradley pacified into scrap! Crates unlocked—{0} surviving guards closing in.",
+                ["PlaneInbound"] = "<color=#F28C52>[Ministry of Peace]</color> {0} armored target transport inbound—Bradley drops in ~{1}s for {2} crates.",
+                ["TankLanded"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Bradley has landed. Live-fire pacification begins.",
+                ["TankDestroyed"] = "<color=#F28C52>[Ministry of Peace]</color> Target Bradley pacified into scrap! Crates unlocked—{0} surviving guards closing in.",
                 ["RefundNote"] = " (signal returned, cooldown cleared)",
-                ["BattleEnded"] = "[Ministry of Peace] {0} Bradley exercise archived: {1}{2}.",
+                ["BattleEnded"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Bradley exercise archived: {1}{2}.",
                 ["EndWipe"] = "map wipe",
                 ["EndReload"] = "plugin reload",
                 ["EndLeave"] = "aborted by player",
@@ -324,11 +324,11 @@ namespace Oxide.Plugins
                 ["ErrTooClose"] = "离别人家坦克太近了（至少间隔 {0} 米）",
                 ["ErrTerrain"] = "这儿地形太坑，换块平地再扔",
                 ["PlaneFailed"] = "运输机生成失败，烟已退回。",
-                ["PlaneInbound"] = "[和平部] {0} 重装标靶专机已起飞，约 {1} 秒后空投坦克至附近平地，击毁配发 {2} 箱。",
-                ["TankLanded"] = "[和平部] {0} 演习坦克已着陆，实弹维和特训即刻开始。",
-                ["TankDestroyed"] = "[和平部] 目标坦克已化为和平废铁！配给箱即时解锁，{0} 名残余守军正在反扑。",
+                ["PlaneInbound"] = "<color=#F28C52>[和平部]</color> {0} 重装标靶专机已起飞，约 {1} 秒后空投坦克至附近平地，击毁配发 {2} 箱。",
+                ["TankLanded"] = "<color=#F28C52>[和平部]</color> {0} 演习坦克已着陆，实弹维和特训即刻开始。",
+                ["TankDestroyed"] = "<color=#F28C52>[和平部]</color> 目标坦克已化为和平废铁！配给箱即时解锁，{0} 名残余守军正在反扑。",
                 ["RefundNote"] = "（烟已退回，冷却已清）",
-                ["BattleEnded"] = "[和平部] {0} 坦克特训归档：{1}{2}。",
+                ["BattleEnded"] = "<color=#F28C52>[和平部]</color> {0} 坦克特训归档：{1}{2}。",
                 ["EndWipe"] = "新档重置",
                 ["EndReload"] = "插件重载",
                 ["EndLeave"] = "主动认栽",
@@ -362,8 +362,7 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string uid = IsChinese(player) ? player.UserIDString : null;
-            string fmt = lang.GetMessage(key, this, uid);
+            string fmt = lang.GetMessage(key, this, player?.UserIDString);
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 

@@ -21,8 +21,8 @@
     "En": "/menu Terminal    ·    /info Handbook"
   },
   "WelcomeMessage": {
-    "Zh": "<color=#F5C97A>[真理部] 欢迎居民 {name} 准时返岗。大猫正在看着你。</color>\n<color=#F5C97A>/info</color> 园区手册 · <color=#F5C97A>/menu</color> 园区终端 · <color=#F5C97A>/kit</color> 领入门配给",
-    "En": "<color=#F5C97A>[Ministry of Truth] Welcome back on shift, {name}. Big Cat is watching you.</color>\n<color=#F5C97A>/info</color> handbook · <color=#F5C97A>/menu</color> terminal · <color=#F5C97A>/kit</color> starter rations"
+    "Zh": "<color=#7EC8E3>[真理部]</color> 欢迎居民 {name} 准时返岗。大猫正在看着你。\n<color=#F5C97A>/info</color> 园区手册 · <color=#F5C97A>/menu</color> 园区终端 · <color=#F5C97A>/kit</color> 领入门配给",
+    "En": "<color=#7EC8E3>[Ministry of Truth]</color> Welcome back on shift, {name}. Big Cat is watching you.\n<color=#F5C97A>/info</color> handbook · <color=#F5C97A>/menu</color> terminal · <color=#F5C97A>/kit</color> starter rations"
   },
   "GuideSections": [
     {
