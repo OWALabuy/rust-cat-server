@@ -1047,18 +1047,7 @@ namespace Oxide.Plugins
             }
 
             flight.Downed = true;
-            var crash = new CrashWindow
-            {
-                FlightId = flight.Id,
-                TierKey = flight.TierKey,
-                Tier = flight.Tier,
-                Owner = flight.Owner,
-                Looters = new HashSet<ulong>(flight.Looters),
-                Position = heli.transform.position,
-                CratesLeft = flight.Tier.Crates,
-                ExpiresAt = Time.realtimeSinceStartup + 30f
-            };
-            crashWindows.Add(crash);
+            CrashWindow crash = RegisterCrashWindow(flight, heli);
 
             settlingCrash = crash;
             EventCore?.Call("BeginRewardSpawn", EventTag);
@@ -1076,13 +1065,49 @@ namespace Oxide.Plugins
             return true;
         }
 
+        private CrashWindow RegisterCrashWindow(ActiveFlight flight, PatrolHelicopter heli)
+        {
+            var crash = new CrashWindow
+            {
+                FlightId = flight.Id,
+                TierKey = flight.TierKey,
+                Tier = flight.Tier,
+                Owner = flight.Owner,
+                Looters = new HashSet<ulong>(flight.Looters),
+                Position = heli.transform.position,
+                CratesLeft = flight.Tier.Crates,
+                ExpiresAt = Time.realtimeSinceStartup + 30f
+            };
+            crashWindows.Add(crash);
+            return crash;
+        }
+
         private void OnEntityDeath(PatrolHelicopter heli, HitInfo info)
         {
-            if (heli?.net != null && flights.TryGetValue(heli.net.ID.Value, out ActiveFlight flight))
+            if (heli?.net == null || !flights.TryGetValue(heli.net.ID.Value, out ActiveFlight flight)) return;
+
+            if (flight.Retiring)
             {
-                if (flight.Retiring) heli.maxCratesToSpawn = 0;
+                heli.maxCratesToSpawn = 0;
                 RemoveFlight(flight);
+                return;
             }
+
+            // Fallback when amplified damage inside BaseCombatEntity.Hurt kills the heli without firing OnPatrolHelicopterKill.
+            if (!flight.Downed)
+            {
+                flight.Downed = true;
+                CrashWindow crash = RegisterCrashWindow(flight, heli);
+                settlingCrash = crash;
+                EventCore?.Call("BeginRewardSpawn", EventTag);
+                NextTick(() =>
+                {
+                    if (ReferenceEquals(settlingCrash, crash)) settlingCrash = null;
+                    EventCore?.Call("EndRewardSpawn", EventTag);
+                });
+            }
+
+            RemoveFlight(flight);
         }
 
         private void OnEntityKill(BaseNetworkable entity)

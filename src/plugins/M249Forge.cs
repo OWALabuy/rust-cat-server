@@ -943,6 +943,7 @@ namespace Oxide.Plugins
             patches=new Harmony(PatchId);
             Patch(typeof(Workbench),"PlayerOpenLoot",new[]{typeof(BasePlayer),typeof(string),typeof(bool)},null,nameof(WorkbenchOpenPostfix));
             Patch(typeof(Workbench),"RPC_SendTechTreeMultiplier",new[]{typeof(BaseEntity.RPCMessage)},null,nameof(WorkbenchTechPostfix));
+            Patch(typeof(BaseCombatEntity),"OnAttacked",new[]{typeof(HitInfo)},nameof(DamagePrefix),null);
             Patch(typeof(BaseCombatEntity),"Hurt",new[]{typeof(HitInfo)},nameof(DamagePrefix),null);
             Patch(typeof(HitInfo),"Clear",Type.EmptyTypes,nameof(ClearHitPrefix),null);
             Patch(typeof(HitInfo),"CopyFrom",new[]{typeof(HitInfo)},null,nameof(CopyHitPostfix));
@@ -1073,7 +1074,7 @@ namespace Oxide.Plugins
         }
         private static void DamagePrefix(BaseCombatEntity __instance,HitInfo __0)
         {
-            var h=host;if(h==null||!h.Available()||__0?.damageTypes==null||__instance==null||(__instance is BasePlayer human&&!human.IsNpc)||h.damageStamps.TryGetValue(__0,out _))return;
+            var h=host;if(h==null||!h.Available()||__0?.damageTypes==null||__instance==null||!__instance.isServer||(__instance is BasePlayer human&&!human.IsNpc)||h.damageStamps.TryGetValue(__0,out _))return;
             int multiplier=1;h.damageLookups++;
             if(__0.Initiator is BasePlayer player&&!player.IsNpc)
             {
