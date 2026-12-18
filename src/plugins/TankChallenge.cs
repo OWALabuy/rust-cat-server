@@ -1601,7 +1601,7 @@ namespace Oxide.Plugins
                 {
                     try
                     {
-                        OilRigWaves?.Call("ApplyBossCard", crate, "boss_tank");
+                        OilRigWaves?.Call("ApplyBossCardTier", crate, "boss_tank", battle.TierKey);
                     }
                     catch (Exception ex)
                     {

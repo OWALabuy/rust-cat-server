@@ -1175,7 +1175,7 @@ namespace Oxide.Plugins
 
             try
             {
-                var cardResult = OilRigWaves?.Call("ApplyBossCard", crate, "boss_heli") as Dictionary<string, object>;
+                var cardResult = OilRigWaves?.Call("ApplyBossCardTier", crate, "boss_heli", crash.TierKey) as Dictionary<string, object>;
                 if (cardResult != null && cardResult.TryGetValue("ok", out object ok) && ok is bool b && !b
                     && cardResult.TryGetValue("error", out object err))
                 {

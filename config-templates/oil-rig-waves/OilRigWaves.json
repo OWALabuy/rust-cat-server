@@ -7,7 +7,7 @@
   "Cards": {
     "Enabled": true,
     "EnableBossAdapter": true,
-    "EnableNativeAdapter": false,
+    "EnableNativeAdapter": true,
     "EnableTestCommand": false,
     "Skins": {
       "easy": 910260901,
@@ -23,12 +23,12 @@
     },
     "DropChances": {
       "oilrig": 0.2,
-      "dome": 0.1,
-      "boss_heli": 0.1,
-      "boss_tank": 0.07,
-      "wild_military": 0.1,
-      "wild_elite": 0.1,
-      "wild_locked": 0.1
+      "dome": 0.15,
+      "boss_heli": 0.04,
+      "boss_tank": 0.04,
+      "wild_military": 0.15,
+      "wild_elite": 0.0,
+      "wild_locked": 0.0
     }
   },
   "Timers": {

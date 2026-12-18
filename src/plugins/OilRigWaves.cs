@@ -25,6 +25,16 @@ namespace Oxide.Plugins
         private const string NativeOilRigCratePrefab = "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate_oilrig.prefab";
         private const string HeliCratePrefab = "assets/prefabs/npc/patrol helicopter/heli_crate.prefab";
         private const string BradleyCratePrefab = "assets/prefabs/npc/m2bradley/bradley_crate.prefab";
+        private static readonly HashSet<string> WildMilitaryPrefabs = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "assets/bundled/prefabs/radtown/crate_normal.prefab",
+            "assets/bundled/prefabs/radtown/underwater_labs/crate_normal.prefab"
+        };
+        private static readonly HashSet<string> WildElitePrefabs = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "assets/bundled/prefabs/radtown/crate_elite.prefab",
+            "assets/bundled/prefabs/radtown/underwater_labs/crate_elite.prefab"
+        };
         private static readonly string[] TierOrder = { "easy", "medium", "hard", "elite" };
 
         private const BindingFlags AllInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -45,6 +55,9 @@ namespace Oxide.Plugins
 
         [PluginReference]
         private Plugin EventCore;
+
+        [PluginReference]
+        private Plugin RaidableBases;
 
         private static OilRigWaves instance;
 
@@ -129,7 +142,7 @@ namespace Oxide.Plugins
         {
             public bool Enabled = true;
             public bool EnableBossAdapter = true;
-            public bool EnableNativeAdapter = false;
+            public bool EnableNativeAdapter = true;
             public bool EnableTestCommand = false;
             public Dictionary<string, ulong> Skins = DefaultCardSkins();
             public Dictionary<string, string> Names = DefaultCardNames();
@@ -299,12 +312,12 @@ namespace Oxide.Plugins
             return new Dictionary<string, double>(StringComparer.Ordinal)
             {
                 ["oilrig"] = 0.20,
-                ["dome"] = 0.10,
-                ["boss_heli"] = 0.10,
-                ["boss_tank"] = 0.07,
-                ["wild_military"] = 0.10,
-                ["wild_elite"] = 0.10,
-                ["wild_locked"] = 0.10
+                ["dome"] = 0.15,
+                ["boss_heli"] = 0.04,
+                ["boss_tank"] = 0.04,
+                ["wild_military"] = 0.15,
+                ["wild_elite"] = 0.0,
+                ["wild_locked"] = 0.0
             };
         }
 
@@ -1083,6 +1096,12 @@ namespace Oxide.Plugins
         [HookMethod("ApplyBossCard")]
         public Dictionary<string, object> ApplyBossCard(LootContainer crate, string source)
         {
+            return ApplyBossCardTier(crate, source, null);
+        }
+
+        [HookMethod("ApplyBossCardTier")]
+        public Dictionary<string, object> ApplyBossCardTier(LootContainer crate, string source, string difficulty)
+        {
             if (!IsReady() || !settings.Cards.EnableBossAdapter) return CardReply(true, string.Empty, "disabled");
             if (crate == null || crate.IsDestroyed || crate.net == null || crate.inventory == null)
             {
@@ -1092,7 +1111,7 @@ namespace Oxide.Plugins
             if (source == "boss_tank" && crate.PrefabName != BradleyCratePrefab) return CardReply(false, "Prefab mismatch");
             if (source != "boss_heli" && source != "boss_tank") return CardReply(false, "Unsupported boss source");
 
-            return RollAndInsertCardOnce(crate, source, null);
+            return RollAndInsertCardOnce(crate, source, difficulty);
         }
 
         [HookMethod("RegisterEventCrate")]
@@ -1202,8 +1221,49 @@ namespace Oxide.Plugins
                     default: return "medium";
                 }
             }
-            if (source == "wild_military") return "easy";
-            return "medium"; // dome, boss_heli, boss_tank, wild_elite, wild_locked
+            if (source == "wild_military" || source == "dome") return "easy";
+            if (source == "boss_heli" || source == "boss_tank")
+            {
+                if (string.Equals(difficulty, "easy", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(difficulty, "medium", StringComparison.OrdinalIgnoreCase))
+                {
+                    return "easy";
+                }
+                return "medium";
+            }
+            return "medium"; // wild_elite, wild_locked
+        }
+
+        private static string ResolveNativeCrateSource(string prefabName)
+        {
+            if (string.IsNullOrEmpty(prefabName)) return null;
+            if (WildMilitaryPrefabs.Contains(prefabName)) return "wild_military";
+            if (WildElitePrefabs.Contains(prefabName)) return "wild_elite";
+            return null;
+        }
+
+        private void TryRollNativeCrate(LootContainer crate)
+        {
+            if (!ready || !settings.Cards.Enabled || !settings.Cards.EnableNativeAdapter) return;
+            if (crate == null || crate.IsDestroyed || crate.net == null || crate.inventory == null || crate.OwnerID != 0) return;
+
+            string source = ResolveNativeCrateSource(crate.PrefabName);
+            if (source == null) return;
+            if (!settings.Cards.DropChances.TryGetValue(source, out double chance) || chance <= 0d) return;
+            if (data.RolledCrateNetIds.Contains(crate.net.ID.Value)) return;
+
+            if (EventCore != null && EventCore.IsLoaded)
+            {
+                if (EventCore.Call("IsEventEntity", crate) is bool isEv && isEv) return;
+                if (EventCore.Call("IsLootProtected", crate) is bool isProt && isProt) return;
+            }
+            if (RaidableBases != null && RaidableBases.IsLoaded
+                && RaidableBases.Call("EventTerritory", crate.transform.position, 0f) is bool inRaid && inRaid)
+            {
+                return;
+            }
+
+            RollAndInsertCardOnce(crate, source, null);
         }
 
         private static Dictionary<string, object> CardReply(bool ok, string error, string outcome = "")
@@ -2179,7 +2239,13 @@ namespace Oxide.Plugins
 
         private void OnLootEntity(BasePlayer player, BaseEntity entity)
         {
-            if (player == null || entity?.net == null) return;
+            if (player == null || player.IsNpc || entity?.net == null) return;
+
+            if (entity is LootContainer lootCrate)
+            {
+                TryRollNativeCrate(lootCrate);
+            }
+
             if (runsBySite.Count == 0) return;
 
             ActiveRun run = null;

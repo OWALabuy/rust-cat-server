@@ -555,8 +555,8 @@
                 "En": "Getting Rig Cards"
               },
               "Body": {
-                "Zh": "油井箱每箱 20% 概率升档出下一级卡；大铁球、武直、坦克、车队与列车也会掉卡。\n商店仅回收不出售。",
-                "En": "Each rig crate has a 20% chance to drop the next tier card. Also drops from Dome, Heli, Bradley, Convoy & Train.\nShop buys cards only."
+                "Zh": "纪念碑绿色军事箱（15%）、大铁球与简单/中等武直坦克掉简单卡；困难/精英武直坦克低概率掉中等卡；油井箱每箱 20% 升档出下一级卡，车队/列车按档掉卡。\n商店全档仅回收不出售。",
+                "En": "Monument military crates (15%), Dome & Easy/Med Heli/Bradley drop Easy cards; Hard/Elite Heli/Bradley roll Medium; Oil Rig crates have 20% to upgrade a tier; Convoy/Train drop by tier.\nShop buys cards only."
               }
             },
             {
