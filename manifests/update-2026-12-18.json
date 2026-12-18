@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-18",
+  "rust": {
+    "app_id": 258550,
+    "branch": "public",
+    "old_build_id": "27387971",
+    "build_id": "27466794",
+    "protocol": "2638.291.1",
+    "steamcmd_exit": 0,
+    "steam_state_flags": 4
+  },
+  "carbon": {
+    "version": "2.0.271.0",
+    "tag": "2026.12.03.1",
+    "source": "https://github.com/CarbonCommunity/Carbon/releases/download/production_build/Carbon.Linux.Release.tar.gz",
+    "sha256": "8430ae34d1084d76d6fa6f71bae7d6671db6b8d0a5722e7920eb21aceea2a40a",
+    "hooks_updated": [
+      "carbon/managed/hooks/Carbon.Hooks.Community.dll",
+      "carbon/managed/hooks/Carbon.Hooks.Oxide.dll"
+    ],
+    "self_updating_enabled": false,
+    "hook_updates_enabled": false
+  },
+  "backup": "skipped by owner request",
+  "installation": {
+    "files_updated": 278,
+    "files_added": 7,
+    "files_removed": 15,
+    "bytes_updated": 5015885317,
+    "protected_files": "unchanged"
+  },
+  "compatibility": {
+    "runtime_plugins_checked": 47,
+    "api_changes": [
+      "BuildingBlock.customColour -> BuildingBlock.colorId",
+      "BuildingBlock.SetCustomColour(uint) -> BuildingBlock.SetColorId(uint)"
+    ],
+    "plugins_patched": [
+      {
+        "plugin": "TcBatchUpgrade.cs",
+        "source_path": "src/plugins/TcBatchUpgrade.cs",
+        "runtime_path": "carbon/plugins/TcBatchUpgrade.cs",
+        "old_sha256": "5f17356d2d560e4f5bdb33779b68a131233572e4acdf071169a5c8422bdc28c8",
+        "new_sha256": "9795021d3c435ce723f4234e4730a1c8c81505dd5ebe29875edafdf8fdf294e7"
+      },
+      {
+        "plugin": "CopyPaste.cs",
+        "patch_path": "src/third-party/compatibility-2026-12-18/CopyPaste.cs.patch",
+        "runtime_path": "carbon/plugins/CopyPaste.cs",
+        "old_sha256": "23e5f7b3d5b61fc9d2122920eb6a689353f133176f31dc9dc355ae8fa2dddb0e",
+        "new_sha256": "866e1b19a0ba2fce2c72938906b6a8325afee0ed566a649c29c07e6f171e34fc"
+      }
+    ]
+  },
+  "server_state": "stopped; waiting for owner sudo to start rust-public.service and rust-public-daily-restart.timer"
+}

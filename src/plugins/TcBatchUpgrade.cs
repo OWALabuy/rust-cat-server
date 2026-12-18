@@ -775,7 +775,7 @@ namespace Oxide.Plugins
             {
                 uint colour = job.TargetSkin == ContainerSkinId ? PickContainerColour(job.TargetColour, 0U) : 0U;
                 block.ChangeGradeAndSkin(job.TargetGrade, job.TargetSkin, false, true);
-                if (colour != 0U) block.SetCustomColour(colour);
+                if (colour != 0U) block.SetColorId(colour);
                 block.SetHealthToMax();
                 block.ResetUpkeepTime();
                 block.SendNetworkUpdateImmediate();
@@ -799,11 +799,11 @@ namespace Oxide.Plugins
                 return;
             }
 
-            uint colour = job.TargetSkin == ContainerSkinId ? PickContainerColour(job.TargetColour, block.customColour) : 0U;
+            uint colour = job.TargetSkin == ContainerSkinId ? PickContainerColour(job.TargetColour, block.colorId) : 0U;
             block.ChangeGradeAndSkin(job.TargetGrade, job.TargetSkin, false, true);
             if (job.TargetSkin == ContainerSkinId)
             {
-                block.SetCustomColour(colour);
+                block.SetColorId(colour);
             }
             block.SendNetworkUpdateImmediate();
             job.DoneCount++;
@@ -1219,7 +1219,7 @@ namespace Oxide.Plugins
             if (block.skinID != skin) return true;
             if (skin == ContainerSkinId)
             {
-                return colour == 0U || block.customColour != colour;
+                return colour == 0U || block.colorId != colour;
             }
             return false;
         }
