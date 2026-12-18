@@ -24,7 +24,7 @@
 | 类别 | 文档 | 说明 |
 | --- | --- | --- |
 | 未来玩法 | [roaming-bosses.md](ideas/roaming-bosses.md) | 野外常驻近战首领（已定核心技能与血量，待定奖池与调度）与动物首领 |
-| 未来玩法 | [dungeon.md](ideas/dungeon.md) | 搜打撤 + 轻肉鸽地下城（独立专项，含局内禁传送与死亡掉包规则） |
+| 未来玩法 | [dungeon.md](ideas/dungeon.md) | 搜打撤 + 轻肉鸽地下城：友爱部思想感化基地与最深处「101 号猫窝」终极密室（禁传送、本局战利品死亡掉落） |
 | 未来玩法 | [experience-skills.md](ideas/experience-skills.md) | 跨档 60 级经验账户（1:1 猫币日限换经验、双重生药免扣）与自研三分支 18 技能树（已定稿待开发） |
 | 未来玩法 | [backlog-ideas.md](ideas/backlog-ideas.md) | 权限商店、农业订单、显卡挖矿、NPC 靶场、小丑牌、永久生命、离线维护等轻提案 |
 | 未来玩法 | [big-cat-monument.md](ideas/big-cat-monument.md) | 胜利广场 · 大猫凝视碑（跨档原创零下载纪念碑、三原版花自愿忠诚核验抽奖） |
