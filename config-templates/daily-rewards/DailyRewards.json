@@ -332,6 +332,356 @@
   ],
   "Limited event gifts": [
     {
+      "id": "xmas-2026",
+      "enabled": true,
+      "order": 10,
+      "schedule": {
+        "startUtc": "2026-12-21T16:00:00Z",
+        "endUtc": "2026-12-28T15:59:59Z",
+        "wipeScope": "any"
+      },
+      "claimPolicy": {
+        "mode": "once",
+        "max": 1
+      },
+      "theme": {
+        "style": "celebration",
+        "background": "0.09 0.23 0.14 0.98",
+        "accent": "0.91 0.72 0.28 1",
+        "cardImage": ""
+      },
+      "copy": {
+        "zh": {
+          "title": "冬至圣诞 · 富裕部节日配给",
+          "summary": "圣诞限时礼包（每账号限领 1 次）",
+          "body": "【富裕部节日通告】\n严寒不会阻止园区生产力，但大猫仁慈地批准您在家门口种一棵带彩灯的树。\n本礼包于 12/22-12/28 限时发放（每账号限领 1 次），内含原版圣诞树三件套、60 猫币与 2 张抽奖券。\n祝各位圣诞快乐，炉火不断，箱箱爆仓。",
+          "claim": "领取圣诞配给"
+        },
+        "en": {
+          "title": "Winter Solstice · Ministry of Plenty Drop",
+          "summary": "Christmas limited gift (once per account)",
+          "body": "[ MINISTRY OF PLENTY NOTICE ]\nWinter frost will not slow facility output, yet Big Cat mercifully authorizes one lighted tree per home.\nAvailable Dec 22-28 (UTC+8, once per account): vanilla tree set, 60 Cat Coins, and 2 draw tickets.\nMerry Christmas—keep your furnaces burning bright.",
+          "claim": "Claim Holiday Drop"
+        }
+      },
+      "rewards": {
+        "catCoins": 60,
+        "items": [
+          {
+            "Item shortname (empty for Economics)": "xmas.tree",
+            "Amount": 1,
+            "Chinese name": "圣诞树",
+            "English name": "christmas tree",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          },
+          {
+            "Item shortname (empty for Economics)": "xmas.decoration.lights",
+            "Amount": 1,
+            "Chinese name": "圣诞树彩灯",
+            "English name": "tree lights",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          },
+          {
+            "Item shortname (empty for Economics)": "xmas.decoration.star",
+            "Amount": 1,
+            "Chinese name": "树顶星星",
+            "English name": "star tree topper",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          }
+        ],
+        "drawGrants": [
+          {
+            "poolId": "daily",
+            "count": 2,
+            "lifetimeResetCycles": 7
+          }
+        ]
+      }
+    },
+    {
+      "id": "newyear-2027",
+      "enabled": true,
+      "order": 20,
+      "schedule": {
+        "startUtc": "2026-12-30T16:00:00Z",
+        "endUtc": "2027-01-05T15:59:59Z",
+        "wipeScope": "any"
+      },
+      "claimPolicy": {
+        "mode": "once",
+        "max": 1
+      },
+      "theme": {
+        "style": "celebration",
+        "background": "0.10 0.16 0.28 0.98",
+        "accent": "0.95 0.76 0.30 1",
+        "cardImage": ""
+      },
+      "copy": {
+        "zh": {
+          "title": "新年纪元 · 真理部日历校准",
+          "summary": "元旦跨年礼包（每账号限领 1 次）",
+          "body": "【真理部校准通告】\n经核查，去年从未存在过。新的一年，大猫将继续亲自注视您的每一棵树与每一发火箭弹。\n本礼包于 12/31-01/05 限时发放（每账号限领 1 次），送上园区原版“二踢脚”火箭弹、热乎苹果派、至纯废料茶、80 猫币与 2 张抽奖券。\n祝大家新年顺遂，手红不黑。",
+          "claim": "领取跨年配给"
+        },
+        "en": {
+          "title": "New Year Calibration · Ministry of Truth",
+          "summary": "New Year limited gift (once per account)",
+          "body": "[ MINISTRY OF TRUTH NOTICE ]\nPer official records, last year never existed. In the new year, Big Cat will continue watching every tree you chop and every rocket you fire.\nAvailable Dec 31-Jan 5 (UTC+8, once per account): 4 rockets, rich apple pies, pure scrap tea, 80 Cat Coins, and 2 draw tickets.\nHappy New Year—may every crate roll gold.",
+          "claim": "Claim New Year Drop"
+        }
+      },
+      "rewards": {
+        "catCoins": 80,
+        "items": [
+          {
+            "Item shortname (empty for Economics)": "ammo.rocket.basic",
+            "Amount": 4,
+            "Chinese name": "普通火箭弹",
+            "English name": "rockets",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          },
+          {
+            "Item shortname (empty for Economics)": "pie.apple.rich",
+            "Amount": 2,
+            "Chinese name": "豪华苹果派",
+            "English name": "rich apple pie",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          },
+          {
+            "Item shortname (empty for Economics)": "scraptea.pure",
+            "Amount": 1,
+            "Chinese name": "至纯废料茶",
+            "English name": "pure scrap tea",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          }
+        ],
+        "drawGrants": [
+          {
+            "poolId": "daily",
+            "count": 2,
+            "lifetimeResetCycles": 7
+          }
+        ]
+      }
+    },
+    {
+      "id": "cny-2027",
+      "enabled": false,
+      "order": 30,
+      "schedule": {
+        "startUtc": "2027-02-03T16:00:00Z",
+        "endUtc": "2027-02-14T15:59:59Z",
+        "wipeScope": "any"
+      },
+      "claimPolicy": {
+        "mode": "once",
+        "max": 1
+      },
+      "theme": {
+        "style": "celebration",
+        "background": "0.34 0.06 0.07 0.98",
+        "accent": "0.95 0.75 0.26 1",
+        "cardImage": ""
+      },
+      "copy": {
+        "zh": {
+          "title": "新春红包 · 大猫赐福（富裕部特批）",
+          "summary": "春节年度大礼（每账号限领 1 次）",
+          "body": "【富裕部新春特令】\n过年不卷业绩，先收大猫压岁币！\n本礼包于 2027/02/04-02/14 限时发放（每账号限领 1 次），内含 120 猫币、中等武直烟（满天礼花拜年）、C4 双响炮、至纯矿茶与 3 张抽奖券。\n爆竹声中清油井，祝各位新春大吉，箱箱出大菠萝。",
+          "claim": "领取大猫红包"
+        },
+        "en": {
+          "title": "Lunar New Year · Big Cat Red Envelope",
+          "summary": "Spring Festival gift (once per account)",
+          "body": "[ MINISTRY OF PLENTY SPECIAL ]\nQuotas are suspended for the New Year—collect your red envelope from Big Cat first.\nAvailable Feb 4-14, 2027 (UTC+8, once per account): 120 Cat Coins, Medium Heli Signal, 2 C4 firecrackers, pure ore teas, and 3 draw tickets.\nHappy Lunar New Year—may every crate drop an M249.",
+          "claim": "Claim Red Envelope"
+        }
+      },
+      "rewards": {
+        "catCoins": 120,
+        "items": [
+          {
+            "Item shortname (empty for Economics)": "supply.signal",
+            "Amount": 1,
+            "Chinese name": "中等武直烟",
+            "English name": "medium heli signal",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": "medium"
+          },
+          {
+            "Item shortname (empty for Economics)": "explosive.timed",
+            "Amount": 2,
+            "Chinese name": "定时炸药 C4",
+            "English name": "timed explosive charge",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          },
+          {
+            "Item shortname (empty for Economics)": "oretea.pure",
+            "Amount": 2,
+            "Chinese name": "至纯矿茶",
+            "English name": "pure ore tea",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          }
+        ],
+        "drawGrants": [
+          {
+            "poolId": "daily",
+            "count": 3,
+            "lifetimeResetCycles": 7
+          }
+        ]
+      }
+    },
+    {
+      "id": "anniversary-2027",
+      "enabled": false,
+      "order": 40,
+      "schedule": {
+        "startUtc": "2027-09-19T16:00:00Z",
+        "endUtc": "2027-09-27T15:59:59Z",
+        "wipeScope": "any"
+      },
+      "claimPolicy": {
+        "mode": "once",
+        "max": 1
+      },
+      "theme": {
+        "style": "celebration",
+        "background": "0.14 0.12 0.10 0.98",
+        "accent": "0.96 0.78 0.30 1",
+        "cardImage": ""
+      },
+      "copy": {
+        "zh": {
+          "title": "开服周年 · 大猫统治纪念日（9/22）",
+          "summary": "开服周年年度纪念礼（每账号限领 1 次）",
+          "body": "【四大部联合庆典通告】\n自 9 月 22 日园区建制以来，又是一年风调雨顺、服务端稳定在线！\n全体居民起立鼓掌，领取年度统治红利（09/20-09/27 每账号限领 1 次）：150 猫币、困难武直烟、泰迪小熊、至纯生命上限茶与 3 张抽奖券。\n感谢一路同行，愿猫服长青、各位吃嘛嘛香。",
+          "claim": "领取周年红利"
+        },
+        "en": {
+          "title": "Facility Anniversary · Big Cat Reign Day (Sep 22)",
+          "summary": "Annual anniversary gift (once per account)",
+          "body": "[ FOUR MINISTRIES JOINT CELEBRATION ]\nAnother smooth year online since our Sep 22 founding.\nRise, applaud, and claim your annual dividend (Sep 20-27 UTC+8, once per account): 150 Cat Coins, Hard Heli Signal, Pookie Bear, pure max health teas, and 3 draw tickets.\nThank you for flying with CatServer PvE.",
+          "claim": "Claim Anniversary Gift"
+        }
+      },
+      "rewards": {
+        "catCoins": 150,
+        "items": [
+          {
+            "Item shortname (empty for Economics)": "supply.signal",
+            "Amount": 1,
+            "Chinese name": "困难武直烟",
+            "English name": "hard heli signal",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": "hard"
+          },
+          {
+            "Item shortname (empty for Economics)": "pookie.bear",
+            "Amount": 1,
+            "Chinese name": "泰迪小熊",
+            "English name": "pookie bear",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          },
+          {
+            "Item shortname (empty for Economics)": "maxhealthtea.pure",
+            "Amount": 2,
+            "Chinese name": "至纯生命上限茶",
+            "English name": "pure max health tea",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          }
+        ],
+        "drawGrants": [
+          {
+            "poolId": "daily",
+            "count": 3,
+            "lifetimeResetCycles": 7
+          }
+        ]
+      }
+    },
+    {
+      "id": "halloween-2027",
+      "enabled": false,
+      "order": 50,
+      "schedule": {
+        "startUtc": "2027-10-28T16:00:00Z",
+        "endUtc": "2027-11-03T15:59:59Z",
+        "wipeScope": "any"
+      },
+      "claimPolicy": {
+        "mode": "once",
+        "max": 1
+      },
+      "theme": {
+        "style": "celebration",
+        "background": "0.28 0.14 0.06 0.98",
+        "accent": "0.96 0.64 0.20 1",
+        "cardImage": ""
+      },
+      "copy": {
+        "zh": {
+          "title": "万圣南瓜节 · 吉祥物崇拜日",
+          "summary": "万圣南瓜限时礼包（每账号限领 1 次）",
+          "body": "【友爱部特别禁令】\n大猫将永远健康地统治猫服——园区严禁一切墓碑、骷髅等晦气装饰入场！\n10/29-11/03 期间全岛统一度过“南瓜吉祥物节”（每账号限领 1 次）：60 猫币、笑脸南瓜灯、30 个猫服吉祥物南瓜、豪华南瓜派与 2 张抽奖券。\n不给糖就拆科学家，祝大家笑口常开。",
+          "claim": "领取南瓜配给"
+        },
+        "en": {
+          "title": "Pumpkin Festival · Mascot Worship Day",
+          "summary": "Halloween pumpkin gift (once per account)",
+          "body": "[ MINISTRY OF LOVE DECREE ]\nBig Cat's reign is eternal—gravestones, skulls, and gloomy decor are strictly banned on facility grounds.\nCelebrate Pumpkin Mascot Week Oct 29-Nov 3 (UTC+8, once per account): 60 Cat Coins, Happy Jack O Lanterns, 30 mascot pumpkins, rich pumpkin pies, and 2 draw tickets.\nNo tricks, just pumpkins and scientists.",
+          "claim": "Claim Pumpkin Drop"
+        }
+      },
+      "rewards": {
+        "catCoins": 60,
+        "items": [
+          {
+            "Item shortname (empty for Economics)": "jackolantern.happy",
+            "Amount": 2,
+            "Chinese name": "笑脸南瓜灯",
+            "English name": "happy jack o lantern",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          },
+          {
+            "Item shortname (empty for Economics)": "pumpkin",
+            "Amount": 30,
+            "Chinese name": "南瓜",
+            "English name": "pumpkin",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          },
+          {
+            "Item shortname (empty for Economics)": "pie.pumpkin.rich",
+            "Amount": 2,
+            "Chinese name": "豪华南瓜派",
+            "English name": "rich pumpkin pie",
+            "Weight out of 1000 (draw only)": 0,
+            "HeliChallenge tier (empty for ordinary item)": ""
+          }
+        ],
+        "drawGrants": [
+          {
+            "poolId": "daily",
+            "count": 2,
+            "lifetimeResetCycles": 7
+          }
+        ]
+      }
+    },
+    {
       "id": "legacy-cleanup-2026-10",
       "enabled": true,
       "order": 100,
