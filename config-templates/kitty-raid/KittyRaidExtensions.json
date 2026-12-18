@@ -2,14 +2,14 @@
   "Enabled": true,
   "IncludeTeamAtPurchase": true,
   "MaxConcurrent": 3,
-  "CooldownSeconds": 300,
+  "CooldownSeconds": 900,
   "SpawnTimeoutSeconds": 300,
   "MaxRaidMinutes": 60,
   "ZoneCheckSeconds": 0.25,
   "Pools": {
     "easy": {
       "DisplayName": "简单",
-      "Price": 100,
+      "Price": 50,
       "Radius": 50,
       "LootTable": "easy",
       "MarkerColor": "00AA00",
@@ -19,7 +19,7 @@
     },
     "normal": {
       "DisplayName": "普通",
-      "Price": 300,
+      "Price": 150,
       "Radius": 60,
       "LootTable": "normal",
       "MarkerColor": "FFD700",
@@ -29,7 +29,7 @@
     },
     "hard": {
       "DisplayName": "困难",
-      "Price": 800,
+      "Price": 350,
       "Radius": 75,
       "LootTable": "hard",
       "MarkerColor": "D62828",

@@ -82,7 +82,7 @@ namespace Oxide.Plugins
             public bool Enabled = true;
             public bool IncludeTeamAtPurchase = true;
             public int MaxConcurrent = 3;
-            public int CooldownSeconds = 300;
+            public int CooldownSeconds = 900;
             public int SpawnTimeoutSeconds = 300;
             public int MaxRaidMinutes = 60;
             public float ZoneCheckSeconds = 0.25f;
@@ -140,9 +140,9 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, PoolConfig>
             {
-                ["easy"] = new PoolConfig { DisplayName = "简单", Price = 100, Radius = 50f, LootTable = "easy", MarkerColor = "00AA00", Templates = new List<string> { "kitty_easy_01" } },
-                ["normal"] = new PoolConfig { DisplayName = "普通", Price = 300, Radius = 60f, LootTable = "normal", MarkerColor = "FFD700", Templates = new List<string> { "kitty_medium_01" } },
-                ["hard"] = new PoolConfig { DisplayName = "困难", Price = 800, Radius = 75f, LootTable = "hard", MarkerColor = "D62828", Templates = new List<string> { "kitty_hard_01", "kitty_hard_02" } }
+                ["easy"] = new PoolConfig { DisplayName = "简单", Price = 50, Radius = 50f, LootTable = "easy", MarkerColor = "00AA00", Templates = new List<string> { "kitty_easy_01" } },
+                ["normal"] = new PoolConfig { DisplayName = "普通", Price = 150, Radius = 60f, LootTable = "normal", MarkerColor = "FFD700", Templates = new List<string> { "kitty_medium_01" } },
+                ["hard"] = new PoolConfig { DisplayName = "困难", Price = 350, Radius = 75f, LootTable = "hard", MarkerColor = "D62828", Templates = new List<string> { "kitty_hard_01", "kitty_hard_02" } }
             };
         }
 

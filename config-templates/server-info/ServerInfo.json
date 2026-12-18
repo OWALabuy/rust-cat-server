@@ -667,8 +667,8 @@
                 "En": "Private Raid Bases"
               },
               "Body": {
-                "Zh": "聊天输入 /buyraid easy|normal|hard 购买（100 / 300 / 800 猫币，冷却 5 分钟），即刻锁队 60 分钟。\n稳出 C4、火箭弹、爆炸 5.56 等成套爆破物资。",
-                "En": "Buy private bases with /buyraid easy|normal|hard (100 / 300 / 800 Cat Coins, 5m CD) — instant 60m lock.\nGuaranteed C4, rockets, and explo ammo payout."
+                "Zh": "聊天输入 /buyraid easy|normal|hard 购买（50 / 150 / 350 猫币，冷却 15 分钟），即刻锁队 60 分钟。\n稳出 C4、火箭弹、爆炸 5.56 等成套爆破物资。",
+                "En": "Buy private bases with /buyraid easy|normal|hard (50 / 150 / 350 Cat Coins, 15m CD) — instant 60m lock.\nGuaranteed C4, rockets, and explo ammo payout."
               }
             },
             {
