@@ -2,9 +2,8 @@
   "Enabled": true,
   "SaveIntervalSeconds": 60.0,
   "ChatCommands": [
-    "skill",
-    "skills",
-    "st"
+    "st",
+    "skill"
   ],
   "Tier1RequiredBranchPoints": 0,
   "Tier2RequiredBranchPoints": 5,

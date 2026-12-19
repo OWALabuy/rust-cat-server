@@ -152,7 +152,7 @@ namespace Oxide.Plugins
             public float SaveIntervalSeconds = 60f;
 
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
-            public List<string> ChatCommands = new List<string> { "skill", "skills", "st" };
+            public List<string> ChatCommands = new List<string> { "st", "skill" };
 
             public int Tier1RequiredBranchPoints = 0;
             public int Tier2RequiredBranchPoints = 5;
@@ -408,7 +408,7 @@ namespace Oxide.Plugins
 
             if (settings.ChatCommands == null || settings.ChatCommands.Count == 0)
             {
-                settings.ChatCommands = new List<string> { "skill", "skills", "st" };
+                settings.ChatCommands = new List<string> { "st", "skill" };
             }
 
             Dictionary<string, SkillNodeConfig> defaults = PluginConfig.DefaultSkillNodes();
@@ -478,7 +478,7 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["WipeRespec"] = "<color=#7EC8E3>[Ministry of Truth]</color> New wipe detected—all skill points automatically refunded for free ({0} SP ready in /skill).",
+                ["WipeRespec"] = "<color=#7EC8E3>[Ministry of Truth]</color> New wipe detected—all skill points automatically refunded for free ({0} SP ready in /st).",
                 ["OreRegen"] = "<color=#F5C97A>[Ministry of Plenty]</color> Vein Regeneration triggered ({0}/{1})—a fresh ore node emerged!",
                 ["ScavengerScrap"] = "<color=#E87A90>[Ministry of Love]</color> Cat Paw Scavenger found +{0} bonus Scrap!",
                 ["ScavengerCoins"] = "<color=#E87A90>[Ministry of Love]</color> Cat Paw Scavenger found +{0} Cat Coins!",
@@ -585,7 +585,7 @@ namespace Oxide.Plugins
 
             var zh = new Dictionary<string, string>
             {
-                ["WipeRespec"] = "<color=#7EC8E3>[真理部]</color> 新档已开启，技能点已自动免费全额退还（当前可用 {0} 点，输入 /skill 重新配点）。",
+                ["WipeRespec"] = "<color=#7EC8E3>[真理部]</color> 新档已开启，技能点已自动免费全额退还（当前可用 {0} 点，输入 /st 重新配点）。",
                 ["OreRegen"] = "<color=#F5C97A>[富裕部]</color> 矿脉再生触发（第 {0}/{1} 次），原地涌出新矿脉！",
                 ["ScavengerScrap"] = "<color=#E87A90>[友爱部]</color> 猫爪拾荒额外扒出 +{0} 废料！",
                 ["ScavengerCoins"] = "<color=#E87A90>[友爱部]</color> 猫爪拾荒额外摸出 +{0} 猫币！",

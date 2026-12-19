@@ -1257,7 +1257,7 @@ namespace Oxide.Plugins
             bool skReady = settings.SkillTree && CatSkillTree != null && CatSkillTree.IsLoaded;
             AddBtn(ui, win, zh ? "经验档案 /xp" : "XP Dossier", cmd + "xp", c3 + 14, 292, 111, 40,
                 xpReady ? ColorGreen : ColorBtnMuted, xpReady ? ColorGreenText : ColorMuted, 12);
-            AddBtn(ui, win, zh ? "技能树 /skill" : "Skills /skill", cmd + "skill", c3 + 133, 292, 111, 40,
+            AddBtn(ui, win, zh ? "技能树 /st" : "Skills /st", cmd + "skill", c3 + 133, 292, 111, 40,
                 skReady ? ColorBlue : ColorBtnMuted, skReady ? ColorBlueText : ColorMuted, 12);
 
             // Recessed info box filling the lower half cleanly

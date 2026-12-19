@@ -464,7 +464,7 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["LevelUp"] = "<color=#7EC8E3>[Ministry of Truth]</color> Citizen dossier upgraded to Lv.{0}! Total Skill Points: {1} ({2} available). Open /skill to assign.",
+                ["LevelUp"] = "<color=#7EC8E3>[Ministry of Truth]</color> Citizen dossier upgraded to Lv.{0}! Total Skill Points: {1} ({2} available). Open /st to assign.",
                 ["EventXp"] = "<color=#F28C52>[Ministry of Peace]</color> Operation credited: +{0} XP{1}.",
                 ["EventDiminished"] = " ({0}% frequent-sortie rate)",
                 ["DeathExemptDrug"] = "<color=#E87A90>[Ministry of Love]</color> Approved prescription transfer verified. Current-level XP preserved.",
@@ -475,7 +475,7 @@ namespace Oxide.Plugins
                 ["HudMaxProgress"] = "MAX",
                 ["UiTitle"] = "CITIZEN DOSSIER · EXPERIENCE & QUOTA",
                 ["UiSubtitle"] = "Cross-wipe permanent rank · Big Cat records every honest swing",
-                ["UiTabSkill"] = "Skill Tree (/skill)",
+                ["UiTabSkill"] = "Skill Tree (/st)",
                 ["UiClose"] = "Close",
                 ["UiLevelLabel"] = "CURRENT RANK",
                 ["UiMaxRank"] = "Lv.{0} (MAX)",
@@ -505,7 +505,7 @@ namespace Oxide.Plugins
 
             var zh = new Dictionary<string, string>
             {
-                ["LevelUp"] = "<color=#7EC8E3>[真理部]</color> 居民档案晋升至 Lv.{0}！累计技能点：{1}（可用 {2} 点），输入 /skill 分配配额。",
+                ["LevelUp"] = "<color=#7EC8E3>[真理部]</color> 居民档案晋升至 Lv.{0}！累计技能点：{1}（可用 {2} 点），输入 /st 分配配额。",
                 ["EventXp"] = "<color=#F28C52>[和平部]</color> 清剿行动绩效入账：+{0} 经验{1}。",
                 ["EventDiminished"] = "（高频连战系数 {0}%）",
                 ["DeathExemptDrug"] = "<color=#E87A90>[友爱部]</color> 核准使用合规处方药转生，本级经验免予扣除。",
@@ -516,7 +516,7 @@ namespace Oxide.Plugins
                 ["HudMaxProgress"] = "已满级",
                 ["UiTitle"] = "居民成长档案 · 经验与绩效补缴",
                 ["UiSubtitle"] = "等级与总技能点跨档永久保留 · 大猫记录每一次诚实挥镐",
-                ["UiTabSkill"] = "三大部技能树 (/skill)",
+                ["UiTabSkill"] = "三大部技能树 (/st)",
                 ["UiClose"] = "关闭",
                 ["UiLevelLabel"] = "当前档案等级",
                 ["UiMaxRank"] = "Lv.{0}（大圆满）",
@@ -1656,7 +1656,7 @@ namespace Oxide.Plugins
                     }
                     else
                     {
-                        player.SendConsoleCommand("chat.say", "/skill");
+                        player.SendConsoleCommand("chat.say", "/st");
                     }
                     return;
 

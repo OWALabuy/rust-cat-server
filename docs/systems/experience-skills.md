@@ -2,7 +2,7 @@
 
 本系统由两个独立自研插件协同组成，全程基于 Carbon 原生钩子运行（零 Harmony 补丁），所有数值、倍率、汇率、上限与白名单均外置 JSON 配置：
 - **`CatExperience`**（源码 `src/plugins/CatExperience.cs`，模板 `config-templates/cat-experience/CatExperience.json`）：跨档永久经验与等级（`Lv.0 -> Lv.60`）、采集/狩猎/活动经验发放与防刷、猫币日限换经验、死亡扣本级经验与 `ZaoPills` 双处方药豁免、底栏迷你 HUD 与 `/xp` 面板。
-- **`CatSkillTree`**（源码 `src/plugins/CatSkillTree.cs`，模板 `config-templates/cat-skill-tree/CatSkillTree.json`）：富裕部、和平部、友爱部三大分支共 `18` 项技能（每项 `5` 级，总计 `90` 点）、清档自动免费全洗点、平日按退还点数扣猫币洗点与 `/skill` 面板。
+- **`CatSkillTree`**（源码 `src/plugins/CatSkillTree.cs`，模板 `config-templates/cat-skill-tree/CatSkillTree.json`）：富裕部、和平部、友爱部三大分支共 `18` 项技能（每项 `5` 级，总计 `90` 点）、清档自动免费全洗点、平日按退还点数扣猫币洗点与 `/st` 面板。
 
 ---
 
@@ -16,7 +16,7 @@
 - **跨档保留与自动免费洗点**：
   - 经验、等级与总技能点在 `carbon/data/CatExperience.json` 中**跨地图与蓝图清档永久保留**（每档仅自动重置自然箱 `SettledCrates` 去重集合）。
   - `CatSkillTree` 通过核对 `SaveRestore.WipeId / World.Seed / World.Size` 自动识别新档，**每次清档自动免费清空已分配技能点**，全额释放给玩家按新档开荒路线重新配点。
-- **平日洗点**：在 `/skill` 顶部支持**重置当前部**或**全洗点**，默认收费 **`2 猫币 / 退还技能点`**（满级全洗 `180` 猫币），冷却 `10` 分钟。
+- **平日洗点**：在 `/st` 顶部支持**重置当前部**或**全洗点**，默认收费 **`2 猫币 / 退还技能点`**（满级全洗 `180` 猫币），冷却 `10` 分钟。
 
 ---
 
@@ -82,7 +82,7 @@
 
 - **玩家聊天命令**（亦可通过 `/menu` 右栏一键打开，两面板右上角可互切）：
   - `/xp`（别名 `/exp`、`/level`）：打开经验档案、猫币换经验与底栏进度条开关。
-  - `/skill`（别名 `/skills`、`/st`）：打开三大部技能树、加点、洗点与飞行升力开关。
+  - `/st`（兼容别名 `/skill`）：打开三大部技能树、加点、洗点与飞行升力开关。
 - **RCON / 控制台诊断命令**：
   - `catexp.status`：查看已建档人数、满级累计经验/技能点、活跃节点池与依赖状态。
   - `catexp.inspect <steamId>`：查看指定玩家的等级、当前经验、累计经验与技能点。
