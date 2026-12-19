@@ -227,14 +227,14 @@ namespace Oxide.Plugins
                 return new Dictionary<string, EventXpRule>
                 {
                     ["dome"] = new EventXpRule { SoloXp = 240, TeamPoolScale = 1.6f, MinPerPlayer = 150, MaxPerPlayer = 260 },
-                    ["convoy.easy"] = new EventXpRule { SoloXp = 150, TeamPoolScale = 1.6f, MinPerPlayer = 100, MaxPerPlayer = 170 },
-                    ["convoy.medium"] = new EventXpRule { SoloXp = 200, TeamPoolScale = 1.6f, MinPerPlayer = 130, MaxPerPlayer = 220 },
-                    ["convoy.hard"] = new EventXpRule { SoloXp = 250, TeamPoolScale = 1.6f, MinPerPlayer = 160, MaxPerPlayer = 280 },
-                    ["convoy.elite"] = new EventXpRule { SoloXp = 300, TeamPoolScale = 1.6f, MinPerPlayer = 190, MaxPerPlayer = 300 },
-                    ["train.easy"] = new EventXpRule { SoloXp = 160, TeamPoolScale = 1.6f, MinPerPlayer = 110, MaxPerPlayer = 180 },
-                    ["train.medium"] = new EventXpRule { SoloXp = 210, TeamPoolScale = 1.6f, MinPerPlayer = 140, MaxPerPlayer = 230 },
-                    ["train.hard"] = new EventXpRule { SoloXp = 260, TeamPoolScale = 1.6f, MinPerPlayer = 170, MaxPerPlayer = 290 },
-                    ["train.elite"] = new EventXpRule { SoloXp = 300, TeamPoolScale = 1.6f, MinPerPlayer = 190, MaxPerPlayer = 300 },
+                    ["convoy.normal"] = new EventXpRule { SoloXp = 150, TeamPoolScale = 1.6f, MinPerPlayer = 100, MaxPerPlayer = 170 },
+                    ["convoy.elite"] = new EventXpRule { SoloXp = 200, TeamPoolScale = 1.6f, MinPerPlayer = 130, MaxPerPlayer = 220 },
+                    ["convoy.heavy"] = new EventXpRule { SoloXp = 250, TeamPoolScale = 1.6f, MinPerPlayer = 160, MaxPerPlayer = 280 },
+                    ["convoy.hell"] = new EventXpRule { SoloXp = 300, TeamPoolScale = 1.6f, MinPerPlayer = 190, MaxPerPlayer = 300 },
+                    ["train.normal"] = new EventXpRule { SoloXp = 160, TeamPoolScale = 1.6f, MinPerPlayer = 110, MaxPerPlayer = 180 },
+                    ["train.elite"] = new EventXpRule { SoloXp = 210, TeamPoolScale = 1.6f, MinPerPlayer = 140, MaxPerPlayer = 230 },
+                    ["train.heavy"] = new EventXpRule { SoloXp = 260, TeamPoolScale = 1.6f, MinPerPlayer = 170, MaxPerPlayer = 290 },
+                    ["train.hell"] = new EventXpRule { SoloXp = 300, TeamPoolScale = 1.6f, MinPerPlayer = 190, MaxPerPlayer = 300 },
                     ["meteor.node"] = new EventXpRule { SoloXp = 45, TeamPoolScale = 1.4f, MinPerPlayer = 25, MaxPerPlayer = 55 },
                     ["raid.public.easy"] = new EventXpRule { SoloXp = 130, TeamPoolScale = 1.5f, MinPerPlayer = 80, MaxPerPlayer = 150 },
                     ["raid.public.normal"] = new EventXpRule { SoloXp = 200, TeamPoolScale = 1.5f, MinPerPlayer = 120, MaxPerPlayer = 220 },
@@ -1707,6 +1707,65 @@ namespace Oxide.Plugins
             int totalSp = GetSkillPointsForLevel(acc.Level);
             int availSp = QueryAvailableSkillPoints(uid, totalSp);
             arg.ReplyWith($"uid={uid} name={acc.Name} lv={acc.Level}/{settings.MaxLevel} xp={acc.CurrentXp}/{nextReq} lifetime={acc.LifetimeEarnedXp} sp={availSp}/{totalSp} exchangedToday={acc.ExchangedToday}");
+        }
+
+        [ConsoleCommand("catexp.adjust")]
+        private void CmdConsoleAdjust(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null && arg.Connection.authLevel < 2) return;
+            ulong uid = arg.GetUInt64(0, 0UL);
+            int delta = arg.GetInt(1, 0);
+            if (!uid.IsSteamId() || delta == 0 || store == null || !store.Accounts.TryGetValue(uid, out PlayerAccount acc) || acc == null)
+            {
+                arg.ReplyWith("Usage: catexp.adjust <steamId> <deltaXp>");
+                return;
+            }
+
+            int oldLevel = acc.Level;
+            long currentTotal = (acc.Level >= 1 ? cumulativeXpTable[Math.Min(acc.Level, settings.MaxLevel)] : 0L) + acc.CurrentXp;
+            long targetTotal = Math.Max(0L, currentTotal + delta);
+            acc.LifetimeEarnedXp = Math.Max(0L, acc.LifetimeEarnedXp + delta);
+
+            int newLv = 0;
+            long rem = targetTotal;
+            while (newLv < settings.MaxLevel)
+            {
+                int req = GetRequiredXpForTargetLevel(newLv + 1);
+                if (rem < req) break;
+                rem -= req;
+                newLv++;
+            }
+
+            acc.Level = newLv;
+            if (newLv >= settings.MaxLevel)
+            {
+                acc.CurrentXp = 0;
+                acc.FractionalXp = 0.0;
+            }
+            else
+            {
+                acc.CurrentXp = (int)rem;
+            }
+
+            dirty = true;
+            SaveStore(true);
+
+            int totalSp = GetSkillPointsForLevel(acc.Level);
+            if (acc.Level != oldLevel)
+            {
+                Interface.CallHook("OnCatLevelChanged", uid, oldLevel, acc.Level, totalSp);
+            }
+
+            BasePlayer online = BasePlayer.FindByID(uid);
+            if (online != null && online.IsConnected)
+            {
+                RenderMiniHud(online);
+                if (openPanels.Contains(uid)) RenderMainPanel(online);
+            }
+
+            int nextReq = acc.Level >= settings.MaxLevel ? 0 : GetRequiredXpForTargetLevel(acc.Level + 1);
+            int availSp = QueryAvailableSkillPoints(uid, totalSp);
+            arg.ReplyWith($"Adjusted uid={uid} by {delta} XP -> lv={acc.Level}/{settings.MaxLevel} xp={acc.CurrentXp}/{nextReq} lifetime={acc.LifetimeEarnedXp} sp={availSp}/{totalSp}");
         }
 
         private void CloseMainPanel(BasePlayer player)

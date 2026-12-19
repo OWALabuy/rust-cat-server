@@ -227,6 +227,7 @@ namespace Oxide.Plugins
             public readonly HashSet<ulong> BossIds = new HashSet<ulong>();
             public readonly HashSet<ulong> DefeatedBossIds = new HashSet<ulong>();
             public readonly HashSet<ulong> Members = new HashSet<ulong>();
+            public readonly HashSet<ulong> XpParticipants = new HashSet<ulong>();
         }
 
         private sealed class DeckGuard
@@ -2437,7 +2438,15 @@ namespace Oxide.Plugins
             {
                 GrantCompletionBonuses(run);
                 run.RewardsGranted = true;
-                CatExperience?.Call("AwardEventXp", "train." + run.TierKey, run.Members, false);
+                foreach (ulong mid in run.Members)
+                {
+                    BasePlayer mp = BasePlayer.FindByID(mid);
+                    if (IsFighter(run, mp)) run.XpParticipants.Add(mid);
+                }
+                if (run.XpParticipants.Count > 0)
+                {
+                    CatExperience?.Call("AwardEventXp", "train." + run.TierKey, run.XpParticipants, false);
+                }
             }
 
             EventCore?.Call("ExtendLootProtection", EventTag, settings.Schedule.LootDurationSeconds, true);
@@ -2722,9 +2731,13 @@ namespace Oxide.Plugins
                     bool directOrExplosive = ReferenceEquals(hit.Initiator, attacker)
                         || hit.Initiator is TimedExplosive
                         || hit.Initiator is BaseProjectile;
-                    if (directOrExplosive && activeHelis.TryGetValue(vid, out HeliState hitHeli))
+                    if (directOrExplosive)
                     {
-                        hitHeli.LastValidAttacker = attacker.userID;
+                        run.XpParticipants.Add(attacker.userID);
+                        if (activeHelis.TryGetValue(vid, out HeliState hitHeli))
+                        {
+                            hitHeli.LastValidAttacker = attacker.userID;
+                        }
                     }
                     return directOrExplosive ? (bool?)true : false;
                 }

@@ -1118,16 +1118,9 @@ namespace Oxide.Plugins
                     }
                 }
             }
-            if (recipients.Count == 0)
+            if (recipients.Count == 0 && raid.Owner.IsSteamId())
             {
-                if (raid.Owner.IsSteamId()) recipients.Add(raid.Owner);
-                if (raid.Members != null)
-                {
-                    for (int i = 0; i < raid.Members.Count; i++)
-                    {
-                        if (raid.Members[i].IsSteamId()) recipients.Add(raid.Members[i]);
-                    }
-                }
+                recipients.Add(raid.Owner);
             }
             if (recipients.Count == 0) return;
 

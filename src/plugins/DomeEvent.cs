@@ -210,6 +210,7 @@ namespace Oxide.Plugins
             public readonly Dictionary<ulong, float> NpcOutsideSince = new Dictionary<ulong, float>();
             public readonly HashSet<ulong> DefeatedNpcs = new HashSet<ulong>();
             public readonly HashSet<ulong> Members = new HashSet<ulong>();
+            public readonly HashSet<ulong> XpParticipants = new HashSet<ulong>();
         }
 
         protected override void LoadDefaultConfig()
@@ -1232,7 +1233,15 @@ namespace Oxide.Plugins
             UpdateMapMarker(s, false);
             UpdateMemberUi(s);
             SayMembersKey(s, "Cleared");
-            CatExperience?.Call("AwardEventXp", "dome", s.Members, false);
+            foreach (ulong mid in s.Members)
+            {
+                BasePlayer mp = BasePlayer.FindByID(mid);
+                if (IsFighter(s, mp)) s.XpParticipants.Add(mid);
+            }
+            if (s.XpParticipants.Count > 0)
+            {
+                CatExperience?.Call("AwardEventXp", "dome", s.XpParticipants, false);
+            }
         }
 
         private HackableLockedCrate SpawnEventCrate(ActiveSession s, Vector3 pos)
@@ -1474,6 +1483,7 @@ namespace Oxide.Plugins
                 }
 
                 if (!IsFighter(s, attacker)) return false;
+                s.XpParticipants.Add(attacker.userID);
                 if (isHeli) s.LastValidHeliAttacker = attacker.userID;
                 return true;
             }

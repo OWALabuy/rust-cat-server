@@ -141,6 +141,7 @@ namespace Oxide.Plugins
             public List<Vector3> PatrolWaypoints;
             public int PatrolIndex;
             public HashSet<ulong> Looters;
+            public readonly HashSet<ulong> XpParticipants = new HashSet<ulong>();
             public long StartedUnix;
             public long CooldownStamp;
             public float PhaseStartedAt;
@@ -1119,7 +1120,11 @@ namespace Oxide.Plugins
                     {
                         if (!battle.IsTest)
                         {
-                            CatExperience?.Call("AwardEventXp", "tank." + battle.TierKey, battle.Looters, true);
+                            if (battle.XpParticipants.Count == 0 && battle.Owner != 0UL)
+                            {
+                                battle.XpParticipants.Add(battle.Owner);
+                            }
+                            CatExperience?.Call("AwardEventXp", "tank." + battle.TierKey, battle.XpParticipants, true);
                         }
                         EndBattle(battle, false, "EndComplete");
                     }
@@ -1147,6 +1152,10 @@ namespace Oxide.Plugins
                 if (FlatDistance(p.transform.position, battle.Center) <= settings.ArenaRadius)
                 {
                     anyInArena = true;
+                    if (battle.Phase == "tank" || battle.Phase == "scientists")
+                    {
+                        battle.XpParticipants.Add(memberId);
+                    }
                     if (needTankTargets && battle.Tank.VisibilityTest(p))
                     {
                         float d = Vector3.Distance(tankPos, p.transform.position);

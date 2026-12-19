@@ -152,6 +152,7 @@ namespace Oxide.Plugins
             public bool Retiring;
             public bool Downed;
             public ulong LastValidAttacker;
+            public readonly HashSet<ulong> XpParticipants = new HashSet<ulong>();
         }
 
         private sealed class CrashWindow
@@ -983,6 +984,7 @@ namespace Oxide.Plugins
                 if (hit.InitiatorPlayer != null && IsCurrentMember(victimFlight, hit.InitiatorPlayer.userID))
                 {
                     victimFlight.LastValidAttacker = hit.InitiatorPlayer.userID;
+                    victimFlight.XpParticipants.Add(hit.InitiatorPlayer.userID);
                     return null;
                 }
                 if (victimFlight.LastValidAttacker != 0UL && IsHeliInternalGenericDamage(hit))
@@ -1082,7 +1084,14 @@ namespace Oxide.Plugins
                 ExpiresAt = Time.realtimeSinceStartup + 30f
             };
             crashWindows.Add(crash);
-            CatExperience?.Call("AwardEventXp", "heli." + flight.TierKey, crash.Looters, true);
+            if (flight.XpParticipants.Count == 0 && flight.LastValidAttacker != 0UL)
+            {
+                flight.XpParticipants.Add(flight.LastValidAttacker);
+            }
+            if (flight.XpParticipants.Count > 0)
+            {
+                CatExperience?.Call("AwardEventXp", "heli." + flight.TierKey, flight.XpParticipants, true);
+            }
             return crash;
         }
 

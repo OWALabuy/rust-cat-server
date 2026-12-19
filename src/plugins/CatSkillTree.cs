@@ -976,9 +976,25 @@ namespace Oxide.Plugins
 
         private void OnCatLevelChanged(ulong userId, int oldLevel, int newLevel, int totalSp)
         {
-            if (!ready || !openPanels.Contains(userId)) return;
+            if (!ready) return;
+
             BasePlayer player = BasePlayer.FindByID(userId);
-            if (player != null && player.IsConnected)
+            if (newLevel < oldLevel && store != null && store.Profiles.TryGetValue(userId, out PlayerSkillProfile prof) && prof != null)
+            {
+                if (GetSpentPoints(prof) > Math.Max(0, totalSp))
+                {
+                    prof.Ranks.Clear();
+                    dirty = true;
+                    SaveStore(false);
+                    if (player != null && player.IsConnected)
+                    {
+                        SyncMountedPilotBoost(player);
+                        SyncHeldMagazineCapacity(player);
+                    }
+                }
+            }
+
+            if (openPanels.Contains(userId) && player != null && player.IsConnected)
             {
                 RenderSkillPanel(player);
             }

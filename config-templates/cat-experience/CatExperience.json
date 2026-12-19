@@ -120,49 +120,49 @@
       "MinPerPlayer": 150,
       "MaxPerPlayer": 260
     },
-    "convoy.easy": {
+    "convoy.normal": {
       "SoloXp": 150,
       "TeamPoolScale": 1.6,
       "MinPerPlayer": 100,
       "MaxPerPlayer": 170
     },
-    "convoy.medium": {
+    "convoy.elite": {
       "SoloXp": 200,
       "TeamPoolScale": 1.6,
       "MinPerPlayer": 130,
       "MaxPerPlayer": 220
     },
-    "convoy.hard": {
+    "convoy.heavy": {
       "SoloXp": 250,
       "TeamPoolScale": 1.6,
       "MinPerPlayer": 160,
       "MaxPerPlayer": 280
     },
-    "convoy.elite": {
+    "convoy.hell": {
       "SoloXp": 300,
       "TeamPoolScale": 1.6,
       "MinPerPlayer": 190,
       "MaxPerPlayer": 300
     },
-    "train.easy": {
+    "train.normal": {
       "SoloXp": 160,
       "TeamPoolScale": 1.6,
       "MinPerPlayer": 110,
       "MaxPerPlayer": 180
     },
-    "train.medium": {
+    "train.elite": {
       "SoloXp": 210,
       "TeamPoolScale": 1.6,
       "MinPerPlayer": 140,
       "MaxPerPlayer": 230
     },
-    "train.hard": {
+    "train.heavy": {
       "SoloXp": 260,
       "TeamPoolScale": 1.6,
       "MinPerPlayer": 170,
       "MaxPerPlayer": 290
     },
-    "train.elite": {
+    "train.hell": {
       "SoloXp": 300,
       "TeamPoolScale": 1.6,
       "MinPerPlayer": 190,

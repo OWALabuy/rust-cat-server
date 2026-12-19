@@ -270,22 +270,12 @@
             },
             {
               "Heading": {
-                "Zh": "炉具三线升级（打开炉子侧栏）",
-                "En": "Furnace Upgrades (Side Panel)"
+                "Zh": "多倍炉具、种田联动与个人分解机",
+                "En": "Furnaces, Auto-Farm & Recycler"
               },
               "Body": {
-                "Zh": "打开自家小/大熔炉或小型炼油机，在侧栏用猫币和材料升级：速度最高 10x、成品最高 1.5x、木炭最高 1.5x。\n用锤子收起或 /remove 拆除自动保留等级，搬家直接带走；槽满自动停烧。",
-                "En": "Open your Small/Large Furnace or Refinery to upgrade in the side panel: up to 10x speed, 1.5x output, and 1.5x charcoal.\nPicking up with a hammer or /remove keeps levels for moving; auto-pauses when full."
-              }
-            },
-            {
-              "Heading": {
-                "Zh": "种田联动与个人分解机",
-                "En": "Auto-Farming & Recycler"
-              },
-              "Body": {
-                "Zh": "/plink 一键同步整层同基因种植箱收/种/克隆；/paura [1-4] 开近身光环自动干活，两种方式都正常产药丸植物药基。\n/shop “经营补给”可买个人分解机（800 币，仅本人与队友可拾取）。",
-                "En": "/plink syncs harvest/plant/clone across connected planters on the same floor; /paura [1-4] toggles a proximity farming aura—both drop Zao Pills Plant Base.\nBuy a personal Recycler in /shop (800c, team-only pickup)."
+                "Zh": "打开自家小/大熔炉或炼油机侧栏升级：速度最高 10x、成品 1.5x、木炭 1.5x（锤子或 /remove 拆除保留等级）。\n/plink 同步整层种植箱收/种/克隆，/paura [1-4] 开近身种植光环；/shop 可买个人分解机（800 币，锁队拾取）。",
+                "En": "Upgrade Small/Large Furnaces & Refineries in the side panel up to 10x speed, 1.5x yield & 1.5x charcoal (kept on pickup).\n/plink links same-floor planters, /paura [1-4] toggles farm aura; buy a personal Recycler in /shop (800c, team-locked)."
               }
             }
           ]

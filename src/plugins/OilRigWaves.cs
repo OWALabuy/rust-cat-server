@@ -238,6 +238,7 @@ namespace Oxide.Plugins
             public TierWaveConfig Tier;
             public ulong Owner;
             public HashSet<ulong> Members;
+            public readonly HashSet<ulong> XpParticipants = new HashSet<ulong>();
             public string Phase; // AwaitingActivation | Battle | AwaitingLoot | Looting
             public HackableLockedCrate MainCrate;
             public NativeCrateBackup MainBackup;
@@ -268,6 +269,7 @@ namespace Oxide.Plugins
             public BoundSite Site;
             public ulong Owner;
             public HashSet<ulong> Members;
+            public readonly HashSet<ulong> XpParticipants = new HashSet<ulong>();
             public readonly HashSet<HumanNPC> LivingNpcs = new HashSet<HumanNPC>();
             public readonly List<CH47HelicopterAIController> Planes = new List<CH47HelicopterAIController>();
         }
@@ -1946,7 +1948,18 @@ namespace Oxide.Plugins
 
             BroadcastKey(run, "LootTimerStarted", _ => new object[] { run.Tier.LootSeconds / 60 });
             UpdateHudForRun(run, true);
-            CatExperience?.Call("AwardEventXp", "oilrig." + run.TierKey, run.Members, true);
+            foreach (ulong mid in run.Members)
+            {
+                BasePlayer mp = BasePlayer.FindByID(mid);
+                if (mp != null && !mp.IsNpc && mp.IsConnected && !mp.IsDead() && IsInsideSite(run.Site, mp.transform.position))
+                {
+                    run.XpParticipants.Add(mid);
+                }
+            }
+            if (run.XpParticipants.Count > 0)
+            {
+                CatExperience?.Call("AwardEventXp", "oilrig." + run.TierKey, run.XpParticipants, true);
+            }
         }
 
         private bool AllRewardCratesEmptied(ActiveRun run)
@@ -2378,6 +2391,7 @@ namespace Oxide.Plugins
                     }
                     return false;
                 }
+                npcRun.XpParticipants.Add(attacker.userID);
                 return true;
             }
 

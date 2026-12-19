@@ -260,6 +260,7 @@ namespace Oxide.Plugins
             public readonly HashSet<ulong> BossIds = new HashSet<ulong>();
             public readonly HashSet<ulong> DefeatedBossIds = new HashSet<ulong>();
             public readonly HashSet<ulong> Members = new HashSet<ulong>();
+            public readonly HashSet<ulong> XpParticipants = new HashSet<ulong>();
         }
 
         private sealed class CarrierInfo
@@ -2984,7 +2985,15 @@ namespace Oxide.Plugins
             {
                 GrantCompletionBonuses(run);
                 run.RewardsGranted = true;
-                CatExperience?.Call("AwardEventXp", "convoy." + run.TierKey, run.Members, false);
+                foreach (ulong mid in run.Members)
+                {
+                    BasePlayer mp = BasePlayer.FindByID(mid);
+                    if (IsFighter(run, mp)) run.XpParticipants.Add(mid);
+                }
+                if (run.XpParticipants.Count > 0)
+                {
+                    CatExperience?.Call("AwardEventXp", "convoy." + run.TierKey, run.XpParticipants, false);
+                }
             }
 
             // Extend early boss crates/debris protection to match victory loot window
@@ -3296,9 +3305,13 @@ namespace Oxide.Plugins
                     {
                         hit.damageTypes.ScaleAll(10f);
                     }
-                    if (directOrHeli && activeHelis.TryGetValue(vid, out HeliState hitHeli))
+                    if (directOrHeli)
                     {
-                        hitHeli.LastValidAttacker = attacker.userID;
+                        run.XpParticipants.Add(attacker.userID);
+                        if (activeHelis.TryGetValue(vid, out HeliState hitHeli))
+                        {
+                            hitHeli.LastValidAttacker = attacker.userID;
+                        }
                     }
                     return directOrHeli ? (bool?)true : false;
                 }
