@@ -11,6 +11,7 @@
 
 ### 清档时必须保留的插件数据
 - `DailyRewards`（累计登录天数、8 日进度、未使用抽奖券、待领奖励与跨档活动记录）
+- `CatExperience` 与 `CatSkillTree`（`CatExperience` 跨档永久保留等级、经验与总技能点，新档仅重置自然箱去重集；`CatSkillTree` 新档自动免费退还全部已分配技能点）
 - `WipeTitles`（含 `.bak`，新档自动归档上档冠军并重置新榜）
 - `ServerMenu`（隐藏按钮/时钟偏好与转账记录）
 - `PortableMini`（自动清空收起飞机并重置首召 500 油，保留收起时长设置）
@@ -42,7 +43,7 @@
    等待日志出现 `Server startup complete` 与 `SteamServer Connected` 后，通过 RCON 逐项核查：
    - `serverinfo`、`c.plugins`（确认 0 failed）
    - `eventcore.status`、`wipetitles.status`、`oilrig.status`、`dome.inspect`
-   - `armoredtrain.status`、`convoyevent.status`、`recycling.status`、`zao.status`、`furnaceprogression.status`
+   - `armoredtrain.status`、`convoyevent.status`、`recycling.status`、`zao.status`、`furnaceprogression.status`、`catexp.status`、`catskill.status`
    - 若 `FurnaceProgression` 报 `World changed` 安全停机提示，重载一次使其绑定新档。
 6. **恢复每日重启定时器**：
    ```bash

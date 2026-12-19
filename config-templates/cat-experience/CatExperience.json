@@ -1,0 +1,326 @@
+{
+  "Enabled": true,
+  "SaveIntervalSeconds": 60.0,
+  "HudFlushIntervalSeconds": 1.2,
+  "ChatCommands": [
+    "xp",
+    "exp",
+    "level"
+  ],
+  "ShowMiniHudByDefault": true,
+  "MiniHudAnchorMin": "0.345 0.114",
+  "MiniHudAnchorMax": "0.640 0.133",
+  "MaxLevel": 60,
+  "CurveBaseXp": 150.0,
+  "CurveLinearXp": 50.0,
+  "CurveQuadXp": 1.0,
+  "CurveRoundTo": 50,
+  "SkillPointsPerLevel": 1,
+  "MilestoneInterval": 10,
+  "MilestoneBonusPoints": 5,
+  "TreeXpPool": 15.0,
+  "CollectibleXp": 5.0,
+  "AllowedCollectibleKeywords": [
+    "wood-collectable",
+    "stone-collectable",
+    "metal-collectable",
+    "sulfur-collectable",
+    "hemp-collectable",
+    "mushroom-cluster",
+    "berry-",
+    "corn-collectable",
+    "potato-collectable",
+    "pumpkin-collectable",
+    "wheat-collectable",
+    "orchid-collectable",
+    "sunflower-collectable",
+    "rose-collectable"
+  ],
+  "OreXpByShortPrefab": {
+    "stone-ore": 20.0,
+    "ore_stone": 20.0,
+    "metal-ore": 25.0,
+    "ore_metal": 25.0,
+    "sulfur-ore": 25.0,
+    "ore_sulfur": 25.0,
+    "hqm-ore": 40.0
+  },
+  "BarrelXpByShortPrefab": {
+    "loot-barrel-1": 8.0,
+    "loot-barrel-2": 8.0,
+    "loot_barrel_1": 8.0,
+    "loot_barrel_2": 8.0,
+    "oil_barrel": 8.0
+  },
+  "NaturalCrateXpByShortPrefab": {
+    "crate_normal_2": 12.0,
+    "crate_normal_2_food": 12.0,
+    "crate_normal_2_medical": 12.0,
+    "crate_tools": 12.0,
+    "crate_basic": 12.0,
+    "crate_mine": 12.0,
+    "crate_underwater_basic": 12.0,
+    "foodbox": 12.0,
+    "minecart": 12.0,
+    "crate_normal": 25.0,
+    "crate_underwater_advanced": 25.0,
+    "crate_elite": 50.0,
+    "codelockedhackablecrate": 50.0,
+    "codelockedhackablecrate_oilrig": 50.0
+  },
+  "DefaultScientistXp": 30.0,
+  "DefaultHeavyScientistXp": 60.0,
+  "HuntingAndNpcXpByShortPrefab": {
+    "chicken": 8.0,
+    "simplechicken": 8.0,
+    "boar": 20.0,
+    "stag": 20.0,
+    "wolf": 35.0,
+    "wolf2": 35.0,
+    "bear": 60.0,
+    "panther": 60.0,
+    "polarbear": 75.0,
+    "tiger": 75.0,
+    "crocodile": 75.0,
+    "simpleshark": 75.0,
+    "scientistnpc_roam": 30.0,
+    "scientistnpc_roamtethered": 30.0,
+    "scientistnpc_junkpile_pistol": 30.0,
+    "scientistnpc_cargo": 30.0,
+    "scientistnpc_cargo_turret_any": 30.0,
+    "scientistnpc_cargo_turret_lr300": 30.0,
+    "scientistnpc_ch47_gunner": 30.0,
+    "scientistnpc_full_any": 30.0,
+    "scientistnpc_full_lr300": 30.0,
+    "scientistnpc_full_mp5": 30.0,
+    "scientistnpc_full_pistol": 30.0,
+    "scientistnpc_full_shotgun": 30.0,
+    "scientistnpc_oilrig": 30.0,
+    "scientistnpc_patrol": 30.0,
+    "scientistnpc_excavator": 30.0,
+    "scientistnpc_tunneldweller": 30.0,
+    "npc_tunneldweller": 30.0,
+    "npc_underwaterdweller": 30.0,
+    "scarecrow": 30.0,
+    "murderer": 30.0,
+    "scientistnpc_heavy": 60.0
+  },
+  "PaidChallengeWindowMinutes": 60.0,
+  "PaidChallengeDiminishMultipliers": [
+    1.0,
+    1.0,
+    0.8,
+    0.6,
+    0.4
+  ],
+  "EventXpRules": {
+    "dome": {
+      "SoloXp": 240,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 150,
+      "MaxPerPlayer": 260
+    },
+    "convoy.easy": {
+      "SoloXp": 150,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 100,
+      "MaxPerPlayer": 170
+    },
+    "convoy.medium": {
+      "SoloXp": 200,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 130,
+      "MaxPerPlayer": 220
+    },
+    "convoy.hard": {
+      "SoloXp": 250,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 160,
+      "MaxPerPlayer": 280
+    },
+    "convoy.elite": {
+      "SoloXp": 300,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 190,
+      "MaxPerPlayer": 300
+    },
+    "train.easy": {
+      "SoloXp": 160,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 110,
+      "MaxPerPlayer": 180
+    },
+    "train.medium": {
+      "SoloXp": 210,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 140,
+      "MaxPerPlayer": 230
+    },
+    "train.hard": {
+      "SoloXp": 260,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 170,
+      "MaxPerPlayer": 290
+    },
+    "train.elite": {
+      "SoloXp": 300,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 190,
+      "MaxPerPlayer": 300
+    },
+    "meteor.node": {
+      "SoloXp": 45,
+      "TeamPoolScale": 1.4,
+      "MinPerPlayer": 25,
+      "MaxPerPlayer": 55
+    },
+    "raid.public.easy": {
+      "SoloXp": 130,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 80,
+      "MaxPerPlayer": 150
+    },
+    "raid.public.normal": {
+      "SoloXp": 200,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 120,
+      "MaxPerPlayer": 220
+    },
+    "raid.public.hard": {
+      "SoloXp": 280,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 170,
+      "MaxPerPlayer": 300
+    },
+    "heli.easy": {
+      "SoloXp": 120,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 75,
+      "MaxPerPlayer": 130
+    },
+    "heli.medium": {
+      "SoloXp": 220,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 135,
+      "MaxPerPlayer": 240
+    },
+    "heli.normal": {
+      "SoloXp": 220,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 135,
+      "MaxPerPlayer": 240
+    },
+    "heli.hard": {
+      "SoloXp": 350,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 210,
+      "MaxPerPlayer": 380
+    },
+    "heli.elite": {
+      "SoloXp": 500,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 300,
+      "MaxPerPlayer": 520
+    },
+    "heli.nightmare": {
+      "SoloXp": 500,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 300,
+      "MaxPerPlayer": 520
+    },
+    "tank.easy": {
+      "SoloXp": 120,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 75,
+      "MaxPerPlayer": 130
+    },
+    "tank.medium": {
+      "SoloXp": 220,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 135,
+      "MaxPerPlayer": 240
+    },
+    "tank.hard": {
+      "SoloXp": 350,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 210,
+      "MaxPerPlayer": 380
+    },
+    "tank.elite": {
+      "SoloXp": 500,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 300,
+      "MaxPerPlayer": 520
+    },
+    "oilrig.easy": {
+      "SoloXp": 120,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 80,
+      "MaxPerPlayer": 140
+    },
+    "oilrig.medium": {
+      "SoloXp": 220,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 140,
+      "MaxPerPlayer": 250
+    },
+    "oilrig.hard": {
+      "SoloXp": 350,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 220,
+      "MaxPerPlayer": 390
+    },
+    "oilrig.elite": {
+      "SoloXp": 500,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 310,
+      "MaxPerPlayer": 540
+    },
+    "raid.easy": {
+      "SoloXp": 120,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 75,
+      "MaxPerPlayer": 130
+    },
+    "raid.normal": {
+      "SoloXp": 220,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 135,
+      "MaxPerPlayer": 240
+    },
+    "raid.hard": {
+      "SoloXp": 350,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 210,
+      "MaxPerPlayer": 380
+    },
+    "raid.nightmare": {
+      "SoloXp": 500,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 300,
+      "MaxPerPlayer": 520
+    }
+  },
+  "CoinExchange": {
+    "Enabled": true,
+    "CoinsPerXp": 1.0,
+    "DailyXpCap": 2000,
+    "ResetHourUtc8": 5,
+    "QuickAmounts": [
+      100,
+      500,
+      1000
+    ]
+  },
+  "DeathPenalty": {
+    "Enabled": true,
+    "CurrentLevelRequiredFraction": 0.1,
+    "RepeatDeathProtectionSeconds": 180.0,
+    "ExemptOfflineSleepers": true,
+    "ExemptAdminGodOrCreative": true,
+    "ExemptZaoDrugIds": [
+      "sodium_nitrite",
+      "broken_glass"
+    ]
+  }
+}

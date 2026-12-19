@@ -60,6 +60,8 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin WipeTitles;
         [PluginReference] private Plugin Backpacks;
         [PluginReference] private Plugin NTeleportation;
+        [PluginReference] private Plugin CatExperience;
+        [PluginReference] private Plugin CatSkillTree;
 
         private PluginConfig settings;
         private StoreData data;
@@ -101,6 +103,8 @@ namespace Oxide.Plugins
             public bool Stats = true;
             public bool Backpack = true;
             public bool Teleport = true;
+            public bool Experience = true;
+            public bool SkillTree = true;
         }
 
         private sealed class TransferRecord
@@ -613,6 +617,24 @@ namespace Oxide.Plugins
                         return;
                     }
                     session.Notice = IsZh(player) ? "统计与称号暂不可用。" : "Stats & Titles unavailable.";
+                    break;
+                case "xp":
+                    if (settings.Experience && CatExperience != null && CatExperience.IsLoaded)
+                    {
+                        CloseMenu(player);
+                        CatExperience.Call("OpenExperiencePanel", player);
+                        return;
+                    }
+                    session.Notice = IsZh(player) ? "经验档案暂不可用。" : "Experience dossier unavailable.";
+                    break;
+                case "skill":
+                    if (settings.SkillTree && CatSkillTree != null && CatSkillTree.IsLoaded)
+                    {
+                        CloseMenu(player);
+                        CatSkillTree.Call("OpenSkillTreePanel", player);
+                        return;
+                    }
+                    session.Notice = IsZh(player) ? "技能树暂不可用。" : "Skill tree unavailable.";
                     break;
                 case "backpack":
                     if (settings.Backpack && Backpacks != null && Backpacks.IsLoaded)
@@ -1227,17 +1249,24 @@ namespace Oxide.Plugins
             AddBox(ui, win, ColorLine, c3 + 14, 182, 230, 1);
 
             bool statsReady = settings.Stats && WipeTitles != null && WipeTitles.IsLoaded;
-            AddBtn(ui, win, zh ? "统计与称号  /stats" : "Stats & Titles  /stats", cmd + "stats", c3 + 14, 196, 230, 44,
+            AddBtn(ui, win, zh ? "统计与称号  /stats" : "Stats & Titles  /stats", cmd + "stats", c3 + 14, 196, 230, 40,
                 statsReady ? ColorGold : ColorBtnMuted, statsReady ? ColorGoldText : ColorMuted, 13);
-            AddBtn(ui, win, zh ? "访客手册  /info" : "Handbook  /info", cmd + "guide", c3 + 14, 250, 230, 44, ColorBtn, ColorTitle, 13);
+            AddBtn(ui, win, zh ? "访客手册  /info" : "Handbook  /info", cmd + "guide", c3 + 14, 244, 230, 40, ColorBtn, ColorTitle, 13);
+
+            bool xpReady = settings.Experience && CatExperience != null && CatExperience.IsLoaded;
+            bool skReady = settings.SkillTree && CatSkillTree != null && CatSkillTree.IsLoaded;
+            AddBtn(ui, win, zh ? "经验档案 /xp" : "XP Dossier", cmd + "xp", c3 + 14, 292, 111, 40,
+                xpReady ? ColorGreen : ColorBtnMuted, xpReady ? ColorGreenText : ColorMuted, 12);
+            AddBtn(ui, win, zh ? "技能树 /skill" : "Skills /skill", cmd + "skill", c3 + 133, 292, 111, 40,
+                skReady ? ColorBlue : ColorBtnMuted, skReady ? ColorBlueText : ColorMuted, 12);
 
             // Recessed info box filling the lower half cleanly
-            AddBox(ui, win, ColorWell, c3 + 14, 308, 230, 148);
-            AddText(ui, win, zh ? "园区速查" : "QUICK COMMANDS", 11, c3 + 26, 318, 206, 20, TextAnchor.MiddleLeft, ColorGoldText);
+            AddBox(ui, win, ColorWell, c3 + 14, 342, 230, 114);
+            AddText(ui, win, zh ? "园区速查" : "QUICK COMMANDS", 11, c3 + 26, 350, 206, 18, TextAnchor.MiddleLeft, ColorGoldText);
             string tips = zh
-                ? "/skip  投票跳夜\n/plink  种植箱串联\n/sort  整理主背包\n/oilrig  油井波次\n/tcupconfirm  批量升级"
-                : "/skip  Vote skip night\n/plink  Link planters\n/sort  Sort inventory\n/oilrig  Oil Rig waves\n/tcupconfirm  TC batch";
-            AddText(ui, win, tips, 12, c3 + 26, 342, 206, 106, TextAnchor.UpperLeft, ColorText);
+                ? "/skip  投票跳夜\n/plink  种植箱串联\n/sort  整理主背包\n/oilrig  油井波次"
+                : "/skip  Vote skip night\n/plink  Link planters\n/sort  Sort inventory\n/oilrig  Oil Rig waves";
+            AddText(ui, win, tips, 12, c3 + 26, 370, 206, 80, TextAnchor.UpperLeft, ColorText);
         }
 
         private void RenderTeleportPage(CuiElementContainer ui, string win, MenuSession session, string cmd, bool zh)

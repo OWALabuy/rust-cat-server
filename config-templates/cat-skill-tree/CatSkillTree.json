@@ -1,0 +1,211 @@
+{
+  "Enabled": true,
+  "SaveIntervalSeconds": 60.0,
+  "ChatCommands": [
+    "skill",
+    "skills",
+    "st"
+  ],
+  "Tier1RequiredBranchPoints": 0,
+  "Tier2RequiredBranchPoints": 5,
+  "Tier3RequiredBranchPoints": 12,
+  "AutoFreeRespecOnWipe": true,
+  "RespecCoinsPerPoint": 2.0,
+  "RespecCooldownSeconds": 600,
+  "MaxOreRegenChain": 2,
+  "BloodthirstCooldownSeconds": 1.5,
+  "BloodthirstCalories": 12.0,
+  "BloodthirstHydration": 8.0,
+  "ExcludedCustomSkinMin": 9100000000000000000,
+  "AutoLootZaoRoadsideDrugs": true,
+  "AutoLootZaoDrugSkinIds": [
+    9100000000000000011,
+    9100000000000000015,
+    9100000000000000018
+  ],
+  "BarrelAutoLootShortnames": [
+    "scrap",
+    "crude.oil",
+    "lowgradefuel",
+    "blueprintfragment",
+    "blueprintpage",
+    "blueprintbook",
+    "basicblueprintfragment",
+    "advancedblueprintfragment",
+    "metalblade",
+    "metalpipe",
+    "metalspring",
+    "gears",
+    "roadsigns",
+    "rope",
+    "sewingkit",
+    "sheetmetal",
+    "tarp",
+    "propanetank",
+    "fuse",
+    "fuse.highgrade",
+    "semibody",
+    "smgbody",
+    "riflebody",
+    "techparts",
+    "cctv.camera",
+    "targeting.computer"
+  ],
+  "BarrelShortPrefabs": [
+    "loot-barrel-1",
+    "loot-barrel-2",
+    "loot_barrel_1",
+    "loot_barrel_2",
+    "oil_barrel"
+  ],
+  "NaturalCrateShortPrefabs": [
+    "crate_normal_2",
+    "crate_normal_2_food",
+    "crate_normal_2_medical",
+    "crate_tools",
+    "crate_basic",
+    "crate_mine",
+    "crate_underwater_basic",
+    "foodbox",
+    "minecart",
+    "crate_normal",
+    "crate_underwater_advanced",
+    "crate_elite",
+    "codelockedhackablecrate",
+    "codelockedhackablecrate_oilrig"
+  ],
+  "ExtendedMagBlacklistShortnames": [
+    "rocket.launcher",
+    "multiplegrenadelauncher",
+    "homingmissile.launcher",
+    "bow.hunting",
+    "bow.compound",
+    "crossbow",
+    "minicrossbow",
+    "pistol.eoka",
+    "blunderbuss",
+    "speargun"
+  ],
+  "AmmoMagicBlacklistShortnames": [
+    "rocket.launcher",
+    "multiplegrenadelauncher",
+    "homingmissile.launcher",
+    "flamethrower",
+    "militaryflamethrower"
+  ],
+  "ScavengerCoinChanceWeight": 0.5,
+  "ScavengerScrapMin": 2,
+  "ScavengerScrapMax": 5,
+  "ScavengerCoinsMin": 3,
+  "ScavengerCoinsMax": 8,
+  "Skills": {
+    "plenty_hotspot": {
+      "Tier": 1,
+      "MaxRank": 5,
+      "PrimaryValues": [0.2, 0.4, 0.6, 0.8, 1.0],
+      "SecondaryValues": []
+    },
+    "plenty_harvest": {
+      "Tier": 1,
+      "MaxRank": 5,
+      "PrimaryValues": [0.04, 0.08, 0.12, 0.16, 0.2],
+      "SecondaryValues": []
+    },
+    "plenty_lumber_crit": {
+      "Tier": 2,
+      "MaxRank": 5,
+      "PrimaryValues": [0.05, 0.1, 0.15, 0.2, 0.25],
+      "SecondaryValues": []
+    },
+    "plenty_fast_craft": {
+      "Tier": 2,
+      "MaxRank": 5,
+      "PrimaryValues": [0.15, 0.3, 0.45, 0.6, 0.75],
+      "SecondaryValues": []
+    },
+    "plenty_ore_regen": {
+      "Tier": 3,
+      "MaxRank": 5,
+      "PrimaryValues": [0.06, 0.12, 0.18, 0.24, 0.3],
+      "SecondaryValues": []
+    },
+    "plenty_recycler": {
+      "Tier": 3,
+      "MaxRank": 5,
+      "PrimaryValues": [0.03, 0.06, 0.09, 0.12, 0.15],
+      "SecondaryValues": [0.05, 0.1, 0.15, 0.2, 0.25]
+    },
+    "peace_hunter": {
+      "Tier": 1,
+      "MaxRank": 5,
+      "PrimaryValues": [0.03, 0.06, 0.09, 0.12, 0.15],
+      "SecondaryValues": []
+    },
+    "peace_headshot": {
+      "Tier": 1,
+      "MaxRank": 5,
+      "PrimaryValues": [0.04, 0.08, 0.12, 0.16, 0.2],
+      "SecondaryValues": []
+    },
+    "peace_thick_skin": {
+      "Tier": 2,
+      "MaxRank": 5,
+      "PrimaryValues": [0.03, 0.06, 0.09, 0.12, 0.15],
+      "SecondaryValues": []
+    },
+    "peace_bloodthirst": {
+      "Tier": 2,
+      "MaxRank": 5,
+      "PrimaryValues": [3.0, 6.0, 9.0, 12.0, 15.0],
+      "SecondaryValues": []
+    },
+    "peace_ext_mag": {
+      "Tier": 3,
+      "MaxRank": 5,
+      "PrimaryValues": [0.1, 0.2, 0.3, 0.4, 0.5],
+      "SecondaryValues": []
+    },
+    "peace_ammo_magic": {
+      "Tier": 3,
+      "MaxRank": 5,
+      "PrimaryValues": [0.03, 0.06, 0.09, 0.12, 0.15],
+      "SecondaryValues": []
+    },
+    "love_barrel_smash": {
+      "Tier": 1,
+      "MaxRank": 5,
+      "PrimaryValues": [0.6, 1.2, 1.8, 2.5, 99.0],
+      "SecondaryValues": []
+    },
+    "love_iron_gut": {
+      "Tier": 1,
+      "MaxRank": 5,
+      "PrimaryValues": [0.07, 0.14, 0.21, 0.28, 0.35],
+      "SecondaryValues": [68.0, 76.0, 84.0, 92.0, 100.0]
+    },
+    "love_careful_gear": {
+      "Tier": 2,
+      "MaxRank": 5,
+      "PrimaryValues": [0.05, 0.1, 0.15, 0.2, 0.25],
+      "SecondaryValues": []
+    },
+    "love_cat_step": {
+      "Tier": 2,
+      "MaxRank": 5,
+      "PrimaryValues": [0.16, 0.32, 0.48, 0.64, 0.8],
+      "SecondaryValues": []
+    },
+    "love_ace_pilot": {
+      "Tier": 3,
+      "MaxRank": 5,
+      "PrimaryValues": [0.05, 0.1, 0.15, 0.2, 0.25],
+      "SecondaryValues": []
+    },
+    "love_scavenger": {
+      "Tier": 3,
+      "MaxRank": 5,
+      "PrimaryValues": [0.05, 0.1, 0.15, 0.2, 0.25],
+      "SecondaryValues": [0.08, 0.16, 0.24, 0.32, 0.4]
+    }
+  }
+}

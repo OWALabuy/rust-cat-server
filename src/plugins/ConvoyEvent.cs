@@ -71,6 +71,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin HeliChallenge;
 
+        [PluginReference]
+        private Plugin CatExperience;
+
         private static ConvoyEvent instance;
 
         private PluginConfig settings;
@@ -2981,6 +2984,7 @@ namespace Oxide.Plugins
             {
                 GrantCompletionBonuses(run);
                 run.RewardsGranted = true;
+                CatExperience?.Call("AwardEventXp", "convoy." + run.TierKey, run.Members, false);
             }
 
             // Extend early boss crates/debris protection to match victory loot window

@@ -28,6 +28,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin ZaoPills;
 
+        [PluginReference]
+        private Plugin CatExperience;
+
         private PluginConfig settings;
         private StoreData data;
         private Timer checkTimer;
@@ -1079,6 +1082,7 @@ namespace Oxide.Plugins
                 ExpiresAt = Time.realtimeSinceStartup + 30f
             };
             crashWindows.Add(crash);
+            CatExperience?.Call("AwardEventXp", "heli." + flight.TierKey, crash.Looters, true);
             return crash;
         }
 

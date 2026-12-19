@@ -48,6 +48,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin HeliChallenge;
 
+        [PluginReference]
+        private Plugin CatExperience;
+
         private static ArmoredTrainEvent instance;
 
         private PluginConfig settings;
@@ -2434,6 +2437,7 @@ namespace Oxide.Plugins
             {
                 GrantCompletionBonuses(run);
                 run.RewardsGranted = true;
+                CatExperience?.Call("AwardEventXp", "train." + run.TierKey, run.Members, false);
             }
 
             EventCore?.Call("ExtendLootProtection", EventTag, settings.Schedule.LootDurationSeconds, true);

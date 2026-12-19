@@ -18,5 +18,7 @@
   "EventGift": true,
   "Stats": true,
   "Backpack": true,
-  "Teleport": true
+  "Teleport": true,
+  "Experience": true,
+  "SkillTree": true
 }

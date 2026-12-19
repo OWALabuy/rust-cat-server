@@ -41,6 +41,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin ZaoPills;
 
+        [PluginReference]
+        private Plugin CatExperience;
+
         private PluginConfig settings;
         private StoreData data;
         private Timer battleTimer;
@@ -1114,6 +1117,10 @@ namespace Oxide.Plugins
 
                     if (alive == 0)
                     {
+                        if (!battle.IsTest)
+                        {
+                            CatExperience?.Call("AwardEventXp", "tank." + battle.TierKey, battle.Looters, true);
+                        }
                         EndBattle(battle, false, "EndComplete");
                     }
                 }

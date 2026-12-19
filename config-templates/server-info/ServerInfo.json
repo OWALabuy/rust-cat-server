@@ -230,14 +230,24 @@
           "OxideGroup": "",
           "Visible": true,
           "Title": {
-            "Zh": "四大核心成长系统",
-            "En": "Four Core Upgrade Systems"
+            "Zh": "五大核心成长系统",
+            "En": "Five Core Upgrade Systems"
           },
           "Summary": {
-            "Zh": "攒下猫币和战利品后，在这里把火力、生存和产能拉满。",
-            "En": "Turn Cat Coins and loot into endgame firepower, survival, and output."
+            "Zh": "攒下猫币和战利品后，在这里把专长、火力、生存和产能拉满。",
+            "En": "Turn Cat Coins and loot into permanent perks, firepower, survival, and output."
           },
           "Blocks": [
+            {
+              "Heading": {
+                "Zh": "跨档经验与三大部技能树（/xp · /skill）",
+                "En": "Cross-Wipe XP & Skill Tree (/xp · /skill)"
+              },
+              "Body": {
+                "Zh": "等级与总技能点跨档永久保留（满级 Lv.60 共 90 点，可点满 18 项技能），每次清档自动免费退点重配。\n砍树挖矿、敲桶开箱、野外狩猎与打活动给经验；种田走卖菜赚猫币 -> /xp 每日 1:1 补缴。死亡仅扣本级 10%（永不降级），亚硝酸钠与碎玻璃免扣。",
+                "En": "Rank & total Skill Points persist across wipes (Lv.60 = 90 SP, maxes all 18 skills) with free auto-respec every wipe.\nEarn XP from gathering, barrels, crates, hunting & events; convert farming coins 1:1 in /xp. Death only trims 10% of current-level XP (Sodium Nitrite & Broken Glass exempt)."
+              }
+            },
             {
               "Heading": {
                 "Zh": "吃枣药丸（调制台左上角）",
@@ -331,8 +341,8 @@
                 "En": "Economy, Dailies & Day Vote"
               },
               "Body": {
-                "Zh": "/menu 园区总终端（含免手续费在线转账、限时活动礼包）\n/shop 猫币商店（卖货不限额）· /balance 查余额\n/daily 签到抽奖 · /stats 12 项清档称号与在线时长榜\n/vt 投票跳夜（过半直跳 09:00）· /guessclaim 补领猜数字奖品",
-                "En": "/menu main terminal (fee-free transfers & event gifts)\n/shop Cat Coin shop (no sell cap) · /balance wallet\n/daily check-in & draws · /stats wipe titles & playtime\n/vt vote day (majority jumps to 09:00) · /guessclaim draw loot"
+                "Zh": "/menu 园区总终端（含免手续费在线转账、限时活动礼包）\n/xp 跨档经验档案与猫币补缴 · /skill 三大部 18 项技能树\n/shop 猫币商店（卖货不限额）· /balance 查余额\n/daily 签到抽奖 · /stats 12 项清档称号与在线时长榜\n/vt 投票跳夜（过半直跳 09:00）· /guessclaim 补领猜数字奖品",
+                "En": "/menu main terminal (fee-free transfers & event gifts)\n/xp cross-wipe XP & coin conversion · /skill 18-node skill tree\n/shop Cat Coin shop (no sell cap) · /balance wallet\n/daily check-in & draws · /stats wipe titles & playtime\n/vt vote day (majority jumps to 09:00) · /guessclaim draw loot"
               }
             },
             {
@@ -408,8 +418,8 @@
                 "En": "Biweekly Wipes"
               },
               "Body": {
-                "Zh": "富裕部每两周例行物理格式化全岛：建筑、装备、蓝图、猫币、升级枪与炉具归零（真理部提示：上个档期从未存在过）。\n每日累计打卡、抽奖券、待领配给、总在线时长与近 12 档冠军永久留档。",
-                "En": "Ministry of Plenty formats the island every two weeks: map, bases, blueprints, coins, forged guns & furnaces reset (Ministry of Truth reminder: last wipe never existed).\nCheck-in streaks, tickets, unclaimed rations, total playtime & 12-wipe hall of fame remain on file."
+                "Zh": "富裕部每两周例行物理格式化全岛：建筑、装备、蓝图、猫币、升级枪与炉具归零（真理部提示：上个档期从未存在过）。\n角色等级与总技能点（清档自动免费退点）、每日累计打卡、抽奖券、待领配给、总在线时长与近 12 档冠军永久留档。",
+                "En": "Ministry of Plenty formats the island every two weeks: map, bases, blueprints, coins, forged guns & furnaces reset (Ministry of Truth reminder: last wipe never existed).\nPlayer rank & total Skill Points (auto-refunded each wipe), check-in streaks, tickets, unclaimed rations, total playtime & 12-wipe hall of fame remain on file."
               }
             }
           ]

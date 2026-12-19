@@ -59,6 +59,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin RaidableBases;
 
+        [PluginReference]
+        private Plugin CatExperience;
+
         private static OilRigWaves instance;
 
         private PluginConfig settings;
@@ -1943,6 +1946,7 @@ namespace Oxide.Plugins
 
             BroadcastKey(run, "LootTimerStarted", _ => new object[] { run.Tier.LootSeconds / 60 });
             UpdateHudForRun(run, true);
+            CatExperience?.Call("AwardEventXp", "oilrig." + run.TierKey, run.Members, true);
         }
 
         private bool AllRewardCratesEmptied(ActiveRun run)

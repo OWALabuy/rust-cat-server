@@ -51,6 +51,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin ZoneManager;
 
+        [PluginReference]
+        private Plugin CatExperience;
+
         private static MeteorShower instance;
 
         private PluginConfig settings;
@@ -234,6 +237,7 @@ namespace Oxide.Plugins
             public int LastStage = -1;
             public bool Completing;
             public string MarkerId;
+            public readonly HashSet<ulong> Contributors = new HashSet<ulong>();
 
             public int Available => Math.Max(0, Remaining - Reserved);
         }
@@ -1961,6 +1965,7 @@ namespace Oxide.Plugins
             BasePlayer online = playerId != 0UL ? BasePlayer.FindByID(playerId) : null;
             if (settings.EnableRewards && playerId != 0UL)
             {
+                node.Contributors.Add(playerId);
                 DeliverItemToPlayer(playerId, fallbackPos, RawItemShortname(node.Mineral), oreAmount);
                 if (powderAmount > 0)
                 {
@@ -1992,6 +1997,11 @@ namespace Oxide.Plugins
         {
             if (node == null || node.Completing) return;
             node.Completing = true;
+
+            if (!node.IsPreview && settings.EnableRewards && node.Contributors.Count > 0)
+            {
+                CatExperience?.Call("AwardEventXp", "meteor.node", node.Contributors, false);
+            }
 
             Vector3 cratePos = node.LandingPos;
             bool spawnCrate = node.ContainsCrate && !node.IsPreview && settings.EnableRewards;

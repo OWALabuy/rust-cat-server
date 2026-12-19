@@ -31,6 +31,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin OilRigWaves;
 
+        [PluginReference]
+        private Plugin CatExperience;
+
         private static DomeEvent instance;
 
         private PluginConfig settings;
@@ -1229,6 +1232,7 @@ namespace Oxide.Plugins
             UpdateMapMarker(s, false);
             UpdateMemberUi(s);
             SayMembersKey(s, "Cleared");
+            CatExperience?.Call("AwardEventXp", "dome", s.Members, false);
         }
 
         private HackableLockedCrate SpawnEventCrate(ActiveSession s, Vector3 pos)

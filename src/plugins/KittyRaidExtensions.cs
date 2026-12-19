@@ -30,6 +30,7 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin RaidableBases;
         [PluginReference] private Plugin Economics;
         [PluginReference] private Plugin TruePVE;
+        [PluginReference] private Plugin CatExperience;
 
         private PluginConfig settings;
         private StoreData store;
@@ -46,6 +47,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, string> protectedDrops = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, Vector3> lastOutside = new Dictionary<ulong, Vector3>();
         private readonly Dictionary<ulong, float> deniedNoticeAt = new Dictionary<ulong, float>();
+        private readonly HashSet<string> settledXpRaids = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<ulong> busyPlayers = new HashSet<ulong>();
 
         #region Config & Data Models
@@ -1083,6 +1085,54 @@ namespace Oxide.Plugins
         private void OnPlayerEnteredRaidableBase(BasePlayer player, Vector3 position)
         {
             CheckSinglePlayerZone(player);
+        }
+
+        private void OnRaidableBaseCompleted(
+            Vector3 location, int mode, bool allowPvP, string id, float spawnTime, float loadTime, float loadTime2,
+            ulong ownerId, BasePlayer owner, List<BasePlayer> raiders, List<BasePlayer> intruders, List<BaseEntity> entities,
+            string baseName, DateTime spawnDateTime, DateTime despawnDateTime, float protectionRadius, int lootRemaining)
+        {
+            if (!ready || store?.Purchases == null || CatExperience == null || !CatExperience.IsLoaded) return;
+
+            RaidZone zone = FindZoneAt(location);
+            if (zone == null) return;
+
+            RaidRecord raid = store.Purchases.Find(r => r.Id == zone.RaidId);
+            if (raid == null) return;
+
+            // Exclude free admin test spawns (/kittyraid spawn)
+            if (!raid.Public && raid.Price <= 0) return;
+
+            if (settledXpRaids.Count > 1024) settledXpRaids.Clear();
+            if (!settledXpRaids.Add(raid.Id)) return;
+
+            var recipients = new HashSet<ulong>();
+            if (raiders != null)
+            {
+                for (int i = 0; i < raiders.Count; i++)
+                {
+                    BasePlayer rp = raiders[i];
+                    if (rp != null && !rp.IsNpc && rp.userID.IsSteamId() && IsRaidOwnerOrMember(raid, rp.userID))
+                    {
+                        recipients.Add(rp.userID);
+                    }
+                }
+            }
+            if (recipients.Count == 0)
+            {
+                if (raid.Owner.IsSteamId()) recipients.Add(raid.Owner);
+                if (raid.Members != null)
+                {
+                    for (int i = 0; i < raid.Members.Count; i++)
+                    {
+                        if (raid.Members[i].IsSteamId()) recipients.Add(raid.Members[i]);
+                    }
+                }
+            }
+            if (recipients.Count == 0) return;
+
+            string key = (raid.Public ? "raid.public." : "raid.") + raid.Pool;
+            CatExperience.Call("AwardEventXp", key, recipients, !raid.Public);
         }
 
         private void OnPlayerConnected(BasePlayer player)
