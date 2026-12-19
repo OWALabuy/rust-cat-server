@@ -252,7 +252,7 @@
     },
     "ration": {
       "Name": "ration",
-      "Description": "富裕部物资供给 · 10x 南瓜 / Ministry of Plenty Rations (10 Pumpkins, 1h CD)",
+      "Description": "富裕部物资配给 · 10x 南瓜 / Ministry of Plenty Rations (10 Pumpkins, 1h CD)",
       "RequiredPermission": "",
       "MaximumUses": 0,
       "RequiredAuth": 0,
