@@ -249,6 +249,31 @@
           "Skin": 0
         }
       ]
+    },
+    "ration": {
+      "Name": "ration",
+      "Description": "富裕部物资供给 · 10x 南瓜 / Ministry of Plenty Rations (10 Pumpkins, 1h CD)",
+      "RequiredPermission": "",
+      "MaximumUses": 0,
+      "RequiredAuth": 0,
+      "Cooldown": 3600,
+      "Cost": 0,
+      "IsHidden": false,
+      "CopyPasteFile": "",
+      "KitImage": "",
+      "MainItems": [
+        {
+          "Shortname": "pumpkin",
+          "Amount": 10,
+          "Position": 0,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        }
+      ],
+      "WearItems": [],
+      "BeltItems": []
     }
   }
 }
