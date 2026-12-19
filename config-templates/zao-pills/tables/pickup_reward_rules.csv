@@ -1,5 +1,8 @@
 rule_id,target_prefab,pool_id,enabled
 catalyst.pickup.red,assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab,catalyst.pickup.red,0
-catalyst.pickup.basic_single,assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab,catalyst.pickup.basic,0
-catalyst.pickup.basic,assets/prefabs/resource/blueprint fragment/basicblueprintfragment_pickup.entity.prefab,catalyst.pickup.basic,0
-catalyst.pickup.advanced,assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab,catalyst.pickup.advanced,0
+catalyst.pickup.fragment_single,assets/prefabs/resource/blueprint fragment/blueprintfragment_singlepickup.entity.prefab,catalyst.pickup.basic,0
+catalyst.pickup.fragment,assets/prefabs/resource/blueprint fragment/blueprintfragment_pickup.entity.prefab,catalyst.pickup.basic,0
+catalyst.pickup.page_single,assets/prefabs/resource/blueprint fragment/blueprintpage_singlepickup.entity.prefab,catalyst.pickup.basic,0
+catalyst.pickup.page,assets/prefabs/resource/blueprint fragment/blueprintpage_pickup.entity.prefab,catalyst.pickup.basic,0
+catalyst.pickup.book_single,assets/prefabs/resource/blueprint fragment/blueprintbook_singlepickup.entity.prefab,catalyst.pickup.advanced,0
+catalyst.pickup.book,assets/prefabs/resource/blueprint fragment/blueprintbook_pickup.entity.prefab,catalyst.pickup.advanced,0

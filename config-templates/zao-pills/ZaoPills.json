@@ -3651,20 +3651,38 @@
       "enabled": false
     },
     {
-      "rule_id": "catalyst.pickup.basic_single",
-      "target_prefab": "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab",
+      "rule_id": "catalyst.pickup.fragment_single",
+      "target_prefab": "assets/prefabs/resource/blueprint fragment/blueprintfragment_singlepickup.entity.prefab",
       "pool_id": "catalyst.pickup.basic",
       "enabled": false
     },
     {
-      "rule_id": "catalyst.pickup.basic",
-      "target_prefab": "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_pickup.entity.prefab",
+      "rule_id": "catalyst.pickup.fragment",
+      "target_prefab": "assets/prefabs/resource/blueprint fragment/blueprintfragment_pickup.entity.prefab",
       "pool_id": "catalyst.pickup.basic",
       "enabled": false
     },
     {
-      "rule_id": "catalyst.pickup.advanced",
-      "target_prefab": "assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab",
+      "rule_id": "catalyst.pickup.page_single",
+      "target_prefab": "assets/prefabs/resource/blueprint fragment/blueprintpage_singlepickup.entity.prefab",
+      "pool_id": "catalyst.pickup.basic",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.pickup.page",
+      "target_prefab": "assets/prefabs/resource/blueprint fragment/blueprintpage_pickup.entity.prefab",
+      "pool_id": "catalyst.pickup.basic",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.pickup.book_single",
+      "target_prefab": "assets/prefabs/resource/blueprint fragment/blueprintbook_singlepickup.entity.prefab",
+      "pool_id": "catalyst.pickup.advanced",
+      "enabled": false
+    },
+    {
+      "rule_id": "catalyst.pickup.book",
+      "target_prefab": "assets/prefabs/resource/blueprint fragment/blueprintbook_pickup.entity.prefab",
       "pool_id": "catalyst.pickup.advanced",
       "enabled": false
     }

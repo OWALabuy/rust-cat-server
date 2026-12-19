@@ -164,8 +164,18 @@ class ConfigurationTests(unittest.TestCase):
 
     def test_pickup_guarantees_and_weights(self):
         rules = self.sample["pickup_reward_rules"]
-        self.assertEqual(len(rules),4)
+        self.assertEqual(len(rules),7)
         self.assertEqual({r["target_prefab"] for r in rules},config.PICKUP_PREFABS)
+        by_id = {r["rule_id"]: r["pool_id"] for r in rules}
+        self.assertEqual(by_id, {
+            "catalyst.pickup.red": "catalyst.pickup.red",
+            "catalyst.pickup.fragment_single": "catalyst.pickup.basic",
+            "catalyst.pickup.fragment": "catalyst.pickup.basic",
+            "catalyst.pickup.page_single": "catalyst.pickup.basic",
+            "catalyst.pickup.page": "catalyst.pickup.basic",
+            "catalyst.pickup.book_single": "catalyst.pickup.advanced",
+            "catalyst.pickup.book": "catalyst.pickup.advanced",
+        })
         for pool, distribution, mean in (("catalyst.pickup.basic",{1:80,2:20},1.2),("catalyst.pickup.red",{1:50,2:40,3:10},1.6),("catalyst.pickup.advanced",{2:50,3:40,4:10},2.6)):
             entries=[r for r in self.sample["loot_pool_entries"] if r["pool_id"]==pool]
             self.assertEqual({r["amount"]:r["weight"] for r in entries},distribution)

@@ -47,9 +47,12 @@ SCHEMAS = {
 OPTIONAL_TABLES = {"smoking_profiles", "pickup_reward_rules", "respawn_profiles", "durability_targets"}
 PICKUP_PREFABS = {
     "assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab",
-    "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab",
-    "assets/prefabs/resource/blueprint fragment/basicblueprintfragment_pickup.entity.prefab",
-    "assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab",
+    "assets/prefabs/resource/blueprint fragment/blueprintfragment_singlepickup.entity.prefab",
+    "assets/prefabs/resource/blueprint fragment/blueprintfragment_pickup.entity.prefab",
+    "assets/prefabs/resource/blueprint fragment/blueprintpage_singlepickup.entity.prefab",
+    "assets/prefabs/resource/blueprint fragment/blueprintpage_pickup.entity.prefab",
+    "assets/prefabs/resource/blueprint fragment/blueprintbook_singlepickup.entity.prefab",
+    "assets/prefabs/resource/blueprint fragment/blueprintbook_pickup.entity.prefab",
 }
 CATALYST_CRATE_PREFABS = {
     'assets/bundled/prefabs/radtown/crate_elite.prefab',

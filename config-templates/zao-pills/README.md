@@ -43,7 +43,7 @@ python3 tools/test-zao-pills-config.py
 | `loot_container_rules` | 整张新表 | `rule_id,target_prefab,location_kind,pool_id,chance,selection_mode,enabled` |
 | `loot_pool_entries` | 整张新表 | `pool_id,entry_id,item_id,amount,weight` |
 | `smoking_profiles` | 可选新表 | `item_id,heal_per_puff,puffs_per_item,max_condition,puff_interval_seconds,dizziness_seconds`；华子专用多口使用，不进入一次消耗整颗茶的 `drugs` 表 |
-| `pickup_reward_rules` | 可选新表 | `rule_id,target_prefab,pool_id,enabled`；天然红卡/蓝图碎片拾取后投放，奖池复用 `loot_pool_entries` 的最终数量与权重 |
+| `pickup_reward_rules` | 可选新表 | `rule_id,target_prefab,pool_id,enabled`；天然红卡/蓝图碎片/蓝图页/蓝图书拾取后投放，奖池复用 `loot_pool_entries` 的最终数量与权重 |
 | `durability_targets` | 可选新表 | `native_shortname,reduce_wear,allow_repair`；精确短名白名单，两项能力独立配置，未知短名默认不生效 |
 | `respawn_profiles` | 可选新表 | `item_id,use_message_key,respawn_message_key`；单档亚硝酸钠和碎玻璃的一次死亡/复活配置，不进入持续药效 `drugs` 表 |
 
@@ -93,7 +93,7 @@ python3 tools/test-zao-pills-config.py
 
 `smoking_profiles` 工程校验限定每根 1..10000 口、最大耐久不超过载体原生 100、每口耐久成本至少 0.01，保证原生浮点耐久可可靠表达；正式配置仍为每根 8 口。两张新增表保持 schema 1 下可选，完全不含新物品的旧配置缺新表仍有效；有华子物品时不得漏掉对应 profile。至纯配方仍需实际布单栈至少 5000，不能只把示例参考堆叠写大。
 
-开发模板中的四个拾取规则和八个箱变体规则全部默认禁用。2026-10-04 按服主要求，运行配置已启用这十二条新规则；模板不作为运行配置镜像。地图刷新及拾取来源仍要求完整原生 SpawnPointInstance/已注册非临时 SpawnGroup/monument 关系；通过前置拾取钩子后仍须观察原生 `GiveItem` 成功，才独立抽一次。普通碎片保底 1（80% 为 1，20% 为 2）、红卡保底 1（50% 为 1，40% 为 2，10% 为 3）、高级碎片保底 2（50% 为 2，40% 为 3，10% 为 4）。同一实体两个碎片不乘奖励。新箱来源与原浓缩物/粉末独立，满箱整份跳过，锁箱解锁后交付。0.2.1 已接入原生武直/Bradley 死亡生成的精确箱子及本服正式武直/坦克挑战；其他活动和运输直升机事件箱不能只因同 prefab 就投放。部署不追补现存箱子，地图箱下次自然战利品生成、战斗箱下次正式掉落才开始抽奖。
+开发模板中的七个拾取规则（红卡 + 蓝图碎片单/叠 + 蓝图页单/叠 + 蓝图书单/叠）和八个箱变体规则全部默认禁用，运行配置按服主要求启用；模板不作为运行配置镜像。地图刷新及拾取来源仍要求完整原生 SpawnPointInstance/已注册非临时 SpawnGroup/纪念碑或水下实验室模块关系；通过前置拾取钩子后仍须观察原生 `GiveItem` 成功，才独立抽一次。蓝图页/自然蓝图碎片保底 1（80% 为 1，20% 为 2）、红卡保底 1（50% 为 1，40% 为 2，10% 为 3）、蓝图书保底 2（50% 为 2，40% 为 3，10% 为 4）。同一实体多张/多片不乘奖励。新箱来源与原浓缩物/粉末独立，满箱整份跳过，锁箱解锁后交付。0.2.1 已接入原生武直/Bradley 死亡生成的精确箱子及本服正式武直/坦克挑战；其他活动和运输直升机事件箱不能只因同 prefab 就投放。部署不追补现存箱子，地图箱下次自然战利品生成、战斗箱下次正式掉落才开始抽奖。
 
 战斗箱每箱独立 50% 概率追加 1 个，保留原奖品、容量和领取归属。正式武直在普通填奖后调用追加，坦克在 `FinishNative` 关闭物品输入前调用；ZaoPills 反查该精确箱子的活动 ID，测试战斗不投放。原版掉落通过原生 `OnDied` 前置/后置/最终清理的上下文捕获箱子，仅原方法正常完成后排队追加，死亡被取消或抛异常不投放。战斗箱按生命周期结算一次，重载、开箱和重复通知不重抽；封箱后不绕保护补发失败项。满箱仍整份跳过，不挤走原奖品或自动扩格；已创建物品 UID 缺失时保留待核记录。
 

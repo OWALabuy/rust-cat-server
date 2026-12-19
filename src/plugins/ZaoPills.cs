@@ -67,6 +67,9 @@ namespace Oxide.Plugins
         private static readonly FieldInfo SpawnPointEntityField = AccessTools.Field(typeof(SpawnPointInstance), "Entity");
         private static readonly FieldInfo SpawnHandlerGroupsField = AccessTools.Field(typeof(SpawnHandler), "SpawnGroups");
         private static readonly FieldInfo TerrainPathMonumentsField = AccessTools.Field(typeof(TerrainPath), "Monuments");
+        private static readonly FieldInfo TerrainPathDungeonBaseLinksField = AccessTools.Field(typeof(TerrainPath), "DungeonBaseLinks");
+        private static readonly FieldInfo TerrainPathDungeonBaseEntrancesField = AccessTools.Field(typeof(TerrainPath), "DungeonBaseEntrances");
+        private static readonly FieldInfo TerrainPathDungeonGridCellsField = AccessTools.Field(typeof(TerrainPath), "DungeonGridCells");
         private static readonly Regex ValidIconKeyRegex = new Regex("^[a-zA-Z0-9_.-]+$", RegexOptions.Compiled);
 
         private static readonly Dictionary<string, string> WildPlantCrops = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -89,9 +92,12 @@ namespace Oxide.Plugins
         private static readonly Dictionary<string, string> CatalystPickupNativeShortnames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["assets/prefabs/tools/keycard/keycard_red_pickup.entity.prefab"] = "keycard_red",
-            ["assets/prefabs/resource/blueprint fragment/basicblueprintfragment_singlepickup.entity.prefab"] = "basicblueprintfragment",
-            ["assets/prefabs/resource/blueprint fragment/basicblueprintfragment_pickup.entity.prefab"] = "basicblueprintfragment",
-            ["assets/prefabs/resource/blueprint fragment/advancedblueprintfragment_pickup.entity.prefab"] = "advancedblueprintfragment"
+            ["assets/prefabs/resource/blueprint fragment/blueprintfragment_singlepickup.entity.prefab"] = "blueprintfragment",
+            ["assets/prefabs/resource/blueprint fragment/blueprintfragment_pickup.entity.prefab"] = "blueprintfragment",
+            ["assets/prefabs/resource/blueprint fragment/blueprintpage_singlepickup.entity.prefab"] = "blueprintpage",
+            ["assets/prefabs/resource/blueprint fragment/blueprintpage_pickup.entity.prefab"] = "blueprintpage",
+            ["assets/prefabs/resource/blueprint fragment/blueprintbook_singlepickup.entity.prefab"] = "blueprintbook",
+            ["assets/prefabs/resource/blueprint fragment/blueprintbook_pickup.entity.prefab"] = "blueprintbook"
         };
 
         private static readonly HashSet<string> KnownFamilies = new HashSet<string>(StringComparer.Ordinal)
@@ -4725,6 +4731,21 @@ namespace Oxide.Plugins
             {
                 var monument = monuments[i];
                 if (monument != null && group.transform.IsChildOf(monument.transform))
+                    return true;
+            }
+            return IsChildOfAnyTerrainList(group.transform, TerrainPathDungeonBaseLinksField)
+                || IsChildOfAnyTerrainList(group.transform, TerrainPathDungeonBaseEntrancesField)
+                || IsChildOfAnyTerrainList(group.transform, TerrainPathDungeonGridCellsField);
+        }
+
+        private static bool IsChildOfAnyTerrainList(Transform child, FieldInfo listField)
+        {
+            if (child == null || TerrainMeta.Path == null || listField == null) return false;
+            if (!(listField.GetValue(TerrainMeta.Path) is IList list)) return false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var comp = list[i] as Component;
+                if (comp != null && child.IsChildOf(comp.transform))
                     return true;
             }
             return false;
