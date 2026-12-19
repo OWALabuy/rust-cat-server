@@ -1818,9 +1818,19 @@ namespace Oxide.Plugins
                 boardingDelivery = null;
             }
 
-            if (delivery.Passengers.Count < delivery.ExpectedPassengers)
+            int mountedPassengers = 0;
+            for (int i = 0; i < delivery.Passengers.Count; i++)
             {
-                CancelRun(run, true, "EndBoardingShort", waveNum, delivery.Passengers.Count, delivery.ExpectedPassengers);
+                HumanNPC passenger = delivery.Passengers[i];
+                if (passenger != null && !passenger.IsDestroyed && (passenger.GetMounted() != null || passenger.GetParentEntity() == heli))
+                {
+                    mountedPassengers++;
+                }
+            }
+
+            if (mountedPassengers < delivery.ExpectedPassengers)
+            {
+                CancelRun(run, true, "EndBoardingShort", waveNum, mountedPassengers, delivery.ExpectedPassengers);
                 return;
             }
 
@@ -2305,7 +2315,7 @@ namespace Oxide.Plugins
 
         private object CanMountEntity(BasePlayer player, BaseMountable mountable)
         {
-            if (planeToRun.Count == 0 || mountable == null) return null;
+            if (planeToRun.Count == 0 || player == null || player.IsNpc || mountable == null) return null;
             CH47HelicopterAIController heli = mountable.GetParentEntity() as CH47HelicopterAIController;
             return heli?.net != null && planeToRun.ContainsKey(heli.net.ID.Value) ? (object)false : null;
         }
@@ -2347,7 +2357,7 @@ namespace Oxide.Plugins
                 hit.damageTypes.Clear();
                 hit.DidHit = false;
                 hit.DoHitEffects = false;
-                return false;
+                return true;
             }
             return null;
         }
