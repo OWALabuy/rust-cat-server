@@ -156,8 +156,9 @@ namespace Oxide.Plugins
             public float PatronJoinBroadcastCooldownSeconds = 300f;
             public float HomeLightScanRadius = 35f;
             public float RocketBurstIntervalSeconds = 0.14f;
-            public float RocketBurstSpread = 0.015f;
+            public float RocketBurstSpread = 0.012f;
             public float RocketBurstConditionPerExtraShot = 2.5f;
+            public bool RocketBurstLockInitialAim = true;
 
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<string> OrdinaryChatLabels = new List<string> { "[玩家]", "[Player]" };
@@ -1143,21 +1144,26 @@ namespace Oxide.Plugins
             if (string.IsNullOrEmpty(rocketPrefab)) return;
 
             ServerProjectile firstProj = entity.GetComponent<ServerProjectile>();
-            float launchSpeed = firstProj != null && firstProj.CurrentVelocity.sqrMagnitude > 1f
-                ? firstProj.CurrentVelocity.magnitude
-                : (firstProj != null && firstProj.speed > 1f ? firstProj.speed : 18f);
+            Vector3 firstVel = firstProj != null && firstProj.CurrentVelocity.sqrMagnitude > 1f
+                ? firstProj.CurrentVelocity
+                : (firstProj != null && firstProj.initialVelocity.sqrMagnitude > 1f
+                    ? firstProj.initialVelocity
+                    : player.eyes.HeadForward() * 18f);
+            float launchSpeed = firstVel.magnitude;
+            Vector3 lockedDir = firstVel.normalized;
 
             ItemId launcherUid = activeItem.uid;
             ulong uid = player.userID;
             float interval = Mathf.Clamp(settings.RocketBurstIntervalSeconds, 0.06f, 0.8f);
             float spread = Mathf.Clamp(settings.RocketBurstSpread, 0f, 0.08f);
+            bool lockAim = settings.RocketBurstLockInitialAim;
             int remaining = extraShots;
 
             Timer burstTimer = null;
             burstTimer = timer.Repeat(interval, extraShots, () =>
             {
                 remaining--;
-                bool keepGoing = FireBurstFollowUpRocket(uid, launcherUid, ammoDef, rocketPrefab, launchSpeed, spread);
+                bool keepGoing = FireBurstFollowUpRocket(uid, launcherUid, ammoDef, rocketPrefab, lockedDir, launchSpeed, spread, lockAim);
                 if (!keepGoing || remaining <= 0)
                 {
                     StopRocketBurst(uid);
@@ -1166,7 +1172,7 @@ namespace Oxide.Plugins
             activeRocketBurstTimers[uid] = burstTimer;
         }
 
-        private bool FireBurstFollowUpRocket(ulong userId, ItemId launcherUid, ItemDefinition ammoDef, string rocketPrefab, float launchSpeed, float spread)
+        private bool FireBurstFollowUpRocket(ulong userId, ItemId launcherUid, ItemDefinition ammoDef, string rocketPrefab, Vector3 lockedDir, float launchSpeed, float spread, bool lockAim)
         {
             if (!ready || !settings.Enabled) return false;
             BasePlayer player = BasePlayer.FindByID(userId);
@@ -1196,10 +1202,10 @@ namespace Oxide.Plugins
                 activeItem.LoseCondition(settings.RocketBurstConditionPerExtraShot);
             }
 
-            Vector3 forward = player.eyes.HeadForward();
+            Vector3 baseDir = lockAim ? lockedDir : player.eyes.HeadForward();
             Vector3 dir = spread > 0f
-                ? (forward + UnityEngine.Random.insideUnitSphere * spread).normalized
-                : forward;
+                ? (baseDir + UnityEngine.Random.insideUnitSphere * spread).normalized
+                : baseDir;
             Vector3 spawnPos = player.eyes.position + dir * 1.25f;
 
             BaseEntity rocket = GameManager.server.CreateEntity(rocketPrefab, spawnPos, Quaternion.LookRotation(dir));

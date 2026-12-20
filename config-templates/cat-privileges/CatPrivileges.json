@@ -10,8 +10,9 @@
   "PatronJoinBroadcastCooldownSeconds": 300.0,
   "HomeLightScanRadius": 35.0,
   "RocketBurstIntervalSeconds": 0.14,
-  "RocketBurstSpread": 0.015,
+  "RocketBurstSpread": 0.012,
   "RocketBurstConditionPerExtraShot": 2.5,
+  "RocketBurstLockInitialAim": true,
   "OrdinaryChatLabels": [
     "[玩家]",
     "[Player]"
