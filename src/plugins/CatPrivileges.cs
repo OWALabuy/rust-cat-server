@@ -46,6 +46,7 @@ namespace Oxide.Plugins
         private const string PrivTitlePatron = "title_patron";
 
         // Toggle keys
+        private const string ToggleRocketBurst = "rocket_burst";
         private const string ToggleInstantCraft = "instant_craft";
         private const string ToggleBuildingWb = "building_wb";
         private const string ToggleAutoLights = "home_lights_auto";
@@ -120,6 +121,9 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, PortableSession> portableByOwner = new Dictionary<ulong, PortableSession>();
         private readonly Dictionary<ulong, PortableSession> portableByEntity = new Dictionary<ulong, PortableSession>();
 
+        // Active rocket burst timers
+        private readonly Dictionary<ulong, Timer> activeRocketBurstTimers = new Dictionary<ulong, Timer>();
+
         #endregion
 
         #region Config & Data Models
@@ -151,6 +155,9 @@ namespace Oxide.Plugins
             public float BuildingWorkbenchPollSeconds = 1.0f;
             public float PatronJoinBroadcastCooldownSeconds = 300f;
             public float HomeLightScanRadius = 35f;
+            public float RocketBurstIntervalSeconds = 0.14f;
+            public float RocketBurstSpread = 0.015f;
+            public float RocketBurstConditionPerExtraShot = 2.5f;
 
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<string> OrdinaryChatLabels = new List<string> { "[玩家]", "[Player]" };
@@ -343,6 +350,8 @@ namespace Oxide.Plugins
                 ["UiBtnLocked"] = "NEED PREV",
                 ["UiBtnToggleOn"] = "ON",
                 ["UiBtnToggleOff"] = "OFF",
+                ["UiBtnBurstOn"] = "BURST ON",
+                ["UiBtnBurstOff"] = "SINGLE",
                 ["UiBtnWear"] = "WEAR",
                 ["UiBtnWearing"] = "WORN",
                 ["UiBtnQuickOpen"] = "OPEN",
@@ -350,14 +359,14 @@ namespace Oxide.Plugins
                 ["UiBadgePerm"] = "[PERM]",
                 ["UiFooterHint"] = "Wipe rentals last until next wipe; same-wipe upgrade to permanent pays only the difference.",
 
-                ["Item.rocket_1.Name"] = "Rocket Mag Tier I (2-Shot)",
-                ["Item.rocket_1.Desc"] = "Rocket Launcher capacity +1 (total 2 rounds, all rocket types).",
-                ["Item.rocket_2.Name"] = "Rocket Mag Tier II (3-Shot)",
-                ["Item.rocket_2.Desc"] = "Rocket Launcher capacity +2 (total 3 rounds).",
-                ["Item.rocket_3.Name"] = "Rocket Mag Tier III (4-Shot)",
-                ["Item.rocket_3.Desc"] = "Rocket Launcher capacity +3 (total 4 rounds).",
-                ["Item.rocket_4.Name"] = "Rocket Mag Tier IV (5-Shot)",
-                ["Item.rocket_4.Desc"] = "Rocket Launcher capacity +4 (total 5 rounds).",
+                ["Item.rocket_1.Name"] = "Rocket Burst Tier I (2-Shot)",
+                ["Item.rocket_1.Desc"] = "Rocket Mag +1 & 2-shot salvo per click (consumes real rockets; toggleable).",
+                ["Item.rocket_2.Name"] = "Rocket Burst Tier II (3-Shot)",
+                ["Item.rocket_2.Desc"] = "Rocket Mag +2 & 3-shot salvo per click (all rocket types).",
+                ["Item.rocket_3.Name"] = "Rocket Burst Tier III (4-Shot)",
+                ["Item.rocket_3.Desc"] = "Rocket Mag +3 & 4-shot salvo per click.",
+                ["Item.rocket_4.Name"] = "Rocket Burst Tier IV (5-Shot)",
+                ["Item.rocket_4.Desc"] = "Rocket Mag +4 & 5-shot Katyusha salvo per click.",
                 ["Item.portable_recycler.Name"] = "Portable Recycler (/rec)",
                 ["Item.portable_recycler.Desc"] = "Open a personal recycler anywhere (15s combat CD; inherits salvage skill).",
                 ["Item.instant_craft.Name"] = "Instant Craft Exemption",
@@ -445,6 +454,8 @@ namespace Oxide.Plugins
                 ["UiBtnLocked"] = "需前置",
                 ["UiBtnToggleOn"] = "已开启",
                 ["UiBtnToggleOff"] = "已关闭",
+                ["UiBtnBurstOn"] = "连发开",
+                ["UiBtnBurstOff"] = "单发模式",
                 ["UiBtnWear"] = "佩戴",
                 ["UiBtnWearing"] = "佩戴中",
                 ["UiBtnQuickOpen"] = "立即打开",
@@ -452,14 +463,14 @@ namespace Oxide.Plugins
                 ["UiBadgePerm"] = "[永久]",
                 ["UiFooterHint"] = "本档租用持续至清档；同档内转永久买断仅补差价，绝不重复收费。",
 
-                ["Item.rocket_1.Name"] = "火箭筒扩容 · 1 阶（2 连发）",
-                ["Item.rocket_1.Desc"] = "火箭筒弹匣上限 +1（总 2 发，普通/高速/燃烧弹通用）。",
-                ["Item.rocket_2.Name"] = "火箭筒扩容 · 2 阶（3 连发）",
-                ["Item.rocket_2.Desc"] = "火箭筒弹匣上限 +2（总 3 发，连射爆破）。",
-                ["Item.rocket_3.Name"] = "火箭筒扩容 · 3 阶（4 连发）",
-                ["Item.rocket_3.Desc"] = "火箭筒弹匣上限 +3（总 4 发，火力拉满）。",
-                ["Item.rocket_4.Name"] = "火箭筒扩容 · 4 阶（5 连发）",
-                ["Item.rocket_4.Desc"] = "火箭筒弹匣上限 +4（总 5 发，园区核武级特权）。",
+                ["Item.rocket_1.Name"] = "火箭筒连发 · 1 阶（2 连发）",
+                ["Item.rocket_1.Desc"] = "弹匣扩容 +1 且支持 2 连发齐射（消耗真实火箭弹，可切单发模式）。",
+                ["Item.rocket_2.Name"] = "火箭筒连发 · 2 阶（3 连发）",
+                ["Item.rocket_2.Desc"] = "弹匣扩容 +2 且支持 3 连发齐射（普通/高速/燃烧弹通用）。",
+                ["Item.rocket_3.Name"] = "火箭筒连发 · 3 阶（4 连发）",
+                ["Item.rocket_3.Desc"] = "弹匣扩容 +3 且支持 4 连发齐射，火力拉满。",
+                ["Item.rocket_4.Name"] = "火箭筒连发 · 4 阶（5 连发）",
+                ["Item.rocket_4.Desc"] = "弹匣扩容 +4 且支持 5 连发喀秋莎齐射，园区核武级特权。",
                 ["Item.portable_recycler.Name"] = "随身分解机（/rec）",
                 ["Item.portable_recycler.Desc"] = "随时弹窗拆货（受击 15s 禁开、关窗自动退货、继承精工拆解加成）。",
                 ["Item.instant_craft.Name"] = "秒搓豁免令",
@@ -642,6 +653,13 @@ namespace Oxide.Plugins
                 ClearVirtualWorkbench(wbOwners[i]);
             }
             activeWbTriggers.Clear();
+
+            // Clean up active rocket burst timers
+            foreach (Timer bt in activeRocketBurstTimers.Values)
+            {
+                bt?.Destroy();
+            }
+            activeRocketBurstTimers.Clear();
 
             // Destroy UI panels
             foreach (BasePlayer player in BasePlayer.activePlayerList)
@@ -934,6 +952,7 @@ namespace Oxide.Plugins
             openPanelTab.Remove(player.userID);
             panelNotices.Remove(player.userID);
             instantCraftActive.Remove(player.userID);
+            StopRocketBurst(player.userID);
             ClearVirtualWorkbench(player.userID);
             if (portableByOwner.TryGetValue(player.userID, out PortableSession sess))
             {
@@ -944,6 +963,7 @@ namespace Oxide.Plugins
         private void OnEntityDeath(BasePlayer player, HitInfo info)
         {
             if (player == null || player.IsNpc) return;
+            StopRocketBurst(player.userID);
             ClearVirtualWorkbench(player.userID);
             if (portableByOwner.TryGetValue(player.userID, out PortableSession sess))
             {
@@ -1082,6 +1102,122 @@ namespace Oxide.Plugins
                 launcher.primaryMagazine.capacity = safeCap;
                 launcher.SendNetworkUpdateImmediate();
             }
+        }
+
+        private string GetHighestOwnedRocketTierId(ulong userId)
+        {
+            if (HasPrivilege(userId, PrivRocket4)) return PrivRocket4;
+            if (HasPrivilege(userId, PrivRocket3)) return PrivRocket3;
+            if (HasPrivilege(userId, PrivRocket2)) return PrivRocket2;
+            if (HasPrivilege(userId, PrivRocket1)) return PrivRocket1;
+            return string.Empty;
+        }
+
+        private void StopRocketBurst(ulong userId)
+        {
+            if (activeRocketBurstTimers.TryGetValue(userId, out Timer existing))
+            {
+                existing?.Destroy();
+                activeRocketBurstTimers.Remove(userId);
+            }
+        }
+
+        private void OnRocketLaunched(BasePlayer player, BaseEntity entity)
+        {
+            if (!ready || !settings.Enabled || player == null || player.IsNpc || !player.userID.IsSteamId() || entity == null) return;
+
+            int extraShots = GetRocketExtraCapacity(player.userID);
+            if (extraShots <= 0) return;
+            if (!IsToggleEnabled(player.userID, ToggleRocketBurst, true)) return;
+            if (activeRocketBurstTimers.ContainsKey(player.userID)) return;
+
+            Item activeItem = player.GetActiveItem();
+            BaseLauncher launcher = activeItem?.GetHeldEntity() as BaseLauncher;
+            if (launcher?.primaryMagazine == null) return;
+            if (!string.Equals(activeItem.info?.shortname, RocketLauncherShortname, StringComparison.OrdinalIgnoreCase)) return;
+
+            ItemDefinition ammoDef = launcher.primaryMagazine.ammoType;
+            if (ammoDef == null) return;
+
+            string rocketPrefab = entity.PrefabName;
+            if (string.IsNullOrEmpty(rocketPrefab)) return;
+
+            ServerProjectile firstProj = entity.GetComponent<ServerProjectile>();
+            float launchSpeed = firstProj != null && firstProj.CurrentVelocity.sqrMagnitude > 1f
+                ? firstProj.CurrentVelocity.magnitude
+                : (firstProj != null && firstProj.speed > 1f ? firstProj.speed : 18f);
+
+            ItemId launcherUid = activeItem.uid;
+            ulong uid = player.userID;
+            float interval = Mathf.Clamp(settings.RocketBurstIntervalSeconds, 0.06f, 0.8f);
+            float spread = Mathf.Clamp(settings.RocketBurstSpread, 0f, 0.08f);
+            int remaining = extraShots;
+
+            Timer burstTimer = null;
+            burstTimer = timer.Repeat(interval, extraShots, () =>
+            {
+                remaining--;
+                bool keepGoing = FireBurstFollowUpRocket(uid, launcherUid, ammoDef, rocketPrefab, launchSpeed, spread);
+                if (!keepGoing || remaining <= 0)
+                {
+                    StopRocketBurst(uid);
+                }
+            });
+            activeRocketBurstTimers[uid] = burstTimer;
+        }
+
+        private bool FireBurstFollowUpRocket(ulong userId, ItemId launcherUid, ItemDefinition ammoDef, string rocketPrefab, float launchSpeed, float spread)
+        {
+            if (!ready || !settings.Enabled) return false;
+            BasePlayer player = BasePlayer.FindByID(userId);
+            if (player == null || !player.IsConnected || player.IsDead() || player.IsWounded()) return false;
+
+            Item activeItem = player.GetActiveItem();
+            if (activeItem == null || activeItem.uid != launcherUid || activeItem.isBroken) return false;
+            BaseLauncher launcher = activeItem.GetHeldEntity() as BaseLauncher;
+            if (launcher?.primaryMagazine == null || launcher.IsDestroyed) return false;
+
+            // Consume 1 real rocket (prefer loaded magazine, fallback to inventory)
+            bool consumed = false;
+            if (launcher.primaryMagazine.contents > 0 && launcher.primaryMagazine.ammoType == ammoDef)
+            {
+                launcher.primaryMagazine.contents--;
+                launcher.SendNetworkUpdateImmediate();
+                consumed = true;
+            }
+            else if (player.inventory != null && player.inventory.GetAmount(ammoDef.itemid) > 0)
+            {
+                consumed = player.inventory.Take(null, ammoDef.itemid, 1) >= 1;
+            }
+            if (!consumed) return false;
+
+            if (settings.RocketBurstConditionPerExtraShot > 0f)
+            {
+                activeItem.LoseCondition(settings.RocketBurstConditionPerExtraShot);
+            }
+
+            Vector3 forward = player.eyes.HeadForward();
+            Vector3 dir = spread > 0f
+                ? (forward + UnityEngine.Random.insideUnitSphere * spread).normalized
+                : forward;
+            Vector3 spawnPos = player.eyes.position + dir * 1.25f;
+
+            BaseEntity rocket = GameManager.server.CreateEntity(rocketPrefab, spawnPos, Quaternion.LookRotation(dir));
+            if (rocket == null) return false;
+
+            rocket.creatorEntity = player;
+            rocket.OwnerID = player.userID;
+
+            ServerProjectile proj = rocket.GetComponent<ServerProjectile>();
+            if (proj != null)
+            {
+                proj.ignoreEntity = player;
+                proj.InitializeVelocity(dir * launchSpeed);
+            }
+
+            rocket.Spawn();
+            launcher.SignalBroadcast(BaseEntity.Signal.Attack);
+            return true;
         }
 
         #endregion
@@ -2661,7 +2797,13 @@ namespace Oxide.Plugins
             // Optional utility toggle / quick open button (left of price buttons)
             if (hasAny)
             {
-                if (item.Id == PrivInstantCraft)
+                if (item.Tab == "combat" && item.Id == GetHighestOwnedRocketTierId(player.userID))
+                {
+                    bool on = IsToggleEnabled(player.userID, ToggleRocketBurst, true);
+                    AddRowButton(ui, rowName, 0.61f, 0.71f, "catvip.ui toggle " + ToggleRocketBurst + " " + item.Id,
+                        Msg(player, on ? "UiBtnBurstOn" : "UiBtnBurstOff"), on ? ColorGold : ColorBtnMuted, on ? ColorGoldText : ColorMuted);
+                }
+                else if (item.Id == PrivInstantCraft)
                 {
                     bool on = IsToggleEnabled(player.userID, ToggleInstantCraft, true);
                     AddRowButton(ui, rowName, 0.61f, 0.71f, "catvip.ui toggle " + ToggleInstantCraft + " " + PrivInstantCraft,
