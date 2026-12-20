@@ -158,6 +158,7 @@ namespace Oxide.Plugins
             public float TestLifetimeMinutes = 15f;
             public bool EnableDepletion = true;
             public bool EnableRewards = true;
+            public bool OverflowToWearableBackpack = true;
             public float SmallPickSeconds = 90f;
             public float MediumPickSeconds = 240f;
             public float JackhammerEfficiency = 2.0f;
@@ -2378,23 +2379,7 @@ namespace Oxide.Plugins
                 Item item = ItemManager.Create(def, chunk);
                 if (item == null) break;
 
-                if (giveToInventory)
-                {
-                    if (online.inventory.GiveItem(item))
-                    {
-                        result.Given += chunk;
-                    }
-                    else
-                    {
-                        DropPublicItem(item, dropPos);
-                        result.Dropped += chunk;
-                    }
-                }
-                else
-                {
-                    DropPublicItem(item, dropPos);
-                    result.Dropped += chunk;
-                }
+                StoreItemForPlayer(online, giveToInventory, item, dropPos, ref result);
             }
 
             if (giveToInventory)
@@ -2441,23 +2426,7 @@ namespace Oxide.Plugins
                     powderName = item.name;
                 }
 
-                if (giveToInventory)
-                {
-                    if (online.inventory.GiveItem(item))
-                    {
-                        result.Given += chunk;
-                    }
-                    else
-                    {
-                        DropPublicItem(item, dropPos);
-                        result.Dropped += chunk;
-                    }
-                }
-                else
-                {
-                    DropPublicItem(item, dropPos);
-                    result.Dropped += chunk;
-                }
+                StoreItemForPlayer(online, giveToInventory, item, dropPos, ref result);
             }
 
             if (giveToInventory)
@@ -2474,6 +2443,40 @@ namespace Oxide.Plugins
             }
 
             return result;
+        }
+
+        private void StoreItemForPlayer(BasePlayer online, bool giveToInventory, Item item, Vector3 dropPos, ref DeliveryResult result)
+        {
+            if (item == null) return;
+            int originalAmount = item.amount;
+
+            if (!giveToInventory)
+            {
+                DropPublicItem(item, dropPos);
+                result.Dropped += originalAmount;
+                return;
+            }
+
+            bool stored = online.inventory.GiveItem(item);
+            if (!stored && settings.OverflowToWearableBackpack && !item.IsRemoved() && item.amount > 0)
+            {
+                ItemContainer wearBackpack = online.inventory.GetBackpackWithInventory()?.contents;
+                if (wearBackpack != null)
+                {
+                    stored = item.MoveToContainer(wearBackpack);
+                }
+            }
+
+            if (stored || item.IsRemoved() || item.amount <= 0)
+            {
+                result.Given += originalAmount;
+                return;
+            }
+
+            int partialGiven = Math.Max(0, originalAmount - item.amount);
+            result.Given += partialGiven;
+            result.Dropped += item.amount;
+            DropPublicItem(item, dropPos);
         }
 
         private Vector3 ResolveDropPosition(ulong playerId, BasePlayer online, Vector3 fallbackPos)

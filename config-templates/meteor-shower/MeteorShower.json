@@ -4,6 +4,7 @@
   "TestLifetimeMinutes": 15.0,
   "EnableDepletion": true,
   "EnableRewards": true,
+  "OverflowToWearableBackpack": true,
   "SmallPickSeconds": 90.0,
   "MediumPickSeconds": 240.0,
   "JackhammerEfficiency": 2.0,
