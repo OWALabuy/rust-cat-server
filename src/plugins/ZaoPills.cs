@@ -1929,17 +1929,43 @@ namespace Oxide.Plugins
         {
             if (!ready || player?.inventory == null || amount <= 0) return;
             int limit = GetStackLimit(itemId);
+            int givenTotal = 0;
+            int bannerItemId = 0;
+            string bannerName = string.Empty;
+            ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+
             while (amount > 0)
             {
                 int chunk = Math.Min(amount, limit);
                 Item item = CreateCustomItem(itemId, chunk);
-                if (item == null) return;
+                if (item == null) break;
                 amount -= chunk;
-                if (MoveRewardToContainer(item, player.inventory.containerMain, player) ||
-                    MoveRewardToContainer(item, player.inventory.containerBelt, player))
+
+                if (bannerItemId == 0 && item.info != null)
+                {
+                    bannerItemId = item.info.itemid;
+                    bannerName = item.name ?? string.Empty;
+                }
+
+                int before = item.amount;
+                bool stored = MoveRewardToContainer(item, player.inventory.containerMain, player) ||
+                    MoveRewardToContainer(item, player.inventory.containerBelt, player) ||
+                    (wearBackpack != null && MoveRewardToContainer(item, wearBackpack, player));
+
+                if (stored || !item.IsValid() || item.amount <= 0)
+                {
+                    givenTotal += before;
                     continue;
+                }
+
+                givenTotal += Math.Max(0, before - item.amount);
                 if (item.amount > 0)
                     item.Drop(player.transform.position + Vector3.up * 0.25f, Vector3.zero);
+            }
+
+            if (givenTotal > 0 && bannerItemId != 0 && player.IsConnected && !player.IsDead())
+            {
+                player.Command("note.inv", bannerItemId, givenTotal, bannerName, (int)BaseEntity.GiveItemReason.ResourceHarvested);
             }
         }
 
@@ -4536,11 +4562,20 @@ namespace Oxide.Plugins
                     // Death was blocked by another plugin — return 1 pill cleanly (or queue for refund).
                     state.PendingRespawns.Remove(player.userID);
                     Item refund = CreateCustomItem(medicine, 1);
+                    ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+                    int refundItemId = refund?.info?.itemid ?? 0;
+                    string refundName = refund?.name ?? string.Empty;
                     bool returned = refund != null &&
                         ((origin != null && refund.MoveToContainer(origin, originSlot)) ||
                          MoveRewardToContainer(refund, player.inventory.containerMain, player) ||
-                         MoveRewardToContainer(refund, player.inventory.containerBelt, player));
-                    if (!returned)
+                         MoveRewardToContainer(refund, player.inventory.containerBelt, player) ||
+                         (wearBackpack != null && MoveRewardToContainer(refund, wearBackpack, player)));
+                    if (returned)
+                    {
+                        if (refundItemId != 0 && player.IsConnected)
+                            player.Command("note.inv", refundItemId, 1, refundName, (int)BaseEntity.GiveItemReason.PickedUp);
+                    }
+                    else
                     {
                         refund?.Remove();
                         state.PendingRespawnRefunds[player.userID] = medicine;

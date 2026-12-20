@@ -533,7 +533,11 @@ namespace Oxide.Plugins
             int stackLimit = Math.Max(1, def.stackable);
             int neededSlots = (claim.Amount + stackLimit - 1) / stackLimit;
             ItemContainer main = player.inventory?.containerMain;
-            if (main == null || (main.capacity - main.itemList.Count) < neededSlots)
+            ItemContainer wearBackpack = player.inventory?.GetBackpackWithInventory()?.contents;
+            bool canUseWearBackpack = wearBackpack != null && def.GetComponent<ItemModBackpack>() == null;
+            int freeSlots = (main != null ? (main.capacity - main.itemList.Count) : 0)
+                + (canUseWearBackpack ? (wearBackpack.capacity - wearBackpack.itemList.Count) : 0);
+            if (main == null || freeSlots < neededSlots)
             {
                 SendReply(player, Msg(player, "InventoryFull", neededSlots));
                 return false;
@@ -548,7 +552,7 @@ namespace Oxide.Plugins
                 {
                     int chunk = Math.Min(remaining, stackLimit);
                     Item item = ItemManager.Create(def, chunk);
-                    if (item == null || !item.MoveToContainer(main))
+                    if (item == null || (!item.MoveToContainer(main) && (!canUseWearBackpack || !item.MoveToContainer(wearBackpack))))
                     {
                         item?.Remove();
                         break;
@@ -560,6 +564,11 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 PrintError("GuessNumber delivery exception: " + ex);
+            }
+
+            if (delivered > 0 && player.IsConnected)
+            {
+                player.Command("note.inv", def.itemid, delivered, string.Empty, (int)BaseEntity.GiveItemReason.PickedUp);
             }
 
             if (remaining == 0)

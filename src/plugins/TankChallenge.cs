@@ -652,7 +652,10 @@ namespace Oxide.Plugins
             {
                 Item item = CreateSignal(tierKey);
                 if (item == null) break;
-                target.GiveItem(item);
+                if (!TryGiveSignalToPlayer(target, item))
+                {
+                    item.Drop(target.transform.position + Vector3.up * 0.25f, Vector3.up * 0.5f);
+                }
                 given++;
             }
             arg.ReplyWith($"Granted {given}/{count} {tierKey} tank signals to {target.displayName}.");
@@ -1972,7 +1975,7 @@ namespace Oxide.Plugins
             if (player != null && player.IsConnected && !player.IsDead() && HasFreeSlot(player))
             {
                 Item item = CreateSignal(tierKey);
-                if (item != null && player.inventory.GiveItem(item))
+                if (item != null && TryGiveSignalToPlayer(player, item))
                 {
                     return;
                 }
@@ -2002,7 +2005,7 @@ namespace Oxide.Plugins
                 string tierKey = queue[0];
                 Item item = CreateSignal(tierKey);
                 if (item == null) break;
-                if (!player.inventory.GiveItem(item))
+                if (!TryGiveSignalToPlayer(player, item))
                 {
                     item.Remove();
                     break;
@@ -2125,8 +2128,34 @@ namespace Oxide.Plugins
             if (player?.inventory == null) return false;
             ItemContainer main = player.inventory.containerMain;
             ItemContainer belt = player.inventory.containerBelt;
+            ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
             return (main != null && main.itemList.Count < main.capacity)
-                || (belt != null && belt.itemList.Count < belt.capacity);
+                || (belt != null && belt.itemList.Count < belt.capacity)
+                || (wearBackpack != null && wearBackpack.itemList.Count < wearBackpack.capacity);
+        }
+
+        private static bool TryGiveSignalToPlayer(BasePlayer player, Item item)
+        {
+            if (player?.inventory == null || item == null) return false;
+            int itemId = item.info?.itemid ?? 0;
+            int amt = item.amount;
+            string name = item.name ?? string.Empty;
+
+            bool stored = player.inventory.GiveItem(item);
+            if (!stored && !item.IsRemoved() && item.amount > 0)
+            {
+                ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+                if (wearBackpack != null)
+                {
+                    stored = item.MoveToContainer(wearBackpack);
+                }
+            }
+
+            if (stored && itemId != 0 && player.IsConnected)
+            {
+                player.Command("note.inv", itemId, amt, name, (int)BaseEntity.GiveItemReason.PickedUp);
+            }
+            return stored;
         }
 
         private static void CollectItemUids(ItemContainer container, HashSet<ulong> uids)

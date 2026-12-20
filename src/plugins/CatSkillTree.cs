@@ -1155,7 +1155,7 @@ namespace Oxide.Plugins
                     if (extraItem != null)
                     {
                         if (item.hasCondition) extraItem.conditionNormalized = item.conditionNormalized;
-                        player.GiveItem(extraItem, BaseEntity.GiveItemReason.ResourceHarvested);
+                        GiveItemWithBackpack(player, extraItem, BaseEntity.GiveItemReason.ResourceHarvested);
                     }
                 }
             }
@@ -1450,7 +1450,7 @@ namespace Oxide.Plugins
                     Item refundItem = ItemManager.CreateByItemID(itemId, refund);
                     if (refundItem != null)
                     {
-                        player.GiveItem(refundItem, BaseEntity.GiveItemReason.PickedUp);
+                        GiveItemWithBackpack(player, refundItem, BaseEntity.GiveItemReason.PickedUp);
                     }
                 }
             }
@@ -1708,17 +1708,20 @@ namespace Oxide.Plugins
                 if (!IsBarrelItemWhitelisted(item)) continue;
 
                 int itemId = item.info.itemid;
+                string itemName = item.name ?? string.Empty;
                 int originalAmt = item.amount;
                 item.SetItemOwnership(player, ItemOwnershipPhrases.LootedPhrase);
 
+                ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
                 bool moved = item.MoveToContainer(player.inventory.containerMain) ||
-                             item.MoveToContainer(player.inventory.containerBelt);
+                             item.MoveToContainer(player.inventory.containerBelt) ||
+                             (wearBackpack != null && item.MoveToContainer(wearBackpack));
 
                 int remainingInBarrel = (item.parent == inv && !item.IsRemoved()) ? item.amount : 0;
                 int pickedUp = originalAmt - remainingInBarrel;
                 if (moved || pickedUp > 0)
                 {
-                    player.Command("note.inv", itemId, Math.Max(1, pickedUp));
+                    player.Command("note.inv", itemId, Math.Max(1, pickedUp), itemName, (int)BaseEntity.GiveItemReason.PickedUp);
                 }
             }
         }
@@ -1778,8 +1781,40 @@ namespace Oxide.Plugins
             Item scrap = ItemManager.CreateByName("scrap", scrapAmt);
             if (scrap != null)
             {
-                player.GiveItem(scrap, BaseEntity.GiveItemReason.PickedUp);
+                GiveItemWithBackpack(player, scrap, BaseEntity.GiveItemReason.PickedUp);
                 SendReply(player, Msg(player, "ScavengerScrap", scrapAmt));
+            }
+        }
+
+        private static void GiveItemWithBackpack(BasePlayer player, Item item, BaseEntity.GiveItemReason reason)
+        {
+            if (player?.inventory == null || item == null) return;
+            int originalAmt = item.amount;
+            int itemId = item.info?.itemid ?? 0;
+            string itemName = item.name ?? string.Empty;
+
+            bool stored = player.inventory.GiveItem(item);
+            if (!stored && !item.IsRemoved() && item.amount > 0)
+            {
+                ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+                if (wearBackpack != null)
+                {
+                    stored = item.MoveToContainer(wearBackpack);
+                }
+            }
+
+            int given = (stored || item.IsRemoved() || item.amount <= 0)
+                ? originalAmt
+                : Math.Max(0, originalAmt - item.amount);
+
+            if (!stored && !item.IsRemoved() && item.amount > 0)
+            {
+                item.Drop(player.transform.position + Vector3.up * 0.25f, Vector3.up * 0.5f);
+            }
+
+            if (given > 0 && itemId != 0 && player.IsConnected)
+            {
+                player.Command("note.inv", itemId, given, itemName, (int)reason);
             }
         }
 

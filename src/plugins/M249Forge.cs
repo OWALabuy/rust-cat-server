@@ -1015,7 +1015,10 @@ namespace Oxide.Plugins
         }
         private bool Give(BasePlayer p,Item item)
         {
-            return item.MoveToContainer(p.inventory.containerMain)||item.MoveToContainer(p.inventory.containerBelt);
+            ItemContainer wearBackpack = p?.inventory?.GetBackpackWithInventory()?.contents;
+            return item.MoveToContainer(p.inventory.containerMain)
+                || item.MoveToContainer(p.inventory.containerBelt)
+                || (wearBackpack != null && item.MoveToContainer(wearBackpack));
         }
         private void Finish(Job j)
         {

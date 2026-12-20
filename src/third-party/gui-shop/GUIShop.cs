@@ -4524,11 +4524,24 @@ namespace Oxide.Plugins
                     created.Add(signal);
                 }
                 int moved = 0;
+                int bannerItemId = 0;
+                string bannerName = string.Empty;
+                ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
                 foreach (var signal in created)
                 {
+                    if (bannerItemId == 0 && signal.info != null)
+                    {
+                        bannerItemId = signal.info.itemid;
+                        bannerName = signal.name ?? string.Empty;
+                    }
                     if (!signal.MoveToContainer(player.inventory.containerMain) &&
-                        !signal.MoveToContainer(player.inventory.containerBelt)) break;
+                        !signal.MoveToContainer(player.inventory.containerBelt) &&
+                        (wearBackpack == null || !signal.MoveToContainer(wearBackpack))) break;
                     moved++;
+                }
+                if (moved > 0 && bannerItemId != 0 && player.IsConnected)
+                {
+                    player.Command("note.inv", bannerItemId, moved, bannerName, (int)BaseEntity.GiveItemReason.PickedUp);
                 }
                 for (int i = moved; i < created.Count; i++) created[i].Remove();
                 if (moved < amount)
@@ -4564,7 +4577,7 @@ namespace Oxide.Plugins
                 stacks = amount;
             }
 
-            var slots = FreeSlots(player);
+            var slots = FreeSlots(player, definition.GetComponent<ItemModBackpack>() == null);
             if (slots < stacks)
             {
                 AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * amount, "economics");
@@ -4582,6 +4595,8 @@ namespace Oxide.Plugins
                 .Where(x => x > 0);
 
             int undelivered = 0;
+            int bannerItemId = 0;
+            string bannerName = string.Empty;
             foreach (var value in results)
             {
                 var item = CreateByName(data.MakeBlueprint ? "blueprintbase" : data.Shortname, value, name, data.Condition, data.SkinId);
@@ -4617,6 +4632,12 @@ namespace Oxide.Plugins
                     item.MarkDirty();
                 }
 
+                if (bannerItemId == 0 && item.info != null)
+                {
+                    bannerItemId = item.info.itemid;
+                    bannerName = item.name ?? string.Empty;
+                }
+
                 if (!GiveItem(player, item))
                 {
                     item.Remove();
@@ -4626,7 +4647,13 @@ namespace Oxide.Plugins
                 }
             }
 
-            if (undelivered > 0) RecordPartialPurchase(player, data, amount - undelivered);
+            int deliveredTotal = amount - undelivered;
+            if (deliveredTotal > 0 && bannerItemId != 0 && player.IsConnected)
+            {
+                player.Command("note.inv", bannerItemId, deliveredTotal, bannerName, (int)BaseEntity.GiveItemReason.PickedUp);
+            }
+
+            if (undelivered > 0) RecordPartialPurchase(player, data, deliveredTotal);
             return undelivered == 0 ? null : Lang("ItemProviderDeliveryFailed", player.UserIDString, undelivered);
         }
 
@@ -4751,9 +4778,11 @@ namespace Oxide.Plugins
                 return false;
             int position = -1;
             GetIdealPickupContainer(player, item, ref container, ref position);
+            ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
             return container != null && item.MoveToContainer(container, position) ||
                    item.MoveToContainer(player.inventory.containerMain) ||
-                   item.MoveToContainer(player.inventory.containerBelt);
+                   item.MoveToContainer(player.inventory.containerBelt) ||
+                   (wearBackpack != null && item.MoveToContainer(wearBackpack));
         }
 
         protected static void GetIdealPickupContainer(BasePlayer player, Item item, ref ItemContainer container, ref int position)
@@ -4775,10 +4804,19 @@ namespace Oxide.Plugins
             container = player.inventory.containerBelt;
         }
         
-        private int FreeSlots(BasePlayer player)
+        private int FreeSlots(BasePlayer player, bool includeWearableBackpack = true)
         {
             var slots = player.inventory.containerMain.capacity + player.inventory.containerBelt.capacity;
             var taken = player.inventory.containerMain.itemList.Count + player.inventory.containerBelt.itemList.Count;
+            if (includeWearableBackpack)
+            {
+                ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+                if (wearBackpack != null)
+                {
+                    slots += wearBackpack.capacity;
+                    taken += wearBackpack.itemList.Count;
+                }
+            }
             return slots - taken;
         }
 
@@ -4852,13 +4890,27 @@ namespace Oxide.Plugins
                 if (valid) created.Add(item); else item?.Remove();
             }
             int delivered = 0;
+            int bannerItemId = 0;
+            string bannerName = string.Empty;
+            ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
             if (valid)
             {
                 foreach (var item in created)
                 {
-                    if (!item.MoveToContainer(player.inventory.containerMain) && !item.MoveToContainer(player.inventory.containerBelt)) break;
+                    if (bannerItemId == 0 && item.info != null)
+                    {
+                        bannerItemId = item.info.itemid;
+                        bannerName = item.name ?? string.Empty;
+                    }
+                    if (!item.MoveToContainer(player.inventory.containerMain) &&
+                        !item.MoveToContainer(player.inventory.containerBelt) &&
+                        (wearBackpack == null || !item.MoveToContainer(wearBackpack))) break;
                     delivered++;
                 }
+            }
+            if (delivered > 0 && bannerItemId != 0 && player.IsConnected)
+            {
+                player.Command("note.inv", bannerItemId, delivered, bannerName, (int)BaseEntity.GiveItemReason.PickedUp);
             }
             for (int i = delivered; i < created.Count; i++) created[i].Remove();
             if (delivered == amount) return null;

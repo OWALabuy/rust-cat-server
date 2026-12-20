@@ -864,7 +864,34 @@ namespace Oxide.Plugins
 
         private static void GiveOrDrop(BasePlayer player, Item item)
         {
-            player.GiveItem(item);
+            if (player?.inventory == null || item == null) return;
+            int originalAmt = item.amount;
+            int itemId = item.info?.itemid ?? 0;
+            string itemName = item.name ?? string.Empty;
+
+            bool stored = player.inventory.GiveItem(item);
+            if (!stored && !item.IsRemoved() && item.amount > 0)
+            {
+                ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+                if (wearBackpack != null)
+                {
+                    stored = item.MoveToContainer(wearBackpack);
+                }
+            }
+
+            int given = (stored || item.IsRemoved() || item.amount <= 0)
+                ? originalAmt
+                : Math.Max(0, originalAmt - item.amount);
+
+            if (!stored && !item.IsRemoved() && item.amount > 0)
+            {
+                item.Drop(player.transform.position + Vector3.up * 0.25f, Vector3.up * 0.5f);
+            }
+
+            if (given > 0 && itemId != 0 && player.IsConnected)
+            {
+                player.Command("note.inv", itemId, given, itemName, (int)BaseEntity.GiveItemReason.PickedUp);
+            }
         }
 
         #endregion

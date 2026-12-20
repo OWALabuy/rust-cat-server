@@ -39,3 +39,4 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 - Bilingual UI & lang cleanup: route shop welcome header, buy/sell/qty/pagination/close labels, category names and category descriptions through `lang` (`zh*` uses `zh-CN`/`zh`, all other client locales fall back to `en`), and rewrite verbose machine-translated error messages without changing catalog keys, prices, quotas or settlement logic.
+- Wearable backpack overflow & native inventory banners: allow shop purchases (native items excluding backpack items, challenge signals, and provider items) to overflow into the player's worn small/large backpack when main/belt slots are full, and emit native `note.inv` gain banners on delivery.

@@ -905,6 +905,8 @@ namespace Oxide.Plugins
                 return false;
             }
 
+            ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+
             if (claim.Shortname == "supply.signal" && !string.IsNullOrEmpty(claim.HeliTier))
             {
                 if (HeliChallenge == null || !HeliChallenge.IsLoaded)
@@ -912,21 +914,35 @@ namespace Oxide.Plugins
                     error = Msg(player, "HeliMissing");
                     return false;
                 }
-                if (main.capacity - main.itemList.Count < claim.Amount)
+                int freeSlots = (main.capacity - main.itemList.Count)
+                    + (wearBackpack != null ? (wearBackpack.capacity - wearBackpack.itemList.Count) : 0);
+                if (freeSlots < claim.Amount)
                 {
                     error = Msg(player, "InventoryFull", claim.Amount);
                     return false;
                 }
 
                 int moved = 0;
+                int bannerItemId = 0;
+                string bannerName = string.Empty;
                 try
                 {
                     for (int i = 0; i < claim.Amount; i++)
                     {
                         Item sig = HeliChallenge.Call("CreateSignal", claim.HeliTier) as Item;
-                        if (sig == null || sig.info.shortname != "supply.signal" || sig.skin == 0 || !sig.MoveToContainer(main))
+                        if (sig == null || sig.info.shortname != "supply.signal" || sig.skin == 0)
                         {
                             sig?.Remove();
+                            break;
+                        }
+                        if (bannerItemId == 0)
+                        {
+                            bannerItemId = sig.info.itemid;
+                            bannerName = sig.name ?? string.Empty;
+                        }
+                        if (!sig.MoveToContainer(main) && (wearBackpack == null || !sig.MoveToContainer(wearBackpack)))
+                        {
+                            sig.Remove();
                             break;
                         }
                         moved++;
@@ -935,6 +951,11 @@ namespace Oxide.Plugins
                 catch (Exception ex)
                 {
                     PrintError("DailyRewards signal delivery error: " + ex);
+                }
+
+                if (moved > 0 && bannerItemId != 0 && player.IsConnected)
+                {
+                    player.Command("note.inv", bannerItemId, moved, bannerName, (int)BaseEntity.GiveItemReason.PickedUp);
                 }
 
                 if (moved == claim.Amount)
@@ -963,9 +984,12 @@ namespace Oxide.Plugins
                 return false;
             }
 
+            bool canUseWearBackpack = wearBackpack != null && def.GetComponent<ItemModBackpack>() == null;
             int stack = Math.Max(1, def.stackable);
             int slots = (claim.Amount + stack - 1) / stack;
-            if (main.capacity - main.itemList.Count < slots)
+            int availSlots = (main.capacity - main.itemList.Count)
+                + (canUseWearBackpack ? (wearBackpack.capacity - wearBackpack.itemList.Count) : 0);
+            if (availSlots < slots)
             {
                 error = Msg(player, "InventoryFull", slots);
                 return false;
@@ -979,7 +1003,7 @@ namespace Oxide.Plugins
                 {
                     int chunk = Math.Min(rem, stack);
                     Item item = ItemManager.Create(def, chunk);
-                    if (item == null || !item.MoveToContainer(main))
+                    if (item == null || (!item.MoveToContainer(main) && (!canUseWearBackpack || !item.MoveToContainer(wearBackpack))))
                     {
                         item?.Remove();
                         break;
@@ -991,6 +1015,11 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 PrintError("DailyRewards item delivery error: " + ex);
+            }
+
+            if (done > 0 && player.IsConnected)
+            {
+                player.Command("note.inv", def.itemid, done, string.Empty, (int)BaseEntity.GiveItemReason.PickedUp);
             }
 
             if (rem == 0)

@@ -1351,7 +1351,10 @@ namespace Oxide.Plugins
                 SendReply(player, Msg(player, "TestCardUsage"));
                 return;
             }
-            player.GiveItem(card);
+            if (!TryGiveCardToPlayer(player, card))
+            {
+                card.Drop(player.transform.position + Vector3.up * 0.25f, Vector3.up * 0.5f);
+            }
             SendReply(player, Msg(player, "TestCardGiven", TierLabel(player, tier)));
         }
 
@@ -2543,7 +2546,7 @@ namespace Oxide.Plugins
             if (player != null && player.IsConnected && !player.IsDead() && HasMainFreeSlot(player))
             {
                 Item card = CreateCard(tierKey);
-                if (card != null && player.inventory.containerMain.GiveItem(card))
+                if (card != null && TryGiveCardToPlayer(player, card))
                 {
                     return;
                 }
@@ -2572,7 +2575,7 @@ namespace Oxide.Plugins
             {
                 Item card = CreateCard(list[0]);
                 if (card == null) break;
-                if (!card.MoveToContainer(player.inventory.containerMain, -1, false))
+                if (!TryGiveCardToPlayer(player, card))
                 {
                     card.Remove();
                     break;
@@ -2815,8 +2818,32 @@ namespace Oxide.Plugins
 
         private static bool HasMainFreeSlot(BasePlayer player)
         {
-            ItemContainer main = player?.inventory?.containerMain;
-            return main != null && main.itemList.Count < main.capacity;
+            if (player?.inventory == null) return false;
+            ItemContainer main = player.inventory.containerMain;
+            ItemContainer belt = player.inventory.containerBelt;
+            ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+            return (main != null && main.itemList.Count < main.capacity)
+                || (belt != null && belt.itemList.Count < belt.capacity)
+                || (wearBackpack != null && wearBackpack.itemList.Count < wearBackpack.capacity);
+        }
+
+        private static bool TryGiveCardToPlayer(BasePlayer player, Item card)
+        {
+            if (player?.inventory == null || card == null) return false;
+            int itemId = card.info?.itemid ?? 0;
+            int amt = card.amount;
+            string name = card.name ?? string.Empty;
+
+            ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+            bool stored = card.MoveToContainer(player.inventory.containerMain, -1, false)
+                || card.MoveToContainer(player.inventory.containerBelt, -1, false)
+                || (wearBackpack != null && card.MoveToContainer(wearBackpack, -1, false));
+
+            if (stored && itemId != 0 && player.IsConnected)
+            {
+                player.Command("note.inv", itemId, amt, name, (int)BaseEntity.GiveItemReason.PickedUp);
+            }
+            return stored;
         }
 
         private void Notice(BasePlayer player, string message)

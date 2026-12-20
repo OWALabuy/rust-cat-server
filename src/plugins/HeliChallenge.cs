@@ -1413,13 +1413,43 @@ namespace Oxide.Plugins
 
         private int GiveSignals(BasePlayer player, string tierKey, int count)
         {
+            if (player?.inventory == null || count <= 0) return 0;
             int given = 0;
+            int storedCount = 0;
+            int bannerItemId = 0;
+            string bannerName = string.Empty;
+            ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+
             for (int i = 0; i < count; i++)
             {
                 Item item = CreateSignal(tierKey);
                 if (item == null) break;
-                player.GiveItem(item);
+
+                if (bannerItemId == 0 && item.info != null)
+                {
+                    bannerItemId = item.info.itemid;
+                    bannerName = item.name ?? string.Empty;
+                }
+
+                bool stored = player.inventory.GiveItem(item);
+                if (!stored && wearBackpack != null && !item.IsRemoved() && item.amount > 0)
+                {
+                    stored = item.MoveToContainer(wearBackpack);
+                }
+                if (stored)
+                {
+                    storedCount++;
+                }
+                else if (!item.IsRemoved() && item.amount > 0)
+                {
+                    item.Drop(player.transform.position + Vector3.up * 0.25f, Vector3.up * 0.5f);
+                }
                 given++;
+            }
+
+            if (storedCount > 0 && bannerItemId != 0 && player.IsConnected)
+            {
+                player.Command("note.inv", bannerItemId, storedCount, bannerName, (int)BaseEntity.GiveItemReason.PickedUp);
             }
             return given;
         }

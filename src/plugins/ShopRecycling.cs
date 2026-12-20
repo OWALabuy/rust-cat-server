@@ -815,10 +815,11 @@ namespace Oxide.Plugins
                     });
                 }
 
-                // Step 2: Preserve weapon attachments and loaded magazine ammo into main inventory.
+                // Step 2: Preserve weapon attachments and loaded magazine ammo into main inventory (or worn backpack).
+                ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
                 foreach (DetachedItemRecord record in detached)
                 {
-                    if (!PreserveWeaponExtras(record, main))
+                    if (!PreserveWeaponExtras(record, main, wearBackpack))
                     {
                         RollbackDetached(detached);
                         return Msg("SpaceRequired", player);
@@ -877,7 +878,7 @@ namespace Oxide.Plugins
             }
         }
 
-        private static bool PreserveWeaponExtras(DetachedItemRecord record, ItemContainer main)
+        private static bool PreserveWeaponExtras(DetachedItemRecord record, ItemContainer main, ItemContainer wearBackpack)
         {
             Item item = record.Item;
 
@@ -888,7 +889,7 @@ namespace Oxide.Plugins
                 foreach (Item mod in attachments)
                 {
                     if (mod == null) continue;
-                    if (!mod.MoveToContainer(main, -1, false))
+                    if (!mod.MoveToContainer(main, -1, false) && (wearBackpack == null || !mod.MoveToContainer(wearBackpack, -1, false)))
                     {
                         return false;
                     }
@@ -911,7 +912,7 @@ namespace Oxide.Plugins
                     Item ammo = ItemManager.Create(gun.primaryMagazine.ammoType, chunk);
                     if (ammo == null) return false;
 
-                    if (!ammo.MoveToContainer(main, -1, false))
+                    if (!ammo.MoveToContainer(main, -1, false) && (wearBackpack == null || !ammo.MoveToContainer(wearBackpack, -1, false)))
                     {
                         ammo.Remove();
                         return false;
