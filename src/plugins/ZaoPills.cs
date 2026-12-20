@@ -2431,6 +2431,7 @@ namespace Oxide.Plugins
             if (item.amount <= 0)
             {
                 item.amount = 0;
+                item.RemoveFromContainer();
                 item.Remove();
             }
             else
@@ -4349,6 +4350,7 @@ namespace Oxide.Plugins
 
             if (nextPuffs <= 0)
             {
+                item.RemoveFromContainer();
                 item.Remove();
                 UpdateActiveItemTrackers(player, player.GetActiveItem());
             }
@@ -4524,6 +4526,8 @@ namespace Oxide.Plugins
             try
             {
                 // Deduct 1 pill BEFORE player.Die so RestoreUponDeath cannot snapshot/refund it.
+                // Detach from container immediately because Item.Remove() only queues end-of-frame DoRemove(),
+                // otherwise RestoreUponDeath snapshots the amount=0 ghost item and restores Mathf.Max(1, 0) = 1.
                 ItemContainer origin = item.parent;
                 int originSlot = item.position;
                 item.ReduceItemOwnership(1);
@@ -4531,6 +4535,7 @@ namespace Oxide.Plugins
                 if (item.amount <= 0)
                 {
                     item.amount = 0;
+                    item.RemoveFromContainer();
                     item.Remove();
                 }
                 else
