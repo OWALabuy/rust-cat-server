@@ -77,5 +77,19 @@
   "MedicinePowder": {
     "Enabled": false,
     "Budgets": {}
+  },
+  "Notifications": {
+    "EnableProgressHud": true,
+    "EnableInventoryBanners": true,
+    "HudHoldSeconds": 4.0,
+    "HudMinRefreshSeconds": 0.15,
+    "HudAnchorMin": "0.5 0.87",
+    "HudAnchorMax": "0.5 0.87",
+    "C4AttachMergeSeconds": 1.5,
+    "C4BlastMergeSeconds": 1.0,
+    "NoticeCooldownSeconds": 8.0,
+    "BagFullNoticeCooldownSeconds": 6.0,
+    "CompletionNotifyRadius": 40.0,
+    "BroadcastPostponed": false
   }
 }

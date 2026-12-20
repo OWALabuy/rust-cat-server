@@ -47,9 +47,13 @@
 
 ## 提示语与语言
 
-主插件源码 1.0.2 已补齐 `LoadDefaultMessages`，支持 `en`、`zh`、`zh-CN`。预告/推迟逐位在线真人玩家按语言发送，采矿、C4 预留、模拟返还、矿种名和管理员操作提示同样走语言键；已知拒绝原因与方位也翻译。默认英文，中文两种代码内容一致，未配置语言沿用框架回退。`meteor.status`/审计的机器字段、诊断报告和原生异常详情保留技术格式，方便运维检索。
+主插件支持 `en`、`zh`、`zh-CN` 双语《富裕部》主题提示，配置项统一收在 `Notifications`：
 
-主插件已生成 `carbon/lang/en/MeteorShower.json`、`carbon/lang/zh/MeteorShower.json`、`carbon/lang/zh-CN/MeteorShower.json`；自定义提示时保留 `{0}` 等格式参数，运行语言文件不纳入 Git。当前活动运行 1.0.3，已包含此前暂缓的 1.0.2 提示语改动。管理员辅助插件 0.1.2 已单独更新并生成相同三种语言的 `MeteorShowerAdminView.json`，不重载主插件或修改矿量。自动刷新开启与本轮顶部传送记录见交付文档。
+- `EnableProgressHud` / `HudHoldSeconds` / `HudMinRefreshSeconds` / `HudAnchorMin` / `HudAnchorMax`：控制挖矿与 C4 交互时的临时进度 CUI（显示可采比例、C4 锁定占比与本次累计产出，停手自动消失）。
+- `EnableInventoryBanners`：向客户端发送原生 `note.inv` 右下角物品获得横幅（覆盖原矿、矿物粉末自定义名与退回 C4）。
+- `C4AttachMergeSeconds` / `C4BlastMergeSeconds`：防抖合并连续贴附与引爆 C4 的聊天提示，原矿与矿物粉末合并为单条结算，彻底避免刷屏。
+- `NoticeCooldownSeconds` / `BagFullNoticeCooldownSeconds` / `CompletionNotifyRadius` / `BroadcastPostponed`：控制错工具、配额已满、满包掉脚下、采尽出公箱提醒与选点推迟广播开关；全服落地广播在整波全部落地后统一触发。
+- 更新文案后如需让旧运行环境生效，重载前请同步更新或清理 `carbon/lang/*/MeteorShower.json`（不纳入 Git）。
 
 ## 流星矿地图标记
 

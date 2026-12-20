@@ -6,6 +6,7 @@ using HarmonyLib;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Plugins;
+using Oxide.Game.Rust.Cui;
 using UnityEngine;
 
 namespace Oxide.Plugins
@@ -30,7 +31,22 @@ namespace Oxide.Plugins
         // Vanilla full-size ore mesh width used to compute exact target scale.
         private const float FullMeshWidth = 4.676335f;
         private const float CrateLifetimeSeconds = 900f;
-        private const float ToolTooWeakCooldownSeconds = 8f;
+        private const string ProgressHudUi = "MeteorShower.ProgressHud";
+
+        // Warm slate glass + Ministry of Plenty gold palette (matches ZaoPills)
+        private const string HudBlurMat = "assets/content/ui/uibackgroundblur.mat";
+        private const string HudBgColor = "0.095 0.095 0.088 0.90";
+        private const string HudLineColor = "0.28 0.28 0.26 0.50";
+        private const string HudBarBgColor = "0.16 0.16 0.15 0.95";
+        private const string HudGoldColor = "0.80 0.60 0.26 1";
+        private const string HudGoldFillColor = "0.84 0.65 0.28 1";
+        private const string HudLargeAccentColor = "0.92 0.48 0.14 1";
+        private const string HudReservedFillColor = "0.94 0.34 0.20 0.88";
+        private const string HudFullAccentColor = "0.78 0.30 0.22 1";
+        private const string HudDoneAccentColor = "0.46 0.62 0.24 1";
+        private const string HudTitleColor = "0.95 0.84 0.56 1";
+        private const string HudTextColor = "0.86 0.85 0.82 1";
+        private const string HudMutedColor = "0.64 0.63 0.59 1";
 
         private static readonly string[] MineralKeys = { "stone", "metal", "sulfur", "hqm" };
         private static readonly int[] ValidWidths = { 10, 20, 30 };
@@ -79,8 +95,12 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, AttachedCharge> chargesByNetId = new Dictionary<ulong, AttachedCharge>();
         private readonly Dictionary<ulong, RewardCrate> cratesByNetId = new Dictionary<ulong, RewardCrate>();
         private readonly Dictionary<string, float> mineCooldowns = new Dictionary<string, float>(StringComparer.Ordinal);
-        private readonly Dictionary<string, float> weakToolNoticeAt = new Dictionary<string, float>(StringComparer.Ordinal);
+        private readonly Dictionary<string, float> noticeCooldowns = new Dictionary<string, float>(StringComparer.Ordinal);
         private readonly Dictionary<ulong, Vector3> playerLastPos = new Dictionary<ulong, Vector3>();
+        private readonly Dictionary<ulong, PlayerHudState> hudByPlayer = new Dictionary<ulong, PlayerHudState>();
+        private readonly Dictionary<string, PendingC4Attach> pendingAttachByKey = new Dictionary<string, PendingC4Attach>(StringComparer.Ordinal);
+        private readonly Dictionary<string, PendingC4Blast> pendingBlastByKey = new Dictionary<string, PendingC4Blast>(StringComparer.Ordinal);
+        private readonly Dictionary<string, PendingC4Refund> pendingRefundByKey = new Dictionary<string, PendingC4Refund>(StringComparer.Ordinal);
 
         private string lastWaveStatus = "idle";
 
@@ -104,6 +124,22 @@ namespace Oxide.Plugins
         {
             public bool Enabled = false;
             public Dictionary<string, List<int>> Budgets = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private sealed class NotificationsConfig
+        {
+            public bool EnableProgressHud = true;
+            public bool EnableInventoryBanners = true;
+            public float HudHoldSeconds = 4.0f;
+            public float HudMinRefreshSeconds = 0.15f;
+            public string HudAnchorMin = "0.5 0.87";
+            public string HudAnchorMax = "0.5 0.87";
+            public float C4AttachMergeSeconds = 1.5f;
+            public float C4BlastMergeSeconds = 1.0f;
+            public float NoticeCooldownSeconds = 8.0f;
+            public float BagFullNoticeCooldownSeconds = 6.0f;
+            public float CompletionNotifyRadius = 40f;
+            public bool BroadcastPostponed = false;
         }
 
         private sealed class FixedPointConfig
@@ -156,6 +192,7 @@ namespace Oxide.Plugins
             public uint? FixedPointSize;
             public string FixedPointWipe;
             public MedicinePowderConfig MedicinePowder = new MedicinePowderConfig();
+            public NotificationsConfig Notifications = new NotificationsConfig();
         }
 
         private sealed class StoreData
@@ -170,7 +207,8 @@ namespace Oxide.Plugins
         {
             Planning,
             Warning,
-            Launching
+            Launching,
+            Landing
         }
 
         private sealed class PlannedMeteor
@@ -197,6 +235,9 @@ namespace Oxide.Plugins
             public float NextLaunchAtRt;
             public int NextPlanIndex;
             public int SearchAttemptsUsed;
+            public int InFlightCount;
+            public int LandedCount;
+            public int MarkedCount;
             public readonly List<PlannedMeteor> Meteors = new List<PlannedMeteor>();
             public readonly Dictionary<string, int> Rejections = new Dictionary<string, int>(StringComparer.Ordinal);
             public ObstacleSnapshot Obstacles;
@@ -214,6 +255,7 @@ namespace Oxide.Plugins
         {
             public int Id;
             public ulong NetId;
+            public string WaveId;
             public OreResourceEntity Ore;
             public string Mineral;
             public int Width;
@@ -258,6 +300,54 @@ namespace Oxide.Plugins
             public ulong NetId;
             public LootContainer Container;
             public float ExpiresAtRt;
+        }
+
+        private struct DeliveryResult
+        {
+            public int Given;
+            public int Dropped;
+        }
+
+        private sealed class PlayerHudState
+        {
+            public int NodeId;
+            public int SessionOre;
+            public int SessionPowder;
+            public int SessionC4Attached;
+            public float LastRenderRt;
+            public Timer HideTimer;
+        }
+
+        private sealed class PendingC4Attach
+        {
+            public string Key;
+            public ulong PlayerId;
+            public int NodeId;
+            public string Mineral;
+            public int Count;
+            public int ReservedOre;
+            public Timer FlushTimer;
+        }
+
+        private sealed class PendingC4Blast
+        {
+            public string Key;
+            public ulong PlayerId;
+            public int NodeId;
+            public string Mineral;
+            public int Count;
+            public int Ore;
+            public int Powder;
+            public Timer FlushTimer;
+        }
+
+        private sealed class PendingC4Refund
+        {
+            public string Key;
+            public ulong PlayerId;
+            public string ReasonKey;
+            public int Count;
+            public Timer FlushTimer;
         }
 
         private static Dictionary<string, int> DefaultMineralWeights()
@@ -381,30 +471,83 @@ namespace Oxide.Plugins
             {
                 settings.MedicinePowder.Budgets = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
             }
+
+            if (settings.Notifications == null) settings.Notifications = new NotificationsConfig();
+            settings.Notifications.HudHoldSeconds = Mathf.Clamp(settings.Notifications.HudHoldSeconds, 1.5f, 15f);
+            settings.Notifications.HudMinRefreshSeconds = Mathf.Clamp(settings.Notifications.HudMinRefreshSeconds, 0.05f, 1f);
+            if (string.IsNullOrWhiteSpace(settings.Notifications.HudAnchorMin)) settings.Notifications.HudAnchorMin = "0.5 0.87";
+            if (string.IsNullOrWhiteSpace(settings.Notifications.HudAnchorMax)) settings.Notifications.HudAnchorMax = "0.5 0.87";
+            settings.Notifications.C4AttachMergeSeconds = Mathf.Clamp(settings.Notifications.C4AttachMergeSeconds, 0.2f, 5f);
+            settings.Notifications.C4BlastMergeSeconds = Mathf.Clamp(settings.Notifications.C4BlastMergeSeconds, 0.2f, 5f);
+            settings.Notifications.NoticeCooldownSeconds = Mathf.Clamp(settings.Notifications.NoticeCooldownSeconds, 1f, 30f);
+            settings.Notifications.BagFullNoticeCooldownSeconds = Mathf.Clamp(settings.Notifications.BagFullNoticeCooldownSeconds, 1f, 30f);
+            settings.Notifications.CompletionNotifyRadius = Mathf.Clamp(settings.Notifications.CompletionNotifyRadius, 10f, 120f);
         }
 
         protected override void LoadDefaultMessages()
         {
             var en = new Dictionary<string, string>
             {
-                ["IncomingNow"] = "<color=#F5C97A>[Ministry of Plenty]</color> Orbital ration meteors landing now! Look up in gratitude.",
-                ["IncomingWarning"] = "<color=#F5C97A>[Ministry of Plenty]</color> Orbital ration drop in ~{0}m: zero casualties, rich ore & pill powder. Bring C4 for large nodes; do not question their origin.",
-                ["Postponed"] = "<color=#F5C97A>[Ministry of Plenty]</color> Orbital drop postponed—insufficient clear landing sites.",
-                ["C4Reserved"] = "Meteor ore: C4 reserved {0} {1} ({2} still open).",
-                ["C4ReservedDry"] = "Meteor preview: C4 reserved {0} {1} ({2} open, no items).",
-                ["Gathered"] = "Meteor ore: +{0} {1} (left: {2}, reserved: {3}).",
-                ["GatheredDry"] = "Meteor preview: +{0} {1} simulated (left: {2}, reserved: {3}).",
-                ["RefundDry"] = "Meteor preview: C4 cancelled (simulated refund).",
+                ["IncomingWarning"] = "<color=#F5C97A>[Ministry of Plenty]</color> Production notice: orbital ration meteors arrive in ~{0}m (ore & pill powder). Large nodes require C4; do not question their origin.",
+                ["WaveLanded"] = "<color=#F5C97A>[Ministry of Plenty]</color> {0} orbital ration meteors have landed ({1} medium/large marked on map). Collect your quota promptly.",
+                ["WaveLandedUnmarked"] = "<color=#F5C97A>[Ministry of Plenty]</color> {0} orbital ration meteors have landed in the wild. Collect your quota promptly.",
+                ["Postponed"] = "<color=#F5C97A>[Ministry of Plenty]</color> Orbital ration drop deferred—insufficient clear sites.",
+
+                ["C4ReservedBatch"] = "<color=#F5C97A>[Ministry of Plenty]</color> Logged {0} C4: reserved {1} {2} ({3}).",
+                ["C4ReservedBatchDry"] = "<color=#F5C97A>[Ministry of Plenty]</color> Preview: logged {0} C4 for {1} {2} ({3}, no items).",
+                ["C4BlastBatch"] = "<color=#F5C97A>[Ministry of Plenty]</color> Demolition settled ({0} C4): +{1} {2} ({3}).",
+                ["C4BlastBatchPowder"] = "<color=#F5C97A>[Ministry of Plenty]</color> Demolition settled ({0} C4): +{1} {2}, +{3} mineral powder ({4}).",
+                ["C4BlastBatchDry"] = "<color=#F5C97A>[Ministry of Plenty]</color> Preview ({0} C4): simulated +{1} {2} ({3}).",
+
+                ["StatusOpen"] = "{0} still open",
+                ["StatusQuotaFull"] = "quota fully reserved",
+                ["StatusCompleted"] = "quota cleared",
+
+                ["C4RefundFull"] = "<color=#F5C97A>[Ministry of Plenty]</color> Quota full—{0} excess C4 returned to you.",
+                ["C4RefundUnavailable"] = "<color=#F5C97A>[Ministry of Plenty]</color> Ration node unavailable—{0} C4 returned to you.",
+                ["C4RefundPowder"] = "<color=#F5C97A>[Ministry of Plenty]</color> Powder service offline—{0} C4 returned to you.",
+                ["C4RefundCleared"] = "<color=#F5C97A>[Ministry of Plenty]</color> Previous ration batch recalled—{0} unspent C4 returned to you.",
+                ["RefundDry"] = "<color=#F5C97A>[Ministry of Plenty]</color> Preview: C4 cancelled (simulated refund).",
+
+                ["ToolTooWeak"] = "<color=#F5C97A>[Ministry of Plenty]</color> Large ration shell too thick for hand tools—use C4 for approved demolition (~{0} C4 full).",
+                ["WrongTool"] = "<color=#F5C97A>[Ministry of Plenty]</color> Use a pickaxe, jackhammer, or C4 to claim rations; other tools are not approved.",
+                ["QuotaReserved"] = "<color=#F5C97A>[Ministry of Plenty]</color> Remaining quota is fully reserved by C4—stand by for detonation.",
+                ["PowderUnavailable"] = "<color=#F5C97A>[Ministry of Plenty]</color> Life Sciences powder service is offline; this node is temporarily paused.",
+                ["BagFullDropped"] = "<color=#F5C97A>[Ministry of Plenty]</color> Inventory full—overflow rations placed at your feet. Do not abandon Facility assets.",
+
+                ["NodeCompletedCrate"] = "<color=#F5C97A>[Ministry of Plenty]</color> Ration cleared! Public {0} dropped on site (reclaimed in {1}m)—share harmoniously.",
+                ["NodeCompleted"] = "<color=#F5C97A>[Ministry of Plenty]</color> Small ration node cleared. Thank you for meeting today's quota.",
+                ["CrateHackable"] = "locked crate (unlocked)",
+                ["CrateElite"] = "elite crate",
+
+                ["TierSmall"] = "Small",
+                ["TierMedium"] = "Medium",
+                ["TierLarge"] = "Large",
                 ["Mineral.stone"] = "stone",
                 ["Mineral.metal"] = "metal ore",
                 ["Mineral.sulfur"] = "sulfur ore",
                 ["Mineral.hqm"] = "HQM ore",
+                ["MineralPowderName"] = "Mineral Powder",
+
+                ["HudHeader"] = "[MiniPlenty] {0} {1} · {2}m",
+                ["HudStateOpen"] = "Open {0}%",
+                ["HudStateReserved"] = "C4 Reserved",
+                ["HudStateDone"] = "Cleared",
+                ["HudStockOpen"] = "Open {0} / {1}",
+                ["HudStockSplit"] = "Open {0} · Locked {1}",
+                ["HudStockLocked"] = "Pending C4 {0}",
+                ["HudGainOre"] = "+{0}",
+                ["HudGainOrePowder"] = "+{0} · Powder +{1}",
+                ["HudGainC4"] = "C4 x{0}",
+
                 ["MapSmall"] = "Small Meteor | {0} | {1}m",
                 ["MapMedium"] = "Medium Meteor | {0} | {1}m",
                 ["MapLarge"] = "Large Meteor | {0} | {1}m",
-                ["PowderUnavailable"] = "Life Sciences powder service is offline; this node can't be mined right now.",
-                ["PowderReceived"] = "+{0} mineral powder.",
-                ["ToolTooWeak"] = "Your tool barely scratches it... maybe something that goes boom?",
+
+                ["WaveQueued"] = "Meteor wave queued for site planning.",
+                ["PreviewQueued"] = "Meteor preview wave queued.",
+                ["AutoOffRequired"] = "Turn off automatic mode first (meteor.auto off).",
+                ["Reason.PreviewOre"] = "Clear active nodes or wait for the current wave before previewing.",
                 ["EventsStopped"] = "Auto meteor waves stopped; active nodes cleared & C4 refunded (existing crates kept).",
                 ["AllCleared"] = "All meteor nodes, C4, and reward crates cleared.",
                 ["NodeCleared"] = "Meteor node and attached C4 cleared."
@@ -412,24 +555,66 @@ namespace Oxide.Plugins
 
             var zh = new Dictionary<string, string>
             {
-                ["IncomingNow"] = "<color=#F5C97A>[富裕部]</color> 轨道配给陨石正在着陆！请各位居民抬头致敬。",
-                ["IncomingWarning"] = "<color=#F5C97A>[富裕部]</color> 轨道空投预警：约 {0} 分钟后荒野将降落高产陨石，零伤亡且富含矿石与药粉；大型陨石需 C4 破拆，请勿质疑来源。",
+                ["IncomingWarning"] = "<color=#F5C97A>[富裕部]</color> 产能喜讯：约 {0} 分钟后轨道将投放配给陨石，含原矿与药粉；大型配给需 C4 破拆，请勿质疑来源。",
+                ["WaveLanded"] = "<color=#F5C97A>[富裕部]</color> 本轮 {0} 处轨道配给已全部着陆（其中 {1} 处中/大型已标注地图），请及时前往签收。",
+                ["WaveLandedUnmarked"] = "<color=#F5C97A>[富裕部]</color> 本轮 {0} 处轨道配给已全部着陆，请前往荒野签收。",
                 ["Postponed"] = "<color=#F5C97A>[富裕部]</color> 本波轨道空投暂缓，荒野空地不足以保证安全落点。",
-                ["C4Reserved"] = "流星矿：这颗 C4 已锁定 {0} {1}（还可采 {2}）。",
-                ["C4ReservedDry"] = "流星矿预览（不发物）：已锁定 {0} {1}（还可采 {2}）。",
-                ["Gathered"] = "流星矿：+{0} {1}（剩余 {2}，已锁 {3}）。",
-                ["GatheredDry"] = "流星矿预览：模拟 +{0} {1}（剩余 {2}，已锁 {3}）。",
-                ["RefundDry"] = "流星矿预览：C4 已取消（测试模式不返还实物）。",
+
+                ["C4ReservedBatch"] = "<color=#F5C97A>[富裕部]</color> 已登记 {0} 颗 C4，预约 {1} {2}（{3}）。",
+                ["C4ReservedBatchDry"] = "<color=#F5C97A>[富裕部]</color> 预览：已登记 {0} 颗 C4，模拟预约 {1} {2}（{3}）。",
+                ["C4BlastBatch"] = "<color=#F5C97A>[富裕部]</color> 爆破签收（{0} 颗 C4）：+{1} {2}（{3}）。",
+                ["C4BlastBatchPowder"] = "<color=#F5C97A>[富裕部]</color> 爆破签收（{0} 颗 C4）：+{1} {2}、+{3} 矿物粉末（{4}）。",
+                ["C4BlastBatchDry"] = "<color=#F5C97A>[富裕部]</color> 预览（{0} 颗 C4）：模拟 +{1} {2}（{3}）。",
+
+                ["StatusOpen"] = "还可采 {0}",
+                ["StatusQuotaFull"] = "配额已约满",
+                ["StatusCompleted"] = "已核销完毕",
+
+                ["C4RefundFull"] = "<color=#F5C97A>[富裕部]</color> 本处配额已满，多余的 {0} 颗 C4 已按规退回。",
+                ["C4RefundUnavailable"] = "<color=#F5C97A>[富裕部]</color> 该配给矿暂不可用，{0} 颗 C4 已原路退回。",
+                ["C4RefundPowder"] = "<color=#F5C97A>[富裕部]</color> 制药材料服务暂未就绪，{0} 颗 C4 已原路退回。",
+                ["C4RefundCleared"] = "<color=#F5C97A>[富裕部]</color> 旧批配给已回收，未爆的 {0} 颗 C4 已原路退回。",
+                ["RefundDry"] = "<color=#F5C97A>[富裕部]</color> 预览：C4 已取消（测试模式不返还实物）。",
+
+                ["ToolTooWeak"] = "<color=#F5C97A>[富裕部]</color> 大型配给外壳过硬，常规工具不予受理——请改用 C4 破拆（满额约 {0} 颗）。",
+                ["WrongTool"] = "<color=#F5C97A>[富裕部]</color> 请使用镐、电镐或 C4 签收配给，其他工具不在批准流程内。",
+                ["QuotaReserved"] = "<color=#F5C97A>[富裕部]</color> 本处配额已被 C4 全额预约，请稍候爆破核销。",
+                ["PowderUnavailable"] = "<color=#F5C97A>[富裕部]</color> 生命科学部药粉服务暂未就绪，本处配给暂停签收。",
+                ["BagFullDropped"] = "<color=#F5C97A>[富裕部]</color> 背包已满，溢出配给已放至脚下——请勿遗弃园区资产。",
+
+                ["NodeCompletedCrate"] = "<color=#F5C97A>[富裕部]</color> 配给核销完毕！原地留下无归属{0}（{1} 分钟后回收），请友善瓜分。",
+                ["NodeCompleted"] = "<color=#F5C97A>[富裕部]</color> 本处小型配给已核销完毕，感谢配合今日指标。",
+                ["CrateHackable"] = "已解锁密码箱",
+                ["CrateElite"] = "精英箱",
+
+                ["TierSmall"] = "小型",
+                ["TierMedium"] = "中型",
+                ["TierLarge"] = "大型",
                 ["Mineral.stone"] = "石头",
                 ["Mineral.metal"] = "铁矿",
                 ["Mineral.sulfur"] = "硫磺矿",
                 ["Mineral.hqm"] = "高金矿",
+                ["MineralPowderName"] = "矿物粉末",
+
+                ["HudHeader"] = "[富裕部] {0}{1} · {2}米",
+                ["HudStateOpen"] = "可采 {0}%",
+                ["HudStateReserved"] = "C4 已约满",
+                ["HudStateDone"] = "已核销",
+                ["HudStockOpen"] = "可采 {0} / {1}",
+                ["HudStockSplit"] = "可采 {0} · 已锁 {1}",
+                ["HudStockLocked"] = "待爆配额 {0}",
+                ["HudGainOre"] = "+{0}",
+                ["HudGainOrePowder"] = "+{0} · 药粉 +{1}",
+                ["HudGainC4"] = "已贴 C4 x{0}",
+
                 ["MapSmall"] = "小型流星矿 | {0} | {1}米",
                 ["MapMedium"] = "中型流星矿 | {0} | {1}米",
                 ["MapLarge"] = "大型流星矿 | {0} | {1}米",
-                ["PowderUnavailable"] = "制药材料服务未就绪，这块流星矿暂时采不了。",
-                ["PowderReceived"] = "获得矿物粉末 {0} 份。",
-                ["ToolTooWeak"] = "你手里这玩意儿刨不动它……换点能炸开的？",
+
+                ["WaveQueued"] = "流星波次已进入选点队列。",
+                ["PreviewQueued"] = "流星预览波次已进入队列。",
+                ["AutoOffRequired"] = "请先关闭自动模式（meteor.auto off）。",
+                ["Reason.PreviewOre"] = "当前已有流星矿或进行中波次，请先清理后再预览。",
                 ["EventsStopped"] = "流星雨已停，矿体已清理并退回 C4（已出箱子保留）。",
                 ["AllCleared"] = "所有流星矿、贴附 C4 和奖励箱已清理。",
                 ["NodeCleared"] = "流星矿与贴附 C4 已清理。"
@@ -491,6 +676,8 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string filename)
         {
+            ClearAllPendingNotices();
+            ClearAllProgressHuds();
             ClearAllNodesAndCharges(true);
             ClearAllCrates();
             activeWave = null;
@@ -521,6 +708,8 @@ namespace Oxide.Plugins
             saveTimer = null;
 
             activeWave = null;
+            ClearAllPendingNotices();
+            ClearAllProgressHuds();
             ClearAllNodesAndCharges(true);
             // Earned crates are public & naturally despawn; remove our markers cleanly
             EventCore?.Call("RemoveMarkersByEvent", EventTag);
@@ -539,7 +728,7 @@ namespace Oxide.Plugins
             chargesByNetId.Clear();
             cratesByNetId.Clear();
             mineCooldowns.Clear();
-            weakToolNoticeAt.Clear();
+            noticeCooldowns.Clear();
             playerLastPos.Clear();
             instance = null;
         }
@@ -548,12 +737,14 @@ namespace Oxide.Plugins
         {
             if (player == null || player.IsNpc) return;
             playerLastPos[player.userID] = player.transform.position;
+            DestroyProgressHud(player.userID, player);
         }
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null || player.IsNpc) return;
             playerLastPos[player.userID] = player.transform.position;
+            DestroyProgressHud(player.userID, player);
         }
 
         private void LoadStore()
@@ -1196,9 +1387,9 @@ namespace Oxide.Plugins
 
                 if (nextIdx < 0)
                 {
-                    activeWave = null;
-                    lastWaveStatus = "landed";
-                    if (!wave.IsPreview) ScheduleNextWave();
+                    wave.Phase = WavePhase.Landing;
+                    lastWaveStatus = "landing";
+                    TryFinalizeWaveLanding();
                     return;
                 }
 
@@ -1208,8 +1399,14 @@ namespace Oxide.Plugins
 
                 if (IsLandingLocallyClear(pm.Landing, pm.Width))
                 {
-                    LaunchMeteor(pm, wave.IsPreview);
+                    LaunchMeteor(wave, pm);
                 }
+                return;
+            }
+
+            if (wave.Phase == WavePhase.Landing)
+            {
+                TryFinalizeWaveLanding();
             }
         }
 
@@ -1275,7 +1472,6 @@ namespace Oxide.Plugins
                 if (wave.Immediate)
                 {
                     wave.LaunchAtRt = rtNow;
-                    if (!wave.IsPreview) BroadcastLocalized("IncomingNow");
                 }
                 else
                 {
@@ -1295,7 +1491,10 @@ namespace Oxide.Plugins
 
             if (!wave.IsPreview)
             {
-                BroadcastLocalized("Postponed");
+                if (settings.Notifications.BroadcastPostponed)
+                {
+                    BroadcastLocalized("Postponed");
+                }
                 ScheduleNextWave((long)Math.Round(settings.RetryMinutes * 60f + settings.WarningSeconds));
             }
         }
@@ -1540,15 +1739,64 @@ namespace Oxide.Plugins
             return false;
         }
 
-        private void LaunchMeteor(PlannedMeteor pm, bool isPreview)
+        private void LaunchMeteor(WavePlan wave, PlannedMeteor pm)
         {
             if (nodesById.Count >= settings.MaxActiveNodes) return;
 
-            MeteorNode node = CreateOreNode(pm.Mineral, pm.Width, pm.Start, pm.Landing, true, true, isPreview, pm.ContainsCrate);
+            MeteorNode node = CreateOreNode(pm.Mineral, pm.Width, pm.Start, pm.Landing, true, true, wave.IsPreview, pm.ContainsCrate);
             if (node == null) return;
 
+            node.WaveId = wave.Id;
             node.FlightStartedAt = Time.realtimeSinceStartup;
             node.FlightDuration = settings.FlightSeconds;
+            wave.InFlightCount++;
+        }
+
+        private void OnWaveFlightEnded(MeteorNode node, bool landed)
+        {
+            if (node == null || activeWave == null || !string.Equals(node.WaveId, activeWave.Id, StringComparison.Ordinal)) return;
+
+            activeWave.InFlightCount = Math.Max(0, activeWave.InFlightCount - 1);
+            if (landed)
+            {
+                activeWave.LandedCount++;
+                if (ShouldShowMarker(node)) activeWave.MarkedCount++;
+            }
+            TryFinalizeWaveLanding();
+        }
+
+        private void TryFinalizeWaveLanding()
+        {
+            WavePlan wave = activeWave;
+            if (wave == null || wave.Phase != WavePhase.Landing) return;
+
+            if (wave.InFlightCount > 0)
+            {
+                foreach (MeteorNode node in nodesById.Values)
+                {
+                    if (node.InFlight && string.Equals(node.WaveId, wave.Id, StringComparison.Ordinal)) return;
+                }
+                wave.InFlightCount = 0;
+            }
+
+            activeWave = null;
+            lastWaveStatus = wave.LandedCount > 0 ? "landed" : "landed-empty";
+
+            if (!wave.IsPreview)
+            {
+                if (wave.LandedCount > 0)
+                {
+                    if (wave.MarkedCount > 0)
+                    {
+                        BroadcastLocalized("WaveLanded", wave.LandedCount, wave.MarkedCount);
+                    }
+                    else
+                    {
+                        BroadcastLocalized("WaveLandedUnmarked", wave.LandedCount);
+                    }
+                }
+                ScheduleNextWave();
+            }
         }
 
         private void TickFlights()
@@ -1615,6 +1863,7 @@ namespace Oxide.Plugins
 
             Effect.server.Run(ImpactFxPrefab, node.LandingPos + Vector3.up * 1.5f);
             EnsureNodeMarker(node);
+            OnWaveFlightEnded(node, true);
         }
 
         #endregion
@@ -1774,30 +2023,38 @@ namespace Oxide.Plugins
             BasePlayer player = info.InitiatorPlayer;
             if (player == null || player.IsNpc || !player.IsConnected || player.IsDead()) return;
 
-            BaseMelee melee = info.Weapon as BaseMelee;
-            if (melee == null) return;
+            // Ignore C4 throw/explosion impacts so valid C4 users never get wrong-tool notices
+            if (info.damageTypes != null && info.damageTypes.Has(Rust.DamageType.Explosion)) return;
+            string weaponShortname = info.Weapon?.GetItem()?.info?.shortname;
+            if (string.Equals(weaponShortname, "explosive.timed", StringComparison.Ordinal)) return;
+            if (info.WeaponPrefab != null && info.WeaponPrefab.ShortPrefabName.IndexOf("explosive.timed", StringComparison.OrdinalIgnoreCase) >= 0) return;
 
-            string toolShortname = melee.GetItem()?.info?.shortname;
-            float efficiency = GetToolEfficiency(toolShortname);
-            if (efficiency <= 0f) return;
-
-            // 30m giant meteors reject all melee tools (C4 only)
+            // 30m giant meteors reject all non-C4 attacks
             if (node.Width >= 30)
             {
-                NotifyToolTooWeak(player, node.Id);
+                SendCooldownNotice(player, "weak:" + node.Id, settings.Notifications.NoticeCooldownSeconds, "ToolTooWeak", settings.C4Counts[node.TierIndex]);
+                UpdateProgressHud(player, node, 0, 0, 0, true);
+                return;
+            }
+
+            BaseMelee melee = info.Weapon as BaseMelee;
+            float efficiency = melee != null ? GetToolEfficiency(melee.GetItem()?.info?.shortname) : 0f;
+            if (melee == null || efficiency <= 0f)
+            {
+                SendCooldownNotice(player, "wrong:" + node.Id, settings.Notifications.NoticeCooldownSeconds, "WrongTool");
                 return;
             }
 
             if (node.IsPreview)
             {
-                SendReply(player, Msg("GatheredDry", player, 0, Msg("Mineral." + node.Mineral, player), node.Remaining, node.Reserved));
+                UpdateProgressHud(player, node, 0, 0, 0, true);
                 return;
             }
 
             if (!settings.EnableDepletion) return;
             if (node.PowderTotal > 0 && !IsZaoPillsReady())
             {
-                SendReply(player, Msg("PowderUnavailable", player));
+                SendCooldownNotice(player, "powder:" + node.Id, settings.Notifications.NoticeCooldownSeconds, "PowderUnavailable");
                 return;
             }
 
@@ -1806,7 +2063,12 @@ namespace Oxide.Plugins
             if (mineCooldowns.TryGetValue(cdKey, out float nextAllowed) && rtNow < nextAllowed) return;
             mineCooldowns[cdKey] = rtNow + Mathf.Max(0.08f, melee.repeatDelay * 0.8f);
 
-            if (node.Available <= 0) return;
+            if (node.Available <= 0)
+            {
+                SendCooldownNotice(player, "reserved:" + node.Id, settings.Notifications.NoticeCooldownSeconds, "QuotaReserved");
+                UpdateProgressHud(player, node, 0, 0, 0, true);
+                return;
+            }
 
             float targetSeconds = node.Width <= 10 ? settings.SmallPickSeconds : settings.MediumPickSeconds;
             int rawHit = Mathf.CeilToInt(node.TotalStock * melee.repeatDelay * efficiency / targetSeconds);
@@ -1828,15 +2090,6 @@ namespace Oxide.Plugins
             }
         }
 
-        private void NotifyToolTooWeak(BasePlayer player, int nodeId)
-        {
-            float rtNow = Time.realtimeSinceStartup;
-            string key = player.userID + ":" + nodeId;
-            if (weakToolNoticeAt.TryGetValue(key, out float last) && rtNow - last < ToolTooWeakCooldownSeconds) return;
-            weakToolNoticeAt[key] = rtNow;
-            SendReply(player, Msg("ToolTooWeak", player));
-        }
-
         private void HandleC4Stuck(TimedExplosive c4, MeteorNode node)
         {
             if (c4?.net == null || node == null) return;
@@ -1850,9 +2103,9 @@ namespace Oxide.Plugins
             Vector3 ownerPos = owner != null ? owner.transform.position : c4.transform.position;
             if (ownerId != 0UL) playerLastPos[ownerId] = ownerPos;
 
-            bool reject = node.InFlight || node.Completing || node.IsPreview
-                || !settings.EnableDepletion
-                || (node.PowderTotal > 0 && !IsZaoPillsReady());
+            bool powderBlocked = node.PowderTotal > 0 && !IsZaoPillsReady();
+            bool unavailable = node.InFlight || node.Completing || !settings.EnableDepletion;
+            bool reject = unavailable || node.IsPreview || powderBlocked;
 
             int reserve = 0;
             if (!reject && node.Available > 0)
@@ -1865,8 +2118,12 @@ namespace Oxide.Plugins
 
             if (reserve <= 0)
             {
-                // Excess or rejected C4: remove and refund 1 C4 cleanly
+                // Excess or rejected C4: remove and refund 1 C4 cleanly with notice
                 bool preview = node.IsPreview;
+                string refundReasonKey = powderBlocked
+                    ? "C4RefundPowder"
+                    : (unavailable ? "C4RefundUnavailable" : "C4RefundFull");
+
                 NextTick(() =>
                 {
                     if (c4 != null && !c4.IsDestroyed) c4.Kill();
@@ -1879,10 +2136,15 @@ namespace Oxide.Plugins
                         }
                         else
                         {
-                            DeliverItemToPlayer(ownerId, ownerPos, "explosive.timed", 1);
+                            DeliverItemToPlayer(ownerId, ownerPos, "explosive.timed", 1, BaseEntity.GiveItemReason.PickedUp);
+                            QueueC4RefundNotice(ownerId, refundReasonKey, 1);
                         }
                     }
                 });
+                if (owner != null && owner.IsConnected && !unavailable)
+                {
+                    UpdateProgressHud(owner, node, 0, 0, 0, true);
+                }
                 return;
             }
 
@@ -1899,8 +2161,8 @@ namespace Oxide.Plugins
 
             if (owner != null && owner.IsConnected)
             {
-                string key = settings.EnableRewards ? "C4Reserved" : "C4ReservedDry";
-                SendReply(owner, Msg(key, owner, reserve, Msg("Mineral." + node.Mineral, owner), node.Available));
+                QueueC4AttachNotice(owner, node, reserve);
+                UpdateProgressHud(owner, node, 0, 0, 1, true);
             }
         }
 
@@ -1918,8 +2180,8 @@ namespace Oxide.Plugins
                 Effect.server.Run(c4.explosionEffect.resourcePath, fxPos, Vector3.up);
             }
 
-            bool canDeliver = node != null && !node.Completing && node.Ore != null && !node.Ore.IsDestroyed
-                && (node.PowderTotal <= 0 || IsZaoPillsReady());
+            bool powderBlocked = node != null && node.PowderTotal > 0 && !IsZaoPillsReady();
+            bool canDeliver = node != null && !node.Completing && node.Ore != null && !node.Ore.IsDestroyed && !powderBlocked;
 
             if (canDeliver)
             {
@@ -1935,7 +2197,8 @@ namespace Oxide.Plugins
                 if (node != null) node.Reserved = Math.Max(0, node.Reserved - charge.ReservedOre);
                 if (charge.OwnerId != 0UL && settings.EnableRewards)
                 {
-                    DeliverItemToPlayer(charge.OwnerId, charge.LastOwnerPos, "explosive.timed", 1);
+                    DeliverItemToPlayer(charge.OwnerId, charge.LastOwnerPos, "explosive.timed", 1, BaseEntity.GiveItemReason.PickedUp);
+                    QueueC4RefundNotice(charge.OwnerId, powderBlocked ? "C4RefundPowder" : "C4RefundUnavailable", 1);
                 }
             }
 
@@ -1966,21 +2229,22 @@ namespace Oxide.Plugins
             if (settings.EnableRewards && playerId != 0UL)
             {
                 node.Contributors.Add(playerId);
-                DeliverItemToPlayer(playerId, fallbackPos, RawItemShortname(node.Mineral), oreAmount);
+                DeliverItemToPlayer(playerId, fallbackPos, RawItemShortname(node.Mineral), oreAmount, BaseEntity.GiveItemReason.ResourceHarvested);
                 if (powderAmount > 0)
                 {
                     DeliverPowderToPlayer(playerId, fallbackPos, powderAmount);
-                    if (online != null && online.IsConnected)
-                    {
-                        SendReply(online, Msg("PowderReceived", online, powderAmount));
-                    }
                 }
             }
 
             if (isC4 && online != null && online.IsConnected)
             {
-                string key = settings.EnableRewards ? "Gathered" : "GatheredDry";
-                SendReply(online, Msg(key, online, oreAmount, Msg("Mineral." + node.Mineral, online), node.Remaining, node.Reserved));
+                QueueC4BlastNotice(online, node, oreAmount, powderAmount);
+            }
+
+            if (online != null && online.IsConnected)
+            {
+                bool forceHud = isC4 || node.Available <= 0 || node.Remaining <= 0;
+                UpdateProgressHud(online, node, oreAmount, powderAmount, 0, forceHud);
             }
 
             if (node.Remaining <= 0)
@@ -1998,6 +2262,8 @@ namespace Oxide.Plugins
             if (node == null || node.Completing) return;
             node.Completing = true;
 
+            FlushPendingNoticesForNode(node.Id);
+
             if (!node.IsPreview && settings.EnableRewards && node.Contributors.Count > 0)
             {
                 CatExperience?.Call("AwardEventXp", "meteor.node", node.Contributors, false);
@@ -2006,17 +2272,37 @@ namespace Oxide.Plugins
             Vector3 cratePos = node.LandingPos;
             bool spawnCrate = node.ContainsCrate && !node.IsPreview && settings.EnableRewards;
             int width = node.Width;
+            HashSet<ulong> notifyTargets = CollectCompletionRecipients(node);
 
             if (node.Ore != null && !node.Ore.IsDestroyed)
             {
                 node.Ore.FinishBonusAssigned();
             }
 
-            DestroyNode(node, true);
+            DestroyNode(node, true, true);
 
             if (spawnCrate)
             {
                 SpawnPublicRewardCrate(cratePos, width);
+            }
+
+            if (!node.IsPreview && settings.EnableRewards && notifyTargets.Count > 0)
+            {
+                int crateMins = Mathf.Max(1, Mathf.RoundToInt(CrateLifetimeSeconds / 60f));
+                string crateKey = width >= 30 ? "CrateHackable" : "CrateElite";
+                foreach (ulong uid in notifyTargets)
+                {
+                    BasePlayer p = BasePlayer.FindByID(uid);
+                    if (p == null || !p.IsConnected) continue;
+                    if (spawnCrate)
+                    {
+                        SendReply(p, Msg("NodeCompletedCrate", p, Msg(crateKey, p), crateMins));
+                    }
+                    else
+                    {
+                        SendReply(p, Msg("NodeCompleted", p));
+                    }
+                }
             }
         }
 
@@ -2071,10 +2357,11 @@ namespace Oxide.Plugins
             };
         }
 
-        private void DeliverItemToPlayer(ulong playerId, Vector3 fallbackPos, string shortname, int totalAmount)
+        private DeliveryResult DeliverItemToPlayer(ulong playerId, Vector3 fallbackPos, string shortname, int totalAmount, BaseEntity.GiveItemReason reason = BaseEntity.GiveItemReason.ResourceHarvested)
         {
+            var result = default(DeliveryResult);
             ItemDefinition def = ItemManager.FindItemDefinition(shortname);
-            if (def == null || totalAmount <= 0) return;
+            if (def == null || totalAmount <= 0) return result;
 
             int stackLimit = Math.Max(1, def.stackable);
             int remaining = totalAmount;
@@ -2093,21 +2380,42 @@ namespace Oxide.Plugins
 
                 if (giveToInventory)
                 {
-                    if (!online.inventory.GiveItem(item))
+                    if (online.inventory.GiveItem(item))
+                    {
+                        result.Given += chunk;
+                    }
+                    else
                     {
                         DropPublicItem(item, dropPos);
+                        result.Dropped += chunk;
                     }
                 }
                 else
                 {
                     DropPublicItem(item, dropPos);
+                    result.Dropped += chunk;
                 }
             }
+
+            if (giveToInventory)
+            {
+                if (result.Given > 0 && settings.Notifications.EnableInventoryBanners)
+                {
+                    online.Command("note.inv", def.itemid, result.Given, string.Empty, (int)reason);
+                }
+                if (result.Dropped > 0)
+                {
+                    SendCooldownNotice(online, "bagfull", settings.Notifications.BagFullNoticeCooldownSeconds, "BagFullDropped");
+                }
+            }
+
+            return result;
         }
 
-        private void DeliverPowderToPlayer(ulong playerId, Vector3 fallbackPos, int totalAmount)
+        private DeliveryResult DeliverPowderToPlayer(ulong playerId, Vector3 fallbackPos, int totalAmount)
         {
-            if (ZaoPills == null || !ZaoPills.IsLoaded || totalAmount <= 0) return;
+            var result = default(DeliveryResult);
+            if (ZaoPills == null || !ZaoPills.IsLoaded || totalAmount <= 0) return result;
 
             int stackLimit = ZaoPills.Call("ZaoPills_GetMeteorPowderStackLimit") is int limit && limit > 0 ? limit : 1000;
             int remaining = totalAmount;
@@ -2115,6 +2423,9 @@ namespace Oxide.Plugins
             BasePlayer online = BasePlayer.FindByID(playerId);
             bool giveToInventory = online != null && online.IsConnected && !online.IsDead();
             Vector3 dropPos = ResolveDropPosition(playerId, online, fallbackPos);
+
+            int powderItemId = 0;
+            string powderName = null;
 
             while (remaining > 0)
             {
@@ -2124,18 +2435,45 @@ namespace Oxide.Plugins
                 Item item = ZaoPills.Call("ZaoPills_CreateMeteorPowder", chunk) as Item;
                 if (item == null) break;
 
+                if (powderItemId == 0 && item.info != null)
+                {
+                    powderItemId = item.info.itemid;
+                    powderName = item.name;
+                }
+
                 if (giveToInventory)
                 {
-                    if (!online.inventory.GiveItem(item))
+                    if (online.inventory.GiveItem(item))
+                    {
+                        result.Given += chunk;
+                    }
+                    else
                     {
                         DropPublicItem(item, dropPos);
+                        result.Dropped += chunk;
                     }
                 }
                 else
                 {
                     DropPublicItem(item, dropPos);
+                    result.Dropped += chunk;
                 }
             }
+
+            if (giveToInventory)
+            {
+                if (result.Given > 0 && powderItemId != 0 && settings.Notifications.EnableInventoryBanners)
+                {
+                    string displayName = !string.IsNullOrEmpty(powderName) ? powderName : Msg("MineralPowderName", online);
+                    online.Command("note.inv", powderItemId, result.Given, displayName, (int)BaseEntity.GiveItemReason.ResourceHarvested);
+                }
+                if (result.Dropped > 0)
+                {
+                    SendCooldownNotice(online, "bagfull", settings.Notifications.BagFullNoticeCooldownSeconds, "BagFullDropped");
+                }
+            }
+
+            return result;
         }
 
         private Vector3 ResolveDropPosition(ulong playerId, BasePlayer online, Vector3 fallbackPos)
@@ -2253,9 +2591,13 @@ namespace Oxide.Plugins
 
             if (nodesByNetId.TryGetValue(id, out MeteorNode node))
             {
+                bool wasInFlight = node.InFlight;
+                node.InFlight = false;
                 RemoveNodeMarker(node);
                 nodesByNetId.Remove(id);
                 nodesById.Remove(node.Id);
+                ClearProgressHudsForNode(node, false);
+                if (wasInFlight) OnWaveFlightEnded(node, false);
             }
         }
 
@@ -2289,14 +2631,20 @@ namespace Oxide.Plugins
             cratesByNetId.Clear();
         }
 
-        private void DestroyNode(MeteorNode node, bool refundPendingCharges)
+        private void DestroyNode(MeteorNode node, bool refundPendingCharges, bool completed = false)
         {
             if (node == null) return;
+
+            bool wasInFlight = node.InFlight;
+            node.InFlight = false;
 
             RemoveNodeMarker(node);
             nodesById.Remove(node.Id);
             nodesByNetId.Remove(node.NetId);
+            FlushPendingNoticesForNode(node.Id);
+            ClearProgressHudsForNode(node, completed);
 
+            Dictionary<ulong, int> refundedCounts = null;
             foreach (AttachedCharge charge in new List<AttachedCharge>(chargesByNetId.Values))
             {
                 if (charge.Node != node) continue;
@@ -2309,7 +2657,18 @@ namespace Oxide.Plugins
                 }
                 if (refundPendingCharges && !node.IsPreview && settings.EnableRewards && charge.OwnerId != 0UL)
                 {
-                    DeliverItemToPlayer(charge.OwnerId, charge.LastOwnerPos, "explosive.timed", 1);
+                    DeliverItemToPlayer(charge.OwnerId, charge.LastOwnerPos, "explosive.timed", 1, BaseEntity.GiveItemReason.PickedUp);
+                    if (refundedCounts == null) refundedCounts = new Dictionary<ulong, int>();
+                    refundedCounts.TryGetValue(charge.OwnerId, out int count);
+                    refundedCounts[charge.OwnerId] = count + 1;
+                }
+            }
+
+            if (refundedCounts != null && !unloading)
+            {
+                foreach (KeyValuePair<ulong, int> kv in refundedCounts)
+                {
+                    QueueC4RefundNotice(kv.Key, "C4RefundCleared", kv.Value);
                 }
             }
 
@@ -2317,6 +2676,471 @@ namespace Oxide.Plugins
             {
                 node.Ore.Kill();
             }
+
+            if (wasInFlight)
+            {
+                OnWaveFlightEnded(node, false);
+            }
+        }
+
+        #endregion
+
+        #region Player HUD, Banners & Coalesced Notices
+
+        private void SendCooldownNotice(BasePlayer player, string scopeKey, float cooldownSeconds, string msgKey, params object[] args)
+        {
+            if (player == null || !player.IsConnected) return;
+            float rtNow = Time.realtimeSinceStartup;
+            string key = player.userID + ":" + scopeKey;
+            if (noticeCooldowns.TryGetValue(key, out float last) && rtNow - last < cooldownSeconds) return;
+            noticeCooldowns[key] = rtNow;
+            SendReply(player, Msg(msgKey, player, args));
+        }
+
+        private HashSet<ulong> CollectCompletionRecipients(MeteorNode node)
+        {
+            var recipients = new HashSet<ulong>(node.Contributors);
+            float radius = settings.Notifications.CompletionNotifyRadius;
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            {
+                if (p == null || p.IsNpc || !p.IsConnected) continue;
+                if (FlatDistance(p.transform.position, node.LandingPos) <= radius)
+                {
+                    recipients.Add(p.userID);
+                }
+            }
+            return recipients;
+        }
+
+        private string FormatNodeStatus(MeteorNode node, BasePlayer player)
+        {
+            if (node == null || node.Remaining <= 0)
+            {
+                return Msg("StatusCompleted", player);
+            }
+            if (node.Available <= 0)
+            {
+                return Msg("StatusQuotaFull", player);
+            }
+            return Msg("StatusOpen", player, FormatNumber(node.Available));
+        }
+
+        private static string FormatNumber(int value)
+        {
+            return value.ToString("N0", CultureInfo.InvariantCulture);
+        }
+
+        private void QueueC4AttachNotice(BasePlayer player, MeteorNode node, int reservedOre)
+        {
+            if (player == null || node == null) return;
+            string key = player.userID + ":" + node.Id;
+            if (!pendingAttachByKey.TryGetValue(key, out PendingC4Attach pending))
+            {
+                pending = new PendingC4Attach
+                {
+                    Key = key,
+                    PlayerId = player.userID,
+                    NodeId = node.Id,
+                    Mineral = node.Mineral
+                };
+                pendingAttachByKey[key] = pending;
+            }
+
+            pending.Count++;
+            pending.ReservedOre += reservedOre;
+            pending.FlushTimer?.Destroy();
+
+            if (node.Available <= 0)
+            {
+                FlushC4AttachNotice(pending);
+                return;
+            }
+
+            pending.FlushTimer = timer.Once(settings.Notifications.C4AttachMergeSeconds, () => FlushC4AttachNotice(pending));
+        }
+
+        private void FlushC4AttachNotice(PendingC4Attach pending)
+        {
+            if (pending == null) return;
+            pending.FlushTimer?.Destroy();
+            pending.FlushTimer = null;
+            if (!pendingAttachByKey.Remove(pending.Key) || unloading) return;
+
+            BasePlayer p = BasePlayer.FindByID(pending.PlayerId);
+            if (p == null || !p.IsConnected) return;
+
+            nodesById.TryGetValue(pending.NodeId, out MeteorNode node);
+            string msgKey = settings.EnableRewards ? "C4ReservedBatch" : "C4ReservedBatchDry";
+            SendReply(p, Msg(msgKey, p,
+                pending.Count,
+                FormatNumber(pending.ReservedOre),
+                Msg("Mineral." + pending.Mineral, p),
+                FormatNodeStatus(node, p)));
+        }
+
+        private void QueueC4BlastNotice(BasePlayer player, MeteorNode node, int oreAmount, int powderAmount)
+        {
+            if (player == null || node == null) return;
+            string key = player.userID + ":" + node.Id;
+            if (!pendingBlastByKey.TryGetValue(key, out PendingC4Blast pending))
+            {
+                pending = new PendingC4Blast
+                {
+                    Key = key,
+                    PlayerId = player.userID,
+                    NodeId = node.Id,
+                    Mineral = node.Mineral
+                };
+                pendingBlastByKey[key] = pending;
+            }
+
+            pending.Count++;
+            pending.Ore += oreAmount;
+            pending.Powder += powderAmount;
+            pending.FlushTimer?.Destroy();
+
+            if (node.Remaining <= 0)
+            {
+                FlushC4BlastNotice(pending);
+                return;
+            }
+
+            pending.FlushTimer = timer.Once(settings.Notifications.C4BlastMergeSeconds, () => FlushC4BlastNotice(pending));
+        }
+
+        private void FlushC4BlastNotice(PendingC4Blast pending)
+        {
+            if (pending == null) return;
+            pending.FlushTimer?.Destroy();
+            pending.FlushTimer = null;
+            if (!pendingBlastByKey.Remove(pending.Key) || unloading) return;
+
+            BasePlayer p = BasePlayer.FindByID(pending.PlayerId);
+            if (p == null || !p.IsConnected) return;
+
+            nodesById.TryGetValue(pending.NodeId, out MeteorNode node);
+            string status = FormatNodeStatus(node, p);
+            string mineralName = Msg("Mineral." + pending.Mineral, p);
+
+            if (!settings.EnableRewards)
+            {
+                SendReply(p, Msg("C4BlastBatchDry", p, pending.Count, FormatNumber(pending.Ore), mineralName, status));
+                return;
+            }
+
+            if (pending.Powder > 0)
+            {
+                SendReply(p, Msg("C4BlastBatchPowder", p, pending.Count, FormatNumber(pending.Ore), mineralName, FormatNumber(pending.Powder), status));
+            }
+            else
+            {
+                SendReply(p, Msg("C4BlastBatch", p, pending.Count, FormatNumber(pending.Ore), mineralName, status));
+            }
+        }
+
+        private void QueueC4RefundNotice(ulong playerId, string reasonKey, int count)
+        {
+            if (playerId == 0UL || count <= 0 || unloading) return;
+            string key = playerId + ":" + reasonKey;
+            if (!pendingRefundByKey.TryGetValue(key, out PendingC4Refund pending))
+            {
+                pending = new PendingC4Refund
+                {
+                    Key = key,
+                    PlayerId = playerId,
+                    ReasonKey = reasonKey
+                };
+                pendingRefundByKey[key] = pending;
+            }
+
+            pending.Count += count;
+            pending.FlushTimer?.Destroy();
+            pending.FlushTimer = timer.Once(0.8f, () => FlushC4RefundNotice(pending));
+        }
+
+        private void FlushC4RefundNotice(PendingC4Refund pending)
+        {
+            if (pending == null) return;
+            pending.FlushTimer?.Destroy();
+            pending.FlushTimer = null;
+            if (!pendingRefundByKey.Remove(pending.Key) || unloading) return;
+
+            BasePlayer p = BasePlayer.FindByID(pending.PlayerId);
+            if (p == null || !p.IsConnected) return;
+
+            SendReply(p, Msg(pending.ReasonKey, p, pending.Count));
+        }
+
+        private void FlushPendingNoticesForNode(int nodeId)
+        {
+            foreach (PendingC4Attach attach in new List<PendingC4Attach>(pendingAttachByKey.Values))
+            {
+                if (attach.NodeId == nodeId) FlushC4AttachNotice(attach);
+            }
+            foreach (PendingC4Blast blast in new List<PendingC4Blast>(pendingBlastByKey.Values))
+            {
+                if (blast.NodeId == nodeId) FlushC4BlastNotice(blast);
+            }
+        }
+
+        private void ClearAllPendingNotices()
+        {
+            foreach (PendingC4Attach attach in pendingAttachByKey.Values) attach.FlushTimer?.Destroy();
+            pendingAttachByKey.Clear();
+
+            foreach (PendingC4Blast blast in pendingBlastByKey.Values) blast.FlushTimer?.Destroy();
+            pendingBlastByKey.Clear();
+
+            foreach (PendingC4Refund refund in pendingRefundByKey.Values) refund.FlushTimer?.Destroy();
+            pendingRefundByKey.Clear();
+        }
+
+        private void UpdateProgressHud(BasePlayer player, MeteorNode node, int addedOre, int addedPowder, int addedC4, bool forceRender)
+        {
+            if (!settings.Notifications.EnableProgressHud || unloading || player == null || !player.IsConnected || node == null) return;
+
+            if (!hudByPlayer.TryGetValue(player.userID, out PlayerHudState state))
+            {
+                state = new PlayerHudState { NodeId = node.Id };
+                hudByPlayer[player.userID] = state;
+            }
+            else if (state.NodeId != node.Id)
+            {
+                state.NodeId = node.Id;
+                state.SessionOre = 0;
+                state.SessionPowder = 0;
+                state.SessionC4Attached = 0;
+            }
+
+            state.SessionOre += addedOre;
+            state.SessionPowder += addedPowder;
+            state.SessionC4Attached += addedC4;
+
+            float holdSeconds = node.Remaining <= 0
+                ? Math.Min(2.5f, settings.Notifications.HudHoldSeconds)
+                : settings.Notifications.HudHoldSeconds;
+
+            ulong uid = player.userID;
+            state.HideTimer?.Destroy();
+            state.HideTimer = timer.Once(holdSeconds, () => DestroyProgressHud(uid));
+
+            float rtNow = Time.realtimeSinceStartup;
+            if (!forceRender && rtNow - state.LastRenderRt < settings.Notifications.HudMinRefreshSeconds) return;
+            state.LastRenderRt = rtNow;
+
+            RenderProgressHud(player, node, state);
+        }
+
+        private void RenderProgressHud(BasePlayer player, MeteorNode node, PlayerHudState state)
+        {
+            CuiHelper.DestroyUi(player, ProgressHudUi);
+
+            float total = Math.Max(1, node.TotalStock);
+            float availFrac = Mathf.Clamp01(node.Available / total);
+            float remFrac = Mathf.Clamp01(node.Remaining / total);
+            bool completed = node.Remaining <= 0;
+            bool quotaFull = !completed && node.Available <= 0;
+
+            string accentColor = completed
+                ? HudDoneAccentColor
+                : (quotaFull ? HudFullAccentColor : (node.Width >= 30 ? HudLargeAccentColor : HudGoldColor));
+            string availBarColor = node.Width >= 30 ? HudLargeAccentColor : HudGoldFillColor;
+
+            string tierKey = node.Width >= 30 ? "TierLarge" : (node.Width >= 20 ? "TierMedium" : "TierSmall");
+            string headerText = Msg("HudHeader", player, Msg(tierKey, player), Msg("Mineral." + node.Mineral, player), node.Width);
+
+            string rightStateText;
+            if (completed)
+            {
+                rightStateText = Msg("HudStateDone", player);
+            }
+            else if (quotaFull)
+            {
+                rightStateText = Msg("HudStateReserved", player);
+            }
+            else
+            {
+                int pct = Mathf.Clamp(Mathf.RoundToInt(availFrac * 100f), 1, 100);
+                rightStateText = Msg("HudStateOpen", player, pct);
+            }
+
+            string leftFooterText;
+            if (completed)
+            {
+                leftFooterText = Msg("StatusCompleted", player);
+            }
+            else if (quotaFull)
+            {
+                leftFooterText = Msg("HudStockLocked", player, FormatNumber(node.Reserved));
+            }
+            else if (node.Reserved > 0)
+            {
+                leftFooterText = Msg("HudStockSplit", player, FormatNumber(node.Available), FormatNumber(node.Reserved));
+            }
+            else
+            {
+                leftFooterText = Msg("HudStockOpen", player, FormatNumber(node.Available), FormatNumber(node.TotalStock));
+            }
+
+            string rightFooterText = string.Empty;
+            if (state.SessionOre > 0 && state.SessionPowder > 0)
+            {
+                rightFooterText = Msg("HudGainOrePowder", player, FormatNumber(state.SessionOre), FormatNumber(state.SessionPowder));
+            }
+            else if (state.SessionOre > 0)
+            {
+                rightFooterText = Msg("HudGainOre", player, FormatNumber(state.SessionOre));
+            }
+            else if (state.SessionC4Attached > 0)
+            {
+                rightFooterText = Msg("HudGainC4", player, state.SessionC4Attached);
+            }
+
+            var ui = new CuiElementContainer();
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = HudBgColor, Material = HudBlurMat, BlocksRaycast = false },
+                RectTransform =
+                {
+                    AnchorMin = settings.Notifications.HudAnchorMin,
+                    AnchorMax = settings.Notifications.HudAnchorMax,
+                    OffsetMin = "-185 -34",
+                    OffsetMax = "185 34"
+                },
+                CursorEnabled = false,
+                KeyboardEnabled = false
+            }, "Hud", ProgressHudUi);
+
+            // Left accent bar & top/bottom hairline borders
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = accentColor, BlocksRaycast = false },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" }
+            }, ProgressHudUi);
+
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = HudLineColor, BlocksRaycast = false },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "3 -1", OffsetMax = "0 0" }
+            }, ProgressHudUi);
+
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = HudLineColor, BlocksRaycast = false },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "3 0", OffsetMax = "0 1" }
+            }, ProgressHudUi);
+
+            // Top row: mineral title (left) + status badge (right)
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = headerText, Align = TextAnchor.MiddleLeft, FontSize = 12, Color = HudTitleColor },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "12 -24", OffsetMax = "-105 -4" }
+            }, ProgressHudUi);
+
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = rightStateText, Align = TextAnchor.MiddleRight, FontSize = 11, Color = quotaFull ? HudReservedFillColor : (completed ? HudDoneAccentColor : HudTextColor) },
+                RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-105 -24", OffsetMax = "-12 -4" }
+            }, ProgressHudUi);
+
+            // Middle progress track: available segment + reserved C4 segment
+            string barBgName = ProgressHudUi + ".Bar";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = HudBarBgColor, BlocksRaycast = false },
+                RectTransform = { AnchorMin = "0 0.5", AnchorMax = "1 0.5", OffsetMin = "12 -4", OffsetMax = "-12 4" }
+            }, ProgressHudUi, barBgName);
+
+            if (availFrac > 0.001f)
+            {
+                ui.Add(new CuiPanel
+                {
+                    Image = { Color = availBarColor, BlocksRaycast = false },
+                    RectTransform = { AnchorMin = "0 0", AnchorMax = $"{availFrac.ToString("0.####", CultureInfo.InvariantCulture)} 1" }
+                }, barBgName);
+            }
+
+            if (remFrac > availFrac + 0.001f)
+            {
+                ui.Add(new CuiPanel
+                {
+                    Image = { Color = HudReservedFillColor, BlocksRaycast = false },
+                    RectTransform =
+                    {
+                        AnchorMin = $"{availFrac.ToString("0.####", CultureInfo.InvariantCulture)} 0",
+                        AnchorMax = $"{remFrac.ToString("0.####", CultureInfo.InvariantCulture)} 1"
+                    }
+                }, barBgName);
+            }
+
+            // Bottom row: stock details (left) + session gain (right)
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = leftFooterText, Align = TextAnchor.MiddleLeft, FontSize = 11, Color = HudMutedColor },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "12 4", OffsetMax = "-145 23" }
+            }, ProgressHudUi);
+
+            if (!string.IsNullOrEmpty(rightFooterText))
+            {
+                ui.Add(new CuiLabel
+                {
+                    Text = { Text = rightFooterText, Align = TextAnchor.MiddleRight, FontSize = 11, Color = HudTextColor },
+                    RectTransform = { AnchorMin = "1 0", AnchorMax = "1 0", OffsetMin = "-150 4", OffsetMax = "-12 23" }
+                }, ProgressHudUi);
+            }
+
+            CuiHelper.AddUi(player, ui);
+        }
+
+        private void DestroyProgressHud(ulong userId, BasePlayer knownPlayer = null)
+        {
+            if (hudByPlayer.TryGetValue(userId, out PlayerHudState state))
+            {
+                state.HideTimer?.Destroy();
+                state.HideTimer = null;
+                hudByPlayer.Remove(userId);
+            }
+
+            BasePlayer player = knownPlayer ?? BasePlayer.FindByID(userId);
+            if (player != null && player.IsConnected)
+            {
+                CuiHelper.DestroyUi(player, ProgressHudUi);
+            }
+        }
+
+        private void ClearProgressHudsForNode(MeteorNode node, bool keepCompletedBriefly)
+        {
+            if (node == null || hudByPlayer.Count == 0) return;
+            foreach (KeyValuePair<ulong, PlayerHudState> kv in new List<KeyValuePair<ulong, PlayerHudState>>(hudByPlayer))
+            {
+                if (kv.Value.NodeId != node.Id) continue;
+                if (!keepCompletedBriefly)
+                {
+                    DestroyProgressHud(kv.Key);
+                    continue;
+                }
+
+                BasePlayer p = BasePlayer.FindByID(kv.Key);
+                if (p == null || !p.IsConnected || unloading)
+                {
+                    DestroyProgressHud(kv.Key, p);
+                    continue;
+                }
+
+                ulong uid = kv.Key;
+                kv.Value.HideTimer?.Destroy();
+                kv.Value.HideTimer = timer.Once(Math.Min(2.5f, settings.Notifications.HudHoldSeconds), () => DestroyProgressHud(uid));
+                RenderProgressHud(p, node, kv.Value);
+            }
+        }
+
+        private void ClearAllProgressHuds()
+        {
+            foreach (ulong uid in new List<ulong>(hudByPlayer.Keys))
+            {
+                DestroyProgressHud(uid);
+            }
+            hudByPlayer.Clear();
         }
 
         #endregion
