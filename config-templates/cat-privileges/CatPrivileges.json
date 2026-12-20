@@ -17,6 +17,11 @@
     "[玩家]",
     "[Player]"
   ],
+  "RocketLauncherShortnames": [
+    "rocket.launcher",
+    "rocket.launcher.dragon",
+    "rocket.launcher.rpg7"
+  ],
   "Catalog": [
     {
       "Id": "rocket_1",

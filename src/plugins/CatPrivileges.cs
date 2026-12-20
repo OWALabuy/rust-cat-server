@@ -23,7 +23,6 @@ namespace Oxide.Plugins
         private const string PanelUi = "CatPrivileges.Panel";
         private const string RecyclerPrefab = "assets/bundled/prefabs/static/recycler_static.prefab";
         private const string RepairBenchPrefab = "assets/prefabs/deployable/repair bench/repairbench_deployed.prefab";
-        private const string RocketLauncherShortname = "rocket.launcher";
 
         // Privilege IDs
         private const string PrivRocket1 = "rocket_1";
@@ -102,6 +101,7 @@ namespace Oxide.Plugins
         private readonly HashSet<string> electricLightPrefabs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> blockedLightPrefabs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> ordinaryLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> rocketLauncherShortnames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // Runtime caches
         private readonly Dictionary<ulong, string> openPanelTab = new Dictionary<ulong, string>();
@@ -162,6 +162,14 @@ namespace Oxide.Plugins
 
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<string> OrdinaryChatLabels = new List<string> { "[玩家]", "[Player]" };
+
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+            public List<string> RocketLauncherShortnames = new List<string>
+            {
+                "rocket.launcher",
+                "rocket.launcher.dragon",
+                "rocket.launcher.rpg7"
+            };
 
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<PrivilegeItemConfig> Catalog = DefaultCatalog();
@@ -588,6 +596,10 @@ namespace Oxide.Plugins
             if (settings.ElectricLightPrefabs == null) settings.ElectricLightPrefabs = DefaultElectricLightPrefabs();
             if (settings.BlockedLightPrefabs == null) settings.BlockedLightPrefabs = DefaultBlockedLightPrefabs();
             if (settings.OrdinaryChatLabels == null) settings.OrdinaryChatLabels = new List<string> { "[玩家]", "[Player]" };
+            if (settings.RocketLauncherShortnames == null || settings.RocketLauncherShortnames.Count == 0)
+            {
+                settings.RocketLauncherShortnames = new List<string> { "rocket.launcher", "rocket.launcher.dragon", "rocket.launcher.rpg7" };
+            }
             settings.SaveIntervalSeconds = Mathf.Clamp(settings.SaveIntervalSeconds, 15, 600);
             settings.InstantCraftUnitsPerTick = Mathf.Clamp(settings.InstantCraftUnitsPerTick, 1, 256);
             settings.BuildingWorkbenchPollSeconds = Mathf.Clamp(settings.BuildingWorkbenchPollSeconds, 0.5f, 5f);
@@ -707,6 +719,7 @@ namespace Oxide.Plugins
             electricLightPrefabs.Clear();
             blockedLightPrefabs.Clear();
             ordinaryLabels.Clear();
+            rocketLauncherShortnames.Clear();
 
             for (int i = 0; i < TabOrder.Length; i++)
             {
@@ -739,6 +752,8 @@ namespace Oxide.Plugins
                 if (!string.IsNullOrWhiteSpace(p)) blockedLightPrefabs.Add(p.Trim().ToLowerInvariant());
             foreach (string lbl in settings.OrdinaryChatLabels)
                 if (!string.IsNullOrWhiteSpace(lbl)) ordinaryLabels.Add(lbl.Trim());
+            foreach (string sn in settings.RocketLauncherShortnames)
+                if (!string.IsNullOrWhiteSpace(sn)) rocketLauncherShortnames.Add(sn.Trim());
         }
 
         private void LoadStore()
@@ -1086,12 +1101,17 @@ namespace Oxide.Plugins
             }
         }
 
+        private bool IsSupportedRocketLauncher(string shortname)
+        {
+            return !string.IsNullOrEmpty(shortname) && rocketLauncherShortnames.Contains(shortname);
+        }
+
         private void ApplyRocketCapacity(BaseLauncher launcher, BasePlayer player)
         {
             if (launcher?.primaryMagazine == null) return;
             Item ownerItem = launcher.GetItem();
             string shortname = ownerItem?.info?.shortname ?? string.Empty;
-            if (!string.Equals(shortname, RocketLauncherShortname, StringComparison.OrdinalIgnoreCase)) return;
+            if (!IsSupportedRocketLauncher(shortname)) return;
 
             int vanillaCap = Math.Max(1, launcher.primaryMagazine.definition.builtInSize);
             int targetCap = vanillaCap + GetRocketExtraCapacity(player.userID);
@@ -1135,7 +1155,7 @@ namespace Oxide.Plugins
             Item activeItem = player.GetActiveItem();
             BaseLauncher launcher = activeItem?.GetHeldEntity() as BaseLauncher;
             if (launcher?.primaryMagazine == null) return;
-            if (!string.Equals(activeItem.info?.shortname, RocketLauncherShortname, StringComparison.OrdinalIgnoreCase)) return;
+            if (!IsSupportedRocketLauncher(activeItem.info?.shortname)) return;
 
             ItemDefinition ammoDef = launcher.primaryMagazine.ammoType;
             if (ammoDef == null) return;
@@ -1183,7 +1203,7 @@ namespace Oxide.Plugins
             BaseLauncher launcher = activeItem.GetHeldEntity() as BaseLauncher;
             if (launcher?.primaryMagazine == null || launcher.IsDestroyed) return false;
 
-            // Consume 1 real rocket (prefer loaded magazine, fallback to inventory)
+            // Consume 1 real rocket (prefer loaded magazine, fallback to inventory, then worn backpack)
             bool consumed = false;
             if (launcher.primaryMagazine.contents > 0 && launcher.primaryMagazine.ammoType == ammoDef)
             {
@@ -1194,6 +1214,14 @@ namespace Oxide.Plugins
             else if (player.inventory != null && player.inventory.GetAmount(ammoDef.itemid) > 0)
             {
                 consumed = player.inventory.Take(null, ammoDef.itemid, 1) >= 1;
+            }
+            else
+            {
+                ItemContainer wearBp = player.inventory?.GetBackpackWithInventory()?.contents;
+                if (wearBp != null && wearBp.GetAmount(ammoDef.itemid, true) > 0)
+                {
+                    consumed = wearBp.Take(null, ammoDef.itemid, 1) >= 1;
+                }
             }
             if (!consumed) return false;
 
