@@ -20,10 +20,19 @@
     "Cooldown": 300,
     "Countdown": 5,
     "Daily Limit": 0,
-    "VIP Homes Limits": {},
+    "VIP Homes Limits": {
+      "nteleportation.vip1": 5,
+      "nteleportation.vip2": 8
+    },
     "VIP Daily Limits": {},
-    "VIP Cooldowns": {},
-    "VIP Countdowns": {},
+    "VIP Cooldowns": {
+      "nteleportation.vip1": 90,
+      "nteleportation.vip2": 20
+    },
+    "VIP Countdowns": {
+      "nteleportation.vip1": 3,
+      "nteleportation.vip2": 1
+    },
     "Allow Sethome At Specific Monuments": [],
     "Allow Sethome On Tugboats": false,
     "Allow Sethome On Player-made Boats": false,

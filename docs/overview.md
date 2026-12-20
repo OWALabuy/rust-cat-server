@@ -15,6 +15,7 @@
 | 玩家召唤挑战 | [challenges.md](systems/challenges.md) | 四档召唤武直（`HeliChallenge`）、四档召唤坦克（`TankChallenge`） |
 | 吃枣药丸 | [zao-pills.md](systems/zao-pills.md) | 材料/器官采集、调制台合成、全部已上线药品（含 LSD/液态氧/蓝丸/华子/502/蒙汗药/重生药） |
 | 经验与三大部技能树 | [experience-skills.md](systems/experience-skills.md) | `CatExperience` 跨档 60 级账户（1:1 猫币日限换经验、双处方药免扣）与 `CatSkillTree` 三分支 18 技能树（清档自动免费全洗） |
+| 猫币特权执照局 | [privileges.md](systems/privileges.md) | `CatPrivileges`（`/vip`）：单档租用与跨档永久买断（支持同档补差价），含火箭筒 2–5 连发、`/rec`、`/rep`、秒搓、载具免油、2/3 页背包、传送升级、全屋工作台、非植物家装免电照明与尊贵爵位 |
 | 装备与生产成长 | [progression.md](systems/progression.md) | `M249Forge` 十档锻造、`FurnaceProgression` 27 档炉具升级、`PlantLink` 同层种植联动 |
 | 日常与 QoL | [daily-and-qol.md](systems/daily-and-qol.md) | 签到抽奖与限时活动、菜单转账、随身飞机、领地柜批量、清档称号、园区语录/死因播报与极客终端、猜数字、跳夜、夜晚 5 倍、公共水电 |
 
@@ -46,5 +47,4 @@
 
 ### 下一批待定案新玩法（按成熟度排序）
 1. **野外常驻首领**（[roaming-bosses.md](ideas/roaming-bosses.md)）：近战首领核心机制已定，优先拍板技能轮转优先级与完整奖池，再进入开发。
-2. **猫币权限商店**（[backlog-ideas.md](ideas/backlog-ideas.md)）：明确秒搓、连射、火箭筒连发、随身分解机的权限期限、清档继承与价格。
-3. **胜利广场 · 大猫凝视碑 / 农业订单 / 显卡挖矿 / 搜打撤地下城**（[big-cat-monument.md](ideas/big-cat-monument.md)、[backlog-ideas.md](ideas/backlog-ideas.md)、[dungeon.md](ideas/dungeon.md)）：按服主节奏逐项立项。
+2. **胜利广场 · 大猫凝视碑 / 农业订单 / 显卡挖矿 / 搜打撤地下城**（[big-cat-monument.md](ideas/big-cat-monument.md)、[backlog-ideas.md](ideas/backlog-ideas.md)、[dungeon.md](ideas/dungeon.md)）：按服主节奏逐项立项。

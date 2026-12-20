@@ -20,5 +20,6 @@
   "Backpack": true,
   "Teleport": true,
   "Experience": true,
-  "SkillTree": true
+  "SkillTree": true,
+  "Privileges": true
 }

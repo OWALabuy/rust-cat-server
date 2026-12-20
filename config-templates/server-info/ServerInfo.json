@@ -270,12 +270,12 @@
             },
             {
               "Heading": {
-                "Zh": "多倍炉具、种田联动与个人分解机",
-                "En": "Furnaces, Auto-Farm & Recycler"
+                "Zh": "多倍炉具、种田与特权执照局（/vip）",
+                "En": "Furnaces, Farm & Privilege Shop (/vip)"
               },
               "Body": {
-                "Zh": "打开自家小/大熔炉或炼油机侧栏升级：速度最高 10x、成品 1.5x、木炭 1.5x（锤子或 /remove 拆除保留等级）。\n/plink 同步整层种植箱收/种/克隆，/paura [1-4] 开近身种植光环；/shop 可买个人分解机（800 币，锁队拾取）。",
-                "En": "Upgrade Small/Large Furnaces & Refineries in the side panel up to 10x speed, 1.5x yield & 1.5x charcoal (kept on pickup).\n/plink links same-floor planters, /paura [1-4] toggles farm aura; buy a personal Recycler in /shop (800c, team-locked)."
+                "Zh": "熔炉/炼油机侧栏可升至 10x 速度与 1.5x 产出（拆留等级）；/plink 整层种田，/shop 买 800 币实体分解机。\n/vip 用纯猫币租用本档或永久买断火箭筒多连发、随身分解/修理、秒搓、载具免油、2/3 页背包、全屋工作台、非植物家装免电照明与尊贵爵位。",
+                "En": "Upgrade Furnaces & Refineries up to 10x speed / 1.5x yield; /plink links planters; buy a 800c Recycler in /shop.\nSpend Cat Coins in /vip for wipe rentals or permanent buyouts: multi-shot rockets, /rec, /rep, instant craft, zero-fuel vehicles, 2/3-page bags, building workbench, decor lighting & titles."
               }
             }
           ]
@@ -331,8 +331,8 @@
                 "En": "Economy, Dailies & Day Vote"
               },
               "Body": {
-                "Zh": "/menu 园区总终端（含免手续费在线转账、限时活动礼包）\n/xp 跨档经验档案与猫币补缴 · /st 三大部 18 项技能树\n/shop 猫币商店（卖货不限额）· /balance 查余额\n/daily 签到抽奖 · /stats 12 项清档称号与在线时长榜\n/vt 投票跳夜（过半直跳 09:00）· /guessclaim 补领猜数字奖品",
-                "En": "/menu main terminal (fee-free transfers & event gifts)\n/xp cross-wipe XP & coin conversion · /st 18-node skill tree\n/shop Cat Coin shop (no sell cap) · /balance wallet\n/daily check-in & draws · /stats wipe titles & playtime\n/vt vote day (majority jumps to 09:00) · /guessclaim draw loot"
+                "Zh": "/menu 园区总终端（含免手续费在线转账、限时活动礼包）\n/xp 跨档经验档案 · /st 三大部技能树 · /vip 猫币特权执照局（/rec /rep /light）\n/shop 猫币商店（卖货不限额）· /balance 查余额\n/daily 签到抽奖 · /stats 12 项清档称号 · /vt 投票跳夜 · /guessclaim 补领奖品",
+                "En": "/menu main terminal (fee-free transfers & event gifts)\n/xp cross-wipe XP · /st skill tree · /vip privilege shop (/rec /rep /light)\n/shop Cat Coin shop (no sell cap) · /balance wallet\n/daily check-in · /stats wipe titles · /vt vote day · /guessclaim draw loot"
               }
             },
             {
@@ -408,8 +408,8 @@
                 "En": "Biweekly Wipes"
               },
               "Body": {
-                "Zh": "富裕部每两周例行物理格式化全岛：建筑、装备、蓝图、猫币、升级枪与炉具归零（真理部提示：上个档期从未存在过）。\n角色等级与总技能点（清档自动免费退点）、每日累计打卡、抽奖券、待领配给、总在线时长与近 12 档冠军永久留档。",
-                "En": "Ministry of Plenty formats the island every two weeks: map, bases, blueprints, coins, forged guns & furnaces reset (Ministry of Truth reminder: last wipe never existed).\nPlayer rank & total Skill Points (auto-refunded each wipe), check-in streaks, tickets, unclaimed rations, total playtime & 12-wipe hall of fame remain on file."
+                "Zh": "富裕部每两周例行物理格式化全岛：建筑、装备、蓝图、猫币、升级枪、炉具与本档租用特权归零（真理部提示：上个档期从未存在过）。\n角色等级与总技能点（清档自动退点）、/vip 跨档永久特权与爵位、累计打卡、抽奖券、待领配给、总在线时长与近 12 档冠军永久留档。",
+                "En": "Ministry of Plenty formats the island every two weeks: map, bases, blueprints, coins, forged guns, furnaces & wipe-rental perks reset (Ministry of Truth reminder: last wipe never existed).\nPlayer rank & Skill Points (auto-refunded), permanent /vip privileges & titles, check-in streaks, tickets, unclaimed rations, playtime & 12-wipe hall of fame remain on file."
               }
             }
           ]

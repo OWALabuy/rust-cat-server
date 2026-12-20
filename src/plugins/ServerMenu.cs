@@ -62,6 +62,7 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin NTeleportation;
         [PluginReference] private Plugin CatExperience;
         [PluginReference] private Plugin CatSkillTree;
+        [PluginReference] private Plugin CatPrivileges;
 
         private PluginConfig settings;
         private StoreData data;
@@ -105,6 +106,7 @@ namespace Oxide.Plugins
             public bool Teleport = true;
             public bool Experience = true;
             public bool SkillTree = true;
+            public bool Privileges = true;
         }
 
         private sealed class TransferRecord
@@ -635,6 +637,15 @@ namespace Oxide.Plugins
                         return;
                     }
                     session.Notice = IsZh(player) ? "技能树暂不可用。" : "Skill tree unavailable.";
+                    break;
+                case "vip":
+                    if (settings.Privileges && CatPrivileges != null && CatPrivileges.IsLoaded)
+                    {
+                        CloseMenu(player);
+                        CatPrivileges.Call("OpenPanel", player);
+                        return;
+                    }
+                    session.Notice = IsZh(player) ? "特权商店暂不可用。" : "Privilege shop unavailable.";
                     break;
                 case "backpack":
                     if (settings.Backpack && Backpacks != null && Backpacks.IsLoaded)
@@ -1255,18 +1266,21 @@ namespace Oxide.Plugins
 
             bool xpReady = settings.Experience && CatExperience != null && CatExperience.IsLoaded;
             bool skReady = settings.SkillTree && CatSkillTree != null && CatSkillTree.IsLoaded;
-            AddBtn(ui, win, zh ? "经验档案 /xp" : "XP Dossier", cmd + "xp", c3 + 14, 292, 111, 40,
+            bool vipReady = settings.Privileges && CatPrivileges != null && CatPrivileges.IsLoaded;
+            AddBtn(ui, win, zh ? "经验档案 /xp" : "XP Dossier", cmd + "xp", c3 + 14, 290, 111, 38,
                 xpReady ? ColorGreen : ColorBtnMuted, xpReady ? ColorGreenText : ColorMuted, 12);
-            AddBtn(ui, win, zh ? "技能树 /st" : "Skills /st", cmd + "skill", c3 + 133, 292, 111, 40,
+            AddBtn(ui, win, zh ? "技能树 /st" : "Skills /st", cmd + "skill", c3 + 133, 290, 111, 38,
                 skReady ? ColorBlue : ColorBtnMuted, skReady ? ColorBlueText : ColorMuted, 12);
+            AddBtn(ui, win, zh ? "特权执照局  /vip" : "Privilege Shop  /vip", cmd + "vip", c3 + 14, 336, 230, 38,
+                vipReady ? ColorGold : ColorBtnMuted, vipReady ? ColorGoldText : ColorMuted, 13);
 
-            // Recessed info box filling the lower half cleanly
-            AddBox(ui, win, ColorWell, c3 + 14, 342, 230, 114);
-            AddText(ui, win, zh ? "园区速查" : "QUICK COMMANDS", 11, c3 + 26, 350, 206, 18, TextAnchor.MiddleLeft, ColorGoldText);
+            // Recessed info box filling the lower section cleanly
+            AddBox(ui, win, ColorWell, c3 + 14, 382, 230, 74);
+            AddText(ui, win, zh ? "园区速查" : "QUICK COMMANDS", 11, c3 + 26, 388, 206, 16, TextAnchor.MiddleLeft, ColorGoldText);
             string tips = zh
-                ? "/skip  投票跳夜\n/plink  种植箱串联\n/sort  整理主背包\n/oilrig  油井波次"
-                : "/skip  Vote skip night\n/plink  Link planters\n/sort  Sort inventory\n/oilrig  Oil Rig waves";
-            AddText(ui, win, tips, 12, c3 + 26, 370, 206, 80, TextAnchor.UpperLeft, ColorText);
+                ? "/skip 跳夜 · /plink 种田\n/rec 分解 · /rep 修理 · /light 灯"
+                : "/skip day · /plink farm\n/rec recycle · /rep repair · /light";
+            AddText(ui, win, tips, 11, c3 + 26, 406, 206, 46, TextAnchor.UpperLeft, ColorText);
         }
 
         private void RenderTeleportPage(CuiElementContainer ui, string win, MenuSession session, string cmd, bool zh)
