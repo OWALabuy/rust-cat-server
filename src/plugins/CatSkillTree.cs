@@ -73,7 +73,7 @@ namespace Oxide.Plugins
         private const string ColorMuted = "0.58 0.58 0.55 1";
 
         private static readonly FieldInfo HeliThrustField =
-            typeof(BaseHelicopter).GetField("engineThrustMax", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(BaseHelicopter).GetField("engineThrustMax", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
         [PluginReference] private Plugin CatExperience;
         [PluginReference] private Plugin Economics;
@@ -720,6 +720,11 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
+            if (HeliThrustField == null)
+            {
+                PrintWarning("BaseHelicopter.engineThrustMax reflection lookup failed; love_ace_pilot will be inactive.");
+            }
+
             ReconcileWipeAndAutoRespec();
             ready = true;
 
@@ -1028,6 +1033,10 @@ namespace Oxide.Plugins
 
             int nextRank = curRank + 1;
             prof.Ranks[skillId] = nextRank;
+            if (skillId == SkAcePilot && curRank == 0)
+            {
+                prof.DisableAcePilot = false;
+            }
             dirty = true;
 
             if (skillId == SkAcePilot) SyncMountedPilotBoost(player);

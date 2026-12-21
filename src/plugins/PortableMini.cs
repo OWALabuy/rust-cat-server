@@ -19,12 +19,14 @@ namespace Oxide.Plugins
         private const float PollSeconds = 1f;
         private const float AutoSaveSeconds = 60f;
 
+        private const BindingFlags AllInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
         private static readonly FieldInfo ThrustField =
-            typeof(BaseHelicopter).GetField("engineThrustMax", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(BaseHelicopter).GetField("engineThrustMax", AllInstance);
         private static readonly FieldInfo ControllerField =
-            typeof(PlayerHelicopter).GetField("engineController", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(PlayerHelicopter).GetField("engineController", AllInstance);
         private static readonly FieldInfo StartupField =
-            typeof(VehicleEngineController<PlayerHelicopter>).GetField("engineStartupTime", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(VehicleEngineController<PlayerHelicopter>).GetField("engineStartupTime", AllInstance);
 
         private sealed class Settings
         {

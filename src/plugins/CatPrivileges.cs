@@ -78,7 +78,7 @@ namespace Oxide.Plugins
         private static readonly Regex ChatFormatRegex = new Regex(@"\[(?:\#[0-9A-Fa-f]{6}|\+\d+|/\+|/\#)\]|<[^>]*>", RegexOptions.Compiled);
 
         private static readonly MethodInfo FinishCraftingMethod =
-            typeof(ItemCrafter).GetMethod("FinishCrafting", BindingFlags.Instance | BindingFlags.NonPublic);
+            typeof(ItemCrafter).GetMethod("FinishCrafting", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
         [PluginReference] private Plugin Economics;
         [PluginReference] private Plugin BetterChat;
