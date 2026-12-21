@@ -506,7 +506,7 @@ namespace Oxide.Plugins
                 ["StatusOffline"] = "Офлайн",
                 ["SessionTime"] = "Сессия {0}",
                 ["AgoJustNow"] = "Только что",
-                ["AgoMinutes"] = "{0}м назад",
+                ["AgoMinutes"] = "{0} мин назад",
                 ["AgoHours"] = "{0}ч назад",
                 ["AgoDays"] = "{0}д назад",
                 ["NoPlaytime"] = "Записей времени в игре пока нет.",
@@ -1737,12 +1737,12 @@ namespace Oxide.Plugins
             bool ru = !string.IsNullOrEmpty(language) && language.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
             if (totalSeconds <= 0)
             {
-                return zh ? "0分" : (ru ? "0м" : "0m");
+                return zh ? "0分" : (ru ? "0 мин" : "0m");
             }
 
             if (totalSeconds < 60)
             {
-                return zh ? "< 1分" : (ru ? "< 1м" : "< 1m");
+                return zh ? "< 1分" : (ru ? "< 1 мин" : "< 1m");
             }
 
             long hours = totalSeconds / 3600;

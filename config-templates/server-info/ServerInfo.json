@@ -142,7 +142,7 @@
               "Body": {
                 "Zh": "上场结束 30-60 分钟刷新。摸球内密码箱免费认领锁队：放倒 1 万血武直（4 箱）+ 球顶 4 名科学家，立解 2 个密码箱，有概率出简单油井卡。",
                 "En": "Spawns 30-60m after last run. Touch the inner crate to claim for free: drop a 10k HP heli (4 crates) + 4 rooftop scientists for 2 locked crates and Easy Rig Card rolls.",
-                "Ru": "Появляется через 30-60м после прошлого забега. Коснитесь ящика внутри для захвата: сбейте вертолёт 10k HP (4 ящика) + 4 учёных на крыше -> откроются 2 ящика с шансом на карту нефтянки Easy."
+                "Ru": "Появляется через 30-60 мин после прошлого забега. Коснитесь ящика внутри для захвата: сбейте вертолёт 10k HP (4 ящика) + 4 учёных на крыше -> откроются 2 ящика с шансом на карту нефтянки Easy."
               }
             },
             {
@@ -154,7 +154,7 @@
               "Body": {
                 "Zh": "每 90-120 分钟全图降临 7-10 颗无伤巨矿（不砸家），全服共享矿量并掉大量药丸药粉。\n小/中矿用镐或 C4，大矿仅限 C4（15 颗）；中/大矿采尽出公箱。",
                 "En": "7-10 harmless giant ore nodes drop every 90-120m (shared server-wide, rich in pill powder).\nSmall/Med take picks or C4; Large is C4-only (15). Med/Large spawn a public crate on finish.",
-                "Ru": "Каждые 90-120м падают 7-10 безопасных гигантских руд (дома не ломают), общие на сервер и богатые порошком пилюль.\nМалые/средние бьются киркой или C4; большие — только C4 (15 шт). Ср./бол. дают общий ящик."
+                "Ru": "Каждые 90-120 мин падают 7-10 безопасных гигантских руд (дома не ломают), общие на сервер и богатые порошком пилюль.\nМалые/средние бьются киркой или C4; большие — только C4 (15 шт). Ср./бол. дают общий ящик."
               }
             },
             {
@@ -166,7 +166,7 @@
               "Body": {
                 "Zh": "地图常驻绿（简）/ 黄（普）/ 红（困）三档免费 NPC 基地，首击锁队 60 分钟，外人进圈直接弹飞。\n带点炸药从绿色练手，稳出成套爆破物资与零件。",
                 "En": "Free Easy/Normal/Hard AI bases spawn on the map. First hit locks your team for 60m and bounces outsiders.\nStart with green bases for guaranteed explosives and components.",
-                "Ru": "На карте стоят зелёные (Easy), жёлтые (Normal) и красные (Hard) базы NPC. Первый удар закрепляет базу за командой на 60м, чужих выталкивает.\nНачните с зелёных — стабильный дроп взрывчатки и компонентов."
+                "Ru": "На карте стоят зелёные (Easy), жёлтые (Normal) и красные (Hard) базы NPC. Первый удар закрепляет базу за командой на 60 мин, чужих выталкивает.\nНачните с зелёных — стабильный дроп взрывчатки и компонентов."
               }
             },
             {
@@ -178,7 +178,7 @@
               "Body": {
                 "Zh": "/daily 满 5 分钟打卡（8 日循环断签不清零），在线 30/60/90 分另送废料、木炭、抽奖券与简单武直烟；/menu 内还能领常驻活动礼包。\n每小时公屏开一轮猜数字（1-5），手快直接领奖。",
                 "En": "/daily check-in after 5m (8-day loop never resets), plus 30/60/90m playtime perks up to an Easy Heli Signal; grab event gifts in /menu.\nHourly 1-5 chat draw pays the first correct guess.",
-                "Ru": "/daily отметка через 5м (8-дневный цикл не сбрасывается), плюс бонусы за 30/60/90м онлайна вплоть до сигнала вертолёта; подарки в /menu.\nКаждый час в чате игра «угадай число 1-5» с призом первому."
+                "Ru": "/daily отметка через 5 мин (8-дневный цикл не сбрасывается), плюс бонусы за 30/60/90 мин онлайна вплоть до сигнала вертолёта; подарки в /menu.\nКаждый час в чате игра «угадай число 1-5» с призом первому."
               }
             }
           ]
@@ -208,7 +208,7 @@
               "Body": {
                 "Zh": "/shop 买四档武直烟（50-250 币，冷却 1 分，掉 4-16 箱）或坦克烟（60-180 币，冷却 15 分，掉 4-13 箱 + 守卫）。\n邻居与路人全程免疫，击毁立即灭火锁队 30 分钟；掉油井卡与催化剂。",
                 "En": "Buy 4-tier Heli Signals (50-250c, 1m CD, 4-16 crates) or Tank Signals (60-180c, 15m CD, 4-13 crates + guards) in /shop.\nNeighbors stay safe; wrecks cool instantly with 30m team lock and card/catalyst drops.",
-                "Ru": "В /shop есть 4 тира сигналов вертолёта (50-250к, КД 1м, 4-16 ящ.) и Брэдли (60-180к, КД 15м, 4-13 ящ. + охрана).\nСоседи в безопасности; обломки гаснут сразу, лок 30м, падают карты и катализатор."
+                "Ru": "В /shop есть 4 тира сигналов вертолёта (50-250 мон., КД 1 мин, 4-16 ящ.) и Брэдли (60-180 мон., КД 15 мин, 4-13 ящ. + охрана).\nСоседи в безопасности; обломки гаснут сразу, лок 30 мин, падают карты и катализатор."
               }
             },
             {
@@ -220,7 +220,7 @@
               "Body": {
                 "Zh": "聊天输入 /buyraid easy|normal|hard 购买专享基地（50 / 150 / 350 猫币，冷却 15 分钟），即刻锁队 60 分钟。\n稳出 C4、火箭弹、爆炸 5.56 等成套爆破物资。",
                 "En": "Buy a private base with /buyraid easy|normal|hard (50 / 150 / 350 Cat Coins, 15m CD) for an instant 60m team lock.\nGuaranteed C4, rockets, and explo 5.56 payout.",
-                "Ru": "Купите личную базу через /buyraid easy|normal|hard (50 / 150 / 350 котокоинов, КД 15м) с мгновенным локом команды на 60м.\nГарантированный дроп C4, ракет и разрывных 5.56."
+                "Ru": "Купите личную базу через /buyraid easy|normal|hard (50 / 150 / 350 котокоинов, КД 15 мин) с мгновенным локом команды на 60 мин.\nГарантированный дроп C4, ракет и разрывных 5.56."
               }
             },
             {
@@ -244,7 +244,7 @@
               "Body": {
                 "Zh": "每 60-90 分钟沿主路/铁路刷新重装或地狱编组（1-2 坦克 + 1-2 武直 + 重装海）；手打命中认领，离战区 5 分钟释出但保留击杀进度。\n车队带 4-6 主箱 + 车顶军箱；列车带必拆炮塔，但重装/地狱主箱增至 5 / 7 箱且卡烟掉率更高。",
                 "En": "Heavy/Hell convoys & trains patrol every 60-90m (1-2 tanks, 1-2 helis & heavy squads). Manual hit claims; leaving for 5m releases it while keeping kill progress.\nConvoys drop 4-6 crates + roof loot; Trains add turrets but award 5/7 crates and higher card/signal odds.",
-                "Ru": "Каждые 60-90м выходят Heavy/Hell составы (1-2 Брэдли, 1-2 вертолёта, отряды). Попадание закрепляет ивент; уход на 5м снимает лок с сохранением прогресса.\nКонвой: 4-6 ящ. + крыша; Поезд: турели, но 5/7 ящ. и выше шанс карт."
+                "Ru": "Каждые 60-90 мин выходят Heavy/Hell составы (1-2 Брэдли, 1-2 вертолёта, отряды). Попадание закрепляет ивент; уход на 5 мин снимает лок с сохранением прогресса.\nКонвой: 4-6 ящ. + крыша; Поезд: турели, но 5/7 ящ. и выше шанс карт."
               }
             }
           ]
@@ -310,7 +310,7 @@
               "Body": {
                 "Zh": "站在三级工作台 3 米内，打开科技树点“武器合成”。共 10 档（2x 至 20x），100% 成功无爆枪，升级免费修满主枪。\n倍率跟枪走（塞进自动炮塔同样生效），可借队友和死亡保物；升级枪禁卖、禁分解，随清档重置。",
                 "En": "Stand within 3m of a Lv3 Workbench and click Weapon Forge in the tech tree. 10 guaranteed tiers (2x to 20x), no RNG, full repair on upgrade.\nMultipliers stay on the gun (and work in auto turrets); cannot be sold/recycled; resets on wipe.",
-                "Ru": "Встаньте в 3м от верстака 3 ур. и откройте «Ковка оружия» в дереве технологий. 10 тиров (2x-20x), 100% успех, бесплатный ремонт.\nМножитель остаётся на пушке (и в турелях); нельзя продать/разобрать; сброс на вайпе."
+                "Ru": "Встаньте в 3 м от верстака 3 ур. и откройте «Ковка оружия» в дереве технологий. 10 тиров (2x-20x), 100% успех, бесплатный ремонт.\nМножитель остаётся на пушке (и в турелях); нельзя продать/разобрать; сброс на вайпе."
               }
             },
             {
@@ -322,7 +322,7 @@
               "Body": {
                 "Zh": "熔炉/炼油机侧栏可升至 10x 速度与 1.5x 产出（拆留等级）；/plink 整层种田，/shop 买 800 币实体分解机。\n/vip 用纯猫币租用本档或永久买断火箭筒多连发、随身分解/修理、秒搓、载具免油、2/3 页背包、全屋工作台、非植物家装免电照明与尊贵爵位。",
                 "En": "Upgrade Furnaces & Refineries up to 10x speed / 1.5x yield; /plink links planters; buy a 800c Recycler in /shop.\nSpend Cat Coins in /vip for wipe rentals or permanent buyouts: multi-shot rockets, /rec, /rep, instant craft, zero-fuel vehicles, 2/3-page bags, building workbench, decor lighting & titles.",
-                "Ru": "Качайте печи/НПЗ до 10x скорости и 1.5x выхода; /plink связывает грядки; личный переработчик за 800к в /shop.\nВ /vip за котокоины (вайп/навсегда): залп РПГ 2-5, /rec, /rep, инстакрафт, авто без топлива, рюкзаки, верстак, свет и титулы."
+                "Ru": "Качайте печи/НПЗ до 10x скорости и 1.5x выхода; /plink связывает грядки; личный переработчик за 800 мон. в /shop.\nВ /vip за котокоины (вайп/навсегда): залп РПГ 2-5, /rec, /rep, инстакрафт, авто без топлива, рюкзаки, верстак, свет и титулы."
               }
             }
           ]
@@ -364,7 +364,7 @@
               "Body": {
                 "Zh": "/sethome 名字 · /home 名字（默认 2 家，冷却 5 分；/listhomes · /removehome 管理）\n/tpr 玩家 请求互传 · /tpa 同意 · /tpc 取消 · /tpb 返回原点\n/outpost 前哨站 · /bandit 强盗营地（默认冷却 3 分，/vip 特权全线加速）\n/mini 随时召回飞机 · /mini time 秒数 · /backpack · /sortinv · /qs",
                 "En": "/sethome <name> · /home <name> (2 homes, 5m CD; /listhomes · /removehome)\n/tpr <player> request · /tpa accept · /tpc cancel · /tpb teleport back\n/outpost · /bandit safe zones (3m CD; /vip boosts all teleports)\n/mini summon/recall · /mini time <sec> · /backpack · /sortinv · /qs",
-                "Ru": "/sethome <имя> · /home <имя> (2 дома, КД 5м; /listhomes · /removehome)\n/tpr <игрок> · /tpa принять · /tpc отмена · /tpb назад\n/outpost · /bandit (КД 3м; /vip ускоряет все ТП)\n/mini коптер · /mini time <сек> · /backpack · /sortinv · /qs"
+                "Ru": "/sethome <имя> · /home <имя> (2 дома, КД 5 мин; /listhomes · /removehome)\n/tpr <игрок> · /tpa принять · /tpc отмена · /tpb назад\n/outpost · /bandit (КД 3 мин; /vip ускоряет все ТП)\n/mini коптер · /mini time <сек> · /backpack · /sortinv · /qs"
               }
             },
             {
