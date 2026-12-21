@@ -8,6 +8,6 @@ User=owalabuy
 Group=owalabuy
 WorkingDirectory=/home/owalabuy/awa/rustserver
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/usr/bin/python3 /home/owalabuy/awa/rustserver/tools/daily-restart.py
+ExecStart=/usr/bin/python3 /home/owalabuy/awa/rustserver/tools/daily-restart.py --include-ru
 ExecStartPost=+/usr/bin/systemctl restart rust-public.service
 TimeoutStartSec=20min

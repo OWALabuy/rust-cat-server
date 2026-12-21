@@ -13,6 +13,10 @@ namespace Oxide.Plugins
         private void Init()
         {
             permission.RegisterPermission(UsePermission, this);
+        }
+
+        protected override void LoadDefaultMessages()
+        {
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["Done"] = "Main inventory sorted.",
@@ -79,7 +83,9 @@ namespace Oxide.Plugins
 
         private void Reply(BasePlayer player, string key)
         {
-            SendReply(player, lang.GetMessage(key, this, player.UserIDString));
+            string code = lang.GetLanguage(player.UserIDString) ?? "en";
+            SendReply(player, lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code));
         }
     }
 }

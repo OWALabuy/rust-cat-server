@@ -410,21 +410,21 @@ namespace Oxide.Plugins
         private static readonly Dictionary<string, string> DefaultRu = new Dictionary<string, string>
         {
             ["Title"] = "Ковка оружия",
-            ["MultSuffix"] = "{0}x",
+            ["MultSuffix"] = "×{0}",
             ["NoGun"] = "В инвентаре нет M249",
-            ["MaxReached"] = "Макс. ({0}x)",
-            ["Coins"] = "{0} Котокоинов",
-            ["UpgradeButton"] = "Выковать",
-            ["Forging"] = "Ковка...",
+            ["MaxReached"] = "Максимум (×{0})",
+            ["Coins"] = "Котокоины: {0}",
+            ["UpgradeButton"] = "Улучшить",
+            ["Forging"] = "Ковка…",
             ["NotEnoughGuns"] = "Недостаточно обычных M249.",
             ["NotEnoughCoins"] = "Недостаточно Котокоинов.",
-            ["EconomyBusy"] = "Экономика занята. Попробуйте чуть позже.",
+            ["EconomyBusy"] = "Оплата временно недоступна. Попробуйте чуть позже.",
             ["QueueBusy"] = "Кузница занята. Попробуйте чуть позже.",
-            ["NeedReturnSpace"] = "Освободите место в инвентаре для возврата обвесов и патронов.",
+            ["NeedReturnSpace"] = "Освободите место в инвентаре для обвесов и патронов с разбираемых M249.",
             ["BalanceChanged"] = "Баланс изменился. Откройте кузницу заново.",
             ["PaymentFailed"] = "Оплата не прошла. Попробуйте ещё раз.",
             ["NotFinished"] = "Ковка не завершена. Откройте верстак заново.",
-            ["Interrupted"] = "Ковка прервана; предметы и записи сохранены. Свяжитесь с администрацией."
+            ["Interrupted"] = "Ковка прервана. Предметы и сведения о списании сохранены. Обратитесь к администратору."
         };
 
         protected override void LoadDefaultMessages()
@@ -448,7 +448,9 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer p, string key, params object[] args)
         {
-            string fmt = lang != null ? lang.GetMessage(key, this, p?.UserIDString) : null;
+            string code = lang?.GetLanguage(p?.UserIDString) ?? "en";
+            string fmt = lang?.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
             if (string.IsNullOrEmpty(fmt) || fmt == key)
             {
                 DefaultMessagesFor(p).TryGetValue(key, out fmt);
@@ -548,7 +550,15 @@ namespace Oxide.Plugins
             }
             if (gun.Uid != uid) return false;
             var b = new Binding { Id = id, Item = item, Uid = uid, Token = item.text }; bindings[uid] = b; liveGuns[id] = b;
-            if (gun.State == "active") { string name = "M249 · " + Recipes[gun.Level].Multiplier + "倍"; if (item.name != name) { item.name = name; item.MarkDirty(); } }
+            if (gun.State == "active")
+            {
+                string name = "M249 · ×" + Recipes[gun.Level].Multiplier;
+                if (item.name != name)
+                {
+                    item.name = name;
+                    item.MarkDirty();
+                }
+            }
             return gun.State == "active";
         }
         private void OnItemAddedToContainer(ItemContainer container, Item item) { if (!mutating) Observe(item); }
@@ -1048,7 +1058,8 @@ namespace Oxide.Plugins
         {
             if(!Current()||!Live(j.Main,j.Plan.MainUid)||!Owned(j.Player,j.Main))throw new Exception("Finish context changed");
             if(!store.Step(j.Plan.Id,"applying",0,"main"))throw new Exception("Cannot persist main mutation intent");
-            j.Main.text=store.Token(j.Plan.GunId);j.Main.name="M249 · "+Recipes[j.Plan.To].Multiplier+"倍";
+            j.Main.text = store.Token(j.Plan.GunId);
+            j.Main.name = "M249 · ×" + Recipes[j.Plan.To].Multiplier;
             j.Main.maxCondition=j.Main.info.condition.max;j.Main.condition=j.Main.maxCondition;j.Main.MarkDirty();
             if(!store.Activate(j.Plan,true))throw new Exception("Cannot persist completion");
             Bind(j.Main,out _);Release(j);

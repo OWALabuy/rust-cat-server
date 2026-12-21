@@ -25,7 +25,7 @@ namespace Oxide.Plugins
         private PluginConfig settings;
         private readonly HashSet<string> defaultSellSet = new HashSet<string>(StringComparer.Ordinal);
         private readonly Dictionary<ulong, PreviewState> previews = new Dictionary<ulong, PreviewState>();
-        private readonly HashSet<ulong> buttonViewers = new HashSet<ulong>();
+        private readonly Dictionary<ulong, string> buttonViewers = new Dictionary<ulong, string>();
         private readonly HashSet<ulong> pendingRefreshes = new HashSet<ulong>();
         private readonly HashSet<ulong> busyPlayers = new HashSet<ulong>();
         private bool refreshScheduled;
@@ -222,43 +222,54 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["InventoryButton"] = "Продать",
+                ["InventoryButton"] = "Быстрая продажа",
                 ["Unavailable"] = "Основной инвентарь недоступен.",
-                ["ServiceUnavailable"] = "Быстрая продажа недоступна. Попробуйте позже.",
+                ["ServiceUnavailable"] = "Продажа временно недоступна. Попробуйте позже.",
                 ["NoPermission"] = "Нет прав на быструю продажу.",
-                ["Busy"] = "Обработка. Подождите.",
-                ["Empty"] = "Нет подходящих предметов (или сумма меньше 0.01 Котокоина).",
-                ["SpaceSkipped"] = "Оружие с обвесами пропущено (нет места в сумке для модулей).",
-                ["PreviewTitle"] = "Быстрая продажа (только основная сумка)",
-                ["PreviewLine"] = "{0} x{1}   {2} Котокоинов",
-                ["PreviewTotal"] = "Итого: {0} Котокоинов",
-                ["PreviewSkipped"] = "Пропущено оружия: {0} (освободите место для обвесов)",
-                ["Confirm"] = "Продать за {0} монет",
+                ["Busy"] = "Идёт расчёт. Подождите.",
+                ["Empty"] = "В основном инвентаре нечего продать или сумма меньше 0,01 Котокоина.",
+                ["SpaceSkipped"] = "Оружие осталось у вас. Освободите место в основном инвентаре для обвесов и патронов.",
+                ["PreviewTitle"] = "Быстрая продажа · Только основной инвентарь",
+                ["PreviewLine"] = "{0} ×{1}   Котокоины: {2}",
+                ["PreviewTotal"] = "Итого в Котокоинах: {0}",
+                ["PreviewSkipped"] = "Пропущено единиц оружия: {0}. Освободите место для обвесов и патронов.",
+                ["Confirm"] = "Продать за {0}",
                 ["Cancel"] = "Отмена",
-                ["QuoteFailed"] = "Ошибка расчёта. Ничего не продано.",
-                ["Expired"] = "Расчёт устарел. Откройте продажу снова.",
+                ["QuoteFailed"] = "Ошибка при продаже. Проверьте инвентарь и баланс. Если что-то не так, обратитесь к администрации.",
+                ["Expired"] = "Расчёт устарел. Откройте быструю продажу заново.",
                 ["Changed"] = "Инвентарь или цены изменились. Проверьте новый расчёт.",
-                ["Success"] = "Сумка очищена: получено {0} Котокоинов.",
+                ["Success"] = "Быстрая продажа завершена. Зачислено Котокоинов: {0}.",
                 ["PositiveQuantity"] = "Количество должно быть больше нуля.",
-                ["InventoryRules"] = "Быстрая продажа недоступна. Попробуйте позже.",
+                ["InventoryRules"] = "Продажа временно недоступна. Попробуйте позже.",
                 ["NotEnough"] = "Недостаточно подходящих предметов для продажи.",
-                ["SpaceRequired"] = "Сначала освободите место в сумке для обвесов и патронов.",
-                ["CreditSuccess"] = "Продано за {0} Котокоинов.",
+                ["SpaceRequired"] = "Освободите место в основном инвентаре для обвесов и патронов.",
+                ["CreditSuccess"] = "Продано. Зачислено Котокоинов: {0}.",
                 ["InvalidAmount"] = "Продажа отменена (предметы сохранены). Обратитесь к администрации.",
-                ["BelowCent"] = "Сумма меньше 0.01 Котокоина. Продайте больше за раз.",
-                ["BalanceUnavailable"] = "Кошелёк недоступен. Предметы сохранены.",
-                ["BalanceOverflow"] = "Достигнут лимит кошелька. Предметы сохранены.",
-                ["BalanceCap"] = "Достигнут лимит кошелька. Предметы сохранены.",
-                ["DepositFailed"] = "Ошибка зачисления. Все предметы сохранены.",
+                ["BelowCent"] = "Сумма меньше 0,01 Котокоина. Продайте больше за один раз.",
+                ["BalanceUnavailable"] = "Не удалось проверить баланс. Предметы остались у вас.",
+                ["BalanceOverflow"] = "Сумма слишком велика для зачисления. Предметы остались у вас.",
+                ["BalanceCap"] = "Будет превышен лимит баланса. Сначала потратьте часть Котокоинов.",
+                ["DepositFailed"] = "Не удалось зачислить Котокоины. Предметы возвращены.",
                 ["UnsupportedItem"] = "Эти предметы здесь продать нельзя."
             };
 
             lang.RegisterMessages(ru, this, "ru");
         }
 
+        private string PlayerLanguage(BasePlayer player)
+        {
+            string code = player == null ? "en" : lang.GetLanguage(player.UserIDString) ?? "en";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
+            return code;
+        }
+
+        private CultureInfo DisplayCulture(BasePlayer player) =>
+            PlayerLanguage(player) == "ru" ? CultureInfo.GetCultureInfo("ru-RU") : CultureInfo.InvariantCulture;
+
         private string Msg(string key, BasePlayer player, params object[] args)
         {
-            string format = lang.GetMessage(key, this, player?.UserIDString);
+            string format = lang.GetMessageByLanguage(key, this, PlayerLanguage(player));
             if (args == null || args.Length == 0)
             {
                 return format;
@@ -428,7 +439,7 @@ namespace Oxide.Plugins
             string error = ExecuteSale(player, lines, out paid);
             if (error != null) return error;
 
-            SendReply(player, Msg("CreditSuccess", player, paid.ToString("0.00", CultureInfo.InvariantCulture)));
+            SendReply(player, Msg("CreditSuccess", player, paid.ToString("0.00", DisplayCulture(player))));
             return null;
         }
 
@@ -543,7 +554,7 @@ namespace Oxide.Plugins
                 return;
             }
 
-            SendReply(player, Msg("Success", player, paid.ToString("0.00", CultureInfo.InvariantCulture)));
+            SendReply(player, Msg("Success", player, paid.ToString("0.00", DisplayCulture(player))));
         }
 
         [ConsoleCommand("recycling.catalogcheck")]
@@ -1117,11 +1128,12 @@ namespace Oxide.Plugins
                 }
             });
 
+            CultureInfo culture = DisplayCulture(player);
             for (int i = 0; i < lines.Count; i++)
             {
                 SaleLine line = lines[i];
                 int ry = i * rowH;
-                string lineTotal = (line.Amount * line.UnitPrice).ToString("0.####", CultureInfo.InvariantCulture);
+                string lineTotal = (line.Amount * line.UnitPrice).ToString("0.####", culture);
 
                 AddRecycleBox(ui, scroll, i % 2 == 0 ? UiRowA : UiRowB, 0, ry, 630, rowH - 2);
                 ItemDefinition def = ItemManager.FindItemDefinition(line.Shortname);
@@ -1139,14 +1151,14 @@ namespace Oxide.Plugins
                     });
                 }
                 AddRecycleText(ui, scroll, line.DisplayName, 13, 48, ry, 340, rowH - 2, TextAnchor.MiddleLeft, UiTitle);
-                AddRecycleText(ui, scroll, "×" + line.Amount.ToString("N0", CultureInfo.InvariantCulture), 12, 394, ry, 96, rowH - 2, TextAnchor.MiddleRight, UiMuted);
+                AddRecycleText(ui, scroll, "×" + line.Amount.ToString("N0", culture), 12, 394, ry, 96, rowH - 2, TextAnchor.MiddleRight, UiMuted);
                 AddRecycleText(ui, scroll, "+" + lineTotal, 13, 498, ry, 118, rowH - 2, TextAnchor.MiddleRight, UiGoldText);
             }
 
             // Summary well (y=414, h=48)
             AddRecycleBox(ui, Win, UiWell, 20, 414, 640, 48);
             AddRecycleBox(ui, Win, UiGreenBar, 20, 414, 3, 48);
-            AddRecycleText(ui, Win, Msg("PreviewTotal", player, total.ToString("0.00", CultureInfo.InvariantCulture)),
+            AddRecycleText(ui, Win, Msg("PreviewTotal", player, total.ToString("0.00", culture)),
                 15, 34, 416, 400, 26, TextAnchor.MiddleLeft, UiGoldText);
             if (skipped > 0)
             {
@@ -1158,7 +1170,7 @@ namespace Oxide.Plugins
             {
                 Button = { Command = "shop.recycle.confirm " + token, Color = UiGreen },
                 RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "20 -520", OffsetMax = "456 -474" },
-                Text = { Text = Msg("Confirm", player, total.ToString("0.00", CultureInfo.InvariantCulture)), FontSize = 15, Align = TextAnchor.MiddleCenter, Color = UiGreenText }
+                Text = { Text = Msg("Confirm", player, total.ToString("0.00", culture)), FontSize = 15, Align = TextAnchor.MiddleCenter, Color = UiGreenText }
             }, Win);
 
             ui.Add(new CuiButton
@@ -1262,7 +1274,8 @@ namespace Oxide.Plugins
                 return;
             }
 
-            if (buttonViewers.Contains(player.userID))
+            string label = Msg("InventoryButton", player);
+            if (buttonViewers.TryGetValue(player.userID, out string shown) && shown == label)
             {
                 return;
             }
@@ -1286,12 +1299,12 @@ namespace Oxide.Plugins
             {
                 Button = { Command = "shop.recycle", Color = "0 0 0 0" },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "4 0", OffsetMax = "0 0" },
-                Text = { Text = Msg("InventoryButton", player), FontSize = btn.FontSize, Align = TextAnchor.MiddleCenter, Color = UiGreenText }
+                Text = { Text = label, FontSize = btn.FontSize, Align = TextAnchor.MiddleCenter, Color = UiGreenText }
             }, ButtonUi);
 
             CuiHelper.DestroyUi(player, ButtonUi);
             CuiHelper.AddUi(player, ui);
-            buttonViewers.Add(player.userID);
+            buttonViewers[player.userID] = label;
         }
 
         #endregion

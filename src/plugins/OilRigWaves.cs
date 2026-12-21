@@ -503,6 +503,7 @@ namespace Oxide.Plugins
                 ["Tier.medium"] = "Medium",
                 ["Tier.hard"] = "Hard",
                 ["Tier.elite"] = "Elite",
+                ["CardBanner"] = "Oil Rig Card - {0}",
                 ["SiteLarge"] = "Large Oil Rig",
                 ["SiteSmall"] = "Small Oil Rig",
                 ["StatusRefundHint"] = " | Pending card refunds: {0} (/oilrig claim)",
@@ -568,6 +569,7 @@ namespace Oxide.Plugins
                 ["Tier.medium"] = "中等",
                 ["Tier.hard"] = "困难",
                 ["Tier.elite"] = "精英",
+                ["CardBanner"] = "油井活动卡 · {0}",
                 ["SiteLarge"] = "大油井",
                 ["SiteSmall"] = "小油井",
                 ["StatusRefundHint"] = " | 待领退卡：{0} 张（/oilrig claim）",
@@ -635,70 +637,73 @@ namespace Oxide.Plugins
                 ["Tier.medium"] = "Средний",
                 ["Tier.hard"] = "Сложный",
                 ["Tier.elite"] = "Элитный",
+                ["CardBanner"] = "Карта нефтевышки [{0}]",
                 ["SiteLarge"] = "Большая нефтевышка",
                 ["SiteSmall"] = "Малая нефтевышка",
-                ["StatusRefundHint"] = " | Возврат карт: {0} (/oilrig claim)",
-                ["StatusLine"] = "Проведите карту нефтевышки у красной двери Малой/Большой нефтевышки (активно {0}/{1}).{2}",
+                ["StatusRefundHint"] = " | Карт к возврату: {0} (/oilrig claim)",
+                ["StatusLine"] = "Проведите картой нефтевышки по красному считывателю на малой или большой вышке. Активных операций: {0}/{1}.{2}",
                 ["TestCardUsage"] = "Использование: /oilrigcard.test easy|medium|hard|elite",
-                ["TestCardGiven"] = "Выдана карта нефтевышки ({0}).",
-                ["ErrClosed"] = "Волны на нефтевышках сейчас закрыты (карта сохранена).",
-                ["ErrPlayerState"] = "Сейчас нельзя приложить карту (карта сохранена).",
-                ["ErrWrongReader"] = "Карта работает только на красных дверях Малой и Большой нефтевышки (карта сохранена).",
-                ["ErrSiteBusy"] = "На этой нефтевышке уже идёт операция (карта сохранена).",
-                ["ErrServerCap"] = "Достигнут лимит активных нефтевышек на сервере ({0}) (карта сохранена).",
-                ["ErrBadTier"] = "Этот уровень сложности не настроен (карта сохранена).",
-                ["ErrNpcCap"] = "Достигнут лимит тяжёлых NPC на сервере — попробуйте чуть позже (карта сохранена).",
-                ["ErrOutsiders"] = "На нефтевышке есть игроки не из вашей команды (карта сохранена).",
-                ["ErrDoorState"] = "Дверь с красной картой не закрыта или не готова (карта сохранена).",
-                ["ErrCrateSuffix"] = "{0} (карта сохранена).",
+                ["TestCardGiven"] = "Выдана карта нефтевышки [{0}].",
+                ["ErrClosed"] = "Операции на нефтевышках временно приостановлены. Карта не потрачена.",
+                ["ErrPlayerState"] = "Не удалось считать карту. Проверьте карту и красный считыватель, затем попробуйте снова. Карта не потрачена.",
+                ["ErrWrongReader"] = "Карта подходит только к красным считывателям на малой и большой нефтевышках. Карта не потрачена.",
+                ["ErrSiteBusy"] = "На этой нефтевышке уже идёт операция. Карта не потрачена.",
+                ["ErrServerCap"] = "Достигнут лимит операций на нефтевышках ({0}). Попробуйте позже. Карта не потрачена.",
+                ["ErrBadTier"] = "Этот уровень сложности недоступен. Карта не потрачена.",
+                ["ErrNpcCap"] = "Достигнут лимит тяжёлых учёных на сервере. Попробуйте позже. Карта не потрачена.",
+                ["ErrOutsiders"] = "На нефтевышке есть посторонние. Дождитесь их ухода. Карта не потрачена.",
+                ["ErrDoorState"] = "Дверь с красным считывателем открыта или недоступна. Дождитесь закрытия. Карта не потрачена.",
+                ["ErrCrateSuffix"] = "{0}. Карта не потрачена.",
                 ["ErrCrateMissing"] = "Главный запертый ящик ещё не появился",
-                ["ErrCrateDuplicate"] = "Обнаружен дубликат главного ящика; сообщите администрации",
-                ["ErrCrateActive"] = "Главный ящик уже взламывается или открыт",
-                ["ErrLeftovers"] = "На вышке остались тяжёлые бойцы или CH47 — сначала зачистите их (карта сохранена).",
-                ["CardSwiped"] = "<color=#F28C52>[Министерство мира]</color> Допуск на нефтевышку ({0}) активирован! Вскройте главный ящик за {1} мин, чтобы выманить тяжёлых противников.",
-                ["CrateLockedWait"] = "Бонусные ящики откроются после высадки всех волн.",
-                ["MainCrateBattle"] = "Волны в пути — ящики откроются автоматически после последней высадки.",
-                ["MainCrateOpen"] = "Главный ящик уже открыт.",
-                ["MembersOnlyTrigger"] = "Активировать ящик могут только закреплённые участники команды на вышке.",
-                ["ErrNativeConflict"] = "На вышке активны стандартные тяжёлые учёные или CH47 — попробуйте чуть позже.",
-                ["WavesStarted"] = "<color=#F28C52>[Министерство мира]</color> Штурм нефтевышки ({0}) начался: {1} волн по {2} тяжёлых бойцов; первый CH47 прибудет через {3} с.",
-                ["LootWarning"] = "<color=#F28C52>[Министерство мира]</color> На зачистку ящиков нефтевышки осталось всего {0} с.",
-                ["AllWavesLanded"] = "<color=#F28C52>[Министерство мира]</color> Все {0} волн высажены — все запертые ящики открыты! Окно сбора ({1} мин) запустится при первом открытии ящика.",
-                ["LootTimerStarted"] = "Таймер сбора запущен ({0} мин). Опустошите все ящики для досрочного завершения.",
+                ["ErrCrateDuplicate"] = "На вышке несколько главных ящиков. Сообщите администрации",
+                ["ErrCrateActive"] = "Главный ящик уже взламывают или он разблокирован",
+                ["ErrLeftovers"] = "На вышке ещё есть тяжёлые учёные или CH47. Повторите попытку, когда вышка освободится. Карта не потрачена.",
+                ["CardSwiped"] = "<color=#F28C52>[Министерство мира]</color> Допуск на нефтевышку [{0}] выдан! Начните взлом главного ящика в течение {1} мин, чтобы вызвать отряд тяжёлых учёных. Если не успеете, карту не вернут.",
+                ["CrateLockedWait"] = "Дополнительные ящики разблокируются после высадки последней волны.",
+                ["MainCrateBattle"] = "Подкрепление в пути. После последней высадки все ящики разблокируются автоматически.",
+                ["MainCrateOpen"] = "Главный ящик уже разблокирован. Забирайте добычу.",
+                ["MembersOnlyTrigger"] = "Начать взлом могут только участники операции на самой нефтевышке.",
+                ["ErrNativeConflict"] = "На вышке ещё есть тяжёлые учёные или CH47. Попробуйте позже.",
+                ["WavesStarted"] = "<color=#F28C52>[Министерство мира]</color> Операция на нефтевышке [{0}] началась! Волн подкрепления — {1}, тяжёлых учёных в каждой — {2}. Первый CH47 вылетит через {3} с.",
+                ["LootWarning"] = "<color=#F28C52>[Министерство мира]</color> На вывоз трофеев с нефтевышки осталось всего {0} с.",
+                ["AllWavesLanded"] = "<color=#F28C52>[Министерство мира]</color> Высадка завершена. Всего волн: {0}. Все ящики разблокированы! С момента открытия первого ящика на сбор трофеев отводится {1} мин.",
+                ["LootTimerStarted"] = "На сбор добычи отведено {0} мин. Если опустошить все ящики, операция завершится досрочно.",
                 ["RunFinished"] = "<color=#F28C52>[Министерство мира]</color> Операция на нефтевышке завершена: {0}.",
-                ["RefundNote"] = " (карта возвращена; если инвентарь полон — /oilrig claim)",
+                ["RefundNote"] = " (возврат карты оформлен. Если карты нет в инвентаре, владелец может забрать её через /oilrig claim)",
                 ["RunCancelled"] = "<color=#F28C52>[Министерство мира]</color> Операция на нефтевышке прервана: {0}{1}.",
                 ["EndWipe"] = "вайп карты",
-                ["EndReload"] = "перезагрузка плагина",
-                ["EndNotActivated"] = "главный ящик не был активирован за 20 мин",
+                ["EndReload"] = "перезапуск события",
+                ["EndNotActivated"] = "взлом главного ящика не начат за 20 мин",
                 ["EndCrateLost"] = "главный ящик неожиданно исчез",
-                ["EndAbandoned"] = "команда покинула вышку более чем на 20 мин",
-                ["EndTimeout"] = "достигнут 2-часовой лимит боя",
-                ["EndLootExpired"] = "время сбора истекло",
-                ["EndLootCleared"] = "все ящики очищены",
+                ["EndAbandoned"] = "вся команда отсутствовала на вышке более 20 мин",
+                ["EndTimeout"] = "время боя истекло (2 ч)",
+                ["EndLootExpired"] = "время на сбор добычи истекло",
+                ["EndLootCleared"] = "все ящики пусты",
                 ["EndHelipadBlocked"] = "вертолётная площадка заблокирована транспортом",
                 ["EndNoHelipad"] = "нет подходящей площадки для посадки",
-                ["EndCh47Failed"] = "не удалось создать CH47",
-                ["EndBoardingShort"] = "неполная посадка тяжёлых в волне {0} ({1}/{2})",
-                ["EndWaveTimeout"] = "превышено время доставки CH47 в волне {0}",
-                ["MembersOnlyAttack"] = "Атаковать врагов ивента могут только закреплённые участники команды в зоне вышки.",
-                ["HudAwaiting"] = "{0} · {1} | Активируйте главный ящик\nОсталось {2}",
-                ["HudNextWave"] = " | След. {0}",
-                ["HudLastWave"] = " | Финальная высадка",
-                ["HudBattle"] = "{0} · {1} | Волна {2}/{3}{4}\nВысажено {5}/{6} · Живы {7} · Ост. {8}",
-                ["HudAwaitingLoot"] = "{0} · {1} | Ящики открыты (откройте для старта таймера)\nЖивы {2} · Уход {3}",
-                ["HudLooting"] = "{0} · {1} | Сбор лута (опустошите ящики)\nОсталось {2}",
-                ["ClaimNone"] = "Нет возвращённых карт нефтевышки.",
+                ["EndCh47Failed"] = "не удалось отправить CH47",
+                ["EndBoardingShort"] = "волна {0} недоукомплектована, тяжёлых учёных на борту: {1}/{2}",
+                ["EndWaveTimeout"] = "CH47 с волной № {0} не прибыл в срок",
+                ["MembersOnlyAttack"] = "Вступить в бой могут только участники операции в зоне нефтевышки.",
+                ["HudAwaiting"] = "{0} [{1}] | Начните взлом главного ящика\nОсталось {2}",
+                ["HudNextWave"] = " · Далее через {0}",
+                ["HudLastWave"] = " · Последняя в пути",
+                ["HudBattle"] = "{0} [{1}] | Волна {2}/{3}{4}\nВысажено: {5}/{6} · В живых: {7} · До конца боя: {8}",
+                ["HudAwaitingLoot"] = "{0} [{1}] | Открытие ящика запустит отсчёт\nВрагов: {2} · Если все уйдут, отмена через {3}",
+                ["HudLooting"] = "{0} [{1}] | На сбор осталось {2}\nОпустошите все ящики, чтобы закончить раньше",
+                ["ClaimNone"] = "Нет карт нефтевышки к возврату.",
                 ["ClaimBagFull"] = "Инвентарь полон. Освободите слот и введите /oilrig claim.",
-                ["ClaimPartial"] = "Получено карт: {0}; ещё {1} на хранении (инвентарь полон).",
-                ["ClaimAll"] = "Получены все возвращённые карты нефтевышки: {0}."
+                ["ClaimPartial"] = "Получено карт: {0}. В запасе: {1}. Освободите место и снова введите /oilrig claim.",
+                ["ClaimAll"] = "Все карты нефтевышки возвращены. Получено: {0}."
             };
             lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string fmt = lang.GetMessage(key, this, player?.UserIDString);
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            string fmt = lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 
@@ -1672,8 +1677,9 @@ namespace Oxide.Plugins
                 RegisterEventCrate(extra, run.Id, "oilrig", run.TierKey);
             }
 
+            string tierRu = lang.GetMessageByLanguage("Tier." + run.TierKey, this, "ru");
             run.MarkerId = EventCore.Call("CreateMarker", EventTag, run.Site.WorldZoneCenter,
-                $"油井 · {TierChineseName(run.TierKey)} / Oil Rig · {TierEnglishName(run.TierKey)}", 0f, "#FF5533", 0.35f) as string;
+                $"油井 · {TierChineseName(run.TierKey)} / Oil Rig · {TierEnglishName(run.TierKey)} / Нефтевышка [{tierRu}]", 0f, "#FF5533", 0.35f) as string;
 
             BroadcastKey(run, "WavesStarted", p => new object[] { TierLabel(p, run.TierKey), run.Tier.Waves, run.Tier.HeavyPerWave, settings.Timers.FirstWaveDelaySeconds });
             UpdateHudForRun(run, true);
@@ -2886,12 +2892,15 @@ namespace Oxide.Plugins
                 || (wearBackpack != null && wearBackpack.itemList.Count < wearBackpack.capacity);
         }
 
-        private static bool TryGiveCardToPlayer(BasePlayer player, Item card)
+        private bool TryGiveCardToPlayer(BasePlayer player, Item card)
         {
             if (player?.inventory == null || card == null) return false;
             int itemId = card.info?.itemid ?? 0;
             int amt = card.amount;
-            string name = card.name ?? string.Empty;
+            // Keep the shop's exact item name intact and localize only the banner.
+            string name = skinToTier.TryGetValue(card.skin, out string key)
+                ? Msg(player, "CardBanner", TierLabel(player, key))
+                : card.name ?? string.Empty;
 
             ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
             bool stored = card.MoveToContainer(player.inventory.containerMain, -1, false)

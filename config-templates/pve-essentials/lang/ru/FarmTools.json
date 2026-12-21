@@ -1,0 +1,22 @@
+{
+  "ChatPrefix": "<color=#00a7fe>[Ферма]</color>",
+  "NoPerms": "Нет доступа к команде {0}.",
+  "HelpTitle": "<size=16>Уход за грядками</size>",
+  "Help": "Наведите прицел на свою грядку или грядку товарища по команде. Нужно право на строительство. Привязки клавиш: /farmtools bind.",
+  "HelpClone": "/clone — взять клоны с одного растения.",
+  "HelpCloneAll": "/cloneall — взять клоны со всей грядки.",
+  "HelpHarvestAll": "/harvestall — собрать урожай и убрать засохшие растения.",
+  "HelpPlantAll": "/plantall — заполнить пустые места семенами или клонами из рук.",
+  "HelpGenes": "/genes — получить записку с генами растений.",
+  "PlanterGenes": "][ Гены растений на грядке ][",
+  "ContainerGenes": "][ Гены растений в контейнере ][",
+  "GeneNote": "Записка с генами выдана. Если гены видны в консоли F1, скопируйте их командой console.copy.",
+  "InvalidGeneEntity": "Наведите прицел на грядку или ящик с растениями. Владелец — вы или ваш товарищ по команде. Нужны гены и право на строительство.",
+  "CommandCooldown": "Повторите через {0} с.",
+  "HelpBindings": "Консоль F1: bind <клавиша> <команда>",
+  "HelpCloneBind": "farmtools.clone",
+  "HelpCloneAllBind": "farmtools.cloneall",
+  "HelpHarvestAllBind": "farmtools.harvestall",
+  "HelpPlantAllBind": "farmtools.plantall",
+  "HelpGenesBind": "farmtools.genes"
+}

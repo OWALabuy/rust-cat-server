@@ -11,7 +11,10 @@ class Definition{public int itemid;public string shortname;public Definition isR
 class Magazine{public int contents;public Definition ammoType;}
 class AttackEntity:BaseEntity{public Item Item;public BaseEntity Parent;public Item GetItem()=>Item;public BaseEntity GetParentEntity()=>Parent;}
 class AutoTurret:BaseEntity{}
-class BaseCombatEntity:BaseEntity{}
+class BaseCombatEntity : BaseEntity
+{
+    public bool isServer = true;
+}
 namespace Rust{enum DamageType{Bullet,Heat,Explosion,Bleeding}}
 class DamageTypes{public Dictionary<Rust.DamageType,float> Values=new Dictionary<Rust.DamageType,float>();public void Scale(Rust.DamageType t,float m){if(Values.ContainsKey(t))Values[t]*=m;}public float this[Rust.DamageType t]=>Values.GetValueOrDefault(t);}
 class HitInfo{public BaseEntity Initiator;public AttackEntity Weapon;public int ProjectileID;public DamageTypes damageTypes=new DamageTypes();}
@@ -31,7 +34,13 @@ class Item{
 }
 class ItemContainer{public enum CanAcceptResult{CannotAccept};public int capacity=24;public BasePlayer playerOwner;public Item parent;public BaseEntity entityOwner;public bool Reject,Killed;public List<Item> itemList=new List<Item>();public void ServerInitialize(object o,int n){capacity=n;}public void GiveUID(){}public void Kill(){Killed=true;}public Item GetSlot(int n)=>itemList.FirstOrDefault(i=>i.position==n);}
 class PlayerLoot{public BaseEntity entitySource;}
-class PlayerInventory{public ItemContainer containerMain=new ItemContainer(),containerBelt=new ItemContainer{capacity=6};public PlayerLoot loot=new PlayerLoot();}
+class PlayerInventory
+{
+    public ItemContainer containerMain = new ItemContainer();
+    public ItemContainer containerBelt = new ItemContainer { capacity = 6 };
+    public PlayerLoot loot = new PlayerLoot();
+    public Item GetBackpackWithInventory() => null;
+}
 class BasePlayer:BaseCombatEntity{public static List<BasePlayer> activePlayerList=new List<BasePlayer>();public class FiredProjectile{public AttackEntity weaponSource;public float firedTime;}public Dictionary<int,FiredProjectile> firedProjectiles=new Dictionary<int,FiredProjectile>();public ulong userID=1;public string UserIDString=>userID.ToString();public bool IsConnected=true,IsNpc,Dead,CanBuildValue=true,CanInteractValue=true;public PlayerInventory inventory=new PlayerInventory();public List<string> Messages=new List<string>();public bool IsDead()=>Dead;public bool CanBuild()=>CanBuildValue;public bool CanInteract()=>CanInteractValue;public void ChatMessage(string s){Messages.Add(s);}}
 class FakePatches{public int Unpatches;public void UnpatchAll(string id){Unpatches++;}}
 class Plugin{public string Name;public bool IsLoaded=true,Reject,SaveFail,FalseAfterDebit;public decimal Value=1000.05m;public int Withdraws,Deposits;public string File;public Action Callback;
@@ -75,7 +84,7 @@ class M249Forge{
  WorkbenchTechPostfix(uiBench,new BaseEntity.RPCMessage{player=uiPlayer});uiHost.Drain();uiPlayer.inventory.loot.entitySource=new BaseEntity();Check(!uiHost.BenchAccess(uiPlayer,uiBench),"another container cannot reuse technology-tree authorization");uiHost.OnLootEntity(uiPlayer,uiPlayer.inventory.loot.entitySource);Check(uiHost.benches.Count==0,"opening another container revokes technology-tree context");
  uiPlayer.inventory.loot.entitySource=uiBench;WorkbenchOpenPostfix(uiBench,uiPlayer,true);uiHost.Drain();uiPlayer.inventory.loot.entitySource=null;uiHost.HandleLootEnd(uiPlayer);Check(uiHost.benches.Count==0,"ordinary loot session still closes normally");
  var techHost=Boot(Path.Combine(root,"tech-upgrade"),out var techPlayer,out var techBench);host=techHost;techPlayer.inventory.loot.entitySource=null;WorkbenchTechPostfix(techBench,new BaseEntity.RPCMessage{player=techPlayer});techHost.Drain();techHost.StartUpgrade(techPlayer,techBench,1);techHost.HandleLootEnd(techPlayer);techHost.Drain();
- Check(techHost.Economics.Withdraws==1&&techHost.Economics.Value==700.05m&&techHost.store.Progress.Values.Single().Phase=="done"&&techHost.Inventory(techPlayer).Single(i=>i.info==M2).name=="M249 · 2倍","technology-tree context completes actual paid upgrade without requiring a native container session");
+ Check(techHost.Economics.Withdraws==1&&techHost.Economics.Value==700.05m&&techHost.store.Progress.Values.Single().Phase=="done"&&techHost.Inventory(techPlayer).Single(i=>i.info==M2).name=="M249 · ×2","technology-tree context completes actual paid upgrade without requiring a native container session");
  var movedHost=Boot(Path.Combine(root,"tech-moved"),out techPlayer,out techBench);host=movedHost;techPlayer.inventory.loot.entitySource=null;WorkbenchTechPostfix(techBench,new BaseEntity.RPCMessage{player=techPlayer});movedHost.Drain();movedHost.StartUpgrade(techPlayer,techBench,1);techPlayer.transform.position=new Vector3{x=4};movedHost.Drain();Check(movedHost.Economics.Withdraws==0&&movedHost.reserved.Count==0,"leaving technology-tree workbench before payment still cancels without charging");
  var h=Boot(Path.Combine(root,"normal"),out var p,out var b);var main=p.inventory.containerMain.itemList[0];main.condition=1;main.maxCondition=12;
  var donors=p.inventory.containerMain.itemList.Skip(1).ToArray();foreach(var d in donors){d.contents=new ItemContainer{capacity=6,parent=d};new Item{uid=new ItemId{Value=++ItemManager.Next},info=Mod}.MoveToContainer(d.contents);}
@@ -83,7 +92,7 @@ class M249Forge{
  h.StartUpgrade(p,b,1);Check(h.jobs.Count==1&&h.Locked(main)&&h.Economics.Withdraws==0,"normal player reserves selected weapon before payment");h.Drain();
  Check(h.jobs.Count==0&&h.store.Plans.Count==1&&h.store.Progress.Values.Single().Phase=="done","actual staged coordinator completes full upgrade");
  Check(h.Economics.Value==700.05m&&h.Economics.Withdraws==1&&h.Economics.Deposits==0,"one actual wallet debit with exact cents, no hidden refund");
- Check(main.maxCondition==100&&main.condition==100&&main.Held.primaryMagazine.contents==30&&main.name=="M249 · 2倍","upgrade restores red damage/full condition while retaining main magazine");
+ Check(main.maxCondition==100&&main.condition==100&&main.Held.primaryMagazine.contents==30&&main.name=="M249 · ×2","upgrade restores red damage/full condition while retaining main magazine");
  Check(donors.All(i=>i.Removed)&&h.Inventory(p).Count(i=>i.info==Mod)==2&&h.Inventory(p).Where(i=>i.info==Ammo).Sum(i=>i.amount)==6,"two arbitrary-skin broken donors consumed; all attachments/ammunition returned even in nearly full inventory");
  Gun g;bool bound=h.Bind(main,out g);Check(h.Inventory(p).Count()==30&&h.reserved.Count==0&&bound&&g.Level==0,"no bag overflow, permanent input locks or inactive output");
  int calls=h.Economics.Withdraws;h.ContinueWork();Check(h.Economics.Withdraws==calls,"duplicate completion callback cannot debit twice");
@@ -127,9 +136,9 @@ class M249Forge{
  h=Boot(Path.Combine(root,"dependency-paid"),out p,out b);h.StartUpgrade(p,b,1);while(h.Economics.Withdraws==0)h.Tick();h.OnPluginUnloaded(h.GUIShop);h.GUIShop=new Plugin{Name="GUIShop"};h.OnPluginLoaded(h.GUIShop);h.Drain();Check(h.Available()&&h.Economics.Withdraws==1&&h.Economics.Deposits==0&&h.jobs.Count==0&&h.store.Progress.Values.Single().Phase=="review"&&h.store.Progress.Values.Single().Paid,"paid operation interrupted by provider reload retains review without automatic re-charge, refund or delivery");calls=h.Economics.Withdraws;h.StartUpgrade(p,b,1);h.Drain();Check(h.Economics.Withdraws==calls,"restored dependencies cannot retry a quarantined player's paid operation");
  TablePath=Path.Combine(root,"custom.csv");File.WriteAllText(TablePath,"level,multiplier,materials,coins\n1,7,1,123\n2,35,3,456\n");
  h=Boot(Path.Combine(root,"custom"),out p,out b,1);host=h;h.StartUpgrade(p,b,1);h.Drain();main=h.Inventory(p).Single(i=>i.info==M2);
- Check(h.Economics.Value==877.05m&&h.store.Plans.Values.Single().Fee==123&&h.store.Plans.Values.Single().Inputs.Count==1&&main.name=="M249 · 7倍","custom CSV controls actual first-stage fee, materials and displayed result");
+ Check(h.Economics.Value==877.05m&&h.store.Plans.Values.Single().Fee==123&&h.store.Plans.Values.Single().Inputs.Count==1&&main.name=="M249 · ×7","custom CSV controls actual first-stage fee, materials and displayed result");
  for(int n=0;n<3;n++)Add(p,(ulong)(9000+n),M2);h.StartUpgrade(p,b,1);h.Drain();
- Check(h.Economics.Value==421.05m&&main.name=="M249 · 35倍"&&h.store.Guns.Values.Single().Level==1,"custom stage count and second cost/material recipe drive actual upgrade flow");
+ Check(h.Economics.Value==421.05m&&main.name=="M249 · ×35"&&h.store.Guns.Values.Single().Level==1,"custom stage count and second cost/material recipe drive actual upgrade flow");
  calls=h.Economics.Withdraws;h.StartUpgrade(p,b,1);h.Drain();Check(h.Economics.Withdraws==calls,"configured last row is terminal without a hardcoded ten-level cap");
  weapon=main.Held;weapon.Item=main;turret=new AutoTurret();weapon.Parent=turret;turretHit=new HitInfo{Initiator=turret};ServerShotPostfix(weapon,turretHit);turretHit.Weapon=weapon;turretHit.damageTypes.Values[Rust.DamageType.Bullet]=10;DamagePrefix(new BaseCombatEntity(),turretHit);
  Check(turretHit.damageTypes[Rust.DamageType.Bullet]==350,"configured multiplier above former 20x cap also reaches real production damage method");

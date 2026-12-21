@@ -1167,7 +1167,7 @@ namespace Oxide.Plugins
             }
 
             if (!VerifyTargetPlayer(player, args[0], out var targetPlayerId, out var targetPlayerIdString)
-                || !VerifyDynamicCapacityEnabled(player))
+                || !VerifyDynamicCapacityEnabled(player, targetPlayerId, amount))
                 return;
 
             var newCapacity = _capacityManager.AddCapacity(targetPlayerId, targetPlayerIdString, amount);
@@ -1187,7 +1187,7 @@ namespace Oxide.Plugins
             }
 
             if (!VerifyTargetPlayer(player, args[0], out var targetPlayerId, out var targetPlayerIdString)
-                || !VerifyDynamicCapacityEnabled(player))
+                || !VerifyDynamicCapacityEnabled(player, targetPlayerId, amount))
                 return;
 
             var newCapacity = _capacityManager.SetCapacity(targetPlayerId, targetPlayerIdString, amount);
@@ -2102,12 +2102,12 @@ namespace Oxide.Plugins
             return false;
         }
 
-        private bool VerifyDynamicCapacityEnabled(IPlayer player)
+        private bool VerifyDynamicCapacityEnabled(IPlayer player, ulong targetPlayerId, int amount)
         {
             if (_config.BackpackSize.DynamicSize.Enabled)
                 return true;
 
-            ReplyToPlayer(player, LangEntry.DynamicCapacityNotEnabled);
+            ReplyToPlayer(player, LangEntry.DynamicCapacityNotEnabled, targetPlayerId, amount);
             return false;
         }
 
@@ -7765,7 +7765,10 @@ namespace Oxide.Plugins
                 droppedItemContainer.gameObject.AddComponent<NoRagdollCollision>();
 
                 droppedItemContainer.lootPanelName = ResizableLootPanelName;
-                droppedItemContainer.playerName = $"{FindOwnerPlayer()?.Name ?? "Somebody"}'s Backpack";
+                // A dropped container has one shared label for all observers.
+                string owner = FindOwnerPlayer()?.Name;
+                const string label = "Backpack / 背包 / Рюкзак";
+                droppedItemContainer.playerName = string.IsNullOrEmpty(owner) ? label : $"{label} · {owner}";
                 droppedItemContainer.playerSteamID = OwnerId;
 
                 droppedItemContainer.inventory = new ItemContainer();
@@ -9725,8 +9728,14 @@ namespace Oxide.Plugins
             }
         }
 
+        private string PlayerLanguage(string playerId)
+        {
+            var code = lang.GetLanguage(playerId) ?? "en";
+            return code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code;
+        }
+
         private string GetMessage(string playerId, LangEntry langEntry) =>
-            lang.GetMessage(langEntry.Name, this, playerId);
+            lang.GetMessageByLanguage(langEntry.Name, this, PlayerLanguage(playerId));
 
         private string GetMessage(string playerId, LangEntry langEntry, object arg1) =>
             string.Format(GetMessage(playerId, langEntry), arg1);

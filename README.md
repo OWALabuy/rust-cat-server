@@ -3,9 +3,10 @@
 # CatServer 小猫咪 PVE
 
 > **"Friendly PVE" — true for players, misleading for NPCs.**
+> **«Мирный PVE» — правда для жителей. Для NPC — дезинформация.**
 > **“这里的玩家都很友善”——对玩家成立，对 NPC 属于误导性宣传。**
 
-Open-source gameplay design, custom Rust **Carbon** plugins, config templates, and operations handbook for **CatServer 小猫咪 PVE** — a cozy, zero-P2W, bilingual (EN/ZH), Linux-friendly Rust PVE community server.
+Open-source gameplay design, custom Rust **Carbon** plugins, config templates, and operations handbook for **CatServer 小猫咪 PVE** — a cozy, zero-P2W, Linux-friendly Rust PVE community server.
 
 本仓库公开维护“小猫咪 PVE”Rust Carbon 服务器的全部核心策划、自研插件源码、必要的第三方插件适配、配置模板与运维手册。
 
@@ -16,7 +17,7 @@ Open-source gameplay design, custom Rust **Carbon** plugins, config templates, a
 | Item / 项目 | Details / 说明 |
 | --- | --- |
 | Server Name / 服务器名 | `[EN/CN] CatServer 小猫咪 PVE \| Linux \| KeepInv/Skills/NoP2W` |
-| Core Rules / 核心规则 | Pure PVE, Keep Inventory on Death, Zero P2W, Auto EN/ZH UI, Linux Friendly (`SelectiveEAC`) |
+| Core Rules / 核心规则 | Pure PVE, Keep Inventory on Death, Zero P2W, EN/ZH/RU interface templates, Linux Friendly (`SelectiveEAC`) |
 | Wipe Schedule / 清档周期 | Biweekly Map Wipe · Keep BPs（半月清图 · 保留蓝图） |
 | Capacity / 规模 | Cozy 10-slot community server（10 人温馨公益小窝） |
 | Community / 玩家群 | QQ Group: `957294766` |
@@ -25,7 +26,7 @@ Open-source gameplay design, custom Rust **Carbon** plugins, config templates, a
 
 ## Custom Plugins / 自研插件一览
 
-All original plugins live in [src/plugins/](src/plugins/) with externalized JSON configs in [config-templates/](config-templates/) and full EN/ZH localization.
+All original plugins live in [src/plugins/](src/plugins/) with externalized JSON configs in [config-templates/](config-templates/) and EN/ZH/RU player messages.
 
 ### World & Public Events / 世界与公共活动
 - [EventCore.cs](src/plugins/EventCore.cs) — Shared ownership protection, map markers, loot guards, and lifecycle helpers for world events.
@@ -45,7 +46,7 @@ All original plugins live in [src/plugins/](src/plugins/) with externalized JSON
 - [PlantLink.cs](src/plugins/PlantLink.cs) — Same-floor planting, harvesting, dead-crop cleanup, and cloning (`/plink`, `/paura`).
 
 ### Daily, UI & QoL / 日常活动与便捷功能
-- [ServerMenu.cs](src/plugins/ServerMenu.cs) — Unified bilingual `/menu` hub & player coin transfers.
+- [ServerMenu.cs](src/plugins/ServerMenu.cs) — Unified trilingual `/menu` hub & player coin transfers.
 - [DailyRewards.cs](src/plugins/DailyRewards.cs) — Real-online-time check-in rewards, draws, and timed event hub (`/daily`).
 - [WipeTitles.cs](src/plugins/WipeTitles.cs) — 12 seasonal wipe leaderboard titles, history archive, and full-server wipe/all-time playtime panel (`/stats`).
 - [PortableMini.cs](src/plugins/PortableMini.cs) — Summonable personal Minicopter (`/mini`).

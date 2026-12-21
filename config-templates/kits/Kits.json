@@ -56,14 +56,14 @@
         "ExampleKitName",
         "OtherKitName"
       ],
-      "The NPC's response to opening their kit menu": "Welcome to this server! Here are some free kits you can claim"
+      "The NPC's response to opening their kit menu": "Welcome to this server! Here are some free kits you can claim. / Добро пожаловать! Выберите бесплатный набор."
     },
     "1111": {
       "The list of kits that can be claimed from this NPC": [
         "ExampleKitName",
         "OtherKitName"
       ],
-      "The NPC's response to opening their kit menu": "Welcome to this server! Here are some free kits you can claim"
+      "The NPC's response to opening their kit menu": "Welcome to this server! Here are some free kits you can claim. / Добро пожаловать! Выберите бесплатный набор."
     }
   },
   "Version": {

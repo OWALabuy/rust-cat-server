@@ -34,7 +34,8 @@
             Check(!done.Sources.ContainsKey(100),"cancelled unpaid material remains usable in the same instance");
             var retry=Example(100,0,p.GunId);Check(done.Begin(retry)&&done.Step(retry.Id,"paid")&&done.Activate(retry,false)&&done.Activate(retry,true),"later legitimate upgrade consumes new donors and advances exactly one level");
             Check(done.Guns[p.GunId].Level==1&&done.Guns[p.GunId].Revision==2,"gun revision advances once per actual upgrade");
-            Check(!done.Identify(token.Substring(0,token.Length-1)+"?",out _)&&!done.Identify("M249 · 20倍",out _),"forged token and visible name cannot grant power");
+            Check(!done.Identify(token.Substring(0,token.Length-1)+"?",out _)&&!done.Identify("M249 · 20倍",out _)
+                  && !done.Identify("M249 · ×20", out _),"forged token and visible name cannot grant power");
             var other=new ForgeStore(Path.Combine(root,"next.json"),"next-world",Recipes);Check(!other.Identify(token,out _),"new save namespace rejects former gun identity");
             var beforeMap=File.ReadAllBytes(file);bool rejected=false;try{new ForgeStore(file,"other",Recipes);}catch{rejected=true;}
             Check(rejected&&File.ReadAllBytes(file).SequenceEqual(beforeMap),"map mismatch preserves ledger evidence instead of resetting weapons");

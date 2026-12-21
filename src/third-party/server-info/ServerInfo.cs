@@ -12,7 +12,7 @@ using UnityEngine;
 namespace Oxide.Plugins
 {
     [Info("Server Info", "FastBurst", "1.0.0")]
-    [Description("Bilingual PvE player handbook UI (/info)")]
+    [Description("PvE player handbook in Chinese, English and Russian (/info)")]
     public sealed class ServerInfo : RustPlugin
     {
         private GuideConfig _config;
@@ -35,7 +35,7 @@ namespace Oxide.Plugins
                     return Zh;
                 }
 
-                if (langCode == "ru" && !string.IsNullOrEmpty(Ru))
+                if (langCode == "ru" && !string.IsNullOrWhiteSpace(Ru))
                 {
                     return Ru;
                 }
@@ -90,30 +90,33 @@ namespace Oxide.Plugins
             public GuideText BrandSubtitle = new GuideText
             {
                 Zh = "小猫咪 PVE · 访客手册",
-                En = "PvE Facility · Handbook"
+                En = "PvE Facility · Handbook",
+                Ru = "Справочник комплекса PvE\nУтв. Министерством правды"
             };
             public GuideText SidebarFooter = new GuideText
             {
                 Zh = "无 EAC · Linux / Proton 通道\nQQ 群 957294766",
-                En = "EAC-Free · Linux / Proton Ready\nQQ Group 957294766"
+                En = "EAC-Free · Linux / Proton Ready\nQQ Group 957294766",
+                Ru = "Без EAC · Linux / Proton\nГруппа QQ 957294766"
             };
             public GuideText BottomHint = new GuideText
             {
                 Zh = "/menu 园区终端    ·    /info 访客手册",
-                En = "/menu Terminal    ·    /info Handbook"
+                En = "/menu Terminal    ·    /info Handbook",
+                Ru = "/menu Терминал    ·    /info Справочник"
             };
             public GuideText WelcomeMessage = new GuideText
             {
                 Zh = "<color=#F5C97A>欢迎访客 {name} 进入小猫咪 PVE 园区</color>\n<color=#F5C97A>/info</color> 查阅访客手册 · <color=#F5C97A>/menu</color> 打开园区终端 · <color=#F5C97A>/kit</color> 领入门物资",
-                En = "<color=#F5C97A>Welcome, {name}, to CatServer PvE Facility</color>\n<color=#F5C97A>/info</color> handbook · <color=#F5C97A>/menu</color> terminal · <color=#F5C97A>/kit</color> starter supplies"
+                En = "<color=#F5C97A>Welcome, {name}, to CatServer PvE Facility</color>\n<color=#F5C97A>/info</color> handbook · <color=#F5C97A>/menu</color> terminal · <color=#F5C97A>/kit</color> starter supplies",
+                Ru = "<color=#7EC8E3>[Министерство правды]</color> Житель {name}, явка на смену засчитана. Большой Кот следит за тобой.\n<color=#F5C97A>/info</color> справочник · <color=#F5C97A>/menu</color> терминал · <color=#F5C97A>/kit</color> стартовый паёк"
             };
             public List<GuideSection> GuideSections = new List<GuideSection>();
         }
 
         private sealed class PlayerGuideState
         {
-            public string Language = "en";
-            public bool LanguageSet;
+            public string ManualLanguage;
             public bool WelcomeSent;
             public string SectionId = string.Empty;
             public string PageId = string.Empty;
@@ -370,8 +373,7 @@ namespace Oxide.Plugins
                     {
                         return;
                     }
-                    state.Language = args[2];
-                    state.LanguageSet = true;
+                    state.ManualLanguage = args[2];
                     break;
 
                 case "section":
@@ -449,14 +451,7 @@ namespace Oxide.Plugins
                 return;
             }
 
-            var state = GetOrCreateState(player);
-            if (!state.LanguageSet)
-            {
-                state.Language = DetectClientLanguage(player);
-                state.LanguageSet = true;
-            }
-
-            DrawGuide(player, state);
+            DrawGuide(player, GetOrCreateState(player));
         }
 
         private void CloseGuide(BasePlayer player, PlayerGuideState state)
@@ -535,7 +530,7 @@ namespace Oxide.Plugins
             state.Token = Guid.NewGuid().ToString("N");
             state.PanelName = "CatServer.Guide." + player.UserIDString;
 
-            var lc = state.Language;
+            var lc = state.ManualLanguage ?? DetectClientLanguage(player);
             var ui = new CuiElementContainer();
             var root = state.PanelName;
 
@@ -569,7 +564,7 @@ namespace Oxide.Plugins
             AddPanel(ui, win, "0.082 0.082 0.077 0.98", 0f, 0f, 0.215f, 0.996f);
             AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.215f, 0f, 0.2165f, 0.996f);
             AddLabel(ui, win, _config.BrandTitle ?? "CatServer", 23, 0.022f, 0.90f, 0.205f, 0.963f, "0.95 0.84 0.56 1");
-            AddLabel(ui, win, _config.BrandSubtitle.Get(lc), 12, 0.022f, 0.854f, 0.205f, 0.902f, "0.58 0.58 0.55 1");
+            AddLabel(ui, win, _config.BrandSubtitle.Get(lc), 12, 0.022f, 0.848f, 0.205f, 0.902f, "0.58 0.58 0.55 1");
             AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.022f, 0.842f, 0.193f, 0.844f);
 
             for (var i = 0; i < sections.Count; i++)
@@ -647,6 +642,7 @@ namespace Oxide.Plugins
                 topRowY = 0.376f;
             }
 
+            int bodySize = lc == "ru" ? 12 : 13;
             for (var i = 0; i < page.Blocks.Count; i++)
             {
                 var col = i % 2;
@@ -656,7 +652,7 @@ namespace Oxide.Plugins
                 var card = AddPanel(ui, win, "0.155 0.155 0.145 0.94", x, y, x + 0.355f, y + cardHeight);
                 AddPanel(ui, card, "0.80 0.60 0.26 1", 0f, 0f, 0.009f, 1f);
                 AddLabel(ui, card, page.Blocks[i].Heading.Get(lc), 15, 0.052f, 0.75f, 0.948f, 0.93f, "0.95 0.84 0.56 1");
-                AddLabel(ui, card, page.Blocks[i].Body.Get(lc), 13, 0.052f, 0.06f, 0.948f, 0.72f, "0.84 0.83 0.80 1");
+                AddLabel(ui, card, page.Blocks[i].Body.Get(lc), bodySize, 0.052f, 0.06f, 0.948f, 0.72f, "0.84 0.83 0.80 1");
             }
 
             // Bottom hint strip

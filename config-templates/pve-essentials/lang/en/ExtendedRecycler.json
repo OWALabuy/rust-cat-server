@@ -1,15 +1,17 @@
 {
   "Name": "Recycler",
   "Pickup": "Recycler picked up.",
-  "Receive": "Recycler added to your inventory.",
+  "Receive": "Recycler issued.",
   "Disabled": "Recycler pickup is disabled.",
   "Build": "You need building privilege here.",
   "Damaged": "Recently damaged. Wait 30s before picking up.",
   "NoCraft": "Recycler crafting is off. Buy one in /shop.",
   "Owner": "Only the owner or teammates can pick this up.",
-  "Craft": "Missing resources:\n{0}",
+  "Craft": "Not enough materials. Required for crafting:\n{0}",
   "Permission": "No permission.",
   "Claimed": "Recycler claimed. Remaining allowance: {0}.",
   "LimitExceeded": "Crafting limit reached.",
-  "Balance": "Remaining allowance: {0}."
+  "Balance": "Remaining allowance: {0}.",
+  "Unlimited": "Unlimited",
+  "OwnerOnly": "Only the owner can pick this up."
 }

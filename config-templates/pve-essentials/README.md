@@ -2,10 +2,10 @@
 
 对应 [服务器基础配置](../../docs/ops/server-setup.md)。这是无凭据配置样例，不要直接覆盖运行配置。
 
-- 五个 JSON 对应 `carbon/configs/` 中同名文件。
-- `lang/` 对应 `carbon/lang/`；中文资源适配 `zh` 和 `zh-CN`。
+- `ExtendedRecycler`、`FarmTools`、`NTeleportation`、`RestoreUponDeath` 对应 `carbon/configs/` 中同名配置。
+- `lang/` 对应 `carbon/lang/`。中文分 `zh` 和 `zh-CN`，俄语包位于 `lang/ru/`，覆盖 Backpacks、ExtendedRecycler、FarmTools 和 RaidableBases（NTeleportation 已自带完整原版俄语包）。
 - ExtendedRecycler 的队友开关仅在仓库适配版中有效，官方原版不包含它。
-- ServerInfo 是中英说明页，具体数值若调整，应同步更新说明文字。
+- 本目录的 `ServerInfo.json` 仅供比对旧 `Tabs` 格式。现用三语手册请合并 [GuideSections 模板](../server-info/ServerInfo.json)，沿用旧配置无法展示这些页面。
 - 权限须按安装记录单独配置；这些 JSON 不包含权限数据库、玩家库存或账号标识。
 
 ## 普通铁路车厢伤害（2026-10-03）

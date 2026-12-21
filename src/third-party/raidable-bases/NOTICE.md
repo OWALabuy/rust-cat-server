@@ -23,3 +23,5 @@
 2026-11-06：Rust 更新移除了旧树附属物字段和 SAM 目标列表位置。局部复用 [uMod 上游3.2.4](https://umod.org/plugins/raidable-bases) 的 `RespawnInfo` 与 `HandleHiveAt`，记录树附属物数组、实际存活附属物及原生成概率，恢复后保留原配表；蜂巢按当前树的附属物集合匹配，只处理关联蜂巢，保留未关联蜂巢。SAM 改读 `SamSite.serverTargets`，保留既有范围、归属与防御模式过滤。不整体升级上游，不移除本服 Kitty bridge；代码继续沿用 GPL-3.0-or-later。上游原件及部署哈希见 [更新清单](../../../manifests/update-2026-11-06.json)。
 
 2026-12-04：本服独立适配 Rust build27133316 移除的 `ConVar.AI.useUnityNavmesh`，删除旧 Unity 导航分支及其专用目标方法，沿用已有 RustNavigation/RustNavAgent 的采样、目标设置和地图重建路径。蓝图物品通过 `ItemManager.FindItemDefinition("blueprintbase")` 获取，替代已移除的 Workbench 接口；原版旧方法内部也是该物品定义查找。保持 Kitty bridge、奖励和 PVE 规则；不是整体上游升级。新版真实 DLL 编译和代码路径检查已进行，NPC 寻路、生成与蓝图奖励仍待开服实测。
+
+本服语言适配使用请求者的语言回复命令，归一俄语地区码，补登记缺失的公告、拒绝原因和 HUD 倒计时键，并修正两处默认颜色标签。共享 Kitty 标记使用中英俄三语归属标签与国际分钟单位 `m`。方位按收件人显示。Kitty 公告和附近基地提示通过 `GetKittyRaidLabel` 读取实际档位，管理员绘图仍保留模板名。俄语词条见 [ru/RaidableBases.json](../../../config-templates/pve-essentials/lang/ru/RaidableBases.json)。不改变归属、进入条件、奖励或伤害规则。

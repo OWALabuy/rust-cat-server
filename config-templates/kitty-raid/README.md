@@ -31,7 +31,7 @@
 
 2026-09-26：简单 `kitty_easy` 与中等 `kitty_medium` profile 的 `Arena Walls.Enabled=false`，新生成基地不再额外围一圈石墙；困难保留。此项不移除模板本身的墙，也不回溯删除已经生成的墙。
 
-地图标记固定采用 `Public PVE / Private PVE` 与 `Easy / Medium / Hard` 英文文字；有主时显示原名，无主公共基地显示 `Unclaimed`，剩余时间显示 `Xm left`。沿用原生 `Show Owners Name on Map Marker` 和 profile 的 `Hide Despawn Time On Map Marker (PVE/PVP)` 开关。公共未认领 45 分钟到期无掉落清理，冰箱等 IO 容器也清空；倒计时取实际最早清理期限，每 5 秒刷新。
+地图标记由所有玩家共享。英文前缀 `Public PVE / Private PVE` 和 `Easy / Medium / Hard` 后附俄语 `Публичный рейд / Частный рейд` 和对应难度 `Лёгкий / Обычный / Сложный`。若自定义难度缺少俄语译名，或组合名称超过接口限制的 64 个字符，沿用原英文名称。有主时显示原名，无主公共基地显示 `Unclaimed / Свободна`，剩余时间显示 `X min/мин`。沿用原生 `Show Owners Name on Map Marker` 和 profile 的 `Hide Despawn Time On Map Marker (PVE/PVP)` 开关。公共未认领 45 分钟到期无掉落清理，冰箱等 IO 容器也清空；倒计时取实际最早清理期限，每 5 秒刷新。
 
 ## 守卫死亡奖池（2026-09-26）
 

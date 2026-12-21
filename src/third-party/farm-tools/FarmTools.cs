@@ -27,8 +27,19 @@ namespace Oxide.Plugins
         private const string PERM_PLANT_ALL = "farmtools.plant.all";
         private const string PERM_GENES = "farmtools.genes";
 
+        private string PlayerLanguage(BasePlayer player)
+        {
+            string code = lang.GetLanguage(player.UserIDString) ?? "en";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
+            return code;
+        }
+
+        private string Localized(BasePlayer player, string key) =>
+            lang.GetMessageByLanguage(key, this, PlayerLanguage(player));
+
         private void SendChatMsg(BasePlayer pl, string msg, string prefix = null) =>
-            _rustPlayer.Message(pl, msg, prefix != null ? prefix : lang.GetMessage("ChatPrefix", this, pl.UserIDString), Convert.ToUInt64(_config.chatIconID), Array.Empty<object>());
+            _rustPlayer.Message(pl, msg, prefix != null ? prefix : Localized(pl, "ChatPrefix"), Convert.ToUInt64(_config.chatIconID), Array.Empty<object>());
 
         private void Init()
         {
@@ -42,21 +53,21 @@ namespace Oxide.Plugins
         private void ShowHelp(BasePlayer pl, bool bindings = false)
         {
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine(lang.GetMessage("HelpTitle", this, pl.UserIDString));
-            sb.AppendLine(lang.GetMessage(bindings ? "HelpBindings" : "Help", this, pl.UserIDString));
-            sb.AppendLine(lang.GetMessage(bindings ? "HelpCloneBind" : "HelpClone", this, pl.UserIDString));
+            sb.AppendLine(Localized(pl, "HelpTitle"));
+            sb.AppendLine(Localized(pl, bindings ? "HelpBindings" : "Help"));
+            sb.AppendLine(Localized(pl, bindings ? "HelpCloneBind" : "HelpClone"));
 
             if (permission.UserHasPermission(pl.UserIDString, PERM_CLONE_ALL))
-                sb.AppendLine(lang.GetMessage(bindings ? "HelpCloneAllBind" : "HelpCloneAll", this, pl.UserIDString));
+                sb.AppendLine(Localized(pl, bindings ? "HelpCloneAllBind" : "HelpCloneAll"));
 
             if (permission.UserHasPermission(pl.UserIDString, PERM_HARVEST_ALL))
-                sb.AppendLine(lang.GetMessage(bindings ? "HelpHarvestAllBind" : "HelpHarvestAll", this, pl.UserIDString));
+                sb.AppendLine(Localized(pl, bindings ? "HelpHarvestAllBind" : "HelpHarvestAll"));
 
             if (permission.UserHasPermission(pl.UserIDString, PERM_PLANT_ALL))
-                sb.AppendLine(lang.GetMessage(bindings ? "HelpPlantAllBind" : "HelpPlantAll", this, pl.UserIDString));
+                sb.AppendLine(Localized(pl, bindings ? "HelpPlantAllBind" : "HelpPlantAll"));
 
             if (permission.UserHasPermission(pl.UserIDString, PERM_GENES))
-                sb.AppendLine(lang.GetMessage(bindings ? "HelpGenesBind" : "HelpGenes", this, pl.UserIDString));
+                sb.AppendLine(Localized(pl, bindings ? "HelpGenesBind" : "HelpGenes"));
 
             SendChatMsg(pl, sb.ToString(), "");
         }
@@ -81,7 +92,7 @@ namespace Oxide.Plugins
 
             if (!player.HasPermission(PERM_CLONE))
             {
-                SendChatMsg(pl, string.Format(lang.GetMessage("NoPerms", this, pl.UserIDString), command));
+                SendChatMsg(pl, string.Format(Localized(pl, "NoPerms"), command));
                 return;
             }
 
@@ -113,7 +124,7 @@ namespace Oxide.Plugins
 
             if (!player.HasPermission(PERM_CLONE_ALL))
             {
-                SendChatMsg(pl, string.Format(lang.GetMessage("NoPerms", this, pl.UserIDString), command));
+                SendChatMsg(pl, string.Format(Localized(pl, "NoPerms"), command));
                 return;
             }
 
@@ -140,7 +151,7 @@ namespace Oxide.Plugins
 
             if (!player.HasPermission(PERM_HARVEST_ALL))
             {
-                SendChatMsg(pl, string.Format(lang.GetMessage("NoPerms", this, pl.UserIDString), command));
+                SendChatMsg(pl, string.Format(Localized(pl, "NoPerms"), command));
                 return;
             }
 
@@ -171,7 +182,7 @@ namespace Oxide.Plugins
 
             if (!player.HasPermission(PERM_PLANT_ALL))
             {
-                SendChatMsg(pl, string.Format(lang.GetMessage("NoPerms", this, pl.UserIDString), command));
+                SendChatMsg(pl, string.Format(Localized(pl, "NoPerms"), command));
                 return;
             }
 
@@ -237,7 +248,7 @@ namespace Oxide.Plugins
 
             if (!player.HasPermission(PERM_GENES))
             {
-                SendChatMsg(pl, string.Format(lang.GetMessage("NoPerms", this, pl.UserIDString), command));
+                SendChatMsg(pl, string.Format(Localized(pl, "NoPerms"), command));
                 return;
             }
 
@@ -273,7 +284,7 @@ namespace Oxide.Plugins
                     }
                 }
 
-                GiveGenesNote(pl, genes, lang.GetMessage("PlanterGenes", this, pl.UserIDString));
+                GiveGenesNote(pl, genes, Localized(pl, "PlanterGenes"));
                 return;
             }
 
@@ -305,11 +316,11 @@ namespace Oxide.Plugins
                     }
                 }
 
-                GiveGenesNote(pl, genes, lang.GetMessage("ContainerGenes", this, pl.UserIDString));
+                GiveGenesNote(pl, genes, Localized(pl, "ContainerGenes"));
                 return;
             }
 
-            SendChatMsg(pl, lang.GetMessage("InvalidGeneEntity", this, pl.UserIDString));
+            SendChatMsg(pl, Localized(pl, "InvalidGeneEntity"));
         }
         #endregion
 
@@ -341,7 +352,7 @@ namespace Oxide.Plugins
         {
             if (_cooldown.ContainsKey(pl.userID) && Time.realtimeSinceStartup < _cooldown[pl.userID])
             {
-                SendChatMsg(pl, string.Format(lang.GetMessage("CommandCooldown", this, pl.UserIDString), Math.Ceiling(_cooldown[pl.userID] - Time.realtimeSinceStartup)));
+                SendChatMsg(pl, string.Format(Localized(pl, "CommandCooldown"), Math.Ceiling(_cooldown[pl.userID] - Time.realtimeSinceStartup)));
                 return true;
             }
             return false;
@@ -351,7 +362,7 @@ namespace Oxide.Plugins
         {
             if (genes.Count < 1)
             {
-                SendChatMsg(pl, lang.GetMessage("InvalidGeneEntity", this, pl.UserIDString));
+                SendChatMsg(pl, Localized(pl, "InvalidGeneEntity"));
                 return;
             }
 
@@ -371,7 +382,7 @@ namespace Oxide.Plugins
                 pl.ConsoleMessage(item.text);
 
             pl.GiveItem(item, BaseEntity.GiveItemReason.PickedUp);
-            SendChatMsg(pl, lang.GetMessage("GeneNote", this, pl.UserIDString));
+            SendChatMsg(pl, Localized(pl, "GeneNote"));
             _cooldown[pl.userID] = Time.realtimeSinceStartup + _config.geneCooldown;
         }
 

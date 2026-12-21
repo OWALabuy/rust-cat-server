@@ -264,6 +264,7 @@ namespace Oxide.Plugins
                 ["Tier.medium"] = "Medium",
                 ["Tier.hard"] = "Hard",
                 ["Tier.elite"] = "Elite",
+                ["SignalBanner"] = "Bradley Signal - {0}",
                 ["PendingLogin"] = "You have {0} refunded Bradley signal(s) waiting. Run /tank refund.",
                 ["NoActive"] = "No active Bradley challenge to leave.",
                 ["StatusReady"] = "ready",
@@ -313,6 +314,7 @@ namespace Oxide.Plugins
                 ["Tier.medium"] = "中等",
                 ["Tier.hard"] = "困难",
                 ["Tier.elite"] = "精英",
+                ["SignalBanner"] = "坦克烟 - {0}",
                 ["PendingLogin"] = "你有 {0} 枚退还的坦克烟待领，输 /tank refund 领取。",
                 ["NoActive"] = "你当前没有进行中的坦克挑战。",
                 ["StatusReady"] = "可叫",
@@ -364,35 +366,36 @@ namespace Oxide.Plugins
                 ["Tier.medium"] = "Средний",
                 ["Tier.hard"] = "Сложный",
                 ["Tier.elite"] = "Элитный",
-                ["PendingLogin"] = "У вас есть невыданные возвращённые сигналы Брэдли ({0} шт.). Введите /tank refund.",
-                ["NoActive"] = "У вас нет активного испытания Брэдли.",
-                ["StatusReady"] = "готов",
-                ["StatusCooldown"] = "кд {0} мин",
+                ["SignalBanner"] = "Сигнал Брэдли [{0}]",
+                ["PendingLogin"] = "Сигналов Брэдли к возврату: {0}. Для получения введите /tank refund.",
+                ["NoActive"] = "У вас сейчас нет боя с Брэдли.",
+                ["StatusReady"] = "без КД",
+                ["StatusCooldown"] = "КД {0} мин",
                 ["StatusSep"] = ", ",
-                ["StatusPending"] = " | Возврат сигналов: {0} (/tank refund)",
-                ["StatusLine"] = "Брэдли (активно {0}/{1}) | {2} | /tank leave — прервать{3}",
-                ["SummonRejected"] = "Не удалось вызвать Брэдли (сигнал возвращён): {0}.",
-                ["ErrClosed"] = "ивент сейчас закрыт",
-                ["ErrPlayerState"] = "нужно быть живым и в боеспособном состоянии",
-                ["ErrSafeZone"] = "нельзя вызывать в безопасной зоне",
+                ["StatusPending"] = " | Сигналов к возврату: {0} (/tank refund)",
+                ["StatusLine"] = "Брэдли (боёв: {0}/{1}) | {2} | /tank leave — признать поражение без возврата сигнала{3}",
+                ["SummonRejected"] = "Брэдли не вызван: {0}. Возврат сигнала оформлен. Если сигнала нет в инвентаре, введите /tank refund.",
+                ["ErrClosed"] = "учения временно приостановлены",
+                ["ErrPlayerState"] = "сначала проснитесь или возродитесь",
+                ["ErrSafeZone"] = "выйдите из безопасной зоны",
                 ["ErrAlreadyActive"] = "у вас уже идёт бой с Брэдли",
                 ["ErrServerCap"] = "достигнут лимит Брэдли на сервере ({0})",
-                ["ErrCooldown"] = "уровень на перезарядке (осталось ~{0} мин)",
+                ["ErrCooldown"] = "повторите вызов на этом уровне примерно через {0} мин",
                 ["ErrTooClose"] = "слишком близко к другому бою с Брэдли (нужно минимум {0} м)",
-                ["ErrTerrain"] = "рельеф слишком неровный для сброса — отойдите на ровную площадку",
-                ["PlaneFailed"] = "Не удалось создать транспортный самолёт. Сигнал возвращён.",
-                ["PlaneInbound"] = "<color=#F28C52>[Министерство мира]</color> Борт с бронецелью ({0}) уже в пути — сброс Брэдли примерно через {1} с, награда: {2} ящ.",
-                ["TankLanded"] = "<color=#F28C52>[Министерство мира]</color> {0} Брэдли высадился. Начинаем боевое умиротворение.",
-                ["TankDestroyed"] = "<color=#F28C52>[Министерство мира]</color> Целевой Брэдли умиротворён в металлолом! Ящики открыты — {0} уцелевших охранников идут в контратаку.",
-                ["RefundNote"] = " (сигнал возвращён, перезарядка сброшена)",
-                ["BattleEnded"] = "<color=#F28C52>[Министерство мира]</color> Учения Брэдли ({0}) переданы в архив: {1}{2}.",
+                ["ErrTerrain"] = "здесь некуда сбросить Брэдли — найдите ровную площадку",
+                ["PlaneFailed"] = "Транспортный самолёт не вылетел. Возврат сигнала оформлен. Если сигнала нет в инвентаре, введите /tank refund.",
+                ["PlaneInbound"] = "<color=#F28C52>[Министерство мира]</color> Борт с учебной мишенью в пути! Брэдли [{0}] сбросят поблизости примерно через {1} с. За уничтожение положено ящиков: {2}.",
+                ["TankLanded"] = "<color=#F28C52>[Министерство мира]</color> Брэдли [{0}] приземлился. Миротворческие учения с боевой стрельбой начинаются.",
+                ["TankDestroyed"] = "<color=#F28C52>[Министерство мира]</color> Брэдли умиротворён до состояния металлолома! Ящики разблокированы. Охрана контратакует. Численность — {0}.",
+                ["RefundNote"] = " (КД сброшен. Если сигнала нет в инвентаре, введите /tank refund)",
+                ["BattleEnded"] = "<color=#F28C52>[Министерство мира]</color> Отчёт об учениях с Брэдли [{0}] сдан в архив: {1}{2}.",
                 ["EndWipe"] = "вайп карты",
-                ["EndReload"] = "перезагрузка плагина",
-                ["EndLeave"] = "прервано игроком",
-                ["EndAdmin"] = "очищено администрацией",
+                ["EndReload"] = "перезапуск события",
+                ["EndLeave"] = "поражение признано добровольно",
+                ["EndAdmin"] = "учения прекращены администрацией",
                 ["EndSpawnFailed"] = "не удалось создать Брэдли",
-                ["EndTimeout"] = "достигнут 1-часовой лимит",
-                ["EndAbandoned"] = "команда покинула зону более чем на 5 мин",
+                ["EndTimeout"] = "истёк отведённый на бой час",
+                ["EndAbandoned"] = "вся команда находилась вне зоны боя более 5 мин",
                 ["EndDropTimeout"] = "превышено время сброса",
                 ["EndDropLost"] = "Брэдли потерян во время сброса",
                 ["EndLandingTimeout"] = "превышено время приземления",
@@ -400,18 +403,20 @@ namespace Oxide.Plugins
                 ["EndOutOfBounds"] = "Брэдли перевернулся или покинул зону",
                 ["EndStuck"] = "Брэдли застрял",
                 ["EndComplete"] = "все враги уничтожены",
-                ["EndNoGuards"] = "Брэдли уничтожен (без подкрепления охраны)",
-                ["RefundNone"] = "Нет возвращённых сигналов Брэдли.",
+                ["EndNoGuards"] = "Брэдли уничтожен, подкрепление не прибыло",
+                ["RefundNone"] = "Нет сигналов Брэдли к возврату.",
                 ["RefundBagFull"] = "Инвентарь полон. Освободите слот и введите /tank refund.",
-                ["RefundPartial"] = "Получено сигналов: {0}; ещё {1} на хранении (инвентарь полон).",
-                ["RefundAll"] = "Получены все возвращённые сигналы Брэдли: {0}."
+                ["RefundPartial"] = "Получено сигналов: {0}. В запасе: {1}. Освободите место и снова введите /tank refund.",
+                ["RefundAll"] = "Все сигналы Брэдли возвращены. Получено: {0}."
             };
             lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string fmt = lang.GetMessage(key, this, player?.UserIDString);
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            string fmt = lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 
@@ -2179,12 +2184,15 @@ namespace Oxide.Plugins
                 || (wearBackpack != null && wearBackpack.itemList.Count < wearBackpack.capacity);
         }
 
-        private static bool TryGiveSignalToPlayer(BasePlayer player, Item item)
+        private bool TryGiveSignalToPlayer(BasePlayer player, Item item)
         {
             if (player?.inventory == null || item == null) return false;
             int itemId = item.info?.itemid ?? 0;
             int amt = item.amount;
-            string name = item.name ?? string.Empty;
+            // Do not rename the actual signal: the shop matches the original item.
+            string name = skinToTier.TryGetValue(item.skin, out string key)
+                ? Msg(player, "SignalBanner", TierLabel(player, key))
+                : item.name ?? string.Empty;
 
             bool stored = player.inventory.GiveItem(item);
             if (!stored && !item.IsRemoved() && item.amount > 0)

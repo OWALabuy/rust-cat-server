@@ -359,6 +359,8 @@ namespace Oxide.Plugins
                 ["UiBtnLocked"] = "NEED PREV",
                 ["UiBtnToggleOn"] = "ON",
                 ["UiBtnToggleOff"] = "OFF",
+                ["UiBtnAutoOn"] = "AUTO ON",
+                ["UiBtnAutoOff"] = "AUTO OFF",
                 ["UiBtnBurstOn"] = "BURST ON",
                 ["UiBtnBurstOff"] = "SINGLE",
                 ["UiBtnWear"] = "WEAR",
@@ -403,7 +405,7 @@ namespace Oxide.Plugins
                 ["Item.title_shareholder.Name"] = "Title: Park Shareholder",
                 ["Item.title_shareholder.Desc"] = "Permanent gold chat title [Park Shareholder] + server announcement.",
                 ["Item.title_patron.Name"] = "Title: Chief Cat Patron",
-                ["Item.title_patron.Desc"] = "Permanent crimson title [Chief Cat Patron] + login welcome broadcast.",
+                ["Item.title_patron.Desc"] = "Permanent crimson title [Chief Cat Patron] + login welcome broadcast ({0}s cooldown).",
 
                 ["Title.title_decent"] = "Decent Citizen",
                 ["Title.title_shareholder"] = "Park Shareholder",
@@ -463,6 +465,8 @@ namespace Oxide.Plugins
                 ["UiBtnLocked"] = "需前置",
                 ["UiBtnToggleOn"] = "已开启",
                 ["UiBtnToggleOff"] = "已关闭",
+                ["UiBtnAutoOn"] = "自动亮灯",
+                ["UiBtnAutoOff"] = "关闭自动",
                 ["UiBtnBurstOn"] = "连发开",
                 ["UiBtnBurstOff"] = "单发模式",
                 ["UiBtnWear"] = "佩戴",
@@ -507,7 +511,7 @@ namespace Oxide.Plugins
                 ["Item.title_shareholder.Name"] = "爵位：[园区大股东]",
                 ["Item.title_shareholder.Desc"] = "跨档永久鎏金色头衔，购得时真理部全服红字通报表扬。",
                 ["Item.title_patron.Name"] = "爵位：[大猫首席金主]",
-                ["Item.title_patron.Desc"] = "跨档永久紫红尊贵头衔 + 每次上线全服专属迎宾播报。",
+                ["Item.title_patron.Desc"] = "跨档永久紫红尊贵头衔 + 上线全服专属迎宾播报（冷却 {0} 秒）。",
 
                 ["Title.title_decent"] = "体面公民",
                 ["Title.title_shareholder"] = "园区大股东",
@@ -554,118 +558,134 @@ namespace Oxide.Plugins
                 ["UiTitle"] = "МИНИСТЕРСТВО ИЗОБИЛИЯ · БЮРО ПРИВИЛЕГИЙ",
                 ["UiSubtitle"] = "Все жители равны, но те, кто платит Котокоинами, равнее других.",
                 ["UiBalance"] = "Котокоины: {0}",
-                ["UiOwnedCount"] = "Пост. {0} | Вайп {1}",
+                ["UiOwnedCount"] = "Навсегда: {0} | На вайп: {1}",
                 ["UiClose"] = "ЗАКРЫТЬ",
                 ["UiTabCombat"] = "ВООРУЖЕНИЕ",
-                ["UiTabPortable"] = "С СОБОЙ",
+                ["UiTabPortable"] = "ПОД РУКОЙ",
                 ["UiTabHome"] = "ДОМ И БАЗА",
                 ["UiTabTitles"] = "ТИТУЛЫ",
-                ["UiBtnWipe"] = "ВАЙП · {0}",
-                ["UiBtnPerm"] = "ПОСТ. · {0}",
-                ["UiBtnUpgradePerm"] = "ДО ПОСТ. · {0}",
-                ["UiBtnOwnedPerm"] = "ПОСТОЯННО",
+                ["UiBtnWipe"] = "НА ВАЙП · {0}",
+                ["UiBtnPerm"] = "НАВСЕГДА · {0}",
+                ["UiBtnUpgradePerm"] = "ДОПЛАТА · {0}",
+                ["UiBtnOwnedPerm"] = "КУПЛЕНО НАВСЕГДА",
                 ["UiBtnLocked"] = "НУЖЕН ПРЕД.",
                 ["UiBtnToggleOn"] = "ВКЛ",
                 ["UiBtnToggleOff"] = "ВЫКЛ",
-                ["UiBtnBurstOn"] = "ЗАЛП ВКЛ",
-                ["UiBtnBurstOff"] = "ОДИНОЧН.",
+                ["UiBtnAutoOn"] = "АВТО: ВКЛ",
+                ["UiBtnAutoOff"] = "АВТО: ВЫКЛ",
+                ["UiBtnBurstOn"] = "ЗАЛП",
+                ["UiBtnBurstOff"] = "ОДИНОЧНЫЙ",
                 ["UiBtnWear"] = "НАДЕТЬ",
-                ["UiBtnWearing"] = "НАДЕТО",
+                ["UiBtnWearing"] = "СКРЫТЬ",
                 ["UiBtnQuickOpen"] = "ОТКРЫТЬ",
-                ["UiBadgeWipe"] = "[ВАЙП]",
-                ["UiBadgePerm"] = "[ПОСТ.]",
-                ["UiFooterHint"] = "Аренда действует до следующего вайпа; при переходе на постоянную в том же вайпе оплачивается только разница.",
+                ["UiBadgeWipe"] = "[ДО ВАЙПА]",
+                ["UiBadgePerm"] = "[НАВСЕГДА]",
+                ["UiFooterHint"] = "Аренда действует до вайпа. Выкупите привилегию до его начала и заплатите только разницу.",
 
-                ["Item.rocket_1.Name"] = "Залп гранатомёта I (2 ракеты)",
-                ["Item.rocket_1.Desc"] = "Магазин +1 и залп из 2 ракет за клик (тратит реальные ракеты; переключается).",
-                ["Item.rocket_2.Name"] = "Залп гранатомёта II (3 ракеты)",
-                ["Item.rocket_2.Desc"] = "Магазин +2 и залп из 3 ракет за клик (все типы ракет).",
-                ["Item.rocket_3.Name"] = "Залп гранатомёта III (4 ракеты)",
+                ["Item.rocket_1.Name"] = "Залп из ракетницы I (2 ракеты)",
+                ["Item.rocket_1.Desc"] = "Магазин +1. В залпе расходуются 2 ракеты. Можно переключиться на одиночные.",
+                ["Item.rocket_2.Name"] = "Залп из ракетницы II (3 ракеты)",
+                ["Item.rocket_2.Desc"] = "Магазин +2. Залп из 3 ракет любого типа.",
+                ["Item.rocket_3.Name"] = "Залп из ракетницы III (4 ракеты)",
                 ["Item.rocket_3.Desc"] = "Магазин +3 и залп из 4 ракет за клик.",
-                ["Item.rocket_4.Name"] = "Залп гранатомёта IV (5 ракет)",
-                ["Item.rocket_4.Desc"] = "Магазин +4 и залп «Катюша» из 5 ракет за клик.",
+                ["Item.rocket_4.Name"] = "Залп из ракетницы IV (5 ракет)",
+                ["Item.rocket_4.Desc"] = "Магазин +4. Залп из 5 ракет за клик. Собственная «Катюша» с одобрения комплекса.",
                 ["Item.portable_recycler.Name"] = "Карманный переработчик (/rec)",
-                ["Item.portable_recycler.Desc"] = "Личный переработчик где угодно (15 с кд в бою; учитывает навык разборки).",
-                ["Item.instant_craft.Name"] = "Мгновенный крафт",
-                ["Item.instant_craft.Desc"] = "Личный крафт завершается за 0 с (переключается; проверяет свободные слоты).",
-                ["Item.portable_repair.Name"] = "Карманный верстак ремонта (/rep)",
-                ["Item.portable_repair.Desc"] = "Ремонт снаряжения где угодно из своих ресурсов (15 с кд в бою).",
+                ["Item.portable_recycler.Desc"] = "Действует «Точная разборка». Остатки вернутся при закрытии. После урона подождите 15 с.",
+                ["Item.instant_craft.Name"] = "Разрешение на мгновенный крафт",
+                ["Item.instant_craft.Desc"] = "Крафт за 0 с. Если не хватит места, заказ уйдёт в обычную очередь. Можно отключить.",
+                ["Item.portable_repair.Name"] = "Карманный ремонтный верстак (/rep)",
+                ["Item.portable_repair.Desc"] = "Ремонт за свои ресурсы со снижением макс. прочности. После урона подождите 15 с.",
                 ["Item.vehicle_no_fuel.Name"] = "Вечный двигатель транспорта",
-                ["Item.vehicle_no_fuel.Desc"] = "Нулевой расход ТНК за рулём вертолётов, лодок и автомобилей.",
-                ["Item.backpack_2.Name"] = "Рюкзак: 2-я страница (96 слотов)",
-                ["Item.backpack_2.Desc"] = "Расширяет виртуальный рюкзак с 48 до 96 слотов.",
-                ["Item.backpack_3.Name"] = "Рюкзак: 3-я страница (144 слота)",
-                ["Item.backpack_3.Desc"] = "Расширяет виртуальный рюкзак с 96 до 144 слотов.",
+                ["Item.vehicle_no_fuel.Desc"] = "Управляйте вертолётом, лодкой или машиной без топлива. Карьерам и генераторам льгота не положена.",
+                ["Item.backpack_2.Name"] = "Рюкзак на 2 страницы (96 слотов)",
+                ["Item.backpack_2.Desc"] = "Виртуальный рюкзак расширяется с 48 до 96 слотов. При аренде — до самого вайпа.",
+                ["Item.backpack_3.Name"] = "Рюкзак на 3 страницы (144 слота)",
+                ["Item.backpack_3.Desc"] = "Виртуальный рюкзак расширяется с 96 до 144 слотов. Мечта любого хомяка.",
                 ["Item.home_vip_1.Name"] = "Телепорт по острову I",
-                ["Item.home_vip_1.Desc"] = "5 домов; быстрее кд/каст /home (90с/3с), /tpr и /outpost /bandit (60с/3с), /tpb (3с).",
+                ["Item.home_vip_1.Desc"] = "/home — 5 точек, КД 90 с. Для /tpr, /outpost, /bandit КД 60 с. Задержка 3 с для всех, включая /tpb.",
                 ["Item.home_vip_2.Name"] = "Телепорт по острову II",
-                ["Item.home_vip_2.Desc"] = "8 домов; быстрее кд/каст /home (20с/1с), /tpr и /outpost /bandit (15с/1с), /tpb (1с).",
+                ["Item.home_vip_2.Desc"] = "/home — 8 точек, КД 20 с. Для /tpr, /outpost, /bandit КД 15 с. Задержка 1 с для всех, включая /tpb.",
                 ["Item.building_wb.Name"] = "Верстак на всю базу",
-                ["Item.building_wb.Desc"] = "Доступ к лучшему верстаку базы в любой точке зоны вашего авторизованного шкафа.",
+                ["Item.building_wb.Desc"] = "Лучший верстак базы доступен во всей зоне шкафа, в котором вы авторизованы.",
                 ["Item.home_lights.Name"] = "Свет без проводов и топлива (/light)",
-                ["Item.home_lights.Desc"] = "Топливные и декор-лампы работают без топлива и проводов (кроме фитоламп).",
+                ["Item.home_lights.Desc"] = "Фонари, пустые камины и костры, декор. Автосвет при установке. Фитолампам нужен ток.",
                 ["Item.remover_vip.Name"] = "Лицензия на снос",
-                ["Item.remover_vip.Desc"] = "RemoverTool: дальность 6 м, кд 5 с, без лимита сносов (своё/команды, защита полных ящиков).",
+                ["Item.remover_vip.Desc"] = "Снос без лимита: 6 м, КД 5 с. Только свои постройки и постройки команды. Ящики опустошите.",
                 ["Item.title_decent.Name"] = "Титул: Порядочный гражданин",
-                ["Item.title_decent.Desc"] = "Постоянный голубой титул в чате [Порядочный гражданин].",
-                ["Item.title_shareholder.Name"] = "Титул: Крупный акционер",
-                ["Item.title_shareholder.Desc"] = "Постоянный золотой титул [Крупный акционер комплекса] + объявление на сервер.",
-                ["Item.title_patron.Name"] = "Титул: Главный меценат Кота",
-                ["Item.title_patron.Desc"] = "Постоянный малиновый титул [Главный меценат Кота] + приветствие при входе.",
+                ["Item.title_decent.Desc"] = "Небесно-голубой титул в чате вместо метки простого жителя. Сохраняется после вайпа.",
+                ["Item.title_shareholder.Name"] = "Титул: Крупный акционер комплекса",
+                ["Item.title_shareholder.Desc"] = "Золотой титул навсегда. Министерство правды объявит о покупке всему серверу.",
+                ["Item.title_patron.Name"] = "Титул: Главный спонсор Большого Кота",
+                ["Item.title_patron.Desc"] = "Малиновый титул навсегда. При входе — приветствие на весь сервер (КД {0} с).",
 
                 ["Title.title_decent"] = "Порядочный гражданин",
                 ["Title.title_shareholder"] = "Крупный акционер комплекса",
-                ["Title.title_patron"] = "Главный меценат Кота",
+                ["Title.title_patron"] = "Главный спонсор Большого Кота",
 
                 ["NoticeDisabled"] = "Бюро привилегий сейчас закрыто.",
-                ["NoticeEconDown"] = "Сервис экономики недоступен.",
+                ["NoticeEconDown"] = "Счёт Котокоинов недоступен. Попробуйте позже.",
                 ["NoticeNotFound"] = "Привилегия не найдена.",
                 ["NoticeAlreadyPerm"] = "Эта привилегия уже принадлежит вам навсегда.",
-                ["NoticeAlreadyWipe"] = "Эта привилегия уже арендована на текущий вайп.",
-                ["NoticePermOnly"] = "Эту позицию можно купить только навсегда.",
+                ["NoticeAlreadyWipe"] = "Привилегия уже арендована до вайпа. Доплатите разницу, чтобы оставить её навсегда.",
+                ["NoticePermOnly"] = "Эту привилегию можно купить только навсегда.",
                 ["NoticeNeedPrereq"] = "Сначала откройте предыдущий уровень: {0}.",
-                ["NoticeNeedPrereqPerm"] = "Для постоянной покупки сначала купите навсегда: {0}.",
-                ["NoticeNoCoins"] = "Нужно {0} Котокоинов (у вас {1}).",
-                ["NoticeBoughtWipe"] = "Арендовано на вайп: {0} (-{1} монет).",
-                ["NoticeBoughtPerm"] = "Куплено навсегда: {0} (-{1} монет).",
+                ["NoticeNeedPrereqPerm"] = "Сначала выкупите предыдущий уровень навсегда: {0}.",
+                ["NoticeNoCoins"] = "Не хватает Котокоинов. Нужно {0}, на счету {1}.",
+                ["NoticeBoughtWipe"] = "Арендовано до вайпа: {0}. Списано Котокоинов: {1}.",
+                ["NoticeBoughtPerm"] = "Куплено навсегда: {0}. Списано Котокоинов: {1}.",
                 ["NoticeToggled"] = "{0}: {1}",
-                ["NoticeTitleWorn"] = "Надет титул: {0}.",
-                ["NoticeTitleHidden"] = "VIP-титул скрыт.",
+                ["NoticeTitleWorn"] = "В чате теперь виден титул [{0}].",
+                ["NoticeTitleHidden"] = "Титул скрыт.",
 
-                ["BroadcastPermanent"] = "<color=#7EC8E3>[Министерство правды]</color> Житель {0} добровольно пожертвовал {1} Котокоинов за постоянный статус [{2}]! Все жители равны, но те, кто платит Котокоинами, равнее других.",
-                ["BroadcastPatronJoin"] = "<color=#E87A90>[Министерство любви]</color> Смирно: Главный меценат Кота {0} прибыл в комплекс. Остальным жителям просьба усерднее бить бочки.",
+                ["BroadcastPermanent"] = "<color=#7EC8E3>[Министерство правды]</color> Поздравляем жителя {0} с бессрочной привилегией «{2}»! В Министерство изобилия добровольно внесено Котокоинов: {1}. Все жители равны, но те, кто платит Котокоинами, равнее других.",
+                ["BroadcastPatronJoin"] = "<color=#E87A90>[Министерство любви]</color> Всем встать! В комплекс с проверкой прибыл Главный спонсор Большого Кота {0}. Остальным жителям предписано бить бочки в ускоренном темпе.",
 
-                ["PortableNoPerm"] = "<color=#F5C97A>[Министерство изобилия]</color> У вас нет этой карманной привилегии. Подробнее: /vip.",
+                ["PortableNoPerm"] = "<color=#F5C97A>[Министерство изобилия]</color> Сначала оформите эту привилегию в /vip.",
                 ["PortableCombatBlock"] = "<color=#F5C97A>[Министерство изобилия]</color> Недавно получен урон. Подождите {0} с.",
                 ["PortableCooldown"] = "<color=#F5C97A>[Министерство изобилия]</color> Подождите {0} с перед повторным открытием.",
-                ["PortableUnavailable"] = "<color=#F5C97A>[Министерство изобилия]</color> Нельзя открыть мёртвым, в транспорте, в воде или в падении.",
-                ["PortableReturned"] = "<color=#F5C97A>[Министерство изобилия]</color> Возвращено {0} оставшихся стаков из карманного верстака.",
-                ["InstantCraftFull"] = "<color=#F5C97A>[Министерство изобилия]</color> Недостаточно свободных слотов для мгновенного крафта; используется обычная очередь.",
+                ["PortableUnavailable"] = "<color=#F5C97A>[Министерство изобилия]</color> Открыть можно на земле, вне транспорта. После гибели возродитесь, после ранения встаньте на ноги.",
+                ["PortableReturned"] = "<color=#F5C97A>[Министерство изобилия]</color> Возвращено стопок предметов: {0}.",
+                ["InstantCraftFull"] = "<color=#F5C97A>[Министерство изобилия]</color> Для мгновенного крафта не хватило места в инвентаре. Заказ отправлен в обычную очередь.",
 
                 ["LightNoPerm"] = "<color=#F5C97A>[Министерство изобилия]</color> Сначала откройте «Свет без проводов и топлива» в /vip.",
-                ["LightNeedAuth"] = "<color=#F5C97A>[Министерство изобилия]</color> Нужна авторизация в шкафу, чтобы переключать бесплатный свет.",
-                ["LightBlockedGrow"] = "<color=#F5C97A>[Министерство изобилия]</color> Лампы для растений (потолочная / люминесцентная) требуют настоящее электричество.",
-                ["LightWired"] = "<color=#F5C97A>[Министерство изобилия]</color> К этой лампе подключены провода; снимите их для беспроводного режима.",
-                ["LightUnsupported"] = "<color=#F5C97A>[Министерство изобилия]</color> Наведите прицел на подходящую декоративную лампу или введите /light all на своей базе.",
-                ["LightToggledOne"] = "<color=#F5C97A>[Министерство изобилия]</color> Декоративная лампа переключена: {0}.",
-                ["LightToggledAll"] = "<color=#F5C97A>[Министерство изобилия]</color> На этой базе переключено декоративных ламп ({0}): {1}.",
-                ["LightOn"] = "ВКЛ",
-                ["LightOff"] = "ВЫКЛ"
+                ["LightNeedAuth"] = "<color=#F5C97A>[Министерство изобилия]</color> Для управления светом нужно быть в зоне своего шкафа и иметь в нём авторизацию.",
+                ["LightBlockedGrow"] = "<color=#F5C97A>[Министерство изобилия]</color> Льготы для растений не предусмотрены. Потолочные светильники, в том числе люминесцентные, подключайте к электросети.",
+                ["LightWired"] = "<color=#F5C97A>[Министерство изобилия]</color> К лампе подключены провода. Сначала отсоедините их.",
+                ["LightUnsupported"] = "<color=#F5C97A>[Министерство изобилия]</color> Наведитесь на подходящий светильник и введите /light. Для всех сразу — /light all на базе. Костры и камины должны быть пустыми.",
+                ["LightToggledOne"] = "<color=#F5C97A>[Министерство изобилия]</color> Освещение: {0}.",
+                ["LightToggledAll"] = "<color=#F5C97A>[Министерство изобилия]</color> Светильников без проводки переключено: {0}. Освещение: {1}.",
+                ["LightOn"] = "всегда включено",
+                ["LightOff"] = "выключено"
             };
             lang.RegisterMessages(ru, this, "ru");
         }
 
-        private string Msg(BasePlayer player, string key, params object[] args)
+        private string PlayerLanguage(string userId)
         {
-            string raw = lang.GetMessage(key, this, player?.UserIDString);
-            if (args == null || args.Length == 0) return raw;
-            try { return string.Format(CultureInfo.InvariantCulture, raw, args); }
-            catch { return raw; }
+            string code = string.IsNullOrEmpty(userId) ? "en" : lang.GetLanguage(userId) ?? "en";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return "zh-CN";
+            return code;
         }
+
+        private string CoinText(BasePlayer player, double amount)
+        {
+            CultureInfo culture = PlayerLanguage(player?.UserIDString) == "ru"
+                ? CultureInfo.GetCultureInfo("ru-RU")
+                : CultureInfo.InvariantCulture;
+            return amount.ToString("0.##", culture);
+        }
+
+        private static string BalanceText(BasePlayer player, double balance) =>
+            Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture);
+
+        private string Msg(BasePlayer player, string key, params object[] args) =>
+            MsgById(player?.UserIDString, key, args);
 
         private string MsgById(string userId, string key, params object[] args)
         {
-            string raw = lang.GetMessage(key, this, userId);
+            string raw = lang.GetMessageByLanguage(key, this, PlayerLanguage(userId));
             if (args == null || args.Length == 0) return raw;
             try { return string.Format(CultureInfo.InvariantCulture, raw, args); }
             catch { return raw; }
@@ -1150,12 +1170,11 @@ namespace Oxide.Plugins
 
         private void BroadcastPermanentPurchase(BasePlayer buyer, PrivilegeItemConfig item, double paidAmount)
         {
-            string paidText = paidAmount.ToString("0.##", CultureInfo.InvariantCulture);
             foreach (BasePlayer p in BasePlayer.activePlayerList)
             {
                 if (p == null || !p.IsConnected) continue;
                 string itemName = Msg(p, "Item." + item.Id + ".Name");
-                SendReply(p, Msg(p, "BroadcastPermanent", buyer.displayName, paidText, itemName));
+                SendReply(p, Msg(p, "BroadcastPermanent", buyer.displayName, CoinText(p, paidAmount), itemName));
             }
         }
 
@@ -2440,8 +2459,8 @@ namespace Oxide.Plugins
                 if (balance + 1e-6 < price)
                 {
                     panelNotices[player.userID] = Msg(player, "NoticeNoCoins",
-                        price.ToString("0.##", CultureInfo.InvariantCulture),
-                        Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture));
+                        CoinText(player, price),
+                        BalanceText(player, balance));
                     return;
                 }
 
@@ -2449,8 +2468,8 @@ namespace Oxide.Plugins
                 if (!withdrawn)
                 {
                     panelNotices[player.userID] = Msg(player, "NoticeNoCoins",
-                        price.ToString("0.##", CultureInfo.InvariantCulture),
-                        Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture));
+                        CoinText(player, price),
+                        BalanceText(player, balance));
                     return;
                 }
             }
@@ -2477,7 +2496,7 @@ namespace Oxide.Plugins
             SyncHeldRocketLauncher(player);
 
             string itemName = Msg(player, "Item." + item.Id + ".Name");
-            string priceStr = price.ToString("0.##", CultureInfo.InvariantCulture);
+            string priceStr = CoinText(player, price);
             panelNotices[player.userID] = Msg(player, permanent ? "NoticeBoughtPerm" : "NoticeBoughtWipe", itemName, priceStr);
 
             if (permanent && item.BroadcastOnPermanent)
@@ -2505,7 +2524,13 @@ namespace Oxide.Plugins
 
             panelNotices[player.userID] = Msg(player, "NoticeToggled",
                 Msg(player, "Item." + itemId + ".Name"),
-                Msg(player, next ? "UiBtnToggleOn" : "UiBtnToggleOff"));
+                ToggleLabel(player, toggleKey, next));
+        }
+
+        private string ToggleLabel(BasePlayer player, string key, bool on)
+        {
+            if (key == ToggleAutoLights) return Msg(player, on ? "UiBtnAutoOn" : "UiBtnAutoOff");
+            return Msg(player, on ? "UiBtnToggleOn" : "UiBtnToggleOff");
         }
 
         private void HandleWearTitle(BasePlayer player, string titleId)
@@ -2745,7 +2770,7 @@ namespace Oxide.Plugins
 
             PlayerPrivilegeData prof = GetOrCreateProfile(player.userID, player.displayName);
             double balance = QueryCoinBalance(player.userID);
-            string balStr = Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture);
+            string balStr = BalanceText(player, balance);
 
             var ui = new CuiElementContainer();
 
@@ -2919,7 +2944,10 @@ namespace Oxide.Plugins
 
             string badge = hasPerm ? "  " + Msg(player, "UiBadgePerm") : (hasWipe ? "  " + Msg(player, "UiBadgeWipe") : string.Empty);
             string nameText = Msg(player, "Item." + item.Id + ".Name") + badge;
-            string descText = Msg(player, "Item." + item.Id + ".Desc");
+            string descKey = "Item." + item.Id + ".Desc";
+            string descText = item.Id == PrivTitlePatron
+                ? Msg(player, descKey, settings.PatronJoinBroadcastCooldownSeconds)
+                : Msg(player, descKey);
 
             ui.Add(new CuiLabel
             {
@@ -2958,7 +2986,7 @@ namespace Oxide.Plugins
                 {
                     bool on = IsToggleEnabled(player.userID, ToggleAutoLights, true);
                     AddRowButton(ui, rowName, 0.61f, 0.71f, "catvip.ui toggle " + ToggleAutoLights + " " + PrivHomeLights,
-                        Msg(player, on ? "UiBtnToggleOn" : "UiBtnToggleOff"), on ? ColorGreen : ColorBtnMuted, on ? ColorGreenText : ColorMuted);
+                        ToggleLabel(player, ToggleAutoLights, on), on ? ColorGreen : ColorBtnMuted, on ? ColorGreenText : ColorMuted);
                 }
                 else if (item.Id == PrivPortableRecycler)
                 {
@@ -2990,7 +3018,7 @@ namespace Oxide.Plugins
                 else
                 {
                     AddRowButton(ui, rowName, 0.73f, 0.985f, "catvip.ui buy " + item.Id + " perm",
-                        Msg(player, "UiBtnPerm", item.PermPrice.ToString("0.##", CultureInfo.InvariantCulture)),
+                        Msg(player, "UiBtnPerm", CoinText(player, item.PermPrice)),
                         ColorGold, ColorGoldText);
                 }
                 return;
@@ -3019,7 +3047,7 @@ namespace Oxide.Plugins
                 else
                 {
                     AddRowButton(ui, rowName, 0.725f, 0.850f, "catvip.ui buy " + item.Id + " wipe",
-                        Msg(player, "UiBtnWipe", item.WipePrice.ToString("0.##", CultureInfo.InvariantCulture)),
+                        Msg(player, "UiBtnWipe", CoinText(player, item.WipePrice)),
                         ColorGreen, ColorGreenText);
                 }
             }
@@ -3034,8 +3062,8 @@ namespace Oxide.Plugins
             else
             {
                 string permLabel = hasWipe && settings.AllowSameWipeUpgradeToPermanent
-                    ? Msg(player, "UiBtnUpgradePerm", permCost.ToString("0.##", CultureInfo.InvariantCulture))
-                    : Msg(player, "UiBtnPerm", permCost.ToString("0.##", CultureInfo.InvariantCulture));
+                    ? Msg(player, "UiBtnUpgradePerm", CoinText(player, permCost))
+                    : Msg(player, "UiBtnPerm", CoinText(player, permCost));
                 AddRowButton(ui, rowName, 0.856f, 0.985f, "catvip.ui buy " + item.Id + " perm",
                     permLabel, ColorGold, ColorGoldText);
             }

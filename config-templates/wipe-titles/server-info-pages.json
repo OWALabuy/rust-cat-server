@@ -2,9 +2,9 @@
   "中文": {
     "TextLines": [
       "<color=#F5C97A>本档统计与称号  /stats</color>",
-      "查看个人统计、我的称号、本档排行、在线时长与历届荣誉，可切换中英文。",
+      "查看个人统计、我的称号、本档排行、在线时长与历届荣誉，可切换中英俄三语。",
       "打猎、刨桶、采矿、伐木和种田，共 12 项冠军称号。",
-      "例如：野猪之王、刨桶之王、大麻大亨。",
+      "例如：清猪专员、拆桶劳模、纤维专员。",
       "达到起榜门槛后，单项第一持有称号；同分先达到者优先。",
       "可持有多个称号，在“我的称号”中选择佩戴一个或隐藏。",
       "被超越后称号转交新冠军；称号仅作展示，没有属性加成。",
@@ -17,15 +17,30 @@
   "English": {
     "TextLines": [
       "<color=#F5C97A>Wipe statistics and titles  /stats</color>",
-      "View your stats, titles, rankings, playtime and past champions. Chinese / EN supported.",
+      "View your stats, titles, rankings, playtime and past champions. Choose Chinese, English or Russian.",
       "Hunt, break barrels, gather and farm to compete for 12 champion titles.",
-      "Examples: Boar King, Barrel King and Hemp Baron.",
+      "Examples: Boar Pacifier, Model Barrel Smasher and Fiber Commissioner.",
       "Reach the minimum and lead a category. First to reach a tied score wins.",
       "Own multiple titles; equip one or hide it in My titles.",
       "Overtaken champions lose the title. Titles are cosmetic only.",
-      "A new map wipe resets stats and equipment; 12 past wipes are kept.",
+      "A map wipe resets your wipe stats and equipped title. The archive covers 12 past wipes.",
       "Counting starts at launch. Admins and excluded test accounts do not score.",
       "<color=#F5C97A>Type /stats in chat to open the panel.</color>"
+    ],
+    "ImageSettings": []
+  },
+  "Русский": {
+    "TextLines": [
+      "<color=#F5C97A>Статистика и звания за вайп  /stats</color>",
+      "Статистика, звания, рейтинг, время в игре и зал славы. Языки: русский, китайский и английский.",
+      "За охоту, разбитые бочки, добычу руды, рубку леса и фермерство присуждают 12 званий.",
+      "Среди них — «Комиссар по кабанам», «Ударник по бочкам» и «Комиссар по волокну».",
+      "Звание получает лидер, достигший порога. При равном счёте побеждает тот, кто набрал его раньше.",
+      "Званий может быть несколько. Во вкладке «Мои звания» выберите одно для чата или скройте его.",
+      "Если вас обойдут, звание перейдёт к новому лидеру. Бонусов звания не дают.",
+      "Вайп сбрасывает текущую статистику и снимает звание. В архиве хранятся итоги 12 последних вайпов.",
+      "Учёт ведётся с запуска системы. По умолчанию администраторы и тестовые аккаунты не получают очков.",
+      "<color=#F5C97A>Введите /stats в чат, чтобы открыть панель.</color>"
     ],
     "ImageSettings": []
   }

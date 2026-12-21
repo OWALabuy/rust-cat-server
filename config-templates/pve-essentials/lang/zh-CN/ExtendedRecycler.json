@@ -1,15 +1,17 @@
 {
   "Name": "分解机",
   "Pickup": "已收回分解机。",
-  "Receive": "分解机已放入背包。",
+  "Receive": "分解机已发放。",
   "Disabled": "当前未开启分解机回收。",
   "Build": "需要这里的建造权限。",
   "Damaged": "刚受过伤害，等 30 秒再收。",
   "NoCraft": "分解机已关闭合成，去 /shop 买一台吧。",
   "Owner": "非本队分解机，请管好爪子。",
-  "Craft": "材料不够：\n{0}",
+  "Craft": "材料不足。配方需要：\n{0}",
   "Permission": "没有权限。",
   "Claimed": "已领取分解机，剩余额度：{0}。",
   "LimitExceeded": "制作额度已用完。",
-  "Balance": "剩余额度：{0}。"
+  "Balance": "剩余额度：{0}。",
+  "Unlimited": "不限",
+  "OwnerOnly": "只有放置者能收回这台分解机。"
 }

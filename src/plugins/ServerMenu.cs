@@ -132,7 +132,8 @@ namespace Oxide.Plugins
         {
             public int Token;
             public string Page = "home";
-            public string Notice = string.Empty;
+            public string NoticeKey = string.Empty;
+            public object[] NoticeArgs;
             public string MiniInput = string.Empty;
             public int TransferPage;
             public ulong TransferTargetId;
@@ -143,6 +144,13 @@ namespace Oxide.Plugins
             public string HomeInput = "home";
             public int TpPage;
             public List<KeyValuePair<ulong, string>> TpCandidates = new List<KeyValuePair<ulong, string>>();
+
+            // Keep the key and arguments so language switches also refresh open receipts and errors.
+            public void SetNotice(string key = "", params object[] args)
+            {
+                NoticeKey = key;
+                NoticeArgs = args;
+            }
         }
 
         protected override void LoadDefaultConfig()
@@ -241,7 +249,7 @@ namespace Oxide.Plugins
                 ["BtnSkill"] = "Skills /st",
                 ["BtnVip"] = "Privilege Shop  /vip",
                 ["QuickCmdTitle"] = "QUICK COMMANDS",
-                ["QuickCmdBody"] = "/skip day · /plink farm\n/rec recycle · /rep repair · /light",
+                ["QuickCmdBody"] = "/vt day · /plink farm\n/rec recycle · /rep repair · /light",
                 ["BackHomeShort"] = "← Home",
                 ["TpTitle"] = "TELEPORT HUB  ·  HOMES & TPR",
                 ["Refresh"] = "Refresh",
@@ -254,6 +262,7 @@ namespace Oxide.Plugins
                 ["QuickActions"] = "QUICK ACTIONS",
                 ["Accept"] = "Accept",
                 ["Cancel"] = "Cancel",
+                ["CancelTeleport"] = "Cancel /tpc",
                 ["Back"] = "Back",
                 ["TprHeader"] = "REQUEST TELEPORT TO PLAYER  (/tpr)",
                 ["NoOtherPlayers"] = "No other online players.",
@@ -351,7 +360,7 @@ namespace Oxide.Plugins
                 ["BtnSkill"] = "技能树 /st",
                 ["BtnVip"] = "特权执照局  /vip",
                 ["QuickCmdTitle"] = "园区速查",
-                ["QuickCmdBody"] = "/skip 跳夜 · /plink 种田\n/rec 分解 · /rep 修理 · /light 灯",
+                ["QuickCmdBody"] = "/vt 跳夜 · /plink 种田\n/rec 分解 · /rep 修理 · /light 灯",
                 ["BackHomeShort"] = "← 返回首页",
                 ["TpTitle"] = "传送中心  ·  回家与玩家互传",
                 ["Refresh"] = "刷新在线",
@@ -363,7 +372,8 @@ namespace Oxide.Plugins
                 ["BtnListHomes"] = "查看已设家列表  /listhomes",
                 ["QuickActions"] = "快捷指令",
                 ["Accept"] = "接受 /tpa",
-                ["Cancel"] = "取消 /tpc",
+                ["Cancel"] = "取消",
+                ["CancelTeleport"] = "取消 /tpc",
                 ["Back"] = "返回 /tpb",
                 ["TprHeader"] = "请求传送到在线玩家  (/tpr)",
                 ["NoOtherPlayers"] = "当前没有其他在线玩家。",
@@ -396,112 +406,113 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["ConnectHint"] = "Введите /menu для терминала (F1: bind f6 menu).",
+                ["ConnectHint"] = "/menu — терминал комплекса. Чтобы назначить F6, введите в консоли F1: bind f6 menu",
                 ["CornerBtn"] = "МЕНЮ",
-                ["BtnToggled"] = "Кнопка меню: {0}.",
-                ["ClockToggled"] = "Часы HUD: {0}.",
-                ["Hidden"] = "Скрыта",
-                ["Visible"] = "Показана",
-                ["Off"] = "Выкл",
-                ["On"] = "Вкл",
+                ["BtnToggled"] = "Кнопка меню {0}.",
+                ["ClockToggled"] = "Часы в углу экрана {0}.",
+                ["Hidden"] = "скрыта",
+                ["Visible"] = "видна",
+                ["Off"] = "выключены",
+                ["On"] = "включены",
                 ["ErrShop"] = "Магазин недоступен.",
-                ["ErrDaily"] = "Ежедневка недоступна.",
-                ["ErrEvents"] = "Нет активных подарков.",
+                ["ErrDaily"] = "Ежедневная отметка сейчас недоступна.",
+                ["ErrEvents"] = "Сейчас подарков нет.",
                 ["ErrKits"] = "Наборы недоступны.",
                 ["ErrGuide"] = "Справочник недоступен.",
-                ["ErrStats"] = "Статистика и титулы недоступны.",
-                ["ErrXp"] = "Досье опыта недоступно.",
+                ["ErrStats"] = "Статистика и звания недоступны.",
+                ["ErrXp"] = "Досье жителя недоступно.",
                 ["ErrSkill"] = "Дерево навыков недоступно.",
                 ["ErrVip"] = "Магазин привилегий недоступен.",
                 ["ErrBackpack"] = "Рюкзак недоступен.",
                 ["ErrTeleport"] = "Телепорт недоступен.",
                 ["ErrTransfer"] = "Переводы недоступны.",
-                ["ErrAmount"] = "Введите сумму больше 0 (до 2 знаков).",
-                ["ErrMini"] = "Коптер временно недоступен.",
-                ["MiniSaved"] = "Таймер автоуборки обновлён.",
-                ["MiniInvalid"] = "Введите целое число от 1 до 3600.",
-                ["TxEconDown"] = "Экономика недоступна. Монеты не списаны.",
-                ["TxPendingAudit"] = "Есть незавершённый перевод; обратитесь к админу.",
+                ["ErrAmount"] = "Введите сумму от 0.01 до 9999999999.99 без запятых. После точки — до двух цифр (пример: 1.50).",
+                ["ErrMini"] = "Миникоптер временно недоступен.",
+                ["MiniSaved"] = "Таймер возврата миникоптера изменён.",
+                ["MiniInvalid"] = "Таймер не изменён. Введите целое число от 1 до 3600 с. Если всё верно, попробуйте позже.",
+                ["TxEconDown"] = "Переводы временно недоступны. Котокоины не списаны.",
+                ["TxPendingAudit"] = "Предыдущий перевод ещё не проверен. Обратитесь к администратору.",
                 ["TxOffline"] = "Получатель вышел из сети. Перевод отменён.",
-                ["TxNoCoins"] = "Недостаточно котокоинов.",
-                ["TxCap"] = "Кошелёк получателя превысит лимит.",
-                ["TxSent"] = "Отправлено {0} котокоинов игроку {1} (0% комиссия).",
-                ["TxReceived"] = "Получено {0} котокоинов от {1}.",
+                ["TxNoCoins"] = "Недостаточно Котокоинов.",
+                ["TxCap"] = "Перевод отменён. Баланс получателя превысил бы лимит.",
+                ["TxSent"] = "Перевод выполнен без комиссии. Сумма в Котокоинах: {0}. Получатель: {1}.",
+                ["TxReceived"] = "Получен перевод от {1}. Сумма в Котокоинах: {0}.",
                 ["TxDeclined"] = "Перевод отклонён. Баланс не изменился.",
-                ["TxReview"] = "Статус перевода неясен. Не повторяйте; сообщите админу.",
-                ["TxError"] = "Ошибка перевода записана на проверку.",
+                ["TxReview"] = "Результат перевода нужно проверить. Не отправляйте деньги повторно. Обратитесь к администратору.",
+                ["TxError"] = "Ошибка перевода. Не повторяйте перевод. Обратитесь к администратору для проверки.",
                 ["Title"] = "CATSERVER PVE  ·  ТЕРМИНАЛ",
-                ["Sync"] = "Обн.",
+                ["Sync"] = "Обновить",
                 ["BackHome"] = "На главную",
-                ["FooterHint"] = "Клик вне окна закрывает  ·  /menu button скрывает кнопку",
+                ["FooterHint"] = "Щёлкните вне окна, чтобы закрыть меню  ·  /menu button — показать или скрыть кнопку в правом верхнем углу",
                 ["KpiCoins"] = "КОТОКОИНЫ",
-                ["Send"] = "Перевод",
-                ["KpiPop"] = "ОНЛАЙН",
-                ["PopFmt"] = "Онлайн {0}   <color=#94948c>Офф {1}</color>",
-                ["KpiTime"] = "ВРЕМЯ",
-                ["HudOn"] = "ЧАСЫ:ВКЛ",
-                ["HudOff"] = "ЧАСЫ:ВЫКЛ",
+                ["Send"] = "Перевести",
+                ["KpiPop"] = "ИГРОКИ",
+                ["PopFmt"] = "Онлайн {0}  <color=#94948c>Офлайн {1}</color>",
+                ["KpiTime"] = "ИГРОВОЕ ВРЕМЯ",
+                ["HudOn"] = "Часы: вкл.",
+                ["HudOff"] = "Часы: выкл.",
                 ["ColShop"] = "МАГАЗИН И СКЛАД",
                 ["BtnShop"] = "Магазин  /shop",
-                ["BtnDaily"] = "Ежедневка",
+                ["BtnDaily"] = "Отметка",
                 ["BtnKits"] = "Наборы",
-                ["BtnEventsCount"] = "Подарки  ({0})",
+                ["BtnEventsCount"] = "Подарки  (доступно: {0})",
                 ["BtnEvents"] = "Подарки",
                 ["BtnBackpack"] = "Рюкзак  /backpack",
-                ["KeepLootHint"] = "Лут при смерти сохранён · Рюкзак не теряется",
+                ["KeepLootHint"] = "После смерти вещи и рюкзак остаются у вас.",
                 ["ColTp"] = "ТЕЛЕПОРТ И ПОЛЁТ",
-                ["BtnTpHub"] = "Центр ТП  (Дом / TPR)",
+                ["BtnTpHub"] = "Телепорт домой или к игроку",
                 ["BtnTpa"] = "Принять /tpa",
                 ["BtnTpb"] = "Назад /tpb",
-                ["BtnMini"] = "Вызвать / убрать коптер",
-                ["BtnMiniSet"] = "Таймер уборки коптера",
+                ["BtnMini"] = "Вызвать / убрать миникоптер",
+                ["BtnMiniSet"] = "Таймер возврата миникоптера",
                 ["QuickTpHint"] = "Чат: /home · /tpr · /outpost · /mini",
-                ["ColProfile"] = "ПРОФИЛЬ И СПРАВКА",
-                ["BtnStats"] = "Титулы и статы  /stats",
+                ["ColProfile"] = "ДОСЬЕ И СПРАВОЧНИК",
+                ["BtnStats"] = "Статистика и звания  /stats",
                 ["BtnGuide"] = "Справочник  /info",
                 ["BtnXp"] = "Опыт /xp",
                 ["BtnSkill"] = "Навыки /st",
                 ["BtnVip"] = "Привилегии  /vip",
                 ["QuickCmdTitle"] = "БЫСТРЫЕ КОМАНДЫ",
-                ["QuickCmdBody"] = "/skip день · /plink ферма\n/rec разбор · /rep ремонт · /light",
+                ["QuickCmdBody"] = "/vt утро · /plink грядки\n/rec разбор · /rep ремонт · /light свет",
                 ["BackHomeShort"] = "← Главная",
-                ["TpTitle"] = "ЦЕНТР ТЕЛЕПОРТА  ·  ДОМА И TPR",
+                ["TpTitle"] = "ТЕЛЕПОРТ  ·  ДОМОЙ И К ИГРОКАМ",
                 ["Refresh"] = "Обновить",
-                ["SavedHomes"] = "МОИ ДОМА (HOMES)",
-                ["HomeNameHint"] = "Имя дома (по умолч. home):",
+                ["SavedHomes"] = "МОИ ТОЧКИ ДОМА",
+                ["HomeNameHint"] = "Имя точки: a–z, 0–9 (по умолчанию — home)",
                 ["BtnTpHome"] = "Телепорт домой  /home",
                 ["BtnSetHome"] = "Задать /sethome",
-                ["BtnRemHome"] = "Удалить дом",
-                ["BtnListHomes"] = "Список домов  /listhomes",
+                ["BtnRemHome"] = "Удалить /removehome",
+                ["BtnListHomes"] = "Список точек дома  /listhomes",
                 ["QuickActions"] = "БЫСТРЫЕ ДЕЙСТВИЯ",
-                ["Accept"] = "Принять",
+                ["Accept"] = "Принять /tpa",
                 ["Cancel"] = "Отмена",
-                ["Back"] = "Назад",
-                ["TprHeader"] = "ЗАПРОС ТЕЛЕПОРТА К ИГРОКУ  (/tpr)",
+                ["CancelTeleport"] = "Отмена /tpc",
+                ["Back"] = "Назад /tpb",
+                ["TprHeader"] = "ЗАПРОСИТЬ ТЕЛЕПОРТ К ИГРОКУ  (/tpr)",
                 ["NoOtherPlayers"] = "Других игроков онлайн нет.",
                 ["Prev"] = "Назад",
                 ["Next"] = "Далее",
-                ["MiniConfirmTitle"] = "ВЫЗВАТЬ / УБРАТЬ КОПТЕР",
-                ["MiniConfirmBody"] = "Вызвать или отозвать личный коптер?\nПассажиры в воздухе испытают гравитацию.",
+                ["MiniConfirmTitle"] = "ВЫЗВАТЬ / УБРАТЬ МИНИКОПТЕР",
+                ["MiniConfirmBody"] = "Вызвать или убрать личный миникоптер?\nЕсли убрать его в полёте, пассажиры немедленно испытают на себе силу тяжести.",
                 ["BtnConfirmMini"] = "Подтвердить /mini",
-                ["MiniSetTitle"] = "ЛИЧНЫЙ КОПТЕР · ТАЙМЕР УБОРКИ",
-                ["MiniCurrent"] = "Текущая автоуборка: {0}с{1}",
-                ["DefaultTag"] = " (стандарт)",
+                ["MiniSetTitle"] = "ЛИЧНЫЙ МИНИКОПТЕР · ТАЙМЕР ВОЗВРАТА",
+                ["MiniCurrent"] = "Убирать пустой миникоптер через {0} с{1}",
+                ["DefaultTag"] = " (по умолчанию)",
                 ["Save"] = "Сохранить",
-                ["Default"] = "Сброс",
-                ["QuickPresets"] = "Быстрые значения:",
-                ["SecSuffix"] = "с",
-                ["TxListTitle"] = "ПЕРЕВОД КОТОКОИНОВ  ·  ВЫБОР ПОЛУЧАТЕЛЯ (0%)",
+                ["Default"] = "Сбросить",
+                ["QuickPresets"] = "Выберите время:",
+                ["SecSuffix"] = " с",
+                ["TxListTitle"] = "ПЕРЕВОД КОТОКОИНОВ БЕЗ КОМИССИИ  ·  ВЫБЕРИТЕ ПОЛУЧАТЕЛЯ",
                 ["BackRecipients"] = "← К списку",
                 ["RecipientFmt"] = "Получатель: {0}",
-                ["TxAmountHint"] = "Введите сумму перевода (котокоины, 0%):",
+                ["TxAmountHint"] = "Котокоины · Без комиссии · Дробная часть через точку (1.50)",
                 ["Review"] = "Проверить",
-                ["QuickFill"] = "Быстрая сумма:",
+                ["QuickFill"] = "Выберите сумму:",
                 ["Home"] = "Главная",
-                ["TxConfirmTitle"] = "ПОДТВЕРДИТЬ ПЕРЕВОД",
-                ["TxConfirmBody"] = "Отправить  <color=#f2d68f>{0}</color>  котокоинов игроку  <color=#f2ece0>{1}</color>?\n(Мгновенно · 0% комиссия)",
+                ["TxConfirmTitle"] = "ПОДТВЕРЖДЕНИЕ ПЕРЕВОДА",
+                ["TxConfirmBody"] = "Сумма в Котокоинах: <color=#f2d68f>{0}</color> · Получатель: <color=#f2ece0>{1}</color>\nПеревести сейчас без комиссии?",
                 ["ConfirmSend"] = "Отправить",
-                ["EditAmount"] = "Изменить"
+                ["EditAmount"] = "Изменить сумму"
             };
             lang.RegisterMessages(ru, this, "ru");
         }
@@ -521,15 +532,10 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string text = null;
-            if (player != null && langOverride.TryGetValue(player.userID, out string ov) && !string.IsNullOrEmpty(ov))
+            string text = lang.GetMessageByLanguage(key, this, ResolveLang(player));
+            if (string.IsNullOrWhiteSpace(text))
             {
-                Dictionary<string, string> map = lang.GetMessages(ov, this);
-                if (map != null) map.TryGetValue(key, out text);
-            }
-            if (string.IsNullOrEmpty(text))
-            {
-                text = lang.GetMessage(key, this, player?.UserIDString);
+                text = lang.GetMessageByLanguage(key, this, "en");
             }
             if (string.IsNullOrEmpty(text)) text = key;
             return args == null || args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
@@ -924,7 +930,7 @@ namespace Oxide.Plugins
                 case "home":
                 case "refresh":
                     session.Page = "home";
-                    session.Notice = string.Empty;
+                    session.SetNotice();
                     break;
                 case "shop":
                     if (settings.Shop && GUIShop != null && GUIShop.IsLoaded && permission.UserHasPermission(player.UserIDString, PermissionShop))
@@ -933,7 +939,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/shop");
                         return;
                     }
-                    session.Notice = Msg(player, "ErrShop");
+                    session.SetNotice("ErrShop");
                     break;
                 case "daily":
                     if (settings.Daily && DailyRewards != null && DailyRewards.IsLoaded && DailyRewards.Call("IsServerMenuAvailable") is bool ok && ok)
@@ -942,7 +948,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/daily");
                         return;
                     }
-                    session.Notice = Msg(player, "ErrDaily");
+                    session.SetNotice("ErrDaily");
                     break;
                 case "events":
                     if (settings.EventGift && DailyRewards != null && DailyRewards.IsLoaded && DailyRewards.Call("IsEventGiftAvailable") is bool evOk && evOk)
@@ -951,7 +957,7 @@ namespace Oxide.Plugins
                         DailyRewards.Call("OpenEventGift", player);
                         return;
                     }
-                    session.Notice = Msg(player, "ErrEvents");
+                    session.SetNotice("ErrEvents");
                     break;
                 case "kits":
                     if (settings.Kits && Kits != null && Kits.IsLoaded)
@@ -960,7 +966,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/kit");
                         return;
                     }
-                    session.Notice = Msg(player, "ErrKits");
+                    session.SetNotice("ErrKits");
                     break;
                 case "guide":
                     if (settings.Guide && ServerInfo != null && ServerInfo.IsLoaded)
@@ -969,7 +975,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/info");
                         return;
                     }
-                    session.Notice = Msg(player, "ErrGuide");
+                    session.SetNotice("ErrGuide");
                     break;
                 case "stats":
                     if (settings.Stats && WipeTitles != null && WipeTitles.IsLoaded)
@@ -978,7 +984,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/stats");
                         return;
                     }
-                    session.Notice = Msg(player, "ErrStats");
+                    session.SetNotice("ErrStats");
                     break;
                 case "xp":
                     if (settings.Experience && CatExperience != null && CatExperience.IsLoaded)
@@ -987,7 +993,7 @@ namespace Oxide.Plugins
                         CatExperience.Call("OpenExperiencePanel", player);
                         return;
                     }
-                    session.Notice = Msg(player, "ErrXp");
+                    session.SetNotice("ErrXp");
                     break;
                 case "skill":
                     if (settings.SkillTree && CatSkillTree != null && CatSkillTree.IsLoaded)
@@ -996,7 +1002,7 @@ namespace Oxide.Plugins
                         CatSkillTree.Call("OpenSkillTreePanel", player);
                         return;
                     }
-                    session.Notice = Msg(player, "ErrSkill");
+                    session.SetNotice("ErrSkill");
                     break;
                 case "vip":
                     if (settings.Privileges && CatPrivileges != null && CatPrivileges.IsLoaded)
@@ -1005,7 +1011,7 @@ namespace Oxide.Plugins
                         CatPrivileges.Call("OpenPanel", player);
                         return;
                     }
-                    session.Notice = Msg(player, "ErrVip");
+                    session.SetNotice("ErrVip");
                     break;
                 case "backpack":
                     if (settings.Backpack && Backpacks != null && Backpacks.IsLoaded)
@@ -1018,19 +1024,19 @@ namespace Oxide.Plugins
                         }
                         return;
                     }
-                    session.Notice = Msg(player, "ErrBackpack");
+                    session.SetNotice("ErrBackpack");
                     break;
                 case "teleport":
                 case "tprefresh":
                     if (!settings.Teleport || NTeleportation == null || !NTeleportation.IsLoaded)
                     {
-                        session.Notice = Msg(player, "ErrTeleport");
+                        session.SetNotice("ErrTeleport");
                         break;
                     }
                     BuildTeleportCandidates(player, session);
                     session.Page = "teleport";
                     session.TpPage = 0;
-                    session.Notice = string.Empty;
+                    session.SetNotice();
                     break;
                 case "tpprev":
                     session.TpPage = Math.Max(0, session.TpPage - 1);
@@ -1096,7 +1102,7 @@ namespace Oxide.Plugins
                     if (!string.IsNullOrEmpty(preset))
                     {
                         session.TransferAmountInput = preset;
-                        session.Notice = string.Empty;
+                        session.SetNotice();
                     }
                     break;
                 }
@@ -1107,7 +1113,7 @@ namespace Oxide.Plugins
                     if (settings.Mini && PortableMini != null && PortableMini.IsLoaded)
                     {
                         session.Page = "confirm";
-                        session.Notice = string.Empty;
+                        session.SetNotice();
                     }
                     break;
                 case "minirun":
@@ -1123,7 +1129,7 @@ namespace Oxide.Plugins
                     {
                         session.Page = "settings";
                         session.MiniInput = string.Empty;
-                        session.Notice = string.Empty;
+                        session.SetNotice();
                     }
                     break;
                 case "miniinput":
@@ -1139,13 +1145,13 @@ namespace Oxide.Plugins
                 case "transferrefresh":
                     if (!CanUseTransfer(player))
                     {
-                        session.Notice = Msg(player, "ErrTransfer");
+                        session.SetNotice("ErrTransfer");
                         break;
                     }
                     BuildTransferCandidates(player, session);
                     session.Page = "transferList";
                     session.TransferPage = 0;
-                    session.Notice = string.Empty;
+                    session.SetNotice();
                     break;
                 case "transferprev":
                     session.TransferPage = Math.Max(0, session.TransferPage - 1);
@@ -1162,7 +1168,7 @@ namespace Oxide.Plugins
                         session.TransferTargetName = session.TransferCandidates[idx].Value;
                         session.TransferAmountInput = string.Empty;
                         session.Page = "transferAmount";
-                        session.Notice = string.Empty;
+                        session.SetNotice();
                     }
                     break;
                 case "amountinput":
@@ -1173,16 +1179,16 @@ namespace Oxide.Plugins
                     {
                         session.TransferAmount = amount;
                         session.Page = "transferConfirm";
-                        session.Notice = string.Empty;
+                        session.SetNotice();
                     }
                     else
                     {
-                        session.Notice = Msg(player, "ErrAmount");
+                        session.SetNotice("ErrAmount");
                     }
                     break;
                 case "transferedit":
                     session.Page = "transferAmount";
-                    session.Notice = string.Empty;
+                    session.SetNotice();
                     break;
                 case "transferexecute":
                     ExecuteTransfer(player, session);
@@ -1250,11 +1256,11 @@ namespace Oxide.Plugins
         {
             if (PortableMini == null || !PortableMini.IsLoaded)
             {
-                session.Notice = Msg(player, "ErrMini");
+                session.SetNotice("ErrMini");
                 return;
             }
             bool ok = PortableMini.Call("SetServerMenuStowTime", player, value) is bool b && b;
-            session.Notice = Msg(player, ok ? "MiniSaved" : "MiniInvalid");
+            session.SetNotice(ok ? "MiniSaved" : "MiniInvalid");
         }
 
         private void BuildTransferCandidates(BasePlayer player, MenuSession session)
@@ -1276,20 +1282,20 @@ namespace Oxide.Plugins
 
             if (!CanUseTransfer(player) || Economics == null || !Economics.IsLoaded)
             {
-                session.Notice = Msg(player, "TxEconDown");
+                session.SetNotice("TxEconDown");
                 return;
             }
 
             if (HasUnresolvedTransfer(player.userID) || HasUnresolvedTransfer(session.TransferTargetId))
             {
-                session.Notice = Msg(player, "TxPendingAudit");
+                session.SetNotice("TxPendingAudit");
                 return;
             }
 
             BasePlayer target = BasePlayer.FindByID(session.TransferTargetId);
             if (target == null || !target.IsConnected)
             {
-                session.Notice = Msg(player, "TxOffline");
+                session.SetNotice("TxOffline");
                 return;
             }
 
@@ -1299,14 +1305,14 @@ namespace Oxide.Plugins
 
             if (senderBefore < amountD)
             {
-                session.Notice = Msg(player, "TxNoCoins");
+                session.SetNotice("TxNoCoins");
                 return;
             }
 
             double limit = ReadEconomicsBalanceLimit();
             if (limit > 0 && recipientBefore + amountD > limit)
             {
-                session.Notice = Msg(player, "TxCap");
+                session.SetNotice("TxCap");
                 return;
             }
 
@@ -1333,7 +1339,7 @@ namespace Oxide.Plugins
                     TrimFinishedTransfers();
                     SaveStore(false);
                     string amtStr = session.TransferAmount.ToString("0.##", CultureInfo.InvariantCulture);
-                    session.Notice = Msg(player, "TxSent", amtStr, session.TransferTargetName);
+                    session.SetNotice("TxSent", amtStr, session.TransferTargetName);
                     SendReply(target, Msg(target, "TxReceived", amtStr, player.displayName));
                     return;
                 }
@@ -1344,13 +1350,13 @@ namespace Oxide.Plugins
                 {
                     rec.State = "cancelled";
                     SaveStore(false);
-                    session.Notice = Msg(player, "TxDeclined");
+                    session.SetNotice("TxDeclined");
                 }
                 else
                 {
                     rec.State = "review";
                     SaveStore(true);
-                    session.Notice = Msg(player, "TxReview");
+                    session.SetNotice("TxReview");
                 }
             }
             catch (Exception ex)
@@ -1358,7 +1364,7 @@ namespace Oxide.Plugins
                 PrintError("ServerMenu transfer error: " + ex);
                 rec.State = "review";
                 SaveStore(true);
-                session.Notice = Msg(player, "TxError");
+                session.SetNotice("TxError");
             }
         }
 
@@ -1379,7 +1385,7 @@ namespace Oxide.Plugins
         {
             amount = 0m;
             if (string.IsNullOrWhiteSpace(raw)) return false;
-            if (!decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out amount)) return false;
+            if (!decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out amount)) return false;
             if (amount <= 0m || amount > 9999999999.99m) return false;
             return decimal.Round(amount, 2) == amount;
         }
@@ -1441,6 +1447,9 @@ namespace Oxide.Plugins
 
             string langCode = ResolveLang(player);
             string cmd = $"servermenu.action {session.Token} ";
+            string notice = string.IsNullOrEmpty(session.NoticeKey)
+                ? string.Empty
+                : Msg(player, session.NoticeKey, session.NoticeArgs);
 
             CuiHelper.DestroyUi(player, PanelName);
             var ui = new CuiElementContainer();
@@ -1477,8 +1486,9 @@ namespace Oxide.Plugins
 
             // Header controls: Lang toggle (ZH -> EN -> RU) + Refresh + Close
             string nextLangLabel = langCode == "zh-CN" ? "EN" : (langCode == "en" ? "RU" : "中文");
-            AddBtn(ui, Win, nextLangLabel, cmd + "lang", 674, 13, 52, 28, ColorBtn, ColorText, 12);
-            AddBtn(ui, Win, Msg(player, "Sync"), cmd + "refresh", 732, 13, 52, 28, ColorBtn, ColorText, 12);
+            int syncWidth = langCode == "ru" ? 82 : 52;
+            AddBtn(ui, Win, nextLangLabel, cmd + "lang", 726 - syncWidth, 13, 52, 28, ColorBtn, ColorText, 12);
+            AddBtn(ui, Win, Msg(player, "Sync"), cmd + "refresh", 784 - syncWidth, 13, syncWidth, 28, ColorBtn, ColorText, 12);
             AddBtn(ui, Win, "×", cmd + "close", 790, 13, 32, 28, ColorRedSoft, ColorRedText, 16);
 
             if (session.Page == "home")
@@ -1513,18 +1523,17 @@ namespace Oxide.Plugins
             {
                 AddBox(ui, Win, ColorCard, 170, 160, 500, 190);
                 AddBox(ui, Win, ColorGoldBar, 170, 160, 500, 2);
-                AddText(ui, Win, session.Notice, 15, 194, 188, 452, 82, TextAnchor.MiddleCenter, ColorTitle);
+                AddText(ui, Win, notice, 15, 186, 188, 468, 82, TextAnchor.MiddleCenter, ColorTitle);
                 AddBtn(ui, Win, Msg(player, "BackHome"), cmd + "home", 345, 290, 150, 36, ColorGreen, ColorGreenText, 13);
             }
 
             // Bottom status / notice bar (34px)
             AddBox(ui, Win, ColorWell, 0, 486, 840, 34);
             AddBox(ui, Win, ColorLine, 0, 485, 840, 1);
-            string foot = !string.IsNullOrEmpty(session.Notice) && session.Page != "transferResult"
-                ? session.Notice
-                : Msg(player, "FooterHint");
+            bool showNotice = !string.IsNullOrEmpty(notice) && session.Page != "transferResult";
+            string foot = showNotice ? notice : Msg(player, "FooterHint");
             AddText(ui, Win, foot, 11, 22, 491, 796, 24, TextAnchor.MiddleLeft,
-                !string.IsNullOrEmpty(session.Notice) && session.Page != "transferResult" ? ColorNotice : ColorMuted);
+                showNotice ? ColorNotice : ColorMuted);
 
             CuiHelper.AddUi(player, ui);
         }
@@ -1536,9 +1545,14 @@ namespace Oxide.Plugins
             AddBox(ui, win, ColorCard, 20, 68, 344, 62);
             AddBox(ui, win, ColorGoldBar, 20, 68, 3, 62);
             AddText(ui, win, Msg(player, "KpiCoins"), 10, 34, 75, 160, 16, TextAnchor.MiddleLeft, ColorMuted);
-            string balValue = settings.Balance && Economics != null && Economics.IsLoaded
-                ? GetBalance(player.UserIDString).ToString("N0", CultureInfo.InvariantCulture)
-                : "--";
+            string balValue = "--";
+            if (settings.Balance && Economics != null && Economics.IsLoaded)
+            {
+                double floored = Math.Floor(GetBalance(player.UserIDString));
+                balValue = ResolveLang(player) == "ru"
+                    ? floored.ToString("N0", CultureInfo.InvariantCulture).Replace(',', ' ')
+                    : floored.ToString("N0", CultureInfo.InvariantCulture);
+            }
             AddText(ui, win, balValue, 20, 34, 93, 210, 28, TextAnchor.MiddleLeft, ColorGoldText);
             if (CanUseTransfer(player))
             {
@@ -1552,7 +1566,7 @@ namespace Oxide.Plugins
             int offline = Math.Max(0, knownAccounts.Count - online);
             AddText(ui, win, Msg(player, "KpiPop"), 10, 390, 75, 180, 16, TextAnchor.MiddleLeft, ColorMuted);
             AddText(ui, win, Msg(player, "PopFmt", online, offline),
-                15, 390, 94, 184, 26, TextAnchor.MiddleLeft, ColorTitle);
+                ResolveLang(player) == "ru" ? 13 : 15, 390, 94, 184, 26, TextAnchor.MiddleLeft, ColorTitle);
 
             // KPI 3: Server Time + Clock HUD Toggle
             AddBox(ui, win, ColorCard, 598, 68, 222, 62);
@@ -1669,7 +1683,7 @@ namespace Oxide.Plugins
             AddBox(ui, win, ColorLine, 36, 368, 288, 1);
             AddText(ui, win, Msg(player, "QuickActions"), 11, 36, 378, 288, 18, TextAnchor.MiddleLeft, ColorMuted);
             AddBtn(ui, win, Msg(player, "Accept"), cmd + "tpa", 36, 402, 92, 36, ColorGreen, ColorGreenText, 12);
-            AddBtn(ui, win, Msg(player, "Cancel"), cmd + "tpc", 134, 402, 92, 36, ColorRedSoft, ColorRedText, 12);
+            AddBtn(ui, win, Msg(player, "CancelTeleport"), cmd + "tpc", 134, 402, 92, 36, ColorRedSoft, ColorRedText, 12);
             AddBtn(ui, win, Msg(player, "Back"), cmd + "tpb", 232, 402, 92, 36, ColorBtn, ColorText, 12);
 
             // Right panel: Online players TPR (w=468)
@@ -1797,7 +1811,7 @@ namespace Oxide.Plugins
         private void RenderTransferAmountPage(CuiElementContainer ui, string win, BasePlayer player, MenuSession session, string cmd)
         {
             AddBtn(ui, win, Msg(player, "BackRecipients"), cmd + "transfer", 20, 68, 124, 30, ColorBtn, ColorText, 12);
-            AddText(ui, win, Msg(player, "RecipientFmt", session.TransferTargetName), 16, 158, 68, 560, 30, TextAnchor.MiddleLeft, ColorGoldText);
+            AddText(ui, win, Msg(player, "RecipientFmt", session.TransferTargetName), 16, 158, 68, 662, 30, TextAnchor.MiddleLeft, ColorGoldText);
 
             AddBox(ui, win, ColorCard, 120, 134, 600, 276);
             AddBox(ui, win, ColorGoldBar, 120, 134, 600, 3);
@@ -1885,8 +1899,6 @@ namespace Oxide.Plugins
         #endregion
 
         #region Helpers
-
-        private bool IsZh(BasePlayer player) => ResolveLang(player) == "zh-CN";
 
         private bool CanUseTransfer(BasePlayer player)
         {

@@ -2,7 +2,7 @@
   "_kits": {
     "spawn": {
       "Name": "spawn",
-      "Description": "Auto starter kit on first spawn (1/wipe)",
+      "Description": "Auto starter kit on first spawn (1/wipe) / При первом появлении · раз за вайп",
       "RequiredPermission": "",
       "MaximumUses": 1,
       "RequiredAuth": 0,
@@ -82,7 +82,7 @@
     },
     "starter": {
       "Name": "starter",
-      "Description": "Starter metal tools & supplies (1/wipe)",
+      "Description": "Starter metal tools & supplies (1/wipe) / Железные инструменты и припасы · раз за вайп",
       "RequiredPermission": "",
       "MaximumUses": 1,
       "RequiredAuth": 0,
@@ -162,7 +162,7 @@
     },
     "home": {
       "Name": "home",
-      "Description": "2x2 base kit w/ WB1, furnace, doors & shelves (1/wipe)",
+      "Description": "2x2 base kit w/ WB1, furnace, doors & shelves (1/wipe) / Для дома 2×2: верстак 1-го ур., печь, двери и полки · раз за вайп",
       "RequiredPermission": "",
       "MaximumUses": 1,
       "RequiredAuth": 0,
@@ -332,7 +332,7 @@
     },
     "ration": {
       "Name": "ration",
-      "Description": "富裕部物资配给 · 10x 南瓜 / Ministry of Plenty Rations (10 Pumpkins, 1h CD)",
+      "Description": "富裕部物资配给 · 10x 南瓜 / Ministry of Plenty Rations (10 Pumpkins, 1h CD) / Паёк Министерства изобилия · 10 тыкв раз в час",
       "RequiredPermission": "",
       "MaximumUses": 0,
       "RequiredAuth": 0,

@@ -122,13 +122,19 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["LootProtected"] = "<color=#E87A90>[Ministry of Love]</color> Surveillance confirms this crate belongs to another team. Keep paws off ({0} left).",
-                ["LootPreparing"] = "Loot still spawning. Hold on."
+                ["LootPreparing"] = "Loot still spawning. Hold on.",
+                ["TimeSeconds"] = "{0}s",
+                ["TimeMinutes"] = "{0}m",
+                ["TimeMinutesSeconds"] = "{0}m{1}s"
             }, this, "en");
 
             var zh = new Dictionary<string, string>
             {
                 ["LootProtected"] = "<color=#E87A90>[友爱部]</color> 监控显示此箱非本队配给，请管好爪子（{0} 后解锁）。",
-                ["LootPreparing"] = "战利品正在装箱，稍等。"
+                ["LootPreparing"] = "战利品正在装箱，稍等。",
+                ["TimeSeconds"] = "{0} 秒",
+                ["TimeMinutes"] = "{0} 分",
+                ["TimeMinutesSeconds"] = "{0} 分 {1} 秒"
             };
 
             lang.RegisterMessages(zh, this, "zh-CN");
@@ -136,15 +142,20 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["LootProtected"] = "<color=#E87A90>[Министерство любви]</color> Наблюдение подтверждает: этот ящик принадлежит другой команде. Уберите лапы (осталось {0}).",
-                ["LootPreparing"] = "Добыча ещё загружается. Подождите."
+                ["LootProtected"] = "<color=#E87A90>[Министерство любви]</color> По данным наблюдения, добыча закреплена за другой командой. Просьба держать лапы при себе ещё {0}.",
+                ["LootPreparing"] = "Добычу ещё упаковывают. Подождите.",
+                ["TimeSeconds"] = "{0} с",
+                ["TimeMinutes"] = "{0} мин",
+                ["TimeMinutesSeconds"] = "{0} мин {1} с"
             };
             lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string format = lang.GetMessage(key, this, player?.UserIDString);
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            string format = lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
             return args == null || args.Length == 0
                 ? format
                 : string.Format(CultureInfo.InvariantCulture, format, args);
@@ -555,7 +566,7 @@ namespace Oxide.Plugins
             }
 
             long remaining = Math.Max(1L, claim.ExpiresUnix - now);
-            NotifyDenied(player, "LootProtected", FormatDuration(remaining));
+            NotifyDenied(player, "LootProtected", remaining);
             return false;
         }
 
@@ -566,7 +577,7 @@ namespace Oxide.Plugins
             return claim.AllowedPlayers != null && claim.AllowedPlayers.Contains(player.userID);
         }
 
-        private void NotifyDenied(BasePlayer player, string key, string arg0)
+        private void NotifyDenied(BasePlayer player, string key, long? remaining)
         {
             if (player == null || !player.IsConnected) return;
             float now = Time.realtimeSinceStartup;
@@ -576,7 +587,9 @@ namespace Oxide.Plugins
                 return;
             }
             deniedNotifyCooldown[player.userID] = now;
-            SendReply(player, arg0 == null ? Msg(player, key) : Msg(player, key, arg0));
+            SendReply(player, remaining.HasValue
+                ? Msg(player, key, FormatDuration(player, remaining.Value))
+                : Msg(player, key));
         }
 
         #endregion
@@ -1277,12 +1290,14 @@ namespace Oxide.Plugins
             return DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         }
 
-        private static string FormatDuration(long seconds)
+        private string FormatDuration(BasePlayer player, long seconds)
         {
-            if (seconds < 60) return seconds + "s";
+            if (seconds < 60) return Msg(player, "TimeSeconds", seconds);
             long mins = seconds / 60;
             long secs = seconds % 60;
-            return secs == 0 ? mins + "m" : mins + "m" + secs + "s";
+            return secs == 0
+                ? Msg(player, "TimeMinutes", mins)
+                : Msg(player, "TimeMinutesSeconds", mins, secs);
         }
 
         #endregion

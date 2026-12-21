@@ -599,12 +599,12 @@ namespace Oxide.Plugins
             // Families
             ["family.sleep_bag"] = "Снотворное",
             ["family.durability"] = "Клей 502",
-            ["family.night_vision"] = "LSD",
-            ["family.deep_breath"] = "Жидкий O2",
-            ["family.blue_small"] = "Мал. синяя пилюля",
-            ["family.blue_mid"] = "Сред. синяя пилюля",
-            ["family.blue_large"] = "Бол. синяя пилюля",
-            ["family.huazi"] = "Сигареты Huazi",
+            ["family.night_vision"] = "ЛСД",
+            ["family.deep_breath"] = "Жидкий кислород",
+            ["family.blue_small"] = "Малая синяя пилюля",
+            ["family.blue_mid"] = "Средняя синяя пилюля",
+            ["family.blue_large"] = "Большая синяя пилюля",
+            ["family.huazi"] = "Сигареты «Хуацзы»",
             ["family.sodium_nitrite"] = "Нитрит натрия",
             ["family.broken_glass"] = "Битое стекло",
             ["family.tools"] = "Инструменты",
@@ -631,200 +631,200 @@ namespace Oxide.Plugins
             ["target.panther"] = "Пантера",
             ["target.simpleshark"] = "Акула",
             ["target.ridablehorse"] = "Лошадь",
-            ["target.heavy_scientist"] = "Тяжёлый учёный (подходит)",
-            ["target.scientist"] = "Учёный (подходит)",
+            ["target.heavy_scientist"] = "Тяжёлый учёный (не все виды)",
+            ["target.scientist"] = "Учёный (не все виды)",
             ["target.other"] = "Другая цель",
 
             // Quality & time
-            ["quality.1"] = "Грубое",
-            ["quality.2"] = "Стандарт",
-            ["quality.3"] = "Очищ.",
-            ["quality.4"] = "Чистое",
-            ["quality.0"] = "Стандарт",
-            ["time.hm"] = "{0}ч {1}м",
-            ["time.ms"] = "{0}м {1}с",
-            ["time.hours"] = "{0}ч",
+            ["quality.1"] = "Q1 · низкое",
+            ["quality.2"] = "Q2 · обычное",
+            ["quality.3"] = "Q3 · высокое",
+            ["quality.4"] = "Q4 · высшее",
+            ["quality.0"] = "Без категории",
+            ["time.hm"] = "{0} ч {1} мин",
+            ["time.ms"] = "{0} мин {1} с",
+            ["time.hours"] = "{0} ч",
             ["time.minutes"] = "{0} мин",
 
             // Drug facts
-            ["facts.smoke"] = "Мгновенно +{0} HP/затяжка, {1} затяжек/шт; ПКМ для затяжки (КД {2}с), головокружение {3}с (нельзя атаковать). Не тратится при полном HP; нельзя чинить или надеть на животное.",
-            ["facts.sleep_bag"] = "Нет КД на свои спальники и кровати",
-            ["facts.max_health"] = "Макс. HP {0} (не лечит)",
+            ["facts.smoke"] = "ПКМ — затянуться и сразу получить {0} HP. Затяжек в сигарете: {1}. Интервал: {2} с. Пока кружится голова ({3} с), атаковать нельзя. При полном здоровье затяжка не тратится. Нельзя чинить или надевать на животных.",
+            ["facts.sleep_bag"] = "Свои спальники и кровати без КД",
+            ["facts.max_health"] = "Максимум HP: {0} (без лечения)",
             ["facts.breath"] = "Дыхание под водой без акваланга",
-            ["facts.durability"] = "Износ прочности -{0}%",
-            ["facts.durability_repair"] = "Чинит {0}% восстановимой прочности каждые 5с (предмет в руках, кроме 0 прочности)",
-            ["facts.night_green"] = "Личный день + зелёный фильтр",
-            ["facts.night_clear"] = "Личный день",
-            ["facts.duration"] = "Длительность {0} (время онлайн)",
-            ["facts.sep"] = "; ",
+            ["facts.durability"] = "Износ −{0}%",
+            ["facts.durability_repair"] = "Каждые 5 с предмет в руках восстанавливает {0}% от текущего предела прочности. При нулевой прочности ремонт не работает",
+            ["facts.night_green"] = "День только для вас, с зелёным фильтром",
+            ["facts.night_clear"] = "День только для вас",
+            ["facts.duration"] = "Срок действия в игре: {0}",
+            ["facts.sep"] = " · ",
 
             // UI - Buffs & Guide
             ["ui.buff_btn"] = "Эффекты",
             ["ui.buff_title"] = "Химический рай · Активные эффекты",
-            ["ui.book_title"] = "Химический рай · Справочник пилюль",
+            ["ui.book_title"] = "Химический рай · Справочник",
             ["ui.close"] = "Закрыть",
             ["ui.book_btn"] = "Справочник",
-            ["ui.lists_btn"] = "Снаряжение и цели",
+            ["ui.lists_btn"] = "Вещи и цели",
             ["ui.active_btn"] = "Эффекты",
             ["ui.no_buffs"] = "Нет активных эффектов.",
-            ["ui.cancel_btn"] = "Снять (без возврата)",
+            ["ui.cancel_btn"] = "Снять без возврата",
             ["ui.confirm_end"] = "Снять эффект",
             ["ui.keep_effect"] = "Оставить",
-            ["ui.footer_short"] = "Пауза оффлайн · Сохраняется при смерти",
-            ["ui.footer_full"] = "Пауза оффлайн · Сохраняется при смерти · Тот же уровень обновляет, сильнее заменяет (Синие: размер > качество)",
+            ["ui.footer_short"] = "Вне игры таймер стоит. При обычной смерти эффекты сохраняются.",
+            ["ui.footer_full"] = "Вне игры — пауза. При обычной смерти эффекты сохраняются. В каждой группе действует один эффект.\nРавный по силе обновляет срок, более сильный заменяет прежний. У синих пилюль размер важнее качества.",
             ["ui.prev"] = "Назад",
             ["ui.next"] = "Далее",
             ["ui.green_filter"] = ", зелёный фильтр",
             ["ui.max_hp_row"] = "Макс. HP {0}",
-            ["ui.durability_row"] = "Износ -{0}%{1}\nТолько разрешённый предмет в руках (кроме сигарет и Когтя)",
-            ["ui.durability_repair_part"] = "; ремонт {0}% макс./5с",
+            ["ui.durability_row"] = "Износ −{0}%{1}\nТолько в руках и по списку. Без Когтя и сигарет.",
+            ["ui.durability_repair_part"] = " · ремонт {0}% от предела каждые 5 с",
             ["ui.row_fmt"] = "{0}\nОсталось: {1}\n{2}",
 
             // UI - Lists
             ["ui.list_targets_title"] = "Цели для Когтя-экстрактора",
-            ["ui.list_gear_title"] = "Снаряжение для Клея 502",
+            ["ui.list_gear_title"] = "На что действует клей 502",
             ["ui.tab_gear"] = "Клей 502",
-            ["ui.tab_targets"] = "Цели Когтя",
+            ["ui.tab_targets"] = "Цели для Когтя",
             ["ui.adult_only"] = " (только взрослые)",
-            ["ui.hits_fmt"] = "{0}{1} · {2} · {3} уд.",
-            ["ui.wear_reduce"] = "Износ -",
-            ["ui.wear_repair"] = " / Ремонт",
-            ["ui.no_targets"] = "Нет доступных целей добычи.",
-            ["ui.no_gear"] = "Нет настроенного снаряжения.",
-            ["ui.targets_footer"] = "Цели под PvE-защитой или защитой владельца добывать нельзя.",
-            ["ui.gear_footer"] = "Работает только на предмет в руках; ремонт только у Чистого и не чинит 0 прочности или потерянный максимум.",
+            ["ui.hits_fmt"] = "{0}{1} · {2} · попаданий: {3}",
+            ["ui.wear_reduce"] = "Снижение износа",
+            ["ui.wear_repair"] = " / ремонт",
+            ["ui.no_targets"] = "Сейчас подходящих целей нет.",
+            ["ui.no_gear"] = "Сейчас подходящих предметов нет.",
+            ["ui.targets_footer"] = "Если цель защищена правилами PVE или закреплена за другим игроком, сердце получить нельзя.",
+            ["ui.gear_footer"] = "Действует на предмет в руках. Только Q4 чинит. Сломанные вещи и утраченный предел прочности не восстановить.",
 
             // UI - Mixing Table Craft
             ["ui.craft_entry"] = "Химический рай",
-            ["ui.craft_header"] = "Химический рай  <color=#9AAFA2>ZaoPills</color>",
-            ["ui.ingredients_hdr"] = "<color=#9AAFA2>Материалы на 1 шт.</color>\n{0}",
+            ["ui.craft_header"] = "Химический рай  <color=#9AAFA2>Дело — табак</color>",
+            ["ui.ingredients_hdr"] = "<color=#9AAFA2>На порцию</color>\n{0}",
             ["ui.fill_hint"] = "Из инвентаря",
-            ["ui.fill_1"] = "Заполнить 1",
-            ["ui.fill_max"] = "Заполнить макс.",
+            ["ui.fill_1"] = "Вложить на 1",
+            ["ui.fill_max"] = "Вложить макс.",
             ["ui.craft_1"] = "Создать 1",
             ["ui.craft_max"] = "Создать макс.",
 
             // Smoking HUD
-            ["smoke.hud"] = "{0} · {1}/{2} затяжек · ПКМ — затянуться",
-            ["smoke.cd"] = "КД: {0}с",
-            ["smoke.dizzy"] = " · Головокружение (нет атаки): {0}с",
+            ["smoke.hud"] = "{0} · Затяжки: {1}/{2} · ПКМ — затянуться",
+            ["smoke.cd"] = "До затяжки: {0} с",
+            ["smoke.dizzy"] = " · Кружится голова. Нельзя атаковать ещё {0} с",
 
             // Notices
-            ["notice.drug_unavailable"] = "Эта пилюля временно недоступна (не потрачена). Сообщите админу.",
-            ["notice.drug_rejected"] = "Уже действует более сильный эффект этого типа. Пилюля не потрачена.",
-            ["notice.drug_used"] = "Принято: {0}. Длительность: {1} (онлайн).",
-            ["notice.drug_ended"] = "Эффект {0} закончился.",
-            ["notice.table_running"] = "Стол смешивания работает. Сначала остановите его.",
-            ["notice.craft_failed"] = "Ошибка операции; материалы возвращены.",
-            ["notice.recipe_unavailable"] = "Рецепт временно недоступен (материалы сохранены). Сообщите админу.",
-            ["notice.no_materials"] = "Недостаточно материалов в столе смешивания.",
-            ["notice.no_space_clear"] = "Нет места в столе смешивания для результата. Освободите слот.",
-            ["notice.no_space"] = "Нет места в столе смешивания для результата.",
-            ["notice.crafted_partial"] = "Создано {0}; стол полон, остатки материалов сохранены.",
-            ["notice.fill_unavailable"] = "Рецепт временно недоступен (ничего не перемещено). Сообщите админу.",
-            ["notice.fill_no_materials"] = "Недостаточно материалов в инвентаре и столе смешивания.",
-            ["notice.fill_no_space"] = "Нет места в столе смешивания. Ничего не перемещено.",
-            ["notice.huazi_need_slot"] = "Нужен 1 свободный слот для остатка сигарет. Не потрачено.",
-            ["notice.respawn_busy"] = "Пилюля возрождения уже активна. Сначала возродитесь.",
-            ["notice.respawn_blocked"] = "Смерть заблокирована; пилюля возрождения возвращена (или поставлена в очередь при полном инвентаре).",
-            ["notice.respawn_refunded"] = "Выдана ранее возвращённая пилюля возрождения.",
-            ["notice.plant_no_genes"] = "Не удалось прочитать гены растения; трав. основа не выдана.",
-            ["notice.plant_untracked"] = "Происхождение растения не подтверждено; новые посадки дадут основу как обычно.",
+            ["notice.drug_unavailable"] = "Препарат временно недоступен и остался у вас. Сообщите администратору.",
+            ["notice.drug_rejected"] = "Уже действует более сильный препарат того же типа. Новый не израсходован.",
+            ["notice.drug_used"] = "Принято: {0}. Время действия в игре: {1}.",
+            ["notice.drug_ended"] = "Действие препарата «{0}» закончилось.",
+            ["notice.table_running"] = "Сначала остановите работающий стол.",
+            ["notice.craft_failed"] = "Крафт не удался. Материалы возвращены.",
+            ["notice.recipe_unavailable"] = "Рецепт временно недоступен. Материалы сохранены. Сообщите администратору.",
+            ["notice.no_materials"] = "На столе не хватает материалов. Сверьтесь с рецептом.",
+            ["notice.no_space_clear"] = "На столе нет места для готового предмета. Освободите ячейку.",
+            ["notice.no_space"] = "На столе нет места для готового предмета.",
+            ["notice.crafted_partial"] = "Готово порций: {0}. Стол заполнен, оставшиеся материалы сохранены.",
+            ["notice.fill_unavailable"] = "Рецепт временно недоступен. Материалы остались на месте. Сообщите администратору.",
+            ["notice.fill_no_materials"] = "Материалов на столе и в инвентаре не хватает. Сверьтесь с рецептом.",
+            ["notice.fill_no_space"] = "На столе не хватает места. Материалы остались в инвентаре.",
+            ["notice.huazi_need_slot"] = "Освободите одну ячейку для целых сигарет. Затяжка не потрачена.",
+            ["notice.respawn_busy"] = "Средство для возрождения уже подействовало. Сначала возродитесь.",
+            ["notice.respawn_blocked"] = "Гибель персонажа отменена. Препарат вернётся в инвентарь. Если он полон, освободите ячейку.",
+            ["notice.respawn_refunded"] = "Препарат для возрождения возвращён в инвентарь.",
+            ["notice.plant_no_genes"] = "Не удалось прочитать гены растения. Растительная основа не получена.",
+            ["notice.plant_untracked"] = "Происхождение растения неизвестно. Посадите его заново, чтобы получить основу.",
             ["organ.progress"] = "{0}: {1}/{2}",
 
             // Admin
             ["admin.only"] = "Только для админов.",
-            ["admin.no_config"] = "Конфиг не загружен; админ-выдача отключена.",
+            ["admin.no_config"] = "Нет действующей конфигурации. Выдача предметов отключена.",
             ["admin.give_usage"] = "Использование: /zaotest give <item_id> [1-2000]. См. /zaotest list.",
             ["admin.kit_usage"] = "Использование: /zaotest kit materials | drugs.",
-            ["admin.help"] = "/zaotest list\n/zaotest give <item_id> [amount]\n/zaotest kit materials (по умолч.)\n/zaotest kit drugs",
-            ["admin.need_alive"] = "Нужно быть живым с доступным инвентарём.",
-            ["admin.no_space"] = "Недостаточно свободных слотов; ничего не выдано.",
+            ["admin.help"] = "/zaotest list\n/zaotest give <item_id> [количество]\n/zaotest kit materials (по умолчанию)\n/zaotest kit drugs",
+            ["admin.need_alive"] = "Для получения предметов персонаж должен быть жив, а инвентарь доступен.",
+            ["admin.no_space"] = "Недостаточно свободных ячеек. Предметы не выданы.",
             ["admin.create_fail"] = "Не удалось создать предмет: {0}",
-            ["admin.bag_reject"] = "Инвентарь отклонил предмет; выдача отменена.",
-            ["admin.granted"] = "Выдано слотов: {0}.",
+            ["admin.bag_reject"] = "Поместить предмет в инвентарь не удалось. Выдача отменена.",
+            ["admin.granted"] = "Занято ячеек выданными предметами: {0}.",
 
             // Localized equivalents of messages.csv keys
-            ["msg.plant_base.q1.description"] = "Травяная основа по качеству. Дикие растения дают Грубую; фермерство даёт выше.",
-            ["msg.plant_base.q2.description"] = "Травяная основа по качеству. Дикие растения дают Грубую; фермерство даёт выше.",
-            ["msg.plant_base.q3.description"] = "Травяная основа по качеству. Дикие растения дают Грубую; фермерство даёт выше.",
-            ["msg.plant_base.q4.description"] = "Травяная основа по качеству. Дикие растения дают Грубую; фермерство даёт выше.",
-            ["msg.mineral_powder.description"] = "Фарма-реагент из рудных жил, камней на земле или подходящих ящиков.",
-            ["msg.bio_concentrate.description"] = "Фарма-реагент при разделке животных/NPC, рыбы или из подходящих ящиков.",
-            ["msg.blue_algae.description"] = "Шанс дропа при отвязывании подводных ящиков. Нужны для Жидкого O2.",
-            ["msg.ordinary_heart.description"] = "Добывается вживую Когтем-экстрактором. Нужно для Средних синих пилюль.",
-            ["msg.strong_heart.description"] = "Добывается вживую с сильных целей Когтем-экстрактором. Нужно для Больших синих пилюль.",
-            ["msg.cat_claw.description"] = "Нож живой экстракции. Обычное/крепкое сердце: 3/6 ударов (1 износа/удар; сброс через 5 мин простоя). Защищённые цели исключены.",
-            ["msg.night_vision.q1.description"] = "Выпил. День вернулся. Стоп — почему всё кислотно-зелёное... Погода сохраняется.",
+            ["msg.plant_base.q1.description"] = "Рецепт требует основу именно этого качества. Дикие растения дают Q1. На грядке можно вырастить сырьё получше.",
+            ["msg.plant_base.q2.description"] = "Рецепт требует основу именно этого качества. Дикие растения дают Q1. На грядке можно вырастить сырьё получше.",
+            ["msg.plant_base.q3.description"] = "Рецепт требует основу именно этого качества. Дикие растения дают Q1. На грядке можно вырастить сырьё получше.",
+            ["msg.plant_base.q4.description"] = "Рецепт требует основу именно этого качества. Дикие растения дают Q1. На грядке можно вырастить сырьё получше.",
+            ["msg.mineral_powder.description"] = "Сырьё для препаратов. Добывается из рудных жил, россыпей руды на земле и ящиков.",
+            ["msg.bio_concentrate.description"] = "Сырьё для препаратов. Можно найти в ящиках, получить при разделке туш, трупов NPC и рыбы.",
+            ["msg.blue_algae.description"] = "Иногда попадаются, если отвязать подводный ящик под буем. Нужны для жидкого кислорода.",
+            ["msg.ordinary_heart.description"] = "Коготь-экстрактор добывает его у живой цели. Нужно для средних синих пилюль.",
+            ["msg.strong_heart.description"] = "Коготь-экстрактор добывает его у сильной живой цели. Нужно для больших синих пилюль.",
+            ["msg.cat_claw.description"] = "Сердце берут у живой цели. Для свежего нужно 3 попадания, для крепкого — 6. За каждое тратится 1 ед. прочности. После 5 мин без попаданий счёт обнулится. Защищённые цели не подходят. Список — «Вещи и цели».",
+            ["msg.night_vision.q1.description"] = "Выпил. Рассвело. А почему всё такое зелёное?.. Погода не меняется.",
             ["msg.night_vision.q2.description"] = "Солнце ещё не вышло на смену, а я уже бью бочки. Всё ещё зелено. Погода сохраняется.",
             ["msg.night_vision.q3.description"] = "Секунду назад же была полночь? Отлично, обратно за работу. Погода сохраняется.",
             ["msg.night_vision.q4.description"] = "Ночь? У меня тут полдень. Пойду ещё бочек побью. Погода сохраняется.",
-            ["msg.deep_breath.q1.description"] = "Уже всплывать? Все ящики прямо тут на дне.",
+            ["msg.deep_breath.q1.description"] = "Уже домой? Там же на дне ящики! У кота лапа не поднимется их бросить.",
             ["msg.deep_breath.q3.description"] = "Акваланг забыл дома, рюкзак не забыл. Удивительно уютно под водой.",
             ["msg.deep_breath.q4.description"] = "Обещал себе один ящик и наверх. Теперь я тут живу.",
-            ["msg.blue_small.q1.description"] = "Полоска HP выросла, но внутри пусто... пора закурить сигарету.",
-            ["msg.blue_small.q2.description"] = "Я просто вышел побить бочки, почему в меня опять стреляют?",
+            ["msg.blue_small.q1.description"] = "Полоска здоровья стала длиннее. А внутри всё так же пусто… Где там мои «Хуацзы»?",
+            ["msg.blue_small.q2.description"] = "Я же вышел всего пару бочек разбить. За что меня опять бьют?",
             ["msg.blue_small.q3.description"] = "Бочки, руда, потом охота. Тяжёлые будни кота.",
-            ["msg.blue_small.q4.description"] = "Сказал, что соберу скрап и сразу домой. Это было шесть часов назад.",
+            ["msg.blue_small.q4.description"] = "Сказал, что сбегаю за скрапом и сразу домой. Вот и день прошёл.",
             ["msg.blue_mid.q1.description"] = "Погоди, медведь, не убегай — поговорим по душам.",
-            ["msg.blue_mid.q2.description"] = "Коты тоже биологические существа, так что длинная полоска HP логична.",
-            ["msg.blue_mid.q3.description"] = "Получаю удары и добываю сердце. Вполне честная сделка.",
+            ["msg.blue_mid.q2.description"] = "Котёнок ведь тоже живой организм. Значит, и полоска жизни ему положена подлиннее. Правда?",
+            ["msg.blue_mid.q3.description"] = "Меня бьют, я достаю сердце. По-моему, вполне разумный порядок действий.",
             ["msg.blue_mid.q4.description"] = "Вышел из дома с ножом, вернулся с сердцем. Хорошая прогулка.",
-            ["msg.blue_large.q1.description"] = "Этот учёный только что назвал меня безрассудным? Мило. Стреляй дальше.",
+            ["msg.blue_large.q1.description"] = "Учёный сказал, что я переоценил свои силы? Ну-ну. Ты стреляй, стреляй.",
             ["msg.blue_large.q2.description"] = "Учёный всё ещё стреляет, а я уже изучаю его сердце.",
-            ["msg.blue_large.q3.description"] = "Клялся, что лечу на нефтянку только за ящиком. Почему я снова смотрю на их сердца?",
-            ["msg.blue_large.q4.description"] = "В этот раз подготовился по полной. Погнали наверх.",
-            ["msg.blue_giant.description"] = "Какой же я умный кот. Теперь меня не так просто уронить. Не крафтится.",
-            ["msg.night.summary"] = "Личный дневной обзор",
+            ["msg.blue_large.q3.description"] = "Договорились же идти на нефтянку только за ящиком. И чего мне опять понадобилось сердце учёного?",
+            ["msg.blue_large.q4.description"] = "Уж в этот раз я подгото-о-овился. Поднимусь, гляну. А там видно будет.",
+            ["msg.blue_giant.description"] = "Какой же я умный кот! Теперь-то меня поди убей. Не крафтится.",
+            ["msg.night.summary"] = "День только для вас",
             ["msg.breath.summary"] = "Дыхание под водой",
             ["msg.life.summary"] = "Усиление макс. HP",
             ["msg.life.cancel_title"] = "Снять усиление HP?",
-            ["msg.life.cancel_body"] = "Макс. HP снизится с {max_health_before} до {max_health_after}; текущее HP {current_health} станет {health_after_cancel}. Пилюля и время не возвращаются.",
-            ["msg.breath.warning60"] = "Жидкий O2 закончится через 60с. Всплывайте или наденьте акваланг.",
-            ["msg.breath.warning15"] = "Жидкий O2 закончится через 15с!",
-            ["msg.ui.craft_title"] = "Химический рай (ZaoPills)",
+            ["msg.life.cancel_body"] = "Максимум HP снизится с {max_health_before} до {max_health_after}. Текущее здоровье: {current_health} → {health_after_cancel}. Ни пилюлю, ни оставшееся время не вернут.",
+            ["msg.breath.warning60"] = "Жидкого кислорода осталось на 60 с. Пора всплывать или надевать баллон.",
+            ["msg.breath.warning15"] = "Жидкого кислорода осталось на 15 с!",
+            ["msg.ui.craft_title"] = "Химический рай · Дело — табак",
             ["msg.ui.buff_title"] = "Эффекты",
             ["msg.ui.no_buffs"] = "Нет активных эффектов",
-            ["msg.drug.rejected"] = "Уже действует более сильный эффект этого типа.",
+            ["msg.drug.rejected"] = "Уже действует более сильный препарат того же типа. Новый не израсходован.",
             ["msg.drug.used"] = "Принято: {drug_name}.",
-            ["msg.drug.ended"] = "Эффект {drug_name} закончился.",
-            ["msg.craft.no_space"] = "Стол смешивания полон. Освободите слот.",
-            ["msg.craft.no_materials"] = "Недостаточно материалов в столе смешивания.",
-            ["msg.craft.running"] = "Стол смешивания работает. Остановите его.",
-            ["msg.craft.no_access"] = "Нет доступа к этому столу смешивания.",
-            ["msg.craft.success"] = "Готово. Результат помещён в стол смешивания.",
-            ["msg.source.denied"] = "Эта цель защищена и не может быть добыта.",
+            ["msg.drug.ended"] = "Действие препарата «{drug_name}» закончилось.",
+            ["msg.craft.no_space"] = "На столе нет места. Освободите ячейку и повторите попытку.",
+            ["msg.craft.no_materials"] = "На столе не хватает материалов. Сверьтесь с рецептом.",
+            ["msg.craft.running"] = "Сначала остановите работающий стол.",
+            ["msg.craft.no_access"] = "Нет доступа к этому столу.",
+            ["msg.craft.success"] = "Готово. Заберите результат со стола.",
+            ["msg.source.denied"] = "Цель защищена. Получить с неё материалы нельзя.",
             ["msg.huazi.q1.description"] = "Опять надавали по голове. Погоди, дай сначала затянуться.",
-            ["msg.huazi.q2.description"] = "Слишком шумная перестрелка. Докурю эту затяжку и выйду снова.",
+            ["msg.huazi.q2.description"] = "Как же грохочет! Сейчас затянусь и выйду за следующей порцией тумаков.",
             ["msg.huazi.q3.description"] = "Весь день в бою. Присел за стеной на быстрый перекур.",
-            ["msg.huazi.q4.description"] = "Даже кот с 10 000 HP сидит в углу с сигаретой. Тяжёлая жизнь.",
-            ["msg.neural_catalyst.description"] = "Добывается в высокоуровневом луте. Нужен для Чистой сигареты Q4.",
-            ["msg.sodium_nitrite.description"] = "Голодный и без воды — проще начать заново. Смертельно; возрождение с полным голодом/водой (без КД суицида).",
+            ["msg.huazi.q4.description"] = "Даже Большому Коту с 10 000 HP приходится курить в уголке. Дел невпроворот. Дел невпроворот.",
+            ["msg.neural_catalyst.description"] = "Встречается в ценной добыче. Нужен для сигарет «Хуацзы» Q4.",
+            ["msg.sodium_nitrite.description"] = "Ни крошки, ни капли. Начну-ка я с чистого листа. Персонаж погибнет без ожидания КД команды kill. При возрождении сытость и запас воды будут полными.",
             ["msg.sodium_nitrite.use"] = "Как солёно... как горько... мяу.",
             ["msg.sodium_nitrite.respawn"] = "Полный желудок, новая кошачья жизнь.",
-            ["msg.broken_glass.description"] = "Только отхилился — и снова с нуля? Нет уж. Смертельно; восстанавливает HP, голод и воду до смерти (в пределах макс. HP), баффы сохраняются.",
-            ["msg.broken_glass.use"] = "Разгрыз Битое стекло. Показатели записаны.",
-            ["msg.broken_glass.respawn"] = "Битое стекло сработало: HP, голод и вода восстановлены.",
-            ["msg.durability.q1.description"] = "Так себе клей. Пушка всё ещё ломается, просто чуть медленнее. Патроны и топливо расходуются как обычно.",
-            ["msg.durability.q2.description"] = "Выпил клея и всё равно чинить? Ладно, хотя бы износ ниже. Патроны и топливо расходуются как обычно.",
-            ["msg.durability.q3.description"] = "Вот это другое дело! Можно не следить за прочностью каждую минуту. Патроны и топливо не экономит.",
-            ["msg.durability.q4.description"] = "Чудо: выпил клея, и пушка начала чинить себя сама. Патроны/топливо не экономит, потерянный предел прочности не возвращает.",
-            ["msg.durability.summary"] = "Только разрешённый предмет в руках (кроме сигарет и Когтя)",
-            ["msg.durability.warning60"] = "{drug_name} закончится через 1 мин. Обычный износ вернётся.",
-            ["msg.durability.warning15"] = "{drug_name} закончится через 15с. Следите за прочностью.",
-            ["msg.sleep_bag.summary"] = "Нет КД на свои спальники и кровати",
-            ["msg.sleep_bag.warning60"] = "Снотворное закончится через 1 мин. КД спальников вернётся.",
-            ["msg.sleep_bag.warning15"] = "КД спальников вернётся через 15с.",
+            ["msg.broken_glass.description"] = "Только отхилился — и после респавна всё сначала? Дудки. Персонаж погибнет. При возрождении вернутся прежние HP, сытость и запас воды в пределах текущих максимумов. Эффекты сохранятся.",
+            ["msg.broken_glass.use"] = "Хрусть! HP, сытость и запас воды записаны.",
+            ["msg.broken_glass.respawn"] = "Битое стекло сработало. HP, сытость и запас воды восстановлены до прежних значений в пределах текущих максимумов.",
+            ["msg.durability.q1.description"] = "Клей так себе. Пушка всё ещё ломается, только помедленнее. Что подходит — в разделе «Вещи и цели». Расход патронов и топлива прежний.",
+            ["msg.durability.q2.description"] = "Выпил клея, а пушку всё равно чинить? Ладно, хоть пореже. Список — «Вещи и цели». Расход патронов и топлива прежний.",
+            ["msg.durability.q3.description"] = "Ха-ха-мяу! Можно больше не думать каждую минуту о ремонте. Список — «Вещи и цели». Расход патронов и топлива прежний.",
+            ["msg.durability.q4.description"] = "Я выпил клей — и пушка чинит себя сама! Список — «Вещи и цели». Расход патронов и топлива прежний. Утраченный предел прочности не вернуть.",
+            ["msg.durability.summary"] = "Только предметы из списка в руках, кроме сигарет и Когтя",
+            ["msg.durability.warning60"] = "«{drug_name}»: через 1 мин износ вернётся к обычному.",
+            ["msg.durability.warning15"] = "«{drug_name}»: осталось 15 с. Следите за прочностью снаряжения.",
+            ["msg.sleep_bag.summary"] = "Свои спальники и кровати без КД",
+            ["msg.sleep_bag.warning60"] = "Через 1 мин действие снотворного закончится. КД спальников и кроватей вернётся.",
+            ["msg.sleep_bag.warning15"] = "Через 15 с у спальников и кроватей снова появится КД.",
             ["msg.sleep_bag.q1.description"] = "Кто меня усыпил? А, точно — я сам. Таймер экрана смерти остаётся.",
             ["msg.sleep_bag.q2.description"] = "Кто меня усыпил? А, точно — я сам. Таймер экрана смерти остаётся.",
             ["msg.sleep_bag.q3.description"] = "Суровый мир. Пойду домой вздремну. Таймер экрана смерти остаётся.",
             ["msg.sleep_bag.q4.description"] = "Суровый мир. Пойду домой вздремну. Таймер экрана смерти остаётся.",
 
             // Item display names (all 49 items)
-            ["item.plant_base.q1"] = "Грубая трав. основа",
-            ["item.plant_base.q2"] = "Станд. трав. основа",
-            ["item.plant_base.q3"] = "Очищ. трав. основа",
-            ["item.plant_base.q4"] = "Чистая трав. основа",
+            ["item.plant_base.q1"] = "Растительная основа Q1",
+            ["item.plant_base.q2"] = "Растительная основа Q2",
+            ["item.plant_base.q3"] = "Растительная основа Q3",
+            ["item.plant_base.q4"] = "Растительная основа Q4",
             ["item.mineral_powder"] = "Минеральный порошок",
             ["item.bio_concentrate"] = "Биоконцентрат",
             ["item.blue_algae"] = "Синие водоросли",
@@ -836,40 +836,72 @@ namespace Oxide.Plugins
             ["item.metal.fragments"] = "Фрагменты металла",
             ["item.metal.refined"] = "МВК",
             ["item.cloth"] = "Ткань",
-            ["item.night_vision.q1"] = "Грубый LSD",
-            ["item.night_vision.q2"] = "Станд. LSD",
-            ["item.night_vision.q3"] = "Очищ. LSD",
-            ["item.night_vision.q4"] = "Чистый LSD",
-            ["item.deep_breath.q1"] = "Грубый жидкий O2",
-            ["item.deep_breath.q3"] = "Очищ. жидкий O2",
-            ["item.deep_breath.q4"] = "Чистый жидкий O2",
-            ["item.blue_small.q1"] = "Мал. синяя Q1",
-            ["item.blue_small.q2"] = "Мал. синяя Q2",
-            ["item.blue_small.q3"] = "Мал. синяя Q3",
-            ["item.blue_small.q4"] = "Мал. синяя Q4",
-            ["item.blue_mid.q1"] = "Сред. синяя Q1",
-            ["item.blue_mid.q2"] = "Сред. синяя Q2",
-            ["item.blue_mid.q3"] = "Сред. синяя Q3",
-            ["item.blue_mid.q4"] = "Сред. синяя Q4",
-            ["item.blue_large.q1"] = "Бол. синяя Q1",
-            ["item.blue_large.q2"] = "Бол. синяя Q2",
-            ["item.blue_large.q3"] = "Бол. синяя Q3",
-            ["item.blue_large.q4"] = "Бол. синяя Q4",
+            ["item.night_vision.q1"] = "ЛСД Q1",
+            ["item.night_vision.q2"] = "ЛСД Q2",
+            ["item.night_vision.q3"] = "ЛСД Q3",
+            ["item.night_vision.q4"] = "ЛСД Q4",
+            ["item.deep_breath.q1"] = "Жидкий кислород Q1",
+            ["item.deep_breath.q3"] = "Жидкий кислород Q3",
+            ["item.deep_breath.q4"] = "Жидкий кислород Q4",
+            ["item.blue_small.q1"] = "Малая синяя пилюля Q1",
+            ["item.blue_small.q2"] = "Малая синяя пилюля Q2",
+            ["item.blue_small.q3"] = "Малая синяя пилюля Q3",
+            ["item.blue_small.q4"] = "Малая синяя пилюля Q4",
+            ["item.blue_mid.q1"] = "Средняя синяя пилюля Q1",
+            ["item.blue_mid.q2"] = "Средняя синяя пилюля Q2",
+            ["item.blue_mid.q3"] = "Средняя синяя пилюля Q3",
+            ["item.blue_mid.q4"] = "Средняя синяя пилюля Q4",
+            ["item.blue_large.q1"] = "Большая синяя пилюля Q1",
+            ["item.blue_large.q2"] = "Большая синяя пилюля Q2",
+            ["item.blue_large.q3"] = "Большая синяя пилюля Q3",
+            ["item.blue_large.q4"] = "Большая синяя пилюля Q4",
             ["item.blue_giant"] = "Гигантская синяя пилюля",
-            ["item.huazi.q1"] = "Сигарета Q1",
-            ["item.huazi.q2"] = "Сигарета Q2",
-            ["item.huazi.q3"] = "Сигарета Q3",
-            ["item.huazi.q4"] = "Сигарета Q4",
+            ["item.huazi.q1"] = "Сигарета «Хуацзы» Q1",
+            ["item.huazi.q2"] = "Сигарета «Хуацзы» Q2",
+            ["item.huazi.q3"] = "Сигарета «Хуацзы» Q3",
+            ["item.huazi.q4"] = "Сигарета «Хуацзы» Q4",
             ["item.sodium_nitrite"] = "Нитрит натрия",
             ["item.broken_glass"] = "Битое стекло",
-            ["item.durability.q1"] = "Грубый клей 502",
-            ["item.durability.q2"] = "Станд. клей 502",
-            ["item.durability.q3"] = "Очищ. клей 502",
-            ["item.durability.q4"] = "Чистый клей 502",
+            ["item.durability.q1"] = "Клей 502 Q1",
+            ["item.durability.q2"] = "Клей 502 Q2",
+            ["item.durability.q3"] = "Клей 502 Q3",
+            ["item.durability.q4"] = "Клей 502 Q4",
             ["item.sleep_bag.q1"] = "Снотворное Q1",
             ["item.sleep_bag.q2"] = "Снотворное Q2",
             ["item.sleep_bag.q3"] = "Снотворное Q3",
             ["item.sleep_bag.q4"] = "Снотворное Q4"
+        };
+
+        // Exact names of previously issued shop items, scoped to the same item ID.
+        private static readonly Dictionary<string, string> LegacyRussianNames = new Dictionary<string, string>
+        {
+            ["night_vision.q1"] = "Грубый LSD",
+            ["night_vision.q2"] = "Станд. LSD",
+            ["night_vision.q3"] = "Очищ. LSD",
+            ["night_vision.q4"] = "Чистый LSD",
+            ["deep_breath.q1"] = "Грубый жидкий O2",
+            ["deep_breath.q3"] = "Очищ. жидкий O2",
+            ["deep_breath.q4"] = "Чистый жидкий O2",
+            ["blue_small.q1"] = "Мал. синяя Q1",
+            ["blue_small.q2"] = "Мал. синяя Q2",
+            ["blue_small.q3"] = "Мал. синяя Q3",
+            ["blue_small.q4"] = "Мал. синяя Q4",
+            ["blue_mid.q1"] = "Сред. синяя Q1",
+            ["blue_mid.q2"] = "Сред. синяя Q2",
+            ["blue_mid.q3"] = "Сред. синяя Q3",
+            ["blue_mid.q4"] = "Сред. синяя Q4",
+            ["blue_large.q1"] = "Бол. синяя Q1",
+            ["blue_large.q2"] = "Бол. синяя Q2",
+            ["blue_large.q3"] = "Бол. синяя Q3",
+            ["blue_large.q4"] = "Бол. синяя Q4",
+            ["huazi.q1"] = "Сигарета Q1",
+            ["huazi.q2"] = "Сигарета Q2",
+            ["huazi.q3"] = "Сигарета Q3",
+            ["huazi.q4"] = "Сигарета Q4",
+            ["durability.q1"] = "Грубый клей 502",
+            ["durability.q2"] = "Станд. клей 502",
+            ["durability.q3"] = "Очищ. клей 502",
+            ["durability.q4"] = "Чистый клей 502"
         };
 
         private static readonly string[] KnownItemNameLanguages = { "en", "zh-CN", "zh", "ru" };
@@ -882,13 +914,24 @@ namespace Oxide.Plugins
             lang.RegisterMessages(DefaultRu, this, "ru");
         }
 
-        private string ItemDisplayName(BasePlayer player, string itemId)
+        private string PlayerLanguage(string userId)
+        {
+            string code = lang.GetLanguage(userId) ?? "en";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
+            return code;
+        }
+
+        private string ItemDisplayName(BasePlayer player, string itemId) =>
+            ItemDisplayName(player?.UserIDString, itemId);
+
+        private string ItemDisplayName(string userId, string itemId)
         {
             if (string.IsNullOrEmpty(itemId)) return "";
             string key = "item." + itemId;
-            if (player != null)
+            if (!string.IsNullOrEmpty(userId))
             {
-                string localized = lang.GetMessage(key, this, player.UserIDString);
+                string localized = lang.GetMessageByLanguage(key, this, PlayerLanguage(userId));
                 if (!string.IsNullOrEmpty(localized) && localized != key)
                     return localized;
             }
@@ -901,12 +944,10 @@ namespace Oxide.Plugins
         {
             if (def == null) return "";
             string key = "item." + def.ItemId;
-            string enName = null;
-            Dictionary<string, string> enMap = lang.GetMessages("en", this);
-            if (enMap != null) enMap.TryGetValue(key, out enName);
-            if (string.IsNullOrEmpty(enName) || enName == key || string.Equals(enName, def.DisplayName, StringComparison.Ordinal))
-                return def.DisplayName;
-            return $"{enName} / {def.DisplayName}";
+            string en = lang.GetMessageByLanguage(key, this, "en");
+            return string.IsNullOrEmpty(en) || en == key || en == def.DisplayName
+                ? def.DisplayName
+                : $"{en} / {def.DisplayName}";
         }
 
         private static BasePlayer ResolveItemOwner(Item item, ItemContainer container = null)
@@ -941,6 +982,8 @@ namespace Oxide.Plugins
             if (actual == null || def == null || string.IsNullOrEmpty(actual.name)) return false;
             if (MatchesAllowedBaseName(actual, def.DisplayName, smoke)) return true;
             if (MatchesAllowedBaseName(actual, NeutralItemDisplayName(def), smoke)) return true;
+            if (LegacyRussianNames.TryGetValue(def.ItemId, out string legacy) && MatchesAllowedBaseName(actual, legacy, smoke))
+                return true;
 
             BasePlayer owner = ResolveItemOwner(actual, actual.parent);
             if (owner != null && MatchesAllowedBaseName(actual, ItemDisplayName(owner, def.ItemId), smoke))
@@ -949,23 +992,16 @@ namespace Oxide.Plugins
             string key = "item." + def.ItemId;
             for (int i = 0; i < KnownItemNameLanguages.Length; i++)
             {
-                Dictionary<string, string> langMap = lang.GetMessages(KnownItemNameLanguages[i], this);
-                if (langMap != null && langMap.TryGetValue(key, out string localized) && !string.IsNullOrEmpty(localized) && MatchesAllowedBaseName(actual, localized, smoke))
+                string localized = lang.GetMessageByLanguage(key, this, KnownItemNameLanguages[i]);
+                if (localized != key && MatchesAllowedBaseName(actual, localized, smoke))
                     return true;
             }
             return false;
         }
 
-        private bool IsChinese(BasePlayer player)
-        {
-            if (player == null) return false;
-            string code = lang.GetLanguage(player.UserIDString);
-            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-        }
-
         private string L(BasePlayer player, string key, params object[] args)
         {
-            string text = lang.GetMessage(key, this, player?.UserIDString);
+            string text = lang.GetMessageByLanguage(key, this, PlayerLanguage(player?.UserIDString));
             return args == null || args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
         }
 
@@ -2458,14 +2494,15 @@ namespace Oxide.Plugins
         {
             if (string.IsNullOrEmpty(key)) return "";
             string text;
-            if (IsChinese(player))
+            string language = PlayerLanguage(player?.UserIDString);
+            if (language.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
             {
                 text = config.Messages.TryGetValue(key, out var found) ? found : key;
             }
             else
             {
                 string langKey = "msg." + key;
-                string localized = lang.GetMessage(langKey, this, player?.UserIDString);
+                string localized = lang.GetMessageByLanguage(langKey, this, language);
                 text = localized != langKey ? localized : (config.Messages.TryGetValue(key, out var found) ? found : key);
             }
             if (values != null)
@@ -2574,6 +2611,13 @@ namespace Oxide.Plugins
 
         [HookMethod("CanShopBuy")]
         private bool CanShopBuy(string shortname, ulong skin) => ShopMedicineId(shortname, skin) != null;
+
+        [HookMethod("GetShopDisplayName")]
+        private string GetShopDisplayName(string shortname, ulong skin, string playerId)
+        {
+            string id = ShopMedicineId(shortname, skin);
+            return id == null ? null : ItemDisplayName(playerId, id);
+        }
 
         [HookMethod("CreateShopItem")]
         private Item CreateShopItem(string shortname, ulong skin)
@@ -3104,8 +3148,14 @@ namespace Oxide.Plugins
             return L(player, "time.ms", total / 60, total % 60);
         }
 
+        private CultureInfo DisplayCulture(BasePlayer player) =>
+            PlayerLanguage(player?.UserIDString) == "ru"
+                ? CultureInfo.GetCultureInfo("ru-RU")
+                : CultureInfo.InvariantCulture;
+
         private Dictionary<string, string> BuildEffectTemplateValues(BasePlayer player, ActiveDrug active)
         {
+            var numbers = DisplayCulture(player);
             float current = player?.health ?? 0f;
             float before = player?.MaxHealth() ?? 100f;
             float after = player == null ? 100f : EvaluateMaxHealthWithout(player, active);
@@ -3114,39 +3164,40 @@ namespace Oxide.Plugins
                 ["drug_name"] = EffectDisplayName(player, active),
                 ["quality_name"] = QualityName(player, active.Quality),
                 ["remaining_time"] = FormatDuration(player, active.Remaining),
-                ["remaining_seconds"] = Math.Ceiling(active.Remaining).ToString(CultureInfo.InvariantCulture),
-                ["max_health_before"] = before.ToString("0.##", CultureInfo.InvariantCulture),
-                ["max_health_after"] = after.ToString("0.##", CultureInfo.InvariantCulture),
-                ["current_health"] = current.ToString("0.##", CultureInfo.InvariantCulture),
-                ["health_after_cancel"] = Math.Min(current, after).ToString("0.##", CultureInfo.InvariantCulture)
+                ["remaining_seconds"] = Math.Ceiling(active.Remaining).ToString(numbers),
+                ["max_health_before"] = before.ToString("0.##", numbers),
+                ["max_health_after"] = after.ToString("0.##", numbers),
+                ["current_health"] = current.ToString("0.##", numbers),
+                ["health_after_cancel"] = Math.Min(current, after).ToString("0.##", numbers)
             };
         }
 
         private string DrugFacts(BasePlayer player, string itemId)
         {
+            var numbers = DisplayCulture(player);
             if (smokingByItemId.TryGetValue(itemId, out var smoke))
             {
                 return L(player, "facts.smoke",
-                    smoke.HealPerPuff.ToString("0", CultureInfo.InvariantCulture),
+                    smoke.HealPerPuff.ToString("0", numbers),
                     smoke.PuffsPerItem,
-                    smoke.PuffIntervalSeconds.ToString("0.#", CultureInfo.InvariantCulture),
-                    smoke.DizzinessSeconds.ToString("0.#", CultureInfo.InvariantCulture));
+                    smoke.PuffIntervalSeconds.ToString("0.#", numbers),
+                    smoke.DizzinessSeconds.ToString("0.#", numbers));
             }
             if (!drugsByItemId.TryGetValue(itemId, out var drug)) return "";
             int sec = drug.DurationSeconds;
             string duration = sec % 3600 == 0
-                ? L(player, "time.hours", (sec / 3600).ToString(CultureInfo.InvariantCulture))
-                : L(player, "time.minutes", (sec / 60f).ToString("0.#", CultureInfo.InvariantCulture));
+                ? L(player, "time.hours", (sec / 3600).ToString(numbers))
+                : L(player, "time.minutes", (sec / 60f).ToString("0.#", numbers));
             var facts = new List<string>();
             foreach (var ef in drug.Effects)
             {
                 switch (ef.EffectKind)
                 {
                     case "sleep_bag_cooldown": facts.Add(L(player, "facts.sleep_bag")); break;
-                    case "max_health": facts.Add(L(player, "facts.max_health", ef.NumericValue.ToString("0.##", CultureInfo.InvariantCulture))); break;
+                    case "max_health": facts.Add(L(player, "facts.max_health", ef.NumericValue.ToString("0.##", numbers))); break;
                     case "underwater_breathing": facts.Add(L(player, "facts.breath")); break;
-                    case "durability": facts.Add(L(player, "facts.durability", (ef.NumericValue * 100f).ToString("0.#", CultureInfo.InvariantCulture))); break;
-                    case "durability_repair": facts.Add(L(player, "facts.durability_repair", (ef.NumericValue * 100f).ToString("0.#", CultureInfo.InvariantCulture))); break;
+                    case "durability": facts.Add(L(player, "facts.durability", (ef.NumericValue * 100f).ToString("0.#", numbers))); break;
+                    case "durability_repair": facts.Add(L(player, "facts.durability_repair", (ef.NumericValue * 100f).ToString("0.#", numbers))); break;
                     case "night_vision": facts.Add(L(player, ef.Mode == "green_daylight" ? "facts.night_green" : "facts.night_clear")); break;
                 }
             }
@@ -3542,20 +3593,21 @@ namespace Oxide.Plugins
 
         private string FormatEffectRowText(BasePlayer player, ActiveDrug active)
         {
+            var numbers = DisplayCulture(player);
             string summary = "";
             if (uiProfilesById.TryGetValue(active.UiProfile, out var prof) && !string.IsNullOrEmpty(prof.SummaryKey))
                 summary = Msg(player, prof.SummaryKey, BuildEffectTemplateValues(player, active));
             if (active.GroupId == "night_vision" && active.VisionMode == "green_daylight")
                 summary += L(player, "ui.green_filter");
             if (active.GroupId == "life_boost")
-                summary = L(player, "ui.max_hp_row", player.MaxHealth().ToString("0.##", CultureInfo.InvariantCulture));
+                summary = L(player, "ui.max_hp_row", player.MaxHealth().ToString("0.##", numbers));
             if (active.GroupId == "durability")
             {
                 string repairPart = active.DurabilityRepairFraction > 0f
-                    ? L(player, "ui.durability_repair_part", (active.DurabilityRepairFraction * 100f).ToString("0.#", CultureInfo.InvariantCulture))
+                    ? L(player, "ui.durability_repair_part", (active.DurabilityRepairFraction * 100f).ToString("0.#", numbers))
                     : "";
                 summary = L(player, "ui.durability_row",
-                    (active.DurabilityReduction * 100f).ToString("0.#", CultureInfo.InvariantCulture),
+                    (active.DurabilityReduction * 100f).ToString("0.#", numbers),
                     repairPart);
             }
             return L(player, "ui.row_fmt", EffectDisplayName(player, active), FormatDuration(player, active.Remaining), summary);
@@ -3566,7 +3618,7 @@ namespace Oxide.Plugins
             if (player == null || !player.IsConnected || player.IsDead()) return;
             var groups = GetPlayerEffects(player.userID);
             var ordered = (groups?.Values ?? Enumerable.Empty<ActiveDrug>()).OrderBy(a => a.Remaining).ToList();
-            string signature = string.Join("|", ordered.Select(a => a.InstanceId));
+            string signature = PlayerLanguage(player.UserIDString) + ":" + string.Join("|", ordered.Select(a => a.InstanceId));
 
             if (effectRenderedRows.TryGetValue(player.userID, out string oldSig) && oldSig == signature)
             {
@@ -3740,7 +3792,11 @@ namespace Oxide.Plugins
             // Footer & pager
             ui.Add(new CuiPanel { Image = { Color = UiWell }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 72" } }, BuffPanelUi);
             ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 72", OffsetMax = "0 73" } }, BuffPanelUi);
-            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.footer_full"), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = UiMuted }, RectTransform = { AnchorMin = "0.02 0", AnchorMax = "0.98 0", OffsetMin = "0 44", OffsetMax = "0 68" } }, BuffPanelUi);
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = L(player, "ui.footer_full"), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = UiMuted },
+                RectTransform = { AnchorMin = "0.02 0", AnchorMax = "0.98 0", OffsetMin = "0 39", OffsetMax = "0 71" }
+            }, BuffPanelUi);
             ui.Add(new CuiLabel { Text = { Text = $"{page + 1} / {maxPage + 1}", FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0.25 0", AnchorMax = "0.75 0", OffsetMin = "0 10", OffsetMax = "0 38" } }, BuffPanelUi);
             if (page > 0)
                 ui.Add(new CuiButton { Button = { Command = "zao.buff.book " + (page - 1), Color = UiBtn }, Text = { Text = L(player, "ui.prev"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 0", OffsetMin = "18 10", OffsetMax = "118 38" } }, BuffPanelUi);
@@ -3782,7 +3838,10 @@ namespace Oxide.Plugins
                 {
                     var def = ItemManager.FindItemDefinition(dt.NativeShortname);
                     if (def == null) continue;
-                    lines.Add($"{def.displayName.english} · {(dt.ReduceWear ? L(player, "ui.wear_reduce") : "")}{(dt.AllowRepair ? L(player, "ui.wear_repair") : "")}");
+                    string wear = dt.ReduceWear ? L(player, "ui.wear_reduce") : "";
+                    string repair = dt.AllowRepair ? L(player, "ui.wear_repair") : "";
+                    if (!dt.ReduceWear) repair = repair.TrimStart(' ', '/');
+                    lines.Add($"{def.displayName.english} · {wear}{repair}");
                 }
             }
             lines = lines.Distinct().OrderBy(l => l, StringComparer.Ordinal).ToList();
@@ -4167,10 +4226,18 @@ namespace Oxide.Plugins
                 Parent = CraftUi,
                 Components = { new CuiImageComponent { Color = "0 0 0 0" }, MakeRect("0 0", "1 0", "160 216", "-12 240") }
             });
+            bool russian = PlayerLanguage(player.UserIDString) == "ru";
             for (int n = 0; n < variants.Count; n++)
             {
                 var v = variants[n];
                 string label = itemsById.ContainsKey(v.OutputItemId) ? ItemDisplayName(player, v.OutputItemId) : v.OutputItemId;
+                // The family is already shown on the left. The tab has room for the grade.
+                if (russian && variants.Count > 1)
+                {
+                    int grade = v.OutputItemId.LastIndexOf(".q", StringComparison.Ordinal);
+                    if (grade > 0 && int.TryParse(v.OutputItemId.Substring(grade + 2), out int quality) && quality >= 1 && quality <= 4)
+                        label = QualityName(player, quality);
+                }
                 AddCraftButton(ui, variantsPanel, label, "zao.craft select " + v.RecipeId,
                     MakeRect((n / (float)variants.Count).ToString(CultureInfo.InvariantCulture) + " 0",
                              ((n + 1) / (float)variants.Count).ToString(CultureInfo.InvariantCulture) + " 1", "0 0", "-4 0"),
@@ -4192,7 +4259,8 @@ namespace Oxide.Plugins
 
             ui.Add(new CuiPanel { Image = { Color = UiWell }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "160 40", OffsetMax = "-92 118" } }, CraftUi);
             string ingredients = string.Join("\n", chosen.Inputs.Select(r => $"{ItemDisplayName(player, r.InputItemId)} × {r.Amount}"));
-            AddCraftText(ui, CraftUi, L(player, "ui.ingredients_hdr", ingredients), MakeRect("0 0", "1 0", "168 42", "-98 115"), 11);
+            AddCraftText(ui, CraftUi, L(player, "ui.ingredients_hdr", ingredients),
+                MakeRect("0 0", "1 0", "168 42", "-98 115"), russian && chosen.Inputs.Count >= 5 ? 10 : 11);
 
             ui.Add(new CuiPanel { Image = { Color = UiSlot }, RectTransform = { AnchorMin = "1 0", AnchorMax = "1 0", OffsetMin = "-84 54", OffsetMax = "-14 118" } }, CraftUi);
             AddItemIcon(ui, CraftUi, product, MakeRect("1 0", "1 0", "-80 56", "-18 116"));
@@ -5033,7 +5101,7 @@ namespace Oxide.Plugins
                     Item refund = CreateCustomItem(medicine, 1);
                     ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
                     int refundItemId = refund?.info?.itemid ?? 0;
-                    string refundName = refund?.name ?? string.Empty;
+                    string refundName = ItemDisplayName(player, medicine);
                     bool returned = refund != null &&
                         ((origin != null && refund.MoveToContainer(origin, originSlot)) ||
                          MoveRewardToContainer(refund, player.inventory.containerMain, player) ||

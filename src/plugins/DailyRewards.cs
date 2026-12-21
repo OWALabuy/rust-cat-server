@@ -48,6 +48,7 @@ namespace Oxide.Plugins
             [JsonProperty("Amount")] public int Amount = 1;
             [JsonProperty("Chinese name")] public string NameZh = string.Empty;
             [JsonProperty("English name")] public string NameEn = string.Empty;
+            [JsonProperty("Russian name")] public string NameRu = string.Empty;
             [JsonProperty("Weight out of 1000 (draw only)")] public int Weight;
             [JsonProperty("HeliChallenge tier (empty for ordinary item)")] public string HeliTier = string.Empty;
         }
@@ -91,6 +92,7 @@ namespace Oxide.Plugins
         {
             [JsonProperty("zh")] public EventCopyLocale Zh = new EventCopyLocale();
             [JsonProperty("en")] public EventCopyLocale En = new EventCopyLocale();
+            [JsonProperty("ru")] public EventCopyLocale Ru = new EventCopyLocale();
         }
 
         private sealed class EventDrawGrantDef
@@ -126,9 +128,9 @@ namespace Oxide.Plugins
             [JsonProperty("Minutes until sign-in")] public int SignInMinutes = 5;
             [JsonProperty("Ticket lifetime in daily reset cycles")] public int TicketDays = 7;
             [JsonProperty("Maximum unused tickets")] public int MaxTickets = 21;
-            [JsonProperty("Thirty-minute item")] public RewardDef Thirty = new RewardDef { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap" };
-            [JsonProperty("Sixty-minute item")] public RewardDef Sixty = new RewardDef { Shortname = "charcoal", Amount = 10000, NameZh = "木炭", NameEn = "charcoal" };
-            [JsonProperty("Ninety-minute item")] public RewardDef Ninety = new RewardDef { Shortname = "supply.signal", Amount = 1, NameZh = "简单武直烟", NameEn = "easy heli signal", HeliTier = "easy" };
+            [JsonProperty("Thirty-minute item")] public RewardDef Thirty = new RewardDef { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap", NameRu = "Металлолом" };
+            [JsonProperty("Sixty-minute item")] public RewardDef Sixty = new RewardDef { Shortname = "charcoal", Amount = 10000, NameZh = "木炭", NameEn = "charcoal", NameRu = "Древесный уголь" };
+            [JsonProperty("Ninety-minute item")] public RewardDef Ninety = new RewardDef { Shortname = "supply.signal", Amount = 1, NameZh = "简单武直烟", NameEn = "easy heli signal", NameRu = "Сигнал вертолёта [Лёгкий]", HeliTier = "easy" };
             [JsonProperty("Draw pool", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<RewardDef> DrawPool = DefaultDrawPool();
             [JsonProperty("Eight-day base items", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<RewardDef> CycleBase = DefaultCycleBase();
             [JsonProperty("Eight-day sign-in rewards", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<CycleDayDef> CycleDays = DefaultCycleDays();
@@ -171,6 +173,7 @@ namespace Oxide.Plugins
             public int Amount;
             public string NameZh = string.Empty;
             public string NameEn = string.Empty;
+            public string NameRu = string.Empty;
             public string HeliTier = string.Empty;
             public string State = "pending";
             public DateTime CreatedUtc;
@@ -207,12 +210,12 @@ namespace Oxide.Plugins
         {
             return new List<RewardDef>
             {
-                new RewardDef { Shortname = "cloth", Amount = 500, NameZh = "布", NameEn = "cloth", Weight = 350 },
-                new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel", Weight = 250 },
-                new RewardDef { Shortname = "metal.fragments", Amount = 1500, NameZh = "金属碎片", NameEn = "metal fragments", Weight = 200 },
-                new RewardDef { Shortname = "scrap", Amount = 1000, NameZh = "废料", NameEn = "scrap", Weight = 120 },
-                new RewardDef { Shortname = "syringe.medical", Amount = 10, NameZh = "医疗针", NameEn = "medical syringes", Weight = 70 },
-                new RewardDef { Shortname = "", Amount = 150, NameZh = "猫币", NameEn = "cat coins", Weight = 10 }
+                new RewardDef { Shortname = "cloth", Amount = 500, NameZh = "布", NameEn = "cloth", NameRu = "Ткань", Weight = 350 },
+                new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel", NameRu = "Топливо (ТНК)", Weight = 250 },
+                new RewardDef { Shortname = "metal.fragments", Amount = 1500, NameZh = "金属碎片", NameEn = "metal fragments", NameRu = "Фрагменты металла", Weight = 200 },
+                new RewardDef { Shortname = "scrap", Amount = 1000, NameZh = "废料", NameEn = "scrap", NameRu = "Металлолом", Weight = 120 },
+                new RewardDef { Shortname = "syringe.medical", Amount = 10, NameZh = "医疗针", NameEn = "medical syringes", NameRu = "Мед. шприц", Weight = 70 },
+                new RewardDef { Shortname = "", Amount = 150, NameZh = "猫币", NameEn = "cat coins", NameRu = "Котокоины", Weight = 10 }
             };
         }
 
@@ -220,9 +223,9 @@ namespace Oxide.Plugins
         {
             return new List<RewardDef>
             {
-                new RewardDef { Shortname = "wood", Amount = 5000, NameZh = "木头", NameEn = "wood" },
-                new RewardDef { Shortname = "stones", Amount = 5000, NameZh = "石头", NameEn = "stones" },
-                new RewardDef { Shortname = "metal.fragments", Amount = 3000, NameZh = "金属碎片", NameEn = "metal fragments" }
+                new RewardDef { Shortname = "wood", Amount = 5000, NameZh = "木头", NameEn = "wood", NameRu = "Дерево" },
+                new RewardDef { Shortname = "stones", Amount = 5000, NameZh = "石头", NameEn = "stones", NameRu = "Камни" },
+                new RewardDef { Shortname = "metal.fragments", Amount = 3000, NameZh = "金属碎片", NameEn = "metal fragments", NameRu = "Фрагменты металла" }
             };
         }
 
@@ -230,14 +233,14 @@ namespace Oxide.Plugins
         {
             return new List<CycleDayDef>
             {
-                new CycleDayDef { CatCoins = 20, Extra = new List<RewardDef> { new RewardDef { Shortname = "scrap", Amount = 300, NameZh = "废料", NameEn = "scrap" }, new RewardDef { Shortname = "cloth", Amount = 500, NameZh = "布", NameEn = "cloth" } } },
-                new CycleDayDef { CatCoins = 25, Extra = new List<RewardDef> { new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel" }, new RewardDef { Shortname = "syringe.medical", Amount = 5, NameZh = "医疗针", NameEn = "medical syringes" }, new RewardDef { Shortname = "metal.refined", Amount = 50, NameZh = "高金", NameEn = "HQM" } } },
-                new CycleDayDef { CatCoins = 30, Extra = new List<RewardDef> { new RewardDef { Shortname = "explosive.satchel", Amount = 15, NameZh = "豆罐炸药", NameEn = "satchel charges" }, new RewardDef { Shortname = "sulfur", Amount = 1000, NameZh = "硫磺", NameEn = "sulfur" } } },
-                new CycleDayDef { CatCoins = 35, Extra = new List<RewardDef> { new RewardDef { Shortname = "rocket.launcher", Amount = 1, NameZh = "火箭发射器", NameEn = "rocket launcher" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets" }, new RewardDef { Shortname = "scrap", Amount = 400, NameZh = "废料", NameEn = "scrap" } } },
-                new CycleDayDef { CatCoins = 40, Extra = new List<RewardDef> { new RewardDef { Shortname = "charcoal", Amount = 5000, NameZh = "木炭", NameEn = "charcoal" }, new RewardDef { Shortname = "ammo.rifle", Amount = 240, NameZh = "5.56 子弹", NameEn = "5.56 ammo" }, new RewardDef { Shortname = "syringe.medical", Amount = 10, NameZh = "医疗针", NameEn = "medical syringes" }, new RewardDef { Shortname = "metal.refined", Amount = 100, NameZh = "高金", NameEn = "HQM" } } },
-                new CycleDayDef { CatCoins = 45, Extra = new List<RewardDef> { new RewardDef { Shortname = "ammo.rocket.hv", Amount = 10, NameZh = "高速火箭弹", NameEn = "HV rockets" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets" }, new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel" } } },
-                new CycleDayDef { CatCoins = 50, Extra = new List<RewardDef> { new RewardDef { Shortname = "ammo.rifle.explosive", Amount = 128, NameZh = "爆炸子弹", NameEn = "explosive ammo" }, new RewardDef { Shortname = "sulfur", Amount = 1500, NameZh = "硫磺", NameEn = "sulfur" }, new RewardDef { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap" } } },
-                new CycleDayDef { CatCoins = 75, Extra = new List<RewardDef> { new RewardDef { Shortname = "explosive.timed", Amount = 4, NameZh = "C4", NameEn = "C4" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets" }, new RewardDef { Shortname = "metal.refined", Amount = 150, NameZh = "高金", NameEn = "HQM" } } }
+                new CycleDayDef { CatCoins = 20, Extra = new List<RewardDef> { new RewardDef { Shortname = "scrap", Amount = 300, NameZh = "废料", NameEn = "scrap", NameRu = "Металлолом" }, new RewardDef { Shortname = "cloth", Amount = 500, NameZh = "布", NameEn = "cloth", NameRu = "Ткань" } } },
+                new CycleDayDef { CatCoins = 25, Extra = new List<RewardDef> { new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel", NameRu = "Топливо (ТНК)" }, new RewardDef { Shortname = "syringe.medical", Amount = 5, NameZh = "医疗针", NameEn = "medical syringes", NameRu = "Мед. шприц" }, new RewardDef { Shortname = "metal.refined", Amount = 50, NameZh = "高金", NameEn = "HQM", NameRu = "МВК" } } },
+                new CycleDayDef { CatCoins = 30, Extra = new List<RewardDef> { new RewardDef { Shortname = "explosive.satchel", Amount = 15, NameZh = "豆罐炸药", NameEn = "satchel charges", NameRu = "Связка бобовых гранат" }, new RewardDef { Shortname = "sulfur", Amount = 1000, NameZh = "硫磺", NameEn = "sulfur", NameRu = "Сера" } } },
+                new CycleDayDef { CatCoins = 35, Extra = new List<RewardDef> { new RewardDef { Shortname = "rocket.launcher", Amount = 1, NameZh = "火箭发射器", NameEn = "rocket launcher", NameRu = "Ракетница" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets", NameRu = "Ракета" }, new RewardDef { Shortname = "scrap", Amount = 400, NameZh = "废料", NameEn = "scrap", NameRu = "Металлолом" } } },
+                new CycleDayDef { CatCoins = 40, Extra = new List<RewardDef> { new RewardDef { Shortname = "charcoal", Amount = 5000, NameZh = "木炭", NameEn = "charcoal", NameRu = "Древесный уголь" }, new RewardDef { Shortname = "ammo.rifle", Amount = 240, NameZh = "5.56 子弹", NameEn = "5.56 ammo", NameRu = "Патроны 5,56 мм" }, new RewardDef { Shortname = "syringe.medical", Amount = 10, NameZh = "医疗针", NameEn = "medical syringes", NameRu = "Мед. шприц" }, new RewardDef { Shortname = "metal.refined", Amount = 100, NameZh = "高金", NameEn = "HQM", NameRu = "МВК" } } },
+                new CycleDayDef { CatCoins = 45, Extra = new List<RewardDef> { new RewardDef { Shortname = "ammo.rocket.hv", Amount = 10, NameZh = "高速火箭弹", NameEn = "HV rockets", NameRu = "Скоростная ракета" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets", NameRu = "Ракета" }, new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel", NameRu = "Топливо (ТНК)" } } },
+                new CycleDayDef { CatCoins = 50, Extra = new List<RewardDef> { new RewardDef { Shortname = "ammo.rifle.explosive", Amount = 128, NameZh = "爆炸子弹", NameEn = "explosive ammo", NameRu = "Разрывные 5,56 мм" }, new RewardDef { Shortname = "sulfur", Amount = 1500, NameZh = "硫磺", NameEn = "sulfur", NameRu = "Сера" }, new RewardDef { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap", NameRu = "Металлолом" } } },
+                new CycleDayDef { CatCoins = 75, Extra = new List<RewardDef> { new RewardDef { Shortname = "explosive.timed", Amount = 4, NameZh = "C4", NameEn = "C4", NameRu = "C4" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets", NameRu = "Ракета" }, new RewardDef { Shortname = "metal.refined", Amount = 150, NameZh = "高金", NameEn = "HQM", NameRu = "МВК" } } }
             };
         }
 
@@ -346,7 +349,11 @@ namespace Oxide.Plugins
                 ["EventClaimBtn"] = "Claim Gift",
                 ["EventCollectBtn"] = "Collect Pending",
                 ["EventDailyBtn"] = "Daily Check-In",
-                ["EventCloseHint"] = "Click outside to close"
+                ["EventCloseHint"] = "Click outside to close",
+                ["MilestoneTime"] = "{0} min",
+                ["DrawPool"] = "DAILY DRAW POOL",
+                ["CycleDay"] = "DAY {0}",
+                ["Refresh"] = "Refresh"
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -418,7 +425,11 @@ namespace Oxide.Plugins
                 ["EventClaimBtn"] = "领取礼包",
                 ["EventCollectBtn"] = "领取待领物品",
                 ["EventDailyBtn"] = "去每日打卡",
-                ["EventCloseHint"] = "点击窗口外空白处关闭"
+                ["EventCloseHint"] = "点击窗口外空白处关闭",
+                ["MilestoneTime"] = "{0} 分钟",
+                ["DrawPool"] = "每日奖池概率一览",
+                ["CycleDay"] = "第 {0} 天",
+                ["Refresh"] = "刷新"
             };
 
             lang.RegisterMessages(zh, this, "zh-CN");
@@ -427,88 +438,94 @@ namespace Oxide.Plugins
             var ru = new Dictionary<string, string>
             {
                 ["Title"] = "Министерство изобилия · Паёк",
-                ["Status"] = "Онлайн сегодня: {0}/90 мин | Дней входа: {1} | Сброс: {2}",
-                ["SignedState"] = "Отмечено сегодня",
+                ["Status"] = "Сегодня в игре: {0} мин | Награды до 90 мин | Дней в игре: {1} | Сброс: {2} (UTC+8)",
+                ["SignedState"] = "Отметка принята",
                 ["CanSign"] = "Можно отметиться",
-                ["SignProgress"] = "Побудьте онлайн {0} мин для отметки ({1}/{0})",
+                ["SignProgress"] = "Для отметки нужно {0} мин в игре ({1}/{0})",
                 ["SignButton"] = "Отметиться",
-                ["CycleButton"] = "Цикл 8 дн.",
+                ["CycleButton"] = "Цикл на 8 дней",
                 ["CycleBadge"] = "Цикл {0} · День {1}/8",
-                ["CycleStage"] = "8-дневный цикл · Круг {0} ({1}/8)",
+                ["CycleStage"] = "Цикл № {0} · Отметок: {1}/8",
                 ["CycleLegacy"] = "Пропуски не сбрасывают прогресс",
                 ["CycleBase"] = "За каждую отметку: {0}",
                 ["CycleDayLine"] = "День {0}: {1}",
                 ["CycleSigned"] = "Получено",
                 ["Locked"] = "Закрыто",
-                ["Paid"] = "Получено",
-                ["Pending"] = "Ожидает",
-                ["Review"] = "Проверка",
-                ["Ticket"] = "1 билет лотереи",
-                ["Tickets"] = "Билеты лотереи: {0}/{1}",
-                ["DrawButton"] = "Крутить (1 билет)",
-                ["CollectButton"] = "Забрать все",
-                ["CollectBusy"] = "Выдача...",
-                ["PendingButton"] = "Ожидает ({0})",
+                ["Paid"] = "Открыто",
+                ["Pending"] = "К выдаче",
+                ["Review"] = "На проверке",
+                ["Ticket"] = "1 лотерейный билет",
+                ["Tickets"] = "Лотерейные билеты: {0}/{1}",
+                ["DrawButton"] = "Испытать удачу (1 билет)",
+                ["CollectButton"] = "Забрать всё",
+                ["CollectBusy"] = "Выдача…",
+                ["PendingButton"] = "К выдаче ({0})",
                 ["BackButton"] = "Назад",
-                ["PendingTitle"] = "Ожидающие награды",
-                ["LatestEight"] = "Показаны последние 8 записей.",
-                ["Claims"] = "Ожидает: {0} | Проверка: {1}",
+                ["PendingTitle"] = "Награды к выдаче",
+                ["LatestEight"] = "В списке последние 8 наград. Кнопка «Забрать всё» выдаёт и остальные.",
+                ["Claims"] = "К выдаче: {0} | На проверке: {1}",
                 ["Unavailable"] = "Ежедневные отметки недоступны.",
-                ["OpenOnly"] = "Введите /daily для открытия панели.",
+                ["OpenOnly"] = "Введите /daily, чтобы открыть меню.",
                 ["AlreadySigned"] = "Вы уже отметились сегодня.",
-                ["NotYet"] = "Побудьте онлайн {0} мин для отметки.",
-                ["Signed"] = "<color=#F5C97A>[Министерство изобилия]</color> Отметка принята! Паёк выдан (излишки сохранены в Ожидающих).",
-                ["NoTickets"] = "Нет билетов. Получайте за отметку или 60/90 мин онлайна.",
-                ["DrawResult"] = "<color=#F5C97A>[Министерство изобилия]</color> Лояльность подтверждена — выдано {0} x{1}!",
-                ["LatestDraw"] = "Последний приз: {0} x{1}",
+                ["NotYet"] = "Для отметки нужно провести в игре {0} мин за день.",
+                ["Signed"] = "<color=#F5C97A>[Министерство изобилия]</color> Отметка принята! Что не поместилось в инвентаре, ждёт в разделе «К выдаче».",
+                ["NoTickets"] = "Билеты закончились. Их дают за отметку и за 60 и 90 мин в игре.",
+                ["DrawResult"] = "<color=#F5C97A>[Министерство изобилия]</color> Чистота помыслов подтверждена. Вам полагается: {0} ×{1}!",
+                ["LatestDraw"] = "Последний приз: {0} ×{1}",
                 ["DrawBusy"] = "Подождите 2 секунды между попытками.",
                 ["ResultTitle"] = "Результат розыгрыша",
-                ["Acknowledge"] = "ОК",
-                ["NothingToCollect"] = "Нет ожидающих наград.",
+                ["Acknowledge"] = "Понятно",
+                ["NothingToCollect"] = "Наград к выдаче нет.",
                 ["Collected"] = "Получено наград: {0}.",
-                ["DrawPending"] = "<color=#F5C97A>[Министерство изобилия]</color> Лояльность подтверждена — {0} x{1} в Ожидающих.",
+                ["DrawPending"] = "<color=#F5C97A>[Министерство изобилия]</color> Чистота помыслов подтверждена. В разделе «К выдаче»: {0} ×{1}.",
                 ["DeliveryUnavailable"] = "Выдача временно недоступна. Попробуйте позже.",
-                ["EconomicsMissing"] = "Экономика недоступна; монеты в Ожидающих.",
-                ["CoinLimit"] = "Лимит кошелька достигнут; монеты в Ожидающих.",
-                ["HeliMissing"] = "Сервис вертолёта недоступен; сигнал в Ожидающих.",
-                ["InventoryFull"] = "Нужно {0} своб. слотов; сохранено в Ожидающих.",
-                ["NeedsReview"] = "Выдача прервана. Свяжитесь с администрацией.",
-                ["Reminder"] = "<color=#F5C97A>[Министерство изобилия]</color> Дневной паёк готов или сгорает билет — введите /daily.",
+                ["EconomicsMissing"] = "Переводы временно недоступны. Котокоины сохранены в разделе «К выдаче».",
+                ["CoinLimit"] = "Кошелёк полон. Потратьте часть Котокоинов и заберите награду.",
+                ["HeliMissing"] = "Сигнал вертолёта пока недоступен. Заберите его позже в разделе «К выдаче».",
+                ["InventoryFull"] = "Недостаточно места. Нужно свободных ячеек: {0}. Награда в разделе «К выдаче».",
+                ["NeedsReview"] = "Выдача прервалась. Обратитесь к администратору для проверки.",
+                ["Reminder"] = "<color=#F5C97A>[Министерство изобилия]</color> Вам положен паёк или истекает срок действия билета. Явитесь за довольствием: /daily.",
                 ["EventNavBtn"] = "Подарки",
-                ["EventTitle"] = "ПОДАРКИ СОБЫТИЙ",
-                ["EventEmpty"] = "Сейчас нет активных подарков.",
-                ["EventNotOpen"] = "Этот подарок сейчас закрыт.",
+                ["EventTitle"] = "ПОДАРКИ КОМПЛЕКСА",
+                ["EventEmpty"] = "Сейчас подарков нет.",
+                ["EventNotOpen"] = "Сейчас этот подарок недоступен.",
                 ["EventAlreadyClaimed"] = "Вы уже забрали этот подарок.",
-                ["EventClaimed"] = "Получено! Выдано наград: {0}.",
+                ["EventClaimed"] = "Подарок получен. Выдано наград: {0}.",
                 ["EventClaimedTag"] = "Получено",
                 ["EventReadyTag"] = "Доступно",
                 ["EventSoonTag"] = "Скоро",
                 ["Prev"] = "Назад",
                 ["Next"] = "Далее",
                 ["EventBack"] = "← События",
-                ["EventContents"] = "СОДЕРЖИМОЕ ПОДАРКА",
-                ["EventCoins"] = "Монеты",
+                ["EventContents"] = "В ПОДАРКЕ",
+                ["EventCoins"] = "Котокоины",
                 ["EventTickets"] = "Билеты",
-                ["EventClaimedWipe"] = "Забрано в этом вайпе",
+                ["EventClaimedWipe"] = "Получено в этом вайпе",
                 ["EventClaimBtn"] = "Забрать подарок",
-                ["EventCollectBtn"] = "Забрать ожидающие",
-                ["EventDailyBtn"] = "Ежедневка",
-                ["EventCloseHint"] = "Нажмите вне окна, чтобы закрыть"
+                ["EventCollectBtn"] = "Забрать всё к выдаче",
+                ["EventDailyBtn"] = "Ежедневная отметка",
+                ["EventCloseHint"] = "Чтобы закрыть окно, нажмите за его пределами",
+                ["MilestoneTime"] = "{0} мин",
+                ["DrawPool"] = "ПРИЗЫ И ШАНСЫ",
+                ["CycleDay"] = "День {0}",
+                ["Refresh"] = "Обновить"
             };
             lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string format = lang.GetMessage(key, this, player?.UserIDString);
+            string format = lang.GetMessageByLanguage(key, this, PlayerLanguage(player));
             if (string.IsNullOrEmpty(format)) return key;
             return args == null || args.Length == 0 ? format : string.Format(CultureInfo.InvariantCulture, format, args);
         }
 
-        private bool IsChinese(BasePlayer player)
+        private string PlayerLanguage(BasePlayer player)
         {
-            string code = player != null ? lang.GetLanguage(player.UserIDString) : "zh-CN";
-            return string.IsNullOrEmpty(code) || code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
+            return code;
         }
 
         #endregion
@@ -1051,7 +1068,7 @@ namespace Oxide.Plugins
                         if (bannerItemId == 0)
                         {
                             bannerItemId = sig.info.itemid;
-                            bannerName = sig.name ?? string.Empty;
+                            bannerName = LocalizedRewardName(player, claim);
                         }
                         if (!sig.MoveToContainer(main) && (wearBackpack == null || !sig.MoveToContainer(wearBackpack)))
                         {
@@ -1194,6 +1211,7 @@ namespace Oxide.Plugins
                 Amount = r.Amount,
                 NameZh = r.NameZh ?? string.Empty,
                 NameEn = r.NameEn ?? string.Empty,
+                NameRu = r.NameRu ?? string.Empty,
                 HeliTier = r.HeliTier ?? string.Empty,
                 State = "pending",
                 CreatedUtc = now
@@ -1640,7 +1658,7 @@ namespace Oxide.Plugins
             PlayerRecord rec = GetOrCreatePlayer(player.userID, day);
             ActivatePendingTickets(player.userID, now);
 
-            bool zh = IsChinese(player);
+            bool ru = PlayerLanguage(player) == "ru";
             int pendingCount = CountPlayerClaims(player.userID, "pending");
             int reviewCount = CountPlayerClaims(player.userID, "delivering");
             int activeTickets = CountActiveTickets(player.userID, now);
@@ -1677,7 +1695,7 @@ namespace Oxide.Plugins
             AddBox(ui, Win, UiGoldBar, 0, 0, 840, 2);
             AddBox(ui, Win, UiLine, 0, 54, 840, 1);
 
-            AddText(ui, Win, Msg(player, "Title"), 18, 22, 10, 280, 34, TextAnchor.MiddleLeft, UiTitle);
+            AddText(ui, Win, Msg(player, "Title"), 18, 22, 10, 400, 34, TextAnchor.MiddleLeft, UiTitle);
 
             // Header navigation tabs
             int navX = 790;
@@ -1704,7 +1722,7 @@ namespace Oxide.Plugins
 
             // Status strip (y=62, h=28)
             int mins = (int)(rec.Seconds / 60.0);
-            string resetCst = NextResetUtc(now).AddHours(8).ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
+            string resetCst = NextResetUtc(now).AddHours(8).ToString(ru ? "dd.MM HH:mm" : "MM-dd HH:mm", CultureInfo.InvariantCulture);
             AddBox(ui, Win, UiWell, 20, 64, 800, 28);
             AddText(ui, Win, Msg(player, "Status", mins, rec.LifetimeLoginDays, resetCst), 11, 32, 64, 776, 28, TextAnchor.MiddleLeft, UiMuted);
 
@@ -1751,13 +1769,13 @@ namespace Oxide.Plugins
                     AddBox(ui, Win, UiSlot, mx + 10, 190, 54, 54);
                     AddItemIcon(ui, Win, ResolveIconItemId(m.Reward.Shortname), mx + 14, 194, 46, 46);
 
-                    AddText(ui, Win, $"{m.Mins} min", 11, mx + 74, 180, 80, 18, TextAnchor.MiddleLeft, UiMuted);
+                    AddText(ui, Win, Msg(player, "MilestoneTime", m.Mins), 11, mx + 74, 180, 80, 18, TextAnchor.MiddleLeft, UiMuted);
                     AddBox(ui, Win, unlocked ? UiGreen : UiBtnMuted, mx + 170, 180, 70, 18);
                     AddText(ui, Win, unlocked ? Msg(player, "Paid") : Msg(player, "Locked"), 10, mx + 170, 180, 70, 18,
                         TextAnchor.MiddleCenter, unlocked ? UiGreenText : UiMuted);
 
                     string rName = LocalizedRewardName(player, m.Reward);
-                    AddText(ui, Win, $"{rName} ×{m.Reward.Amount}", 13, mx + 74, 202, 168, 22, TextAnchor.MiddleLeft,
+                    AddText(ui, Win, $"{rName} ×{m.Reward.Amount}", ru ? 11 : 13, mx + 74, 202, 168, 22, TextAnchor.MiddleLeft,
                         unlocked ? UiGreenText : UiTitle);
                     if (m.ExtraTicket)
                     {
@@ -1772,7 +1790,7 @@ namespace Oxide.Plugins
                 string ticketLine = Msg(player, "Tickets", activeTickets, settings.MaxTickets)
                     + (queuedTickets > 0 ? $"  (+{queuedTickets})" : string.Empty);
                 AddText(ui, Win, ticketLine, 14, 36, 296, 560, 26, TextAnchor.MiddleLeft, UiGoldText);
-                AddText(ui, Win, zh ? "每日奖池概率一览" : "DAILY DRAW POOL", 11, 610, 296, 196, 26, TextAnchor.MiddleRight, UiMuted);
+                AddText(ui, Win, Msg(player, "DrawPool"), 11, 610, 296, 196, 26, TextAnchor.MiddleRight, UiMuted);
 
                 // 4-column x 2-row item icon tiles
                 for (int i = 0; i < settings.DrawPool.Count && i < 8; i++)
@@ -1787,7 +1805,7 @@ namespace Oxide.Plugins
                     AddBox(ui, Win, UiSlot, tx + 8, ty + 9, 48, 48);
                     AddItemIcon(ui, Win, ResolveIconItemId(r.Shortname), tx + 11, ty + 12, 42, 42);
 
-                    AddText(ui, Win, LocalizedRewardName(player, r), 12, tx + 64, ty + 8, 114, 20, TextAnchor.MiddleLeft, UiTitle);
+                    AddText(ui, Win, LocalizedRewardName(player, r), ru ? 11 : 12, tx + 64, ty + 8, 114, 20, TextAnchor.MiddleLeft, UiTitle);
                     AddText(ui, Win, $"×{r.Amount}", 12, tx + 64, ty + 28, 114, 18, TextAnchor.MiddleLeft, UiGoldText);
                     AddText(ui, Win, $"{r.Weight / 10f:0.#}%", 10, tx + 64, ty + 45, 114, 16, TextAnchor.MiddleLeft, UiMuted);
                 }
@@ -1816,7 +1834,7 @@ namespace Oxide.Plugins
                     AddBox(ui, Win, done ? UiWell : UiCard, dx, dy, 191, 144);
                     AddBox(ui, Win, done ? UiGreenBar : (isNext ? UiGoldBar : UiLine), dx, dy, 191, 3);
 
-                    AddText(ui, Win, zh ? $"第 {d + 1} 天" : $"DAY {d + 1}", 13, dx + 12, dy + 10, 90, 22, TextAnchor.MiddleLeft,
+                    AddText(ui, Win, Msg(player, "CycleDay", d + 1), 13, dx + 12, dy + 10, 90, 22, TextAnchor.MiddleLeft,
                         done ? UiGreenText : (isNext ? UiGoldText : UiTitle));
 
                     if (done)
@@ -1832,7 +1850,7 @@ namespace Oxide.Plugins
                     AddItemIcon(ui, Win, ResolveIconItemId(iconShort), dx + 15, dy + 43, 38, 38);
 
                     var items = new List<string>();
-                    if (def.CatCoins > 0) items.Add((zh ? "猫币" : "Coins") + $" ×{def.CatCoins}");
+                    if (def.CatCoins > 0) items.Add(Msg(player, "EventCoins") + $" ×{def.CatCoins}");
                     foreach (RewardDef ex in def.Extra) items.Add($"{LocalizedRewardName(player, ex)} ×{ex.Amount}");
                     AddText(ui, Win, string.Join("\n", items), 11, dx + 64, dy + 40, 118, 94, TextAnchor.UpperLeft, done ? UiMuted : UiText);
                 }
@@ -1852,7 +1870,7 @@ namespace Oxide.Plugins
 
                 if (open.Count == 0)
                 {
-                    AddText(ui, Win, zh ? "当前没有待领取物品。" : "No pending items to collect.", 14, 36, 250, 768, 40, TextAnchor.MiddleCenter, UiMuted);
+                    AddText(ui, Win, Msg(player, "NothingToCollect"), 14, 36, 250, 768, 40, TextAnchor.MiddleCenter, UiMuted);
                 }
                 else
                 {
@@ -1893,7 +1911,7 @@ namespace Oxide.Plugins
                 "dailyrewards.action collect", 292, 496, 420, 40,
                 pendingCount > 0 ? UiBlue : UiBtnMuted, pendingCount > 0 ? UiBlueText : UiMuted, 13);
 
-            AddBtn(ui, Win, zh ? "刷新" : "Refresh", "dailyrewards.action refresh", 724, 496, 96, 40, UiBtn, UiText, 12);
+            AddBtn(ui, Win, Msg(player, "Refresh"), "dailyrewards.action refresh", 724, 496, 96, 40, UiBtn, UiText, 12);
 
             // Footer strip (y=546, h=34)
             AddBox(ui, Win, UiWell, 0, 546, 840, 34);
@@ -1932,7 +1950,7 @@ namespace Oxide.Plugins
 
             DateTime now = DateTime.UtcNow;
             List<EventGiftDef> visible = GetVisibleEvents(player.userID, now);
-            bool zh = IsChinese(player);
+            string language = PlayerLanguage(player);
             string cmdPrefix = $"dailyrewards.event {session.Token} ";
 
             CuiHelper.DestroyUi(player, EventPanel);
@@ -1988,7 +2006,7 @@ namespace Oxide.Plugins
                     {
                         int idx = start + row;
                         EventGiftDef g = visible[idx];
-                        EventCopyLocale copy = zh ? g.Copy?.Zh : g.Copy?.En;
+                        EventCopyLocale copy = GiftCopy(g.Copy, language);
                         int cy = 72 + row * 98;
                         string accent = string.IsNullOrEmpty(g.Theme?.Accent) ? UiGoldBar : g.Theme.Accent;
                         bool claimed = HasClaimedEvent(g, player.userID);
@@ -1998,7 +2016,7 @@ namespace Oxide.Plugins
                         AddBox(ui, Win, UiCard, 24, cy, 752, 86, card);
                         AddBox(ui, card, accent, 0, 0, 4, 86);
 
-                        AddText(ui, card, copy?.Title ?? g.Id, 16, 20, 12, 540, 26, TextAnchor.MiddleLeft, UiGoldText);
+                        AddText(ui, card, copy?.Title ?? Msg(player, "EventTitle"), 16, 20, 12, 620, 26, TextAnchor.MiddleLeft, UiGoldText);
                         AddText(ui, card, copy?.Summary ?? string.Empty, 12, 20, 42, 620, 34, TextAnchor.UpperLeft, UiText);
 
                         string tagBg = claimed ? UiBtnMuted : (open ? UiGreen : UiBlue);
@@ -2026,10 +2044,10 @@ namespace Oxide.Plugins
             }
             else
             {
-                EventCopyLocale copy = zh ? selected.Copy?.Zh : selected.Copy?.En;
+                EventCopyLocale copy = GiftCopy(selected.Copy, language);
 
                 AddBtn(ui, Win, Msg(player, "EventBack"), cmdPrefix + "back", 18, 13, 108, 28, UiBtn, UiText, 12);
-                AddText(ui, Win, copy?.Title ?? selected.Id, 17, 140, 10, 580, 34, TextAnchor.MiddleLeft, UiGoldText);
+                AddText(ui, Win, copy?.Title ?? Msg(player, "EventTitle"), 17, 140, 10, 580, 34, TextAnchor.MiddleLeft, UiGoldText);
 
                 // Letter / story body card
                 AddBox(ui, Win, UiCard, 24, 70, 752, 246);
@@ -2060,21 +2078,25 @@ namespace Oxide.Plugins
                     }
                 }
 
-                int tileCount = Math.Min(4, rewardTiles.Count);
+                // A gift can contain coins, three items and tickets. Keep all five visible.
+                int tileCount = Math.Min(5, rewardTiles.Count);
+                int step = tileCount == 5 ? 146 : 184;
+                int tileFont = tileCount == 5 ? (language == "ru" ? 10 : 11) : 12;
                 for (int i = 0; i < tileCount; i++)
                 {
-                    int tx = 38 + i * 184;
-                    AddBox(ui, Win, UiCard, tx, 360, 174, 54);
+                    int tx = 38 + i * step;
+                    AddBox(ui, Win, UiCard, tx, 360, step - 10, 54);
                     AddBox(ui, Win, UiSlot, tx + 6, 366, 42, 42);
                     AddItemIcon(ui, Win, rewardTiles[i].Key, tx + 9, 369, 36, 36);
-                    AddText(ui, Win, rewardTiles[i].Value, 12, tx + 54, 366, 114, 42, TextAnchor.MiddleLeft, UiGoldText);
+                    AddText(ui, Win, rewardTiles[i].Value, tileFont, tx + 51, 362, step - 64, 50, TextAnchor.MiddleLeft, UiGoldText);
                 }
 
                 // Action buttons row
                 bool canClaim = IsEventOpen(selected, now) && !HasClaimedEvent(selected, player.userID);
                 bool claimed = HasClaimedEvent(selected, player.userID);
+                bool once = string.Equals(selected.ClaimPolicy?.Mode, "once", StringComparison.OrdinalIgnoreCase);
                 string claimLabel = claimed
-                    ? Msg(player, "EventClaimedWipe")
+                    ? Msg(player, once ? "EventClaimedTag" : "EventClaimedWipe")
                     : (!string.IsNullOrEmpty(copy?.Claim) ? copy.Claim : Msg(player, "EventClaimBtn"));
                 AddBtn(ui, Win, claimLabel, cmdPrefix + "claim", 24, 442, 364, 44,
                     canClaim ? UiGreen : UiBtnMuted, canClaim ? UiGreenText : UiMuted, 14);
@@ -2218,14 +2240,32 @@ namespace Oxide.Plugins
             return false;
         }
 
-        private string LocalizedRewardName(BasePlayer player, RewardDef r)
+        private static EventCopyLocale GiftCopy(EventCopyDef copy, string language)
         {
-            return IsChinese(player) ? (string.IsNullOrEmpty(r.NameZh) ? r.NameEn : r.NameZh) : (string.IsNullOrEmpty(r.NameEn) ? r.NameZh : r.NameEn);
+            if (copy == null) return null;
+            if (language == "zh" || language == "zh-CN") return copy.Zh ?? copy.En;
+            if (language != "ru" || copy.Ru == null) return copy.En;
+            // Older and partially translated gifts keep their English text per field.
+            return new EventCopyLocale
+            {
+                Title = string.IsNullOrWhiteSpace(copy.Ru.Title) ? copy.En?.Title : copy.Ru.Title,
+                Summary = string.IsNullOrWhiteSpace(copy.Ru.Summary) ? copy.En?.Summary : copy.Ru.Summary,
+                Body = string.IsNullOrWhiteSpace(copy.Ru.Body) ? copy.En?.Body : copy.Ru.Body,
+                Claim = string.IsNullOrWhiteSpace(copy.Ru.Claim) ? copy.En?.Claim : copy.Ru.Claim
+            };
         }
 
-        private string LocalizedRewardName(BasePlayer player, ClaimRecord c)
+        private string LocalizedRewardName(BasePlayer player, RewardDef r) =>
+            RewardName(PlayerLanguage(player), r.NameZh, r.NameEn, r.NameRu);
+
+        private string LocalizedRewardName(BasePlayer player, ClaimRecord c) =>
+            RewardName(PlayerLanguage(player), c.NameZh, c.NameEn, c.NameRu);
+
+        private static string RewardName(string language, string zh, string en, string ru)
         {
-            return IsChinese(player) ? (string.IsNullOrEmpty(c.NameZh) ? c.NameEn : c.NameZh) : (string.IsNullOrEmpty(c.NameEn) ? c.NameZh : c.NameEn);
+            if (language == "zh" || language == "zh-CN") return string.IsNullOrEmpty(zh) ? en : zh;
+            if (language == "ru" && !string.IsNullOrWhiteSpace(ru)) return ru;
+            return string.IsNullOrEmpty(en) ? zh : en;
         }
 
         private double GetEconomicsBalance(string userId)

@@ -407,7 +407,11 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["Title"] = "Furnace Upgrades",
-                ["Subtitle"] = "Pulls coins and materials from your main bag.",
+                ["Subtitle"] = "Uses your Cat Coins and materials from your main inventory.",
+                ["Oven.furnace"] = "Furnace",
+                ["Oven.furnace.large"] = "Large Furnace",
+                ["Oven.industrial.furnace.large"] = "Large Industrial Furnace",
+                ["Oven.small.oil.refinery"] = "Small Oil Refinery",
                 ["Upgrade"] = "Upgrade",
                 ["Max"] = "Maxed",
                 ["Speed"] = "Speed",
@@ -430,6 +434,10 @@ namespace Oxide.Plugins
             {
                 ["Title"] = "炉具升级",
                 ["Subtitle"] = "消耗本人猫币与主背包材料",
+                ["Oven.furnace"] = "熔炉",
+                ["Oven.furnace.large"] = "大型熔炉",
+                ["Oven.industrial.furnace.large"] = "大型工业熔炉",
+                ["Oven.small.oil.refinery"] = "小型炼油厂",
                 ["Upgrade"] = "升级",
                 ["Max"] = "满级",
                 ["Speed"] = "速度",
@@ -454,23 +462,27 @@ namespace Oxide.Plugins
             var ru = new Dictionary<string, string>
             {
                 ["Title"] = "Улучшение печи",
-                ["Subtitle"] = "Монеты и ресурсы берутся из основной сумки.",
+                ["Subtitle"] = "Котокоины списываются со счёта, материалы — из основного инвентаря.",
+                ["Oven.furnace"] = "Печь",
+                ["Oven.furnace.large"] = "Большая печь",
+                ["Oven.industrial.furnace.large"] = "Большая промышленная печь",
+                ["Oven.small.oil.refinery"] = "Малый НПЗ",
                 ["Upgrade"] = "Улучшить",
                 ["Max"] = "Макс.",
                 ["Speed"] = "Скорость",
-                ["Output"] = "Выход",
-                ["Charcoal"] = "Уголь",
-                ["Multiplier"] = "{0}x",
-                ["Coins"] = "{0} Котокоинов",
+                ["Output"] = "Выход продукции",
+                ["Charcoal"] = "Выход древесного угля",
+                ["Multiplier"] = "×{0}",
+                ["Coins"] = "Котокоины: {0}",
                 ["Unavailable"] = "Панель улучшения недоступна. Обратитесь к администрации.",
                 ["NeedsReview"] = "Печь на проверке у администрации, улучшение заблокировано.",
-                ["QueueBusy"] = "Очередь улучшений переполнена. Попробуйте позже.",
+                ["QueueBusy"] = "Очередь занята. Попробуйте чуть позже.",
                 ["Consolidate"] = "Сложите одинаковые ресурсы в стаки и повторите.",
-                ["MaterialsMissing"] = "Недостаточно ресурсов в основной сумке.",
-                ["PaymentUnavailable"] = "Недостаточно Котокоинов или экономика недоступна.",
+                ["MaterialsMissing"] = "Не хватает материалов в основном инвентаре.",
+                ["PaymentUnavailable"] = "Не хватает Котокоинов или оплата временно недоступна.",
                 ["SaveFailed"] = "Не удалось сохранить улучшение. Обратитесь к администрации.",
                 ["PaymentFailed"] = "Ошибка оплаты. Попробуйте позже.",
-                ["UpgradeReview"] = "Улучшение требует проверки администрации. Пока не трогайте ресурсы."
+                ["UpgradeReview"] = "Нужна проверка администратора. Пока оставьте материалы в инвентаре."
             };
 
             lang.RegisterMessages(ru, this, "ru");
@@ -478,7 +490,9 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string format = lang.GetMessage(key, this, player?.UserIDString);
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            string format = lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
             if (args == null || args.Length == 0) return format;
             return string.Format(CultureInfo.InvariantCulture, format, args);
         }
@@ -696,8 +710,7 @@ namespace Oxide.Plugins
             if (!ready || entity?.net == null || !ovens.TryGetValue(entity.net.ID.Value, out FacilityState state)) return null;
 
             string shortname = CarrierShortname(entity as BaseOven, state.Kind);
-            ItemDefinition def = ItemManager.FindItemDefinition(shortname);
-            string displayName = def?.displayName?.english ?? state.Kind;
+            string displayName = Msg(player, "Oven." + shortname);
 
             return new Dictionary<string, object>
             {
@@ -1519,6 +1532,10 @@ namespace Oxide.Plugins
             }
 
             string kind = CanonicalKind(view.Oven.ShortPrefabName);
+            string code = lang.GetLanguage(player.UserIDString) ?? "en";
+            var numbers = code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)
+                ? CultureInfo.GetCultureInfo("ru-RU")
+                : CultureInfo.InvariantCulture;
             ovens.TryGetValue(view.Oven.net.ID.Value, out FacilityState state);
 
             view.Nonce = Guid.NewGuid().ToString("N");
@@ -1577,10 +1594,10 @@ namespace Oxide.Plugins
 
                 AddLabel(ui, rowName, Msg(player, route), 16, 6, 220, 26, 15, TextAnchor.MiddleLeft, UiTitle);
 
-                string effect = Msg(player, "Multiplier", current.ToString("0.####", CultureInfo.InvariantCulture));
+                string effect = Msg(player, "Multiplier", current.ToString("0.####", numbers));
                 if (next != null)
                 {
-                    effect += "  →  " + Msg(player, "Multiplier", next.Multiplier.ToString("0.####", CultureInfo.InvariantCulture));
+                    effect += "  →  " + Msg(player, "Multiplier", next.Multiplier.ToString("0.####", numbers));
                 }
                 AddLabel(ui, rowName, effect, 240, 6, 460, 26, 15, TextAnchor.MiddleRight, next == null ? UiGoldText : UiGreenText);
 
@@ -1589,7 +1606,7 @@ namespace Oxide.Plugins
                     view.LevelQuotes[route] = QuoteLevel(next);
                     for (int m = 0; m < next.Materials.Count; m++)
                     {
-                        AddMaterialTile(ui, rowName, next.Materials[m], m);
+                        AddMaterialTile(ui, rowName, next.Materials[m], m, numbers);
                     }
 
                     // Recessed Cat Coins cost box with scrap icon
@@ -1607,7 +1624,7 @@ namespace Oxide.Plugins
                             }
                         });
                     }
-                    AddLabel(ui, rowName, Msg(player, "Coins", next.Coins.ToString("#,0.##", CultureInfo.InvariantCulture)),
+                    AddLabel(ui, rowName, Msg(player, "Coins", next.Coins.ToString("#,0.##", numbers)),
                         348, 48, 180, 64, 15, TextAnchor.MiddleLeft, UiGoldText);
                 }
                 else
@@ -1790,7 +1807,7 @@ namespace Oxide.Plugins
             }, parent);
         }
 
-        private static void AddMaterialTile(CuiElementContainer ui, string parent, MaterialCost material, int index)
+        private static void AddMaterialTile(CuiElementContainer ui, string parent, MaterialCost material, int index, CultureInfo numbers)
         {
             string tileName = parent + ".material" + index;
             AddBlock(ui, parent, tileName, 16 + index * 74, 48, 66, 64, UiSlot);
@@ -1810,7 +1827,7 @@ namespace Oxide.Plugins
                 });
             }
 
-            string number = material.Amount.ToString("N0", CultureInfo.InvariantCulture);
+            string number = material.Amount.ToString("N0", numbers);
             AddLabel(ui, tileName, number, 0, 44, 66, 19, number.Length > 8 ? 10 : 12, TextAnchor.MiddleCenter, UiTitle);
         }
 

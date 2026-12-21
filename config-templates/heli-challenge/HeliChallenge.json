@@ -11,6 +11,7 @@
     "easy": {
       "Name in Chinese": "简单",
       "Name in English": "Easy",
+      "Name in Russian": "Лёгкий",
       "Signal skin ID (not a Workshop skin)": 78802410101,
       "Body health": 10000.0,
       "Main rotor health": 750.0,
@@ -22,6 +23,7 @@
     "medium": {
       "Name in Chinese": "中等",
       "Name in English": "Medium",
+      "Name in Russian": "Средний",
       "Signal skin ID (not a Workshop skin)": 78802410102,
       "Body health": 20000.0,
       "Main rotor health": 1500.0,
@@ -33,6 +35,7 @@
     "hard": {
       "Name in Chinese": "困难",
       "Name in English": "Hard",
+      "Name in Russian": "Сложный",
       "Signal skin ID (not a Workshop skin)": 78802410103,
       "Body health": 30000.0,
       "Main rotor health": 2250.0,
@@ -44,6 +47,7 @@
     "elite": {
       "Name in Chinese": "精英",
       "Name in English": "Elite",
+      "Name in Russian": "Элитный",
       "Signal skin ID (not a Workshop skin)": 78802410104,
       "Body health": 40000.0,
       "Main rotor health": 3000.0,

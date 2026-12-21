@@ -34,7 +34,7 @@ namespace Oxide.Plugins
         [PluginReference]
         Plugin
         AbandonedBases, DangerousTreasures, ZoneManager, BankSystem, IQEconomic, Economics, ServerRewards, GUIAnnouncements, AdvancedAlerts, Archery, Space, PocketDimensions, FauxAdmin, PreventLooting,
-        IQDronePatrol, Friends, Clans, Kits, TruePVE, AegisPVE, RealPVE, SimplePVE, NightLantern, Wizardry, NextGenPVE, Imperium, Backpacks, BaseRepair, Notify, SkillTree, ShoppyStock, XPerience, XLevels;
+        IQDronePatrol, Friends, Clans, Kits, KittyRaidExtensions, TruePVE, AegisPVE, RealPVE, SimplePVE, NightLantern, Wizardry, NextGenPVE, Imperium, Backpacks, BaseRepair, Notify, SkillTree, ShoppyStock, XPerience, XLevels;
 
         // Kitty bridge v5, independently written for the GPL free version (2026-09-26).
         private readonly Dictionary<string, RandomBase> KittyRequests = new();
@@ -6314,13 +6314,15 @@ namespace Oxide.Plugins
 
             public string LangMode(string userid = null, bool strip = false)
             {
-                string text = mx("Normal", userid);
+                string text = rb?.KittyRequestId == null
+                    ? mx("Normal", userid)
+                    : Instance.KittyRaidExtensions?.Call("GetKittyRaidLabel", rb.KittyRequestId, userid) as string ?? rb.KittyMarkerName;
                 return strip ? rf(text) : text;
             }
 
             public string Mode(string userid = null, bool forceShowName = false)
             {
-                var difficultyMode = mx("Normal");
+                var difficultyMode = LangMode(userid);
 
                 if (difficultyMode == "normal")
                 {
@@ -6329,7 +6331,7 @@ namespace Oxide.Plugins
 
                 if (ownerId.IsSteamId())
                 {
-                    return string.Format("{0} {1}", (config.Settings.Markers.ShowOwnersName || forceShowName) ? ownerName : mx("Claimed"), difficultyMode);
+                    return string.Format("{0} {1}", (config.Settings.Markers.ShowOwnersName || forceShowName) ? ownerName : mx("Claimed", userid), difficultyMode);
                 }
 
                 return difficultyMode;
@@ -11935,14 +11937,16 @@ namespace Oxide.Plugins
             public string KittyMarkerText()
             {
                 string label = rb.KittyMarkerName;
-                if (config.Settings.Markers.ShowOwnersName && ownerId.IsSteamId())
-                    label += " | " + Regex.Replace(Regex.Replace(ownerName ?? "Unknown", "<[^>]*>", ""), @"\s+", " ").Trim();
-                else if (rb.KittyPublic) label += " | Unclaimed";
+                if (ownerId.IsSteamId())
+                    label += config.Settings.Markers.ShowOwnersName
+                        ? " | " + Regex.Replace(Regex.Replace(ownerName ?? "?", "<[^>]*>", ""), @"\s+", " ").Trim()
+                        : " | 已占/Claimed/Занята";
+                else if (rb.KittyPublic) label += " | 空闲/Unclaimed/Свободна";
                 if (!(AllowPVP ? Options.HideDespawnTimePVP : Options.HideDespawnTimePVE))
                 {
                     double seconds = despawnDateTime == DateTime.MaxValue ? double.PositiveInfinity : (despawnDateTime - DateTime.Now).TotalSeconds;
                     if (rb.KittyDeadline > 0) seconds = Math.Min(seconds, rb.KittyDeadline - DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-                    if (!double.IsPositiveInfinity(seconds)) label += " | " + Math.Max(0, Math.Ceiling(seconds / 60d)) + "m left";
+                    if (!double.IsPositiveInfinity(seconds)) label += " | " + Math.Max(0, Math.Ceiling(seconds / 60d)) + "m";
                 }
                 return label;
             }
@@ -14447,7 +14451,7 @@ namespace Oxide.Plugins
 
             if (!raid.AllowPVP && !config.Settings.Management.BackpacksOpenPVE || raid.AllowPVP && !config.Settings.Management.BackpacksOpenPVP)
             {
-                return lang.GetMessage("NotAllowed", this, looter.UserIDString);
+                return Localized("NotAllowed", looter.UserIDString);
             }
 
             return null;
@@ -16835,7 +16839,10 @@ namespace Oxide.Plugins
                 {
                     if (InRange2D(raid.Location, player.transform.position, 100f))
                     {
-                        Player.Message(player, $"{raid.BaseName} @ {raid.Location} ({MapHelper.PositionToString(raid.Location)})");
+                        string name = raid.rb?.KittyRequestId == null
+                            ? raid.BaseName
+                            : raid.LangMode(player.UserIDString);
+                        Player.Message(player, $"{name} @ {raid.Location} ({MapHelper.PositionToString(raid.Location)})");
                     }
                 }
             }
@@ -16924,7 +16931,7 @@ namespace Oxide.Plugins
             ladder.Sort((a, b) => b.val.CompareTo(a.val));
 
             using var sb = DisposableBuilder.Get();
-            var ranked = mx(seed ? "RankedLadder" : "RankedTotal", user.Id, config.RankedLadder.Top, mx("Normal", user.Id));
+            var ranked = mx(seed ? "RankedLadder" : "RankedTotal", user.Id, config.RankedLadder.Top, mx("AllDifficulties", user.Id));
 
             if (!string.IsNullOrWhiteSpace(ranked))
             {
@@ -19455,7 +19462,9 @@ namespace Oxide.Plugins
 
             if (config.Settings.ShowDir && !player.IsKilled())
             {
-                format.Add(format.Count > 0 ? $"({GetDirection(player, v)})" : $"{GetDirection(player, v)} ({Mathf.CeilToInt(player.Distance(v))}m)");
+                string direction = mx(GetDirection(player, v), player.UserIDString);
+                format.Add(format.Count > 0 ? $"({direction})"
+                    : mx("Direction.Distance", player.UserIDString, direction, Mathf.CeilToInt(player.Distance(v))));
             }
 
             if (config.Settings.ShowXZ)
@@ -19473,25 +19482,20 @@ namespace Oxide.Plugins
 
             return yaw switch
             {
-                >= 0 and < 45 => "North",
-                >= 45 and < 90 => "North East",
-                >= 90 and < 135 => "East",
-                >= 135 and < 180 => "South East",
-                >= 180 and < 225 => "South",
-                >= 225 and < 270 => "South West",
-                >= 270 and < 315 => "West",
-                >= 315 and < 360 or _ => "North West",
+                >= 0 and < 45 => "Direction.North",
+                >= 45 and < 90 => "Direction.NorthEast",
+                >= 90 and < 135 => "Direction.East",
+                >= 135 and < 180 => "Direction.SouthEast",
+                >= 180 and < 225 => "Direction.South",
+                >= 225 and < 270 => "Direction.SouthWest",
+                >= 270 and < 315 => "Direction.West",
+                >= 315 and < 360 or _ => "Direction.NorthWest",
             };
         }
 
         private string FormatTime(double seconds, string id = null)
         {
-            if (seconds < 0)
-            {
-                return "0s";
-            }
-
-            var ts = TimeSpan.FromSeconds(seconds);
+            var ts = TimeSpan.FromSeconds(Math.Max(0, seconds));
 
             return mx("TimeFormat", id, (int)ts.TotalHours, ts.Minutes, ts.Seconds);
         }
@@ -19621,14 +19625,24 @@ namespace Oxide.Plugins
                     ["RaidOpenNoMapMessage"] = "<color=#C0C0C0>A {0} raidable base event has opened! You are <color=#FFA500>{1}m</color> away. [{2}]</color>",
                     ["Next"] = "<color=#C0C0C0>No events are open. Next event in <color=#FFFF00>{0}</color></color>",
                     ["Wins"] = "<color=#C0C0C0>You have looted <color=#FFFF00>{0}</color> raid bases! View the ladder using <color=#FFA500>/{1} ladder</color> or <color=#FFA500>/{1} lifetime</color></color>",
+                    ["Direction.North"] = "North",
+                    ["Direction.NorthEast"] = "North East",
+                    ["Direction.East"] = "East",
+                    ["Direction.SouthEast"] = "South East",
+                    ["Direction.South"] = "South",
+                    ["Direction.SouthWest"] = "South West",
+                    ["Direction.West"] = "West",
+                    ["Direction.NorthWest"] = "North West",
+                    ["Direction.Distance"] = "{0} ({1}m)",
                     ["RaidMessage"] = "Raidable Base {0}m [{1} players]",
+                    ["AllDifficulties"] = "All difficulties",
                     ["RankedLadder"] = "<color=#FFFF00>[ Top {0} {1} (This Wipe) ]</color>:",
                     ["RankedTotal"] = "<color=#FFFF00>[ Top {0} {1} (Lifetime) ]</color>:",
                     ["Ladder Insufficient Players"] = "<color=#FFFF00>No players are on the ladder yet!</color>",
                     ["Next Automated Raid"] = "Next automated raid in {0} at {1}",
                     ["Not Enough Online"] = "Not enough players online ({0} minimum)",
                     ["Too Many Online"] = "Too many players online ({0} maximum)",
-                    ["Raid Base Distance"] = "<color=#C0C0C0>Raidable Base <color=#FFA500>{0}m</color>",
+                    ["Raid Base Distance"] = "<color=#C0C0C0>Raidable Base <color=#FFA500>{0}m</color></color>",
                     ["Destroyed Raid"] = "Destroyed a left over raid base at {0}",
                     ["Indestructible"] = "<color=#FF0000>Treasure chests are indestructible!</color>",
                     ["Log Stolen"] = "{0} ({1}) Raids {2}",
@@ -19657,7 +19671,7 @@ namespace Oxide.Plugins
                     ["OnPlayerEntryRejected"] = "<color=#FF0000>You cannot enter an event that does not belong to you!</color>",
                     ["OnLockedToRaid"] = "<color=#FF0000>You are now locked to this base.</color>",
                     ["OnFirstPlayerEntered"] = "<color=#FFFF00>{0}</color> is the first to enter the raidable base at <color=#FFFF00>{1}</color>",
-                    ["OnChestOpened"] = "<color=#FFFF00>{0}</color> is the first to see the loot at <color=#FFFF00>{1}</color>!</color>",
+                    ["OnChestOpened"] = "<color=#FFFF00>{0}</color> is the first to see the loot at <color=#FFFF00>{1}</color>!",
                     ["OnRaidFinished"] = "The raid at <color=#FFFF00>{0}</color> has been unlocked!",
                     ["CannotBeMounted"] = "You cannot loot the treasure while mounted!",
                     ["CannotTeleport"] = "You are not allowed to teleport from this event.",
@@ -19785,7 +19799,7 @@ namespace Oxide.Plugins
                     ["Elevator Special Card"] = "Elevator access requires a special access card!",
                     ["Elevator Privileges"] = "Elevator access requires building privileges!",
                     ["Invite Usage"] = "/{0} invite <name>",
-                    ["Invite Ownership Error"] = "You must have ownership of a raid to invite someone.",
+                    ["Invite Ownership Error"] = "Only the raid owner or an ally can invite someone.",
                     ["Invite Success"] = "You have invited {0} to join your raid.",
                     ["Invite Allowed"] = "You have been allowed to join the raid owned by {0}.",
                     ["No Reward: Flying"] = "You cannot earn a reward while flying.",
@@ -19797,6 +19811,15 @@ namespace Oxide.Plugins
                     ["No Reward: Not A Participant"] = "You must be a participant of the raid to be eligible.",
                     ["NoFauxAdmin"] = "You may not use admin cheats in this area.",
                     ["MLRS Target Denied"] = "You are not allowed to target this location!",
+                    ["Blocks Immune"] = "Building blocks here are immune to damage.",
+                    ["Event is full"] = "This raid is full.",
+                    ["RaidOpenAppendedFormat"] = "{0} {1} {2}",
+                    ["You do not own this loot!"] = "You do not own this loot!",
+                    ["NoDamageFromOutsideToPlayersInside"] = "You cannot damage players inside the raid from outside.",
+                    ["Another plugin has forcefully removed you from this event!"] = "Another plugin has forcefully removed you from this event!",
+                    ["Invite Not Ally"] = "You can only invite an ally to this raid.",
+                    ["Your ranked stats have been reset."] = "Your ranked stats have been reset.",
+                    ["UiInactiveTimeLeft"] = "{0} min",
                 }, this, "en");
                 isDefaultMessagesLoaded = true;
             }
@@ -19826,7 +19849,7 @@ namespace Oxide.Plugins
         {
             if (user != null)
             {
-                user.Reply(mx(key, null, args));
+                user.Reply(mx(key, user.Id, args));
             }
         }
 
@@ -19962,6 +19985,12 @@ namespace Oxide.Plugins
             }
         }
 
+        private string Localized(string key, string id)
+        {
+            string code = lang.GetLanguage(id) ?? "en";
+            return lang.GetMessageByLanguage(key, this, code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
+        }
+
         public string m(string key, string id = null, params object[] args)
         {
             if (id == null || id == "server_console")
@@ -19973,10 +20002,10 @@ namespace Oxide.Plugins
 
             if (config.EventMessages.Prefix)
             {
-                _sb2.Append(lang.GetMessage("Prefix", this, id));
+                _sb2.Append(Localized("Prefix", id));
             }
 
-            string message = lang.GetMessage(key, this, id);
+            string message = Localized(key, id);
 
             if (string.IsNullOrWhiteSpace(message))
             {
@@ -19992,7 +20021,7 @@ namespace Oxide.Plugins
         {
             using var _sb2 = DisposableBuilder.Get();
 
-            string message = lang.GetMessage(key, this, id);
+            string message = Localized(key, id);
 
             if (string.IsNullOrWhiteSpace(message))
             {
@@ -23433,8 +23462,10 @@ namespace Oxide.Plugins
                     AddCuiButton(container, colorPanel, "", mx("UIFormatLockoutMinutes", player.UserIDString, raid.DespawnTime), "1 1 1 1", ui.FontSize, TextAnchor.MiddleCenter, "0 0", "1 1", "55.871 0.697", "0.333 0", "ST_PVP_PANEL", "ST_DESPAWN_LABEL");
                 }
                 AddCuiButton(container, colorPanel, "", textAllow, colorAllow, ui.FontSize, TextAnchor.MiddleCenter, "0.5 0.5", "0.5 0.5", "-53.429 -10.288", "2.439 10.288", "ST_PVP_PANEL", "ST_PVP_LABEL");
-                AddCuiElement(container, raid.IsOpened ? mx("Owner", player.UserIDString) : ownerName, ui.FontSize, TextAnchor.MiddleLeft, "1 0.87 0.05 1", "0 0", "1 1", "9.853 2.775", "-85.197 -38.414", StatusPanelName, "ST_OWNER_LABEL");
-                AddCuiElement(container, raid.IsOpened ? ownerName : mx("Completed", player.UserIDString), ui.FontSize, TextAnchor.MiddleRight, ownerColor, "0 0", "1 1", "50.473 2.774", "-9.194 -38.415", StatusPanelName, "ST_NAME_LABEL");
+                bool russian = Instance.lang.GetLanguage(player.UserIDString)?.StartsWith("ru", StringComparison.OrdinalIgnoreCase) == true;
+                int ownerSize = russian ? Math.Min(ui.FontSize, 10) : ui.FontSize;
+                AddCuiElement(container, raid.IsOpened ? mx("Owner", player.UserIDString) : ownerName, ownerSize, TextAnchor.MiddleLeft, "1 0.87 0.05 1", "0 0", "1 1", "9.853 2.775", "-85.197 -38.414", StatusPanelName, "ST_OWNER_LABEL");
+                AddCuiElement(container, raid.IsOpened ? ownerName : mx("Completed", player.UserIDString), ownerSize, TextAnchor.MiddleRight, ownerColor, "0 0", "1 1", "50.473 2.774", "-9.194 -38.415", StatusPanelName, "ST_NAME_LABEL");
                 if (ui.ShowLootLeft)
                 {
                     AddCuiElement(container, mx("Loot", player.UserIDString), ui.FontSize, TextAnchor.MiddleLeft, "1 0.87 0.05 1", "0 0", "1 1", "9.851 23.555", "-69.078 -17.644", StatusPanelName, "ST_LOOT_LABEL");
@@ -23474,7 +23505,7 @@ namespace Oxide.Plugins
                     }
                 }
 
-                if (config.Settings.Management.LockTime > 0f)
+                if (raid.IsOpened && config.Settings.Management.LockTime > 0f)
                 {
                     double time = raid.GetRaider(player).lastActiveTime;
                     double secondsLeft = Math.Max(0d, (config.Settings.Management.LockTime * 60d) - (Time.realtimeSinceStartupAsDouble - time));

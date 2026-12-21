@@ -323,6 +323,8 @@ namespace Oxide.Plugins
                 ["PagePrev"] = "Prev",
                 ["PageNext"] = "Next",
                 ["Score"] = "Count",
+                ["ScoreLine"] = "{0} <color=#94948c>{1}</color>",
+                ["TitlesSummary"] = "Unlocked: <color=#f2d68f>{0} / {1}</color>    Active: <color=#e0f5bd>{2}</color>",
                 ["Rank"] = "Rank",
                 ["Leader"] = "Leader",
                 ["Gap"] = "Gap",
@@ -419,6 +421,8 @@ namespace Oxide.Plugins
                 ["PagePrev"] = "上一页",
                 ["PageNext"] = "下一页",
                 ["Score"] = "数量",
+                ["ScoreLine"] = "{0} <color=#94948c>{1}</color>",
+                ["TitlesSummary"] = "已解锁称号：<color=#f2d68f>{0} / {1}</color>    当前佩戴：<color=#e0f5bd>{2}</color>",
                 ["Rank"] = "排名",
                 ["Leader"] = "榜首",
                 ["Gap"] = "差距",
@@ -482,94 +486,96 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["Heading"] = "Минправды · Титулы и посещаемость",
-                ["stats"] = "Статистика",
-                ["titles"] = "Титулы",
-                ["ranking"] = "Рейтинг",
-                ["playtime"] = "Посещаемость",
+                ["Heading"] = "Министерство правды · Звания и табель",
+                ["stats"] = "Моя статистика",
+                ["titles"] = "Мои звания",
+                ["ranking"] = "Рейтинг за вайп",
+                ["playtime"] = "Учёт времени",
                 ["history"] = "Зал славы",
                 ["Close"] = "Закрыть",
                 ["Refresh"] = "Обновить",
                 ["Unavailable"] = "Служба статистики недоступна.",
                 ["NoHistory"] = "Архив прошлых вайпов пока пуст.",
-                ["Rules"] = "Достигните порога на 1-м месте, чтобы получить титул комплекса; при равенстве побеждает первый.",
-                ["PlaytimeRules"] = "Живой табель онлайна: за вайп сбрасывается, общий хранится постоянно (только статистика, без титула).",
-                ["Excluded"] = "Этот аккаунт исключен из рейтинга вайпа.",
-                ["ScopeWipe"] = "Вайп",
+                ["Rules"] = "Достигните порога и займите первое место. При равном результате звание получает тот, кто достиг его раньше.",
+                ["PlaytimeRules"] = "Табель ведётся в реальном времени. Вайп обнуляет только текущий счётчик. Общее время сохраняется. Званий за онлайн нет.",
+                ["Excluded"] = "Этот аккаунт не участвует в рейтинге текущего вайпа.",
+                ["ScopeWipe"] = "За вайп",
                 ["ScopeTotal"] = "Всего",
-                ["PlaytimeSummary"] = "Онлайн <color=#e0f5bd>{0}</color>  ·  Игроков <color=#f2d68f>{1}</color>  ·  Всего <color=#f2d68f>{2}</color>",
+                ["PlaytimeSummary"] = "В сети: <color=#e0f5bd>{0}</color>  ·  В рейтинге: <color=#f2d68f>{1}</color>  ·  Всего: <color=#f2d68f>{2}</color>",
                 ["ColPlayer"] = "Игрок",
                 ["ColStatus"] = "Статус",
                 ["ColPlaytime"] = "Время в игре",
                 ["ColActivity"] = "Активность",
                 ["StatusOnline"] = "Онлайн",
                 ["StatusOffline"] = "Офлайн",
-                ["SessionTime"] = "Сессия {0}",
+                ["SessionTime"] = "В сети {0}",
                 ["AgoJustNow"] = "Только что",
                 ["AgoMinutes"] = "{0} мин назад",
-                ["AgoHours"] = "{0}ч назад",
-                ["AgoDays"] = "{0}д назад",
-                ["NoPlaytime"] = "Записей времени в игре пока нет.",
+                ["AgoHours"] = "{0} ч назад",
+                ["AgoDays"] = "{0} дн. назад",
+                ["NoPlaytime"] = "В табеле пока нет записей.",
                 ["MyPlaytimeWipe"] = "За вайп: {0}   Место: {1}",
                 ["MyPlaytimeTotal"] = "Всего: {0}   Место: {1}",
-                ["OtherScopeTotal"] = "За все время: {0}",
+                ["OtherScopeTotal"] = "За всё время: {0}",
                 ["OtherScopeWipe"] = "За этот вайп: {0}",
                 ["PagePrev"] = "Назад",
                 ["PageNext"] = "Далее",
-                ["Score"] = "Кол-во",
+                ["Score"] = "Результат",
+                ["ScoreLine"] = "<color=#94948c>{1}</color>: {0}",
+                ["TitlesSummary"] = "Присвоено званий: <color=#f2d68f>{0} / {1}</color>    В чате: <color=#e0f5bd>{2}</color>",
                 ["Rank"] = "Место",
                 ["Leader"] = "Лидер",
-                ["Gap"] = "Отрыв",
-                ["NoLeader"] = "Свободно",
+                ["Gap"] = "До звания",
+                ["NoLeader"] = "Место вакантно",
                 ["GapThreshold"] = "До порога: {0}",
-                ["GapLeader"] = "До #1: {0}",
-                ["Leading"] = "Лидер #1",
-                ["Wear"] = "Надеть",
-                ["Wearing"] = "Надет",
-                ["Locked"] = "Закрыт",
-                ["Hide"] = "Снять титул",
-                ["Rejected"] = "Этот титул уже перешел к другому игроку. Список обновлен.",
-                ["Gained"] = "<color=#7EC8E3>[Министерство правды]</color> Вам присвоен титул [{0}]! Введите /stats, чтобы надеть значок.",
-                ["Lost"] = "<color=#7EC8E3>[Министерство правды]</color> Редакция архива: ваш титул [{0}] передан более усердному резиденту.",
-                ["Wipe"] = "Вайп (UTC): {0}",
+                ["GapLeader"] = "До первого места: {0}",
+                ["Leading"] = "Вы лидируете",
+                ["Wear"] = "Выбрать",
+                ["Wearing"] = "Выбрано",
+                ["Locked"] = "Разыгрывается",
+                ["Hide"] = "Скрыть звание",
+                ["Rejected"] = "Звание уже перешло к другому игроку. Список обновлён.",
+                ["Gained"] = "<color=#7EC8E3>[Министерство правды]</color> На этот вайп вам присвоено звание [{0}]! Чтобы носить нагрудный знак, введите /stats.",
+                ["Lost"] = "<color=#7EC8E3>[Министерство правды]</color> Поправка к личному делу: ваше звание [{0}] передано более усердному жителю.",
+                ["Wipe"] = "Начало вайпа (UTC): {0}",
                 ["Minimum"] = "Порог: {0}",
-                ["MyRank"] = "Ваш счет: {0}   Место: {1}",
-                ["HistoryPage"] = "Архив {0}/{1} · посл. {2} вайпов",
-                ["Prev"] = "Назад",
-                ["Next"] = "Далее",
-                ["Ended"] = "Финал (UTC): {0}",
-                ["Title.boar"] = "Усмиритель кабанов",
-                ["Title.bear"] = "Посол медведей",
-                ["Title.wolf"] = "Инспектор волков",
-                ["Title.scientist"] = "Изъятель сердец",
+                ["MyRank"] = "Ваш счёт: {0}   Место: {1}",
+                ["HistoryPage"] = "Архив {0}/{1} · Лимит вайпов: {2}",
+                ["Prev"] = "Новее",
+                ["Next"] = "Старше",
+                ["Ended"] = "Окончание (UTC): {0}",
+                ["Title.boar"] = "Комиссар по кабанам",
+                ["Title.bear"] = "Укротитель медведей",
+                ["Title.wolf"] = "Инспектор по отгону волков",
+                ["Title.scientist"] = "Главный по изъятию сердец",
                 ["Title.barrel"] = "Ударник по бочкам",
                 ["Title.wood"] = "Образцовый лесник",
-                ["Title.stones"] = "Пионер бетона",
-                ["Title.metal"] = "Авангард плавки",
-                ["Title.sulfur"] = "Поставщик пороха",
-                ["Title.hemp"] = "Комиссар ткани",
-                ["Title.berry"] = "Интендант ягод",
-                ["Title.pumpkin"] = "Тыквенный ударник",
-                ["Unit.boar"] = "кабанов",
-                ["Unit.bear"] = "медведей",
-                ["Unit.wolf"] = "волков",
-                ["Unit.scientist"] = "ученых",
-                ["Unit.barrel"] = "бочек",
-                ["Unit.wood"] = "дерева",
-                ["Unit.stones"] = "камня",
-                ["Unit.metal"] = "железной руды",
-                ["Unit.sulfur"] = "серной руды",
-                ["Unit.hemp"] = "ткани",
-                ["Unit.berry"] = "ягод",
-                ["Unit.pumpkin"] = "тыкв",
-                ["Scope.boar"] = "Убийство диких кабанов",
-                ["Scope.bear"] = "Убийство бурых и белых медведей",
-                ["Scope.wolf"] = "Убийство диких волков",
-                ["Scope.scientist"] = "Убийство враждебных ученых",
+                ["Title.stones"] = "Пионер капстроя",
+                ["Title.metal"] = "Передовик металлургии",
+                ["Title.sulfur"] = "Поставщик оборонпрома",
+                ["Title.hemp"] = "Комиссар по волокну",
+                ["Title.berry"] = "Ягодный интендант",
+                ["Title.pumpkin"] = "Ударник тыквоводства",
+                ["Unit.boar"] = "Кабаны",
+                ["Unit.bear"] = "Медведи",
+                ["Unit.wolf"] = "Волки",
+                ["Unit.scientist"] = "Учёные",
+                ["Unit.barrel"] = "Бочки",
+                ["Unit.wood"] = "Древесина",
+                ["Unit.stones"] = "Камни",
+                ["Unit.metal"] = "Металлическая руда",
+                ["Unit.sulfur"] = "Серная руда",
+                ["Unit.hemp"] = "Ткань",
+                ["Unit.berry"] = "Ягоды",
+                ["Unit.pumpkin"] = "Тыквы",
+                ["Scope.boar"] = "Убитые дикие кабаны",
+                ["Scope.bear"] = "Убитые бурые и белые медведи",
+                ["Scope.wolf"] = "Убитые дикие волки",
+                ["Scope.scientist"] = "Убитые враждебные учёные",
                 ["Scope.barrel"] = "Разбитые бочки у дорог и в море",
-                ["Scope.wood"] = "Ручная рубка и сбор дерева",
+                ["Scope.wood"] = "Рубка деревьев и сбор древесины вручную",
                 ["Scope.stones"] = "Ручная добыча и сбор камня",
-                ["Scope.metal"] = "Ручная добыча и сбор железной руды",
+                ["Scope.metal"] = "Ручная добыча и сбор металлической руды",
                 ["Scope.sulfur"] = "Ручная добыча и сбор серной руды",
                 ["Scope.hemp"] = "Сбор ткани с выращенной конопли",
                 ["Scope.berry"] = "Сбор выращенных ягод (всех цветов)",
@@ -1747,29 +1753,12 @@ namespace Oxide.Plugins
 
             long hours = totalSeconds / 3600;
             long minutes = (totalSeconds % 3600) / 60;
-            if (hours == 0)
-            {
-                return zh
-                    ? minutes.ToString(CultureInfo.InvariantCulture) + "分"
-                    : (ru
-                        ? minutes.ToString(CultureInfo.InvariantCulture) + "м"
-                        : minutes.ToString(CultureInfo.InvariantCulture) + "m");
-            }
+            string minuteText = minutes.ToString(CultureInfo.InvariantCulture) + (zh ? "分" : ru ? " мин" : "m");
+            if (hours == 0) return minuteText;
 
-            if (minutes == 0)
-            {
-                return zh
-                    ? hours.ToString("N0", CultureInfo.InvariantCulture) + "小时"
-                    : (ru
-                        ? hours.ToString("N0", CultureInfo.InvariantCulture) + "ч"
-                        : hours.ToString("N0", CultureInfo.InvariantCulture) + "h");
-            }
-
-            return zh
-                ? hours.ToString("N0", CultureInfo.InvariantCulture) + "小时 " + minutes.ToString(CultureInfo.InvariantCulture) + "分"
-                : (ru
-                    ? hours.ToString("N0", CultureInfo.InvariantCulture) + "ч " + minutes.ToString(CultureInfo.InvariantCulture) + "м"
-                    : hours.ToString("N0", CultureInfo.InvariantCulture) + "h " + minutes.ToString(CultureInfo.InvariantCulture) + "m");
+            CultureInfo culture = ru ? CultureInfo.GetCultureInfo("ru-RU") : CultureInfo.InvariantCulture;
+            string hourText = hours.ToString("N0", culture) + (zh ? "小时" : ru ? " ч" : "h");
+            return minutes == 0 ? hourText : hourText + " " + minuteText;
         }
 
         private string FormatLastSeen(BasePlayer viewer, long lastSeenUtc, long nowUnix)
@@ -2118,7 +2107,7 @@ namespace Oxide.Plugins
                 }
 
                 Label(ui, win, Text(player, "Title." + id), 13, 34, y, 175, 34, isLeader ? UiGoldText : UiTitle);
-                Label(ui, win, Number(score) + " <color=#94948c>" + Text(player, "Unit." + id) + "</color>", 13, 215, y, 175, 34, UiText);
+                Label(ui, win, ScoreLine(player, id, score), 13, 215, y, 175, 34, UiText);
 
                 string rankColor = rank == 1 ? UiGoldText : (rank == 2 ? UiSilverText : (rank == 3 ? UiBronzeText : UiMuted));
                 string rankText = rank == 0 ? "—" : ("#" + rank.ToString(CultureInfo.InvariantCulture));
@@ -2135,8 +2124,8 @@ namespace Oxide.Plugins
                 else
                 {
                     string gap = leader == 0
-                        ? Text(player, "GapThreshold", Number(Math.Max(0L, settings.Minimums[id] - score)))
-                        : Text(player, "GapLeader", Number(GetScore(leader, id) - score + 1));
+                        ? Text(player, "GapThreshold", Number(player, Math.Max(0L, settings.Minimums[id] - score)))
+                        : Text(player, "GapLeader", Number(player, GetScore(leader, id) - score + 1));
                     Label(ui, win, gap, 12, 712, y, 236, 34, UiMuted, TextAnchor.MiddleRight);
                 }
             }
@@ -2156,14 +2145,7 @@ namespace Oxide.Plugins
             string wearingLabel = !string.IsNullOrEmpty(record.Wearing) && Owns(player.userID, record.Wearing)
                 ? Text(player, "Title." + record.Wearing)
                 : "—";
-            string activeLang = Language(player.userID, player.UserIDString);
-            bool zh = activeLang.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-            bool ru = activeLang.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
-            string summary = zh
-                ? $"已解锁称号：<color=#f2d68f>{ownedCount} / {Ids.Length}</color>    当前佩戴：<color=#e0f5bd>{wearingLabel}</color>"
-                : (ru
-                    ? $"Открыто титулов: <color=#f2d68f>{ownedCount} / {Ids.Length}</color>    Надет: <color=#e0f5bd>{wearingLabel}</color>"
-                    : $"Unlocked: <color=#f2d68f>{ownedCount} / {Ids.Length}</color>    Active: <color=#e0f5bd>{wearingLabel}</color>");
+            string summary = Text(player, "TitlesSummary", ownedCount, Ids.Length, wearingLabel);
             Label(ui, win, summary, 12, 34, 106, 700, 34, UiText);
             Btn(ui, win, Text(player, "Hide"), "wear none", 796, 110, 156, 26, UiBtn, UiText, 12);
 
@@ -2223,7 +2205,7 @@ namespace Oxide.Plugins
             Box(ui, win, UiWell, rx + 14, 118, 684, 54);
             Label(ui, win, Text(player, "Title." + id), 18, rx + 26, 122, 390, 26, UiGoldText);
             Label(ui, win, Text(player, "Scope." + id), 11, rx + 26, 148, 480, 20, UiMuted);
-            Label(ui, win, Text(player, "Minimum", Number(settings.Minimums[id])), 12, rx + 470, 128, 216, 34, UiText, TextAnchor.MiddleRight);
+            Label(ui, win, Text(player, "Minimum", Number(player, settings.Minimums[id])), 12, rx + 470, 128, 216, 34, UiText, TextAnchor.MiddleRight);
 
             List<ulong> top = GetTopRanked(id, 10);
             for (int i = 0; i < top.Count; i++)
@@ -2238,7 +2220,7 @@ namespace Oxide.Plugins
                 string rColor = i == 0 ? UiGoldText : (i == 1 ? UiSilverText : (i == 2 ? UiBronzeText : UiMuted));
                 Label(ui, win, "#" + (i + 1).ToString(CultureInfo.InvariantCulture), 13, rx + 24, y, 48, 32, rColor, TextAnchor.MiddleLeft);
                 Label(ui, win, Plain(data.Players[userId].Name), 13, rx + 76, y, 380, 32, isSelf ? UiGoldText : UiTitle);
-                Label(ui, win, Number(GetScore(userId, id)) + " <color=#94948c>" + Text(player, "Unit." + id) + "</color>",
+                Label(ui, win, ScoreLine(player, id, GetScore(userId, id)),
                     13, rx + 462, y, 224, 32, UiText, TextAnchor.MiddleRight);
             }
 
@@ -2246,7 +2228,7 @@ namespace Oxide.Plugins
             int rank = GetRank(player.userID, id);
             Box(ui, win, UiWell, rx + 14, 548, 684, 32);
             Box(ui, win, UiBlue, rx + 14, 548, 3, 32);
-            Label(ui, win, Text(player, "MyRank", Number(GetScore(player.userID, id)),
+            Label(ui, win, Text(player, "MyRank", Number(player, GetScore(player.userID, id)),
                 rank == 0 ? "—" : ("#" + rank.ToString(CultureInfo.InvariantCulture))), 13, rx + 28, 548, 658, 32, UiTitle);
         }
 
@@ -2448,7 +2430,7 @@ namespace Oxide.Plugins
                 Label(ui, win, Text(player, "Title." + id), 13, 34, y, 250, 32, UiTitle);
                 Label(ui, win, champion == null ? Text(player, "NoLeader") : Plain(champion.Name), 13, 300, y, 390, 32,
                     champion == null ? UiMuted : UiGoldText);
-                Label(ui, win, champion == null ? "—" : (Number(champion.Value) + " <color=#94948c>" + Text(player, "Unit." + id) + "</color>"),
+                Label(ui, win, champion == null ? "—" : ScoreLine(player, id, champion.Value),
                     13, 700, y, 246, 32, UiText, TextAnchor.MiddleRight);
             }
         }
@@ -2491,7 +2473,16 @@ namespace Oxide.Plugins
             return result.Length > 24 ? result.Substring(0, 24) : result;
         }
 
-        private static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
+        private string ScoreLine(BasePlayer viewer, string id, long score) =>
+            Text(viewer, "ScoreLine", Number(viewer, score), Text(viewer, "Unit." + id));
+
+        private string Number(BasePlayer viewer, long value)
+        {
+            CultureInfo culture = Language(viewer.userID, viewer.UserIDString) == "ru"
+                ? CultureInfo.GetCultureInfo("ru-RU")
+                : CultureInfo.InvariantCulture;
+            return value.ToString("N0", culture);
+        }
 
         private static string DateLabel(string iso)
         {

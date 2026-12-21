@@ -23,7 +23,7 @@
 | `meteor.status` / `meteor.status details` | 查看调度、矿体、箱子和故障摘要；详细位置仅管理员可见 |
 | `meteor.start` | 正式预告，开始安全选点，5 分钟后整波坠落 |
 | `meteor.start now` | 管理员验收用：略过预告等待，仍完整选点和复查，正式消耗/产出 |
-| `meteor.preview` | 自动关闭且无现存矿时，整波无奖励坠落预览；矿镐不能采，贴 C4 会取消并返还 |
+| `meteor.preview` | 自动关闭且无现存矿时，整波无奖励坠落预览。矿镐不能采，贴上的 C4 会被移除，预览模式不返还实物 |
 | `meteor.auto on` / `meteor.auto off` | 开关自动刷新，持久化设置；关闭不清理当前矿 |
 | `meteor.markers on` / `meteor.markers off` | 运行中开关地图标记并保存配置，只增删自身标记，不清矿、不改库存 |
 | `meteor.stop` | 关闭自动、清理本插件矿体/飞行，返还已记录待爆 C4；已经挣到的箱子保留原期限 |
@@ -47,7 +47,7 @@
 
 ## 提示语与语言
 
-主插件支持 `en`、`zh`、`zh-CN` 双语《富裕部》主题提示，配置项统一收在 `Notifications`：
+主插件支持中英俄三语的富裕部主题提示（`zh`、`zh-CN`、`en`、`ru`）。提示相关配置集中在 `Notifications`。
 
 - `EnableProgressHud` / `HudHoldSeconds` / `HudMinRefreshSeconds` / `HudAnchorMin` / `HudAnchorMax`：控制挖矿与 C4 交互时的临时进度 CUI（显示可采比例、C4 锁定占比与本次累计产出，停手自动消失）。
 - `EnableInventoryBanners`：向客户端发送原生 `note.inv` 右下角物品获得横幅（覆盖原矿、矿物粉末自定义名与退回 C4）。
@@ -67,13 +67,13 @@
   "ShowLarge": true,
   "Radius": 0.18,
   "Alpha": 0.65,
-  "LabelLanguage": "bilingual"
+  "LabelLanguage": "trilingual"
 }
 ```
 
 总开关关闭时各档均不标记；三档开关分别对应 10/20/30 米，默认中档蓝色、大档橙色。名称与小圆圈只在正式矿落地后显示，带矿种和宽度；手动诊断矿、无奖励预览和飞行阶段不显示，不提前泄露未落地坐标。标记为公共原生地图实体，不是售货机商品或玩家传送权限，不改变奖池、产量和 C4 成本。
 
-`Radius` 是原生地图标记单位而非矿体米数，范围 `(0,2]`；`Alpha` 为 `[0,1]`。标记名称是所有玩家共享的字符串，`LabelLanguage` 支持 `bilingual`（默认中英双语）、`en`、`zh`、`zh-CN`，不能像聊天一样按每位玩家单独改名；名称通过语言键 `MapSmall`/`MapMedium`/`MapLarge` 与矿种键生成。
+`Radius` 是原生地图标记单位而非矿体米数，范围 `(0,2]`；`Alpha` 为 `[0,1]`。地图标记由所有玩家共享。`LabelLanguage` 默认 `trilingual`，用 `TierSmall`/`TierMedium`/`TierLarge` 与矿种键组合中英俄名称，宽度只显示一次。旧配置的 `bilingual` 仍显示中英双语，需手动改为 `trilingual` 才会增显俄语。也可指定 `ru`、`en`、`zh` 或 `zh-CN`；单语或中英模式沿用 `MapSmall`/`MapMedium`/`MapLarge` 与矿种键。俄语地图和 HUD 中的 `м` 表示矿体宽度（米），广播倒计时用 `мин`（分钟）。
 
 采尽、外部销毁、停止活动、换波或重载均移除该矿的圆圈/名称，其他活动标记不动；箱子出现后不保留矿标记，也不启用箱子的原生位置标记。每个标记不存档；缺失时由现有 5 秒检查恢复，生成失败 10 秒后重试、警告节流，保留可采矿和库存。默认一波 3 个点共 6 个实体；状态显示 `markers` 总数，详细矿报告包含 `mapMarkers` 与 `mapLabel`。
 

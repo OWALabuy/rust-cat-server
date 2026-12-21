@@ -155,7 +155,7 @@ namespace Oxide.Plugins
             public string NormalScientistPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab";
             public string HeavyScientistPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab";
             public string MarkerPrefab = "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab";
-            public string MarkerName = "大铁球活动";
+            public string MarkerName = "大铁球 / Dome / Сфера";
             public string HelicopterLootTier = "easy";
             public bool AllowUnverifiedTesting = false;
             public ScheduleConfig Schedule = new ScheduleConfig();
@@ -329,23 +329,23 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["OpenAnnounce"] = "<color=#F28C52>[Министерство мира]</color> На Сфере обнаружены незарегистрированные ящики. Коснитесь внутреннего ящика, чтобы возглавить умиротворение; без заявки сектор закроется через 50 мин.",
-                ["Claimed"] = "<color=#F28C52>[Министерство мира]</color> Авангард на позиции: сбейте патрульный вертолёт, затем зачистите врагов на куполе.",
-                ["HeliDown"] = "<color=#F28C52>[Министерство мира]</color> Патрульный вертолёт сбит! На вершине высадились {0} обычных и {1} тяжёлых бойцов; ящики с обломков открыты.",
-                ["Cleared"] = "<color=#F28C52>[Министерство мира]</color> На Сфере восстановлен абсолютный мир! Внутренний и верхние ящики открыты — через 20 мин Служба санитарии зачистит объект.",
-                ["LootWarn"] = "<color=#F28C52>[Министерство мира]</color> Служба санитарии уберёт оставшиеся ящики на Сфере через 2 мин.",
-                ["EndCleared"] = "<color=#F28C52>[Министерство мира]</color> Все припасы Сферы переданы лояльным гражданам. Операция завершена.",
-                ["EndTimedOut"] = "<color=#F28C52>[Министерство мира]</color> Время сбора на Сфере истекло; невостребованные припасы конфискованы.",
-                ["EndCancelled"] = "<color=#F28C52>[Министерство мира]</color> Сектор Сферы досрочно опечатан; оставшиеся припасы изъяты.",
+                ["OpenAnnounce"] = "<color=#F28C52>[Министерство мира]</color> На Сфере обнаружены неучтённые припасы! Начните взлом ящика внутри Сферы, чтобы возглавить миротворческую операцию. Срок подачи заявок — 50 мин.",
+                ["Claimed"] = "<color=#F28C52>[Министерство мира]</color> Миротворцы на месте! Сбейте патрульный вертолёт, затем уничтожьте охрану на вершине Сферы.",
+                ["HeliDown"] = "<color=#F28C52>[Министерство мира]</color> Вертолёт сбит, ящики у обломков разблокированы! На вершине высадились учёные: обычных — {0}, тяжёлых — {1}.",
+                ["Cleared"] = "<color=#F28C52>[Министерство мира]</color> На Сфере восстановлен абсолютный мир! Ящики внутри и на вершине разблокированы. Через 20 мин за дело возьмётся Служба уборки.",
+                ["LootWarn"] = "<color=#F28C52>[Министерство мира]</color> Через 2 мин Служба уборки вывезет оставшиеся на Сфере ящики.",
+                ["EndCleared"] = "<color=#F28C52>[Министерство мира]</color> Все припасы со Сферы переданы жителям-патриотам. Миротворческая операция успешно завершена.",
+                ["EndTimedOut"] = "<color=#F28C52>[Министерство мира]</color> Время операции на Сфере истекло. Невостребованные припасы конфискованы.",
+                ["EndCancelled"] = "<color=#F28C52>[Министерство мира]</color> Сфера досрочно опечатана. Оставшиеся припасы изъяты.",
                 ["HudPrefix"] = "Сфера | ",
                 ["HudClosed"] = "Закрыто",
-                ["HudWaiting"] = "Свободна {0}",
-                ["HudHeli"] = "Вертолёт · ост. 1{0}",
-                ["HudScientists"] = "Учёные · ост. {0}{1}",
-                ["HudSettling"] = "Разблокировка...",
-                ["HudLooting"] = "Лут {0}",
+                ["HudWaiting"] = "На захват: {0}",
+                ["HudHeli"] = "Вертолёт: 1{0}",
+                ["HudScientists"] = "Учёных: {0}{1}",
+                ["HudSettling"] = "Разблокировка…",
+                ["HudLooting"] = "На сбор: {0}",
                 ["HudEnded"] = "Завершено",
-                ["HudAbsentTimer"] = " · Уход {0}",
+                ["HudAbsentTimer"] = " · До отмены {0}",
                 ["HudAbsentPaused"] = " · В зоне"
             };
             lang.RegisterMessages(ru, this, "ru");
@@ -353,7 +353,9 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string fmt = lang.GetMessage(key, this, player?.UserIDString);
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            string fmt = lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 
@@ -1871,32 +1873,32 @@ namespace Oxide.Plugins
 
         private string BuildStatusText(ActiveSession s)
         {
-            if (s == null) return "未开放";
+            if (s == null) return "未开放 / Закрыто";
             float rtNow = Time.realtimeSinceStartup;
 
             switch (s.Phase)
             {
                 case SessionPhase.Waiting:
-                    return "等待破解 " + FormatMmSs(s.OpenUntilRt - rtNow);
+                    return "等待破解 / На захват: " + FormatMmSs(s.OpenUntilRt - rtNow);
                 case SessionPhase.Helicopter:
-                    return "武直阶段 · 剩余1" + AbsenceText(s, rtNow);
+                    return "武直阶段 · 剩余1 / Вертолёт: 1" + AbsenceText(s, rtNow);
                 case SessionPhase.Scientists:
                     int rem = Math.Max(0, s.Npcs.Count - s.DefeatedNpcs.Count);
-                    return $"科学家阶段 · 剩余{rem}" + AbsenceText(s, rtNow);
+                    return $"科学家阶段 · 剩余 / Учёных: {rem}" + AbsenceText(s, rtNow);
                 case SessionPhase.Settling:
-                    return "结算中";
+                    return "结算中 / Разблокировка";
                 case SessionPhase.Looting:
-                    return "搜刮剩余 " + FormatMmSs(s.LootUntilRt - rtNow);
+                    return "搜刮剩余 / На сбор: " + FormatMmSs(s.LootUntilRt - rtNow);
                 default:
-                    return "已结束";
+                    return "已结束 / Завершено";
             }
         }
 
         private static string AbsenceText(ActiveSession s, float rtNow)
         {
             return s.AbsentUntilRt > 0f
-                ? " · 无人倒计时 " + FormatMmSs(s.AbsentUntilRt - rtNow)
-                : " · 无人计时暂停";
+                ? " · 无人倒计时 / До отмены " + FormatMmSs(s.AbsentUntilRt - rtNow)
+                : " · 无人计时暂停 / В зоне";
         }
 
         private static string FormatMmSs(float seconds)

@@ -8,6 +8,8 @@
 
 2026-10-12 文案整改：聊天帮助只列常用操作，按键绑定说明改用 `/farmtools bind` 查看；继续按原权限筛选帮助项。仅修改仓库源码与语言模板，未部署。历史源码的 `GrowableEntity.TakeClones` 与本轮本机 DLL 不兼容，未借文案任务修改采集行为。
 
+本服语言适配将俄语与中文地区码归一，语言包见 [ru/FarmTools.json](../../../config-templates/pve-essentials/lang/ru/FarmTools.json)。
+
 ## MIT License
 
 Farm Tools — Clearshot

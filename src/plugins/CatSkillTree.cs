@@ -693,115 +693,131 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["WipeRespec"] = "<color=#7EC8E3>[Министерство правды]</color> Обнаружен новый вайп — все очки навыков возвращены бесплатно (доступно {0} ОН в /st).",
-                ["OreRegen"] = "<color=#F5C97A>[Министерство изобилия]</color> Регенерация жилы ({0}/{1}) — появилась новая рудная жила!",
-                ["ScavengerScrap"] = "<color=#E87A90>[Министерство любви]</color> Кошачья лапа нашла +{0} доп. скрапа!",
-                ["ScavengerCoins"] = "<color=#E87A90>[Министерство любви]</color> Кошачья лапа нашла +{0} Котокоинов!",
-                ["UiTitle"] = "ТРИ МИНИСТЕРСТВА · РАСПРЕДЕЛЕНИЕ НАВЫКОВ",
-                ["UiSubtitle"] = "Ур.{0}  |  Свободно: {1} ОН  |  Вложено: {2} / {3} ОН  |  Баланс: {4} монет",
-                ["UiTabXp"] = "Досье XP (/xp)",
+                ["WipeRespec"] = "<color=#7EC8E3>[Министерство правды]</color> Новый вайп. Все очки навыков возвращены бесплатно. Доступно ОН: {0}. Распределите их в /st.",
+                ["OreRegen"] = "<color=#F5C97A>[Министерство изобилия]</color> Жила восстановилась ({0}/{1}). Можно снова за работу!",
+                ["ScavengerScrap"] = "<color=#E87A90>[Министерство любви]</color> «Кошачья лапа» в деле! Металлолом: +{0}.",
+                ["ScavengerCoins"] = "<color=#E87A90>[Министерство любви]</color> «Кошачья лапа» в деле! Котокоины: +{0}.",
+                ["UiTitle"] = "ТРИ МИНИСТЕРСТВА · НАВЫКИ ЖИТЕЛЯ",
+                ["UiSubtitle"] = "Ур. {0}  |  Свободно: {1} ОН  |  Вложено: {2}/{3} ОН  |  Котокоины: {4}",
+                ["UiTabXp"] = "Досье (/xp)",
                 ["UiClose"] = "Закрыть",
                 ["UiRespecBranch"] = "Сброс ветки: {0}",
-                ["UiRespecAll"] = "Сброс всего: {0}",
-                ["UiBranch.plenty"] = "Министерство изобилия · Добыча и крафт ({0}/30)",
-                ["UiBranch.peace"] = "Министерство мира · Бой и зачистка ({0}/30)",
-                ["UiBranch.love"] = "Министерство любви · Мобильность и тыл ({0}/30)",
+                ["UiRespecAll"] = "Сбросить всё: {0}",
+                ["UiBranch.plenty"] = "Министерство изобилия\nДобыча и крафт ({0}/30)",
+                ["UiBranch.peace"] = "Министерство мира\nБой и зачистка ({0}/30)",
+                ["UiBranch.love"] = "Министерство любви\nМобильность и тыл ({0}/30)",
                 ["UiTierBadge"] = "T{0}",
-                ["UiUpgradeBtn"] = "+1 Уровень",
+                ["UiUpgradeBtn"] = "Улучшить",
                 ["UiMaxedBtn"] = "МАКС",
-                ["UiNeedBranchPts"] = "Нужно {0} ОН ветки",
+                ["UiNeedBranchPts"] = "В ветку: {0} ОН",
                 ["UiNoSpBtn"] = "Нет ОН",
                 ["UiPilotOn"] = "Тяга: ВКЛ",
                 ["UiPilotOff"] = "Тяга: ВЫКЛ",
-                ["UiFooterHint"] = "Для T2 нужно {0} ОН в ветке · для T3 — {1} ОН · Бесплатный сброс каждый вайп · Сброс в вайпе: {2} монет/ОН",
-                ["NoticeUpgraded"] = "Навык [{0}] улучшен до ур. {1}!",
-                ["NoticeNoSp"] = "Нет свободных очков навыков. Заработайте опыт или откройте /xp.",
-                ["NoticeTierLocked"] = "Сначала вложите {0} ОН в ветку этого Министерства.",
-                ["NoticeNothingToRespec"] = "Нет вложенных очков навыков для возврата.",
-                ["NoticeRespecCd"] = "Перезарядка сброса: осталось {0} с.",
-                ["NoticeEconDown"] = "Экономика недоступна; Котокоины не списаны.",
+                ["UiFooterHint"] = "В одной ветке: T2 — {0} ОН, T3 — {1} ОН · При вайпе сброс бесплатный · Котокоинов за сброс 1 ОН: {2}",
+                ["NoticeUpgraded"] = "Навык «{0}» повышен до ур. {1}!",
+                ["NoticeNoSp"] = "Не хватает очков навыков. Наберите опыт. Подробнее в /xp.",
+                ["NoticeTierLocked"] = "Сначала вложите {0} ОН в эту ветку.",
+                ["NoticeNothingToRespec"] = "Вы ещё не вложили очков навыков.",
+                ["NoticeRespecCd"] = "Снова сбросить навыки можно через {0} с.",
+                ["NoticeEconDown"] = "Оплата временно недоступна. Котокоины не списаны.",
                 ["NoticeNoCoins"] = "Недостаточно Котокоинов для сброса (нужно {0}, есть {1}).",
-                ["NoticeRespecDone"] = "Возвращено {0} очков навыков (-{1} Котокоинов).",
+                ["NoticeRespecDone"] = "Возвращено ОН: {0}. Списано Котокоинов: {1}.",
 
-                ["Name.plenty_hotspot"] = "Магнит уязвимостей",
-                ["Desc.plenty_hotspot"] = "Автопопадание в крестик на дереве и блики на руде (ускоряет добычу).",
-                ["Effect.plenty_hotspot"] = "Шанс автохита: {0}%",
+                ["Name.plenty_hotspot"] = "Точный удар",
+                ["Desc.plenty_hotspot"] = "При добыче есть шанс автоматически попасть в крестик на дереве или в блик на руде.",
+                ["Effect.plenty_hotspot"] = "Автопопадание: {0}%",
 
-                ["Name.plenty_harvest"] = "Благословение урожая",
-                ["Desc.plenty_harvest"] = "Доп. урожай со спелых культур вручную или через /plink (без клонов/семян).",
+                ["Name.plenty_harvest"] = "Щедрый урожай",
+                ["Desc.plenty_harvest"] = "Больше урожая при сборе спелых растений вручную или через /plink. Кроме клонов и семян.",
                 ["Effect.plenty_harvest"] = "Урожайность: +{0}%",
 
                 ["Name.plenty_lumber_crit"] = "Крит лесоруба",
-                ["Desc.plenty_lumber_crit"] = "Шанс при ударе мгновенно повалить дерево и забрать остаток древесины.",
+                ["Desc.plenty_lumber_crit"] = "С каждым ударом есть шанс свалить дерево и получить всю оставшуюся древесину.",
                 ["Effect.plenty_lumber_crit"] = "Мгновенная рубка: {0}%",
 
                 ["Name.plenty_fast_craft"] = "Ловкий мастер",
-                ["Desc.plenty_fast_craft"] = "Сокращает время личного крафта без изменения затрат ресурсов.",
+                ["Desc.plenty_fast_craft"] = "Вы крафтите быстрее. Расход материалов прежний.",
                 ["Effect.plenty_fast_craft"] = "Время крафта: -{0}%",
 
-                ["Name.plenty_ore_regen"] = "Регенерация жилы",
-                ["Desc.plenty_ore_regen"] = "Шанс при добыче руды возродить такую же жилу на месте (до 2 раз подряд).",
-                ["Effect.plenty_ore_regen"] = "Шанс возрождения: {0}%",
+                ["Name.plenty_ore_regen"] = "Вторая жила",
+                ["Desc.plenty_ore_regen"] = "На месте добытой жилы может появиться такая же. До двух раз подряд.",
+                ["Effect.plenty_ore_regen"] = "Новая жила: {0}%",
 
                 ["Name.plenty_recycler"] = "Точная разборка",
-                ["Desc.plenty_recycler"] = "Повышает выход скрапа/компонентов в переработчике и возвращает часть ремонта.",
-                ["Effect.plenty_recycler"] = "Переработка +{0}% · Ремонт -{1}%",
+                ["Desc.plenty_recycler"] = "Больше металлолома и компонентов при переработке. Возврат части затрат на ремонт вещей и построек.",
+                ["Effect.plenty_recycler"] = "Выход +{0}% · Возврат {1}%",
 
                 ["Name.peace_hunter"] = "Мастер зачистки",
                 ["Desc.peace_hunter"] = "Увеличивает прямой урон по враждебным NPC и диким животным.",
-                ["Effect.peace_hunter"] = "PVE-урон: +{0}%",
+                ["Effect.peace_hunter"] = "Урон в PvE: +{0}%",
 
-                ["Name.peace_headshot"] = "Прицел в уязвимость",
-                ["Desc.peace_headshot"] = "Дополнительный множитель урона в голову по враждебным NPC и животным.",
-                ["Effect.peace_headshot"] = "Бонус в голову: +{0}%",
+                ["Name.peace_headshot"] = "Меткий стрелок",
+                ["Desc.peace_headshot"] = "Больше урона при попадании в голову враждебному NPC или дикому животному.",
+                ["Effect.peace_headshot"] = "Урон в голову: +{0}%",
 
                 ["Name.peace_thick_skin"] = "Толстая шкура",
-                ["Desc.peace_thick_skin"] = "Снижает получаемый урон от NPC, диких животных и PVE-взрывов.",
+                ["Desc.peace_thick_skin"] = "Меньше урона от враждебных NPC, диких животных и взрывов в PvE.",
                 ["Effect.peace_thick_skin"] = "Входящий урон: -{0}%",
 
                 ["Name.peace_bloodthirst"] = "Кровожадность",
-                ["Desc.peace_bloodthirst"] = "Убийство враждебных NPC или диких животных восстанавливает HP, сытость и воду.",
+                ["Desc.peace_bloodthirst"] = "Убийство враждебного NPC или дикого зверя восстанавливает HP и слегка утоляет голод и жажду. Домашние животные не в счёт.",
                 ["Effect.peace_bloodthirst"] = "За убийство: +{0} HP",
 
-                ["Name.peace_ext_mag"] = "Расширенный магазин",
-                ["Desc.peace_ext_mag"] = "Увеличивает ёмкость магазина при перезарядке (кроме гранатомётов и луков).",
+                ["Name.peace_ext_mag"] = "Ёмкий магазин",
+                ["Desc.peace_ext_mag"] = "Больше патронов после перезарядки. Без ракетниц, гранатомётов, луков, арбалетов, самопалов и гарпунов.",
                 ["Effect.peace_ext_mag"] = "Ёмкость магазина: +{0}%",
 
                 ["Name.peace_ammo_magic"] = "Фокус с патронами",
-                ["Desc.peace_ammo_magic"] = "Шанс при выстреле мгновенно вернуть патрон обратно в магазин.",
-                ["Effect.peace_ammo_magic"] = "Бесплатный выстрел: {0}%",
+                ["Desc.peace_ammo_magic"] = "Есть шанс не потратить патрон при выстреле. Не действует на ракетницы, гранатомёты и огнемёты.",
+                ["Effect.peace_ammo_magic"] = "Экономия патрона: {0}%",
 
-                ["Name.love_barrel_smash"] = "Бочка с одного удара",
-                ["Desc.love_barrel_smash"] = "Повышает урон по бочкам; на ур. 5 — ваншот и автолут скрапа/топлива/чертежей/деталей.",
+                ["Name.love_barrel_smash"] = "Гроза бочек",
+                ["Desc.love_barrel_smash"] = "Больше урона по бочкам. На максимуме — один удар и автосбор металлолома, топлива, чертежей и компонентов.",
                 ["Effect.love_barrel_smash"] = "Урон по бочкам +{0}%",
-                ["EffectMax.love_barrel_smash"] = "Ваншот + Автолут",
+                ["EffectMax.love_barrel_smash"] = "Один удар + автосбор",
 
-                ["Name.love_iron_gut"] = "Железный обмен",
-                ["Desc.love_iron_gut"] = "Замедляет расход еды и воды, повышает HP при возрождении (ур. 5 = 100 HP).",
-                ["Effect.love_iron_gut"] = "Расход -{0}% · Возр. {1} HP",
+                ["Name.love_iron_gut"] = "Железный желудок",
+                ["Desc.love_iron_gut"] = "Голод и жажда нарастают медленнее. Больше HP при возрождении, до 100 на высшем уровне навыка.",
+                ["Effect.love_iron_gut"] = "Расход −{0}% · Старт: {1} HP",
 
-                ["Name.love_careful_gear"] = "Бережное имущество",
-                ["Desc.love_careful_gear"] = "Снижает износ прочности оружия, инструментов и брони.",
+                ["Name.love_careful_gear"] = "Береги казённое!",
+                ["Desc.love_careful_gear"] = "Инструменты, оружие и броня изнашиваются медленнее.",
                 ["Effect.love_careful_gear"] = "Износ: -{0}%",
 
                 ["Name.love_cat_step"] = "Кошачья грация",
-                ["Desc.love_cat_step"] = "Смягчает приземление с высоты и снижает урон от падения.",
+                ["Desc.love_cat_step"] = "Приземляйтесь на мягкие лапы и получайте меньше урона при падении.",
                 ["Effect.love_cat_step"] = "Урон от падения: -{0}%",
 
                 ["Name.love_ace_pilot"] = "Пилот-ас",
-                ["Desc.love_ace_pilot"] = "Доп. подъёмная тяга на мини/скрап/боевых вертолётах (можно переключать).",
-                ["Effect.love_ace_pilot"] = "Тяга вертолёта: +{0}%",
+                ["Desc.love_ace_pilot"] = "Усиливает тягу миникоптера, транспортного и боевого вертолётов, пока вы за штурвалом. Можно отключить.",
+                ["Effect.love_ace_pilot"] = "Тяга: +{0}%",
 
                 ["Name.love_scavenger"] = "Кошачья лапа",
-                ["Desc.love_scavenger"] = "Бонусный скрап/Котокоины с бочек и природных ящиков; меньше потеря XP при смерти.",
-                ["Effect.love_scavenger"] = "Добыча {0}% · Потеря XP -{1}%"
+                ["Desc.love_scavenger"] = "Шанс найти ещё металлолом или Котокоины в бочках и при первом открытии ящиков на карте. Меньше потерь XP при смерти.",
+                ["Effect.love_scavenger"] = "Находка: {0}% · Штраф −{1}%"
             };
             lang.RegisterMessages(ru, this, "ru");
         }
 
+        private string PlayerLanguage(BasePlayer player)
+        {
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
+            return code;
+        }
+
+        private string CoinText(BasePlayer player, double amount) =>
+            amount.ToString("0.##", PlayerLanguage(player) == "ru"
+                ? CultureInfo.GetCultureInfo("ru-RU")
+                : CultureInfo.InvariantCulture);
+
+        private static string BalanceText(double balance) =>
+            Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture);
+
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string fmt = lang.GetMessage(key, this, player?.UserIDString);
+            string fmt = lang.GetMessageByLanguage(key, this, PlayerLanguage(player));
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 
@@ -1189,14 +1205,14 @@ namespace Oxide.Plugins
                 double balance = QueryCoinBalance(player.userID);
                 if (balance + 1e-6 < cost)
                 {
-                    panelNotices[player.userID] = Msg(player, "NoticeNoCoins", cost.ToString("0.##", CultureInfo.InvariantCulture), Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture));
+                    panelNotices[player.userID] = Msg(player, "NoticeNoCoins", CoinText(player, cost), BalanceText(balance));
                     return;
                 }
 
                 bool ok = Economics.Call("Withdraw", player.userID.ToString(CultureInfo.InvariantCulture), cost) is bool w && w;
                 if (!ok)
                 {
-                    panelNotices[player.userID] = Msg(player, "NoticeNoCoins", cost.ToString("0.##", CultureInfo.InvariantCulture), Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture));
+                    panelNotices[player.userID] = Msg(player, "NoticeNoCoins", CoinText(player, cost), BalanceText(balance));
                     return;
                 }
             }
@@ -1221,7 +1237,7 @@ namespace Oxide.Plugins
             SyncHeldMagazineCapacity(player);
             CatExperience?.Call("NotifySkillPointsChanged", player.userID);
 
-            panelNotices[player.userID] = Msg(player, "NoticeRespecDone", refundPts, cost.ToString("0.##", CultureInfo.InvariantCulture));
+            panelNotices[player.userID] = Msg(player, "NoticeRespecDone", refundPts, CoinText(player, cost));
         }
 
         private double QueryCoinBalance(ulong userId)
@@ -1825,6 +1841,11 @@ namespace Oxide.Plugins
 
                 int itemId = item.info.itemid;
                 string itemName = item.name ?? string.Empty;
+                if (item.skin != 0 && ZaoPills?.IsLoaded == true)
+                {
+                    itemName = ZaoPills.Call("GetShopDisplayName", item.info.shortname,
+                        item.skin, player.UserIDString) as string ?? itemName;
+                }
                 int originalAmt = item.amount;
                 item.SetItemOwnership(player, ItemOwnershipPhrases.LootedPhrase);
 
@@ -2447,7 +2468,7 @@ namespace Oxide.Plugins
             {
                 Text =
                 {
-                    Text = Msg(player, "UiSubtitle", level, availSp, spentAll, totalSp, Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture)),
+                    Text = Msg(player, "UiSubtitle", level, availSp, spentAll, totalSp, BalanceText(balance)),
                     FontSize = 11,
                     Align = TextAnchor.LowerLeft,
                     Color = availSp > 0 ? ColorGreenText : ColorMuted
@@ -2459,14 +2480,14 @@ namespace Oxide.Plugins
             {
                 Button = { Command = activeBranchPts > 0 ? $"{ConsoleActionCmd} respec {activeBranch}" : string.Empty, Color = activeBranchPts > 0 ? ColorBtn : ColorBtnMuted },
                 RectTransform = { AnchorMin = "0.51 0.22", AnchorMax = "0.64 0.78" },
-                Text = { Text = Msg(player, "UiRespecBranch", branchRespecCost.ToString("0.##", CultureInfo.InvariantCulture)), FontSize = 10, Align = TextAnchor.MiddleCenter, Color = activeBranchPts > 0 ? ColorText : ColorMuted }
+                Text = { Text = Msg(player, "UiRespecBranch", CoinText(player, branchRespecCost)), FontSize = 10, Align = TextAnchor.MiddleCenter, Color = activeBranchPts > 0 ? ColorText : ColorMuted }
             }, header);
 
             ui.Add(new CuiButton
             {
                 Button = { Command = spentAll > 0 ? $"{ConsoleActionCmd} respec all" : string.Empty, Color = spentAll > 0 ? ColorBtn : ColorBtnMuted },
                 RectTransform = { AnchorMin = "0.65 0.22", AnchorMax = "0.77 0.78" },
-                Text = { Text = Msg(player, "UiRespecAll", allRespecCost.ToString("0.##", CultureInfo.InvariantCulture)), FontSize = 10, Align = TextAnchor.MiddleCenter, Color = spentAll > 0 ? ColorText : ColorMuted }
+                Text = { Text = Msg(player, "UiRespecAll", CoinText(player, allRespecCost)), FontSize = 10, Align = TextAnchor.MiddleCenter, Color = spentAll > 0 ? ColorText : ColorMuted }
             }, header);
 
             ui.Add(new CuiButton
@@ -2589,7 +2610,7 @@ namespace Oxide.Plugins
                 : Msg(player, "UiFooterHint",
                     settings.Tier2RequiredBranchPoints,
                     settings.Tier3RequiredBranchPoints,
-                    settings.RespecCoinsPerPoint.ToString("0.##", CultureInfo.InvariantCulture));
+                    CoinText(player, settings.RespecCoinsPerPoint));
 
             bool hasNotice = panelNotices.ContainsKey(player.userID);
             ui.Add(new CuiLabel
@@ -2638,7 +2659,7 @@ namespace Oxide.Plugins
                 ? node.SecondaryValues[Math.Min(displayIdx, node.SecondaryValues.Length - 1)]
                 : 0f;
 
-            string prefix = rank == 0 ? "Lv.1: " : string.Empty;
+            string prefix = rank == 0 ? (PlayerLanguage(player) == "ru" ? "Ур. 1: " : "Lv.1: ") : string.Empty;
 
             if (node.Id == SkBarrelSmash && rank >= node.MaxRank)
             {

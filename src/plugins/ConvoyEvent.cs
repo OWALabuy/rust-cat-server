@@ -572,31 +572,33 @@ namespace Oxide.Plugins
                 ["Tier.elite"] = "Элитный",
                 ["Tier.heavy"] = "Тяжёлый",
                 ["Tier.hell"] = "Адский",
-                ["PreAnnounce"] = "<color=#F28C52>[Министерство мира]</color> Сводка: незаконный бронеконвой [{0}] выйдет на главную дорогу через {1} мин. Подготовьте тяжёлое вооружение.",
-                ["PatrolStarted"] = "<color=#F28C52>[Министерство мира]</color> Незаконный бронеконвой [{0}] вышел на дорогу! Первый удар даёт право на зачистку — уничтожьте всех врагов ради {1} запертых ящиков и {2} ящиков на крыше.",
+                ["PreAnnounce"] = "<color=#F28C52>[Министерство мира]</color> Срочная сводка! Через {1} мин на главную дорогу выйдет незаконный бронеконвой [{0}]. Жителям-патриотам надлежит подготовить тяжёлое вооружение.",
+                ["PatrolStarted"] = "<color=#F28C52>[Министерство мира]</color> Незаконный бронеконвой [{0}] вторгся в комплекс! Первый удар закрепит конвой за командой. Уничтожьте всех врагов, чтобы открыть ящики (основных — {1}, на крышах машин — {2}).",
                 ["ClaimTerrainBlocked"] = "Здесь дорога слишком узкая для высадки охраны. Конвой едет дальше — атакуйте на более широком участке.",
                 ["ClaimDeployFailed"] = "Высадка охраны не удалась. Конвой продолжает патруль — попробуйте ещё раз чуть позже.",
-                ["Claimed"] = "<color=#F28C52>[Министерство мира]</color> Бронеконвой [{0}] перехвачен! В радиусе {1} м введена зона военного положения — ликвидируйте всех врагов, чтобы забрать груз.",
-                ["Released"] = "<color=#F28C52>[Министерство мира]</color> Оцепление бронеконвоя [{0}] снято — уцелевшие враги снова в пути; прогресс зачистки сохранён.",
-                ["AbandonReboarding"] = "<color=#F28C52>[Министерство мира]</color> Авангард покинул зону — уцелевшие бойцы бронеконвоя [{0}] возвращаются в машины; прогресс сохранён.",
+                ["Claimed"] = "<color=#F28C52>[Министерство мира]</color> Бронеконвой [{0}] перехвачен! В радиусе {1} м введено военное положение. Для изъятия груза уничтожьте всех противников.",
+                ["Released"] = "<color=#F28C52>[Министерство мира]</color> Оцепление снято. Бронеконвой [{0}] снова в пути. Потери противника восполнению не подлежат.",
+                ["AbandonReboarding"] = "<color=#F28C52>[Министерство мира]</color> Команда слишком долго отсутствовала. Уцелевшие бойцы бронеконвоя [{0}] возвращаются в машины. Потери противника сохраняются.",
                 ["Reboarded"] = "<color=#F28C52>[Министерство мира]</color> Уцелевшие силы бронеконвоя [{0}] снова вышли на маршрут.",
-                ["Cleared"] = "<color=#F28C52>[Министерство мира]</color> Победа: бронеконвой [{0}] полностью умиротворён! У авангарда есть {1} мин. на сбор всех ящиков.",
+                ["Cleared"] = "<color=#F28C52>[Министерство мира]</color> Победа! Бронеконвой [{0}] полностью умиротворён. Команде отводится {1} мин на изъятие трофеев.",
                 ["Ended"] = "<color=#F28C52>[Министерство мира]</color> Сводка по бронеконвою [{0}] сдана в архив: {1}.",
                 ["EndWipe"] = "вайп карты",
-                ["EndUnload"] = "перезагрузка плагина",
-                ["EndAdmin"] = "остановлено администрацией",
-                ["EndSpawnFail"] = "сбой спавна",
+                ["EndUnload"] = "перезапуск события",
+                ["EndAdmin"] = "операцию прекратила администрация",
+                ["EndSpawnFail"] = "не удалось сформировать конвой",
                 ["EndRoadEnd"] = "достигнут конец дороги",
-                ["EndGuardInit"] = "тайм-аут подготовки охраны",
+                ["EndGuardInit"] = "охрана не заступила на пост в срок",
                 ["EndPatrolCap"] = "истекло время патруля",
-                ["EndLootDone"] = "время сбора лута истекло"
+                ["EndLootDone"] = "срок изъятия трофеев истёк"
             };
             lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string fmt = lang.GetMessage(key, this, player?.UserIDString);
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            string fmt = lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 
@@ -3778,28 +3780,30 @@ namespace Oxide.Plugins
             switch (run.Phase)
             {
                 case EventPhase.Preparing:
-                    state = "准备出发";
+                    state = "准备出发 / Подготовка";
                     break;
                 case EventPhase.Patrol:
-                    state = "巡逻 · 首击认领";
+                    state = "巡逻·首击认领 / Захват первым ударом";
                     break;
                 case EventPhase.Battle:
                     int remaining = run.AliveEnemies.Count + (run.BossIds.Count - run.DefeatedBossIds.Count);
-                    state = $"队伍交战 · 剩余{remaining}";
+                    state = $"队伍交战·剩余 / Бой, врагов: {remaining}";
                     break;
                 case EventPhase.Returning:
-                    state = "守军回车";
+                    state = "守军回车 / Охрана возвращается";
                     break;
                 case EventPhase.Looting:
                     int mins = Mathf.Max(1, Mathf.CeilToInt((run.LootUntilRealtime - Time.realtimeSinceStartup) / 60f));
-                    state = $"搜刮 · 剩余{mins}分钟";
+                    state = $"搜刮 / Лут: {mins} 分钟/мин";
                     break;
                 default:
                     state = run.Phase.ToString();
                     break;
             }
 
-            return $"{run.Tier.Name}装甲车队 / Convoy | {state}";
+            // A native map marker has one label shared by all clients.
+            string tierRu = lang.GetMessageByLanguage("Tier." + run.TierKey, this, "ru");
+            return $"{run.Tier.Name}装甲车队 / Convoy / {tierRu} бронеконвой | {state}";
         }
 
         private bool IsOurEntity(BaseEntity entity)

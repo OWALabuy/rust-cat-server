@@ -66,7 +66,7 @@ namespace Oxide.Plugins
                 ["OpenV2"] = "<color=#7EC8E3>[Ministry of Truth]</color> Unauthorized sunset detected. Type /vt to revise celestial history—{0} votes erase tonight and its 5x shift.",
                 ["Count"] = "<color=#7EC8E3>[Ministry of Truth]</color> Revision petition: {0}/{1}.",
                 ["Failed"] = "<color=#7EC8E3>[Ministry of Truth]</color> Petition failed. Darkness proceeds as scheduled—Ministry of Plenty has authorized 5x night quotas.",
-                ["SkippedV2"] = "<color=#7EC8E3>[Ministry of Truth]</color> Approved. Records confirm it has always been {0:00}:00; tonight never happened.",
+                ["SkippedV2"] = "<color=#7EC8E3>[Ministry of Truth]</color> Approved. Records confirm it has always been {0:00}:{1:00}; tonight never happened.",
                 ["NoVote"] = "<color=#7EC8E3>[Ministry of Truth]</color> No active celestial revision right now.",
                 ["AlreadyVoted"] = "<color=#7EC8E3>[Ministry of Truth]</color> Your signature is already on file.",
                 ["StatusV2"] = "<color=#7EC8E3>[Ministry of Truth]</color> Revision votes: {0}/{1}. Type /vt to sign.",
@@ -77,7 +77,7 @@ namespace Oxide.Plugins
                 ["OpenV2"] = "<color=#7EC8E3>[真理部]</color> 检测到天色企图变暗。输入 /vt 联名更正天体运行，集齐 {0} 票即抹除黑夜并取消今晚 5 倍夜班。",
                 ["Count"] = "<color=#7EC8E3>[真理部]</color> 联名更正进度：{0}/{1}。",
                 ["Failed"] = "<color=#7EC8E3>[真理部]</color> 联名未凑齐，今夜按计划维持天黑——富裕部已为留守矿工开放 5 倍配额。",
-                ["SkippedV2"] = "<color=#7EC8E3>[真理部]</color> 联名通过：经档案核实，此刻一直都是 {0:00}:00，黑夜从未发生过。",
+                ["SkippedV2"] = "<color=#7EC8E3>[真理部]</color> 联名通过：经档案核实，此刻一直都是 {0:00}:{1:00}，黑夜从未发生过。",
                 ["NoVote"] = "<color=#7EC8E3>[真理部]</color> 当前没有进行中的天体更正联名。",
                 ["AlreadyVoted"] = "<color=#7EC8E3>[真理部]</color> 你的联名已归档，请勿重复表忠。",
                 ["StatusV2"] = "<color=#7EC8E3>[真理部]</color> 联名进度：{0}/{1}，输入 /vt 参与更正。",
@@ -86,14 +86,14 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["OpenV2"] = "<color=#7EC8E3>[Министерство правды]</color> Зафиксирован несанкционированный закат. Введите /vt, чтобы исправить небесную хронику (ночная смена x5 будет отменена). Требуется голосов: {0}.",
-                ["Count"] = "<color=#7EC8E3>[Министерство правды]</color> Петиция о правке: {0}/{1}.",
-                ["Failed"] = "<color=#7EC8E3>[Министерство правды]</color> Петиция не прошла. Темнота наступает по плану — Министерство изобилия утвердило ночные нормы x5.",
-                ["SkippedV2"] = "<color=#7EC8E3>[Министерство правды]</color> Утверждено. Архивы подтверждают, что всегда было {0:00}:00; этой ночи никогда не существовало.",
-                ["NoVote"] = "<color=#7EC8E3>[Министерство правды]</color> Сейчас нет активного пересмотра небесной хроники.",
-                ["AlreadyVoted"] = "<color=#7EC8E3>[Министерство правды]</color> Ваша подпись уже подшита в дело.",
-                ["StatusV2"] = "<color=#7EC8E3>[Министерство правды]</color> Голоса за правку: {0}/{1}. Введите /vt, чтобы подписаться.",
-                ["UsageV2"] = "Использование: /vt (голосовать) или /vt status."
+                ["OpenV2"] = "<color=#7EC8E3>[Министерство правды]</color> Зафиксирован несанкционированный закат. Введите /vt, чтобы проголосовать за отмену ночи вместе с ночной сменой ×5. Требуется голосов: {0}.",
+                ["Count"] = "<color=#7EC8E3>[Министерство правды]</color> Собрано подписей за отмену ночи: {0}/{1}.",
+                ["Failed"] = "<color=#7EC8E3>[Министерство правды]</color> Подписей не хватило. Темнота наступает по плану. Министерство изобилия утвердило ночную норму добычи ×5.",
+                ["SkippedV2"] = "<color=#7EC8E3>[Министерство правды]</color> Утверждено. Согласно архивам, на часах всегда было {0:00}:{1:00}. Этой ночи никогда не существовало.",
+                ["NoVote"] = "<color=#7EC8E3>[Министерство правды]</color> Сбор подписей за отмену ночи сейчас не ведётся.",
+                ["AlreadyVoted"] = "<color=#7EC8E3>[Министерство правды]</color> Ваша подпись уже подшита в дело. Повторно доказывать преданность не требуется.",
+                ["StatusV2"] = "<color=#7EC8E3>[Министерство правды]</color> За отмену ночи: {0}/{1}. Введите /vt, чтобы поставить подпись.",
+                ["UsageV2"] = "/vt — проголосовать за пропуск ночи, /vt status — узнать число голосов."
             };
 
             lang.RegisterMessages(en, this, "en");
@@ -292,7 +292,8 @@ namespace Oxide.Plugins
             // Close before advancing time so any synchronous sunset callback cannot fail this vote.
             CloseVote();
             sky.Cycle.DateTime = sky.Cycle.DateTime.Date.AddDays(1).AddHours(settings.MorningHour);
-            Announce("SkippedV2", settings.MorningHour);
+            DateTime morning = sky.Cycle.DateTime;
+            Announce("SkippedV2", morning.Hour, morning.Minute);
             Puts("Vote passed; immediately advanced game date to next morning.");
         }
 
@@ -339,7 +340,9 @@ namespace Oxide.Plugins
 
         private void Say(BasePlayer player, string key, params object[] args)
         {
-            string message = lang.GetMessage(key, this, player.UserIDString);
+            string code = lang.GetLanguage(player.UserIDString) ?? "en";
+            string message = lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
             SendReply(player, args == null || args.Length == 0
                 ? message
                 : string.Format(CultureInfo.InvariantCulture, message, args));

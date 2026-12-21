@@ -33,7 +33,7 @@
     "ShowLarge": true,
     "Radius": 0.18,
     "Alpha": 0.65,
-    "LabelLanguage": "bilingual",
+    "LabelLanguage": "trilingual",
     "LargeColorHex": "#FF8C1A",
     "SmallMediumColorHex": "#33BFFF",
     "OutlineHex": "#000000"

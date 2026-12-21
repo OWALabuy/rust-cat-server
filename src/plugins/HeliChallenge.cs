@@ -71,6 +71,9 @@ namespace Oxide.Plugins
             [JsonProperty("Name in English")]
             public string English = string.Empty;
 
+            [JsonProperty("Name in Russian")]
+            public string Russian = string.Empty;
+
             [JsonProperty("Signal skin ID (not a Workshop skin)")]
             public ulong Skin;
 
@@ -171,10 +174,26 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, TierConfig>(StringComparer.Ordinal)
             {
-                ["easy"] = new TierConfig { Chinese = "简单", English = "Easy", Skin = 78802410101UL, Health = 10000f, MainRotor = 750f, TailRotor = 375f, Crates = 4 },
-                ["medium"] = new TierConfig { Chinese = "中等", English = "Medium", Skin = 78802410102UL, Health = 20000f, MainRotor = 1500f, TailRotor = 750f, Crates = 8 },
-                ["hard"] = new TierConfig { Chinese = "困难", English = "Hard", Skin = 78802410103UL, Health = 30000f, MainRotor = 2250f, TailRotor = 1125f, Crates = 12 },
-                ["elite"] = new TierConfig { Chinese = "精英", English = "Elite", Skin = 78802410104UL, Health = 40000f, MainRotor = 3000f, TailRotor = 1500f, Crates = 16 }
+                ["easy"] = new TierConfig
+                {
+                    Chinese = "简单", English = "Easy", Russian = "Лёгкий",
+                    Skin = 78802410101UL, Health = 10000f, MainRotor = 750f, TailRotor = 375f, Crates = 4
+                },
+                ["medium"] = new TierConfig
+                {
+                    Chinese = "中等", English = "Medium", Russian = "Средний",
+                    Skin = 78802410102UL, Health = 20000f, MainRotor = 1500f, TailRotor = 750f, Crates = 8
+                },
+                ["hard"] = new TierConfig
+                {
+                    Chinese = "困难", English = "Hard", Russian = "Сложный",
+                    Skin = 78802410103UL, Health = 30000f, MainRotor = 2250f, TailRotor = 1125f, Crates = 12
+                },
+                ["elite"] = new TierConfig
+                {
+                    Chinese = "精英", English = "Elite", Russian = "Элитный",
+                    Skin = 78802410104UL, Health = 40000f, MainRotor = 3000f, TailRotor = 1500f, Crates = 16
+                }
             };
         }
 
@@ -205,10 +224,13 @@ namespace Oxide.Plugins
             skinToTier.Clear();
             if (settings?.Tiers != null)
             {
+                Dictionary<string, TierConfig> defaults = DefaultTiers();
                 foreach (string key in TierOrder)
                 {
                     if (settings.Tiers.TryGetValue(key, out TierConfig tier) && tier != null && tier.Skin != 0)
                     {
+                        // Older configs lack Russian names. Resolve by the stable key, never the editable English label.
+                        if (string.IsNullOrWhiteSpace(tier.Russian)) tier.Russian = defaults[key].Russian;
                         skinToTier[tier.Skin] = key;
                     }
                 }
@@ -252,6 +274,8 @@ namespace Oxide.Plugins
                 ["Status"] = "Heli status: {0} | Active: {1}/{2}.",
                 ["Ready"] = "ready",
                 ["Cooldown"] = "{0}s CD",
+                ["TimeSeconds"] = "{0}s",
+                ["SignalBanner"] = "Heli Signal - {0}",
                 ["GiveUsage"] = "Usage: /heligive easy|medium|hard|elite [1-20]",
                 ["Given"] = "Issued {0}/{1} {2} heli signal(s) (overflow dropped nearby).",
                 ["SummonRejected"] = "Couldn't call heli (signal returned): {0}.",
@@ -272,6 +296,8 @@ namespace Oxide.Plugins
                 ["Status"] = "武直状态：{0}｜进行中：{1}/{2}。",
                 ["Ready"] = "可叫",
                 ["Cooldown"] = "冷却 {0} 秒",
+                ["TimeSeconds"] = "{0} 秒",
+                ["SignalBanner"] = "武直烟 - {0}",
                 ["GiveUsage"] = "用法：/heligive easy|medium|hard|elite [1-20]",
                 ["Given"] = "已发放 {0}/{1} 枚{2}武直烟（满包掉脚下）。",
                 ["SummonRejected"] = "无法呼叫武直，烟已退回：{0}。",
@@ -291,29 +317,37 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["Unavailable"] = "Испытания патрульного вертолёта сейчас закрыты.",
-                ["Status"] = "Статус вертолёта: {0} | Активно: {1}/{2}.",
-                ["Ready"] = "готов",
+                ["Unavailable"] = "Вызов патрульного вертолёта временно недоступен.",
+                ["Status"] = "Вызов вертолёта: {0} | В воздухе: {1}/{2}.",
+                ["Ready"] = "без КД",
                 ["Cooldown"] = "КД {0} с",
+                ["TimeSeconds"] = "{0} с",
+                ["SignalBanner"] = "Сигнал вертолёта [{0}]",
                 ["GiveUsage"] = "Использование: /heligive easy|medium|hard|elite [1-20]",
-                ["Given"] = "Выдано {0}/{1} сигналов вертолёта ({2}) (излишки сброшены рядом).",
-                ["SummonRejected"] = "Не удалось вызвать вертолёт (сигнал возвращён): {0}.",
-                ["SpawnFailed"] = "Не удалось создать вертолёт. Сигнал возвращён.",
-                ["Summoned"] = "<color=#F28C52>[Министерство мира]</color> Патрульный вертолёт боевых учений ({0}) в воздухе. Награда за сбитие — {1} ящ.; лимит учений — 1 ч.",
-                ["ReasonClosed"] = "событие закрыто",
+                ["Given"] = "Выдано сигналов вертолёта [{2}]: {0}/{1}. Всё, что не поместилось, лежит у ваших ног.",
+                ["SummonRejected"] = "Вертолёт не вызван: {0}. Сигнал возвращён. Если инвентарь полон, проверьте под ногами.",
+                ["SpawnFailed"] = "Вертолёт не прибыл. Сигнал возвращён. Если инвентарь полон, проверьте под ногами.",
+                ["Summoned"] = "<color=#F28C52>[Министерство мира]</color> Патрульный вертолёт [{0}] в воздухе. На учения с боевой стрельбой отводится 1 ч. За сбитый вертолёт положено ящиков: {1}.",
+                ["ReasonClosed"] = "учения временно приостановлены",
                 ["ReasonPermission"] = "нет прав",
                 ["ReasonUnavailable"] = "нужно быть живым и в сети",
                 ["ReasonServerLimit"] = "достигнут лимит вертолётов на сервере",
-                ["ReasonTierActive"] = "у вас уже активен вертолёт этого уровня",
-                ["ReasonCooldown"] = "уровень на перезарядке",
-                ["ReasonSafeZone"] = "нельзя вызывать в безопасной зоне"
+                ["ReasonTierActive"] = "ваш вертолёт этого уровня ещё в воздухе",
+                ["ReasonCooldown"] = "повторный вызов на этом уровне пока недоступен",
+                ["ReasonSafeZone"] = "выйдите из безопасной зоны"
             };
             lang.RegisterMessages(ru, this, "ru");
         }
 
+        private string PlayerLanguage(string userId)
+        {
+            string code = lang.GetLanguage(userId) ?? "en";
+            return code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code;
+        }
+
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string format = lang.GetMessage(key, this, player?.UserIDString);
+            string format = lang.GetMessageByLanguage(key, this, PlayerLanguage(player?.UserIDString));
             return args == null || args.Length == 0
                 ? format
                 : string.Format(CultureInfo.InvariantCulture, format, args);
@@ -321,21 +355,12 @@ namespace Oxide.Plugins
 
         private string TierDisplayName(BasePlayer player, TierConfig tier)
         {
-            string userLang = player != null ? lang.GetLanguage(player.UserIDString) : "en";
-            if (!string.IsNullOrEmpty(userLang) && userLang.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+            string userLang = PlayerLanguage(player?.UserIDString);
+            if (userLang.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
             {
                 return string.IsNullOrEmpty(tier.Chinese) ? tier.English : tier.Chinese;
             }
-            if (!string.IsNullOrEmpty(userLang) && userLang.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
-            {
-                switch ((tier.English ?? string.Empty).ToLowerInvariant())
-                {
-                    case "easy": return "Лёгкий";
-                    case "medium": return "Средний";
-                    case "hard": return "Сложный";
-                    case "elite": return "Элитный";
-                }
-            }
+            if (userLang == "ru" && !string.IsNullOrWhiteSpace(tier.Russian)) return tier.Russian;
             return string.IsNullOrEmpty(tier.English) ? tier.Chinese : tier.English;
         }
 
@@ -755,7 +780,7 @@ namespace Oxide.Plugins
             long until = GetCooldownUntil(player.userID, tierKey);
             if (until > NowUnix())
             {
-                return Msg(player, "ReasonCooldown") + " (" + (until - NowUnix()) + "s)";
+                return Msg(player, "ReasonCooldown") + " (" + Msg(player, "TimeSeconds", until - NowUnix()) + ")";
             }
             if (player.InSafeZone())
             {
@@ -1459,7 +1484,8 @@ namespace Oxide.Plugins
                 if (bannerItemId == 0 && item.info != null)
                 {
                     bannerItemId = item.info.itemid;
-                    bannerName = item.name ?? string.Empty;
+                    // The item name is part of the shop identity. Only translate the recipient's banner.
+                    bannerName = Msg(player, "SignalBanner", TierDisplayName(player, settings.Tiers[tierKey]));
                 }
 
                 bool stored = player.inventory.GiveItem(item);

@@ -637,7 +637,7 @@ namespace Oxide.Plugins
             public string NPCId = "";
             public List<string> NpcIds = new List<string>();
             public HashSet<string> Items = new HashSet<string>();
-            [JsonIgnore] public HashSet<ShopItem> ShopItems;
+            [JsonIgnore] public Dictionary<string, ShopItem> ShopItems;
         }
 
         public class ItemLimit
@@ -1173,6 +1173,32 @@ namespace Oxide.Plugins
                 {"UI.BackButton", "Prev"},
                 {"UI.ForwardButton", "Next"},
                 {"UI.CloseButton", "Close"},
+                {"UI.All", "All"},
+                {"UI.Settings", "Personal UI Settings"},
+                {"UI.TextColor", "Set Text Color"},
+                {"UI.Toggle", "Toggle"},
+                {"UI.SellColor", "Sell Color"},
+                {"UI.BuyColor", "Buy Color"},
+                {"UI.BuyCooldown", "Buy cooldown: {0}"},
+                {"UI.SellCooldown", "Sell cooldown: {0}"},
+                {"UI.BuyLimit", "Can buy: {0}"},
+                {"UI.SellLimit", "Can sell: {0}"},
+                {"UI.BuyReset", "Buy limit resets in {0}"},
+                {"UI.SellReset", "Sell limit resets in {0}"},
+                {"BuyLimitReached", "Buy limit for {1}: {0}."},
+                {"SellLimitReached", "Sell limit for {1}: {0}."},
+                {"HeliUnavailable", "The helicopter challenge is unavailable. No Cat Coins were charged."},
+                {"TankUnavailable", "The Bradley challenge is unavailable. No Cat Coins were charged."},
+                {"SignalFailed", "Couldn't issue a challenge signal. Cat Coins refunded."},
+                {"SignalPartial", "Inventory full. Undelivered challenge signals refunded."},
+                {"TryGiveFailed Contact Developer", "Delivery failed. Payment refunded."},
+                {"ButtonDisabled", "Shop button hidden."},
+                {"ButtonEnabled", "Shop button shown."},
+                {"ConfigUpdated", "{0} has manually updated the GUIShop config."},
+                {"ConditionsReset", "{0} has manually reset item conditions for the GUIShop config."},
+                {"Currency.Coins", "Cat Coins"},
+                {"Currency.Rewards", "Reward points"},
+                {"UI.Balance", "Balance: {0} Cat Coins"},
 
                 {"战利品收购", "Loot Buyback"},
                 {"基础补缺", "Essentials"},
@@ -1213,8 +1239,10 @@ namespace Oxide.Plugins
                 {"TakeCurrency", "Payment failed ({0})."},
                 {"Bought", "Bought {0}x {1}."},
                 {"Sold", "Sold {0}x {1}."},
-                {"Cooldown", "Wait {0}s before buying this again."},
+                {"Cooldown", "Wait {0} before trying again."},
                 {"InventoryFull", "Inventory full. Free up space and retry."},
+                {"ShopsOpen", "All shops are open for business!"},
+                {"BuyAllUnavailable", "Nothing could be bought. Check your balance, purchase limit and free inventory space."},
                 {"InventorySlots", "Free up at least {0} inventory slot(s)."},
                 {"ErrorShop", "Shop error. Contact staff."},
                 {"GlobalShopsDisabled", "Global shop is disabled; use NPC vendors."},
@@ -1628,6 +1656,32 @@ namespace Oxide.Plugins
                 {"UI.BackButton", "上一页"},
                 {"UI.ForwardButton", "下一页"},
                 {"UI.CloseButton", "关闭"},
+                {"UI.All", "全部"},
+                {"UI.Settings", "界面设置"},
+                {"UI.TextColor", "文字颜色"},
+                {"UI.Toggle", "切换"},
+                {"UI.SellColor", "卖出颜色"},
+                {"UI.BuyColor", "买入颜色"},
+                {"UI.BuyCooldown", "购买冷却 {0}"},
+                {"UI.SellCooldown", "出售冷却 {0}"},
+                {"UI.BuyLimit", "还可购买 {0}"},
+                {"UI.SellLimit", "还可卖出 {0}"},
+                {"UI.BuyReset", "购买额度将在 {0} 后恢复"},
+                {"UI.SellReset", "出售额度将在 {0} 后恢复"},
+                {"BuyLimitReached", "{1} 的购买上限为 {0}。"},
+                {"SellLimitReached", "{1} 的出售上限为 {0}。"},
+                {"HeliUnavailable", "武直挑战暂不可用，没有扣除猫币。"},
+                {"TankUnavailable", "坦克挑战暂不可用，没有扣除猫币。"},
+                {"SignalFailed", "挑战烟生成失败，已退回猫币。"},
+                {"SignalPartial", "背包空间不足，未交付的挑战烟已退回猫币。"},
+                {"TryGiveFailed Contact Developer", "发放失败，已退款。"},
+                {"ButtonDisabled", "已隐藏商店按钮。"},
+                {"ButtonEnabled", "已显示商店按钮。"},
+                {"ConfigUpdated", "{0} 已手动更新 GUIShop 配置。"},
+                {"ConditionsReset", "{0} 已重置 GUIShop 配置中的物品耐久度。"},
+                {"Currency.Coins", "猫币"},
+                {"Currency.Rewards", "奖励点数"},
+                {"UI.Balance", "余额 {0} 猫币"},
 
                 {"战利品收购", "战利品收购"},
                 {"基础补缺", "基础补缺"},
@@ -1657,6 +1711,7 @@ namespace Oxide.Plugins
                 {"CatDesc.卡及蓝图", "余额 {0} 猫币｜原生绿/蓝/红卡与三档科技树蓝图买卖。"},
                 {"CatDesc.油井卡回收", "余额 {0} 猫币｜仅回收四档油井活动卡，不出售。"},
 
+                {"ShopInvalid", "未找到商店 <color=#32CD32>{0}</color>。可用商店：\n{1}"},
                 {"Economics", "经济服务暂不可用，稍后再试。"},
                 {"EconomicsMaxDebt", "交易拒绝：已达负债上限。"},
                 {"EconomicsExceedsDebt", "交易拒绝：将超出负债上限 {0}。"},
@@ -1667,8 +1722,10 @@ namespace Oxide.Plugins
                 {"TakeCurrency", "扣款失败（{0}）。"},
                 {"Bought", "已买入 {0} × {1}。"},
                 {"Sold", "已卖出 {0} × {1}。"},
-                {"Cooldown", "冷却中，隔 {0} 秒才能再买。"},
+                {"Cooldown", "冷却中，请等待 {0} 后重试。"},
                 {"InventoryFull", "背包满了，腾出空位再试。"},
+                {"ShopsOpen", "所有商店已开门营业！"},
+                {"BuyAllUnavailable", "当前可购买数量为 0，请检查余额、限购额度和背包空位。"},
                 {"InventorySlots", "背包满了，先腾出 {0} 格空位。"},
                 {"ErrorShop", "商店加载异常，请联系管理员。"},
                 {"GlobalShopsDisabled", "全局商店已关闭，请找 NPC 交易。"},
@@ -1679,6 +1736,7 @@ namespace Oxide.Plugins
                 {"RedeemKitFail", "礼包发放失败，请联系管理员。"},
                 {"NotKit", "无效礼包：{0}。"},
                 {"BuyCmd", "此商品一次只能买 1 件。"},
+                {"SellCmd", "此商品一次只能卖 1 件。"},
                 {"BuyPriceFail", "该商品仅回收，不出售。"},
                 {"SellPriceFail", "该商品仅出售，不回收。"},
                 {"NotEnoughMoney", "猫币不够，买 {1} × {2} 需要 {0} 猫币。"},
@@ -1863,85 +1921,174 @@ namespace Oxide.Plugins
 
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                {"Economics", "GUIShop не получает ответа от плагина Экономика. Пожалуйста убедитесь что плагин экономика установлен правильно." },
-                {"EconomicsMaxDebt", "Транзакция отклонена, вы уже достигли максимального экономического долга"},
-                {"EconomicsExceedsDebt", "Транзакция отклонена, это приведет к превышению максимального экономического долга {0}"},
-                {"CustomInvalidID", "Идентификатор пользовательской валюты недействителен, требуется обновление конфигурации для этого магазина {0}"},
-                {"MaxEconomicsBalance", "Транзакция отклонена, вы уже достигли максимального экономического предела"},
-                {"EconomicsExceedsLimit", "Транзакция отклонена, это приведет к превышению максимального экономического предела заработка, равного {0}"},
-                {"ServerRewards", "GUIShop не получает ответа от плагина ServerRewards плагин. Пожалуйста, убедитесь, что ServerRewards плагин установлен правильно." },
-                {"TakeCurrency", "GUIShop не смог забрать эту валюту при покупке {0}"},
-                {"Bought", "Вы успешно купили {0} {1}."},
-                {"Sold", "Вы успешно продали {0} {1}."},
-                {"Cooldown", "Вы можете купить этот товар один раз в {0} секунд."},
-                {"InventoryFull", "Ваш инвентарь полностью заполнен."},
-                {"InventorySlots", "У вас должно быть {0} свободных слота в инвентаре."},
-                {"ErrorShop", "Что то произошло с магазином. Пожалуйста сообщите об этом администратору."},
-                {"GlobalShopsDisabled", "Глобальные магазины отключены. На данном сервере используются торговцы НПС!"},
-                {"DeniedActionInShop", "Вам не разрешено использовать {0} в этом магазине"},
-                {"ShopItemItemInvalid", "ВНИМАНИЕ: Данный предмет недействителен! Пожалуйста сообщите об этом администратору!"},
-                {"ItemNotValidbuy", "ВНИМАНИЕ: Этот предмет невозможно купить. Пожалуйста сообщите об этом администратору!"},
-                {"ItemNotValidsell", "ВНИМАНИЕ: Этот предмет невозможно продать. Пожалуйста сообщите об этом администратору!"},
-                {"RedeemKitFail", "ВНИМАНИЕ: При получении комплекта произошла ошибка. Пожалуйста сообщите об этом администратору!"},
-                {"NotKit", "Ошибка в название комплекта {0}"},
-                {"BuyCmd", "Нельзя купить сразу несколько единиц данного товара!"},
-                {"BuyPriceFail", "ВНИМАНИЕ: Цена товара не указана администратором, покупка невозможна"},
-                {"SellPriceFail", "ВНИМАНИЕ: Цена товара не указана администратором, продажа невозможна"},
-                {"NotEnoughMoney", "Вам нужно {0} монет для покупки {1}x {2}"},
-                {"NotEnoughMoneyCustom", "Вам нужно {0} валюты для покупки {1}x {2}"},
-                {"CustomCurrencyFail", "ВНИМАНИЕ: Администратор установил магазин {0} для торговли специальной валютой, но не установил действительный идентификатор валюты {1}"},
-                {"NotEnoughSell", "У вас недостаточно этого продукта для продажи"},
-                {"NotNothingShopFail", "Ошибка, вы не можете купить 0 {0}. Связаться с разработчиком"},
-                {"ItemNoExist", "ВНИМАНИЕ: Товар который вы приобретаете - не существует! Пожалуйста сообщите об этом администратору!"},
-                {"ItemNoExistTake", "Товар, указанный в магазине, который вы пытаетесь продать, недействителен, свяжитесь с администратором"},
-                {"ItemIsNotBlueprintable", "Ошибка Этот предмет {0} в магазине нельзя купить в качестве чертежа! Связаться с администратором"},
-                {"BuildingBlocked", "Вы не можете делать покупки, находясь в зоне, заблокированной зданием."},
-                {"BlockedMonuments", "Вы не можете искользовать магазин рядом с памятником!"},
-                {"ItemNotEnabled", "Продавец отключил продажу этого предмета."},
-                {"ItemNotFound", "Товар не найден"},
-                {"CantSellCommands", "Вы не можете продать команду обратно в магазин."},
-                {"CantSellKits", "Вы не можете продать комплект обратно в магазин."},
-                //{"CannotSellWhileEquiped", "Вы не можете продать это оборудование."},
-                {"GUIShopResponse", "GUIShop ожидает загрузки ImageLibrary и LangAPI, пожалуйста подождите."},
-                {"NPCResponseClose", "Спасибо за покупку {0}. Приходите к нам ещё!"},
-                {"NPCResponseOpen", "Добро пожаловать в {0} что хотите приобрести? Нажмите Е для начала торговли!"},
-                {"NoPerm", "У вас нет разрешения делать покупки в {0}"},
-                {"WipeReady", "Уважаемый {0}, все магазины закрыты на \n {1} минут"},
-                {"ImageLibraryFailure", "ImageLibrary отсутствует или занята другими порядками загрузки плагинов. GUIShop непригоден для использования. \n Перезагрузите GUIShop и увеличьте лимит поверки счетчика конфигурации до значения, превышающего {0}"},
-                {"NoPermUse", "У вас нет разрешения {0}"},
+                {"PlayerShopUnavailable", "Магазин недоступен. Сообщите администрации."},
+                {"RecyclingButton", "Быстрая продажа"},
+                {"RecyclingShopUnavailable", "Быстрая продажа недоступна."},
+                {"ItemProviderUnavailable", "Этот товар временно недоступен."},
+                {"ItemProviderDeliveryFailed", "Не выдано предметов: {0}. Проверьте, вернулась ли оплата на счёт."},
+                {"RecyclingUnavailable", "Продажа временно недоступна. Попробуйте позже."},
+                {"NoSellableItems", "В инвентаре нет подходящих предметов для продажи."},
+                {"RecyclingVeto", "Сейчас торговать нельзя."},
+
+                {"UI.Welcome", "Магазин комплекса"},
+                {"UI.BuyLabel", "Купить"},
+                {"UI.SellLabel", "Продать"},
+                {"UI.AmountLabel", "Кол-во"},
+                {"UI.AmountLabel2", "Кол-во"},
+                {"UI.BackButton", "Назад"},
+                {"UI.ForwardButton", "Далее"},
+                {"UI.CloseButton", "Закрыть"},
+                {"UI.All", "Всё"},
+                {"UI.Settings", "Настройки окна"},
+                {"UI.TextColor", "Текст"},
+                {"UI.Toggle", "Вид"},
+                {"UI.SellColor", "Продажа"},
+                {"UI.BuyColor", "Покупка"},
+                {"UI.BuyCooldown", "КД покупки: {0}"},
+                {"UI.SellCooldown", "КД продажи: {0}"},
+                {"UI.BuyLimit", "Можно купить: {0}"},
+                {"UI.SellLimit", "Можно продать: {0}"},
+                {"UI.BuyReset", "Лимит покупок обновится через {0}"},
+                {"UI.SellReset", "Лимит продаж обновится через {0}"},
+                {"BuyLimitReached", "Лимит покупок «{1}»: {0}."},
+                {"SellLimitReached", "Лимит продаж «{1}»: {0}."},
+                {"HeliUnavailable", "Вызов вертолёта временно недоступен. Котокоины не списаны."},
+                {"TankUnavailable", "Вызов Брэдли временно недоступен. Котокоины не списаны."},
+                {"SignalFailed", "Не удалось выдать сигнал вызова. Проверьте, вернулись ли Котокоины на счёт."},
+                {"SignalPartial", "Инвентарь полон. Проверьте, вернулась ли оплата за невыданные сигналы."},
+                {"TryGiveFailed Contact Developer", "Не удалось выдать покупку. Проверьте баланс и обратитесь к администрации."},
+                {"ButtonDisabled", "Кнопка магазина скрыта."},
+                {"ButtonEnabled", "Кнопка магазина показана."},
+                {"ConfigUpdated", "{0}, настройки магазина обновлены."},
+                {"ConditionsReset", "{0}, прочность товаров в настройках магазина восстановлена до максимума."},
+                {"Currency.Coins", "Котокоины"},
+                {"Currency.Rewards", "Бонусные баллы"},
+                {"UI.Balance", "Котокоины: {0}"},
+
+                {"战利品收购", "Трофеи"},
+                {"基础补缺", "Ресурсы"},
+                {"经营补给", "Для дома"},
+                {"挑战补给", "Сигналы"},
+                {"药品", "Аптека"},
+                {"农业收购", "Ферма"},
+                {"原版茶回收", "Чай"},
+                {"枪械回收", "Оружие"},
+                {"组件回收", "Детали"},
+                {"枪配回收", "Обвесы"},
+                {"装备设施回收", "Снаряга"},
+                {"卡及蓝图", "Карты и чертежи"},
+                {"油井卡回收", "Карты вышки"},
+
+                {"CatDesc.战利品收购", "Котокоины: {0} | Продажа без лимита. Цена зависит от прочности. «Быстрая продажа» — только из основного инвентаря."},
+                {"CatDesc.基础补缺", "Котокоины: {0} | Основные ресурсы и припасы на случай нехватки."},
+                {"CatDesc.经营补给", "Котокоины: {0} | Личный переработчик, светильники и декор. Быстрая продажа их не затрагивает."},
+                {"CatDesc.挑战补给", "Котокоины: {0} | Сигналы вызова вертолёта и Брэдли четырёх уровней. Для рейда на базу NPC введите /buyraid."},
+                {"CatDesc.药品", "Котокоины: {0} | Отдел биологических наук. Быстрая продажа не действует. «Хуацзы» — по числу оставшихся затяжек."},
+                {"CatDesc.农业收购", "Котокоины: {0} | Продукцию фермы, мясо и выпечку можно продать только вручную."},
+                {"CatDesc.原版茶回收", "Котокоины: {0} | Принимаем чаи всех уровней без скинов. Препараты ищите в разделе «Аптека»."},
+                {"CatDesc.枪械回收", "Котокоины: {0} | Цена зависит от прочности. Обвесы и патроны вернутся. Улучшенные M249 не принимаем."},
+                {"CatDesc.组件回收", "Котокоины: {0} | Принимаем металлолом и компоненты без ограничений."},
+                {"CatDesc.枪配回收", "Котокоины: {0} | Скупка прицелов и других оружейных модулей."},
+                {"CatDesc.装备设施回收", "Котокоины: {0} | Скупка брони, инструментов, дверей и средств защиты базы."},
+                {"CatDesc.卡及蓝图", "Котокоины: {0} | Покупка и продажа зелёных, синих и красных карт доступа и чертежей трёх уровней."},
+                {"CatDesc.油井卡回收", "Котокоины: {0} | Карты нефтевышки всех четырёх уровней принимаем, но не продаём."},
+
+                {"ShopInvalid", "Магазин <color=#32CD32>{0}</color> не найден. Доступны:\n{1}"},
+                {"Economics", "Счёт временно недоступен. Попробуйте позже."},
+                {"EconomicsMaxDebt", "Сделка отклонена. Достигнут лимит долга."},
+                {"EconomicsExceedsDebt", "Сделка отклонена. Будет превышен лимит долга ({0})."},
+                {"CustomInvalidID", "Расчёты недоступны. Сообщите администрации."},
+                {"MaxEconomicsBalance", "Достигнут лимит баланса. Сначала потратьте часть Котокоинов."},
+                {"EconomicsExceedsLimit", "Сделка отклонена. Будет превышен лимит баланса ({0})."},
+                {"ServerRewards", "Счёт временно недоступен. Попробуйте позже."},
+                {"TakeCurrency", "Не удалось списать оплату ({0})."},
+                {"Bought", "Куплено: {1} ×{0}."},
+                {"Sold", "Продано: {1} ×{0}."},
+                {"Cooldown", "Повторите попытку через {0}."},
+                {"InventoryFull", "Инвентарь полон. Освободите место и попробуйте снова."},
+                {"ShopsOpen", "Все магазины открыты!"},
+                {"BuyAllUnavailable", "Не удалось купить ни одной единицы. Проверьте баланс, лимит покупки и место в инвентаре."},
+                {"InventorySlots", "Не хватает места. Требуется свободных слотов: {0}."},
+                {"ErrorShop", "Не удалось открыть магазин. Сообщите администрации."},
+                {"GlobalShopsDisabled", "Общий магазин закрыт. Обратитесь к торговцам NPC."},
+                {"DeniedActionInShop", "В этом разделе недоступно действие «{0}»."},
+                {"ShopItemItemInvalid", "Этот предмет здесь не принимают."},
+                {"ItemNotValidbuy", "Сейчас этот предмет купить нельзя."},
+                {"ItemNotValidsell", "Этот предмет здесь продать нельзя."},
+                {"RedeemKitFail", "Не удалось выдать набор. Сообщите администрации."},
+                {"NotKit", "Набор «{0}» не найден."},
+                {"BuyCmd", "Покупайте по одному."},
+                {"SellCmd", "Продавайте по одному."},
+                {"BuyPriceFail", "Этот товар можно только продать."},
+                {"SellPriceFail", "Этот товар можно только купить."},
+                {"NotEnoughMoney", "Не хватает Котокоинов. За «{2}» ×{1} нужно заплатить {0}."},
+                {"NotEnoughMoneyCustom", "Не хватает средств. За «{2}» ×{1} нужно заплатить {0}."},
+                {"CustomCurrencyFail", "Расчёты недоступны. Сообщите администрации."},
+                {"NotEnoughSell", "Не хватает предметов для продажи. Уменьшите количество."},
+                {"NotNothingShopFail", "Укажите количество не меньше 1."},
+                {"ItemNoExist", "Товар не найден. Сообщите администрации."},
+                {"ItemNoExistTake", "Этот товар здесь не принимают."},
+                {"ItemIsNotBlueprintable", "Нельзя выдать чертёж предмета «{0}»."},
+                {"BuildingBlocked", "На территории, где вам запрещено строить, магазин недоступен."},
+                {"BlockedMonuments", "Отойдите от монумента, чтобы открыть магазин."},
+                {"ItemNotEnabled", "Эта операция с товаром недоступна."},
+                {"ItemNotFound", "Товар не найден."},
+                {"CantSellCommands", "Команды нельзя продать."},
+                {"CantSellKits", "Наборы нельзя продать."},
+                {"GUIShopResponse", "Магазин ещё загружается. Попробуйте чуть позже."},
+                {"NPCResponseClose", "Спасибо, что заглянули в «{0}»!"},
+                {"NPCResponseOpen", "Добро пожаловать в «{0}»! Нажмите E, чтобы торговать."},
+                {"NoPerm", "У вас нет доступа к разделу «{0}»."},
+                {"WipeReady", "{0}, после вайпа магазины временно закрыты.\nСрок ожидания: {1} мин."},
+                {"ImageLibraryFailure", "Не удалось загрузить значки магазина.\nЧисло попыток: {0}."},
+                {"NoPermUse", "У вас нет доступа к магазину."},
                 {"Commands", "Команды"},
                 {"Attire", "Одежда"},
                 {"Misc", "Разное"},
                 {"Items", "Предметы"},
                 {"Ammunition", "Боеприпасы"},
-                {"Construction", "Строительство"},
+                {"Construction", "Стройка"},
                 {"Component", "Компоненты"},
                 {"Traps", "Ловушки"},
-                {"Electrical", "Электричество"},
-                {"Fun", "Веселье"},
+                {"Electrical", "Электрика"},
+                {"Fun", "Развлечения"},
                 {"Food", "Еда"},
                 {"Resources", "Ресурсы"},
-                {"Tool", "Инструмент"},
+                {"Tool", "Инструменты"},
                 {"Weapon", "Оружие"},
                 {"Medical", "Медицина"},
                 {"Minicopter", "Миникоптер"},
                 {"Sedan", "Седан"},
-                {"Airdrop Call", "Вызов Аирдропа"},
+                {"Airdrop Call", "Вызов аирдропа"},
             }, this, "ru"); // Russian
         }
-        private string EffectiveLangId(string id)
+        private string EffectiveLanguage(string id)
         {
-            if (string.IsNullOrEmpty(id)) return null;
-            string code = lang.GetLanguage(id);
-            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? id : null;
+            if (string.IsNullOrEmpty(id)) return "en";
+            string code = lang.GetLanguage(id) ?? "en";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
+            return "en";
         }
-        private string Lang(string key, string id = null) => lang.GetMessage(key, this, EffectiveLangId(id));
-        private string Lang(string key, string id = null, params object[] args) => string.Format(lang.GetMessage(key, this, EffectiveLangId(id)), args);
+
+        private static readonly CultureInfo RuCulture = CultureInfo.GetCultureInfo("ru-RU");
+
+        private CultureInfo DisplayCulture(string id) =>
+            EffectiveLanguage(id) == "ru" ? RuCulture : CultureInfo.InvariantCulture;
+
+        private string Lang(string key, string id = null) =>
+            lang.GetMessageByLanguage(key, this, EffectiveLanguage(id));
+
+        private string Lang(string key, string id, params object[] args) =>
+            string.Format(DisplayCulture(id), Lang(key, id), args);
+
         private string LangOrFallback(string key, string fallback, string id = null)
         {
             string value = Lang(key, id);
             return !string.IsNullOrEmpty(value) && value != key ? value : fallback;
         }
+
+        private string CategoryName(string name, string id) => Lang(name, id);
 
         #endregion
 
@@ -2222,7 +2369,11 @@ namespace Oxide.Plugins
             SaveConfig();
             timer.Once(_config.Time.CanShopIn, () =>
             {
-                PrintToChat("All Shops are open for business!");
+                foreach (var player in BasePlayer.activePlayerList)
+                {
+                    if (player != null && player.IsConnected)
+                        SendReply(player, Lang("ShopsOpen", player.UserIDString));
+                }
                 _wipeReady = true;
             });
         }
@@ -2886,8 +3037,8 @@ namespace Oxide.Plugins
                 container.Add(new CuiButton
                 {
                     Button = { Command = "shop.recycle", Color = "0.18 0.45 0.26 0.95" },
-                    RectTransform = { AnchorMin = "0.59 0.14", AnchorMax = "0.73 0.19" },
-                    Text = { Text = Lang("RecyclingButton", player.UserIDString), FontSize = 16, Align = TextAnchor.MiddleCenter }
+                    RectTransform = { AnchorMin = "0.66 0.14", AnchorMax = "0.795 0.19" },
+                    Text = { Text = Lang("RecyclingButton", player.UserIDString), FontSize = 15, Align = TextAnchor.MiddleCenter }
                 }, GUIShopOverlayName);
             return container;
         }
@@ -2907,7 +3058,8 @@ namespace Oxide.Plugins
             }
         };
 
-        private CuiElementContainer CreateGUIShopItemEntry(ShopItem shopItem, float ymax, float ymin, string shopKey, string color, bool pricebuttons, bool cooldown, BasePlayer player)
+        private CuiElementContainer CreateGUIShopItemEntry(string itemKey, ShopItem shopItem, float ymax, float ymin,
+            string shopKey, string color, bool pricebuttons, bool cooldown, BasePlayer player)
         {
             CuiElementContainer container = new CuiElementContainer();
 
@@ -2915,7 +3067,8 @@ namespace Oxide.Plugins
                 {
                     Text =
                     {
-                        Text = $"{(pricebuttons ? shopItem.GetSellPrice(player.UserIDString) : shopItem.GetBuyPrice(player.UserIDString))}",
+                        Text = (pricebuttons ? shopItem.GetSellPrice(player.UserIDString) : shopItem.GetBuyPrice(player.UserIDString))
+                            .ToString(DisplayCulture(player.UserIDString)),
                         FontSize = 15,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleCenter
@@ -2952,7 +3105,7 @@ namespace Oxide.Plugins
                 {
                     Button =
                     {
-                        Command = $"shop.{(pricebuttons ? "Sell" : "buy")} {shopKey.Replace(" ", "_")} {shopItem.DisplayName.Replace(" ", "_")} {maxSteps[i]}",
+                        Command = $"shop.{(pricebuttons ? "Sell" : "buy")} {shopKey.Replace(" ", "_")} {itemKey.Replace(" ", "_")} {maxSteps[i]}",
                         Color = color
                     },
                     RectTransform =
@@ -2963,7 +3116,7 @@ namespace Oxide.Plugins
                     Text =
                     {
                         Text = maxSteps[i].ToString(),
-                        FontSize = 15,
+                        FontSize = maxSteps[i] >= 10000 ? 10 : maxSteps[i] >= 1000 ? 12 : 15,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleCenter
                     }
@@ -2976,7 +3129,7 @@ namespace Oxide.Plugins
                 {
                     Button =
                     {
-                        Command = $"shop.{(pricebuttons ? "Sell" : "buy")} {shopKey.Replace(" ", "_")} {shopItem.DisplayName.Replace(" ", "_")} all",
+                        Command = $"shop.{(pricebuttons ? "Sell" : "buy")} {shopKey.Replace(" ", "_")} {itemKey.Replace(" ", "_")} all",
                         Color = color
                     },
                     RectTransform =
@@ -2986,7 +3139,7 @@ namespace Oxide.Plugins
                     },
                     Text =
                     {
-                        Text = "All",
+                        Text = Lang("UI.All", player.UserIDString),
                         FontSize = 15,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleCenter
@@ -3062,7 +3215,7 @@ namespace Oxide.Plugins
                 {
                     Text =
                     {
-                        Text = "Personal UI Settings",
+                        Text = Lang("UI.Settings", player.UserIDString),
                         FontSize = 15,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleCenter
@@ -3090,7 +3243,7 @@ namespace Oxide.Plugins
                     },
                     Text =
                     {
-                        Text = "Set Text Color",
+                        Text = Lang("UI.TextColor", player.UserIDString),
                         FontSize = 15,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleCenter,
@@ -3115,7 +3268,7 @@ namespace Oxide.Plugins
                     },
                     Text =
                     {
-                        Text = "Toggle",
+                        Text = Lang("UI.Toggle", player.UserIDString),
                         FontSize = 15,
                         Color = GetUITextColor(player, _config.TextColor),
                         Align = TextAnchor.MiddleCenter,
@@ -3140,7 +3293,7 @@ namespace Oxide.Plugins
                     },
                     Text =
                     {
-                        Text = "Sell Color",
+                        Text = Lang("UI.SellColor", player.UserIDString),
                         FontSize = 15,
                         Align = TextAnchor.MiddleCenter,
                         Color = GetUITextColor(player, _config.TextColor),
@@ -3165,7 +3318,7 @@ namespace Oxide.Plugins
                     },
                     Text =
                     {
-                        Text = "Buy Color",
+                        Text = Lang("UI.BuyColor", player.UserIDString),
                         FontSize = 15,
                         Align = TextAnchor.MiddleCenter,
                         Color = GetUITextColor(player, _config.TextColor),
@@ -3434,7 +3587,7 @@ namespace Oxide.Plugins
                 },
                 Text =
                 {
-                    Text = Lang(shopCategory.DisplayName, player.UserIDString),
+                    Text = CategoryName(shopCategory.DisplayName, player.UserIDString),
                     Align = TextAnchor.MiddleCenter,
                     Color = GetUITextColor(player, shopCategory.DisplayNameColor ?? _config.TextColor),
                     Font = "robotocondensed-regular.ttf",
@@ -3787,7 +3940,7 @@ namespace Oxide.Plugins
             CuiElementContainer container;
 
             string descTemplate = LangOrFallback("CatDesc." + shop.DisplayName, shop.Description, player.UserIDString);
-            _guishopDescription.Text.Text = string.Format(descTemplate, playerCoins);
+            _guishopDescription.Text.Text = string.Format(DisplayCulture(player.UserIDString), descTemplate, playerCoins);
             _guishopDescription.Text.Color = GetUITextColor(player, shop.DescriptionColor ?? _config.TextColor);
 
             if (fullPaint)
@@ -3865,11 +4018,11 @@ namespace Oxide.Plugins
 
             GetCategoryItems(shop);
 
-            foreach (ShopItem data in shop.ShopItems.Skip(from * 7).Take(7))
+            foreach (var entry in shop.ShopItems.Skip(from * 7).Take(7))
             {
+                ShopItem data = entry.Value;
                 float cachedRect = _itemRects[itemIndex][0];
                 float cachedRect2 = _itemRects[itemIndex][1];
-                string name = data.DisplayName; // TODO: Updated 12/12 2020
 
                 itemLimit.CheckBuyLimit(data.Shortname, data.BuyLimit);
                 itemLimit.CheckSellLimit(data.Shortname, data.SellLimit);
@@ -3896,60 +4049,64 @@ namespace Oxide.Plugins
                 double selllimitcooldown;
 
                 bool hasSellCooldown =
-                    data.SellLimitResetCoolDown > 0 && HasSellLimitCoolDown(player.userID, data.DisplayName, out selllimitcooldown) ||
-                    data.SellCooldown > 0 && HasSellCooldown(player.userID, data.DisplayName, out sellCooldown);
+                    data.SellLimitResetCoolDown > 0 && HasSellLimitCoolDown(player.userID, entry.Key, out selllimitcooldown) ||
+                    data.SellCooldown > 0 && HasSellCooldown(player.userID, entry.Key, out sellCooldown);
 
                 bool hasBuyCooldown =
-                    data.BuyLimitResetCoolDown > 0 && HasBuyLimitCoolDown(player.userID, data.DisplayName, out buylimitcooldown) ||
-                    data.BuyCooldown > 0 && HasBuyCooldown(player.userID, data.DisplayName, out buyCooldown);
+                    data.BuyLimitResetCoolDown > 0 && HasBuyLimitCoolDown(player.userID, entry.Key, out buylimitcooldown) ||
+                    data.BuyCooldown > 0 && HasBuyCooldown(player.userID, entry.Key, out buyCooldown);
 
                 bool cooldown = data.BuyCooldown > 0 || data.SellCooldown > 0 || data.BuyLimit > 0 || data.SellLimit > 0;
 
                 if (data.BuyCooldown > 0)
                 {
-                    cooldowndescription += $" (Buy CoolDown  {FormatTime(data.BuyCooldown)})";
+                    cooldowndescription += " (" + Lang("UI.BuyCooldown", player.UserIDString, FormatTime(data.BuyCooldown)) + ")";
                 }
 
                 if (data.SellCooldown > 0)
                 {
-                    cooldowndescription += $" (Sell CoolDown  {FormatTime(data.SellCooldown)})"; //TODO: Add into lang file/multi support
+                    cooldowndescription += " (" + Lang("UI.SellCooldown", player.UserIDString, FormatTime(data.SellCooldown)) + ")";
                 }
 
                 if (data.BuyLimit > 0)
                 {
-                    if (data.BuyLimitResetCoolDown > 0 && HasBuyLimitCoolDown(player.userID, data.DisplayName, out buylimitcooldown))
+                    if (data.BuyLimitResetCoolDown > 0 && HasBuyLimitCoolDown(player.userID, entry.Key, out buylimitcooldown))
                     {
-                        limitdescription += $" (Out of Stock)";
+                        limitdescription += " (" + Lang("UI.BuyReset", player.UserIDString, FormatTime((long)(buylimitcooldown - CurrentTime()))) + ")";
                     }
                     else
                     {
-                        limitdescription += $" (Buy Limit {B})";
+                        limitdescription += " (" + Lang("UI.BuyLimit", player.UserIDString, B) + ")";
                     }
                 }
 
                 if (data.SellLimit > 0)
                 {
-                    if (data.SellLimitResetCoolDown > 0 && HasSellLimitCoolDown(player.userID, data.DisplayName, out selllimitcooldown))
+                    if (data.SellLimitResetCoolDown > 0 && HasSellLimitCoolDown(player.userID, entry.Key, out selllimitcooldown))
                     {
-                        limitdescription += $" (Out of Stock)";
+                        limitdescription += " (" + Lang("UI.SellReset", player.UserIDString, FormatTime((long)(selllimitcooldown - CurrentTime()))) + ")";
                     }
                     else
                     {
-                        limitdescription += $" (Sell Limit {S})";
+                        limitdescription += " (" + Lang("UI.SellLimit", player.UserIDString, S) + ")";
                     }
                 }
 
-                /*Lang(name, player.UserIDString)*/
-                name = $"{GetItemDisplayName(data.Shortname, data.DisplayName, player.UserIDString)}<size=11>{(cooldown ? "\n" + cooldowndescription + limitdescription : "")}</size>"; //added Updated,  Creates new line for cooldowns under the Displayed Item Names.
+                string name = GetItemDisplayName(data, player.UserIDString);
+                if (cooldown)
+                {
+                    name += "<size=11>\n" + cooldowndescription + limitdescription + "</size>";
+                }
 
                 CreateGUIShopItemIcon(ref container, name, cachedRect, cachedRect2, data, player);
 
                 if (data.EnableBuy)
-                    container.AddRange(CreateGUIShopItemEntry(data, cachedRect, cachedRect2, shopKey, GetUIBuyBoxColor(player), false, hasBuyCooldown, player));
+                    container.AddRange(CreateGUIShopItemEntry(entry.Key, data, cachedRect, cachedRect2,
+                        shopKey, GetUIBuyBoxColor(player), false, hasBuyCooldown, player));
 
                 if (data.EnableSell)
-                    container.AddRange(CreateGUIShopItemEntry(data, cachedRect, cachedRect2, shopKey, GetUISellBoxColor(player), true,
-                        hasSellCooldown, player));
+                    container.AddRange(CreateGUIShopItemEntry(entry.Key, data, cachedRect, cachedRect2,
+                        shopKey, GetUISellBoxColor(player), true, hasSellCooldown, player));
 
                 itemIndex++;
             }
@@ -3969,12 +4126,12 @@ namespace Oxide.Plugins
         {
             if (category.ShopItems != null) return;
 
-            category.ShopItems = new HashSet<ShopItem>();
-            foreach (var shortname in category.Items)
+            // DisplayName may be translated; only the configured key identifies a shop command.
+            category.ShopItems = new Dictionary<string, ShopItem>();
+            foreach (string key in category.Items)
             {
-                if (!_config.ShopItems.ContainsKey(shortname)) continue;
-
-                category.ShopItems.Add(_config.ShopItems[shortname]);
+                if (_config.ShopItems.TryGetValue(key, out ShopItem item))
+                    category.ShopItems.Add(key, item);
             }
         }
 
@@ -3982,7 +4139,8 @@ namespace Oxide.Plugins
         {
             if (!_config.ShopCategories.ContainsKey(shopKey) || !_config.ShopCategories[shopKey].EnabledCategory && !_config.ShopCategories[shopKey].EnableNPC || !string.IsNullOrEmpty(_config.ShopCategories[shopKey].Permission) && !permission.UserHasPermission(player.UserIDString, _config.ShopCategories[shopKey].PrefixPermission))
             {
-                return Lang("DeniedActionInShop", player.UserIDString, ttype);
+                string action = Lang(ttype == "buy" ? "UI.BuyLabel" : "UI.SellLabel", player.UserIDString);
+                return Lang("DeniedActionInShop", player.UserIDString, action);
             }
 
             if (!_config.ShopItems.ContainsKey(item) || !_config.ShopCategories[shopKey].Items.Contains(item))
@@ -4002,7 +4160,7 @@ namespace Oxide.Plugins
                     }
                 }
                 if (string.IsNullOrEmpty(vendor))
-                    return Lang("NoPerm", player.UserIDString, shopKey);
+                    return Lang("NoPerm", player.UserIDString, CategoryName(shopKey, player.UserIDString));
             }
 
             if (!_config.ShopItems[item].EnableBuy && ttype == "buy")
@@ -4097,19 +4255,25 @@ namespace Oxide.Plugins
 
             if (data.Shortname == "supply.signal" && data.SkinId >= 78802410101UL && data.SkinId <= 78802410104UL &&
                 (HeliChallenge == null || !HeliChallenge.IsLoaded))
-                return "武直挑战暂不可用，没有扣除猫币。";
+                return Lang("HeliUnavailable", player.UserIDString);
 
             if (data.Shortname == "supply.signal" && data.SkinId >= 78802410201UL && data.SkinId <= 78802410204UL &&
                 !(TankChallenge?.Call("IsRewardReady") is bool ready && ready))
-                return "坦克挑战暂不可用，没有扣除猫币。";
+                return Lang("TankUnavailable", player.UserIDString);
 
             var purchase = data.GetBuyPrice(player.UserIDString) * amount;
 
             if (!TakeCurrency(_config.ShopCategories[shopKey], player, purchase))
             {
                 ItemDefinition itemDef = ItemManager.FindItemDefinition(_config.ShopCategories[shopKey].CustomCurrencyIDs);
-                string type = _config.ShopCategories[shopKey].Currency.Equals("custom") ? _isLangAPIReady ? GetItemDisplayName(itemDef.shortname, itemDef.displayName.english, player.UserIDString) : itemDef.displayName.english
-                    : string.IsNullOrEmpty(_config.ShopCategories[shopKey].Currency) ? Currency : _config.ShopCategories[shopKey].Currency;
+                string type = _config.ShopCategories[shopKey].Currency;
+                if (string.IsNullOrEmpty(type)) type = Currency;
+                if (string.Equals(type, "custom", StringComparison.OrdinalIgnoreCase) && itemDef != null)
+                    type = GetItemDisplayName(itemDef.shortname, itemDef.displayName.english, player.UserIDString);
+                else if (string.Equals(type, "economics", StringComparison.OrdinalIgnoreCase))
+                    type = Lang("Currency.Coins", player.UserIDString);
+                else if (string.Equals(type, "serverrewards", StringComparison.OrdinalIgnoreCase))
+                    type = Lang("Currency.Rewards", player.UserIDString);
                 return Lang("TakeCurrency", player.UserIDString, type);
             }
 
@@ -4225,11 +4389,11 @@ namespace Oxide.Plugins
                     }
                     
                     if (GetCurrency(shopCategory, player) == 0)
-                        return Lang("NotEnoughMoneyCustom", player.UserIDString, buyprice * amount, amount, item);
+                        return Lang("NotEnoughMoneyCustom", player.UserIDString, buyprice * amount, amount, GetItemDisplayName(data, player.UserIDString));
                 }
                 else if (_config.CustomCurrency)
                 {
-                    return Lang("NotEnoughMoneyCustom", player.UserIDString, buyprice * amount, amount, item);
+                    return Lang("NotEnoughMoneyCustom", player.UserIDString, buyprice * amount, amount, GetItemDisplayName(data, player.UserIDString));
                 }
 
                 if (_isEconomicsDebt)
@@ -4254,7 +4418,7 @@ namespace Oxide.Plugins
                     }
                 }
                 else
-                    return Lang("NotEnoughMoney", player.UserIDString, buyprice * amount, amount, item);
+                    return Lang("NotEnoughMoney", player.UserIDString, buyprice * amount, amount, GetItemDisplayName(data, player.UserIDString));
             }
 
             if (data.BuyCooldown > 0)
@@ -4271,8 +4435,8 @@ namespace Oxide.Plugins
             ItemLimit itemLimit = GetPlayerLimit(player);
             // Kitty V1: a cooldown remains active after the counter resets at its cap.
             double buyLimitRemaining;
-            if (data.BuyLimitResetCoolDown > 0 && HasBuyLimitCoolDown(player.userID, data.DisplayName, out buyLimitRemaining))
-                return Lang($"Buy limit resets in {FormatTime((long)(buyLimitRemaining - CurrentTime()))}", player.UserIDString);
+            if (data.BuyLimitResetCoolDown > 0 && HasBuyLimitCoolDown(player.userID, item, out buyLimitRemaining))
+                return Lang("UI.BuyReset", player.UserIDString, FormatTime((long)(buyLimitRemaining - CurrentTime())));
             if (data.BuyLimit > 0 && itemLimit.BLimit[data.Shortname] > data.BuyLimit - amount)
             {
                // Puts($"{data.DisplayName}, {player.displayName}, {itemLimit.CheckBuyLimit(data.Shortname, amount)}");
@@ -4282,11 +4446,12 @@ namespace Oxide.Plugins
                    double itemCooldown;
                    if (_buyLimitResetCoolDownData.TryGetValue(player.userID, out itemCooldowns) && itemCooldowns.TryGetValue(item, out itemCooldown) && itemCooldown > CurrentTime())
                    {
-                       return Lang( $"Buy Limit of {data.BuyLimit} was Reached for {data.DisplayName} \n This limit resets in {FormatTime((long) (itemCooldown - CurrentTime()))} seconds", player.UserIDString);
+                       return Lang("BuyLimitReached", player.UserIDString, data.BuyLimit, GetItemDisplayName(data, player.UserIDString))
+                           + "\n" + Lang("UI.BuyReset", player.UserIDString, FormatTime((long)(itemCooldown - CurrentTime())));
                    }
                }
                else
-                return Lang($"Buy Limit of {data.BuyLimit} Reached for {data.DisplayName}", player.UserIDString);
+                   return Lang("BuyLimitReached", player.UserIDString, data.BuyLimit, GetItemDisplayName(data, player.UserIDString));
             }
 
             return null;
@@ -4441,7 +4606,7 @@ namespace Oxide.Plugins
                     embed.AddTitle("Kit Purchase Failed").AddField("Kit Name", data.KitName)
                         .AddDescription($"WARNING: This is not a valid kit name assigned to this shop item: {data.Shortname}");
                     SendToDiscord(new List<Embed> {embed});
-                    return Lang("NotKit", player.UserIDString, data.DisplayName);
+                    return Lang("NotKit", player.UserIDString, GetItemDisplayName(data, player.UserIDString));
                 }
 
                 object successkit = Kits.Call<object>("GiveKit", player, data.KitName);
@@ -4519,7 +4684,7 @@ namespace Oxide.Plugins
                         signal?.Remove();
                         foreach (var unused in created) unused.Remove();
                         AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * amount, "economics");
-                        return "挑战烟生成失败，已退回猫币。";
+                        return Lang("SignalFailed", player.UserIDString);
                     }
                     created.Add(signal);
                 }
@@ -4541,14 +4706,14 @@ namespace Oxide.Plugins
                 }
                 if (moved > 0 && bannerItemId != 0 && player.IsConnected)
                 {
-                    player.Command("note.inv", bannerItemId, moved, bannerName, (int)BaseEntity.GiveItemReason.PickedUp);
+                    player.Command("note.inv", bannerItemId, moved, BannerName(data, player.UserIDString, bannerName), (int)BaseEntity.GiveItemReason.PickedUp);
                 }
                 for (int i = moved; i < created.Count; i++) created[i].Remove();
                 if (moved < amount)
                 {
                     AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * (amount - moved), "economics");
                     RecordPartialPurchase(player, data, moved);
-                    return "背包空间不足，未交付的挑战烟已退回猫币。";
+                    return Lang("SignalPartial", player.UserIDString);
                 }
                 return null;
             }
@@ -4619,7 +4784,8 @@ namespace Oxide.Plugins
 
                 if (data.MakeBlueprint)
                 {
-                    if (ItemManager.FindBlueprint(definition) == null) return Lang("ItemIsNotBlueprintable", player.UserIDString, data.DisplayName);
+                    if (ItemManager.FindBlueprint(definition) == null)
+                        return Lang("ItemIsNotBlueprintable", player.UserIDString, GetItemDisplayName(data, player.UserIDString));
 
                     if (item.instanceData == null)
                     {
@@ -4650,7 +4816,8 @@ namespace Oxide.Plugins
             int deliveredTotal = amount - undelivered;
             if (deliveredTotal > 0 && bannerItemId != 0 && player.IsConnected)
             {
-                player.Command("note.inv", bannerItemId, deliveredTotal, bannerName, (int)BaseEntity.GiveItemReason.PickedUp);
+                player.Command("note.inv", bannerItemId, deliveredTotal,
+                    BannerName(data, player.UserIDString, bannerName), (int)BaseEntity.GiveItemReason.PickedUp);
             }
 
             if (undelivered > 0) RecordPartialPurchase(player, data, deliveredTotal);
@@ -4674,7 +4841,7 @@ namespace Oxide.Plugins
                     Dictionary<string, double> resetTimes;
                     if (!_buyLimitResetCoolDownData.TryGetValue(player.userID, out resetTimes))
                         _buyLimitResetCoolDownData[player.userID] = resetTimes = new Dictionary<string, double>();
-                    resetTimes[data.DisplayName] = CurrentTime() + data.BuyLimitResetCoolDown;
+                    resetTimes[entry.Key] = CurrentTime() + data.BuyLimitResetCoolDown;
                     limit.BLimit[data.Shortname] = 0;
                 }
             }
@@ -4910,7 +5077,7 @@ namespace Oxide.Plugins
             }
             if (delivered > 0 && bannerItemId != 0 && player.IsConnected)
             {
-                player.Command("note.inv", bannerItemId, delivered, bannerName, (int)BaseEntity.GiveItemReason.PickedUp);
+                player.Command("note.inv", bannerItemId, delivered, BannerName(data, player.UserIDString, bannerName), (int)BaseEntity.GiveItemReason.PickedUp);
             }
             for (int i = delivered; i < created.Count; i++) created[i].Remove();
             if (delivered == amount) return null;
@@ -4994,7 +5161,8 @@ namespace Oxide.Plugins
                     double price = product.GetSellPrice(player.UserIDString);
                     if (double.IsNaN(price) || double.IsInfinity(price) || price <= 0) return null;
                     var offer = new Dictionary<string, object> { ["key"] = key, ["category"] = category.Key,
-                        ["shortname"] = product.Shortname, ["price"] = price, ["name"] = GetItemDisplayName(product.Shortname, product.DisplayName, player.UserIDString) };
+                        ["shortname"] = product.Shortname, ["price"] = price,
+                        ["name"] = GetItemDisplayName(product, player.UserIDString) };
                     if (conditionFactor != null) offer["conditionFactor"] = conditionFactor.Value;
                     return offer;
                 }
@@ -5419,8 +5587,8 @@ namespace Oxide.Plugins
             ItemLimit itemLimit = GetPlayerLimit(player);
             // Kitty V1: enforce the entire sale amount and the active reset cooldown.
             double sellLimitRemaining;
-            if (itemdata.SellLimitResetCoolDown > 0 && HasSellLimitCoolDown(player.userID, itemdata.DisplayName, out sellLimitRemaining))
-                return Lang($"Sell limit resets in {FormatTime((long)(sellLimitRemaining - CurrentTime()))}", player.UserIDString);
+            if (itemdata.SellLimitResetCoolDown > 0 && HasSellLimitCoolDown(player.userID, item, out sellLimitRemaining))
+                return Lang("UI.SellReset", player.UserIDString, FormatTime((long)(sellLimitRemaining - CurrentTime())));
             if (itemdata.SellLimit > 0 && itemLimit.SLimit[itemdata.Shortname] > itemdata.SellLimit - amount)
             {
                 //Puts($"{itemdata.DisplayName}, {player.displayName}, {itemLimit.CheckSellLimit(itemdata.Shortname, amount)}");
@@ -5430,11 +5598,12 @@ namespace Oxide.Plugins
                     double itemCooldown;
                     if (_sellLimitResetCoolDownData.TryGetValue(player.userID, out itemCooldowns) && itemCooldowns.TryGetValue(item, out itemCooldown) && itemCooldown > CurrentTime())
                     {
-                        return Lang( $"Sell Limit of {itemdata.SellLimit} was Reached for {itemdata.DisplayName} \n This limit resets in {FormatTime((long) (itemCooldown - CurrentTime()))}", player.UserIDString);
+                        return Lang("SellLimitReached", player.UserIDString, itemdata.SellLimit, GetItemDisplayName(itemdata, player.UserIDString))
+                            + "\n" + Lang("UI.SellReset", player.UserIDString, FormatTime((long)(itemCooldown - CurrentTime())));
                     }
                 }
                 else
-                    return Lang($"Sell Limit of {itemdata.SellLimit} Reached for {itemdata.DisplayName}", player.UserIDString);
+                    return Lang("SellLimitReached", player.UserIDString, itemdata.SellLimit, GetItemDisplayName(itemdata, player.UserIDString));
             }
 
             return null;
@@ -5475,14 +5644,18 @@ namespace Oxide.Plugins
             if (!_config.ShopCategories.ContainsKey(_config.DefaultShop) && !string.IsNullOrWhiteSpace(_config.DefaultShop))
             {
                 StringBuilder sb = new StringBuilder();
+                StringBuilder localized = new StringBuilder();
                 foreach (var name in _config.ShopCategories)
                 {
                     if (name.Key == name.Value.DisplayName)
+                    {
                         sb.Append($"<color=#32CD32>{name.Key}</color>\n");
+                        localized.Append($"<color=#32CD32>{CategoryName(name.Key, player.UserIDString)}</color>\n");
+                    }
                 }
                 PrintError($"This is not a shop {_config.DefaultShop} update default shop setting!\nAvailable Shops are:\n{StripTags(sb.ToString())}");
-                player.ChatMessage(Lang("ShopInvalid", player.UserIDString, _config.DefaultShop, sb));
-               return;
+                player.ChatMessage(Lang("ShopInvalid", player.UserIDString, CategoryName(_config.DefaultShop, player.UserIDString), localized));
+                return;
             }
 
             ShopCategory shop = null;
@@ -5509,7 +5682,7 @@ namespace Oxide.Plugins
 
             if (shopKey != null && !string.IsNullOrEmpty(_config.ShopCategories[shopKey].Permission) && !permission.UserHasPermission(player.UserIDString, _config.ShopCategories[shopKey].PrefixPermission))
             {
-                SendReply(player, Lang("NoPerm", player.UserIDString, shopKey));
+                SendReply(player, Lang("NoPerm", player.UserIDString, CategoryName(shopKey, player.UserIDString)));
                 return;
             }
 
@@ -5558,7 +5731,8 @@ namespace Oxide.Plugins
             }
             CreateGUIShopButton(player);
 
-            SendReply(player, "{0} GUIShop Button", _playerDisabledButtonData.Contains(player.UserIDString) ? "Disabled" : "Enabled", this, player.UserIDString);
+            string messageKey = _playerDisabledButtonData.Contains(player.UserIDString) ? "ButtonDisabled" : "ButtonEnabled";
+            SendReply(player, Lang(messageKey, player.UserIDString));
             SaveData();
         }
 
@@ -5593,7 +5767,7 @@ namespace Oxide.Plugins
             }
 
             SaveConfig();
-            SendReply(player, $"{player.displayName} has manually updated the GUIShop config.");
+            SendReply(player, Lang("ConfigUpdated", player.UserIDString, player.displayName));
             Server.Command("o.reload GUIShop");
             Puts($"Command update was manually ran by {player.UserIDString}, {player.displayName}");
         }
@@ -5615,7 +5789,7 @@ namespace Oxide.Plugins
             }
 
             SaveConfig();
-            SendReply(player, $"{player.displayName} has manually updated the GUIShop config.");
+            SendReply(player, Lang("ConfigUpdated", player.UserIDString, player.displayName));
             Server.Command("o.reload GUIShop");
             Puts($"Command update was manually ran by {player.UserIDString}");
         }
@@ -5648,7 +5822,7 @@ namespace Oxide.Plugins
             }
 
             SaveConfig();
-            SendReply(player, $"{player.displayName} has manually reset item conditions for the GUIShop config.");
+            SendReply(player, Lang("ConditionsReset", player.UserIDString, player.displayName));
             Server.Command("o.reload GUIShop");
             Puts($"Command resetconditions was manually ran by {player.UserIDString}, {player.displayName}");
         }
@@ -5760,7 +5934,7 @@ namespace Oxide.Plugins
             // TODO: re-code
             if (UmodNoEscape != null)
             {
-                string message = "You are not allowed to shop at the moment";
+                string message = Lang("RecyclingVeto", player.UserIDString);
                 if (UmodNoEscape is string)
                 {
                     message = (string) UmodNoEscape;
@@ -5772,20 +5946,20 @@ namespace Oxide.Plugins
 
             string shopName = arg.GetString(0).Replace("_", " ");
             string item = arg.GetString(1).Replace("_", " ");
+            if (!_config.ShopItems.TryGetValue(item, out ShopItem shopitem)) return;
             bool isAll = arg.GetString(2).Equals("all") && !string.IsNullOrEmpty(GetPlayerData(player).ShopKey);
-            int amount = arg.GetString(2).Equals("all") ? !string.IsNullOrEmpty(GetPlayerData(player).ShopKey) ? GetAmountBuy(player, _config.ShopCategories[shopName], item) : 0 : arg.GetInt(2);
+            int amount = arg.GetString(2).Equals("all")
+                ? (!string.IsNullOrEmpty(GetPlayerData(player).ShopKey) && _config.ShopCategories.TryGetValue(shopName, out ShopCategory buyCat)
+                    ? GetAmountBuy(player, buyCat, item) : 0)
+                : arg.GetInt(2);
             if (amount == 0)
             {
                 if (!string.IsNullOrEmpty(GetPlayerData(player).ShopKey))
-                    SendReply(player, Lang("InventoryFull", player.UserIDString));
+                    SendReply(player, Lang(isAll ? "BuyAllUnavailable" : "NotNothingShopFail", player.UserIDString));
                 else
                     SendReply(player, Lang("BuyCmd", player.UserIDString));
                 return;
             }
-            //int amount = arg.GetString(2).Equals("all") ? GetAmountBuy(player, item) : arg.GetInt(2);
-
-            ShopItem shopitem = _config.ShopItems.Values.FirstOrDefault(x => x.DisplayName == item);
-            if (shopitem == null) return;
 
             ItemLimit itemLimit = GetPlayerLimit(player);
             itemLimit.CheckBuyLimit(shopitem.Shortname, shopitem.BuyLimit);
@@ -5796,7 +5970,7 @@ namespace Oxide.Plugins
                 Dictionary<string, double> itemCooldowns;
                 if (!_buyLimitResetCoolDownData.TryGetValue(player.userID, out itemCooldowns))
                     _buyLimitResetCoolDownData[player.userID] = itemCooldowns = new Dictionary<string, double>();
-                itemCooldowns[shopitem.DisplayName] = CurrentTime() + limitcooldown;
+                itemCooldowns[item] = CurrentTime() + limitcooldown;
                 itemLimit.BLimit[shopitem.Shortname] = 0;
             }
 
@@ -5833,13 +6007,13 @@ namespace Oxide.Plugins
                     Dictionary<string, double> resetTimes;
                     if (!_buyLimitResetCoolDownData.TryGetValue(player.userID, out resetTimes))
                         _buyLimitResetCoolDownData[player.userID] = resetTimes = new Dictionary<string, double>();
-                    resetTimes[shopitem.DisplayName] = CurrentTime() + shopitem.BuyLimitResetCoolDown;
+                    resetTimes[item] = CurrentTime() + shopitem.BuyLimitResetCoolDown;
                     itemLimit.BLimit[shopitem.Shortname] = 0;
                 }
             }
 
             if (string.IsNullOrEmpty(GetPlayerData(player).ShopKey) || !string.IsNullOrEmpty(shopitem.KitName) || (shopitem.Command?.Count ?? 0) > 0)
-                SendReply(player, Lang("Bought", player.UserIDString), amount, GetItemDisplayName(shopitem.Shortname, shopitem.DisplayName, player.UserIDString));
+                SendReply(player, Lang("Bought", player.UserIDString, amount, GetItemDisplayName(shopitem, player.UserIDString)));
 
             if (!string.IsNullOrEmpty(GetPlayerData(player).ShopKey))
                 ShowGUIShops(player, shopName, _shopPage[player.userID], false, true);
@@ -5847,14 +6021,37 @@ namespace Oxide.Plugins
             newamounts = 0;
         }
 
-        private string GetItemDisplayName(string shorname, string displayName, string userID)
+        // Localized captions never replace catalog keys, item identities or quota keys.
+        private string GetProviderDisplayName(ShopItem item, string userId)
+        {
+            if (string.IsNullOrEmpty(item?.ItemProvider)) return null;
+            Plugin provider = plugins.Find(item.ItemProvider);
+            if (provider?.IsLoaded == true &&
+                provider.Call("GetShopDisplayName", item.Shortname, item.SkinId, userId) is string name &&
+                !string.IsNullOrWhiteSpace(name))
+            {
+                return name;
+            }
+            return null;
+        }
+
+        private string GetItemDisplayName(ShopItem item, string userId)
+        {
+            return GetProviderDisplayName(item, userId)
+                ?? GetItemDisplayName(item.Shortname, item.DisplayName, userId);
+        }
+
+        private string GetItemDisplayName(string shortname, string displayName, string userId)
         {
             if (LangAPI != null && LangAPI.Call<bool>("IsDefaultDisplayName", displayName))
             {
-                return LangAPI.Call<string>("GetItemDisplayName", shorname, displayName, userID) ?? displayName;
+                return LangAPI.Call<string>("GetItemDisplayName", shortname, displayName, userId) ?? displayName;
             }
             return displayName;
         }
+
+        private string BannerName(ShopItem item, string userId, string fallback) =>
+            GetProviderDisplayName(item, userId) ?? fallback;
 
         [ConsoleCommand("shop.sell")]
         private void ConsoleGUIShopSell(ConsoleSystem.Arg arg)
@@ -5891,7 +6088,7 @@ namespace Oxide.Plugins
 
             if (UmodNoEscape != null)
             {
-                string message = "You are not allowed to shop at the moment";
+                string message = Lang("RecyclingVeto", player.UserIDString);
                 if (UmodNoEscape is string)
                 {
                     message = (string) UmodNoEscape;
@@ -5903,6 +6100,7 @@ namespace Oxide.Plugins
 
             string shopName = arg.GetString(0).Replace("_", " ");
             string item = arg.GetString(1).Replace("_", " ");
+            if (!_config.ShopItems.TryGetValue(item, out ShopItem shopitem)) return;
             int amount = arg.GetString(2).Equals("all") ? !string.IsNullOrEmpty(GetPlayerData(player).ShopKey) ? GetAmountSell(player, item) : -1 : arg.GetInt(2);
 
             if (amount == -1)
@@ -5917,9 +6115,6 @@ namespace Oxide.Plugins
                 return;
             }
 
-            ShopItem shopitem = _config.ShopItems.Values.FirstOrDefault(x => x.DisplayName == item);
-            if (shopitem == null) return;
-
             ItemLimit itemLimit = GetPlayerLimit(player);
             itemLimit.CheckSellLimit(shopitem.Shortname, shopitem.SellLimit);
             double limitcooldown2 = Convert.ToDouble(shopitem.SellLimitResetCoolDown);
@@ -5928,7 +6123,7 @@ namespace Oxide.Plugins
                 Dictionary<string, double> itemCooldowns2;
                 if (!_sellLimitResetCoolDownData.TryGetValue(player.userID, out itemCooldowns2))
                     _sellLimitResetCoolDownData[player.userID] = itemCooldowns2 = new Dictionary<string, double>();
-                itemCooldowns2[shopitem.DisplayName] = CurrentTime() + limitcooldown2;
+                itemCooldowns2[item] = CurrentTime() + limitcooldown2;
                 itemLimit.SLimit[shopitem.Shortname] = 0;
             }
 
@@ -5949,14 +6144,14 @@ namespace Oxide.Plugins
                     Dictionary<string, double> resetTimes;
                     if (!_sellLimitResetCoolDownData.TryGetValue(player.userID, out resetTimes))
                         _sellLimitResetCoolDownData[player.userID] = resetTimes = new Dictionary<string, double>();
-                    resetTimes[shopitem.DisplayName] = CurrentTime() + shopitem.SellLimitResetCoolDown;
+                    resetTimes[item] = CurrentTime() + shopitem.SellLimitResetCoolDown;
                     itemLimit.SLimit[shopitem.Shortname] = 0;
                 }
             }
             //string broadcast = $"<size=10><color=orange>{player.displayName}</color> sold {amount}x {shopitem.DisplayName} for {(int)(shopitem.SellPrice * amount)} RP!</size>";
             //Server.Broadcast(broadcast);
             if (string.IsNullOrEmpty(GetPlayerData(player).ShopKey) && !RequiresSafeRecycling(item))
-                SendReply(player, Lang("Sold", player.UserIDString), amount, GetItemDisplayName(shopitem.Shortname, shopitem.DisplayName, player.UserIDString));
+                SendReply(player, Lang("Sold", player.UserIDString, amount, GetItemDisplayName(shopitem, player.UserIDString)));
 
             if (!string.IsNullOrEmpty(GetPlayerData(player).ShopKey))
                 ShowGUIShops(player, shopName, _shopPage[player.userID], false, true);
@@ -6412,7 +6607,7 @@ namespace Oxide.Plugins
                 category =  _config.ShopCategories.Select(x => x.Value).FirstOrDefault(i => i.EnableNPC && i.NpcIds.Contains(npc.UserIDString) && !string.IsNullOrEmpty(i.Permission) && !permission.UserHasPermission(player.UserIDString, i.PrefixPermission));
                 if (category == null)
                     return;
-                SendReply(player, Lang("NoPerm", player.UserIDString, category.DisplayName));
+                SendReply(player, Lang("NoPerm", player.UserIDString, CategoryName(category.DisplayName, player.UserIDString)));
                 return;
             }
 
@@ -6459,14 +6654,14 @@ namespace Oxide.Plugins
                 category =  _config.ShopCategories.Select(x => x.Value).FirstOrDefault(i => i.EnableNPC && i.NpcIds.Contains(npc.UserIDString) && !string.IsNullOrEmpty(i.Permission) && !permission.UserHasPermission(player.UserIDString, i.PrefixPermission));
                 if (category == null)
                     return;
-                SendReply(player, Lang("NoPerm", player.UserIDString, category.DisplayName));
+                SendReply(player, Lang("NoPerm", player.UserIDString, CategoryName(category.DisplayName, player.UserIDString)));
                 return;
             }
 
             //Puts($"on enter npc cat is {category.DisplayName}, ");
             if (_config.NPCLeaveResponse) //added 2.0.0
             {
-                SendReply(player, Lang("NPCResponseOpen", player.UserIDString), category.DisplayName);
+                SendReply(player, Lang("NPCResponseOpen", player.UserIDString, CategoryName(category.DisplayName, player.UserIDString)));
             }
 
             GetPlayerData(player).ShopKey = category.DisplayName;
@@ -6488,7 +6683,7 @@ namespace Oxide.Plugins
 
             if (_config.NPCLeaveResponse) //added 1.8.8
             {
-                SendReply(player, Lang("NPCResponseClose", player.UserIDString), category.DisplayName);
+                SendReply(player, Lang("NPCResponseClose", player.UserIDString, CategoryName(category.DisplayName, player.UserIDString)));
             }
         }
 

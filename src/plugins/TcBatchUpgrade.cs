@@ -26,14 +26,16 @@ namespace Oxide.Plugins
             public readonly uint Id;
             public readonly string En;
             public readonly string Zh;
+            public readonly string Ru;
             public readonly string Rgba;
             public readonly bool LightText;
 
-            public ColourInfo(uint id, string en, string zh, string rgba, bool lightText)
+            public ColourInfo(uint id, string en, string zh, string ru, string rgba, bool lightText)
             {
                 Id = id;
                 En = en;
                 Zh = zh;
+                Ru = ru;
                 Rgba = rgba;
                 LightText = lightText;
             }
@@ -41,22 +43,22 @@ namespace Oxide.Plugins
 
         private static readonly ColourInfo[] ContainerColours =
         {
-            new ColourInfo(1,  "Light blue",  "浅蓝", "0.376 0.557 0.749 1", true),
-            new ColourInfo(2,  "Light green", "浅绿", "0.455 0.718 0.353 1", true),
-            new ColourInfo(3,  "Purple",      "紫色", "0.573 0.290 0.831 1", true),
-            new ColourInfo(4,  "Dark red",    "暗红", "0.420 0.173 0.114 1", true),
-            new ColourInfo(5,  "Orange",      "橙色", "0.820 0.455 0.141 1", true),
-            new ColourInfo(6,  "White",       "白色", "0.867 0.867 0.867 1", false),
-            new ColourInfo(7,  "Black",       "黑色", "0.204 0.188 0.176 1", true),
-            new ColourInfo(8,  "Brown",       "棕色", "0.400 0.329 0.275 1", true),
-            new ColourInfo(9,  "Dark blue",   "深蓝", "0.196 0.224 0.333 1", true),
-            new ColourInfo(10, "Dark green",  "深绿", "0.243 0.345 0.200 1", true),
-            new ColourInfo(11, "Red",         "红色", "0.729 0.294 0.188 1", true),
-            new ColourInfo(12, "Beige",       "米色", "0.780 0.529 0.392 1", false),
-            new ColourInfo(13, "Yellow",      "黄色", "0.843 0.663 0.224 1", false),
-            new ColourInfo(14, "Dark grey",   "深灰", "0.341 0.325 0.314 1", true),
-            new ColourInfo(15, "Teal",        "蓝绿", "0.212 0.341 0.376 1", true),
-            new ColourInfo(16, "Light grey",  "浅灰", "0.663 0.608 0.565 1", false)
+            new ColourInfo(1,  "Light blue",  "浅蓝", "Голубой", "0.376 0.557 0.749 1", true),
+            new ColourInfo(2,  "Light green", "浅绿", "Салатовый", "0.455 0.718 0.353 1", true),
+            new ColourInfo(3,  "Purple",      "紫色", "Фиолетовый", "0.573 0.290 0.831 1", true),
+            new ColourInfo(4,  "Dark red",    "暗红", "Тёмно-красный", "0.420 0.173 0.114 1", true),
+            new ColourInfo(5,  "Orange",      "橙色", "Оранжевый", "0.820 0.455 0.141 1", true),
+            new ColourInfo(6,  "White",       "白色", "Белый", "0.867 0.867 0.867 1", false),
+            new ColourInfo(7,  "Black",       "黑色", "Чёрный", "0.204 0.188 0.176 1", true),
+            new ColourInfo(8,  "Brown",       "棕色", "Коричневый", "0.400 0.329 0.275 1", true),
+            new ColourInfo(9,  "Dark blue",   "深蓝", "Тёмно-синий", "0.196 0.224 0.333 1", true),
+            new ColourInfo(10, "Dark green",  "深绿", "Тёмно-зелёный", "0.243 0.345 0.200 1", true),
+            new ColourInfo(11, "Red",         "红色", "Красный", "0.729 0.294 0.188 1", true),
+            new ColourInfo(12, "Beige",       "米色", "Бежевый", "0.780 0.529 0.392 1", false),
+            new ColourInfo(13, "Yellow",      "黄色", "Жёлтый", "0.843 0.663 0.224 1", false),
+            new ColourInfo(14, "Dark grey",   "深灰", "Тёмно-серый", "0.341 0.325 0.314 1", true),
+            new ColourInfo(15, "Teal",        "蓝绿", "Бирюзовый", "0.212 0.341 0.376 1", true),
+            new ColourInfo(16, "Light grey",  "浅灰", "Светло-серый", "0.663 0.608 0.565 1", false)
         };
 
         #region Config & Models
@@ -65,6 +67,7 @@ namespace Oxide.Plugins
         {
             public string Name = string.Empty;
             public string NameZh = string.Empty;
+            public string NameRu = string.Empty;
             public ulong Id;
         }
 
@@ -122,23 +125,23 @@ namespace Oxide.Plugins
             {
                 ["1"] = new List<SkinOption>
                 {
-                    new SkinOption { Name = "Legacy Wood", NameZh = "古代木刻", Id = 10232 }
+                    new SkinOption { Name = "Legacy Wood", NameZh = "古代木刻", NameRu = "Резное дерево", Id = 10232 }
                 },
                 ["2"] = new List<SkinOption>
                 {
-                    new SkinOption { Name = "Adobe", NameZh = "土坯", Id = 10220 },
-                    new SkinOption { Name = "Brick", NameZh = "砖墙", Id = 10223 },
-                    new SkinOption { Name = "Brutalist", NameZh = "粗野主义", Id = 10225 },
-                    new SkinOption { Name = "Jungle", NameZh = "丛林", Id = 10326 },
-                    new SkinOption { Name = "Crypt", NameZh = "墓穴", Id = 10472 }
+                    new SkinOption { Name = "Adobe", NameZh = "土坯", NameRu = "Саман", Id = 10220 },
+                    new SkinOption { Name = "Brick", NameZh = "砖墙", NameRu = "Кирпич", Id = 10223 },
+                    new SkinOption { Name = "Brutalist", NameZh = "粗野主义", NameRu = "Брутализм", Id = 10225 },
+                    new SkinOption { Name = "Jungle", NameZh = "丛林", NameRu = "Джунгли", Id = 10326 },
+                    new SkinOption { Name = "Crypt", NameZh = "墓穴", NameRu = "Склеп", Id = 10472 }
                 },
                 ["3"] = new List<SkinOption>
                 {
-                    new SkinOption { Name = "Shipping Container", NameZh = "集装箱", Id = 10221 }
+                    new SkinOption { Name = "Shipping Container", NameZh = "集装箱", NameRu = "Контейнер", Id = 10221 }
                 },
                 ["4"] = new List<SkinOption>
                 {
-                    new SkinOption { Name = "Space Station", NameZh = "空间站", Id = 10430 }
+                    new SkinOption { Name = "Space Station", NameZh = "空间站", NameRu = "Космостанция", Id = 10430 }
                 }
             };
         }
@@ -166,7 +169,17 @@ namespace Oxide.Plugins
             settings.BlocksPerBatch = Mathf.Clamp(settings.BlocksPerBatch, 1, 50);
             settings.BatchDelaySeconds = Mathf.Clamp(settings.BatchDelaySeconds, 0.05f, 5f);
             settings.MaxDistanceFromCupboard = Mathf.Clamp(settings.MaxDistanceFromCupboard, 1f, 20f);
-            if (settings.Skins == null) settings.Skins = DefaultSkins();
+            var defaults = DefaultSkins();
+            if (settings.Skins == null) settings.Skins = defaults;
+            foreach (var grade in settings.Skins)
+            {
+                if (grade.Value == null || !defaults.TryGetValue(grade.Key, out var options)) continue;
+                foreach (SkinOption skin in grade.Value)
+                {
+                    if (skin != null && string.IsNullOrWhiteSpace(skin.NameRu))
+                        skin.NameRu = options.Find(option => option.Id == skin.Id)?.NameRu ?? string.Empty;
+                }
+            }
         }
 
         protected override void SaveConfig()
@@ -214,7 +227,7 @@ namespace Oxide.Plugins
                 ["NoCost"] = "None",
                 ["TooMany"] = "Base has {0} blocks (max {1} per run).",
                 ["NotOwned"] = "No owned building blocks found.",
-                ["NoAccess"] = "Authorize on this TC and stay within 5m.",
+                ["NoAccess"] = "Authorize on this TC and stay within {0} m.",
                 ["Busy"] = "A batch job is already running on this base.",
                 ["SkinUnavailable"] = "You don't own that building skin.",
                 ["NoBlocks"] = "Nothing needs updating.",
@@ -265,7 +278,7 @@ namespace Oxide.Plugins
                 ["NoCost"] = "无",
                 ["TooMany"] = "建筑共 {0} 块，超出单次上限 {1} 块。",
                 ["NotOwned"] = "没找到属于你或队友的建筑块。",
-                ["NoAccess"] = "需要先授权此领地柜并站在 5 米内。",
+                ["NoAccess"] = "需要先授权此领地柜并站在 {0} 米内。",
                 ["Busy"] = "这栋建筑已有批量任务在跑。",
                 ["SkinUnavailable"] = "你没买这款建筑皮肤。",
                 ["NoBlocks"] = "没有需要改动的建筑块。",
@@ -286,16 +299,16 @@ namespace Oxide.Plugins
 
             defaultRu = new Dictionary<string, string>
             {
-                ["Title"] = "Апгрейд шкафа",
-                ["MaintenanceTitle"] = "Обслуживание базы (Шкаф)",
-                ["ChooseAction"] = "Выберите материал и скин для расчёта или нажмите Ремонт.",
-                ["RepairButton"] = "Ремонт (Шкаф)",
-                ["RepairQuoteButton"] = "Расчёт ремонта",
-                ["RepairPreview"] = "Ремонт {0} бл. (КД: {1}). Расход: {2}",
-                ["RepairDone"] = "Отремонтировано {0} (не хв.: {1}, КД: {2}, проп.: {3}). Потрачено: {4}.",
-                ["NoRepairBlocks"] = "Нет повреждённых блоков для ремонта (КД: {0}).",
+                ["Title"] = "Улучшение базы",
+                ["MaintenanceTitle"] = "Обслуживание базы",
+                ["ChooseAction"] = "Выберите материал и скин для расчёта или нажмите «Ремонт».",
+                ["RepairButton"] = "Ремонт",
+                ["RepairQuoteButton"] = "Стоимость ремонта",
+                ["RepairPreview"] = "К ремонту: {0}. Блоков на КД: {1}. Нужно в шкафу: {2}.",
+                ["RepairDone"] = "Отремонтировано: {0}. Пропущено блоков: нехватка ресурсов — {1}, КД — {2}, прочее — {3}. Расход: {4}.",
+                ["NoRepairBlocks"] = "Пока нечего ремонтировать. Блоков на КД: {0}.",
                 ["Collapse"] = "Скрыть",
-                ["Expand"] = "Меню шкафа",
+                ["Expand"] = "Меню базы",
                 ["Wood"] = "Дерево",
                 ["Stone"] = "Камень",
                 ["Metal"] = "Металл",
@@ -303,34 +316,34 @@ namespace Oxide.Plugins
                 ["Vanilla"] = "Стандарт",
                 ["Locked"] = "Нет скина",
                 ["ContainerColour"] = "Цвет контейнера",
-                ["RandomColour"] = "Случайный",
+                ["RandomColour"] = "Случайный цвет",
                 ["ChooseGrade"] = "Сначала выберите материал.",
                 ["ChooseSkin"] = "Сначала выберите скин.",
                 ["ChooseFirst"] = "Сначала выберите материал и скин.",
-                ["UpgradeButton"] = "Апгрейд (Шкаф)",
-                ["ReskinButton"] = "Скин бесплатно",
-                ["Preview"] = "Апгрейд {0} ({1}) | Скин {2} (беспл.).",
-                ["PreparationExpired"] = "Расчёт устарел. Выберите снова.",
-                ["Preparing"] = "Сканирование базы...",
-                ["PreparationBusy"] = "Уже идёт сканирование.",
+                ["UpgradeButton"] = "Улучшить",
+                ["ReskinButton"] = "Сменить скин бесплатно",
+                ["Preview"] = "К улучшению: {0}. Нужно в шкафу: {1}. Бесплатная смена скина: {2}.",
+                ["PreparationExpired"] = "Расчёт устарел. Повторите выбор.",
+                ["Preparing"] = "Проверяем постройку…",
+                ["PreparationBusy"] = "Дождитесь окончания проверки.",
                 ["BuildingChanged"] = "База изменилась. Попробуйте снова.",
-                ["BuildingTooLarge"] = "База слишком большая для сканирования.",
-                ["NoCost"] = "Нет",
-                ["TooMany"] = "В базе {0} блоков (лимит {1} за раз).",
-                ["NotOwned"] = "Не найдено ваших строительных блоков.",
-                ["NoAccess"] = "Авторизуйтесь в шкафу и стойте в пределах 5 м.",
-                ["Busy"] = "На этой базе уже выполняется задача.",
+                ["BuildingTooLarge"] = "Постройка слишком велика для проверки.",
+                ["NoCost"] = "нет",
+                ["TooMany"] = "Блоков в постройке: {0}. Лимит за раз: {1}.",
+                ["NotOwned"] = "Не найдено блоков, принадлежащих вам или вашей команде.",
+                ["NoAccess"] = "Авторизуйтесь в шкафу и подойдите к нему на расстояние до {0} м.",
+                ["Busy"] = "Дождитесь завершения работ на этой базе.",
                 ["SkinUnavailable"] = "У вас нет этого строительного скина.",
-                ["NoBlocks"] = "Нечего обновлять.",
-                ["Running"] = "Обработка {0} блоков — не закрывайте шкаф.",
-                ["Cancelled"] = "Остановлено раньше ({0} блоков готово).",
-                ["AccessChanged"] = "Доступ к шкафу изменился. Остановлено на {0} блоках.",
+                ["NoBlocks"] = "Нет блоков, которые нужно изменить.",
+                ["Running"] = "Блоков в работе: {0}. Не закрывайте шкаф.",
+                ["Cancelled"] = "Работа прервана. Обработано блоков: {0}.",
+                ["AccessChanged"] = "Изменился доступ или сам шкаф. Работа прервана. Обработано блоков: {0}.",
                 ["Error"] = "Ошибка операции. Попробуйте снова.",
-                ["UpgradeDone"] = "Улучшено {0} (не хв.: {1}, проп.: {2}). Потрачено: {3}.",
-                ["ReskinDone"] = "Скин применён к {0} (проп.: {1}).",
+                ["UpgradeDone"] = "Улучшено: {0}. Пропущено блоков: нехватка ресурсов — {1}, прочее — {2}. Расход: {3}.",
+                ["ReskinDone"] = "Скин изменён. Обработано блоков: {0}. Пропущено: {1}.",
                 ["WoodItem"] = "Дерево",
-                ["StoneItem"] = "Камень",
-                ["MetalItem"] = "Металл",
+                ["StoneItem"] = "Камни",
+                ["MetalItem"] = "Фрагменты металла",
                 ["HqmItem"] = "МВК"
             };
             lang.RegisterMessages(defaultRu, this, "ru");
@@ -338,7 +351,8 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string format = lang.GetMessage(key, this, player?.UserIDString);
+            string code = PlayerLanguage(player);
+            string format = lang.GetMessageByLanguage(key, this, code);
             if (string.IsNullOrEmpty(format)) return key;
             if (args == null || args.Length == 0) return format;
 
@@ -348,10 +362,9 @@ namespace Oxide.Plugins
             }
             catch (FormatException)
             {
-                string code = player != null ? lang.GetLanguage(player.UserIDString) : "en";
-                Dictionary<string, string> fallbackMap = IsChinese(player)
+                Dictionary<string, string> fallbackMap = code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
                     ? defaultZh
-                    : (!string.IsNullOrEmpty(code) && code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? defaultRu : defaultEn);
+                    : (code == "ru" ? defaultRu : defaultEn);
                 if (fallbackMap != null && fallbackMap.TryGetValue(key, out string fallback) && !string.IsNullOrEmpty(fallback))
                 {
                     try
@@ -364,10 +377,10 @@ namespace Oxide.Plugins
             }
         }
 
-        private bool IsChinese(BasePlayer player)
+        private string PlayerLanguage(BasePlayer player)
         {
-            string code = player != null ? lang.GetLanguage(player.UserIDString) : "en";
-            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            return code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code;
         }
 
         #endregion
@@ -1020,7 +1033,9 @@ namespace Oxide.Plugins
 
             bool containerGrade = state.SelectedGrade == 3;
             bool showColours = containerGrade && state.HasSelection && state.SelectedSkin == ContainerSkinId;
-            bool zh = IsChinese(player);
+            string language = PlayerLanguage(player);
+            bool zh = language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            bool ru = language == "ru";
 
             var skinList = new List<SkinOption> { new SkinOption { Id = 0UL, Name = Msg(player, "Vanilla"), NameZh = Msg(player, "Vanilla") } };
             if (settings.Skins.TryGetValue(state.SelectedGrade.ToString(CultureInfo.InvariantCulture), out List<SkinOption> cfgSkins) && cfgSkins != null)
@@ -1043,7 +1058,7 @@ namespace Oxide.Plugins
                 y += 24 + 4 * 28 + 10;
             }
             int noticeY = y;
-            int noticeH = 38;
+            int noticeH = ru ? 58 : 38;
             y += noticeH + 10;
             int action1Y = y;
             y += 36 + 8;
@@ -1092,7 +1107,8 @@ namespace Oxide.Plugins
                 bool selected = state.HasSelection && state.SelectedSkin == opt.Id;
                 string bg = selected ? UiGold : (owned ? UiBtn : UiBtnMuted);
                 string fg = selected ? UiGoldText : (owned ? UiTitle : UiMuted);
-                string label = zh && !string.IsNullOrEmpty(opt.NameZh) ? opt.NameZh : opt.Name;
+                string label = zh && !string.IsNullOrEmpty(opt.NameZh) ? opt.NameZh
+                    : (ru && !string.IsNullOrWhiteSpace(opt.NameRu) ? opt.NameRu : opt.Name);
                 if (!owned) label += "\n(" + Msg(player, "Locked") + ")";
 
                 AddTcBtn(container, PanelName, label, $"tcbatchupgrade.select {state.SelectedGrade} {opt.Id}", sx, sy, 84, skinH, bg, fg, 11);
@@ -1117,7 +1133,7 @@ namespace Oxide.Plugins
                     int col = i % 4;
                     int cx = 12 + col * 89;
                     int cy = colourY + 26 + row * 28;
-                    string label = (state.SelectedColour == c.Id ? "✓ " : string.Empty) + (zh ? c.Zh : c.En);
+                    string label = (state.SelectedColour == c.Id ? "✓ " : string.Empty) + (zh ? c.Zh : (ru ? c.Ru : c.En));
                     AddTcBtn(container, PanelName, label, "tcbatchupgrade.colour " + c.Id,
                         cx, cy, 84, 24, c.Rgba, c.LightText ? "1 1 1 1" : "0.08 0.08 0.08 1", 10);
                 }
@@ -1186,7 +1202,8 @@ namespace Oxide.Plugins
             tc = state.Cupboard;
             if (!HasAccess(player, tc, true))
             {
-                SendReply(player, Msg(player, "NoAccess"));
+                var culture = PlayerLanguage(player) == "ru" ? CultureInfo.GetCultureInfo("ru-RU") : CultureInfo.InvariantCulture;
+                SendReply(player, Msg(player, "NoAccess", settings.MaxDistanceFromCupboard.ToString("0.##", culture)));
                 CloseUi(player);
                 return false;
             }

@@ -55,7 +55,7 @@
   "NormalScientistPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab",
   "HeavyScientistPrefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab",
   "MarkerPrefab": "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab",
-  "MarkerName": "大铁球 / Dome",
+  "MarkerName": "大铁球 / Dome / Сфера",
   "HelicopterLootTier": "easy",
   "AllowUnverifiedTesting": false,
   "Schedule": {

@@ -307,7 +307,6 @@ namespace Oxide.Plugins
                 PrintError("GrowableEntity.TakeClones is unavailable; clone mode cannot run on this server build.");
             }
 
-            RegisterMessages();
             InstallHarmonyPatches();
         }
 
@@ -452,7 +451,7 @@ namespace Oxide.Plugins
             }
         }
 
-        private void RegisterMessages()
+        protected override void LoadDefaultMessages()
         {
             var en = new Dictionary<string, string>
             {
@@ -568,57 +567,58 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["NearHelpV020"] = "<color=#71d97a>/paura — Аура автофермы (1-4 м)</color>\n" +
-                    "/paura [h|c] [p] [1-4]  (h=сбор/очистка, c=клоны, p=посадка)\n" +
-                    "/paura status · /paura off  (автостоп через 30 с простоя или при смене предмета)",
-                ["Started"] = "Аура фермы вкл: {0} ({1} м).",
-                ["Status"] = "Аура фермы: {0} ({1} м, до автостопа {2} с).",
-                ["Off"] = "Аура фермы выкл ({0}).",
-                ["Manual"] = "остановлено",
+                ["NearHelpV020"] = "<color=#71d97a>/paura — автоферма рядом (1–4 м)</color>\n" +
+                    "/paura [h|c] [p] [1-4]  (h — сбор урожая и уборка сухих растений, c — клоны, p — посадка)\n" +
+                    "/paura status · /paura off  (отключается через 30 с простоя или при смене предмета)",
+                ["Started"] = "Автоферма включена: {0} (радиус {1} м).",
+                ["Status"] = "Автоферма: {0} (радиус {1} м, до отключения {2} с).",
+                ["Off"] = "Автоферма отключена ({0}).",
+                ["Manual"] = "вручную",
                 ["Idle"] = "30 с бездействия",
                 ["Tool"] = "смена предмета",
                 ["Death"] = "смерть",
                 ["Reload"] = "перезагрузка",
                 ["InvalidArgs"] = "Неверные аргументы. Введите /paura help.",
-                ["NeedSeed"] = "Возьмите в руки семя или клон для посадки.",
-                ["NeedEmptyOrSeed"] = "Возьмите семя/клон или освободите руки для сбора.",
-                ["CloneUnavailable"] = "Клонирование сейчас недоступно.",
-                ["Full"] = "Нужно минимум 4 свободных слота — ближайшие растения пропущены.",
+                ["NeedSeed"] = "Для посадки возьмите в руки семена или клон.",
+                ["NeedEmptyOrSeed"] = "Возьмите семена или клон. Для сбора оставьте руки пустыми.",
+                ["CloneUnavailable"] = "Сейчас нельзя взять клоны. Попробуйте позже.",
+                ["Full"] = "Сбор рядом приостановлен. Освободите 4 ячейки в основном инвентаре.",
                 ["Harvest"] = "сбор",
                 ["Clone"] = "клоны",
                 ["Plant"] = "посадка",
-                ["LinkHelpV021"] = "<color=#71d97a>/plink — Связка грядок на этаже</color>\n" +
-                    "/plink [h|c|p] — обработайте одно растение; связанные грядки этажа с теми же генами повторят действие.\n" +
-                    "/plink preview · /plink status · /plink off · /paura (аура рядом)\n" +
-                    "Тратит семена из инвентаря; лишнее падает под ноги. Автостоп через 30 с простоя.",
-                ["LinkOnV021"] = "PlantLink вкл ({0}). Обработайте одно растение для запуска по этажу (автостоп через 30 с).",
-                ["LinkStatusV021"] = "PlantLink: {0} | {1} | осталось {2} с.",
+                ["LinkHelpV021"] = "<color=#71d97a>/plink — грядки одного этажа</color>\n" +
+                    "/plink [h c p] — соберите урожай (h), возьмите клон (c) или посадите растение (p). " +
+                    "Действие повторится на связанных грядках этажа для растений с теми же генами.\n" +
+                    "/plink preview — охват · /plink status — режим · /plink off — выключить · /paura — автоферма рядом\n" +
+                    "Семена и клоны берутся из инвентаря. Излишки упадут под ноги. Отключение через 30 с простоя.",
+                ["LinkOnV021"] = "Грядки этажа связаны ({0}). Начните с одного растения. Отключение через 30 с простоя.",
+                ["LinkStatusV021"] = "Грядки этажа: {0} | {1} | до отключения {2} с.",
                 ["BatchActive"] = "выполняется",
                 ["BatchNone"] = "ожидание",
-                ["LinkOff"] = "PlantLink выкл ({0}).",
-                ["LinkUnavailable"] = "Режим этажа недоступен; /paura по-прежнему работает.",
-                ["LinkRecovered"] = "Восстановленная добыча сброшена под ноги: {0}.",
+                ["LinkOff"] = "Связь грядок отключена ({0}).",
+                ["LinkUnavailable"] = "Связь грядок временно недоступна. Попробуйте /paura.",
+                ["LinkRecovered"] = "Остаток прошлого сбора у вас под ногами: {0}.",
                 ["LinkArgs"] = "Использование: /plink [h c p] | preview | status | off | help",
                 ["SummaryHarvest"] = "собрано {0}",
-                ["SummaryClone"] = "клонировано {0}",
-                ["SummaryClear"] = "убрано {0}",
+                ["SummaryClone"] = "клонировано растений: {0}",
+                ["SummaryClear"] = "убрано сухих растений: {0}",
                 ["SummaryPlant"] = "посажено {0}",
                 ["SummarySkipped"] = "пропущено {0}",
-                ["SummaryRemaining"] = "пустых слотов: {0}",
-                ["SummaryDropped"] = "выпало {0}",
+                ["SummaryRemaining"] = "свободных мест: {0}",
+                ["SummaryDropped"] = "упало под ноги: {0}",
                 ["SummaryEmpty"] = "Подходящих растений нет.",
-                ["LinkPreview"] = "Связано: {0} грядок, {1} пустых слотов.",
+                ["LinkPreview"] = "Связано грядок: {0}. Свободных мест: {1}.",
                 ["FarmBusy"] = "Грядки изменились во время сканирования. Повторите.",
-                ["LinkNoFarm"] = "Наведите прицел на свою грядку на полу или фундаменте.",
-                ["LinkSummary"] = "PlantLink ({0} грядок): собрано {1}, клонов {2}, убрано {3}, посажено {4} | пропуск {5}, пусто {6} | в сумку +{7}, на пол {8}. {9}",
+                ["LinkNoFarm"] = "Наведите прицел на доступную вам грядку на полу или фундаменте.",
+                ["LinkSummary"] = "Грядок: {0} | собрано: {1}, клонировано растений: {2}, убрано сухих растений: {3}, посажено: {4} | пропущено: {5}, свободных мест: {6} | в инвентарь: +{7}, под ноги: {8}. {9}",
                 ["ModeSwitch"] = "смена режима",
                 ["SeedChanged"] = "смена предмета в руках",
-                ["NoSeeds"] = "закончились подходящие семена",
+                ["NoSeeds"] = "закончились подходящие семена или клоны",
                 ["BatchDone"] = "готово",
                 ["BatchInterrupted"] = "прервано",
                 ["AreaChanged"] = "изменился доступ или этаж",
-                ["DeliveryFailed"] = "ошибка сброса добычи; остановлено",
-                ["AreaTooLarge"] = "превышен лимит 512 грядок",
+                ["DeliveryFailed"] = "не удалось выложить добычу на землю",
+                ["AreaTooLarge"] = "превышен лимит в 512 грядок",
                 ["Creative"] = "сначала выйдите из режима бесплатного строительства"
             };
 
@@ -3103,8 +3103,12 @@ namespace Oxide.Plugins
             return string.Join(" + ", parts.ToArray());
         }
 
-        private string Text(BasePlayer player, string key) =>
-            lang.GetMessage(key, this, player.UserIDString);
+        private string Text(BasePlayer player, string key)
+        {
+            string code = lang.GetLanguage(player.UserIDString) ?? "en";
+            return lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
+        }
 
         private void Say(BasePlayer player, string key, params object[] values)
         {

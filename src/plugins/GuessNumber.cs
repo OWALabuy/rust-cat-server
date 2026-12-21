@@ -74,12 +74,12 @@ namespace Oxide.Plugins
                 new PrizeEntry { Shortname = "cloth", Amount = 300, Weight = 100, NameZh = "布", NameEn = "cloth", NameRu = "ткань" },
                 new PrizeEntry { Shortname = "lowgradefuel", Amount = 200, Weight = 100, NameZh = "低级燃料", NameEn = "low grade fuel", NameRu = "топливо низкого качества" },
                 new PrizeEntry { Shortname = "metal.fragments", Amount = 1500, Weight = 100, NameZh = "金属碎片", NameEn = "metal fragments", NameRu = "фрагменты металла" },
-                new PrizeEntry { Shortname = "ammo.rifle", Amount = 120, Weight = 80, NameZh = "5.56 子弹", NameEn = "5.56 ammo", NameRu = "патроны 5.56" },
+                new PrizeEntry { Shortname = "ammo.rifle", Amount = 120, Weight = 80, NameZh = "5.56 子弹", NameEn = "5.56 ammo", NameRu = "патроны 5,56 мм" },
                 new PrizeEntry { Shortname = "syringe.medical", Amount = 20, Weight = 120, NameZh = "医疗针", NameEn = "medical syringes", NameRu = "медицинские шприцы" },
                 new PrizeEntry { Shortname = "largemedkit", Amount = 10, Weight = 80, NameZh = "大医疗箱", NameEn = "large medkits", NameRu = "большие аптечки" },
                 new PrizeEntry { Shortname = "scrap", Amount = 500, Weight = 100, NameZh = "废料", NameEn = "scrap", NameRu = "металлолом" },
                 new PrizeEntry { Shortname = "metal.refined", Amount = 200, Weight = 70, NameZh = "高品质金属", NameEn = "high quality metal", NameRu = "металл высокого качества" },
-                new PrizeEntry { Shortname = "ammo.rocket.basic", Amount = 3, Weight = 50, NameZh = "普通火箭弹", NameEn = "rockets", NameRu = "ракеты" },
+                new PrizeEntry { Shortname = "ammo.rocket.basic", Amount = 3, Weight = 50, NameZh = "普通火箭弹", NameEn = "rockets", NameRu = "обычные ракеты" },
                 new PrizeEntry { Shortname = "ammo.rocket.hv", Amount = 7, Weight = 50, NameZh = "高速火箭弹", NameEn = "high velocity rockets", NameRu = "скоростные ракеты" },
                 new PrizeEntry { Shortname = "explosive.timed", Amount = 2, Weight = 30, NameZh = "C4", NameEn = "timed explosives", NameRu = "взрывчатка C4" },
                 new PrizeEntry { Shortname = "rocket.launcher", Amount = 1, Weight = 40, NameZh = "火箭发射器", NameEn = "rocket launcher", NameRu = "ракетница" },
@@ -179,27 +179,44 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["Open"] = "<color=#7EC8E3>[Министерство правды]</color> Проверка синхронизации мыслей: напишите в чат 1-5, чтобы угадать замысел Большого Кота. Первый угадавший получит паек; пауза {0} сек., закрытие через {1:0.#} мин.",
-                ["TooSoon"] = "Подождите {0} сек. перед следующей попыткой.",
-                ["TimedOut"] = "<color=#7EC8E3>[Министерство правды]</color> Никто не угадал мысли Большого Кота. Протокол проверки отправлен в дыру памяти.",
-                ["Cancelled"] = "<color=#7EC8E3>[Министерство правды]</color> Проверка синхронизации мыслей отменена.",
-                ["Winner"] = "<color=#7EC8E3>[Министерство правды]</color> Резидент {0} в точности прочел волю Большого Кота! Выдан паек: {1}x {2}.",
-                ["Delivered"] = "Выдано в рюкзак: {0}x {1}.",
-                ["InventoryFull"] = "Приз сохранен. Освободите место ({0} яч.) и введите /guessclaim.",
-                ["ClaimReminder"] = "<color=#7EC8E3>[Министерство правды]</color> Вас ждет невостребованный паек за синхронизацию мыслей. Введите /guessclaim.",
-                ["NoClaim"] = "Нет ожидающих выдачи призов.",
-                ["ClaimBusy"] = "Выдача уже выполняется. Попробуйте чуть позже.",
-                ["NeedsReview"] = "Выдача прервалась. Обратитесь к администрации.",
-                ["SaveFailed"] = "Не удалось сохранить запись о призе. Попробуйте снова."
+                ["Open"] = "<color=#7EC8E3>[Министерство правды]</color> Проверка единомыслия! Угадайте число Большого Кота (1–5) в общем чате. Первому угадавшему — паёк. Попытка раз в {0} с. Если {1:0.#} мин не будет зачтённых попыток, дело уйдёт в архив.",
+                ["TooSoon"] = "Следующая попытка через {0} с.",
+                ["TimedOut"] = "<color=#7EC8E3>[Министерство правды]</color> Никто не угадал, о чём думает Большой Кот. Протокол проверки отправлен в дыру памяти.",
+                ["Cancelled"] = "<color=#7EC8E3>[Министерство правды]</color> Проверка единомыслия отменена.",
+                ["Winner"] = "<color=#7EC8E3>[Министерство правды]</color> Житель {0} мыслит в точности как Большой Кот! Назначен особый паёк: {2} × {1}.",
+                ["Delivered"] = "В инвентарь добавлено: {1} × {0}.",
+                ["InventoryFull"] = "Приз сохранён. Нужно свободных ячеек: {0}. Освободите место в основном инвентаре и введите /guessclaim.",
+                ["ClaimReminder"] = "<color=#7EC8E3>[Министерство правды]</color> Вас ждёт паёк за единомыслие. Получить его можно командой /guessclaim.",
+                ["NoClaim"] = "Невостребованных призов нет.",
+                ["ClaimBusy"] = "Приз уже выдаётся. Подождите немного.",
+                ["NeedsReview"] = "Выдача прервалась. Обратитесь к администрации для проверки.",
+                ["SaveFailed"] = "Не удалось сохранить приз. Попробуйте ещё раз."
             };
             lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string format = lang.GetMessage(key, this, player?.UserIDString);
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            string format = lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
             if (string.IsNullOrEmpty(format)) return key;
-            return args == null || args.Length == 0 ? format : string.Format(CultureInfo.InvariantCulture, format, args);
+            if (args == null || args.Length == 0) return format;
+            CultureInfo culture = code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)
+                ? CultureInfo.GetCultureInfo("ru-RU")
+                : CultureInfo.InvariantCulture;
+            return string.Format(culture, format, args);
+        }
+
+        // Old configurations can lack Russian names, and a pending prize can outlive its pool entry.
+        private static readonly List<PrizeEntry> DefaultPrizeNames = DefaultPrizes();
+
+        private static string RussianPrizeFallback(string shortname, string english = null)
+        {
+            string russian = DefaultPrizeNames.Find(p => p.Shortname == shortname)?.NameRu;
+            if (!string.IsNullOrWhiteSpace(russian)) return russian;
+            if (!string.IsNullOrWhiteSpace(english)) return english;
+            return ItemManager.FindItemDefinition(shortname)?.displayName?.english ?? "приз";
         }
 
         private string PrizeName(BasePlayer player, PrizeEntry prize)
@@ -207,7 +224,9 @@ namespace Oxide.Plugins
             string code = player != null ? lang.GetLanguage(player.UserIDString) : "zh-CN";
             if (!string.IsNullOrEmpty(code) && code.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
             {
-                return !string.IsNullOrEmpty(prize.NameRu) ? prize.NameRu : (!string.IsNullOrEmpty(prize.NameEn) ? prize.NameEn : prize.Shortname);
+                return !string.IsNullOrWhiteSpace(prize.NameRu)
+                    ? prize.NameRu
+                    : RussianPrizeFallback(prize.Shortname, prize.NameEn);
             }
             if (!string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
             {
@@ -225,7 +244,10 @@ namespace Oxide.Plugins
                     if (p.Shortname == shortname) return PrizeName(player, p);
                 }
             }
-            return shortname;
+            string language = player == null ? null : lang.GetLanguage(player.UserIDString);
+            return language?.StartsWith("ru", StringComparison.OrdinalIgnoreCase) == true
+                ? RussianPrizeFallback(shortname)
+                : shortname;
         }
 
         #endregion

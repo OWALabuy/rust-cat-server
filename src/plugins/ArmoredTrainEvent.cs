@@ -532,23 +532,23 @@ namespace Oxide.Plugins
                 ["Tier.elite"] = "Элитный",
                 ["Tier.heavy"] = "Тяжёлый",
                 ["Tier.hell"] = "Адский",
-                ["PreAnnounce"] = "<color=#F28C52>[Министерство мира]</color> Железнодорожная тревога: незаконный бронепоезд [{0}] выйдет на наземные пути через {1} мин. Подготовьте тяжёлое вооружение.",
-                ["PatrolStarted"] = "<color=#F28C52>[Министерство мира]</color> Бронепоезд [{0}] на путях! Уничтожьте всю охрану, турели и эскорт, чтобы захватить {1} запертых ящиков.",
-                ["Claimed"] = "<color=#F28C52>[Министерство мира]</color> Бронепоезд [{0}] перехвачен! В радиусе {1} м введена зона военного положения; отсутствие более {2} мин. аннулирует право захвата.",
-                ["Released"] = "<color=#F28C52>[Министерство мира]</color> Оцепление бронепоезда [{0}] снято — уцелевший экипаж снова в пути; весь прогресс зачистки сохранён.",
-                ["Cleared"] = "<color=#F28C52>[Министерство мира]</color> Победа: бронепоезд [{0}] полностью умиротворён! У авангарда есть {1} мин., чтобы забрать {2} запертых ящиков.",
+                ["PreAnnounce"] = "<color=#F28C52>[Министерство мира]</color> Железнодорожная тревога! Через {1} мин на наземные пути выйдет незаконный бронепоезд [{0}]. Подготовьте тяжёлое вооружение.",
+                ["PatrolStarted"] = "<color=#F28C52>[Министерство мира]</color> На железную дорогу комплекса прорвался бронепоезд [{0}]! Уничтожьте охрану, турели и эскорт. Основных ящиков к изъятию: {1}.",
+                ["Claimed"] = "<color=#F28C52>[Министерство мира]</color> Бронепоезд [{0}] остановлен! В радиусе {1} м введено военное положение. Если вся команда покинет зону на {2} мин, поезд снова будет доступен всем.",
+                ["Released"] = "<color=#F28C52>[Министерство мира]</color> Оцепление снято. Бронепоезд [{0}] снова в пути. Потери личного состава и техники восполнению не подлежат.",
+                ["Cleared"] = "<color=#F28C52>[Министерство мира]</color> Победа! Бронепоезд [{0}] полностью умиротворён. Команде отводится {1} мин на изъятие трофеев. Открыто основных ящиков: {2}.",
                 ["Ended"] = "<color=#F28C52>[Министерство мира]</color> Сводка по бронепоезду [{0}] сдана в архив: {1}.",
                 ["EndWipe"] = "вайп карты",
-                ["EndUnload"] = "перезагрузка плагина",
-                ["EndAdmin"] = "остановлено администрацией",
-                ["EndSpawnFail"] = "сбой спавна поезда",
-                ["EndMissingCar"] = "недостающий вагон",
-                ["EndCouplingFail"] = "сбой сцепки вагонов",
-                ["EndDeckFail"] = "сбой спавна охраны или ящиков на платформе",
-                ["EndAiTimeout"] = "тайм-аут подготовки ИИ охраны",
-                ["EndInterrupted"] = "нарушение состава поезда",
+                ["EndUnload"] = "перезапуск события",
+                ["EndAdmin"] = "операцию прекратила администрация",
+                ["EndSpawnFail"] = "не удалось сформировать состав",
+                ["EndMissingCar"] = "пропал вагон",
+                ["EndCouplingFail"] = "не удалось сцепить вагоны",
+                ["EndDeckFail"] = "не удалось разместить охрану или ящики на платформе",
+                ["EndAiTimeout"] = "охрана не заступила на пост в срок",
+                ["EndInterrupted"] = "состав снят с маршрута из-за неисправности",
                 ["EndPatrolCap"] = "истекло время патруля",
-                ["EndLootDone"] = "время сбора лута истекло",
+                ["EndLootDone"] = "срок изъятия трофеев истёк",
                 ["EndOffTrack"] = "сход поезда с рельсов",
                 ["EndBlocked"] = "пути впереди заблокированы"
             };
@@ -557,7 +557,9 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string fmt = lang.GetMessage(key, this, player?.UserIDString);
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            string fmt = lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 
@@ -3253,25 +3255,27 @@ namespace Oxide.Plugins
             switch (run.Phase)
             {
                 case TrainPhase.Forming:
-                    state = "编组中";
+                    state = "编组中 / Сборка";
                     break;
                 case TrainPhase.Patrol:
-                    state = "巡逻·可认领";
+                    state = "巡逻·可认领 / Свободен";
                     break;
                 case TrainPhase.Combat:
                     int remaining = run.AliveEnemies.Count + (run.BossIds.Count - run.DefeatedBossIds.Count);
-                    state = $"已认领交战·剩余{remaining}";
+                    state = $"已认领交战·剩余 / Бой, врагов: {remaining}";
                     break;
                 case TrainPhase.Looting:
                     int mins = Mathf.Max(1, Mathf.CeilToInt((run.LootUntilRealtime - Time.realtimeSinceStartup) / 60f));
-                    state = $"搜刮 {mins}分钟";
+                    state = $"搜刮 / Лут: {mins} 分钟/мин";
                     break;
                 default:
                     state = run.Phase.ToString();
                     break;
             }
 
-            return $"[{run.Tier.Name}]装甲列车 / Train | {state}";
+            // A native map marker has one label shared by all clients.
+            string tierRu = lang.GetMessageByLanguage("Tier." + run.TierKey, this, "ru");
+            return $"[{run.Tier.Name}]装甲列车 / Train / {tierRu} бронепоезд | {state}";
         }
 
         private static Vector3 GetTrainCenter(ActiveTrain run)

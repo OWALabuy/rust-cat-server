@@ -134,8 +134,8 @@ def prepare(config: dict, overlay: dict) -> dict:
             "EnableNPC": False, "NPCId": "", "NpcIds": [], "Items": row["items"] + extra,
         })
         categories[row["key"]] = category
-        # GUIShop sends DisplayName as the transaction key. Keep catalog keys
-        # stable; RustTranslationAPI handles player-facing item translations.
+        # Keep the V1 display names for compatibility. GUIShop now sends catalog
+        # keys in transactions and localizes player-facing captions separately.
         for key in row["items"]:
             item = catalog[key]
             if item["DisplayName"] != key and item.get("CraftAsDisplayName"):

@@ -9,6 +9,7 @@
     "Amount": 500,
     "Chinese name": "废料",
     "English name": "scrap",
+    "Russian name": "Металлолом",
     "Weight out of 1000 (draw only)": 0,
     "HeliChallenge tier (empty for ordinary item)": ""
   },
@@ -17,6 +18,7 @@
     "Amount": 10000,
     "Chinese name": "木炭",
     "English name": "charcoal",
+    "Russian name": "Древесный уголь",
     "Weight out of 1000 (draw only)": 0,
     "HeliChallenge tier (empty for ordinary item)": ""
   },
@@ -25,6 +27,7 @@
     "Amount": 1,
     "Chinese name": "简单武直烟",
     "English name": "easy heli signal",
+    "Russian name": "Сигнал вертолёта [Лёгкий]",
     "Weight out of 1000 (draw only)": 0,
     "HeliChallenge tier (empty for ordinary item)": "easy"
   },
@@ -34,6 +37,7 @@
       "Amount": 500,
       "Chinese name": "布",
       "English name": "cloth",
+      "Russian name": "Ткань",
       "Weight out of 1000 (draw only)": 350,
       "HeliChallenge tier (empty for ordinary item)": ""
     },
@@ -42,6 +46,7 @@
       "Amount": 300,
       "Chinese name": "低级燃料",
       "English name": "low grade fuel",
+      "Russian name": "Топливо (ТНК)",
       "Weight out of 1000 (draw only)": 250,
       "HeliChallenge tier (empty for ordinary item)": ""
     },
@@ -50,6 +55,7 @@
       "Amount": 1500,
       "Chinese name": "金属碎片",
       "English name": "metal fragments",
+      "Russian name": "Фрагменты металла",
       "Weight out of 1000 (draw only)": 200,
       "HeliChallenge tier (empty for ordinary item)": ""
     },
@@ -58,6 +64,7 @@
       "Amount": 1000,
       "Chinese name": "废料",
       "English name": "scrap",
+      "Russian name": "Металлолом",
       "Weight out of 1000 (draw only)": 120,
       "HeliChallenge tier (empty for ordinary item)": ""
     },
@@ -66,6 +73,7 @@
       "Amount": 10,
       "Chinese name": "医疗针",
       "English name": "medical syringes",
+      "Russian name": "Мед. шприц",
       "Weight out of 1000 (draw only)": 70,
       "HeliChallenge tier (empty for ordinary item)": ""
     },
@@ -74,6 +82,7 @@
       "Amount": 150,
       "Chinese name": "猫币",
       "English name": "cat coins",
+      "Russian name": "Котокоины",
       "Weight out of 1000 (draw only)": 10,
       "HeliChallenge tier (empty for ordinary item)": ""
     }
@@ -84,6 +93,7 @@
       "Amount": 5000,
       "Chinese name": "木头",
       "English name": "wood",
+      "Russian name": "Дерево",
       "Weight out of 1000 (draw only)": 0,
       "HeliChallenge tier (empty for ordinary item)": ""
     },
@@ -92,6 +102,7 @@
       "Amount": 5000,
       "Chinese name": "石头",
       "English name": "stones",
+      "Russian name": "Камни",
       "Weight out of 1000 (draw only)": 0,
       "HeliChallenge tier (empty for ordinary item)": ""
     },
@@ -100,6 +111,7 @@
       "Amount": 3000,
       "Chinese name": "金属碎片",
       "English name": "metal fragments",
+      "Russian name": "Фрагменты металла",
       "Weight out of 1000 (draw only)": 0,
       "HeliChallenge tier (empty for ordinary item)": ""
     }
@@ -113,6 +125,7 @@
           "Amount": 300,
           "Chinese name": "废料",
           "English name": "scrap",
+          "Russian name": "Металлолом",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -121,6 +134,7 @@
           "Amount": 500,
           "Chinese name": "布",
           "English name": "cloth",
+          "Russian name": "Ткань",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         }
@@ -134,6 +148,7 @@
           "Amount": 300,
           "Chinese name": "低级燃料",
           "English name": "low grade fuel",
+          "Russian name": "Топливо (ТНК)",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -142,6 +157,7 @@
           "Amount": 5,
           "Chinese name": "医疗针",
           "English name": "medical syringes",
+          "Russian name": "Мед. шприц",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -150,6 +166,7 @@
           "Amount": 50,
           "Chinese name": "高品质金属",
           "English name": "high quality metal",
+          "Russian name": "МВК",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         }
@@ -163,6 +180,7 @@
           "Amount": 15,
           "Chinese name": "炸药包",
           "English name": "satchel charges",
+          "Russian name": "Связка бобовых гранат",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -171,6 +189,7 @@
           "Amount": 1000,
           "Chinese name": "硫磺",
           "English name": "sulfur",
+          "Russian name": "Сера",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         }
@@ -184,6 +203,7 @@
           "Amount": 1,
           "Chinese name": "火箭发射器",
           "English name": "rocket launcher",
+          "Russian name": "Ракетница",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -192,6 +212,7 @@
           "Amount": 4,
           "Chinese name": "普通火箭弹",
           "English name": "rockets",
+          "Russian name": "Ракета",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -200,6 +221,7 @@
           "Amount": 400,
           "Chinese name": "废料",
           "English name": "scrap",
+          "Russian name": "Металлолом",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         }
@@ -213,6 +235,7 @@
           "Amount": 5000,
           "Chinese name": "木炭",
           "English name": "charcoal",
+          "Russian name": "Древесный уголь",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -221,6 +244,7 @@
           "Amount": 240,
           "Chinese name": "5.56 弹药",
           "English name": "5.56 ammo",
+          "Russian name": "Патроны 5,56 мм",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -229,6 +253,7 @@
           "Amount": 10,
           "Chinese name": "医疗针",
           "English name": "medical syringes",
+          "Russian name": "Мед. шприц",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -237,6 +262,7 @@
           "Amount": 100,
           "Chinese name": "高品质金属",
           "English name": "high quality metal",
+          "Russian name": "МВК",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         }
@@ -250,6 +276,7 @@
           "Amount": 10,
           "Chinese name": "高速火箭弹",
           "English name": "high velocity rockets",
+          "Russian name": "Скоростная ракета",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -258,6 +285,7 @@
           "Amount": 4,
           "Chinese name": "普通火箭弹",
           "English name": "rockets",
+          "Russian name": "Ракета",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -266,6 +294,7 @@
           "Amount": 300,
           "Chinese name": "低级燃料",
           "English name": "low grade fuel",
+          "Russian name": "Топливо (ТНК)",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         }
@@ -279,6 +308,7 @@
           "Amount": 128,
           "Chinese name": "爆炸 5.56 弹",
           "English name": "explosive 5.56 ammo",
+          "Russian name": "Разрывные 5,56 мм",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -287,6 +317,7 @@
           "Amount": 1500,
           "Chinese name": "硫磺",
           "English name": "sulfur",
+          "Russian name": "Сера",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -295,6 +326,7 @@
           "Amount": 500,
           "Chinese name": "废料",
           "English name": "scrap",
+          "Russian name": "Металлолом",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         }
@@ -308,6 +340,7 @@
           "Amount": 4,
           "Chinese name": "C4",
           "English name": "C4",
+          "Russian name": "C4",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -316,6 +349,7 @@
           "Amount": 4,
           "Chinese name": "普通火箭弹",
           "English name": "rockets",
+          "Russian name": "Ракета",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         },
@@ -324,6 +358,7 @@
           "Amount": 150,
           "Chinese name": "高品质金属",
           "English name": "high quality metal",
+          "Russian name": "МВК",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
         }
@@ -362,6 +397,12 @@
           "summary": "Christmas limited gift (once per account)",
           "body": "[ MINISTRY OF PLENTY NOTICE ]\nWinter frost will not slow facility output, yet Big Cat mercifully authorizes one lighted tree per home.\nAvailable Dec 22-28 (UTC+8, once per account): vanilla tree set, 60 Cat Coins, and 2 draw tickets.\nMerry Christmas—keep your furnaces burning bright.",
           "claim": "Claim Holiday Drop"
+        },
+        "ru": {
+          "title": "Рождественский паёк Министерства изобилия",
+          "summary": "Подарок к Рождеству · один раз на аккаунт",
+          "body": "[Праздничное постановление Министерства изобилия]\nМороз не повод снижать выработку. Впрочем, Большой Кот милостиво разрешил каждому посадить у дома ёлку с гирляндой.\nС 22 по 28 декабря (UTC+8) один раз на аккаунт выдаются ёлка, гирлянда, звезда, 60 Котокоинов и 2 лотерейных билета.\nС Рождеством! Пусть печи не гаснут, а ящики ломятся от добра.",
+          "claim": "Получить праздничный паёк"
         }
       },
       "rewards": {
@@ -372,6 +413,7 @@
             "Amount": 1,
             "Chinese name": "圣诞树",
             "English name": "christmas tree",
+            "Russian name": "Ёлка",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
@@ -380,6 +422,7 @@
             "Amount": 1,
             "Chinese name": "圣诞树彩灯",
             "English name": "tree lights",
+            "Russian name": "Гирлянда",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
@@ -388,6 +431,7 @@
             "Amount": 1,
             "Chinese name": "树顶星星",
             "English name": "star tree topper",
+            "Russian name": "Звезда на ёлку",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           }
@@ -432,6 +476,12 @@
           "summary": "New Year limited gift (once per account)",
           "body": "[ MINISTRY OF TRUTH NOTICE ]\nPer official records, last year never existed. In the new year, Big Cat will continue watching every tree you chop and every rocket you fire.\nAvailable Dec 31-Jan 5 (UTC+8, once per account): 4 rockets, rich apple pies, pure scrap tea, 80 Cat Coins, and 2 draw tickets.\nHappy New Year—may every crate roll gold.",
           "claim": "Claim New Year Drop"
+        },
+        "ru": {
+          "title": "Новый год · Сверка календаря Министерством правды",
+          "summary": "Новогодний подарок · один раз на аккаунт",
+          "body": "[Извещение Министерства правды]\nПроверкой установлено, что прошлого года никогда не было. В новом году Большой Кот по-прежнему лично проследит за каждым срубленным вами деревом и каждой выпущенной ракетой.\nС 31 декабря по 5 января (UTC+8) один раз на аккаунт полагаются 4 ракеты к салюту, 2 горячих яблочных пирога, чистый чай на металлолом, 80 Котокоинов и 2 лотерейных билета.\nС Новым годом! Пусть в каждом ящике вас ждёт редкий лут.",
+          "claim": "Получить новогодний подарок"
         }
       },
       "rewards": {
@@ -442,6 +492,7 @@
             "Amount": 4,
             "Chinese name": "普通火箭弹",
             "English name": "rockets",
+            "Russian name": "Ракета",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
@@ -450,6 +501,7 @@
             "Amount": 2,
             "Chinese name": "豪华苹果派",
             "English name": "rich apple pie",
+            "Russian name": "Сытный яблочный пирог",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
@@ -458,6 +510,7 @@
             "Amount": 1,
             "Chinese name": "至纯废料茶",
             "English name": "pure scrap tea",
+            "Russian name": "Чистый чай на металлолом",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           }
@@ -502,6 +555,12 @@
           "summary": "Spring Festival gift (once per account)",
           "body": "[ MINISTRY OF PLENTY SPECIAL ]\nQuotas are suspended for the New Year—collect your red envelope from Big Cat first.\nAvailable Feb 4-14, 2027 (UTC+8, once per account): 120 Cat Coins, Medium Heli Signal, 2 C4 firecrackers, pure ore teas, and 3 draw tickets.\nHappy Lunar New Year—may every crate drop an M249.",
           "claim": "Claim Red Envelope"
+        },
+        "ru": {
+          "title": "Лунный Новый год · Красный конверт от Большого Кота",
+          "summary": "Праздничный подарок · один раз на аккаунт",
+          "body": "[Особое распоряжение Министерства изобилия]\nПлан перевыполните потом. Сначала получите красный конверт от Большого Кота!\nС 4 по 14 февраля 2027 года (UTC+8) один раз на аккаунт выдаются 120 Котокоинов, сигнал вертолёта [Средний] для праздничного салюта, 2 хлопушки C4, 2 порции чистого рудного чая и 3 лотерейных билета.\nС Лунным Новым годом! Под грохот петард зачистите нефтевышку. Пусть в каждом ящике будет по M249!",
+          "claim": "Забрать красный конверт"
         }
       },
       "rewards": {
@@ -512,6 +571,7 @@
             "Amount": 1,
             "Chinese name": "中等武直烟",
             "English name": "medium heli signal",
+            "Russian name": "Сигнал вертолёта [Средний]",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": "medium"
           },
@@ -520,6 +580,7 @@
             "Amount": 2,
             "Chinese name": "定时炸药 C4",
             "English name": "timed explosive charge",
+            "Russian name": "C4",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
@@ -528,6 +589,7 @@
             "Amount": 2,
             "Chinese name": "至纯矿茶",
             "English name": "pure ore tea",
+            "Russian name": "Чистый рудный чай",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           }
@@ -572,6 +634,12 @@
           "summary": "Annual anniversary gift (once per account)",
           "body": "[ FOUR MINISTRIES JOINT CELEBRATION ]\nAnother smooth year online since our Sep 22 founding.\nRise, applaud, and claim your annual dividend (Sep 20-27 UTC+8, once per account): 150 Cat Coins, Hard Heli Signal, Pookie Bear, pure max health teas, and 3 draw tickets.\nThank you for flying with CatServer PvE.",
           "claim": "Claim Anniversary Gift"
+        },
+        "ru": {
+          "title": "Годовщина сервера · День правления Большого Кота",
+          "summary": "Подарок к 22 сентября · один раз на аккаунт",
+          "body": "[Совместное обращение четырёх министерств]\nСо дня основания комплекса 22 сентября минул ещё один благополучный год бесперебойной работы сервера!\nВсем жителям встать, аплодировать и получить дивиденды за год правления. С 20 по 27 сентября (UTC+8) один раз на аккаунт выдаются 150 Котокоинов, сигнал вертолёта [Сложный], плюшевый мишка, 2 порции чистого чая на макс. HP и 3 лотерейных билета.\nСпасибо, что вы с нами. Долгих лет серверу и приятного аппетита каждому из вас!",
+          "claim": "Получить дивиденды"
         }
       },
       "rewards": {
@@ -582,6 +650,7 @@
             "Amount": 1,
             "Chinese name": "困难武直烟",
             "English name": "hard heli signal",
+            "Russian name": "Сигнал вертолёта [Сложный]",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": "hard"
           },
@@ -590,6 +659,7 @@
             "Amount": 1,
             "Chinese name": "泰迪小熊",
             "English name": "pookie bear",
+            "Russian name": "Плюшевый мишка",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
@@ -598,6 +668,7 @@
             "Amount": 2,
             "Chinese name": "至纯生命上限茶",
             "English name": "pure max health tea",
+            "Russian name": "Чистый чай на макс. HP",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           }
@@ -642,6 +713,12 @@
           "summary": "Halloween pumpkin gift (once per account)",
           "body": "[ MINISTRY OF LOVE DECREE ]\nBig Cat's reign is eternal—gravestones, skulls, and gloomy decor are strictly banned on facility grounds.\nCelebrate Pumpkin Mascot Week Oct 29-Nov 3 (UTC+8, once per account): 60 Cat Coins, Happy Jack O Lanterns, 30 mascot pumpkins, rich pumpkin pies, and 2 draw tickets.\nNo tricks, just pumpkins and scientists.",
           "claim": "Claim Pumpkin Drop"
+        },
+        "ru": {
+          "title": "Праздник тыквы · День почитания талисмана",
+          "summary": "Подарок к Хеллоуину · один раз на аккаунт",
+          "body": "[Особый запрет Министерства любви]\nБольшой Кот будет править вечно и в добром здравии. Надгробия, черепа и прочие дурные приметы на территорию комплекса не допускать!\nС 29 октября по 3 ноября (UTC+8) весь остров чествует тыкву — наш талисман. На аккаунт один раз выдаются 60 Котокоинов, 2 улыбающихся тыквенных фонаря, 30 тыкв, 2 сытных тыквенных пирога и 2 лотерейных билета.\nСладость или учёным гадость! Улыбайтесь, товарищи!",
+          "claim": "Получить тыквенный паёк"
         }
       },
       "rewards": {
@@ -652,6 +729,7 @@
             "Amount": 2,
             "Chinese name": "笑脸南瓜灯",
             "English name": "happy jack o lantern",
+            "Russian name": "Весёлый тыквенный фонарь",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
@@ -660,6 +738,7 @@
             "Amount": 30,
             "Chinese name": "南瓜",
             "English name": "pumpkin",
+            "Russian name": "Тыква",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
@@ -668,6 +747,7 @@
             "Amount": 2,
             "Chinese name": "豪华南瓜派",
             "English name": "rich pumpkin pie",
+            "Russian name": "Сытный тыквенный пирог",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           }
@@ -712,6 +792,12 @@
           "summary": "Permanent facility commemorative payout",
           "body": "[ SYSTEM ARCHIVE NOTICE ]\nThe legacy family service previously scheduled for shutdown over stomach and esophagus failures has long since timed out.\nNo log audit required. No restart planned. Its ports are permanently closed, and all freed resources go straight back into living well.\nSome futures look bright; some guts didn't. With the cleanup complete, this payout is now permanent (once per wipe).\nStay healthy, eat well, and may your own servers stay online.",
           "claim": "Claim Payout"
+        },
+        "ru": {
+          "title": "Дело переварено · Старая служба сдана в архив",
+          "summary": "Памятная выплата жителям комплекса · раз за вайп",
+          "body": "[Уведомление о сдаче в архив]\nРодственная служба, ранее поставленная на отключение из-за сбоя узлов «Желудок» и «Пищевод», давно и в полном соответствии с графиком перестала отвечать.\nВладельцу сервера можно не проверять журналы и не пытаться её перезапустить. Порты закрыты навсегда. Все освободившиеся ресурсы направлены на то, чтобы хорошо жить уже сейчас.\nУ кого-то желудок не выдержал. У кого-то впереди целая жизнь. Дело закрыто, а разовая компенсация стала постоянной выплатой — раз за вайп.\nКрепкого здоровья, приятного аппетита и бесперебойной работы вашего собственного сервера!",
+          "claim": "Получить компенсацию"
         }
       },
       "rewards": {
@@ -722,6 +808,7 @@
             "Amount": 20,
             "Chinese name": "南瓜",
             "English name": "pumpkin",
+            "Russian name": "Тыква",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
@@ -730,6 +817,7 @@
             "Amount": 2,
             "Chinese name": "南瓜派",
             "English name": "pumpkin pie",
+            "Russian name": "Тыквенный пирог",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           },
@@ -738,6 +826,7 @@
             "Amount": 2,
             "Chinese name": "高级生命上限茶",
             "English name": "advanced max health tea",
+            "Russian name": "Улучшенный чай на макс. HP",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
           }

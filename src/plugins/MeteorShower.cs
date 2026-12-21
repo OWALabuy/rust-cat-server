@@ -50,6 +50,7 @@ namespace Oxide.Plugins
 
         private static readonly string[] MineralKeys = { "stone", "metal", "sulfur", "hqm" };
         private static readonly int[] ValidWidths = { 10, 20, 30 };
+        private static readonly NumberFormatInfo RussianNumbers = new NumberFormatInfo { NumberGroupSeparator = " " };
 
         private static readonly FieldInfo TerrainRoadsField = AccessTools.Field(typeof(TerrainPath), "Roads");
         private static readonly FieldInfo TerrainRailsField = AccessTools.Field(typeof(TerrainPath), "Rails");
@@ -114,7 +115,7 @@ namespace Oxide.Plugins
             public bool ShowLarge = true;
             public float Radius = 0.18f;
             public float Alpha = 0.65f;
-            public string LabelLanguage = "bilingual";
+            public string LabelLanguage = "trilingual";
             public string LargeColorHex = "#FF8C1A";
             public string SmallMediumColorHex = "#33BFFF";
             public string OutlineHex = "#000000";
@@ -431,7 +432,7 @@ namespace Oxide.Plugins
             if (settings.MapMarkers == null) settings.MapMarkers = new MapMarkersConfig();
             settings.MapMarkers.Radius = Mathf.Clamp(settings.MapMarkers.Radius, 0.01f, 2f);
             settings.MapMarkers.Alpha = Mathf.Clamp01(settings.MapMarkers.Alpha);
-            if (string.IsNullOrEmpty(settings.MapMarkers.LabelLanguage)) settings.MapMarkers.LabelLanguage = "bilingual";
+            if (string.IsNullOrWhiteSpace(settings.MapMarkers.LabelLanguage)) settings.MapMarkers.LabelLanguage = "trilingual";
             if (string.IsNullOrEmpty(settings.MapMarkers.LargeColorHex)) settings.MapMarkers.LargeColorHex = "#FF8C1A";
             if (string.IsNullOrEmpty(settings.MapMarkers.SmallMediumColorHex)) settings.MapMarkers.SmallMediumColorHex = "#33BFFF";
             if (string.IsNullOrEmpty(settings.MapMarkers.OutlineHex)) settings.MapMarkers.OutlineHex = "#000000";
@@ -529,6 +530,7 @@ namespace Oxide.Plugins
                 ["Mineral.sulfur"] = "sulfur ore",
                 ["Mineral.hqm"] = "HQM ore",
                 ["MineralPowderName"] = "Mineral Powder",
+                ["HudMetal"] = "metal ore",
 
                 ["HudHeader"] = "[MiniPlenty] {0} {1} · {2}m",
                 ["HudStateOpen"] = "Open {0}%",
@@ -596,6 +598,7 @@ namespace Oxide.Plugins
                 ["Mineral.sulfur"] = "硫磺矿",
                 ["Mineral.hqm"] = "高金矿",
                 ["MineralPowderName"] = "矿物粉末",
+                ["HudMetal"] = "铁矿",
 
                 ["HudHeader"] = "[富裕部] {0}{1} · {2}米",
                 ["HudStateOpen"] = "可采 {0}%",
@@ -623,69 +626,70 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["IncomingWarning"] = "<color=#F5C97A>[Министерство изобилия]</color> Производственное уведомление: орбитальные пайковые метеориты прибудут через ~{0} мин (руда и порошок для пилюль). Для крупных жил требуется C4; не задавайте вопросов об их происхождении.",
-                ["WaveLanded"] = "<color=#F5C97A>[Министерство изобилия]</color> Приземлилось орбитальных пайковых метеоритов: {0} (средних/крупных отмечено на карте: {1}). Своевременно получите свою норму.",
-                ["WaveLandedUnmarked"] = "<color=#F5C97A>[Министерство изобилия]</color> В дикой местности приземлилось орбитальных пайковых метеоритов: {0}. Своевременно получите свою норму.",
+                ["IncomingWarning"] = "<color=#F5C97A>[Министерство изобилия]</color> Радостная весть с орбиты! Примерно через {0} мин выпадут метеориты с рудой и минеральным порошком. Крупные пайки вскрывать только C4. Вопросы о происхождении пайков не предусмотрены.",
+                ["WaveLanded"] = "<color=#F5C97A>[Министерство изобилия]</color> Орбитальная доставка завершена. Метеоритов прибыло: {0}. На карте отмечено: {1}. Просьба явиться и расписаться в получении пайка.",
+                ["WaveLandedUnmarked"] = "<color=#F5C97A>[Министерство изобилия]</color> Орбитальная доставка завершена. Метеоритов прибыло: {0}. Разыщите свой паёк в глуши и распишитесь в получении.",
                 ["Postponed"] = "<color=#F5C97A>[Министерство изобилия]</color> Орбитальный сброс пайков отложен — недостаточно свободных площадок.",
 
-                ["C4ReservedBatch"] = "<color=#F5C97A>[Министерство изобилия]</color> Учтено C4 ({0} шт.): бронь {1} ед. ({2}) — {3}.",
-                ["C4ReservedBatchDry"] = "<color=#F5C97A>[Министерство изобилия]</color> Предпросмотр: учтено C4 ({0} шт.) на {1} ед. ({2}; {3}, без выдачи).",
-                ["C4BlastBatch"] = "<color=#F5C97A>[Министерство изобилия]</color> Подрыв оформлен ({0} C4): +{1} ({2}; {3}).",
-                ["C4BlastBatchPowder"] = "<color=#F5C97A>[Министерство изобилия]</color> Подрыв оформлен ({0} C4): +{1} ({2}), +{3} мин. порошка ({4}).",
-                ["C4BlastBatchDry"] = "<color=#F5C97A>[Министерство изобилия]</color> Предпросмотр ({0} C4): расчёт +{1} ({2}; {3}).",
+                ["C4ReservedBatch"] = "<color=#F5C97A>[Министерство изобилия]</color> Учтено зарядов C4: {0}. В резерве: {2} — {1} ед. ({3}).",
+                ["C4ReservedBatchDry"] = "<color=#F5C97A>[Министерство изобилия]</color> Пробный расчёт. Зарядов C4: {0}. Условный резерв: {2} — {1} ед. ({3}).",
+                ["C4BlastBatch"] = "<color=#F5C97A>[Министерство изобилия]</color> Подрыв оформлен (C4 ×{0}). Начислено: {2} +{1} ({3}).",
+                ["C4BlastBatchPowder"] = "<color=#F5C97A>[Министерство изобилия]</color> Подрыв оформлен (C4 ×{0}). Начислено: {2} +{1}, минеральный порошок +{3} ({4}).",
+                ["C4BlastBatchDry"] = "<color=#F5C97A>[Министерство изобилия]</color> Пробный расчёт (C4 ×{0}): {2} +{1} ({3}).",
 
                 ["StatusOpen"] = "доступно {0}",
-                ["StatusQuotaFull"] = "норма полностью в брони",
-                ["StatusCompleted"] = "норма выбрана",
+                ["StatusQuotaFull"] = "всё в резерве",
+                ["StatusCompleted"] = "запас исчерпан",
 
-                ["C4RefundFull"] = "<color=#F5C97A>[Министерство изобилия]</color> Норма заполнена — лишние C4 ({0} шт.) возвращены вам.",
-                ["C4RefundUnavailable"] = "<color=#F5C97A>[Министерство изобилия]</color> Пайковая жила недоступна — C4 ({0} шт.) возвращены вам.",
-                ["C4RefundPowder"] = "<color=#F5C97A>[Министерство изобилия]</color> Служба порошка недоступна — C4 ({0} шт.) возвращены вам.",
-                ["C4RefundCleared"] = "<color=#F5C97A>[Министерство изобилия]</color> Предыдущая партия пайков отозвана — неизрасходованные C4 ({0} шт.) возвращены вам.",
-                ["RefundDry"] = "<color=#F5C97A>[Министерство изобилия]</color> Предпросмотр: C4 отменена (тестовый возврат).",
+                ["C4RefundFull"] = "<color=#F5C97A>[Министерство изобилия]</color> Свободной квоты не осталось. Возвращено лишних зарядов C4: {0}.",
+                ["C4RefundUnavailable"] = "<color=#F5C97A>[Министерство изобилия]</color> Метеорит недоступен. Возвращено зарядов C4: {0}.",
+                ["C4RefundPowder"] = "<color=#F5C97A>[Министерство изобилия]</color> Выдача минерального порошка приостановлена. Возвращено зарядов C4: {0}.",
+                ["C4RefundCleared"] = "<color=#F5C97A>[Министерство изобилия]</color> Предыдущая партия пайков отозвана. Возвращено неизрасходованных зарядов C4: {0}.",
+                ["RefundDry"] = "<color=#F5C97A>[Министерство изобилия]</color> Подрыв отменён. В тестовом режиме возврат C4 только на бумаге.",
 
-                ["ToolTooWeak"] = "<color=#F5C97A>[Министерство изобилия]</color> Оболочка крупного пайка слишком толста для ручного инструмента — используйте C4 для одобренного подрыва (~{0} C4 на всю жилу).",
-                ["WrongTool"] = "<color=#F5C97A>[Министерство изобилия]</color> Для получения пайков используйте кирку, отбойный молоток или C4; прочие инструменты не утверждены.",
-                ["QuotaReserved"] = "<color=#F5C97A>[Министерство изобилия]</color> Остаток нормы полностью забронирован зарядами C4 — ожидайте подрыва.",
-                ["PowderUnavailable"] = "<color=#F5C97A>[Министерство изобилия]</color> Служба порошка Отдела наук о жизни не в сети; эта жила временно приостановлена.",
+                ["ToolTooWeak"] = "<color=#F5C97A>[Министерство изобилия]</color> Оболочка крупного пайка не поддаётся обычным инструментам. Для вскрытия утверждена только C4 (на весь метеорит — около {0} шт.).",
+                ["WrongTool"] = "<color=#F5C97A>[Министерство изобилия]</color> Распишитесь в получении пайка киркой, отбойным молотком или C4. Прочие инструменты не утверждены.",
+                ["QuotaReserved"] = "<color=#F5C97A>[Министерство изобилия]</color> Весь остаток зарезервирован под C4. Ожидайте подрыва.",
+                ["PowderUnavailable"] = "<color=#F5C97A>[Министерство изобилия]</color> Отдел биологических наук временно не выдаёт порошок. Добыча на этом метеорите приостановлена.",
                 ["BagFullDropped"] = "<color=#F5C97A>[Министерство изобилия]</color> Инвентарь полон — излишки пайка сложены у ваших ног. Не бросайте имущество комплекса.",
 
-                ["NodeCompletedCrate"] = "<color=#F5C97A>[Министерство изобилия]</color> Норма выбрана! На месте оставлен общий {0} (изъятие через {1} мин) — делитесь дружно.",
-                ["NodeCompleted"] = "<color=#F5C97A>[Министерство изобилия]</color> Малая пайковая жила выработана. Благодарим за выполнение сегодняшней нормы.",
-                ["CrateHackable"] = "открытый кодовый ящик",
+                ["NodeCompletedCrate"] = "<color=#F5C97A>[Министерство изобилия]</color> Паёк выдан полностью! Остался {0}, доступный всем. Через {1} мин его изымут. Делитесь дружно.",
+                ["NodeCompleted"] = "<color=#F5C97A>[Министерство изобилия]</color> Малый паёк выдан полностью. Благодарим за выполнение дневной нормы.",
+                ["CrateHackable"] = "разблокированный ящик с кодовым замком",
                 ["CrateElite"] = "элитный ящик",
 
                 ["TierSmall"] = "Малый",
                 ["TierMedium"] = "Средний",
                 ["TierLarge"] = "Крупный",
                 ["Mineral.stone"] = "камень",
-                ["Mineral.metal"] = "железная руда",
+                ["Mineral.metal"] = "металлическая руда",
                 ["Mineral.sulfur"] = "серная руда",
                 ["Mineral.hqm"] = "руда МВК",
                 ["MineralPowderName"] = "Минеральный порошок",
+                ["HudMetal"] = "мет. руда",
 
-                ["HudHeader"] = "[Минизоб] {0} · {1} · {2} мин",
-                ["HudStateOpen"] = "Открыто {0}%",
-                ["HudStateReserved"] = "Бронь C4",
-                ["HudStateDone"] = "Выбрано",
-                ["HudStockOpen"] = "Открыто {0} / {1}",
-                ["HudStockSplit"] = "Откр. {0} · Бронь {1}",
-                ["HudStockLocked"] = "Ждёт C4: {0}",
+                ["HudHeader"] = "[Изобилие] {0} · {1} · {2} м",
+                ["HudStateOpen"] = "Доступно {0}%",
+                ["HudStateReserved"] = "Резерв 100%",
+                ["HudStateDone"] = "Исчерпано",
+                ["HudStockOpen"] = "Доступно {0} / {1}",
+                ["HudStockSplit"] = "Доступно {0} · Резерв {1}",
+                ["HudStockLocked"] = "Под C4: {0}",
                 ["HudGainOre"] = "+{0}",
                 ["HudGainOrePowder"] = "+{0} · Порошок +{1}",
-                ["HudGainC4"] = "C4 x{0}",
+                ["HudGainC4"] = "C4 ×{0}",
 
-                ["MapSmall"] = "Малый метеорит | {0} | {1} мин",
-                ["MapMedium"] = "Средний метеорит | {0} | {1} мин",
-                ["MapLarge"] = "Крупный метеорит | {0} | {1} мин",
+                ["MapSmall"] = "Малый метеорит | {0} | {1} м",
+                ["MapMedium"] = "Средний метеорит | {0} | {1} м",
+                ["MapLarge"] = "Крупный метеорит | {0} | {1} м",
 
-                ["WaveQueued"] = "Волна метеоритов поставлена в очередь на подбор площадок.",
-                ["PreviewQueued"] = "Волна предпросмотра метеоритов поставлена в очередь.",
+                ["WaveQueued"] = "Начат подбор мест падения метеоритов.",
+                ["PreviewQueued"] = "Пробный метеоритный дождь поставлен в очередь.",
                 ["AutoOffRequired"] = "Сначала отключите автоматический режим (meteor.auto off).",
-                ["Reason.PreviewOre"] = "Перед предпросмотром очистите активные жилы или дождитесь окончания текущей волны.",
-                ["EventsStopped"] = "Автоматические волны метеоритов остановлены; активные жилы очищены, C4 возвращены (существующие ящики сохранены).",
-                ["AllCleared"] = "Все метеоритные жилы, C4 и наградные ящики очищены.",
-                ["NodeCleared"] = "Метеоритная жила и установленные C4 очищены."
+                ["Reason.PreviewOre"] = "Перед пробным запуском уберите оставшиеся метеориты или дождитесь конца текущей волны.",
+                ["EventsStopped"] = "Автозапуск метеоритного дождя отключён. Метеориты удалены, заряды C4 возвращены. Ящики оставлены на месте.",
+                ["AllCleared"] = "Все метеориты, заряды C4 и наградные ящики удалены.",
+                ["NodeCleared"] = "Метеорит и установленные на нём заряды C4 удалены."
             };
 
             lang.RegisterMessages(en, this, "en");
@@ -694,17 +698,20 @@ namespace Oxide.Plugins
             lang.RegisterMessages(ru, this, "ru");
         }
 
+        private string PlayerLanguage(string userId)
+        {
+            string code = lang.GetLanguage(userId) ?? "en";
+            return code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code;
+        }
+
         private string Msg(string key, BasePlayer player = null, params object[] args)
         {
-            string format = lang.GetMessage(key, this, player?.UserIDString);
-            if (string.IsNullOrEmpty(format)) return key;
-            return args == null || args.Length == 0 ? format : string.Format(CultureInfo.InvariantCulture, format, args);
+            return MsgLang(key, PlayerLanguage(player?.UserIDString), args);
         }
 
         private string MsgLang(string key, string langCode, params object[] args)
         {
-            Dictionary<string, string> table = lang.GetMessages(langCode, this);
-            string format = table != null && table.TryGetValue(key, out string val) ? val : lang.GetMessage(key, this);
+            string format = lang.GetMessageByLanguage(key, this, langCode);
             if (string.IsNullOrEmpty(format)) return key;
             return args == null || args.Length == 0 ? format : string.Format(CultureInfo.InvariantCulture, format, args);
         }
@@ -2478,7 +2485,6 @@ namespace Oxide.Plugins
             Vector3 dropPos = ResolveDropPosition(playerId, online, fallbackPos);
 
             int powderItemId = 0;
-            string powderName = null;
 
             while (remaining > 0)
             {
@@ -2491,7 +2497,6 @@ namespace Oxide.Plugins
                 if (powderItemId == 0 && item.info != null)
                 {
                     powderItemId = item.info.itemid;
-                    powderName = item.name;
                 }
 
                 StoreItemForPlayer(online, giveToInventory, item, dropPos, ref result);
@@ -2501,7 +2506,7 @@ namespace Oxide.Plugins
             {
                 if (result.Given > 0 && powderItemId != 0 && settings.Notifications.EnableInventoryBanners)
                 {
-                    string displayName = !string.IsNullOrEmpty(powderName) ? powderName : Msg("MineralPowderName", online);
+                    string displayName = Msg("MineralPowderName", online);
                     online.Command("note.inv", powderItemId, result.Given, displayName, (int)BaseEntity.GiveItemReason.ResourceHarvested);
                 }
                 if (result.Dropped > 0)
@@ -2793,12 +2798,15 @@ namespace Oxide.Plugins
             {
                 return Msg("StatusQuotaFull", player);
             }
-            return Msg("StatusOpen", player, FormatNumber(node.Available));
+            return Msg("StatusOpen", player, FormatNumber(player, node.Available));
         }
 
-        private static string FormatNumber(int value)
+        private string FormatNumber(BasePlayer player, int value)
         {
-            return value.ToString("N0", CultureInfo.InvariantCulture);
+            NumberFormatInfo format = PlayerLanguage(player?.UserIDString) == "ru"
+                ? RussianNumbers
+                : CultureInfo.InvariantCulture.NumberFormat;
+            return value.ToString("N0", format);
         }
 
         private void QueueC4AttachNotice(BasePlayer player, MeteorNode node, int reservedOre)
@@ -2844,7 +2852,7 @@ namespace Oxide.Plugins
             string msgKey = settings.EnableRewards ? "C4ReservedBatch" : "C4ReservedBatchDry";
             SendReply(p, Msg(msgKey, p,
                 pending.Count,
-                FormatNumber(pending.ReservedOre),
+                FormatNumber(p, pending.ReservedOre),
                 Msg("Mineral." + pending.Mineral, p),
                 FormatNodeStatus(node, p)));
         }
@@ -2895,17 +2903,18 @@ namespace Oxide.Plugins
 
             if (!settings.EnableRewards)
             {
-                SendReply(p, Msg("C4BlastBatchDry", p, pending.Count, FormatNumber(pending.Ore), mineralName, status));
+                SendReply(p, Msg("C4BlastBatchDry", p, pending.Count, FormatNumber(p, pending.Ore), mineralName, status));
                 return;
             }
 
             if (pending.Powder > 0)
             {
-                SendReply(p, Msg("C4BlastBatchPowder", p, pending.Count, FormatNumber(pending.Ore), mineralName, FormatNumber(pending.Powder), status));
+                SendReply(p, Msg("C4BlastBatchPowder", p, pending.Count, FormatNumber(p, pending.Ore),
+                    mineralName, FormatNumber(p, pending.Powder), status));
             }
             else
             {
-                SendReply(p, Msg("C4BlastBatch", p, pending.Count, FormatNumber(pending.Ore), mineralName, status));
+                SendReply(p, Msg("C4BlastBatch", p, pending.Count, FormatNumber(p, pending.Ore), mineralName, status));
             }
         }
 
@@ -3018,7 +3027,8 @@ namespace Oxide.Plugins
             string availBarColor = node.Width >= 30 ? HudLargeAccentColor : HudGoldFillColor;
 
             string tierKey = node.Width >= 30 ? "TierLarge" : (node.Width >= 20 ? "TierMedium" : "TierSmall");
-            string headerText = Msg("HudHeader", player, Msg(tierKey, player), Msg("Mineral." + node.Mineral, player), node.Width);
+            string mineralKey = node.Mineral == "metal" ? "HudMetal" : "Mineral." + node.Mineral;
+            string headerText = Msg("HudHeader", player, Msg(tierKey, player), Msg(mineralKey, player), node.Width);
 
             string rightStateText;
             if (completed)
@@ -3042,25 +3052,25 @@ namespace Oxide.Plugins
             }
             else if (quotaFull)
             {
-                leftFooterText = Msg("HudStockLocked", player, FormatNumber(node.Reserved));
+                leftFooterText = Msg("HudStockLocked", player, FormatNumber(player, node.Reserved));
             }
             else if (node.Reserved > 0)
             {
-                leftFooterText = Msg("HudStockSplit", player, FormatNumber(node.Available), FormatNumber(node.Reserved));
+                leftFooterText = Msg("HudStockSplit", player, FormatNumber(player, node.Available), FormatNumber(player, node.Reserved));
             }
             else
             {
-                leftFooterText = Msg("HudStockOpen", player, FormatNumber(node.Available), FormatNumber(node.TotalStock));
+                leftFooterText = Msg("HudStockOpen", player, FormatNumber(player, node.Available), FormatNumber(player, node.TotalStock));
             }
 
             string rightFooterText = string.Empty;
             if (state.SessionOre > 0 && state.SessionPowder > 0)
             {
-                rightFooterText = Msg("HudGainOrePowder", player, FormatNumber(state.SessionOre), FormatNumber(state.SessionPowder));
+                rightFooterText = Msg("HudGainOrePowder", player, FormatNumber(player, state.SessionOre), FormatNumber(player, state.SessionPowder));
             }
             else if (state.SessionOre > 0)
             {
-                rightFooterText = Msg("HudGainOre", player, FormatNumber(state.SessionOre));
+                rightFooterText = Msg("HudGainOre", player, FormatNumber(player, state.SessionOre));
             }
             else if (state.SessionC4Attached > 0)
             {
@@ -3270,14 +3280,25 @@ namespace Oxide.Plugins
         {
             string mapKey = node.Width >= 30 ? "MapLarge" : (node.Width >= 20 ? "MapMedium" : "MapSmall");
             string mineralKey = "Mineral." + node.Mineral;
-            string mode = settings.MapMarkers.LabelLanguage ?? "bilingual";
+            string mode = settings.MapMarkers.LabelLanguage ?? "trilingual";
 
+            if (mode.Equals("trilingual", StringComparison.OrdinalIgnoreCase))
+            {
+                // All players share this marker. Print the width once to keep the label short.
+                string tier = node.Width >= 30 ? "TierLarge" : (node.Width >= 20 ? "TierMedium" : "TierSmall");
+                string zh = MsgLang(tier, "zh-CN") + "流星矿";
+                string en = MsgLang(tier, "en") + " Meteor";
+                string ru = MsgLang(tier, "ru") + " метеорит";
+                string minerals = MsgLang(mineralKey, "zh-CN") + "/" + MsgLang(mineralKey, "en") + "/" + MsgLang(mineralKey, "ru");
+                return $"{zh}/{en}/{ru} | {minerals} | {node.Width}m";
+            }
             if (mode.Equals("bilingual", StringComparison.OrdinalIgnoreCase))
             {
                 string zh = MsgLang(mapKey, "zh-CN", MsgLang(mineralKey, "zh-CN"), node.Width);
                 string en = MsgLang(mapKey, "en", MsgLang(mineralKey, "en"), node.Width);
                 return zh + " / " + en;
             }
+            if (mode.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) mode = "ru";
             return MsgLang(mapKey, mode, MsgLang(mineralKey, mode), node.Width);
         }
 

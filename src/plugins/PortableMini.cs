@@ -170,14 +170,14 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["TimeUsage"] = "Использование: /mini (вызвать/убрать), /mini time [1-3600|reset].",
-                ["StowTime"] = "Автоуборка через {0} с после выхода всех. Изменить: /mini time <1-3600>.",
-                ["TimeSaved"] = "Сохранено: автоуборка через {0} с простоя (/mini time reset — по умолчанию).",
-                ["TimeSaveFailed"] = "Не удалось сохранить таймер. Оставлено прежнее значение; попробуйте снова.",
-                ["Unavailable"] = "Сервис миникоптера недоступен. Обратитесь к администрации.",
+                ["TimeUsage"] = "/mini — вызвать или убрать миникоптер. /mini time [1-3600|reset] — задать задержку в секундах или сбросить её.",
+                ["StowTime"] = "Миникоптер убирается через {0} с после высадки последнего пассажира или пилота. Изменить: /mini time <1-3600>.",
+                ["TimeSaved"] = "Пустой миникоптер будет убран через {0} с. Вернуть исходную задержку: /mini time reset.",
+                ["TimeSaveFailed"] = "Не удалось сохранить таймер. Действует прежняя задержка. Попробуйте позже.",
+                ["Unavailable"] = "Миникоптер временно недоступен. Обратитесь к администратору.",
                 ["RestoreFailed"] = "Не удалось безопасно восстановить миникоптер (вещи сохранены). Обратитесь к администрации.",
                 ["FuelFailed"] = "Не удалось заправить бак. Вызов отменён.",
-                ["Ready"] = "Миникоптер готов. Убрать в любой момент: /mini (пассажиры в воздухе — сами за себя).",
+                ["Ready"] = "Миникоптер припаркован. Убрать — /mini. При отзыве в воздухе мягкая посадка пассажирам не гарантируется.",
                 ["Recalled"] = "Миникоптер убран. Бывшие пассажиры отправлены в свободное падение."
             };
             lang.RegisterMessages(ru, this, "ru");
@@ -1260,11 +1260,13 @@ namespace Oxide.Plugins
             mini.Kill();
         }
 
-        private void Say(BasePlayer player, string key) =>
-            SendReply(player, lang.GetMessage(key, this, player.UserIDString));
-
-        private void Say(BasePlayer player, string key, params object[] args) =>
-            SendReply(player, string.Format(CultureInfo.InvariantCulture, lang.GetMessage(key, this, player.UserIDString), args));
+        private void Say(BasePlayer player, string key, params object[] args)
+        {
+            string code = lang.GetLanguage(player.UserIDString) ?? "en";
+            string text = lang.GetMessageByLanguage(key, this,
+                code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code);
+            SendReply(player, args == null || args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args));
+        }
 
         #endregion
     }

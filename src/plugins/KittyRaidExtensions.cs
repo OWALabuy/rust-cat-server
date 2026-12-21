@@ -20,7 +20,6 @@ namespace Oxide.Plugins
         private const string PermUse = "kittyraidextensions.use";
         private const string PermAdmin = "kittyraidextensions.admin";
         private const string PermBypass = "kittyraidextensions.bypass";
-        private const string ChatPrefix = "【小猫咪突袭】";
         private const ulong SteamIdMin = 76561197960265728UL;
 
         private static readonly Regex SafeIdRegex = new Regex("^[a-z0-9_-]+$", RegexOptions.Compiled);
@@ -232,7 +231,11 @@ namespace Oxide.Plugins
                 ["NotEnoughCoins"] = "Not enough Cat Coins (need {0}, have {1}).",
                 ["ChargeFailed"] = "Payment failed. Try again shortly.",
                 ["SpawnFailed"] = "Failed to spawn raid base: {0}{1}",
-                ["AutoRefundSuffix"] = " (auto-refunded)",
+                ["RefundPendingSuffix"] = " (refund pending, contact staff)",
+                ["BasePreparing"] = "the raid system is starting, try again shortly",
+                ["NoLocation"] = "no suitable location, try again later",
+                ["RequestFailed"] = "the request could not be queued, try again later",
+                ["BaseUnavailable"] = "this base is unavailable, contact staff",
                 ["Queued"] = "Spawning {0} private raid base... hold tight.",
                 ["PrivateReady"] = "{0} insurgent compound marked at X={1} Z={2}. Cordon locked to your team.",
                 ["Refunded"] = "Raid didn't spawn ({0}). Refunded {1} Cat Coins.",
@@ -268,7 +271,11 @@ namespace Oxide.Plugins
                 ["NotEnoughCoins"] = "猫币不够（需要 {0}，当前 {1}）。",
                 ["ChargeFailed"] = "扣款失败，稍后再试。",
                 ["SpawnFailed"] = "生成突袭基地失败：{0}{1}",
-                ["AutoRefundSuffix"] = "（已自动退款）",
+                ["RefundPendingSuffix"] = "（退款待处理，请联系管理员）",
+                ["BasePreparing"] = "突袭系统正在启动，请稍后再试",
+                ["NoLocation"] = "暂无合适的地点，请稍后再试",
+                ["RequestFailed"] = "未能排队，请稍后再试",
+                ["BaseUnavailable"] = "此基地暂不可用，请联系管理员",
                 ["Queued"] = "正在生成{0}私人突袭基地，稍等...",
                 ["PrivateReady"] = "{0}叛军据点坐标已标定于 X={1} Z={2}，战区仅向本队开放。",
                 ["Refunded"] = "基地未能生成（{0}），已退还 {1} 猫币。",
@@ -290,45 +297,61 @@ namespace Oxide.Plugins
             var ru = new Dictionary<string, string>
             {
                 ["Prefix"] = "<color=#F28C52>[Министерство мира]</color> ",
-                ["NoPerm"] = "У вас нет прав на покупку рейд-баз.",
-                ["AdminUsage"] = "/kittyraid check (проверить шаблоны); /kittyraid spawn easy (бесплатная тестовая база).",
-                ["BuyUsageHeader"] = "Использование: /buyraid <уровень> (приватная база, закрепляется за вашей командой):",
-                ["BuyUsageRow"] = "  {0} — {1}, {2} Котокоинов",
-                ["NotReady"] = "Рейд-базы ещё не готовы. Попробуйте чуть позже.",
-                ["UnknownPool"] = "Неизвестная сложность или шаблоны не настроены.",
+                ["NoPerm"] = "Покупка частных рейдов вам недоступна.",
+                ["AdminUsage"] = "/kittyraid check — проверить шаблоны. /kittyraid spawn easy — создать бесплатную тестовую базу.",
+                ["BuyUsageHeader"] = "/buyraid <уровень> — купить рейд для текущего состава команды.",
+                ["BuyUsageRow"] = "  {0} — {1} · Цена в Котокоинах: {2}",
+                ["NotReady"] = "Рейды временно недоступны. Попробуйте чуть позже.",
+                ["UnknownPool"] = "Нет доступных баз этого уровня. Выберите другой уровень.",
                 ["Busy"] = "Запрос уже обрабатывается. Подождите.",
-                ["PendingReview"] = "У вас есть незавершённый возврат за рейд; обратитесь к администрации перед новой покупкой.",
-                ["ServerCap"] = "Достигнут лимит приватных рейд-баз на сервере ({0}). Попробуйте чуть позже.",
-                ["Cooldown"] = "Перезарядка покупки: осталось {0} с.",
-                ["AlreadyActive"] = "У вас или у тиммейта уже есть активный рейд. Сначала завершите его.",
-                ["TemplateInvalid"] = "Ошибка проверки шаблона базы: {0}",
-                ["EconomyDown"] = "Экономика недоступна. Монеты не списаны.",
+                ["PendingReview"] = "Возврат за прошлый рейд ещё не завершён. Перед новой покупкой обратитесь к администрации.",
+                ["ServerCap"] = "Достигнут лимит частных рейдов на сервере ({0}). Попробуйте чуть позже.",
+                ["Cooldown"] = "Следующий рейд можно купить через {0} с.",
+                ["AlreadyActive"] = "У вас или у товарища по команде уже идёт рейд. Сначала завершите его.",
+                ["TemplateInvalid"] = "Сбой при подготовке рейда: {0}.",
+                ["EconomyDown"] = "Платежи временно недоступны. Котокоины не списаны.",
                 ["NotEnoughCoins"] = "Недостаточно Котокоинов (нужно {0}, есть {1}).",
                 ["ChargeFailed"] = "Ошибка оплаты. Попробуйте чуть позже.",
-                ["SpawnFailed"] = "Не удалось создать рейд-базу: {0}{1}",
-                ["AutoRefundSuffix"] = " (автовозврат)",
-                ["Queued"] = "Создаём приватную рейд-базу ({0})... подождите.",
-                ["PrivateReady"] = "Объект повстанцев ({0}) отмечен на координатах X={1} Z={2}. Периметр закреплён за вашей командой.",
-                ["Refunded"] = "Рейд-база не появилась ({0}). Возвращено {1} Котокоинов.",
-                ["PublicClaimed"] = "Право на умиротворение этого объекта повстанцев закреплено за вашей командой.",
-                ["DeniedOutside"] = "Объект закреплён за другой командой — Министерство любви вежливо вывело вас за периметр.",
-                ["ClaimFirst"] = "Сначала ударьте по стене, двери или охраннику, чтобы занять эту публичную базу перед лутом.",
+                ["SpawnFailed"] = "Не удалось начать рейд: {0}{1}.",
+                ["RefundPendingSuffix"] = " (возврат ещё не выполнен, обратитесь к администрации)",
+                ["BasePreparing"] = "идёт подготовка рейдов, попробуйте чуть позже",
+                ["NoLocation"] = "нет подходящего места, попробуйте позже",
+                ["RequestFailed"] = "не удалось принять заявку, попробуйте позже",
+                ["BaseUnavailable"] = "база недоступна, обратитесь к администрации",
+                ["Queued"] = "Готовим базу для частного рейда [{0}]. Подождите.",
+                ["PrivateReady"] = "База повстанцев [{0}] отмечена на карте (X={1}, Z={2}). Вход разрешён только вашей команде.",
+                ["Refunded"] = "База не появилась ({0}). Возвращено Котокоинов: {1}.",
+                ["PublicClaimed"] = "Исключительное право на умиротворение этой базы повстанцев предоставлено вашей команде.",
+                ["DeniedOutside"] = "База закреплена за другой командой. Министерство любви вежливо вывело вас за периметр.",
+                ["ClaimFirst"] = "Сначала нанесите урон постройке, двери или охраннику. Тогда база и добыча закрепятся за вашей командой.",
                 ["LootLocked"] = "Наблюдение подтверждает: эти трофеи принадлежат другой команде. Лапы прочь.",
                 ["BaseLocked"] = "Боевая зона закреплена за другой командой — вмешательство запрещено.",
                 ["Tier.easy"] = "Лёгкий",
                 ["Tier.normal"] = "Обычный",
                 ["Tier.hard"] = "Сложный",
-                ["RefundReasonIncomplete"] = "спавн не завершён или перезапуск сервера",
-                ["RefundReasonTimeout"] = "истекло время ожидания спавна",
-                ["RefundReasonUnload"] = "плагин выгружен или перезагружен"
+                ["RefundReasonIncomplete"] = "подготовка прервалась или сервер перезапустился",
+                ["RefundReasonTimeout"] = "истекло время ожидания",
+                ["RefundReasonUnload"] = "система рейдов остановлена или перезапущена"
             };
             lang.RegisterMessages(ru, this, "ru");
         }
 
+        private string PlayerLanguage(string userId)
+        {
+            string code = lang.GetLanguage(userId) ?? "en";
+            return code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : code;
+        }
+
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string fmt = lang.GetMessage(key, this, player?.UserIDString);
+            string fmt = lang.GetMessageByLanguage(key, this, PlayerLanguage(player?.UserIDString));
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
+        }
+
+        private string FormatCoins(BasePlayer player, double amount)
+        {
+            string value = amount.ToString("0.##", CultureInfo.InvariantCulture);
+            return PlayerLanguage(player?.UserIDString) == "ru" ? value.Replace('.', ',') : value;
         }
 
         private string PoolLabel(BasePlayer player, string poolKey, PoolConfig pool)
@@ -336,12 +359,34 @@ namespace Oxide.Plugins
             string key = "Tier." + poolKey;
             string localized = Msg(player, key);
             if (!string.IsNullOrEmpty(localized) && localized != key) return localized;
+            if (PlayerLanguage(player?.UserIDString) == "ru") return poolKey;
             return pool != null && !string.IsNullOrWhiteSpace(pool.DisplayName) ? pool.DisplayName : EnglishDifficulty(poolKey);
         }
 
-        private string FormatRefundReason(BasePlayer player, string note)
+        private string RaidMarkerName(string poolKey, bool isPublic)
         {
-            if (string.IsNullOrEmpty(note)) return string.Empty;
+            string label = (isPublic ? "Public PVE | " : "Private PVE | ") + EnglishDifficulty(poolKey);
+            string tier = lang.GetMessageByLanguage("Tier." + poolKey, this, "ru");
+            string shared = label + (isPublic ? " / Публичный рейд" : " / Частный рейд") + " [" + tier + "]";
+            // KittySpawn rejects labels over 64 characters. A custom tier must never block creation.
+            return shared.Length <= 64 && tier != "Tier." + poolKey ? shared : label;
+        }
+
+        // The bridge uses RaidableBases' Normal profile for every Kitty difficulty.
+        [HookMethod("GetKittyRaidLabel")]
+        private string GetKittyRaidLabel(string requestId, string userId)
+        {
+            RaidRecord raid = store?.Purchases?.Find(r => r.Id == requestId);
+            if (raid == null) return null;
+            string key = "Tier." + raid.Pool;
+            string label = lang.GetMessageByLanguage(key, this, PlayerLanguage(userId));
+            return label == key ? null : label;
+        }
+
+        private string RaidFailureReason(BasePlayer player, string note)
+        {
+            // The bridge returns diagnostics in Chinese, sometimes including technical paths.
+            // Keep those for /kittyraid check and the ledger, not for customer-facing messages.
             switch (note)
             {
                 case "RefundReasonIncomplete":
@@ -353,8 +398,15 @@ namespace Oxide.Plugins
                 case "RefundReasonUnload":
                 case "扩展卸载或重载":
                     return Msg(player, "RefundReasonUnload");
+                case "基地生成器正在初始化":
+                    return Msg(player, "BasePreparing");
+                case "没有可用的生成点":
+                    return Msg(player, "NoLocation");
+                case "重复请求":
+                case "入队失败":
+                    return Msg(player, "RequestFailed");
                 default:
-                    return note;
+                    return Msg(player, "BaseUnavailable");
             }
         }
 
@@ -658,7 +710,7 @@ namespace Oxide.Plugins
             var lines = new List<string> { Msg(player, "BuyUsageHeader") };
             foreach (KeyValuePair<string, PoolConfig> pair in settings.Pools)
             {
-                lines.Add(Msg(player, "BuyUsageRow", pair.Key, PoolLabel(player, pair.Key, pair.Value), pair.Value.Price.ToString("0.##", CultureInfo.InvariantCulture)));
+                lines.Add(Msg(player, "BuyUsageRow", pair.Key, PoolLabel(player, pair.Key, pair.Value), FormatCoins(player, pair.Value.Price)));
             }
             Tell(player, string.Join("\n", lines));
         }
@@ -750,7 +802,7 @@ namespace Oxide.Plugins
                 string validateErr = RaidableBases.Call("KittyValidate", template, pool.LootTable) as string;
                 if (!string.IsNullOrEmpty(validateErr))
                 {
-                    Tell(player, Msg(player, "TemplateInvalid", validateErr));
+                    Tell(player, Msg(player, "TemplateInvalid", RaidFailureReason(player, validateErr)));
                     return;
                 }
 
@@ -765,7 +817,7 @@ namespace Oxide.Plugins
                     double bal = GetBalance(player.UserIDString);
                     if (bal < price)
                     {
-                        Tell(player, Msg(player, "NotEnoughCoins", price.ToString("0.##", CultureInfo.InvariantCulture), bal.ToString("0.##", CultureInfo.InvariantCulture)));
+                        Tell(player, Msg(player, "NotEnoughCoins", FormatCoins(player, price), FormatCoins(player, bal)));
                         return;
                     }
                     if (!(Economics.Call("Withdraw", player.UserIDString, price) is bool paid && paid))
@@ -790,7 +842,7 @@ namespace Oxide.Plugins
                 store.Purchases.Add(rec);
                 dirty = true;
 
-                string markerName = "Private PVE | " + EnglishDifficulty(poolKey);
+                string markerName = RaidMarkerName(poolKey, false);
                 string spawnErr = RaidableBases.Call(
                     "KittySpawn",
                     rec.Id,
@@ -805,7 +857,10 @@ namespace Oxide.Plugins
                 if (!string.IsNullOrEmpty(spawnErr))
                 {
                     CancelAndRefund(rec, spawnErr);
-                    Tell(player, Msg(player, "SpawnFailed", spawnErr, price > 0 ? Msg(player, "AutoRefundSuffix") : string.Empty));
+                    // TryRefund already sent the reason and the exact amount after a successful deposit.
+                    if (rec.State == "refunded") return;
+                    string refund = price > 0 ? Msg(player, "RefundPendingSuffix") : string.Empty;
+                    Tell(player, Msg(player, "SpawnFailed", RaidFailureReason(player, spawnErr), refund));
                     return;
                 }
 
@@ -971,7 +1026,7 @@ namespace Oxide.Plugins
                     store.Purchases.Add(rec);
                     dirty = true;
 
-                    string markerName = "Public PVE | " + EnglishDifficulty(poolKey);
+                    string markerName = RaidMarkerName(poolKey, true);
                     string err = RaidableBases.Call(
                         "KittySpawnPublic",
                         rec.Id,
@@ -1027,7 +1082,7 @@ namespace Oxide.Plugins
                     BasePlayer owner = BasePlayer.FindByID(rec.Owner);
                     if (owner != null && owner.IsConnected)
                     {
-                        Tell(owner, Msg(owner, "Refunded", FormatRefundReason(owner, rec.Note), rec.Price.ToString("0.##", CultureInfo.InvariantCulture)));
+                        Tell(owner, Msg(owner, "Refunded", RaidFailureReason(owner, rec.Note), FormatCoins(owner, rec.Price)));
                     }
                     return;
                 }

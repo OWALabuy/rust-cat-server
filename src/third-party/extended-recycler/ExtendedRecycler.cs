@@ -209,22 +209,35 @@ namespace Oxide.Plugins
 
         #region Language
 
-        private Dictionary<string, string> EN = new Dictionary<string, string>
+        protected override void LoadDefaultMessages()
         {
-            {"Name", "Recycler"},
-            {"Pickup", "You picked up recycler!"},
-            {"Receive", "You received recycler!"},
-            {"Disabled", "Pickup disabled!"},
-            {"Build", "You must have ability to build to do that!"},
-            {"Damaged", "Recycler was recently damaged, you can pick it up in next 30s!"},
-            {"NoCraft", "Recycler crafting is disabled. Buy one in /shop."},
-            {"Owner", "Only owner can pickup recycler!"},
-            {"Craft", "For craft you need more resources:\n{0}"},
-            {"Permission", "You need permission to do that!"},
-            {"Claimed", "You claimed a recycler! your current balance is {0}."},
-            {"LimitExceeded", "You reached your crafting limit!"},
-            {"Balance", "Your current balance is {0}."}
-        };
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["Name"] = "Recycler",
+                ["Pickup"] = "Recycler picked up.",
+                ["Receive"] = "Recycler issued.",
+                ["Disabled"] = "Recycler pickup is disabled.",
+                ["Build"] = "You need building privilege here.",
+                ["Damaged"] = "Recently damaged. Wait 30s before picking up.",
+                ["NoCraft"] = "Recycler crafting is off. Buy one in /shop.",
+                ["Owner"] = "Only the owner or teammates can pick this up.",
+                ["Craft"] = "Not enough materials. Required for crafting:\n{0}",
+                ["Permission"] = "No permission.",
+                ["Claimed"] = "Recycler claimed. Remaining allowance: {0}.",
+                ["LimitExceeded"] = "Crafting limit reached.",
+                ["Balance"] = "Remaining allowance: {0}.",
+                ["Unlimited"] = "Unlimited",
+                ["OwnerOnly"] = "Only the owner can pick this up."
+            }, this, "en");
+        }
+
+        private string PlayerLanguage(BasePlayer player)
+        {
+            var code = lang.GetLanguage(player.UserIDString) ?? "en";
+            if (code.StartsWith("ru", System.StringComparison.OrdinalIgnoreCase)) return "ru";
+            if (code.StartsWith("zh", System.StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
+            return code;
+        }
 
         private void message(BasePlayer player, string key, params object[] args)
         {
@@ -233,7 +246,7 @@ namespace Oxide.Plugins
                 return;
             }
             
-            var message = string.Format(lang.GetMessage(key, this, player.UserIDString), args);
+            var message = string.Format(lang.GetMessageByLanguage(key, this, PlayerLanguage(player)), args);
             player.ChatMessage(message);
         }
 
@@ -249,7 +262,6 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             plugin = this;
-            lang.RegisterMessages(EN, this);
             permission.RegisterPermission(permUse, this);
             permission.RegisterPermission(permUnlimited, this);
             permission.RegisterPermission(permVIP, this);
@@ -453,7 +465,7 @@ namespace Oxide.Plugins
 
             if (permission.UserHasPermission(player.UserIDString, permUnlimited))
             {
-                balance = "Unlimited";
+                balance = lang.GetMessageByLanguage("Unlimited", this, PlayerLanguage(player));
             }
 
             message(player, "Balance", balance);
@@ -519,7 +531,7 @@ namespace Oxide.Plugins
                     text += $" * {item.Key} x{item.Value}\n";
                 }
 
-                player.ChatMessage(string.Format(lang.GetMessage("Craft", this), text));
+                message(player, "Craft", text);
                 return false;
             }
         }
@@ -787,7 +799,7 @@ namespace Oxide.Plugins
                 bool isOwnerTeammate = config.pickup.allowOwnerTeam && player.currentTeam != 0 && ownerTeam != null && ownerTeam.members.Contains(recycler.OwnerID);
                 if (config.pickup.onlyOwner && recycler.OwnerID != player.userID && !isOwnerTeammate)
                 {
-                    plugin.message(player, "Owner");
+                    plugin.message(player, config.pickup.allowOwnerTeam ? "Owner" : "OwnerOnly");
                     return;
                 }
 

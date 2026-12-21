@@ -548,57 +548,66 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["LevelUp"] = "<color=#7EC8E3>[Министерство правды]</color> Досье гражданина повышено до ур. {0}! Всего очков навыков: {1} (доступно {2}). Откройте /st для распределения.",
+                ["LevelUp"] = "<color=#7EC8E3>[Министерство правды]</color> В личное дело внесён новый уровень: {0}! Очков навыков: {1}, свободно: {2}. Распределите их в /st.",
                 ["EventXp"] = "<color=#F28C52>[Министерство мира]</color> Операция зачтена: +{0} XP{1}.",
-                ["EventDiminished"] = " (коэф. частых вылазок {0}%)",
-                ["DeathExemptDrug"] = "<color=#E87A90>[Министерство любви]</color> Одобренный рецептурный переход подтверждён. Опыт текущего уровня сохранён.",
-                ["DeathExemptWindow"] = "<color=#E87A90>[Министерство любви]</color> Действует защита от повторных потерь; опыт не списан.",
-                ["DeathPenalty"] = "<color=#E87A90>[Министерство любви]</color> Зафиксирована внеплановая потеря: -{0} XP текущего уровня (ур. {1} сохранён).",
-                ["DeathPenaltySuicide"] = "<color=#E87A90>[Министерство любви]</color> Несанкционированное самоустранение (F1 kill): -{0} XP текущего уровня. Используйте предписанный нитрит натрия или битое стекло.",
-                ["HudFormat"] = "Ур.{0}  {1}  |  ОН: {2}",
+                ["EventDiminished"] = " (за частые вылазки начисляется {0}%)",
+                ["DeathExemptDrug"] = "<color=#E87A90>[Министерство любви]</color> Возрождение по рецепту согласовано. Опыт сохранён.",
+                ["DeathExemptWindow"] = "<color=#E87A90>[Министерство любви]</color> Повторное происшествие в льготный период. Опыт сохранён.",
+                ["DeathPenalty"] = "<color=#E87A90>[Министерство любви]</color> Внеплановая убыль: −{0} XP. Уровень {1} и очки навыков сохранены.",
+                ["DeathPenaltySuicide"] = "<color=#E87A90>[Министерство любви]</color> Самовольное выбытие (F1 kill): −{0} XP. В игре штрафа нет при возрождении с помощью предметов «Нитрит натрия» и «Битое стекло».",
+                ["HudFormat"] = "Ур. {0}  {1}  |  ОН: {2}",
                 ["HudMaxProgress"] = "МАКС",
-                ["UiTitle"] = "ДОСЬЕ ГРАЖДАНИНА · ОПЫТ И КВОТА",
-                ["UiSubtitle"] = "Постоянный ранг между вайпами · Большой Кот фиксирует каждый честный взмах кирки",
-                ["UiTabSkill"] = "Древо навыков (/st)",
+                ["UiTitle"] = "ДОСЬЕ ЖИТЕЛЯ · УЧЁТ ОПЫТА",
+                ["UiSubtitle"] = "Уровень и ОН переживут вайп. Большой Кот учтёт каждый взмах кирки.",
+                ["UiTabSkill"] = "Навыки (/st)",
                 ["UiClose"] = "Закрыть",
-                ["UiLevelLabel"] = "ТЕКУЩИЙ РАНГ",
-                ["UiMaxRank"] = "Ур.{0} (МАКС)",
-                ["UiRankFmt"] = "Ур.{0} / {1}",
+                ["UiLevelLabel"] = "ТЕКУЩИЙ УРОВЕНЬ",
+                ["UiMaxRank"] = "Ур. {0} (макс.)",
+                ["UiRankFmt"] = "Ур. {0} / {1}",
                 ["UiProgressFmt"] = "Прогресс уровня: {0} / {1} XP ({2}%)",
-                ["UiProgressMax"] = "Достигнут высший ранг — защита от потери опыта при смерти",
-                ["UiSkillPointsLabel"] = "ОЧКИ НАВЫКОВ",
-                ["UiSkillPointsFmt"] = "Доступно: {0} / Всего: {1}",
-                ["UiLifetimeFmt"] = "Всего получено: {0} XP  |  След. рубеж +{1} ОН: {2}",
+                ["UiProgressMax"] = "Уровень максимальный. При смерти опыт не теряется.",
+                ["UiSkillPointsLabel"] = "ОЧКИ НАВЫКОВ (ОН)",
+                ["UiSkillPointsFmt"] = "Свободно: {0} из {1}",
+                ["UiLifetimeFmt"] = "Всего: {0} XP  |  Бонус +{1} ОН: {2}",
                 ["UiMilestoneDone"] = "Все рубежи достигнуты",
-                ["UiRulesTitle"] = "ДИРЕКТИВЫ МИНИСТЕРСТВ",
-                ["UiRulesBody"] = "• Рубка, добыча руды, дикий сбор, бочки, первое открытие природных ящиков, охота и PVE-операции дают опыт (без множителя 5x ночью и чаёв).\n• Фермерство на грядках и разведение в загонах не дают прямой опыт — продавайте продукцию за Котокоины и доплачивайте ниже.\n• Смерть списывает до 10% прогресса текущего уровня (без понижения). Нитрит натрия и битое стекло освобождены; F1 kill штрафуется полностью.",
-                ["UiExchangeTitle"] = "МИНИСТЕРСТВО ИЗОБИЛИЯ · ДОПЛАТА ПОКАЗАТЕЛЕЙ",
-                ["UiExchangeMeta"] = "Курс: {0} Котокоин = 1 XP  |  Сегодня: {1} / {2} XP (сброс в {3}:00 UTC+8)  |  Баланс: {4} монет",
-                ["UiBuyBtn"] = "+{0} XP\n({1} монет)",
-                ["UiBuyMaxBtn"] = "Добрать квоту\n(+{0} XP)",
-                ["UiQuotaFull"] = "Дневная квота полна",
-                ["UiHudOn"] = "Мини-HUD: ВКЛ",
-                ["UiHudOff"] = "Мини-HUD: ВЫКЛ",
-                ["NoticeMaxLevel"] = "Уже достигнут макс. уровень {0}; доплата опыта не требуется.",
-                ["NoticeExchangeOff"] = "Канал доплаты опыта сейчас закрыт.",
-                ["NoticeQuotaFull"] = "Дневной лимит доплаты исчерпан ({0} XP). Сброс в {1}:00.",
-                ["NoticeEconomyDown"] = "Экономика недоступна. Котокоины не списаны.",
+                ["UiRulesTitle"] = "НОРМЫ УЧЁТА ТРУДА ЧЕТЫРЁХ МИНИСТЕРСТВ",
+                ["UiRulesBody"] = "• XP дают за рубку, добычу руды, сбор в дикой природе, бочки, первое открытие ящиков на карте, охоту и PvE. Чай и ночной бонус ×5 на XP не влияют.\n• За грядки, курятники и разведение скота XP не дают. Продавайте урожай и препараты, чтобы купить XP ниже.\n• За смерть списывают до 10% от нормы XP на уровень. Уровень сохраняется. «Нитрит натрия» и «Битое стекло» освобождают от штрафа, F1 kill — нет.",
+                ["UiExchangeTitle"] = "МИНИСТЕРСТВО ИЗОБИЛИЯ · ОБМЕН КОТОКОИНОВ НА ОПЫТ",
+                ["UiExchangeMeta"] = "Котокоинов за 1 XP: {0}  |  Сегодня: {1}/{2} XP (сброс в {3}:00 UTC+8)  |  Баланс: {4}",
+                ["UiBuyBtn"] = "+{0} XP\nЦена: {1}",
+                ["UiBuyMaxBtn"] = "Купить максимум\n(до +{0} XP)",
+                ["UiQuotaFull"] = "Лимит исчерпан",
+                ["UiHudOn"] = "Шкала XP: вкл.",
+                ["UiHudOff"] = "Шкала XP: выкл.",
+                ["NoticeMaxLevel"] = "Достигнут максимальный уровень: {0}. Покупка опыта недоступна.",
+                ["NoticeExchangeOff"] = "Обмен Котокоинов на опыт временно закрыт.",
+                ["NoticeQuotaFull"] = "Дневной лимит исчерпан ({0} XP). Сброс в {1}:00 (UTC+8).",
+                ["NoticeEconomyDown"] = "Обмен временно недоступен. Котокоины не списаны.",
                 ["NoticeNoCoins"] = "Недостаточно Котокоинов (нужно {0}, есть {1}).",
-                ["NoticeExchanged"] = "Обменяно {0} Котокоинов на +{1} XP!"
+                ["NoticeExchanged"] = "Списано Котокоинов: {0}. Начислено XP: +{1}!"
             };
             lang.RegisterMessages(ru, this, "ru");
         }
 
-        private string Msg(BasePlayer player, string key, params object[] args)
+        private string PlayerLanguage(BasePlayer player)
         {
-            string fmt = lang.GetMessage(key, this, player?.UserIDString);
-            return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
+            return code;
         }
 
-        private string MsgById(ulong userId, string key, params object[] args)
+        private string CoinText(BasePlayer player, double amount) =>
+            amount.ToString("0.##", PlayerLanguage(player) == "ru"
+                ? CultureInfo.GetCultureInfo("ru-RU")
+                : CultureInfo.InvariantCulture);
+
+        private static string BalanceText(double balance) =>
+            Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture);
+
+        private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string uid = userId.ToString(CultureInfo.InvariantCulture);
-            string fmt = lang.GetMessage(key, this, uid);
+            string fmt = lang.GetMessageByLanguage(key, this, PlayerLanguage(player));
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
 
@@ -1626,7 +1635,7 @@ namespace Oxide.Plugins
                 }
                 else
                 {
-                    panelNotices[player.userID] = Msg(player, "NoticeNoCoins", cost.ToString("0.##", CultureInfo.InvariantCulture), Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture));
+                    panelNotices[player.userID] = Msg(player, "NoticeNoCoins", CoinText(player, cost), BalanceText(balance));
                     return;
                 }
             }
@@ -1634,7 +1643,7 @@ namespace Oxide.Plugins
             bool withdrawn = Economics.Call("Withdraw", player.userID.ToString(CultureInfo.InvariantCulture), cost) is bool ok && ok;
             if (!withdrawn)
             {
-                panelNotices[player.userID] = Msg(player, "NoticeNoCoins", cost.ToString("0.##", CultureInfo.InvariantCulture), Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture));
+                panelNotices[player.userID] = Msg(player, "NoticeNoCoins", CoinText(player, cost), BalanceText(balance));
                 return;
             }
 
@@ -1643,7 +1652,7 @@ namespace Oxide.Plugins
             int granted = GrantXpInternal(player.userID, targetXp, "coin_exchange");
             SaveStore(false);
 
-            panelNotices[player.userID] = Msg(player, "NoticeExchanged", cost.ToString("0.##", CultureInfo.InvariantCulture), granted);
+            panelNotices[player.userID] = Msg(player, "NoticeExchanged", CoinText(player, cost), granted);
         }
 
         private long GetRemainingXpToMaxLevel(PlayerAccount acc)
@@ -1896,8 +1905,9 @@ namespace Oxide.Plugins
             double balance = QueryCoinBalance(player.userID);
 
             int nextMilestoneLv = ((acc.Level / settings.MilestoneInterval) + 1) * settings.MilestoneInterval;
+            bool ru = PlayerLanguage(player) == "ru";
             string milestoneText = nextMilestoneLv <= settings.MaxLevel
-                ? $"Lv.{nextMilestoneLv}"
+                ? (ru ? $"ур. {nextMilestoneLv}" : $"Lv.{nextMilestoneLv}")
                 : Msg(player, "UiMilestoneDone");
 
             var ui = new CuiElementContainer();
@@ -1938,8 +1948,8 @@ namespace Oxide.Plugins
 
             ui.Add(new CuiLabel
             {
-                Text = { Text = Msg(player, "UiSubtitle"), FontSize = 11, Align = TextAnchor.LowerLeft, Color = ColorMuted },
-                RectTransform = { AnchorMin = "0.03 0.10", AnchorMax = "0.60 0.44" }
+                Text = { Text = Msg(player, "UiSubtitle"), FontSize = ru ? 10 : 11, Align = TextAnchor.LowerLeft, Color = ColorMuted },
+                RectTransform = { AnchorMin = "0.03 0.06", AnchorMax = "0.52 0.48" }
             }, header);
 
             ui.Add(new CuiButton
@@ -2067,11 +2077,11 @@ namespace Oxide.Plugins
                 Text =
                 {
                     Text = Msg(player, "UiExchangeMeta",
-                        settings.CoinExchange.CoinsPerXp.ToString("0.##", CultureInfo.InvariantCulture),
+                        CoinText(player, settings.CoinExchange.CoinsPerXp),
                         usedToday,
                         settings.CoinExchange.DailyXpCap,
                         settings.CoinExchange.ResetHourUtc8.ToString("00", CultureInfo.InvariantCulture),
-                        Math.Floor(balance).ToString("0", CultureInfo.InvariantCulture)),
+                        BalanceText(balance)),
                     FontSize = 11,
                     Align = TextAnchor.MiddleLeft,
                     Color = ColorText
@@ -2098,7 +2108,7 @@ namespace Oxide.Plugins
                     RectTransform = { AnchorMin = $"{x0:0.###} 0.10", AnchorMax = $"{x1:0.###} 0.46" },
                     Text =
                     {
-                        Text = Msg(player, "UiBuyBtn", amt, cost.ToString("0.##", CultureInfo.InvariantCulture)),
+                        Text = Msg(player, "UiBuyBtn", amt, CoinText(player, cost)),
                         FontSize = 11,
                         Align = TextAnchor.MiddleCenter,
                         Color = canClick ? ColorGoldText : ColorMuted
