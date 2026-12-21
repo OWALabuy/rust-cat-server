@@ -18,4 +18,8 @@ TruePVE.train-wagons.patch.json为合并片段，不是完整配置，不可直�
 
 `TruePVE.monument-blockers.patch.json` 为当前 resources 组的参考片段。实际合并时只向现有 members 追加 `MonumentBlocker`，保留其他成员、排除项和全部规则，不以片段覆盖整份运行配置。沿用已有 `anything can hurt resources` 规则；新增类型仍由原生抗性决定有效伤害。TruePVE 按具体类型名匹配，不因 MonumentBlocker 继承 ResourceEntity 而自动命中资源组。
 
+## Gen2 牲畜与海鸥尸体采集
+
+`TruePVE.gen2-corpses.patch.json` 为 `dispensers` 组的参考片段。TruePVE 按具体类名精确匹配，不会因 `LivestockCorpse`（牛/羊等牲畜尸体）和 `SeagullCorpse`（海鸥尸体）继承 `BaseCorpse` 而自动命中 `dispensers` 组，导致尸体刨完资源后扣血被拦截、长期滞留不消失。合并时仅向 `dispensers.members` 追加 `LivestockCorpse, SeagullCorpse`，保留原有成员与规则。
+
 TruePVE 规则分组与纪念碑障碍破坏规则说明见 [服务器基础配置](../../docs/ops/server-setup.md)。

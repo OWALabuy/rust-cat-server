@@ -1,0 +1,9 @@
+{
+  "Entity Groups": [
+    {
+      "name": "dispensers",
+      "members": "BaseCorpse, HelicopterDebris, PlayerCorpse, NPCPlayerCorpse, HorseCorpse, LivestockCorpse, SeagullCorpse, SkyLantern, Pinata",
+      "exclusions": ""
+    }
+  ]
+}
