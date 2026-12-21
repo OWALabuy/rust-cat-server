@@ -480,8 +480,8 @@ namespace Oxide.Plugins
             {
                 ["WipeRespec"] = "<color=#7EC8E3>[Ministry of Truth]</color> New wipe detected—all skill points automatically refunded for free ({0} SP ready in /st).",
                 ["OreRegen"] = "<color=#F5C97A>[Ministry of Plenty]</color> Vein Regeneration triggered ({0}/{1})—a fresh ore node emerged!",
-                ["ScavengerScrap"] = "<color=#E87A90>[Ministry of Love]</color> Cat Paw Scavenger found +{0} bonus Scrap!",
-                ["ScavengerCoins"] = "<color=#E87A90>[Ministry of Love]</color> Cat Paw Scavenger found +{0} Cat Coins!",
+                ["ScavengerScrap"] = "<color=#E87A90>[Ministry of Love]</color> Cat Paw Scavenger pawed out +{0} bonus Scrap!",
+                ["ScavengerCoins"] = "<color=#E87A90>[Ministry of Love]</color> Cat Paw Scavenger pawed out +{0} Cat Coins!",
                 ["UiTitle"] = "THREE MINISTRIES · SKILL ALLOCATION",
                 ["UiSubtitle"] = "Lv.{0}  |  Available: {1} SP  |  Allocated: {2} / {3} SP  |  Balance: {4} Coins",
                 ["UiTabXp"] = "XP Dossier (/xp)",
@@ -566,12 +566,12 @@ namespace Oxide.Plugins
                 ["Desc.love_iron_gut"] = "Slows calorie/water burn and raises base respawn HP (Lv.5 = 100 HP).",
                 ["Effect.love_iron_gut"] = "Burn -{0}% · Respawn {1} HP",
 
-                ["Name.love_careful_gear"] = "Public Property Care",
+                ["Name.love_careful_gear"] = "Respect State Property",
                 ["Desc.love_careful_gear"] = "Reduces durability wear on weapons, tools, and armor.",
                 ["Effect.love_careful_gear"] = "Wear loss: -{0}%",
 
-                ["Name.love_cat_step"] = "Cat Paw Agility",
-                ["Desc.love_cat_step"] = "Cushions high landings to reduce fall damage.",
+                ["Name.love_cat_step"] = "Feline Footwork",
+                ["Desc.love_cat_step"] = "Soft paw pads cushion high drops to reduce fall damage.",
                 ["Effect.love_cat_step"] = "Fall damage: -{0}%",
 
                 ["Name.love_ace_pilot"] = "Ace Pilot",
@@ -695,8 +695,8 @@ namespace Oxide.Plugins
             {
                 ["WipeRespec"] = "<color=#7EC8E3>[Министерство правды]</color> Новый вайп. Все очки навыков возвращены бесплатно. Доступно ОН: {0}. Распределите их в /st.",
                 ["OreRegen"] = "<color=#F5C97A>[Министерство изобилия]</color> Жила восстановилась ({0}/{1}). Можно снова за работу!",
-                ["ScavengerScrap"] = "<color=#E87A90>[Министерство любви]</color> «Кошачья лапа» в деле! Металлолом: +{0}.",
-                ["ScavengerCoins"] = "<color=#E87A90>[Министерство любви]</color> «Кошачья лапа» в деле! Котокоины: +{0}.",
+                ["ScavengerScrap"] = "<color=#E87A90>[Министерство любви]</color> «Кошачья лапа» наскребла ещё +{0} металлолома!",
+                ["ScavengerCoins"] = "<color=#E87A90>[Министерство любви]</color> «Кошачья лапа» наскребла ещё +{0} Котокоинов!",
                 ["UiTitle"] = "ТРИ МИНИСТЕРСТВА · НАВЫКИ ЖИТЕЛЯ",
                 ["UiSubtitle"] = "Ур. {0}  |  Свободно: {1} ОН  |  Вложено: {2}/{3} ОН  |  Котокоины: {4}",
                 ["UiTabXp"] = "Досье (/xp)",

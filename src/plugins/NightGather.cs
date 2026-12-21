@@ -120,7 +120,7 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["NightStart"] = "<color=#F5C97A>[Ministry of Plenty]</color> Night shift bell: {0}x manual gather ({1}). Refusing sleep is proof of devotion to Big Cat.",
-                ["NightEnd"] = "<color=#F5C97A>[Ministry of Plenty]</color> Dawn breaks. Manual gather back to 1x; maintain full enthusiasm."
+                ["NightEnd"] = "<color=#F5C97A>[Ministry of Plenty]</color> Dawn breaks. Manual gather back to 1x; do not pine for the night shift—maintain full enthusiasm."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -134,7 +134,7 @@ namespace Oxide.Plugins
             var ru = new Dictionary<string, string>
             {
                 ["NightStart"] = "<color=#F5C97A>[Министерство изобилия]</color> Гудок на ночную смену! Ручная добыча ×{0} ({1}). Отказ от сна — доказательство преданности Большому Коту.",
-                ["NightEnd"] = "<color=#F5C97A>[Министерство изобилия]</color> Рассвет. Ручная добыча снова ×1. Трудовой энтузиазм предписано сохранить на прежнем уровне."
+                ["NightEnd"] = "<color=#F5C97A>[Министерство изобилия]</color> Рассвет. Ручная добыча снова ×1. Не тоскуйте по ночной смене — трудовой энтузиазм предписано сохранить на прежнем уровне."
             };
             lang.RegisterMessages(ru, this, "ru");
         }

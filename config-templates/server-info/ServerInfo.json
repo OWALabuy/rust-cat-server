@@ -87,8 +87,8 @@
               },
               "Body": {
                 "Zh": "前期靠签到、大铁球、流星雨和绿色公共基地起步 -> /shop 卖货攒猫币、/clearbag 一键清包 -> 调制台搓“吃枣药丸”、升满熔炉、锻造 20 倍 M249 -> 横扫高阶油井、车队与装甲列车。",
-                "En": "Start with dailies, Dome, meteors & green raid bases -> sell in /shop & /clearbag for Cat Coins -> brew Zao Pills, upgrade furnaces & forge 20x M249s -> clear tiered Oil Rigs, Convoys & Trains.",
-                "Ru": "Начните с ежедневных отметок, Сферы, метеоритов и зелёных баз. Зарабатывайте Котокоины в /shop и через быструю продажу /clearbag. Готовьте пилюли, улучшайте печи и доведите M249 до ×20. Дальше — нефтевышки, бронеконвои и бронепоезда."
+                "En": "Start with dailies, Dome, meteors & green raid bases -> sell in /shop & /clearbag for Cat Coins -> brew Doom Pills, upgrade furnaces & forge 20x M249s -> clear tiered Oil Rigs, Convoys & Trains.",
+                "Ru": "Начните с ежедневных отметок, Сферы, метеоритов и зелёных баз. Зарабатывайте Котокоины в /shop и через быструю продажу /clearbag. Готовьте препараты «Дело — табак», улучшайте печи и доведите M249 до ×20. Дальше — нефтевышки, бронеконвои и бронепоезда."
               }
             },
             {
@@ -292,13 +292,13 @@
             {
               "Heading": {
                 "Zh": "吃枣药丸（调制台左上角）",
-                "En": "Zao Pills (Mixing Table)",
-                "Ru": "Препараты «Химический рай»"
+                "En": "Doom Pills · Chemical Bliss (Mixing Table)",
+                "Ru": "«Химический рай · Дело — табак» (стол для смешивания)"
               },
               "Body": {
                 "Zh": "打开调制台或烹饪台点左上角直合，无需蓝图。种田出药基、挖矿出药粉、剥皮杀鱼出浓缩物，搓“猫爪采集器”零伤采活体心脏。\n代表药：蓝丸最高 1 万血 · 华子瞬回 · 502 胶水护枪修枪 · LSD 单方面天亮 · 液态氧潜水 · 蒙汗药免睡袋冷却。",
-                "En": "Open any Mixing/Cooking Table and click top-left—no blueprints needed. Farm, mine, skin/fish for mats; craft a Cat Claw Harvester for hearts.\nHighlights: Blue Pills (up to 10k HP), Cigs (burst heal), 502 Glue (weapon wear/repair), LSD (daylight), Liquid O2, Sleep Draught.",
-                "Ru": "Стол для смешивания или готовки, кнопка слева вверху. Без чертежей. Ферма даёт основу, руда — порошок, разделка — концентрат. Коготь-экстрактор берёт сердца без урона.\nСиние пилюли — до 10 000 HP, «Хуацзы» лечат. Клей 502 бережёт оружие, высший сорт ещё и чинит. ЛСД — личный день, жидкий кислород — дайвинг, снотворное — без КД спальников."
+                "En": "Open any Mixing/Cooking Table and click top-left—no blueprints needed. Farm, mine, skin/fish for mats; craft a Cat Claw Harvester for zero-harm live heart extraction.\nHighlights: Blue Pills (up to 10k HP), Top-Shelf Smokes (burst heal), 502 Glue (weapon care/repair), LSD (personal daylight), Liquid O2 (diving), Knockout Drops (skip bag CD).",
+                "Ru": "Стол для смешивания или готовки, кнопка слева вверху. Без чертежей. Ферма даёт основу, руда — порошок, разделка — концентрат. Коготь-экстрактор берёт живые сердца без урона.\nСиние пилюли — до 10 000 HP, сигареты «Хуацзы» мгновенно лечат. Клей 502 бережёт оружие, высший сорт ещё и чинит. ЛСД — личный день, жидкий кислород — дайвинг, снотворное — без КД спальников."
               }
             },
             {
@@ -429,7 +429,7 @@
           },
           "Summary": {
             "Zh": "管好爪子，和平发财；每两周消杀重启一次。",
-            "En": "Keep paws off others' loot; biweekly facility reset.",
+            "En": "Keep paws to yourself, get rich in peace; biweekly Facility fumigation & reset.",
             "Ru": "Лапы держите при себе, богатейте мирно. Раз в две недели комплекс проходит санитарную обработку."
           },
           "Blocks": [
@@ -441,7 +441,7 @@
               },
               "Body": {
                 "Zh": "无玩家互伤，不抄家，禁拿他人箱子、炉具、作物或分解机。\n路障与陷阱照样扎人；发现保护漏洞请报前台，卡 Bug 获利一律请出园区。",
-                "En": "No PvP, no raiding, no stealing from chests, furnaces, crops, or recyclers.\nBarricades and traps still hurt. Report any protection bugs — exploiting them isn't tolerated.",
+                "En": "No PvP, no raiding, no stealing from chests, furnaces, crops, or recyclers.\nBarricades and traps still hurt. Report protection bugs to the front desk—exploiters will be politely escorted off Facility premises.",
                 "Ru": "PvP и рейды на игроков запрещены. Не берите чужие вещи из ящиков, печей и переработчиков. Не трогайте чужой урожай.\nБаррикады и ловушки по-прежнему опасны. Нашли брешь в защите — сообщите администрации. За использование бреши в корыстных целях — выселение из комплекса."
               }
             },
@@ -466,7 +466,7 @@
               "Body": {
                 "Zh": "关 EAC 是为了给 Linux / Proton 留条活路，不是给外挂开后门——开挂或宏脚本抓到直接永封。\n别恶意堵路、封纪念碑或长期占坑挂机。",
                 "En": "EAC is off for Linux & Proton players, not as a welcome mat for cheaters — hacks or scripts mean an instant permaban.\nDon't wall off roads, block monuments, or AFK-camp event zones.",
-                "Ru": "EAC отключён ради игроков на Linux и Proton. За читы, макросы и скрипты — немедленный вечный бан.\nНе перекрывайте дороги и доступ к монументам. Не занимайте надолго место на событии, пока вы АФК."
+                "Ru": "EAC отключён ради игроков на Linux и Proton, а не как чёрный ход для читеров. За читы, макросы и скрипты — немедленный вечный бан.\nНе перекрывайте дороги и доступ к монументам. Не занимайте надолго место на событии, пока вы АФК."
               }
             },
             {
@@ -477,8 +477,8 @@
               },
               "Body": {
                 "Zh": "富裕部每两周例行物理格式化全岛：建筑、装备、猫币、升级枪、炉具与本档特权归零（真理部提示：上个档期从未存在过）。\n蓝图、等级与技能点（清档退点）、/vip 永久特权与爵位、累计打卡、抽奖券、待领配给、在线时长与近 12 档冠军永久留档。",
-                "En": "Every two weeks the island resets: map, bases, coins, forged guns, furnaces & wipe perks (Truth reminder: last wipe never existed).\nBlueprints, Rank & Skill Points (auto-refunded), permanent /vip perks & titles, check-ins, tickets, unclaimed rations, playtime & 12-wipe hall of fame persist.",
-                "Ru": "Министерство изобилия списывает базы, лут, печи, улучшенные M249 и привилегии на вайп. Сброс Котокоинов — по отдельному указу. Министерство правды: прошлого вайпа не было.\nОстаются чертежи, уровень, очки навыков (возврат), постоянные привилегии и титулы /vip, отметки, билеты, пайки к выдаче, время в игре и архив чемпионов за 12 вайпов."
+                "En": "Every two weeks, Ministry of Plenty physically formats the island: map, bases, coins, forged guns, furnaces & wipe perks (MiniTrue reminder: last wipe never existed).\nBlueprints, Rank & Skill Points (auto-refunded), permanent /vip perks & titles, check-ins, tickets, unclaimed rations, playtime & 12-wipe hall of fame persist.",
+                "Ru": "Раз в две недели Министерство изобилия проводит физическое форматирование острова: базы, лут, Котокоины, печи, улучшенные M249 и привилегии на вайп обнуляются. (Напоминание Министерства правды: прошлого вайпа не было.)\nОстаются чертежи, уровень, очки навыков (возврат), постоянные привилегии и титулы /vip, отметки, билеты, пайки к выдаче, время в игре и архив чемпионов за 12 вайпов."
               }
             }
           ]

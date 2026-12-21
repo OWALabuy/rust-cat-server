@@ -286,7 +286,7 @@ namespace Oxide.Plugins
                 ["OpenAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Unregistered crates spotted at The Dome. Touch the inner crate to lead pacification; closes in 50m if unclaimed.",
                 ["Claimed"] = "<color=#F28C52>[Ministry of Peace]</color> Vanguard deployed: down the patrol heli, then clear rooftop hostiles.",
                 ["HeliDown"] = "<color=#F28C52>[Ministry of Peace]</color> Patrol heli downed! {0} regular + {1} heavy hostiles deployed on top; wreck crates unlocked.",
-                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Peace restored at The Dome! Inner and rooftop locked crates are open—Sanitation clears the site in 20m.",
+                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Absolute peace restored at The Dome! Inner and rooftop locked crates are open—Sanitation clears the site in 20m.",
                 ["LootWarn"] = "<color=#F28C52>[Ministry of Peace]</color> Sanitation clears remaining Dome crates in 2m.",
                 ["EndCleared"] = "<color=#F28C52>[Ministry of Peace]</color> All Dome supplies secured by loyal residents. Operation closed.",
                 ["EndTimedOut"] = "<color=#F28C52>[Ministry of Peace]</color> Dome collection window closed; unclaimed supplies confiscated.",

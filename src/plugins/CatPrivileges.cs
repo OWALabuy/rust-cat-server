@@ -344,7 +344,7 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["UiTitle"] = "MINISTRY OF PLENTY · PRIVILEGE BUREAU",
-                ["UiSubtitle"] = "All residents are equal, but Cat Coin payers are more equal.",
+                ["UiSubtitle"] = "Ministry of Truth notice: All residents are equal, but those paying in Cat Coins are more equal than others.",
                 ["UiBalance"] = "Balance: {0}c",
                 ["UiOwnedCount"] = "Perm {0} | Wipe {1}",
                 ["UiClose"] = "CLOSE",
@@ -377,7 +377,7 @@ namespace Oxide.Plugins
                 ["Item.rocket_3.Name"] = "Rocket Burst Tier III (4-Shot)",
                 ["Item.rocket_3.Desc"] = "Rocket Mag +3 & 4-shot salvo per click.",
                 ["Item.rocket_4.Name"] = "Rocket Burst Tier IV (5-Shot)",
-                ["Item.rocket_4.Desc"] = "Rocket Mag +4 & 5-shot Katyusha salvo per click.",
+                ["Item.rocket_4.Desc"] = "Rocket Mag +4 & 5-shot Katyusha salvo per click—Facility nuclear-grade privilege.",
                 ["Item.portable_recycler.Name"] = "Portable Recycler (/rec)",
                 ["Item.portable_recycler.Desc"] = "Open a personal recycler anywhere (15s combat CD; inherits salvage skill).",
                 ["Item.instant_craft.Name"] = "Instant Craft Exemption",
@@ -389,7 +389,7 @@ namespace Oxide.Plugins
                 ["Item.backpack_2.Name"] = "Backpack Page 2 (96 Slots)",
                 ["Item.backpack_2.Desc"] = "Expand virtual backpack from 48 to 96 slots.",
                 ["Item.backpack_3.Name"] = "Backpack Page 3 (144 Slots)",
-                ["Item.backpack_3.Desc"] = "Expand virtual backpack from 96 to 144 slots.",
+                ["Item.backpack_3.Desc"] = "Expand virtual backpack from 96 to 144 slots—the ultimate loot-goblin paradise.",
                 ["Item.home_vip_1.Name"] = "Island Teleport Tier I",
                 ["Item.home_vip_1.Desc"] = "5 homes; faster CD/cast on /home (90s/3s), /tpr & /outpost /bandit (60s/3s), /tpb (3s).",
                 ["Item.home_vip_2.Name"] = "Island Teleport Tier II",
@@ -398,18 +398,18 @@ namespace Oxide.Plugins
                 ["Item.building_wb.Desc"] = "Use your base's highest Workbench anywhere inside your authed TC zone.",
                 ["Item.home_lights.Name"] = "Wire-Free Home Lighting (/light)",
                 ["Item.home_lights.Desc"] = "Fuel & decor lights run without fuel/wires (excludes plant grow lights).",
-                ["Item.remover_vip.Name"] = "Demolition License",
+                ["Item.remover_vip.Name"] = "Bureau of Demolition Charter",
                 ["Item.remover_vip.Desc"] = "RemoverTool: 6m reach, 5s CD, unlimited removals (own/team non-empty safe).",
                 ["Item.title_decent.Name"] = "Title: Decent Citizen",
                 ["Item.title_decent.Desc"] = "Permanent cyan chat title [Decent Citizen].",
-                ["Item.title_shareholder.Name"] = "Title: Park Shareholder",
-                ["Item.title_shareholder.Desc"] = "Permanent gold chat title [Park Shareholder] + server announcement.",
-                ["Item.title_patron.Name"] = "Title: Chief Cat Patron",
-                ["Item.title_patron.Desc"] = "Permanent crimson title [Chief Cat Patron] + login welcome broadcast ({0}s cooldown).",
+                ["Item.title_shareholder.Name"] = "Title: Facility Major Shareholder",
+                ["Item.title_shareholder.Desc"] = "Permanent gold chat title [Facility Major Shareholder] + Ministry of Truth server-wide commendation.",
+                ["Item.title_patron.Name"] = "Title: Big Cat's Chief Patron",
+                ["Item.title_patron.Desc"] = "Permanent crimson title [Big Cat's Chief Patron] + login inspection broadcast ({0}s cooldown).",
 
                 ["Title.title_decent"] = "Decent Citizen",
-                ["Title.title_shareholder"] = "Park Shareholder",
-                ["Title.title_patron"] = "Chief Cat Patron",
+                ["Title.title_shareholder"] = "Facility Major Shareholder",
+                ["Title.title_patron"] = "Big Cat's Chief Patron",
 
                 ["NoticeDisabled"] = "Privilege shop is currently closed.",
                 ["NoticeEconDown"] = "Economics service unavailable.",
@@ -426,8 +426,8 @@ namespace Oxide.Plugins
                 ["NoticeTitleWorn"] = "Now wearing title: {0}.",
                 ["NoticeTitleHidden"] = "VIP title hidden.",
 
-                ["BroadcastPermanent"] = "<color=#7EC8E3>[Ministry of Truth]</color> Resident {0} voluntarily donated {1} Cat Coins for permanent [{2}]! All residents are equal, but Cat Coin payers are more equal.",
-                ["BroadcastPatronJoin"] = "<color=#E87A90>[Ministry of Love]</color> Stand at attention: Chief Cat Patron {0} has entered the park. Remaining residents please barrel-farm harder.",
+                ["BroadcastPermanent"] = "<color=#7EC8E3>[Ministry of Truth]</color> Warmest congratulations to resident {0} for voluntarily offering {1} Cat Coins in tribute to the Ministry of Plenty for a permanent [{2}] charter! All residents are equal, but those paying in Cat Coins are more equal than others.",
+                ["BroadcastPatronJoin"] = "<color=#E87A90>[Ministry of Love]</color> All rise: Big Cat's Chief Patron {0} has arrived to inspect the Facility! All other residents, double your barrel-smashing pace.",
 
                 ["PortableNoPerm"] = "<color=#F5C97A>[Ministry of Plenty]</color> You do not own this portable privilege. Check /vip.",
                 ["PortableCombatBlock"] = "<color=#F5C97A>[Ministry of Plenty]</color> Recently took damage. Wait {0}s before opening.",
@@ -438,7 +438,7 @@ namespace Oxide.Plugins
 
                 ["LightNoPerm"] = "<color=#F5C97A>[Ministry of Plenty]</color> Unlock Wire-Free Home Lighting in /vip first.",
                 ["LightNeedAuth"] = "<color=#F5C97A>[Ministry of Plenty]</color> You must have building privilege to toggle free lights here.",
-                ["LightBlockedGrow"] = "<color=#F5C97A>[Ministry of Plenty]</color> Plant grow lights (Ceiling Light / Ceiling Fluorescent) require real electricity.",
+                ["LightBlockedGrow"] = "<color=#F5C97A>[Ministry of Plenty]</color> No free-power handouts for crops—wire up Ceiling Lights & Ceiling Fluorescents honestly.",
                 ["LightWired"] = "<color=#F5C97A>[Ministry of Plenty]</color> This light has wires attached; remove wires first to use wire-free mode.",
                 ["LightUnsupported"] = "<color=#F5C97A>[Ministry of Plenty]</color> Look at a supported decorative lamp, or use /light all inside your base.",
                 ["LightToggledOne"] = "<color=#F5C97A>[Ministry of Plenty]</color> Decorative light switched {0}.",
@@ -556,7 +556,7 @@ namespace Oxide.Plugins
             var ru = new Dictionary<string, string>
             {
                 ["UiTitle"] = "МИНИСТЕРСТВО ИЗОБИЛИЯ · БЮРО ПРИВИЛЕГИЙ",
-                ["UiSubtitle"] = "Все жители равны, но те, кто платит Котокоинами, равнее других.",
+                ["UiSubtitle"] = "Напоминание Министерства правды: все жители равны, но те, кто платит Котокоинами, равнее других.",
                 ["UiBalance"] = "Котокоины: {0}",
                 ["UiOwnedCount"] = "Навсегда: {0} | На вайп: {1}",
                 ["UiClose"] = "ЗАКРЫТЬ",
@@ -610,7 +610,7 @@ namespace Oxide.Plugins
                 ["Item.building_wb.Desc"] = "Лучший верстак базы доступен во всей зоне шкафа, в котором вы авторизованы.",
                 ["Item.home_lights.Name"] = "Свет без проводов и топлива (/light)",
                 ["Item.home_lights.Desc"] = "Фонари, пустые камины и костры, декор. Автосвет при установке. Фитолампам нужен ток.",
-                ["Item.remover_vip.Name"] = "Лицензия на снос",
+                ["Item.remover_vip.Name"] = "Мандат Главсноса",
                 ["Item.remover_vip.Desc"] = "Снос без лимита: 6 м, КД 5 с. Только свои постройки и постройки команды. Ящики опустошите.",
                 ["Item.title_decent.Name"] = "Титул: Порядочный гражданин",
                 ["Item.title_decent.Desc"] = "Небесно-голубой титул в чате вместо метки простого жителя. Сохраняется после вайпа.",
@@ -638,7 +638,7 @@ namespace Oxide.Plugins
                 ["NoticeTitleWorn"] = "В чате теперь виден титул [{0}].",
                 ["NoticeTitleHidden"] = "Титул скрыт.",
 
-                ["BroadcastPermanent"] = "<color=#7EC8E3>[Министерство правды]</color> Поздравляем жителя {0} с бессрочной привилегией «{2}»! В Министерство изобилия добровольно внесено Котокоинов: {1}. Все жители равны, но те, кто платит Котокоинами, равнее других.",
+                ["BroadcastPermanent"] = "<color=#7EC8E3>[Министерство правды]</color> Поздравляем жителя {0} с бессрочной привилегией «{2}»! В Министерство изобилия добровольно принесена дань — {1} Котокоинов. Все жители равны, но те, кто платит Котокоинами, равнее других.",
                 ["BroadcastPatronJoin"] = "<color=#E87A90>[Министерство любви]</color> Всем встать! В комплекс с проверкой прибыл Главный спонсор Большого Кота {0}. Остальным жителям предписано бить бочки в ускоренном темпе.",
 
                 ["PortableNoPerm"] = "<color=#F5C97A>[Министерство изобилия]</color> Сначала оформите эту привилегию в /vip.",

@@ -166,7 +166,7 @@
         "TagRu": "Министерство мира",
         "Color": "#F28C52",
         "Zh": "油井上的科学家全副武装，纯粹是因为他们生性腼腆，不喜欢未经预约的掏心交流。",
-        "En": "Oil Rig Scientists are heavily armed solely because they are shy and dislike unscheduled heart-to-heart talks.",
+        "En": "Oil Rig Scientists are heavily armed solely because they are shy and dislike unscheduled heart-to-heart (mostly heart-out) talks.",
         "Ru": "Учёные на нефтевышке вооружены до зубов исключительно из застенчивости. Задушевные беседы с извлечением сердца — только по записи."
       },
       {
@@ -256,7 +256,7 @@
         "TagRu": "Министерство правды",
         "Color": "#7EC8E3",
         "Zh": "如果你发现任何 Bug，请立即忘记它；在修复公告发布之前，它都是大猫精心设计的隐藏机制。",
-        "En": "If you encounter a bug, forget it immediately. Until patched, it is a deliberate blessing from Big Cat.",
+        "En": "If you encounter a bug, forget it immediately. Until patched, it is an undocumented feature crafted by Big Cat.",
         "Ru": "Нашли баг? Немедленно забудьте о нём. До объявления об исправлении это тщательно продуманная скрытая механика Большого Кота."
       },
       {
@@ -301,7 +301,7 @@
         "TagRu": "Девиз комплекса",
         "Color": "#A8D8A8",
         "Zh": "当你觉得自己已经跌到谷底时别灰心——下面还有水下实验室和重装科学家。",
-        "En": "When you feel like you've hit rock bottom, chin up—Underwater Labs goes even deeper.",
+        "En": "When you feel like you've hit rock bottom, chin up—Underwater Labs and Heavy Scientists go even deeper.",
         "Ru": "Думаешь, ты на самом дне? Не унывай. Ниже ещё подводная лаборатория и тяжёлые учёные."
       },
       {

@@ -68,7 +68,7 @@ namespace Oxide.Plugins
                 ["Failed"] = "<color=#7EC8E3>[Ministry of Truth]</color> Petition failed. Darkness proceeds as scheduled—Ministry of Plenty has authorized 5x night quotas.",
                 ["SkippedV2"] = "<color=#7EC8E3>[Ministry of Truth]</color> Approved. Records confirm it has always been {0:00}:{1:00}; tonight never happened.",
                 ["NoVote"] = "<color=#7EC8E3>[Ministry of Truth]</color> No active celestial revision right now.",
-                ["AlreadyVoted"] = "<color=#7EC8E3>[Ministry of Truth]</color> Your signature is already on file.",
+                ["AlreadyVoted"] = "<color=#7EC8E3>[Ministry of Truth]</color> Your signature is already on file. No need to pledge loyalty twice.",
                 ["StatusV2"] = "<color=#7EC8E3>[Ministry of Truth]</color> Revision votes: {0}/{1}. Type /vt to sign.",
                 ["UsageV2"] = "Usage: /vt (vote) or /vt status."
             };
@@ -86,7 +86,7 @@ namespace Oxide.Plugins
 
             var ru = new Dictionary<string, string>
             {
-                ["OpenV2"] = "<color=#7EC8E3>[Министерство правды]</color> Зафиксирован несанкционированный закат. Введите /vt, чтобы проголосовать за отмену ночи вместе с ночной сменой ×5. Требуется голосов: {0}.",
+                ["OpenV2"] = "<color=#7EC8E3>[Министерство правды]</color> Зафиксирован несанкционированный закат. Введите /vt, чтобы подать петицию о правке небесной механики и стереть эту ночь вместе с ночной сменой ×5. Требуется голосов: {0}.",
                 ["Count"] = "<color=#7EC8E3>[Министерство правды]</color> Собрано подписей за отмену ночи: {0}/{1}.",
                 ["Failed"] = "<color=#7EC8E3>[Министерство правды]</color> Подписей не хватило. Темнота наступает по плану. Министерство изобилия утвердило ночную норму добычи ×5.",
                 ["SkippedV2"] = "<color=#7EC8E3>[Министерство правды]</color> Утверждено. Согласно архивам, на часах всегда было {0:00}:{1:00}. Этой ночи никогда не существовало.",

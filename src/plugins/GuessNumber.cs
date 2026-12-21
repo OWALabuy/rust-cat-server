@@ -144,11 +144,11 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Open"] = "<color=#7EC8E3>[Ministry of Truth]</color> Thought-sync inspection: type 1-5 to match Big Cat's mind. First match gets rations; {0}s cooldown, closes after {1:0.#}m.",
+                ["Open"] = "<color=#7EC8E3>[Ministry of Truth]</color> Thought-sync inspection: type 1-5 to match Big Cat's mind. First comrade of one mind gets rations; {0}s cooldown, archived after {1:0.#}m.",
                 ["TooSoon"] = "Wait {0}s before guessing again.",
                 ["TimedOut"] = "<color=#7EC8E3>[Ministry of Truth]</color> Nobody matched Big Cat's thoughts. This inspection has been filed into the memory hole.",
                 ["Cancelled"] = "<color=#7EC8E3>[Ministry of Truth]</color> Thought-sync inspection cancelled.",
-                ["Winner"] = "<color=#7EC8E3>[Ministry of Truth]</color> Resident {0} read Big Cat's will accurately! Issued rations: {1}x {2}.",
+                ["Winner"] = "<color=#7EC8E3>[Ministry of Truth]</color> Resident {0} achieved perfect mind-sync with Big Cat! Approved rations: {1}x {2}.",
                 ["Delivered"] = "Delivered {0}x {1} to your bag.",
                 ["InventoryFull"] = "Prize saved. Free {0} bag slot(s), then run /guessclaim.",
                 ["ClaimReminder"] = "<color=#7EC8E3>[Ministry of Truth]</color> You have unclaimed thought-sync rations. Run /guessclaim.",

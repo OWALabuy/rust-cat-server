@@ -518,7 +518,7 @@ namespace Oxide.Plugins
                 ["Tier.elite"] = "Elite",
                 ["Tier.heavy"] = "Heavy",
                 ["Tier.hell"] = "Hell",
-                ["PreAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Alert: a {0} rogue Armored Convoy enters the main road in {1}m. Prepare heavy ordnance.",
+                ["PreAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Alert: a {0} rogue Armored Convoy infiltrates the main road in {1}m. Patriotic residents, prepare heavy ordnance.",
                 ["PatrolStarted"] = "<color=#F28C52>[Ministry of Peace]</color> {0} rogue Armored Convoy is on the road! First strike claims pacification rights—clear all hostiles for {1} locked and {2} roof crates.",
                 ["ClaimTerrainBlocked"] = "Can't safely deploy guards on this stretch. Convoy keeps moving — hit again on clearer road.",
                 ["ClaimDeployFailed"] = "Guard deployment failed. Convoy stays on patrol — try again shortly.",

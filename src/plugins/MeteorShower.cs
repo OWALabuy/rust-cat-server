@@ -490,9 +490,9 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["IncomingWarning"] = "<color=#F5C97A>[Ministry of Plenty]</color> Production notice: orbital ration meteors arrive in ~{0}m (ore & pill powder). Large nodes require C4; do not question their origin.",
-                ["WaveLanded"] = "<color=#F5C97A>[Ministry of Plenty]</color> {0} orbital ration meteors have landed ({1} medium/large marked on map). Collect your quota promptly.",
-                ["WaveLandedUnmarked"] = "<color=#F5C97A>[Ministry of Plenty]</color> {0} orbital ration meteors have landed in the wild. Collect your quota promptly.",
+                ["IncomingWarning"] = "<color=#F5C97A>[Ministry of Plenty]</color> Production triumph: orbital ration meteors arrive in ~{0}m (ore & pill powder). Large nodes require C4; do not question their origin.",
+                ["WaveLanded"] = "<color=#F5C97A>[Ministry of Plenty]</color> {0} orbital ration meteors have landed ({1} medium/large marked on map). Please sign for your rations promptly.",
+                ["WaveLandedUnmarked"] = "<color=#F5C97A>[Ministry of Plenty]</color> {0} orbital ration meteors have landed in the wild. Please sign for your rations promptly.",
                 ["Postponed"] = "<color=#F5C97A>[Ministry of Plenty]</color> Orbital ration drop deferred—insufficient clear sites.",
 
                 ["C4ReservedBatch"] = "<color=#F5C97A>[Ministry of Plenty]</color> Logged {0} C4: reserved {1} {2} ({3}).",
@@ -511,8 +511,8 @@ namespace Oxide.Plugins
                 ["C4RefundCleared"] = "<color=#F5C97A>[Ministry of Plenty]</color> Previous ration batch recalled—{0} unspent C4 returned to you.",
                 ["RefundDry"] = "<color=#F5C97A>[Ministry of Plenty]</color> Preview: C4 cancelled (simulated refund).",
 
-                ["ToolTooWeak"] = "<color=#F5C97A>[Ministry of Plenty]</color> Large ration shell too thick for hand tools—use C4 for approved demolition (~{0} C4 full).",
-                ["WrongTool"] = "<color=#F5C97A>[Ministry of Plenty]</color> Use a pickaxe, jackhammer, or C4 to claim rations; other tools are not approved.",
+                ["ToolTooWeak"] = "<color=#F5C97A>[Ministry of Plenty]</color> Large ration shell too thick—hand-tool claims are rejected. Submit C4 demolition instead (~{0} C4 full).",
+                ["WrongTool"] = "<color=#F5C97A>[Ministry of Plenty]</color> Sign for your rations using a pickaxe, jackhammer, or C4; other tools are not accepted at this counter.",
                 ["QuotaReserved"] = "<color=#F5C97A>[Ministry of Plenty]</color> Remaining quota is fully reserved by C4—stand by for detonation.",
                 ["PowderUnavailable"] = "<color=#F5C97A>[Ministry of Plenty]</color> Life Sciences powder service is offline; this node is temporarily paused.",
                 ["BagFullDropped"] = "<color=#F5C97A>[Ministry of Plenty]</color> Inventory full—overflow rations placed at your feet. Do not abandon Facility assets.",

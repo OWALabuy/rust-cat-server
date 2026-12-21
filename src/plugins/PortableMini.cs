@@ -149,8 +149,8 @@ namespace Oxide.Plugins
                 ["Unavailable"] = "Minicopter service unavailable. Contact staff.",
                 ["RestoreFailed"] = "Couldn't safely restore your mini (contents kept). Contact staff.",
                 ["FuelFailed"] = "Fuel tank fill failed. Summon cancelled.",
-                ["Ready"] = "Minicopter ready. Recall anytime with /mini (mid-air passengers are on their own).",
-                ["Recalled"] = "Minicopter recalled. Previous riders were dropped where they sat."
+                ["Ready"] = "Minicopter ready. Recall anytime with /mini (passenger landing form not guaranteed).",
+                ["Recalled"] = "Minicopter recalled. Former passengers have entered immediate free fall."
             }, this, "en");
 
             var zh = new Dictionary<string, string>

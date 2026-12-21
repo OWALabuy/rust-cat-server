@@ -266,7 +266,7 @@ namespace Oxide.Plugins
                     "Всем, кто боится нехватки огневой мощи, надлежит сдать в Министерство мира 130 пулемётов M249 в подтверждение мирных намерений."),
                 MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                     "油井上的科学家全副武装，纯粹是因为他们生性腼腆，不喜欢未经预约的掏心交流。",
-                    "Oil Rig Scientists are heavily armed solely because they are shy and dislike unscheduled heart-to-heart talks.",
+                    "Oil Rig Scientists are heavily armed solely because they are shy and dislike unscheduled heart-to-heart (mostly heart-out) talks.",
                     "Учёные на нефтевышке вооружены до зубов исключительно из застенчивости. Задушевные беседы с извлечением сердца — только по записи."),
                 MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                     "本服绝不允许玩家互伤——打哭你的权力，只能由大猫雇佣的正规 NPC 垄断。",
@@ -308,7 +308,7 @@ namespace Oxide.Plugins
                     "Голосование за пропуск ночи — не торжество демократии, а узаконенный удар в спину горстке шахтёров ночной смены со стороны сонного большинства."),
                 MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "如果你发现任何 Bug，请立即忘记它；在修复公告发布之前，它都是大猫精心设计的隐藏机制。",
-                    "If you encounter a bug, forget it immediately. Until patched, it is a deliberate blessing from Big Cat.",
+                    "If you encounter a bug, forget it immediately. Until patched, it is an undocumented feature crafted by Big Cat.",
                     "Нашли баг? Немедленно забудьте о нём. До объявления об исправлении это тщательно продуманная скрытая механика Большого Кота."),
 
                 // 园区反鸡汤格言 / Facility Motto / Девиз комплекса (10)
@@ -330,7 +330,7 @@ namespace Oxide.Plugins
                     "Кто рано ложится, тот здоров. Кто не ложится, тот фармит ×5."),
                 MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "当你觉得自己已经跌到谷底时别灰心——下面还有水下实验室和重装科学家。",
-                    "When you feel like you've hit rock bottom, chin up—Underwater Labs goes even deeper.",
+                    "When you feel like you've hit rock bottom, chin up—Underwater Labs and Heavy Scientists go even deeper.",
                     "Думаешь, ты на самом дне? Не унывай. Ниже ещё подводная лаборатория и тяжёлые учёные."),
                 MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "只要你肯吃苦，就会有吃不完的苦——以及吃不完的吃枣药丸。",
