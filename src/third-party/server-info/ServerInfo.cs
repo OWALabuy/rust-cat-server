@@ -26,12 +26,18 @@ namespace Oxide.Plugins
         {
             public string Zh = string.Empty;
             public string En = string.Empty;
+            public string Ru = string.Empty;
 
-            public string Get(bool chinese)
+            public string Get(string langCode)
             {
-                if (chinese && !string.IsNullOrEmpty(Zh))
+                if (langCode == "zh" && !string.IsNullOrEmpty(Zh))
                 {
                     return Zh;
+                }
+
+                if (langCode == "ru" && !string.IsNullOrEmpty(Ru))
+                {
+                    return Ru;
                 }
 
                 return !string.IsNullOrEmpty(En) ? En : (Zh ?? string.Empty);
@@ -106,7 +112,7 @@ namespace Oxide.Plugins
 
         private sealed class PlayerGuideState
         {
-            public bool Chinese;
+            public string Language = "en";
             public bool LanguageSet;
             public bool WelcomeSent;
             public string SectionId = string.Empty;
@@ -220,8 +226,8 @@ namespace Oxide.Plugins
             }
 
             state.WelcomeSent = true;
-            var chinese = IsChineseClient(player);
-            var welcome = _config.WelcomeMessage?.Get(chinese);
+            var clientLang = DetectClientLanguage(player);
+            var welcome = _config.WelcomeMessage?.Get(clientLang);
             if (!string.IsNullOrWhiteSpace(welcome))
             {
                 SendReply(player, welcome.Replace("{name}", player.displayName));
@@ -360,11 +366,11 @@ namespace Oxide.Plugins
             switch (action)
             {
                 case "language":
-                    if (args[2] != "zh" && args[2] != "en")
+                    if (args[2] != "zh" && args[2] != "en" && args[2] != "ru")
                     {
                         return;
                     }
-                    state.Chinese = args[2] == "zh";
+                    state.Language = args[2];
                     state.LanguageSet = true;
                     break;
 
@@ -425,10 +431,15 @@ namespace Oxide.Plugins
             return state;
         }
 
-        private bool IsChineseClient(BasePlayer player)
+        private string DetectClientLanguage(BasePlayer player)
         {
             var language = lang.GetLanguage(player.UserIDString);
-            return !string.IsNullOrEmpty(language) && language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(language))
+            {
+                if (language.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return "zh";
+                if (language.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            }
+            return "en";
         }
 
         private void OpenGuide(BasePlayer player)
@@ -441,7 +452,7 @@ namespace Oxide.Plugins
             var state = GetOrCreateState(player);
             if (!state.LanguageSet)
             {
-                state.Chinese = IsChineseClient(player);
+                state.Language = DetectClientLanguage(player);
                 state.LanguageSet = true;
             }
 
@@ -524,7 +535,7 @@ namespace Oxide.Plugins
             state.Token = Guid.NewGuid().ToString("N");
             state.PanelName = "CatServer.Guide." + player.UserIDString;
 
-            var zh = state.Chinese;
+            var lc = state.Language;
             var ui = new CuiElementContainer();
             var root = state.PanelName;
 
@@ -558,14 +569,14 @@ namespace Oxide.Plugins
             AddPanel(ui, win, "0.082 0.082 0.077 0.98", 0f, 0f, 0.215f, 0.996f);
             AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.215f, 0f, 0.2165f, 0.996f);
             AddLabel(ui, win, _config.BrandTitle ?? "CatServer", 23, 0.022f, 0.90f, 0.205f, 0.963f, "0.95 0.84 0.56 1");
-            AddLabel(ui, win, _config.BrandSubtitle.Get(zh), 12, 0.022f, 0.854f, 0.205f, 0.902f, "0.58 0.58 0.55 1");
+            AddLabel(ui, win, _config.BrandSubtitle.Get(lc), 12, 0.022f, 0.854f, 0.205f, 0.902f, "0.58 0.58 0.55 1");
             AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.022f, 0.842f, 0.193f, 0.844f);
 
             for (var i = 0; i < sections.Count; i++)
             {
                 var top = 0.818f - i * 0.082f;
                 var active = sections[i].Id == section.Id;
-                AddButton(ui, win, sections[i].Title.Get(zh), "section " + sections[i].Id, state,
+                AddButton(ui, win, sections[i].Title.Get(lc), "section " + sections[i].Id, state,
                     0.022f, top - 0.064f, 0.193f, top, active, 14);
                 if (active)
                 {
@@ -573,7 +584,7 @@ namespace Oxide.Plugins
                 }
             }
 
-            var footer = _config.SidebarFooter.Get(zh);
+            var footer = _config.SidebarFooter.Get(lc);
             if (!string.IsNullOrEmpty(footer))
             {
                 AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.022f, 0.155f, 0.193f, 0.157f);
@@ -583,14 +594,15 @@ namespace Oxide.Plugins
             // Header bar (right content pane)
             AddPanel(ui, win, "0.085 0.085 0.080 0.95", 0.2165f, 0.910f, 1f, 0.996f);
             AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.2165f, 0.908f, 1f, 0.910f);
-            AddLabel(ui, win, section.Title.Get(zh), 13, 0.242f, 0.928f, 0.66f, 0.972f, "0.58 0.58 0.55 1");
-            AddButton(ui, win, "中文", "language zh", state, 0.775f, 0.928f, 0.835f, 0.976f, zh, 12);
-            AddButton(ui, win, "EN", "language en", state, 0.840f, 0.928f, 0.895f, 0.976f, !zh, 12);
+            AddLabel(ui, win, section.Title.Get(lc), 13, 0.242f, 0.928f, 0.66f, 0.972f, "0.58 0.58 0.55 1");
+            AddButton(ui, win, "中文", "language zh", state, 0.720f, 0.928f, 0.778f, 0.976f, lc == "zh", 12);
+            AddButton(ui, win, "EN", "language en", state, 0.783f, 0.928f, 0.836f, 0.976f, lc == "en", 12);
+            AddButton(ui, win, "RU", "language ru", state, 0.841f, 0.928f, 0.894f, 0.976f, lc == "ru", 12);
             AddCloseButton(ui, win, state, 0.935f, 0.928f, 0.975f, 0.976f);
 
             // Page title and summary
-            AddLabel(ui, win, page.Title.Get(zh), 22, 0.242f, 0.836f, 0.975f, 0.898f, "0.95 0.94 0.90 1");
-            AddLabel(ui, win, page.Summary.Get(zh), 13, 0.242f, 0.785f, 0.975f, 0.836f, "0.68 0.67 0.64 1");
+            AddLabel(ui, win, page.Title.Get(lc), 22, 0.242f, 0.836f, 0.975f, 0.898f, "0.95 0.94 0.90 1");
+            AddLabel(ui, win, page.Summary.Get(lc), 13, 0.242f, 0.785f, 0.975f, 0.836f, "0.68 0.67 0.64 1");
 
             // Sub-page buttons
             var subRows = pages.Count <= 1 ? 0 : (pages.Count <= 4 ? 1 : 2);
@@ -603,7 +615,7 @@ namespace Oxide.Plugins
                     var x = 0.242f + col * 0.184f;
                     var top = 0.772f - row * 0.058f;
                     var active = page.Id == pages[i].Id;
-                    AddButton(ui, win, pages[i].Title.Get(zh), "page " + pages[i].Id, state,
+                    AddButton(ui, win, pages[i].Title.Get(lc), "page " + pages[i].Id, state,
                         x, top - 0.046f, x + 0.174f, top, active, 12);
                     if (active)
                     {
@@ -643,14 +655,14 @@ namespace Oxide.Plugins
                 var y = topRowY - row * rowStep;
                 var card = AddPanel(ui, win, "0.155 0.155 0.145 0.94", x, y, x + 0.355f, y + cardHeight);
                 AddPanel(ui, card, "0.80 0.60 0.26 1", 0f, 0f, 0.009f, 1f);
-                AddLabel(ui, card, page.Blocks[i].Heading.Get(zh), 15, 0.052f, 0.75f, 0.948f, 0.93f, "0.95 0.84 0.56 1");
-                AddLabel(ui, card, page.Blocks[i].Body.Get(zh), 13, 0.052f, 0.06f, 0.948f, 0.72f, "0.84 0.83 0.80 1");
+                AddLabel(ui, card, page.Blocks[i].Heading.Get(lc), 15, 0.052f, 0.75f, 0.948f, 0.93f, "0.95 0.84 0.56 1");
+                AddLabel(ui, card, page.Blocks[i].Body.Get(lc), 13, 0.052f, 0.06f, 0.948f, 0.72f, "0.84 0.83 0.80 1");
             }
 
             // Bottom hint strip
             AddPanel(ui, win, "0.085 0.085 0.080 0.95", 0.2165f, 0f, 1f, 0.058f);
             AddPanel(ui, win, "0.28 0.28 0.26 0.45", 0.2165f, 0.058f, 1f, 0.060f);
-            var bottomHint = _config.BottomHint.Get(zh);
+            var bottomHint = _config.BottomHint.Get(lc);
             if (!string.IsNullOrEmpty(bottomHint))
             {
                 AddLabel(ui, win, bottomHint, 11, 0.242f, 0.008f, 0.975f, 0.048f, "0.58 0.58 0.55 1");
@@ -761,7 +773,8 @@ namespace Oxide.Plugins
                    !string.IsNullOrWhiteSpace(text.Zh) &&
                    !string.IsNullOrWhiteSpace(text.En) &&
                    text.Zh.Length <= limit &&
-                   text.En.Length <= limit;
+                   text.En.Length <= limit &&
+                   (string.IsNullOrEmpty(text.Ru) || text.Ru.Length <= limit);
         }
 
         private static string Anchor(float x, float y) =>

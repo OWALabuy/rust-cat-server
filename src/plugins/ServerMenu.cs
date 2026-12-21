@@ -75,7 +75,7 @@ namespace Oxide.Plugins
         // Cached known SteamIDs (populated once on init + incrementally on connect; zero cross-frame enumerators!)
         private readonly HashSet<ulong> knownAccounts = new HashSet<ulong>();
         private readonly Dictionary<ulong, MenuSession> sessions = new Dictionary<ulong, MenuSession>();
-        private readonly Dictionary<ulong, bool> langZhOverride = new Dictionary<ulong, bool>();
+        private readonly Dictionary<ulong, string> langOverride = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, string> lastClockText = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, float> actionThrottle = new Dictionary<ulong, float>();
         private readonly HashSet<ulong> connectedHinted = new HashSet<ulong>();
@@ -170,6 +170,371 @@ namespace Oxide.Plugins
             Config.WriteObject(settings, true);
         }
 
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["ConnectHint"] = "Type /menu for the facility terminal (F1: bind f6 menu).",
+                ["CornerBtn"] = "MENU",
+                ["BtnToggled"] = "Menu button: {0}.",
+                ["ClockToggled"] = "Clock HUD: {0}.",
+                ["Hidden"] = "Hidden",
+                ["Visible"] = "Visible",
+                ["Off"] = "Off",
+                ["On"] = "On",
+                ["ErrShop"] = "Shop unavailable.",
+                ["ErrDaily"] = "Daily check-in unavailable.",
+                ["ErrEvents"] = "No active event gifts.",
+                ["ErrKits"] = "Kits unavailable.",
+                ["ErrGuide"] = "Handbook unavailable.",
+                ["ErrStats"] = "Stats & Titles unavailable.",
+                ["ErrXp"] = "Experience dossier unavailable.",
+                ["ErrSkill"] = "Skill tree unavailable.",
+                ["ErrVip"] = "Privilege shop unavailable.",
+                ["ErrBackpack"] = "Backpacks unavailable.",
+                ["ErrTeleport"] = "Teleport unavailable.",
+                ["ErrTransfer"] = "Transfers unavailable.",
+                ["ErrAmount"] = "Enter a positive amount (up to 2 decimals).",
+                ["ErrMini"] = "Minicopter service unavailable.",
+                ["MiniSaved"] = "Auto-stow timer updated.",
+                ["MiniInvalid"] = "Enter a whole number between 1 and 3600.",
+                ["TxEconDown"] = "Economy unavailable. No coins charged.",
+                ["TxPendingAudit"] = "Pending transfer audit; contact staff first.",
+                ["TxOffline"] = "Recipient went offline. Transfer cancelled.",
+                ["TxNoCoins"] = "Not enough Cat Coins.",
+                ["TxCap"] = "Recipient wallet would exceed cap.",
+                ["TxSent"] = "Sent {0} Cat Coins to {1} (0 fee).",
+                ["TxReceived"] = "Received {0} Cat Coins from {1}.",
+                ["TxDeclined"] = "Transfer declined. Balances unchanged.",
+                ["TxReview"] = "Transfer status unclear. Do not retry; contact staff.",
+                ["TxError"] = "Transfer error logged for staff review.",
+                ["Title"] = "CATSERVER PVE  ·  TERMINAL",
+                ["Sync"] = "Sync",
+                ["BackHome"] = "Back to Home",
+                ["FooterHint"] = "Click outside to close  ·  /menu button toggles corner button",
+                ["KpiCoins"] = "CAT COINS",
+                ["Send"] = "Send",
+                ["KpiPop"] = "POPULATION",
+                ["PopFmt"] = "Online {0}   <color=#94948c>Off {1}</color>",
+                ["KpiTime"] = "SERVER TIME",
+                ["HudOn"] = "HUD:ON",
+                ["HudOff"] = "HUD:OFF",
+                ["ColShop"] = "SHOP & STORAGE",
+                ["BtnShop"] = "Open Shop  /shop",
+                ["BtnDaily"] = "Daily",
+                ["BtnKits"] = "Kits",
+                ["BtnEventsCount"] = "Event Gifts  ({0})",
+                ["BtnEvents"] = "Event Gifts",
+                ["BtnBackpack"] = "Backpack  /backpack",
+                ["KeepLootHint"] = "Keep-loot active · Backpack persists on death",
+                ["ColTp"] = "TELEPORT & FLIGHT",
+                ["BtnTpHub"] = "Teleport Hub  (Home / TPR)",
+                ["BtnTpa"] = "Accept /tpa",
+                ["BtnTpb"] = "Back /tpb",
+                ["BtnMini"] = "Summon / Recall Mini",
+                ["BtnMiniSet"] = "Auto-Stow Timer",
+                ["QuickTpHint"] = "Quick chat: /home · /tpr · /outpost · /mini",
+                ["ColProfile"] = "PROFILE & GUIDE",
+                ["BtnStats"] = "Stats & Titles  /stats",
+                ["BtnGuide"] = "Handbook  /info",
+                ["BtnXp"] = "XP Dossier",
+                ["BtnSkill"] = "Skills /st",
+                ["BtnVip"] = "Privilege Shop  /vip",
+                ["QuickCmdTitle"] = "QUICK COMMANDS",
+                ["QuickCmdBody"] = "/skip day · /plink farm\n/rec recycle · /rep repair · /light",
+                ["BackHomeShort"] = "← Home",
+                ["TpTitle"] = "TELEPORT HUB  ·  HOMES & TPR",
+                ["Refresh"] = "Refresh",
+                ["SavedHomes"] = "SAVED HOMES",
+                ["HomeNameHint"] = "Home name (default: home):",
+                ["BtnTpHome"] = "Teleport Home",
+                ["BtnSetHome"] = "Set Home",
+                ["BtnRemHome"] = "Remove Home",
+                ["BtnListHomes"] = "List Saved Homes",
+                ["QuickActions"] = "QUICK ACTIONS",
+                ["Accept"] = "Accept",
+                ["Cancel"] = "Cancel",
+                ["Back"] = "Back",
+                ["TprHeader"] = "REQUEST TELEPORT TO PLAYER  (/tpr)",
+                ["NoOtherPlayers"] = "No other online players.",
+                ["Prev"] = "Prev",
+                ["Next"] = "Next",
+                ["MiniConfirmTitle"] = "SUMMON / RECALL MINI",
+                ["MiniConfirmBody"] = "Summon or recall your personal mini?\nAnyone aboard mid-air will experience immediate gravity.",
+                ["BtnConfirmMini"] = "Confirm /mini",
+                ["MiniSetTitle"] = "PERSONAL MINI · AUTO-STOW TIMER",
+                ["MiniCurrent"] = "Current auto-stow: {0}s{1}",
+                ["DefaultTag"] = " (default)",
+                ["Save"] = "Save",
+                ["Default"] = "Default",
+                ["QuickPresets"] = "Quick presets:",
+                ["SecSuffix"] = "s",
+                ["TxListTitle"] = "TRANSFER CAT COINS  ·  SELECT RECIPIENT (0 FEE)",
+                ["BackRecipients"] = "← Recipients",
+                ["RecipientFmt"] = "Recipient: {0}",
+                ["TxAmountHint"] = "Enter transfer amount (Cat Coins, 0 fee):",
+                ["Review"] = "Review",
+                ["QuickFill"] = "Quick fill:",
+                ["Home"] = "Home",
+                ["TxConfirmTitle"] = "CONFIRM TRANSFER",
+                ["TxConfirmBody"] = "Send  <color=#f2d68f>{0}</color>  Cat Coins to  <color=#f2ece0>{1}</color>?\n(Instant · 0 fee)",
+                ["ConfirmSend"] = "Confirm Send",
+                ["EditAmount"] = "Edit Amount"
+            }, this, "en");
+
+            var zh = new Dictionary<string, string>
+            {
+                ["ConnectHint"] = "按 /menu 打开园区终端（F1 可绑定：bind f6 menu）。",
+                ["CornerBtn"] = "园区终端",
+                ["BtnToggled"] = "终端按钮：{0}。",
+                ["ClockToggled"] = "右上角时钟：{0}。",
+                ["Hidden"] = "已隐藏",
+                ["Visible"] = "已显示",
+                ["Off"] = "已关闭",
+                ["On"] = "已开启",
+                ["ErrShop"] = "商店暂不可用。",
+                ["ErrDaily"] = "每日打卡暂不可用。",
+                ["ErrEvents"] = "当前没有开放中的活动礼包。",
+                ["ErrKits"] = "礼包系统暂不可用。",
+                ["ErrGuide"] = "访客手册暂不可用。",
+                ["ErrStats"] = "统计与称号暂不可用。",
+                ["ErrXp"] = "经验档案暂不可用。",
+                ["ErrSkill"] = "技能树暂不可用。",
+                ["ErrVip"] = "特权商店暂不可用。",
+                ["ErrBackpack"] = "背包系统暂不可用。",
+                ["ErrTeleport"] = "传送系统暂不可用。",
+                ["ErrTransfer"] = "转账功能暂不可用。",
+                ["ErrAmount"] = "请输入大于 0 的金额（最多两位小数）。",
+                ["ErrMini"] = "随身飞机暂不可用。",
+                ["MiniSaved"] = "自动收回时长已更新。",
+                ["MiniInvalid"] = "请输入 1-3600 的整数秒数。",
+                ["TxEconDown"] = "经济服务暂不可用，未扣款。",
+                ["TxPendingAudit"] = "存在未结清转账，请先联系管理员。",
+                ["TxOffline"] = "对方刚离线，转账取消。",
+                ["TxNoCoins"] = "钱包空了，猫币不够。",
+                ["TxCap"] = "对方钱包装不下了，转账取消。",
+                ["TxSent"] = "已向 {1} 转出 {0} 猫币（0 手续费）。",
+                ["TxReceived"] = "收到 {1} 转来的 {0} 猫币。",
+                ["TxDeclined"] = "转账未通过，余额未变动。",
+                ["TxReview"] = "转账结果待核实，请勿重复提交并联系管理员。",
+                ["TxError"] = "转账异常，已记录待核对。",
+                ["Title"] = "小猫咪 PVE  ·  园区终端",
+                ["Sync"] = "刷新",
+                ["BackHome"] = "返回首页",
+                ["FooterHint"] = "点击窗口外空白处关闭  ·  /menu button 可显隐右上角入口",
+                ["KpiCoins"] = "猫币余额",
+                ["Send"] = "转账",
+                ["KpiPop"] = "园区人数",
+                ["PopFmt"] = "在线 {0}   <color=#94948c>离线 {1}</color>",
+                ["KpiTime"] = "园区时间",
+                ["HudOn"] = "时钟:开",
+                ["HudOff"] = "时钟:关",
+                ["ColShop"] = "商店与物资",
+                ["BtnShop"] = "园区商店  /shop",
+                ["BtnDaily"] = "每日打卡",
+                ["BtnKits"] = "入门礼包",
+                ["BtnEventsCount"] = "活动礼包  ({0} 可领)",
+                ["BtnEvents"] = "活动礼包",
+                ["BtnBackpack"] = "随身背包  /backpack",
+                ["KeepLootHint"] = "死亡保物生效 · 背包跨死亡保留",
+                ["ColTp"] = "传送与出行",
+                ["BtnTpHub"] = "传送中心  (家 / 玩家)",
+                ["BtnTpa"] = "接受传送 /tpa",
+                ["BtnTpb"] = "返回原位 /tpb",
+                ["BtnMini"] = "唤出 / 召回个人飞机",
+                ["BtnMiniSet"] = "飞机自动收回设置",
+                ["QuickTpHint"] = "快捷指令：/home · /tpr · /outpost · /mini",
+                ["ColProfile"] = "档案与手册",
+                ["BtnStats"] = "统计与称号  /stats",
+                ["BtnGuide"] = "访客手册  /info",
+                ["BtnXp"] = "经验档案 /xp",
+                ["BtnSkill"] = "技能树 /st",
+                ["BtnVip"] = "特权执照局  /vip",
+                ["QuickCmdTitle"] = "园区速查",
+                ["QuickCmdBody"] = "/skip 跳夜 · /plink 种田\n/rec 分解 · /rep 修理 · /light 灯",
+                ["BackHomeShort"] = "← 返回首页",
+                ["TpTitle"] = "传送中心  ·  回家与玩家互传",
+                ["Refresh"] = "刷新在线",
+                ["SavedHomes"] = "我的家 (Homes)",
+                ["HomeNameHint"] = "输入家名称（默认 home）：",
+                ["BtnTpHome"] = "传送回家  /home",
+                ["BtnSetHome"] = "设为家 /sethome",
+                ["BtnRemHome"] = "删家 /removehome",
+                ["BtnListHomes"] = "查看已设家列表  /listhomes",
+                ["QuickActions"] = "快捷指令",
+                ["Accept"] = "接受 /tpa",
+                ["Cancel"] = "取消 /tpc",
+                ["Back"] = "返回 /tpb",
+                ["TprHeader"] = "请求传送到在线玩家  (/tpr)",
+                ["NoOtherPlayers"] = "当前没有其他在线玩家。",
+                ["Prev"] = "上一页",
+                ["Next"] = "下一页",
+                ["MiniConfirmTitle"] = "唤出 / 召回个人飞机",
+                ["MiniConfirmBody"] = "确认唤出或召回个人飞机？\n若原机正在空中，机上乘客将就地体验自由落体。",
+                ["BtnConfirmMini"] = "确认 /mini",
+                ["MiniSetTitle"] = "个人飞机 · 自动收回时长",
+                ["MiniCurrent"] = "当前离机自动收回时间：{0} 秒{1}",
+                ["DefaultTag"] = "（默认）",
+                ["Save"] = "保存",
+                ["Default"] = "恢复默认",
+                ["QuickPresets"] = "快捷预设：",
+                ["SecSuffix"] = " 秒",
+                ["TxListTitle"] = "猫币转账  ·  选择在线收款人（0 手续费）",
+                ["BackRecipients"] = "← 重选收款人",
+                ["RecipientFmt"] = "收款人：{0}",
+                ["TxAmountHint"] = "输入转账金额（猫币，0 手续费）：",
+                ["Review"] = "核对转账",
+                ["QuickFill"] = "快捷填入：",
+                ["Home"] = "返回首页",
+                ["TxConfirmTitle"] = "确认猫币转账",
+                ["TxConfirmBody"] = "向  <color=#f2ece0>{1}</color>  转出  <color=#f2d68f>{0}</color>  猫币？\n（实时到账 · 0 手续费）",
+                ["ConfirmSend"] = "确认转出",
+                ["EditAmount"] = "修改金额"
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
+
+            var ru = new Dictionary<string, string>
+            {
+                ["ConnectHint"] = "Введите /menu для терминала (F1: bind f6 menu).",
+                ["CornerBtn"] = "МЕНЮ",
+                ["BtnToggled"] = "Кнопка меню: {0}.",
+                ["ClockToggled"] = "Часы HUD: {0}.",
+                ["Hidden"] = "Скрыта",
+                ["Visible"] = "Показана",
+                ["Off"] = "Выкл",
+                ["On"] = "Вкл",
+                ["ErrShop"] = "Магазин недоступен.",
+                ["ErrDaily"] = "Ежедневка недоступна.",
+                ["ErrEvents"] = "Нет активных подарков.",
+                ["ErrKits"] = "Наборы недоступны.",
+                ["ErrGuide"] = "Справочник недоступен.",
+                ["ErrStats"] = "Статистика и титулы недоступны.",
+                ["ErrXp"] = "Досье опыта недоступно.",
+                ["ErrSkill"] = "Дерево навыков недоступно.",
+                ["ErrVip"] = "Магазин привилегий недоступен.",
+                ["ErrBackpack"] = "Рюкзак недоступен.",
+                ["ErrTeleport"] = "Телепорт недоступен.",
+                ["ErrTransfer"] = "Переводы недоступны.",
+                ["ErrAmount"] = "Введите сумму больше 0 (до 2 знаков).",
+                ["ErrMini"] = "Коптер временно недоступен.",
+                ["MiniSaved"] = "Таймер автоуборки обновлён.",
+                ["MiniInvalid"] = "Введите целое число от 1 до 3600.",
+                ["TxEconDown"] = "Экономика недоступна. Монеты не списаны.",
+                ["TxPendingAudit"] = "Есть незавершённый перевод; обратитесь к админу.",
+                ["TxOffline"] = "Получатель вышел из сети. Перевод отменён.",
+                ["TxNoCoins"] = "Недостаточно котокоинов.",
+                ["TxCap"] = "Кошелёк получателя превысит лимит.",
+                ["TxSent"] = "Отправлено {0} котокоинов игроку {1} (0% комиссия).",
+                ["TxReceived"] = "Получено {0} котокоинов от {1}.",
+                ["TxDeclined"] = "Перевод отклонён. Баланс не изменился.",
+                ["TxReview"] = "Статус перевода неясен. Не повторяйте; сообщите админу.",
+                ["TxError"] = "Ошибка перевода записана на проверку.",
+                ["Title"] = "CATSERVER PVE  ·  ТЕРМИНАЛ",
+                ["Sync"] = "Обн.",
+                ["BackHome"] = "На главную",
+                ["FooterHint"] = "Клик вне окна закрывает  ·  /menu button скрывает кнопку",
+                ["KpiCoins"] = "КОТОКОИНЫ",
+                ["Send"] = "Перевод",
+                ["KpiPop"] = "ОНЛАЙН",
+                ["PopFmt"] = "Онлайн {0}   <color=#94948c>Офф {1}</color>",
+                ["KpiTime"] = "ВРЕМЯ",
+                ["HudOn"] = "ЧАСЫ:ВКЛ",
+                ["HudOff"] = "ЧАСЫ:ВЫКЛ",
+                ["ColShop"] = "МАГАЗИН И СКЛАД",
+                ["BtnShop"] = "Магазин  /shop",
+                ["BtnDaily"] = "Ежедневка",
+                ["BtnKits"] = "Наборы",
+                ["BtnEventsCount"] = "Подарки  ({0})",
+                ["BtnEvents"] = "Подарки",
+                ["BtnBackpack"] = "Рюкзак  /backpack",
+                ["KeepLootHint"] = "Лут при смерти сохранён · Рюкзак не теряется",
+                ["ColTp"] = "ТЕЛЕПОРТ И ПОЛЁТ",
+                ["BtnTpHub"] = "Центр ТП  (Дом / TPR)",
+                ["BtnTpa"] = "Принять /tpa",
+                ["BtnTpb"] = "Назад /tpb",
+                ["BtnMini"] = "Вызвать / убрать коптер",
+                ["BtnMiniSet"] = "Таймер уборки коптера",
+                ["QuickTpHint"] = "Чат: /home · /tpr · /outpost · /mini",
+                ["ColProfile"] = "ПРОФИЛЬ И СПРАВКА",
+                ["BtnStats"] = "Титулы и статы  /stats",
+                ["BtnGuide"] = "Справочник  /info",
+                ["BtnXp"] = "Опыт /xp",
+                ["BtnSkill"] = "Навыки /st",
+                ["BtnVip"] = "Привилегии  /vip",
+                ["QuickCmdTitle"] = "БЫСТРЫЕ КОМАНДЫ",
+                ["QuickCmdBody"] = "/skip день · /plink ферма\n/rec разбор · /rep ремонт · /light",
+                ["BackHomeShort"] = "← Главная",
+                ["TpTitle"] = "ЦЕНТР ТЕЛЕПОРТА  ·  ДОМА И TPR",
+                ["Refresh"] = "Обновить",
+                ["SavedHomes"] = "МОИ ДОМА (HOMES)",
+                ["HomeNameHint"] = "Имя дома (по умолч. home):",
+                ["BtnTpHome"] = "Телепорт домой  /home",
+                ["BtnSetHome"] = "Задать /sethome",
+                ["BtnRemHome"] = "Удалить дом",
+                ["BtnListHomes"] = "Список домов  /listhomes",
+                ["QuickActions"] = "БЫСТРЫЕ ДЕЙСТВИЯ",
+                ["Accept"] = "Принять",
+                ["Cancel"] = "Отмена",
+                ["Back"] = "Назад",
+                ["TprHeader"] = "ЗАПРОС ТЕЛЕПОРТА К ИГРОКУ  (/tpr)",
+                ["NoOtherPlayers"] = "Других игроков онлайн нет.",
+                ["Prev"] = "Назад",
+                ["Next"] = "Далее",
+                ["MiniConfirmTitle"] = "ВЫЗВАТЬ / УБРАТЬ КОПТЕР",
+                ["MiniConfirmBody"] = "Вызвать или отозвать личный коптер?\nПассажиры в воздухе испытают гравитацию.",
+                ["BtnConfirmMini"] = "Подтвердить /mini",
+                ["MiniSetTitle"] = "ЛИЧНЫЙ КОПТЕР · ТАЙМЕР УБОРКИ",
+                ["MiniCurrent"] = "Текущая автоуборка: {0}с{1}",
+                ["DefaultTag"] = " (стандарт)",
+                ["Save"] = "Сохранить",
+                ["Default"] = "Сброс",
+                ["QuickPresets"] = "Быстрые значения:",
+                ["SecSuffix"] = "с",
+                ["TxListTitle"] = "ПЕРЕВОД КОТОКОИНОВ  ·  ВЫБОР ПОЛУЧАТЕЛЯ (0%)",
+                ["BackRecipients"] = "← К списку",
+                ["RecipientFmt"] = "Получатель: {0}",
+                ["TxAmountHint"] = "Введите сумму перевода (котокоины, 0%):",
+                ["Review"] = "Проверить",
+                ["QuickFill"] = "Быстрая сумма:",
+                ["Home"] = "Главная",
+                ["TxConfirmTitle"] = "ПОДТВЕРДИТЬ ПЕРЕВОД",
+                ["TxConfirmBody"] = "Отправить  <color=#f2d68f>{0}</color>  котокоинов игроку  <color=#f2ece0>{1}</color>?\n(Мгновенно · 0% комиссия)",
+                ["ConfirmSend"] = "Отправить",
+                ["EditAmount"] = "Изменить"
+            };
+            lang.RegisterMessages(ru, this, "ru");
+        }
+
+        private string ResolveLang(BasePlayer player)
+        {
+            if (player == null) return "en";
+            if (langOverride.TryGetValue(player.userID, out string ov) && !string.IsNullOrEmpty(ov)) return ov;
+            string code = lang.GetLanguage(player.UserIDString);
+            if (!string.IsNullOrEmpty(code))
+            {
+                if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return "zh-CN";
+                if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            }
+            return "en";
+        }
+
+        private string Msg(BasePlayer player, string key, params object[] args)
+        {
+            string text = null;
+            if (player != null && langOverride.TryGetValue(player.userID, out string ov) && !string.IsNullOrEmpty(ov))
+            {
+                Dictionary<string, string> map = lang.GetMessages(ov, this);
+                if (map != null) map.TryGetValue(key, out text);
+            }
+            if (string.IsNullOrEmpty(text))
+            {
+                text = lang.GetMessage(key, this, player?.UserIDString);
+            }
+            if (string.IsNullOrEmpty(text)) text = key;
+            return args == null || args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
+        }
+
         #endregion
 
         #region Lifecycle & Persistence
@@ -223,7 +588,7 @@ namespace Oxide.Plugins
 
             SaveStore(false);
             sessions.Clear();
-            langZhOverride.Clear();
+            langOverride.Clear();
             lastClockText.Clear();
             actionThrottle.Clear();
             connectedHinted.Clear();
@@ -250,9 +615,7 @@ namespace Oxide.Plugins
                 if (player == null || !player.IsConnected || !ready || !settings.Enabled) return;
                 if (connectedHinted.Add(player.userID))
                 {
-                    SendReply(player, IsZh(player)
-                        ? "按 /menu 打开园区终端（F1 可绑定：bind f6 menu）。"
-                        : "Type /menu for the facility terminal (F1: bind f6 menu).");
+                    SendReply(player, Msg(player, "ConnectHint"));
                 }
                 if (!player.IsDead() && !player.IsSleeping())
                 {
@@ -282,7 +645,7 @@ namespace Oxide.Plugins
         {
             if (player == null) return;
             sessions.Remove(player.userID);
-            langZhOverride.Remove(player.userID);
+            langOverride.Remove(player.userID);
             lastClockText.Remove(player.userID);
             actionThrottle.Remove(player.userID);
             connectedHinted.Remove(player.userID);
@@ -454,7 +817,7 @@ namespace Oxide.Plugins
             {
                 Button = { Color = "0 0 0 0", Command = "servermenu.open" },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "4 0", OffsetMax = "0 0" },
-                Text = { Text = IsZh(player) ? "园区终端" : "MENU", FontSize = 12, Align = TextAnchor.MiddleCenter, Color = ColorTitle }
+                Text = { Text = Msg(player, "CornerBtn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = ColorTitle }
             }, EntryName);
             CuiHelper.AddUi(player, ui);
         }
@@ -491,18 +854,14 @@ namespace Oxide.Plugins
                 else data.HiddenEntries.Add(player.userID);
                 dirty = true;
                 RefreshEntryButton(player);
-                SendReply(player, IsZh(player)
-                    ? $"终端按钮：{(data.HiddenEntries.Contains(player.userID) ? "已隐藏" : "已显示")}。"
-                    : $"Menu button: {(data.HiddenEntries.Contains(player.userID) ? "Hidden" : "Visible")}.");
+                SendReply(player, Msg(player, "BtnToggled", Msg(player, data.HiddenEntries.Contains(player.userID) ? "Hidden" : "Visible")));
                 return;
             }
 
             if (sub == "clock")
             {
                 TogglePlayerClock(player);
-                SendReply(player, IsZh(player)
-                    ? $"右上角时钟：{(data.HiddenClocks.Contains(player.userID) ? "已关闭" : "已开启")}。"
-                    : $"Clock HUD: {(data.HiddenClocks.Contains(player.userID) ? "Off" : "On")}.");
+                SendReply(player, Msg(player, "ClockToggled", Msg(player, data.HiddenClocks.Contains(player.userID) ? "Off" : "On")));
                 return;
             }
 
@@ -558,7 +917,8 @@ namespace Oxide.Plugins
                     CloseMenu(player);
                     return;
                 case "lang":
-                    langZhOverride[player.userID] = !IsZh(player);
+                    string cur = ResolveLang(player);
+                    langOverride[player.userID] = cur == "zh-CN" ? "en" : (cur == "en" ? "ru" : "zh-CN");
                     RefreshEntryButton(player);
                     break;
                 case "home":
@@ -573,7 +933,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/shop");
                         return;
                     }
-                    session.Notice = IsZh(player) ? "商店暂不可用。" : "Shop unavailable.";
+                    session.Notice = Msg(player, "ErrShop");
                     break;
                 case "daily":
                     if (settings.Daily && DailyRewards != null && DailyRewards.IsLoaded && DailyRewards.Call("IsServerMenuAvailable") is bool ok && ok)
@@ -582,7 +942,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/daily");
                         return;
                     }
-                    session.Notice = IsZh(player) ? "每日打卡暂不可用。" : "Daily check-in unavailable.";
+                    session.Notice = Msg(player, "ErrDaily");
                     break;
                 case "events":
                     if (settings.EventGift && DailyRewards != null && DailyRewards.IsLoaded && DailyRewards.Call("IsEventGiftAvailable") is bool evOk && evOk)
@@ -591,7 +951,7 @@ namespace Oxide.Plugins
                         DailyRewards.Call("OpenEventGift", player);
                         return;
                     }
-                    session.Notice = IsZh(player) ? "当前没有开放中的活动礼包。" : "No active event gifts.";
+                    session.Notice = Msg(player, "ErrEvents");
                     break;
                 case "kits":
                     if (settings.Kits && Kits != null && Kits.IsLoaded)
@@ -600,7 +960,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/kit");
                         return;
                     }
-                    session.Notice = IsZh(player) ? "礼包系统暂不可用。" : "Kits unavailable.";
+                    session.Notice = Msg(player, "ErrKits");
                     break;
                 case "guide":
                     if (settings.Guide && ServerInfo != null && ServerInfo.IsLoaded)
@@ -609,7 +969,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/info");
                         return;
                     }
-                    session.Notice = IsZh(player) ? "访客手册暂不可用。" : "Handbook unavailable.";
+                    session.Notice = Msg(player, "ErrGuide");
                     break;
                 case "stats":
                     if (settings.Stats && WipeTitles != null && WipeTitles.IsLoaded)
@@ -618,7 +978,7 @@ namespace Oxide.Plugins
                         player.SendConsoleCommand("chat.say", "/stats");
                         return;
                     }
-                    session.Notice = IsZh(player) ? "统计与称号暂不可用。" : "Stats & Titles unavailable.";
+                    session.Notice = Msg(player, "ErrStats");
                     break;
                 case "xp":
                     if (settings.Experience && CatExperience != null && CatExperience.IsLoaded)
@@ -627,7 +987,7 @@ namespace Oxide.Plugins
                         CatExperience.Call("OpenExperiencePanel", player);
                         return;
                     }
-                    session.Notice = IsZh(player) ? "经验档案暂不可用。" : "Experience dossier unavailable.";
+                    session.Notice = Msg(player, "ErrXp");
                     break;
                 case "skill":
                     if (settings.SkillTree && CatSkillTree != null && CatSkillTree.IsLoaded)
@@ -636,7 +996,7 @@ namespace Oxide.Plugins
                         CatSkillTree.Call("OpenSkillTreePanel", player);
                         return;
                     }
-                    session.Notice = IsZh(player) ? "技能树暂不可用。" : "Skill tree unavailable.";
+                    session.Notice = Msg(player, "ErrSkill");
                     break;
                 case "vip":
                     if (settings.Privileges && CatPrivileges != null && CatPrivileges.IsLoaded)
@@ -645,7 +1005,7 @@ namespace Oxide.Plugins
                         CatPrivileges.Call("OpenPanel", player);
                         return;
                     }
-                    session.Notice = IsZh(player) ? "特权商店暂不可用。" : "Privilege shop unavailable.";
+                    session.Notice = Msg(player, "ErrVip");
                     break;
                 case "backpack":
                     if (settings.Backpack && Backpacks != null && Backpacks.IsLoaded)
@@ -658,13 +1018,13 @@ namespace Oxide.Plugins
                         }
                         return;
                     }
-                    session.Notice = IsZh(player) ? "背包系统暂不可用。" : "Backpacks unavailable.";
+                    session.Notice = Msg(player, "ErrBackpack");
                     break;
                 case "teleport":
                 case "tprefresh":
                     if (!settings.Teleport || NTeleportation == null || !NTeleportation.IsLoaded)
                     {
-                        session.Notice = IsZh(player) ? "传送系统暂不可用。" : "Teleport unavailable.";
+                        session.Notice = Msg(player, "ErrTeleport");
                         break;
                     }
                     BuildTeleportCandidates(player, session);
@@ -779,7 +1139,7 @@ namespace Oxide.Plugins
                 case "transferrefresh":
                     if (!CanUseTransfer(player))
                     {
-                        session.Notice = IsZh(player) ? "转账功能暂不可用。" : "Transfers unavailable.";
+                        session.Notice = Msg(player, "ErrTransfer");
                         break;
                     }
                     BuildTransferCandidates(player, session);
@@ -817,7 +1177,7 @@ namespace Oxide.Plugins
                     }
                     else
                     {
-                        session.Notice = IsZh(player) ? "请输入大于 0 的金额（最多两位小数）。" : "Enter a positive amount (up to 2 decimals).";
+                        session.Notice = Msg(player, "ErrAmount");
                     }
                     break;
                 case "transferedit":
@@ -890,13 +1250,11 @@ namespace Oxide.Plugins
         {
             if (PortableMini == null || !PortableMini.IsLoaded)
             {
-                session.Notice = IsZh(player) ? "随身飞机暂不可用。" : "Minicopter service unavailable.";
+                session.Notice = Msg(player, "ErrMini");
                 return;
             }
             bool ok = PortableMini.Call("SetServerMenuStowTime", player, value) is bool b && b;
-            session.Notice = ok
-                ? (IsZh(player) ? "自动收回时长已更新。" : "Auto-stow timer updated.")
-                : (IsZh(player) ? "请输入 1-3600 的整数秒数。" : "Enter a whole number between 1 and 3600.");
+            session.Notice = Msg(player, ok ? "MiniSaved" : "MiniInvalid");
         }
 
         private void BuildTransferCandidates(BasePlayer player, MenuSession session)
@@ -916,23 +1274,22 @@ namespace Oxide.Plugins
             session.Token = UnityEngine.Random.Range(100000, 999999);
             session.Page = "transferResult";
 
-            bool zh = IsZh(player);
             if (!CanUseTransfer(player) || Economics == null || !Economics.IsLoaded)
             {
-                session.Notice = zh ? "经济服务暂不可用，未扣款。" : "Economy unavailable. No coins charged.";
+                session.Notice = Msg(player, "TxEconDown");
                 return;
             }
 
             if (HasUnresolvedTransfer(player.userID) || HasUnresolvedTransfer(session.TransferTargetId))
             {
-                session.Notice = zh ? "存在未结清转账，请先联系管理员。" : "Pending transfer audit; contact staff first.";
+                session.Notice = Msg(player, "TxPendingAudit");
                 return;
             }
 
             BasePlayer target = BasePlayer.FindByID(session.TransferTargetId);
             if (target == null || !target.IsConnected)
             {
-                session.Notice = zh ? "对方刚离线，转账取消。" : "Recipient went offline. Transfer cancelled.";
+                session.Notice = Msg(player, "TxOffline");
                 return;
             }
 
@@ -942,14 +1299,14 @@ namespace Oxide.Plugins
 
             if (senderBefore < amountD)
             {
-                session.Notice = zh ? "钱包空了，猫币不够。" : "Not enough Cat Coins.";
+                session.Notice = Msg(player, "TxNoCoins");
                 return;
             }
 
             double limit = ReadEconomicsBalanceLimit();
             if (limit > 0 && recipientBefore + amountD > limit)
             {
-                session.Notice = zh ? "对方钱包装不下了，转账取消。" : "Recipient wallet would exceed cap.";
+                session.Notice = Msg(player, "TxCap");
                 return;
             }
 
@@ -975,12 +1332,9 @@ namespace Oxide.Plugins
                     rec.State = "complete";
                     TrimFinishedTransfers();
                     SaveStore(false);
-                    session.Notice = zh
-                        ? $"已向 {session.TransferTargetName} 转出 {session.TransferAmount:0.##} 猫币（0 手续费）。"
-                        : $"Sent {session.TransferAmount:0.##} Cat Coins to {session.TransferTargetName} (0 fee).";
-                    SendReply(target, IsZh(target)
-                        ? $"收到 {player.displayName} 转来的 {session.TransferAmount:0.##} 猫币。"
-                        : $"Received {session.TransferAmount:0.##} Cat Coins from {player.displayName}.");
+                    string amtStr = session.TransferAmount.ToString("0.##", CultureInfo.InvariantCulture);
+                    session.Notice = Msg(player, "TxSent", amtStr, session.TransferTargetName);
+                    SendReply(target, Msg(target, "TxReceived", amtStr, player.displayName));
                     return;
                 }
 
@@ -990,13 +1344,13 @@ namespace Oxide.Plugins
                 {
                     rec.State = "cancelled";
                     SaveStore(false);
-                    session.Notice = zh ? "转账未通过，余额未变动。" : "Transfer declined. Balances unchanged.";
+                    session.Notice = Msg(player, "TxDeclined");
                 }
                 else
                 {
                     rec.State = "review";
                     SaveStore(true);
-                    session.Notice = zh ? "转账结果待核实，请勿重复提交并联系管理员。" : "Transfer status unclear. Do not retry; contact staff.";
+                    session.Notice = Msg(player, "TxReview");
                 }
             }
             catch (Exception ex)
@@ -1004,7 +1358,7 @@ namespace Oxide.Plugins
                 PrintError("ServerMenu transfer error: " + ex);
                 rec.State = "review";
                 SaveStore(true);
-                session.Notice = zh ? "转账异常，已记录待核对。" : "Transfer error logged for staff review.";
+                session.Notice = Msg(player, "TxError");
             }
         }
 
@@ -1085,7 +1439,7 @@ namespace Oxide.Plugins
         {
             if (player == null || !player.IsConnected) return;
 
-            bool zh = IsZh(player);
+            string langCode = ResolveLang(player);
             string cmd = $"servermenu.action {session.Token} ";
 
             CuiHelper.DestroyUi(player, PanelName);
@@ -1119,48 +1473,48 @@ namespace Oxide.Plugins
             AddBox(ui, Win, ColorGoldBar, 0, 0, 840, 2);
             AddBox(ui, Win, ColorLine, 0, 54, 840, 1);
 
-            string title = zh ? "小猫咪 PVE  ·  园区终端" : "CATSERVER PVE  ·  TERMINAL";
-            AddText(ui, Win, title, 18, 22, 11, 460, 32, TextAnchor.MiddleLeft, ColorTitle);
+            AddText(ui, Win, Msg(player, "Title"), 18, 22, 11, 460, 32, TextAnchor.MiddleLeft, ColorTitle);
 
-            // Header controls: Lang toggle + Refresh + Close
-            AddBtn(ui, Win, zh ? "EN" : "中文", cmd + "lang", 674, 13, 52, 28, ColorBtn, ColorText, 12);
-            AddBtn(ui, Win, zh ? "刷新" : "Sync", cmd + "refresh", 732, 13, 52, 28, ColorBtn, ColorText, 12);
+            // Header controls: Lang toggle (ZH -> EN -> RU) + Refresh + Close
+            string nextLangLabel = langCode == "zh-CN" ? "EN" : (langCode == "en" ? "RU" : "中文");
+            AddBtn(ui, Win, nextLangLabel, cmd + "lang", 674, 13, 52, 28, ColorBtn, ColorText, 12);
+            AddBtn(ui, Win, Msg(player, "Sync"), cmd + "refresh", 732, 13, 52, 28, ColorBtn, ColorText, 12);
             AddBtn(ui, Win, "×", cmd + "close", 790, 13, 32, 28, ColorRedSoft, ColorRedText, 16);
 
             if (session.Page == "home")
             {
-                RenderHomePage(ui, Win, player, cmd, zh);
+                RenderHomePage(ui, Win, player, cmd);
             }
             else if (session.Page == "teleport")
             {
-                RenderTeleportPage(ui, Win, session, cmd, zh);
+                RenderTeleportPage(ui, Win, player, session, cmd);
             }
             else if (session.Page == "confirm")
             {
-                RenderMiniConfirmPage(ui, Win, cmd, zh);
+                RenderMiniConfirmPage(ui, Win, player, cmd);
             }
             else if (session.Page == "settings")
             {
-                RenderMiniSettingsPage(ui, Win, player, session, cmd, zh);
+                RenderMiniSettingsPage(ui, Win, player, session, cmd);
             }
             else if (session.Page == "transferList")
             {
-                RenderTransferListPage(ui, Win, session, cmd, zh);
+                RenderTransferListPage(ui, Win, player, session, cmd);
             }
             else if (session.Page == "transferAmount")
             {
-                RenderTransferAmountPage(ui, Win, session, cmd, zh);
+                RenderTransferAmountPage(ui, Win, player, session, cmd);
             }
             else if (session.Page == "transferConfirm")
             {
-                RenderTransferConfirmPage(ui, Win, session, cmd, zh);
+                RenderTransferConfirmPage(ui, Win, player, session, cmd);
             }
             else if (session.Page == "transferResult")
             {
                 AddBox(ui, Win, ColorCard, 170, 160, 500, 190);
                 AddBox(ui, Win, ColorGoldBar, 170, 160, 500, 2);
                 AddText(ui, Win, session.Notice, 15, 194, 188, 452, 82, TextAnchor.MiddleCenter, ColorTitle);
-                AddBtn(ui, Win, zh ? "返回首页" : "Back to Home", cmd + "home", 345, 290, 150, 36, ColorGreen, ColorGreenText, 13);
+                AddBtn(ui, Win, Msg(player, "BackHome"), cmd + "home", 345, 290, 150, 36, ColorGreen, ColorGreenText, 13);
             }
 
             // Bottom status / notice bar (34px)
@@ -1168,27 +1522,27 @@ namespace Oxide.Plugins
             AddBox(ui, Win, ColorLine, 0, 485, 840, 1);
             string foot = !string.IsNullOrEmpty(session.Notice) && session.Page != "transferResult"
                 ? session.Notice
-                : (zh ? "点击窗口外空白处关闭  ·  /menu button 可显隐右上角入口" : "Click outside to close  ·  /menu button toggles corner button");
+                : Msg(player, "FooterHint");
             AddText(ui, Win, foot, 11, 22, 491, 796, 24, TextAnchor.MiddleLeft,
                 !string.IsNullOrEmpty(session.Notice) && session.Page != "transferResult" ? ColorNotice : ColorMuted);
 
             CuiHelper.AddUi(player, ui);
         }
 
-        private void RenderHomePage(CuiElementContainer ui, string win, BasePlayer player, string cmd, bool zh)
+        private void RenderHomePage(CuiElementContainer ui, string win, BasePlayer player, string cmd)
         {
             // Row 1: 3 KPI stat cards (y=68, h=62)
             // KPI 1: Balance + Transfer
             AddBox(ui, win, ColorCard, 20, 68, 344, 62);
             AddBox(ui, win, ColorGoldBar, 20, 68, 3, 62);
-            AddText(ui, win, zh ? "猫币余额" : "CAT COINS", 10, 34, 75, 160, 16, TextAnchor.MiddleLeft, ColorMuted);
+            AddText(ui, win, Msg(player, "KpiCoins"), 10, 34, 75, 160, 16, TextAnchor.MiddleLeft, ColorMuted);
             string balValue = settings.Balance && Economics != null && Economics.IsLoaded
                 ? GetBalance(player.UserIDString).ToString("N0", CultureInfo.InvariantCulture)
                 : "--";
             AddText(ui, win, balValue, 20, 34, 93, 210, 28, TextAnchor.MiddleLeft, ColorGoldText);
             if (CanUseTransfer(player))
             {
-                AddBtn(ui, win, zh ? "转账" : "Send", cmd + "transfer", 268, 82, 82, 34, ColorGold, ColorGoldText, 12);
+                AddBtn(ui, win, Msg(player, "Send"), cmd + "transfer", 268, 82, 82, 34, ColorGold, ColorGoldText, 12);
             }
 
             // KPI 2: Players Online / Offline
@@ -1196,17 +1550,17 @@ namespace Oxide.Plugins
             AddBox(ui, win, ColorGreen, 376, 68, 3, 62);
             int online = CountOnlinePlayers();
             int offline = Math.Max(0, knownAccounts.Count - online);
-            AddText(ui, win, zh ? "园区人数" : "POPULATION", 10, 390, 75, 180, 16, TextAnchor.MiddleLeft, ColorMuted);
-            AddText(ui, win, zh ? $"在线 {online}   <color=#94948c>离线 {offline}</color>" : $"Online {online}   <color=#94948c>Off {offline}</color>",
+            AddText(ui, win, Msg(player, "KpiPop"), 10, 390, 75, 180, 16, TextAnchor.MiddleLeft, ColorMuted);
+            AddText(ui, win, Msg(player, "PopFmt", online, offline),
                 15, 390, 94, 184, 26, TextAnchor.MiddleLeft, ColorTitle);
 
             // KPI 3: Server Time + Clock HUD Toggle
             AddBox(ui, win, ColorCard, 598, 68, 222, 62);
             AddBox(ui, win, ColorBlue, 598, 68, 3, 62);
-            AddText(ui, win, zh ? "园区时间" : "SERVER TIME", 10, 612, 75, 110, 16, TextAnchor.MiddleLeft, ColorMuted);
+            AddText(ui, win, Msg(player, "KpiTime"), 10, 612, 75, 110, 16, TextAnchor.MiddleLeft, ColorMuted);
             AddText(ui, win, FormatGameClock(), 18, 612, 94, 100, 26, TextAnchor.MiddleLeft, ColorTitle);
             bool clockOn = settings.ShowClock && !data.HiddenClocks.Contains(player.userID);
-            AddBtn(ui, win, zh ? (clockOn ? "时钟:开" : "时钟:关") : (clockOn ? "HUD:ON" : "HUD:OFF"),
+            AddBtn(ui, win, Msg(player, clockOn ? "HudOn" : "HudOff"),
                 cmd + "clock", 726, 82, 80, 34, clockOn ? ColorBlue : ColorBtnMuted, clockOn ? ColorBlueText : ColorMuted, 11);
 
             // Row 2: 3 Equal Action Columns (y=144, h=328, w=258 each, gap=13)
@@ -1214,87 +1568,84 @@ namespace Oxide.Plugins
             int c1 = 20;
             AddBox(ui, win, ColorCard, c1, 144, 258, 328);
             AddBox(ui, win, ColorGreen, c1, 144, 258, 3);
-            AddText(ui, win, zh ? "商店与物资" : "SHOP & STORAGE", 12, c1 + 14, 156, 230, 22, TextAnchor.MiddleLeft, ColorTitle);
+            AddText(ui, win, Msg(player, "ColShop"), 12, c1 + 14, 156, 230, 22, TextAnchor.MiddleLeft, ColorTitle);
             AddBox(ui, win, ColorLine, c1 + 14, 182, 230, 1);
 
-            AddBtn(ui, win, zh ? "园区商店  /shop" : "Open Shop  /shop", cmd + "shop", c1 + 14, 196, 230, 44, ColorGreen, ColorGreenText, 14);
-            AddBtn(ui, win, zh ? "每日打卡" : "Daily", cmd + "daily", c1 + 14, 250, 111, 40, ColorBtn, ColorTitle, 13);
-            AddBtn(ui, win, zh ? "入门礼包" : "Kits", cmd + "kits", c1 + 133, 250, 111, 40, ColorBtn, ColorTitle, 13);
+            AddBtn(ui, win, Msg(player, "BtnShop"), cmd + "shop", c1 + 14, 196, 230, 44, ColorGreen, ColorGreenText, 14);
+            AddBtn(ui, win, Msg(player, "BtnDaily"), cmd + "daily", c1 + 14, 250, 111, 40, ColorBtn, ColorTitle, 13);
+            AddBtn(ui, win, Msg(player, "BtnKits"), cmd + "kits", c1 + 133, 250, 111, 40, ColorBtn, ColorTitle, 13);
 
             int giftCount = settings.EventGift && DailyRewards != null && DailyRewards.IsLoaded && DailyRewards.Call("GetEventGiftCount", player) is int gc ? gc : 0;
-            string evLabel = zh ? (giftCount > 0 ? $"活动礼包  ({giftCount} 可领)" : "活动礼包") : (giftCount > 0 ? $"Event Gifts  ({giftCount})" : "Event Gifts");
+            string evLabel = giftCount > 0 ? Msg(player, "BtnEventsCount", giftCount) : Msg(player, "BtnEvents");
             AddBtn(ui, win, evLabel, cmd + "events", c1 + 14, 300, 230, 40, giftCount > 0 ? ColorRed : ColorBtn, giftCount > 0 ? ColorRedText : ColorTitle, 13);
 
             bool bpReady = settings.Backpack && Backpacks != null && Backpacks.IsLoaded;
-            AddBtn(ui, win, zh ? "随身背包  /backpack" : "Backpack  /backpack", cmd + "backpack", c1 + 14, 350, 230, 44,
+            AddBtn(ui, win, Msg(player, "BtnBackpack"), cmd + "backpack", c1 + 14, 350, 230, 44,
                 bpReady ? ColorBtn : ColorBtnMuted, bpReady ? ColorTitle : ColorMuted, 13);
-            AddText(ui, win, zh ? "死亡保物生效 · 背包跨死亡保留" : "Keep-loot active · Backpack persists on death",
+            AddText(ui, win, Msg(player, "KeepLootHint"),
                 11, c1 + 14, 410, 230, 44, TextAnchor.MiddleLeft, ColorMuted);
 
             // Column 2: Teleport & Personal Flight
             int c2 = 291;
             AddBox(ui, win, ColorCard, c2, 144, 258, 328);
             AddBox(ui, win, ColorBlue, c2, 144, 258, 3);
-            AddText(ui, win, zh ? "传送与出行" : "TELEPORT & FLIGHT", 12, c2 + 14, 156, 230, 22, TextAnchor.MiddleLeft, ColorTitle);
+            AddText(ui, win, Msg(player, "ColTp"), 12, c2 + 14, 156, 230, 22, TextAnchor.MiddleLeft, ColorTitle);
             AddBox(ui, win, ColorLine, c2 + 14, 182, 230, 1);
 
             bool tpReady = settings.Teleport && NTeleportation != null && NTeleportation.IsLoaded;
-            AddBtn(ui, win, zh ? "传送中心  (家 / 玩家)" : "Teleport Hub  (Home / TPR)", cmd + "teleport", c2 + 14, 196, 230, 44,
+            AddBtn(ui, win, Msg(player, "BtnTpHub"), cmd + "teleport", c2 + 14, 196, 230, 44,
                 tpReady ? ColorBlue : ColorBtnMuted, tpReady ? ColorBlueText : ColorMuted, 13);
-            AddBtn(ui, win, zh ? "接受传送 /tpa" : "Accept /tpa", cmd + "tpa", c2 + 14, 250, 111, 36,
+            AddBtn(ui, win, Msg(player, "BtnTpa"), cmd + "tpa", c2 + 14, 250, 111, 36,
                 tpReady ? ColorGreen : ColorBtnMuted, tpReady ? ColorGreenText : ColorMuted, 12);
-            AddBtn(ui, win, zh ? "返回原位 /tpb" : "Back /tpb", cmd + "tpb", c2 + 133, 250, 111, 36,
+            AddBtn(ui, win, Msg(player, "BtnTpb"), cmd + "tpb", c2 + 133, 250, 111, 36,
                 tpReady ? ColorBtn : ColorBtnMuted, tpReady ? ColorText : ColorMuted, 12);
 
             AddBox(ui, win, ColorLine, c2 + 14, 300, 230, 1);
-            AddBtn(ui, win, zh ? "唤出 / 召回个人飞机" : "Summon / Recall Mini", cmd + "miniconfirm", c2 + 14, 314, 230, 44, ColorGold, ColorGoldText, 13);
-            AddBtn(ui, win, zh ? "飞机自动收回设置" : "Auto-Stow Timer", cmd + "minisettings", c2 + 14, 368, 230, 38, ColorBtn, ColorText, 12);
-            AddText(ui, win, zh ? "快捷指令：/home · /tpr · /mini" : "Quick chat: /home · /tpr · /mini",
+            AddBtn(ui, win, Msg(player, "BtnMini"), cmd + "miniconfirm", c2 + 14, 314, 230, 44, ColorGold, ColorGoldText, 13);
+            AddBtn(ui, win, Msg(player, "BtnMiniSet"), cmd + "minisettings", c2 + 14, 368, 230, 38, ColorBtn, ColorText, 12);
+            AddText(ui, win, Msg(player, "QuickTpHint"),
                 11, c2 + 14, 418, 230, 36, TextAnchor.MiddleLeft, ColorMuted);
 
             // Column 3: Profile, Titles & Handbook
             int c3 = 562;
             AddBox(ui, win, ColorCard, c3, 144, 258, 328);
             AddBox(ui, win, ColorGoldBar, c3, 144, 258, 3);
-            AddText(ui, win, zh ? "档案与手册" : "PROFILE & GUIDE", 12, c3 + 14, 156, 230, 22, TextAnchor.MiddleLeft, ColorTitle);
+            AddText(ui, win, Msg(player, "ColProfile"), 12, c3 + 14, 156, 230, 22, TextAnchor.MiddleLeft, ColorTitle);
             AddBox(ui, win, ColorLine, c3 + 14, 182, 230, 1);
 
             bool statsReady = settings.Stats && WipeTitles != null && WipeTitles.IsLoaded;
-            AddBtn(ui, win, zh ? "统计与称号  /stats" : "Stats & Titles  /stats", cmd + "stats", c3 + 14, 196, 230, 40,
+            AddBtn(ui, win, Msg(player, "BtnStats"), cmd + "stats", c3 + 14, 196, 230, 40,
                 statsReady ? ColorGold : ColorBtnMuted, statsReady ? ColorGoldText : ColorMuted, 13);
-            AddBtn(ui, win, zh ? "访客手册  /info" : "Handbook  /info", cmd + "guide", c3 + 14, 244, 230, 40, ColorBtn, ColorTitle, 13);
+            AddBtn(ui, win, Msg(player, "BtnGuide"), cmd + "guide", c3 + 14, 244, 230, 40, ColorBtn, ColorTitle, 13);
 
             bool xpReady = settings.Experience && CatExperience != null && CatExperience.IsLoaded;
             bool skReady = settings.SkillTree && CatSkillTree != null && CatSkillTree.IsLoaded;
             bool vipReady = settings.Privileges && CatPrivileges != null && CatPrivileges.IsLoaded;
-            AddBtn(ui, win, zh ? "经验档案 /xp" : "XP Dossier", cmd + "xp", c3 + 14, 290, 111, 38,
+            AddBtn(ui, win, Msg(player, "BtnXp"), cmd + "xp", c3 + 14, 290, 111, 38,
                 xpReady ? ColorGreen : ColorBtnMuted, xpReady ? ColorGreenText : ColorMuted, 12);
-            AddBtn(ui, win, zh ? "技能树 /st" : "Skills /st", cmd + "skill", c3 + 133, 290, 111, 38,
+            AddBtn(ui, win, Msg(player, "BtnSkill"), cmd + "skill", c3 + 133, 290, 111, 38,
                 skReady ? ColorBlue : ColorBtnMuted, skReady ? ColorBlueText : ColorMuted, 12);
-            AddBtn(ui, win, zh ? "特权执照局  /vip" : "Privilege Shop  /vip", cmd + "vip", c3 + 14, 336, 230, 38,
+            AddBtn(ui, win, Msg(player, "BtnVip"), cmd + "vip", c3 + 14, 336, 230, 38,
                 vipReady ? ColorGold : ColorBtnMuted, vipReady ? ColorGoldText : ColorMuted, 13);
 
             // Recessed info box filling the lower section cleanly
             AddBox(ui, win, ColorWell, c3 + 14, 382, 230, 74);
-            AddText(ui, win, zh ? "园区速查" : "QUICK COMMANDS", 11, c3 + 26, 388, 206, 16, TextAnchor.MiddleLeft, ColorGoldText);
-            string tips = zh
-                ? "/skip 跳夜 · /plink 种田\n/rec 分解 · /rep 修理 · /light 灯"
-                : "/skip day · /plink farm\n/rec recycle · /rep repair · /light";
-            AddText(ui, win, tips, 11, c3 + 26, 406, 206, 46, TextAnchor.UpperLeft, ColorText);
+            AddText(ui, win, Msg(player, "QuickCmdTitle"), 11, c3 + 26, 388, 206, 16, TextAnchor.MiddleLeft, ColorGoldText);
+            AddText(ui, win, Msg(player, "QuickCmdBody"), 11, c3 + 26, 406, 206, 46, TextAnchor.UpperLeft, ColorText);
         }
 
-        private void RenderTeleportPage(CuiElementContainer ui, string win, MenuSession session, string cmd, bool zh)
+        private void RenderTeleportPage(CuiElementContainer ui, string win, BasePlayer player, MenuSession session, string cmd)
         {
             // Sub-header breadcrumb
-            AddBtn(ui, win, zh ? "← 返回首页" : "← Home", cmd + "home", 20, 68, 104, 30, ColorBtn, ColorText, 12);
-            AddText(ui, win, zh ? "传送中心  ·  回家与玩家互传" : "TELEPORT HUB  ·  HOMES & TPR", 15, 138, 68, 460, 30, TextAnchor.MiddleLeft, ColorTitle);
-            AddBtn(ui, win, zh ? "刷新在线" : "Refresh", cmd + "tprefresh", 726, 68, 94, 30, ColorBtn, ColorText, 12);
+            AddBtn(ui, win, Msg(player, "BackHomeShort"), cmd + "home", 20, 68, 104, 30, ColorBtn, ColorText, 12);
+            AddText(ui, win, Msg(player, "TpTitle"), 15, 138, 68, 460, 30, TextAnchor.MiddleLeft, ColorTitle);
+            AddBtn(ui, win, Msg(player, "Refresh"), cmd + "tprefresh", 726, 68, 94, 30, ColorBtn, ColorText, 12);
 
             // Left panel: Homes & Quick Actions (w=320)
             AddBox(ui, win, ColorCard, 20, 112, 320, 360);
             AddBox(ui, win, ColorBlue, 20, 112, 320, 3);
-            AddText(ui, win, zh ? "我的家 (Homes)" : "SAVED HOMES", 13, 36, 126, 288, 22, TextAnchor.MiddleLeft, ColorTitle);
-            AddText(ui, win, zh ? "输入家名称（默认 home）：" : "Home name (default: home):", 11, 36, 152, 288, 18, TextAnchor.MiddleLeft, ColorMuted);
+            AddText(ui, win, Msg(player, "SavedHomes"), 13, 36, 126, 288, 22, TextAnchor.MiddleLeft, ColorTitle);
+            AddText(ui, win, Msg(player, "HomeNameHint"), 11, 36, 152, 288, 18, TextAnchor.MiddleLeft, ColorMuted);
 
             string homeBox = PanelName + ".HomeBox";
             AddBox(ui, win, ColorWell, 36, 176, 288, 36, homeBox);
@@ -1310,21 +1661,21 @@ namespace Oxide.Plugins
                 }
             });
 
-            AddBtn(ui, win, zh ? "传送回家  /home" : "Teleport Home", cmd + "tphome", 36, 224, 288, 40, ColorGreen, ColorGreenText, 13);
-            AddBtn(ui, win, zh ? "设为家 /sethome" : "Set Home", cmd + "tpsethome", 36, 274, 140, 36, ColorBlue, ColorBlueText, 12);
-            AddBtn(ui, win, zh ? "删家 /removehome" : "Remove Home", cmd + "tpremovehome", 184, 274, 140, 36, ColorRedSoft, ColorRedText, 12);
-            AddBtn(ui, win, zh ? "查看已设家列表  /listhomes" : "List Saved Homes", cmd + "tplisthomes", 36, 320, 288, 34, ColorBtn, ColorText, 12);
+            AddBtn(ui, win, Msg(player, "BtnTpHome"), cmd + "tphome", 36, 224, 288, 40, ColorGreen, ColorGreenText, 13);
+            AddBtn(ui, win, Msg(player, "BtnSetHome"), cmd + "tpsethome", 36, 274, 140, 36, ColorBlue, ColorBlueText, 12);
+            AddBtn(ui, win, Msg(player, "BtnRemHome"), cmd + "tpremovehome", 184, 274, 140, 36, ColorRedSoft, ColorRedText, 12);
+            AddBtn(ui, win, Msg(player, "BtnListHomes"), cmd + "tplisthomes", 36, 320, 288, 34, ColorBtn, ColorText, 12);
 
             AddBox(ui, win, ColorLine, 36, 368, 288, 1);
-            AddText(ui, win, zh ? "快捷指令" : "QUICK ACTIONS", 11, 36, 378, 288, 18, TextAnchor.MiddleLeft, ColorMuted);
-            AddBtn(ui, win, zh ? "接受 /tpa" : "Accept", cmd + "tpa", 36, 402, 92, 36, ColorGreen, ColorGreenText, 12);
-            AddBtn(ui, win, zh ? "取消 /tpc" : "Cancel", cmd + "tpc", 134, 402, 92, 36, ColorRedSoft, ColorRedText, 12);
-            AddBtn(ui, win, zh ? "返回 /tpb" : "Back", cmd + "tpb", 232, 402, 92, 36, ColorBtn, ColorText, 12);
+            AddText(ui, win, Msg(player, "QuickActions"), 11, 36, 378, 288, 18, TextAnchor.MiddleLeft, ColorMuted);
+            AddBtn(ui, win, Msg(player, "Accept"), cmd + "tpa", 36, 402, 92, 36, ColorGreen, ColorGreenText, 12);
+            AddBtn(ui, win, Msg(player, "Cancel"), cmd + "tpc", 134, 402, 92, 36, ColorRedSoft, ColorRedText, 12);
+            AddBtn(ui, win, Msg(player, "Back"), cmd + "tpb", 232, 402, 92, 36, ColorBtn, ColorText, 12);
 
             // Right panel: Online players TPR (w=468)
             AddBox(ui, win, ColorCard, 352, 112, 468, 360);
             AddBox(ui, win, ColorGoldBar, 352, 112, 468, 3);
-            AddText(ui, win, zh ? "请求传送到在线玩家  (/tpr)" : "REQUEST TELEPORT TO PLAYER  (/tpr)", 13, 368, 126, 436, 22, TextAnchor.MiddleLeft, ColorTitle);
+            AddText(ui, win, Msg(player, "TprHeader"), 13, 368, 126, 436, 22, TextAnchor.MiddleLeft, ColorTitle);
 
             int pages = Math.Max(1, (session.TpCandidates.Count + 7) / 8);
             session.TpPage = Mathf.Clamp(session.TpPage, 0, pages - 1);
@@ -1332,7 +1683,7 @@ namespace Oxide.Plugins
 
             if (session.TpCandidates.Count == 0)
             {
-                AddText(ui, win, zh ? "当前没有其他在线玩家。" : "No other online players.", 14, 368, 240, 436, 40, TextAnchor.MiddleCenter, ColorMuted);
+                AddText(ui, win, Msg(player, "NoOtherPlayers"), 14, 368, 240, 436, 40, TextAnchor.MiddleCenter, ColorMuted);
             }
             else
             {
@@ -1347,29 +1698,26 @@ namespace Oxide.Plugins
                 }
             }
 
-            AddBtn(ui, win, zh ? "上一页" : "Prev", cmd + "tpprev", 368, 422, 96, 32, ColorBtn, ColorText, 12);
+            AddBtn(ui, win, Msg(player, "Prev"), cmd + "tpprev", 368, 422, 96, 32, ColorBtn, ColorText, 12);
             AddText(ui, win, $"{session.TpPage + 1} / {pages}", 12, 474, 422, 224, 32, TextAnchor.MiddleCenter, ColorMuted);
-            AddBtn(ui, win, zh ? "下一页" : "Next", cmd + "tpnext", 708, 422, 96, 32, ColorBtn, ColorText, 12);
+            AddBtn(ui, win, Msg(player, "Next"), cmd + "tpnext", 708, 422, 96, 32, ColorBtn, ColorText, 12);
         }
 
-        private void RenderMiniConfirmPage(CuiElementContainer ui, string win, string cmd, bool zh)
+        private void RenderMiniConfirmPage(CuiElementContainer ui, string win, BasePlayer player, string cmd)
         {
             AddBox(ui, win, ColorCard, 150, 148, 540, 226);
             AddBox(ui, win, ColorGoldBar, 150, 148, 540, 3);
-            AddText(ui, win, zh ? "唤出 / 召回个人飞机" : "SUMMON / RECALL MINI", 16, 174, 168, 492, 28, TextAnchor.MiddleCenter, ColorGoldText);
+            AddText(ui, win, Msg(player, "MiniConfirmTitle"), 16, 174, 168, 492, 28, TextAnchor.MiddleCenter, ColorGoldText);
 
-            string body = zh
-                ? "确认唤出或召回个人飞机？\n若原机正在空中，机上乘客将就地体验自由落体。"
-                : "Summon or recall your personal mini?\nAnyone aboard mid-air will experience immediate gravity.";
-            AddText(ui, win, body, 14, 174, 210, 492, 76, TextAnchor.MiddleCenter, ColorText);
-            AddBtn(ui, win, zh ? "确认 /mini" : "Confirm /mini", cmd + "minirun", 230, 308, 175, 42, ColorGreen, ColorGreenText, 14);
-            AddBtn(ui, win, zh ? "取消" : "Cancel", cmd + "home", 435, 308, 175, 42, ColorBtn, ColorText, 14);
+            AddText(ui, win, Msg(player, "MiniConfirmBody"), 14, 174, 210, 492, 76, TextAnchor.MiddleCenter, ColorText);
+            AddBtn(ui, win, Msg(player, "BtnConfirmMini"), cmd + "minirun", 230, 308, 175, 42, ColorGreen, ColorGreenText, 14);
+            AddBtn(ui, win, Msg(player, "Cancel"), cmd + "home", 435, 308, 175, 42, ColorBtn, ColorText, 14);
         }
 
-        private void RenderMiniSettingsPage(CuiElementContainer ui, string win, BasePlayer player, MenuSession session, string cmd, bool zh)
+        private void RenderMiniSettingsPage(CuiElementContainer ui, string win, BasePlayer player, MenuSession session, string cmd)
         {
-            AddBtn(ui, win, zh ? "← 返回首页" : "← Home", cmd + "home", 20, 68, 104, 30, ColorBtn, ColorText, 12);
-            AddText(ui, win, zh ? "个人飞机 · 自动收回时长" : "PERSONAL MINI · AUTO-STOW TIMER", 15, 138, 68, 500, 30, TextAnchor.MiddleLeft, ColorTitle);
+            AddBtn(ui, win, Msg(player, "BackHomeShort"), cmd + "home", 20, 68, 104, 30, ColorBtn, ColorText, 12);
+            AddText(ui, win, Msg(player, "MiniSetTitle"), 15, 138, 68, 500, 30, TextAnchor.MiddleLeft, ColorTitle);
 
             string current = "?";
             bool isDef = true;
@@ -1382,7 +1730,7 @@ namespace Oxide.Plugins
             AddBox(ui, win, ColorCard, 120, 134, 600, 276);
             AddBox(ui, win, ColorBlue, 120, 134, 600, 3);
             AddText(ui, win,
-                zh ? $"当前离机自动收回时间：{current} 秒{(isDef ? "（默认）" : string.Empty)}" : $"Current auto-stow: {current}s{(isDef ? " (default)" : string.Empty)}",
+                Msg(player, "MiniCurrent", current, isDef ? Msg(player, "DefaultTag") : string.Empty),
                 15, 148, 158, 544, 28, TextAnchor.MiddleLeft, ColorGoldText);
 
             string boxName = PanelName + ".InputBox";
@@ -1399,22 +1747,23 @@ namespace Oxide.Plugins
                 }
             });
 
-            AddBtn(ui, win, zh ? "保存" : "Save", cmd + "minisave", 452, 204, 114, 40, ColorGreen, ColorGreenText, 13);
-            AddBtn(ui, win, zh ? "恢复默认" : "Default", cmd + "minireset", 576, 204, 114, 40, ColorBtn, ColorText, 13);
+            AddBtn(ui, win, Msg(player, "Save"), cmd + "minisave", 452, 204, 114, 40, ColorGreen, ColorGreenText, 13);
+            AddBtn(ui, win, Msg(player, "Default"), cmd + "minireset", 576, 204, 114, 40, ColorBtn, ColorText, 13);
 
-            AddText(ui, win, zh ? "快捷预设：" : "Quick presets:", 12, 148, 266, 544, 20, TextAnchor.MiddleLeft, ColorMuted);
+            AddText(ui, win, Msg(player, "QuickPresets"), 12, 148, 266, 544, 20, TextAnchor.MiddleLeft, ColorMuted);
             string[] presets = { "60", "180", "300", "600" };
+            string secSuffix = Msg(player, "SecSuffix");
             for (int i = 0; i < presets.Length; i++)
             {
-                AddBtn(ui, win, presets[i] + (zh ? " 秒" : "s"), cmd + "minipreset " + presets[i], 148 + i * 138, 294, 126, 36, ColorBtn, ColorTitle, 12);
+                AddBtn(ui, win, presets[i] + secSuffix, cmd + "minipreset " + presets[i], 148 + i * 138, 294, 126, 36, ColorBtn, ColorTitle, 12);
             }
         }
 
-        private void RenderTransferListPage(CuiElementContainer ui, string win, MenuSession session, string cmd, bool zh)
+        private void RenderTransferListPage(CuiElementContainer ui, string win, BasePlayer player, MenuSession session, string cmd)
         {
-            AddBtn(ui, win, zh ? "← 返回首页" : "← Home", cmd + "home", 20, 68, 104, 30, ColorBtn, ColorText, 12);
-            AddText(ui, win, zh ? "猫币转账  ·  选择在线收款人（0 手续费）" : "TRANSFER CAT COINS  ·  SELECT RECIPIENT (0 FEE)", 15, 138, 68, 560, 30, TextAnchor.MiddleLeft, ColorTitle);
-            AddBtn(ui, win, zh ? "刷新名单" : "Refresh", cmd + "transferrefresh", 726, 68, 94, 30, ColorBtn, ColorText, 12);
+            AddBtn(ui, win, Msg(player, "BackHomeShort"), cmd + "home", 20, 68, 104, 30, ColorBtn, ColorText, 12);
+            AddText(ui, win, Msg(player, "TxListTitle"), 15, 138, 68, 560, 30, TextAnchor.MiddleLeft, ColorTitle);
+            AddBtn(ui, win, Msg(player, "Refresh"), cmd + "transferrefresh", 726, 68, 94, 30, ColorBtn, ColorText, 12);
 
             AddBox(ui, win, ColorCard, 20, 112, 800, 360);
             AddBox(ui, win, ColorGoldBar, 20, 112, 800, 3);
@@ -1425,7 +1774,7 @@ namespace Oxide.Plugins
 
             if (session.TransferCandidates.Count == 0)
             {
-                AddText(ui, win, zh ? "当前没有其他在线玩家。" : "No other online players.", 15, 40, 240, 760, 40, TextAnchor.MiddleCenter, ColorMuted);
+                AddText(ui, win, Msg(player, "NoOtherPlayers"), 15, 40, 240, 760, 40, TextAnchor.MiddleCenter, ColorMuted);
             }
             else
             {
@@ -1440,19 +1789,19 @@ namespace Oxide.Plugins
                 }
             }
 
-            AddBtn(ui, win, zh ? "上一页" : "Prev", cmd + "transferprev", 42, 418, 120, 34, ColorBtn, ColorText, 12);
+            AddBtn(ui, win, Msg(player, "Prev"), cmd + "transferprev", 42, 418, 120, 34, ColorBtn, ColorText, 12);
             AddText(ui, win, $"{session.TransferPage + 1} / {pages}", 13, 180, 418, 480, 34, TextAnchor.MiddleCenter, ColorMuted);
-            AddBtn(ui, win, zh ? "下一页" : "Next", cmd + "transfernext", 678, 418, 120, 34, ColorBtn, ColorText, 12);
+            AddBtn(ui, win, Msg(player, "Next"), cmd + "transfernext", 678, 418, 120, 34, ColorBtn, ColorText, 12);
         }
 
-        private void RenderTransferAmountPage(CuiElementContainer ui, string win, MenuSession session, string cmd, bool zh)
+        private void RenderTransferAmountPage(CuiElementContainer ui, string win, BasePlayer player, MenuSession session, string cmd)
         {
-            AddBtn(ui, win, zh ? "← 重选收款人" : "← Recipients", cmd + "transfer", 20, 68, 124, 30, ColorBtn, ColorText, 12);
-            AddText(ui, win, (zh ? "收款人：" : "Recipient: ") + session.TransferTargetName, 16, 158, 68, 560, 30, TextAnchor.MiddleLeft, ColorGoldText);
+            AddBtn(ui, win, Msg(player, "BackRecipients"), cmd + "transfer", 20, 68, 124, 30, ColorBtn, ColorText, 12);
+            AddText(ui, win, Msg(player, "RecipientFmt", session.TransferTargetName), 16, 158, 68, 560, 30, TextAnchor.MiddleLeft, ColorGoldText);
 
             AddBox(ui, win, ColorCard, 120, 134, 600, 276);
             AddBox(ui, win, ColorGoldBar, 120, 134, 600, 3);
-            AddText(ui, win, zh ? "输入转账金额（猫币，0 手续费）：" : "Enter transfer amount (Cat Coins, 0 fee):", 13, 148, 158, 544, 24, TextAnchor.MiddleLeft, ColorText);
+            AddText(ui, win, Msg(player, "TxAmountHint"), 13, 148, 158, 544, 24, TextAnchor.MiddleLeft, ColorText);
 
             string boxName = PanelName + ".AmountBox";
             AddBox(ui, win, ColorWell, 148, 196, 360, 42, boxName);
@@ -1468,32 +1817,32 @@ namespace Oxide.Plugins
                 }
             });
 
-            AddBtn(ui, win, zh ? "核对转账" : "Review", cmd + "transferreview", 522, 196, 170, 42, ColorGreen, ColorGreenText, 14);
+            AddBtn(ui, win, Msg(player, "Review"), cmd + "transferreview", 522, 196, 170, 42, ColorGreen, ColorGreenText, 14);
 
-            AddText(ui, win, zh ? "快捷填入：" : "Quick fill:", 12, 148, 260, 544, 20, TextAnchor.MiddleLeft, ColorMuted);
+            AddText(ui, win, Msg(player, "QuickFill"), 12, 148, 260, 544, 20, TextAnchor.MiddleLeft, ColorMuted);
             string[] presets = { "100", "500", "1000", "5000" };
             for (int i = 0; i < presets.Length; i++)
             {
                 AddBtn(ui, win, presets[i], cmd + "amountpreset " + presets[i], 148 + i * 138, 288, 126, 36, ColorBtn, ColorGoldText, 13);
             }
 
-            AddBtn(ui, win, zh ? "返回首页" : "Home", cmd + "home", 148, 352, 140, 36, ColorBtn, ColorText, 12);
+            AddBtn(ui, win, Msg(player, "Home"), cmd + "home", 148, 352, 140, 36, ColorBtn, ColorText, 12);
         }
 
-        private void RenderTransferConfirmPage(CuiElementContainer ui, string win, MenuSession session, string cmd, bool zh)
+        private void RenderTransferConfirmPage(CuiElementContainer ui, string win, BasePlayer player, MenuSession session, string cmd)
         {
             AddBox(ui, win, ColorCard, 140, 142, 560, 236);
             AddBox(ui, win, ColorGoldBar, 140, 142, 560, 3);
-            AddText(ui, win, zh ? "确认猫币转账" : "CONFIRM TRANSFER", 16, 168, 164, 504, 28, TextAnchor.MiddleCenter, ColorGoldText);
+            AddText(ui, win, Msg(player, "TxConfirmTitle"), 16, 168, 164, 504, 28, TextAnchor.MiddleCenter, ColorGoldText);
 
-            string summary = zh
-                ? $"向  <color=#f2ece0>{session.TransferTargetName}</color>  转出  <color=#f2d68f>{session.TransferAmount:0.##}</color>  猫币？\n（实时到账 · 0 手续费）"
-                : $"Send  <color=#f2d68f>{session.TransferAmount:0.##}</color>  Cat Coins to  <color=#f2ece0>{session.TransferTargetName}</color>?\n(Instant · 0 fee)";
+            string summary = Msg(player, "TxConfirmBody",
+                session.TransferAmount.ToString("0.##", CultureInfo.InvariantCulture),
+                session.TransferTargetName);
             AddText(ui, win, summary, 15, 168, 206, 504, 76, TextAnchor.MiddleCenter, ColorText);
 
-            AddBtn(ui, win, zh ? "确认转出" : "Confirm Send", cmd + "transferexecute", 184, 306, 180, 42, ColorGreen, ColorGreenText, 14);
-            AddBtn(ui, win, zh ? "修改金额" : "Edit Amount", cmd + "transferedit", 380, 306, 130, 42, ColorBtn, ColorText, 13);
-            AddBtn(ui, win, zh ? "取消" : "Cancel", cmd + "home", 526, 306, 130, 42, ColorRedSoft, ColorRedText, 13);
+            AddBtn(ui, win, Msg(player, "ConfirmSend"), cmd + "transferexecute", 184, 306, 180, 42, ColorGreen, ColorGreenText, 14);
+            AddBtn(ui, win, Msg(player, "EditAmount"), cmd + "transferedit", 380, 306, 130, 42, ColorBtn, ColorText, 13);
+            AddBtn(ui, win, Msg(player, "Cancel"), cmd + "home", 526, 306, 130, 42, ColorRedSoft, ColorRedText, 13);
         }
 
         // Top-left pixel coordinate helpers inside the 840x520 window
@@ -1537,13 +1886,7 @@ namespace Oxide.Plugins
 
         #region Helpers
 
-        private bool IsZh(BasePlayer player)
-        {
-            if (player == null) return true;
-            if (langZhOverride.TryGetValue(player.userID, out bool ov)) return ov;
-            string code = lang.GetLanguage(player.UserIDString);
-            return string.IsNullOrEmpty(code) || code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-        }
+        private bool IsZh(BasePlayer player) => ResolveLang(player) == "zh-CN";
 
         private bool CanUseTransfer(BasePlayer player)
         {

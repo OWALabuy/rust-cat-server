@@ -326,7 +326,27 @@ namespace Oxide.Plugins
                 ["HeliMissing"] = "Heli service offline; signal saved under Pending.",
                 ["InventoryFull"] = "Need {0} free bag slot(s); saved under Pending.",
                 ["NeedsReview"] = "Delivery interrupted. Contact staff to verify.",
-                ["Reminder"] = "<color=#F5C97A>[Ministry of Plenty]</color> Daily rations ready or a ticket is expiring—run /daily to collect."
+                ["Reminder"] = "<color=#F5C97A>[Ministry of Plenty]</color> Daily rations ready or a ticket is expiring—run /daily to collect.",
+                ["EventNavBtn"] = "Events",
+                ["EventTitle"] = "FACILITY EVENT GIFTS",
+                ["EventEmpty"] = "No active event gifts right now.",
+                ["EventNotOpen"] = "This event gift is not open.",
+                ["EventAlreadyClaimed"] = "You already claimed this event gift.",
+                ["EventClaimed"] = "Claimed! Delivered {0} reward(s).",
+                ["EventClaimedTag"] = "Claimed",
+                ["EventReadyTag"] = "Ready",
+                ["EventSoonTag"] = "Soon",
+                ["Prev"] = "Prev",
+                ["Next"] = "Next",
+                ["EventBack"] = "← Events",
+                ["EventContents"] = "GIFT CONTENTS",
+                ["EventCoins"] = "Coins",
+                ["EventTickets"] = "Tickets",
+                ["EventClaimedWipe"] = "Claimed This Wipe",
+                ["EventClaimBtn"] = "Claim Gift",
+                ["EventCollectBtn"] = "Collect Pending",
+                ["EventDailyBtn"] = "Daily Check-In",
+                ["EventCloseHint"] = "Click outside to close"
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -378,11 +398,104 @@ namespace Oxide.Plugins
                 ["HeliMissing"] = "武直服务未就绪，信号烟暂存待领。",
                 ["InventoryFull"] = "主背包需要 {0} 个空位，已暂存待领。",
                 ["NeedsReview"] = "有发放中断记录，请联系管理员核对。",
-                ["Reminder"] = "<color=#F5C97A>[富裕部]</color> 今日配给或出勤津贴已备妥（或抽奖券快过期），请输 /daily 按时签收。"
+                ["Reminder"] = "<color=#F5C97A>[富裕部]</color> 今日配给或出勤津贴已备妥（或抽奖券快过期），请输 /daily 按时签收。",
+                ["EventNavBtn"] = "活动礼包",
+                ["EventTitle"] = "园区活动礼包",
+                ["EventEmpty"] = "当前没有开放中的活动礼包。",
+                ["EventNotOpen"] = "该活动当前未开放领取。",
+                ["EventAlreadyClaimed"] = "你已领取过该活动礼包。",
+                ["EventClaimed"] = "领取成功！已发放 {0} 项奖励。",
+                ["EventClaimedTag"] = "已领取",
+                ["EventReadyTag"] = "可领取",
+                ["EventSoonTag"] = "敬请期待",
+                ["Prev"] = "上一页",
+                ["Next"] = "下一页",
+                ["EventBack"] = "← 返回活动",
+                ["EventContents"] = "礼包内容",
+                ["EventCoins"] = "猫币",
+                ["EventTickets"] = "抽奖券",
+                ["EventClaimedWipe"] = "本档已领取",
+                ["EventClaimBtn"] = "领取礼包",
+                ["EventCollectBtn"] = "领取待领物品",
+                ["EventDailyBtn"] = "去每日打卡",
+                ["EventCloseHint"] = "点击窗口外空白处关闭"
             };
 
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
+
+            var ru = new Dictionary<string, string>
+            {
+                ["Title"] = "Министерство изобилия · Паёк",
+                ["Status"] = "Онлайн сегодня: {0}/90м | Дней входа: {1} | Сброс: {2}",
+                ["SignedState"] = "Отмечено сегодня",
+                ["CanSign"] = "Можно отметиться",
+                ["SignProgress"] = "Побудьте онлайн {0} мин для отметки ({1}/{0})",
+                ["SignButton"] = "Отметиться",
+                ["CycleButton"] = "Цикл 8 дн.",
+                ["CycleBadge"] = "Цикл {0} · День {1}/8",
+                ["CycleStage"] = "8-дневный цикл · Круг {0} ({1}/8)",
+                ["CycleLegacy"] = "Пропуски не сбрасывают прогресс",
+                ["CycleBase"] = "За каждую отметку: {0}",
+                ["CycleDayLine"] = "День {0}: {1}",
+                ["CycleSigned"] = "Получено",
+                ["Locked"] = "Закрыто",
+                ["Paid"] = "Получено",
+                ["Pending"] = "Ожидает",
+                ["Review"] = "Проверка",
+                ["Ticket"] = "1 билет лотереи",
+                ["Tickets"] = "Билеты лотереи: {0}/{1}",
+                ["DrawButton"] = "Крутить (1 билет)",
+                ["CollectButton"] = "Забрать все",
+                ["CollectBusy"] = "Выдача...",
+                ["PendingButton"] = "Ожидает ({0})",
+                ["BackButton"] = "Назад",
+                ["PendingTitle"] = "Ожидающие награды",
+                ["LatestEight"] = "Показаны последние 8 записей.",
+                ["Claims"] = "Ожидает: {0} | Проверка: {1}",
+                ["Unavailable"] = "Ежедневные отметки недоступны.",
+                ["OpenOnly"] = "Введите /daily для открытия панели.",
+                ["AlreadySigned"] = "Вы уже отметились сегодня.",
+                ["NotYet"] = "Побудьте онлайн {0} мин для отметки.",
+                ["Signed"] = "<color=#F5C97A>[Министерство изобилия]</color> Отметка принята! Паёк выдан (излишки сохранены в Ожидающих).",
+                ["NoTickets"] = "Нет билетов. Получайте за отметку или 60/90м онлайна.",
+                ["DrawResult"] = "<color=#F5C97A>[Министерство изобилия]</color> Лояльность подтверждена — выдано {0} x{1}!",
+                ["LatestDraw"] = "Последний приз: {0} x{1}",
+                ["DrawBusy"] = "Подождите 2 секунды между попытками.",
+                ["ResultTitle"] = "Результат розыгрыша",
+                ["Acknowledge"] = "ОК",
+                ["NothingToCollect"] = "Нет ожидающих наград.",
+                ["Collected"] = "Получено наград: {0}.",
+                ["DrawPending"] = "<color=#F5C97A>[Министерство изобилия]</color> Лояльность подтверждена — {0} x{1} в Ожидающих.",
+                ["DeliveryUnavailable"] = "Выдача временно недоступна. Попробуйте позже.",
+                ["EconomicsMissing"] = "Экономика недоступна; монеты в Ожидающих.",
+                ["CoinLimit"] = "Лимит кошелька достигнут; монеты в Ожидающих.",
+                ["HeliMissing"] = "Сервис вертолёта недоступен; сигнал в Ожидающих.",
+                ["InventoryFull"] = "Нужно {0} своб. слотов; сохранено в Ожидающих.",
+                ["NeedsReview"] = "Выдача прервана. Свяжитесь с администрацией.",
+                ["Reminder"] = "<color=#F5C97A>[Министерство изобилия]</color> Дневной паёк готов или сгорает билет — введите /daily.",
+                ["EventNavBtn"] = "Подарки",
+                ["EventTitle"] = "ПОДАРКИ СОБЫТИЙ",
+                ["EventEmpty"] = "Сейчас нет активных подарков.",
+                ["EventNotOpen"] = "Этот подарок сейчас закрыт.",
+                ["EventAlreadyClaimed"] = "Вы уже забрали этот подарок.",
+                ["EventClaimed"] = "Получено! Выдано наград: {0}.",
+                ["EventClaimedTag"] = "Получено",
+                ["EventReadyTag"] = "Доступно",
+                ["EventSoonTag"] = "Скоро",
+                ["Prev"] = "Назад",
+                ["Next"] = "Далее",
+                ["EventBack"] = "← События",
+                ["EventContents"] = "СОДЕРЖИМОЕ ПОДАРКА",
+                ["EventCoins"] = "Монеты",
+                ["EventTickets"] = "Билеты",
+                ["EventClaimedWipe"] = "Забрано в этом вайпе",
+                ["EventClaimBtn"] = "Забрать подарок",
+                ["EventCollectBtn"] = "Забрать ожидающие",
+                ["EventDailyBtn"] = "Ежедневка",
+                ["EventCloseHint"] = "Нажмите вне окна, чтобы закрыть"
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
@@ -1238,13 +1351,13 @@ namespace Oxide.Plugins
             DateTime now = DateTime.UtcNow;
             if (!IsEventOpen(g, now))
             {
-                session.Notice = IsChinese(player) ? "该活动当前未开放领取。" : "This event gift is not open.";
+                session.Notice = Msg(player, "EventNotOpen");
                 return;
             }
             string key = EventClaimKey(g, player.userID);
             if (data.EventClaims.Contains(key))
             {
-                session.Notice = IsChinese(player) ? "你已领取过该活动礼包。" : "You already claimed this event gift.";
+                session.Notice = Msg(player, "EventAlreadyClaimed");
                 return;
             }
 
@@ -1281,7 +1394,7 @@ namespace Oxide.Plugins
             DeliverClaims(player, created, out int delivered, out string err);
             SaveStore(false);
             session.Notice = string.IsNullOrEmpty(err)
-                ? (IsChinese(player) ? $"领取成功！已发放 {delivered} 项奖励。" : $"Claimed! Delivered {delivered} reward(s).")
+                ? Msg(player, "EventClaimed", delivered)
                 : err;
         }
 
@@ -1586,7 +1699,7 @@ namespace Oxide.Plugins
             if (session.FromEvent)
             {
                 navX -= 92;
-                AddBtn(ui, Win, zh ? "活动礼包" : "Events", "dailyrewards.action events", navX, 13, 84, 28, UiBtn, UiGoldText, 12);
+                AddBtn(ui, Win, Msg(player, "EventNavBtn"), "dailyrewards.action events", navX, 13, 84, 28, UiBtn, UiGoldText, 12);
             }
 
             // Status strip (y=62, h=28)
@@ -1859,7 +1972,7 @@ namespace Oxide.Plugins
 
             if (selected == null)
             {
-                AddText(ui, Win, zh ? "园区活动礼包" : "FACILITY EVENT GIFTS", 18, 22, 10, 680, 34, TextAnchor.MiddleLeft, UiTitle);
+                AddText(ui, Win, Msg(player, "EventTitle"), 18, 22, 10, 680, 34, TextAnchor.MiddleLeft, UiTitle);
 
                 int pages = Math.Max(1, (visible.Count + 3) / 4);
                 session.Page = Mathf.Clamp(session.Page, 0, pages - 1);
@@ -1867,7 +1980,7 @@ namespace Oxide.Plugins
 
                 if (visible.Count == 0)
                 {
-                    AddText(ui, Win, zh ? "当前没有开放中的活动礼包。" : "No active event gifts right now.", 15, 24, 220, 752, 40, TextAnchor.MiddleCenter, UiMuted);
+                    AddText(ui, Win, Msg(player, "EventEmpty"), 15, 24, 220, 752, 40, TextAnchor.MiddleCenter, UiMuted);
                 }
                 else
                 {
@@ -1890,7 +2003,7 @@ namespace Oxide.Plugins
 
                         string tagBg = claimed ? UiBtnMuted : (open ? UiGreen : UiBlue);
                         string tagFg = claimed ? UiMuted : (open ? UiGreenText : UiBlueText);
-                        string tagText = claimed ? (zh ? "已领取" : "Claimed") : (open ? (zh ? "可领取" : "Ready") : (zh ? "敬请期待" : "Soon"));
+                        string tagText = claimed ? Msg(player, "EventClaimedTag") : (open ? Msg(player, "EventReadyTag") : Msg(player, "EventSoonTag"));
                         AddBox(ui, card, tagBg, 650, 29, 86, 28);
                         AddText(ui, card, tagText, 12, 650, 29, 86, 28, TextAnchor.MiddleCenter, tagFg);
 
@@ -1907,15 +2020,15 @@ namespace Oxide.Plugins
                 // Pager bar
                 AddBox(ui, Win, UiWell, 0, 488, 800, 52);
                 AddBox(ui, Win, UiLine, 0, 487, 800, 1);
-                AddBtn(ui, Win, zh ? "上一页" : "Prev", cmdPrefix + "prev", 24, 498, 120, 32, UiBtn, UiText, 12);
+                AddBtn(ui, Win, Msg(player, "Prev"), cmdPrefix + "prev", 24, 498, 120, 32, UiBtn, UiText, 12);
                 AddText(ui, Win, $"{session.Page + 1} / {pages}", 13, 160, 498, 480, 32, TextAnchor.MiddleCenter, UiMuted);
-                AddBtn(ui, Win, zh ? "下一页" : "Next", cmdPrefix + "next", 656, 498, 120, 32, UiBtn, UiText, 12);
+                AddBtn(ui, Win, Msg(player, "Next"), cmdPrefix + "next", 656, 498, 120, 32, UiBtn, UiText, 12);
             }
             else
             {
                 EventCopyLocale copy = zh ? selected.Copy?.Zh : selected.Copy?.En;
 
-                AddBtn(ui, Win, zh ? "← 返回活动" : "← Events", cmdPrefix + "back", 18, 13, 108, 28, UiBtn, UiText, 12);
+                AddBtn(ui, Win, Msg(player, "EventBack"), cmdPrefix + "back", 18, 13, 108, 28, UiBtn, UiText, 12);
                 AddText(ui, Win, copy?.Title ?? selected.Id, 17, 140, 10, 580, 34, TextAnchor.MiddleLeft, UiGoldText);
 
                 // Letter / story body card
@@ -1925,13 +2038,13 @@ namespace Oxide.Plugins
 
                 // Rewards bundle card with real Rust item icons
                 AddBox(ui, Win, UiWell, 24, 328, 752, 98);
-                AddText(ui, Win, zh ? "礼包内容" : "GIFT CONTENTS", 11, 38, 336, 200, 18, TextAnchor.MiddleLeft, UiMuted);
+                AddText(ui, Win, Msg(player, "EventContents"), 11, 38, 336, 200, 18, TextAnchor.MiddleLeft, UiMuted);
 
                 var rewardTiles = new List<KeyValuePair<int, string>>();
                 if (selected.Rewards != null)
                 {
                     if (selected.Rewards.CatCoins > 0)
-                        rewardTiles.Add(new KeyValuePair<int, string>(ResolveIconItemId("scrap"), (zh ? "猫币" : "Coins") + $" ×{selected.Rewards.CatCoins}"));
+                        rewardTiles.Add(new KeyValuePair<int, string>(ResolveIconItemId("scrap"), Msg(player, "EventCoins") + $" ×{selected.Rewards.CatCoins}"));
                     if (selected.Rewards.Items != null)
                     {
                         foreach (RewardDef item in selected.Rewards.Items)
@@ -1942,7 +2055,7 @@ namespace Oxide.Plugins
                         foreach (EventDrawGrantDef dg in selected.Rewards.DrawGrants)
                         {
                             if (dg.Count > 0)
-                                rewardTiles.Add(new KeyValuePair<int, string>(ResolveIconItemId("paper"), (zh ? "抽奖券" : "Tickets") + $" ×{dg.Count}"));
+                                rewardTiles.Add(new KeyValuePair<int, string>(ResolveIconItemId("paper"), Msg(player, "EventTickets") + $" ×{dg.Count}"));
                         }
                     }
                 }
@@ -1961,17 +2074,17 @@ namespace Oxide.Plugins
                 bool canClaim = IsEventOpen(selected, now) && !HasClaimedEvent(selected, player.userID);
                 bool claimed = HasClaimedEvent(selected, player.userID);
                 string claimLabel = claimed
-                    ? (zh ? "本档已领取" : "Claimed This Wipe")
-                    : (!string.IsNullOrEmpty(copy?.Claim) ? copy.Claim : (zh ? "领取礼包" : "Claim Gift"));
+                    ? Msg(player, "EventClaimedWipe")
+                    : (!string.IsNullOrEmpty(copy?.Claim) ? copy.Claim : Msg(player, "EventClaimBtn"));
                 AddBtn(ui, Win, claimLabel, cmdPrefix + "claim", 24, 442, 364, 44,
                     canClaim ? UiGreen : UiBtnMuted, canClaim ? UiGreenText : UiMuted, 14);
-                AddBtn(ui, Win, zh ? "领取待领物品" : "Collect Pending", cmdPrefix + "collect", 400, 442, 182, 44, UiBlue, UiBlueText, 12);
-                AddBtn(ui, Win, zh ? "去每日打卡" : "Daily Check-In", cmdPrefix + "daily", 594, 442, 182, 44, UiBtn, UiText, 12);
+                AddBtn(ui, Win, Msg(player, "EventCollectBtn"), cmdPrefix + "collect", 400, 442, 182, 44, UiBlue, UiBlueText, 12);
+                AddBtn(ui, Win, Msg(player, "EventDailyBtn"), cmdPrefix + "daily", 594, 442, 182, 44, UiBtn, UiText, 12);
 
                 // Footer strip
                 AddBox(ui, Win, UiWell, 0, 504, 800, 36);
                 AddBox(ui, Win, UiLine, 0, 503, 800, 1);
-                AddText(ui, Win, !string.IsNullOrEmpty(session.Notice) ? session.Notice : (zh ? "点击窗口外空白处关闭" : "Click outside to close"),
+                AddText(ui, Win, !string.IsNullOrEmpty(session.Notice) ? session.Notice : Msg(player, "EventCloseHint"),
                     11, 24, 510, 752, 24, TextAnchor.MiddleLeft, !string.IsNullOrEmpty(session.Notice) ? UiNotice : UiMuted);
             }
 

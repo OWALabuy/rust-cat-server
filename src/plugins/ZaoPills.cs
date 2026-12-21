@@ -901,7 +901,9 @@ namespace Oxide.Plugins
         {
             if (def == null) return "";
             string key = "item." + def.ItemId;
-            string enName = lang.GetMessage(key, this, "en");
+            string enName = null;
+            Dictionary<string, string> enMap = lang.GetMessages("en", this);
+            if (enMap != null) enMap.TryGetValue(key, out enName);
             if (string.IsNullOrEmpty(enName) || enName == key || string.Equals(enName, def.DisplayName, StringComparison.Ordinal))
                 return def.DisplayName;
             return $"{enName} / {def.DisplayName}";
@@ -947,8 +949,8 @@ namespace Oxide.Plugins
             string key = "item." + def.ItemId;
             for (int i = 0; i < KnownItemNameLanguages.Length; i++)
             {
-                string localized = lang.GetMessage(key, this, KnownItemNameLanguages[i]);
-                if (!string.IsNullOrEmpty(localized) && localized != key && MatchesAllowedBaseName(actual, localized, smoke))
+                Dictionary<string, string> langMap = lang.GetMessages(KnownItemNameLanguages[i], this);
+                if (langMap != null && langMap.TryGetValue(key, out string localized) && !string.IsNullOrEmpty(localized) && MatchesAllowedBaseName(actual, localized, smoke))
                     return true;
             }
             return false;

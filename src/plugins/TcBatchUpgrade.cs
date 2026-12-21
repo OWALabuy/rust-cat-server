@@ -176,6 +176,7 @@ namespace Oxide.Plugins
 
         private Dictionary<string, string> defaultEn;
         private Dictionary<string, string> defaultZh;
+        private Dictionary<string, string> defaultRu;
 
         protected override void LoadDefaultMessages()
         {
@@ -282,6 +283,57 @@ namespace Oxide.Plugins
 
             lang.RegisterMessages(defaultZh, this, "zh-CN");
             lang.RegisterMessages(defaultZh, this, "zh");
+
+            defaultRu = new Dictionary<string, string>
+            {
+                ["Title"] = "Апгрейд шкафа",
+                ["MaintenanceTitle"] = "Обслуживание базы (Шкаф)",
+                ["ChooseAction"] = "Выберите материал и скин для расчёта или нажмите Ремонт.",
+                ["RepairButton"] = "Ремонт (Шкаф)",
+                ["RepairQuoteButton"] = "Расчёт ремонта",
+                ["RepairPreview"] = "Ремонт {0} бл. (КД: {1}). Расход: {2}",
+                ["RepairDone"] = "Отремонтировано {0} (не хв.: {1}, КД: {2}, проп.: {3}). Потрачено: {4}.",
+                ["NoRepairBlocks"] = "Нет повреждённых блоков для ремонта (КД: {0}).",
+                ["Collapse"] = "Скрыть",
+                ["Expand"] = "Меню шкафа",
+                ["Wood"] = "Дерево",
+                ["Stone"] = "Камень",
+                ["Metal"] = "Металл",
+                ["Armored"] = "МВК",
+                ["Vanilla"] = "Стандарт",
+                ["Locked"] = "Нет скина",
+                ["ContainerColour"] = "Цвет контейнера",
+                ["RandomColour"] = "Случайный",
+                ["ChooseGrade"] = "Сначала выберите материал.",
+                ["ChooseSkin"] = "Сначала выберите скин.",
+                ["ChooseFirst"] = "Сначала выберите материал и скин.",
+                ["UpgradeButton"] = "Апгрейд (Шкаф)",
+                ["ReskinButton"] = "Скин бесплатно",
+                ["Preview"] = "Апгрейд {0} ({1}) | Скин {2} (беспл.).",
+                ["PreparationExpired"] = "Расчёт устарел. Выберите снова.",
+                ["Preparing"] = "Сканирование базы...",
+                ["PreparationBusy"] = "Уже идёт сканирование.",
+                ["BuildingChanged"] = "База изменилась. Попробуйте снова.",
+                ["BuildingTooLarge"] = "База слишком большая для сканирования.",
+                ["NoCost"] = "Нет",
+                ["TooMany"] = "В базе {0} блоков (лимит {1} за раз).",
+                ["NotOwned"] = "Не найдено ваших строительных блоков.",
+                ["NoAccess"] = "Авторизуйтесь в шкафу и стойте в пределах 5м.",
+                ["Busy"] = "На этой базе уже выполняется задача.",
+                ["SkinUnavailable"] = "У вас нет этого строительного скина.",
+                ["NoBlocks"] = "Нечего обновлять.",
+                ["Running"] = "Обработка {0} блоков — не закрывайте шкаф.",
+                ["Cancelled"] = "Остановлено раньше ({0} блоков готово).",
+                ["AccessChanged"] = "Доступ к шкафу изменился. Остановлено на {0} блоках.",
+                ["Error"] = "Ошибка операции. Попробуйте снова.",
+                ["UpgradeDone"] = "Улучшено {0} (не хв.: {1}, проп.: {2}). Потрачено: {3}.",
+                ["ReskinDone"] = "Скин применён к {0} (проп.: {1}).",
+                ["WoodItem"] = "Дерево",
+                ["StoneItem"] = "Камень",
+                ["MetalItem"] = "Металл",
+                ["HqmItem"] = "МВК"
+            };
+            lang.RegisterMessages(defaultRu, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
@@ -296,7 +348,10 @@ namespace Oxide.Plugins
             }
             catch (FormatException)
             {
-                Dictionary<string, string> fallbackMap = IsChinese(player) ? defaultZh : defaultEn;
+                string code = player != null ? lang.GetLanguage(player.UserIDString) : "en";
+                Dictionary<string, string> fallbackMap = IsChinese(player)
+                    ? defaultZh
+                    : (!string.IsNullOrEmpty(code) && code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? defaultRu : defaultEn);
                 if (fallbackMap != null && fallbackMap.TryGetValue(key, out string fallback) && !string.IsNullOrEmpty(fallback))
                 {
                     try

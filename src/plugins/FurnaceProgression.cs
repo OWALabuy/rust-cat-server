@@ -450,6 +450,30 @@ namespace Oxide.Plugins
 
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
+
+            var ru = new Dictionary<string, string>
+            {
+                ["Title"] = "Улучшение печи",
+                ["Subtitle"] = "Монеты и ресурсы берутся из основной сумки.",
+                ["Upgrade"] = "Улучшить",
+                ["Max"] = "Макс.",
+                ["Speed"] = "Скорость",
+                ["Output"] = "Выход",
+                ["Charcoal"] = "Уголь",
+                ["Multiplier"] = "{0}x",
+                ["Coins"] = "{0} Котокоинов",
+                ["Unavailable"] = "Панель улучшения недоступна. Обратитесь к администрации.",
+                ["NeedsReview"] = "Печь на проверке у администрации, улучшение заблокировано.",
+                ["QueueBusy"] = "Очередь улучшений переполнена. Попробуйте позже.",
+                ["Consolidate"] = "Сложите одинаковые ресурсы в стаки и повторите.",
+                ["MaterialsMissing"] = "Недостаточно ресурсов в основной сумке.",
+                ["PaymentUnavailable"] = "Недостаточно Котокоинов или экономика недоступна.",
+                ["SaveFailed"] = "Не удалось сохранить улучшение. Обратитесь к администрации.",
+                ["PaymentFailed"] = "Ошибка оплаты. Попробуйте позже.",
+                ["UpgradeReview"] = "Улучшение требует проверки администрации. Пока не трогайте ресурсы."
+            };
+
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)

@@ -690,6 +690,113 @@ namespace Oxide.Plugins
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
+
+            var ru = new Dictionary<string, string>
+            {
+                ["WipeRespec"] = "<color=#7EC8E3>[Министерство правды]</color> Обнаружен новый вайп — все очки навыков возвращены бесплатно (доступно {0} ОН в /st).",
+                ["OreRegen"] = "<color=#F5C97A>[Министерство изобилия]</color> Регенерация жилы ({0}/{1}) — появилась новая рудная жила!",
+                ["ScavengerScrap"] = "<color=#E87A90>[Министерство любви]</color> Кошачья лапа нашла +{0} доп. скрапа!",
+                ["ScavengerCoins"] = "<color=#E87A90>[Министерство любви]</color> Кошачья лапа нашла +{0} Котокоинов!",
+                ["UiTitle"] = "ТРИ МИНИСТЕРСТВА · РАСПРЕДЕЛЕНИЕ НАВЫКОВ",
+                ["UiSubtitle"] = "Ур.{0}  |  Свободно: {1} ОН  |  Вложено: {2} / {3} ОН  |  Баланс: {4} монет",
+                ["UiTabXp"] = "Досье XP (/xp)",
+                ["UiClose"] = "Закрыть",
+                ["UiRespecBranch"] = "Сброс ветки ({0}к)",
+                ["UiRespecAll"] = "Сброс всего ({0}к)",
+                ["UiBranch.plenty"] = "Министерство изобилия · Добыча и крафт ({0}/30)",
+                ["UiBranch.peace"] = "Министерство мира · Бой и зачистка ({0}/30)",
+                ["UiBranch.love"] = "Министерство любви · Мобильность и тыл ({0}/30)",
+                ["UiTierBadge"] = "T{0}",
+                ["UiUpgradeBtn"] = "+1 Уровень",
+                ["UiMaxedBtn"] = "МАКС",
+                ["UiNeedBranchPts"] = "Нужно {0} ОН ветки",
+                ["UiNoSpBtn"] = "Нет ОН",
+                ["UiPilotOn"] = "Тяга: ВКЛ",
+                ["UiPilotOff"] = "Тяга: ВЫКЛ",
+                ["UiFooterHint"] = "Для T2 нужно {0} ОН в ветке · для T3 — {1} ОН · Бесплатный сброс каждый вайп · Сброс в вайпе: {2} монет/ОН",
+                ["NoticeUpgraded"] = "Навык [{0}] улучшен до ур. {1}!",
+                ["NoticeNoSp"] = "Нет свободных очков навыков. Заработайте опыт или откройте /xp.",
+                ["NoticeTierLocked"] = "Сначала вложите {0} ОН в ветку этого Министерства.",
+                ["NoticeNothingToRespec"] = "Нет вложенных очков навыков для возврата.",
+                ["NoticeRespecCd"] = "Перезарядка сброса: осталось {0} с.",
+                ["NoticeEconDown"] = "Экономика недоступна; Котокоины не списаны.",
+                ["NoticeNoCoins"] = "Недостаточно Котокоинов для сброса (нужно {0}, есть {1}).",
+                ["NoticeRespecDone"] = "Возвращено {0} очков навыков (-{1} Котокоинов).",
+
+                ["Name.plenty_hotspot"] = "Магнит уязвимостей",
+                ["Desc.plenty_hotspot"] = "Автопопадание в крестик на дереве и блики на руде (ускоряет добычу).",
+                ["Effect.plenty_hotspot"] = "Шанс автохита: {0}%",
+
+                ["Name.plenty_harvest"] = "Благословение урожая",
+                ["Desc.plenty_harvest"] = "Доп. урожай со спелых культур вручную или через /plink (без клонов/семян).",
+                ["Effect.plenty_harvest"] = "Урожайность: +{0}%",
+
+                ["Name.plenty_lumber_crit"] = "Крит лесоруба",
+                ["Desc.plenty_lumber_crit"] = "Шанс при ударе мгновенно повалить дерево и забрать остаток древесины.",
+                ["Effect.plenty_lumber_crit"] = "Мгновенная рубка: {0}%",
+
+                ["Name.plenty_fast_craft"] = "Ловкий мастер",
+                ["Desc.plenty_fast_craft"] = "Сокращает время личного крафта без изменения затрат ресурсов.",
+                ["Effect.plenty_fast_craft"] = "Время крафта: -{0}%",
+
+                ["Name.plenty_ore_regen"] = "Регенерация жилы",
+                ["Desc.plenty_ore_regen"] = "Шанс при добыче руды возродить такую же жилу на месте (до 2 раз подряд).",
+                ["Effect.plenty_ore_regen"] = "Шанс возрождения: {0}%",
+
+                ["Name.plenty_recycler"] = "Точная разборка",
+                ["Desc.plenty_recycler"] = "Повышает выход скрапа/компонентов в переработчике и возвращает часть ремонта.",
+                ["Effect.plenty_recycler"] = "Переработка +{0}% · Ремонт -{1}%",
+
+                ["Name.peace_hunter"] = "Мастер зачистки",
+                ["Desc.peace_hunter"] = "Увеличивает прямой урон по враждебным NPC и диким животным.",
+                ["Effect.peace_hunter"] = "PVE-урон: +{0}%",
+
+                ["Name.peace_headshot"] = "Прицел в уязвимость",
+                ["Desc.peace_headshot"] = "Дополнительный множитель урона в голову по враждебным NPC и животным.",
+                ["Effect.peace_headshot"] = "Бонус в голову: +{0}%",
+
+                ["Name.peace_thick_skin"] = "Толстая шкура",
+                ["Desc.peace_thick_skin"] = "Снижает получаемый урон от NPC, диких животных и PVE-взрывов.",
+                ["Effect.peace_thick_skin"] = "Входящий урон: -{0}%",
+
+                ["Name.peace_bloodthirst"] = "Кровожадность",
+                ["Desc.peace_bloodthirst"] = "Убийство враждебных NPC или диких животных восстанавливает HP, сытость и воду.",
+                ["Effect.peace_bloodthirst"] = "За убийство: +{0} HP",
+
+                ["Name.peace_ext_mag"] = "Расширенный магазин",
+                ["Desc.peace_ext_mag"] = "Увеличивает ёмкость магазина при перезарядке (кроме гранатомётов и луков).",
+                ["Effect.peace_ext_mag"] = "Ёмкость магазина: +{0}%",
+
+                ["Name.peace_ammo_magic"] = "Фокус с патронами",
+                ["Desc.peace_ammo_magic"] = "Шанс при выстреле мгновенно вернуть патрон обратно в магазин.",
+                ["Effect.peace_ammo_magic"] = "Бесплатный выстрел: {0}%",
+
+                ["Name.love_barrel_smash"] = "Бочка с одного удара",
+                ["Desc.love_barrel_smash"] = "Повышает урон по бочкам; на ур. 5 — ваншот и автолут скрапа/топлива/чертежей/деталей.",
+                ["Effect.love_barrel_smash"] = "Урон по бочкам +{0}%",
+                ["EffectMax.love_barrel_smash"] = "Ваншот + Автолут",
+
+                ["Name.love_iron_gut"] = "Железный обмен",
+                ["Desc.love_iron_gut"] = "Замедляет расход еды и воды, повышает HP при возрождении (ур. 5 = 100 HP).",
+                ["Effect.love_iron_gut"] = "Расход -{0}% · Возр. {1} HP",
+
+                ["Name.love_careful_gear"] = "Бережное имущество",
+                ["Desc.love_careful_gear"] = "Снижает износ прочности оружия, инструментов и брони.",
+                ["Effect.love_careful_gear"] = "Износ: -{0}%",
+
+                ["Name.love_cat_step"] = "Кошачья грация",
+                ["Desc.love_cat_step"] = "Смягчает приземление с высоты и снижает урон от падения.",
+                ["Effect.love_cat_step"] = "Урон от падения: -{0}%",
+
+                ["Name.love_ace_pilot"] = "Пилот-ас",
+                ["Desc.love_ace_pilot"] = "Доп. подъёмная тяга на мини/скрап/боевых вертолётах (можно переключать).",
+                ["Effect.love_ace_pilot"] = "Тяга вертолёта: +{0}%",
+
+                ["Name.love_scavenger"] = "Кошачья лапа",
+                ["Desc.love_scavenger"] = "Бонусный скрап/Котокоины с бочек и природных ящиков; меньше потеря XP при смерти.",
+                ["Effect.love_scavenger"] = "Добыча {0}% · Потеря XP -{1}%"
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
