@@ -1884,7 +1884,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "粗制LSD",
+      "name": "粗制LSD / Crude LSD",
       "group": "药品",
       "buy": 5,
       "sell": 1,
@@ -1900,7 +1900,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "标准LSD",
+      "name": "标准LSD / Standard LSD",
       "group": "药品",
       "buy": 8,
       "sell": 2,
@@ -1916,7 +1916,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "精制LSD",
+      "name": "精制LSD / Refined LSD",
       "group": "药品",
       "buy": 20,
       "sell": 6,
@@ -1932,7 +1932,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "至纯LSD",
+      "name": "至纯LSD / Pure LSD",
       "group": "药品",
       "buy": 40,
       "sell": 13,
@@ -1948,7 +1948,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "粗制液态氧",
+      "name": "粗制液态氧 / Liquid O2 Q1",
       "group": "药品",
       "buy": 10,
       "sell": 3,
@@ -1964,7 +1964,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "精制液态氧",
+      "name": "精制液态氧 / Liquid O2 Q3",
       "group": "药品",
       "buy": 20,
       "sell": 6,
@@ -1980,7 +1980,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "至纯液态氧",
+      "name": "至纯液态氧 / Liquid O2 Q4",
       "group": "药品",
       "buy": 40,
       "sell": 13,
@@ -1996,7 +1996,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "粗制蓝色小药丸",
+      "name": "粗制蓝色小药丸 / Small Blue Q1",
       "group": "药品",
       "buy": 10,
       "sell": 3,
@@ -2011,7 +2011,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "标准蓝色小药丸",
+      "name": "标准蓝色小药丸 / Small Blue Q2",
       "group": "药品",
       "buy": 15,
       "sell": 5,
@@ -2026,7 +2026,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "精制蓝色小药丸",
+      "name": "精制蓝色小药丸 / Small Blue Q3",
       "group": "药品",
       "buy": 25,
       "sell": 8,
@@ -2041,7 +2041,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "至纯蓝色小药丸",
+      "name": "至纯蓝色小药丸 / Small Blue Q4",
       "group": "药品",
       "buy": 45,
       "sell": 15,
@@ -2056,7 +2056,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "粗制蓝色中药丸",
+      "name": "粗制蓝色中药丸 / Mid Blue Q1",
       "group": "药品",
       "buy": 30,
       "sell": 10,
@@ -2071,7 +2071,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "标准蓝色中药丸",
+      "name": "标准蓝色中药丸 / Mid Blue Q2",
       "group": "药品",
       "buy": 45,
       "sell": 15,
@@ -2086,7 +2086,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "精制蓝色中药丸",
+      "name": "精制蓝色中药丸 / Mid Blue Q3",
       "group": "药品",
       "buy": 65,
       "sell": 22,
@@ -2101,7 +2101,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "至纯蓝色中药丸",
+      "name": "至纯蓝色中药丸 / Mid Blue Q4",
       "group": "药品",
       "buy": 100,
       "sell": 35,
@@ -2116,7 +2116,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "粗制蓝色大药丸",
+      "name": "粗制蓝色大药丸 / Large Blue Q1",
       "group": "药品",
       "buy": 60,
       "sell": 20,
@@ -2131,7 +2131,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "标准蓝色大药丸",
+      "name": "标准蓝色大药丸 / Large Blue Q2",
       "group": "药品",
       "buy": 90,
       "sell": 30,
@@ -2146,7 +2146,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "精制蓝色大药丸",
+      "name": "精制蓝色大药丸 / Large Blue Q3",
       "group": "药品",
       "buy": 135,
       "sell": 45,
@@ -2161,7 +2161,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "至纯蓝色大药丸",
+      "name": "至纯蓝色大药丸 / Large Blue Q4",
       "group": "药品",
       "buy": 210,
       "sell": 70,
@@ -2176,7 +2176,7 @@
     },
     {
       "shortname": "horse.shoes.basic",
-      "name": "粗制华子",
+      "name": "粗制华子 / Huazi Q1",
       "group": "药品",
       "buy": 6,
       "sell": 2,
@@ -2191,7 +2191,7 @@
     },
     {
       "shortname": "horse.shoes.basic",
-      "name": "标准华子",
+      "name": "标准华子 / Huazi Q2",
       "group": "药品",
       "buy": 35,
       "sell": 12,
@@ -2206,7 +2206,7 @@
     },
     {
       "shortname": "horse.shoes.basic",
-      "name": "精制华子",
+      "name": "精制华子 / Huazi Q3",
       "group": "药品",
       "buy": 120,
       "sell": 40,
@@ -2221,7 +2221,7 @@
     },
     {
       "shortname": "horse.shoes.basic",
-      "name": "至纯华子",
+      "name": "至纯华子 / Huazi Q4",
       "group": "药品",
       "buy": 330,
       "sell": 110,
@@ -2236,7 +2236,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "巨型蓝色药丸",
+      "name": "巨型蓝色药丸 / Giant Blue Pill",
       "group": "药品",
       "buy": 800,
       "sell": 200,
@@ -4106,7 +4106,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "粗制502胶水",
+      "name": "粗制502胶水 / 502 Glue Q1",
       "group": "药品",
       "buy": 12,
       "sell": 4,
@@ -4121,7 +4121,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "标准502胶水",
+      "name": "标准502胶水 / 502 Glue Q2",
       "group": "药品",
       "buy": 30,
       "sell": 10,
@@ -4136,7 +4136,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "精制502胶水",
+      "name": "精制502胶水 / 502 Glue Q3",
       "group": "药品",
       "buy": 65,
       "sell": 22,
@@ -4151,7 +4151,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "至纯502胶水",
+      "name": "至纯502胶水 / 502 Glue Q4",
       "group": "药品",
       "buy": 180,
       "sell": 60,
@@ -4166,7 +4166,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "粗制蒙汗药",
+      "name": "粗制蒙汗药 / Knockout Q1",
       "group": "药品",
       "buy": 6,
       "sell": 2,
@@ -4181,7 +4181,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "标准蒙汗药",
+      "name": "标准蒙汗药 / Knockout Q2",
       "group": "药品",
       "buy": 10,
       "sell": 3,
@@ -4196,7 +4196,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "精制蒙汗药",
+      "name": "精制蒙汗药 / Knockout Q3",
       "group": "药品",
       "buy": 15,
       "sell": 5,
@@ -4211,7 +4211,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "至纯蒙汗药",
+      "name": "至纯蒙汗药 / Knockout Q4",
       "group": "药品",
       "buy": 35,
       "sell": 12,
@@ -4236,7 +4236,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "亚硝酸钠",
+      "name": "亚硝酸钠 / Sodium Nitrite",
       "group": "药品",
       "buy": 2,
       "itemid": -487356515,
@@ -4249,7 +4249,7 @@
     },
     {
       "shortname": "radiationresisttea",
-      "name": "碎玻璃",
+      "name": "碎玻璃 / Broken Glass",
       "group": "药品",
       "buy": 3,
       "itemid": -487356515,
