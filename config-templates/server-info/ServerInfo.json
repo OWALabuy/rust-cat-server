@@ -1,5 +1,5 @@
 {
-  "ShowInfoOnPlayerInit": false,
+  "ShowInfoOnPlayerInit": true,
   "ShowInfoOnlyOncePerRuntime": true,
   "Position": {
     "MinX": 0.1,
@@ -64,8 +64,8 @@
                 "En": "First Three Steps"
               },
               "Body": {
-                "Zh": "1. /kit 领新手工具与 2x2 建家包（每档各 1 次）\n2. /sethome 名字 在地基设家，/mini 随时召回小飞机\n3. /menu 打开园区终端：商店、签到、活动礼包、转账都在里面",
-                "En": "1. /kit — grab starter tools & a 2x2 base kit (once per wipe)\n2. /sethome <name> on your base; /mini summons your personal heli\n3. /menu — one hub for shop, dailies, event gifts & fee-free transfers"
+                "Zh": "1. 首次出生自带石工具入门包，/kit 可再领铁斧铁镐新手包与 2x2 建家包（每档各 1 次）\n2. /sethome 名字 在地基设家，/mini 随时召回小飞机\n3. /menu 打开园区终端：商店、签到、活动礼包、转账都在里面",
+                "En": "1. First spawn gives stone starter gear; /kit grants metal tools & a 2x2 base kit (1/wipe)\n2. /sethome <name> on your base; /mini summons your personal heli\n3. /menu — one hub for shop, dailies, event gifts & fee-free transfers"
               }
             },
             {
@@ -408,8 +408,8 @@
                 "En": "Biweekly Wipes"
               },
               "Body": {
-                "Zh": "富裕部每两周例行物理格式化全岛：建筑、装备、蓝图、猫币、升级枪、炉具与本档特权归零（真理部提示：上个档期从未存在过）。\n等级与技能点（清档退点）、/vip 永久特权与爵位、累计打卡、抽奖券、待领配给、在线时长与近 12 档冠军永久留档。",
-                "En": "Every two weeks the island resets: map, bases, BPs, coins, forged guns, furnaces & wipe perks (Truth reminder: last wipe never existed).\nRank & Skill Points (auto-refunded), permanent /vip perks & titles, check-ins, tickets, unclaimed rations, playtime & 12-wipe hall of fame persist."
+                "Zh": "富裕部每两周例行物理格式化全岛：建筑、装备、猫币、升级枪、炉具与本档特权归零（真理部提示：上个档期从未存在过）。\n蓝图、等级与技能点（清档退点）、/vip 永久特权与爵位、累计打卡、抽奖券、待领配给、在线时长与近 12 档冠军永久留档。",
+                "En": "Every two weeks the island resets: map, bases, coins, forged guns, furnaces & wipe perks (Truth reminder: last wipe never existed).\nBlueprints, Rank & Skill Points (auto-refunded), permanent /vip perks & titles, check-ins, tickets, unclaimed rations, playtime & 12-wipe hall of fame persist."
               }
             }
           ]

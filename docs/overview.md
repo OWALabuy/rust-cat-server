@@ -31,7 +31,7 @@
 | 未来玩法 | [big-cat-monument.md](ideas/big-cat-monument.md) | 胜利广场 · 大猫凝视碑（跨档原创零下载纪念碑、三原版花自愿忠诚核验抽奖） |
 | 文案素材 | [copy-library.md](ideas/copy-library.md) | 小猫咪 PVE 反差梗、药品主题句与宣传原句库 |
 | 运维手册 | [server-setup.md](ops/server-setup.md) | 基础第三方插件、权限基线、4250 地图与每日重启配置 |
-| 运维手册 | [wipe-guide.md](ops/wipe-guide.md) | 双周清档操作步骤、数据保留清单与跨档隔离要点 |
+| 运维手册 | [wipe-guide.md](ops/wipe-guide.md) | 双周清图（保留蓝图）操作步骤、数据保留清单与跨档隔离要点 |
 | 运维手册 | [repository.md](ops/repository.md) | 仓库目录边界、编译测试、部署与服务器更新流程 |
 
 ---

@@ -1,11 +1,11 @@
-# 清档操作手册（双周地图 + 蓝图）
+# 清档操作手册（双周清图 · 保留蓝图）
 
 ## 1. 三类数据范围与保留原则
 
 | 范围 | 目标文件 / 命令 | 默认策略 |
 | --- | --- | --- |
 | **地图清档** | 移走 `server/public/proceduralmap.*`（不可只删 `.map` 留 `.sav`） | 双周执行 |
-| **蓝图清档** | 移走 `server/public/player.blueprints.*.db*`（连同 `-wal`/`-shm`） | 双周执行 |
+| **蓝图保留** | `server/public/player.blueprints.*.db*`（连同 `-wal`/`-shm`） | **默认保留**（不随双周清图删除；仅在官服强制改制或特别公告清蓝图时移走） |
 | **猫币清档** | 离线原子清空 `carbon/data/Economics.json` 的 `Balances` 为 `{}`，或在线 RCON `ecowipe` + `server.save` | 按本档决策执行（部分继承功能上线前 `Wipe balances on new save file` 保持 `false`） |
 | **禁止整目录删除** | `carbon/data/` | **严禁整删** |
 
@@ -34,7 +34,7 @@
    ```
 3. **离线完整备份**：将 `server/public/`、`carbon/data/`、`carbon/configs/` 与启动脚本备份到 `backups/wipe-<时间戳>/` 并校验完整性。
 4. **移除旧档与换种**：
-   - 将 `server/public/proceduralmap.*`（以及蓝图 `player.blueprints.*.db*`）移至备份目录。
+   - 将 `server/public/proceduralmap.*` 移至备份目录；**保留** `server/public/player.blueprints.*.db*`（除非本档明确公告清蓝图）。
    - 如需换地图种子，**同时更新** `start-public.sh` 与 `start-public-wireguard.sh` 中的 `+server.seed`（保持 `worldsize 4250`），运行 `bash -n` 校验语法。
    - 若本档清空猫币，按上表原子重置 `Economics.json`。
 5. **开服与体检**：
