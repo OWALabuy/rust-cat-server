@@ -1,12 +1,31 @@
 {
   "Settings": {
+    "TPB": {
+      "Block TPB To Specific Monuments": [],
+      "VIP Countdowns": {
+        "nteleportation.vip1": 3,
+        "nteleportation.vip2": 1
+      },
+      "Countdown": 5,
+      "Available After X Seconds": 0
+    },
+    "Interrupt TP": {
+      "Safe Zone": false
+    },
     "Homes Enabled": true,
-    "TPR Enabled": false,
+    "TPR Enabled": true,
     "Use Economics": false,
     "Use Server Rewards": false,
     "Auto Generate DeepSea Location": false,
-    "Auto Generate Outpost Location": false,
-    "Auto Generate Bandit Location": false,
+    "Auto Generate Outpost Location": true,
+    "Outpost Map Prefab": [
+      "outpost",
+      "compound"
+    ],
+    "Auto Generate Bandit Location": true,
+    "Bandit Map Prefab": [
+      "bandit_town"
+    ],
     "Wipe On Upgrade Or Change": true,
     "Block Teleport (ZoneManager)": true,
     "Block Map Marker Teleport (RaidableBases)": true,
@@ -36,7 +55,7 @@
     "Allow Sethome At Specific Monuments": [],
     "Allow Sethome On Tugboats": false,
     "Allow Sethome On Player-made Boats": false,
-    "Allow TPB": false,
+    "Allow TPB": true,
     "Check Foundation For Owner": true,
     "Use Friends": false,
     "Use Clans": false,
@@ -49,7 +68,82 @@
     "Discord": {
       "Webhook URL": "",
       "Log When TPA To Non-Ally Players More Than X Times": 0
-    }
+    },
+    "Require Player To Be Friend, Clan Mate, Or Team Mate": false,
+    "Require nteleportation.tpa to accept TPR requests": false,
+    "Allow Cave": false,
+    "Allow TPB": true,
+    "Allow Deep Sea": true,
+    "Cooldown": 180,
+    "Countdown": 5,
+    "Daily Limit": 0,
+    "VIP Daily Limits": {},
+    "VIP Cooldowns": {
+      "nteleportation.vip1": 60,
+      "nteleportation.vip2": 15
+    },
+    "VIP Countdowns": {
+      "nteleportation.vip1": 3,
+      "nteleportation.vip2": 1
+    },
+    "Request Duration": 30,
+    "Block TPA On Ceiling": false,
+    "Usable Out Of Building Blocked": true,
+    "Usable Into Building Blocked": true,
+    "Allow Cupboard Owner When Building Blocked": true,
+    "Allow Cupboard Ally When Building Blocked": true,
+    "Allow Cupboard Non-Ally When Building Blocked": true,
+    "Block For No Cupboard": false,
+    "Allow Crafting": false,
+    "Pay": 0,
+    "Bypass": 0
   },
-  "Dynamic Commands": {}
+  "Dynamic Commands": {
+    "Outpost": {
+      "Command Enabled": true,
+      "Allow TPB": true,
+      "Allow Cave": false,
+      "Allow Deep Sea": true,
+      "Cooldown": 180,
+      "Countdown": 5,
+      "Daily Limit": 0,
+      "VIP Daily Limits": {},
+      "VIP Cooldowns": {
+        "nteleportation.vip1": 60,
+        "nteleportation.vip2": 15
+      },
+      "VIP Countdowns": {
+        "nteleportation.vip1": 3,
+        "nteleportation.vip2": 1
+      },
+      "Teleport To Random Location": true,
+      "Usable Out Of Building Blocked": true,
+      "Allow Crafting": false,
+      "Pay": 0,
+      "Bypass": 0
+    },
+    "Bandit": {
+      "Command Enabled": true,
+      "Allow TPB": true,
+      "Allow Cave": false,
+      "Allow Deep Sea": true,
+      "Cooldown": 180,
+      "Countdown": 5,
+      "Daily Limit": 0,
+      "VIP Daily Limits": {},
+      "VIP Cooldowns": {
+        "nteleportation.vip1": 60,
+        "nteleportation.vip2": 15
+      },
+      "VIP Countdowns": {
+        "nteleportation.vip1": 3,
+        "nteleportation.vip2": 1
+      },
+      "Teleport To Random Location": true,
+      "Usable Out Of Building Blocked": true,
+      "Allow Crafting": false,
+      "Pay": 0,
+      "Bypass": 0
+    }
+  }
 }

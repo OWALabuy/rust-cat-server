@@ -29,7 +29,7 @@
 | `TruePVE`（2.4.4） | PVE 战斗与建筑保护总规则（禁 PVP/抄家/杀睡人；原生队伍共享；禁非队友偷种植箱） | 补丁允许玩家拆多余铁路车厢、允许火烧 NPC 尸体掉包 |
 | `PreventLooting`（1.16.1） | 保护箱子、熔炉、尸体、睡人、掉落包与领地柜授权 | 仅拥有者/原生队友/管理员 |
 | `RestoreUponDeath`（0.6.5） + `Backpacks`（3.17.9） | 正常死亡 100% 保留主背包/快捷栏/装备/原生背包及虚拟背包 | `src/third-party/backpacks/` |
-| `NTeleportation`（1.9.6） | 仅开 `/home`（2 个家、5s 读条、300s 冷却、免费、须有领地柜地基）；关闭 TPR/Town/TPB；标点传送 `tpmarker` 未对玩家开放 | 含 Rust 兼容性补丁 |
+| `NTeleportation`（1.9.6） | 开放 `/home`（默认 2 家、`300s` 冷却、`5s` 读条）、全服 `/tpr` + `/tpa` + `/tpc`、`/outpost`、`/bandit`（默认 `180s` 冷却、`5s` 读条、自动生成安全区坐标、不限次、免费）与 `/tpb`（`5s` 读条），安全区允许传出；联动 `/vip` 传送特权 `vip1`/`vip2` 全线提速；标点传送 `tpmarker` 未对玩家开放 | 含 Rust 兼容性补丁 |
 | `RemoverTool`（4.3.48） | 仅放行 `removertool.normal`（限本人/队友实体、单次 60s/25 个、冷却 60s、非空箱禁拆） | 含 Rust 兼容性补丁 |
 | `ExtendedRecycler`（1.2.8） | 个人分解机改为 `/shop` 买（800 猫币），`/recycler.craft` 关闭；本人或队友可锤子收回 | `src/third-party/extended-recycler/` |
 | `Economics`（3.9.2） + `GUIShop`（2.4.50） | 猫币账户与商店价格主库 | 含防错退款与精确身份校验 |
@@ -39,7 +39,7 @@
 | `ZoneManager` + `AdminLogger` + `CopyPaste` + `ImageLibrary` + `InfiniteVendingStock` | 区域/日志/粘贴/图标/NPC 无限补货基础组件 | `CopyPaste` 与 `InfiniteVendingStock` 含本地适配 |
 
 ### `default` 组基础权限基线
-`removertool.normal`、`extendedrecycler.use`、`nteleportation.home`、`restoreupondeath.default`、`guishop.use`、`tcbatchupgrade.use`、`maininventorysort.use`、`sortbutton.use`、`kittyraidextensions.use`、`servermenu.transfer`（以及 `QuickSort`/`Backpacks`/`Kits` 基础权限；`removertool.admin/all/structure/override`、`nteleportation.tpmarker` 等高危权限保持零授权）。
+`removertool.normal`、`extendedrecycler.use`、`nteleportation.home`、`nteleportation.tpr`、`nteleportation.tpoutpost`、`nteleportation.tpbandit`、`nteleportation.tpb`、`restoreupondeath.default`、`guishop.use`、`tcbatchupgrade.use`、`maininventorysort.use`、`sortbutton.use`、`kittyraidextensions.use`、`servermenu.transfer`（以及 `QuickSort`/`Backpacks`/`Kits` 基础权限；`removertool.admin/all/structure/override`、`nteleportation.tpmarker` 等高危权限保持零授权）。
 
 ### 已知待跟进运行事项
 - 堆叠使用 Carbon 内置 `StackManager`（不另装堆叠插件；布上限 10000 供华子配方，高金矿 1000）。

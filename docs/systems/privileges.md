@@ -40,8 +40,8 @@
 | --- | --- | --- | ---: | ---: |
 | `backpack_2` | 大背包 · 2 页（96 格） | 授予 `backpacks.use.96`（48 格 → 96 格） | `600` | `2,400` |
 | `backpack_3` | 大背包 · 3 页（144 格） | 授予 `backpacks.use.144`（前置 `backpack_2`） | `1,200` | `4,800` |
-| `home_vip_1` | 居家传送 · 1 档 | 授予 `nteleportation.vip1`（`5` 家 / `90s` 冷却 / `3s` 读条） | `400` | `1,600` |
-| `home_vip_2` | 居家传送 · 2 档 | 授予 `nteleportation.vip2`（`8` 家 / `20s` 冷却 / `1s` 读条，前置 `home_vip_1`） | `900` | `3,600` |
+| `home_vip_1` | 全岛传送特权 · 1 档 | 授予 `nteleportation.vip1`（`/home` `5` 家 / `90s` / `3s`；`/tpr`、`/outpost`、`/bandit` `60s` / `3s`；`/tpb` `3s`） | `500` | `2,000` |
+| `home_vip_2` | 全岛传送特权 · 2 档 | 授予 `nteleportation.vip2`（`/home` `8` 家 / `20s` / `1s`；`/tpr`、`/outpost`、`/bandit` `15s` / `1s`；`/tpb` `1s`，前置 `home_vip_1`） | `1,000` | `4,000` |
 | `building_wb` | 全屋工作台范围 | 站在自家已授权领地柜范围内全域享有屋里最高级工作台（面板可开关） | `500` | `2,000` |
 | `home_lights` | 家居免油免电照明（`/light`） | 燃油/火焰氛围灯及非植物装饰电灯免油免电常亮（支持锤击单控、`/light`、`/light all` 及落地自动亮灯开关） | `500` | `2,000` |
 | `remover_vip` | 拆迁办特许证 | 授予 `removertool.vip`（`6m` 距离、`5s` 冷却、`0.25s` 间隔、不限个数；仍严格限本人/队友建筑且禁拆非空箱） | `300` | `1,200` |

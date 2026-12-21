@@ -311,8 +311,8 @@
                 "En": "Travel & Bags"
               },
               "Body": {
-                "Zh": "/sethome 名字 · /home 名字（最多 2 个家，冷却 5 分）\n/listhomes · /removehome 名字 管理家\n/mini 随时召回飞机 · /mini time 秒数 改自动收起时长\n/backpack 随身大背包 · /sortinv 理顺主背包 · /qs 快捷存取",
-                "En": "/sethome <name> · /home <name> (max 2, 5m CD)\n/listhomes · /removehome <name>\n/mini summon/recall · /mini time <sec> auto-stow timer\n/backpack virtual bag · /sortinv tidy bag · /qs QuickSort"
+                "Zh": "/sethome 名字 · /home 名字（默认 2 家，冷却 5 分；/listhomes · /removehome 管理）\n/tpr 玩家 请求互传 · /tpa 同意 · /tpc 取消 · /tpb 返回原点\n/outpost 前哨站 · /bandit 强盗营地（默认冷却 3 分，/vip 特权全线加速）\n/mini 随时召回飞机 · /mini time 秒数 · /backpack · /sortinv · /qs",
+                "En": "/sethome <name> · /home <name> (2 homes, 5m CD; /listhomes · /removehome)\n/tpr <player> request · /tpa accept · /tpc cancel · /tpb teleport back\n/outpost · /bandit safe zones (3m CD; /vip boosts all teleports)\n/mini summon/recall · /mini time <sec> · /backpack · /sortinv · /qs"
               }
             },
             {
