@@ -133,6 +133,13 @@ namespace Oxide.Plugins
 
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
+
+            var ru = new Dictionary<string, string>
+            {
+                ["LootProtected"] = "<color=#E87A90>[Министерство любви]</color> Наблюдение подтверждает: этот ящик принадлежит другой команде. Уберите лапы (осталось {0}).",
+                ["LootPreparing"] = "Добыча ещё загружается. Подождите."
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)

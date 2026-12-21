@@ -525,13 +525,34 @@ namespace Oxide.Plugins
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
-        }
 
-        private bool IsChinese(BasePlayer player)
-        {
-            if (player == null) return false;
-            string code = lang.GetLanguage(player.UserIDString);
-            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            var ru = new Dictionary<string, string>
+            {
+                ["Tier.normal"] = "Обычный",
+                ["Tier.elite"] = "Элитный",
+                ["Tier.heavy"] = "Тяжёлый",
+                ["Tier.hell"] = "Адский",
+                ["PreAnnounce"] = "<color=#F28C52>[Министерство мира]</color> Железнодорожная тревога: незаконный бронепоезд [{0}] выйдет на наземные пути через {1} мин. Подготовьте тяжёлое вооружение.",
+                ["PatrolStarted"] = "<color=#F28C52>[Министерство мира]</color> Бронепоезд [{0}] на путях! Уничтожьте всю охрану, турели и эскорт, чтобы захватить {1} запертых ящиков.",
+                ["Claimed"] = "<color=#F28C52>[Министерство мира]</color> Бронепоезд [{0}] перехвачен! В радиусе {1} м введена зона военного положения; отсутствие более {2} мин. аннулирует право захвата.",
+                ["Released"] = "<color=#F28C52>[Министерство мира]</color> Оцепление бронепоезда [{0}] снято — уцелевший экипаж снова в пути; весь прогресс зачистки сохранён.",
+                ["Cleared"] = "<color=#F28C52>[Министерство мира]</color> Победа: бронепоезд [{0}] полностью умиротворён! У авангарда есть {1} мин., чтобы забрать {2} запертых ящиков.",
+                ["Ended"] = "<color=#F28C52>[Министерство мира]</color> Сводка по бронепоезду [{0}] сдана в архив: {1}.",
+                ["EndWipe"] = "вайп карты",
+                ["EndUnload"] = "перезагрузка плагина",
+                ["EndAdmin"] = "остановлено администрацией",
+                ["EndSpawnFail"] = "сбой спавна поезда",
+                ["EndMissingCar"] = "недостающий вагон",
+                ["EndCouplingFail"] = "сбой сцепки вагонов",
+                ["EndDeckFail"] = "сбой спавна охраны или ящиков на платформе",
+                ["EndAiTimeout"] = "тайм-аут подготовки ИИ охраны",
+                ["EndInterrupted"] = "нарушение состава поезда",
+                ["EndPatrolCap"] = "истекло время патруля",
+                ["EndLootDone"] = "время сбора лута истекло",
+                ["EndOffTrack"] = "сход поезда с рельсов",
+                ["EndBlocked"] = "пути впереди заблокированы"
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)

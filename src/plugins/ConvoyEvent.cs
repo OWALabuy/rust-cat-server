@@ -565,13 +565,33 @@ namespace Oxide.Plugins
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
-        }
 
-        private bool IsChinese(BasePlayer player)
-        {
-            if (player == null) return false;
-            string code = lang.GetLanguage(player.UserIDString);
-            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            var ru = new Dictionary<string, string>
+            {
+                ["Tier.normal"] = "Обычный",
+                ["Tier.elite"] = "Элитный",
+                ["Tier.heavy"] = "Тяжёлый",
+                ["Tier.hell"] = "Адский",
+                ["PreAnnounce"] = "<color=#F28C52>[Министерство мира]</color> Сводка: незаконный бронеконвой [{0}] выйдет на главную дорогу через {1} мин. Подготовьте тяжёлое вооружение.",
+                ["PatrolStarted"] = "<color=#F28C52>[Министерство мира]</color> Незаконный бронеконвой [{0}] вышел на дорогу! Первый удар даёт право на зачистку — уничтожьте всех врагов ради {1} запертых ящиков и {2} ящиков на крыше.",
+                ["ClaimTerrainBlocked"] = "Здесь дорога слишком узкая для высадки охраны. Конвой едет дальше — атакуйте на более широком участке.",
+                ["ClaimDeployFailed"] = "Высадка охраны не удалась. Конвой продолжает патруль — попробуйте ещё раз чуть позже.",
+                ["Claimed"] = "<color=#F28C52>[Министерство мира]</color> Бронеконвой [{0}] перехвачен! В радиусе {1} м введена зона военного положения — ликвидируйте всех врагов, чтобы забрать груз.",
+                ["Released"] = "<color=#F28C52>[Министерство мира]</color> Оцепление бронеконвоя [{0}] снято — уцелевшие враги снова в пути; прогресс зачистки сохранён.",
+                ["AbandonReboarding"] = "<color=#F28C52>[Министерство мира]</color> Авангард покинул зону — уцелевшие бойцы бронеконвоя [{0}] возвращаются в машины; прогресс сохранён.",
+                ["Reboarded"] = "<color=#F28C52>[Министерство мира]</color> Уцелевшие силы бронеконвоя [{0}] снова вышли на маршрут.",
+                ["Cleared"] = "<color=#F28C52>[Министерство мира]</color> Победа: бронеконвой [{0}] полностью умиротворён! У авангарда есть {1} мин. на сбор всех ящиков.",
+                ["Ended"] = "<color=#F28C52>[Министерство мира]</color> Сводка по бронеконвою [{0}] сдана в архив: {1}.",
+                ["EndWipe"] = "вайп карты",
+                ["EndUnload"] = "перезагрузка плагина",
+                ["EndAdmin"] = "остановлено администрацией",
+                ["EndSpawnFail"] = "сбой спавна",
+                ["EndRoadEnd"] = "достигнут конец дороги",
+                ["EndGuardInit"] = "тайм-аут подготовки охраны",
+                ["EndPatrolCap"] = "истекло время патруля",
+                ["EndLootDone"] = "время сбора лута истекло"
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)

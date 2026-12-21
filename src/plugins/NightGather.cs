@@ -130,20 +130,29 @@ namespace Oxide.Plugins
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
+
+            var ru = new Dictionary<string, string>
+            {
+                ["NightStart"] = "<color=#F5C97A>[Министерство изобилия]</color> Звонок на ночную смену: ручная добыча x{0} ({1}). Отказ от сна — доказательство преданности Большому Коту.",
+                ["NightEnd"] = "<color=#F5C97A>[Министерство изобилия]</color> Наступил рассвет. Ручная добыча возвращена к x1; сохраняйте прежний энтузиазм."
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
-        private string FormatResources(bool chinese)
+        private string FormatResources(string langCode)
         {
+            bool chinese = langCode == "zh";
+            bool russian = langCode == "ru";
             var names = new List<string>(settings.Shortnames.Count);
             for (int i = 0; i < settings.Shortnames.Count; i++)
             {
                 string sn = settings.Shortnames[i];
                 switch (sn)
                 {
-                    case "wood": names.Add(chinese ? "木头" : "wood"); break;
-                    case "stones": names.Add(chinese ? "石头" : "stone"); break;
-                    case "metal.ore": names.Add(chinese ? "铁矿" : "metal"); break;
-                    case "sulfur.ore": names.Add(chinese ? "硫磺矿" : "sulfur"); break;
+                    case "wood": names.Add(chinese ? "木头" : (russian ? "дерево" : "wood")); break;
+                    case "stones": names.Add(chinese ? "石头" : (russian ? "камень" : "stone")); break;
+                    case "metal.ore": names.Add(chinese ? "铁矿" : (russian ? "металл" : "metal")); break;
+                    case "sulfur.ore": names.Add(chinese ? "硫磺矿" : (russian ? "сера" : "sulfur")); break;
                     default: names.Add(sn); break;
                 }
             }
@@ -153,8 +162,9 @@ namespace Oxide.Plugins
         private void AnnounceTransition(bool night)
         {
             string key = night ? "NightStart" : "NightEnd";
-            string resZh = FormatResources(true);
-            string resEn = FormatResources(false);
+            string resZh = FormatResources("zh");
+            string resRu = FormatResources("ru");
+            string resEn = FormatResources("en");
 
             foreach (BasePlayer player in BasePlayer.activePlayerList)
             {
@@ -165,8 +175,10 @@ namespace Oxide.Plugins
 
                 string language = lang.GetLanguage(player.UserIDString) ?? "en";
                 bool isZh = language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+                bool isRu = language.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
+                string res = isZh ? resZh : (isRu ? resRu : resEn);
                 string fmt = lang.GetMessage(key, this, player.UserIDString);
-                SendReply(player, night ? string.Format(fmt, settings.NightMultiplier, isZh ? resZh : resEn) : fmt);
+                SendReply(player, night ? string.Format(fmt, settings.NightMultiplier, res) : fmt);
             }
         }
 

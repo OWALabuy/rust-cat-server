@@ -243,7 +243,10 @@ namespace Oxide.Plugins
                 ["BaseLocked"] = "Another team's assigned combat zone—interference prohibited.",
                 ["Tier.easy"] = "Easy",
                 ["Tier.normal"] = "Normal",
-                ["Tier.hard"] = "Hard"
+                ["Tier.hard"] = "Hard",
+                ["RefundReasonIncomplete"] = "spawn incomplete or server restart",
+                ["RefundReasonTimeout"] = "spawn timed out",
+                ["RefundReasonUnload"] = "plugin unloaded or reloaded"
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -276,17 +279,50 @@ namespace Oxide.Plugins
                 ["BaseLocked"] = "此据点归属他队战区，禁止跨区开火。",
                 ["Tier.easy"] = "简单",
                 ["Tier.normal"] = "普通",
-                ["Tier.hard"] = "困难"
+                ["Tier.hard"] = "困难",
+                ["RefundReasonIncomplete"] = "生成未完成或服务器重启",
+                ["RefundReasonTimeout"] = "生成超时",
+                ["RefundReasonUnload"] = "扩展卸载或重载"
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
-        }
 
-        private bool IsChinese(BasePlayer player)
-        {
-            if (player == null) return false;
-            string code = lang.GetLanguage(player.UserIDString);
-            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            var ru = new Dictionary<string, string>
+            {
+                ["Prefix"] = "<color=#F28C52>[Министерство мира]</color> ",
+                ["NoPerm"] = "У вас нет прав на покупку рейд-баз.",
+                ["AdminUsage"] = "/kittyraid check (проверить шаблоны); /kittyraid spawn easy (бесплатная тестовая база).",
+                ["BuyUsageHeader"] = "Использование: /buyraid <уровень> (приватная база, закрепляется за вашей командой):",
+                ["BuyUsageRow"] = "  {0} — {1}, {2} Котокоинов",
+                ["NotReady"] = "Рейд-базы ещё не готовы. Попробуйте чуть позже.",
+                ["UnknownPool"] = "Неизвестная сложность или шаблоны не настроены.",
+                ["Busy"] = "Запрос уже обрабатывается. Подождите.",
+                ["PendingReview"] = "У вас есть незавершённый возврат за рейд; обратитесь к администрации перед новой покупкой.",
+                ["ServerCap"] = "Достигнут лимит приватных рейд-баз на сервере ({0}). Попробуйте чуть позже.",
+                ["Cooldown"] = "Перезарядка покупки: осталось {0} с.",
+                ["AlreadyActive"] = "У вас или у тиммейта уже есть активный рейд. Сначала завершите его.",
+                ["TemplateInvalid"] = "Ошибка проверки шаблона базы: {0}",
+                ["EconomyDown"] = "Экономика недоступна. Монеты не списаны.",
+                ["NotEnoughCoins"] = "Недостаточно Котокоинов (нужно {0}, есть {1}).",
+                ["ChargeFailed"] = "Ошибка оплаты. Попробуйте чуть позже.",
+                ["SpawnFailed"] = "Не удалось создать рейд-базу: {0}{1}",
+                ["AutoRefundSuffix"] = " (автовозврат)",
+                ["Queued"] = "Создаём приватную рейд-базу ({0})... подождите.",
+                ["PrivateReady"] = "Объект повстанцев ({0}) отмечен на координатах X={1} Z={2}. Периметр закреплён за вашей командой.",
+                ["Refunded"] = "Рейд-база не появилась ({0}). Возвращено {1} Котокоинов.",
+                ["PublicClaimed"] = "Право на умиротворение этого объекта повстанцев закреплено за вашей командой.",
+                ["DeniedOutside"] = "Объект закреплён за другой командой — Министерство любви вежливо вывело вас за периметр.",
+                ["ClaimFirst"] = "Сначала ударьте по стене, двери или охраннику, чтобы занять эту публичную базу перед лутом.",
+                ["LootLocked"] = "Наблюдение подтверждает: эти трофеи принадлежат другой команде. Лапы прочь.",
+                ["BaseLocked"] = "Боевая зона закреплена за другой командой — вмешательство запрещено.",
+                ["Tier.easy"] = "Лёгкий",
+                ["Tier.normal"] = "Обычный",
+                ["Tier.hard"] = "Сложный",
+                ["RefundReasonIncomplete"] = "спавн не завершён или перезапуск сервера",
+                ["RefundReasonTimeout"] = "истекло время ожидания спавна",
+                ["RefundReasonUnload"] = "плагин выгружен или перезагружен"
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
@@ -300,7 +336,26 @@ namespace Oxide.Plugins
             string key = "Tier." + poolKey;
             string localized = Msg(player, key);
             if (!string.IsNullOrEmpty(localized) && localized != key) return localized;
-            return IsChinese(player) && pool != null ? pool.DisplayName : EnglishDifficulty(poolKey);
+            return pool != null && !string.IsNullOrWhiteSpace(pool.DisplayName) ? pool.DisplayName : EnglishDifficulty(poolKey);
+        }
+
+        private string FormatRefundReason(BasePlayer player, string note)
+        {
+            if (string.IsNullOrEmpty(note)) return string.Empty;
+            switch (note)
+            {
+                case "RefundReasonIncomplete":
+                case "生成未完成或服务器重启":
+                    return Msg(player, "RefundReasonIncomplete");
+                case "RefundReasonTimeout":
+                case "生成超时":
+                    return Msg(player, "RefundReasonTimeout");
+                case "RefundReasonUnload":
+                case "扩展卸载或重载":
+                    return Msg(player, "RefundReasonUnload");
+                default:
+                    return note;
+            }
         }
 
         private void Init()
@@ -797,7 +852,7 @@ namespace Oxide.Plugins
                     if (gone)
                     {
                         if (rec.Public) CloseRaid(rec, "生成取消");
-                        else CancelAndRefund(rec, "生成未完成或服务器重启");
+                        else CancelAndRefund(rec, "RefundReasonIncomplete");
                         continue;
                     }
                     if (status.Delivered)
@@ -840,7 +895,7 @@ namespace Oxide.Plugins
                         }
                         else
                         {
-                            CancelAndRefund(rec, "生成超时");
+                            CancelAndRefund(rec, "RefundReasonTimeout");
                         }
                         continue;
                     }
@@ -972,7 +1027,7 @@ namespace Oxide.Plugins
                     BasePlayer owner = BasePlayer.FindByID(rec.Owner);
                     if (owner != null && owner.IsConnected)
                     {
-                        Tell(owner, Msg(owner, "Refunded", rec.Note, rec.Price.ToString("0.##", CultureInfo.InvariantCulture)));
+                        Tell(owner, Msg(owner, "Refunded", FormatRefundReason(owner, rec.Note), rec.Price.ToString("0.##", CultureInfo.InvariantCulture)));
                     }
                     return;
                 }
@@ -1023,7 +1078,7 @@ namespace Oxide.Plugins
 
                 if (refundQueuedPrivate && !rec.Public && rec.State == "queued" && (status == null || !status.Delivered))
                 {
-                    CancelAndRefund(rec, "扩展卸载或重载");
+                    CancelAndRefund(rec, "RefundReasonUnload");
                 }
                 else
                 {

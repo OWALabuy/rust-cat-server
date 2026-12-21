@@ -45,6 +45,9 @@ namespace Oxide.Plugins
             [JsonProperty("TagEn")]
             public string TagEn = string.Empty;
 
+            [JsonProperty("TagRu")]
+            public string TagRu = string.Empty;
+
             [JsonProperty("Color")]
             public string Color = "#F5C97A";
 
@@ -53,6 +56,9 @@ namespace Oxide.Plugins
 
             [JsonProperty("En")]
             public string En = string.Empty;
+
+            [JsonProperty("Ru")]
+            public string Ru = string.Empty;
         }
 
         private sealed class SudoEasterEgg
@@ -66,6 +72,9 @@ namespace Oxide.Plugins
             [JsonProperty("TagEn")]
             public string TagEn = "Ministry of Love · sudo";
 
+            [JsonProperty("TagRu")]
+            public string TagRu = "Министерство любви · sudo";
+
             [JsonProperty("Color")]
             public string Color = "#E87A90";
 
@@ -74,6 +83,9 @@ namespace Oxide.Plugins
 
             [JsonProperty("En")]
             public string En = string.Empty;
+
+            [JsonProperty("Ru")]
+            public string Ru = string.Empty;
         }
 
         private sealed class JoinQuotesConfig
@@ -129,11 +141,17 @@ namespace Oxide.Plugins
             [JsonProperty("Facility name En")]
             public string FacilityNameEn = "CatServer Biotech Facility";
 
+            [JsonProperty("Facility name Ru")]
+            public string FacilityNameRu = "Биотех-комплекс «КотоСервер»";
+
             [JsonProperty("Host label Zh")]
             public string HostLabelZh = "2021 款笔记本 / 3M 家宽小水管";
 
             [JsonProperty("Host label En")]
             public string HostLabelEn = "2021 Laptop / 3Mbps Residential Uplink";
+
+            [JsonProperty("Host label Ru")]
+            public string HostLabelRu = "Ноутбук 2021 / домашний канал 3 Мбит/с";
 
             [JsonProperty("OS label")]
             public string OsLabel = "CatOS 1984.4250 LTS (Linux x86_64)";
@@ -147,11 +165,17 @@ namespace Oxide.Plugins
             [JsonProperty("Sudo denied En")]
             public string SudoDeniedEn = "{name} is not in the Facility sudoers file. This incident will be reported to Big Cat and the Ministry of Love.";
 
+            [JsonProperty("Sudo denied Ru")]
+            public string SudoDeniedRu = "Гость {name} не числится в списке sudoers комплекса. Об инциденте доложено Большому Коту и в Министерство любви.";
+
             [JsonProperty("Sudo admin Zh")]
             public string SudoAdminZh = "root 大猫 {name} 您已掌握最高权限，请直接下达旨意，无需套娃。";
 
             [JsonProperty("Sudo admin En")]
             public string SudoAdminEn = "Root Big Cat {name}, you already hold supreme clearance. No need to sudo yourself.";
+
+            [JsonProperty("Sudo admin Ru")]
+            public string SudoAdminRu = "Root Большой Кот {name}, вы уже обладаете высшим допуском. Приказывайте напрямую, без лишнего sudo.";
 
             [JsonProperty("Sudo easter eggs", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<SudoEasterEgg> SudoEasterEggs = CreateDefaultSudoEggs();
@@ -167,129 +191,167 @@ namespace Oxide.Plugins
         {
             return new List<QuoteEntry>
             {
-                // 友爱部 / Ministry of Love (7)
-                MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                // 友爱部 / Ministry of Love / Министерство любви (7)
+                MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                     "怀疑大猫不爱你的居民，请自觉前往 101 号猫窝领取一颗亚硝酸钠，直到你发自内心爱上大猫为止。",
-                    "Residents doubting Big Cat's affection must report to Catbox 101 for a sodium nitrite capsule until you genuinely love Big Cat."),
-                MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                    "Residents doubting Big Cat's affection must report to Catbox 101 for a sodium nitrite capsule until you genuinely love Big Cat.",
+                    "Резидентам, усомнившимся в любви Большого Кота, надлежит явиться в Котобокс 101 за капсулой нитрита натрия — пока вы искренне не полюбите Большого Кота."),
+                MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                     "你在园区内的一切痛苦都是暂时的——尤其是服用了本部门特供碎玻璃之后。",
-                    "All suffering within the Facility is temporary—especially after consuming our complimentary crushed glass."),
-                MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                    "All suffering within the Facility is temporary—especially after consuming our complimentary crushed glass.",
+                    "Любые страдания в комплексе временны — особенно после приема нашего фирменного битого стекла."),
+                MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                     "请微笑面对死亡，监控显示你刚才死得不够体面。",
-                    "Please smile while dying. Surveillance shows your last death lacked dignity."),
-                MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                    "Please smile while dying. Surveillance shows your last death lacked dignity.",
+                    "Улыбайтесь, умирая. Камеры наблюдения зафиксировали, что ваша последняя смерть выглядела недостаточно достойно."),
+                MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                     "记住：没有不可替代的居民，只有按时刷新的资源点。",
-                    "Remember: there are no irreplaceable residents—only respawning resource nodes."),
-                MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                    "Remember: there are no irreplaceable residents—only respawning resource nodes.",
+                    "Запомните: незаменимых резидентов не бывает — бывают лишь вовремя обновляющиеся жилы ресурсов."),
+                MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                     "把 502 胶水喝进肚子里修枪，充分体现了园区居民“先保资产、后保内脏”的崇高觉悟。",
-                    "Drinking Superglue to repair your rifle demonstrates our residents' noble ethos: assets first, organs second."),
-                MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                    "Drinking Superglue to repair your rifle demonstrates our residents' noble ethos: assets first, organs second.",
+                    "Пить суперклей ради починки винтовки — высшее проявление сознательности резидента: сначала имущество, потом внутренние органы."),
+                MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                     "蒙汗药消除了睡袋冷却，彻底消灭了居民在死亡后偷懒休息的恶劣风气。",
-                    "Sleeping-bag cooldown removal has successfully eliminated the decadent habit of resting after death."),
-                MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                    "Sleeping-bag cooldown removal has successfully eliminated the decadent habit of resting after death.",
+                    "Снятие отката спальников успешно искоренило порочную привычку резидентов отлеживаться после смерти."),
+                MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                     "抽华子原地僵直 4 秒不是副作用，是园区强制安排的带薪静默反思时间。",
-                    "The 4-second cigarette stun is not a side effect—it is mandatory paid silent reflection."),
+                    "The 4-second cigarette stun is not a side effect—it is mandatory paid silent reflection.",
+                    "4-секундное оцепенение от сигареты — не побочный эффект, а обязательная оплачиваемая пауза для тихого размышления."),
 
-                // 富裕部 / Ministry of Plenty (7)
-                MakeQuote("富裕部", "Ministry of Plenty", ColorPlenty,
+                // 富裕部 / Ministry of Plenty / Министерство изобилия (7)
+                MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                     "经统计，全体居民人均身家 50 万猫币（注：含大猫本喵账户）。感觉贫穷系个人情绪管理失当。",
-                    "Statistics confirm an average wealth of 500,000 Cat Coins per resident (including Big Cat's vault). Feeling poor is a personal attitude failure."),
-                MakeQuote("富裕部", "Ministry of Plenty", ColorPlenty,
+                    "Statistics confirm an average wealth of 500,000 Cat Coins per resident (including Big Cat's vault). Feeling poor is a personal attitude failure.",
+                    "Статистика подтверждает: среднее состояние резидента — 500 000 Котокоинов (с учетом казны Большого Кота). Ощущение бедности вызвано личным неумением управлять эмоциями."),
+                MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                     "本部门高度关切你的仓库负重与精神内耗，已于每十四天为你贴心安排免费的全家产焚烧服务，助你轻装上阵。",
-                    "Out of deep concern for your storage clutter and mental burden, we provide complimentary total asset incineration every two weeks."),
-                MakeQuote("富裕部", "Ministry of Plenty", ColorPlenty,
+                    "Out of deep concern for your storage clutter and mental burden, we provide complimentary total asset incineration every two weeks.",
+                    "С глубокой заботой о вашем перегруженном складе и душевном покое мы каждые две недели бесплатно сжигаем все ваше имущество."),
+                MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                     "努力刨桶，明天大猫就能换一台更好的服务器。",
-                    "Keep hitting barrels—tomorrow, Big Cat gets a nicer server."),
-                MakeQuote("富裕部", "Ministry of Plenty", ColorPlenty,
+                    "Keep hitting barrels—tomorrow, Big Cat gets a nicer server.",
+                    "Бейте бочки усерднее — и завтра Большой Кот сможет купить себе сервер получше."),
+                MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                     "债务可以留到下个档期，但你的房子不行。",
-                    "Your debt carries over to next wipe. Your base does not."),
-                MakeQuote("富裕部", "Ministry of Plenty", ColorPlenty,
+                    "Your debt carries over to next wipe. Your base does not.",
+                    "Долги переходят на следующий вайп. Ваша база — нет."),
+                MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                     "你囤了十四天却舍不得打的十万硫磺，已由富裕部追授为“本档最忠诚陪葬品”。",
-                    "The 100,000 sulfur you hoarded for two weeks without firing has been posthumously honored as \"Most Loyal Grave Goods.\""),
-                MakeQuote("富裕部", "Ministry of Plenty", ColorPlenty,
+                    "The 100,000 sulfur you hoarded for two weeks without firing has been posthumously honored as \"Most Loyal Grave Goods.\"",
+                    "100 000 серы, которые вы копили две недели и так ни разу не выстрелили, посмертно удостоены звания «Самый верный погребальный инвентарь вайпа»."),
+                MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                     "同层一键连收大麻农场是重大人道主义进步——它让你腾出右手去按鼠标左键刨更多桶。",
-                    "One-click floor harvesting is a humanitarian milestone: it frees your hands to hit even more barrels."),
-                MakeQuote("富裕部", "Ministry of Plenty", ColorPlenty,
+                    "One-click floor harvesting is a humanitarian milestone: it frees your hands to hit even more barrels.",
+                    "Сбор урожая с этажа в один клик — великий гуманитарный прорыв: теперь у вас освободились руки, чтобы бить еще больше бочек."),
+                MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                     "园区坚持零充值、零 VIP，确保每一位居民都能在绝对公平的起点上一起当免费苦力。",
-                    "Zero pay-to-win and zero VIP ensure every resident starts as an unpaid laborer on a level playing field."),
+                    "Zero pay-to-win and zero VIP ensure every resident starts as an unpaid laborer on a level playing field.",
+                    "Никакого доната и VIP: комплекс гарантирует каждому резиденту абсолютно равные условия для неоплачиваемого труда."),
 
-                // 和平部 / Ministry of Peace (6)
-                MakeQuote("和平部", "Ministry of Peace", ColorPeace,
+                // 和平部 / Ministry of Peace / Министерство мира (6)
+                MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                     "他们没有被击毙，他们只是在 20 倍 M249 的诚挚劝导下，自愿放弃了呼吸权。",
-                    "They were not killed; they voluntarily surrendered their breathing privileges after sincere persuasion from a 20x M249."),
-                MakeQuote("和平部", "Ministry of Peace", ColorPeace,
+                    "They were not killed; they voluntarily surrendered their breathing privileges after sincere persuasion from a 20x M249.",
+                    "Их не убили — после искреннего убеждения из 20x M249 они добровольно отказались от права на дыхание."),
+                MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                     "PVE 的意思是：请安静地被环境殴打，不要互相抢着挨打。",
-                    "PVE means: please get beaten by the environment in an orderly fashion, without fighting over whose turn it is."),
-                MakeQuote("和平部", "Ministry of Peace", ColorPeace,
+                    "PVE means: please get beaten by the environment in an orderly fashion, without fighting over whose turn it is.",
+                    "PVE означает: пожалуйста, спокойно получайте тумаки от окружения в порядке очереди и не деритесь между собой."),
+                MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                     "火力不足恐惧症患者，请向和平部提交 130 把大菠萝以证明你的和平诚意。",
-                    "Those suffering from insufficient firepower may submit 130 M249s to MiniPax as proof of peaceful intent."),
-                MakeQuote("和平部", "Ministry of Peace", ColorPeace,
+                    "Those suffering from insufficient firepower may submit 130 M249s to MiniPax as proof of peaceful intent.",
+                    "Страдающим от страха нехватки огневой мощи предлагается сдать 130 M249 в Министерство мира в знак миролюбивых намерений."),
+                MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                     "油井上的科学家全副武装，纯粹是因为他们生性腼腆，不喜欢未经预约的掏心交流。",
-                    "Oil Rig Scientists are heavily armed solely because they are shy and dislike unscheduled heart-to-heart talks."),
-                MakeQuote("和平部", "Ministry of Peace", ColorPeace,
+                    "Oil Rig Scientists are heavily armed solely because they are shy and dislike unscheduled heart-to-heart talks.",
+                    "Ученые на Нефтевышке вооружены до зубов исключительно из застенчивости — они не любят внезапных бесед по душам."),
+                MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                     "本服绝不允许玩家互伤——打哭你的权力，只能由大猫雇佣的正规 NPC 垄断。",
-                    "PvP is strictly forbidden: the monopoly on making you cry belongs exclusively to licensed Facility NPCs."),
-                MakeQuote("和平部", "Ministry of Peace", ColorPeace,
+                    "PvP is strictly forbidden: the monopoly on making you cry belongs exclusively to licensed Facility NPCs.",
+                    "PvP строго запрещен: монополия на доведение вас до слез принадлежит исключительно лицензированным NPC Большого Кота."),
+                MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                     "如果四档召唤坦克把你送回了睡袋，请不要气馁，这证明你的门票买得物超所值。",
-                    "If a Tier-4 Bradley sends you back to your sleeping bag, take heart—your ticket delivered maximum value."),
+                    "If a Tier-4 Bradley sends you back to your sleeping bag, take heart—your ticket delivered maximum value.",
+                    "Если Брэдли 4-го уровня отправил вас на спальник — не унывайте: ваш билет окупился сполна."),
 
-                // 真理部 / Ministry of Truth (8)
-                MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                // 真理部 / Ministry of Truth / Министерство правды (8)
+                MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "上个档期从未存在过。任何声称自己昨天还住在豪华大别墅的居民，均按思想罪处理。",
-                    "Last wipe never existed. Residents claiming they owned a compound yesterday will be reported for thoughtcrime."),
-                MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                    "Last wipe never existed. Residents claiming they owned a compound yesterday will be reported for thoughtcrime.",
+                    "Прошлого вайпа никогда не существовало. Заявления о роскошной базе вчерашнего дня расцениваются как мыслепреступление."),
+                MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "你的尸体已由清洁部移入记忆洞。从此刻起，你从未死过，只是以一种更安静的形式继续热爱园区。",
-                    "Your corpse has been filed into the memory hole. From this moment on, you never died—you merely continue loving the Facility in a quieter form."),
-                MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                    "Your corpse has been filed into the memory hole. From this moment on, you never died—you merely continue loving the Facility in a quieter form.",
+                    "Ваше тело отправлено санитарным отделом в дыру памяти. С этой минуты вы никогда не умирали — вы просто любите комплекс в более тихой форме."),
+                MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "本服不存在非酋。如果连抽十次都是废品，请检讨自己对大猫的信仰是否掺了杂质。",
-                    "Bad RNG does not exist here. Ten trash rolls in a row simply indicate impurities in your devotion to Big Cat."),
-                MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                    "Bad RNG does not exist here. Ten trash rolls in a row simply indicate impurities in your devotion to Big Cat.",
+                    "Невезения на сервере не существует. Десять мусорных дропов подряд лишь указывают на примеси в вашей вере в Большого Кота."),
+                MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "你没有卡顿，是你的大脑帧率跟不上大猫的意志。",
-                    "You are not lagging; your brain's framerate simply fails to keep up with Big Cat's will."),
-                MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                    "You are not lagging; your brain's framerate simply fails to keep up with Big Cat's will.",
+                    "У вас не лагает — просто частота кадров вашего мозга не поспевает за волей Большого Кота."),
+                MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "本周死亡人数：0（注：死掉的会自动取消居民身份）。",
-                    "Deaths this week: 0 (Note: deceased residents automatically lose residency status)."),
-                MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                    "Deaths this week: 0 (Note: deceased residents automatically lose residency status).",
+                    "Смертей на этой неделе: 0 (Примечание: погибшие автоматически лишаются статуса резидента)."),
+                MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "在 /stats 在线时长榜排第一的居民，已荣获“本周最缺乏现实社交证明”荣誉证书。",
-                    "The #1 resident on /stats playtime has been awarded our \"Certified Absence of Real-Life Socializing\" diploma."),
-                MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                    "The #1 resident on /stats playtime has been awarded our \"Certified Absence of Real-Life Socializing\" diploma.",
+                    "Лидер топа онлайна в /stats награжден почетным дипломом «Официальное подтверждение отсутствия личной жизни»."),
+                MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "投票跳过黑夜不是民主胜利，是少数夜班矿工被多数早睡叛徒合法背刺的历史见证。",
-                    "Voting to skip night is not democracy—it is legal betrayal of night-shift 5x miners by early-bedtime traitors."),
-                MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                    "Voting to skip night is not democracy—it is legal betrayal of night-shift 5x miners by early-bedtime traitors.",
+                    "Голосование за пропуск ночи — не торжество демократии, а узаконенный удар в спину ночным 5x-шахтерам от предателей, ложащихся спать рано."),
+                MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "如果你发现任何 Bug，请立即忘记它；在修复公告发布之前，它都是大猫精心设计的隐藏机制。",
-                    "If you encounter a bug, forget it immediately. Until patched, it is a deliberate blessing from Big Cat."),
+                    "If you encounter a bug, forget it immediately. Until patched, it is a deliberate blessing from Big Cat.",
+                    "Если вы нашли баг — немедленно забудьте о нем. До выхода патча это задуманное благословение Большого Кота."),
 
-                // 园区反鸡汤格言 / Facility Motto (10)
-                MakeQuote("园区格言", "Facility Motto", ColorMotto,
+                // 园区反鸡汤格言 / Facility Motto / Девиз комплекса (10)
+                MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "打不死我的，通常会换个弹匣往死里打我。",
-                    "What doesn't kill you usually reloads and tries harder."),
-                MakeQuote("园区格言", "Facility Motto", ColorMotto,
+                    "What doesn't kill you usually reloads and tries harder.",
+                    "То, что тебя не убивает, обычно перезаряжается и пробует снова."),
+                MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "在哪里跌倒，就在哪里多拍两个睡袋，方便下次摔得更顺手。",
-                    "Where you fall down, place two extra sleeping bags so you can fall down faster."),
-                MakeQuote("园区格言", "Facility Motto", ColorMotto,
+                    "Where you fall down, place two extra sleeping bags so you can fall down faster.",
+                    "Где упал — поставь еще два спальника, чтобы в следующий раз падать оперативнее."),
+                MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "时间会治愈一切伤痛；治不好的，双周清档也能一键物理格式化。",
-                    "Time heals all wounds. Whatever it misses, the biweekly wipe will format cleanly."),
-                MakeQuote("园区格言", "Facility Motto", ColorMotto,
+                    "Time heals all wounds. Whatever it misses, the biweekly wipe will format cleanly.",
+                    "Время лечит любые раны. А что не вылечит — начисто отформатирует вайп раз в две недели."),
+                MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "早睡早起身体好，但熬到天黑采集有 5 倍。",
-                    "Early to bed, early to rise makes you healthy—and misses the 5x night gather."),
-                MakeQuote("园区格言", "Facility Motto", ColorMotto,
+                    "Early to bed, early to rise makes you healthy—and misses the 5x night gather.",
+                    "Кто рано ложится — тот здоров, но пропускает ночной 5x-фарм."),
+                MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "当你觉得自己已经跌到谷底时别灰心——下面还有水下实验室和重装科学家。",
-                    "When you feel like you've hit rock bottom, chin up—Underwater Labs goes even deeper."),
-                MakeQuote("园区格言", "Facility Motto", ColorMotto,
+                    "When you feel like you've hit rock bottom, chin up—Underwater Labs goes even deeper.",
+                    "Если кажется, что вы достигли дна, не отчаивайтесь — ниже еще Подводная лаборатория и тяжелые ученые."),
+                MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "只要你肯吃苦，就会有吃不完的苦——以及吃不完的吃枣药丸。",
-                    "Hard work always pays off—mostly in the form of more work and questionable pills."),
-                MakeQuote("园区格言", "Facility Motto", ColorMotto,
+                    "Hard work always pays off—mostly in the form of more work and questionable pills.",
+                    "Упорный труд всегда окупается — в основном новой работой и сомнительными пилюлями."),
+                MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "办法总比困难多；如果还是打不过，说明火箭弹带得还不够多。",
-                    "There's always a solution—and if there isn't, you didn't bring enough rockets."),
-                MakeQuote("园区格言", "Facility Motto", ColorMotto,
+                    "There's always a solution—and if there isn't, you didn't bring enough rockets.",
+                    "Выход есть всегда — а если не получается, значит, вы взяли мало ракет."),
+                MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "条条大路通罗马，但你连家门口那段公路的桶都还没刨完。",
-                    "All roads lead to Rome, yet you're still breaking barrels outside your own front door."),
-                MakeQuote("园区格言", "Facility Motto", ColorMotto,
+                    "All roads lead to Rome, yet you're still breaking barrels outside your own front door.",
+                    "Все дороги ведут в Рим, но вы еще даже бочки у собственного порога не разбили."),
+                MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "钱不是万能的，但 30,000 猫币加 130 把普通大菠萝真的能换一把 20 倍。",
-                    "Money can't buy happiness, but 30,000 Cat Coins and 130 M249s can definitely buy a 20x M249."),
-                MakeQuote("园区格言", "Facility Motto", ColorMotto,
+                    "Money can't buy happiness, but 30,000 Cat Coins and 130 M249s can definitely buy a 20x M249.",
+                    "Не в деньгах счастье, но за 30 000 Котокоинов и 130 обычных M249 действительно можно взять 20x M249."),
+                MakeQuote("园区格言", "Facility Motto", "Девиз комплекса", ColorMotto,
                     "塞翁失马焉知非福，但你开小飞机撞上电线杆的时候，确实纯属倒霉。",
-                    "Every cloud has a silver lining—except the power pole your Minicopter just hugged.")
+                    "Every cloud has a silver lining—except the power pole your Minicopter just hugged.",
+                    "Нет худа без добра — кроме столба ЛЭП, который только что обнял ваш миникоптер.")
             };
         }
 
@@ -299,90 +361,106 @@ namespace Oxide.Plugins
             {
                 ["suicide"] = new List<QuoteEntry>
                 {
-                    MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                    MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                         "访客 {name} 试图通过原地注销逃避今日排班，已由睡袋终端驳回并强制返岗。",
-                        "Visitor {name} attempted to skip today's shift via self-deletion. Denied by Sleeping Bag Terminal; reassigned to duty."),
-                    MakeQuote("富裕部", "Ministry of Plenty", ColorPlenty,
+                        "Visitor {name} attempted to skip today's shift via self-deletion. Denied by Sleeping Bag Terminal; reassigned to duty.",
+                        "Гость {name} попытался прогулять смену через самоуничтожение. Терминал спальника отклонил заявку; нарушитель возвращен на пост."),
+                    MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                         "访客 {name} 采用 1 秒肉体折旧替代 3 分钟步行通勤，获评本班次降本增效标兵。",
-                        "Visitor {name} replaced a 3-minute walk with 1-second chassis liquidation—commended for commute optimization."),
-                    MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                        "Visitor {name} replaced a 3-minute walk with 1-second chassis liquidation—commended for commute optimization.",
+                        "Гость {name} заменил 3-минутную прогулку 1-секундной утилизацией тела — отмечен за оптимизацию логистики."),
+                    MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                         "经核实，访客 {name} 从未自杀，仅按计划将旧载体移入记忆洞并完成无痛换壳。",
-                        "Records confirm Visitor {name} never died—merely filed their old chassis into the memory hole for a scheduled swap.")
+                        "Records confirm Visitor {name} never died—merely filed their old chassis into the memory hole for a scheduled swap.",
+                        "Архивы подтверждают: гость {name} не погибал, а лишь сдал старую оболочку в дыру памяти в рамках плановой замены.")
                 },
                 ["zao_sodium"] = new List<QuoteEntry>
                 {
-                    MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                    MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                         "访客 {name} 自觉服用 101 号特供亚硝酸钠，思想觉悟显著提升，现已满食水返岗。",
-                        "Visitor {name} voluntarily took Catbox 101 Sodium Nitrite, raised morale, and returned to duty fully fed.")
+                        "Visitor {name} voluntarily took Catbox 101 Sodium Nitrite, raised morale, and returned to duty fully fed.",
+                        "Гость {name} добровольно принял нитрит натрия из Котобокса 101, повысил боевой дух и вернулся в строй сытым и полным сил.")
                 },
                 ["zao_glass"] = new List<QuoteEntry>
                 {
-                    MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                    MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                         "访客 {name} 咽下特供碎玻璃并完整保留了血线，充分践行“先保状态、后保食道”的园区精神。",
-                        "Visitor {name} swallowed complimentary Crushed Glass while preserving full vitals—stats first, esophagus second.")
+                        "Visitor {name} swallowed complimentary Crushed Glass while preserving full vitals—stats first, esophagus second.",
+                        "Гость {name} проглотил фирменное битое стекло, сохранив все показатели — дух комплекса: сначала статы, потом пищевод.")
                 },
                 ["minicopter"] = new List<QuoteEntry>
                 {
-                    MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                    MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                         "访客 {name} 驾驶随身小飞机完成垂直硬着陆。经测绘，电线杆与死亡保物包均情绪稳定。",
-                        "Visitor {name} achieved vertical lithobraking via Pocket Minicopter. Both the power pole and Keep-Inventory remain stable.")
+                        "Visitor {name} achieved vertical lithobraking via Pocket Minicopter. Both the power pole and Keep-Inventory remain stable.",
+                        "Гость {name} совершил вертикальное литоторможение на карманном миникоптере. Столб ЛЭП и сохраненный лут не пострадали.")
                 },
                 ["fall"] = new List<QuoteEntry>
                 {
-                    MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                    MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                         "访客 {name} 亲身核验了全岛重力参数，结果符合大猫预期；旧躯体已由清洁部妥善折叠。",
-                        "Visitor {name} field-verified island gravity—results match Big Cat's specs; previous chassis neatly folded by Sanitation.")
+                        "Visitor {name} field-verified island gravity—results match Big Cat's specs; previous chassis neatly folded by Sanitation.",
+                        "Гость {name} лично проверил гравитацию острова — показатели соответствуют нормам Большого Кота; прежнее тело аккуратно сложено санитарами.")
                 },
                 ["animal"] = new List<QuoteEntry>
                 {
-                    MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                    MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                         "访客 {name} 积极响应跨物种亲善号召，已自愿成为本地野生动物的温热口粮。",
-                        "Visitor {name} championed interspecies harmony by volunteering as a warm meal for local wildlife."),
-                    MakeQuote("富裕部", "Ministry of Plenty", ColorPlenty,
+                        "Visitor {name} championed interspecies harmony by volunteering as a warm meal for local wildlife.",
+                        "Гость {name} поддержал межвидовую дружбу, добровольно став теплым обедом для местной фауны."),
+                    MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                         "喜讯：在访客 {name} 的无私投喂下，本岛肉食动物营养达标率提升至 100%。",
-                        "Good news: thanks to Visitor {name}'s selfless donation, local predator nutrition targets have reached 100%.")
+                        "Good news: thanks to Visitor {name}'s selfless donation, local predator nutrition targets have reached 100%.",
+                        "Отличные новости: благодаря бескорыстному вкладу гостя {name} план по питанию местных хищников выполнен на 100%.")
                 },
                 ["scientist"] = new List<QuoteEntry>
                 {
-                    MakeQuote("和平部", "Ministry of Peace", ColorPeace,
+                    MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                         "访客 {name} 在与园区武装科学家的深度交流中，自愿放弃了继续呼吸的权利。",
-                        "Following an intensive exchange with armed Facility Scientists, Visitor {name} voluntarily surrendered breathing privileges.")
+                        "Following an intensive exchange with armed Facility Scientists, Visitor {name} voluntarily surrendered breathing privileges.",
+                        "После насыщенной беседы с вооруженными учеными комплекса гость {name} добровольно отказался от права на дыхание.")
                 },
                 ["heavy_ordnance"] = new List<QuoteEntry>
                 {
-                    MakeQuote("和平部", "Ministry of Peace", ColorPeace,
+                    MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                         "访客 {name} 被大猫雇佣的正规重火力礼貌护送回睡袋，充分证明本服门票物超所值。",
-                        "Visitor {name} was politely escorted back to their sleeping bag by licensed heavy ordnance—maximum ticket value confirmed.")
+                        "Visitor {name} was politely escorted back to their sleeping bag by licensed heavy ordnance—maximum ticket value confirmed.",
+                        "Гость {name} был вежливо препровожден обратно к спальнику штатной тяжелой артиллерией Большого Кота — билет отработан на все сто.")
                 },
                 ["drowning"] = new List<QuoteEntry>
                 {
-                    MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                    MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                         "访客 {name} 未携带液态氧便主动转入深海静默模式，海事局对其潜水决心予以通报表扬。",
-                        "Without Liquid Oxygen, Visitor {name} entered voluntary deep-sea silent mode. Maritime Bureau commends their resolve.")
+                        "Without Liquid Oxygen, Visitor {name} entered voluntary deep-sea silent mode. Maritime Bureau commends their resolve.",
+                        "Без жидкого кислорода гость {name} добровольно перешел в режим глубоководного радиомолчания. Морской отдел отмечает его решимость.")
                 },
                 ["radiation"] = new List<QuoteEntry>
                 {
-                    MakeQuote("友爱部", "Ministry of Love", ColorLove,
+                    MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                         "访客 {name} 吸收了超额园区正能量（辐射），现已发光发热并退回睡袋冷却。",
-                        "Visitor {name} absorbed excess Facility positivity (radiation) and has been returned to their sleeping bag to cool down.")
+                        "Visitor {name} absorbed excess Facility positivity (radiation) and has been returned to their sleeping bag to cool down.",
+                        "Гость {name} впитал избыток позитивной энергии комплекса (радиации), засветился от счастья и отправлен остывать на спальник.")
                 },
                 ["explosion_fire"] = new List<QuoteEntry>
                 {
-                    MakeQuote("和平部", "Ministry of Peace", ColorPeace,
+                    MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                         "访客 {name} 在近距离质检爆炸物时过于投入，现场已完成无害化气化处理。",
-                        "Visitor {name} showed excessive enthusiasm during close-range ordnance QA; harmless vaporization complete.")
+                        "Visitor {name} showed excessive enthusiasm during close-range ordnance QA; harmless vaporization complete.",
+                        "Гость {name} проявил чрезмерное рвение при проверке взрывчатки в упор; безвредное испарение завершено.")
                 },
                 ["cold_heat"] = new List<QuoteEntry>
                 {
-                    MakeQuote("富裕部", "Ministry of Plenty", ColorPlenty,
+                    MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                         "访客 {name} 以实际行动响应园区节能号召，拒绝生火取暖，现已进入低温休眠。",
-                        "Supporting Facility energy savings, Visitor {name} declined heating and entered voluntary cryosleep.")
+                        "Supporting Facility energy savings, Visitor {name} declined heating and entered voluntary cryosleep.",
+                        "В поддержку энергосбережения комплекса гость {name} отказался от отопления и добровольно перешел в криосон.")
                 },
                 ["fallback"] = new List<QuoteEntry>
                 {
-                    MakeQuote("真理部", "Ministry of Truth", ColorTruth,
+                    MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                         "访客 {name} 的旧躯体已移入记忆洞。请放心，本周园区死亡人数依然为 0。",
-                        "Visitor {name}'s previous chassis has been filed into the memory hole. Weekly Facility deaths remain at 0.")
+                        "Visitor {name}'s previous chassis has been filed into the memory hole. Weekly Facility deaths remain at 0.",
+                        "Прежняя оболочка гостя {name} отправлена в дыру памяти. Будьте спокойны: смертность в комплексе за неделю по-прежнему 0.")
                 }
             };
         }
@@ -396,85 +474,103 @@ namespace Oxide.Plugins
                     Match = "rm -rf",
                     TagZh = "富裕部 · sudo",
                     TagEn = "Ministry of Plenty · sudo",
+                    TagRu = "Министерство изобилия · sudo",
                     Color = ColorPlenty,
                     Zh = "检测到访客 {name} 试图对全岛提前执行物理格式化。富裕部提醒：请耐心等待双周清档，切勿抢跑。",
-                    En = "Unauthorized early wipe attempt by {name}. Ministry of Plenty reminds you to wait for the scheduled biweekly format."
+                    En = "Unauthorized early wipe attempt by {name}. Ministry of Plenty reminds you to wait for the scheduled biweekly format.",
+                    Ru = "Зафиксирована попытка досрочного вайпа острова от {name}. Министерство изобилия напоминает: дождитесь планового форматирования раз в две недели."
                 },
                 new SudoEasterEgg
                 {
                     Match = "reboot",
                     TagZh = "真理部 · sudo",
                     TagEn = "Ministry of Truth · sudo",
+                    TagRu = "Министерство правды · sudo",
                     Color = ColorTruth,
                     Zh = "机房断电与重启权限由小猫咪爪子独占，访客 {name} 无权插手。",
-                    En = "Power-button privileges belong exclusively to the server cat's paws, {name}."
+                    En = "Power-button privileges belong exclusively to the server cat's paws, {name}.",
+                    Ru = "Право нажимать кнопку перезагрузки принадлежит исключительно лапкам серверного кота, {name}."
                 },
                 new SudoEasterEgg
                 {
                     Match = "shutdown",
                     TagZh = "真理部 · sudo",
                     TagEn = "Ministry of Truth · sudo",
+                    TagRu = "Министерство правды · sudo",
                     Color = ColorTruth,
                     Zh = "机房断电与关机权限由小猫咪爪子独占，访客 {name} 无权插手。",
-                    En = "Shutdown privileges belong exclusively to the server cat's paws, {name}."
+                    En = "Shutdown privileges belong exclusively to the server cat's paws, {name}.",
+                    Ru = "Право отключать сервер принадлежит исключительно лапкам серверного кота, {name}."
                 },
                 new SudoEasterEgg
                 {
                     Match = "poweroff",
                     TagZh = "真理部 · sudo",
                     TagEn = "Ministry of Truth · sudo",
+                    TagRu = "Министерство правды · sudo",
                     Color = ColorTruth,
                     Zh = "机房断电权限由小猫咪爪子独占，访客 {name} 无权插手。",
-                    En = "Power-off privileges belong exclusively to the server cat's paws, {name}."
+                    En = "Power-off privileges belong exclusively to the server cat's paws, {name}.",
+                    Ru = "Право обесточивать серверную принадлежит исключительно лапкам серверного кота, {name}."
                 },
                 new SudoEasterEgg
                 {
                     Match = "sandwich",
                     TagZh = "富裕部 · sudo",
                     TagEn = "Ministry of Plenty · sudo",
+                    TagRu = "Министерство изобилия · sudo",
                     Color = ColorPlenty,
                     Zh = "拒绝。请访客 {name} 自行前往食堂领取南瓜，或联系生命科学部试用吃枣药丸。",
-                    En = "Denied. Visitor {name}, please report to the canteen for pumpkins or try ZaoPills."
+                    En = "Denied. Visitor {name}, please report to the canteen for pumpkins or try ZaoPills.",
+                    Ru = "Отказано. Гость {name}, пройдите в столовую за тыквой или попробуйте пилюли ZaoPills."
                 },
                 new SudoEasterEgg
                 {
                     Match = "su",
                     TagZh = "友爱部 · sudo",
                     TagEn = "Ministry of Love · sudo",
+                    TagRu = "Министерство любви · sudo",
                     Color = ColorLove,
                     Zh = "访客 {name} 的提权申请已转发至 101 号猫窝审核，预计排队时间：本档结束。",
-                    En = "Privilege escalation request from {name} forwarded to Catbox 101. Estimated queue time: end of wipe."
+                    En = "Privilege escalation request from {name} forwarded to Catbox 101. Estimated queue time: end of wipe.",
+                    Ru = "Запрос {name} на повышение прав передан в Котобокс 101. Расчетное время ожидания: до конца вайпа."
                 },
                 new SudoEasterEgg
                 {
                     Match = "apt",
                     TagZh = "真理部 · sudo",
                     TagEn = "Ministry of Truth · sudo",
+                    TagRu = "Министерство правды · sudo",
                     Color = ColorTruth,
                     Zh = "园区 3M 家宽小水管负载已满，软件包更新已推迟至下个世纪。",
-                    En = "3 Mbps residential uplink saturated; package updates postponed to the next century."
+                    En = "3 Mbps residential uplink saturated; package updates postponed to the next century.",
+                    Ru = "Домашний канал 3 Мбит/с забит под завязку; обновление пакетов отложено до следующего века."
                 },
                 new SudoEasterEgg
                 {
                     Match = "pacman",
                     TagZh = "真理部 · sudo",
                     TagEn = "Ministry of Truth · sudo",
+                    TagRu = "Министерство правды · sudo",
                     Color = ColorTruth,
                     Zh = "园区 3M 家宽小水管负载已满，滚挂风险已由真理部提前扼杀。",
-                    En = "3 Mbps residential uplink saturated; rolling-release breakage prevented by the Ministry of Truth."
+                    En = "3 Mbps residential uplink saturated; rolling-release breakage prevented by the Ministry of Truth.",
+                    Ru = "Домашний канал 3 Мбит/с забит под завязку; поломка rolling-release заблаговременно пресечена Министерством правды."
                 }
             };
         }
 
-        private static QuoteEntry MakeQuote(string tagZh, string tagEn, string color, string zh, string en)
+        private static QuoteEntry MakeQuote(string tagZh, string tagEn, string tagRu, string color, string zh, string en, string ru)
         {
             return new QuoteEntry
             {
                 TagZh = tagZh,
                 TagEn = tagEn,
+                TagRu = tagRu,
                 Color = color,
                 Zh = zh,
-                En = en
+                En = en,
+                Ru = ru
             };
         }
 
@@ -647,10 +743,13 @@ namespace Oxide.Plugins
 
             if (CheckCooldown(lastQuoteCommandAt, player.userID, settings.JoinQuotes.QuoteCommandCooldownSeconds, out float remain))
             {
-                bool zh = IsChineseClient(player);
-                SendReply(player, zh
-                    ? $"<color={ColorTruth}>[真理部]</color> 思想学习请勿贪杯，{Mathf.CeilToInt(remain)} 秒后再抽下一句。"
-                    : $"<color={ColorTruth}>[Ministry of Truth]</color> Slow down on the ideology—try again in {Mathf.CeilToInt(remain)}s.");
+                ClientLang clientLang = GetClientLang(player);
+                int sec = Mathf.CeilToInt(remain);
+                SendReply(player, clientLang == ClientLang.Zh
+                    ? $"<color={ColorTruth}>[真理部]</color> 思想学习请勿贪杯，{sec} 秒后再抽下一句。"
+                    : (clientLang == ClientLang.Ru
+                        ? $"<color={ColorTruth}>[Министерство правды]</color> Не переусердствуйте с идеологией — повторите через {sec} сек."
+                        : $"<color={ColorTruth}>[Ministry of Truth]</color> Slow down on the ideology—try again in {sec}s."));
                 return;
             }
 
@@ -672,8 +771,8 @@ namespace Oxide.Plugins
                 return;
             }
 
-            bool zh = IsChineseClient(player);
-            string formatted = FormatTaggedLine(entry, zh, null);
+            ClientLang clientLang = GetClientLang(player);
+            string formatted = FormatTaggedLine(entry, clientLang, null);
             if (!string.IsNullOrEmpty(formatted))
             {
                 SendReply(player, formatted);
@@ -782,8 +881,9 @@ namespace Oxide.Plugins
             }
 
             string safeName = SanitizeDisplayName(player.displayName);
-            string msgZh = FormatTaggedLine(entry, true, safeName);
-            string msgEn = FormatTaggedLine(entry, false, safeName);
+            string msgZh = FormatTaggedLine(entry, ClientLang.Zh, safeName);
+            string msgEn = FormatTaggedLine(entry, ClientLang.En, safeName);
+            string msgRu = FormatTaggedLine(entry, ClientLang.Ru, safeName);
 
             foreach (BasePlayer recipient in BasePlayer.activePlayerList)
             {
@@ -792,7 +892,10 @@ namespace Oxide.Plugins
                     continue;
                 }
 
-                string line = IsChineseClient(recipient) ? msgZh : msgEn;
+                ClientLang recipientLang = GetClientLang(recipient);
+                string line = recipientLang == ClientLang.Zh
+                    ? msgZh
+                    : (recipientLang == ClientLang.Ru ? msgRu : msgEn);
                 if (!string.IsNullOrEmpty(line))
                 {
                     SendReply(recipient, line);
@@ -1073,16 +1176,22 @@ namespace Oxide.Plugins
                 return;
             }
 
-            bool zh = IsChineseClient(player);
+            ClientLang clientLang = GetClientLang(player);
             string safeName = SanitizeDisplayName(player.displayName);
 
             if (player.IsAdmin)
             {
-                string adminMsg = (zh ? settings.GeekCommands.SudoAdminZh : settings.GeekCommands.SudoAdminEn)
-                    .Replace("{name}", safeName);
-                SendReply(player, zh
-                    ? $"<color={ColorTruth}>[真理部 · sudo]</color> {adminMsg}"
-                    : $"<color={ColorTruth}>[Ministry of Truth · sudo]</color> {adminMsg}");
+                string adminTemplate = PickText(clientLang,
+                    settings.GeekCommands.SudoAdminZh,
+                    settings.GeekCommands.SudoAdminEn,
+                    settings.GeekCommands.SudoAdminRu);
+                string adminMsg = adminTemplate.Replace("{name}", safeName);
+                string adminTag = clientLang == ClientLang.Zh
+                    ? "真理部 · sudo"
+                    : (clientLang == ClientLang.Ru && !string.IsNullOrWhiteSpace(settings.GeekCommands.SudoAdminRu)
+                        ? "Министерство правды · sudo"
+                        : "Ministry of Truth · sudo");
+                SendReply(player, $"<color={ColorTruth}>[{adminTag}]</color> {adminMsg}");
                 return;
             }
 
@@ -1099,8 +1208,27 @@ namespace Oxide.Plugins
 
                     if (MatchesSudoPattern(joinedArgs, egg.Match))
                     {
-                        string tag = zh ? egg.TagZh : egg.TagEn;
-                        string body = (zh ? egg.Zh : egg.En).Replace("{name}", safeName);
+                        string tag;
+                        string rawBody;
+                        if (clientLang == ClientLang.Zh)
+                        {
+                            bool hasZh = !string.IsNullOrWhiteSpace(egg.Zh);
+                            rawBody = hasZh ? egg.Zh : egg.En;
+                            tag = hasZh ? egg.TagZh : egg.TagEn;
+                        }
+                        else if (clientLang == ClientLang.Ru && !string.IsNullOrWhiteSpace(egg.Ru))
+                        {
+                            rawBody = egg.Ru;
+                            tag = !string.IsNullOrWhiteSpace(egg.TagRu) ? egg.TagRu : egg.TagEn;
+                        }
+                        else
+                        {
+                            bool hasEn = !string.IsNullOrWhiteSpace(egg.En);
+                            rawBody = hasEn ? egg.En : egg.Zh;
+                            tag = hasEn ? egg.TagEn : egg.TagZh;
+                        }
+
+                        string body = (rawBody ?? string.Empty).Replace("{name}", safeName);
                         string color = string.IsNullOrWhiteSpace(egg.Color) ? ColorLove : egg.Color;
                         SendReply(player, $"<color={color}>[{tag}]</color> {body}");
                         return;
@@ -1108,11 +1236,17 @@ namespace Oxide.Plugins
                 }
             }
 
-            string denied = (zh ? settings.GeekCommands.SudoDeniedZh : settings.GeekCommands.SudoDeniedEn)
-                .Replace("{name}", safeName);
-            SendReply(player, zh
-                ? $"<color={ColorLove}>[友爱部 · sudo]</color> {denied}"
-                : $"<color={ColorLove}>[Ministry of Love · sudo]</color> {denied}");
+            string deniedTemplate = PickText(clientLang,
+                settings.GeekCommands.SudoDeniedZh,
+                settings.GeekCommands.SudoDeniedEn,
+                settings.GeekCommands.SudoDeniedRu);
+            string denied = deniedTemplate.Replace("{name}", safeName);
+            string deniedTag = clientLang == ClientLang.Zh
+                ? "友爱部 · sudo"
+                : (clientLang == ClientLang.Ru && !string.IsNullOrWhiteSpace(settings.GeekCommands.SudoDeniedRu)
+                    ? "Министерство любви · sudo"
+                    : "Ministry of Love · sudo");
+            SendReply(player, $"<color={ColorLove}>[{deniedTag}]</color> {denied}");
         }
 
         private static bool MatchesSudoPattern(string input, string pattern)
@@ -1145,19 +1279,25 @@ namespace Oxide.Plugins
             }
 
             RefreshHostStats();
-            bool zh = IsChineseClient(player);
+            ClientLang clientLang = GetClientLang(player);
             string gameTime = FormatGameTime();
-            string hostUp = FormatDuration(cachedHostUptimeSeconds, zh);
-            string srvUp = FormatDuration(Time.realtimeSinceStartup, zh);
+            string hostUp = FormatDuration(cachedHostUptimeSeconds, clientLang);
+            string srvUp = FormatDuration(Time.realtimeSinceStartup, clientLang);
             int online = CountOnlinePlayers();
             int maxPlayers = ConVar.Server.maxplayers;
             int fps = Performance.report.frameRate;
 
-            if (zh)
+            if (clientLang == ClientLang.Zh)
             {
                 SendReply(player,
                     $"<color={ColorTruth}>[园区终端 · uptime]</color> {gameTime} up 宿主机 {hostUp} (服务端 {srvUp}), " +
                     $"{online}/{maxPlayers} 位访客, load: {cachedLoadAvg}, {fps} FPS");
+            }
+            else if (clientLang == ClientLang.Ru)
+            {
+                SendReply(player,
+                    $"<color={ColorTruth}>[Терминал комплекса · uptime]</color> {gameTime} аптайм хоста {hostUp} (сервер {srvUp}), " +
+                    $"{online}/{maxPlayers} гостей, load average: {cachedLoadAvg}, {fps} FPS");
             }
             else
             {
@@ -1176,19 +1316,19 @@ namespace Oxide.Plugins
             }
 
             RefreshHostStats();
-            bool zh = IsChineseClient(player);
+            ClientLang clientLang = GetClientLang(player);
             string gameTime = FormatGameTime();
             bool isNight = TOD_Sky.Instance != null && TOD_Sky.Instance.IsNight;
             bool nightGatherActive = isNight && NightGather != null && NightGather.IsLoaded;
 
-            string hostUp = FormatDuration(cachedHostUptimeSeconds, zh);
-            string srvUp = FormatDuration(Time.realtimeSinceStartup, zh);
+            string hostUp = FormatDuration(cachedHostUptimeSeconds, clientLang);
+            string srvUp = FormatDuration(Time.realtimeSinceStartup, clientLang);
             int online = CountOnlinePlayers();
             int maxPlayers = ConVar.Server.maxplayers;
             int fps = Performance.report.frameRate;
 
             var sb = new StringBuilder(512);
-            if (zh)
+            if (clientLang == ClientLang.Zh)
             {
                 string shiftLabel = nightGatherActive
                     ? $"<color={ColorPlenty}>夜班 5x 采集中</color>"
@@ -1202,6 +1342,29 @@ namespace Oxide.Plugins
                 sb.AppendLine($"<color={ColorTruth}>开机:</color> 宿主机 {hostUp} | 服务端 {srvUp}");
                 sb.AppendLine($"<color={ColorTruth}>考勤:</color> {online}/{maxPlayers} 在线 | {fps} FPS | 负载 {cachedLoadAvg}");
                 sb.Append($"<color={ColorTruth}>时刻:</color> {gameTime} ({shiftLabel}) | 地图 {ConVar.Server.worldsize}");
+            }
+            else if (clientLang == ClientLang.Ru)
+            {
+                string shiftLabel = nightGatherActive
+                    ? $"<color={ColorPlenty}>Ночная смена 5x</color>"
+                    : (isNight ? "Ночь" : "Дневная смена 1x");
+                string facilityName = PickText(clientLang,
+                    settings.GeekCommands.FacilityNameZh,
+                    settings.GeekCommands.FacilityNameEn,
+                    settings.GeekCommands.FacilityNameRu);
+                string hostLabel = PickText(clientLang,
+                    settings.GeekCommands.HostLabelZh,
+                    settings.GeekCommands.HostLabelEn,
+                    settings.GeekCommands.HostLabelRu);
+
+                sb.AppendLine($"<color={ColorPlenty}>   /\\_/\\</color>   <color={ColorTruth}>root@catserver-pve</color>");
+                sb.AppendLine($"<color={ColorPlenty}>  ( o.o )</color>  Комплекс: {facilityName}");
+                sb.AppendLine($"<color={ColorPlenty}>   > ^ <</color>   ОС: {settings.GeekCommands.OsLabel}");
+                sb.AppendLine($"<color={ColorTruth}>Ядро:</color> {settings.GeekCommands.KernelLabel}");
+                sb.AppendLine($"<color={ColorTruth}>Хост:</color> {hostLabel}");
+                sb.AppendLine($"<color={ColorTruth}>Аптайм:</color> хост {hostUp} | сервер {srvUp}");
+                sb.AppendLine($"<color={ColorTruth}>Статус:</color> {online}/{maxPlayers} онлайн | {fps} FPS | нагрузка {cachedLoadAvg}");
+                sb.Append($"<color={ColorTruth}>Время:</color> {gameTime} ({shiftLabel}) | Карта {ConVar.Server.worldsize}");
             }
             else
             {
@@ -1236,10 +1399,13 @@ namespace Oxide.Plugins
 
             if (CheckCooldown(lastGeekCommandAt, player.userID, settings.GeekCommands.CooldownSeconds, out float remain))
             {
-                bool zh = IsChineseClient(player);
-                SendReply(player, zh
-                    ? $"<color={ColorTruth}>[园区终端]</color> 终端散热中，请 {Mathf.CeilToInt(remain)} 秒后再试。"
-                    : $"<color={ColorTruth}>[Facility Terminal]</color> Terminal cooling down; retry in {Mathf.CeilToInt(remain)}s.");
+                ClientLang clientLang = GetClientLang(player);
+                int sec = Mathf.CeilToInt(remain);
+                SendReply(player, clientLang == ClientLang.Zh
+                    ? $"<color={ColorTruth}>[园区终端]</color> 终端散热中，请 {sec} 秒后再试。"
+                    : (clientLang == ClientLang.Ru
+                        ? $"<color={ColorTruth}>[Терминал комплекса]</color> Терминал охлаждается; повторите через {sec} сек."
+                        : $"<color={ColorTruth}>[Facility Terminal]</color> Terminal cooling down; retry in {sec}s."));
                 return false;
             }
 
@@ -1326,7 +1492,7 @@ namespace Oxide.Plugins
             arg.ReplyWith(
                 $"enabled={settings.Enabled} quotes={settings.JoinQuotes.Enabled}({quoteCount}) " +
                 $"deaths={settings.DeathBroadcast.Enabled}({deathCategories} cats/{deathTemplates} lines) " +
-                $"geek={settings.GeekCommands.Enabled} hostUptime={FormatDuration(cachedHostUptimeSeconds, false)} load={cachedLoadAvg}");
+                $"geek={settings.GeekCommands.Enabled} hostUptime={FormatDuration(cachedHostUptimeSeconds, ClientLang.En)} load={cachedLoadAvg}");
         }
 
         #endregion
@@ -1338,30 +1504,92 @@ namespace Oxide.Plugins
             return player != null && !player.IsNpc && player.userID.Get().IsSteamId();
         }
 
-        private bool IsChineseClient(BasePlayer player)
+        private enum ClientLang
+        {
+            En,
+            Zh,
+            Ru
+        }
+
+        private ClientLang GetClientLang(BasePlayer player)
         {
             if (player == null)
             {
-                return false;
+                return ClientLang.En;
             }
 
             string language = lang.GetLanguage(player.UserIDString);
-            return !string.IsNullOrEmpty(language) &&
-                   language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(language))
+            {
+                return ClientLang.En;
+            }
+
+            if (language.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+            {
+                return ClientLang.Zh;
+            }
+
+            if (language.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+            {
+                return ClientLang.Ru;
+            }
+
+            return ClientLang.En;
         }
 
-        private static string FormatTaggedLine(QuoteEntry entry, bool chinese, string playerName)
+        private static string PickText(ClientLang clientLang, string zh, string en, string ru)
+        {
+            if (clientLang == ClientLang.Zh)
+            {
+                return !string.IsNullOrWhiteSpace(zh) ? zh : (en ?? string.Empty);
+            }
+
+            if (clientLang == ClientLang.Ru)
+            {
+                if (!string.IsNullOrWhiteSpace(ru))
+                {
+                    return ru;
+                }
+                return !string.IsNullOrWhiteSpace(en) ? en : (zh ?? string.Empty);
+            }
+
+            return !string.IsNullOrWhiteSpace(en) ? en : (zh ?? string.Empty);
+        }
+
+        private static string FormatTaggedLine(QuoteEntry entry, ClientLang clientLang, string playerName)
         {
             if (entry == null)
             {
                 return string.Empty;
             }
 
-            string tag = chinese ? entry.TagZh : entry.TagEn;
-            string body = chinese ? entry.Zh : entry.En;
-            if (string.IsNullOrWhiteSpace(body))
+            string tag;
+            string body;
+            if (clientLang == ClientLang.Zh)
             {
-                body = chinese ? entry.En : entry.Zh;
+                bool hasZh = !string.IsNullOrWhiteSpace(entry.Zh);
+                body = hasZh ? entry.Zh : entry.En;
+                tag = hasZh ? entry.TagZh : entry.TagEn;
+            }
+            else if (clientLang == ClientLang.Ru)
+            {
+                if (!string.IsNullOrWhiteSpace(entry.Ru))
+                {
+                    body = entry.Ru;
+                    tag = !string.IsNullOrWhiteSpace(entry.TagRu) ? entry.TagRu : entry.TagEn;
+                }
+                else
+                {
+                    bool hasEn = !string.IsNullOrWhiteSpace(entry.En);
+                    body = hasEn ? entry.En : entry.Zh;
+                    tag = hasEn ? entry.TagEn : entry.TagZh;
+                }
+            }
+            else
+            {
+                bool hasEn = !string.IsNullOrWhiteSpace(entry.En);
+                body = hasEn ? entry.En : entry.Zh;
+                tag = hasEn ? entry.TagEn : entry.TagZh;
             }
 
             if (string.IsNullOrWhiteSpace(body))
@@ -1452,16 +1680,18 @@ namespace Oxide.Plugins
             return $"{h:00}:{m:00}";
         }
 
-        private static string FormatDuration(double totalSeconds, bool chinese)
+        private static string FormatDuration(double totalSeconds, ClientLang clientLang)
         {
             if (totalSeconds < 0d || double.IsNaN(totalSeconds) || double.IsInfinity(totalSeconds))
             {
-                return chinese ? "未知" : "unknown";
+                if (clientLang == ClientLang.Zh) return "未知";
+                if (clientLang == ClientLang.Ru) return "неизвестно";
+                return "unknown";
             }
 
             TimeSpan span = TimeSpan.FromSeconds(totalSeconds);
             int days = (int)span.TotalDays;
-            if (chinese)
+            if (clientLang == ClientLang.Zh)
             {
                 if (days > 0)
                 {
@@ -1472,6 +1702,19 @@ namespace Oxide.Plugins
                     return $"{span.Hours}小时 {span.Minutes}分";
                 }
                 return $"{span.Minutes}分";
+            }
+
+            if (clientLang == ClientLang.Ru)
+            {
+                if (days > 0)
+                {
+                    return $"{days}д {span.Hours}ч {span.Minutes}м";
+                }
+                if (span.Hours > 0)
+                {
+                    return $"{span.Hours}ч {span.Minutes}м";
+                }
+                return $"{span.Minutes}м";
             }
 
             if (days > 0)

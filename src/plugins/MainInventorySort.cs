@@ -27,6 +27,13 @@ namespace Oxide.Plugins
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
+            var ru = new Dictionary<string, string>
+            {
+                ["Done"] = "Основной инвентарь отсортирован.",
+                ["NoPermission"] = "У вас нет прав на сортировку инвентаря.",
+                ["Unavailable"] = "Основной инвентарь временно недоступен."
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         [ChatCommand("sortinv")]

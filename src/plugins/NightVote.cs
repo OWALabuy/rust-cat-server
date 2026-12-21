@@ -84,9 +84,22 @@ namespace Oxide.Plugins
                 ["UsageV2"] = "用法：/vt 投票跳夜，/vt status 查票数。"
             };
 
+            var ru = new Dictionary<string, string>
+            {
+                ["OpenV2"] = "<color=#7EC8E3>[Министерство правды]</color> Зафиксирован несанкционированный закат. Введите /vt, чтобы исправить небесную хронику — {0} голосов сотрут эту ночь и её смену x5.",
+                ["Count"] = "<color=#7EC8E3>[Министерство правды]</color> Петиция о правке: {0}/{1}.",
+                ["Failed"] = "<color=#7EC8E3>[Министерство правды]</color> Петиция не прошла. Темнота наступает по плану — Министерство изобилия утвердило ночные нормы x5.",
+                ["SkippedV2"] = "<color=#7EC8E3>[Министерство правды]</color> Утверждено. Архивы подтверждают, что всегда было {0:00}:00; этой ночи никогда не существовало.",
+                ["NoVote"] = "<color=#7EC8E3>[Министерство правды]</color> Сейчас нет активного пересмотра небесной хроники.",
+                ["AlreadyVoted"] = "<color=#7EC8E3>[Министерство правды]</color> Ваша подпись уже подшита в дело.",
+                ["StatusV2"] = "<color=#7EC8E3>[Министерство правды]</color> Голоса за правку: {0}/{1}. Введите /vt, чтобы подписаться.",
+                ["UsageV2"] = "Использование: /vt (голосовать) или /vt status."
+            };
+
             lang.RegisterMessages(en, this, "en");
             lang.RegisterMessages(zh, this, "zh");
             lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private void OnServerInitialized()

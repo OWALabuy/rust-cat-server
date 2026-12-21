@@ -40,6 +40,7 @@ namespace Oxide.Plugins
             [JsonProperty("Weight out of 1000")] public int Weight = 100;
             [JsonProperty("Chinese name")] public string NameZh = string.Empty;
             [JsonProperty("English name")] public string NameEn = string.Empty;
+            [JsonProperty("Russian name")] public string NameRu = string.Empty;
         }
 
         private sealed class PluginConfig
@@ -70,20 +71,20 @@ namespace Oxide.Plugins
         {
             return new List<PrizeEntry>
             {
-                new PrizeEntry { Shortname = "cloth", Amount = 300, Weight = 100, NameZh = "布", NameEn = "cloth" },
-                new PrizeEntry { Shortname = "lowgradefuel", Amount = 200, Weight = 100, NameZh = "低级燃料", NameEn = "low grade fuel" },
-                new PrizeEntry { Shortname = "metal.fragments", Amount = 1500, Weight = 100, NameZh = "金属碎片", NameEn = "metal fragments" },
-                new PrizeEntry { Shortname = "ammo.rifle", Amount = 120, Weight = 80, NameZh = "5.56 子弹", NameEn = "5.56 ammo" },
-                new PrizeEntry { Shortname = "syringe.medical", Amount = 20, Weight = 120, NameZh = "医疗针", NameEn = "medical syringes" },
-                new PrizeEntry { Shortname = "largemedkit", Amount = 10, Weight = 80, NameZh = "大医疗箱", NameEn = "large medkits" },
-                new PrizeEntry { Shortname = "scrap", Amount = 500, Weight = 100, NameZh = "废料", NameEn = "scrap" },
-                new PrizeEntry { Shortname = "metal.refined", Amount = 200, Weight = 70, NameZh = "高品质金属", NameEn = "high quality metal" },
-                new PrizeEntry { Shortname = "ammo.rocket.basic", Amount = 3, Weight = 50, NameZh = "普通火箭弹", NameEn = "rockets" },
-                new PrizeEntry { Shortname = "ammo.rocket.hv", Amount = 7, Weight = 50, NameZh = "高速火箭弹", NameEn = "high velocity rockets" },
-                new PrizeEntry { Shortname = "explosive.timed", Amount = 2, Weight = 30, NameZh = "C4", NameEn = "timed explosives" },
-                new PrizeEntry { Shortname = "rocket.launcher", Amount = 1, Weight = 40, NameZh = "火箭发射器", NameEn = "rocket launcher" },
-                new PrizeEntry { Shortname = "rifle.ak", Amount = 1, Weight = 75, NameZh = "AK", NameEn = "AK" },
-                new PrizeEntry { Shortname = "largebackpack", Amount = 1, Weight = 5, NameZh = "大背包", NameEn = "large backpack" }
+                new PrizeEntry { Shortname = "cloth", Amount = 300, Weight = 100, NameZh = "布", NameEn = "cloth", NameRu = "ткань" },
+                new PrizeEntry { Shortname = "lowgradefuel", Amount = 200, Weight = 100, NameZh = "低级燃料", NameEn = "low grade fuel", NameRu = "топливо низкого качества" },
+                new PrizeEntry { Shortname = "metal.fragments", Amount = 1500, Weight = 100, NameZh = "金属碎片", NameEn = "metal fragments", NameRu = "фрагменты металла" },
+                new PrizeEntry { Shortname = "ammo.rifle", Amount = 120, Weight = 80, NameZh = "5.56 子弹", NameEn = "5.56 ammo", NameRu = "патроны 5.56" },
+                new PrizeEntry { Shortname = "syringe.medical", Amount = 20, Weight = 120, NameZh = "医疗针", NameEn = "medical syringes", NameRu = "медицинские шприцы" },
+                new PrizeEntry { Shortname = "largemedkit", Amount = 10, Weight = 80, NameZh = "大医疗箱", NameEn = "large medkits", NameRu = "большие аптечки" },
+                new PrizeEntry { Shortname = "scrap", Amount = 500, Weight = 100, NameZh = "废料", NameEn = "scrap", NameRu = "металлолом" },
+                new PrizeEntry { Shortname = "metal.refined", Amount = 200, Weight = 70, NameZh = "高品质金属", NameEn = "high quality metal", NameRu = "металл высокого качества" },
+                new PrizeEntry { Shortname = "ammo.rocket.basic", Amount = 3, Weight = 50, NameZh = "普通火箭弹", NameEn = "rockets", NameRu = "ракеты" },
+                new PrizeEntry { Shortname = "ammo.rocket.hv", Amount = 7, Weight = 50, NameZh = "高速火箭弹", NameEn = "high velocity rockets", NameRu = "скоростные ракеты" },
+                new PrizeEntry { Shortname = "explosive.timed", Amount = 2, Weight = 30, NameZh = "C4", NameEn = "timed explosives", NameRu = "взрывчатка C4" },
+                new PrizeEntry { Shortname = "rocket.launcher", Amount = 1, Weight = 40, NameZh = "火箭发射器", NameEn = "rocket launcher", NameRu = "ракетница" },
+                new PrizeEntry { Shortname = "rifle.ak", Amount = 1, Weight = 75, NameZh = "AK", NameEn = "AK", NameRu = "AK" },
+                new PrizeEntry { Shortname = "largebackpack", Amount = 1, Weight = 5, NameZh = "大背包", NameEn = "large backpack", NameRu = "большой рюкзак" }
             };
         }
 
@@ -175,6 +176,23 @@ namespace Oxide.Plugins
 
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
+
+            var ru = new Dictionary<string, string>
+            {
+                ["Open"] = "<color=#7EC8E3>[Министерство правды]</color> Проверка синхронизации мыслей: напишите в чат 1-5, чтобы угадать замысел Большого Кота. Первый угадавший получит паек; пауза {0} сек., закрытие через {1:0.#} мин.",
+                ["TooSoon"] = "Подождите {0} сек. перед следующей попыткой.",
+                ["TimedOut"] = "<color=#7EC8E3>[Министерство правды]</color> Никто не угадал мысли Большого Кота. Протокол проверки отправлен в дыру памяти.",
+                ["Cancelled"] = "<color=#7EC8E3>[Министерство правды]</color> Проверка синхронизации мыслей отменена.",
+                ["Winner"] = "<color=#7EC8E3>[Министерство правды]</color> Резидент {0} в точности прочел волю Большого Кота! Выдан паек: {1}x {2}.",
+                ["Delivered"] = "Выдано в рюкзак: {0}x {1}.",
+                ["InventoryFull"] = "Приз сохранен. Освободите место ({0} яч.) и введите /guessclaim.",
+                ["ClaimReminder"] = "<color=#7EC8E3>[Министерство правды]</color> Вас ждет невостребованный паек за синхронизацию мыслей. Введите /guessclaim.",
+                ["NoClaim"] = "Нет ожидающих выдачи призов.",
+                ["ClaimBusy"] = "Выдача уже выполняется. Попробуйте чуть позже.",
+                ["NeedsReview"] = "Выдача прервалась. Обратитесь к администрации.",
+                ["SaveFailed"] = "Не удалось сохранить запись о призе. Попробуйте снова."
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
@@ -187,7 +205,15 @@ namespace Oxide.Plugins
         private string PrizeName(BasePlayer player, PrizeEntry prize)
         {
             string code = player != null ? lang.GetLanguage(player.UserIDString) : "zh-CN";
-            return string.Equals(code, "en", StringComparison.OrdinalIgnoreCase) ? prize.NameEn : prize.NameZh;
+            if (!string.IsNullOrEmpty(code) && code.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+            {
+                return !string.IsNullOrEmpty(prize.NameRu) ? prize.NameRu : (!string.IsNullOrEmpty(prize.NameEn) ? prize.NameEn : prize.Shortname);
+            }
+            if (!string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+            {
+                return !string.IsNullOrEmpty(prize.NameZh) ? prize.NameZh : (!string.IsNullOrEmpty(prize.NameEn) ? prize.NameEn : prize.Shortname);
+            }
+            return !string.IsNullOrEmpty(prize.NameEn) ? prize.NameEn : (!string.IsNullOrEmpty(prize.NameZh) ? prize.NameZh : prize.Shortname);
         }
 
         private string PrizeNameByShortname(BasePlayer player, string shortname)

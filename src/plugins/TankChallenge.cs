@@ -268,6 +268,7 @@ namespace Oxide.Plugins
                 ["NoActive"] = "No active Bradley challenge to leave.",
                 ["StatusReady"] = "ready",
                 ["StatusCooldown"] = "{0}m CD",
+                ["StatusSep"] = ", ",
                 ["StatusPending"] = " | Pending refunds: {0} (/tank refund)",
                 ["StatusLine"] = "Bradley ({0}/{1} active) | {2} | /tank leave to abort{3}",
                 ["SummonRejected"] = "Couldn't drop Bradley (signal returned): {0}",
@@ -316,6 +317,7 @@ namespace Oxide.Plugins
                 ["NoActive"] = "你当前没有进行中的坦克挑战。",
                 ["StatusReady"] = "可叫",
                 ["StatusCooldown"] = "冷却 {0} 分",
+                ["StatusSep"] = "，",
                 ["StatusPending"] = " | 待领退烟：{0} 枚（/tank refund）",
                 ["StatusLine"] = "坦克挑战（{0}/{1} 进行中）| {2} | /tank leave 认栽{3}",
                 ["SummonRejected"] = "无法空投坦克，烟已退回：{0}。",
@@ -355,13 +357,56 @@ namespace Oxide.Plugins
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
-        }
 
-        private bool IsChinese(BasePlayer player)
-        {
-            if (player == null) return false;
-            string code = lang.GetLanguage(player.UserIDString);
-            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            var ru = new Dictionary<string, string>
+            {
+                ["Tier.easy"] = "Лёгкий",
+                ["Tier.medium"] = "Средний",
+                ["Tier.hard"] = "Сложный",
+                ["Tier.elite"] = "Элитный",
+                ["PendingLogin"] = "У вас есть невыданные возвращённые сигналы Брэдли ({0} шт.). Введите /tank refund.",
+                ["NoActive"] = "У вас нет активного испытания Брэдли.",
+                ["StatusReady"] = "готов",
+                ["StatusCooldown"] = "кд {0} мин",
+                ["StatusSep"] = ", ",
+                ["StatusPending"] = " | Возврат сигналов: {0} (/tank refund)",
+                ["StatusLine"] = "Брэдли (активно {0}/{1}) | {2} | /tank leave — прервать{3}",
+                ["SummonRejected"] = "Не удалось вызвать Брэдли (сигнал возвращён): {0}.",
+                ["ErrClosed"] = "ивент сейчас закрыт",
+                ["ErrPlayerState"] = "нужно быть живым и в боеспособном состоянии",
+                ["ErrSafeZone"] = "нельзя вызывать в безопасной зоне",
+                ["ErrAlreadyActive"] = "у вас уже идёт бой с Брэдли",
+                ["ErrServerCap"] = "достигнут лимит Брэдли на сервере ({0})",
+                ["ErrCooldown"] = "уровень на перезарядке (осталось ~{0} мин)",
+                ["ErrTooClose"] = "слишком близко к другому бою с Брэдли (нужно минимум {0} м)",
+                ["ErrTerrain"] = "рельеф слишком неровный для сброса — отойдите на ровную площадку",
+                ["PlaneFailed"] = "Не удалось создать транспортный самолёт. Сигнал возвращён.",
+                ["PlaneInbound"] = "<color=#F28C52>[Министерство мира]</color> Борт с бронецелью ({0}) уже в пути — сброс Брэдли примерно через {1} с, награда: {2} ящ.",
+                ["TankLanded"] = "<color=#F28C52>[Министерство мира]</color> {0} Брэдли высадился. Начинаем боевое умиротворение.",
+                ["TankDestroyed"] = "<color=#F28C52>[Министерство мира]</color> Целевой Брэдли умиротворён в металлолом! Ящики открыты — {0} уцелевших охранников идут в контратаку.",
+                ["RefundNote"] = " (сигнал возвращён, перезарядка сброшена)",
+                ["BattleEnded"] = "<color=#F28C52>[Министерство мира]</color> Учения Брэдли ({0}) переданы в архив: {1}{2}.",
+                ["EndWipe"] = "вайп карты",
+                ["EndReload"] = "перезагрузка плагина",
+                ["EndLeave"] = "прервано игроком",
+                ["EndAdmin"] = "очищено администрацией",
+                ["EndSpawnFailed"] = "не удалось создать Брэдли",
+                ["EndTimeout"] = "достигнут 1-часовой лимит",
+                ["EndAbandoned"] = "команда покинула зону более чем на 5 мин",
+                ["EndDropTimeout"] = "превышено время сброса",
+                ["EndDropLost"] = "Брэдли потерян во время сброса",
+                ["EndLandingTimeout"] = "превышено время приземления",
+                ["EndLost"] = "Брэдли неожиданно исчез",
+                ["EndOutOfBounds"] = "Брэдли перевернулся или покинул зону",
+                ["EndStuck"] = "Брэдли застрял",
+                ["EndComplete"] = "все враги уничтожены",
+                ["EndNoGuards"] = "Брэдли уничтожен (без подкрепления охраны)",
+                ["RefundNone"] = "Нет возвращённых сигналов Брэдли.",
+                ["RefundBagFull"] = "Инвентарь полон. Освободите слот и введите /tank refund.",
+                ["RefundPartial"] = "Получено сигналов: {0}; ещё {1} на хранении (инвентарь полон).",
+                ["RefundAll"] = "Получены все возвращённые сигналы Брэдли: {0}."
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
@@ -599,7 +644,7 @@ namespace Oxide.Plugins
 
             int pendingCount = data.PendingRefunds.TryGetValue(player.userID, out List<string> list) ? list.Count : 0;
             string extra = pendingCount > 0 ? Msg(player, "StatusPending", pendingCount) : string.Empty;
-            string sep = IsChinese(player) ? "，" : ", ";
+            string sep = Msg(player, "StatusSep");
             SendReply(player, Msg(player, "StatusLine", battles.Count, settings.MaxActive, string.Join(sep, parts), extra));
         }
 

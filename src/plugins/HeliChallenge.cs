@@ -288,6 +288,27 @@ namespace Oxide.Plugins
 
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
+
+            var ru = new Dictionary<string, string>
+            {
+                ["Unavailable"] = "Испытания патрульного вертолёта сейчас закрыты.",
+                ["Status"] = "Статус вертолёта: {0} | Активно: {1}/{2}.",
+                ["Ready"] = "готов",
+                ["Cooldown"] = "КД {0} с",
+                ["GiveUsage"] = "Использование: /heligive easy|medium|hard|elite [1-20]",
+                ["Given"] = "Выдано {0}/{1} сигналов вертолёта ({2}) (излишки сброшены рядом).",
+                ["SummonRejected"] = "Не удалось вызвать вертолёт (сигнал возвращён): {0}.",
+                ["SpawnFailed"] = "Не удалось создать вертолёт. Сигнал возвращён.",
+                ["Summoned"] = "<color=#F28C52>[Министерство мира]</color> Патрульный вертолёт боевых учений ({0}) в воздухе. Награда за сбитие — {1} ящ.; лимит учений — 1 ч.",
+                ["ReasonClosed"] = "событие закрыто",
+                ["ReasonPermission"] = "нет прав",
+                ["ReasonUnavailable"] = "нужно быть живым и в сети",
+                ["ReasonServerLimit"] = "достигнут лимит вертолётов на сервере",
+                ["ReasonTierActive"] = "у вас уже активен вертолёт этого уровня",
+                ["ReasonCooldown"] = "уровень на перезарядке",
+                ["ReasonSafeZone"] = "нельзя вызывать в безопасной зоне"
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
@@ -304,6 +325,16 @@ namespace Oxide.Plugins
             if (!string.IsNullOrEmpty(userLang) && userLang.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
             {
                 return string.IsNullOrEmpty(tier.Chinese) ? tier.English : tier.Chinese;
+            }
+            if (!string.IsNullOrEmpty(userLang) && userLang.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+            {
+                switch ((tier.English ?? string.Empty).ToLowerInvariant())
+                {
+                    case "easy": return "Лёгкий";
+                    case "medium": return "Средний";
+                    case "hard": return "Сложный";
+                    case "elite": return "Элитный";
+                }
             }
             return string.IsNullOrEmpty(tier.English) ? tier.Chinese : tier.English;
         }

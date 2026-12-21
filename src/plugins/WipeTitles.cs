@@ -479,6 +479,103 @@ namespace Oxide.Plugins
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
+
+            var ru = new Dictionary<string, string>
+            {
+                ["Heading"] = "Минправды · Титулы и посещаемость",
+                ["stats"] = "Статистика",
+                ["titles"] = "Титулы",
+                ["ranking"] = "Рейтинг",
+                ["playtime"] = "Посещаемость",
+                ["history"] = "Зал славы",
+                ["Close"] = "Закрыть",
+                ["Refresh"] = "Обновить",
+                ["Unavailable"] = "Служба статистики недоступна.",
+                ["NoHistory"] = "Архив прошлых вайпов пока пуст.",
+                ["Rules"] = "Достигните порога на 1-м месте, чтобы получить титул комплекса; при равенстве побеждает первый.",
+                ["PlaytimeRules"] = "Живой табель онлайна: за вайп сбрасывается, общий хранится постоянно (только статистика, без титула).",
+                ["Excluded"] = "Этот аккаунт исключен из рейтинга вайпа.",
+                ["ScopeWipe"] = "Вайп",
+                ["ScopeTotal"] = "Всего",
+                ["PlaytimeSummary"] = "Онлайн <color=#e0f5bd>{0}</color>  ·  Игроков <color=#f2d68f>{1}</color>  ·  Всего <color=#f2d68f>{2}</color>",
+                ["ColPlayer"] = "Игрок",
+                ["ColStatus"] = "Статус",
+                ["ColPlaytime"] = "Время в игре",
+                ["ColActivity"] = "Активность",
+                ["StatusOnline"] = "Онлайн",
+                ["StatusOffline"] = "Офлайн",
+                ["SessionTime"] = "Сессия {0}",
+                ["AgoJustNow"] = "Только что",
+                ["AgoMinutes"] = "{0}м назад",
+                ["AgoHours"] = "{0}ч назад",
+                ["AgoDays"] = "{0}д назад",
+                ["NoPlaytime"] = "Записей времени в игре пока нет.",
+                ["MyPlaytimeWipe"] = "За вайп: {0}   Место: {1}",
+                ["MyPlaytimeTotal"] = "Всего: {0}   Место: {1}",
+                ["OtherScopeTotal"] = "За все время: {0}",
+                ["OtherScopeWipe"] = "За этот вайп: {0}",
+                ["PagePrev"] = "Назад",
+                ["PageNext"] = "Далее",
+                ["Score"] = "Кол-во",
+                ["Rank"] = "Место",
+                ["Leader"] = "Лидер",
+                ["Gap"] = "Отрыв",
+                ["NoLeader"] = "Свободно",
+                ["GapThreshold"] = "До порога: {0}",
+                ["GapLeader"] = "До #1: {0}",
+                ["Leading"] = "Лидер #1",
+                ["Wear"] = "Надеть",
+                ["Wearing"] = "Надет",
+                ["Locked"] = "Закрыт",
+                ["Hide"] = "Снять титул",
+                ["Rejected"] = "Этот титул уже перешел к другому игроку. Список обновлен.",
+                ["Gained"] = "<color=#7EC8E3>[Министерство правды]</color> Вам присвоен титул [{0}]! Введите /stats, чтобы надеть значок.",
+                ["Lost"] = "<color=#7EC8E3>[Министерство правды]</color> Редакция архива: ваш титул [{0}] передан более усердному резиденту.",
+                ["Wipe"] = "Вайп (UTC): {0}",
+                ["Minimum"] = "Порог: {0}",
+                ["MyRank"] = "Ваш счет: {0}   Место: {1}",
+                ["HistoryPage"] = "Архив {0}/{1} · посл. {2} вайпов",
+                ["Prev"] = "Назад",
+                ["Next"] = "Далее",
+                ["Ended"] = "Финал (UTC): {0}",
+                ["Title.boar"] = "Усмиритель кабанов",
+                ["Title.bear"] = "Посол медведей",
+                ["Title.wolf"] = "Инспектор волков",
+                ["Title.scientist"] = "Изъятель сердец",
+                ["Title.barrel"] = "Ударник по бочкам",
+                ["Title.wood"] = "Образцовый лесник",
+                ["Title.stones"] = "Пионер бетона",
+                ["Title.metal"] = "Авангард плавки",
+                ["Title.sulfur"] = "Поставщик пороха",
+                ["Title.hemp"] = "Комиссар ткани",
+                ["Title.berry"] = "Интендант ягод",
+                ["Title.pumpkin"] = "Тыквенный ударник",
+                ["Unit.boar"] = "кабанов",
+                ["Unit.bear"] = "медведей",
+                ["Unit.wolf"] = "волков",
+                ["Unit.scientist"] = "ученых",
+                ["Unit.barrel"] = "бочек",
+                ["Unit.wood"] = "дерева",
+                ["Unit.stones"] = "камня",
+                ["Unit.metal"] = "железной руды",
+                ["Unit.sulfur"] = "серной руды",
+                ["Unit.hemp"] = "ткани",
+                ["Unit.berry"] = "ягод",
+                ["Unit.pumpkin"] = "тыкв",
+                ["Scope.boar"] = "Убийство диких кабанов",
+                ["Scope.bear"] = "Убийство бурых и белых медведей",
+                ["Scope.wolf"] = "Убийство диких волков",
+                ["Scope.scientist"] = "Убийство враждебных ученых",
+                ["Scope.barrel"] = "Разбитые бочки у дорог и в море",
+                ["Scope.wood"] = "Ручная рубка и сбор дерева",
+                ["Scope.stones"] = "Ручная добыча и сбор камня",
+                ["Scope.metal"] = "Ручная добыча и сбор железной руды",
+                ["Scope.sulfur"] = "Ручная добыча и сбор серной руды",
+                ["Scope.hemp"] = "Сбор ткани с выращенной конопли",
+                ["Scope.berry"] = "Сбор выращенных ягод (всех цветов)",
+                ["Scope.pumpkin"] = "Сбор выращенных тыкв"
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         #endregion
@@ -694,7 +791,7 @@ namespace Oxide.Plugins
                     player.WipePlaytimeSeconds < 0 || player.WipePlaytimeSeconds > MaxScore ||
                     player.TotalPlaytimeSeconds < 0 || player.TotalPlaytimeSeconds > MaxScore ||
                     player.LastSeenUtc < 0 ||
-                    (player.Language != string.Empty && player.Language != "en" && player.Language != "zh-CN"))
+                    (player.Language != string.Empty && player.Language != "en" && player.Language != "zh-CN" && player.Language != "ru"))
                 {
                     throw new InvalidDataException("Invalid player record.");
                 }
@@ -1634,16 +1731,18 @@ namespace Oxide.Plugins
             return list;
         }
 
-        private static string FormatDuration(long totalSeconds, bool zh)
+        private static string FormatDuration(long totalSeconds, string language)
         {
+            bool zh = !string.IsNullOrEmpty(language) && language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            bool ru = !string.IsNullOrEmpty(language) && language.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
             if (totalSeconds <= 0)
             {
-                return zh ? "0分" : "0m";
+                return zh ? "0分" : (ru ? "0м" : "0m");
             }
 
             if (totalSeconds < 60)
             {
-                return zh ? "< 1分" : "< 1m";
+                return zh ? "< 1分" : (ru ? "< 1м" : "< 1m");
             }
 
             long hours = totalSeconds / 3600;
@@ -1652,19 +1751,25 @@ namespace Oxide.Plugins
             {
                 return zh
                     ? minutes.ToString(CultureInfo.InvariantCulture) + "分"
-                    : minutes.ToString(CultureInfo.InvariantCulture) + "m";
+                    : (ru
+                        ? minutes.ToString(CultureInfo.InvariantCulture) + "м"
+                        : minutes.ToString(CultureInfo.InvariantCulture) + "m");
             }
 
             if (minutes == 0)
             {
                 return zh
                     ? hours.ToString("N0", CultureInfo.InvariantCulture) + "小时"
-                    : hours.ToString("N0", CultureInfo.InvariantCulture) + "h";
+                    : (ru
+                        ? hours.ToString("N0", CultureInfo.InvariantCulture) + "ч"
+                        : hours.ToString("N0", CultureInfo.InvariantCulture) + "h");
             }
 
             return zh
                 ? hours.ToString("N0", CultureInfo.InvariantCulture) + "小时 " + minutes.ToString(CultureInfo.InvariantCulture) + "分"
-                : hours.ToString("N0", CultureInfo.InvariantCulture) + "h " + minutes.ToString(CultureInfo.InvariantCulture) + "m";
+                : (ru
+                    ? hours.ToString("N0", CultureInfo.InvariantCulture) + "ч " + minutes.ToString(CultureInfo.InvariantCulture) + "м"
+                    : hours.ToString("N0", CultureInfo.InvariantCulture) + "h " + minutes.ToString(CultureInfo.InvariantCulture) + "m");
         }
 
         private string FormatLastSeen(BasePlayer viewer, long lastSeenUtc, long nowUnix)
@@ -1761,7 +1866,7 @@ namespace Oxide.Plugins
                     break;
 
                 case "language":
-                    if (value != "zh-CN" && value != "en")
+                    if (value != "zh-CN" && value != "en" && value != "ru")
                     {
                         return;
                     }
@@ -1891,6 +1996,8 @@ namespace Oxide.Plugins
 
             string activeLang = Language(player.userID, player.UserIDString);
             bool zh = activeLang.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            bool ru = activeLang.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
+            bool en = !zh && !ru;
 
             var ui = new CuiElementContainer();
             CuiHelper.DestroyUi(player, Panel);
@@ -1929,12 +2036,13 @@ namespace Oxide.Plugins
             Box(ui, Win, UiGoldBar, 0, 0, 980, 2);
             Box(ui, Win, UiLine, 0, 54, 980, 1);
 
-            Label(ui, Win, Text(player, "Heading"), 19, 22, 10, 420, 34, UiTitle);
-            Label(ui, Win, Text(player, "Wipe", DateLabel(data.Wipe)), 11, 446, 12, 236, 30, UiMuted, TextAnchor.MiddleRight);
+            Label(ui, Win, Text(player, "Heading"), 19, 22, 10, 414, 34, UiTitle);
+            Label(ui, Win, Text(player, "Wipe", DateLabel(data.Wipe)), 11, 440, 12, 226, 30, UiMuted, TextAnchor.MiddleRight);
 
-            Btn(ui, Win, "中文", "language zh-CN", 700, 13, 52, 28, zh ? UiGold : UiBtn, zh ? UiGoldText : UiText, 12);
-            Btn(ui, Win, "EN", "language en", 756, 13, 46, 28, !zh ? UiGold : UiBtn, !zh ? UiGoldText : UiText, 12);
-            Btn(ui, Win, Text(player, "Refresh"), "refresh", 812, 13, 106, 28, UiBtn, UiText, 12);
+            Btn(ui, Win, "中文", "language zh-CN", 676, 13, 48, 28, zh ? UiGold : UiBtn, zh ? UiGoldText : UiText, 12);
+            Btn(ui, Win, "EN", "language en", 728, 13, 42, 28, en ? UiGold : UiBtn, en ? UiGoldText : UiText, 12);
+            Btn(ui, Win, "RU", "language ru", 774, 13, 42, 28, ru ? UiGold : UiBtn, ru ? UiGoldText : UiText, 12);
+            Btn(ui, Win, Text(player, "Refresh"), "refresh", 824, 13, 96, 28, UiBtn, UiText, 12);
             Btn(ui, Win, "×", "close", 928, 13, 32, 28, UiRedSoft, UiRedText, 16);
 
             // 5-tab bar (y=62, h=34, 5*180 + 4*10 = 940px)
@@ -1966,7 +2074,7 @@ namespace Oxide.Plugins
             }
             else if (view.Tab == "playtime")
             {
-                DrawPlaytime(ui, Win, player, view, zh);
+                DrawPlaytime(ui, Win, player, view, activeLang);
             }
             else
             {
@@ -2048,10 +2156,14 @@ namespace Oxide.Plugins
             string wearingLabel = !string.IsNullOrEmpty(record.Wearing) && Owns(player.userID, record.Wearing)
                 ? Text(player, "Title." + record.Wearing)
                 : "—";
-            bool zh = Language(player.userID, player.UserIDString).StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            string activeLang = Language(player.userID, player.UserIDString);
+            bool zh = activeLang.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            bool ru = activeLang.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
             string summary = zh
                 ? $"已解锁称号：<color=#f2d68f>{ownedCount} / {Ids.Length}</color>    当前佩戴：<color=#e0f5bd>{wearingLabel}</color>"
-                : $"Unlocked: <color=#f2d68f>{ownedCount} / {Ids.Length}</color>    Active: <color=#e0f5bd>{wearingLabel}</color>";
+                : (ru
+                    ? $"Открыто титулов: <color=#f2d68f>{ownedCount} / {Ids.Length}</color>    Надет: <color=#e0f5bd>{wearingLabel}</color>"
+                    : $"Unlocked: <color=#f2d68f>{ownedCount} / {Ids.Length}</color>    Active: <color=#e0f5bd>{wearingLabel}</color>");
             Label(ui, win, summary, 12, 34, 106, 700, 34, UiText);
             Btn(ui, win, Text(player, "Hide"), "wear none", 796, 110, 156, 26, UiBtn, UiText, 12);
 
@@ -2138,7 +2250,7 @@ namespace Oxide.Plugins
                 rank == 0 ? "—" : ("#" + rank.ToString(CultureInfo.InvariantCulture))), 13, rx + 28, 548, 658, 32, UiTitle);
         }
 
-        private void DrawPlaytime(CuiElementContainer ui, string win, BasePlayer player, View view, bool zh)
+        private void DrawPlaytime(CuiElementContainer ui, string win, BasePlayer player, View view, string activeLang)
         {
             DateTime now = DateTime.UtcNow;
             long nowUnix = ToUnixSeconds(now);
@@ -2165,7 +2277,7 @@ namespace Oxide.Plugins
             Btn(ui, win, Text(player, "ScopeTotal"), "scope total", 112, 114, 78, 28,
                 isTotalScope ? UiGold : UiBtn, isTotalScope ? UiGoldText : UiText, 12);
 
-            Label(ui, win, Text(player, "PlaytimeSummary", onlineCount, entries.Count, FormatDuration(sumSeconds, zh)),
+            Label(ui, win, Text(player, "PlaytimeSummary", onlineCount, entries.Count, FormatDuration(sumSeconds, activeLang)),
                 12, 204, 106, 496, 44, UiText);
 
             if (view.PlaytimePage > 0)
@@ -2250,7 +2362,7 @@ namespace Oxide.Plugins
                         Label(ui, win, Text(player, "StatusOffline"), 11, 350, y, 76, 32, UiMuted, TextAnchor.MiddleCenter);
                     }
 
-                    Label(ui, win, FormatDuration(entry.Seconds, zh), 13, 440, y, 128, 32, entry.Online ? UiTitle : UiText);
+                    Label(ui, win, FormatDuration(entry.Seconds, activeLang), 13, 440, y, 128, 32, entry.Online ? UiTitle : UiText);
 
                     // Proportional progress bar relative to #1
                     Box(ui, win, UiWell, 574, y + 11, 164, 10);
@@ -2262,7 +2374,7 @@ namespace Oxide.Plugins
                     }
 
                     string activityText = entry.Online
-                        ? "<color=#e0f5bd>" + Text(player, "SessionTime", FormatDuration(entry.SessionSeconds, zh)) + "</color>"
+                        ? "<color=#e0f5bd>" + Text(player, "SessionTime", FormatDuration(entry.SessionSeconds, activeLang)) + "</color>"
                         : FormatLastSeen(player, entry.LastSeenUtc, nowUnix);
                     Label(ui, win, activityText, 12, 750, y, 196, 32, UiMuted, TextAnchor.MiddleRight);
                 }
@@ -2287,11 +2399,11 @@ namespace Oxide.Plugins
             Box(ui, win, UiBlue, 20, 556, 3, 36);
             string rankStr = selfRank == 0 ? "—" : ("#" + selfRank.ToString(CultureInfo.InvariantCulture));
             string leftMine = isTotalScope
-                ? Text(player, "MyPlaytimeTotal", FormatDuration(selfTotal, zh), rankStr)
-                : Text(player, "MyPlaytimeWipe", FormatDuration(selfWipe, zh), rankStr);
+                ? Text(player, "MyPlaytimeTotal", FormatDuration(selfTotal, activeLang), rankStr)
+                : Text(player, "MyPlaytimeWipe", FormatDuration(selfWipe, activeLang), rankStr);
             string rightOther = isTotalScope
-                ? Text(player, "OtherScopeWipe", FormatDuration(selfWipe, zh))
-                : Text(player, "OtherScopeTotal", FormatDuration(selfTotal, zh));
+                ? Text(player, "OtherScopeWipe", FormatDuration(selfWipe, activeLang))
+                : Text(player, "OtherScopeTotal", FormatDuration(selfTotal, activeLang));
             Label(ui, win, leftMine, 13, 34, 556, 560, 36, UiTitle);
             Label(ui, win, rightOther, 12, 600, 556, 346, 36, UiGoldText, TextAnchor.MiddleRight);
         }
@@ -2350,7 +2462,15 @@ namespace Oxide.Plugins
             }
 
             string language = lang.GetLanguage(userIdString) ?? "en";
-            return language.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? "zh-CN" : "en";
+            if (language.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+            {
+                return "zh-CN";
+            }
+            if (language.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+            {
+                return "ru";
+            }
+            return "en";
         }
 
         private string Message(string key, string language)

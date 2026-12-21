@@ -326,13 +326,29 @@ namespace Oxide.Plugins
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
-        }
 
-        private bool IsChinese(BasePlayer player)
-        {
-            if (player == null) return false;
-            string code = lang.GetLanguage(player.UserIDString);
-            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            var ru = new Dictionary<string, string>
+            {
+                ["OpenAnnounce"] = "<color=#F28C52>[Министерство мира]</color> На Сфере обнаружены незарегистрированные ящики. Коснитесь внутреннего ящика, чтобы возглавить умиротворение; без заявки сектор закроется через 50 мин.",
+                ["Claimed"] = "<color=#F28C52>[Министерство мира]</color> Авангард на позиции: сбейте патрульный вертолёт, затем зачистите врагов на куполе.",
+                ["HeliDown"] = "<color=#F28C52>[Министерство мира]</color> Патрульный вертолёт сбит! На вершине высадились {0} обычных и {1} тяжёлых бойцов; ящики с обломков открыты.",
+                ["Cleared"] = "<color=#F28C52>[Министерство мира]</color> На Сфере восстановлен абсолютный мир! Внутренний и верхние ящики открыты — через 20 мин Служба санитарии зачистит объект.",
+                ["LootWarn"] = "<color=#F28C52>[Министерство мира]</color> Служба санитарии уберёт оставшиеся ящики на Сфере через 2 мин.",
+                ["EndCleared"] = "<color=#F28C52>[Министерство мира]</color> Все припасы Сферы переданы лояльным гражданам. Операция завершена.",
+                ["EndTimedOut"] = "<color=#F28C52>[Министерство мира]</color> Время сбора на Сфере истекло; невостребованные припасы конфискованы.",
+                ["EndCancelled"] = "<color=#F28C52>[Министерство мира]</color> Сектор Сферы досрочно опечатан; оставшиеся припасы изъяты.",
+                ["HudPrefix"] = "Сфера | ",
+                ["HudClosed"] = "Закрыто",
+                ["HudWaiting"] = "Свободна {0}",
+                ["HudHeli"] = "Вертолёт · ост. 1{0}",
+                ["HudScientists"] = "Учёные · ост. {0}{1}",
+                ["HudSettling"] = "Разблокировка...",
+                ["HudLooting"] = "Лут {0}",
+                ["HudEnded"] = "Завершено",
+                ["HudAbsentTimer"] = " · Уход {0}",
+                ["HudAbsentPaused"] = " · В зоне"
+            };
+            lang.RegisterMessages(ru, this, "ru");
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)

@@ -407,18 +407,43 @@ namespace Oxide.Plugins
             ["Interrupted"] = "锻造中断，物品与扣款记录已保住，请联系管理员。"
         };
 
+        private static readonly Dictionary<string, string> DefaultRu = new Dictionary<string, string>
+        {
+            ["Title"] = "Ковка оружия",
+            ["MultSuffix"] = "{0}x",
+            ["NoGun"] = "В инвентаре нет M249",
+            ["MaxReached"] = "Макс. ({0}x)",
+            ["Coins"] = "{0} Котокоинов",
+            ["UpgradeButton"] = "Выковать",
+            ["Forging"] = "Ковка...",
+            ["NotEnoughGuns"] = "Недостаточно обычных M249.",
+            ["NotEnoughCoins"] = "Недостаточно Котокоинов.",
+            ["EconomyBusy"] = "Экономика занята. Попробуйте чуть позже.",
+            ["QueueBusy"] = "Кузница занята. Попробуйте чуть позже.",
+            ["NeedReturnSpace"] = "Освободите место в инвентаре для возврата обвесов и патронов.",
+            ["BalanceChanged"] = "Баланс изменился. Откройте кузницу заново.",
+            ["PaymentFailed"] = "Оплата не прошла. Попробуйте ещё раз.",
+            ["NotFinished"] = "Ковка не завершена. Откройте верстак заново.",
+            ["Interrupted"] = "Ковка прервана; предметы и записи сохранены. Свяжитесь с администрацией."
+        };
+
         protected override void LoadDefaultMessages()
         {
             lang.RegisterMessages(DefaultEn, this, "en");
             lang.RegisterMessages(DefaultZh, this, "zh-CN");
             lang.RegisterMessages(DefaultZh, this, "zh");
+            lang.RegisterMessages(DefaultRu, this, "ru");
         }
 
-        private bool IsChinese(BasePlayer p)
+        private Dictionary<string, string> DefaultMessagesFor(BasePlayer p)
         {
-            if (p == null || lang == null) return false;
-            string code = lang.GetLanguage(p.UserIDString);
-            return !string.IsNullOrEmpty(code) && code.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            string code = p != null && lang != null ? lang.GetLanguage(p.UserIDString) : null;
+            if (!string.IsNullOrEmpty(code))
+            {
+                if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return DefaultZh;
+                if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return DefaultRu;
+            }
+            return DefaultEn;
         }
 
         private string Msg(BasePlayer p, string key, params object[] args)
@@ -426,8 +451,7 @@ namespace Oxide.Plugins
             string fmt = lang != null ? lang.GetMessage(key, this, p?.UserIDString) : null;
             if (string.IsNullOrEmpty(fmt) || fmt == key)
             {
-                bool zh = IsChinese(p);
-                (zh ? DefaultZh : DefaultEn).TryGetValue(key, out fmt);
+                DefaultMessagesFor(p).TryGetValue(key, out fmt);
                 if (string.IsNullOrEmpty(fmt)) fmt = key;
             }
             return args == null || args.Length == 0 ? fmt : string.Format(CultureInfo.InvariantCulture, fmt, args);
