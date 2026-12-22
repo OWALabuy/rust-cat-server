@@ -82,7 +82,7 @@
     "shutter"
   ],
   "Additional Bases For This Difficulty": {
-    "kitty_nightmare_01": [
+    "kitty_nightmare_v2_01": [
       {
         "Option": "stability",
         "Value": "false"
@@ -96,7 +96,7 @@
         "Value": "1.0"
       }
     ],
-    "kitty_nightmare_02": [
+    "kitty_nightmare_v2_02": [
       {
         "Option": "stability",
         "Value": "false"
@@ -373,20 +373,20 @@
       "Disable All Prefab Loot Spawns": true,
       "Call OnCorpsePopulate Hook (some plugins require this)": false
     },
-    "Amount Of Murderers To Spawn": 0,
-    "Minimum Amount Of Murderers To Spawn": 0,
+    "Amount Of Murderers To Spawn": 4,
+    "Minimum Amount Of Murderers To Spawn": 4,
     "Spawn Random Amount Of Murderers": false,
-    "Amount Of Scientists To Spawn": 12,
-    "Minimum Amount Of Scientists To Spawn": 12,
+    "Amount Of Scientists To Spawn": 16,
+    "Minimum Amount Of Scientists To Spawn": 16,
     "Spawn Random Amount Of Scientists": false,
     "Allow Npcs To Leave Dome When Attacking": false,
     "Allow Npcs To Shoot Players Outside Of The Dome": false,
-    "Aggression Range": 90.0,
+    "Aggression Range": 95.0,
     "Block Damage Outside To Npcs When Not Allowed To Leave Dome": true,
     "Block Damage Outside Of The Dome To Npcs Inside": false,
     "Despawn Inventory On Death": true,
-    "Health For Murderers (100 min, 5000 max)": 150.0,
-    "Health For Scientists (100 min, 5000 max)": 450.0,
+    "Health For Murderers (100 min, 5000 max)": 450.0,
+    "Health For Scientists (100 min, 5000 max)": 550.0,
     "Kill Underwater Npcs": true,
     "Player Traps And Turrets Ignore Npcs": false,
     "Event Traps And Turrets Ignore Npcs": true,
@@ -454,8 +454,8 @@
     "Wait To Power On Until Event Starts": false,
     "Minimum Damage Modifier": 1.0,
     "Maximum Damage Modifier": 1.0,
-    "Start Health": 1500.0,
-    "Sight Range": 40.0,
+    "Start Health": 1800.0,
+    "Sight Range": 42.0,
     "Double Sight Range When Shot": false,
     "Set Hostile (False = Do Not Set Any Mode)": true,
     "Requires Power Source": false,

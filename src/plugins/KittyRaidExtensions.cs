@@ -145,9 +145,9 @@ namespace Oxide.Plugins
             {
                 ["easy"] = new PoolConfig { DisplayName = "简单", Price = 50, Radius = 50f, LootTable = "easy", MarkerColor = "00AA00", Templates = new List<string> { "kitty_easy_01" } },
                 ["normal"] = new PoolConfig { DisplayName = "普通", Price = 150, Radius = 60f, LootTable = "normal", MarkerColor = "FFD700", Templates = new List<string> { "kitty_medium_01" } },
-                ["hard"] = new PoolConfig { DisplayName = "困难", Price = 350, Radius = 75f, LootTable = "hard", MarkerColor = "D62828", Templates = new List<string> { "kitty_hard_01", "kitty_hard_02" } },
-                ["expert"] = new PoolConfig { DisplayName = "专家", Price = 650, Radius = 85f, LootTable = "expert", MarkerColor = "9B59B6", Templates = new List<string> { "kitty_expert_01", "kitty_expert_02" } },
-                ["nightmare"] = new PoolConfig { DisplayName = "噩梦", Price = 1000, Radius = 95f, LootTable = "nightmare", MarkerColor = "7B1113", Templates = new List<string> { "kitty_nightmare_01", "kitty_nightmare_02" } }
+                ["hard"] = new PoolConfig { DisplayName = "困难", Price = 350, Radius = 75f, LootTable = "hard", MarkerColor = "D62828", Templates = new List<string> { "kitty_expert_01", "kitty_expert_02" } },
+                ["expert"] = new PoolConfig { DisplayName = "专家", Price = 650, Radius = 85f, LootTable = "expert", MarkerColor = "9B59B6", Templates = new List<string> { "kitty_nightmare_01", "kitty_nightmare_02" } },
+                ["nightmare"] = new PoolConfig { DisplayName = "噩梦", Price = 1000, Radius = 95f, LootTable = "nightmare", MarkerColor = "7B1113", Templates = new List<string> { "kitty_nightmare_v2_01", "kitty_nightmare_v2_02" } }
             };
         }
 

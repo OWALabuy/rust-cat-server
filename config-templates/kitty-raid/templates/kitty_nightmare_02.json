@@ -5018,7 +5018,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "0.000000",
+        "y": "3.141593",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5035,7 +5035,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "3.141593",
+        "y": "0.000000",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5052,7 +5052,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "1.570796",
+        "y": "4.712389",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5069,7 +5069,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "4.712389",
+        "y": "1.570796",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5086,7 +5086,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "1.570796",
+        "y": "4.712389",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5103,7 +5103,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "4.712389",
+        "y": "1.570796",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5120,7 +5120,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "0.000000",
+        "y": "3.141593",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5137,7 +5137,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "3.141593",
+        "y": "0.000000",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5154,7 +5154,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "0.000000",
+        "y": "3.141593",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5171,7 +5171,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "3.141593",
+        "y": "0.000000",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5188,7 +5188,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "1.570796",
+        "y": "4.712389",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5205,7 +5205,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "4.712389",
+        "y": "1.570796",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5222,7 +5222,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "1.570796",
+        "y": "4.712389",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5239,7 +5239,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "4.712389",
+        "y": "1.570796",
         "z": "0"
       },
       "prefabname": "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab",
@@ -5256,7 +5256,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "0.000000",
+        "y": "3.141593",
         "z": "0"
       },
       "prefabname": "assets/prefabs/npc/flame turret/flameturret.deployed.prefab",
@@ -5273,7 +5273,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "0.000000",
+        "y": "3.141593",
         "z": "0"
       },
       "prefabname": "assets/prefabs/npc/flame turret/flameturret.deployed.prefab",
@@ -5290,7 +5290,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "3.141593",
+        "y": "0.000000",
         "z": "0"
       },
       "prefabname": "assets/prefabs/npc/flame turret/flameturret.deployed.prefab",
@@ -5307,7 +5307,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "3.141593",
+        "y": "0.000000",
         "z": "0"
       },
       "prefabname": "assets/prefabs/npc/flame turret/flameturret.deployed.prefab",
@@ -5324,7 +5324,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "1.570796",
+        "y": "4.712389",
         "z": "0"
       },
       "prefabname": "assets/prefabs/npc/flame turret/flameturret.deployed.prefab",
@@ -5341,7 +5341,7 @@
       },
       "rot": {
         "x": "0",
-        "y": "4.712389",
+        "y": "1.570796",
         "z": "0"
       },
       "prefabname": "assets/prefabs/npc/flame turret/flameturret.deployed.prefab",

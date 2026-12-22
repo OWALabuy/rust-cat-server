@@ -1,6 +1,6 @@
 {
-  "TotalSlotsMin": 165,
-  "TotalSlotsMax": 195,
+  "TotalSlotsMin": 190,
+  "TotalSlotsMax": 225,
   "CupboardSlots": 6,
   "FurnaceSlots": 3,
   "FridgeSlots": 3,
@@ -1118,90 +1118,90 @@
   "Explosives": [
     {
       "shortname": "explosive.timed",
+      "amountMin": 22,
+      "amount": 32,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "explosive.timed",
+      "amountMin": 22,
+      "amount": 32,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "explosive.timed",
+      "amountMin": 20,
+      "amount": 32,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rocket.basic",
       "amountMin": 16,
       "amount": 24,
       "probability": 1.0,
       "stacksize": -1
     },
     {
-      "shortname": "explosive.timed",
+      "shortname": "ammo.rocket.basic",
       "amountMin": 16,
       "amount": 24,
       "probability": 1.0,
       "stacksize": -1
     },
     {
-      "shortname": "explosive.timed",
-      "amountMin": 14,
-      "amount": 20,
+      "shortname": "ammo.rocket.basic",
+      "amountMin": 16,
+      "amount": 24,
       "probability": 1.0,
       "stacksize": -1
     },
     {
       "shortname": "ammo.rocket.basic",
-      "amountMin": 12,
-      "amount": 18,
+      "amountMin": 16,
+      "amount": 24,
       "probability": 1.0,
       "stacksize": -1
     },
     {
       "shortname": "ammo.rocket.basic",
-      "amountMin": 12,
-      "amount": 18,
-      "probability": 1.0,
-      "stacksize": -1
-    },
-    {
-      "shortname": "ammo.rocket.basic",
-      "amountMin": 12,
-      "amount": 18,
-      "probability": 1.0,
-      "stacksize": -1
-    },
-    {
-      "shortname": "ammo.rocket.basic",
-      "amountMin": 10,
-      "amount": 16,
-      "probability": 1.0,
-      "stacksize": -1
-    },
-    {
-      "shortname": "ammo.rocket.basic",
-      "amountMin": 10,
-      "amount": 16,
+      "amountMin": 16,
+      "amount": 24,
       "probability": 1.0,
       "stacksize": -1
     },
     {
       "shortname": "ammo.rocket.hv",
-      "amountMin": 12,
-      "amount": 20,
+      "amountMin": 16,
+      "amount": 24,
       "probability": 1.0,
       "stacksize": -1
     },
     {
       "shortname": "ammo.rifle.explosive",
-      "amountMin": 384,
-      "amount": 512,
+      "amountMin": 448,
+      "amount": 576,
       "probability": 1.0,
       "stacksize": -1
     },
     {
       "shortname": "ammo.rifle.explosive",
-      "amountMin": 384,
-      "amount": 512,
+      "amountMin": 448,
+      "amount": 576,
       "probability": 1.0,
       "stacksize": -1
     },
     {
       "shortname": "explosives",
-      "amountMin": 60,
-      "amount": 90,
+      "amountMin": 90,
+      "amount": 140,
       "probability": 1.0,
       "stacksize": -1
     }
   ],
-  "GuaranteedBoxSlots": 8,
+  "GuaranteedBoxSlots": 10,
   "GuaranteedBox": [
     {
       "shortname": "lmg.m249",
@@ -1218,44 +1218,58 @@
       "stacksize": -1
     },
     {
+      "shortname": "m16a2",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
       "shortname": "metal.refined",
-      "amountMin": 150,
-      "amount": 220,
+      "amountMin": 250,
+      "amount": 350,
       "probability": 1.0,
       "stacksize": -1
     },
     {
       "shortname": "techparts",
-      "amountMin": 24,
-      "amount": 36,
+      "amountMin": 30,
+      "amount": 45,
       "probability": 1.0,
       "stacksize": -1
     },
     {
       "shortname": "sulfur.ore",
-      "amountMin": 7000,
-      "amount": 10000,
+      "amountMin": 10000,
+      "amount": 14000,
       "probability": 1.0,
       "stacksize": -1
     },
     {
       "shortname": "sulfur",
-      "amountMin": 8000,
-      "amount": 12000,
+      "amountMin": 12000,
+      "amount": 16000,
       "probability": 1.0,
       "stacksize": -1
     },
     {
       "shortname": "gunpowder",
-      "amountMin": 4000,
-      "amount": 6000,
+      "amountMin": 6000,
+      "amount": 9000,
       "probability": 1.0,
       "stacksize": -1
     },
     {
       "shortname": "diesel_barrel",
-      "amountMin": 10,
-      "amount": 14,
+      "amountMin": 16,
+      "amount": 22,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "keycard_red",
+      "amountMin": 2,
+      "amount": 3,
       "probability": 1.0,
       "stacksize": -1
     }

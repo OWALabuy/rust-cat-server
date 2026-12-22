@@ -53,8 +53,10 @@
 
 2026-10-07 熟肉扩充：三档冰箱食物池均加入全部 12 种非人类熟肉：熟鸡肉、熟鱼、熟猪肉、熟熊肉、熟大型猫科肉、熟鳄鱼肉、熟鹿肉、熟马肉、熟蛇肉、熟狼肉、熟牛肉、熟羊肉。保留玉米、南瓜、豆子罐头、金枪鱼罐头，共 16 种食物等权随机抽取；每个冰箱仍抽 3 种不同食物，每种数量简单 8–12、中等 12–20、困难 20–30。没有冰箱不投放食物；茶仍按原有独立限额投放。排除人肉、生肉、烧焦肉、变质肉。
 
-## 专家与噩梦档（5 档全齐）
+## 专家与噩梦档（5 档全齐 · 阶梯强化版）
 
-- 新增 4 座零重叠原版装甲堡垒模板：`templates/kitty_expert_01.json`、`templates/kitty_expert_02.json`、`templates/kitty_nightmare_01.json`、`templates/kitty_nightmare_02.json`（对应 `carbon/data/copypaste/`），专家含 2 座 SAM 防空导弹（75m 射程、免供电无限弹），噩梦含 3 座 SAM 防空导弹。
-- 新增对应 `RaidableBases` Profile：`profiles/kitty_expert.json`（8 名 350 血科学家，7–8 自动炮塔）与 `profiles/kitty_nightmare.json`（12 名 450 血科学家，10–12 自动炮塔）。
-- 新增战利品表：`loot/expert.json`（120–145 格，门票 650 猫币）与 `loot/nightmare.json`（165–195 格，门票 1000 猫币，必出 M249/L96/高金与海量爆炸物）；`Public.Counts` 为 5 档（`easy`/`normal`/`hard`/`expert`/`nightmare`）野外各常驻 1 座。
+- 模板梯队全面升格且全部喷子/火焰陷阱枪口已 180° 校准正对门框与通道：
+  - 困难（`hard`）：使用原专家模板 `templates/kitty_expert_01..02.json`（含 2 SAM 防空）。
+  - 专家（`expert`）：使用原噩梦模板 `templates/kitty_nightmare_01..02.json`（含 3 SAM 防空），配 `profiles/kitty_expert.json`（10 名 380 血科学家 + 2 名 300 血狂徒，1300 血自动炮塔）与 `loot/expert.json`（135–160 格，门票 650 猫币）。
+  - 噩梦（`nightmare`）：全新 2 座全高金（HQM）双层防溅射超级要塞 `templates/kitty_nightmare_v2_01..02.json`（18 大木箱、18 交叉火力自动炮塔、4 SAM 防空、20 正向/天花板倒挂喷子陷阱、8 火焰炮塔），配 `profiles/kitty_nightmare.json`（16 名 550 血科学家 + 4 名 450 血冲脸狂徒，1800 血自动炮塔）与 `loot/nightmare.json`（190–225 格，门票 1000 猫币，必出 M249/L96/M16A2/高金/16–22 桶柴油与海量 C4/火箭弹）。
+- `Public.Counts` 为 5 档（`easy`/`normal`/`hard`/`expert`/`nightmare`）野外各常驻 1 座。

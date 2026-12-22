@@ -34,8 +34,8 @@
       "LootTable": "hard",
       "MarkerColor": "D62828",
       "Templates": [
-        "kitty_hard_01",
-        "kitty_hard_02"
+        "kitty_expert_01",
+        "kitty_expert_02"
       ]
     },
     "expert": {
@@ -45,8 +45,8 @@
       "LootTable": "expert",
       "MarkerColor": "9B59B6",
       "Templates": [
-        "kitty_expert_01",
-        "kitty_expert_02"
+        "kitty_nightmare_01",
+        "kitty_nightmare_02"
       ]
     },
     "nightmare": {
@@ -56,8 +56,8 @@
       "LootTable": "nightmare",
       "MarkerColor": "7B1113",
       "Templates": [
-        "kitty_nightmare_01",
-        "kitty_nightmare_02"
+        "kitty_nightmare_v2_01",
+        "kitty_nightmare_v2_02"
       ]
     }
   },
