@@ -17,6 +17,7 @@
 | 经验与三大部技能树 | [experience-skills.md](systems/experience-skills.md) | `CatExperience` 跨档 60 级账户（1:1 猫币日限换经验、双处方药免扣）与 `CatSkillTree` 三分支 18 技能树（清档自动免费全洗） |
 | 猫币特权执照局 | [privileges.md](systems/privileges.md) | `CatPrivileges`（`/vip`）：单档租用与跨档永久买断（支持同档补差价），含火箭筒 2–5 连发、`/rec`、`/rep`、秒搓、载具免油、2/3 页背包、传送升级、全屋工作台、非植物家装免电照明与尊贵爵位 |
 | 装备与生产成长 | [progression.md](systems/progression.md) | `M249Forge` 十档锻造、`FurnaceProgression` 27 档炉具升级、`PlantLink` 同层种植联动 |
+| 胜利广场 · 大猫凝视碑 | [victory-plaza.md](systems/victory-plaza.md) | `VictoryPlaza`：跨档自动落成原创粗野主义方尖碑与零依赖大猫海报、碑前专属弗兰肯斯坦献花台（单花 15 / 三花各 20，每日共享 3 次，附带经验与全服礼炮通报） |
 | 日常与 QoL | [daily-and-qol.md](systems/daily-and-qol.md) | 签到抽奖与限时活动、菜单转账、随身飞机、领地柜批量、清档称号、园区语录/死因播报与极客终端、猜数字、跳夜、夜晚 5 倍、公共水电 |
 
 ---
@@ -28,7 +29,6 @@
 | 未来玩法 | [roaming-bosses.md](ideas/roaming-bosses.md) | 野外常驻近战首领（已定核心技能与血量，待定奖池与调度）与动物首领 |
 | 未来玩法 | [dungeon.md](ideas/dungeon.md) | 搜打撤 + 轻肉鸽地下城：友爱部思想感化基地与最深处「101 号猫窝」终极密室（禁传送、本局战利品死亡掉落） |
 | 未来玩法 | [backlog-ideas.md](ideas/backlog-ideas.md) | 权限商店、农业订单、显卡挖矿、NPC 靶场、小丑牌、永久生命、离线维护等轻提案 |
-| 未来玩法 | [big-cat-monument.md](ideas/big-cat-monument.md) | 胜利广场 · 大猫凝视碑（跨档原创零下载纪念碑、三原版花自愿忠诚核验抽奖） |
 | 文案素材 | [copy-library.md](ideas/copy-library.md) | 小猫咪 PVE 反差梗、药品主题句与宣传原句库 |
 | 运维手册 | [server-setup.md](ops/server-setup.md) | 基础第三方插件、权限基线、4250 地图与每日重启配置 |
 | 运维手册 | [wipe-guide.md](ops/wipe-guide.md) | 双周清图（保留蓝图）操作步骤、数据保留清单与跨档隔离要点 |
@@ -47,4 +47,4 @@
 
 ### 下一批待定案新玩法（按成熟度排序）
 1. **野外常驻首领**（[roaming-bosses.md](ideas/roaming-bosses.md)）：近战首领核心机制已定，优先拍板技能轮转优先级与完整奖池，再进入开发。
-2. **胜利广场 · 大猫凝视碑 / 农业订单 / 显卡挖矿 / 搜打撤地下城**（[big-cat-monument.md](ideas/big-cat-monument.md)、[backlog-ideas.md](ideas/backlog-ideas.md)、[dungeon.md](ideas/dungeon.md)）：按服主节奏逐项立项。
+2. **农业订单 / 显卡挖矿 / 搜打撤地下城**（[backlog-ideas.md](ideas/backlog-ideas.md)、[dungeon.md](ideas/dungeon.md)）：按服主节奏逐项立项。

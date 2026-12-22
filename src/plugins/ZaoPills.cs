@@ -2595,6 +2595,22 @@ namespace Oxide.Plugins
             return amount > 0 && amount <= limit ? CreateCustomItem(MineralPowderItemId, amount) : null;
         }
 
+        [HookMethod("ZaoPills_CreateItem")]
+        private Item ZaoPills_CreateItem(string itemId, int amount, BasePlayer owner = null)
+        {
+            if (!ready || !configValid || string.IsNullOrWhiteSpace(itemId) || amount <= 0) return null;
+            int limit = GetStackLimit(itemId);
+            if (limit <= 0 || amount > limit) return null;
+            return CreateCustomItem(itemId, amount, owner);
+        }
+
+        [HookMethod("ZaoPills_GetDisplayName")]
+        private string ZaoPills_GetDisplayName(string itemId, string playerId)
+        {
+            if (!ready || !configValid || string.IsNullOrWhiteSpace(itemId)) return null;
+            return ItemDisplayName(playerId, itemId);
+        }
+
         private string ShopMedicineId(string shortname, ulong skin)
         {
             if (!ready || !configValid || skin == 0 || !customSkins.Contains(skin)) return null;
