@@ -1,0 +1,1335 @@
+{
+  "TotalSlotsMin": 165,
+  "TotalSlotsMax": 195,
+  "CupboardSlots": 6,
+  "FurnaceSlots": 3,
+  "FridgeSlots": 3,
+  "LockerSlots": 3,
+  "ExplosiveSlots": 12,
+  "Box": [
+    {
+      "shortname": "scrap",
+      "amountMin": 630,
+      "amount": 1050,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "cloth",
+      "amountMin": 840,
+      "amount": 1365,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "gears",
+      "amountMin": 25,
+      "amount": 42,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "techparts",
+      "amountMin": 17,
+      "amount": 29,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metal.refined",
+      "amountMin": 94,
+      "amount": 158,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metalspring",
+      "amountMin": 25,
+      "amount": 42,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metalpipe",
+      "amountMin": 29,
+      "amount": 50,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "sheetmetal",
+      "amountMin": 25,
+      "amount": 42,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "gunpowder",
+      "amountMin": 2520,
+      "amount": 3780,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "sulfur",
+      "amountMin": 3150,
+      "amount": 4830,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "crude.oil",
+      "amountMin": 735,
+      "amount": 1050,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "lowgradefuel",
+      "amountMin": 1260,
+      "amount": 2100,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rifle",
+      "amountMin": 420,
+      "amount": 630,
+      "probability": 0.26996625,
+      "stacksize": -1
+    },
+    {
+      "shortname": "syringe.medical",
+      "amountMin": 38,
+      "amount": 63,
+      "probability": 0.22497188,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metal.fragments",
+      "amountMin": 4200,
+      "amount": 6720,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "wood",
+      "amountMin": 8400,
+      "amount": 13650,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.lr300",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "smg.mp5",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "largemedkit",
+      "amountMin": 13,
+      "amount": 21,
+      "probability": 0.26996625,
+      "stacksize": -1
+    },
+    {
+      "shortname": "explosives",
+      "amountMin": 21,
+      "amount": 42,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "charcoal",
+      "amountMin": 12600,
+      "amount": 18900,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "leather",
+      "amountMin": 630,
+      "amount": 1050,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "fat.animal",
+      "amountMin": 630,
+      "amount": 1050,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "hq.metal.ore",
+      "amountMin": 147,
+      "amount": 231,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "riflebody",
+      "amountMin": 15,
+      "amount": 25,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "smgbody",
+      "amountMin": 15,
+      "amount": 25,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "semibody",
+      "amountMin": 19,
+      "amount": 32,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "sewingkit",
+      "amountMin": 32,
+      "amount": 50,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "tarp",
+      "amountMin": 25,
+      "amount": 42,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metalblade",
+      "amountMin": 32,
+      "amount": 50,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "roadsigns",
+      "amountMin": 25,
+      "amount": 42,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "cctv.camera",
+      "amountMin": 6,
+      "amount": 10,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "targeting.computer",
+      "amountMin": 6,
+      "amount": 10,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "fuse",
+      "amountMin": 8,
+      "amount": 15,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "pistol.revolver",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "pistol.semiauto",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "pistol.python",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "pistol.m92",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "smg.2",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "smg.thompson",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.semiauto",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.ak",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.m39",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.bolt",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.l96",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.10123735,
+      "stacksize": -1
+    },
+    {
+      "shortname": "shotgun.pump",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "shotgun.spas12",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "hmlmg",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.10123735,
+      "stacksize": -1
+    },
+    {
+      "shortname": "lmg.m249",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.10123735,
+      "stacksize": -1
+    },
+    {
+      "shortname": "weapon.mod.holosight",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "weapon.mod.8x.scope",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "weapon.mod.small.scope",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "weapon.mod.extendedmags",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "weapon.mod.silencer",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "weapon.mod.lasersight",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "weapon.mod.flashlight",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "hazmatsuit",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "roadsign.jacket",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "roadsign.kilt",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metal.facemask",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metal.plate.torso",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "tactical.gloves",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "largebackpack",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "nightvisiongoggles",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "parachute",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "diving.tank",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "diving.mask",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "diving.fins",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "diving.wetsuit",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.13498313,
+      "stacksize": -1
+    },
+    {
+      "shortname": "furnace.large",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "electric.furnace",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "small.oil.refinery",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "mixingtable",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "research.table",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "workbench2",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "workbench3",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.10123735,
+      "stacksize": -1
+    },
+    {
+      "shortname": "industrial.conveyor",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "storageadaptor",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "industrial.splitter",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "industrial.combiner",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "industrial.crafter",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.10123735,
+      "stacksize": -1
+    },
+    {
+      "shortname": "electric.solarpanel.large",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "electric.battery.rechargable.medium",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "electric.battery.rechargable.large",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "generator.wind.scrap",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.10123735,
+      "stacksize": -1
+    },
+    {
+      "shortname": "electrical.branch",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "smart.switch",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "wall.frame.garagedoor",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "door.hinged.toptier",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "floor.ladder.hatch",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "vending.machine",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "fridge",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "water.barrel",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.14623172,
+      "stacksize": -1
+    },
+    {
+      "shortname": "jackhammer",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "chainsaw",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "icepick.salvaged",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "axe.salvaged",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.1799775,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.pistol",
+      "amountMin": 420,
+      "amount": 630,
+      "probability": 0.26996625,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rifle.hv",
+      "amountMin": 269,
+      "amount": 403,
+      "probability": 0.26996625,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rifle.incendiary",
+      "amountMin": 202,
+      "amount": 336,
+      "probability": 0.26996625,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.shotgun.slug",
+      "amountMin": 101,
+      "amount": 134,
+      "probability": 0.26996625,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.shotgun.fire",
+      "amountMin": 76,
+      "amount": 101,
+      "probability": 0.26996625,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rocket.hv",
+      "amountMin": 8,
+      "amount": 13,
+      "probability": 0.26996625,
+      "stacksize": -1
+    },
+    {
+      "shortname": "grenade.f1",
+      "amountMin": 17,
+      "amount": 25,
+      "probability": 0.26996625,
+      "stacksize": -1
+    },
+    {
+      "shortname": "grenade.molotov",
+      "amountMin": 8,
+      "amount": 15,
+      "probability": 0.26996625,
+      "stacksize": -1
+    },
+    {
+      "shortname": "lmg.m249",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.25,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.l96",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.25,
+      "stacksize": -1
+    },
+    {
+      "shortname": "m16a2",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.25,
+      "stacksize": -1
+    },
+    {
+      "shortname": "minigun",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.2,
+      "stacksize": -1
+    },
+    {
+      "shortname": "multiplegrenadelauncher",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.2,
+      "stacksize": -1
+    },
+    {
+      "shortname": "keycard_red",
+      "amountMin": 1,
+      "amount": 2,
+      "probability": 0.45,
+      "stacksize": -1
+    },
+    {
+      "shortname": "heavy.plate.helmet",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.28,
+      "stacksize": -1
+    },
+    {
+      "shortname": "heavy.plate.jacket",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.28,
+      "stacksize": -1
+    },
+    {
+      "shortname": "heavy.plate.pants",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.28,
+      "stacksize": -1
+    }
+  ],
+  "Cupboard": [
+    {
+      "shortname": "wood",
+      "amountMin": 17600,
+      "amount": 22000,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "stones",
+      "amountMin": 17600,
+      "amount": 22000,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metal.fragments",
+      "amountMin": 7700,
+      "amount": 11000,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metal.refined",
+      "amountMin": 176,
+      "amount": 264,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "crude.oil",
+      "amountMin": 1100,
+      "amount": 1760,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "lowgradefuel",
+      "amountMin": 1980,
+      "amount": 3080,
+      "probability": 1,
+      "stacksize": -1
+    }
+  ],
+  "Furnace": [
+    {
+      "shortname": "wood",
+      "amountMin": 4840,
+      "amount": 7040,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metal.ore",
+      "amountMin": 6600,
+      "amount": 9900,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "sulfur.ore",
+      "amountMin": 5500,
+      "amount": 8360,
+      "probability": 1,
+      "stacksize": -1
+    }
+  ],
+  "Fridge": [
+    {
+      "shortname": "corn",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "pumpkin",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "chicken.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "fish.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "meat.pork.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "can.beans",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "can.tuna",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "bearmeat.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "bigcatmeat.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "crocodilemeat.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "deermeat.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "horsemeat.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "snakemeat.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "wolfmeat.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "beefmeat.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "muttonmeat.cooked",
+      "amountMin": 20,
+      "amount": 30,
+      "probability": 1,
+      "stacksize": -1
+    }
+  ],
+  "Locker": [
+    {
+      "shortname": "hazmatsuit",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "roadsign.jacket",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "roadsign.kilt",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "jacket",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "hoodie",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "pants",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "shoes.boots",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "roadsign.gloves",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metal.facemask",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metal.plate.torso",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "tactical.gloves",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "nightvisiongoggles",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "smg.thompson",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.4,
+      "stacksize": -1
+    },
+    {
+      "shortname": "smg.mp5",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.4,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.ak",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.4,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.lr300",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.4,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.bolt",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.4,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.m39",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 0.4,
+      "stacksize": -1
+    }
+  ],
+  "Explosives": [
+    {
+      "shortname": "explosive.timed",
+      "amountMin": 16,
+      "amount": 24,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "explosive.timed",
+      "amountMin": 16,
+      "amount": 24,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "explosive.timed",
+      "amountMin": 14,
+      "amount": 20,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rocket.basic",
+      "amountMin": 12,
+      "amount": 18,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rocket.basic",
+      "amountMin": 12,
+      "amount": 18,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rocket.basic",
+      "amountMin": 12,
+      "amount": 18,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rocket.basic",
+      "amountMin": 10,
+      "amount": 16,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rocket.basic",
+      "amountMin": 10,
+      "amount": 16,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rocket.hv",
+      "amountMin": 12,
+      "amount": 20,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rifle.explosive",
+      "amountMin": 384,
+      "amount": 512,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "ammo.rifle.explosive",
+      "amountMin": 384,
+      "amount": 512,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "explosives",
+      "amountMin": 60,
+      "amount": 90,
+      "probability": 1.0,
+      "stacksize": -1
+    }
+  ],
+  "GuaranteedBoxSlots": 8,
+  "GuaranteedBox": [
+    {
+      "shortname": "lmg.m249",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "rifle.l96",
+      "amountMin": 1,
+      "amount": 1,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "metal.refined",
+      "amountMin": 150,
+      "amount": 220,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "techparts",
+      "amountMin": 24,
+      "amount": 36,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "sulfur.ore",
+      "amountMin": 7000,
+      "amount": 10000,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "sulfur",
+      "amountMin": 8000,
+      "amount": 12000,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "gunpowder",
+      "amountMin": 4000,
+      "amount": 6000,
+      "probability": 1.0,
+      "stacksize": -1
+    },
+    {
+      "shortname": "diesel_barrel",
+      "amountMin": 10,
+      "amount": 14,
+      "probability": 1.0,
+      "stacksize": -1
+    }
+  ],
+  "Tea": [
+    {
+      "shortname": "oretea.advanced",
+      "amountMin": 1,
+      "amount": 2,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "woodtea.advanced",
+      "amountMin": 1,
+      "amount": 2,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "scraptea.advanced",
+      "amountMin": 1,
+      "amount": 2,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "maxhealthtea.advanced",
+      "amountMin": 1,
+      "amount": 2,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "healingtea.advanced",
+      "amountMin": 1,
+      "amount": 2,
+      "probability": 1,
+      "stacksize": -1
+    },
+    {
+      "shortname": "oretea.pure",
+      "amountMin": 1,
+      "amount": 2,
+      "probability": 0.35,
+      "stacksize": -1
+    },
+    {
+      "shortname": "woodtea.pure",
+      "amountMin": 1,
+      "amount": 2,
+      "probability": 0.35,
+      "stacksize": -1
+    },
+    {
+      "shortname": "scraptea.pure",
+      "amountMin": 1,
+      "amount": 2,
+      "probability": 0.35,
+      "stacksize": -1
+    },
+    {
+      "shortname": "maxhealthtea.pure",
+      "amountMin": 1,
+      "amount": 2,
+      "probability": 0.35,
+      "stacksize": -1
+    },
+    {
+      "shortname": "healingtea.pure",
+      "amountMin": 1,
+      "amount": 2,
+      "probability": 0.35,
+      "stacksize": -1
+    }
+  ]
+}

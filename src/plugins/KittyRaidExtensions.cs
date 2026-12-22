@@ -69,7 +69,9 @@ namespace Oxide.Plugins
             {
                 ["easy"] = 1,
                 ["normal"] = 1,
-                ["hard"] = 1
+                ["hard"] = 1,
+                ["expert"] = 1,
+                ["nightmare"] = 1
             };
             public int RefillMinSeconds = 300;
             public int RefillMaxSeconds = 600;
@@ -143,7 +145,9 @@ namespace Oxide.Plugins
             {
                 ["easy"] = new PoolConfig { DisplayName = "简单", Price = 50, Radius = 50f, LootTable = "easy", MarkerColor = "00AA00", Templates = new List<string> { "kitty_easy_01" } },
                 ["normal"] = new PoolConfig { DisplayName = "普通", Price = 150, Radius = 60f, LootTable = "normal", MarkerColor = "FFD700", Templates = new List<string> { "kitty_medium_01" } },
-                ["hard"] = new PoolConfig { DisplayName = "困难", Price = 350, Radius = 75f, LootTable = "hard", MarkerColor = "D62828", Templates = new List<string> { "kitty_hard_01", "kitty_hard_02" } }
+                ["hard"] = new PoolConfig { DisplayName = "困难", Price = 350, Radius = 75f, LootTable = "hard", MarkerColor = "D62828", Templates = new List<string> { "kitty_hard_01", "kitty_hard_02" } },
+                ["expert"] = new PoolConfig { DisplayName = "专家", Price = 650, Radius = 85f, LootTable = "expert", MarkerColor = "9B59B6", Templates = new List<string> { "kitty_expert_01", "kitty_expert_02" } },
+                ["nightmare"] = new PoolConfig { DisplayName = "噩梦", Price = 1000, Radius = 95f, LootTable = "nightmare", MarkerColor = "7B1113", Templates = new List<string> { "kitty_nightmare_01", "kitty_nightmare_02" } }
             };
         }
 
@@ -247,6 +251,8 @@ namespace Oxide.Plugins
                 ["Tier.easy"] = "Easy",
                 ["Tier.normal"] = "Normal",
                 ["Tier.hard"] = "Hard",
+                ["Tier.expert"] = "Expert",
+                ["Tier.nightmare"] = "Nightmare",
                 ["RefundReasonIncomplete"] = "spawn incomplete or server restart",
                 ["RefundReasonTimeout"] = "spawn timed out",
                 ["RefundReasonUnload"] = "plugin unloaded or reloaded"
@@ -287,6 +293,8 @@ namespace Oxide.Plugins
                 ["Tier.easy"] = "简单",
                 ["Tier.normal"] = "普通",
                 ["Tier.hard"] = "困难",
+                ["Tier.expert"] = "专家",
+                ["Tier.nightmare"] = "噩梦",
                 ["RefundReasonIncomplete"] = "生成未完成或服务器重启",
                 ["RefundReasonTimeout"] = "生成超时",
                 ["RefundReasonUnload"] = "扩展卸载或重载"
@@ -329,6 +337,8 @@ namespace Oxide.Plugins
                 ["Tier.easy"] = "Лёгкий",
                 ["Tier.normal"] = "Обычный",
                 ["Tier.hard"] = "Сложный",
+                ["Tier.expert"] = "Эксперт",
+                ["Tier.nightmare"] = "Кошмар",
                 ["RefundReasonIncomplete"] = "подготовка прервалась или сервер перезапустился",
                 ["RefundReasonTimeout"] = "истекло время ожидания",
                 ["RefundReasonUnload"] = "система рейдов остановлена или перезапущена"
@@ -1576,6 +1586,8 @@ namespace Oxide.Plugins
                 case "easy": return "Easy";
                 case "normal": return "Medium";
                 case "hard": return "Hard";
+                case "expert": return "Expert";
+                case "nightmare": return "Nightmare";
                 default: return poolKey;
             }
         }

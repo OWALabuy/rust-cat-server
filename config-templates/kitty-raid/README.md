@@ -52,3 +52,9 @@
 2026-10-04 柴油调整：困难 `GuaranteedBox` 每场固定抽取柴油 5–6 桶，保底条目数改为 5；普通 `Box` 随机池移除柴油，防止重复超量，困难随机候选现为 105 项。总出货区间仍为 92–108 格。简单/中等仍在普通随机池单次出 2–4/4–7 桶，无整场柴油保底。专家/噩梦拟每场 12–18/22–28 桶，见已确认策划，尚未部署。
 
 2026-10-07 熟肉扩充：三档冰箱食物池均加入全部 12 种非人类熟肉：熟鸡肉、熟鱼、熟猪肉、熟熊肉、熟大型猫科肉、熟鳄鱼肉、熟鹿肉、熟马肉、熟蛇肉、熟狼肉、熟牛肉、熟羊肉。保留玉米、南瓜、豆子罐头、金枪鱼罐头，共 16 种食物等权随机抽取；每个冰箱仍抽 3 种不同食物，每种数量简单 8–12、中等 12–20、困难 20–30。没有冰箱不投放食物；茶仍按原有独立限额投放。排除人肉、生肉、烧焦肉、变质肉。
+
+## 专家与噩梦档（5 档全齐）
+
+- 新增 4 座零重叠原版装甲堡垒模板：`templates/kitty_expert_01.json`、`templates/kitty_expert_02.json`、`templates/kitty_nightmare_01.json`、`templates/kitty_nightmare_02.json`（对应 `carbon/data/copypaste/`），专家含 2 座 SAM 防空导弹（75m 射程、免供电无限弹），噩梦含 3 座 SAM 防空导弹。
+- 新增对应 `RaidableBases` Profile：`profiles/kitty_expert.json`（8 名 350 血科学家，7–8 自动炮塔）与 `profiles/kitty_nightmare.json`（12 名 450 血科学家，10–12 自动炮塔）。
+- 新增战利品表：`loot/expert.json`（120–145 格，门票 650 猫币）与 `loot/nightmare.json`（165–195 格，门票 1000 猫币，必出 M249/L96/高金与海量爆炸物）；`Public.Counts` 为 5 档（`easy`/`normal`/`hard`/`expert`/`nightmare`）野外各常驻 1 座。

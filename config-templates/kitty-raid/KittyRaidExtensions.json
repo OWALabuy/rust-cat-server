@@ -1,7 +1,7 @@
 {
   "Enabled": true,
   "IncludeTeamAtPurchase": true,
-  "MaxConcurrent": 3,
+  "MaxConcurrent": 5,
   "CooldownSeconds": 900,
   "SpawnTimeoutSeconds": 300,
   "MaxRaidMinutes": 60,
@@ -37,6 +37,28 @@
         "kitty_hard_01",
         "kitty_hard_02"
       ]
+    },
+    "expert": {
+      "DisplayName": "专家",
+      "Price": 650,
+      "Radius": 85,
+      "LootTable": "expert",
+      "MarkerColor": "9B59B6",
+      "Templates": [
+        "kitty_expert_01",
+        "kitty_expert_02"
+      ]
+    },
+    "nightmare": {
+      "DisplayName": "噩梦",
+      "Price": 1000,
+      "Radius": 95,
+      "LootTable": "nightmare",
+      "MarkerColor": "7B1113",
+      "Templates": [
+        "kitty_nightmare_01",
+        "kitty_nightmare_02"
+      ]
     }
   },
   "Public": {
@@ -44,7 +66,9 @@
     "Counts": {
       "easy": 1,
       "normal": 1,
-      "hard": 1
+      "hard": 1,
+      "expert": 1,
+      "nightmare": 1
     },
     "RefillMinSeconds": 300,
     "RefillMaxSeconds": 600,

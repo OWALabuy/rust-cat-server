@@ -295,10 +295,28 @@
       "MaxPerPlayer": 380
     },
     "raid.nightmare": {
-      "SoloXp": 500,
+      "SoloXp": 620,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 380,
+      "MaxPerPlayer": 680
+    },
+    "raid.public.expert": {
+      "SoloXp": 400,
       "TeamPoolScale": 1.5,
-      "MinPerPlayer": 300,
-      "MaxPerPlayer": 520
+      "MinPerPlayer": 240,
+      "MaxPerPlayer": 430
+    },
+    "raid.public.nightmare": {
+      "SoloXp": 560,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 340,
+      "MaxPerPlayer": 600
+    },
+    "raid.expert": {
+      "SoloXp": 440,
+      "TeamPoolScale": 1.5,
+      "MinPerPlayer": 270,
+      "MaxPerPlayer": 480
     }
   },
   "CoinExchange": {
