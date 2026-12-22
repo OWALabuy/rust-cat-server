@@ -1,7 +1,7 @@
 {
   "Allow player tank signals": false,
   "Maximum simultaneous challenges": 4,
-  "Cooldown seconds per player per tier": 900,
+  "Cooldown seconds per player per tier": 300,
   "Challenge lifetime seconds": 3600,
   "Seconds without team in area": 300,
   "Tank crates per difficulty": {
