@@ -233,8 +233,8 @@ namespace Oxide.Plugins
                 new PrivilegeItemConfig { Id = PrivVehicleNoFuel, Tab = "portable", WipePrice = 600, PermPrice = 2400, BroadcastOnPermanent = true },
 
                 // Home & Logistics
-                new PrivilegeItemConfig { Id = PrivBackpack2, Tab = "home", WipePrice = 600, PermPrice = 2400, GrantPermission = "backpacks.use.96", BroadcastOnPermanent = true },
-                new PrivilegeItemConfig { Id = PrivBackpack3, Tab = "home", PrereqId = PrivBackpack2, WipePrice = 1200, PermPrice = 4800, GrantPermission = "backpacks.use.144", BroadcastOnPermanent = true },
+                new PrivilegeItemConfig { Id = PrivBackpack2, Tab = "home", WipePrice = 600, PermPrice = 2400, GrantPermission = "backpacks.size.96", BroadcastOnPermanent = true },
+                new PrivilegeItemConfig { Id = PrivBackpack3, Tab = "home", PrereqId = PrivBackpack2, WipePrice = 1200, PermPrice = 4800, GrantPermission = "backpacks.size.144", BroadcastOnPermanent = true },
                 new PrivilegeItemConfig { Id = PrivHome1, Tab = "home", WipePrice = 400, PermPrice = 1600, GrantPermission = "nteleportation.vip1", BroadcastOnPermanent = true },
                 new PrivilegeItemConfig { Id = PrivHome2, Tab = "home", PrereqId = PrivHome1, WipePrice = 900, PermPrice = 3600, GrantPermission = "nteleportation.vip2", BroadcastOnPermanent = true },
                 new PrivilegeItemConfig { Id = PrivBuildingWb, Tab = "home", WipePrice = 500, PermPrice = 2000, BroadcastOnPermanent = true },
