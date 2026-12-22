@@ -63,6 +63,7 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin CatExperience;
         [PluginReference] private Plugin CatSkillTree;
         [PluginReference] private Plugin CatPrivileges;
+        [PluginReference] private Plugin CatOrders;
 
         private PluginConfig settings;
         private StoreData data;
@@ -107,6 +108,7 @@ namespace Oxide.Plugins
             public bool Experience = true;
             public bool SkillTree = true;
             public bool Privileges = true;
+            public bool Orders = true;
         }
 
         private sealed class TransferRecord
@@ -199,6 +201,7 @@ namespace Oxide.Plugins
                 ["ErrXp"] = "Experience dossier unavailable.",
                 ["ErrSkill"] = "Skill tree unavailable.",
                 ["ErrVip"] = "Privilege shop unavailable.",
+                ["ErrOrders"] = "Agricultural orders unavailable.",
                 ["ErrBackpack"] = "Backpacks unavailable.",
                 ["ErrTeleport"] = "Teleport unavailable.",
                 ["ErrTransfer"] = "Transfers unavailable.",
@@ -229,6 +232,7 @@ namespace Oxide.Plugins
                 ["HudOff"] = "HUD:OFF",
                 ["ColShop"] = "SHOP & STORAGE",
                 ["BtnShop"] = "Open Shop  /shop",
+                ["BtnOrders"] = "Farm Orders & Box  /order",
                 ["BtnDaily"] = "Daily",
                 ["BtnKits"] = "Kits",
                 ["BtnEventsCount"] = "Event Gifts  ({0})",
@@ -310,6 +314,7 @@ namespace Oxide.Plugins
                 ["ErrXp"] = "经验档案暂不可用。",
                 ["ErrSkill"] = "技能树暂不可用。",
                 ["ErrVip"] = "特权商店暂不可用。",
+                ["ErrOrders"] = "农牧收购暂不可用。",
                 ["ErrBackpack"] = "背包系统暂不可用。",
                 ["ErrTeleport"] = "传送系统暂不可用。",
                 ["ErrTransfer"] = "转账功能暂不可用。",
@@ -340,6 +345,7 @@ namespace Oxide.Plugins
                 ["HudOff"] = "时钟:关",
                 ["ColShop"] = "商店与物资",
                 ["BtnShop"] = "园区商店  /shop",
+                ["BtnOrders"] = "农牧订单与盲盒  /order",
                 ["BtnDaily"] = "每日打卡",
                 ["BtnKits"] = "入门礼包",
                 ["BtnEventsCount"] = "活动礼包  ({0} 可领)",
@@ -423,6 +429,7 @@ namespace Oxide.Plugins
                 ["ErrXp"] = "Досье жителя недоступно.",
                 ["ErrSkill"] = "Дерево навыков недоступно.",
                 ["ErrVip"] = "Магазин привилегий недоступен.",
+                ["ErrOrders"] = "Сельхоззаказы недоступны.",
                 ["ErrBackpack"] = "Рюкзак недоступен.",
                 ["ErrTeleport"] = "Телепорт недоступен.",
                 ["ErrTransfer"] = "Переводы недоступны.",
@@ -453,6 +460,7 @@ namespace Oxide.Plugins
                 ["HudOff"] = "Часы: выкл.",
                 ["ColShop"] = "МАГАЗИН И СКЛАД",
                 ["BtnShop"] = "Магазин  /shop",
+                ["BtnOrders"] = "Заказы и столовая  /order",
                 ["BtnDaily"] = "Отметка",
                 ["BtnKits"] = "Наборы",
                 ["BtnEventsCount"] = "Подарки  (доступно: {0})",
@@ -1012,6 +1020,15 @@ namespace Oxide.Plugins
                         return;
                     }
                     session.SetNotice("ErrVip");
+                    break;
+                case "orders":
+                    if (settings.Orders && CatOrders != null && CatOrders.IsLoaded)
+                    {
+                        CloseMenu(player);
+                        CatOrders.Call("OpenOrderPanel", player);
+                        return;
+                    }
+                    session.SetNotice("ErrOrders");
                     break;
                 case "backpack":
                     if (settings.Backpack && Backpacks != null && Backpacks.IsLoaded)
@@ -1585,19 +1602,22 @@ namespace Oxide.Plugins
             AddText(ui, win, Msg(player, "ColShop"), 12, c1 + 14, 156, 230, 22, TextAnchor.MiddleLeft, ColorTitle);
             AddBox(ui, win, ColorLine, c1 + 14, 182, 230, 1);
 
-            AddBtn(ui, win, Msg(player, "BtnShop"), cmd + "shop", c1 + 14, 196, 230, 44, ColorGreen, ColorGreenText, 14);
-            AddBtn(ui, win, Msg(player, "BtnDaily"), cmd + "daily", c1 + 14, 250, 111, 40, ColorBtn, ColorTitle, 13);
-            AddBtn(ui, win, Msg(player, "BtnKits"), cmd + "kits", c1 + 133, 250, 111, 40, ColorBtn, ColorTitle, 13);
+            AddBtn(ui, win, Msg(player, "BtnShop"), cmd + "shop", c1 + 14, 196, 230, 38, ColorGreen, ColorGreenText, 13);
+            bool ordersReady = settings.Orders && CatOrders != null && CatOrders.IsLoaded;
+            AddBtn(ui, win, Msg(player, "BtnOrders"), cmd + "orders", c1 + 14, 242, 230, 38,
+                ordersReady ? ColorGold : ColorBtnMuted, ordersReady ? ColorGoldText : ColorMuted, 13);
+            AddBtn(ui, win, Msg(player, "BtnDaily"), cmd + "daily", c1 + 14, 288, 111, 36, ColorBtn, ColorTitle, 13);
+            AddBtn(ui, win, Msg(player, "BtnKits"), cmd + "kits", c1 + 133, 288, 111, 36, ColorBtn, ColorTitle, 13);
 
             int giftCount = settings.EventGift && DailyRewards != null && DailyRewards.IsLoaded && DailyRewards.Call("GetEventGiftCount", player) is int gc ? gc : 0;
             string evLabel = giftCount > 0 ? Msg(player, "BtnEventsCount", giftCount) : Msg(player, "BtnEvents");
-            AddBtn(ui, win, evLabel, cmd + "events", c1 + 14, 300, 230, 40, giftCount > 0 ? ColorRed : ColorBtn, giftCount > 0 ? ColorRedText : ColorTitle, 13);
+            AddBtn(ui, win, evLabel, cmd + "events", c1 + 14, 332, 230, 36, giftCount > 0 ? ColorRed : ColorBtn, giftCount > 0 ? ColorRedText : ColorTitle, 13);
 
             bool bpReady = settings.Backpack && Backpacks != null && Backpacks.IsLoaded;
-            AddBtn(ui, win, Msg(player, "BtnBackpack"), cmd + "backpack", c1 + 14, 350, 230, 44,
+            AddBtn(ui, win, Msg(player, "BtnBackpack"), cmd + "backpack", c1 + 14, 376, 230, 38,
                 bpReady ? ColorBtn : ColorBtnMuted, bpReady ? ColorTitle : ColorMuted, 13);
             AddText(ui, win, Msg(player, "KeepLootHint"),
-                11, c1 + 14, 410, 230, 44, TextAnchor.MiddleLeft, ColorMuted);
+                11, c1 + 14, 422, 230, 40, TextAnchor.MiddleLeft, ColorMuted);
 
             // Column 2: Teleport & Personal Flight
             int c2 = 291;

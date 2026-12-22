@@ -45,7 +45,7 @@
    等待日志出现 `Server startup complete` 与 `SteamServer Connected` 后，通过 RCON 逐项核查：
    - `serverinfo`、`c.plugins`（确认 0 failed）
    - `eventcore.status`、`wipetitles.status`、`oilrig.status`、`dome.inspect`
-   - `armoredtrain.status`、`convoyevent.status`、`recycling.status`、`zao.status`、`furnaceprogression.status`、`catexp.status`、`catskill.status`、`catvip.status`、`vp.status`
+   - `armoredtrain.status`、`convoyevent.status`、`recycling.status`、`zao.status`、`furnaceprogression.status`、`catexp.status`、`catskill.status`、`catvip.status`、`vp.status`、`catorders.status`
    - 若 `FurnaceProgression` 报 `World changed` 安全停机提示，重载一次使其绑定新档。
 6. **恢复每日重启定时器**：
    ```bash

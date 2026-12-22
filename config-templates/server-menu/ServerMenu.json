@@ -21,5 +21,6 @@
   "Teleport": true,
   "Experience": true,
   "SkillTree": true,
-  "Privileges": true
+  "Privileges": true,
+  "Orders": true
 }

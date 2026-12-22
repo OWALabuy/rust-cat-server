@@ -1,0 +1,1381 @@
+{
+  "Enabled": true,
+  "Daily shared order limit across all 3 tiers": 20,
+  "Daily free rerolls": 5,
+  "Paid reroll cost in CatCoins after free rerolls": 1.0,
+  "Daily reset UTC offset hours": 8,
+  "Daily reset local hour (0-23)": 5,
+  "Leftover blind box price in CatCoins": 1.0,
+  "Leftover blind box daily limit": 1,
+  "Heartburn hydration penalty amount": 25.0,
+  "Heartburn minimum remaining hydration": 10.0,
+  "Order tier definitions (starter, standard, special)": [
+    {
+      "Key": "starter",
+      "MinRequirements": 2,
+      "MaxRequirements": 2,
+      "PriceMultiplier": 2.0,
+      "FlatCoinBonus": 5.0,
+      "XpReward": 25,
+      "SurpriseChance": 0.2,
+      "AllowedCategories": [
+        "crop",
+        "meat"
+      ],
+      "RequiredFirstCategories": [
+        "crop"
+      ],
+      "SurprisePool": [
+        {
+          "Id": "s_basic_pill",
+          "Weight": 55,
+          "Coins": 0.0,
+          "Items": [
+            {
+              "Kind": "zao",
+              "Shortname": "",
+              "ZaoItemId": "",
+              "RandomZaoItemIds": [
+                "night_vision.q1",
+                "night_vision.q2",
+                "blue_small.q1",
+                "blue_small.q2",
+                "sleep_bag.q1",
+                "huazi.q1"
+              ],
+              "TierKey": "",
+              "Amount": 1
+            }
+          ],
+          "NameZh": "基础吃枣药丸 x1",
+          "NameEn": "Basic Zao Pill x1",
+          "NameRu": "Базовая пилюля Цзао x1"
+        },
+        {
+          "Id": "s_scrap",
+          "Weight": 25,
+          "Coins": 0.0,
+          "Items": [
+            {
+              "Kind": "vanilla",
+              "Shortname": "scrap",
+              "ZaoItemId": "",
+              "RandomZaoItemIds": [],
+              "TierKey": "",
+              "Amount": 150
+            }
+          ],
+          "NameZh": "废料 x150",
+          "NameEn": "Scrap x150",
+          "NameRu": "Металлолом x150"
+        },
+        {
+          "Id": "s_syringe",
+          "Weight": 20,
+          "Coins": 0.0,
+          "Items": [
+            {
+              "Kind": "vanilla",
+              "Shortname": "syringe.medical",
+              "ZaoItemId": "",
+              "RandomZaoItemIds": [],
+              "TierKey": "",
+              "Amount": 6
+            }
+          ],
+          "NameZh": "医疗针 x6",
+          "NameEn": "Medical Syringe x6",
+          "NameRu": "Медшприц x6"
+        }
+      ]
+    },
+    {
+      "Key": "standard",
+      "MinRequirements": 2,
+      "MaxRequirements": 3,
+      "PriceMultiplier": 2.2,
+      "FlatCoinBonus": 8.0,
+      "XpReward": 45,
+      "SurpriseChance": 0.3,
+      "AllowedCategories": [
+        "crop",
+        "ranch",
+        "meat"
+      ],
+      "RequiredFirstCategories": [
+        "ranch",
+        "meat"
+      ],
+      "SurprisePool": [
+        {
+          "Id": "m_mid_pill",
+          "Weight": 60,
+          "Coins": 0.0,
+          "Items": [
+            {
+              "Kind": "zao",
+              "Shortname": "",
+              "ZaoItemId": "",
+              "RandomZaoItemIds": [
+                "blue_mid.q1",
+                "blue_mid.q2",
+                "durability.q1",
+                "durability.q2",
+                "huazi.q2",
+                "night_vision.q3"
+              ],
+              "TierKey": "",
+              "Amount": 1
+            }
+          ],
+          "NameZh": "中阶吃枣药丸 x1",
+          "NameEn": "Mid-Tier Zao Pill x1",
+          "NameRu": "Средняя пилюля Цзао x1"
+        },
+        {
+          "Id": "m_scrap",
+          "Weight": 20,
+          "Coins": 0.0,
+          "Items": [
+            {
+              "Kind": "vanilla",
+              "Shortname": "scrap",
+              "ZaoItemId": "",
+              "RandomZaoItemIds": [],
+              "TierKey": "",
+              "Amount": 300
+            }
+          ],
+          "NameZh": "废料 x300",
+          "NameEn": "Scrap x300",
+          "NameRu": "Металлолом x300"
+        },
+        {
+          "Id": "m_hqm",
+          "Weight": 20,
+          "Coins": 0.0,
+          "Items": [
+            {
+              "Kind": "vanilla",
+              "Shortname": "metal.refined",
+              "ZaoItemId": "",
+              "RandomZaoItemIds": [],
+              "TierKey": "",
+              "Amount": 30
+            }
+          ],
+          "NameZh": "高品质金属 x30",
+          "NameEn": "HQM x30",
+          "NameRu": "МВК x30"
+        }
+      ]
+    },
+    {
+      "Key": "special",
+      "MinRequirements": 2,
+      "MaxRequirements": 3,
+      "PriceMultiplier": 2.5,
+      "FlatCoinBonus": 12.0,
+      "XpReward": 75,
+      "SurpriseChance": 0.45,
+      "AllowedCategories": [
+        "pie",
+        "tea",
+        "ranch",
+        "crop"
+      ],
+      "RequiredFirstCategories": [
+        "pie",
+        "tea"
+      ],
+      "SurprisePool": [
+        {
+          "Id": "sp_high_pill",
+          "Weight": 55,
+          "Coins": 0.0,
+          "Items": [
+            {
+              "Kind": "zao",
+              "Shortname": "",
+              "ZaoItemId": "",
+              "RandomZaoItemIds": [
+                "blue_large.q1",
+                "blue_mid.q3",
+                "durability.q2",
+                "durability.q3",
+                "huazi.q2",
+                "huazi.q3"
+              ],
+              "TierKey": "",
+              "Amount": 1
+            }
+          ],
+          "NameZh": "高阶吃枣药丸 x1",
+          "NameEn": "High-Tier Zao Pill x1",
+          "NameRu": "Высшая пилюля Цзао x1"
+        },
+        {
+          "Id": "sp_catalyst",
+          "Weight": 35,
+          "Coins": 0.0,
+          "Items": [
+            {
+              "Kind": "zao",
+              "Shortname": "",
+              "ZaoItemId": "neural_catalyst",
+              "RandomZaoItemIds": [],
+              "TierKey": "",
+              "Amount": 1
+            }
+          ],
+          "NameZh": "神经催化剂 x1",
+          "NameEn": "Neural Catalyst x1",
+          "NameRu": "Нейрокатализатор x1"
+        },
+        {
+          "Id": "sp_easy_heli",
+          "Weight": 5,
+          "Coins": 0.0,
+          "Items": [
+            {
+              "Kind": "heli_signal",
+              "Shortname": "",
+              "ZaoItemId": "",
+              "RandomZaoItemIds": [],
+              "TierKey": "easy",
+              "Amount": 1
+            }
+          ],
+          "NameZh": "简单武直信号烟 x1",
+          "NameEn": "Easy Heli Signal x1",
+          "NameRu": "Сигнал вертолета (Легкий) x1"
+        },
+        {
+          "Id": "sp_easy_tank",
+          "Weight": 5,
+          "Coins": 0.0,
+          "Items": [
+            {
+              "Kind": "tank_signal",
+              "Shortname": "",
+              "ZaoItemId": "",
+              "RandomZaoItemIds": [],
+              "TierKey": "easy",
+              "Amount": 1
+            }
+          ],
+          "NameZh": "简单坦克信号烟 x1",
+          "NameEn": "Easy Tank Signal x1",
+          "NameRu": "Сигнал танка (Легкий) x1"
+        }
+      ]
+    }
+  ],
+  "Daily milestone raffle thresholds (orders completed)": [
+    5,
+    10,
+    15,
+    20
+  ],
+  "Standard milestone raffle pool (5 / 10 / 15 orders)": [
+    {
+      "Id": "ms_coins_40",
+      "Weight": 25,
+      "Coins": 40.0,
+      "Items": [],
+      "NameZh": "40 猫币",
+      "NameEn": "40 CatCoins",
+      "NameRu": "40 Котокоинов"
+    },
+    {
+      "Id": "ms_mid_pill",
+      "Weight": 28,
+      "Coins": 0.0,
+      "Items": [
+        {
+          "Kind": "zao",
+          "Shortname": "",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [
+            "blue_mid.q2",
+            "blue_mid.q3",
+            "durability.q2",
+            "huazi.q2",
+            "night_vision.q3"
+          ],
+          "TierKey": "",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "中阶吃枣药丸 x1",
+      "NameEn": "Mid-Tier Zao Pill x1",
+      "NameRu": "Средняя пилюля Цзао x1"
+    },
+    {
+      "Id": "ms_catalyst",
+      "Weight": 20,
+      "Coins": 0.0,
+      "Items": [
+        {
+          "Kind": "zao",
+          "Shortname": "",
+          "ZaoItemId": "neural_catalyst",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "神经催化剂 x1",
+      "NameEn": "Neural Catalyst x1",
+      "NameRu": "Нейрокатализатор x1"
+    },
+    {
+      "Id": "ms_redcard",
+      "Weight": 12,
+      "Coins": 0.0,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "keycard_red",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "红卡 x1",
+      "NameEn": "Red Keycard x1",
+      "NameRu": "Красная карта x1"
+    },
+    {
+      "Id": "ms_hqm",
+      "Weight": 9,
+      "Coins": 0.0,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "metal.refined",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 50
+        }
+      ],
+      "NameZh": "高品质金属 x50",
+      "NameEn": "HQM x50",
+      "NameRu": "МВК x50"
+    },
+    {
+      "Id": "ms_easy_signal",
+      "Weight": 6,
+      "Coins": 0.0,
+      "Items": [
+        {
+          "Kind": "heli_signal",
+          "Shortname": "",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "easy",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "简单武直信号烟 x1",
+      "NameEn": "Easy Heli Signal x1",
+      "NameRu": "Сигнал вертолета (Легкий) x1"
+    }
+  ],
+  "Full-attendance milestone raffle pool (final threshold, e.g. 20 orders)": [
+    {
+      "Id": "fm_coins_100",
+      "Weight": 25,
+      "Coins": 100.0,
+      "Items": [],
+      "NameZh": "100 猫币",
+      "NameEn": "100 CatCoins",
+      "NameRu": "100 Котокоинов"
+    },
+    {
+      "Id": "fm_high_pill",
+      "Weight": 30,
+      "Coins": 0.0,
+      "Items": [
+        {
+          "Kind": "zao",
+          "Shortname": "",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [
+            "blue_large.q1",
+            "blue_large.q2",
+            "durability.q3",
+            "huazi.q3"
+          ],
+          "TierKey": "",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "高阶吃枣药丸 x1",
+      "NameEn": "High-Tier Zao Pill x1",
+      "NameRu": "Высшая пилюля Цзао x1"
+    },
+    {
+      "Id": "fm_catalyst_2",
+      "Weight": 22,
+      "Coins": 30.0,
+      "Items": [
+        {
+          "Kind": "zao",
+          "Shortname": "",
+          "ZaoItemId": "neural_catalyst",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 2
+        }
+      ],
+      "NameZh": "神经催化剂 x2 + 30 猫币",
+      "NameEn": "Neural Catalyst x2 + 30 CatCoins",
+      "NameRu": "Нейрокатализатор x2 + 30 Котокоинов"
+    },
+    {
+      "Id": "fm_med_heli",
+      "Weight": 10,
+      "Coins": 0.0,
+      "Items": [
+        {
+          "Kind": "heli_signal",
+          "Shortname": "",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "medium",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "中等武直信号烟 x1",
+      "NameEn": "Medium Heli Signal x1",
+      "NameRu": "Сигнал вертолета (Средний) x1"
+    },
+    {
+      "Id": "fm_med_tank",
+      "Weight": 10,
+      "Coins": 0.0,
+      "Items": [
+        {
+          "Kind": "tank_signal",
+          "Shortname": "",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "medium",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "中等坦克信号烟 x1",
+      "NameEn": "Medium Tank Signal x1",
+      "NameRu": "Сигнал танка (Средний) x1"
+    },
+    {
+      "Id": "fm_hard_heli",
+      "Weight": 3,
+      "Coins": 0.0,
+      "Items": [
+        {
+          "Kind": "heli_signal",
+          "Shortname": "",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "hard",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "困难武直信号烟 x1",
+      "NameEn": "Hard Heli Signal x1",
+      "NameRu": "Сигнал вертолета (Сложный) x1"
+    }
+  ],
+  "Leftover blind box reward pool": [
+    {
+      "Id": "lb_chicken",
+      "Tier": "normal",
+      "Weight": 15,
+      "Heartburn": false,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "chicken.cooked",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 4
+        }
+      ],
+      "NameZh": "食堂剩烤鸡肉 x4",
+      "NameEn": "Leftover Roast Chicken x4",
+      "NameRu": "Остатки жареной курицы x4"
+    },
+    {
+      "Id": "lb_beef",
+      "Tier": "normal",
+      "Weight": 15,
+      "Heartburn": false,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "beefmeat.cooked",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 4
+        }
+      ],
+      "NameZh": "食堂剩烤牛肉 x4",
+      "NameEn": "Leftover Roast Beef x4",
+      "NameRu": "Остатки жареной говядины x4"
+    },
+    {
+      "Id": "lb_bread",
+      "Tier": "normal",
+      "Weight": 15,
+      "Heartburn": false,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "bread.loaf",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 2
+        },
+        {
+          "Kind": "vanilla",
+          "Shortname": "apple",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 3
+        }
+      ],
+      "NameZh": "打烊面包 x2 + 苹果 x3",
+      "NameEn": "Closing Bread x2 + Apple x3",
+      "NameRu": "Хлеб x2 + Яблоки x3"
+    },
+    {
+      "Id": "lb_cans",
+      "Tier": "normal",
+      "Weight": 15,
+      "Heartburn": false,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "can.tuna",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 2
+        },
+        {
+          "Kind": "vanilla",
+          "Shortname": "can.beans",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 2
+        }
+      ],
+      "NameZh": "临期金枪鱼罐头 x2 + 豆罐头 x2",
+      "NameEn": "Canned Tuna x2 + Beans x2",
+      "NameRu": "Консервы тунец x2 + фасоль x2"
+    },
+    {
+      "Id": "lb_pie_pumpkin",
+      "Tier": "generous",
+      "Weight": 8,
+      "Heartburn": false,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "pie.pumpkin",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "阿姨多给的南瓜派 x1",
+      "NameEn": "Extra Pumpkin Pie x1",
+      "NameRu": "Лишний тыквенный пирог x1"
+    },
+    {
+      "Id": "lb_pie_chicken",
+      "Tier": "generous",
+      "Weight": 7,
+      "Heartburn": false,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "pie.chicken",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "阿姨多给的鸡肉派 x1",
+      "NameEn": "Extra Chicken Pie x1",
+      "NameRu": "Лишний куриный пирог x1"
+    },
+    {
+      "Id": "lb_tea_hp",
+      "Tier": "generous",
+      "Weight": 7,
+      "Heartburn": false,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "maxhealthtea",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "食堂保温壶生命茶 x1",
+      "NameEn": "Basic Max Health Tea x1",
+      "NameRu": "Базовый чай здоровья x1"
+    },
+    {
+      "Id": "lb_heartburn_meat",
+      "Tier": "heartburn",
+      "Weight": 6,
+      "Heartburn": true,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "meat.pork.burned",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 2
+        }
+      ],
+      "NameZh": "略烧心隔夜烤肉盒饭 x2",
+      "NameEn": "Suspicious Overnight Roast Box x2",
+      "NameRu": "Подозрительный вчерашний ужин x2"
+    },
+    {
+      "Id": "lb_heartburn_pickle",
+      "Tier": "heartburn",
+      "Weight": 4,
+      "Heartburn": true,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "jar.pickle",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 2
+        }
+      ],
+      "NameZh": "齁咸隔夜腌黄瓜盒饭 x2",
+      "NameEn": "Over-Salted Overnight Pickles x2",
+      "NameRu": "Пересоленные вчерашние огурцы x2"
+    },
+    {
+      "Id": "lb_rich_pie",
+      "Tier": "jackpot",
+      "Weight": 3,
+      "Heartburn": false,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "pie.hunters.rich",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "厨师长私藏豪华猎人派 x1",
+      "NameEn": "Chef's Rich Hunters Pie x1",
+      "NameRu": "Фирменный сытный охотничий пирог x1"
+    },
+    {
+      "Id": "lb_pure_tea",
+      "Tier": "jackpot",
+      "Weight": 3,
+      "Heartburn": false,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "maxhealthtea.pure",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "厨师长私藏纯净生命茶 x1",
+      "NameEn": "Chef's Pure Max Health Tea x1",
+      "NameRu": "Чистый чай здоровья от шефа x1"
+    },
+    {
+      "Id": "lb_mystery_pill",
+      "Tier": "jackpot",
+      "Weight": 2,
+      "Heartburn": false,
+      "Items": [
+        {
+          "Kind": "vanilla",
+          "Shortname": "pie.apple",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [],
+          "TierKey": "",
+          "Amount": 1
+        },
+        {
+          "Kind": "zao",
+          "Shortname": "",
+          "ZaoItemId": "",
+          "RandomZaoItemIds": [
+            "blue_small.q2",
+            "night_vision.q2",
+            "huazi.q1",
+            "sleep_bag.q2"
+          ],
+          "TierKey": "",
+          "Amount": 1
+        }
+      ],
+      "NameZh": "苹果派 x1 + 饭盒底压着的神秘药丸 x1",
+      "NameEn": "Apple Pie x1 + Mystery Pill Under the Tray x1",
+      "NameRu": "Яблочный пирог x1 + Загадочная пилюля со дна подноса x1"
+    }
+  ],
+  "Agricultural item catalog (base sell prices & quantity ranges)": [
+    {
+      "Shortname": "corn",
+      "Category": "crop",
+      "BaseSellPrice": 0.08,
+      "StarterMin": 30,
+      "StarterMax": 55,
+      "StandardMin": 45,
+      "StandardMax": 80,
+      "SpecialMin": 40,
+      "SpecialMax": 70,
+      "AllowStarterSolo": true,
+      "NameZh": "玉米",
+      "NameEn": "Corn",
+      "NameRu": "Кукуруза"
+    },
+    {
+      "Shortname": "potato",
+      "Category": "crop",
+      "BaseSellPrice": 0.05,
+      "StarterMin": 35,
+      "StarterMax": 65,
+      "StandardMin": 50,
+      "StandardMax": 90,
+      "SpecialMin": 45,
+      "SpecialMax": 80,
+      "AllowStarterSolo": true,
+      "NameZh": "土豆",
+      "NameEn": "Potato",
+      "NameRu": "Картофель"
+    },
+    {
+      "Shortname": "wheat",
+      "Category": "crop",
+      "BaseSellPrice": 0.1,
+      "StarterMin": 25,
+      "StarterMax": 50,
+      "StandardMin": 40,
+      "StandardMax": 70,
+      "SpecialMin": 35,
+      "SpecialMax": 65,
+      "AllowStarterSolo": true,
+      "NameZh": "小麦",
+      "NameEn": "Wheat",
+      "NameRu": "Пшеница"
+    },
+    {
+      "Shortname": "pumpkin",
+      "Category": "crop",
+      "BaseSellPrice": 0.15,
+      "StarterMin": 20,
+      "StarterMax": 35,
+      "StandardMin": 30,
+      "StandardMax": 55,
+      "SpecialMin": 30,
+      "SpecialMax": 50,
+      "AllowStarterSolo": false,
+      "NameZh": "南瓜",
+      "NameEn": "Pumpkin",
+      "NameRu": "Тыква"
+    },
+    {
+      "Shortname": "mushroom",
+      "Category": "crop",
+      "BaseSellPrice": 0.1,
+      "StarterMin": 15,
+      "StarterMax": 30,
+      "StandardMin": 20,
+      "StandardMax": 40,
+      "SpecialMin": 0,
+      "SpecialMax": 0,
+      "AllowStarterSolo": true,
+      "NameZh": "蘑菇",
+      "NameEn": "Mushroom",
+      "NameRu": "Гриб"
+    },
+    {
+      "Shortname": "red.berry",
+      "Category": "crop",
+      "BaseSellPrice": 0.15,
+      "StarterMin": 15,
+      "StarterMax": 30,
+      "StandardMin": 25,
+      "StandardMax": 45,
+      "SpecialMin": 20,
+      "SpecialMax": 40,
+      "AllowStarterSolo": true,
+      "NameZh": "红浆果",
+      "NameEn": "Red Berry",
+      "NameRu": "Красная ягода"
+    },
+    {
+      "Shortname": "yellow.berry",
+      "Category": "crop",
+      "BaseSellPrice": 0.15,
+      "StarterMin": 15,
+      "StarterMax": 30,
+      "StandardMin": 25,
+      "StandardMax": 45,
+      "SpecialMin": 20,
+      "SpecialMax": 40,
+      "AllowStarterSolo": true,
+      "NameZh": "黄浆果",
+      "NameEn": "Yellow Berry",
+      "NameRu": "Желтая ягода"
+    },
+    {
+      "Shortname": "blue.berry",
+      "Category": "crop",
+      "BaseSellPrice": 0.15,
+      "StarterMin": 15,
+      "StarterMax": 30,
+      "StandardMin": 25,
+      "StandardMax": 45,
+      "SpecialMin": 20,
+      "SpecialMax": 40,
+      "AllowStarterSolo": true,
+      "NameZh": "蓝浆果",
+      "NameEn": "Blue Berry",
+      "NameRu": "Синяя ягода"
+    },
+    {
+      "Shortname": "green.berry",
+      "Category": "crop",
+      "BaseSellPrice": 0.15,
+      "StarterMin": 15,
+      "StarterMax": 30,
+      "StandardMin": 25,
+      "StandardMax": 45,
+      "SpecialMin": 20,
+      "SpecialMax": 40,
+      "AllowStarterSolo": true,
+      "NameZh": "绿浆果",
+      "NameEn": "Green Berry",
+      "NameRu": "Зеленая ягода"
+    },
+    {
+      "Shortname": "white.berry",
+      "Category": "crop",
+      "BaseSellPrice": 0.15,
+      "StarterMin": 15,
+      "StarterMax": 30,
+      "StandardMin": 25,
+      "StandardMax": 45,
+      "SpecialMin": 20,
+      "SpecialMax": 40,
+      "AllowStarterSolo": true,
+      "NameZh": "白浆果",
+      "NameEn": "White Berry",
+      "NameRu": "Белая ягода"
+    },
+    {
+      "Shortname": "black.berry",
+      "Category": "crop",
+      "BaseSellPrice": 0.15,
+      "StarterMin": 15,
+      "StarterMax": 30,
+      "StandardMin": 25,
+      "StandardMax": 45,
+      "SpecialMin": 20,
+      "SpecialMax": 40,
+      "AllowStarterSolo": true,
+      "NameZh": "黑浆果",
+      "NameEn": "Black Berry",
+      "NameRu": "Черная ягода"
+    },
+    {
+      "Shortname": "egg",
+      "Category": "ranch",
+      "BaseSellPrice": 0.5,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 6,
+      "StandardMax": 14,
+      "SpecialMin": 8,
+      "SpecialMax": 16,
+      "AllowStarterSolo": true,
+      "NameZh": "鸡蛋",
+      "NameEn": "Egg",
+      "NameRu": "Яйцо"
+    },
+    {
+      "Shortname": "honey",
+      "Category": "ranch",
+      "BaseSellPrice": 0.5,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 6,
+      "StandardMax": 14,
+      "SpecialMin": 8,
+      "SpecialMax": 16,
+      "AllowStarterSolo": true,
+      "NameZh": "蜂蜜罐",
+      "NameEn": "Jar of Honey",
+      "NameRu": "Банка меда"
+    },
+    {
+      "Shortname": "honeycomb",
+      "Category": "ranch",
+      "BaseSellPrice": 0.4,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 8,
+      "StandardMax": 16,
+      "SpecialMin": 8,
+      "SpecialMax": 18,
+      "AllowStarterSolo": true,
+      "NameZh": "蜂巢",
+      "NameEn": "Honeycomb",
+      "NameRu": "Соты"
+    },
+    {
+      "Shortname": "milk",
+      "Category": "ranch",
+      "BaseSellPrice": 1.0,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 3,
+      "StandardMax": 8,
+      "SpecialMin": 4,
+      "SpecialMax": 10,
+      "AllowStarterSolo": true,
+      "NameZh": "牛奶",
+      "NameEn": "Milk",
+      "NameRu": "Молоко"
+    },
+    {
+      "Shortname": "cream",
+      "Category": "ranch",
+      "BaseSellPrice": 1.25,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 3,
+      "StandardMax": 6,
+      "SpecialMin": 4,
+      "SpecialMax": 8,
+      "AllowStarterSolo": true,
+      "NameZh": "奶油",
+      "NameEn": "Cream",
+      "NameRu": "Сливки"
+    },
+    {
+      "Shortname": "wool",
+      "Category": "ranch",
+      "BaseSellPrice": 0.1,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 20,
+      "StandardMax": 40,
+      "SpecialMin": 0,
+      "SpecialMax": 0,
+      "AllowStarterSolo": true,
+      "NameZh": "羊毛",
+      "NameEn": "Wool",
+      "NameRu": "Шерсть"
+    },
+    {
+      "Shortname": "meat.pork.cooked",
+      "Category": "meat",
+      "BaseSellPrice": 0.25,
+      "StarterMin": 10,
+      "StarterMax": 20,
+      "StandardMin": 15,
+      "StandardMax": 30,
+      "SpecialMin": 0,
+      "SpecialMax": 0,
+      "AllowStarterSolo": true,
+      "NameZh": "熟猪肉",
+      "NameEn": "Cooked Pork",
+      "NameRu": "Жареная свинина"
+    },
+    {
+      "Shortname": "deermeat.cooked",
+      "Category": "meat",
+      "BaseSellPrice": 0.25,
+      "StarterMin": 10,
+      "StarterMax": 20,
+      "StandardMin": 15,
+      "StandardMax": 30,
+      "SpecialMin": 0,
+      "SpecialMax": 0,
+      "AllowStarterSolo": true,
+      "NameZh": "熟鹿肉",
+      "NameEn": "Cooked Deer",
+      "NameRu": "Жареная оленина"
+    },
+    {
+      "Shortname": "chicken.cooked",
+      "Category": "meat",
+      "BaseSellPrice": 0.25,
+      "StarterMin": 10,
+      "StarterMax": 20,
+      "StandardMin": 15,
+      "StandardMax": 30,
+      "SpecialMin": 0,
+      "SpecialMax": 0,
+      "AllowStarterSolo": true,
+      "NameZh": "熟鸡肉",
+      "NameEn": "Cooked Chicken",
+      "NameRu": "Жареная курица"
+    },
+    {
+      "Shortname": "fish.cooked",
+      "Category": "meat",
+      "BaseSellPrice": 0.25,
+      "StarterMin": 10,
+      "StarterMax": 20,
+      "StandardMin": 15,
+      "StandardMax": 30,
+      "SpecialMin": 0,
+      "SpecialMax": 0,
+      "AllowStarterSolo": true,
+      "NameZh": "熟鱼肉",
+      "NameEn": "Cooked Fish",
+      "NameRu": "Жареная рыба"
+    },
+    {
+      "Shortname": "beefmeat.cooked",
+      "Category": "meat",
+      "BaseSellPrice": 0.25,
+      "StarterMin": 8,
+      "StarterMax": 16,
+      "StandardMin": 12,
+      "StandardMax": 24,
+      "SpecialMin": 0,
+      "SpecialMax": 0,
+      "AllowStarterSolo": true,
+      "NameZh": "熟牛肉",
+      "NameEn": "Cooked Beef",
+      "NameRu": "Жареная говядина"
+    },
+    {
+      "Shortname": "muttonmeat.cooked",
+      "Category": "meat",
+      "BaseSellPrice": 0.25,
+      "StarterMin": 8,
+      "StarterMax": 16,
+      "StandardMin": 12,
+      "StandardMax": 24,
+      "SpecialMin": 0,
+      "SpecialMax": 0,
+      "AllowStarterSolo": true,
+      "NameZh": "熟羊肉",
+      "NameEn": "Cooked Mutton",
+      "NameRu": "Жареная баранина"
+    },
+    {
+      "Shortname": "bearmeat.cooked",
+      "Category": "meat",
+      "BaseSellPrice": 0.25,
+      "StarterMin": 8,
+      "StarterMax": 16,
+      "StandardMin": 12,
+      "StandardMax": 24,
+      "SpecialMin": 0,
+      "SpecialMax": 0,
+      "AllowStarterSolo": true,
+      "NameZh": "熟熊肉",
+      "NameEn": "Cooked Bear",
+      "NameRu": "Жареная медвежатина"
+    },
+    {
+      "Shortname": "wolfmeat.cooked",
+      "Category": "meat",
+      "BaseSellPrice": 0.25,
+      "StarterMin": 8,
+      "StarterMax": 16,
+      "StandardMin": 12,
+      "StandardMax": 24,
+      "SpecialMin": 0,
+      "SpecialMax": 0,
+      "AllowStarterSolo": true,
+      "NameZh": "熟狼肉",
+      "NameEn": "Cooked Wolf",
+      "NameRu": "Жареная волчатина"
+    },
+    {
+      "Shortname": "bread.loaf",
+      "Category": "pie",
+      "BaseSellPrice": 0.6,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 6,
+      "SpecialMax": 12,
+      "AllowStarterSolo": true,
+      "NameZh": "长条面包",
+      "NameEn": "Bread Loaf",
+      "NameRu": "Буханка хлеба"
+    },
+    {
+      "Shortname": "pie.pumpkin",
+      "Category": "pie",
+      "BaseSellPrice": 2.3,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 3,
+      "SpecialMax": 6,
+      "AllowStarterSolo": true,
+      "NameZh": "南瓜派",
+      "NameEn": "Pumpkin Pie",
+      "NameRu": "Тыквенный пирог"
+    },
+    {
+      "Shortname": "pie.apple",
+      "Category": "pie",
+      "BaseSellPrice": 2.2,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 3,
+      "SpecialMax": 6,
+      "AllowStarterSolo": true,
+      "NameZh": "苹果派",
+      "NameEn": "Apple Pie",
+      "NameRu": "Яблочный пирог"
+    },
+    {
+      "Shortname": "pie.pork",
+      "Category": "pie",
+      "BaseSellPrice": 2.8,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 3,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "猪肉派",
+      "NameEn": "Pork Pie",
+      "NameRu": "Пирог со свининой"
+    },
+    {
+      "Shortname": "pie.chicken",
+      "Category": "pie",
+      "BaseSellPrice": 3.3,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 2,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "鸡肉派",
+      "NameEn": "Chicken Pie",
+      "NameRu": "Куриный пирог"
+    },
+    {
+      "Shortname": "pie.beef",
+      "Category": "pie",
+      "BaseSellPrice": 3.1,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 2,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "牛肉派",
+      "NameEn": "Beef Pie",
+      "NameRu": "Пирог с говядиной"
+    },
+    {
+      "Shortname": "pie.fish",
+      "Category": "pie",
+      "BaseSellPrice": 2.7,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 3,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "鱼肉派",
+      "NameEn": "Fish Pie",
+      "NameRu": "Рыбный пирог"
+    },
+    {
+      "Shortname": "pie.bear",
+      "Category": "pie",
+      "BaseSellPrice": 2.7,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 3,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "熊肉派",
+      "NameEn": "Bear Pie",
+      "NameRu": "Пирог с медвежатиной"
+    },
+    {
+      "Shortname": "pie.hunters",
+      "Category": "pie",
+      "BaseSellPrice": 3.0,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 2,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "猎人派",
+      "NameEn": "Hunters Pie",
+      "NameRu": "Охотничий пирог"
+    },
+    {
+      "Shortname": "woodtea.advanced",
+      "Category": "tea",
+      "BaseSellPrice": 2.88,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 2,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "高级伐木茶",
+      "NameEn": "Adv. Wood Tea",
+      "NameRu": "Улучш. чай лесоруба"
+    },
+    {
+      "Shortname": "oretea.advanced",
+      "Category": "tea",
+      "BaseSellPrice": 2.88,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 2,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "高级采矿茶",
+      "NameEn": "Adv. Ore Tea",
+      "NameRu": "Улучш. чай рудокопа"
+    },
+    {
+      "Shortname": "scraptea.advanced",
+      "Category": "tea",
+      "BaseSellPrice": 2.88,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 2,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "高级废料茶",
+      "NameEn": "Adv. Scrap Tea",
+      "NameRu": "Улучш. чай на лом"
+    },
+    {
+      "Shortname": "maxhealthtea.advanced",
+      "Category": "tea",
+      "BaseSellPrice": 2.88,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 2,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "高级生命上限茶",
+      "NameEn": "Adv. Max Health Tea",
+      "NameRu": "Улучш. чай здоровья"
+    },
+    {
+      "Shortname": "healingtea.advanced",
+      "Category": "tea",
+      "BaseSellPrice": 2.88,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 2,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "高级治疗茶",
+      "NameEn": "Adv. Healing Tea",
+      "NameRu": "Улучш. лечебный чай"
+    },
+    {
+      "Shortname": "advanceharvestingtea",
+      "Category": "tea",
+      "BaseSellPrice": 2.88,
+      "StarterMin": 0,
+      "StarterMax": 0,
+      "StandardMin": 0,
+      "StandardMax": 0,
+      "SpecialMin": 2,
+      "SpecialMax": 5,
+      "AllowStarterSolo": true,
+      "NameZh": "高级收获茶",
+      "NameEn": "Adv. Harvesting Tea",
+      "NameRu": "Улучш. чай урожая"
+    }
+  ],
+  "Foreman acceptance quips (zh / en / ru)": [
+    {
+      "Zh": "监控显示你在菜地发了三分钟呆，但看在品相还算圆润的份上，先给你结账了。",
+      "En": "Cameras caught you daydreaming by the planters for 3 minutes, but the produce looks decent—paid.",
+      "Ru": "Камеры заметили, что вы три минуты смотрели в небо у грядок, но урожай сносный — оплачено."
+    },
+    {
+      "Zh": "这批货已入富裕部冷库。大猫批示：干得不错，明天指标再加一成（开玩笑的）。",
+      "En": "Stock logged into Ministry cold storage. Big Cat approves—quota raised 10% tomorrow (kidding).",
+      "Ru": "Партия принята на склад Минизоб. Большой Кот доволен — завтра план +10% (шутка)."
+    },
+    {
+      "Zh": "验收通过！比隔壁那位拿焦肉糊弄质检员的同志强多了。",
+      "En": "Passed inspection! Vastly better than the comrade who tried submitting burnt meat.",
+      "Ru": "Приемка пройдена! Гораздо лучше товарища, который пытался сдать горелое мясо."
+    },
+    {
+      "Zh": "猫币已到账。请继续保持高产，富裕部报表全靠你撑着了。",
+      "En": "CatCoins wired. Keep the harvests rolling—our quarterly propaganda charts depend on you.",
+      "Ru": "Котокоины зачислены. Продолжайте в том же духе — квартальный отчет держится на вас."
+    },
+    {
+      "Zh": "好货！食堂阿姨已经把大锅烧热了，这波全园区居民都有口福。",
+      "En": "Prime batch! The cafeteria kettles are already boiling.",
+      "Ru": "Отличный товар! В столовой уже ставят котлы на огонь."
+    }
+  ]
+}
