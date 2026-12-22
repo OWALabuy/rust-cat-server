@@ -43,7 +43,7 @@ namespace Oxide.Plugins
             public float ThrustMultiplier = 1.25f;
 
             [JsonProperty("Personal minicopter engine startup seconds (vanilla = 5)")]
-            public float EngineStartupSeconds = 1.5f;
+            public float EngineStartupSeconds = 0.2f;
         }
 
         private sealed class ItemState
@@ -123,10 +123,10 @@ namespace Oxide.Plugins
                     float.IsNaN(settings.ThrustMultiplier) || float.IsInfinity(settings.ThrustMultiplier) ||
                     settings.ThrustMultiplier < 1f || settings.ThrustMultiplier > 1.5f ||
                     float.IsNaN(settings.EngineStartupSeconds) || float.IsInfinity(settings.EngineStartupSeconds) ||
-                    settings.EngineStartupSeconds < 0.5f || settings.EngineStartupSeconds > 5f)
+                    settings.EngineStartupSeconds < 0f || settings.EngineStartupSeconds > 5f)
                 {
                     throw new InvalidOperationException(
-                        "Fuel must be nonnegative, stow delay 1-3600 seconds, thrust multiplier 1.0-1.5 and engine startup 0.5-5 seconds.");
+                        "Fuel must be nonnegative, stow delay 1-3600 seconds, thrust multiplier 1.0-1.5 and engine startup 0-5 seconds.");
                 }
             }
             catch (Exception ex)

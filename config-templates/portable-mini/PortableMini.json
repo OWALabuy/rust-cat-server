@@ -3,5 +3,5 @@
   "Fuel granted on first successful summon per map wipe": 500,
   "Seconds after the last rider exits before stowing": 30.0,
   "Personal minicopter thrust multiplier (1.0 = vanilla)": 1.25,
-  "Personal minicopter engine startup seconds (vanilla = 5)": 1.5
+  "Personal minicopter engine startup seconds (vanilla = 5)": 0.2
 }
