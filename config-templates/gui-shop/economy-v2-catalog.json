@@ -222,6 +222,16 @@
       "any_skin": true
     },
     {
+      "shortname": "smg.uzi",
+      "name": "Uzi",
+      "group": "武器",
+      "sell": 16.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 2125127001,
+      "any_skin": true
+    },
+    {
       "shortname": "shotgun.m4",
       "name": "M4 Shotgun",
       "group": "武器",
@@ -349,6 +359,16 @@
       "cleanup": true,
       "durability": true,
       "itemid": 1796682209,
+      "any_skin": true
+    },
+    {
+      "shortname": "t1_smg",
+      "name": "Handmade SMG",
+      "group": "武器",
+      "sell": 1.0,
+      "cleanup": true,
+      "durability": true,
+      "itemid": 2083256995,
       "any_skin": true
     },
     {

@@ -3821,6 +3821,11 @@
       "allow_repair": true
     },
     {
+      "native_shortname": "smg.uzi",
+      "reduce_wear": true,
+      "allow_repair": true
+    },
+    {
       "native_shortname": "t1_smg",
       "reduce_wear": true,
       "allow_repair": true
