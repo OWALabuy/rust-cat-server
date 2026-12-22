@@ -42,6 +42,6 @@
 `removertool.normal`、`extendedrecycler.use`、`nteleportation.home`、`nteleportation.tpr`、`nteleportation.tpoutpost`、`nteleportation.tpbandit`、`nteleportation.tpb`、`restoreupondeath.default`、`guishop.use`、`tcbatchupgrade.use`、`maininventorysort.use`、`sortbutton.use`、`kittyraidextensions.use`、`servermenu.transfer`（以及 `QuickSort`/`Backpacks`/`Kits` 基础权限；`removertool.admin/all/structure/override`、`nteleportation.tpmarker` 等高危权限保持零授权）。
 
 ### 已知待跟进运行事项
-- 堆叠使用 Carbon 内置 `StackManager`（不另装堆叠插件；布上限 10000 供华子配方，高金矿 1000）。
+- 堆叠使用 Carbon 内置 `StackManager`（不另装堆叠插件；详见 [config-templates/stack-manager/README.md](../../config-templates/stack-manager/README.md)：基础资源 `10000` / 高金矿 `1000` / 废料与油料 `5000` / 枪弹 `1024` / 火箭 `100` / C4 与手雷及枪配件 `50` / `Construction`、`Electrical`、`Traps`、`Items`、`Fun` 均 `20x`、`Component` 与 `Ammunition` `10x`；枪械/护甲/有耐久工具与电池/磁带等带状态物品锁 `1`）。
 - `BetterLoot` 中已退役的 `basicblueprintfragment` / `advancedblueprintfragment` 条目待清理警告。
 - 若 Rust 更新后原版未升级熔炉卡顿，核对 `CarbonOvenQueueCompatibility` 或 Carbon 新版修复状态。

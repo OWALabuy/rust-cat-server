@@ -43,3 +43,12 @@
 ## 火药每栈 10000
 
 2026-10-05，服主要求火药 `gunpowder` 每栈上限改为 10000。`gunpowder.json` 是只合并 `Config.Items` 的增量示例，仅 1 项。
+
+## 战利品、建筑、电气与家装高堆叠
+
+`pve-building-loot-decor.json` 是面向坦克/武直战利品与 PVE 建家装饰的增量合并示例（需在合并后移除 `powered.water.purifier`、`waterpump`、`fluid.combiner`、`fluid.splitter`、`fluid.switch` 旧的 `20` 上限覆盖，使其按 `Electrical = 20x` 生效到 `60` / `100`）：
+
+- **分类倍率提升**：`Construction = 20x`（装甲单/双门、车库门、各类门、梯子井盖、领地柜、高外门 -> `20`；高外墙/沙袋/防弹玻璃/密码锁 -> `200`）、`Electrical = 20x`（自动炮台、电炉、冰箱、家装电灯、工业件等 -> `20`–`200`）、`Traps = 20x`（霰弹陷阱、火焰/防空炮台 -> `20`；地雷/尖刺 -> `100`–`200`）、`Fun = 20x`（音响、迪斯科/激光灯、钢琴、泳池、烟花等 -> `20`–`400`）、`Component = 10x`（齿轮/管/弹簧等 -> `200`；枪身 -> `100`；科技零件/绳子 -> `500`；保险丝 -> `100`）、`Ammunition = 10x`（40mm/迫击炮/箭矢等同步放大，枪弹与火箭弹仍以单品 `1024`/`100` 为准）。
+- **单品调高**：C4 `explosive.timed`、炸药包 `explosive.satchel`、勘探炸药、信号弹、各类手雷与 15 种 `weapon.mod.*` 枪配件统一 **`50`**；废料 `scrap`、低级燃料 `lowgradefuel`、原油 `crude.oil` **`5000`**；炸药 `explosives` **`1000`**；抗辐射药 `antiradpills` **`100`**；`Misc` 分类中的纯家装摆件（棺材箱、坩埚、烟雾/造雪机、频闪灯、蜡烛、彩蛋、圣诞树装饰等）单品设为 **`20`**（蜘蛛网 `100`）。
+- **安全锁 1 护栏**：`Weapon`、`Attire`、`Tool`、`Misc` 保持 `1x`（所有枪械/护甲/有耐久工具严禁 >1，避免原生 `Item.CanStack` 吞配件/弹匣子弹及破坏 `M249Forge`/`CatSkillTree`）；同时在 `Items` 中将建筑蓝图、接线/水管/管道工具、RF 寻呼机、三档可充电电池、磁带、礼盒、手持乐器/便携音响及载具车厢模块显式锁定为 `1`。
+- 热重载命令：`c.loadmodule StackManager`（模块会在启用态下重算全服 `ItemDefinition.stackable`）。
