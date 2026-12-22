@@ -1,14 +1,14 @@
 {
   "Allow player tank signals": false,
   "Maximum simultaneous challenges": 4,
-  "Cooldown seconds per player per tier": 300,
+  "Cooldown seconds per player per tier": 900,
   "Challenge lifetime seconds": 3600,
   "Seconds without team in area": 300,
   "Tank crates per difficulty": {
-    "easy": 4,
-    "medium": 7,
-    "hard": 10,
-    "elite": 13
+    "easy": 6,
+    "medium": 10,
+    "hard": 14,
+    "elite": 18
   },
   "Arena radius in meters": 100.0,
   "Minimum spacing between challenges in meters": 200.0,
