@@ -51,4 +51,11 @@
 - **分类倍率提升**：`Construction = 20x`（装甲单/双门、车库门、各类门、梯子井盖、领地柜、高外门 -> `20`；高外墙/沙袋/防弹玻璃/密码锁 -> `200`）、`Electrical = 20x`（自动炮台、电炉、冰箱、家装电灯、工业件等 -> `20`–`200`）、`Traps = 20x`（霰弹陷阱、火焰/防空炮台 -> `20`；地雷/尖刺 -> `100`–`200`）、`Fun = 20x`（音响、迪斯科/激光灯、钢琴、泳池、烟花等 -> `20`–`400`）、`Component = 10x`（齿轮/管/弹簧等 -> `200`；枪身 -> `100`；科技零件/绳子 -> `500`；保险丝 -> `100`）、`Ammunition = 10x`（40mm/迫击炮/箭矢等同步放大，枪弹与火箭弹仍以单品 `1024`/`100` 为准）。
 - **单品调高**：C4 `explosive.timed`、炸药包 `explosive.satchel`、勘探炸药、信号弹、各类手雷与 15 种 `weapon.mod.*` 枪配件统一 **`50`**；废料 `scrap`、低级燃料 `lowgradefuel`、原油 `crude.oil` **`5000`**；炸药 `explosives` **`1000`**；抗辐射药 `antiradpills` **`100`**；`Misc` 分类中的纯家装摆件（棺材箱、坩埚、烟雾/造雪机、频闪灯、蜡烛、彩蛋、圣诞树装饰等）单品设为 **`20`**（蜘蛛网 `100`）。
 - **安全锁 1 护栏**：`Weapon`、`Attire`、`Tool`、`Misc` 保持 `1x`（所有枪械/护甲/有耐久工具严禁 >1，避免原生 `Item.CanStack` 吞配件/弹匣子弹及破坏 `M249Forge`/`CatSkillTree`）；同时在 `Items` 中将建筑蓝图、接线/水管/管道工具、RF 寻呼机、三档可充电电池、磁带、礼盒、手持乐器/便携音响及载具车厢模块显式锁定为 `1`。
-- 热重载命令：`c.loadmodule StackManager`（模块会在启用态下重算全服 `ItemDefinition.stackable`）。
+- 热重载命令：先 `c.loadmodule StackManager` 重读配置，再 `c.setmodule StackManager 0` 后立即 `c.setmodule StackManager 1`（重新触发 `OnEnabled(true)` 重算全服 `ItemDefinition.stackable`）。
+
+## 吃枣药丸载体合堆修复
+
+`zao-pills-carriers.json` 为 `ZaoPills` 自定义原料与成品的底层载体（`captainslog`、`coal`、`map`、`blood`、`horse.shoes.basic`）提供 `2000` 定义上限覆盖：
+
+- Rust 原生 `Item.MoveToContainer(..., iTargetPos: -1)` 与工业输送机预检先判断 `ItemDefinition.stackable > 1` 才会搜索容器内的同类堆叠；若载体定义上限为 `1`（如 `captainslog` 植物药基、`coal` 矿物粉末、`map` 蓝藻、`horse.shoes.basic` 华子），右键/快捷移入容器或一键整理时不会自动合堆，满箱时甚至会直接拒绝移入。
+- `radiationresisttea`（成品药丸载体）已在农业茶配置中设为 `2000`；`horse.shoes.basic` 仅对 `ZaoPills` 自定义皮肤（满口华子）生效，原版 `skin == 0` 马蹄铁在 `ZaoPills.OnMaxStackable` 中锁定返回 `1`，保持不可合堆。

@@ -1,0 +1,11 @@
+{
+  "Config": {
+    "Items": {
+      "captainslog": 2000.0,
+      "coal": 2000.0,
+      "map": 2000.0,
+      "blood": 2000.0,
+      "horse.shoes.basic": 2000.0
+    }
+  }
+}

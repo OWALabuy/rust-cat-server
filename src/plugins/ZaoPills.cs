@@ -2301,7 +2301,10 @@ namespace Oxide.Plugins
         // Carbon native stack limit hook (replaces Item.MaxStackable Harmony patch)
         private object OnMaxStackable(Item item)
         {
-            if (item?.info == null || item.skin == 0 || !customSkins.Contains(item.skin)) return null;
+            if (item?.info == null) return null;
+            if (item.skin == 0)
+                return item.info.shortname == "horse.shoes.basic" ? (object)1 : null;
+            if (!customSkins.Contains(item.skin)) return null;
             if (!customByKey.TryGetValue(new ItemKey(item.info.shortname, item.skin), out var def)) return null;
             if (smokingByItemId.TryGetValue(def.ItemId, out var smoke))
                 return IsSmokingUnused(item, smoke) ? def.StackLimit : 1;
