@@ -153,6 +153,8 @@ namespace Oxide.Plugins
             ["target.ridablehorse"] = "Horse",
             ["target.heavy_scientist"] = "Heavy Scientist (eligible)",
             ["target.scientist"] = "Scientist (eligible)",
+            ["target.tunneldweller"] = "Tunnel Dweller",
+            ["target.underwaterdweller"] = "Underwater Dweller",
             ["target.other"] = "Other Target",
 
             // Quality & time
@@ -431,6 +433,8 @@ namespace Oxide.Plugins
             ["target.ridablehorse"] = "马",
             ["target.heavy_scientist"] = "重装科学家（指定类型）",
             ["target.scientist"] = "普通科学家（指定类型）",
+            ["target.tunneldweller"] = "隧道居民",
+            ["target.underwaterdweller"] = "水下居民",
             ["target.other"] = "其他目标",
 
             // Quality & time
@@ -633,6 +637,8 @@ namespace Oxide.Plugins
             ["target.ridablehorse"] = "Лошадь",
             ["target.heavy_scientist"] = "Тяжёлый учёный (не все виды)",
             ["target.scientist"] = "Учёный (не все виды)",
+            ["target.tunneldweller"] = "Житель туннелей",
+            ["target.underwaterdweller"] = "Подводный житель",
             ["target.other"] = "Другая цель",
 
             // Quality & time
@@ -3826,6 +3832,10 @@ namespace Oxide.Plugins
             if (string.IsNullOrEmpty(prefab)) return L(player, "target.other");
             if (prefab.IndexOf("scientist", StringComparison.OrdinalIgnoreCase) >= 0)
                 return L(player, prefab.IndexOf("heavy", StringComparison.OrdinalIgnoreCase) >= 0 ? "target.heavy_scientist" : "target.scientist");
+            if (prefab.IndexOf("tunneldweller", StringComparison.OrdinalIgnoreCase) >= 0)
+                return L(player, "target.tunneldweller");
+            if (prefab.IndexOf("underwaterdweller", StringComparison.OrdinalIgnoreCase) >= 0)
+                return L(player, "target.underwaterdweller");
             int slash = prefab.LastIndexOf('/');
             string file = slash >= 0 ? prefab.Substring(slash + 1) : prefab;
             int dot = file.IndexOf('.');

@@ -90,3 +90,14 @@ corpse.pending.rabbit,corpse_harvest,assets/rust.ai/agents/rabbit/rabbit.prefab,
 corpse.pending.squirrel,corpse_harvest,assets/rust.ai/agents/squirrel/squirrel.prefab,,bio_concentrate,1,1,,0,0
 corpse.pending.frog,corpse_harvest,assets/rust.ai/agents/frog/frog.prefab,,bio_concentrate,1,1,,0,0
 corpse.pending.seaturtle,corpse_harvest,assets/rust.ai/agents/seaturtle/seaturtle.prefab,,bio_concentrate,2,1,,0,0
+npc.tunneldweller,corpse_harvest,assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldweller.prefab,,bio_concentrate,2,1,,0,0
+npc.tunneldwellerspawned,corpse_harvest,assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldwellerspawned.prefab,,bio_concentrate,2,1,,0,0
+npc.underwaterdweller,corpse_harvest,assets/rust.ai/agents/npcplayer/humannpc/underwaterdweller/npc_underwaterdweller.prefab,,bio_concentrate,2,1,,0,0
+npc.gen2.scientist2,corpse_harvest,assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.prefab,,bio_concentrate,2,1,,0,0
+npc.scientistnpc_bradley,corpse_harvest,assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley.prefab,,bio_concentrate,2,1,,0,0
+npc.scientistnpc_bradley_heavy,corpse_harvest,assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley_heavy.prefab,,bio_concentrate,4,1,,0,0
+npc.scientistnpc_cargo_turret_any,corpse_harvest,assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo_turret_any.prefab,,bio_concentrate,2,1,,0,0
+npc.scientistnpc_cargo_turret_lr300,corpse_harvest,assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo_turret_lr300.prefab,,bio_concentrate,2,1,,0,0
+npc.scientistnpc_outbreak,corpse_harvest,assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_outbreak.prefab,,bio_concentrate,2,1,,0,0
+npc.scientistnpc_ptboat,corpse_harvest,assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_ptboat.prefab,,bio_concentrate,2,1,,0,0
+npc.scientistnpc_rhib,corpse_harvest,assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_rhib.prefab,,bio_concentrate,2,1,,0,0

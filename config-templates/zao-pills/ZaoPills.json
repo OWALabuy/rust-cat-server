@@ -3020,6 +3020,138 @@
       "progress_threshold": null,
       "adult_only": false,
       "enabled": false
+    },
+    {
+      "rule_id": "npc.tunneldweller",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldweller.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.tunneldwellerspawned",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldwellerspawned.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.underwaterdweller",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/underwaterdweller/npc_underwaterdweller.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.gen2.scientist2",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_bradley",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_bradley_heavy",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley_heavy.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 4,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_cargo_turret_any",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo_turret_any.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_cargo_turret_lr300",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo_turret_lr300.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_outbreak",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_outbreak.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_ptboat",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_ptboat.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "rule_id": "npc.scientistnpc_rhib",
+      "event_kind": "corpse_harvest",
+      "target_key": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_rhib.prefab",
+      "monument_key": "",
+      "item_id": "bio_concentrate",
+      "amount": 2,
+      "chance": 1.0,
+      "progress_threshold": null,
+      "adult_only": false,
+      "enabled": false
     }
   ],
   "crop_biomes": [
@@ -3370,6 +3502,83 @@
     },
     {
       "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.shotgun.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldweller.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldwellerspawned.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/underwaterdweller/npc_underwaterdweller.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley_heavy.prefab",
+      "heart_item_id": "strong_heart",
+      "required_hits": 6,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo_turret_any.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo_turret_lr300.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_outbreak.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_ptboat.prefab",
+      "heart_item_id": "ordinary_heart",
+      "required_hits": 3,
+      "adult_only": false,
+      "enabled": false
+    },
+    {
+      "target_prefab": "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_rhib.prefab",
       "heart_item_id": "ordinary_heart",
       "required_hits": 3,
       "adult_only": false,

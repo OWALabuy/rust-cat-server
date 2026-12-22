@@ -36,3 +36,14 @@ assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roam_nvg_variant
 assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab,strong_heart,6,0,0
 assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.heavy.prefab,strong_heart,6,0,0
 assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.shotgun.prefab,ordinary_heart,3,0,0
+assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldweller.prefab,ordinary_heart,3,0,0
+assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldwellerspawned.prefab,ordinary_heart,3,0,0
+assets/rust.ai/agents/npcplayer/humannpc/underwaterdweller/npc_underwaterdweller.prefab,ordinary_heart,3,0,0
+assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.prefab,ordinary_heart,3,0,0
+assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley.prefab,ordinary_heart,3,0,0
+assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley_heavy.prefab,strong_heart,6,0,0
+assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo_turret_any.prefab,ordinary_heart,3,0,0
+assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo_turret_lr300.prefab,ordinary_heart,3,0,0
+assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_outbreak.prefab,ordinary_heart,3,0,0
+assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_ptboat.prefab,ordinary_heart,3,0,0
+assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_rhib.prefab,ordinary_heart,3,0,0
