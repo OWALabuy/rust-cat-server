@@ -126,7 +126,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/foundation/foundation.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -211,7 +211,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/foundation/foundation.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -296,7 +296,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/foundation/foundation.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -976,7 +976,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -993,7 +993,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1010,7 +1010,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/floor/floor.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1027,7 +1027,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1044,7 +1044,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1061,7 +1061,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/floor/floor.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1078,7 +1078,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1095,7 +1095,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1112,7 +1112,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/floor/floor.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1129,7 +1129,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1146,7 +1146,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1163,7 +1163,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1180,7 +1180,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1197,7 +1197,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1214,7 +1214,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/wall/wall.prefab",
-      "skinid": 0
+      "skinid": 10430
     },
     {
       "flags": {},
@@ -1231,7 +1231,7 @@
         "z": "0"
       },
       "prefabname": "assets/prefabs/building core/floor/floor.prefab",
-      "skinid": 0
+      "skinid": 10430
     }
   ]
 }

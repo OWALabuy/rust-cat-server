@@ -1,461 +1,461 @@
 {
-  "Enabled": true,
-  "CopyPaste template filename (without .json)": "victory_plaza",
   "Auto spawn plaza on server ready if not present": true,
-  "Poster PNG filename inside carbon/data/VictoryPlaza/": "bigcat.png",
-  "Protection & no-build radius (meters)": 24.0,
-  "Platform vertical offset above ground center (meters)": 0.55,
-  "Interact max distance from altar (meters)": 5.5,
+  "CopyPaste template filename (without .json)": "victory_plaza",
   "Daily offering quota (shared across single & triple)": 3,
-  "Daily reset UTC offset hours": 8,
   "Daily reset local hour (0-23)": 5,
-  "Single flower offering cost (any one flower)": 15,
-  "Single flower XP award": 30,
-  "Triple flower offering cost (per flower type)": 20,
-  "Triple flower XP award": 120,
-  "Launch celebratory firework on triple flower offering": true,
-  "Site search parameters": {
-    "MinCenterRadius": 60.0,
-    "MaxCenterRadius": 1100.0,
-    "EdgeMargin": 220.0,
-    "FootprintHalfSize": 10.5,
-    "MaxSlopeDegrees": 9.5,
-    "MaxHeightDelta": 1.6,
-    "MinMonumentDistance": 120.0,
-    "MinRoadRailDistance": 30.0,
-    "MinPlayerBuildingDistance": 45.0,
-    "MinWaterMargin": 1.5,
-    "CandidateAttempts": 500
-  },
-  "Map marker settings": {
-    "Enabled": true,
-    "Label": "胜利广场 / Victory Plaza",
-    "Radius": 0.22,
-    "ColorHex": "#B81D24",
-    "OutlineHex": "#E4B852",
-    "Alpha": 0.35
-  },
+  "Daily reset UTC offset hours": 8,
   "Dynamic props (auto-spawned if template does not include them)": {
-    "SpawnAltarIfMissing": true,
     "AltarOffset": {
       "X": 0.0,
       "Y": 0.12,
-      "Z": 2.3,
-      "Yaw": 0.0
+      "Yaw": 0.0,
+      "Z": 2.3
     },
-    "SpawnFrontPosterIfMissing": true,
-    "FrontPosterOffset": {
-      "X": 0.0,
-      "Y": 4.5,
-      "Z": -1.35,
-      "Yaw": 0.0
-    },
-    "SpawnBackPosterIfMissing": true,
     "BackPosterOffset": {
       "X": 0.0,
       "Y": 4.5,
-      "Z": -4.65,
-      "Yaw": 180.0
+      "Yaw": 180.0,
+      "Z": -4.65
     },
-    "SpawnSearchLights": true,
+    "BarricadeOffsets": [
+      {
+        "X": -9.5,
+        "Y": -0.45,
+        "Yaw": 90.0,
+        "Z": -5.5
+      },
+      {
+        "X": 9.5,
+        "Y": -0.45,
+        "Yaw": 90.0,
+        "Z": -5.5
+      },
+      {
+        "X": -5.5,
+        "Y": -0.45,
+        "Yaw": 0.0,
+        "Z": -9.5
+      },
+      {
+        "X": 5.5,
+        "Y": -0.45,
+        "Yaw": 0.0,
+        "Z": -9.5
+      }
+    ],
+    "CameraOffsets": [
+      {
+        "X": -5.6,
+        "Y": 1.65,
+        "Yaw": 135.0,
+        "Z": 5.6
+      },
+      {
+        "X": 5.6,
+        "Y": 1.65,
+        "Yaw": 225.0,
+        "Z": 5.6
+      }
+    ],
+    "FrontPosterOffset": {
+      "X": 0.0,
+      "Y": 4.5,
+      "Yaw": 0.0,
+      "Z": -1.35
+    },
     "SearchLightAimTarget": {
       "X": 0.0,
       "Y": 4.8,
-      "Z": -1.35,
-      "Yaw": 0.0
+      "Yaw": 0.0,
+      "Z": -1.35
     },
     "SearchLightOffsets": [
       {
         "X": -4.2,
         "Y": 0.12,
-        "Z": 4.2,
-        "Yaw": 215.0
+        "Yaw": 215.0,
+        "Z": 4.2
       },
       {
         "X": 4.2,
         "Y": 0.12,
-        "Z": 4.2,
-        "Yaw": 145.0
+        "Yaw": 145.0,
+        "Z": 4.2
       }
     ],
+    "SpawnAltarIfMissing": true,
+    "SpawnBackPosterIfMissing": true,
+    "SpawnBarricades": true,
+    "SpawnCameras": true,
+    "SpawnFrontPosterIfMissing": true,
+    "SpawnSearchLights": true,
     "SpawnSpeakers": true,
     "SpeakerOffsets": [
       {
         "X": -3.2,
         "Y": 6.1,
-        "Z": -1.6,
-        "Yaw": 0.0
+        "Yaw": 0.0,
+        "Z": -1.6
       },
       {
         "X": 3.2,
         "Y": 6.1,
-        "Z": -1.6,
-        "Yaw": 0.0
-      }
-    ],
-    "SpawnCameras": true,
-    "CameraOffsets": [
-      {
-        "X": -5.6,
-        "Y": 1.65,
-        "Z": 5.6,
-        "Yaw": 135.0
-      },
-      {
-        "X": 5.6,
-        "Y": 1.65,
-        "Z": 5.6,
-        "Yaw": 225.0
-      }
-    ],
-    "SpawnBarricades": true,
-    "BarricadeOffsets": [
-      {
-        "X": -9.5,
-        "Y": -0.45,
-        "Z": -5.5,
-        "Yaw": 90.0
-      },
-      {
-        "X": 9.5,
-        "Y": -0.45,
-        "Z": -5.5,
-        "Yaw": 90.0
-      },
-      {
-        "X": -5.5,
-        "Y": -0.45,
-        "Z": -9.5,
-        "Yaw": 0.0
-      },
-      {
-        "X": 5.5,
-        "Y": -0.45,
-        "Z": -9.5,
-        "Yaw": 0.0
+        "Yaw": 0.0,
+        "Z": -1.6
       }
     ]
   },
+  "Enabled": true,
+  "Interact max distance from altar (meters)": 5.5,
+  "Launch celebratory firework on triple flower offering": true,
+  "Map marker settings": {
+    "Alpha": 0.35,
+    "ColorHex": "#B81D24",
+    "Enabled": true,
+    "Label": "胜利广场 / Victory Plaza",
+    "OutlineHex": "#E4B852",
+    "Radius": 0.22
+  },
+  "Platform vertical offset above ground center (meters)": 0.55,
+  "Poster PNG filename inside carbon/data/VictoryPlaza/": "bigcat.png",
+  "Protection & no-build radius (meters)": 24.0,
+  "Single flower offering cost (any one flower)": 15,
   "Single flower reward pool": [
     {
-      "Id": "single_coins",
-      "Weight": 25,
       "Coins": 10.0,
+      "Id": "single_coins",
       "Items": [],
-      "NameZh": "10 猫币",
       "NameEn": "10 CatCoins",
-      "NameRu": "10 Котокоинов"
+      "NameRu": "10 Котокоинов",
+      "NameZh": "10 猫币",
+      "Weight": 25
     },
     {
+      "Coins": 0.0,
       "Id": "single_scrap",
-      "Weight": 20,
-      "Coins": 0.0,
       "Items": [
         {
+          "Amount": 150,
           "Kind": "vanilla",
+          "RandomZaoItemIds": [],
           "Shortname": "scrap",
-          "ZaoItemId": "",
-          "RandomZaoItemIds": [],
           "TierKey": "",
-          "Amount": 150
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "废料 x150",
       "NameEn": "Scrap x150",
-      "NameRu": "Металлолом x150"
+      "NameRu": "Металлолом x150",
+      "NameZh": "废料 x150",
+      "Weight": 20
     },
     {
+      "Coins": 0.0,
       "Id": "single_fuel",
-      "Weight": 18,
-      "Coins": 0.0,
       "Items": [
         {
+          "Amount": 150,
           "Kind": "vanilla",
+          "RandomZaoItemIds": [],
           "Shortname": "lowgradefuel",
-          "ZaoItemId": "",
-          "RandomZaoItemIds": [],
           "TierKey": "",
-          "Amount": 150
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "低级燃料 x150",
       "NameEn": "Low Grade Fuel x150",
-      "NameRu": "Топливо низкого качества x150"
+      "NameRu": "Топливо низкого качества x150",
+      "NameZh": "低级燃料 x150",
+      "Weight": 18
     },
     {
-      "Id": "single_bp_frag",
-      "Weight": 15,
       "Coins": 0.0,
+      "Id": "single_bp_frag",
       "Items": [
         {
+          "Amount": 5,
           "Kind": "vanilla",
-          "Shortname": "blueprintfragment",
-          "ZaoItemId": "",
           "RandomZaoItemIds": [],
+          "Shortname": "blueprintfragment",
           "TierKey": "",
-          "Amount": 5
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "蓝图碎片 x5",
       "NameEn": "Blueprint Fragment x5",
-      "NameRu": "Фрагмент чертежа x5"
+      "NameRu": "Фрагмент чертежа x5",
+      "NameZh": "蓝图碎片 x5",
+      "Weight": 15
     },
     {
-      "Id": "single_basic_pill",
-      "Weight": 12,
       "Coins": 0.0,
+      "Id": "single_basic_pill",
       "Items": [
         {
+          "Amount": 1,
           "Kind": "zao",
-          "Shortname": "",
-          "ZaoItemId": "",
           "RandomZaoItemIds": [
             "night_vision.q1",
             "sleep_bag.q1",
             "blue_small.q1",
             "huazi.q1"
           ],
+          "Shortname": "",
           "TierKey": "",
-          "Amount": 1
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "基础吃枣药丸 x1",
       "NameEn": "Basic Zao Pill x1",
-      "NameRu": "Базовая пилюля Цзао x1"
+      "NameRu": "Базовая пилюля Цзао x1",
+      "NameZh": "基础吃枣药丸 x1",
+      "Weight": 12
     },
     {
+      "Coins": 0.0,
       "Id": "single_syringe",
-      "Weight": 7,
-      "Coins": 0.0,
       "Items": [
         {
+          "Amount": 6,
           "Kind": "vanilla",
-          "Shortname": "syringe.medical",
-          "ZaoItemId": "",
           "RandomZaoItemIds": [],
+          "Shortname": "syringe.medical",
           "TierKey": "",
-          "Amount": 6
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "医疗针 x6",
       "NameEn": "Medical Syringe x6",
-      "NameRu": "Медшприц x6"
+      "NameRu": "Медшприц x6",
+      "NameZh": "医疗针 x6",
+      "Weight": 7
     },
     {
-      "Id": "single_bonus_page",
-      "Weight": 3,
       "Coins": 0.0,
+      "Id": "single_bonus_page",
       "Items": [
         {
+          "Amount": 2,
           "Kind": "vanilla",
-          "Shortname": "blueprintpage",
-          "ZaoItemId": "",
           "RandomZaoItemIds": [],
+          "Shortname": "blueprintpage",
           "TierKey": "",
-          "Amount": 2
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "蓝图页 x2",
       "NameEn": "Blueprint Page x2",
-      "NameRu": "Страница чертежа x2"
+      "NameRu": "Страница чертежа x2",
+      "NameZh": "蓝图页 x2",
+      "Weight": 3
     }
   ],
+  "Single flower XP award": 30,
+  "Site search parameters": {
+    "CandidateAttempts": 500,
+    "EdgeMargin": 220.0,
+    "FootprintHalfSize": 10.5,
+    "MaxCenterRadius": 1100.0,
+    "MaxHeightDelta": 1.6,
+    "MaxSlopeDegrees": 9.5,
+    "MinCenterRadius": 60.0,
+    "MinMonumentDistance": 120.0,
+    "MinPlayerBuildingDistance": 45.0,
+    "MinRoadRailDistance": 30.0,
+    "MinWaterMargin": 1.5
+  },
+  "Triple flower offering cost (per flower type)": 20,
   "Triple flower reward pool": [
     {
-      "Id": "triple_coins",
-      "Weight": 240,
       "Coins": 30.0,
+      "Id": "triple_coins",
       "Items": [],
-      "NameZh": "30 猫币",
       "NameEn": "30 CatCoins",
-      "NameRu": "30 Котокоинов"
+      "NameRu": "30 Котокоинов",
+      "NameZh": "30 猫币",
+      "Weight": 240
     },
     {
-      "Id": "triple_bp_page",
-      "Weight": 180,
       "Coins": 0.0,
+      "Id": "triple_bp_page",
       "Items": [
         {
+          "Amount": 4,
           "Kind": "vanilla",
-          "Shortname": "blueprintpage",
-          "ZaoItemId": "",
           "RandomZaoItemIds": [],
+          "Shortname": "blueprintpage",
           "TierKey": "",
-          "Amount": 4
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "蓝图页 x4",
       "NameEn": "Blueprint Page x4",
-      "NameRu": "Страница чертежа x4"
+      "NameRu": "Страница чертежа x4",
+      "NameZh": "蓝图页 x4",
+      "Weight": 180
     },
     {
-      "Id": "triple_mid_pill",
-      "Weight": 160,
       "Coins": 0.0,
+      "Id": "triple_mid_pill",
       "Items": [
         {
+          "Amount": 1,
           "Kind": "zao",
-          "Shortname": "",
-          "ZaoItemId": "",
           "RandomZaoItemIds": [
             "blue_mid.q2",
             "durability.q2",
             "huazi.q2",
             "night_vision.q3"
           ],
-          "TierKey": "",
-          "Amount": 1
-        }
-      ],
-      "NameZh": "中阶吃枣药丸 x1",
-      "NameEn": "Mid-Tier Zao Pill x1",
-      "NameRu": "Средняя пилюля Цзао x1"
-    },
-    {
-      "Id": "triple_catalyst",
-      "Weight": 140,
-      "Coins": 0.0,
-      "Items": [
-        {
-          "Kind": "zao",
           "Shortname": "",
-          "ZaoItemId": "neural_catalyst",
-          "RandomZaoItemIds": [],
           "TierKey": "",
-          "Amount": 1
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "神经催化剂 x1",
-      "NameEn": "Neural Catalyst x1",
-      "NameRu": "Нейрокатализатор x1"
+      "NameEn": "Mid-Tier Zao Pill x1",
+      "NameRu": "Средняя пилюля Цзао x1",
+      "NameZh": "中阶吃枣药丸 x1",
+      "Weight": 160
     },
     {
-      "Id": "triple_redcard_book",
-      "Weight": 120,
       "Coins": 0.0,
+      "Id": "triple_catalyst",
       "Items": [
         {
-          "Kind": "vanilla",
-          "Shortname": "keycard_red",
-          "ZaoItemId": "",
+          "Amount": 1,
+          "Kind": "zao",
           "RandomZaoItemIds": [],
+          "Shortname": "",
           "TierKey": "",
-          "Amount": 1
+          "ZaoItemId": "neural_catalyst"
+        }
+      ],
+      "NameEn": "Neural Catalyst x1",
+      "NameRu": "Нейрокатализатор x1",
+      "NameZh": "神经催化剂 x1",
+      "Weight": 140
+    },
+    {
+      "Coins": 0.0,
+      "Id": "triple_redcard_book",
+      "Items": [
+        {
+          "Amount": 1,
+          "Kind": "vanilla",
+          "RandomZaoItemIds": [],
+          "Shortname": "keycard_red",
+          "TierKey": "",
+          "ZaoItemId": ""
         },
         {
+          "Amount": 1,
           "Kind": "vanilla",
-          "Shortname": "blueprintbook",
-          "ZaoItemId": "",
           "RandomZaoItemIds": [],
+          "Shortname": "blueprintbook",
           "TierKey": "",
-          "Amount": 1
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "红卡 x1 + 蓝图册 x1",
       "NameEn": "Red Keycard x1 + Blueprint Book x1",
-      "NameRu": "Красная карта x1 + Книга чертежей x1"
+      "NameRu": "Красная карта x1 + Книга чертежей x1",
+      "NameZh": "红卡 x1 + 蓝图册 x1",
+      "Weight": 120
     },
     {
-      "Id": "triple_high_pill",
-      "Weight": 80,
       "Coins": 0.0,
+      "Id": "triple_high_pill",
       "Items": [
         {
+          "Amount": 1,
           "Kind": "zao",
-          "Shortname": "",
-          "ZaoItemId": "",
           "RandomZaoItemIds": [
             "blue_large.q1",
             "durability.q3",
             "huazi.q3"
           ],
+          "Shortname": "",
           "TierKey": "",
-          "Amount": 1
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "高阶吃枣药丸 x1",
       "NameEn": "High-Tier Zao Pill x1",
-      "NameRu": "Высшая пилюля Цзао x1"
+      "NameRu": "Высшая пилюля Цзао x1",
+      "NameZh": "高阶吃枣药丸 x1",
+      "Weight": 80
     },
     {
+      "Coins": 0.0,
       "Id": "triple_easy_heli",
-      "Weight": 25,
-      "Coins": 0.0,
       "Items": [
         {
+          "Amount": 1,
           "Kind": "heli_signal",
-          "Shortname": "",
-          "ZaoItemId": "",
           "RandomZaoItemIds": [],
+          "Shortname": "",
           "TierKey": "easy",
-          "Amount": 1
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "简单武直信号烟 x1",
       "NameEn": "Easy Heli Signal x1",
-      "NameRu": "Сигнал вертолета (Легкий) x1"
+      "NameRu": "Сигнал вертолета (Легкий) x1",
+      "NameZh": "简单武直信号烟 x1",
+      "Weight": 25
     },
     {
+      "Coins": 0.0,
       "Id": "triple_easy_tank",
-      "Weight": 25,
-      "Coins": 0.0,
       "Items": [
         {
+          "Amount": 1,
           "Kind": "tank_signal",
-          "Shortname": "",
-          "ZaoItemId": "",
           "RandomZaoItemIds": [],
+          "Shortname": "",
           "TierKey": "easy",
-          "Amount": 1
+          "ZaoItemId": ""
         }
       ],
-      "NameZh": "简单坦克信号烟 x1",
       "NameEn": "Easy Tank Signal x1",
-      "NameRu": "Сигнал танка (Легкий) x1"
+      "NameRu": "Сигнал танка (Легкий) x1",
+      "NameZh": "简单坦克信号烟 x1",
+      "Weight": 25
     },
     {
-      "Id": "triple_model_pack",
-      "Weight": 25,
       "Coins": 60.0,
+      "Id": "triple_model_pack",
       "Items": [
         {
+          "Amount": 2,
           "Kind": "zao",
-          "Shortname": "",
-          "ZaoItemId": "neural_catalyst",
           "RandomZaoItemIds": [],
+          "Shortname": "",
           "TierKey": "",
-          "Amount": 2
+          "ZaoItemId": "neural_catalyst"
         }
       ],
-      "NameZh": "神经催化剂 x2 + 60 猫币",
       "NameEn": "Neural Catalyst x2 + 60 CatCoins",
-      "NameRu": "Нейрокатализатор x2 + 60 Котокоинов"
+      "NameRu": "Нейрокатализатор x2 + 60 Котокоинов",
+      "NameZh": "神经催化剂 x2 + 60 猫币",
+      "Weight": 25
     },
     {
-      "Id": "triple_jackpot",
-      "Weight": 5,
       "Coins": 0.0,
+      "Id": "triple_jackpot",
       "Items": [
         {
+          "Amount": 1,
           "Kind": "heli_signal",
-          "Shortname": "",
-          "ZaoItemId": "",
           "RandomZaoItemIds": [],
+          "Shortname": "",
           "TierKey": "hard",
-          "Amount": 1
+          "ZaoItemId": ""
         },
         {
+          "Amount": 1,
           "Kind": "zao",
-          "Shortname": "",
-          "ZaoItemId": "blue_large.q2",
           "RandomZaoItemIds": [],
+          "Shortname": "",
           "TierKey": "",
-          "Amount": 1
+          "ZaoItemId": "blue_large.q2"
         }
       ],
-      "NameZh": "困难武直信号烟 x1 + 标准蓝色大药丸 x1",
       "NameEn": "Hard Heli Signal x1 + Standard Large Blue Pill x1",
-      "NameRu": "Сигнал вертолета (Сложный) x1 + Большая синяя пилюля (Станд.) x1"
+      "NameRu": "Сигнал вертолета (Сложный) x1 + Большая синяя пилюля (Станд.) x1",
+      "NameZh": "困难武直信号烟 x1 + 标准蓝色大药丸 x1",
+      "Weight": 5
     }
-  ]
+  ],
+  "Triple flower XP award": 120
 }

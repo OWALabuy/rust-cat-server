@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using HarmonyLib;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Libraries.Covalence;
@@ -20,6 +21,7 @@ namespace Oxide.Plugins
     {
         private const string PermAdmin = "victoryplaza.admin";
         private const string EventTag = "VictoryPlaza";
+        private const string HarmonyId = "com.owalabuy.victoryplaza.searchlight";
         private const string UiPanelName = "VictoryPlaza.Kiosk";
         private const string UiCmdAction = "vp.ui";
 
@@ -68,7 +70,9 @@ namespace Oxide.Plugins
 
         private readonly HashSet<ulong> plazaEntityIds = new HashSet<ulong>();
         private readonly HashSet<ulong> posterEntityIds = new HashSet<ulong>();
+        private static readonly HashSet<ulong> LockedSearchLightIds = new HashSet<ulong>();
         private readonly HashSet<ulong> openUiPlayers = new HashSet<ulong>();
+        private Harmony harmony;
         private readonly Dictionary<ulong, float> buildWarnCooldown = new Dictionary<ulong, float>();
         private readonly Dictionary<ulong, float> actionCooldown = new Dictionary<ulong, float>();
 
@@ -101,6 +105,9 @@ namespace Oxide.Plugins
 
             [JsonProperty("Platform vertical offset above ground center (meters)")]
             public float FoundationRaise = 0.55f;
+
+            [JsonProperty("HQM building block skin ID (10430 = Space Station, 0 = default)")]
+            public ulong HqmBuildingSkinId = 10430UL;
 
             [JsonProperty("Interact max distance from altar (meters)")]
             public float InteractMaxDistance = 5.5f;
@@ -729,6 +736,31 @@ namespace Oxide.Plugins
         {
             permission.RegisterPermission(PermAdmin, this);
             LoadData();
+            ApplySearchLightUseLockPatch();
+        }
+
+        private void ApplySearchLightUseLockPatch()
+        {
+            try
+            {
+                harmony = new Harmony(HarmonyId);
+                MethodInfo target = typeof(SearchLight).GetMethod("RPC_UseLight", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                MethodInfo prefix = typeof(VictoryPlaza).GetMethod(nameof(PrefixSearchLightUse), BindingFlags.Static | BindingFlags.NonPublic);
+                if (target != null && prefix != null)
+                {
+                    harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+                }
+            }
+            catch (Exception ex)
+            {
+                PrintWarning("Failed to patch SearchLight.RPC_UseLight: " + ex.Message);
+            }
+        }
+
+        private static bool PrefixSearchLightUse(SearchLight __instance)
+        {
+            if (LockedSearchLightIds.Count == 0 || __instance == null || __instance.net == null) return true;
+            return !LockedSearchLightIds.Contains(__instance.net.ID.Value);
         }
 
         private void OnServerInitialized()
@@ -756,6 +788,13 @@ namespace Oxide.Plugins
         {
             startupTimer?.Destroy();
             saveTimer?.Destroy();
+
+            if (harmony != null)
+            {
+                harmony.UnpatchAll(HarmonyId);
+                harmony = null;
+            }
+            LockedSearchLightIds.Clear();
 
             foreach (ulong uid in openUiPlayers.ToArray())
             {
@@ -928,6 +967,7 @@ namespace Oxide.Plugins
             if (!plazaEntityIds.Remove(id)) return;
 
             posterEntityIds.Remove(id);
+            LockedSearchLightIds.Remove(id);
             if (id == altarNetId) altarNetId = 0;
         }
 
@@ -941,6 +981,7 @@ namespace Oxide.Plugins
 
             plazaEntityIds.Clear();
             posterEntityIds.Clear();
+            LockedSearchLightIds.Clear();
             altarNetId = 0;
 
             int aliveCount = 0;
@@ -1202,9 +1243,17 @@ namespace Oxide.Plugins
             }
         }
 
-        private static void ProtectEntity(BaseEntity ent)
+        private void ProtectEntity(BaseEntity ent)
         {
             if (ent == null || ent.IsDestroyed) return;
+
+            if (ent is BuildingBlock block && block.grade == BuildingGrade.Enum.TopTier && settings != null && settings.HqmBuildingSkinId != 0UL)
+            {
+                if (block.skinID != settings.HqmBuildingSkinId)
+                {
+                    block.ChangeGradeAndSkin(BuildingGrade.Enum.TopTier, settings.HqmBuildingSkinId, false, true);
+                }
+            }
 
             if (ent is StabilityEntity stab)
             {
@@ -1230,6 +1279,7 @@ namespace Oxide.Plugins
         private void ConfigurePlazaSearchLights()
         {
             if (settings?.Props == null) return;
+            LockedSearchLightIds.Clear();
             Vector3 aimWorld = LocalToWorld(settings.Props.SearchLightAimTarget);
 
             foreach (ulong id in plazaEntityIds)
@@ -1237,9 +1287,12 @@ namespace Oxide.Plugins
                 BaseNetworkable net = BaseNetworkable.serverEntities.Find(new NetworkableId(id));
                 if (net is SearchLight sl && !sl.IsDestroyed)
                 {
+                    LockedSearchLightIds.Add(id);
+                    sl.needsBuildingPrivilegeToUse = true;
                     sl.SetTargetAimpoint(aimWorld);
                     sl.SetFlag(BaseEntity.Flags.Reserved8, true);
                     sl.SetFlag(BaseEntity.Flags.On, true);
+                    sl.SetFlag(BaseEntity.Flags.Reserved5, true); // Hide client-side Use prompt
                     sl.SendNetworkUpdate();
                 }
             }
@@ -1260,6 +1313,7 @@ namespace Oxide.Plugins
 
             plazaEntityIds.Clear();
             posterEntityIds.Clear();
+            LockedSearchLightIds.Clear();
             altarNetId = 0;
             hasActivePlaza = false;
 
