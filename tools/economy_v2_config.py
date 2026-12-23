@@ -35,7 +35,7 @@ def prepare(current,catalog):
    'ItemProvider':row.get('provider',''),'UseProviderConditionFactor':bool(row.get('provider_condition_factor',False)),'MakeBlueprint':False,'KitName':'','Command':[],'RunCommandAndCustomShopItem':False,'EnableSell':can_sell,'SellPrice':row.get('sell',0),
    'SellLimit':0,'SellLimitResetCoolDown':0,'SellCooldown':0,'AllowSellOfUsedItems':True,
    'SellQuantity':row.get('sell_quantities',[100,1000,10000] if row['group']=='基础资源' else [1,10,100] if row['shortname'].startswith('ammo.') else [1,3,10])})
-  if 'buy'in row:product.update({'EnableBuy':True,'BuyPrice':row['buy'],'BuyLimit':0,'BuyLimitResetCoolDown':0,'BuyQuantity':[1,3,10]})
+  if 'buy'in row:product.update({'EnableBuy':True,'BuyPrice':row['buy'],'BuyLimit':0,'BuyLimitResetCoolDown':0,'BuyQuantity':row.get('buy_quantities',[1,3,10])})
   if row.get('disable_buy'):product['EnableBuy']=False
   if can_sell:safe.append(key)
   groups.setdefault(GROUPS[row['group']],[]).append(key)

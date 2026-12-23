@@ -4569,6 +4569,216 @@
       "itemid": -316250604,
       "any_skin": false,
       "cleanup": false
+    },
+    {
+      "shortname": "seed.corn",
+      "name": "玉米种子 / Corn Seed",
+      "shop_key": "Corn Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": 998894949,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.potato",
+      "name": "土豆种子 / Potato Seed",
+      "shop_key": "Potato Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": -2084071424,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.pumpkin",
+      "name": "南瓜种子 / Pumpkin Seed",
+      "shop_key": "Pumpkin Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": -1511285251,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.wheat",
+      "name": "小麦种子 / Wheat Seed",
+      "shop_key": "Wheat Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": -1790885730,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.hemp",
+      "name": "大麻种子 / Hemp Seed",
+      "shop_key": "Hemp Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": -237809779,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.red.berry",
+      "name": "红浆果种子 / Red Berry Seed",
+      "shop_key": "Red Berry Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": 830839496,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.yellow.berry",
+      "name": "黄浆果种子 / Yellow Berry Seed",
+      "shop_key": "Yellow Berry Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": -520133715,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.blue.berry",
+      "name": "蓝浆果种子 / Blue Berry Seed",
+      "shop_key": "Blue Berry Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": 803954639,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.green.berry",
+      "name": "绿浆果种子 / Green Berry Seed",
+      "shop_key": "Green Berry Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": -1776128552,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.white.berry",
+      "name": "白浆果种子 / White Berry Seed",
+      "shop_key": "White Berry Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": -992286106,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.black.berry",
+      "name": "黑浆果种子 / Black Berry Seed",
+      "shop_key": "Black Berry Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": 1911552868,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.rose",
+      "name": "玫瑰种子 / Rose Seed",
+      "shop_key": "Rose Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": -1037472336,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.sunflower",
+      "name": "向日葵种子 / Sunflower Seed",
+      "shop_key": "Sunflower Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": 1412103380,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
+      "shortname": "seed.orchid",
+      "name": "兰花种子 / Orchid Seed",
+      "shop_key": "Orchid Seed",
+      "group": "经营补给",
+      "buy": 1,
+      "buy_quantities": [
+        1,
+        10,
+        50
+      ],
+      "itemid": 1004843240,
+      "any_skin": false,
+      "cleanup": false
     }
   ],
   "retired_items": [
