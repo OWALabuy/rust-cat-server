@@ -205,8 +205,35 @@ namespace Oxide.Plugins
             // UI - Lists
             ["ui.list_targets_title"] = "Cat Claw Targets",
             ["ui.list_gear_title"] = "502 Glue Eligible Gear",
+            ["ui.list_crops_title"] = "Plant Base: Crop x Biome",
             ["ui.tab_gear"] = "Glue Gear",
             ["ui.tab_targets"] = "Claw Targets",
+            ["ui.tab_crops"] = "Crop Biomes",
+            ["ui.crops_btn"] = "Crop Biomes",
+            ["ui.col_crop"] = "Crop",
+            ["ui.col_green"] = "Temperate",
+            ["ui.col_desert"] = "Desert",
+            ["ui.col_snow"] = "Snow",
+            ["ui.col_jungle"] = "Jungle",
+            ["ui.grade_1"] = "Crude",
+            ["ui.grade_2"] = "Std",
+            ["ui.grade_3"] = "Refined",
+            ["ui.grade_4"] = "Pure",
+            ["ui.no_crops"] = "No crop biome table configured.",
+            ["ui.crops_footer"] = "Farmed harvest/eat yields 2 + H-genes; wild pickups always give Crude x2.",
+            ["crop.corn"] = "Corn",
+            ["crop.potato"] = "Potato",
+            ["crop.pumpkin"] = "Pumpkin",
+            ["crop.wheat"] = "Wheat",
+            ["crop.cloth"] = "Hemp",
+            ["crop.red.berry"] = "Red Berry",
+            ["crop.yellow.berry"] = "Yellow Berry",
+            ["crop.white.berry"] = "White Berry",
+            ["crop.green.berry"] = "Green Berry",
+            ["crop.blue.berry"] = "Blue Berry",
+            ["crop.orchid"] = "Orchid",
+            ["crop.sunflower"] = "Sunflower",
+            ["crop.rose"] = "Rose",
             ["ui.adult_only"] = " (Adult only)",
             ["ui.hits_fmt"] = "{0}{1} · {2} · {3} hits",
             ["ui.wear_reduce"] = "Wear -",
@@ -486,8 +513,35 @@ namespace Oxide.Plugins
             // UI - Lists
             ["ui.list_targets_title"] = "猫爪采集目标",
             ["ui.list_gear_title"] = "502胶水适用装备",
+            ["ui.list_crops_title"] = "植物药基 · 作物与群落表",
             ["ui.tab_gear"] = "胶水装备",
             ["ui.tab_targets"] = "猫爪目标",
+            ["ui.tab_crops"] = "作物药基",
+            ["ui.crops_btn"] = "作物药基",
+            ["ui.col_crop"] = "作物",
+            ["ui.col_green"] = "绿地",
+            ["ui.col_desert"] = "沙漠",
+            ["ui.col_snow"] = "雪地",
+            ["ui.col_jungle"] = "雨林",
+            ["ui.grade_1"] = "粗制",
+            ["ui.grade_2"] = "标准",
+            ["ui.grade_3"] = "精制",
+            ["ui.grade_4"] = "至纯",
+            ["ui.no_crops"] = "当前未配置作物群落表。",
+            ["ui.crops_footer"] = "种植成熟收获/直接吃产 2 + H基因数 个；野外采集固定产粗制 x2。",
+            ["crop.corn"] = "玉米",
+            ["crop.potato"] = "土豆",
+            ["crop.pumpkin"] = "南瓜",
+            ["crop.wheat"] = "小麦",
+            ["crop.cloth"] = "大麻",
+            ["crop.red.berry"] = "红浆果",
+            ["crop.yellow.berry"] = "黄浆果",
+            ["crop.white.berry"] = "白浆果",
+            ["crop.green.berry"] = "绿浆果",
+            ["crop.blue.berry"] = "蓝浆果",
+            ["crop.orchid"] = "兰花",
+            ["crop.sunflower"] = "向日葵",
+            ["crop.rose"] = "玫瑰",
             ["ui.adult_only"] = "（仅成年）",
             ["ui.hits_fmt"] = "{0}{1} · {2} · {3} 次命中",
             ["ui.wear_reduce"] = "减耗",
@@ -691,8 +745,35 @@ namespace Oxide.Plugins
             // UI - Lists
             ["ui.list_targets_title"] = "Цели для Когтя-экстрактора",
             ["ui.list_gear_title"] = "На что действует клей 502",
+            ["ui.list_crops_title"] = "Основа · Культуры и биомы",
             ["ui.tab_gear"] = "Клей 502",
             ["ui.tab_targets"] = "Цели для Когтя",
+            ["ui.tab_crops"] = "Культуры",
+            ["ui.crops_btn"] = "Культуры",
+            ["ui.col_crop"] = "Культура",
+            ["ui.col_green"] = "Луга",
+            ["ui.col_desert"] = "Пустыня",
+            ["ui.col_snow"] = "Снег",
+            ["ui.col_jungle"] = "Джунгли",
+            ["ui.grade_1"] = "Сырой",
+            ["ui.grade_2"] = "Обычн.",
+            ["ui.grade_3"] = "Очищ.",
+            ["ui.grade_4"] = "Чистый",
+            ["ui.no_crops"] = "Таблица культур не настроена.",
+            ["ui.crops_footer"] = "С грядки: 2 + генов H шт.; дикий сбор всегда даёт Сырой x2.",
+            ["crop.corn"] = "Кукуруза",
+            ["crop.potato"] = "Картофель",
+            ["crop.pumpkin"] = "Тыква",
+            ["crop.wheat"] = "Пшеница",
+            ["crop.cloth"] = "Конопля",
+            ["crop.red.berry"] = "Красн. ягода",
+            ["crop.yellow.berry"] = "Жёлт. ягода",
+            ["crop.white.berry"] = "Белая ягода",
+            ["crop.green.berry"] = "Зел. ягода",
+            ["crop.blue.berry"] = "Синяя ягода",
+            ["crop.orchid"] = "Орхидея",
+            ["crop.sunflower"] = "Подсолнух",
+            ["crop.rose"] = "Роза",
             ["ui.adult_only"] = " (только взрослые)",
             ["ui.hits_fmt"] = "{0}{1} · {2} · попаданий: {3}",
             ["ui.wear_reduce"] = "Снижение износа",
@@ -3792,7 +3873,8 @@ namespace Oxide.Plugins
             ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" } }, BuffPanelUi);
             ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -51", OffsetMax = "0 -50" } }, BuffPanelUi);
 
-            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.book_title"), FontSize = 18, Align = TextAnchor.MiddleLeft, Color = UiTitle }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -44", OffsetMax = "-300 -6" } }, BuffPanelUi);
+            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.book_title"), FontSize = 18, Align = TextAnchor.MiddleLeft, Color = UiTitle }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -44", OffsetMax = "-392 -6" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists crops", Color = UiBtn }, Text = { Text = L(player, "ui.crops_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-386 -39", OffsetMax = "-282 -11" } }, BuffPanelUi);
             ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = UiBtn }, Text = { Text = L(player, "ui.lists_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-274 -39", OffsetMax = "-164 -11" } }, BuffPanelUi);
             ui.Add(new CuiButton { Button = { Command = "zao.buff.open", Color = UiBtn }, Text = { Text = L(player, "ui.active_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-156 -39", OffsetMax = "-54 -11" } }, BuffPanelUi);
             ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = UiRedSoft }, Text = { Text = "×", FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiRedText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-46 -39", OffsetMax = "-14 -11" } }, BuffPanelUi);
@@ -3848,35 +3930,34 @@ namespace Oxide.Plugins
             return KnownOrganTargets.Contains(key) ? L(player, "target." + key) : L(player, "target.other");
         }
 
-        private void ShowEffectLists(BasePlayer player, bool showTargets)
+        private string CropDisplayName(BasePlayer player, string cropId)
         {
-            var lines = new List<string>();
-            if (showTargets)
+            if (string.IsNullOrEmpty(cropId)) return "";
+            string key = "crop." + cropId;
+            string localized = L(player, key);
+            if (localized != key) return localized;
+            var def = ItemManager.FindItemDefinition(cropId);
+            return def != null && !string.IsNullOrEmpty(def.displayName?.english) ? def.displayName.english : cropId;
+        }
+
+        private string FormatGradeBadge(BasePlayer player, int grade)
+        {
+            int g = Mathf.Clamp(grade, 1, 4);
+            string label = L(player, "ui.grade_" + g);
+            switch (g)
             {
-                foreach (var ot in organTargetsByPrefab.Values)
-                {
-                    string heartName = itemsById.ContainsKey(ot.HeartItemId) ? ItemDisplayName(player, ot.HeartItemId) : ot.HeartItemId;
-                    lines.Add(L(player, "ui.hits_fmt",
-                        OrganTargetDisplayName(player, ot.TargetPrefab),
-                        ot.AdultOnly ? L(player, "ui.adult_only") : "",
-                        heartName,
-                        ot.RequiredHits));
-                }
+                case 4: return $"<color=#F2C94C>{label}</color>";
+                case 3: return $"<color=#6EC1FF>{label}</color>";
+                case 2: return $"<color=#8CD97A>{label}</color>";
+                default: return $"<color=#B8C0B8>{label}</color>";
             }
-            else
-            {
-                foreach (var dt in durabilityByShortname.Values)
-                {
-                    var def = ItemManager.FindItemDefinition(dt.NativeShortname);
-                    if (def == null) continue;
-                    string wear = dt.ReduceWear ? L(player, "ui.wear_reduce") : "";
-                    string repair = dt.AllowRepair ? L(player, "ui.wear_repair") : "";
-                    if (!dt.ReduceWear) repair = repair.TrimStart(' ', '/');
-                    lines.Add($"{def.displayName.english} · {wear}{repair}");
-                }
-            }
-            lines = lines.Distinct().OrderBy(l => l, StringComparer.Ordinal).ToList();
-            if (lines.Count == 0) lines.Add(L(player, showTargets ? "ui.no_targets" : "ui.no_gear"));
+        }
+
+        private void ShowEffectLists(BasePlayer player, string tab)
+        {
+            bool showTargets = tab == "targets";
+            bool showCrops = tab == "crops";
+            bool showGear = !showTargets && !showCrops;
 
             CuiHelper.DestroyUi(player, BuffPanelUi);
             var ui = new CuiElementContainer();
@@ -3885,42 +3966,130 @@ namespace Oxide.Plugins
             ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" } }, BuffPanelUi);
             ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -51", OffsetMax = "0 -50" } }, BuffPanelUi);
 
-            ui.Add(new CuiLabel { Text = { Text = L(player, showTargets ? "ui.list_targets_title" : "ui.list_gear_title"), FontSize = 18, Align = TextAnchor.MiddleLeft, Color = UiTitle }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -44", OffsetMax = "-180 -6" } }, BuffPanelUi);
+            string titleKey = showCrops ? "ui.list_crops_title" : (showTargets ? "ui.list_targets_title" : "ui.list_gear_title");
+            ui.Add(new CuiLabel { Text = { Text = L(player, titleKey), FontSize = 18, Align = TextAnchor.MiddleLeft, Color = UiTitle }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -44", OffsetMax = "-180 -6" } }, BuffPanelUi);
             ui.Add(new CuiButton { Button = { Command = "zao.buff.book 0", Color = UiBtn }, Text = { Text = L(player, "ui.book_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-162 -39", OffsetMax = "-54 -11" } }, BuffPanelUi);
             ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = UiRedSoft }, Text = { Text = "×", FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiRedText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-46 -39", OffsetMax = "-14 -11" } }, BuffPanelUi);
 
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = showTargets ? UiCard : UiGold }, Text = { Text = L(player, "ui.tab_gear"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = showTargets ? UiText : UiGoldText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "18 -92", OffsetMax = "172 -60" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = showGear ? UiGold : UiCard }, Text = { Text = L(player, "ui.tab_gear"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = showGear ? UiGoldText : UiText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "18 -92", OffsetMax = "172 -60" } }, BuffPanelUi);
             ui.Add(new CuiButton { Button = { Command = "zao.buff.lists targets", Color = showTargets ? UiGold : UiCard }, Text = { Text = L(player, "ui.tab_targets"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = showTargets ? UiGoldText : UiText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "180 -92", OffsetMax = "334 -60" } }, BuffPanelUi);
-            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = showTargets ? "180 -92" : "18 -92", OffsetMax = showTargets ? "334 -90" : "172 -90" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists crops", Color = showCrops ? UiGold : UiCard }, Text = { Text = L(player, "ui.tab_crops"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = showCrops ? UiGoldText : UiText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "342 -92", OffsetMax = "496 -60" } }, BuffPanelUi);
+            string activeBarMin = showCrops ? "342 -92" : (showTargets ? "180 -92" : "18 -92");
+            string activeBarMax = showCrops ? "496 -90" : (showTargets ? "334 -90" : "172 -90");
+            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = activeBarMin, OffsetMax = activeBarMax } }, BuffPanelUi);
 
             const int listRowH = 28;
-            int height = Math.Max(372, lines.Count * listRowH);
             string scroll = BuffPanelUi + ".lists";
-            ui.Add(new CuiElement
+            if (showCrops)
             {
-                Name = scroll,
-                Parent = BuffPanelUi,
-                Components =
+                var crops = config?.CropBiomes ?? new List<CropBiomeDef>();
+                // Sticky column header above scroll area
+                string hdr = BuffPanelUi + ".crops.hdr";
+                ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -130", OffsetMax = "-18 -102" } }, BuffPanelUi, hdr);
+                ui.Add(new CuiLabel { Text = { Text = L(player, "ui.col_crop"), FontSize = 12, Align = TextAnchor.MiddleLeft, Color = UiGoldText }, RectTransform = { AnchorMin = "0.02 0", AnchorMax = "0.32 1" } }, hdr);
+                ui.Add(new CuiLabel { Text = { Text = L(player, "ui.col_green"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "0.32 0", AnchorMax = "0.49 1" } }, hdr);
+                ui.Add(new CuiLabel { Text = { Text = L(player, "ui.col_desert"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "0.49 0", AnchorMax = "0.66 1" } }, hdr);
+                ui.Add(new CuiLabel { Text = { Text = L(player, "ui.col_snow"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "0.66 0", AnchorMax = "0.83 1" } }, hdr);
+                ui.Add(new CuiLabel { Text = { Text = L(player, "ui.col_jungle"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "0.83 0", AnchorMax = "0.99 1" } }, hdr);
+
+                int cropRowH = 26;
+                int cropHeight = Math.Max(344, Math.Max(1, crops.Count) * cropRowH);
+                ui.Add(new CuiElement
                 {
-                    new CuiImageComponent { Color = UiWell },
-                    new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -476", OffsetMax = "-18 -102" },
-                    new CuiScrollViewComponent
+                    Name = scroll,
+                    Parent = BuffPanelUi,
+                    Components =
                     {
-                        Vertical = true, Horizontal = false, Inertia = false, ScrollSensitivity = 24f,
-                        MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped,
-                        ContentTransform = new CuiRectTransform { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -" + height, OffsetMax = "-10 0", Pivot = "0.5 1" },
-                        VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 7, HandleColor = "0.80 0.60 0.26 0.85", TrackColor = "0.06 0.06 0.06 0.8" }
+                        new CuiImageComponent { Color = UiWell },
+                        new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -476", OffsetMax = "-18 -132" },
+                        new CuiScrollViewComponent
+                        {
+                            Vertical = true, Horizontal = false, Inertia = false, ScrollSensitivity = 24f,
+                            MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped,
+                            ContentTransform = new CuiRectTransform { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -" + cropHeight, OffsetMax = "-10 0", Pivot = "0.5 1" },
+                            VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 7, HandleColor = "0.80 0.60 0.26 0.85", TrackColor = "0.06 0.06 0.06 0.8" }
+                        }
+                    }
+                });
+
+                if (crops.Count == 0)
+                {
+                    ui.Add(new CuiLabel { Text = { Text = L(player, "ui.no_crops"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = UiMuted }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "10 -32", OffsetMax = "-10 0" } }, scroll);
+                }
+                else
+                {
+                    for (int i = 0; i < crops.Count; i++)
+                    {
+                        var cb = crops[i];
+                        string row = $"{scroll}.c{i}";
+                        ui.Add(new CuiPanel { Image = { Color = i % 2 == 0 ? UiRowA : UiRowB }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = $"0 {-cropRowH * (i + 1) + 2}", OffsetMax = $"0 {-cropRowH * i}" } }, scroll, row);
+                        ui.Add(new CuiLabel { Text = { Text = CropDisplayName(player, cb.CropId), FontSize = 13, Align = TextAnchor.MiddleLeft, Color = UiText }, RectTransform = { AnchorMin = "0.02 0", AnchorMax = "0.32 1" } }, row);
+                        ui.Add(new CuiLabel { Text = { Text = FormatGradeBadge(player, cb.GreenGrade), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0.32 0", AnchorMax = "0.49 1" } }, row);
+                        ui.Add(new CuiLabel { Text = { Text = FormatGradeBadge(player, cb.DesertGrade), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0.49 0", AnchorMax = "0.66 1" } }, row);
+                        ui.Add(new CuiLabel { Text = { Text = FormatGradeBadge(player, cb.SnowGrade), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0.66 0", AnchorMax = "0.83 1" } }, row);
+                        ui.Add(new CuiLabel { Text = { Text = FormatGradeBadge(player, cb.JungleGrade), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0.83 0", AnchorMax = "0.99 1" } }, row);
                     }
                 }
-            });
-            for (int i = 0; i < lines.Count; i++)
-            {
-                ui.Add(new CuiPanel { Image = { Color = i % 2 == 0 ? UiRowA : UiRowB }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = $"0 {-listRowH * (i + 1) + 2}", OffsetMax = $"0 {-listRowH * i}" } }, scroll);
-                ui.Add(new CuiLabel { Text = { Text = lines[i], FontSize = 13, Align = TextAnchor.MiddleLeft, Color = UiText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = $"10 {-listRowH * (i + 1) + 2}", OffsetMax = $"-10 {-listRowH * i}" } }, scroll);
             }
+            else
+            {
+                var lines = new List<string>();
+                if (showTargets)
+                {
+                    foreach (var ot in organTargetsByPrefab.Values)
+                    {
+                        string heartName = itemsById.ContainsKey(ot.HeartItemId) ? ItemDisplayName(player, ot.HeartItemId) : ot.HeartItemId;
+                        lines.Add(L(player, "ui.hits_fmt",
+                            OrganTargetDisplayName(player, ot.TargetPrefab),
+                            ot.AdultOnly ? L(player, "ui.adult_only") : "",
+                            heartName,
+                            ot.RequiredHits));
+                    }
+                }
+                else
+                {
+                    foreach (var dt in durabilityByShortname.Values)
+                    {
+                        var def = ItemManager.FindItemDefinition(dt.NativeShortname);
+                        if (def == null) continue;
+                        string wear = dt.ReduceWear ? L(player, "ui.wear_reduce") : "";
+                        string repair = dt.AllowRepair ? L(player, "ui.wear_repair") : "";
+                        if (!dt.ReduceWear) repair = repair.TrimStart(' ', '/');
+                        lines.Add($"{def.displayName.english} · {wear}{repair}");
+                    }
+                }
+                lines = lines.Distinct().OrderBy(l => l, StringComparer.Ordinal).ToList();
+                if (lines.Count == 0) lines.Add(L(player, showTargets ? "ui.no_targets" : "ui.no_gear"));
+
+                int height = Math.Max(372, lines.Count * listRowH);
+                ui.Add(new CuiElement
+                {
+                    Name = scroll,
+                    Parent = BuffPanelUi,
+                    Components =
+                    {
+                        new CuiImageComponent { Color = UiWell },
+                        new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -476", OffsetMax = "-18 -102" },
+                        new CuiScrollViewComponent
+                        {
+                            Vertical = true, Horizontal = false, Inertia = false, ScrollSensitivity = 24f,
+                            MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped,
+                            ContentTransform = new CuiRectTransform { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -" + height, OffsetMax = "-10 0", Pivot = "0.5 1" },
+                            VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 7, HandleColor = "0.80 0.60 0.26 0.85", TrackColor = "0.06 0.06 0.06 0.8" }
+                        }
+                    }
+                });
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    ui.Add(new CuiPanel { Image = { Color = i % 2 == 0 ? UiRowA : UiRowB }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = $"0 {-listRowH * (i + 1) + 2}", OffsetMax = $"0 {-listRowH * i}" } }, scroll);
+                    ui.Add(new CuiLabel { Text = { Text = lines[i], FontSize = 13, Align = TextAnchor.MiddleLeft, Color = UiText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = $"10 {-listRowH * (i + 1) + 2}", OffsetMax = $"-10 {-listRowH * i}" } }, scroll);
+                }
+            }
+
+            string footerKey = showCrops ? "ui.crops_footer" : (showTargets ? "ui.targets_footer" : "ui.gear_footer");
             ui.Add(new CuiPanel { Image = { Color = UiWell }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 38" } }, BuffPanelUi);
             ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 38", OffsetMax = "0 39" } }, BuffPanelUi);
-            ui.Add(new CuiLabel { Text = { Text = L(player, showTargets ? "ui.targets_footer" : "ui.gear_footer"), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = UiMuted }, RectTransform = { AnchorMin = "0.03 0", AnchorMax = "0.97 0", OffsetMin = "0 4", OffsetMax = "0 34" } }, BuffPanelUi);
+            ui.Add(new CuiLabel { Text = { Text = L(player, footerKey), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = UiMuted }, RectTransform = { AnchorMin = "0.03 0", AnchorMax = "0.97 0", OffsetMin = "0 4", OffsetMax = "0 34" } }, BuffPanelUi);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -4035,7 +4204,7 @@ namespace Oxide.Plugins
             effectCancelRequests.Remove(player.userID);
             effectRenderedRows.Remove(player.userID);
             CuiHelper.DestroyUi(player, BuffConfirmUi);
-            ShowEffectLists(player, arg.GetString(0, "equipment") == "targets");
+            ShowEffectLists(player, arg.GetString(0, "equipment"));
         }
 
         #endregion
