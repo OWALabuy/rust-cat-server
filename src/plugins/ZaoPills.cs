@@ -3311,34 +3311,25 @@ namespace Oxide.Plugins
             var subscribers = __instance.net.group.subscribers;
             if (subscribers == null || subscribers.Count == 0) return true;
 
-            // Send real environment to non-vision subscribers, noon to vision players (zero flicker).
-            var normalConns = Facepunch.Pool.Get<List<Connection>>();
-            try
+            // Send real environment via native per-connection SendAsSnapshot (preserves conn.validate.entityUpdates)
+            // and noon snapshot to active vision players (zero flicker).
+            __instance.InvalidateNetworkCache();
+            for (int i = 0; i < subscribers.Count; i++)
             {
-                for (int i = 0; i < subscribers.Count; i++)
-                {
-                    Connection conn = subscribers[i];
-                    if (conn == null) continue;
-                    var bp = conn.player as BasePlayer;
-                    if (bp != null && bp.IsConnected && !bp.IsDead() && p.visionPlayers.ContainsKey(bp.userID))
-                        p.SendEnvSyncPacket(__instance, conn, true);
-                    else
-                        normalConns.Add(conn);
-                }
-
-                if (normalConns.Count > 0)
-                    p.SendEnvSyncPacketBatch(__instance, normalConns);
-            }
-            finally
-            {
-                Facepunch.Pool.FreeUnmanaged(ref normalConns);
+                Connection conn = subscribers[i];
+                if (conn == null || !conn.active) continue;
+                var bp = conn.player as BasePlayer;
+                if (bp != null && bp.IsConnected && !bp.IsDead() && p.visionPlayers.ContainsKey(bp.userID))
+                    p.SendEnvSyncPacket(__instance, conn, true);
+                else
+                    __instance.SendAsSnapshot(conn);
             }
             return false;
         }
 
         private void SendEnvSyncPacket(EnvSync sync, Connection conn, bool forceNoon)
         {
-            if (sync == null || sync.IsDestroyed || conn == null || Net.sv == null) return;
+            if (sync == null || sync.IsDestroyed || conn == null || !conn.active || Net.sv == null) return;
             NetWrite write = Net.sv.StartWrite();
             if (write == null) return;
             conn.validate.entityUpdates++;
@@ -3359,27 +3350,6 @@ namespace Oxide.Plugins
                 entity.WriteToStream(write);
             }
             write.Send(new SendInfo(conn));
-        }
-
-        private void SendEnvSyncPacketBatch(EnvSync sync, List<Connection> conns)
-        {
-            if (sync == null || sync.IsDestroyed || conns.Count == 0 || Net.sv == null) return;
-            NetWrite write = Net.sv.StartWrite();
-            if (write == null) return;
-            write.PacketID(Message.Type.Entities);
-            write.UInt32(0u);
-            using (ProtoBuf.Entity entity = Facepunch.Pool.Get<ProtoBuf.Entity>())
-            {
-                var info = new BaseNetworkable.SaveInfo
-                {
-                    forDisk = false,
-                    msg = entity,
-                    cachedTime = BaseNetworkable.ThreadSafeTime.TakeSnapshot()
-                };
-                sync.Save(info);
-                entity.WriteToStream(write);
-            }
-            write.Send(new SendInfo(conns));
         }
 
         private void SendPlayerEnvironment(BasePlayer player, bool forceNoon)
