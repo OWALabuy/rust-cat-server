@@ -4369,6 +4369,16 @@
       "itemid": -1331212963,
       "any_skin": false,
       "cleanup": false
+    },
+    {
+      "shortname": "ladder.wooden.wall",
+      "name": "木梯子 / Wooden Ladder",
+      "shop_key": "Wooden Ladder",
+      "group": "经营补给",
+      "buy": 6,
+      "itemid": -316250604,
+      "any_skin": false,
+      "cleanup": false
     }
   ],
   "retired_items": [
