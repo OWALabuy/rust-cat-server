@@ -72,6 +72,7 @@ def main():
             or name.startswith('docs/assets/server-list/')
             or name.startswith('config-templates/zao-pills/icons/')
             or name.startswith('config-templates/server-item-icons/icons/')
+            or name.startswith('config-templates/victory-plaza/')
         )
         if path.stat().st_size > (8_000_000 if art_png and name.startswith('docs/') else 2_000_000):
             errors.append(f'Unexpected large file: {name}')

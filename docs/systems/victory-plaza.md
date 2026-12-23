@@ -10,7 +10,7 @@
 - **跨档自动选址落成**：开服或换档换种后自动在地图中心附近搜索平坦高地（避开公路、铁路、原版纪念碑禁建区、水域、陡坡与玩家建筑），按 `WipeId + Seed + Size` 记录落成坐标与实体列表；热重载自动认回既有实体不重复生成。
 - **动态挂件与智能接管**：若模板中未自带以下实体，插件自动按外置局部偏移挂载（若服主精装模板中已自行放置，则自动接管不重复生成）：
   - **碑前献花台**：`frankensteintable`（仅广场专属 `net.ID` 拦截交互，玩家自建弗兰肯斯坦台完全走原版逻辑）；
-  - **双面巨幅海报**：前后各 1 块 `sign.pictureframe.xxl`（`1024x512`），通过 Rust 原生 `FileStorage.server.Store` 直接加载 `carbon/data/VictoryPlaza/bigcat.png` 并上锁；
+  - **双面巨幅海报**：前后各 1 块 `sign.pictureframe.xxl`（`1024x512`），通过 Rust 原生 `FileStorage.server.Store` 直接加载 `carbon/data/VictoryPlaza/bigcat.png` 并上锁（海报源文件见 [bigcat.png](../../config-templates/victory-plaza/bigcat.png)）；
   - **压迫感免费装饰**：2 盏默认通电仰照大猫海报的探照灯（`searchlight`，已锁死 `Use` 交互与隐藏按 `E` 提示防乱摆）、2 台广播喇叭（`connected.speaker`）、2 台监控摄像头（`ptz.cctv.camera`）与 4 组外围铁丝网（`barricade.metal`）；广场全部高金建筑块默认应用空间站皮肤（`10430`，可外置配置）。
 - **无敌保护与大地图标记**：广场全部实体免疫一切伤害（含腐烂）、不可拾取/拆改/涂鸦/骑乘；周边默认 `24m` 半径内禁止非管理员建造；通过 `EventCore` 在大地图永久标注 **`胜利广场 / Victory Plaza`**。
 

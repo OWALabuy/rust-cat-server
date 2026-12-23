@@ -4,11 +4,12 @@
 
 - `VictoryPlaza.json`：插件主配置模板，对应运行路径 `carbon/configs/VictoryPlaza.json`。
 - `victory_plaza.json`：对称粗野主义高台与方尖碑毛坯建筑模板，对应运行路径 `carbon/data/copypaste/victory_plaza.json`。
+- `bigcat.png`：`1024x512` 大猫凝视碑宣传海报（对应 `sign.pictureframe.xxl`），部署时复制到 `carbon/data/VictoryPlaza/bigcat.png`。
 
 ## 部署与替换海报
 
 1. 将 `victory_plaza.json` 放入 `carbon/data/copypaste/victory_plaza.json`。
-2. 将大猫凝视碑海报图片（推荐 `1024x512` PNG，对应 `sign.pictureframe.xxl`）放入 `carbon/data/VictoryPlaza/bigcat.png`（可通过配置项 `Poster PNG filename inside carbon/data/VictoryPlaza/` 更改文件名）。
+2. 将本目录下的 `bigcat.png`（或自定义 `1024x512` PNG，对应 `sign.pictureframe.xxl`）放入 `carbon/data/VictoryPlaza/bigcat.png`（可通过配置项 `Poster PNG filename inside carbon/data/VictoryPlaza/` 更改文件名）。
 3. 部署 `src/plugins/VictoryPlaza.cs` 到 `carbon/plugins/VictoryPlaza.cs` 后自动选址落成；或由管理员在游戏中执行：
    - `/vp spawn here`：在当前位置与朝向落成
    - `/vp rebuild`：原地重建（修改 `victory_plaza.json` 后生效）
