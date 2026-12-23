@@ -84,10 +84,6 @@ namespace Oxide.Plugins
             public Item Item;
             public ItemContainer SourceContainer;
             public int Position;
-            public List<Item> ExtractedAttachments;
-            public BaseProjectile MagazineGun;
-            public int OriginalAmmo;
-            public List<Item> CreatedAmmo;
         }
 
         protected override void LoadDefaultConfig()
@@ -723,7 +719,7 @@ namespace Oxide.Plugins
             if (main?.itemList == null || main.itemList.Count == 0) return false;
 
             int freeSlots = Math.Max(0, main.capacity - main.itemList.Count);
-            double runningTotal = 0d;
+            var singleLine = new List<SaleLine>(1);
 
             foreach (Item item in main.itemList)
             {
@@ -732,15 +728,16 @@ namespace Oxide.Plugins
                 if (!settings.AllowNamedOrSkinnedCleanup && !string.IsNullOrEmpty(item.name)) continue;
 
                 SaleLine line = QuoteItem(player, item, item.amount, null, null);
-                if (line == null) continue;
+                if (line == null || Payable(line.Amount * line.UnitPrice) <= 0d) continue;
 
-                // This item occupies 1 slot in main that is freed on sale, so net extra slots needed = PreservationSlots - 1.
-                int extraSlotsNeeded = Math.Max(0, line.PreservationSlots - 1);
-                if (extraSlotsNeeded > freeSlots) continue;
+                if (line.PreservationSlots <= 1)
+                {
+                    return true;
+                }
 
-                freeSlots -= extraSlotsNeeded;
-                runningTotal += line.Amount * line.UnitPrice;
-                if (Payable(runningTotal) > 0d)
+                singleLine.Clear();
+                singleLine.Add(line);
+                if (ComputePreservationSlotsNeeded(main, null, singleLine) <= freeSlots + 1)
                 {
                     return true;
                 }
@@ -761,38 +758,167 @@ namespace Oxide.Plugins
             return slots;
         }
 
+        private sealed class VirtualStack
+        {
+            public Item Sample;
+            public int Remaining;
+        }
+
+        private static int ComputePreservationSlotsNeeded(ItemContainer main, ItemContainer wearBackpack, IList<SaleLine> lines)
+        {
+            var soldFull = new HashSet<Item>();
+            var gunItems = new List<Item>();
+            for (int i = 0; i < lines.Count; i++)
+            {
+                SaleLine line = lines[i];
+                if (!line.FullConsume || line.Item == null) continue;
+                soldFull.Add(line.Item);
+                if (line.PreservationSlots > 0)
+                {
+                    gunItems.Add(line.Item);
+                }
+            }
+            return ComputeExtrasSlotsNeeded(main, wearBackpack, gunItems, soldFull);
+        }
+
+        private static int ComputeExtrasSlotsNeeded(ItemContainer main, ItemContainer wearBackpack, IList<Item> gunItems, HashSet<Item> excludedExisting)
+        {
+            if (gunItems == null || gunItems.Count == 0) return 0;
+
+            var modStacks = new List<VirtualStack>();
+            var ammoRoom = new Dictionary<int, int>();
+
+            void SeedContainer(ItemContainer container)
+            {
+                if (container?.itemList == null) return;
+                for (int i = 0; i < container.itemList.Count; i++)
+                {
+                    Item existing = container.itemList[i];
+                    if (existing?.info == null || !existing.IsValid()) continue;
+                    if (excludedExisting != null && excludedExisting.Contains(existing)) continue;
+
+                    int maxStack = existing.MaxStackable();
+                    int room = maxStack - existing.amount;
+                    if (maxStack <= 1 || room <= 0) continue;
+
+                    modStacks.Add(new VirtualStack { Sample = existing, Remaining = room });
+
+                    if (existing.skin == 0 && string.IsNullOrEmpty(existing.name) && existing.iconImageId == 0
+                        && existing.blueprintTarget == 0 && !existing.hasCondition)
+                    {
+                        ammoRoom.TryGetValue(existing.info.itemid, out int cur);
+                        ammoRoom[existing.info.itemid] = cur + room;
+                    }
+                }
+            }
+
+            SeedContainer(main);
+            SeedContainer(wearBackpack);
+
+            int newSlots = 0;
+            var ammoTotals = new Dictionary<ItemDefinition, int>();
+
+            for (int i = 0; i < gunItems.Count; i++)
+            {
+                Item gunItem = gunItems[i];
+                if (gunItem == null) continue;
+
+                if (gunItem.contents?.itemList != null)
+                {
+                    for (int j = 0; j < gunItem.contents.itemList.Count; j++)
+                    {
+                        Item mod = gunItem.contents.itemList[j];
+                        if (mod?.info == null || mod.amount <= 0) continue;
+
+                        int maxStack = mod.MaxStackable();
+                        bool stackable = maxStack > 1 && mod.info.stackable > 1
+                            && (!mod.hasCondition || mod.condition == mod.info.condition.max);
+                        if (!stackable)
+                        {
+                            newSlots++;
+                            continue;
+                        }
+
+                        int remaining = mod.amount;
+                        for (int k = 0; k < modStacks.Count && remaining > 0; k++)
+                        {
+                            VirtualStack stack = modStacks[k];
+                            if (stack.Remaining <= 0 || !stack.Sample.CanStack(mod)) continue;
+                            int fit = Math.Min(remaining, stack.Remaining);
+                            stack.Remaining -= fit;
+                            remaining -= fit;
+                        }
+
+                        while (remaining > 0)
+                        {
+                            newSlots++;
+                            int put = Math.Min(remaining, maxStack);
+                            remaining -= put;
+                            if (maxStack - put > 0)
+                            {
+                                modStacks.Add(new VirtualStack { Sample = mod, Remaining = maxStack - put });
+                            }
+                        }
+                    }
+                }
+
+                if (gunItem.GetHeldEntity() is BaseProjectile gun && gun.primaryMagazine != null
+                    && gun.primaryMagazine.contents > 0 && gun.primaryMagazine.ammoType != null)
+                {
+                    ItemDefinition ammoDef = gun.primaryMagazine.ammoType;
+                    ammoTotals.TryGetValue(ammoDef, out int cur);
+                    ammoTotals[ammoDef] = cur + gun.primaryMagazine.contents;
+                }
+            }
+
+            foreach (KeyValuePair<ItemDefinition, int> kv in ammoTotals)
+            {
+                int remaining = kv.Value;
+                if (ammoRoom.TryGetValue(kv.Key.itemid, out int room) && room > 0)
+                {
+                    remaining -= Math.Min(remaining, room);
+                }
+                if (remaining > 0)
+                {
+                    int stackSize = Math.Max(1, kv.Key.stackable);
+                    newSlots += (remaining + stackSize - 1) / stackSize;
+                }
+            }
+
+            return newSlots;
+        }
+
         private static void FitPreservation(ItemContainer main, List<SaleLine> lines, out int skipped)
         {
             skipped = 0;
             if (main == null || lines.Count == 0) return;
 
-            int available = Math.Max(0, main.capacity - main.itemList.Count);
-            int needed = 0;
+            int baseFree = Math.Max(0, main.capacity - main.itemList.Count);
+            int freedMain = 0;
             for (int i = 0; i < lines.Count; i++)
             {
-                SaleLine line = lines[i];
-                if (line.FullConsume && line.SourceContainer == main)
+                if (lines[i].FullConsume && lines[i].SourceContainer == main)
                 {
-                    available++;
+                    freedMain++;
                 }
-                needed += line.PreservationSlots;
             }
 
-            if (needed <= available) return;
+            if (ComputePreservationSlotsNeeded(main, null, lines) <= baseFree + freedMain) return;
 
-            for (int i = lines.Count - 1; i >= 0 && needed > available; i--)
+            for (int i = lines.Count - 1; i >= 0; i--)
             {
                 SaleLine line = lines[i];
                 int slotRelief = line.PreservationSlots - (line.FullConsume && line.SourceContainer == main ? 1 : 0);
                 if (slotRelief <= 0) continue;
 
-                needed -= line.PreservationSlots;
                 if (line.FullConsume && line.SourceContainer == main)
                 {
-                    available--;
+                    freedMain--;
                 }
                 lines.RemoveAt(i);
                 skipped++;
+
+                if (ComputePreservationSlotsNeeded(main, null, lines) <= baseFree + freedMain) break;
             }
         }
 
@@ -861,18 +987,22 @@ namespace Oxide.Plugins
                     });
                 }
 
-                // Step 2: Preserve weapon attachments and loaded magazine ammo into main inventory (or worn backpack).
+                // Step 2: Verify space for weapon attachments and loaded magazine ammo before crediting.
                 ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
-                foreach (DetachedItemRecord record in detached)
+                var detachedGuns = new List<Item>(detached.Count);
+                for (int i = 0; i < detached.Count; i++)
                 {
-                    if (!PreserveWeaponExtras(record, main, wearBackpack))
-                    {
-                        RollbackDetached(detached);
-                        return Msg("SpaceRequired", player);
-                    }
+                    detachedGuns.Add(detached[i].Item);
+                }
+                int availableSlots = Math.Max(0, main.capacity - main.itemList.Count)
+                    + (wearBackpack != null ? Math.Max(0, wearBackpack.capacity - wearBackpack.itemList.Count) : 0);
+                if (ComputeExtrasSlotsNeeded(main, wearBackpack, detachedGuns, null) > availableSlots)
+                {
+                    RollbackDetached(detached);
+                    return Msg("SpaceRequired", player);
                 }
 
-                // Step 3: Deposit Cat Coins via Economics. If deposit fails, restore everything cleanly.
+                // Step 3: Deposit Cat Coins via Economics. If deposit fails, restore untouched items cleanly.
                 object deposited = Economics.Call("Deposit", player.UserIDString, total);
                 if (!(deposited is bool ok && ok))
                 {
@@ -880,7 +1010,8 @@ namespace Oxide.Plugins
                     return Msg("DepositFailed", player);
                 }
 
-                // Step 4: Finalize removal of sold items.
+                // Step 4: Committed — return weapon attachments & aggregated magazine ammo with auto-stacking, then remove sold items.
+                DeliverWeaponExtras(player, detached, main, wearBackpack);
                 foreach (DetachedItemRecord record in detached)
                 {
                     record.Item.Remove();
@@ -893,6 +1024,7 @@ namespace Oxide.Plugins
                 }
 
                 main.MarkDirty();
+                wearBackpack?.MarkDirty();
                 ItemManager.DoRemoves();
 
                 // Step 5: Record sales in GUIShop analytics/hooks.
@@ -924,53 +1056,87 @@ namespace Oxide.Plugins
             }
         }
 
-        private static bool PreserveWeaponExtras(DetachedItemRecord record, ItemContainer main, ItemContainer wearBackpack)
+        private static void DeliverWeaponExtras(BasePlayer player, List<DetachedItemRecord> detached, ItemContainer main, ItemContainer wearBackpack)
         {
-            Item item = record.Item;
+            var ammoTotals = new Dictionary<ItemDefinition, int>();
 
-            if (item.contents?.itemList != null && item.contents.itemList.Count > 0)
+            for (int i = 0; i < detached.Count; i++)
             {
-                record.ExtractedAttachments = new List<Item>(item.contents.itemList.Count);
-                Item[] attachments = item.contents.itemList.ToArray();
-                foreach (Item mod in attachments)
+                Item item = detached[i].Item;
+                if (item == null) continue;
+
+                if (item.contents?.itemList != null && item.contents.itemList.Count > 0)
                 {
-                    if (mod == null) continue;
-                    if (!mod.MoveToContainer(main, -1, false) && (wearBackpack == null || !mod.MoveToContainer(wearBackpack, -1, false)))
+                    Item[] attachments = item.contents.itemList.ToArray();
+                    for (int j = 0; j < attachments.Length; j++)
                     {
-                        return false;
+                        Item mod = attachments[j];
+                        if (mod == null) continue;
+                        if (mod.IsOn()) mod.SetFlag(Item.Flag.IsOn, false);
+                        MoveWithAutoStack(mod, main, wearBackpack, player);
                     }
-                    record.ExtractedAttachments.Add(mod);
+                }
+
+                if (item.GetHeldEntity() is BaseProjectile gun && gun.primaryMagazine != null
+                    && gun.primaryMagazine.contents > 0 && gun.primaryMagazine.ammoType != null)
+                {
+                    ItemDefinition ammoDef = gun.primaryMagazine.ammoType;
+                    ammoTotals.TryGetValue(ammoDef, out int cur);
+                    ammoTotals[ammoDef] = cur + gun.primaryMagazine.contents;
+                    gun.primaryMagazine.contents = 0;
+                    gun.SendNetworkUpdateImmediate();
                 }
             }
 
-            if (item.GetHeldEntity() is BaseProjectile gun && gun.primaryMagazine != null
-                && gun.primaryMagazine.contents > 0 && gun.primaryMagazine.ammoType != null)
+            foreach (KeyValuePair<ItemDefinition, int> kv in ammoTotals)
             {
-                int ammoLeft = gun.primaryMagazine.contents;
-                int stackSize = Math.Max(1, gun.primaryMagazine.ammoType.stackable);
-                record.MagazineGun = gun;
-                record.OriginalAmmo = ammoLeft;
-                record.CreatedAmmo = new List<Item>();
-
-                while (ammoLeft > 0)
+                int remaining = kv.Value;
+                int stackSize = Math.Max(1, kv.Key.stackable);
+                while (remaining > 0)
                 {
-                    int chunk = Math.Min(ammoLeft, stackSize);
-                    Item ammo = ItemManager.Create(gun.primaryMagazine.ammoType, chunk);
-                    if (ammo == null) return false;
-
-                    if (!ammo.MoveToContainer(main, -1, false) && (wearBackpack == null || !ammo.MoveToContainer(wearBackpack, -1, false)))
+                    int chunk = Math.Min(remaining, stackSize);
+                    remaining -= chunk;
+                    Item ammo = ItemManager.Create(kv.Key, chunk);
+                    if (ammo != null)
                     {
-                        ammo.Remove();
-                        return false;
+                        MoveWithAutoStack(ammo, main, wearBackpack, player);
                     }
-                    record.CreatedAmmo.Add(ammo);
-                    ammoLeft -= chunk;
                 }
-
-                gun.primaryMagazine.contents = 0;
-                gun.SendNetworkUpdateImmediate();
             }
+        }
 
+        private static void MoveWithAutoStack(Item item, ItemContainer main, ItemContainer wearBackpack, BasePlayer player)
+        {
+            if (TryMoveStackedInto(item, main, player)) return;
+            if (TryMoveStackedInto(item, wearBackpack, player)) return;
+            if (TryMoveStackedInto(item, player?.inventory?.containerBelt, player)) return;
+            if (item != null && item.IsValid() && item.amount > 0 && player != null)
+            {
+                item.Drop(player.GetDropPosition(), Vector3.zero);
+            }
+        }
+
+        private static bool TryMoveStackedInto(Item item, ItemContainer container, BasePlayer player)
+        {
+            if (item == null || !item.IsValid() || item.amount <= 0) return true;
+            if (container == null) return false;
+
+            while (item.IsValid() && item.amount > 0)
+            {
+                int before = item.amount;
+                if (item.MoveToContainer(container, -1, allowStack: true, ignoreStackLimit: false, sourcePlayer: player, allowSwap: false))
+                {
+                    return true;
+                }
+                if (!item.IsValid() || item.amount <= 0)
+                {
+                    return true;
+                }
+                if (item.amount >= before)
+                {
+                    return false;
+                }
+            }
             return true;
         }
 
@@ -979,29 +1145,6 @@ namespace Oxide.Plugins
             for (int i = detached.Count - 1; i >= 0; i--)
             {
                 DetachedItemRecord record = detached[i];
-
-                if (record.CreatedAmmo != null)
-                {
-                    foreach (Item ammo in record.CreatedAmmo)
-                    {
-                        ammo?.Remove();
-                    }
-                }
-
-                if (record.MagazineGun?.primaryMagazine != null && record.OriginalAmmo > 0)
-                {
-                    record.MagazineGun.primaryMagazine.contents = record.OriginalAmmo;
-                    record.MagazineGun.SendNetworkUpdateImmediate();
-                }
-
-                if (record.ExtractedAttachments != null && record.Item?.contents != null)
-                {
-                    foreach (Item mod in record.ExtractedAttachments)
-                    {
-                        mod?.MoveToContainer(record.Item.contents, -1, false);
-                    }
-                }
-
                 if (record.Item != null && record.SourceContainer != null)
                 {
                     if (!record.Item.MoveToContainer(record.SourceContainer, record.Position, false))
