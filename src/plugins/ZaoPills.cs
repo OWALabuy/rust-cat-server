@@ -2646,20 +2646,30 @@ namespace Oxide.Plugins
             return def.ItemId;
         }
 
+        private string ShopSellableMaterialId(string shortname, ulong skin)
+        {
+            if (!ready || !configValid || skin == 0 || !customSkins.Contains(skin)) return null;
+            if (!customByKey.TryGetValue(new ItemKey(shortname, skin), out var def)) return null;
+            if (def.ItemId == CatClawItemId) return null;
+            if (drugsByItemId.ContainsKey(def.ItemId) || smokingByItemId.ContainsKey(def.ItemId) || respawnByItemId.ContainsKey(def.ItemId))
+                return null;
+            return def.ItemId;
+        }
+
         [HookMethod("CanShopBuy")]
         private bool CanShopBuy(string shortname, ulong skin) => ShopMedicineId(shortname, skin) != null;
 
         [HookMethod("GetShopDisplayName")]
         private string GetShopDisplayName(string shortname, ulong skin, string playerId)
         {
-            string id = ShopMedicineId(shortname, skin);
+            string id = ShopMedicineId(shortname, skin) ?? ShopSellableMaterialId(shortname, skin);
             return id == null ? null : ItemDisplayName(playerId, id);
         }
 
         [HookMethod("CreateShopItem")]
         private Item CreateShopItem(string shortname, ulong skin)
         {
-            string id = ShopMedicineId(shortname, skin);
+            string id = ShopMedicineId(shortname, skin) ?? ShopSellableMaterialId(shortname, skin);
             if (id == null) return null;
             Item item = CreateCustomItem(id, 1);
             if (IsShopItem(item, shortname, skin)) return item;
@@ -2670,7 +2680,7 @@ namespace Oxide.Plugins
         [HookMethod("IsShopItem")]
         private bool IsShopItem(Item actual, string shortname, ulong skin)
         {
-            string id = ShopMedicineId(shortname, skin);
+            string id = ShopMedicineId(shortname, skin) ?? ShopSellableMaterialId(shortname, skin);
             if (id == null || actual == null || !actual.IsValid() || actual.info?.shortname != shortname || actual.skin != skin ||
                 actual.blueprintTarget != 0 || actual.instanceData != null || actual.amount < 1 || actual.amount > GetStackLimit(id))
                 return false;

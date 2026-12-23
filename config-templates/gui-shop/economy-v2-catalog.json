@@ -4243,6 +4243,196 @@
       "named": true,
       "provider": "ZaoPills",
       "provider_condition_factor": true
+    },
+    {
+      "shortname": "captainslog",
+      "name": "粗制植物药基 / Plant Base Q1",
+      "group": "药品",
+      "sell": 0.04,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1230691307,
+      "skin": 9100000000000000001,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": false
+    },
+    {
+      "shortname": "captainslog",
+      "name": "标准植物药基 / Plant Base Q2",
+      "group": "药品",
+      "sell": 0.08,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1230691307,
+      "skin": 9100000000000000002,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": false
+    },
+    {
+      "shortname": "captainslog",
+      "name": "精制植物药基 / Plant Base Q3",
+      "group": "药品",
+      "sell": 0.16,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1230691307,
+      "skin": 9100000000000000003,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": false
+    },
+    {
+      "shortname": "captainslog",
+      "name": "至纯植物药基 / Plant Base Q4",
+      "group": "药品",
+      "sell": 0.3,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1230691307,
+      "skin": 9100000000000000004,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": false
+    },
+    {
+      "shortname": "coal",
+      "name": "矿物粉末 / Mineral Powder",
+      "group": "药品",
+      "sell": 0.05,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "cleanup": false,
+      "durability": false,
+      "itemid": 204391461,
+      "skin": 9100000000000000005,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": false
+    },
+    {
+      "shortname": "blood",
+      "name": "生物浓缩物 / Bio Concentrate",
+      "group": "药品",
+      "sell": 0.15,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1776460938,
+      "skin": 9100000000000000006,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": false
+    },
+    {
+      "shortname": "map",
+      "name": "蓝藻 / Blue Algae",
+      "group": "药品",
+      "sell": 0.8,
+      "sell_quantities": [
+        1,
+        10,
+        100
+      ],
+      "cleanup": false,
+      "durability": false,
+      "itemid": 696029452,
+      "skin": 9100000000000000007,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": false
+    },
+    {
+      "shortname": "blood",
+      "name": "普通鲜活心脏 / Ordinary Heart",
+      "group": "药品",
+      "sell": 2.0,
+      "sell_quantities": [
+        1,
+        3,
+        10
+      ],
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1776460938,
+      "skin": 9100000000000000008,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": false
+    },
+    {
+      "shortname": "blood",
+      "name": "强韧心脏 / Strong Heart",
+      "group": "药品",
+      "sell": 5.0,
+      "sell_quantities": [
+        1,
+        3,
+        10
+      ],
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1776460938,
+      "skin": 9100000000000000009,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": false
+    },
+    {
+      "shortname": "blood",
+      "name": "神经催化剂 / Neural Catalyst",
+      "group": "药品",
+      "sell": 5.0,
+      "sell_quantities": [
+        1,
+        3,
+        10
+      ],
+      "cleanup": false,
+      "durability": false,
+      "itemid": 1776460938,
+      "skin": 9100000000000000035,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": false
     }
   ],
   "purchases": [
