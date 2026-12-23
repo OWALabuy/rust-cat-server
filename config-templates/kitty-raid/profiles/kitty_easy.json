@@ -95,6 +95,48 @@
         "Option": "height",
         "Value": "1.0"
       }
+    ],
+    "kitty_easy_03": [
+      {
+        "Option": "stability",
+        "Value": "false"
+      },
+      {
+        "Option": "autoheight",
+        "Value": "false"
+      },
+      {
+        "Option": "height",
+        "Value": "1.0"
+      }
+    ],
+    "kitty_easy_04": [
+      {
+        "Option": "stability",
+        "Value": "false"
+      },
+      {
+        "Option": "autoheight",
+        "Value": "false"
+      },
+      {
+        "Option": "height",
+        "Value": "1.0"
+      }
+    ],
+    "kitty_easy_05": [
+      {
+        "Option": "stability",
+        "Value": "false"
+      },
+      {
+        "Option": "autoheight",
+        "Value": "false"
+      },
+      {
+        "Option": "height",
+        "Value": "1.0"
+      }
     ]
   },
   "Paste Options": [

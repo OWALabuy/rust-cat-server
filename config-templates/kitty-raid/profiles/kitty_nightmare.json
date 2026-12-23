@@ -109,6 +109,48 @@
         "Option": "height",
         "Value": "1.0"
       }
+    ],
+    "kitty_nightmare_v2_03": [
+      {
+        "Option": "stability",
+        "Value": "false"
+      },
+      {
+        "Option": "autoheight",
+        "Value": "false"
+      },
+      {
+        "Option": "height",
+        "Value": "1.0"
+      }
+    ],
+    "kitty_nightmare_v2_04": [
+      {
+        "Option": "stability",
+        "Value": "false"
+      },
+      {
+        "Option": "autoheight",
+        "Value": "false"
+      },
+      {
+        "Option": "height",
+        "Value": "1.0"
+      }
+    ],
+    "kitty_nightmare_v2_05": [
+      {
+        "Option": "stability",
+        "Value": "false"
+      },
+      {
+        "Option": "autoheight",
+        "Value": "false"
+      },
+      {
+        "Option": "height",
+        "Value": "1.0"
+      }
     ]
   },
   "Paste Options": [

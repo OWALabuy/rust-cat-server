@@ -1,8 +1,8 @@
 {
   "Advanced Protection Radius": {
-    "Maintained Events": 50.0,
-    "Manual Events": 50.0,
-    "Scheduled Events": 50.0,
+    "Maintained Events": 60.0,
+    "Manual Events": 60.0,
+    "Scheduled Events": 60.0,
     "Obstruction Distance Check": -1.0
   },
   "Advanced Setup Settings": {
@@ -82,7 +82,7 @@
     "shutter"
   ],
   "Additional Bases For This Difficulty": {
-    "kitty_hard_01": [
+    "kitty_medium_01": [
       {
         "Option": "stability",
         "Value": "false"
@@ -96,7 +96,35 @@
         "Value": "1.0"
       }
     ],
-    "kitty_hard_02": [
+    "kitty_normal_02": [
+      {
+        "Option": "stability",
+        "Value": "false"
+      },
+      {
+        "Option": "autoheight",
+        "Value": "false"
+      },
+      {
+        "Option": "height",
+        "Value": "1.0"
+      }
+    ],
+    "kitty_normal_03": [
+      {
+        "Option": "stability",
+        "Value": "false"
+      },
+      {
+        "Option": "autoheight",
+        "Value": "false"
+      },
+      {
+        "Option": "height",
+        "Value": "1.0"
+      }
+    ],
+    "kitty_normal_04": [
       {
         "Option": "stability",
         "Value": "false"
@@ -126,7 +154,7 @@
     }
   ],
   "Arena Walls": {
-    "Enabled": true,
+    "Enabled": false,
     "Stacks": 1,
     "Ignore Stack Limit When Clipping Terrain": true,
     "Ignore Forced Height Option": true,
@@ -183,34 +211,34 @@
         "shortname": "scrap",
         "name": null,
         "text": null,
-        "amount": 16,
+        "amount": 10,
         "skin": 0,
-        "amountMin": 10,
-        "probability": 1,
+        "amountMin": 6,
+        "probability": 1.0,
         "stacksize": -1
       },
       {
         "shortname": "ammo.pistol",
         "name": null,
         "text": null,
-        "amount": 32,
+        "amount": 24,
         "skin": 0,
-        "amountMin": 20,
-        "probability": 0.9,
+        "amountMin": 12,
+        "probability": 0.85,
         "stacksize": -1
       },
       {
         "shortname": "syringe.medical",
         "name": null,
         "text": null,
-        "amount": 2,
+        "amount": 1,
         "skin": 0,
         "amountMin": 1,
-        "probability": 0.5,
+        "probability": 0.35,
         "stacksize": -1
       },
       {
-        "shortname": "gears",
+        "shortname": "metalpipe",
         "name": null,
         "text": null,
         "amount": 2,
@@ -223,20 +251,10 @@
         "shortname": "metalspring",
         "name": null,
         "text": null,
-        "amount": 2,
-        "skin": 0,
-        "amountMin": 1,
-        "probability": 0.35,
-        "stacksize": -1
-      },
-      {
-        "shortname": "techparts",
-        "name": null,
-        "text": null,
         "amount": 1,
         "skin": 0,
         "amountMin": 1,
-        "probability": 0.1,
+        "probability": 0.2,
         "stacksize": -1
       }
     ],
@@ -245,34 +263,34 @@
         "shortname": "scrap",
         "name": null,
         "text": null,
-        "amount": 16,
+        "amount": 10,
         "skin": 0,
-        "amountMin": 10,
-        "probability": 1,
+        "amountMin": 6,
+        "probability": 1.0,
         "stacksize": -1
       },
       {
         "shortname": "ammo.rifle",
         "name": null,
         "text": null,
-        "amount": 32,
+        "amount": 24,
         "skin": 0,
-        "amountMin": 20,
-        "probability": 0.9,
+        "amountMin": 12,
+        "probability": 0.85,
         "stacksize": -1
       },
       {
         "shortname": "syringe.medical",
         "name": null,
         "text": null,
-        "amount": 2,
+        "amount": 1,
         "skin": 0,
         "amountMin": 1,
-        "probability": 0.5,
+        "probability": 0.35,
         "stacksize": -1
       },
       {
-        "shortname": "gears",
+        "shortname": "metalpipe",
         "name": null,
         "text": null,
         "amount": 2,
@@ -285,20 +303,10 @@
         "shortname": "metalspring",
         "name": null,
         "text": null,
-        "amount": 2,
-        "skin": 0,
-        "amountMin": 1,
-        "probability": 0.35,
-        "stacksize": -1
-      },
-      {
-        "shortname": "techparts",
-        "name": null,
-        "text": null,
         "amount": 1,
         "skin": 0,
         "amountMin": 1,
-        "probability": 0.1,
+        "probability": 0.2,
         "stacksize": -1
       }
     ],
@@ -373,8 +381,8 @@
     "Amount Of Murderers To Spawn": 0,
     "Minimum Amount Of Murderers To Spawn": 0,
     "Spawn Random Amount Of Murderers": false,
-    "Amount Of Scientists To Spawn": 6,
-    "Minimum Amount Of Scientists To Spawn": 6,
+    "Amount Of Scientists To Spawn": 4,
+    "Minimum Amount Of Scientists To Spawn": 4,
     "Spawn Random Amount Of Scientists": false,
     "Allow Npcs To Leave Dome When Attacking": false,
     "Allow Npcs To Shoot Players Outside Of The Dome": false,
@@ -383,7 +391,7 @@
     "Block Damage Outside Of The Dome To Npcs Inside": false,
     "Despawn Inventory On Death": true,
     "Health For Murderers (100 min, 5000 max)": 150.0,
-    "Health For Scientists (100 min, 5000 max)": 250.0,
+    "Health For Scientists (100 min, 5000 max)": 175.0,
     "Kill Underwater Npcs": true,
     "Player Traps And Turrets Ignore Npcs": false,
     "Event Traps And Turrets Ignore Npcs": true,
@@ -516,7 +524,7 @@
   "Allow Self Damage": true,
   "Allow Friendly Fire (Teams)": true,
   "Minimum Amount Of Items To Spawn (0 = Use Max Value)": 0,
-  "Amount Of Items To Spawn": 6,
+  "Amount Of Items To Spawn": 5,
   "Amount Of Items To Spawn Increased By Item Splits": false,
   "Check Lower Probability Once Per Loot Item": false,
   "Flame Turret Health": 300.0,
