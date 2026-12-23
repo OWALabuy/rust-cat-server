@@ -5,6 +5,8 @@
 !/.editorconfig
 !/LICENSE
 !/README.md
+!/README.zh-CN.md
+!/README.ru.md
 !/AGENTS.md
 !/docs/
 !/src/

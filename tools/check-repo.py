@@ -10,7 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TOP_FILES = {
-    '.gitignore', '.gitattributes', '.editorconfig', 'LICENSE', 'README.md', 'AGENTS.md',
+    '.gitignore', '.gitattributes', '.editorconfig', 'LICENSE',
+    'README.md', 'README.zh-CN.md', 'README.ru.md', 'AGENTS.md',
     'start-local.sh', 'start-public.sh', 'start-public-wireguard.sh',
 }
 TOP_DIRS = {'docs', 'src', 'manifests', 'tools', 'config-templates'}
