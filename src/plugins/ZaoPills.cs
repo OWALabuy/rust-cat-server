@@ -252,6 +252,7 @@ namespace Oxide.Plugins
             ["notice.respawn_refunded"] = "Delivered your previously refunded respawn pill.",
             ["notice.plant_no_genes"] = "Unable to read plant genetics; herb base not granted.",
             ["notice.plant_untracked"] = "Plant origin not verified; newly planted crops will yield herb base normally.",
+            ["notice.first_material_guide"] = "You got a ZaoPills alchemy ingredient ({0}). Open a Mixing Table or Cooking Workbench to craft pills; check Effects -> Codex (top-right of inventory) for all recipes.",
             ["organ.progress"] = "{0}: {1}/{2}",
 
             // Admin
@@ -532,6 +533,7 @@ namespace Oxide.Plugins
             ["notice.respawn_refunded"] = "已补发之前退回的重生药。",
             ["notice.plant_no_genes"] = "植物基因暂无法读取，本次未结算药基。",
             ["notice.plant_untracked"] = "该株种植来源未确认，重新种下的植株可正常产药基。",
+            ["notice.first_material_guide"] = "你获得了吃枣药丸原料（{0}）。打开调制台或烹饪台即可炼药；打开背包点击右上角「药效 -> 图鉴」可查看全部配方。",
             ["organ.progress"] = "{0}：{1}/{2}",
 
             // Admin
@@ -736,6 +738,7 @@ namespace Oxide.Plugins
             ["notice.respawn_refunded"] = "Препарат для возрождения возвращён в инвентарь.",
             ["notice.plant_no_genes"] = "Не удалось прочитать гены растения. Растительная основа не получена.",
             ["notice.plant_untracked"] = "Происхождение растения неизвестно. Посадите его заново, чтобы получить основу.",
+            ["notice.first_material_guide"] = "Вы получили сырьё для алхимии «Дело — табак» ({0}). Варите пилюли на столе смешивания или кухонном верстаке; все рецепты — в «Эффекты -> Справочник» (правый верх инвентаря).",
             ["organ.progress"] = "{0}: {1}/{2}",
 
             // Admin
@@ -1240,6 +1243,7 @@ namespace Oxide.Plugins
             public HashSet<ulong> SettledCorpses = new HashSet<ulong>();
             public HashSet<ulong> SettledLoot = new HashSet<ulong>();
             public HashSet<ulong> SettledCatalystCrates = new HashSet<ulong>();
+            public HashSet<ulong> GuidedPlayers = new HashSet<ulong>();
             public Dictionary<ulong, CorpseSource> CorpseSources = new Dictionary<ulong, CorpseSource>();
         }
 
@@ -1953,6 +1957,7 @@ namespace Oxide.Plugins
             if (state.SettledCorpses == null) state.SettledCorpses = new HashSet<ulong>();
             if (state.SettledLoot == null) state.SettledLoot = new HashSet<ulong>();
             if (state.SettledCatalystCrates == null) state.SettledCatalystCrates = new HashSet<ulong>();
+            if (state.GuidedPlayers == null) state.GuidedPlayers = new HashSet<ulong>();
             if (state.CorpseSources == null) state.CorpseSources = new Dictionary<ulong, CorpseSource>();
         }
 
@@ -2474,6 +2479,13 @@ namespace Oxide.Plugins
             if (givenTotal > 0 && bannerItemId != 0 && player.IsConnected && !player.IsDead())
             {
                 player.Command("note.inv", bannerItemId, givenTotal, bannerName, (int)BaseEntity.GiveItemReason.ResourceHarvested);
+                if (!drugsByItemId.ContainsKey(itemId) && itemId != CatClawItemId &&
+                    itemsById.TryGetValue(itemId, out var mdef) && mdef.IsCustom &&
+                    state.GuidedPlayers.Add(player.userID))
+                {
+                    stateDirty = true;
+                    Notice(player, L(player, "notice.first_material_guide", bannerName));
+                }
             }
         }
 

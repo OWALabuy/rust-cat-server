@@ -20,10 +20,12 @@
       "SurpriseChance": 0.2,
       "AllowedCategories": [
         "crop",
-        "meat"
+        "meat",
+        "flower"
       ],
       "RequiredFirstCategories": [
-        "crop"
+        "crop",
+        "flower"
       ],
       "SurprisePool": [
         {
@@ -100,11 +102,13 @@
       "AllowedCategories": [
         "crop",
         "ranch",
-        "meat"
+        "meat",
+        "flower"
       ],
       "RequiredFirstCategories": [
         "ranch",
-        "meat"
+        "meat",
+        "flower"
       ],
       "SurprisePool": [
         {
@@ -182,7 +186,8 @@
         "pie",
         "tea",
         "ranch",
-        "crop"
+        "crop",
+        "flower"
       ],
       "RequiredFirstCategories": [
         "pie",
@@ -916,6 +921,51 @@
       "NameRu": "Черная ягода"
     },
     {
+      "Shortname": "rose",
+      "Category": "flower",
+      "BaseSellPrice": 0.04,
+      "StarterMin": 10,
+      "StarterMax": 25,
+      "StandardMin": 20,
+      "StandardMax": 40,
+      "SpecialMin": 30,
+      "SpecialMax": 60,
+      "AllowStarterSolo": true,
+      "NameZh": "玫瑰",
+      "NameEn": "Rose",
+      "NameRu": "Роза"
+    },
+    {
+      "Shortname": "sunflower",
+      "Category": "flower",
+      "BaseSellPrice": 0.04,
+      "StarterMin": 10,
+      "StarterMax": 25,
+      "StandardMin": 20,
+      "StandardMax": 40,
+      "SpecialMin": 30,
+      "SpecialMax": 60,
+      "AllowStarterSolo": true,
+      "NameZh": "向日葵",
+      "NameEn": "Sunflower",
+      "NameRu": "Подсолнух"
+    },
+    {
+      "Shortname": "orchid",
+      "Category": "flower",
+      "BaseSellPrice": 0.05,
+      "StarterMin": 10,
+      "StarterMax": 25,
+      "StandardMin": 20,
+      "StandardMax": 40,
+      "SpecialMin": 30,
+      "SpecialMax": 60,
+      "AllowStarterSolo": true,
+      "NameZh": "兰花",
+      "NameEn": "Orchid",
+      "NameRu": "Орхидея"
+    },
+    {
       "Shortname": "egg",
       "Category": "ranch",
       "BaseSellPrice": 0.5,
@@ -1376,6 +1426,176 @@
       "Zh": "好货！食堂阿姨已经把大锅烧热了，这波全园区居民都有口福。",
       "En": "Prime batch! The cafeteria kettles are already boiling.",
       "Ru": "Отличный товар! В столовой уже ставят котлы на огонь."
+    }
+  ],
+  "Order flavor titles by category (zh / en / ru)": [
+    {
+      "Id": "fl_gf_bigcat",
+      "Category": "flower",
+      "Zh": "给“女朋友”（其实是大猫）的花花收购",
+      "En": "Flowers for \"my girlfriend\" (actually Big Cat)",
+      "Ru": "Цветы для «девушки» (на самом деле Большого Кота)"
+    },
+    {
+      "Id": "fl_plaza_restock",
+      "Category": "flower",
+      "Zh": "胜利广场暗访组紧急补花单",
+      "En": "Victory Plaza undercover floral restock",
+      "Ru": "Срочный подвоз цветов для комиссии Площади Победы"
+    },
+    {
+      "Id": "fl_exec_apology",
+      "Category": "flower",
+      "Zh": "某高管道歉用束花（禁止过问原因）",
+      "En": "Executive apology bouquet (do not ask why)",
+      "Ru": "Извинительный букет для начальства (без вопросов)"
+    },
+    {
+      "Id": "fl_minitrue_romance",
+      "Category": "flower",
+      "Zh": "真理部“居民自发浪漫”摆拍道具",
+      "En": "Minitrue \"spontaneous romance\" photo-op props",
+      "Ru": "Реквизит Минправды для «стихийной романтики»"
+    },
+    {
+      "Id": "cr_canteen_sprint",
+      "Category": "crop",
+      "Zh": "食堂阿姨的素菜冲刺指标",
+      "En": "Cafeteria auntie's veggie quota sprint",
+      "Ru": "Овощной план столовой горит — выручай"
+    },
+    {
+      "Id": "cr_bigcat_diet",
+      "Category": "crop",
+      "Zh": "大猫御膳房清淡减脂餐（绝非挑食）",
+      "En": "Big Cat's light diet menu (definitely not picky)",
+      "Ru": "Диетическое меню Большого Кота (не каприз!)"
+    },
+    {
+      "Id": "cr_no_hunger_shoot",
+      "Category": "crop",
+      "Zh": "富裕部“今年绝不饿肚子”摄影道具",
+      "En": "Miniplenty \"zero hunger\" propaganda photoshoot",
+      "Ru": "Фотосессия Минизоб «В этом вайпе никто не голодает»"
+    },
+    {
+      "Id": "cr_model_farm",
+      "Category": "crop",
+      "Zh": "农科所样板田验收（禁止拿烂菜充数）",
+      "En": "Model-farm inspection (no wilted greens)",
+      "Ru": "Приемка образцовых грядок (вялое не сдавать)"
+    },
+    {
+      "Id": "mt_oilrig_bbq",
+      "Category": "meat",
+      "Zh": "和平部油井安保团建烧烤采购",
+      "En": "Minipax Oil Rig guards team-building BBQ",
+      "Ru": "Шашлыки для корпоратива охраны Нефтевышки"
+    },
+    {
+      "Id": "mt_midnight_snack",
+      "Category": "meat",
+      "Zh": "大猫深夜加餐（监控已主动回避）",
+      "En": "Big Cat midnight snack (CCTV politely looked away)",
+      "Ru": "Ночной дожор Большого Кота (камеры отвернулись)"
+    },
+    {
+      "Id": "mt_stats_support",
+      "Category": "meat",
+      "Zh": "富裕部肉蛋奶报表急需真实肉支撑",
+      "En": "Miniplenty meat charts urgently need actual meat",
+      "Ru": "Отчетам Минизоб срочно нужно настоящее мясо"
+    },
+    {
+      "Id": "mt_mystery_stew",
+      "Category": "meat",
+      "Zh": "食堂神秘铁锅炖原料（别问肉源）",
+      "En": "Canteen mystery stew pot (don't ask the source)",
+      "Ru": "Секретное рагу столовой (происхождение не уточнять)"
+    },
+    {
+      "Id": "rn_cat_bowl_milk",
+      "Category": "ranch",
+      "Zh": "大猫猫碗紧急补奶令（禁止掺水）",
+      "En": "Urgent Big Cat milk-bowl refill (no watering down)",
+      "Ru": "Срочно долить молока в миску Большого Кота"
+    },
+    {
+      "Id": "rn_miniluv_milk",
+      "Category": "ranch",
+      "Zh": "友爱部早安热牛奶（喝完更好配合谈话）",
+      "En": "Miniluv warm morning milk (for smoother interviews)",
+      "Ru": "Теплое молоко Минлюба для душевных бесед"
+    },
+    {
+      "Id": "rn_honey_tasting",
+      "Category": "ranch",
+      "Zh": "食堂蜂蜜小点心试吃会采购",
+      "En": "Cafeteria honey pastry tasting procurement",
+      "Ru": "Закупка меда на дегустацию в столовой"
+    },
+    {
+      "Id": "rn_inspector_eggs",
+      "Category": "ranch",
+      "Zh": "质检员私藏鸡蛋补账单",
+      "En": "Inspector's missing-egg audit backfill",
+      "Ru": "Закрытие недостачи яиц у инспектора"
+    },
+    {
+      "Id": "pi_afternoon_tea",
+      "Category": "pie",
+      "Zh": "大猫下午茶绝密派单（含糖量不得上报）",
+      "En": "Big Cat secret tea-time pie (do not log sugar)",
+      "Ru": "Секретный пирог к чаю Большого Кота (сахар не писать)"
+    },
+    {
+      "Id": "pi_chief_taster",
+      "Category": "pie",
+      "Zh": "园区首席甜品鉴赏官（猫）突发嘴馋",
+      "En": "Chief Dessert Critic (cat) has sudden cravings",
+      "Ru": "У главного дегустатора комплекса (кота) разыгрался аппетит"
+    },
+    {
+      "Id": "pi_overtime_snacks",
+      "Category": "pie",
+      "Zh": "真理部慰问自愿加班员工专供点心",
+      "En": "Minitrue snacks for \"voluntary\" overtime staff",
+      "Ru": "Выпечка Минправды для добровольных переработок"
+    },
+    {
+      "Id": "pi_miniplenty_gala",
+      "Category": "pie",
+      "Zh": "富裕部茶话会特供烘焙",
+      "En": "Miniplenty tea-party signature bakery order",
+      "Ru": "Спецвыпечка к чаепитию Министерства изобилия"
+    },
+    {
+      "Id": "te_night_cctv",
+      "Category": "tea",
+      "Zh": "大猫熬夜盯监控续命茶（绝非摸鱼）",
+      "En": "Big Cat late-night CCTV life-support tea",
+      "Ru": "Чай Большому Коту для ночной вахты у камер"
+    },
+    {
+      "Id": "te_one_more_hour",
+      "Category": "tea",
+      "Zh": "富裕部“再干一小时就下班”提神专供",
+      "En": "Miniplenty \"just one more hour\" booster brew",
+      "Ru": "Бодрящий чай «еще часик и домой» от Минизоб"
+    },
+    {
+      "Id": "te_model_miner",
+      "Category": "tea",
+      "Zh": "矿区劳模自愿加班配套热饮",
+      "En": "Model-miner voluntary overtime hot beverage",
+      "Ru": "Горячий чай ударникам добровольной ночной смены"
+    },
+    {
+      "Id": "te_anti_balding",
+      "Category": "tea",
+      "Zh": "科研组抗辐射与防掉发特调茶单",
+      "En": "Lab team anti-rad & anti-hair-loss special brew",
+      "Ru": "Спецчай ученых от радиации и выпадения шерсти"
     }
   ]
 }

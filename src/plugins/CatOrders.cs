@@ -58,6 +58,7 @@ namespace Oxide.Plugins
         private Timer saveTimer;
 
         private readonly Dictionary<string, CatalogItemConfig> catalogByShortname = new Dictionary<string, CatalogItemConfig>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, OrderFlavorConfig> flavorById = new Dictionary<string, OrderFlavorConfig>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<ulong, UiSession> sessions = new Dictionary<ulong, UiSession>();
         private readonly Dictionary<ulong, float> actionCooldown = new Dictionary<ulong, float>();
 
@@ -95,32 +96,44 @@ namespace Oxide.Plugins
             [JsonProperty("Heartburn minimum remaining hydration")]
             public float HeartburnMinHydration = 10f;
 
-            [JsonProperty("Order tier definitions (starter, standard, special)")]
+            [JsonProperty("Order tier definitions (starter, standard, special)", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<OrderTierConfig> Tiers = DefaultTiers();
 
-            [JsonProperty("Daily milestone raffle thresholds (orders completed)")]
+            [JsonProperty("Daily milestone raffle thresholds (orders completed)", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<int> MilestoneThresholds = new List<int> { 5, 10, 15, 20 };
 
-            [JsonProperty("Standard milestone raffle pool (5 / 10 / 15 orders)")]
+            [JsonProperty("Standard milestone raffle pool (5 / 10 / 15 orders)", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<BonusEntryConfig> MilestonePool = DefaultMilestonePool();
 
-            [JsonProperty("Full-attendance milestone raffle pool (final threshold, e.g. 20 orders)")]
+            [JsonProperty("Full-attendance milestone raffle pool (final threshold, e.g. 20 orders)", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<BonusEntryConfig> FinalMilestonePool = DefaultFinalMilestonePool();
 
-            [JsonProperty("Leftover blind box reward pool")]
+            [JsonProperty("Leftover blind box reward pool", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<LeftoverEntryConfig> LeftoverPool = DefaultLeftoverPool();
 
-            [JsonProperty("Agricultural item catalog (base sell prices & quantity ranges)")]
+            [JsonProperty("Agricultural item catalog (base sell prices & quantity ranges)", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<CatalogItemConfig> Catalog = DefaultCatalog();
 
-            [JsonProperty("Foreman acceptance quips (zh / en / ru)")]
+            [JsonProperty("Foreman acceptance quips (zh / en / ru)", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<LocalizedQuip> ForemanQuips = DefaultForemanQuips();
+
+            [JsonProperty("Order flavor titles by category (zh / en / ru)", ObjectCreationHandling = ObjectCreationHandling.Replace)]
+            public List<OrderFlavorConfig> OrderFlavors = DefaultOrderFlavors();
+        }
+
+        private sealed class OrderFlavorConfig
+        {
+            public string Id = string.Empty;
+            public string Category = "crop"; // flower, crop, meat, ranch, pie, tea
+            public string Zh = string.Empty;
+            public string En = string.Empty;
+            public string Ru = string.Empty;
         }
 
         private sealed class CatalogItemConfig
         {
             public string Shortname = string.Empty;
-            public string Category = "crop"; // crop, ranch, meat, pie, tea
+            public string Category = "crop"; // crop, flower, ranch, meat, pie, tea
             public double BaseSellPrice;
             public int StarterMin;
             public int StarterMax;
@@ -211,6 +224,7 @@ namespace Oxide.Plugins
         private sealed class ActiveOrder
         {
             public string TierKey = string.Empty;
+            public string FlavorId = string.Empty;
             public List<OrderLine> Lines = new List<OrderLine>();
             public double CoinReward;
             public int XpReward;
@@ -255,6 +269,11 @@ namespace Oxide.Plugins
                 new CatalogItemConfig { Shortname = "green.berry", Category = "crop", BaseSellPrice = 0.15, StarterMin = 15, StarterMax = 30, StandardMin = 25, StandardMax = 45, SpecialMin = 20, SpecialMax = 40, NameZh = "绿浆果", NameEn = "Green Berry", NameRu = "Зеленая ягода" },
                 new CatalogItemConfig { Shortname = "white.berry", Category = "crop", BaseSellPrice = 0.15, StarterMin = 15, StarterMax = 30, StandardMin = 25, StandardMax = 45, SpecialMin = 20, SpecialMax = 40, NameZh = "白浆果", NameEn = "White Berry", NameRu = "Белая ягода" },
                 new CatalogItemConfig { Shortname = "black.berry", Category = "crop", BaseSellPrice = 0.15, StarterMin = 15, StarterMax = 30, StandardMin = 25, StandardMax = 45, SpecialMin = 20, SpecialMax = 40, NameZh = "黑浆果", NameEn = "Black Berry", NameRu = "Черная ягода" },
+
+                // Flowers (also pairs with Victory Plaza flower offering loop)
+                new CatalogItemConfig { Shortname = "rose", Category = "flower", BaseSellPrice = 0.04, StarterMin = 10, StarterMax = 25, StandardMin = 20, StandardMax = 40, SpecialMin = 30, SpecialMax = 60, NameZh = "玫瑰", NameEn = "Rose", NameRu = "Роза" },
+                new CatalogItemConfig { Shortname = "sunflower", Category = "flower", BaseSellPrice = 0.04, StarterMin = 10, StarterMax = 25, StandardMin = 20, StandardMax = 40, SpecialMin = 30, SpecialMax = 60, NameZh = "向日葵", NameEn = "Sunflower", NameRu = "Подсолнух" },
+                new CatalogItemConfig { Shortname = "orchid", Category = "flower", BaseSellPrice = 0.05, StarterMin = 10, StarterMax = 25, StandardMin = 20, StandardMax = 40, SpecialMin = 30, SpecialMax = 60, NameZh = "兰花", NameEn = "Orchid", NameRu = "Орхидея" },
 
                 // Ranch & Dairy
                 new CatalogItemConfig { Shortname = "egg", Category = "ranch", BaseSellPrice = 0.50, StandardMin = 6, StandardMax = 14, SpecialMin = 8, SpecialMax = 16, NameZh = "鸡蛋", NameEn = "Egg", NameRu = "Яйцо" },
@@ -308,8 +327,8 @@ namespace Oxide.Plugins
                     FlatCoinBonus = 5.0,
                     XpReward = 25,
                     SurpriseChance = 0.20,
-                    AllowedCategories = new List<string> { "crop", "meat" },
-                    RequiredFirstCategories = new List<string> { "crop" },
+                    AllowedCategories = new List<string> { "crop", "flower", "meat" },
+                    RequiredFirstCategories = new List<string> { "crop", "flower" },
                     SurprisePool = new List<BonusEntryConfig>
                     {
                         new BonusEntryConfig
@@ -358,8 +377,8 @@ namespace Oxide.Plugins
                     FlatCoinBonus = 8.0,
                     XpReward = 45,
                     SurpriseChance = 0.30,
-                    AllowedCategories = new List<string> { "crop", "ranch", "meat" },
-                    RequiredFirstCategories = new List<string> { "ranch", "meat" },
+                    AllowedCategories = new List<string> { "crop", "flower", "ranch", "meat" },
+                    RequiredFirstCategories = new List<string> { "ranch", "meat", "flower" },
                     SurprisePool = new List<BonusEntryConfig>
                     {
                         new BonusEntryConfig
@@ -408,7 +427,7 @@ namespace Oxide.Plugins
                     FlatCoinBonus = 12.0,
                     XpReward = 75,
                     SurpriseChance = 0.45,
-                    AllowedCategories = new List<string> { "pie", "tea", "ranch", "crop" },
+                    AllowedCategories = new List<string> { "pie", "tea", "ranch", "flower", "crop" },
                     RequiredFirstCategories = new List<string> { "pie", "tea" },
                     SurprisePool = new List<BonusEntryConfig>
                     {
@@ -665,6 +684,216 @@ namespace Oxide.Plugins
             };
         }
 
+        private static List<OrderFlavorConfig> DefaultOrderFlavors()
+        {
+            return new List<OrderFlavorConfig>
+            {
+                // Flower orders
+                new OrderFlavorConfig
+                {
+                    Id = "fl_gf_bigcat",
+                    Category = "flower",
+                    Zh = "给“女朋友”（其实是大猫）的花花收购",
+                    En = "Flowers for \"my girlfriend\" (actually Big Cat)",
+                    Ru = "Цветы для «девушки» (на самом деле Большого Кота)"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "fl_plaza_restock",
+                    Category = "flower",
+                    Zh = "胜利广场暗访组紧急补花单",
+                    En = "Victory Plaza undercover floral restock",
+                    Ru = "Срочный подвоз цветов для комиссии Площади Победы"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "fl_exec_apology",
+                    Category = "flower",
+                    Zh = "某高管道歉用束花（禁止过问原因）",
+                    En = "Executive apology bouquet (do not ask why)",
+                    Ru = "Извинительный букет для начальства (без вопросов)"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "fl_minitrue_romance",
+                    Category = "flower",
+                    Zh = "真理部“居民自发浪漫”摆拍道具",
+                    En = "Minitrue \"spontaneous romance\" photo-op props",
+                    Ru = "Реквизит Минправды для «стихийной романтики»"
+                },
+
+                // Crop orders
+                new OrderFlavorConfig
+                {
+                    Id = "cr_canteen_sprint",
+                    Category = "crop",
+                    Zh = "食堂阿姨的素菜冲刺指标",
+                    En = "Cafeteria auntie's veggie quota sprint",
+                    Ru = "Овощной план столовой горит — выручай"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "cr_bigcat_diet",
+                    Category = "crop",
+                    Zh = "大猫御膳房清淡减脂餐（绝非挑食）",
+                    En = "Big Cat's light diet menu (definitely not picky)",
+                    Ru = "Диетическое меню Большого Кота (не каприз!)"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "cr_no_hunger_shoot",
+                    Category = "crop",
+                    Zh = "富裕部“今年绝不饿肚子”摄影道具",
+                    En = "Miniplenty \"zero hunger\" propaganda photoshoot",
+                    Ru = "Фотосессия Минизоб «В этом вайпе никто не голодает»"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "cr_model_farm",
+                    Category = "crop",
+                    Zh = "农科所样板田验收（禁止拿烂菜充数）",
+                    En = "Model-farm inspection (no wilted greens)",
+                    Ru = "Приемка образцовых грядок (вялое не сдавать)"
+                },
+
+                // Meat orders
+                new OrderFlavorConfig
+                {
+                    Id = "mt_oilrig_bbq",
+                    Category = "meat",
+                    Zh = "和平部油井安保团建烧烤采购",
+                    En = "Minipax Oil Rig guards team-building BBQ",
+                    Ru = "Шашлыки для корпоратива охраны Нефтевышки"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "mt_midnight_snack",
+                    Category = "meat",
+                    Zh = "大猫深夜加餐（监控已主动回避）",
+                    En = "Big Cat midnight snack (CCTV politely looked away)",
+                    Ru = "Ночной дожор Большого Кота (камеры отвернулись)"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "mt_stats_support",
+                    Category = "meat",
+                    Zh = "富裕部肉蛋奶报表急需真实肉支撑",
+                    En = "Miniplenty meat charts urgently need actual meat",
+                    Ru = "Отчетам Минизоб срочно нужно настоящее мясо"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "mt_mystery_stew",
+                    Category = "meat",
+                    Zh = "食堂神秘铁锅炖原料（别问肉源）",
+                    En = "Canteen mystery stew pot (don't ask the source)",
+                    Ru = "Секретное рагу столовой (происхождение не уточнять)"
+                },
+
+                // Ranch & dairy orders
+                new OrderFlavorConfig
+                {
+                    Id = "rn_cat_bowl_milk",
+                    Category = "ranch",
+                    Zh = "大猫猫碗紧急补奶令（禁止掺水）",
+                    En = "Urgent Big Cat milk-bowl refill (no watering down)",
+                    Ru = "Срочно долить молока в миску Большого Кота"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "rn_miniluv_milk",
+                    Category = "ranch",
+                    Zh = "友爱部早安热牛奶（喝完更好配合谈话）",
+                    En = "Miniluv warm morning milk (for smoother interviews)",
+                    Ru = "Теплое молоко Минлюба для душевных бесед"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "rn_honey_tasting",
+                    Category = "ranch",
+                    Zh = "食堂蜂蜜小点心试吃会采购",
+                    En = "Cafeteria honey pastry tasting procurement",
+                    Ru = "Закупка меда на дегустацию в столовой"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "rn_inspector_eggs",
+                    Category = "ranch",
+                    Zh = "质检员私藏鸡蛋补账单",
+                    En = "Inspector's missing-egg audit backfill",
+                    Ru = "Закрытие недостачи яиц у инспектора"
+                },
+
+                // Bakery & pie orders
+                new OrderFlavorConfig
+                {
+                    Id = "pi_afternoon_tea",
+                    Category = "pie",
+                    Zh = "大猫下午茶绝密派单（含糖量不得上报）",
+                    En = "Big Cat secret tea-time pie (do not log sugar)",
+                    Ru = "Секретный пирог к чаю Большого Кота (сахар не писать)"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "pi_chief_taster",
+                    Category = "pie",
+                    Zh = "园区首席甜品鉴赏官（猫）突发嘴馋",
+                    En = "Chief Dessert Critic (cat) has sudden cravings",
+                    Ru = "У главного дегустатора комплекса (кота) разыгрался аппетит"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "pi_overtime_snacks",
+                    Category = "pie",
+                    Zh = "真理部慰问自愿加班员工专供点心",
+                    En = "Minitrue snacks for \"voluntary\" overtime staff",
+                    Ru = "Выпечка Минправды для добровольных переработок"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "pi_miniplenty_gala",
+                    Category = "pie",
+                    Zh = "富裕部茶话会特供烘焙",
+                    En = "Miniplenty tea-party signature bakery order",
+                    Ru = "Спецвыпечка к чаепитию Министерства изобилия"
+                },
+
+                // Advanced tea orders
+                new OrderFlavorConfig
+                {
+                    Id = "te_night_cctv",
+                    Category = "tea",
+                    Zh = "大猫熬夜盯监控续命茶（绝非摸鱼）",
+                    En = "Big Cat late-night CCTV life-support tea",
+                    Ru = "Чай Большому Коту для ночной вахты у камер"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "te_one_more_hour",
+                    Category = "tea",
+                    Zh = "富裕部“再干一小时就下班”提神专供",
+                    En = "Miniplenty \"just one more hour\" booster brew",
+                    Ru = "Бодрящий чай «еще часик и домой» от Минизоб"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "te_model_miner",
+                    Category = "tea",
+                    Zh = "矿区劳模自愿加班配套热饮",
+                    En = "Model-miner voluntary overtime hot beverage",
+                    Ru = "Горячий чай ударникам добровольной ночной смены"
+                },
+                new OrderFlavorConfig
+                {
+                    Id = "te_anti_balding",
+                    Category = "tea",
+                    Zh = "科研组抗辐射与防掉发特调茶单",
+                    En = "Lab team anti-rad & anti-hair-loss special brew",
+                    Ru = "Спецчай ученых от радиации и выпадения шерсти"
+                }
+            };
+        }
+
         #endregion
 
         #region Lifecycle & Config Loading
@@ -717,6 +946,7 @@ namespace Oxide.Plugins
             if (settings.FinalMilestonePool == null || settings.FinalMilestonePool.Count == 0) settings.FinalMilestonePool = DefaultFinalMilestonePool();
             if (settings.LeftoverPool == null || settings.LeftoverPool.Count == 0) settings.LeftoverPool = DefaultLeftoverPool();
             if (settings.ForemanQuips == null || settings.ForemanQuips.Count == 0) settings.ForemanQuips = DefaultForemanQuips();
+            if (settings.OrderFlavors == null || settings.OrderFlavors.Count == 0) settings.OrderFlavors = DefaultOrderFlavors();
 
             catalogByShortname.Clear();
             foreach (CatalogItemConfig c in settings.Catalog)
@@ -724,6 +954,15 @@ namespace Oxide.Plugins
                 if (c != null && !string.IsNullOrWhiteSpace(c.Shortname))
                 {
                     catalogByShortname[c.Shortname] = c;
+                }
+            }
+
+            flavorById.Clear();
+            foreach (OrderFlavorConfig f in settings.OrderFlavors)
+            {
+                if (f != null && !string.IsNullOrWhiteSpace(f.Id))
+                {
+                    flavorById[f.Id] = f;
                 }
             }
         }
@@ -1004,6 +1243,11 @@ namespace Oxide.Plugins
                     if (generated != null) ps.ActiveOrders.Add(generated);
                     changed = true;
                 }
+                else if (string.IsNullOrEmpty(existing.FlavorId) || !flavorById.ContainsKey(existing.FlavorId))
+                {
+                    existing.FlavorId = PickOrderFlavorId(existing);
+                    changed = true;
+                }
             }
 
             // Keep canonical tier order
@@ -1081,7 +1325,54 @@ namespace Oxide.Plugins
 
             double rawCoins = baseTotal * tier.PriceMultiplier + tier.FlatCoinBonus;
             order.CoinReward = Math.Round(rawCoins, 1, MidpointRounding.AwayFromZero);
+            order.FlavorId = PickOrderFlavorId(order);
             return order;
+        }
+
+        private string PickOrderFlavorId(ActiveOrder order)
+        {
+            if (settings?.OrderFlavors == null || settings.OrderFlavors.Count == 0) return string.Empty;
+
+            string primaryCat = DeterminePrimaryOrderCategory(order);
+            List<OrderFlavorConfig> matching = settings.OrderFlavors
+                .Where(f => f != null && !string.IsNullOrWhiteSpace(f.Id) &&
+                            string.Equals(f.Category, primaryCat, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (matching.Count == 0) matching = settings.OrderFlavors.Where(f => f != null && !string.IsNullOrWhiteSpace(f.Id)).ToList();
+            if (matching.Count == 0) return string.Empty;
+            return matching[UnityEngine.Random.Range(0, matching.Count)].Id;
+        }
+
+        private string DeterminePrimaryOrderCategory(ActiveOrder order)
+        {
+            if (order?.Lines == null || order.Lines.Count == 0) return "crop";
+
+            var cats = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (OrderLine line in order.Lines)
+            {
+                if (line != null && catalogByShortname.TryGetValue(line.Shortname, out CatalogItemConfig cat) && !string.IsNullOrEmpty(cat.Category))
+                {
+                    cats.Add(cat.Category);
+                }
+            }
+
+            // Priority highlights signature theme items (flower always gets floral flavor!)
+            string[] priority = { "flower", "tea", "pie", "ranch", "meat", "crop" };
+            foreach (string p in priority)
+            {
+                if (cats.Contains(p)) return p;
+            }
+            return "crop";
+        }
+
+        private string GetOrderFlavorText(BasePlayer player, ActiveOrder order)
+        {
+            if (order == null || string.IsNullOrEmpty(order.FlavorId) || !flavorById.TryGetValue(order.FlavorId, out OrderFlavorConfig f))
+            {
+                return string.Empty;
+            }
+            return LocalizeTriple(player, f.Zh, f.En, f.Ru);
         }
 
         private static (int min, int max) GetRangeForTier(CatalogItemConfig c, string tierKey)
@@ -1666,7 +1957,7 @@ namespace Oxide.Plugins
 
             const string Win = PanelName + ".Win";
             const float W = 900f;
-            const float H = 576f;
+            const float H = 592f;
             ui.Add(new CuiPanel
             {
                 Image = { Color = ColorBg, Material = BlurPanel },
@@ -1689,7 +1980,7 @@ namespace Oxide.Plugins
             AddBtn(ui, Win, rerollText, cmd + "reroll", 670, 12, 174, 30, freeLeft > 0 ? ColorBlue : ColorBtn, freeLeft > 0 ? ColorBlueText : ColorText, 11, H);
             AddBtn(ui, Win, "×", cmd + "close", 854, 12, 30, 30, ColorCrimson, ColorCrimsonText, 16, H);
 
-            // Row 1: Three Order Cards (y=68, h=252, w=278 each, gap=13)
+            // Row 1: Three Order Cards (y=68, h=268, w=278 each, gap=13)
             float[] cardX = { 20f, 311f, 602f };
             string[] accentColors = { ColorGreen, ColorBlue, ColorGoldBar };
             string[] btnColors = { ColorGreen, ColorBlue, ColorGold };
@@ -1703,15 +1994,20 @@ namespace Oxide.Plugins
                 ActiveOrder order = ps.ActiveOrders.FirstOrDefault(o => o.TierKey == tier.Key);
                 float x = cardX[i];
 
-                AddBox(ui, Win, ColorCard, x, 68, 278, 252, H);
+                AddBox(ui, Win, ColorCard, x, 68, 278, 268, H);
                 AddBox(ui, Win, accentColors[i], x, 68, 278, 3, H);
-                AddText(ui, Win, Msg(player, "Tier." + tier.Key), 13, x + 14, 78, 250, 24, H, TextAnchor.MiddleLeft, ColorTitle);
-                AddBox(ui, Win, ColorLine, x + 14, 106, 250, 1, H);
+                AddText(ui, Win, Msg(player, "Tier." + tier.Key), 13, x + 14, 75, 250, 22, H, TextAnchor.MiddleLeft, ColorTitle);
+                string flavorText = GetOrderFlavorText(player, order);
+                if (!string.IsNullOrEmpty(flavorText))
+                {
+                    AddText(ui, Win, flavorText, 10, x + 14, 97, 250, 30, H, TextAnchor.MiddleLeft, ColorNotice);
+                }
+                AddBox(ui, Win, ColorLine, x + 14, 130, 250, 1, H);
 
                 bool allSatisfied = order != null && order.Lines.Count > 0;
                 if (order != null)
                 {
-                    float lineY = 114f;
+                    float lineY = 138f;
                     foreach (OrderLine line in order.Lines)
                     {
                         int have = CountVanillaItem(player, line.Shortname);
@@ -1727,8 +2023,8 @@ namespace Oxide.Plugins
                     }
 
                     // Reward & surprise preview
-                    AddText(ui, Win, Msg(player, "RewardLine", FormatCoins(order.CoinReward), order.XpReward), 12, x + 14, 214, 250, 22, H, TextAnchor.MiddleLeft, ColorGoldText);
-                    AddText(ui, Win, Msg(player, "SurpriseLine", Mathf.RoundToInt((float)(tier.SurpriseChance * 100.0))), 11, x + 14, 236, 250, 20, H, TextAnchor.MiddleLeft, ColorMuted);
+                    AddText(ui, Win, Msg(player, "RewardLine", FormatCoins(order.CoinReward), order.XpReward), 12, x + 14, 236, 250, 22, H, TextAnchor.MiddleLeft, ColorGoldText);
+                    AddText(ui, Win, Msg(player, "SurpriseLine", Mathf.RoundToInt((float)(tier.SurpriseChance * 100.0))), 11, x + 14, 258, 250, 18, H, TextAnchor.MiddleLeft, ColorMuted);
                 }
 
                 string deliverText;
@@ -1757,20 +2053,20 @@ namespace Oxide.Plugins
                     dFg = ColorMuted;
                 }
 
-                AddBtn(ui, Win, deliverText, deliverCmd, x + 14, 266, 250, 40, dBg, dFg, 13, H);
+                AddBtn(ui, Win, deliverText, deliverCmd, x + 14, 284, 250, 40, dBg, dFg, 13, H);
             }
 
-            // Row 2: Daily Progress Milestone Raffle Strip (y=334, h=92)
-            AddBox(ui, Win, ColorCard, 20, 334, 860, 92, H);
-            AddBox(ui, Win, ColorGoldBar, 20, 334, 3, 92, H);
-            AddText(ui, Win, Msg(player, "MilestoneTitle"), 12, 34, 342, 620, 22, H, TextAnchor.MiddleLeft, ColorGoldText);
+            // Row 2: Daily Progress Milestone Raffle Strip (y=350, h=92)
+            AddBox(ui, Win, ColorCard, 20, 350, 860, 92, H);
+            AddBox(ui, Win, ColorGoldBar, 20, 350, 3, 92, H);
+            AddText(ui, Win, Msg(player, "MilestoneTitle"), 12, 34, 358, 620, 22, H, TextAnchor.MiddleLeft, ColorGoldText);
 
             // Progress bar track on right of title
             float barX = 668f;
             float barW = 196f;
             float fillRatio = Mathf.Clamp01((float)ps.CompletedToday / Mathf.Max(1, settings.DailyOrderLimit));
-            AddBox(ui, Win, ColorWell, barX, 348, barW, 10, H);
-            if (fillRatio > 0f) AddBox(ui, Win, ColorGoldBar, barX, 348, barW * fillRatio, 10, H);
+            AddBox(ui, Win, ColorWell, barX, 364, barW, 10, H);
+            if (fillRatio > 0f) AddBox(ui, Win, ColorGoldBar, barX, 364, barW * fillRatio, 10, H);
 
             // Milestone buttons (up to 4)
             int msCount = Mathf.Min(4, settings.MilestoneThresholds.Count);
@@ -1815,41 +2111,41 @@ namespace Oxide.Plugins
                         fg = ColorMuted;
                     }
 
-                    AddBtn(ui, Win, label, bCmd, bx, 372, btnW, 42, bg, fg, 12, H);
+                    AddBtn(ui, Win, label, bCmd, bx, 388, btnW, 42, bg, fg, 12, H);
                 }
             }
 
-            // Row 3: Canteen Closing Leftover Blind Box + Pending Claim Queue (y=440, h=88)
+            // Row 3: Canteen Closing Leftover Blind Box + Pending Claim Queue (y=456, h=88)
             bool hasPending = ps.PendingItems.Count > 0;
             float leftW = hasPending ? 640f : 860f;
-            AddBox(ui, Win, ColorCard, 20, 440, leftW, 88, H);
-            AddBox(ui, Win, ColorCrimson, 20, 440, 3, 88, H);
-            AddText(ui, Win, Msg(player, "LeftoverTitle"), 13, 34, 450, leftW - 220f, 24, H, TextAnchor.MiddleLeft, ColorTitle);
-            AddText(ui, Win, Msg(player, "LeftoverSub"), 11, 34, 476, leftW - 220f, 40, H, TextAnchor.UpperLeft, ColorMuted);
+            AddBox(ui, Win, ColorCard, 20, 456, leftW, 88, H);
+            AddBox(ui, Win, ColorCrimson, 20, 456, 3, 88, H);
+            AddText(ui, Win, Msg(player, "LeftoverTitle"), 13, 34, 466, leftW - 220f, 24, H, TextAnchor.MiddleLeft, ColorTitle);
+            AddText(ui, Win, Msg(player, "LeftoverSub"), 11, 34, 492, leftW - 220f, 40, H, TextAnchor.UpperLeft, ColorMuted);
 
             bool canBuyLeftover = ps.LeftoversBoughtToday < settings.LeftoverDailyLimit;
             AddBtn(ui, Win,
                 canBuyLeftover ? Msg(player, "BtnBuyLeftover", FormatCoins(settings.LeftoverPrice)) : Msg(player, "BtnLeftoverDone"),
                 canBuyLeftover ? cmd + "leftover" : string.Empty,
-                20f + leftW - 186f, 462, 170, 44,
+                20f + leftW - 186f, 478, 170, 44,
                 canBuyLeftover ? ColorCrimson : ColorBtnDisabled,
                 canBuyLeftover ? ColorCrimsonText : ColorMuted,
                 12, H);
 
             if (hasPending)
             {
-                AddBox(ui, Win, ColorCard, 672, 440, 208, 88, H);
-                AddBox(ui, Win, ColorGreen, 672, 440, 3, 88, H);
+                AddBox(ui, Win, ColorCard, 672, 456, 208, 88, H);
+                AddBox(ui, Win, ColorGreen, 672, 456, 3, 88, H);
                 AddBtn(ui, Win, Msg(player, "BtnClaimPending", ps.PendingItems.Count), cmd + "claim",
-                    686, 462, 180, 44, ColorGreen, ColorGreenText, 12, H);
+                    686, 478, 180, 44, ColorGreen, ColorGreenText, 12, H);
             }
 
-            // Footer notice bar (y=542, h=34)
-            AddBox(ui, Win, ColorWell, 0, 542, W, 34, H);
-            AddBox(ui, Win, ColorLine, 0, 541, W, 1, H);
+            // Footer notice bar (y=558, h=34)
+            AddBox(ui, Win, ColorWell, 0, 558, W, 34, H);
+            AddBox(ui, Win, ColorLine, 0, 557, W, 1, H);
             bool hasNotice = !string.IsNullOrEmpty(session.Notice);
             string footText = hasNotice ? session.Notice : Msg(player, "FooterDefault", settings.ResetLocalHour);
-            AddText(ui, Win, footText, 11, 20, 547, 860, 24, H, TextAnchor.MiddleLeft, hasNotice ? ColorNotice : ColorMuted);
+            AddText(ui, Win, footText, 11, 20, 563, 860, 24, H, TextAnchor.MiddleLeft, hasNotice ? ColorNotice : ColorMuted);
 
             CuiHelper.AddUi(player, ui);
         }
