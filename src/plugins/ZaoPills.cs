@@ -2940,11 +2940,21 @@ namespace Oxide.Plugins
             return active.VisionMode == "daylight" || active.VisionMode == "green_daylight";
         }
 
+        private static bool CanPlayerAccessConsumeItem(BasePlayer player, Item item)
+        {
+            if (player == null || item == null || item.parent == null) return false;
+            if (item.IsLocked() || item.parent.IsLocked()) return false;
+            if (item.GetOwnerPlayer() == player) return true;
+            if (item.parent.playerOwner != null && item.parent.playerOwner != player) return false;
+            var inv = player.inventory;
+            return inv != null && inv.FindItemByUID(item.uid) == item;
+        }
+
         private bool TryConsumeEffect(Item item, BasePlayer player, DrugDef drug)
         {
             if (!ready || !patchesReady || item == null || player == null || item.amount < 1 ||
                 !player.IsConnected || player.IsDead() || player.IsSleeping() || player.IsWounded() ||
-                player.IsRestrained || !player.CanInteract() || item.GetOwnerPlayer() != player)
+                player.IsRestrained || !player.CanInteract() || !CanPlayerAccessConsumeItem(player, item))
                 return false;
 
             var consumable = item.info.GetComponent<ItemModConsume>();
@@ -5069,7 +5079,7 @@ namespace Oxide.Plugins
         {
             if (!ready || !patchesReady || item == null || item.amount < 1 || player == null ||
                 !player.IsConnected || player.IsDead() || player.IsSleeping() || player.IsWounded() ||
-                player.IsRestrained || !player.CanInteract() || item.GetOwnerPlayer() != player ||
+                player.IsRestrained || !player.CanInteract() || !CanPlayerAccessConsumeItem(player, item) ||
                 string.IsNullOrEmpty(player.respawnId))
                 return;
 
