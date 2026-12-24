@@ -302,7 +302,7 @@ namespace Oxide.Plugins
                 new CatalogItemConfig { Shortname = "pie.beef", Category = "pie", BaseSellPrice = 3.10, SpecialMin = 2, SpecialMax = 5, NameZh = "牛肉派", NameEn = "Beef Pie", NameRu = "Пирог с говядиной" },
                 new CatalogItemConfig { Shortname = "pie.fish", Category = "pie", BaseSellPrice = 2.70, SpecialMin = 3, SpecialMax = 5, NameZh = "鱼肉派", NameEn = "Fish Pie", NameRu = "Рыбный пирог" },
                 new CatalogItemConfig { Shortname = "pie.bear", Category = "pie", BaseSellPrice = 2.70, SpecialMin = 3, SpecialMax = 5, NameZh = "熊肉派", NameEn = "Bear Pie", NameRu = "Пирог с медвежатиной" },
-                new CatalogItemConfig { Shortname = "pie.hunters", Category = "pie", BaseSellPrice = 3.00, SpecialMin = 2, SpecialMax = 5, NameZh = "猎人派", NameEn = "Hunters Pie", NameRu = "Охотничий пирог" },
+                new CatalogItemConfig { Shortname = "pie.hunters", Category = "pie", BaseSellPrice = 3.00, SpecialMin = 2, SpecialMax = 5, NameZh = "猎人派", NameEn = "Hunter's Pie", NameRu = "Охотничий пирог" },
 
                 // Vanilla Teas (skin=0 strictly enforced!)
                 new CatalogItemConfig { Shortname = "woodtea.advanced", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "高级伐木茶", NameEn = "Adv. Wood Tea", NameRu = "Улучш. чай лесоруба" },
@@ -345,7 +345,7 @@ namespace Oxide.Plugins
                                 }
                             },
                             NameZh = "基础吃枣药丸 x1",
-                            NameEn = "Basic Zao Pill x1",
+                            NameEn = "Basic Alchemy Pill x1",
                             NameRu = "Базовая пилюля Цзао x1"
                         },
                         new BonusEntryConfig
@@ -395,7 +395,7 @@ namespace Oxide.Plugins
                                 }
                             },
                             NameZh = "中阶吃枣药丸 x1",
-                            NameEn = "Mid-Tier Zao Pill x1",
+                            NameEn = "Mid-Tier Alchemy Pill x1",
                             NameRu = "Средняя пилюля Цзао x1"
                         },
                         new BonusEntryConfig
@@ -445,7 +445,7 @@ namespace Oxide.Plugins
                                 }
                             },
                             NameZh = "高阶吃枣药丸 x1",
-                            NameEn = "High-Tier Zao Pill x1",
+                            NameEn = "High-Tier Alchemy Pill x1",
                             NameRu = "Высшая пилюля Цзао x1"
                         },
                         new BonusEntryConfig
@@ -484,7 +484,7 @@ namespace Oxide.Plugins
         {
             return new List<BonusEntryConfig>
             {
-                new BonusEntryConfig { Id = "ms_coins_40", Weight = 25, Coins = 40.0, NameZh = "40 猫币", NameEn = "40 CatCoins", NameRu = "40 Котокоинов" },
+                new BonusEntryConfig { Id = "ms_coins_40", Weight = 25, Coins = 40.0, NameZh = "40 猫币", NameEn = "40 Cat Coins", NameRu = "40 Котокоинов" },
                 new BonusEntryConfig
                 {
                     Id = "ms_mid_pill",
@@ -499,7 +499,7 @@ namespace Oxide.Plugins
                         }
                     },
                     NameZh = "中阶吃枣药丸 x1",
-                    NameEn = "Mid-Tier Zao Pill x1",
+                    NameEn = "Mid-Tier Alchemy Pill x1",
                     NameRu = "Средняя пилюля Цзао x1"
                 },
                 new BonusEntryConfig
@@ -545,7 +545,7 @@ namespace Oxide.Plugins
         {
             return new List<BonusEntryConfig>
             {
-                new BonusEntryConfig { Id = "fm_coins_100", Weight = 25, Coins = 100.0, NameZh = "100 猫币", NameEn = "100 CatCoins", NameRu = "100 Котокоинов" },
+                new BonusEntryConfig { Id = "fm_coins_100", Weight = 25, Coins = 100.0, NameZh = "100 猫币", NameEn = "100 Cat Coins", NameRu = "100 Котокоинов" },
                 new BonusEntryConfig
                 {
                     Id = "fm_high_pill",
@@ -560,7 +560,7 @@ namespace Oxide.Plugins
                         }
                     },
                     NameZh = "高阶吃枣药丸 x1",
-                    NameEn = "High-Tier Zao Pill x1",
+                    NameEn = "High-Tier Alchemy Pill x1",
                     NameRu = "Высшая пилюля Цзао x1"
                 },
                 new BonusEntryConfig
@@ -570,7 +570,7 @@ namespace Oxide.Plugins
                     Coins = 30.0,
                     Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "zao", ZaoItemId = "neural_catalyst", Amount = 2 } },
                     NameZh = "神经催化剂 x2 + 30 猫币",
-                    NameEn = "Neural Catalyst x2 + 30 CatCoins",
+                    NameEn = "Neural Catalyst x2 + 30 Cat Coins",
                     NameRu = "Нейрокатализатор x2 + 30 Котокоинов"
                 },
                 new BonusEntryConfig
@@ -610,7 +610,7 @@ namespace Oxide.Plugins
                 // 60% Normal filling meals
                 new LeftoverEntryConfig { Id = "lb_chicken", Tier = "normal", Weight = 15, Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "vanilla", Shortname = "chicken.cooked", Amount = 4 } }, NameZh = "食堂剩烤鸡肉 x4", NameEn = "Leftover Roast Chicken x4", NameRu = "Остатки жареной курицы x4" },
                 new LeftoverEntryConfig { Id = "lb_beef", Tier = "normal", Weight = 15, Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "vanilla", Shortname = "beefmeat.cooked", Amount = 4 } }, NameZh = "食堂剩烤牛肉 x4", NameEn = "Leftover Roast Beef x4", NameRu = "Остатки жареной говядины x4" },
-                new LeftoverEntryConfig { Id = "lb_bread", Tier = "normal", Weight = 15, Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "vanilla", Shortname = "bread.loaf", Amount = 2 }, new RewardItemSpec { Kind = "vanilla", Shortname = "apple", Amount = 3 } }, NameZh = "打烊面包 x2 + 苹果 x3", NameEn = "Closing Bread x2 + Apple x3", NameRu = "Хлеб x2 + Яблоки x3" },
+                new LeftoverEntryConfig { Id = "lb_bread", Tier = "normal", Weight = 15, Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "vanilla", Shortname = "bread.loaf", Amount = 2 }, new RewardItemSpec { Kind = "vanilla", Shortname = "apple", Amount = 3 } }, NameZh = "打烊面包 x2 + 苹果 x3", NameEn = "Day-Old Bread x2 + Apples x3", NameRu = "Хлеб x2 + Яблоки x3" },
                 new LeftoverEntryConfig { Id = "lb_cans", Tier = "normal", Weight = 15, Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "vanilla", Shortname = "can.tuna", Amount = 2 }, new RewardItemSpec { Kind = "vanilla", Shortname = "can.beans", Amount = 2 } }, NameZh = "临期金枪鱼罐头 x2 + 豆罐头 x2", NameEn = "Canned Tuna x2 + Beans x2", NameRu = "Консервы тунец x2 + фасоль x2" },
 
                 // 22% Generous cafeteria lady
@@ -620,10 +620,10 @@ namespace Oxide.Plugins
 
                 // 10% Heartburn comedy box
                 new LeftoverEntryConfig { Id = "lb_heartburn_meat", Tier = "heartburn", Weight = 6, Heartburn = true, Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "vanilla", Shortname = "meat.pork.burned", Amount = 2 } }, NameZh = "略烧心隔夜烤肉盒饭 x2", NameEn = "Suspicious Overnight Roast Box x2", NameRu = "Подозрительный вчерашний ужин x2" },
-                new LeftoverEntryConfig { Id = "lb_heartburn_pickle", Tier = "heartburn", Weight = 4, Heartburn = true, Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "vanilla", Shortname = "jar.pickle", Amount = 2 } }, NameZh = "齁咸隔夜腌黄瓜盒饭 x2", NameEn = "Over-Salted Overnight Pickles x2", NameRu = "Пересоленные вчерашние огурцы x2" },
+                new LeftoverEntryConfig { Id = "lb_heartburn_pickle", Tier = "heartburn", Weight = 4, Heartburn = true, Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "vanilla", Shortname = "jar.pickle", Amount = 2 } }, NameZh = "齁咸隔夜腌黄瓜盒饭 x2", NameEn = "Brine-Soaked Overnight Pickles x2", NameRu = "Пересоленные вчерашние огурцы x2" },
 
                 // 8% Chef's private stash jackpot
-                new LeftoverEntryConfig { Id = "lb_rich_pie", Tier = "jackpot", Weight = 3, Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "vanilla", Shortname = "pie.hunters.rich", Amount = 1 } }, NameZh = "厨师长私藏豪华猎人派 x1", NameEn = "Chef's Rich Hunters Pie x1", NameRu = "Фирменный сытный охотничий пирог x1" },
+                new LeftoverEntryConfig { Id = "lb_rich_pie", Tier = "jackpot", Weight = 3, Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "vanilla", Shortname = "pie.hunters.rich", Amount = 1 } }, NameZh = "厨师长私藏豪华猎人派 x1", NameEn = "Chef's Rich Hunter's Pie x1", NameRu = "Фирменный сытный охотничий пирог x1" },
                 new LeftoverEntryConfig { Id = "lb_pure_tea", Tier = "jackpot", Weight = 3, Items = new List<RewardItemSpec> { new RewardItemSpec { Kind = "vanilla", Shortname = "maxhealthtea.pure", Amount = 1 } }, NameZh = "厨师长私藏纯净生命茶 x1", NameEn = "Chef's Pure Max Health Tea x1", NameRu = "Чистый чай здоровья от шефа x1" },
                 new LeftoverEntryConfig
                 {
@@ -672,7 +672,7 @@ namespace Oxide.Plugins
                 new LocalizedQuip
                 {
                     Zh = "猫币已到账。请继续保持高产，富裕部报表全靠你撑着了。",
-                    En = "CatCoins wired. Keep the harvests rolling—our quarterly propaganda charts depend on you.",
+                    En = "Cat Coins wired. Keep the harvests rolling—our quarterly propaganda charts depend on you.",
                     Ru = "Котокоины зачислены. Продолжайте в том же духе — квартальный отчет держится на вас."
                 },
                 new LocalizedQuip
@@ -728,7 +728,7 @@ namespace Oxide.Plugins
                     Id = "cr_canteen_sprint",
                     Category = "crop",
                     Zh = "食堂阿姨的素菜冲刺指标",
-                    En = "Cafeteria auntie's veggie quota sprint",
+                    En = "Lunch lady's veggie quota sprint",
                     Ru = "Овощной план столовой горит — выручай"
                 },
                 new OrderFlavorConfig
@@ -762,7 +762,7 @@ namespace Oxide.Plugins
                     Id = "mt_oilrig_bbq",
                     Category = "meat",
                     Zh = "和平部油井安保团建烧烤采购",
-                    En = "Minipax Oil Rig guards team-building BBQ",
+                    En = "Minipax Oil Rig guard squad BBQ",
                     Ru = "Шашлыки для корпоратива охраны Нефтевышки"
                 },
                 new OrderFlavorConfig
@@ -786,7 +786,7 @@ namespace Oxide.Plugins
                     Id = "mt_mystery_stew",
                     Category = "meat",
                     Zh = "食堂神秘铁锅炖原料（别问肉源）",
-                    En = "Canteen mystery stew pot (don't ask the source)",
+                    En = "Canteen mystery stew (don't ask what's in it)",
                     Ru = "Секретное рагу столовой (происхождение не уточнять)"
                 },
 
@@ -812,7 +812,7 @@ namespace Oxide.Plugins
                     Id = "rn_honey_tasting",
                     Category = "ranch",
                     Zh = "食堂蜂蜜小点心试吃会采购",
-                    En = "Cafeteria honey pastry tasting procurement",
+                    En = "Canteen honey-pastry tasting event",
                     Ru = "Закупка меда на дегустацию в столовой"
                 },
                 new OrderFlavorConfig
@@ -880,7 +880,7 @@ namespace Oxide.Plugins
                     Id = "te_model_miner",
                     Category = "tea",
                     Zh = "矿区劳模自愿加班配套热饮",
-                    En = "Model-miner voluntary overtime hot beverage",
+                    En = "Model miners' \"voluntary\" night-shift brew",
                     Ru = "Горячий чай ударникам добровольной ночной смены"
                 },
                 new OrderFlavorConfig
@@ -888,7 +888,7 @@ namespace Oxide.Plugins
                     Id = "te_anti_balding",
                     Category = "tea",
                     Zh = "科研组抗辐射与防掉发特调茶单",
-                    En = "Lab team anti-rad & anti-hair-loss special brew",
+                    En = "Lab crew's anti-rad & hair-loss rescue tea",
                     Ru = "Спецчай ученых от радиации и выпадения шерсти"
                 }
             };
@@ -974,12 +974,12 @@ namespace Oxide.Plugins
                 ["Title"] = "MINISTRY OF PLENTY  ·  AGRICULTURAL ORDERS & CANTEEN",
                 ["ProgressFmt"] = "Today: {0} / {1} orders",
                 ["RerollFree"] = "Reroll All (Free {0})",
-                ["RerollPaid"] = "Reroll All ({0} Coins)",
+                ["RerollPaid"] = "Reroll All ({0}c)",
                 ["Tier.starter"] = "STARTER RUSH ORDER",
                 ["Tier.standard"] = "FACILITY STANDARD ORDER",
                 ["Tier.special"] = "MINISTRY SPECIAL ORDER",
-                ["RewardLine"] = "Pay: {0} Coins  ·  +{1} XP",
-                ["SurpriseLine"] = "Bonus chance: {0}% (Zao Pills / Supplies)",
+                ["RewardLine"] = "Pay: {0} Cat Coins  ·  +{1} XP",
+                ["SurpriseLine"] = "Bonus chance: {0}% (Alchemy Pills / Supplies)",
                 ["BtnDeliver"] = "DELIVER ORDER",
                 ["BtnNeedItems"] = "MISSING ITEMS",
                 ["BtnDailyFull"] = "DAILY LIMIT REACHED",
@@ -989,26 +989,28 @@ namespace Oxide.Plugins
                 ["MsFinalReady"] = "DRAW {0}-ORDER GRAND PRIZE!",
                 ["MsClaimed"] = "{0} Claimed",
                 ["LeftoverTitle"] = "CANTEEN CLOSING LEFTOVER BOX  (1/DAY)",
-                ["LeftoverSub"] = "Random meal, pie, pure tea—or suspicious overnight heartburn.",
-                ["BtnBuyLeftover"] = "BUY BOX ({0} Coin)",
+                ["LeftoverSub"] = "Random hot meal, pie, pure tea—or questionable overnight leftovers.",
+                ["BtnBuyLeftover"] = "BUY BOX ({0}c)",
                 ["BtnLeftoverDone"] = "SOLD OUT TODAY",
                 ["BtnClaimPending"] = "CLAIM QUEUED ({0})",
-                ["FooterDefault"] = "Click outside to close  ·  Resets daily at {0:00}:00  ·  Only vanilla skin=0 teas accepted",
-                ["MsgDelivered"] = "<color=#E4B852>[Ministry of Plenty]</color> Order settled: <color=#F7E8B6>+{0} CatCoins</color>{1}. {2}",
+                ["FooterDefault"] = "Click outside to close  ·  Resets daily at {0:00}:00  ·  Standard teas only (alchemy pills are safe)",
+                ["MsgDelivered"] = "<color=#E4B852>[Ministry of Plenty]</color> Order settled: <color=#F7E8B6>+{0} Cat Coins</color>{1}. {2}",
                 ["MsgSurprise"] = "<color=#9EE06F>[Bonus]</color> Extra surprise tucked into your crate: <color=#F7E8B6>{0}</color>!",
                 ["MsgMilestoneWin"] = "<color=#E4B852>[Ministry of Plenty]</color> {0}-order milestone raffle won: <color=#F7E8B6>{1}</color>!",
                 ["MsgLeftoverNormal"] = "<color=#E4B852>[Canteen]</color> Closing box opened: <color=#F7E8B6>{0}</color>.",
-                ["MsgLeftoverGenerous"] = "<color=#9EE06F>[Canteen]</color> The cafeteria auntie slipped in extra: <color=#F7E8B6>{0}</color>!",
+                ["MsgLeftoverGenerous"] = "<color=#9EE06F>[Canteen]</color> The lunch lady slipped in a little extra: <color=#F7E8B6>{0}</color>!",
                 ["MsgLeftoverJackpot"] = "<color=#F5C97A>[Canteen Jackpot]</color> You scored the chef's private stash: <color=#F7E8B6>{0}</color>!",
-                ["MsgLeftoverHeartburn"] = "<color=#E25A5A>[Canteen]</color> You got <color=#F7E8B6>{0}</color>—mild overnight heartburn (hydration -{1}). For {2} coin, what did you expect?",
-                ["MsgNotEnoughCoins"] = "Not enough CatCoins.",
+                ["MsgLeftoverHeartburn"] = "<color=#E25A5A>[Canteen]</color> You got <color=#F7E8B6>{0}</color>—mild overnight heartburn (hydration -{1}). At {2}c, what did you expect?",
+                ["MsgNotEnoughCoins"] = "Not enough Cat Coins.",
                 ["MsgRerolled"] = "Orders refreshed.",
                 ["MsgPendingAdded"] = "Inventory full—{0} item(s) saved to your Claim Queue inside /order.",
                 ["MsgPendingClaimed"] = "Claimed {0} queued item(s). Remaining: {1}.",
                 ["MsgPendingStillFull"] = "Inventory still full—free a slot and click Claim again.",
                 ["MsgNoPermission"] = "No permission.",
                 ["NoticeLimitReached"] = "Daily limit ({0}) reached. Resets at {1:00}:00.",
-                ["NoticeMissingItems"] = "Not enough required items in main/belt inventory."
+                ["NoticeMissingItems"] = "Missing required items in your inventory or hotbar.",
+                ["NoticeDelivered"] = "+{0} Cat Coins{1}  ·  {2}",
+                ["NoticeDeliveredSurprise"] = "+{0} Cat Coins{1}  ·  + {2}!"
             };
 
             var zh = new Dictionary<string, string>
@@ -1050,7 +1052,9 @@ namespace Oxide.Plugins
                 ["MsgPendingStillFull"] = "背包仍无空位，请清出格子后再点补领。",
                 ["MsgNoPermission"] = "没有权限执行此命令。",
                 ["NoticeLimitReached"] = "今日 {0} 单已全部完成，每日 {1:00}:00 重置。",
-                ["NoticeMissingItems"] = "背包与快捷栏内食材数量不足。"
+                ["NoticeMissingItems"] = "背包与快捷栏内食材数量不足。",
+                ["NoticeDelivered"] = "+{0} 猫币{1}  ·  {2}",
+                ["NoticeDeliveredSurprise"] = "+{0} 猫币{1}  ·  + {2}！"
             };
 
             var ru = new Dictionary<string, string>
@@ -1092,7 +1096,9 @@ namespace Oxide.Plugins
                 ["MsgPendingStillFull"] = "В инвентаре по-прежнему нет места.",
                 ["MsgNoPermission"] = "Нет прав на эту команду.",
                 ["NoticeLimitReached"] = "Дневной лимит ({0}) исчерпан. Сброс в {1:00}:00.",
-                ["NoticeMissingItems"] = "Недостаточно нужных продуктов в инвентаре."
+                ["NoticeMissingItems"] = "Недостаточно нужных продуктов в инвентаре.",
+                ["NoticeDelivered"] = "+{0} Котокоинов{1}  ·  {2}",
+                ["NoticeDeliveredSurprise"] = "+{0} Котокоинов{1}  ·  + {2}!"
             };
 
             lang.RegisterMessages(en, this, "en");
@@ -1572,8 +1578,8 @@ namespace Oxide.Plugins
             SaveData();
 
             session.Notice = string.IsNullOrEmpty(surpriseSummary)
-                ? $"+{FormatCoins(order.CoinReward)} Coins{xpStr}  ·  {quip}"
-                : $"+{FormatCoins(order.CoinReward)} Coins{xpStr}  ·  + {surpriseSummary}!";
+                ? Msg(player, "NoticeDelivered", FormatCoins(order.CoinReward), xpStr, quip)
+                : Msg(player, "NoticeDeliveredSurprise", FormatCoins(order.CoinReward), xpStr, surpriseSummary);
             RenderPanel(player, session);
         }
 

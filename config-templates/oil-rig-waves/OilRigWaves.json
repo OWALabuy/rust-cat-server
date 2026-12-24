@@ -16,10 +16,10 @@
       "elite": 910260904
     },
     "Names": {
-      "easy": "油井活动卡 · 简单",
-      "medium": "油井活动卡 · 中等",
-      "hard": "油井活动卡 · 困难",
-      "elite": "油井活动卡 · 精英"
+      "easy": "Oil Rig Card - Easy",
+      "medium": "Oil Rig Card - Medium",
+      "hard": "Oil Rig Card - Hard",
+      "elite": "Oil Rig Card - Elite"
     },
     "DropChances": {
       "oilrig": 0.2,

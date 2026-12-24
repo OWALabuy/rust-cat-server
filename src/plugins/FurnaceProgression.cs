@@ -420,14 +420,15 @@ namespace Oxide.Plugins
                 ["Multiplier"] = "{0}x",
                 ["Coins"] = "{0} Cat Coins",
                 ["Unavailable"] = "Upgrade panel unavailable. Contact staff.",
-                ["NeedsReview"] = "This unit is locked for staff review.",
+                ["NeedsReview"] = "This facility is locked for staff review.",
                 ["QueueBusy"] = "Too many upgrades queued. Try again shortly.",
                 ["Consolidate"] = "Stack your materials together and retry.",
-                ["MaterialsMissing"] = "Not enough materials in your main bag.",
-                ["PaymentUnavailable"] = "Not enough Cat Coins, or economy is offline.",
+                ["MaterialsMissing"] = "Not enough materials in your main inventory.",
+                ["EconomyOffline"] = "Economy unavailable. Try again shortly.",
+                ["NotEnoughCoins"] = "Not enough Cat Coins.",
                 ["SaveFailed"] = "Failed to save upgrade. Contact staff.",
                 ["PaymentFailed"] = "Payment failed. Try again shortly.",
-                ["UpgradeReview"] = "Upgrade needs staff verification. Keep your materials for now."
+                ["UpgradeReview"] = "Upgrade pending staff review. Your materials were not taken."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -450,7 +451,8 @@ namespace Oxide.Plugins
                 ["QueueBusy"] = "队列忙，稍后再点。",
                 ["Consolidate"] = "先把背包里的同类材料合堆再试。",
                 ["MaterialsMissing"] = "主背包材料不够。",
-                ["PaymentUnavailable"] = "猫币不够，或经济服务未就绪。",
+                ["EconomyOffline"] = "经济系统暂不可用，请稍后再试。",
+                ["NotEnoughCoins"] = "猫币不足。",
                 ["SaveFailed"] = "保存失败，请联系管理员。",
                 ["PaymentFailed"] = "扣款失败，稍后再试。",
                 ["UpgradeReview"] = "升级异常待核对，先别动背包材料。"
@@ -479,7 +481,8 @@ namespace Oxide.Plugins
                 ["QueueBusy"] = "Очередь занята. Попробуйте чуть позже.",
                 ["Consolidate"] = "Сложите одинаковые ресурсы в стаки и повторите.",
                 ["MaterialsMissing"] = "Не хватает материалов в основном инвентаре.",
-                ["PaymentUnavailable"] = "Не хватает Котокоинов или оплата временно недоступна.",
+                ["EconomyOffline"] = "Экономика недоступна. Попробуйте позже.",
+                ["NotEnoughCoins"] = "Недостаточно котомонет.",
                 ["SaveFailed"] = "Не удалось сохранить улучшение. Обратитесь к администрации.",
                 ["PaymentFailed"] = "Ошибка оплаты. Попробуйте позже.",
                 ["UpgradeReview"] = "Нужна проверка администратора. Пока оставьте материалы в инвентаре."
@@ -1385,13 +1388,13 @@ namespace Oxide.Plugins
                 {
                     if (Economics == null || !Economics.IsLoaded)
                     {
-                        SendReply(player, Msg(player, "PaymentUnavailable"));
+                        SendReply(player, Msg(player, "EconomyOffline"));
                         return;
                     }
 
                     if (!TryGetBalance(player.UserIDString, out decimal balance) || balance < next.Coins)
                     {
-                        SendReply(player, Msg(player, "PaymentUnavailable"));
+                        SendReply(player, Msg(player, "NotEnoughCoins"));
                         return;
                     }
 

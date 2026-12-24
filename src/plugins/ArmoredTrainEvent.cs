@@ -476,21 +476,21 @@ namespace Oxide.Plugins
                 ["Tier.elite"] = "Elite",
                 ["Tier.heavy"] = "Heavy",
                 ["Tier.hell"] = "Hell",
-                ["PreAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Rail alert: a [{0}] rogue Armored Train enters surface tracks in {1}m. Prepare heavy ordnance.",
-                ["PatrolStarted"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train is on the rails! Destroy all guards, turrets & escorts to seize {1} locked crates.",
-                ["Claimed"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train intercepted! {1}m martial zone active; leaving for {2}m forfeits claim.",
-                ["Released"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train cordon lifted—surviving crew rolling again; all kill progress stays.",
-                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Victory: [{0}] Armored Train fully pacified! Vanguard has {1}m to clear {2} locked crates.",
-                ["Ended"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train archived: {1}.",
+                ["PreAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Rail alert: rogue [{0}] Armored Train hits the surface tracks in {1} min. Bring heavy ordnance.",
+                ["PatrolStarted"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train is rolling! Wipe all guards, turrets, and escorts to unlock {1} locked crates.",
+                ["Claimed"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train intercepted! {1}m combat zone locked—leave for {2} min and you forfeit the claim.",
+                ["Released"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train claim dropped—surviving crew is rolling again (kills saved).",
+                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Victory! [{0}] Armored Train pacified—claim team has {1} min to loot {2} locked crates.",
+                ["Ended"] = "<color=#F28C52>[Ministry of Peace]</color> [{0}] Armored Train operation closed: {1}.",
                 ["EndWipe"] = "map wipe",
-                ["EndUnload"] = "plugin reload",
+                ["EndUnload"] = "server reload",
                 ["EndAdmin"] = "stopped by staff",
-                ["EndSpawnFail"] = "train spawn failed",
-                ["EndMissingCar"] = "missing rail car",
-                ["EndCouplingFail"] = "rail car coupling failed",
-                ["EndDeckFail"] = "deck guards or crates failed to spawn",
-                ["EndAiTimeout"] = "guard AI setup timed out",
-                ["EndInterrupted"] = "train formation interrupted",
+                ["EndSpawnFail"] = "formation aborted",
+                ["EndMissingCar"] = "train derailed during assembly",
+                ["EndCouplingFail"] = "train derailed during assembly",
+                ["EndDeckFail"] = "guard deployment failed",
+                ["EndAiTimeout"] = "guard deployment failed",
+                ["EndInterrupted"] = "formation aborted",
                 ["EndPatrolCap"] = "patrol time limit reached",
                 ["EndLootDone"] = "loot timer expired",
                 ["EndOffTrack"] = "train left track",
@@ -3294,18 +3294,18 @@ namespace Oxide.Plugins
             switch (run.Phase)
             {
                 case TrainPhase.Forming:
-                    state = "编组中 / Сборка";
+                    state = "编组中 / Forming / Сборка";
                     break;
                 case TrainPhase.Patrol:
-                    state = "巡逻·可认领 / Свободен";
+                    state = "巡逻·可认领 / Open / Свободен";
                     break;
                 case TrainPhase.Combat:
                     int remaining = run.AliveEnemies.Count + (run.BossIds.Count - run.DefeatedBossIds.Count);
-                    state = $"已认领交战·剩余 / Бой, врагов: {remaining}";
+                    state = $"交战·余 / Combat ({remaining}) / Бой: {remaining}";
                     break;
                 case TrainPhase.Looting:
                     int mins = Mathf.Max(1, Mathf.CeilToInt((run.LootUntilRealtime - Time.realtimeSinceStartup) / 60f));
-                    state = $"搜刮 / Лут: {mins} 分钟/мин";
+                    state = $"搜刮 / Loot {mins}m / Лут {mins}м";
                     break;
                 default:
                     state = run.Phase.ToString();
@@ -3313,8 +3313,9 @@ namespace Oxide.Plugins
             }
 
             // A native map marker has one label shared by all clients.
+            string tierEn = lang.GetMessageByLanguage("Tier." + run.TierKey, this, "en");
             string tierRu = lang.GetMessageByLanguage("Tier." + run.TierKey, this, "ru");
-            return $"[{run.Tier.Name}]装甲列车 / Train / {tierRu} бронепоезд | {state}";
+            return $"[{run.Tier.Name}]列车 / {tierEn} Train / {tierRu} поезд | {state}";
         }
 
         private static Vector3 GetTrainCenter(ActiveTrain run)

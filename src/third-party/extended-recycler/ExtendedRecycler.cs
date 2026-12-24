@@ -392,6 +392,19 @@ namespace Oxide.Plugins
                 && (item.name == GetRecyclerName() || item.name == "Recycler" || item.name == "分解机 / Recycler");
         }
 
+        private string GetShopDisplayName(string shortname, ulong skinId, string userId)
+        {
+            if (shortname != "box.repair.bench" || skinId != skinID)
+            {
+                return null;
+            }
+
+            string code = string.IsNullOrEmpty(userId) ? "en" : (lang.GetLanguage(userId) ?? "en");
+            if (code.StartsWith("zh", System.StringComparison.OrdinalIgnoreCase)) return "分解机";
+            if (code.StartsWith("ru", System.StringComparison.OrdinalIgnoreCase)) return "Персональный переработчик";
+            return "Personal Recycler";
+        }
+
         private void CheckDeploy(BaseEntity entity)
         {
             if (entity == null)

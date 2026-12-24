@@ -222,13 +222,13 @@ namespace Oxide.Plugins
                 ["NoPerm"] = "You don't have permission to buy raid bases.",
                 ["AdminUsage"] = "/kittyraid check (validate templates); /kittyraid spawn easy (free test base).",
                 ["BuyUsageHeader"] = "Usage: /buyraid <tier> (private base locked to your current team):",
-                ["BuyUsageRow"] = "  {0} — {1}, {2} Cat Coins",
+                ["BuyUsageRow"] = "  /buyraid {0} — {1} ({2} Cat Coins)",
                 ["NotReady"] = "Raid bases aren't ready yet. Try again shortly.",
                 ["UnknownPool"] = "Unknown difficulty or no templates configured.",
                 ["Busy"] = "Request already processing. Hold on.",
                 ["PendingReview"] = "You have an unresolved raid refund; contact staff before buying another.",
                 ["ServerCap"] = "Server private raid cap reached ({0}). Try again shortly.",
-                ["Cooldown"] = "Buy cooldown: {0}s left.",
+                ["Cooldown"] = "Buy cooldown: {0} left.",
                 ["AlreadyActive"] = "You or a teammate already have an active raid. Finish it first.",
                 ["TemplateInvalid"] = "Base template check failed: {0}",
                 ["EconomyDown"] = "Economy offline. No coins charged.",
@@ -240,12 +240,12 @@ namespace Oxide.Plugins
                 ["NoLocation"] = "no suitable location, try again later",
                 ["RequestFailed"] = "the request could not be queued, try again later",
                 ["BaseUnavailable"] = "this base is unavailable, contact staff",
-                ["Queued"] = "Spawning {0} private raid base... hold tight.",
-                ["PrivateReady"] = "{0} insurgent compound marked at X={1} Z={2}. Cordon locked to your team.",
+                ["Queued"] = "Spawning your {0} private raid base—hang tight.",
+                ["PrivateReady"] = "{0} insurgent compound marked on your map ({1}). Cordon locked to your team.",
                 ["Refunded"] = "Raid didn't spawn ({0}). Refunded {1} Cat Coins.",
                 ["PublicClaimed"] = "Pacification rights claimed for this insurgent compound; locked to your team.",
                 ["DeniedOutside"] = "Compound assigned to another team—Ministry of Love has politely removed you from the cordon.",
-                ["ClaimFirst"] = "Hit a wall, door, or guard first to claim this public base before looting.",
+                ["ClaimFirst"] = "Damage a wall, door, or guard first to claim this public base before looting.",
                 ["LootLocked"] = "Surveillance confirms these spoils belong to another team. Keep paws off.",
                 ["BaseLocked"] = "Another team's assigned combat zone—interference prohibited.",
                 ["Tier.easy"] = "Easy",
@@ -270,7 +270,7 @@ namespace Oxide.Plugins
                 ["Busy"] = "正在处理中，稍等。",
                 ["PendingReview"] = "你有未结清的突袭退款记录，先找管理员处理。",
                 ["ServerCap"] = "全服私人突袭已达上限（{0} 座），稍后再买。",
-                ["Cooldown"] = "购买冷却中，还剩 {0} 秒。",
+                ["Cooldown"] = "购买冷却中，还剩 {0}。",
                 ["AlreadyActive"] = "你或队友已有进行中的突袭，打完再开下一座。",
                 ["TemplateInvalid"] = "基地模板校验失败：{0}",
                 ["EconomyDown"] = "经济服务未就绪，未扣款。",
@@ -283,7 +283,7 @@ namespace Oxide.Plugins
                 ["RequestFailed"] = "未能排队，请稍后再试",
                 ["BaseUnavailable"] = "此基地暂不可用，请联系管理员",
                 ["Queued"] = "正在生成{0}私人突袭基地，稍等...",
-                ["PrivateReady"] = "{0}叛军据点坐标已标定于 X={1} Z={2}，战区仅向本队开放。",
+                ["PrivateReady"] = "{0}叛军据点已标定于地图 {1}，战区仅向本队开放。",
                 ["Refunded"] = "基地未能生成（{0}），已退还 {1} 猫币。",
                 ["PublicClaimed"] = "已接管这座叛军据点的清剿权，战区仅向本队开放。",
                 ["DeniedOutside"] = "此叛军据点归属他队，友爱部已将您礼貌移出戒严圈。",
@@ -314,7 +314,7 @@ namespace Oxide.Plugins
                 ["Busy"] = "Запрос уже обрабатывается. Подождите.",
                 ["PendingReview"] = "Возврат за прошлый рейд ещё не завершён. Перед новой покупкой обратитесь к администрации.",
                 ["ServerCap"] = "Достигнут лимит частных рейдов на сервере ({0}). Попробуйте чуть позже.",
-                ["Cooldown"] = "Следующий рейд можно купить через {0} с.",
+                ["Cooldown"] = "Следующий рейд можно купить через {0}.",
                 ["AlreadyActive"] = "У вас или у товарища по команде уже идёт рейд. Сначала завершите его.",
                 ["TemplateInvalid"] = "Сбой при подготовке рейда: {0}.",
                 ["EconomyDown"] = "Платежи временно недоступны. Котокоины не списаны.",
@@ -327,7 +327,7 @@ namespace Oxide.Plugins
                 ["RequestFailed"] = "не удалось принять заявку, попробуйте позже",
                 ["BaseUnavailable"] = "база недоступна, обратитесь к администрации",
                 ["Queued"] = "Готовим базу для частного рейда [{0}]. Подождите.",
-                ["PrivateReady"] = "База повстанцев [{0}] отмечена на карте (X={1}, Z={2}). Вход разрешён только вашей команде.",
+                ["PrivateReady"] = "База повстанцев [{0}] отмечена на карте ({1}). Вход разрешён только вашей команде.",
                 ["Refunded"] = "База не появилась ({0}). Возвращено Котокоинов: {1}.",
                 ["PublicClaimed"] = "Исключительное право на умиротворение этой базы повстанцев предоставлено вашей команде.",
                 ["DeniedOutside"] = "База закреплена за другой командой. Министерство любви вежливо вывело вас за периметр.",
@@ -727,7 +727,7 @@ namespace Oxide.Plugins
 
         private string CheckPools()
         {
-            if (!IsBridgeReady()) return "RaidableBases bridge v6 未就绪。";
+            if (!IsBridgeReady()) return "RaidableBases bridge v6 not ready.";
 
             var lines = new List<string> { "RaidableBases bridge v6 OK" };
             foreach (KeyValuePair<string, PoolConfig> pair in settings.Pools)
@@ -794,7 +794,7 @@ namespace Oxide.Plugins
                 long now = NowUnix();
                 if (!free && store.Cooldowns.TryGetValue(player.userID, out long cdUntil) && cdUntil > now)
                 {
-                    Tell(player, Msg(player, "Cooldown", cdUntil - now));
+                    Tell(player, Msg(player, "Cooldown", FormatDuration(player, cdUntil - now)));
                     return;
                 }
 
@@ -945,7 +945,7 @@ namespace Oxide.Plugins
                             if (owner != null && owner.IsConnected)
                             {
                                 settings.Pools.TryGetValue(rec.Pool, out PoolConfig pcfg);
-                                Tell(owner, Msg(owner, "PrivateReady", PoolLabel(owner, rec.Pool, pcfg), status.X.ToString("0", CultureInfo.InvariantCulture), status.Z.ToString("0", CultureInfo.InvariantCulture)));
+                                Tell(owner, Msg(owner, "PrivateReady", PoolLabel(owner, rec.Pool, pcfg), PositionToGrid(new Vector3(status.X, 0f, status.Z))));
                             }
                         }
                         continue;
@@ -1579,12 +1579,48 @@ namespace Oxide.Plugins
             return res != null ? Convert.ToDouble(res, CultureInfo.InvariantCulture) : 0.0;
         }
 
+        private string FormatDuration(BasePlayer player, long seconds)
+        {
+            if (seconds < 1) seconds = 1;
+            string code = PlayerLanguage(player?.UserIDString);
+            long mins = seconds / 60;
+            long secs = seconds % 60;
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+            {
+                if (mins <= 0) return $"{seconds} 秒";
+                return secs == 0 ? $"{mins} 分钟" : $"{mins} 分 {secs} 秒";
+            }
+            if (code == "ru")
+            {
+                if (mins <= 0) return $"{seconds} с";
+                return secs == 0 ? $"{mins} мин" : $"{mins} мин {secs} с";
+            }
+            if (mins <= 0) return $"{seconds}s";
+            return secs == 0 ? $"{mins} min" : $"{mins}m {secs}s";
+        }
+
+        private static string PositionToGrid(Vector3 pos)
+        {
+            const float cellSize = 146.3f;
+            float half = World.Size * 0.5f;
+            int col = Mathf.Max(0, Mathf.FloorToInt((pos.x + half) / cellSize));
+            int row = Mathf.Max(0, Mathf.FloorToInt((half - pos.z) / cellSize));
+            string letters = string.Empty;
+            int n = col;
+            do
+            {
+                letters = (char)('A' + (n % 26)) + letters;
+                n = n / 26 - 1;
+            } while (n >= 0);
+            return letters + row;
+        }
+
         private static string EnglishDifficulty(string poolKey)
         {
             switch (poolKey)
             {
                 case "easy": return "Easy";
-                case "normal": return "Medium";
+                case "normal": return "Normal";
                 case "hard": return "Hard";
                 case "expert": return "Expert";
                 case "nightmare": return "Nightmare";

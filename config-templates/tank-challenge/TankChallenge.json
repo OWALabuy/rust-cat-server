@@ -18,28 +18,28 @@
   "Stuck timeout seconds": 45.0,
   "Tiers": {
     "easy": {
-      "Name": "简单",
+      "Name": "Easy",
       "Skin": 78802410201,
       "TankHealth": 1000.0,
       "NormalScientists": 6,
       "HeavyScientists": 2
     },
     "medium": {
-      "Name": "中等",
+      "Name": "Medium",
       "Skin": 78802410202,
       "TankHealth": 2000.0,
       "NormalScientists": 7,
       "HeavyScientists": 3
     },
     "hard": {
-      "Name": "困难",
+      "Name": "Hard",
       "Skin": 78802410203,
       "TankHealth": 3000.0,
       "NormalScientists": 8,
       "HeavyScientists": 4
     },
     "elite": {
-      "Name": "精英",
+      "Name": "Elite",
       "Skin": 78802410204,
       "TankHealth": 4000.0,
       "NormalScientists": 10,

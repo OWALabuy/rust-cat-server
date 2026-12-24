@@ -144,11 +144,11 @@ namespace Oxide.Plugins
             {
                 ["TimeUsage"] = "Usage: /mini (summon/recall), /mini time [1-3600|reset].",
                 ["StowTime"] = "Auto-stows {0}s after everyone exits. Change with /mini time <1-3600>.",
-                ["TimeSaved"] = "Saved: auto-stows after {0}s empty (/mini time reset for default).",
+                ["TimeSaved"] = "Auto-stow timer set to {0}s (/mini time reset for default).",
                 ["TimeSaveFailed"] = "Failed to save timer. Previous setting kept; try again.",
                 ["Unavailable"] = "Minicopter service unavailable. Contact staff.",
                 ["RestoreFailed"] = "Couldn't safely restore your mini (contents kept). Contact staff.",
-                ["FuelFailed"] = "Fuel tank fill failed. Summon cancelled.",
+                ["FuelFailed"] = "Couldn't fuel the minicopter. Summon cancelled.",
                 ["Ready"] = "Minicopter ready. Recall anytime with /mini (passenger landing form not guaranteed).",
                 ["Recalled"] = "Minicopter recalled. Former passengers have entered immediate free fall."
             }, this, "en");

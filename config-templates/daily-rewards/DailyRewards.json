@@ -8,7 +8,7 @@
     "Item shortname (empty for Economics)": "scrap",
     "Amount": 500,
     "Chinese name": "废料",
-    "English name": "scrap",
+    "English name": "Scrap",
     "Russian name": "Металлолом",
     "Weight out of 1000 (draw only)": 0,
     "HeliChallenge tier (empty for ordinary item)": ""
@@ -17,7 +17,7 @@
     "Item shortname (empty for Economics)": "charcoal",
     "Amount": 10000,
     "Chinese name": "木炭",
-    "English name": "charcoal",
+    "English name": "Charcoal",
     "Russian name": "Древесный уголь",
     "Weight out of 1000 (draw only)": 0,
     "HeliChallenge tier (empty for ordinary item)": ""
@@ -26,7 +26,7 @@
     "Item shortname (empty for Economics)": "supply.signal",
     "Amount": 1,
     "Chinese name": "简单武直烟",
-    "English name": "easy heli signal",
+    "English name": "Easy Heli Signal",
     "Russian name": "Сигнал вертолёта [Лёгкий]",
     "Weight out of 1000 (draw only)": 0,
     "HeliChallenge tier (empty for ordinary item)": "easy"
@@ -36,7 +36,7 @@
       "Item shortname (empty for Economics)": "cloth",
       "Amount": 500,
       "Chinese name": "布",
-      "English name": "cloth",
+      "English name": "Cloth",
       "Russian name": "Ткань",
       "Weight out of 1000 (draw only)": 350,
       "HeliChallenge tier (empty for ordinary item)": ""
@@ -45,7 +45,7 @@
       "Item shortname (empty for Economics)": "lowgradefuel",
       "Amount": 300,
       "Chinese name": "低级燃料",
-      "English name": "low grade fuel",
+      "English name": "Low Grade Fuel",
       "Russian name": "Топливо (ТНК)",
       "Weight out of 1000 (draw only)": 250,
       "HeliChallenge tier (empty for ordinary item)": ""
@@ -54,7 +54,7 @@
       "Item shortname (empty for Economics)": "metal.fragments",
       "Amount": 1500,
       "Chinese name": "金属碎片",
-      "English name": "metal fragments",
+      "English name": "Metal Fragments",
       "Russian name": "Фрагменты металла",
       "Weight out of 1000 (draw only)": 200,
       "HeliChallenge tier (empty for ordinary item)": ""
@@ -63,7 +63,7 @@
       "Item shortname (empty for Economics)": "scrap",
       "Amount": 1000,
       "Chinese name": "废料",
-      "English name": "scrap",
+      "English name": "Scrap",
       "Russian name": "Металлолом",
       "Weight out of 1000 (draw only)": 120,
       "HeliChallenge tier (empty for ordinary item)": ""
@@ -72,7 +72,7 @@
       "Item shortname (empty for Economics)": "syringe.medical",
       "Amount": 10,
       "Chinese name": "医疗针",
-      "English name": "medical syringes",
+      "English name": "Medical Syringes",
       "Russian name": "Мед. шприц",
       "Weight out of 1000 (draw only)": 70,
       "HeliChallenge tier (empty for ordinary item)": ""
@@ -81,7 +81,7 @@
       "Item shortname (empty for Economics)": "",
       "Amount": 150,
       "Chinese name": "猫币",
-      "English name": "cat coins",
+      "English name": "Cat Coins",
       "Russian name": "Котокоины",
       "Weight out of 1000 (draw only)": 10,
       "HeliChallenge tier (empty for ordinary item)": ""
@@ -92,7 +92,7 @@
       "Item shortname (empty for Economics)": "wood",
       "Amount": 5000,
       "Chinese name": "木头",
-      "English name": "wood",
+      "English name": "Wood",
       "Russian name": "Дерево",
       "Weight out of 1000 (draw only)": 0,
       "HeliChallenge tier (empty for ordinary item)": ""
@@ -101,7 +101,7 @@
       "Item shortname (empty for Economics)": "stones",
       "Amount": 5000,
       "Chinese name": "石头",
-      "English name": "stones",
+      "English name": "Stones",
       "Russian name": "Камни",
       "Weight out of 1000 (draw only)": 0,
       "HeliChallenge tier (empty for ordinary item)": ""
@@ -110,7 +110,7 @@
       "Item shortname (empty for Economics)": "metal.fragments",
       "Amount": 3000,
       "Chinese name": "金属碎片",
-      "English name": "metal fragments",
+      "English name": "Metal Fragments",
       "Russian name": "Фрагменты металла",
       "Weight out of 1000 (draw only)": 0,
       "HeliChallenge tier (empty for ordinary item)": ""
@@ -124,7 +124,7 @@
           "Item shortname (empty for Economics)": "scrap",
           "Amount": 300,
           "Chinese name": "废料",
-          "English name": "scrap",
+          "English name": "Scrap",
           "Russian name": "Металлолом",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -133,7 +133,7 @@
           "Item shortname (empty for Economics)": "cloth",
           "Amount": 500,
           "Chinese name": "布",
-          "English name": "cloth",
+          "English name": "Cloth",
           "Russian name": "Ткань",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -147,7 +147,7 @@
           "Item shortname (empty for Economics)": "lowgradefuel",
           "Amount": 300,
           "Chinese name": "低级燃料",
-          "English name": "low grade fuel",
+          "English name": "Low Grade Fuel",
           "Russian name": "Топливо (ТНК)",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -156,7 +156,7 @@
           "Item shortname (empty for Economics)": "syringe.medical",
           "Amount": 5,
           "Chinese name": "医疗针",
-          "English name": "medical syringes",
+          "English name": "Medical Syringes",
           "Russian name": "Мед. шприц",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -165,7 +165,7 @@
           "Item shortname (empty for Economics)": "metal.refined",
           "Amount": 50,
           "Chinese name": "高品质金属",
-          "English name": "high quality metal",
+          "English name": "High Quality Metal",
           "Russian name": "МВК",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -179,7 +179,7 @@
           "Item shortname (empty for Economics)": "explosive.satchel",
           "Amount": 15,
           "Chinese name": "炸药包",
-          "English name": "satchel charges",
+          "English name": "Satchel Charges",
           "Russian name": "Связка бобовых гранат",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -188,7 +188,7 @@
           "Item shortname (empty for Economics)": "sulfur",
           "Amount": 1000,
           "Chinese name": "硫磺",
-          "English name": "sulfur",
+          "English name": "Sulfur",
           "Russian name": "Сера",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -202,7 +202,7 @@
           "Item shortname (empty for Economics)": "rocket.launcher",
           "Amount": 1,
           "Chinese name": "火箭发射器",
-          "English name": "rocket launcher",
+          "English name": "Rocket Launcher",
           "Russian name": "Ракетница",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -211,7 +211,7 @@
           "Item shortname (empty for Economics)": "ammo.rocket.basic",
           "Amount": 4,
           "Chinese name": "普通火箭弹",
-          "English name": "rockets",
+          "English name": "Rockets",
           "Russian name": "Ракета",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -220,7 +220,7 @@
           "Item shortname (empty for Economics)": "scrap",
           "Amount": 400,
           "Chinese name": "废料",
-          "English name": "scrap",
+          "English name": "Scrap",
           "Russian name": "Металлолом",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -234,7 +234,7 @@
           "Item shortname (empty for Economics)": "charcoal",
           "Amount": 5000,
           "Chinese name": "木炭",
-          "English name": "charcoal",
+          "English name": "Charcoal",
           "Russian name": "Древесный уголь",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -243,7 +243,7 @@
           "Item shortname (empty for Economics)": "ammo.rifle",
           "Amount": 240,
           "Chinese name": "5.56 弹药",
-          "English name": "5.56 ammo",
+          "English name": "5.56 Ammo",
           "Russian name": "Патроны 5,56 мм",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -252,7 +252,7 @@
           "Item shortname (empty for Economics)": "syringe.medical",
           "Amount": 10,
           "Chinese name": "医疗针",
-          "English name": "medical syringes",
+          "English name": "Medical Syringes",
           "Russian name": "Мед. шприц",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -261,7 +261,7 @@
           "Item shortname (empty for Economics)": "metal.refined",
           "Amount": 100,
           "Chinese name": "高品质金属",
-          "English name": "high quality metal",
+          "English name": "High Quality Metal",
           "Russian name": "МВК",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -275,7 +275,7 @@
           "Item shortname (empty for Economics)": "ammo.rocket.hv",
           "Amount": 10,
           "Chinese name": "高速火箭弹",
-          "English name": "high velocity rockets",
+          "English name": "High Velocity Rockets",
           "Russian name": "Скоростная ракета",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -284,7 +284,7 @@
           "Item shortname (empty for Economics)": "ammo.rocket.basic",
           "Amount": 4,
           "Chinese name": "普通火箭弹",
-          "English name": "rockets",
+          "English name": "Rockets",
           "Russian name": "Ракета",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -293,7 +293,7 @@
           "Item shortname (empty for Economics)": "lowgradefuel",
           "Amount": 300,
           "Chinese name": "低级燃料",
-          "English name": "low grade fuel",
+          "English name": "Low Grade Fuel",
           "Russian name": "Топливо (ТНК)",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -307,7 +307,7 @@
           "Item shortname (empty for Economics)": "ammo.rifle.explosive",
           "Amount": 128,
           "Chinese name": "爆炸 5.56 弹",
-          "English name": "explosive 5.56 ammo",
+          "English name": "Explosive 5.56 Ammo",
           "Russian name": "Разрывные 5,56 мм",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -316,7 +316,7 @@
           "Item shortname (empty for Economics)": "sulfur",
           "Amount": 1500,
           "Chinese name": "硫磺",
-          "English name": "sulfur",
+          "English name": "Sulfur",
           "Russian name": "Сера",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -325,7 +325,7 @@
           "Item shortname (empty for Economics)": "scrap",
           "Amount": 500,
           "Chinese name": "废料",
-          "English name": "scrap",
+          "English name": "Scrap",
           "Russian name": "Металлолом",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -348,7 +348,7 @@
           "Item shortname (empty for Economics)": "ammo.rocket.basic",
           "Amount": 4,
           "Chinese name": "普通火箭弹",
-          "English name": "rockets",
+          "English name": "Rockets",
           "Russian name": "Ракета",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -357,7 +357,7 @@
           "Item shortname (empty for Economics)": "metal.refined",
           "Amount": 150,
           "Chinese name": "高品质金属",
-          "English name": "high quality metal",
+          "English name": "High Quality Metal",
           "Russian name": "МВК",
           "Weight out of 1000 (draw only)": 0,
           "HeliChallenge tier (empty for ordinary item)": ""
@@ -395,7 +395,7 @@
         "en": {
           "title": "Winter Solstice · Ministry of Plenty Drop",
           "summary": "Christmas limited gift (once per account)",
-          "body": "[ MINISTRY OF PLENTY NOTICE ]\nWinter frost will not slow facility output, yet Big Cat mercifully authorizes one lighted tree per home.\nAvailable Dec 22-28 (UTC+8, once per account): vanilla tree set, 60 Cat Coins, and 2 draw tickets.\nMerry Christmas—keep your furnaces burning bright and your boxes overflowing.",
+          "body": "[ MINISTRY OF PLENTY NOTICE ]\nWinter frost will not slow Facility output, yet Big Cat mercifully authorizes one lighted tree per home.\nAvailable Dec 22-28 (UTC+8, once per account): Christmas tree, lights & star topper, 60 Cat Coins, and 2 draw tickets.\nMerry Christmas—keep your furnaces burning bright and your boxes overflowing.",
           "claim": "Claim Holiday Drop"
         },
         "ru": {
@@ -412,7 +412,7 @@
             "Item shortname (empty for Economics)": "xmas.tree",
             "Amount": 1,
             "Chinese name": "圣诞树",
-            "English name": "christmas tree",
+            "English name": "Christmas Tree",
             "Russian name": "Ёлка",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -421,7 +421,7 @@
             "Item shortname (empty for Economics)": "xmas.decoration.lights",
             "Amount": 1,
             "Chinese name": "圣诞树彩灯",
-            "English name": "tree lights",
+            "English name": "Tree Lights",
             "Russian name": "Гирлянда",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -430,7 +430,7 @@
             "Item shortname (empty for Economics)": "xmas.decoration.star",
             "Amount": 1,
             "Chinese name": "树顶星星",
-            "English name": "star tree topper",
+            "English name": "Star Tree Topper",
             "Russian name": "Звезда на ёлку",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -491,7 +491,7 @@
             "Item shortname (empty for Economics)": "ammo.rocket.basic",
             "Amount": 4,
             "Chinese name": "普通火箭弹",
-            "English name": "rockets",
+            "English name": "Rockets",
             "Russian name": "Ракета",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -500,7 +500,7 @@
             "Item shortname (empty for Economics)": "pie.apple.rich",
             "Amount": 2,
             "Chinese name": "豪华苹果派",
-            "English name": "rich apple pie",
+            "English name": "Rich Apple Pie",
             "Russian name": "Сытный яблочный пирог",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -509,7 +509,7 @@
             "Item shortname (empty for Economics)": "scraptea.pure",
             "Amount": 1,
             "Chinese name": "至纯废料茶",
-            "English name": "pure scrap tea",
+            "English name": "Pure Scrap Tea",
             "Russian name": "Чистый чай на металлолом",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -570,7 +570,7 @@
             "Item shortname (empty for Economics)": "supply.signal",
             "Amount": 1,
             "Chinese name": "中等武直烟",
-            "English name": "medium heli signal",
+            "English name": "Medium Heli Signal",
             "Russian name": "Сигнал вертолёта [Средний]",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": "medium"
@@ -579,7 +579,7 @@
             "Item shortname (empty for Economics)": "explosive.timed",
             "Amount": 2,
             "Chinese name": "定时炸药 C4",
-            "English name": "timed explosive charge",
+            "English name": "C4",
             "Russian name": "C4",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -588,7 +588,7 @@
             "Item shortname (empty for Economics)": "oretea.pure",
             "Amount": 2,
             "Chinese name": "至纯矿茶",
-            "English name": "pure ore tea",
+            "English name": "Pure Ore Tea",
             "Russian name": "Чистый рудный чай",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -632,7 +632,7 @@
         "en": {
           "title": "Facility Anniversary · Big Cat Reign Day (Sep 22)",
           "summary": "Annual anniversary gift (once per account)",
-          "body": "[ FOUR MINISTRIES JOINT CELEBRATION ]\nAnother smooth year online since our Sep 22 founding.\nRise, applaud, and claim your annual dividend (Sep 20-27 UTC+8, once per account): 150 Cat Coins, Hard Heli Signal, Pookie Bear, pure max health teas, and 3 draw tickets.\nThank you for flying with CatServer PvE.",
+          "body": "[ FOUR MINISTRIES JOINT CELEBRATION ]\nAnother smooth year online since our Sep 22 founding.\nRise, applaud, and claim your annual dividend (Sep 20-27 UTC+8, once per account): 150 Cat Coins, Hard Heli Signal, Pookie Bear, pure max health teas, and 3 draw tickets.\nThank you for flying with CatServer PVE.",
           "claim": "Claim Anniversary Gift"
         },
         "ru": {
@@ -649,7 +649,7 @@
             "Item shortname (empty for Economics)": "supply.signal",
             "Amount": 1,
             "Chinese name": "困难武直烟",
-            "English name": "hard heli signal",
+            "English name": "Hard Heli Signal",
             "Russian name": "Сигнал вертолёта [Сложный]",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": "hard"
@@ -658,7 +658,7 @@
             "Item shortname (empty for Economics)": "pookie.bear",
             "Amount": 1,
             "Chinese name": "泰迪小熊",
-            "English name": "pookie bear",
+            "English name": "Pookie Bear",
             "Russian name": "Плюшевый мишка",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -667,7 +667,7 @@
             "Item shortname (empty for Economics)": "maxhealthtea.pure",
             "Amount": 2,
             "Chinese name": "至纯生命上限茶",
-            "English name": "pure max health tea",
+            "English name": "Pure Max Health Tea",
             "Russian name": "Чистый чай на макс. HP",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -711,7 +711,7 @@
         "en": {
           "title": "Pumpkin Festival · Mascot Worship Day",
           "summary": "Halloween pumpkin gift (once per account)",
-          "body": "[ MINISTRY OF LOVE DECREE ]\nBig Cat's reign is eternal—gravestones, skulls, and gloomy decor are strictly banned on facility grounds.\nCelebrate Pumpkin Mascot Week Oct 29-Nov 3 (UTC+8, once per account): 60 Cat Coins, Happy Jack O Lanterns, 30 mascot pumpkins, rich pumpkin pies, and 2 draw tickets.\nTrick or treat—if they won't hand out candy, dismantle a scientist. Keep smiling!",
+          "body": "[ MINISTRY OF LOVE DECREE ]\nBig Cat's reign is eternal—gravestones, skulls, and gloomy decor are strictly banned on Facility grounds.\nCelebrate Pumpkin Mascot Week Oct 29-Nov 3 (UTC+8, once per account): 60 Cat Coins, Happy Jack O Lanterns, 30 mascot pumpkins, rich pumpkin pies, and 2 draw tickets.\nTrick or treat—if they won't hand out candy, take it out on a scientist. Keep smiling!",
           "claim": "Claim Pumpkin Drop"
         },
         "ru": {
@@ -728,7 +728,7 @@
             "Item shortname (empty for Economics)": "jackolantern.happy",
             "Amount": 2,
             "Chinese name": "笑脸南瓜灯",
-            "English name": "happy jack o lantern",
+            "English name": "Happy Jack O Lantern",
             "Russian name": "Весёлый тыквенный фонарь",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -737,7 +737,7 @@
             "Item shortname (empty for Economics)": "pumpkin",
             "Amount": 30,
             "Chinese name": "南瓜",
-            "English name": "pumpkin",
+            "English name": "Pumpkin",
             "Russian name": "Тыква",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -746,7 +746,7 @@
             "Item shortname (empty for Economics)": "pie.pumpkin.rich",
             "Amount": 2,
             "Chinese name": "豪华南瓜派",
-            "English name": "rich pumpkin pie",
+            "English name": "Rich Pumpkin Pie",
             "Russian name": "Сытный тыквенный пирог",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -789,7 +789,7 @@
         },
         "en": {
           "title": "Gut News · Legacy Service Decommissioned",
-          "summary": "Permanent facility commemorative payout",
+          "summary": "Permanent Facility commemorative payout",
           "body": "[ SYSTEM ARCHIVE NOTICE ]\nThe legacy family service previously scheduled for shutdown over stomach and esophagus failures has long since timed out.\nNo log audit required. No restart planned. Its ports are permanently closed, and all freed resources go straight back into living well.\nSome futures look bright; some guts didn't. With the cleanup complete, this payout is now permanent (once per wipe).\nStay healthy, eat well, and may your own servers stay online.",
           "claim": "Claim Payout"
         },
@@ -807,7 +807,7 @@
             "Item shortname (empty for Economics)": "pumpkin",
             "Amount": 20,
             "Chinese name": "南瓜",
-            "English name": "pumpkin",
+            "English name": "Pumpkin",
             "Russian name": "Тыква",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -816,7 +816,7 @@
             "Item shortname (empty for Economics)": "pie.pumpkin",
             "Amount": 2,
             "Chinese name": "南瓜派",
-            "English name": "pumpkin pie",
+            "English name": "Pumpkin Pie",
             "Russian name": "Тыквенный пирог",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""
@@ -825,7 +825,7 @@
             "Item shortname (empty for Economics)": "maxhealthtea.advanced",
             "Amount": 2,
             "Chinese name": "高级生命上限茶",
-            "English name": "advanced max health tea",
+            "English name": "Advanced Max Health Tea",
             "Russian name": "Улучшенный чай на макс. HP",
             "Weight out of 1000 (draw only)": 0,
             "HeliChallenge tier (empty for ordinary item)": ""

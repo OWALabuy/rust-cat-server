@@ -125,7 +125,7 @@
       "Coins": 10.0,
       "Id": "single_coins",
       "Items": [],
-      "NameEn": "10 CatCoins",
+      "NameEn": "10 Cat Coins",
       "NameRu": "10 Котокоинов",
       "NameZh": "10 猫币",
       "Weight": 25
@@ -202,7 +202,7 @@
           "ZaoItemId": ""
         }
       ],
-      "NameEn": "Basic Zao Pill x1",
+      "NameEn": "Basic Alchemy Pill x1",
       "NameRu": "Базовая пилюля Цзао x1",
       "NameZh": "基础吃枣药丸 x1",
       "Weight": 12
@@ -264,7 +264,7 @@
       "Coins": 30.0,
       "Id": "triple_coins",
       "Items": [],
-      "NameEn": "30 CatCoins",
+      "NameEn": "30 Cat Coins",
       "NameRu": "30 Котокоинов",
       "NameZh": "30 猫币",
       "Weight": 240
@@ -305,7 +305,7 @@
           "ZaoItemId": ""
         }
       ],
-      "NameEn": "Mid-Tier Zao Pill x1",
+      "NameEn": "Mid-Tier Alchemy Pill x1",
       "NameRu": "Средняя пилюля Цзао x1",
       "NameZh": "中阶吃枣药丸 x1",
       "Weight": 160
@@ -371,7 +371,7 @@
           "ZaoItemId": ""
         }
       ],
-      "NameEn": "High-Tier Zao Pill x1",
+      "NameEn": "High-Tier Alchemy Pill x1",
       "NameRu": "Высшая пилюля Цзао x1",
       "NameZh": "高阶吃枣药丸 x1",
       "Weight": 80
@@ -425,7 +425,7 @@
           "ZaoItemId": "neural_catalyst"
         }
       ],
-      "NameEn": "Neural Catalyst x2 + 60 CatCoins",
+      "NameEn": "Neural Catalyst x2 + 60 Cat Coins",
       "NameRu": "Нейрокатализатор x2 + 60 Котокоинов",
       "NameZh": "神经催化剂 x2 + 60 猫币",
       "Weight": 25

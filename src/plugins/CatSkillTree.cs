@@ -480,10 +480,10 @@ namespace Oxide.Plugins
             {
                 ["WipeRespec"] = "<color=#7EC8E3>[Ministry of Truth]</color> New wipe detected—all skill points automatically refunded for free ({0} SP ready in /st).",
                 ["OreRegen"] = "<color=#F5C97A>[Ministry of Plenty]</color> Vein Regeneration triggered ({0}/{1})—a fresh ore node emerged!",
-                ["ScavengerScrap"] = "<color=#E87A90>[Ministry of Love]</color> Cat Paw Scavenger pawed out +{0} bonus Scrap!",
-                ["ScavengerCoins"] = "<color=#E87A90>[Ministry of Love]</color> Cat Paw Scavenger pawed out +{0} Cat Coins!",
+                ["ScavengerScrap"] = "<color=#E87A90>[Ministry of Love]</color> Cat Paw Scavenger dug up +{0} bonus Scrap!",
+                ["ScavengerCoins"] = "<color=#E87A90>[Ministry of Love]</color> Cat Paw Scavenger snagged +{0} bonus Cat Coins!",
                 ["UiTitle"] = "THREE MINISTRIES · SKILL ALLOCATION",
-                ["UiSubtitle"] = "Lv.{0}  |  Available: {1} SP  |  Allocated: {2} / {3} SP  |  Balance: {4} Coins",
+                ["UiSubtitle"] = "Lv.{0}  |  Available: {1} SP  |  Allocated: {2} / {3} SP  |  Balance: {4} Cat Coins",
                 ["UiTabXp"] = "XP Dossier (/xp)",
                 ["UiClose"] = "Close",
                 ["UiRespecBranch"] = "Reset Branch ({0}c)",
@@ -498,7 +498,7 @@ namespace Oxide.Plugins
                 ["UiNoSpBtn"] = "0 SP Left",
                 ["UiPilotOn"] = "Lift: ON",
                 ["UiPilotOff"] = "Lift: OFF",
-                ["UiFooterHint"] = "T2 requires {0} SP in branch · T3 requires {1} SP · Free auto-respec every wipe · Mid-wipe respec: {2} Coins/SP",
+                ["UiFooterHint"] = "T2 requires {0} SP in branch · T3 requires {1} SP · Free auto-respec every wipe · Mid-wipe respec: {2} Cat Coins/SP",
                 ["NoticeUpgraded"] = "Upgraded [{0}] to Lv.{1}!",
                 ["NoticeNoSp"] = "No available Skill Points. Earn XP or open /xp.",
                 ["NoticeTierLocked"] = "Requires {0} points invested in this Ministry branch first.",
@@ -509,7 +509,7 @@ namespace Oxide.Plugins
                 ["NoticeRespecDone"] = "Refunded {0} Skill Points (-{1} Cat Coins).",
 
                 // Skill titles & concise descriptions
-                ["Name.plenty_hotspot"] = "Weakpoint Magnet",
+                ["Name.plenty_hotspot"] = "Sweet-Spot Magnet",
                 ["Desc.plenty_hotspot"] = "Auto-hits tree X-markers & ore sparkles (faster gather pace).",
                 ["Effect.plenty_hotspot"] = "Auto-hit chance: {0}%",
 
@@ -530,14 +530,14 @@ namespace Oxide.Plugins
                 ["Effect.plenty_ore_regen"] = "Respawn chance: {0}%",
 
                 ["Name.plenty_recycler"] = "Precision Salvage",
-                ["Desc.plenty_recycler"] = "Boosts recycler scrap/component output and refunds repair costs.",
+                ["Desc.plenty_recycler"] = "Boosts recycler output and refunds gear & base repair costs.",
                 ["Effect.plenty_recycler"] = "Recycle +{0}% · Repair -{1}%",
 
                 ["Name.peace_hunter"] = "Purge Mastery",
                 ["Desc.peace_hunter"] = "Increases direct damage dealt to hostile NPCs and wild animals.",
                 ["Effect.peace_hunter"] = "PVE damage: +{0}%",
 
-                ["Name.peace_headshot"] = "Vital Lock",
+                ["Name.peace_headshot"] = "Deadeye",
                 ["Desc.peace_headshot"] = "Extra headshot damage multiplier against hostile NPCs and wild animals.",
                 ["Effect.peace_headshot"] = "Headshot bonus: +{0}%",
 
@@ -545,16 +545,16 @@ namespace Oxide.Plugins
                 ["Desc.peace_thick_skin"] = "Reduces incoming damage from NPCs, wild animals, and PVE blasts.",
                 ["Effect.peace_thick_skin"] = "Damage taken: -{0}%",
 
-                ["Name.peace_bloodthirst"] = "Bloodthirst Sustain",
-                ["Desc.peace_bloodthirst"] = "Killing hostile NPCs or wild animals restores HP and food/water.",
+                ["Name.peace_bloodthirst"] = "Bloodthirst",
+                ["Desc.peace_bloodthirst"] = "Killing hostile NPCs or wild animals restores HP, food & water (excludes livestock).",
                 ["Effect.peace_bloodthirst"] = "On kill: +{0} HP",
 
                 ["Name.peace_ext_mag"] = "Extended Magazine",
                 ["Desc.peace_ext_mag"] = "Expands firearm magazine capacity on reload (excludes launchers/bows).",
                 ["Effect.peace_ext_mag"] = "Mag capacity: +{0}%",
 
-                ["Name.peace_ammo_magic"] = "Ammo Sleight",
-                ["Desc.peace_ammo_magic"] = "Chance on firing to refund the round straight back to the magazine.",
+                ["Name.peace_ammo_magic"] = "Lucky Chamber",
+                ["Desc.peace_ammo_magic"] = "Chance per shot to refund the round to your mag (excludes rockets & launchers).",
                 ["Effect.peace_ammo_magic"] = "Free shot: {0}%",
 
                 ["Name.love_barrel_smash"] = "One-Hit Barrel",
@@ -580,7 +580,7 @@ namespace Oxide.Plugins
 
                 ["Name.love_scavenger"] = "Cat Paw Scavenger",
                 ["Desc.love_scavenger"] = "Bonus scrap/coins on barrels & natural crates; reduces death XP loss.",
-                ["Effect.love_scavenger"] = "Loot {0}% · Death XP -{1}%"
+                ["Effect.love_scavenger"] = "Bonus chance {0}% · Death XP -{1}%"
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -804,7 +804,7 @@ namespace Oxide.Plugins
             string code = lang.GetLanguage(player?.UserIDString) ?? "en";
             if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
             if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
-            return code;
+            return "en";
         }
 
         private string CoinText(BasePlayer player, double amount) =>

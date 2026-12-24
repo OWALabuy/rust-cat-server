@@ -121,11 +121,11 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["LootProtected"] = "<color=#E87A90>[Ministry of Love]</color> Surveillance confirms this crate belongs to another team. Keep paws off ({0} left).",
+                ["LootProtected"] = "<color=#E87A90>[Ministry of Love]</color> Surveillance confirms this loot belongs to another team. Keep paws off ({0} left).",
                 ["LootPreparing"] = "Loot still spawning. Hold on.",
                 ["TimeSeconds"] = "{0}s",
-                ["TimeMinutes"] = "{0}m",
-                ["TimeMinutesSeconds"] = "{0}m{1}s"
+                ["TimeMinutes"] = "{0} min",
+                ["TimeMinutesSeconds"] = "{0}m {1}s"
             }, this, "en");
 
             var zh = new Dictionary<string, string>

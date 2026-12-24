@@ -273,14 +273,14 @@ namespace Oxide.Plugins
                 ["Unavailable"] = "Patrol Heli challenges are currently closed.",
                 ["Status"] = "Heli status: {0} | Active: {1}/{2}.",
                 ["Ready"] = "ready",
-                ["Cooldown"] = "{0}s CD",
+                ["Cooldown"] = "{0} CD",
                 ["TimeSeconds"] = "{0}s",
                 ["SignalBanner"] = "Heli Signal - {0}",
                 ["GiveUsage"] = "Usage: /heligive easy|medium|hard|elite [1-20]",
                 ["Given"] = "Issued {0}/{1} {2} heli signal(s) (overflow dropped nearby).",
                 ["SummonRejected"] = "Couldn't call heli (signal returned): {0}.",
                 ["SpawnFailed"] = "Heli spawn failed. Signal returned.",
-                ["Summoned"] = "<color=#F28C52>[Ministry of Peace]</color> {0} live-fire Patrol Heli airborne. Down it for {1} crates; 1h exercise limit.",
+                ["Summoned"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Patrol Heli airborne for live-fire exercises! Down it for {1} crates (1h limit).",
                 ["ReasonClosed"] = "event is closed",
                 ["ReasonPermission"] = "no permission",
                 ["ReasonUnavailable"] = "must be alive and ready",
@@ -295,7 +295,7 @@ namespace Oxide.Plugins
                 ["Unavailable"] = "武直挑战暂未开放。",
                 ["Status"] = "武直状态：{0}｜进行中：{1}/{2}。",
                 ["Ready"] = "可叫",
-                ["Cooldown"] = "冷却 {0} 秒",
+                ["Cooldown"] = "冷却 {0}",
                 ["TimeSeconds"] = "{0} 秒",
                 ["SignalBanner"] = "武直烟 - {0}",
                 ["GiveUsage"] = "用法：/heligive easy|medium|hard|elite [1-20]",
@@ -320,7 +320,7 @@ namespace Oxide.Plugins
                 ["Unavailable"] = "Вызов патрульного вертолёта временно недоступен.",
                 ["Status"] = "Вызов вертолёта: {0} | В воздухе: {1}/{2}.",
                 ["Ready"] = "без КД",
-                ["Cooldown"] = "КД {0} с",
+                ["Cooldown"] = "КД {0}",
                 ["TimeSeconds"] = "{0} с",
                 ["SignalBanner"] = "Сигнал вертолёта [{0}]",
                 ["GiveUsage"] = "Использование: /heligive easy|medium|hard|elite [1-20]",
@@ -337,6 +337,26 @@ namespace Oxide.Plugins
                 ["ReasonSafeZone"] = "выйдите из безопасной зоны"
             };
             lang.RegisterMessages(ru, this, "ru");
+        }
+
+        private string FormatCooldown(BasePlayer player, long seconds)
+        {
+            if (seconds < 1) seconds = 1;
+            string code = PlayerLanguage(player?.UserIDString);
+            long mins = seconds / 60;
+            long secs = seconds % 60;
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+            {
+                if (mins <= 0) return $"{seconds} 秒";
+                return secs == 0 ? $"{mins} 分钟" : $"{mins} 分 {secs} 秒";
+            }
+            if (code == "ru")
+            {
+                if (mins <= 0) return $"{seconds} с";
+                return secs == 0 ? $"{mins} мин" : $"{mins} мин {secs} с";
+            }
+            if (mins <= 0) return $"{seconds}s";
+            return secs == 0 ? $"{mins} min" : $"{mins}m {secs}s";
         }
 
         private string PlayerLanguage(string userId)
@@ -550,6 +570,75 @@ namespace Oxide.Plugins
             return item;
         }
 
+        [HookMethod("CanShopBuy")]
+        private bool CanShopBuy(string shortname, ulong skinId)
+        {
+            return shortname == SignalShortname && skinId != 0 && skinToTier.ContainsKey(skinId);
+        }
+
+        [HookMethod("CreateShopItem")]
+        private Item CreateShopItem(string shortname, ulong skinId)
+        {
+            if (shortname != SignalShortname || skinId == 0 || !skinToTier.TryGetValue(skinId, out string tierKey))
+            {
+                return null;
+            }
+            return CreateSignal(tierKey);
+        }
+
+        [HookMethod("IsShopItem")]
+        private bool IsShopItem(Item item, string shortname, ulong skinId)
+        {
+            return item != null
+                && item.IsValid()
+                && shortname == SignalShortname
+                && item.info?.shortname == shortname
+                && skinId != 0
+                && item.skin == skinId
+                && item.blueprintTarget == 0
+                && item.instanceData == null
+                && skinToTier.ContainsKey(skinId);
+        }
+
+        [HookMethod("GetShopDisplayName")]
+        private string GetShopDisplayName(string shortname, ulong skinId, string userId)
+        {
+            if (shortname != SignalShortname || skinId == 0 || !skinToTier.TryGetValue(skinId, out string tierKey))
+            {
+                return null;
+            }
+
+            string code = PlayerLanguage(userId);
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+            {
+                switch (tierKey)
+                {
+                    case "easy": return "武直烟 - 简单";
+                    case "medium": return "武直烟 - 中等";
+                    case "hard": return "武直烟 - 困难";
+                    case "elite": return "武直烟 - 精英";
+                }
+            }
+            if (code == "ru")
+            {
+                switch (tierKey)
+                {
+                    case "easy": return "Сигнал вертолёта — Лёгкий";
+                    case "medium": return "Сигнал вертолёта — Средний";
+                    case "hard": return "Сигнал вертолёта — Сложный";
+                    case "elite": return "Сигнал вертолёта — Элитный";
+                }
+            }
+            switch (tierKey)
+            {
+                case "easy": return "Heli Signal - Easy";
+                case "medium": return "Heli Signal - Medium";
+                case "hard": return "Heli Signal - Hard";
+                case "elite": return "Heli Signal - Elite";
+                default: return null;
+            }
+        }
+
         [HookMethod("IsRewardReady")]
         public bool IsRewardReady()
         {
@@ -629,7 +718,7 @@ namespace Oxide.Plugins
                 TierConfig tier = settings.Tiers[key];
                 long until = GetCooldownUntil(player.userID, key);
                 string stateText = until > now
-                    ? Msg(player, "Cooldown", until - now)
+                    ? Msg(player, "Cooldown", FormatCooldown(player, until - now))
                     : Msg(player, "Ready");
                 parts.Add(TierDisplayName(player, tier) + ": " + stateText);
             }
@@ -780,7 +869,7 @@ namespace Oxide.Plugins
             long until = GetCooldownUntil(player.userID, tierKey);
             if (until > NowUnix())
             {
-                return Msg(player, "ReasonCooldown") + " (" + Msg(player, "TimeSeconds", until - NowUnix()) + ")";
+                return Msg(player, "ReasonCooldown") + " (" + FormatCooldown(player, until - NowUnix()) + ")";
             }
             if (player.InSafeZone())
             {

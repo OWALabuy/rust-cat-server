@@ -128,9 +128,9 @@ namespace Oxide.Plugins
             [JsonProperty("Minutes until sign-in")] public int SignInMinutes = 5;
             [JsonProperty("Ticket lifetime in daily reset cycles")] public int TicketDays = 7;
             [JsonProperty("Maximum unused tickets")] public int MaxTickets = 21;
-            [JsonProperty("Thirty-minute item")] public RewardDef Thirty = new RewardDef { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap", NameRu = "Металлолом" };
-            [JsonProperty("Sixty-minute item")] public RewardDef Sixty = new RewardDef { Shortname = "charcoal", Amount = 10000, NameZh = "木炭", NameEn = "charcoal", NameRu = "Древесный уголь" };
-            [JsonProperty("Ninety-minute item")] public RewardDef Ninety = new RewardDef { Shortname = "supply.signal", Amount = 1, NameZh = "简单武直烟", NameEn = "easy heli signal", NameRu = "Сигнал вертолёта [Лёгкий]", HeliTier = "easy" };
+            [JsonProperty("Thirty-minute item")] public RewardDef Thirty = new RewardDef { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "Scrap", NameRu = "Металлолом" };
+            [JsonProperty("Sixty-minute item")] public RewardDef Sixty = new RewardDef { Shortname = "charcoal", Amount = 10000, NameZh = "木炭", NameEn = "Charcoal", NameRu = "Древесный уголь" };
+            [JsonProperty("Ninety-minute item")] public RewardDef Ninety = new RewardDef { Shortname = "supply.signal", Amount = 1, NameZh = "简单武直烟", NameEn = "Easy Heli Signal", NameRu = "Сигнал вертолёта [Лёгкий]", HeliTier = "easy" };
             [JsonProperty("Draw pool", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<RewardDef> DrawPool = DefaultDrawPool();
             [JsonProperty("Eight-day base items", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<RewardDef> CycleBase = DefaultCycleBase();
             [JsonProperty("Eight-day sign-in rewards", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<CycleDayDef> CycleDays = DefaultCycleDays();
@@ -210,12 +210,12 @@ namespace Oxide.Plugins
         {
             return new List<RewardDef>
             {
-                new RewardDef { Shortname = "cloth", Amount = 500, NameZh = "布", NameEn = "cloth", NameRu = "Ткань", Weight = 350 },
-                new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel", NameRu = "Топливо (ТНК)", Weight = 250 },
-                new RewardDef { Shortname = "metal.fragments", Amount = 1500, NameZh = "金属碎片", NameEn = "metal fragments", NameRu = "Фрагменты металла", Weight = 200 },
-                new RewardDef { Shortname = "scrap", Amount = 1000, NameZh = "废料", NameEn = "scrap", NameRu = "Металлолом", Weight = 120 },
-                new RewardDef { Shortname = "syringe.medical", Amount = 10, NameZh = "医疗针", NameEn = "medical syringes", NameRu = "Мед. шприц", Weight = 70 },
-                new RewardDef { Shortname = "", Amount = 150, NameZh = "猫币", NameEn = "cat coins", NameRu = "Котокоины", Weight = 10 }
+                new RewardDef { Shortname = "cloth", Amount = 500, NameZh = "布", NameEn = "Cloth", NameRu = "Ткань", Weight = 350 },
+                new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "Low Grade Fuel", NameRu = "Топливо (ТНК)", Weight = 250 },
+                new RewardDef { Shortname = "metal.fragments", Amount = 1500, NameZh = "金属碎片", NameEn = "Metal Fragments", NameRu = "Фрагменты металла", Weight = 200 },
+                new RewardDef { Shortname = "scrap", Amount = 1000, NameZh = "废料", NameEn = "Scrap", NameRu = "Металлолом", Weight = 120 },
+                new RewardDef { Shortname = "syringe.medical", Amount = 10, NameZh = "医疗针", NameEn = "Medical Syringes", NameRu = "Мед. шприц", Weight = 70 },
+                new RewardDef { Shortname = "", Amount = 150, NameZh = "猫币", NameEn = "Cat Coins", NameRu = "Котокоины", Weight = 10 }
             };
         }
 
@@ -223,9 +223,9 @@ namespace Oxide.Plugins
         {
             return new List<RewardDef>
             {
-                new RewardDef { Shortname = "wood", Amount = 5000, NameZh = "木头", NameEn = "wood", NameRu = "Дерево" },
-                new RewardDef { Shortname = "stones", Amount = 5000, NameZh = "石头", NameEn = "stones", NameRu = "Камни" },
-                new RewardDef { Shortname = "metal.fragments", Amount = 3000, NameZh = "金属碎片", NameEn = "metal fragments", NameRu = "Фрагменты металла" }
+                new RewardDef { Shortname = "wood", Amount = 5000, NameZh = "木头", NameEn = "Wood", NameRu = "Дерево" },
+                new RewardDef { Shortname = "stones", Amount = 5000, NameZh = "石头", NameEn = "Stones", NameRu = "Камни" },
+                new RewardDef { Shortname = "metal.fragments", Amount = 3000, NameZh = "金属碎片", NameEn = "Metal Fragments", NameRu = "Фрагменты металла" }
             };
         }
 
@@ -233,14 +233,14 @@ namespace Oxide.Plugins
         {
             return new List<CycleDayDef>
             {
-                new CycleDayDef { CatCoins = 20, Extra = new List<RewardDef> { new RewardDef { Shortname = "scrap", Amount = 300, NameZh = "废料", NameEn = "scrap", NameRu = "Металлолом" }, new RewardDef { Shortname = "cloth", Amount = 500, NameZh = "布", NameEn = "cloth", NameRu = "Ткань" } } },
-                new CycleDayDef { CatCoins = 25, Extra = new List<RewardDef> { new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel", NameRu = "Топливо (ТНК)" }, new RewardDef { Shortname = "syringe.medical", Amount = 5, NameZh = "医疗针", NameEn = "medical syringes", NameRu = "Мед. шприц" }, new RewardDef { Shortname = "metal.refined", Amount = 50, NameZh = "高金", NameEn = "HQM", NameRu = "МВК" } } },
-                new CycleDayDef { CatCoins = 30, Extra = new List<RewardDef> { new RewardDef { Shortname = "explosive.satchel", Amount = 15, NameZh = "豆罐炸药", NameEn = "satchel charges", NameRu = "Связка бобовых гранат" }, new RewardDef { Shortname = "sulfur", Amount = 1000, NameZh = "硫磺", NameEn = "sulfur", NameRu = "Сера" } } },
-                new CycleDayDef { CatCoins = 35, Extra = new List<RewardDef> { new RewardDef { Shortname = "rocket.launcher", Amount = 1, NameZh = "火箭发射器", NameEn = "rocket launcher", NameRu = "Ракетница" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets", NameRu = "Ракета" }, new RewardDef { Shortname = "scrap", Amount = 400, NameZh = "废料", NameEn = "scrap", NameRu = "Металлолом" } } },
-                new CycleDayDef { CatCoins = 40, Extra = new List<RewardDef> { new RewardDef { Shortname = "charcoal", Amount = 5000, NameZh = "木炭", NameEn = "charcoal", NameRu = "Древесный уголь" }, new RewardDef { Shortname = "ammo.rifle", Amount = 240, NameZh = "5.56 子弹", NameEn = "5.56 ammo", NameRu = "Патроны 5,56 мм" }, new RewardDef { Shortname = "syringe.medical", Amount = 10, NameZh = "医疗针", NameEn = "medical syringes", NameRu = "Мед. шприц" }, new RewardDef { Shortname = "metal.refined", Amount = 100, NameZh = "高金", NameEn = "HQM", NameRu = "МВК" } } },
-                new CycleDayDef { CatCoins = 45, Extra = new List<RewardDef> { new RewardDef { Shortname = "ammo.rocket.hv", Amount = 10, NameZh = "高速火箭弹", NameEn = "HV rockets", NameRu = "Скоростная ракета" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets", NameRu = "Ракета" }, new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "low grade fuel", NameRu = "Топливо (ТНК)" } } },
-                new CycleDayDef { CatCoins = 50, Extra = new List<RewardDef> { new RewardDef { Shortname = "ammo.rifle.explosive", Amount = 128, NameZh = "爆炸子弹", NameEn = "explosive ammo", NameRu = "Разрывные 5,56 мм" }, new RewardDef { Shortname = "sulfur", Amount = 1500, NameZh = "硫磺", NameEn = "sulfur", NameRu = "Сера" }, new RewardDef { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "scrap", NameRu = "Металлолом" } } },
-                new CycleDayDef { CatCoins = 75, Extra = new List<RewardDef> { new RewardDef { Shortname = "explosive.timed", Amount = 4, NameZh = "C4", NameEn = "C4", NameRu = "C4" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "rockets", NameRu = "Ракета" }, new RewardDef { Shortname = "metal.refined", Amount = 150, NameZh = "高金", NameEn = "HQM", NameRu = "МВК" } } }
+                new CycleDayDef { CatCoins = 20, Extra = new List<RewardDef> { new RewardDef { Shortname = "scrap", Amount = 300, NameZh = "废料", NameEn = "Scrap", NameRu = "Металлолом" }, new RewardDef { Shortname = "cloth", Amount = 500, NameZh = "布", NameEn = "Cloth", NameRu = "Ткань" } } },
+                new CycleDayDef { CatCoins = 25, Extra = new List<RewardDef> { new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "Low Grade Fuel", NameRu = "Топливо (ТНК)" }, new RewardDef { Shortname = "syringe.medical", Amount = 5, NameZh = "医疗针", NameEn = "Medical Syringes", NameRu = "Мед. шприц" }, new RewardDef { Shortname = "metal.refined", Amount = 50, NameZh = "高金", NameEn = "High Quality Metal", NameRu = "МВК" } } },
+                new CycleDayDef { CatCoins = 30, Extra = new List<RewardDef> { new RewardDef { Shortname = "explosive.satchel", Amount = 15, NameZh = "豆罐炸药", NameEn = "Satchel Charges", NameRu = "Связка бобовых гранат" }, new RewardDef { Shortname = "sulfur", Amount = 1000, NameZh = "硫磺", NameEn = "Sulfur", NameRu = "Сера" } } },
+                new CycleDayDef { CatCoins = 35, Extra = new List<RewardDef> { new RewardDef { Shortname = "rocket.launcher", Amount = 1, NameZh = "火箭发射器", NameEn = "Rocket Launcher", NameRu = "Ракетница" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "Rockets", NameRu = "Ракета" }, new RewardDef { Shortname = "scrap", Amount = 400, NameZh = "废料", NameEn = "Scrap", NameRu = "Металлолом" } } },
+                new CycleDayDef { CatCoins = 40, Extra = new List<RewardDef> { new RewardDef { Shortname = "charcoal", Amount = 5000, NameZh = "木炭", NameEn = "Charcoal", NameRu = "Древесный уголь" }, new RewardDef { Shortname = "ammo.rifle", Amount = 240, NameZh = "5.56 子弹", NameEn = "5.56 Ammo", NameRu = "Патроны 5,56 мм" }, new RewardDef { Shortname = "syringe.medical", Amount = 10, NameZh = "医疗针", NameEn = "Medical Syringes", NameRu = "Мед. шприц" }, new RewardDef { Shortname = "metal.refined", Amount = 100, NameZh = "高金", NameEn = "High Quality Metal", NameRu = "МВК" } } },
+                new CycleDayDef { CatCoins = 45, Extra = new List<RewardDef> { new RewardDef { Shortname = "ammo.rocket.hv", Amount = 10, NameZh = "高速火箭弹", NameEn = "High Velocity Rockets", NameRu = "Скоростная ракета" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "Rockets", NameRu = "Ракета" }, new RewardDef { Shortname = "lowgradefuel", Amount = 300, NameZh = "低级燃料", NameEn = "Low Grade Fuel", NameRu = "Топливо (ТНК)" } } },
+                new CycleDayDef { CatCoins = 50, Extra = new List<RewardDef> { new RewardDef { Shortname = "ammo.rifle.explosive", Amount = 128, NameZh = "爆炸子弹", NameEn = "Explosive 5.56 Ammo", NameRu = "Разрывные 5,56 мм" }, new RewardDef { Shortname = "sulfur", Amount = 1500, NameZh = "硫磺", NameEn = "Sulfur", NameRu = "Сера" }, new RewardDef { Shortname = "scrap", Amount = 500, NameZh = "废料", NameEn = "Scrap", NameRu = "Металлолом" } } },
+                new CycleDayDef { CatCoins = 75, Extra = new List<RewardDef> { new RewardDef { Shortname = "explosive.timed", Amount = 4, NameZh = "C4", NameEn = "C4", NameRu = "C4" }, new RewardDef { Shortname = "ammo.rocket.basic", Amount = 4, NameZh = "普通火箭弹", NameEn = "Rockets", NameRu = "Ракета" }, new RewardDef { Shortname = "metal.refined", Amount = 150, NameZh = "高金", NameEn = "High Quality Metal", NameRu = "МВК" } } }
             };
         }
 
@@ -283,7 +283,7 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["Title"] = "Ministry of Plenty · Daily Rations",
-                ["Status"] = "Online today: {0}/90m | Login days: {1} | Resets {2}",
+                ["Status"] = "Online today: {0}/90m | Total days: {1} | Resets {2} (UTC+8)",
                 ["SignedState"] = "Checked in today",
                 ["CanSign"] = "Check-in ready",
                 ["SignProgress"] = "Stay online {0} min to check in ({1}/{0})",
@@ -291,7 +291,7 @@ namespace Oxide.Plugins
                 ["CycleButton"] = "8-Day Loop",
                 ["CycleBadge"] = "Cycle {0} · Day {1}/8",
                 ["CycleStage"] = "8-Day Loop · Cycle {0} ({1}/8 done)",
-                ["CycleLegacy"] = "Missed days never reset",
+                ["CycleLegacy"] = "Progress never resets on missed days",
                 ["CycleBase"] = "Every check-in: {0}",
                 ["CycleDayLine"] = "Day {0}: {1}",
                 ["CycleSigned"] = "Claimed",
@@ -307,8 +307,8 @@ namespace Oxide.Plugins
                 ["PendingButton"] = "Pending ({0})",
                 ["BackButton"] = "Back",
                 ["PendingTitle"] = "Pending Rewards",
-                ["LatestEight"] = "Showing latest 8 pending entries.",
-                ["Claims"] = "Pending: {0} | Staff check: {1}",
+                ["LatestEight"] = "Showing latest 8 entries (Collect Pending claims all).",
+                ["Claims"] = "Pending: {0} | Review: {1}",
                 ["Unavailable"] = "Daily check-in unavailable.",
                 ["OpenOnly"] = "Type /daily to open the check-in panel.",
                 ["AlreadySigned"] = "Already checked in today.",
@@ -326,8 +326,8 @@ namespace Oxide.Plugins
                 ["DeliveryUnavailable"] = "Reward delivery unavailable. Try again later.",
                 ["EconomicsMissing"] = "Economy offline; coins saved under Pending.",
                 ["CoinLimit"] = "Wallet cap reached; coins saved under Pending.",
-                ["HeliMissing"] = "Heli service offline; signal saved under Pending.",
-                ["InventoryFull"] = "Need {0} free bag slot(s); saved under Pending.",
+                ["HeliMissing"] = "Patrol Heli module offline; signal saved to Pending.",
+                ["InventoryFull"] = "Need {0} free inventory slot(s); saved under Pending.",
                 ["NeedsReview"] = "Delivery interrupted. Contact staff to verify.",
                 ["Reminder"] = "<color=#F5C97A>[Ministry of Plenty]</color> Daily rations ready or a ticket is expiring—run /daily to collect.",
                 ["EventNavBtn"] = "Events",
@@ -525,7 +525,7 @@ namespace Oxide.Plugins
             string code = lang.GetLanguage(player?.UserIDString) ?? "en";
             if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
             if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
-            return code;
+            return "en";
         }
 
         #endregion
@@ -1191,7 +1191,7 @@ namespace Oxide.Plugins
                 Shortname = string.Empty,
                 Amount = amount,
                 NameZh = "猫币",
-                NameEn = "cat coins",
+                NameEn = "Cat Coins",
                 State = "pending",
                 CreatedUtc = now
             };

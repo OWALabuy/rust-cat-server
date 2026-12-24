@@ -490,15 +490,15 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["IncomingWarning"] = "<color=#F5C97A>[Ministry of Plenty]</color> Production triumph: orbital ration meteors arrive in ~{0}m (ore & pill powder). Large nodes require C4; do not question their origin.",
+                ["IncomingWarning"] = "<color=#F5C97A>[Ministry of Plenty]</color> Production triumph: orbital ration meteors arrive in ~{0} min (ore & mineral powder). Large nodes require C4; do not question their origin.",
                 ["WaveLanded"] = "<color=#F5C97A>[Ministry of Plenty]</color> {0} orbital ration meteors have landed ({1} medium/large marked on map). Please sign for your rations promptly.",
                 ["WaveLandedUnmarked"] = "<color=#F5C97A>[Ministry of Plenty]</color> {0} orbital ration meteors have landed in the wild. Please sign for your rations promptly.",
                 ["Postponed"] = "<color=#F5C97A>[Ministry of Plenty]</color> Orbital ration drop deferred—insufficient clear sites.",
 
                 ["C4ReservedBatch"] = "<color=#F5C97A>[Ministry of Plenty]</color> Logged {0} C4: reserved {1} {2} ({3}).",
                 ["C4ReservedBatchDry"] = "<color=#F5C97A>[Ministry of Plenty]</color> Preview: logged {0} C4 for {1} {2} ({3}, no items).",
-                ["C4BlastBatch"] = "<color=#F5C97A>[Ministry of Plenty]</color> Demolition settled ({0} C4): +{1} {2} ({3}).",
-                ["C4BlastBatchPowder"] = "<color=#F5C97A>[Ministry of Plenty]</color> Demolition settled ({0} C4): +{1} {2}, +{3} mineral powder ({4}).",
+                ["C4BlastBatch"] = "<color=#F5C97A>[Ministry of Plenty]</color> Blast cleared ({0} C4): +{1} {2} ({3}).",
+                ["C4BlastBatchPowder"] = "<color=#F5C97A>[Ministry of Plenty]</color> Blast cleared ({0} C4): +{1} {2}, +{3} mineral powder ({4}).",
                 ["C4BlastBatchDry"] = "<color=#F5C97A>[Ministry of Plenty]</color> Preview ({0} C4): simulated +{1} {2} ({3}).",
 
                 ["StatusOpen"] = "{0} still open",
@@ -511,15 +511,15 @@ namespace Oxide.Plugins
                 ["C4RefundCleared"] = "<color=#F5C97A>[Ministry of Plenty]</color> Previous ration batch recalled—{0} unspent C4 returned to you.",
                 ["RefundDry"] = "<color=#F5C97A>[Ministry of Plenty]</color> Preview: C4 cancelled (simulated refund).",
 
-                ["ToolTooWeak"] = "<color=#F5C97A>[Ministry of Plenty]</color> Large ration shell too thick—hand-tool claims are rejected. Submit C4 demolition instead (~{0} C4 full).",
+                ["ToolTooWeak"] = "<color=#F5C97A>[Ministry of Plenty]</color> Large ration shell too thick for hand tools—use C4 instead (~{0} C4 to clear).",
                 ["WrongTool"] = "<color=#F5C97A>[Ministry of Plenty]</color> Sign for your rations using a pickaxe, jackhammer, or C4; other tools are not accepted at this counter.",
                 ["QuotaReserved"] = "<color=#F5C97A>[Ministry of Plenty]</color> Remaining quota is fully reserved by C4—stand by for detonation.",
                 ["PowderUnavailable"] = "<color=#F5C97A>[Ministry of Plenty]</color> Life Sciences powder service is offline; this node is temporarily paused.",
                 ["BagFullDropped"] = "<color=#F5C97A>[Ministry of Plenty]</color> Inventory full—overflow rations placed at your feet. Do not abandon Facility assets.",
 
-                ["NodeCompletedCrate"] = "<color=#F5C97A>[Ministry of Plenty]</color> Ration cleared! Public {0} dropped on site (reclaimed in {1}m)—share harmoniously.",
+                ["NodeCompletedCrate"] = "<color=#F5C97A>[Ministry of Plenty]</color> Ration cleared! Public {0} dropped on site (reclaimed in {1} min)—share harmoniously.",
                 ["NodeCompleted"] = "<color=#F5C97A>[Ministry of Plenty]</color> Small ration node cleared. Thank you for meeting today's quota.",
-                ["CrateHackable"] = "locked crate (unlocked)",
+                ["CrateHackable"] = "unlocked hackable crate",
                 ["CrateElite"] = "elite crate",
 
                 ["TierSmall"] = "Small",
@@ -532,20 +532,20 @@ namespace Oxide.Plugins
                 ["MineralPowderName"] = "Mineral Powder",
                 ["HudMetal"] = "metal ore",
 
-                ["HudHeader"] = "[MiniPlenty] {0} {1} · {2}m",
-                ["HudStateOpen"] = "Open {0}%",
+                ["HudHeader"] = "[Miniplenty] {0} {1} ({2}m wide)",
+                ["HudStateOpen"] = "{0}% left",
                 ["HudStateReserved"] = "C4 Reserved",
                 ["HudStateDone"] = "Cleared",
-                ["HudStockOpen"] = "Open {0} / {1}",
-                ["HudStockSplit"] = "Open {0} · Locked {1}",
+                ["HudStockOpen"] = "Avail {0} / {1}",
+                ["HudStockSplit"] = "Avail {0} · C4 {1}",
                 ["HudStockLocked"] = "Pending C4 {0}",
                 ["HudGainOre"] = "+{0}",
                 ["HudGainOrePowder"] = "+{0} · Powder +{1}",
                 ["HudGainC4"] = "C4 x{0}",
 
-                ["MapSmall"] = "Small Meteor | {0} | {1}m",
-                ["MapMedium"] = "Medium Meteor | {0} | {1}m",
-                ["MapLarge"] = "Large Meteor | {0} | {1}m",
+                ["MapSmall"] = "Small Meteor | {0} | Ø{1}m",
+                ["MapMedium"] = "Medium Meteor | {0} | Ø{1}m",
+                ["MapLarge"] = "Large Meteor | {0} | Ø{1}m",
 
                 ["WaveQueued"] = "Meteor wave queued for site planning.",
                 ["PreviewQueued"] = "Meteor preview wave queued.",
@@ -3290,7 +3290,7 @@ namespace Oxide.Plugins
                 string en = MsgLang(tier, "en") + " Meteor";
                 string ru = MsgLang(tier, "ru") + " метеорит";
                 string minerals = MsgLang(mineralKey, "zh-CN") + "/" + MsgLang(mineralKey, "en") + "/" + MsgLang(mineralKey, "ru");
-                return $"{zh}/{en}/{ru} | {minerals} | {node.Width}m";
+                return $"{zh}/{en}/{ru} | {minerals} | Ø{node.Width}m";
             }
             if (mode.Equals("bilingual", StringComparison.OrdinalIgnoreCase))
             {

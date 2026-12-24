@@ -283,23 +283,23 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["OpenAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Unregistered crates spotted at The Dome. Touch the inner crate to lead pacification; closes in 50m if unclaimed.",
+                ["OpenAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Unregistered crates spotted at The Dome! Hack the interior locked crate to claim the event—closes in 50 min if unclaimed.",
                 ["Claimed"] = "<color=#F28C52>[Ministry of Peace]</color> Vanguard deployed: down the patrol heli, then clear rooftop hostiles.",
-                ["HeliDown"] = "<color=#F28C52>[Ministry of Peace]</color> Patrol heli downed! {0} regular + {1} heavy hostiles deployed on top; wreck crates unlocked.",
-                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Absolute peace restored at The Dome! Inner and rooftop locked crates are open—Sanitation clears the site in 20m.",
-                ["LootWarn"] = "<color=#F28C52>[Ministry of Peace]</color> Sanitation clears remaining Dome crates in 2m.",
+                ["HeliDown"] = "<color=#F28C52>[Ministry of Peace]</color> Patrol Heli down! {0} scientists & {1} heavies dropped on the roof—crash crates unlocked.",
+                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Absolute peace restored at The Dome! Inner and rooftop locked crates are open—Sanitation clears the site in 20 min.",
+                ["LootWarn"] = "<color=#F28C52>[Ministry of Peace]</color> Sanitation clears remaining Dome crates in 2 min.",
                 ["EndCleared"] = "<color=#F28C52>[Ministry of Peace]</color> All Dome supplies secured by loyal residents. Operation closed.",
                 ["EndTimedOut"] = "<color=#F28C52>[Ministry of Peace]</color> Dome collection window closed; unclaimed supplies confiscated.",
                 ["EndCancelled"] = "<color=#F28C52>[Ministry of Peace]</color> Dome sector sealed early; remaining supplies recalled.",
                 ["HudPrefix"] = "Dome | ",
                 ["HudClosed"] = "Closed",
-                ["HudWaiting"] = "Open to claim {0}",
-                ["HudHeli"] = "Heli · 1 left{0}",
+                ["HudWaiting"] = "Hack crate to claim · {0}",
+                ["HudHeli"] = "Patrol Heli · 1{0}",
                 ["HudScientists"] = "Scientists · {0} left{1}",
                 ["HudSettling"] = "Unlocking...",
-                ["HudLooting"] = "Loot left {0}",
+                ["HudLooting"] = "Looting · {0}",
                 ["HudEnded"] = "Ended",
-                ["HudAbsentTimer"] = " · Abandon {0}",
+                ["HudAbsentTimer"] = " · Forfeit {0}",
                 ["HudAbsentPaused"] = " · In zone"
             }, this, "en");
 
@@ -1924,32 +1924,32 @@ namespace Oxide.Plugins
 
         private string BuildStatusText(ActiveSession s)
         {
-            if (s == null) return "未开放 / Закрыто";
+            if (s == null) return "未开放 / Closed / Закрыто";
             float rtNow = Time.realtimeSinceStartup;
 
             switch (s.Phase)
             {
                 case SessionPhase.Waiting:
-                    return "等待破解 / На захват: " + FormatMmSs(s.OpenUntilRt - rtNow);
+                    return "待认领 / Open / Захват: " + FormatMmSs(s.OpenUntilRt - rtNow);
                 case SessionPhase.Helicopter:
-                    return "武直阶段 · 剩余1 / Вертолёт: 1" + AbsenceText(s, rtNow);
+                    return "武直·1 / Heli 1 / Верт.: 1" + AbsenceText(s, rtNow);
                 case SessionPhase.Scientists:
                     int rem = Math.Max(0, s.Npcs.Count - s.DefeatedNpcs.Count);
-                    return $"科学家阶段 · 剩余 / Учёных: {rem}" + AbsenceText(s, rtNow);
+                    return $"守军·{rem} / NPCs {rem} / Учёных: {rem}" + AbsenceText(s, rtNow);
                 case SessionPhase.Settling:
-                    return "结算中 / Разблокировка";
+                    return "解锁中 / Unlocking / Разблокировка";
                 case SessionPhase.Looting:
-                    return "搜刮剩余 / На сбор: " + FormatMmSs(s.LootUntilRt - rtNow);
+                    return "搜刮 / Loot / Сбор: " + FormatMmSs(s.LootUntilRt - rtNow);
                 default:
-                    return "已结束 / Завершено";
+                    return "已结束 / Ended / Завершено";
             }
         }
 
         private static string AbsenceText(ActiveSession s, float rtNow)
         {
             return s.AbsentUntilRt > 0f
-                ? " · 无人倒计时 / До отмены " + FormatMmSs(s.AbsentUntilRt - rtNow)
-                : " · 无人计时暂停 / В зоне";
+                ? " · 离场 / Reset / Отмена " + FormatMmSs(s.AbsentUntilRt - rtNow)
+                : " · 战区内 / Active / В зоне";
         }
 
         private static string FormatMmSs(float seconds)

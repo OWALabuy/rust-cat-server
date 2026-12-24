@@ -177,10 +177,10 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, TierConfig>(StringComparer.Ordinal)
             {
-                ["easy"] = new TierConfig { Name = "简单", Skin = 78802410201UL, TankHealth = 1000f, NormalScientists = 6, HeavyScientists = 2 },
-                ["medium"] = new TierConfig { Name = "中等", Skin = 78802410202UL, TankHealth = 2000f, NormalScientists = 7, HeavyScientists = 3 },
-                ["hard"] = new TierConfig { Name = "困难", Skin = 78802410203UL, TankHealth = 3000f, NormalScientists = 8, HeavyScientists = 4 },
-                ["elite"] = new TierConfig { Name = "精英", Skin = 78802410204UL, TankHealth = 4000f, NormalScientists = 10, HeavyScientists = 6 }
+                ["easy"] = new TierConfig { Name = "Easy", Skin = 78802410201UL, TankHealth = 1000f, NormalScientists = 6, HeavyScientists = 2 },
+                ["medium"] = new TierConfig { Name = "Medium", Skin = 78802410202UL, TankHealth = 2000f, NormalScientists = 7, HeavyScientists = 3 },
+                ["hard"] = new TierConfig { Name = "Hard", Skin = 78802410203UL, TankHealth = 3000f, NormalScientists = 8, HeavyScientists = 4 },
+                ["elite"] = new TierConfig { Name = "Elite", Skin = 78802410204UL, TankHealth = 4000f, NormalScientists = 10, HeavyScientists = 6 }
             };
         }
 
@@ -268,32 +268,32 @@ namespace Oxide.Plugins
                 ["PendingLogin"] = "You have {0} refunded Bradley signal(s) waiting. Run /tank refund.",
                 ["NoActive"] = "No active Bradley challenge to leave.",
                 ["StatusReady"] = "ready",
-                ["StatusCooldown"] = "{0}m CD",
+                ["StatusCooldown"] = "{0} min CD",
                 ["StatusSep"] = ", ",
                 ["StatusPending"] = " | Pending refunds: {0} (/tank refund)",
                 ["StatusLine"] = "Bradley ({0}/{1} active) | {2} | /tank leave to tap out{3}",
-                ["SummonRejected"] = "Couldn't drop Bradley (signal returned): {0}",
+                ["SummonRejected"] = "Couldn't drop Bradley (signal returned): {0}.",
                 ["ErrClosed"] = "event is currently closed",
                 ["ErrPlayerState"] = "must be alive and ready",
                 ["ErrSafeZone"] = "cannot summon in a safe zone",
                 ["ErrAlreadyActive"] = "you already have an active Bradley fight",
                 ["ErrServerCap"] = "server Bradley cap reached ({0})",
-                ["ErrCooldown"] = "tier on cooldown (~{0}m left)",
+                ["ErrCooldown"] = "tier on cooldown (~{0} min left)",
                 ["ErrTooClose"] = "too close to another Bradley fight (need {0}m spacing)",
                 ["ErrTerrain"] = "ground too rough for an airdrop — move to flat terrain",
                 ["PlaneFailed"] = "Transport plane failed to spawn. Signal returned.",
-                ["PlaneInbound"] = "<color=#F28C52>[Ministry of Peace]</color> {0} armored target transport inbound—Bradley drops in ~{1}s for {2} crates.",
+                ["PlaneInbound"] = "<color=#F28C52>[Ministry of Peace]</color> {0} cargo plane inbound—Bradley drops in ~{1}s ({2} crates).",
                 ["TankLanded"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Bradley has landed. Live-fire pacification begins.",
-                ["TankDestroyed"] = "<color=#F28C52>[Ministry of Peace]</color> Target Bradley pacified into scrap! Crates unlocked—{0} surviving guards closing in.",
+                ["TankDestroyed"] = "<color=#F28C52>[Ministry of Peace]</color> Bradley reduced to peaceful scrap! Crates unlocked—{0} surviving guards closing in.",
                 ["RefundNote"] = " (signal returned, cooldown cleared)",
-                ["BattleEnded"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Bradley exercise archived: {1}{2}.",
+                ["BattleEnded"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Bradley exercise closed: {1}{2}.",
                 ["EndWipe"] = "map wipe",
-                ["EndReload"] = "plugin reload",
+                ["EndReload"] = "server reload",
                 ["EndLeave"] = "voluntary surrender",
                 ["EndAdmin"] = "cleared by staff",
                 ["EndSpawnFailed"] = "Bradley failed to spawn",
                 ["EndTimeout"] = "1-hour limit reached",
-                ["EndAbandoned"] = "team left the zone for 5m",
+                ["EndAbandoned"] = "team left the zone for 5 min",
                 ["EndDropTimeout"] = "airdrop timed out",
                 ["EndDropLost"] = "Bradley lost during airdrop",
                 ["EndLandingTimeout"] = "landing timed out",
@@ -304,7 +304,7 @@ namespace Oxide.Plugins
                 ["EndNoGuards"] = "Bradley destroyed (no guard reinforcements)",
                 ["RefundNone"] = "No refunded Bradley signals waiting.",
                 ["RefundBagFull"] = "Inventory full. Free a slot, then run /tank refund.",
-                ["RefundPartial"] = "Claimed {0} signal(s); {1} still stored (bag full).",
+                ["RefundPartial"] = "Claimed {0} signal(s); {1} still stored (inventory full).",
                 ["RefundAll"] = "Claimed all {0} refunded Bradley signal(s)."
             }, this, "en");
 
@@ -590,6 +590,18 @@ namespace Oxide.Plugins
             return ready && settings != null && settings.Enabled && EventCore != null && EventCore.IsLoaded;
         }
 
+        private static string TierEnglishName(string tierKey)
+        {
+            switch (tierKey)
+            {
+                case "easy": return "Easy";
+                case "medium": return "Medium";
+                case "hard": return "Hard";
+                case "elite": return "Elite";
+                default: return tierKey ?? string.Empty;
+            }
+        }
+
         [HookMethod("CreateSignal")]
         public Item CreateSignal(string tierKey)
         {
@@ -598,9 +610,71 @@ namespace Oxide.Plugins
 
             Item item = ItemManager.CreateByName(SignalShortname, 1, tier.Skin);
             if (item == null) return null;
-            item.name = "坦克烟 - " + tier.Name;
+            item.name = "Bradley Signal - " + TierEnglishName(tierKey);
             item.MarkDirty();
             return item;
+        }
+
+        [HookMethod("CanShopBuy")]
+        private bool CanShopBuy(string shortname, ulong skinId)
+        {
+            return shortname == SignalShortname && skinId != 0 && skinToTier.ContainsKey(skinId);
+        }
+
+        [HookMethod("CreateShopItem")]
+        private Item CreateShopItem(string shortname, ulong skinId)
+        {
+            if (shortname != SignalShortname || skinId == 0 || !skinToTier.TryGetValue(skinId, out string tierKey))
+            {
+                return null;
+            }
+            return CreateSignal(tierKey);
+        }
+
+        [HookMethod("IsShopItem")]
+        private bool IsShopItem(Item item, string shortname, ulong skinId)
+        {
+            return item != null
+                && item.IsValid()
+                && shortname == SignalShortname
+                && item.info?.shortname == shortname
+                && skinId != 0
+                && item.skin == skinId
+                && item.blueprintTarget == 0
+                && item.instanceData == null
+                && skinToTier.ContainsKey(skinId);
+        }
+
+        [HookMethod("GetShopDisplayName")]
+        private string GetShopDisplayName(string shortname, ulong skinId, string userId)
+        {
+            if (shortname != SignalShortname || skinId == 0 || !skinToTier.TryGetValue(skinId, out string tierKey))
+            {
+                return null;
+            }
+
+            string code = lang.GetLanguage(userId) ?? "en";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+            {
+                switch (tierKey)
+                {
+                    case "easy": return "坦克烟 - 简单";
+                    case "medium": return "坦克烟 - 中等";
+                    case "hard": return "坦克烟 - 困难";
+                    case "elite": return "坦克烟 - 精英";
+                }
+            }
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+            {
+                switch (tierKey)
+                {
+                    case "easy": return "Сигнал Брэдли — Лёгкий";
+                    case "medium": return "Сигнал Брэдли — Средний";
+                    case "hard": return "Сигнал Брэдли — Сложный";
+                    case "elite": return "Сигнал Брэдли — Элитный";
+                }
+            }
+            return "Bradley Signal - " + TierEnglishName(tierKey);
         }
 
         [HookMethod("IsSpawningRewards")]

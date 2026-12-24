@@ -282,24 +282,23 @@ namespace Oxide.Plugins
             {
                 ["Prefix"] = "<color=#F39C12>[Roaming Boss]</color> ",
                 ["Spawned"] = "{0} has appeared in the highlands ({1}). Melee & thrown blades only—guns and bows deal zero damage!",
-                ["Claimed"] = "{0} engaged {1} in melee combat! Territory locked to their team (5m abandon releases claim).",
+                ["Claimed"] = "{0} challenged {1} in melee! Claim locked to their team (5 min away forfeits claim).",
                 ["Released"] = "{0} broke free ({1}/{2} HP left). Any team may now claim and finish the fight!",
                 ["MeleeOnly"] = "{0} only takes melee & thrown blade damage—firearms, bows, and explosives have no effect!",
                 ["OtherTeam"] = "{0} is currently claimed by another team.",
-                ["SkillBlink"] = "{0}: \"Hey, what are you doing?! Haha, OUCH!\" (Blinked behind target!)",
-                ["SkillShockWindup"] = "{0}: \"IRON MOUNTAIN SLAM!\" — step back (>4m)!",
-                ["SkillSmoke"] = "{0}: \"Too fast for ya? Bow to the Rooster King!\" (Smoke vanish!)",
-                ["SkillRadWindup"] = "{0}: \"CLUCK-N-ROLL RADIATION PULSE!\"",
-                ["SkillMinions"] = "{0}: \"Little haters, get out here and peck 'em!\" (2 minions spawned—guns work on minions!)",
-                ["Killed"] = "{0} has been defeated by {1}! Protected corpse backpack dropped (Giant Blue Pill + high-tier loot, 30m protection).",
+                ["SkillBlink"] = "{0}: \"Whoa—behind you!\" (Teleported behind target!)",
+                ["SkillShockWindup"] = "{0}: \"ROOSTER SHOULDER SLAM!\" — back up 4m+!",
+                ["SkillSmoke"] = "{0}: \"Too slow for the Rooster King!\" (Vanished in smoke!)",
+                ["SkillRadWindup"] = "{0}: \"CLUCK-N-ROLL RADIATION PULSE!\" (Rad burst incoming!)",
+                ["SkillMinions"] = "{0}: \"Flock of haters, peck 'em down!\" (2 minions spawned—guns work on them!)",
+                ["Killed"] = "{0} was slain by {1}! Protected loot backpack dropped (Giant Blue Pill + top-tier loot, 30 min lock).",
                 ["CoinAward"] = "Boss bounty credited: +{0} Cat Coins.",
-                ["HudCastShock"] = "CASTING: IRON MOUNTAIN SLAM — BACK OFF!",
+                ["HudCastShock"] = "CASTING: SHOULDER SLAM — BACK OFF!",
                 ["HudCastRad"] = "CASTING: RADIATION PULSE",
-                ["HudMeleeHint"] = "Melee / Thrown Blades Only · Zero Regen",
-                ["MarkerLabel"] = "{0} ({1}/{2} HP)"
+                ["HudMeleeHint"] = "Melee / Thrown Blades Only · Zero Regen"
             }, this, "en");
 
-            lang.RegisterMessages(new Dictionary<string, string>
+            var zh = new Dictionary<string, string>
             {
                 ["Prefix"] = "<color=#F39C12>[野外首领]</color> ",
                 ["Spawned"] = "野外近战首领【{0}】已现身于山地（{1}）！仅吃近战与投掷冷兵器，枪械弓弩无效。",
@@ -316,9 +315,10 @@ namespace Oxide.Plugins
                 ["CoinAward"] = "击杀首领赏金已到账：+{0} 猫币。",
                 ["HudCastShock"] = "蓄力中：铁山靠（电击震荡）— 快后撤！",
                 ["HudCastRad"] = "蓄力中：定向高能辐射",
-                ["HudMeleeHint"] = "仅吃近战与投掷冷兵器 · 至死零回血",
-                ["MarkerLabel"] = "{0}（{1}/{2} 血）"
-            }, this, "zh-CN");
+                ["HudMeleeHint"] = "仅吃近战与投掷冷兵器 · 至死零回血"
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
 
             lang.RegisterMessages(new Dictionary<string, string>
             {
@@ -337,20 +337,23 @@ namespace Oxide.Plugins
                 ["CoinAward"] = "Награда за босса: +{0} котомонет.",
                 ["HudCastShock"] = "ЗАРЯД: УДАР ГОРОЙ — ОТОЙДИТЕ!",
                 ["HudCastRad"] = "ЗАРЯД: РАДИАЦИОННЫЙ ИМПУЛЬС",
-                ["HudMeleeHint"] = "Только ближний бой · Без регенерации",
-                ["MarkerLabel"] = "{0} ({1}/{2} HP)"
+                ["HudMeleeHint"] = "Только ближний бой · Без регенерации"
             }, this, "ru");
         }
 
         private string GetLangCode(BasePlayer player)
         {
-            if (player == null) return "zh-CN";
+            if (player == null) return "en";
             string code = lang.GetLanguage(player.UserIDString);
             if (string.IsNullOrEmpty(code)) return "en";
             if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return "zh-CN";
             if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
             return "en";
         }
+
+        private string BossEntityDisplayName() => $"{settings.BossNameEn} / {settings.BossNameZh}";
+
+        private string MinionEntityDisplayName() => $"{settings.MinionNameEn} / {settings.MinionNameZh}";
 
         private string BossDisplayName(BasePlayer player = null)
         {
@@ -362,7 +365,7 @@ namespace Oxide.Plugins
 
         private string L(BasePlayer player, string key, params object[] args)
         {
-            string raw = lang.GetMessage(key, this, GetLangCode(player));
+            string raw = lang.GetMessageByLanguage(key, this, GetLangCode(player));
             return args == null || args.Length == 0 ? raw : string.Format(CultureInfo.InvariantCulture, raw, args);
         }
 
@@ -750,7 +753,7 @@ namespace Oxide.Plugins
 
         private void ConfigureNpcAsBoss(ScarecrowNPC npc, float hp)
         {
-            npc.displayName = settings.BossNameZh;
+            npc.displayName = BossEntityDisplayName();
             npc.InitializeHealth(hp, settings.MaxHealth);
             ScarecrowNPC.NextBeanCanAllowedTime = float.MaxValue;
             npc.BlockClothingOnCorpse = true;
@@ -814,7 +817,7 @@ namespace Oxide.Plugins
                 if (m == null) continue;
                 m.enableSaving = false;
                 m.Spawn();
-                m.displayName = settings.MinionNameZh;
+                m.displayName = MinionEntityDisplayName();
                 m.InitializeHealth(settings.Skills.MinionHealth, settings.Skills.MinionHealth);
                 ScarecrowNPC.NextBeanCanAllowedTime = float.MaxValue;
                 m.BlockClothingOnCorpse = true;
@@ -1633,8 +1636,10 @@ namespace Oxide.Plugins
         private object OnCorpsePopulate(BasePlayer npcPlayer, NPCPlayerCorpse corpse)
         {
             if (npcPlayer == null || corpse == null) return null;
-            // Suppress vanilla scarecrow corpse & drops for our boss and minions
-            if (npcPlayer.displayName == settings.BossNameZh || npcPlayer.displayName == settings.MinionNameZh)
+            // Suppress vanilla scarecrow corpse & drops for our boss and minions (match current bilingual and legacy ZH names)
+            string name = npcPlayer.displayName;
+            if (name == BossEntityDisplayName() || name == MinionEntityDisplayName() ||
+                name == settings.BossNameZh || name == settings.MinionNameZh)
             {
                 NextTick(() =>
                 {
@@ -1664,7 +1669,7 @@ namespace Oxide.Plugins
             }
 
             bag.lootPanelName = "generic_resizable";
-            bag._playerName = settings.BossNameZh;
+            bag._playerName = BossEntityDisplayName();
             bag.playerSteamID = 0UL;
             bag.OwnerID = 0UL;
             bag.ItemBasedDespawn = false;
@@ -1805,7 +1810,7 @@ namespace Oxide.Plugins
         {
             if (bossEntity == null || bossEntity.IsDestroyed || EventCore == null || !EventCore.IsLoaded) return;
             Vector3 pos = bossEntity.transform.position;
-            string label = $"{settings.BossNameZh} / {settings.BossNameEn} ({Mathf.CeilToInt(trackedHp)}/{Mathf.CeilToInt(settings.MaxHealth)})";
+            string label = $"{settings.BossNameZh} / {settings.BossNameEn} / {settings.BossNameRu} ({Mathf.CeilToInt(trackedHp)}/{Mathf.CeilToInt(settings.MaxHealth)} HP)";
 
             if (string.IsNullOrEmpty(markerId))
             {

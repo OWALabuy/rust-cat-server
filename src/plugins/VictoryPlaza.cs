@@ -327,7 +327,7 @@ namespace Oxide.Plugins
                     Weight = 25,
                     Coins = 10.0,
                     NameZh = "10 猫币",
-                    NameEn = "10 CatCoins",
+                    NameEn = "10 Cat Coins",
                     NameRu = "10 Котокоинов"
                 },
                 new RewardEntryConfig
@@ -386,7 +386,7 @@ namespace Oxide.Plugins
                         }
                     },
                     NameZh = "基础吃枣药丸 x1",
-                    NameEn = "Basic Zao Pill x1",
+                    NameEn = "Basic Alchemy Pill x1",
                     NameRu = "Базовая пилюля Цзао x1"
                 },
                 new RewardEntryConfig
@@ -426,7 +426,7 @@ namespace Oxide.Plugins
                     Weight = 240,
                     Coins = 30.0,
                     NameZh = "30 猫币",
-                    NameEn = "30 CatCoins",
+                    NameEn = "30 Cat Coins",
                     NameRu = "30 Котокоинов"
                 },
                 new RewardEntryConfig
@@ -461,7 +461,7 @@ namespace Oxide.Plugins
                         }
                     },
                     NameZh = "中阶吃枣药丸 x1",
-                    NameEn = "Mid-Tier Zao Pill x1",
+                    NameEn = "Mid-Tier Alchemy Pill x1",
                     NameRu = "Средняя пилюля Цзао x1"
                 },
                 new RewardEntryConfig
@@ -508,7 +508,7 @@ namespace Oxide.Plugins
                         }
                     },
                     NameZh = "高阶吃枣药丸 x1",
-                    NameEn = "High-Tier Zao Pill x1",
+                    NameEn = "High-Tier Alchemy Pill x1",
                     NameRu = "Высшая пилюля Цзао x1"
                 },
                 new RewardEntryConfig
@@ -545,7 +545,7 @@ namespace Oxide.Plugins
                         new RewardItemSpec { Kind = "zao", ZaoItemId = "neural_catalyst", Amount = 2 }
                     },
                     NameZh = "神经催化剂 x2 + 60 猫币",
-                    NameEn = "Neural Catalyst x2 + 60 CatCoins",
+                    NameEn = "Neural Catalyst x2 + 60 Cat Coins",
                     NameRu = "Нейрокатализатор x2 + 60 Котокоинов"
                 },
                 new RewardEntryConfig
@@ -620,16 +620,16 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["UiTitle"] = "VICTORY PLAZA · LOYALTY VERIFICATION KIOSK",
-                ["UiSubtitle"] = "Voluntary floral tribute. Non-compliance is logged by the Ministry of Truth.",
+                ["UiTitle"] = "VICTORY PLAZA · LOYALTY VERIFICATION ALTAR",
+                ["UiSubtitle"] = "Floral tribute is 100% voluntary—chronic abstainers are logged by the Ministry of Truth for \"insufficient affection toward Big Cat.\"",
                 ["UiFlowersLabel"] = "Flowers in inventory:",
                 ["UiQuotaLabel"] = "Daily loyalty quota left: {0} / {1}",
                 ["UiQuotaFull"] = "Daily loyalty quota reached (0 / {0}). Resets at {1:00}:00.",
-                ["UiSingleHeader"] = "ROUTINE TRIBUTE — {0} of any one flower (+{1} XP + Standard Ration)",
+                ["UiSingleHeader"] = "ROUTINE TRIBUTE — {0} of any flower (+{1} XP + Standard Ration)",
                 ["UiBtnRose"] = "ROSE x{0}",
                 ["UiBtnSunflower"] = "SUNFLOWER x{0}",
                 ["UiBtnOrchid"] = "ORCHID x{0}",
-                ["UiTripleHeader"] = "TRIPLE FLORAL TRIBUTE — {0} Rose + {0} Sunflower + {0} Orchid (+{1} XP + Special Ration + Broadcast)",
+                ["UiTripleHeader"] = "TRIPLE TRIBUTE — {0} Roses + {0} Sunflowers + {0} Orchids (+{1} XP + Special Ration + Broadcast)",
                 ["UiBtnTriple"] = "PRESENT ALL THREE FLOWERS ({0} EACH)",
                 ["UiBtnClaim"] = "CLAIM PENDING RATIONS ({0})",
                 ["UiBtnClose"] = "CLOSE",
@@ -639,11 +639,11 @@ namespace Oxide.Plugins
                 ["MsgSingleReward"] = "<color=#E4B852>[Ministry of Truth]</color> Your voluntary tribute ({0} x{1}) has been logged; thoughtcrime suspicion reduced by 12%. Compliance ration: <color=#F7E8B6>{2}</color>{3}.",
                 ["MsgTripleBroadcast"] = "<color=#E25A5A>[Ministry of Love]</color> Commendation: Resident <color=#F5D57A>{0}</color> voluntarily presented all three flowers at Victory Plaza with verified ideological purity. Special ration granted: <color=#F7E8B6>{1}</color>{2}!",
                 ["MsgXpSuffix"] = " (+{0} XP)",
-                ["MsgNotEnoughSingle"] = "<color=#E25A5A>[Ministry of Love]</color> Surveillance shows insufficient flowers. Bring at least {0} {1} for verification.",
+                ["MsgNotEnoughSingle"] = "<color=#E25A5A>[Ministry of Love]</color> Verbal devotion to Big Cat doesn't count. Bring at least {0}x {1} for verification.",
                 ["MsgNotEnoughTriple"] = "<color=#E25A5A>[Ministry of Love]</color> Surveillance shows incomplete tribute. Bring {0} Roses, {0} Sunflowers, and {0} Orchids.",
                 ["MsgQuotaFull"] = "<color=#F5C97A>[Ministry of Plenty]</color> Resident {0}, your daily loyalty quota ({1}) is full. Excess devotion wastes resources—return to hitting barrels.",
                 ["MsgTooFar"] = "<color=#E25A5A>[Ministry of Love]</color> Stand before the Victory Plaza altar to complete verification.",
-                ["MsgPendingAdded"] = "<color=#F5C97A>[Ministry of Plenty]</color> Inventory full—{0} ration item(s) saved to the kiosk queue. Re-open the altar to claim.",
+                ["MsgPendingAdded"] = "<color=#F5C97A>[Ministry of Plenty]</color> Inventory full—{0} ration item(s) saved to the altar queue. Re-open the altar to claim.",
                 ["MsgPendingClaimed"] = "<color=#E4B852>[Ministry of Plenty]</color> Claimed {0} queued ration item(s). Remaining in queue: {1}.",
                 ["MsgPendingStillFull"] = "<color=#E25A5A>[Ministry of Plenty]</color> Still no free inventory slot. Clear space and click Claim again.",
                 ["MsgBuildBlocked"] = "<color=#E25A5A>[Ministry of Love]</color> Construction inside Victory Plaza grounds is forbidden.",

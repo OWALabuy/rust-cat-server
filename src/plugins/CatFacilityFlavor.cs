@@ -157,7 +157,7 @@ namespace Oxide.Plugins
             public string OsLabel = "CatOS 1984.4250 LTS (Linux x86_64)";
 
             [JsonProperty("Kernel label")]
-            public string KernelLabel = "Rust + Carbon PvE Kernel";
+            public string KernelLabel = "Rust + Carbon PVE Kernel";
 
             [JsonProperty("Sudo denied Zh")]
             public string SudoDeniedZh = "访客 {name} 不在园区 sudoers 列表中，此事已上报给大猫与友爱部。";
@@ -198,7 +198,7 @@ namespace Oxide.Plugins
                     "Жителям, сомневающимся в любви Большого Кота, надлежит явиться за капсулой нитрита натрия в кошачью комнату № 101. Выход — по достижении взаимности."),
                 MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                     "你在园区内的一切痛苦都是暂时的——尤其是服用了本部门特供碎玻璃之后。",
-                    "All suffering within the Facility is temporary—especially after consuming our complimentary crushed glass.",
+                    "All suffering within the Facility is temporary—especially after consuming our complimentary Broken Glass.",
                     "Любые страдания в комплексе временны — особенно после приёма нашего фирменного битого стекла."),
                 MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                     "请微笑面对死亡，监控显示你刚才死得不够体面。",
@@ -210,7 +210,7 @@ namespace Oxide.Plugins
                     "Запомните: незаменимых жителей нет. Есть только залежи ресурсов, которые возрождаются по расписанию."),
                 MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                     "把 502 胶水喝进肚子里修枪，充分体现了园区居民“先保资产、后保内脏”的崇高觉悟。",
-                    "Drinking Superglue to repair your rifle demonstrates our residents' noble ethos: assets first, organs second.",
+                    "Drinking 502 Superglue to repair your rifle demonstrates our residents' noble ethos: assets first, organs second.",
                     "Пить клей 502 ради ремонта оружия — высшее проявление сознательности жителя. Сначала имущество, потом внутренние органы."),
                 MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                     "蒙汗药消除了睡袋冷却，彻底消灭了居民在死亡后偷懒休息的恶劣风气。",
@@ -248,7 +248,7 @@ namespace Oxide.Plugins
                     "Сбор всей конопли на этаже в один клик — торжество гуманизма. Правая рука наконец свободна: можно жать левую кнопку мыши и бить ещё больше бочек."),
                 MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                     "园区坚持零充值、零 VIP，确保每一位居民都能在绝对公平的起点上一起当免费苦力。",
-                    "Zero pay-to-win and zero VIP ensure every resident starts as an unpaid laborer on a level playing field.",
+                    "Zero pay-to-win and zero paid VIP ensure every resident starts as an unpaid laborer on a level playing field.",
                     "Ни доната, ни VIP за реальные деньги. Комплекс гарантирует всем жителям абсолютно равные условия для неоплачиваемого труда."),
 
                 // 和平部 / Ministry of Peace / Министерство мира (6)
@@ -262,7 +262,7 @@ namespace Oxide.Plugins
                     "PvE означает: получать тумаки от окружающей среды тихо, в порядке живой очереди. За право быть избитым не драться."),
                 MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                     "火力不足恐惧症患者，请向和平部提交 130 把大菠萝以证明你的和平诚意。",
-                    "Those suffering from insufficient firepower may submit 130 M249s to MiniPax as proof of peaceful intent.",
+                    "Residents suffering from chronic firepower anxiety may submit 130 M249s to Minipax as proof of peaceful intent.",
                     "Всем, кто боится нехватки огневой мощи, надлежит сдать в Министерство мира 130 пулемётов M249 в подтверждение мирных намерений."),
                 MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                     "油井上的科学家全副武装，纯粹是因为他们生性腼腆，不喜欢未经预约的掏心交流。",
@@ -300,7 +300,7 @@ namespace Oxide.Plugins
                     "За неделю погибло жителей: 0. Примечание: погибшие автоматически лишаются статуса жителя."),
                 MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "在 /stats 在线时长榜排第一的居民，已荣获“本周最缺乏现实社交证明”荣誉证书。",
-                    "The #1 resident on /stats playtime has been awarded our \"Certified Absence of Real-Life Socializing\" diploma.",
+                    "The #1 resident on /stats playtime has been awarded our \"Certified Grass-Avoidance\" diploma.",
                     "Лидер /stats по времени в игре награждён почётной грамотой «За наименьшее число контактов с внешним миром за неделю»."),
                 MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "投票跳过黑夜不是民主胜利，是少数夜班矿工被多数早睡叛徒合法背刺的历史见证。",
@@ -363,103 +363,103 @@ namespace Oxide.Plugins
                 {
                     MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                         "访客 {name} 试图通过原地注销逃避今日排班，已由睡袋终端驳回并强制返岗。",
-                        "Visitor {name} attempted to skip today's shift via self-deletion. Denied by Sleeping Bag Terminal; reassigned to duty.",
+                        "Resident {name} attempted to skip today's shift via self-deletion. Denied by Sleeping Bag Terminal; reassigned to duty.",
                         "Посетитель {name} попытался прогулять смену путём самоустранения. Терминал спальника отклонил заявку и принудительно вернул заявителя на работу."),
                     MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                         "访客 {name} 采用 1 秒肉体折旧替代 3 分钟步行通勤，获评本班次降本增效标兵。",
-                        "Visitor {name} replaced a 3-minute walk with 1-second chassis liquidation—commended for commute optimization.",
+                        "Resident {name} replaced a 3-minute walk with 1-second chassis liquidation—commended for commute optimization.",
                         "Посетитель {name} заменил три минуты ходьбы до работы одной секундой амортизации тела. Присвоено звание «Передовик смены по снижению издержек»."),
                     MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                         "经核实，访客 {name} 从未自杀，仅按计划将旧载体移入记忆洞并完成无痛换壳。",
-                        "Records confirm Visitor {name} never died—merely filed their old chassis into the memory hole for a scheduled swap.",
+                        "Records confirm Resident {name} never died—merely filed their old chassis into the memory hole for a scheduled swap.",
                         "Архивы подтверждают: посетитель {name} не совершал самоубийства. Прежняя оболочка сдана в дыру памяти. Плановая замена прошла безболезненно.")
                 },
                 ["zao_sodium"] = new List<QuoteEntry>
                 {
                     MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                         "访客 {name} 自觉服用 101 号特供亚硝酸钠，思想觉悟显著提升，现已满食水返岗。",
-                        "Visitor {name} voluntarily took Catbox 101 Sodium Nitrite, raised morale, and returned to duty fully fed.",
+                        "Resident {name} voluntarily took Catbox 101 Sodium Nitrite, raised morale, and returned to duty fully fed.",
                         "Посетитель {name} добровольно принял нитрит натрия из спецпайка комнаты № 101 и вернулся на смену. Голод и жажда утолены, сознательность повышена.")
                 },
                 ["zao_glass"] = new List<QuoteEntry>
                 {
                     MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                         "访客 {name} 咽下特供碎玻璃并完整保留了血线，充分践行“先保状态、后保食道”的园区精神。",
-                        "Visitor {name} swallowed complimentary Crushed Glass while preserving full vitals—stats first, esophagus second.",
+                        "Resident {name} swallowed complimentary Broken Glass while preserving full vitals—stats first, esophagus second.",
                         "Посетитель {name} проглотил фирменное битое стекло, сохранив все очки здоровья. Завет комплекса соблюдён: сначала показатели, потом пищевод.")
                 },
                 ["minicopter"] = new List<QuoteEntry>
                 {
                     MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                         "访客 {name} 驾驶随身小飞机完成垂直硬着陆。经测绘，电线杆与死亡保物包均情绪稳定。",
-                        "Visitor {name} achieved vertical lithobraking via Pocket Minicopter. Both the power pole and Keep-Inventory remain stable.",
+                        "Resident {name} achieved vertical lithobraking via Pocket Minicopter. Both the power pole and Keep-Inventory remain stable.",
                         "Посетитель {name} совершил жёсткую вертикальную посадку на личном миникоптере. По данным замеров, столб ЛЭП и сохранённый лут эмоционально стабильны.")
                 },
                 ["fall"] = new List<QuoteEntry>
                 {
                     MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                         "访客 {name} 亲身核验了全岛重力参数，结果符合大猫预期；旧躯体已由清洁部妥善折叠。",
-                        "Visitor {name} field-verified island gravity—results match Big Cat's specs; previous chassis neatly folded by Sanitation.",
+                        "Resident {name} field-verified island gravity—results match Big Cat's specs; previous chassis neatly folded by Sanitation.",
                         "Посетитель {name} лично проверил силу тяжести на острове. Результаты соответствуют нормам Большого Кота. Прежнее тело аккуратно сложено Службой уборки.")
                 },
                 ["animal"] = new List<QuoteEntry>
                 {
                     MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                         "访客 {name} 积极响应跨物种亲善号召，已自愿成为本地野生动物的温热口粮。",
-                        "Visitor {name} championed interspecies harmony by volunteering as a warm meal for local wildlife.",
+                        "Resident {name} championed interspecies harmony by volunteering as a warm meal for local wildlife.",
                         "Посетитель {name} поддержал курс на межвидовую дружбу, добровольно став тёплым обедом для местной фауны."),
                     MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                         "喜讯：在访客 {name} 的无私投喂下，本岛肉食动物营养达标率提升至 100%。",
-                        "Good news: thanks to Visitor {name}'s selfless donation, local predator nutrition targets have reached 100%.",
+                        "Good news: thanks to Resident {name}'s selfless donation, local predator nutrition targets have reached 100%.",
                         "Радостная весть! Благодаря самоотверженности посетителя {name} план по кормлению местных хищников выполнен на 100%.")
                 },
                 ["scientist"] = new List<QuoteEntry>
                 {
                     MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                         "访客 {name} 在与园区武装科学家的深度交流中，自愿放弃了继续呼吸的权利。",
-                        "Following an intensive exchange with armed Facility Scientists, Visitor {name} voluntarily surrendered breathing privileges.",
+                        "Following an intensive exchange with armed Facility Scientists, Resident {name} voluntarily surrendered breathing privileges.",
                         "После обстоятельной беседы с вооружёнными учёными комплекса посетитель {name} добровольно отказался от права дышать.")
                 },
                 ["heavy_ordnance"] = new List<QuoteEntry>
                 {
                     MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                         "访客 {name} 被大猫雇佣的正规重火力礼貌护送回睡袋，充分证明本服门票物超所值。",
-                        "Visitor {name} was politely escorted back to their sleeping bag by licensed heavy ordnance—maximum ticket value confirmed.",
+                        "Resident {name} was politely escorted back to their sleeping bag by licensed heavy ordnance—your admission fee hard at work.",
                         "Штатная тяжёлая артиллерия Большого Кота вежливо сопроводила посетителя {name} до спальника. Билет окупился сполна.")
                 },
                 ["drowning"] = new List<QuoteEntry>
                 {
                     MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                         "访客 {name} 未携带液态氧便主动转入深海静默模式，海事局对其潜水决心予以通报表扬。",
-                        "Without Liquid Oxygen, Visitor {name} entered voluntary deep-sea silent mode. Maritime Bureau commends their resolve.",
+                        "Without Liquid Oxygen, Resident {name} entered voluntary deep-sea silent mode. Maritime Bureau commends their resolve.",
                         "Посетитель {name} без жидкого кислорода добровольно перешёл в режим глубоководного радиомолчания. Морское ведомство объявляет благодарность за решимость.")
                 },
                 ["radiation"] = new List<QuoteEntry>
                 {
                     MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove,
                         "访客 {name} 吸收了超额园区正能量（辐射），现已发光发热并退回睡袋冷却。",
-                        "Visitor {name} absorbed excess Facility positivity (radiation) and has been returned to their sleeping bag to cool down.",
+                        "Resident {name} absorbed excess Facility positivity (radiation) and has been returned to their sleeping bag to cool down.",
                         "Посетитель {name} перевыполнил норму по усвоению положительной энергии комплекса (радиации), засветился от счастья и был направлен остывать в спальник.")
                 },
                 ["explosion_fire"] = new List<QuoteEntry>
                 {
                     MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace,
                         "访客 {name} 在近距离质检爆炸物时过于投入，现场已完成无害化气化处理。",
-                        "Visitor {name} showed excessive enthusiasm during close-range ordnance QA; harmless vaporization complete.",
+                        "Resident {name} showed excessive enthusiasm during close-range ordnance QA; harmless vaporization complete.",
                         "Посетитель {name} проявил чрезмерное рвение при проверке качества взрывчатки с близкого расстояния. Экологически чистое испарение завершено на месте.")
                 },
                 ["cold_heat"] = new List<QuoteEntry>
                 {
                     MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
                         "访客 {name} 以实际行动响应园区节能号召，拒绝生火取暖，现已进入低温休眠。",
-                        "Supporting Facility energy savings, Visitor {name} declined heating and entered voluntary cryosleep.",
+                        "Supporting Facility energy savings, Resident {name} declined heating and entered voluntary cryosleep.",
                         "Посетитель {name} откликнулся на призыв экономить энергию, отказался разводить костёр и перешёл в режим криосна.")
                 },
                 ["fallback"] = new List<QuoteEntry>
                 {
                     MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                         "访客 {name} 的旧躯体已移入记忆洞。请放心，本周园区死亡人数依然为 0。",
-                        "Visitor {name}'s previous chassis has been filed into the memory hole. Weekly Facility deaths remain at 0.",
+                        "Resident {name}'s previous chassis has been filed into the memory hole. Weekly Facility deaths remain at 0.",
                         "Прежняя оболочка посетителя {name} отправлена в дыру памяти. Число погибших в комплексе за неделю по-прежнему равно нулю.")
                 }
             };
@@ -521,7 +521,7 @@ namespace Oxide.Plugins
                     TagRu = "Министерство изобилия · sudo",
                     Color = ColorPlenty,
                     Zh = "拒绝。请访客 {name} 自行前往食堂领取南瓜，或联系生命科学部试用吃枣药丸。",
-                    En = "Denied. Visitor {name}, please report to the canteen for pumpkins or try ZaoPills.",
+                    En = "Denied. Resident {name}, report to the canteen for a pumpkin—or hit the Mixing Table for Chemical Bliss.",
                     Ru = "Отказано. Посетитель {name}, за тыквой обратитесь в столовую, за пробной порцией пилюль «Химический рай» — в Отдел биологических наук."
                 },
                 new SudoEasterEgg
@@ -1180,7 +1180,7 @@ namespace Oxide.Plugins
             string safeName = SanitizeDisplayName(player.displayName);
             if (safeName.Length == 0)
             {
-                safeName = clientLang == ClientLang.Ru ? "без имени" : "Visitor";
+                safeName = clientLang == ClientLang.Ru ? "без имени" : "Resident";
             }
 
             if (player.IsAdmin)
@@ -1306,8 +1306,8 @@ namespace Oxide.Plugins
             else
             {
                 SendReply(player,
-                    $"<color={ColorTruth}>[Facility Terminal · uptime]</color> {gameTime} up host {hostUp} (server {srvUp}), " +
-                    $"{online}/{maxPlayers} visitors, load average: {cachedLoadAvg}, {fps} FPS");
+                    $"<color={ColorTruth}>[Facility Terminal · uptime]</color> {gameTime} up {hostUp} (server {srvUp}), " +
+                    $"{online}/{maxPlayers} residents, load average: {cachedLoadAvg}, {fps} FPS");
             }
         }
 
@@ -1605,7 +1605,7 @@ namespace Oxide.Plugins
             {
                 if (playerName.Length == 0)
                 {
-                    playerName = clientLang == ClientLang.Ru ? "без имени" : "Visitor";
+                    playerName = clientLang == ClientLang.Ru ? "без имени" : "Resident";
                 }
                 body = body.Replace("{name}", playerName);
             }

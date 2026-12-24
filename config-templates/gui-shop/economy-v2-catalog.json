@@ -1567,55 +1567,63 @@
     },
     {
       "shortname": "keycard_red",
-      "name": "油井活动卡 · 简单",
+      "name": "Oil Rig Card - Easy",
+      "shop_key": "油井活动卡 · 简单",
       "group": "油井活动卡",
       "skin": 910260901,
       "itemid": -1880870149,
       "sell": 10,
       "cleanup": false,
       "durability": true,
-      "named": true,
+      "named": false,
       "disable_buy": true,
-      "any_skin": false
+      "any_skin": false,
+      "provider": "OilRigWaves"
     },
     {
       "shortname": "keycard_red",
-      "name": "油井活动卡 · 中等",
+      "name": "Oil Rig Card - Medium",
+      "shop_key": "油井活动卡 · 中等",
       "group": "油井活动卡",
       "skin": 910260902,
       "itemid": -1880870149,
       "sell": 20,
       "cleanup": false,
       "durability": true,
-      "named": true,
+      "named": false,
       "disable_buy": true,
-      "any_skin": false
+      "any_skin": false,
+      "provider": "OilRigWaves"
     },
     {
       "shortname": "keycard_red",
-      "name": "油井活动卡 · 困难",
+      "name": "Oil Rig Card - Hard",
+      "shop_key": "油井活动卡 · 困难",
       "group": "油井活动卡",
       "skin": 910260903,
       "itemid": -1880870149,
       "sell": 30,
       "cleanup": false,
       "durability": true,
-      "named": true,
+      "named": false,
       "disable_buy": true,
-      "any_skin": false
+      "any_skin": false,
+      "provider": "OilRigWaves"
     },
     {
       "shortname": "keycard_red",
-      "name": "油井活动卡 · 精英",
+      "name": "Oil Rig Card - Elite",
+      "shop_key": "油井活动卡 · 精英",
       "group": "油井活动卡",
       "skin": 910260904,
       "itemid": -1880870149,
       "sell": 50,
       "cleanup": false,
       "durability": true,
-      "named": true,
+      "named": false,
       "disable_buy": true,
-      "any_skin": false
+      "any_skin": false,
+      "provider": "OilRigWaves"
     },
     {
       "shortname": "arrow.fire",
@@ -1890,7 +1898,8 @@
     },
     {
       "shortname": "box.repair.bench",
-      "name": "分解机 / Recycler",
+      "name": "Personal Recycler",
+      "shop_key": "分解机 / Recycler",
       "group": "经营补给",
       "buy": 800,
       "sell": 160,
@@ -4472,7 +4481,7 @@
     },
     {
       "shortname": "electric.simplelight",
-      "name": "补光灯",
+      "name": "Simple Light",
       "shop_key": "Simple Light",
       "group": "经营补给",
       "buy": 20,
@@ -4481,8 +4490,18 @@
       "cleanup": false
     },
     {
+      "shortname": "door.closer",
+      "name": "Door Closer",
+      "shop_key": "Door Closer",
+      "group": "经营补给",
+      "buy": 5,
+      "itemid": 1409529282,
+      "any_skin": false,
+      "cleanup": false
+    },
+    {
       "shortname": "xmas.tree",
-      "name": "圣诞树",
+      "name": "Christmas Tree",
       "shop_key": "Christmas Tree",
       "group": "经营补给",
       "buy": 20,
@@ -4492,7 +4511,7 @@
     },
     {
       "shortname": "xmas.decoration.baubels",
-      "name": "装饰彩球",
+      "name": "Decorative Baubels",
       "shop_key": "Decorative Baubels",
       "group": "经营补给",
       "buy": 2,
@@ -4502,7 +4521,7 @@
     },
     {
       "shortname": "xmas.decoration.candycanes",
-      "name": "装饰塑料拐杖糖",
+      "name": "Decorative Plastic Candy Canes",
       "shop_key": "Decorative Plastic Candy Canes",
       "group": "经营补给",
       "buy": 2,
@@ -4512,7 +4531,7 @@
     },
     {
       "shortname": "xmas.decoration.gingerbreadmen",
-      "name": "装饰姜饼人",
+      "name": "Decorative Gingerbread Men",
       "shop_key": "Decorative Gingerbread Men",
       "group": "经营补给",
       "buy": 2,
@@ -4522,7 +4541,7 @@
     },
     {
       "shortname": "xmas.decoration.pinecone",
-      "name": "装饰松果",
+      "name": "Decorative Pinecones",
       "shop_key": "Decorative Pinecones",
       "group": "经营补给",
       "buy": 2,
@@ -4532,7 +4551,7 @@
     },
     {
       "shortname": "xmas.decoration.tinsel",
-      "name": "装饰彩带",
+      "name": "Decorative Tinsel",
       "shop_key": "Decorative Tinsel",
       "group": "经营补给",
       "buy": 2,
@@ -4542,7 +4561,7 @@
     },
     {
       "shortname": "xmas.decoration.lights",
-      "name": "圣诞树彩灯",
+      "name": "Tree Lights",
       "shop_key": "Tree Lights",
       "group": "经营补给",
       "buy": 5,
@@ -4552,7 +4571,7 @@
     },
     {
       "shortname": "xmas.decoration.star",
-      "name": "树顶星星",
+      "name": "Star Tree Topper",
       "shop_key": "Star Tree Topper",
       "group": "经营补给",
       "buy": 5,
@@ -4562,7 +4581,7 @@
     },
     {
       "shortname": "ladder.wooden.wall",
-      "name": "木梯子 / Wooden Ladder",
+      "name": "Wooden Ladder",
       "shop_key": "Wooden Ladder",
       "group": "经营补给",
       "buy": 6,
@@ -4572,7 +4591,7 @@
     },
     {
       "shortname": "seed.corn",
-      "name": "玉米种子 / Corn Seed",
+      "name": "Corn Seed",
       "shop_key": "Corn Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4587,7 +4606,7 @@
     },
     {
       "shortname": "seed.potato",
-      "name": "土豆种子 / Potato Seed",
+      "name": "Potato Seed",
       "shop_key": "Potato Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4602,7 +4621,7 @@
     },
     {
       "shortname": "seed.pumpkin",
-      "name": "南瓜种子 / Pumpkin Seed",
+      "name": "Pumpkin Seed",
       "shop_key": "Pumpkin Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4617,7 +4636,7 @@
     },
     {
       "shortname": "seed.wheat",
-      "name": "小麦种子 / Wheat Seed",
+      "name": "Wheat Seed",
       "shop_key": "Wheat Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4632,7 +4651,7 @@
     },
     {
       "shortname": "seed.hemp",
-      "name": "大麻种子 / Hemp Seed",
+      "name": "Hemp Seed",
       "shop_key": "Hemp Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4647,7 +4666,7 @@
     },
     {
       "shortname": "seed.red.berry",
-      "name": "红浆果种子 / Red Berry Seed",
+      "name": "Red Berry Seed",
       "shop_key": "Red Berry Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4662,7 +4681,7 @@
     },
     {
       "shortname": "seed.yellow.berry",
-      "name": "黄浆果种子 / Yellow Berry Seed",
+      "name": "Yellow Berry Seed",
       "shop_key": "Yellow Berry Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4677,7 +4696,7 @@
     },
     {
       "shortname": "seed.blue.berry",
-      "name": "蓝浆果种子 / Blue Berry Seed",
+      "name": "Blue Berry Seed",
       "shop_key": "Blue Berry Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4692,7 +4711,7 @@
     },
     {
       "shortname": "seed.green.berry",
-      "name": "绿浆果种子 / Green Berry Seed",
+      "name": "Green Berry Seed",
       "shop_key": "Green Berry Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4707,7 +4726,7 @@
     },
     {
       "shortname": "seed.white.berry",
-      "name": "白浆果种子 / White Berry Seed",
+      "name": "White Berry Seed",
       "shop_key": "White Berry Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4722,7 +4741,7 @@
     },
     {
       "shortname": "seed.black.berry",
-      "name": "黑浆果种子 / Black Berry Seed",
+      "name": "Black Berry Seed",
       "shop_key": "Black Berry Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4737,7 +4756,7 @@
     },
     {
       "shortname": "seed.rose",
-      "name": "玫瑰种子 / Rose Seed",
+      "name": "Rose Seed",
       "shop_key": "Rose Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4752,7 +4771,7 @@
     },
     {
       "shortname": "seed.sunflower",
-      "name": "向日葵种子 / Sunflower Seed",
+      "name": "Sunflower Seed",
       "shop_key": "Sunflower Seed",
       "group": "经营补给",
       "buy": 1,
@@ -4767,7 +4786,7 @@
     },
     {
       "shortname": "seed.orchid",
-      "name": "兰花种子 / Orchid Seed",
+      "name": "Orchid Seed",
       "shop_key": "Orchid Seed",
       "group": "经营补给",
       "buy": 1,

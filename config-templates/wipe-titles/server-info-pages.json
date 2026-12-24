@@ -16,15 +16,15 @@
   },
   "English": {
     "TextLines": [
-      "<color=#F5C97A>Wipe statistics and titles  /stats</color>",
-      "View your stats, titles, rankings, playtime and past champions. Choose Chinese, English or Russian.",
-      "Hunt, break barrels, gather and farm to compete for 12 champion titles.",
-      "Examples: Boar Commissar, Model Barrel Smasher and Fiber Commissioner.",
-      "Reach the minimum and lead a category. First to reach a tied score wins.",
-      "Own multiple titles; equip one or hide it in My titles.",
-      "Overtaken champions lose the title. Titles are cosmetic only.",
-      "A map wipe resets your wipe stats and equipped title. The archive covers 12 past wipes.",
-      "Counting starts at launch. Admins and excluded test accounts do not score.",
+      "<color=#F5C97A>Wipe Stats & Facility Titles  /stats</color>",
+      "Check your stats, titles, wipe rankings, playtime, and Hall of Fame in English, Chinese, or Russian.",
+      "Hunt, smash barrels, gather, and farm across CatServer PVE to compete for 12 champion titles.",
+      "Examples: Boar Commissar, Model Barrel Smasher, and Fiber Commissioner.",
+      "Hold #1 above the Threshold to claim a title; ties go to whoever reached it first.",
+      "Hold multiple titles at once—equip one or click Unequip anytime in My Titles.",
+      "Lose #1 and the title transfers to the new leader. Titles are cosmetic only.",
+      "Each wipe resets stats and equipped titles while archiving the last 12 wipes of champions.",
+      "Admins are excluded from wipe rankings.",
       "<color=#F5C97A>Type /stats in chat to open the panel.</color>"
     ],
     "ImageSettings": []

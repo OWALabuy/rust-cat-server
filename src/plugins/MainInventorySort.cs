@@ -20,7 +20,7 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["Done"] = "Main inventory sorted.",
-                ["NoPermission"] = "You cannot sort your inventory.",
+                ["NoPermission"] = "You don't have permission to sort your inventory.",
                 ["Unavailable"] = "Your main inventory is unavailable."
             }, this, "en");
             var zh = new Dictionary<string, string>

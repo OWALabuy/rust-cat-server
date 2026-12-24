@@ -369,22 +369,22 @@ namespace Oxide.Plugins
         }
         private static readonly Dictionary<string, string> DefaultEn = new Dictionary<string, string>
         {
-            ["Title"] = "Weapon Forge",
+            ["Title"] = "M249 Forge",
             ["MultSuffix"] = "{0}x",
             ["NoGun"] = "No M249 in inventory",
             ["MaxReached"] = "Maxed ({0}x)",
             ["Coins"] = "{0} Cat Coins",
             ["UpgradeButton"] = "Forge",
             ["Forging"] = "Forging...",
-            ["NotEnoughGuns"] = "Not enough standard M249s.",
+            ["NotEnoughGuns"] = "Not enough stock M249s.",
             ["NotEnoughCoins"] = "Not enough Cat Coins.",
             ["EconomyBusy"] = "Economy busy. Try again shortly.",
             ["QueueBusy"] = "Forge busy. Try again shortly.",
-            ["NeedReturnSpace"] = "Free bag space for returned attachments and ammo.",
+            ["NeedReturnSpace"] = "Free up inventory slots for returned attachments and ammo.",
             ["BalanceChanged"] = "Balance changed. Reopen the forge.",
             ["PaymentFailed"] = "Payment didn't go through. Try again.",
-            ["NotFinished"] = "Forge didn't finish. Reopen the workbench.",
-            ["Interrupted"] = "Forge interrupted; items & records kept. Contact staff."
+            ["NotFinished"] = "Forge didn't finish. Reopen the forge and try again.",
+            ["Interrupted"] = "Forge interrupted—your items and Cat Coins are safe. Contact staff."
         };
 
         private static readonly Dictionary<string, string> DefaultZh = new Dictionary<string, string>

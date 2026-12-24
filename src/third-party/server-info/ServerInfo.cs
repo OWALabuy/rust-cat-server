@@ -12,7 +12,7 @@ using UnityEngine;
 namespace Oxide.Plugins
 {
     [Info("Server Info", "FastBurst", "1.0.0")]
-    [Description("PvE player handbook in Chinese, English and Russian (/info)")]
+    [Description("PVE player handbook in Chinese, English and Russian (/info)")]
     public sealed class ServerInfo : RustPlugin
     {
         private GuideConfig _config;
@@ -103,7 +103,7 @@ namespace Oxide.Plugins
             public GuideText BrandSubtitle = new GuideText
             {
                 Zh = "小猫咪 PVE 园区手册",
-                En = "CatServer PvE Handbook",
+                En = "CatServer PVE Handbook",
                 Ru = "Справочник CatServer PvE"
             };
             public GuideText SidebarFooter = new GuideText
@@ -115,13 +115,13 @@ namespace Oxide.Plugins
             public GuideText BottomHint = new GuideText
             {
                 Zh = "/menu 打开总菜单   |   /info 打开手册",
-                En = "/menu Main Terminal   |   /info Handbook",
+                En = "/menu Main Terminal   |   /info Handbook   |   Language toggle: top-right",
                 Ru = "/menu Терминал   |   /info Справочник"
             };
             public GuideText WelcomeMessage = new GuideText
             {
                 Zh = "<color=#7EC8E3>[真理部]</color> 欢迎 {name} 来到小猫咪 PVE，大猫正在看着你。\n<color=#F5C97A>/info</color> 查看手册  |  <color=#F5C97A>/menu</color> 总菜单  |  <color=#F5C97A>/kit</color> 领新手包",
-                En = "<color=#7EC8E3>[Ministry of Truth]</color> Welcome back, {name}. Big Cat is watching you.\n<color=#F5C97A>/info</color> Handbook  |  <color=#F5C97A>/menu</color> Terminal  |  <color=#F5C97A>/kit</color> Starter Kits",
+                En = "<color=#7EC8E3>[Ministry of Truth]</color> Welcome to CatServer PVE, {name}. Big Cat is watching you.\n<color=#F5C97A>/info</color> Handbook  |  <color=#F5C97A>/menu</color> Terminal  |  <color=#F5C97A>/kit</color> Starter Kits",
                 Ru = "<color=#7EC8E3>[Министерство правды]</color> С возвращением, {name}. Большой Кот следит за тобой.\n<color=#F5C97A>/info</color> Справочник  |  <color=#F5C97A>/menu</color> Терминал  |  <color=#F5C97A>/kit</color> Наборы"
             };
             public List<GuideSection> GuideSections = new List<GuideSection>();

@@ -464,16 +464,16 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["LevelUp"] = "<color=#7EC8E3>[Ministry of Truth]</color> Citizen dossier upgraded to Lv.{0}! Total Skill Points: {1} ({2} available). Open /st to assign.",
+                ["LevelUp"] = "<color=#7EC8E3>[Ministry of Truth]</color> Resident dossier promoted to Lv.{0}! Total Skill Points: {1} ({2} available). Open /st to assign.",
                 ["EventXp"] = "<color=#F28C52>[Ministry of Peace]</color> Operation credited: +{0} XP{1}.",
-                ["EventDiminished"] = " ({0}% frequent-sortie rate)",
+                ["EventDiminished"] = " ({0}% repeat-run rate)",
                 ["DeathExemptDrug"] = "<color=#E87A90>[Ministry of Love]</color> Approved prescription respawn verified. Current-level XP preserved.",
                 ["DeathExemptWindow"] = "<color=#E87A90>[Ministry of Love]</color> Repeat-casualty protection active; no XP deducted.",
                 ["DeathPenalty"] = "<color=#E87A90>[Ministry of Love]</color> Unapproved casualty logged: -{0} current-level XP (Lv.{1} retained).",
                 ["DeathPenaltySuicide"] = "<color=#E87A90>[Ministry of Love]</color> Unauthorized self-termination (F1 kill): -{0} current-level XP. Use prescribed Sodium Nitrite or Broken Glass instead.",
                 ["HudFormat"] = "Lv.{0}  {1}  |  SP: {2}",
                 ["HudMaxProgress"] = "MAX",
-                ["UiTitle"] = "CITIZEN DOSSIER · EXPERIENCE & QUOTA",
+                ["UiTitle"] = "RESIDENT DOSSIER · XP & PERFORMANCE",
                 ["UiSubtitle"] = "Cross-wipe permanent rank · Big Cat records every honest swing",
                 ["UiTabSkill"] = "Skill Tree (/st)",
                 ["UiClose"] = "Close",
@@ -487,17 +487,17 @@ namespace Oxide.Plugins
                 ["UiLifetimeFmt"] = "Lifetime Earned: {0} XP  |  Next +{1} SP Milestone: {2}",
                 ["UiMilestoneDone"] = "All milestones unlocked",
                 ["UiRulesTitle"] = "MINISTRY GUIDELINES",
-                ["UiRulesBody"] = "• Woodcutting, mining, wild foraging, barrels, first-open natural crates, wild hunting & PVE operations grant XP (unaffected by 5x night gather or teas).\n• Crop farming & coop/pen breeding yield 0 direct XP—sell produce for Cat Coins and convert below.\n• Death only deducts up to 10% of current-level progress (never de-levels). Sodium Nitrite & Broken Glass exempt; F1 kill pays full penalty.",
-                ["UiExchangeTitle"] = "MINISTRY OF PLENTY · PERFORMANCE SUPPLEMENT",
-                ["UiExchangeMeta"] = "Rate: {0} Cat Coin = 1 XP  |  Today: {1} / {2} XP (resets {3}:00 UTC+8)  |  Balance: {4} Coins",
-                ["UiBuyBtn"] = "+{0} XP\n({1} Coins)",
+                ["UiRulesBody"] = "• Woodcutting, mining, wild foraging, barrels, unopened world crates, hunting wildlife & PVE operations grant XP (unaffected by 5x night gather or teas).\n• Crop farming & coop/pen breeding yield 0 direct XP—sell produce for Cat Coins and convert below.\n• Death only deducts up to 10% of current-level progress (never loses a level). Sodium Nitrite & Broken Glass exempt; F1 kill pays full penalty.",
+                ["UiExchangeTitle"] = "MINISTRY OF PLENTY · CAT COIN XP EXCHANGE",
+                ["UiExchangeMeta"] = "Rate: {0}c = 1 XP  |  Today: {1} / {2} XP (resets {3}:00 UTC+8)  |  Balance: {4} Cat Coins",
+                ["UiBuyBtn"] = "+{0} XP\n({1}c)",
                 ["UiBuyMaxBtn"] = "Fill Quota\n(+{0} XP)",
                 ["UiQuotaFull"] = "Daily Quota Full",
                 ["UiHudOn"] = "Mini HUD: ON",
                 ["UiHudOff"] = "Mini HUD: OFF",
-                ["NoticeMaxLevel"] = "Already at max rank Lv.{0}; no further XP supplement needed.",
-                ["NoticeExchangeOff"] = "XP supplement channel is currently closed.",
-                ["NoticeQuotaFull"] = "Daily supplement cap reached ({0} XP). Resets at {1}:00.",
+                ["NoticeMaxLevel"] = "Already at max rank (Lv.{0})—no more XP needed.",
+                ["NoticeExchangeOff"] = "XP exchange is currently closed.",
+                ["NoticeQuotaFull"] = "Daily XP exchange cap reached ({0} XP). Resets at {1}:00 UTC+8.",
                 ["NoticeEconomyDown"] = "Economy service unavailable. No coins charged.",
                 ["NoticeNoCoins"] = "Not enough Cat Coins (need {0}, have {1}).",
                 ["NoticeExchanged"] = "Converted {0} Cat Coins into +{1} XP!"
@@ -594,7 +594,7 @@ namespace Oxide.Plugins
             string code = lang.GetLanguage(player?.UserIDString) ?? "en";
             if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
             if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
-            return code;
+            return "en";
         }
 
         private string CoinText(BasePlayer player, double amount) =>

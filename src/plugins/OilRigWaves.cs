@@ -305,10 +305,10 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["easy"] = "油井活动卡 · 简单",
-                ["medium"] = "油井活动卡 · 中等",
-                ["hard"] = "油井活动卡 · 困难",
-                ["elite"] = "油井活动卡 · 精英"
+                ["easy"] = "Oil Rig Card - Easy",
+                ["medium"] = "Oil Rig Card - Medium",
+                ["hard"] = "Oil Rig Card - Hard",
+                ["elite"] = "Oil Rig Card - Elite"
             };
         }
 
@@ -516,7 +516,7 @@ namespace Oxide.Plugins
                 ["ErrSiteBusy"] = "This Oil Rig already has an active run (card kept).",
                 ["ErrServerCap"] = "Server Oil Rig cap reached ({0}) (card kept).",
                 ["ErrBadTier"] = "This tier isn't configured (card kept).",
-                ["ErrNpcCap"] = "Server heavy-NPC cap reached — try again shortly (card kept).",
+                ["ErrNpcCap"] = "Too many active heavies on the server—try again shortly (card kept).",
                 ["ErrOutsiders"] = "Non-team players are on the rig (card kept).",
                 ["ErrDoorState"] = "Red card door isn't closed or ready (card kept).",
                 ["ErrCrateSuffix"] = "{0} (card kept).",
@@ -524,42 +524,42 @@ namespace Oxide.Plugins
                 ["ErrCrateDuplicate"] = "Duplicate main crates detected; contact staff",
                 ["ErrCrateActive"] = "Main locked crate is already hacking or unlocked",
                 ["ErrLeftovers"] = "Residual heavies or CH47 still on the rig — clear them first (card kept).",
-                ["CardSwiped"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Oil Rig clearance active! Trigger the main crate within {1}m to draw out heavy hostiles.",
+                ["CardSwiped"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Oil Rig clearance active! Hack the main crate within {1} min to draw out heavy hostiles.",
                 ["CrateLockedWait"] = "Bonus crates unlock once every wave lands.",
                 ["MainCrateBattle"] = "Waves active — crates unlock automatically after the final drop.",
                 ["MainCrateOpen"] = "Main crate is already unlocked.",
-                ["MembersOnlyTrigger"] = "Only locked team members on the rig can trigger the crate.",
-                ["ErrNativeConflict"] = "Vanilla heavies or CH47 active on the rig — try again shortly.",
+                ["MembersOnlyTrigger"] = "Only locked team members on the rig can hack the crate.",
+                ["ErrNativeConflict"] = "Regular Oil Rig heavies or Chinook are still active—clear them or try again shortly.",
                 ["WavesStarted"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Oil Rig assault live: {1} hostile waves of {2} heavies inbound; first CH47 arrives in {3}s.",
                 ["LootWarning"] = "<color=#F28C52>[Ministry of Peace]</color> Only {0}s left to clear Oil Rig crates.",
-                ["AllWavesLanded"] = "<color=#F28C52>[Ministry of Peace]</color> All {0} waves deployed—every locked crate is open! {1}m collection window starts on first loot.",
-                ["LootTimerStarted"] = "Loot timer started ({0}m). Empty all crates to finish early.",
+                ["AllWavesLanded"] = "<color=#F28C52>[Ministry of Peace]</color> All {0} waves deployed—every locked crate is open! {1} min collection window starts on first loot.",
+                ["LootTimerStarted"] = "Loot timer started ({0} min). Empty all crates to finish early.",
                 ["RunFinished"] = "<color=#F28C52>[Ministry of Peace]</color> Oil Rig operation closed: {0}.",
-                ["RefundNote"] = " (card refunded; run /oilrig claim if bag is full)",
+                ["RefundNote"] = " (card refunded; run /oilrig claim if inventory is full)",
                 ["RunCancelled"] = "<color=#F28C52>[Ministry of Peace]</color> Oil Rig operation aborted: {0}{1}.",
                 ["EndWipe"] = "map wipe",
-                ["EndReload"] = "plugin reload",
-                ["EndNotActivated"] = "main crate wasn't triggered within 20m",
+                ["EndReload"] = "server reload",
+                ["EndNotActivated"] = "main crate wasn't hacked within 20 min",
                 ["EndCrateLost"] = "main crate disappeared unexpectedly",
-                ["EndAbandoned"] = "team left the rig for 20m",
+                ["EndAbandoned"] = "team left the rig for 20 min",
                 ["EndTimeout"] = "2-hour fight cap reached",
                 ["EndLootExpired"] = "loot timer ended",
                 ["EndLootCleared"] = "all crates looted",
                 ["EndHelipadBlocked"] = "helipad blocked by a vehicle",
                 ["EndNoHelipad"] = "no valid helipad landing zone",
                 ["EndCh47Failed"] = "CH47 failed to spawn",
-                ["EndBoardingShort"] = "wave {0} heavy boarding incomplete ({1}/{2})",
+                ["EndBoardingShort"] = "wave {0} Chinook failed to load all heavies ({1}/{2})",
                 ["EndWaveTimeout"] = "wave {0} CH47 delivery timed out",
                 ["MembersOnlyAttack"] = "Only locked team members inside the rig zone can fight event enemies.",
-                ["HudAwaiting"] = "{0} · {1} | Trigger main crate\nTime left {2}",
+                ["HudAwaiting"] = "{0} · {1} | Hack main crate\nTime left {2}",
                 ["HudNextWave"] = " | Next {0}",
                 ["HudLastWave"] = " | Final drop inbound",
-                ["HudBattle"] = "{0} · {1} | Wave {2}/{3}{4}\nLanded {5}/{6} · Alive {7} · Left {8}",
-                ["HudAwaitingLoot"] = "{0} · {1} | Crates unlocked (open to start timer)\nAlive {2} · Abandon {3}",
+                ["HudBattle"] = "{0} · {1} | Wave {2}/{3}{4}\nDropped {5}/{6} · Heavies {7} · Time {8}",
+                ["HudAwaitingLoot"] = "{0} · {1} | Crates open (loot to start timer)\nHeavies {2} · Forfeit {3}",
                 ["HudLooting"] = "{0} · {1} | Looting (empty all crates to finish)\nTime left {2}",
                 ["ClaimNone"] = "No refunded Oil Rig cards waiting.",
                 ["ClaimBagFull"] = "Inventory full. Free a slot, then run /oilrig claim.",
-                ["ClaimPartial"] = "Claimed {0} card(s); {1} still stored (bag full).",
+                ["ClaimPartial"] = "Claimed {0} card(s); {1} still stored (inventory full).",
                 ["ClaimAll"] = "Claimed all {0} refunded Oil Rig card(s)."
             }, this, "en");
 
@@ -1198,6 +1198,88 @@ namespace Oxide.Plugins
             }
             item.MarkDirty();
             return item;
+        }
+
+        [HookMethod("CanShopBuy")]
+        private bool CanShopBuy(string shortname, ulong skinId)
+        {
+            return false;
+        }
+
+        [HookMethod("CreateShopItem")]
+        private Item CreateShopItem(string shortname, ulong skinId)
+        {
+            if (shortname != CardShortname || skinId == 0 || !skinToTier.TryGetValue(skinId, out string tier))
+            {
+                return null;
+            }
+
+            Item item = ItemManager.CreateByName(CardShortname, 1, skinId);
+            if (item == null) return null;
+
+            if (settings?.Cards?.Names != null && settings.Cards.Names.TryGetValue(tier, out string displayName) && !string.IsNullOrEmpty(displayName))
+            {
+                item.name = displayName;
+            }
+            else if (DefaultCardNames().TryGetValue(tier, out string fallbackName))
+            {
+                item.name = fallbackName;
+            }
+            item.MarkDirty();
+            return item;
+        }
+
+        [HookMethod("IsShopItem")]
+        private bool IsShopItem(Item item, string shortname, ulong skinId)
+        {
+            return item != null
+                && item.IsValid()
+                && shortname == CardShortname
+                && item.info?.shortname == shortname
+                && skinId != 0
+                && item.skin == skinId
+                && item.blueprintTarget == 0
+                && item.instanceData == null
+                && skinToTier.ContainsKey(skinId);
+        }
+
+        [HookMethod("GetShopDisplayName")]
+        private string GetShopDisplayName(string shortname, ulong skinId, string userId)
+        {
+            if (shortname != CardShortname || skinId == 0 || !skinToTier.TryGetValue(skinId, out string tier))
+            {
+                return null;
+            }
+
+            string code = lang.GetLanguage(userId) ?? "en";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+            {
+                switch (tier)
+                {
+                    case "easy": return "油井活动卡 · 简单";
+                    case "medium": return "油井活动卡 · 中等";
+                    case "hard": return "油井活动卡 · 困难";
+                    case "elite": return "油井活动卡 · 精英";
+                }
+            }
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+            {
+                switch (tier)
+                {
+                    case "easy": return "Карта вышки · Лёгкая";
+                    case "medium": return "Карта вышки · Средняя";
+                    case "hard": return "Карта вышки · Сложная";
+                    case "elite": return "Карта вышки · Элитная";
+                }
+            }
+            switch (tier)
+            {
+                case "easy": return "Oil Rig Card - Easy";
+                case "medium": return "Oil Rig Card - Medium";
+                case "hard": return "Oil Rig Card - Hard";
+                case "elite": return "Oil Rig Card - Elite";
+                default: return null;
+            }
         }
 
         [HookMethod("ApplyBossCard")]

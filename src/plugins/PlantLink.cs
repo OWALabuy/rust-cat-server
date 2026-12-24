@@ -455,7 +455,7 @@ namespace Oxide.Plugins
         {
             var en = new Dictionary<string, string>
             {
-                ["NearHelpV020"] = "<color=#71d97a>/paura — Auto-Farm Aura (1-4m)</color>\n" +
+                ["NearHelpV020"] = "<color=#71d97a>/paura — Farm Aura (1-4m)</color>\n" +
                     "/paura [h|c] [p] [1-4]  (h=harvest/clear, c=clone, p=replant)\n" +
                     "/paura status · /paura off  (auto-stops after 30s idle or tool switch)",
                 ["Started"] = "Farm Aura on: {0} ({1}m).",
@@ -466,45 +466,45 @@ namespace Oxide.Plugins
                 ["Tool"] = "switched tool",
                 ["Death"] = "died",
                 ["Reload"] = "reloaded",
-                ["InvalidArgs"] = "Bad args. Run /paura help.",
+                ["InvalidArgs"] = "Invalid command. Type /paura help for usage.",
                 ["NeedSeed"] = "Hold a seed or clone to plant.",
-                ["NeedEmptyOrSeed"] = "Hold a seed/clone, or empty hand to harvest.",
+                ["NeedEmptyOrSeed"] = "Hold a seed/clone, or use an empty hand to harvest.",
                 ["CloneUnavailable"] = "Cloning unavailable right now.",
-                ["Full"] = "Need at least 4 free bag slots — skipped nearby crops.",
+                ["Full"] = "Need at least 4 free inventory slots — skipped nearby crops.",
                 ["Harvest"] = "harvest",
                 ["Clone"] = "clone",
                 ["Plant"] = "plant",
                 ["LinkHelpV021"] = "<color=#71d97a>/plink — Floor-Wide Crop Link</color>\n" +
-                    "/plink [h|c|p] — tend one crop; connected planters on that floor match genes & follow.\n" +
+                    "/plink [h|c|p] — harvest, clone, or plant one crop; linked planters on the same floor auto-repeat for matching genes.\n" +
                     "/plink preview · /plink status · /plink off · /paura (nearby aura)\n" +
                     "Uses carried seeds; overflow drops at your feet. Auto-stops after 30s idle.",
                 ["LinkOnV021"] = "PlantLink on ({0}). Tend one crop to trigger the floor (30s idle auto-off).",
                 ["LinkStatusV021"] = "PlantLink: {0} | {1} | {2}s left.",
                 ["BatchActive"] = "running",
-                ["BatchNone"] = "armed",
+                ["BatchNone"] = "ready",
                 ["LinkOff"] = "PlantLink off ({0}).",
                 ["LinkUnavailable"] = "Floor mode unavailable; /paura still works.",
                 ["LinkRecovered"] = "Recovered output dropped at your feet: {0}.",
-                ["LinkArgs"] = "Usage: /plink [h c p] | preview | status | off | help",
+                ["LinkArgs"] = "Usage: /plink [h|c|p] | preview | status | off | help",
                 ["SummaryHarvest"] = "harvested {0}",
                 ["SummaryClone"] = "cloned {0}",
                 ["SummaryClear"] = "cleared {0}",
                 ["SummaryPlant"] = "planted {0}",
                 ["SummarySkipped"] = "skipped {0}",
-                ["SummaryRemaining"] = "{0} empty left",
+                ["SummaryRemaining"] = "{0} empty slots left",
                 ["SummaryDropped"] = "{0} dropped",
                 ["SummaryEmpty"] = "No eligible crops.",
                 ["LinkPreview"] = "Connected: {0} planters, {1} empty slots.",
                 ["FarmBusy"] = "Planters changed during scan. Try again.",
-                ["LinkNoFarm"] = "Look at an owned planter on a floor or foundation.",
-                ["LinkSummary"] = "PlantLink ({0} planters): harvested {1}, cloned {2}, cleared {3}, planted {4} | skipped {5}, empty {6} | bag +{7}, dropped {8}. {9}",
+                ["LinkNoFarm"] = "Aim at a planter box you have access to on a floor or foundation.",
+                ["LinkSummary"] = "PlantLink ({0} planters): harvested {1}, cloned {2}, cleared {3}, planted {4} | skipped {5}, empty {6} | inventory +{7}, dropped {8}. {9}",
                 ["ModeSwitch"] = "mode switched",
                 ["SeedChanged"] = "held item changed",
                 ["NoSeeds"] = "out of matching seeds",
                 ["BatchDone"] = "done",
                 ["BatchInterrupted"] = "interrupted",
                 ["AreaChanged"] = "access or floor changed",
-                ["DeliveryFailed"] = "drop failed; stopped",
+                ["DeliveryFailed"] = "couldn't drop overflow — stopped",
                 ["AreaTooLarge"] = "exceeds 512-planter limit",
                 ["Creative"] = "exit creative free-build mode first"
             };

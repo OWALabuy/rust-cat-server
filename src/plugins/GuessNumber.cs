@@ -81,7 +81,7 @@ namespace Oxide.Plugins
                 new PrizeEntry { Shortname = "metal.refined", Amount = 200, Weight = 70, NameZh = "高品质金属", NameEn = "high quality metal", NameRu = "металл высокого качества" },
                 new PrizeEntry { Shortname = "ammo.rocket.basic", Amount = 3, Weight = 50, NameZh = "普通火箭弹", NameEn = "rockets", NameRu = "обычные ракеты" },
                 new PrizeEntry { Shortname = "ammo.rocket.hv", Amount = 7, Weight = 50, NameZh = "高速火箭弹", NameEn = "high velocity rockets", NameRu = "скоростные ракеты" },
-                new PrizeEntry { Shortname = "explosive.timed", Amount = 2, Weight = 30, NameZh = "C4", NameEn = "timed explosives", NameRu = "взрывчатка C4" },
+                new PrizeEntry { Shortname = "explosive.timed", Amount = 2, Weight = 30, NameZh = "C4", NameEn = "C4", NameRu = "взрывчатка C4" },
                 new PrizeEntry { Shortname = "rocket.launcher", Amount = 1, Weight = 40, NameZh = "火箭发射器", NameEn = "rocket launcher", NameRu = "ракетница" },
                 new PrizeEntry { Shortname = "rifle.ak", Amount = 1, Weight = 75, NameZh = "AK", NameEn = "AK", NameRu = "AK" },
                 new PrizeEntry { Shortname = "largebackpack", Amount = 1, Weight = 5, NameZh = "大背包", NameEn = "large backpack", NameRu = "большой рюкзак" }
@@ -144,13 +144,13 @@ namespace Oxide.Plugins
         {
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["Open"] = "<color=#7EC8E3>[Ministry of Truth]</color> Thought-sync inspection: type 1-5 to match Big Cat's mind. First comrade of one mind gets rations; {0}s cooldown, archived after {1:0.#}m.",
+                ["Open"] = "<color=#7EC8E3>[Ministry of Truth]</color> Thought-sync inspection! Type 1-5 in chat to match Big Cat's mind. First match wins rations ({0}s cooldown; closes after {1:0.#} min).",
                 ["TooSoon"] = "Wait {0}s before guessing again.",
                 ["TimedOut"] = "<color=#7EC8E3>[Ministry of Truth]</color> Nobody matched Big Cat's thoughts. This inspection has been filed into the memory hole.",
                 ["Cancelled"] = "<color=#7EC8E3>[Ministry of Truth]</color> Thought-sync inspection cancelled.",
                 ["Winner"] = "<color=#7EC8E3>[Ministry of Truth]</color> Resident {0} achieved perfect mind-sync with Big Cat! Approved rations: {1}x {2}.",
-                ["Delivered"] = "Delivered {0}x {1} to your bag.",
-                ["InventoryFull"] = "Prize saved. Free {0} bag slot(s), then run /guessclaim.",
+                ["Delivered"] = "Delivered {0}x {1} to your inventory.",
+                ["InventoryFull"] = "Prize saved. Free {0} inventory slot(s), then run /guessclaim.",
                 ["ClaimReminder"] = "<color=#7EC8E3>[Ministry of Truth]</color> You have unclaimed thought-sync rations. Run /guessclaim.",
                 ["NoClaim"] = "No unclaimed prizes waiting.",
                 ["ClaimBusy"] = "Claim already in progress. Try again shortly.",
@@ -247,7 +247,7 @@ namespace Oxide.Plugins
             string language = player == null ? null : lang.GetLanguage(player.UserIDString);
             return language?.StartsWith("ru", StringComparison.OrdinalIgnoreCase) == true
                 ? RussianPrizeFallback(shortname)
-                : shortname;
+                : (ItemManager.FindItemDefinition(shortname)?.displayName?.english ?? shortname);
         }
 
         #endregion

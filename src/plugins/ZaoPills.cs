@@ -118,13 +118,13 @@ namespace Oxide.Plugins
         {
             // Families
             ["family.sleep_bag"] = "Knockout Drops",
-            ["family.durability"] = "502 Glue",
+            ["family.durability"] = "502 Superglue",
             ["family.night_vision"] = "LSD",
             ["family.deep_breath"] = "Liquid Oxygen",
             ["family.blue_small"] = "Small Blue Pill",
             ["family.blue_mid"] = "Mid Blue Pill",
             ["family.blue_large"] = "Large Blue Pill",
-            ["family.huazi"] = "Huazi",
+            ["family.huazi"] = "Huazi Cigs",
             ["family.sodium_nitrite"] = "Sodium Nitrite",
             ["family.broken_glass"] = "Broken Glass",
             ["family.tools"] = "Harvest Tools",
@@ -151,8 +151,8 @@ namespace Oxide.Plugins
             ["target.panther"] = "Panther",
             ["target.simpleshark"] = "Shark",
             ["target.ridablehorse"] = "Horse",
-            ["target.heavy_scientist"] = "Heavy Scientist (eligible)",
-            ["target.scientist"] = "Scientist (eligible)",
+            ["target.heavy_scientist"] = "Heavy Scientist",
+            ["target.scientist"] = "Scientist (hostile)",
             ["target.tunneldweller"] = "Tunnel Dweller",
             ["target.underwaterdweller"] = "Underwater Dweller",
             ["target.other"] = "Other Target",
@@ -169,12 +169,12 @@ namespace Oxide.Plugins
             ["time.minutes"] = "{0}m",
 
             // Drug facts
-            ["facts.smoke"] = "Instant +{0} HP/puff, {1} puffs/cig; right-click to puff ({2}s CD), dizzy for {3}s (cannot attack). No cost at full HP; cannot repair or equip on animals.",
+            ["facts.smoke"] = "Instant +{0} HP/puff ({1} puffs/cig); right-click to smoke ({2}s CD, {3}s dizzy—can't attack). Unused at full HP; cannot repair or equip on horses.",
             ["facts.sleep_bag"] = "No cooldown on your own bags & beds",
             ["facts.max_health"] = "Max HP {0} (does not heal)",
             ["facts.breath"] = "Breathe underwater without a diving tank",
             ["facts.durability"] = "-{0}% durability wear on use",
-            ["facts.durability_repair"] = "Repairs {0}% of recoverable max durability every 5s (held item, skips 0 durability)",
+            ["facts.durability_repair"] = "Repairs {0}% max durability every 5s (held item; skips broken items)",
             ["facts.night_green"] = "Personal daylight + green filter",
             ["facts.night_clear"] = "Personal daylight",
             ["facts.duration"] = "Duration {0} (online time)",
@@ -198,14 +198,14 @@ namespace Oxide.Plugins
             ["ui.next"] = "Next",
             ["ui.green_filter"] = ", green filter",
             ["ui.max_hp_row"] = "Max HP {0}",
-            ["ui.durability_row"] = "Wear -{0}%{1}\nEligible held gear only (no Huazi / Cat Claw)",
+            ["ui.durability_row"] = "Wear -{0}%{1}\nEligible held gear only (excludes Huazi Cig / Cat Claw)",
             ["ui.durability_repair_part"] = "; repairs {0}% max/5s",
             ["ui.row_fmt"] = "{0}\nLeft: {1}\n{2}",
 
             // UI - Lists
             ["ui.list_targets_title"] = "Cat Claw Targets",
-            ["ui.list_gear_title"] = "502 Glue Eligible Gear",
-            ["ui.list_crops_title"] = "Plant Base: Crop x Biome",
+            ["ui.list_gear_title"] = "502 Superglue Eligible Gear",
+            ["ui.list_crops_title"] = "Herb Base · Crops by Biome",
             ["ui.tab_gear"] = "Glue Gear",
             ["ui.tab_targets"] = "Claw Targets",
             ["ui.tab_crops"] = "Crop Biomes",
@@ -216,11 +216,11 @@ namespace Oxide.Plugins
             ["ui.col_snow"] = "Snow",
             ["ui.col_jungle"] = "Jungle",
             ["ui.grade_1"] = "Crude",
-            ["ui.grade_2"] = "Std",
+            ["ui.grade_2"] = "Standard",
             ["ui.grade_3"] = "Refined",
             ["ui.grade_4"] = "Pure",
             ["ui.no_crops"] = "No crop biome table configured.",
-            ["ui.crops_footer"] = "Farmed harvest/eat yields 2 + H-genes; wild pickups always give Crude x2.",
+            ["ui.crops_footer"] = "Farmed crops yield 2 + H-gene count (harvest or eat); wild pickups always give Crude x2.",
             ["crop.corn"] = "Corn",
             ["crop.potato"] = "Potato",
             ["crop.pumpkin"] = "Pumpkin",
@@ -236,18 +236,18 @@ namespace Oxide.Plugins
             ["crop.rose"] = "Rose",
             ["ui.adult_only"] = " (Adult only)",
             ["ui.hits_fmt"] = "{0}{1} · {2} · {3} hits",
-            ["ui.wear_reduce"] = "Wear -",
-            ["ui.wear_repair"] = " / Repair",
+            ["ui.wear_reduce"] = "Less Wear",
+            ["ui.wear_repair"] = " / Auto-Repair",
             ["ui.no_targets"] = "No harvest targets enabled.",
             ["ui.no_gear"] = "No eligible gear configured.",
-            ["ui.targets_footer"] = "PvE- or ownership-protected targets cannot be harvested.",
-            ["ui.gear_footer"] = "Applies to currently held item only; repair is Pure-only and skips 0 durability or lost max cap.",
+            ["ui.targets_footer"] = "PVE- or ownership-protected targets cannot be harvested.",
+            ["ui.gear_footer"] = "Applies to held item only; Pure auto-repair skips broken items and won't restore lost max durability.",
 
             // UI - Mixing Table Craft
             ["ui.craft_entry"] = "Chemical Bliss",
-            ["ui.craft_header"] = "Chemical Bliss  <color=#9AAFA2>ZaoPills</color>",
-            ["ui.ingredients_hdr"] = "<color=#9AAFA2>Ingredients / craft</color>\n{0}",
-            ["ui.fill_hint"] = "Fill from Bag",
+            ["ui.craft_header"] = "Chemical Bliss  <color=#9AAFA2>Alchemy</color>",
+            ["ui.ingredients_hdr"] = "<color=#9AAFA2>Materials per Craft</color>\n{0}",
+            ["ui.fill_hint"] = "Fill from Inventory",
             ["ui.fill_1"] = "Fill 1",
             ["ui.fill_max"] = "Fill Max",
             ["ui.craft_1"] = "Craft 1",
@@ -273,13 +273,13 @@ namespace Oxide.Plugins
             ["notice.fill_unavailable"] = "This recipe is temporarily unavailable (nothing moved). Contact an admin.",
             ["notice.fill_no_materials"] = "Not enough materials across your inventory and mixing table.",
             ["notice.fill_no_space"] = "Not enough space in the mixing table. Nothing moved.",
-            ["notice.huazi_need_slot"] = "Need 1 free inventory slot for the remaining Huazi. Not consumed.",
+            ["notice.huazi_need_slot"] = "Need 1 free inventory slot for the remaining pack. Smoke not used.",
             ["notice.respawn_busy"] = "Respawn pill already pending. Finish respawning first.",
             ["notice.respawn_blocked"] = "Death was blocked; respawn pill refunded (or queued if inventory is full).",
             ["notice.respawn_refunded"] = "Delivered your previously refunded respawn pill.",
             ["notice.plant_no_genes"] = "Unable to read plant genetics; herb base not granted.",
-            ["notice.plant_untracked"] = "Plant origin not verified; newly planted crops will yield herb base normally.",
-            ["notice.first_material_guide"] = "You got a ZaoPills alchemy ingredient ({0}). Open a Mixing Table or Cooking Workbench to craft pills; check Effects -> Codex (top-right of inventory) for all recipes.",
+            ["notice.plant_untracked"] = "Legacy crop—origin untracked. Newly planted crops will drop Herb Base normally.",
+            ["notice.first_material_guide"] = "Picked up an alchemy ingredient ({0}). Use a Mixing Table or Cooking Workbench to brew, or open Effects -> Pill Guide (top-right of inventory) for all recipes.",
             ["organ.progress"] = "{0}: {1}/{2}",
 
             // Admin
@@ -299,12 +299,12 @@ namespace Oxide.Plugins
             ["msg.plant_base.q2.description"] = "Grade-specific herb base. Wild plants give Crude; farming yields higher grades.",
             ["msg.plant_base.q3.description"] = "Grade-specific herb base. Wild plants give Crude; farming yields higher grades.",
             ["msg.plant_base.q4.description"] = "Grade-specific herb base. Wild plants give Crude; farming yields higher grades.",
-            ["msg.mineral_powder.description"] = "Pharma reagent from mining nodes, ground ore pickups, or eligible crates.",
-            ["msg.bio_concentrate.description"] = "Pharma reagent from harvesting animal/NPC corpses, gutting fish, or eligible crates.",
+            ["msg.mineral_powder.description"] = "Alchemy reagent from mining nodes, ground ore pickups, or eligible crates.",
+            ["msg.bio_concentrate.description"] = "Alchemy reagent from harvesting animal/NPC corpses, gutting fish, or eligible crates.",
             ["msg.blue_algae.description"] = "Chance drop when untying underwater buoy crates. Used for Liquid Oxygen.",
             ["msg.ordinary_heart.description"] = "Live-harvested with a Cat Claw Harvester. Used for Mid Blue Pills.",
             ["msg.strong_heart.description"] = "Live-harvested from tough targets with a Cat Claw Harvester. Used for Large Blue Pills.",
-            ["msg.cat_claw.description"] = "Live extraction blade. Ordinary/Strong hearts need 3/6 hits (1 wear/hit; resets after 5m idle). Protected targets excluded (see Gear & Targets).",
+            ["msg.cat_claw.description"] = "Live extraction blade. Fresh/Tough Hearts need 3/6 hits (1 wear/hit; resets after 5m idle). Protected targets excluded (see Gear & Targets).",
             ["msg.night_vision.q1.description"] = "Downed it. Daylight's back. Wait—why is everything neon green... Keeps weather.",
             ["msg.night_vision.q2.description"] = "Sun hasn't clocked in yet and I'm already smashing barrels. Still green though. Keeps weather.",
             ["msg.night_vision.q3.description"] = "Wasn't it midnight a second ago? Nice, back to work. Keeps weather.",
@@ -312,7 +312,7 @@ namespace Oxide.Plugins
             ["msg.deep_breath.q1.description"] = "Go back up already? The crates are right down here.",
             ["msg.deep_breath.q3.description"] = "Left the diving tank at home, remembered the backpack. Surprisingly comfy down here.",
             ["msg.deep_breath.q4.description"] = "Promised myself just one crate and back up. Now I live here.",
-            ["msg.blue_small.q1.description"] = "Health bar got longer, still empty inside... guess I need a Huazi.",
+            ["msg.blue_small.q1.description"] = "Health bar got longer, still empty inside... guess I need a Huazi Cig.",
             ["msg.blue_small.q2.description"] = "I just came out to smack barrels, why am I getting shot again?",
             ["msg.blue_small.q3.description"] = "Barrels, nodes, then a quick hunt. Busy day being a cat.",
             ["msg.blue_small.q4.description"] = "Said I'd grab some scrap and head right home. That was six hours ago.",
@@ -324,7 +324,7 @@ namespace Oxide.Plugins
             ["msg.blue_large.q2.description"] = "The scientist is still firing and I'm already studying his heart.",
             ["msg.blue_large.q3.description"] = "Swore I only came to Oil Rig for the crate. Why am I eyeing their hearts again?",
             ["msg.blue_large.q4.description"] = "Overprepared this time. Let's head up and see how it goes.",
-            ["msg.blue_giant.description"] = "I really am a smart cat. Hard to drop now, huh? Not craftable.",
+            ["msg.blue_giant.description"] = "Peak feline intellect. Good luck dropping me now. (Uncraftable)",
             ["msg.night.summary"] = "Personal daylight vision",
             ["msg.breath.summary"] = "Underwater breathing",
             ["msg.life.summary"] = "Max HP boost",
@@ -332,7 +332,7 @@ namespace Oxide.Plugins
             ["msg.life.cancel_body"] = "Max HP will drop from {max_health_before} to {max_health_after}; current HP {current_health} will become {health_after_cancel}. Pill and remaining time are not refunded.",
             ["msg.breath.warning60"] = "Liquid Oxygen expires in 60s. Surface or equip a diving tank.",
             ["msg.breath.warning15"] = "Liquid Oxygen expires in 15s!",
-            ["msg.ui.craft_title"] = "Chemical Bliss (Doom Pills)",
+            ["msg.ui.craft_title"] = "Chemical Bliss",
             ["msg.ui.buff_title"] = "Effects",
             ["msg.ui.no_buffs"] = "No active effects",
             ["msg.drug.rejected"] = "A stronger effect of this type is already active.",
@@ -348,7 +348,7 @@ namespace Oxide.Plugins
             ["msg.huazi.q2.description"] = "Too much gunfire out there. Let me finish this drag before getting shot again.",
             ["msg.huazi.q3.description"] = "Been fighting all day. Squatting behind a wall for a quick smoke.",
             ["msg.huazi.q4.description"] = "Even 10,000-HP Big Cat has to crouch in a corner for a cigarette. So busy. So busy.",
-            ["msg.neural_catalyst.description"] = "Found in high-tier exploration. Used to craft Pure Huazi.",
+            ["msg.neural_catalyst.description"] = "Found in high-tier exploration. Used to craft Pure Huazi Cigs.",
             ["msg.sodium_nitrite.description"] = "Hungry, thirsty—might as well start fresh. Fatal on use; respawns with full food & water (bypasses suicide cooldown).",
             ["msg.sodium_nitrite.use"] = "So salty... so bitter... meow.",
             ["msg.sodium_nitrite.respawn"] = "Full stomach, fresh lease on cat life.",
@@ -359,7 +359,7 @@ namespace Oxide.Plugins
             ["msg.durability.q2.description"] = "Drank glue and I still have to repair? Fine, at least it wears slower. See Gear & Targets; ammo/fuel still consumed.",
             ["msg.durability.q3.description"] = "Now we're talking. Finally don't have to babysit my gun durability. See Gear & Targets; ammo/fuel still consumed.",
             ["msg.durability.q4.description"] = "A miracle occurred: I drank glue and my gun started repairing itself. See Gear & Targets; ammo/fuel still consumed, does not restore lost max cap.",
-            ["msg.durability.summary"] = "Held whitelisted gear only (no Huazi / Cat Claw)",
+            ["msg.durability.summary"] = "Eligible held gear only (excludes Huazi Cig / Cat Claw)",
             ["msg.durability.warning60"] = "{drug_name} expires in 1 min. Normal wear will resume.",
             ["msg.durability.warning15"] = "{drug_name} expires in 15s. Watch your gear durability.",
             ["msg.sleep_bag.summary"] = "No cooldown on your own bags & beds",
@@ -406,16 +406,16 @@ namespace Oxide.Plugins
             ["item.blue_large.q3"] = "Refined Large Blue Pill",
             ["item.blue_large.q4"] = "Pure Large Blue Pill",
             ["item.blue_giant"] = "Giant Blue Pill",
-            ["item.huazi.q1"] = "Crude Huazi",
-            ["item.huazi.q2"] = "Standard Huazi",
-            ["item.huazi.q3"] = "Refined Huazi",
-            ["item.huazi.q4"] = "Pure Huazi",
+            ["item.huazi.q1"] = "Crude Huazi Cig",
+            ["item.huazi.q2"] = "Standard Huazi Cig",
+            ["item.huazi.q3"] = "Refined Huazi Cig",
+            ["item.huazi.q4"] = "Pure Huazi Cig",
             ["item.sodium_nitrite"] = "Sodium Nitrite",
             ["item.broken_glass"] = "Broken Glass",
-            ["item.durability.q1"] = "Crude 502 Glue",
-            ["item.durability.q2"] = "Standard 502 Glue",
-            ["item.durability.q3"] = "Refined 502 Glue",
-            ["item.durability.q4"] = "Pure 502 Glue",
+            ["item.durability.q1"] = "Crude 502 Superglue",
+            ["item.durability.q2"] = "Standard 502 Superglue",
+            ["item.durability.q3"] = "Refined 502 Superglue",
+            ["item.durability.q4"] = "Pure 502 Superglue",
             ["item.sleep_bag.q1"] = "Crude Knockout Drops",
             ["item.sleep_bag.q2"] = "Standard Knockout Drops",
             ["item.sleep_bag.q3"] = "Refined Knockout Drops",
@@ -1009,7 +1009,7 @@ namespace Oxide.Plugins
             string code = lang.GetLanguage(userId) ?? "en";
             if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
             if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
-            return code;
+            return "en";
         }
 
         private string ItemDisplayName(BasePlayer player, string itemId) =>
@@ -4426,13 +4426,15 @@ namespace Oxide.Plugins
                 Parent = CraftUi,
                 Components = { new CuiImageComponent { Color = "0 0 0 0" }, MakeRect("0 0", "1 0", "160 216", "-12 240") }
             });
-            bool russian = PlayerLanguage(player.UserIDString) == "ru";
+            string langCode = PlayerLanguage(player.UserIDString);
+            bool russian = langCode == "ru";
+            bool nonChinese = !langCode.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
             for (int n = 0; n < variants.Count; n++)
             {
                 var v = variants[n];
                 string label = itemsById.ContainsKey(v.OutputItemId) ? ItemDisplayName(player, v.OutputItemId) : v.OutputItemId;
                 // The family is already shown on the left. The tab has room for the grade.
-                if (russian && variants.Count > 1)
+                if (nonChinese && variants.Count > 1)
                 {
                     int grade = v.OutputItemId.LastIndexOf(".q", StringComparison.Ordinal);
                     if (grade > 0 && int.TryParse(v.OutputItemId.Substring(grade + 2), out int quality) && quality >= 1 && quality <= 4)

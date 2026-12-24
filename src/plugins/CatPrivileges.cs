@@ -354,17 +354,17 @@ namespace Oxide.Plugins
                 ["UiTabTitles"] = "TITLES",
                 ["UiBtnWipe"] = "WIPE {0}c",
                 ["UiBtnPerm"] = "PERM {0}c",
-                ["UiBtnUpgradePerm"] = "UPG PERM {0}c",
+                ["UiBtnUpgradePerm"] = "BUY PERM {0}c",
                 ["UiBtnOwnedPerm"] = "PERMANENT",
-                ["UiBtnLocked"] = "NEED PREV",
+                ["UiBtnLocked"] = "LOCKED",
                 ["UiBtnToggleOn"] = "ON",
                 ["UiBtnToggleOff"] = "OFF",
-                ["UiBtnAutoOn"] = "AUTO ON",
-                ["UiBtnAutoOff"] = "AUTO OFF",
+                ["UiBtnAutoOn"] = "AUTO LIGHT",
+                ["UiBtnAutoOff"] = "MANUAL",
                 ["UiBtnBurstOn"] = "BURST ON",
                 ["UiBtnBurstOff"] = "SINGLE",
-                ["UiBtnWear"] = "WEAR",
-                ["UiBtnWearing"] = "WORN",
+                ["UiBtnWear"] = "EQUIP",
+                ["UiBtnWearing"] = "EQUIPPED",
                 ["UiBtnQuickOpen"] = "OPEN",
                 ["UiBadgeWipe"] = "[WIPE]",
                 ["UiBadgePerm"] = "[PERM]",
@@ -385,34 +385,34 @@ namespace Oxide.Plugins
                 ["Item.portable_repair.Name"] = "Portable Repair Bench (/rep)",
                 ["Item.portable_repair.Desc"] = "Repair gear anywhere using your own materials (15s combat CD).",
                 ["Item.vehicle_no_fuel.Name"] = "Perpetual Vehicle Engine",
-                ["Item.vehicle_no_fuel.Desc"] = "Zero low-grade fuel burn while piloting helis, boats, or cars.",
+                ["Item.vehicle_no_fuel.Desc"] = "Zero low-grade fuel burn while piloting helis, boats, or cars (excludes quarries/generators).",
                 ["Item.backpack_2.Name"] = "Backpack Page 2 (96 Slots)",
                 ["Item.backpack_2.Desc"] = "Expand virtual backpack from 48 to 96 slots.",
                 ["Item.backpack_3.Name"] = "Backpack Page 3 (144 Slots)",
                 ["Item.backpack_3.Desc"] = "Expand virtual backpack from 96 to 144 slots—the ultimate loot-goblin paradise.",
                 ["Item.home_vip_1.Name"] = "Island Teleport Tier I",
-                ["Item.home_vip_1.Desc"] = "5 homes; faster CD/cast on /home (90s/3s), /tpr & /outpost /bandit (60s/3s), /tpb (3s).",
+                ["Item.home_vip_1.Desc"] = "5 homes; /home (90s CD / 3s cast), /tpr, /outpost & /bandit (60s/3s), /tpb (3s).",
                 ["Item.home_vip_2.Name"] = "Island Teleport Tier II",
-                ["Item.home_vip_2.Desc"] = "8 homes; faster CD/cast on /home (20s/1s), /tpr & /outpost /bandit (15s/1s), /tpb (1s).",
+                ["Item.home_vip_2.Desc"] = "8 homes; /home (20s CD / 1s cast), /tpr, /outpost & /bandit (15s/1s), /tpb (1s).",
                 ["Item.building_wb.Name"] = "Building-Wide Workbench",
                 ["Item.building_wb.Desc"] = "Use your base's highest Workbench anywhere inside your authed TC zone.",
                 ["Item.home_lights.Name"] = "Wire-Free Home Lighting (/light)",
                 ["Item.home_lights.Desc"] = "Fuel & decor lights run without fuel/wires (excludes plant grow lights).",
                 ["Item.remover_vip.Name"] = "Bureau of Demolition Charter",
-                ["Item.remover_vip.Desc"] = "RemoverTool: 6m reach, 5s CD, unlimited removals (own/team non-empty safe).",
+                ["Item.remover_vip.Desc"] = "RemoverTool: 6m reach, 5s CD, unlimited uses (own/team builds only; blocks non-empty containers).",
                 ["Item.title_decent.Name"] = "Title: Decent Citizen",
                 ["Item.title_decent.Desc"] = "Permanent cyan chat title [Decent Citizen].",
-                ["Item.title_shareholder.Name"] = "Title: Facility Major Shareholder",
-                ["Item.title_shareholder.Desc"] = "Permanent gold chat title [Facility Major Shareholder] + Ministry of Truth server-wide commendation.",
+                ["Item.title_shareholder.Name"] = "Title: Major Shareholder",
+                ["Item.title_shareholder.Desc"] = "Permanent gold chat title [Major Shareholder] + Ministry of Truth server-wide commendation.",
                 ["Item.title_patron.Name"] = "Title: Big Cat's Chief Patron",
                 ["Item.title_patron.Desc"] = "Permanent crimson title [Big Cat's Chief Patron] + login inspection broadcast ({0}s cooldown).",
 
                 ["Title.title_decent"] = "Decent Citizen",
-                ["Title.title_shareholder"] = "Facility Major Shareholder",
+                ["Title.title_shareholder"] = "Major Shareholder",
                 ["Title.title_patron"] = "Big Cat's Chief Patron",
 
                 ["NoticeDisabled"] = "Privilege shop is currently closed.",
-                ["NoticeEconDown"] = "Economics service unavailable.",
+                ["NoticeEconDown"] = "Economy service unavailable.",
                 ["NoticeNotFound"] = "Privilege not found.",
                 ["NoticeAlreadyPerm"] = "You already own this privilege permanently.",
                 ["NoticeAlreadyWipe"] = "You already rented this privilege for the current wipe.",
@@ -423,10 +423,10 @@ namespace Oxide.Plugins
                 ["NoticeBoughtWipe"] = "Rented {0} for this wipe (-{1}c).",
                 ["NoticeBoughtPerm"] = "Purchased permanent {0} (-{1}c).",
                 ["NoticeToggled"] = "{0}: {1}",
-                ["NoticeTitleWorn"] = "Now wearing title: {0}.",
+                ["NoticeTitleWorn"] = "Equipped title: [{0}].",
                 ["NoticeTitleHidden"] = "VIP title hidden.",
 
-                ["BroadcastPermanent"] = "<color=#7EC8E3>[Ministry of Truth]</color> Warmest congratulations to resident {0} for voluntarily offering {1} Cat Coins in tribute to the Ministry of Plenty for a permanent [{2}] charter! All residents are equal, but those paying in Cat Coins are more equal than others.",
+                ["BroadcastPermanent"] = "<color=#7EC8E3>[Ministry of Truth]</color> Warmest congratulations to resident {0} for voluntarily paying {1} Cat Coins to the Ministry of Plenty for permanent [{2}]! All residents are equal, but those paying in Cat Coins are more equal than others.",
                 ["BroadcastPatronJoin"] = "<color=#E87A90>[Ministry of Love]</color> All rise: Big Cat's Chief Patron {0} has arrived to inspect the Facility! All other residents, double your barrel-smashing pace.",
 
                 ["PortableNoPerm"] = "<color=#F5C97A>[Ministry of Plenty]</color> You do not own this portable privilege. Check /vip.",
@@ -438,11 +438,11 @@ namespace Oxide.Plugins
 
                 ["LightNoPerm"] = "<color=#F5C97A>[Ministry of Plenty]</color> Unlock Wire-Free Home Lighting in /vip first.",
                 ["LightNeedAuth"] = "<color=#F5C97A>[Ministry of Plenty]</color> You must have building privilege to toggle free lights here.",
-                ["LightBlockedGrow"] = "<color=#F5C97A>[Ministry of Plenty]</color> No free-power handouts for crops—wire up Ceiling Lights & Ceiling Fluorescents honestly.",
+                ["LightBlockedGrow"] = "<color=#F5C97A>[Ministry of Plenty]</color> No free power for crops—wire up your Ceiling Lights & Fluorescents the honest way.",
                 ["LightWired"] = "<color=#F5C97A>[Ministry of Plenty]</color> This light has wires attached; remove wires first to use wire-free mode.",
                 ["LightUnsupported"] = "<color=#F5C97A>[Ministry of Plenty]</color> Look at a supported decorative lamp, or use /light all inside your base.",
                 ["LightToggledOne"] = "<color=#F5C97A>[Ministry of Plenty]</color> Decorative light switched {0}.",
-                ["LightToggledAll"] = "<color=#F5C97A>[Ministry of Plenty]</color> Switched {0} decorative light(s) {1} in this base.",
+                ["LightToggledAll"] = "<color=#F5C97A>[Ministry of Plenty]</color> Switched {0} unwired decorative light(s) {1} in this base.",
                 ["LightOn"] = "ON",
                 ["LightOff"] = "OFF"
             }, this, "en");
@@ -666,7 +666,7 @@ namespace Oxide.Plugins
             string code = string.IsNullOrEmpty(userId) ? "en" : lang.GetLanguage(userId) ?? "en";
             if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
             if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return "zh-CN";
-            return code;
+            return "en";
         }
 
         private string CoinText(BasePlayer player, double amount)

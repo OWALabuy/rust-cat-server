@@ -14,7 +14,7 @@
     { "Item shortname": "metal.refined", "Amount": 200, "Weight out of 1000": 70, "Chinese name": "高品质金属", "English name": "high quality metal", "Russian name": "металл высокого качества" },
     { "Item shortname": "ammo.rocket.basic", "Amount": 3, "Weight out of 1000": 50, "Chinese name": "普通火箭弹", "English name": "rockets", "Russian name": "обычные ракеты" },
     { "Item shortname": "ammo.rocket.hv", "Amount": 7, "Weight out of 1000": 50, "Chinese name": "高速火箭弹", "English name": "high velocity rockets", "Russian name": "скоростные ракеты" },
-    { "Item shortname": "explosive.timed", "Amount": 2, "Weight out of 1000": 30, "Chinese name": "C4", "English name": "timed explosives", "Russian name": "взрывчатка C4" },
+    { "Item shortname": "explosive.timed", "Amount": 2, "Weight out of 1000": 30, "Chinese name": "C4", "English name": "C4", "Russian name": "взрывчатка C4" },
     { "Item shortname": "rocket.launcher", "Amount": 1, "Weight out of 1000": 40, "Chinese name": "火箭发射器", "English name": "rocket launcher", "Russian name": "ракетница" },
     { "Item shortname": "rifle.ak", "Amount": 1, "Weight out of 1000": 75, "Chinese name": "AK", "English name": "AK", "Russian name": "AK" },
     { "Item shortname": "largebackpack", "Amount": 1, "Weight out of 1000": 5, "Chinese name": "大背包", "English name": "large backpack", "Russian name": "большой рюкзак" }

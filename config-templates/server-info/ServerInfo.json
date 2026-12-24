@@ -10,7 +10,7 @@
   "BrandTitle": "CatServer",
   "BrandSubtitle": {
     "Zh": "小猫咪 PVE 园区手册",
-    "En": "CatServer PvE Handbook",
+    "En": "CatServer PVE Handbook",
     "Ru": "Справочник CatServer PvE"
   },
   "SidebarFooter": {
@@ -20,12 +20,12 @@
   },
   "BottomHint": {
     "Zh": "/menu 打开总菜单   |   /info 打开手册   |   右上角切换语言",
-    "En": "/menu Main Terminal   |   /info Handbook   |   Switch language top-right",
+    "En": "/menu Main Terminal   |   /info Handbook   |   Language toggle: top-right",
     "Ru": "/menu Терминал   |   /info Справочник   |   Смена языка справа сверху"
   },
   "WelcomeMessage": {
     "Zh": "<color=#7EC8E3>[真理部]</color> 欢迎 {name} 回到园区，大猫正在看着你。\n<color=#F5C97A>/info</color> 查看手册  |  <color=#F5C97A>/menu</color> 总菜单  |  <color=#F5C97A>/kit</color> 领新手包",
-    "En": "<color=#7EC8E3>[Ministry of Truth]</color> Welcome back, {name}. Big Cat is watching you.\n<color=#F5C97A>/info</color> Handbook  |  <color=#F5C97A>/menu</color> Terminal  |  <color=#F5C97A>/kit</color> Starter Kits",
+    "En": "<color=#7EC8E3>[Ministry of Truth]</color> Welcome to CatServer PVE, {name}. Big Cat is watching you.\n<color=#F5C97A>/info</color> Handbook  |  <color=#F5C97A>/menu</color> Terminal  |  <color=#F5C97A>/kit</color> Starter Kits",
     "Ru": "<color=#7EC8E3>[Министерство правды]</color> С возвращением, {name}. Большой Кот следит за тобой.\n<color=#F5C97A>/info</color> Справочник  |  <color=#F5C97A>/menu</color> Терминал  |  <color=#F5C97A>/kit</color> Наборы"
   },
   "GuideSections": [
@@ -48,17 +48,17 @@
           "Visible": true,
           "Title": {
             "Zh": "欢迎来到小猫咪 PVE",
-            "En": "Welcome to CatServer PvE",
+            "En": "Welcome to CatServer PVE",
             "Ru": "Добро пожаловать в CatServer PvE"
           },
           "Summary": {
             "Zh": "大猫正在看着你。这里的玩家都很友善，对 NPC 不算。",
-            "En": "Big Cat is watching you. Friendly PvE for residents, not for NPCs.",
+            "En": "Big Cat is watching you. Friendly PVE for residents, not for NPCs.",
             "Ru": "Большой Кот следит за тобой. Мирный PvE для жителей, но не для NPC."
           },
           "QuickBar": {
             "Zh": "纯 PVE 不抄家  |  死亡不掉装  |  双周清图保留蓝图  |  零氪公益  |  支持 Linux",
-            "En": "Pure PvE  |  Keep Inv  |  Keep BPs on Wipe  |  Zero P2W  |  Linux Ready",
+            "En": "Pure PVE  |  Keep Inv  |  Keep BPs on Wipe  |  Zero P2W  |  Linux Ready",
             "Ru": "Чистый PvE  |  Лут и чертежи остаются  |  Без P2W  |  Linux и Steam Deck"
           },
           "Blocks": [
@@ -167,7 +167,7 @@
               },
               "Body": {
                 "Zh": "卖货不限额，全种子 1 猫币随便买，战后输 /clearbag 一键换猫币。",
-                "En": "No sell cap, all seeds cost 1 coin, and /clearbag sells loot in one click.",
+                "En": "No sell cap, all seeds cost 1 Cat Coin, and /clearbag sells loot in one click.",
                 "Ru": "Продажа без лимитов, любые семена по 1 монете и быстрая очистка /clearbag."
               },
               "TargetSection": "life",
@@ -181,7 +181,7 @@
               },
               "Body": {
                 "Zh": "按单交农牧产品和鲜花赚翻倍猫币，做满单抽大奖，还能买 1 币剩菜盲盒。",
-                "En": "Fill crop, food, and flower orders for bonus coins, milestone draws, and a 1-coin leftover box.",
+                "En": "Fill crop, food, and flower orders for bonus Cat Coins, milestone draws, and a 1-Cat Coin leftover box.",
                 "Ru": "Сдавайте урожай, еду и цветы по заказам за двойные монеты, розыгрыши и 1-монетный паёк."
               },
               "TargetSection": "life",
@@ -248,7 +248,7 @@
               },
               "Body": {
                 "Zh": "在 /shop 里卖东西没有上限，废料、零件、农作物和多余炼药原料都能换猫币。所有 14 种作物、浆果、大麻和鲜花种子只要 1 猫币且不限购。",
-                "En": "Sell scrap, components, crops, and spare alchemy mats in /shop with no limit. All 14 crop, berry, hemp, and flower seeds cost just 1 coin with no cap.",
+                "En": "Sell scrap, components, crops, and spare alchemy mats in /shop with no limit. All 14 crop, berry, hemp, and flower seeds cost just 1 Cat Coin with no cap.",
                 "Ru": "В /shop нет лимита на продажу: сдавайте металлолом, компоненты, урожай и лишнее сырьё для препаратов. Все 14 видов семян стоят по 1 монете."
               }
             },
@@ -260,7 +260,7 @@
               },
               "Body": {
                 "Zh": "打完活动满包杂物懒得分？输 /clearbag 会把主背包里的杂物直接折算成猫币，同时自动保留枪械、弹药、配件、门卡、废料、核心零件和吃枣药丸。",
-                "En": "Tired of sorting loot after an event? /clearbag sells clutter from your main inventory while automatically keeping ammo, attachments, cards, scrap, core parts, and Zao Pills.",
+                "En": "Tired of sorting loot after an event? /clearbag sells clutter from your main inventory while safely keeping weapons, ammo, attachments, cards, scrap, core parts, and alchemy pills.",
                 "Ru": "После рейда или ивента введите /clearbag: лишние вещи из основного рюкзака продадутся сами, а патроны, обвесы, карты, важные детали и препараты останутся."
               }
             },
@@ -309,7 +309,7 @@
               },
               "Body": {
                 "Zh": "面板里同时挂着开荒、标准、特供三张单，收常见菜果、鲜花、畜牧副产、熟肉、派和原版茶。收购价是商店的 2 到 2.5 倍，外加额外猫币、经验和惊喜掉落。",
-                "En": "Three concurrent orders ask for crops, flowers, farm goods, cooked meat, pies, and teas at 2x to 2.5x shop price, plus bonus coins, XP, and surprise drops.",
+                "En": "Three concurrent orders ask for crops, flowers, farm goods, cooked meat, pies, and teas at 2x to 2.5x shop price, plus bonus Cat Coins, XP, and surprise drops.",
                 "Ru": "Доступны три заказа сразу на овощи, цветы, еду, пироги и чаи. Оплата в 2-2.5 раза выше магазина, плюс бонусные монеты, опыт и случайные награды."
               }
             },
@@ -321,19 +321,19 @@
               },
               "Body": {
                 "Zh": "每天可做 20 单，送 5 次免费换一批。完成满 5、10、15、20 单还能直接在进度条上免费抽奖，奖池包含猫币、中高阶吃枣药丸和信号烟。",
-                "En": "Complete up to 20 orders a day with 5 free rerolls. Hitting 5, 10, 15, and 20 orders unlocks free draws for coins, Zao Pills, catalysts, and boss signals.",
+                "En": "Complete up to 20 orders a day with 5 free rerolls. Hitting 5, 10, 15, and 20 orders unlocks free draws for Cat Coins, Zao Pills, catalysts, and boss signals.",
                 "Ru": "Лимит 20 заказов в день и 5 бесплатных обновлений. За 5, 10, 15 и 20 заказов открываются бесплатные розыгрыши с монетами, препаратами и сигналами."
               }
             },
             {
               "Heading": {
                 "Zh": "1 猫币打烊剩菜盲盒",
-                "En": "1-Coin Canteen Leftover Box",
+                "En": "1-Cat Coin Canteen Leftover Box",
                 "Ru": "Столовый паёк за 1 монету"
               },
               "Body": {
                 "Zh": "面板底部每天限购 1 份 1 猫币剩菜盲盒，能开出管饱餐点、高级派茶甚至神秘药丸（也有小概率吃到隔夜饭略微口渴）。满包奖品会自动存进待领队列。",
-                "En": "Buy one 1-coin leftover box daily at the bottom of /order for hearty food, pies, teas, or rare pills (watch out for the occasional salty meal). Overflow loot waits safely in the claim queue.",
+                "En": "Buy one 1-Cat Coin leftover box daily at the bottom of /order for hearty food, pies, teas, or rare pills (watch out for the occasional salty meal). Overflow loot waits safely in the claim queue.",
                 "Ru": "Внизу панели раз в день продаётся паёк за 1 монету: внутри еда, пироги, чаи или редкий препарат (иногда слегка пересоленный). При полном инвентаре призы сохраняются в очереди выдачи."
               }
             }
@@ -443,7 +443,7 @@
               },
               "Body": {
                 "Zh": "在 /shop 花 800 猫币就能买一台实体分解机放进家里，清空物品后用锤子敲一下就能收回带走。此外还有 /backpack 随身大背包、/sortinv 和 /qs 快捷整理。",
-                "En": "Buy a deployable recycler in /shop for 800 coins, place it at home, and pick it up with a hammer anytime once empty. Also use /backpack, /sortinv, and /qs for fast sorting.",
+                "En": "Buy a deployable recycler in /shop for 800 Cat Coins, place it at home, and pick it up with a hammer anytime once empty. Also use /backpack, /sortinv, and /qs for fast sorting.",
                 "Ru": "В /shop за 800 монет продаётся домашний переработчик: пустой его можно забрать молотком. Для инвентаря есть /backpack, /sortinv и /qs."
               }
             },
@@ -541,7 +541,7 @@
               },
               "Body": {
                 "Zh": "在三级工作台把 M249 一路升到 20 倍火力，100% 成功绝不爆枪。",
-                "En": "Forge M249 rifles up to 20x damage at a Lv3 Workbench with 100% guaranteed success.",
+                "En": "Forge M249s up to 20x damage at a Lv3 Workbench with 100% guaranteed success.",
                 "Ru": "Усиливайте M249 на верстаке 3 уровня вплоть до x20 урона со 100% шансом."
               },
               "TargetSection": "power",
@@ -594,7 +594,7 @@
               },
               "Body": {
                 "Zh": "蓝色药丸可合成三档（200、500、1000 血上限；1 万血巨型蓝丸无法合成，仅 Boss 掉落或商店高价购买）。还能做回血华子、护枪与自动修枪 502 胶水、单方面天亮 LSD、水下液态氧、免睡袋冷却蒙汗药与保状态重生药。",
-                "En": "Blue Pills have 3 craftable tiers (200, 500, and 1000 Max HP; the 10,000 HP Giant Blue Pill cannot be crafted and only drops from bosses or costs big coins in /shop). Also brew healing Cigs, 502 Glue, daylight LSD, Liquid O2, Sleep Draught, and respawn pills.",
+                "En": "Blue Pills have 3 craftable tiers (200, 500, and 1000 Max HP; the 10,000 HP Giant Blue Pill cannot be crafted and only drops from bosses or costs big Cat Coins in /shop). Also brew healing Cigs, 502 Glue, daylight LSD, Liquid O2, Sleep Draught, and respawn pills.",
                 "Ru": "Синие пилюли варятся в 3 уровнях (200, 500 и 1000 HP; гигантскую на 10 000 HP нельзя сварить — она только с боссов или дорого в /shop). Также доступны сигареты для хила, клей 502, ЛСД, жидкий кислород и снотворное."
               }
             },
@@ -728,7 +728,7 @@
               },
               "Body": {
                 "Zh": "可以解锁火箭筒 2 到 5 连发（支持一键切换单发和连发）、载具全程免消耗燃料、多页超大随身背包，以及全面提速的家园和营地传送。",
-                "En": "Unlock 2 to 5-shot rapid rocket launchers (toggleable anytime), zero-fuel vehicles, 2 or 3-page backpacks, and faster teleports with more homes.",
+                "En": "Unlock 2- to 5-shot rapid rocket launchers (toggleable anytime), zero-fuel vehicles, 2- or 3-page backpacks, and faster teleports with more homes.",
                 "Ru": "Открывайте залповую ракетницу на 2-5 выстрелов (с переключателем), транспорт без расхода топлива, 2-3 страницы рюкзака и ускоренные телепорты."
               }
             },
@@ -760,7 +760,7 @@
           },
           "Summary": {
             "Zh": "100% 保底成功，绝不玩概率碎枪那一套。",
-            "En": "100% deterministic upgrades with zero RNG scams.",
+            "En": "100% guaranteed upgrades — zero RNG, zero broken guns.",
             "Ru": "Гарантированное улучшение без рандома и поломки оружия."
           },
           "QuickBar": {
@@ -777,7 +777,7 @@
               },
               "Body": {
                 "Zh": "消耗多余的 M249 和猫币即可逐档强化，共 10 档（2 倍到 20 倍伤害），每次升级必定成功并且免费把主枪修到满耐久。",
-                "En": "Combine spare M249s and Cat Coins across 10 tiers from 2x up to 20x damage. Every upgrade is 100% guaranteed and repairs your main rifle to full.",
+                "En": "Combine spare M249s and Cat Coins across 10 tiers from 2x up to 20x damage. Every upgrade is 100% guaranteed and repairs your main M249 to full.",
                 "Ru": "Объединяйте лишние M249 и Котокоины через 10 ступеней от x2 до x20 урона. Шанс всегда 100%, а основное оружие бесплатно чинится полностью."
               }
             },
@@ -801,7 +801,7 @@
               },
               "Body": {
                 "Zh": "锻造后的 M249 禁止在商店出售，也禁止放进分解机，不用担心手抖融掉。作为武器装备，它会在双周清图时重置。",
-                "En": "Forged M249s cannot be sold or recycled by accident. Like all gear, forged rifles reset on the biweekly map wipe.",
+                "En": "Forged M249s cannot be sold or recycled by accident. Like all gear, forged M249s reset on the biweekly map wipe.",
                 "Ru": "Усиленный M249 нельзя случайно продать или переработать. Как и остальное снаряжение, он сбрасывается при вайпе карты."
               }
             }
@@ -889,7 +889,7 @@
           "Visible": true,
           "Title": {
             "Zh": "打怪与活动目录",
-            "En": "PvE Events and Boss Challenges",
+            "En": "PVE Events and Boss Challenges",
             "Ru": "PvE-события и вызов боссов"
           },
           "Summary": {
@@ -914,14 +914,14 @@
             },
             {
               "Heading": {
-                "Zh": "NPC 突袭基地（5 档 15 户型）",
-                "En": "NPC Raidable Bases (5 Tiers, 15 Layouts)",
+                "Zh": "NPC 突袭基地（5 档 23 户型）",
+                "En": "NPC Raidable Bases (5 Tiers, 23 Layouts)",
                 "Ru": "Базы NPC для рейда (5 уровней)"
               },
               "Body": {
                 "Zh": "从简单到噩梦 5 档难度，地图免费刷也能 /buyraid 买私人独享，稳出成套炸药。",
-                "En": "5 tiers from Easy to Nightmare across 15 layouts. Hit free map bases or buy private ones via /buyraid.",
-                "Ru": "5 уровней сложности от лёгкого до кошмарного (15 планировок): бесплатные на карте и личные через /buyraid."
+                "En": "5 tiers from Easy to Nightmare across 23 layouts. Hit free map bases or buy private ones via /buyraid.",
+                "Ru": "5 уровней сложности от лёгкого до кошмарного (23 планировки): бесплатные на карте и личные через /buyraid."
               },
               "TargetSection": "combat",
               "TargetPage": "raid-bases"
@@ -967,6 +967,20 @@
               },
               "TargetSection": "combat",
               "TargetPage": "convoy-train"
+            },
+            {
+              "Heading": {
+                "Zh": "野外漫游 Boss「坤」（近战）",
+                "En": "Roaming Mountain Boss \"Kun\" (Melee)",
+                "Ru": "Бродячий босс «Кун» (ближний бой)"
+              },
+              "Body": {
+                "Zh": "10000 血零回血山野近战 Boss，5 种技能与半血随从，掉巨型蓝丸和顶级装备。",
+                "En": "10,000 HP zero-regen mountain melee boss with 5 skills, half-HP minions, and Giant Blue Pill loot.",
+                "Ru": "10 000 HP без регенерации в горах: 5 навыков, приспешники на 50% HP и гигантская синяя пилюля."
+              },
+              "TargetSection": "combat",
+              "TargetPage": "roaming-boss"
             }
           ]
         },
@@ -984,7 +998,7 @@
           },
           "Summary": {
             "Zh": "刚建好家还没攒够猫币？先薅这些零门槛免费项目。",
-            "En": "Fresh base and low on coins? Start with these zero-cost activities.",
+            "En": "Fresh base and low on Cat Coins? Start with these zero-cost activities.",
             "Ru": "Только построились и мало монет? Начните с бесплатных активностей."
           },
           "QuickBar": {
@@ -1001,7 +1015,7 @@
               },
               "Body": {
                 "Zh": "看到地图提示大铁球开放，进去摸一下球里的密码箱就能免费认领锁队。打掉赶来的武直和球顶科学家，立刻解锁两个密码箱，还有机会出简单油井卡。",
-                "En": "When Dome opens, touch the locked crate inside to claim it for your team. Drop the incoming heli and rooftop scientists to unlock two crates right away, with Easy Rig Card rolls.",
+                "En": "When Dome opens, start hacking the locked crate inside to claim it for your team. Drop the incoming heli and rooftop scientists to unlock two crates right away, with Easy Rig Card rolls.",
                 "Ru": "Когда открывается Сфера, начните взлом ящика внутри — событие закрепится за командой. Сбейте вертолёт и учёных на крыше, чтобы сразу открыть 2 ящика."
               }
             },
@@ -1039,14 +1053,14 @@
           "OxideGroup": "",
           "Visible": true,
           "Title": {
-            "Zh": "NPC 突袭基地（5 档 15 户型）",
+            "Zh": "NPC 突袭基地（5 档 23 户型）",
             "En": "NPC Raidable Bases (5 Tiers)",
             "Ru": "Базы NPC для рейда (5 уровней)"
           },
           "Summary": {
             "Zh": "想抄家又不想伤害真实玩家？来拆 NPC 的豪宅吧。",
-            "En": "All the fun of raiding with zero griefing. Blow into 15 distinct NPC fortresses.",
-            "Ru": "Весь азарт рейдов без вреда игрокам: штурмуйте 15 разных крепостей NPC."
+            "En": "All the fun of raiding with zero griefing. Blow into 23 distinct NPC fortresses.",
+            "Ru": "Весь азарт рейдов без вреда игрокам: штурмуйте 23 разные крепости NPC."
           },
           "QuickBar": {
             "Zh": "私人购买：/buyraid easy | normal | hard | expert | nightmare",
@@ -1061,9 +1075,9 @@
                 "Ru": "Пять уровней сложности"
               },
               "Body": {
-                "Zh": "地图上按颜色标出 5 档基地：绿（简单）、黄（普通）、红（困难）、紫（专家）、暗红（噩梦），共 15 种不同户型。新手先带少量炸药从绿色练手。",
-                "En": "Bases are color-coded on the map: green (Easy), yellow (Normal), red (Hard), purple (Expert), and dark red (Nightmare) across 15 layouts. Start with green to warm up.",
-                "Ru": "На карте базы отмечены цветом: зелёный (лёгкая), жёлтый (обычная), красный (сложная), фиолетовый (эксперт) и тёмно-красный (кошмар). Новичкам лучше начать с зелёной."
+                "Zh": "地图上按颜色标出 5 档基地：绿（简单）、黄（普通）、红（困难）、紫（专家）、暗红（噩梦），共 23 种不同户型。新手先带少量炸药从绿色练手。",
+                "En": "Bases are color-coded on the map: green (Easy), yellow (Normal), red (Hard), purple (Expert), and dark red (Nightmare) across 23 layouts. Start with green to warm up.",
+                "Ru": "На карте базы отмечены цветом: зелёный (лёгкая), жёлтый (обычная), красный (сложная), фиолетовый (эксперт) и тёмно-красный (кошмар) — всего 23 планировки. Новичкам лучше начать с зелёной."
               }
             },
             {
@@ -1123,7 +1137,7 @@
               },
               "Body": {
                 "Zh": "商店里卖简单、普通、困难、精英四档武直烟和坦克烟。武直冷却很短，适合连刷；坦克附带重装守卫，掉落箱数极多。",
-                "En": "Buy Easy, Normal, Hard, or Elite Heli and Tank signals in /shop. Helis have a short cooldown for fast farming; Tanks bring heavy guards and pile up huge crate counts.",
+                "En": "Buy Easy, Medium, Hard, or Elite Heli and Tank signals in /shop. Helis have a short cooldown for fast farming; Tanks bring heavy guards and pile up huge crate counts.",
                 "Ru": "В магазине есть лёгкие, обычные, сложные и элитные сигналы. Вертолёты удобно фармить подряд, а танки приходят с охраной и дают много ящиков."
               }
             },
@@ -1208,7 +1222,7 @@
               },
               "Body": {
                 "Zh": "如果开卡后发生意外中断，系统退还的卡可以通过 /oilrig claim 领回。用不完的油井卡也可以卖给 /shop 换猫币。",
-                "En": "If a run is cancelled due to server maintenance, claim refunded cards with /oilrig claim. Extra cards can also be sold in /shop for Cat Coins.",
+                "En": "If a run is interrupted unexpectedly, claim refunded cards with /oilrig claim. Extra cards can also be sold in /shop for Cat Coins.",
                 "Ru": "Если событие прервалось по техническим причинам, карту можно вернуть командой /oilrig claim. Лишние карты также покупает /shop."
               }
             }
@@ -1271,6 +1285,67 @@
                 "Zh": "必须由玩家本人开火认领（单靠家门口炮塔不算）。如果整队离开战区超过 5 分钟，活动会重新开放给其他玩家接手，但之前打掉的怪不会复活。",
                 "En": "A player must land a manual shot to claim it. If your whole team leaves the fight zone for 5 minutes, the event opens up for others while keeping your kill progress.",
                 "Ru": "Для захвата нужен выстрел самого игрока. Если вся команда уйдёт из зоны боя на 5 минут, событие откроется другим, но убитые враги не возродятся."
+              }
+            }
+          ]
+        },
+        {
+          "Id": "roaming-boss",
+          "Layout": "detail",
+          "ParentPage": "combat-index",
+          "RequiredPlugin": "RoamingBoss",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "野外漫游 Boss「坤」（近战）",
+            "En": "Roaming Mountain Boss \"Kun\" (Melee)",
+            "Ru": "Бродячий босс «Кун» (ближний бой)"
+          },
+          "Summary": {
+            "Zh": "身穿鸡装、头戴鸟巢帽的山野近战强敌，枪械对他无效，唯有贴身肉搏。",
+            "En": "A chicken-suited mountain melee boss immune to gunfire. Bring your best melee gear.",
+            "Ru": "Горный босс в костюме курицы, неуязвимый для пуль. Приходите с оружием ближнего боя."
+          },
+          "QuickBar": {
+            "Zh": "在哪找：打开地图找橙色标记（击杀后 30-45 分钟刷新，掉血不恢复）",
+            "En": "Location: Orange map marker (respawns 30-45m after kill; HP never regenerates)",
+            "Ru": "Где искать: оранжевая метка на карте (респавн 30-45 мин; HP не восстанавливается)"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "10000 血纯近战对决与 5 大技能",
+                "En": "10,000 HP Melee Fight and 5 Skills",
+                "Ru": "10 000 HP, ближний бой и 5 навыков"
+              },
+              "Body": {
+                "Zh": "「坤」只吃近战伤害，10000 血且绝不回血，慢慢磨也能赢。战斗中会交替施放闪现背刺、铁山靠震荡（读条时拉开 4 米）、烟雾换位与高能辐射；血量跌破 50% 会召唤 2 名小黑子随从（随从可用枪清理）。",
+                "En": "Kun only takes melee damage and has 10,000 HP with zero regen, so every swing counts. Watch for 5 telegraphed skills: backstab blink, Iron Mountain Slam (step back >4m), smoke vanish, radiation pulse, and 2 minions at 50% HP (guns work on minions).",
+                "Ru": "Кун получает урон только в ближнем бою и имеет 10 000 HP без регенерации. Следите за 5 навыками: телепорт за спину, ударная волна (отойдите >4 м), дымовая завеса, радиационный импульс и 2 приспешника на 50% HP (их можно расстрелять)."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "领地锁队与残血持久化",
+                "En": "Team-Locked Territory and Persistent HP",
+                "Ru": "Закрепление за командой и сохранение HP"
+              },
+              "Body": {
+                "Zh": "发起近战攻击即可将领地锁定给当前队伍，外人无法抢怪。如果全队离开战区或离线满 5 分钟，归属才会释放给其他玩家接手，且 Boss 已掉血量永久保留不回满。",
+                "En": "Landing a melee hit locks the boss territory to your team so outsiders cannot steal the kill. If your whole team leaves or logs off for 5 minutes, the claim opens up while keeping his remaining HP.",
+                "Ru": "Первый удар в ближнем бою закрепляет территорию за вашей командой. Если вся команда уйдёт или выйдет из игры на 5 минут, босс откроется другим, но его текущий остаток HP сохранится."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "专属防抢背包与巨型蓝丸掉落",
+                "En": "Protected Corpse Backpack and Giant Blue Pill",
+                "Ru": "Защищённый рюкзак и гигантская синяя пилюля"
+              },
+              "Body": {
+                "Zh": "击杀后立刻掉落 30 分钟队伍专属背包，必出 1 万血巨型蓝丸、神经催化剂、强韧心脏、成套 C4 与火箭弹、顶级枪械，并直接发放 250 团队猫币和跨档经验，还有概率出困难/精英油井卡。",
+                "En": "Defeating Kun drops a 30-minute team-locked backpack with a guaranteed 10,000 HP Giant Blue Pill, Neural Catalysts, Strong Hearts, C4, rockets, top weapons, plus 250 team Cat Coins, cross-wipe XP, and a chance at Hard/Elite Oil Rig Cards.",
+                "Ru": "После победы выпадает защищённый на 30 мин рюкзак команды: гигантская синяя пилюля (10 000 HP), катализаторы, сердца, C4, ракеты, редкое оружие, 250 Котокоинов на команду, опыт и шанс карты вышки (сложной/элитной)."
               }
             }
           ]
@@ -1376,7 +1451,7 @@
             {
               "Heading": {
                 "Zh": "和平 PVE 底线",
-                "En": "Peaceful PvE Rules",
+                "En": "Peaceful PVE Rules",
                 "Ru": "Правила мирного PvE"
               },
               "Body": {
@@ -1417,7 +1492,7 @@
               },
               "Body": {
                 "Zh": "地图种子、房子建筑、背包与箱内物品、猫币余额、锻造 M249、熔炉等级以及仅单档租用的 /vip 特权会随新图重置。真理部温馨提示：上个档期从未存在过。",
-                "En": "The map, bases, inventory and chests, Cat Coin balance, forged M249s, furnace levels, and single-wipe /vip rentals reset every two weeks. Truth reminder: last wipe never existed.",
+                "En": "The map, bases, inventory and chests, Cat Coin balance, forged M249s, furnace levels, and single-wipe /vip rentals reset every two weeks. Ministry of Truth reminder: the previous wipe never existed.",
                 "Ru": "Карта, постройки, инвентарь, баланс Котокоинов, кованые M249, уровни печей и арендованные на один вайп привилегии /vip. Напоминание: прошлого вайпа не существовало."
               }
             }

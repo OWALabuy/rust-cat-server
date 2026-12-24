@@ -518,22 +518,22 @@ namespace Oxide.Plugins
                 ["Tier.elite"] = "Elite",
                 ["Tier.heavy"] = "Heavy",
                 ["Tier.hell"] = "Hell",
-                ["PreAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Alert: a {0} rogue Armored Convoy infiltrates the main road in {1}m. Patriotic residents, prepare heavy ordnance.",
-                ["PatrolStarted"] = "<color=#F28C52>[Ministry of Peace]</color> {0} rogue Armored Convoy is on the road! First strike claims pacification rights—clear all hostiles for {1} locked and {2} roof crates.",
-                ["ClaimTerrainBlocked"] = "Can't safely deploy guards on this stretch. Convoy keeps moving — hit again on clearer road.",
-                ["ClaimDeployFailed"] = "Guard deployment failed. Convoy stays on patrol — try again shortly.",
-                ["Claimed"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Armored Convoy intercepted! {1}m martial zone active—eliminate all hostiles to seize the cargo.",
+                ["PreAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Alert: rogue {0} Armored Convoy hits the ring road in {1} min. Patriotic residents, ready heavy ordnance.",
+                ["PatrolStarted"] = "<color=#F28C52>[Ministry of Peace]</color> Rogue {0} Armored Convoy is on the road! First hit claims it—clear all hostiles for {1} locked crates & {2} military crates.",
+                ["ClaimTerrainBlocked"] = "Road's too tight for guards to dismount—convoy keeps rolling. Hit it again on a clearer stretch.",
+                ["ClaimDeployFailed"] = "Guard dismount failed—convoy stays on patrol. Try again in a moment.",
+                ["Claimed"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Armored Convoy intercepted! {1}m combat zone locked—eliminate all hostiles to unlock the cargo.",
                 ["Released"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Armored Convoy cordon lifted—surviving hostiles back on the move; kill progress stays.",
                 ["AbandonReboarding"] = "<color=#F28C52>[Ministry of Peace]</color> Vanguard withdrew—surviving {0} Convoy forces are reboarding; progress stays.",
                 ["Reboarded"] = "<color=#F28C52>[Ministry of Peace]</color> Surviving {0} Convoy forces are back on the road.",
-                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Victory: {0} Armored Convoy fully pacified! Vanguard has {1}m to seize all crates.",
-                ["Ended"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Armored Convoy archived: {1}.",
+                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Victory! {0} Armored Convoy pacified—claim team has {1} min to loot all crates.",
+                ["Ended"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Armored Convoy operation closed: {1}.",
                 ["EndWipe"] = "map wipe",
-                ["EndUnload"] = "plugin reload",
+                ["EndUnload"] = "server reload",
                 ["EndAdmin"] = "stopped by staff",
-                ["EndSpawnFail"] = "spawn failed",
+                ["EndSpawnFail"] = "convoy assembly failed",
                 ["EndRoadEnd"] = "reached end of road",
-                ["EndGuardInit"] = "guard setup timed out",
+                ["EndGuardInit"] = "guard deployment timed out",
                 ["EndPatrolCap"] = "patrol time limit reached",
                 ["EndLootDone"] = "loot timer expired"
             }, this, "en");
@@ -3817,21 +3817,21 @@ namespace Oxide.Plugins
             switch (run.Phase)
             {
                 case EventPhase.Preparing:
-                    state = "准备出发 / Подготовка";
+                    state = "准备中 / Preparing / Подготовка";
                     break;
                 case EventPhase.Patrol:
-                    state = "巡逻·首击认领 / Захват первым ударом";
+                    state = "巡逻·可认领 / Open / Свободен";
                     break;
                 case EventPhase.Battle:
                     int remaining = run.AliveEnemies.Count + (run.BossIds.Count - run.DefeatedBossIds.Count);
-                    state = $"队伍交战·剩余 / Бой, врагов: {remaining}";
+                    state = $"交战 / Combat ({remaining}) / Бой: {remaining}";
                     break;
                 case EventPhase.Returning:
-                    state = "守军回车 / Охрана возвращается";
+                    state = "回车 / Reboarding / Возврат";
                     break;
                 case EventPhase.Looting:
                     int mins = Mathf.Max(1, Mathf.CeilToInt((run.LootUntilRealtime - Time.realtimeSinceStartup) / 60f));
-                    state = $"搜刮 / Лут: {mins} 分钟/мин";
+                    state = $"搜刮 / Loot {mins}m / Лут {mins}м";
                     break;
                 default:
                     state = run.Phase.ToString();
@@ -3839,8 +3839,9 @@ namespace Oxide.Plugins
             }
 
             // A native map marker has one label shared by all clients.
+            string tierEn = lang.GetMessageByLanguage("Tier." + run.TierKey, this, "en");
             string tierRu = lang.GetMessageByLanguage("Tier." + run.TierKey, this, "ru");
-            return $"{run.Tier.Name}装甲车队 / Convoy / {tierRu} бронеконвой | {state}";
+            return $"{run.Tier.Name}车队 / {tierEn} Convoy / {tierRu} конвой | {state}";
         }
 
         private bool IsOurEntity(BaseEntity entity)

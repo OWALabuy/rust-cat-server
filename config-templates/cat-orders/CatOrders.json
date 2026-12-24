@@ -50,7 +50,7 @@
             }
           ],
           "NameZh": "基础吃枣药丸 x1",
-          "NameEn": "Basic Zao Pill x1",
+          "NameEn": "Basic Alchemy Pill x1",
           "NameRu": "Базовая пилюля Цзао x1"
         },
         {
@@ -133,7 +133,7 @@
             }
           ],
           "NameZh": "中阶吃枣药丸 x1",
-          "NameEn": "Mid-Tier Zao Pill x1",
+          "NameEn": "Mid-Tier Alchemy Pill x1",
           "NameRu": "Средняя пилюля Цзао x1"
         },
         {
@@ -216,7 +216,7 @@
             }
           ],
           "NameZh": "高阶吃枣药丸 x1",
-          "NameEn": "High-Tier Zao Pill x1",
+          "NameEn": "High-Tier Alchemy Pill x1",
           "NameRu": "Высшая пилюля Цзао x1"
         },
         {
@@ -289,7 +289,7 @@
       "Coins": 40.0,
       "Items": [],
       "NameZh": "40 猫币",
-      "NameEn": "40 CatCoins",
+      "NameEn": "40 Cat Coins",
       "NameRu": "40 Котокоинов"
     },
     {
@@ -313,7 +313,7 @@
         }
       ],
       "NameZh": "中阶吃枣药丸 x1",
-      "NameEn": "Mid-Tier Zao Pill x1",
+      "NameEn": "Mid-Tier Alchemy Pill x1",
       "NameRu": "Средняя пилюля Цзао x1"
     },
     {
@@ -396,7 +396,7 @@
       "Coins": 100.0,
       "Items": [],
       "NameZh": "100 猫币",
-      "NameEn": "100 CatCoins",
+      "NameEn": "100 Cat Coins",
       "NameRu": "100 Котокоинов"
     },
     {
@@ -419,7 +419,7 @@
         }
       ],
       "NameZh": "高阶吃枣药丸 x1",
-      "NameEn": "High-Tier Zao Pill x1",
+      "NameEn": "High-Tier Alchemy Pill x1",
       "NameRu": "Высшая пилюля Цзао x1"
     },
     {
@@ -437,7 +437,7 @@
         }
       ],
       "NameZh": "神经催化剂 x2 + 30 猫币",
-      "NameEn": "Neural Catalyst x2 + 30 CatCoins",
+      "NameEn": "Neural Catalyst x2 + 30 Cat Coins",
       "NameRu": "Нейрокатализатор x2 + 30 Котокоинов"
     },
     {
@@ -558,7 +558,7 @@
         }
       ],
       "NameZh": "打烊面包 x2 + 苹果 x3",
-      "NameEn": "Closing Bread x2 + Apple x3",
+      "NameEn": "Day-Old Bread x2 + Apples x3",
       "NameRu": "Хлеб x2 + Яблоки x3"
     },
     {
@@ -680,7 +680,7 @@
         }
       ],
       "NameZh": "齁咸隔夜腌黄瓜盒饭 x2",
-      "NameEn": "Over-Salted Overnight Pickles x2",
+      "NameEn": "Brine-Soaked Overnight Pickles x2",
       "NameRu": "Пересоленные вчерашние огурцы x2"
     },
     {
@@ -699,7 +699,7 @@
         }
       ],
       "NameZh": "厨师长私藏豪华猎人派 x1",
-      "NameEn": "Chef's Rich Hunters Pie x1",
+      "NameEn": "Chef's Rich Hunter's Pie x1",
       "NameRu": "Фирменный сытный охотничий пирог x1"
     },
     {
@@ -1307,7 +1307,7 @@
       "SpecialMax": 5,
       "AllowStarterSolo": true,
       "NameZh": "猎人派",
-      "NameEn": "Hunters Pie",
+      "NameEn": "Hunter's Pie",
       "NameRu": "Охотничий пирог"
     },
     {
@@ -1419,7 +1419,7 @@
     },
     {
       "Zh": "猫币已到账。请继续保持高产，富裕部报表全靠你撑着了。",
-      "En": "CatCoins wired. Keep the harvests rolling—our quarterly propaganda charts depend on you.",
+      "En": "Cat Coins wired. Keep the harvests rolling—our quarterly propaganda charts depend on you.",
       "Ru": "Котокоины зачислены. Продолжайте в том же духе — квартальный отчет держится на вас."
     },
     {
@@ -1461,7 +1461,7 @@
       "Id": "cr_canteen_sprint",
       "Category": "crop",
       "Zh": "食堂阿姨的素菜冲刺指标",
-      "En": "Cafeteria auntie's veggie quota sprint",
+      "En": "Lunch lady's veggie quota sprint",
       "Ru": "Овощной план столовой горит — выручай"
     },
     {
@@ -1489,7 +1489,7 @@
       "Id": "mt_oilrig_bbq",
       "Category": "meat",
       "Zh": "和平部油井安保团建烧烤采购",
-      "En": "Minipax Oil Rig guards team-building BBQ",
+      "En": "Minipax Oil Rig guard squad BBQ",
       "Ru": "Шашлыки для корпоратива охраны Нефтевышки"
     },
     {
@@ -1510,7 +1510,7 @@
       "Id": "mt_mystery_stew",
       "Category": "meat",
       "Zh": "食堂神秘铁锅炖原料（别问肉源）",
-      "En": "Canteen mystery stew pot (don't ask the source)",
+      "En": "Canteen mystery stew (don't ask what's in it)",
       "Ru": "Секретное рагу столовой (происхождение не уточнять)"
     },
     {
@@ -1531,7 +1531,7 @@
       "Id": "rn_honey_tasting",
       "Category": "ranch",
       "Zh": "食堂蜂蜜小点心试吃会采购",
-      "En": "Cafeteria honey pastry tasting procurement",
+      "En": "Canteen honey-pastry tasting event",
       "Ru": "Закупка меда на дегустацию в столовой"
     },
     {
@@ -1587,14 +1587,14 @@
       "Id": "te_model_miner",
       "Category": "tea",
       "Zh": "矿区劳模自愿加班配套热饮",
-      "En": "Model-miner voluntary overtime hot beverage",
+      "En": "Model miners' \"voluntary\" night-shift brew",
       "Ru": "Горячий чай ударникам добровольной ночной смены"
     },
     {
       "Id": "te_anti_balding",
       "Category": "tea",
       "Zh": "科研组抗辐射与防掉发特调茶单",
-      "En": "Lab team anti-rad & anti-hair-loss special brew",
+      "En": "Lab crew's anti-rad & hair-loss rescue tea",
       "Ru": "Спецчай ученых от радиации и выпадения шерсти"
     }
   ]

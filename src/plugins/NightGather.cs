@@ -120,7 +120,7 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["NightStart"] = "<color=#F5C97A>[Ministry of Plenty]</color> Night shift bell: {0}x manual gather ({1}). Refusing sleep is proof of devotion to Big Cat.",
-                ["NightEnd"] = "<color=#F5C97A>[Ministry of Plenty]</color> Dawn breaks. Manual gather back to 1x; do not pine for the night shift—maintain full enthusiasm."
+                ["NightEnd"] = "<color=#F5C97A>[Ministry of Plenty]</color> Dawn breaks. Manual gather is back to 1x; do not pine for the night shift — maintain full enthusiasm."
             }, this, "en");
 
             var zh = new Dictionary<string, string>

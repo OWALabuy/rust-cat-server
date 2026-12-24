@@ -10,7 +10,7 @@
 
 > **"Friendly PVE" — true for players, misleading for NPCs.**
 
-Open-source gameplay design, 31 custom Rust **Carbon** plugins, sanitized config templates, and operations handbook for **CatServer 小猫咪 PVE** — a cozy, zero-P2W, Linux-friendly Rust PVE community server themed around idyllic farming and *1984*-style four-ministry satire.
+Open-source gameplay design, 31 custom Rust **Carbon** plugins, sanitized config templates, and operations handbook for **CatServer PVE** (**小猫咪 PVE**) — a cozy, zero-P2W, Linux-friendly Rust PVE community server blending cozy farming with Orwellian *1984* Four Ministries satire.
 
 ---
 
@@ -36,30 +36,30 @@ All original plugins live in [src/plugins/](src/plugins/) with externalized JSON
 - [ConvoyEvent.cs](src/plugins/ConvoyEvent.cs) & [ArmoredTrainEvent.cs](src/plugins/ArmoredTrainEvent.cs) — 4-tier roaming road convoy and surface armored train encounters.
 - [DomeEvent.cs](src/plugins/DomeEvent.cs) — Multi-wave Dome assault/defense event with custom crates.
 - [MeteorShower.cs](src/plugins/MeteorShower.cs) — Falling giant meteor nodes with timed loot crates and C4 durability refund tickets.
-- [KittyRaidExtensions.cs](src/plugins/KittyRaidExtensions.cs) — 5-tier (Easy / Medium / Hard / Expert / Nightmare) private paid raidable bases and public auto-refill raids over `RaidableBases` (`GPL-3.0-or-later`).
+- [KittyRaidExtensions.cs](src/plugins/KittyRaidExtensions.cs) — 5-tier (Easy / Normal / Hard / Expert / Nightmare) private paid raidable bases and public auto-refill raids over `RaidableBases` (`GPL-3.0-or-later`).
 
 ### Summonable Boss Challenges
 - [HeliChallenge.cs](src/plugins/HeliChallenge.cs) & [TankChallenge.cs](src/plugins/TankChallenge.cs) — 4-tier summonable Patrol Helicopter and Bradley APC boss fights with player-owned loot protection.
 
 ### Alchemy, RPG & Production Progression
-- [ZaoPills.cs](src/plugins/ZaoPills.cs) — Custom alchemy & live organ harvesting ("Chemical Bliss"): personal day vision, underwater breathing, max-HP pills, self-repairing 502 Glue, healing cigarettes, cooldown-free respawns, and more.
-- [CatExperience.cs](src/plugins/CatExperience.cs) — Persistent 60-level cross-wipe XP account with daily 1:1 CatCoin-to-XP exchange.
+- [ZaoPills.cs](src/plugins/ZaoPills.cs) — Custom alchemy & live organ harvesting ("Chemical Bliss"): personal daylight, underwater breathing, max-HP pills, weapon-repairing 502 Superglue, healing cigarettes, cooldown-free respawns, and more.
+- [CatExperience.cs](src/plugins/CatExperience.cs) — Persistent 60-level cross-wipe XP account with daily 1:1 Cat Coin-to-XP exchange.
 - [CatSkillTree.cs](src/plugins/CatSkillTree.cs) — 3-branch, 18-node skill tree (Ministry of Plenty / Peace / Truth) with automatic free respec each wipe.
 - [M249Forge.cs](src/plugins/M249Forge.cs) — 10-tier M249 weapon forging progression.
 - [FurnaceProgression.cs](src/plugins/FurnaceProgression.cs) — 27-tier furnace smelting upgrade tree.
 - [PlantLink.cs](src/plugins/PlantLink.cs) — Same-floor planting, harvesting, dead-crop cleanup, and cloning (`/plink`, `/paura`).
 
 ### Economy, Privileges & Facility Life
-- [CatPrivileges.cs](src/plugins/CatPrivileges.cs) — Zero-P2W CatCoin privilege bureau (`/vip`) with single-wipe rentals and permanent cross-wipe buyouts: multi-shot rocket launchers, `/rec`, `/rep`, instant craft, fuel-free vehicles, 2/3-page backpacks, teleport upgrades, whole-base workbench, wire-free decor lighting, and noble titles.
-- [CatOrders.cs](src/plugins/CatOrders.cs) — Ministry of Plenty 3-tier farming combo orders, daily progress milestone raffles, and a daily 1-coin closing canteen leftover mystery box (`/order`).
+- [CatPrivileges.cs](src/plugins/CatPrivileges.cs) — Zero-P2W Cat Coin privilege bureau (`/vip`) with single-wipe rentals and permanent cross-wipe buyouts: multi-shot rocket launchers, `/rec`, `/rep`, instant craft, fuel-free vehicles, 2/3-page backpacks, teleport upgrades, whole-base workbench, wire-free decor lighting, and noble titles.
+- [CatOrders.cs](src/plugins/CatOrders.cs) — Ministry of Plenty 3-tier farming combo orders, daily progress milestone raffles, and a daily 1-Cat Coin canteen leftover box (`/order`).
 - [VictoryPlaza.cs](src/plugins/VictoryPlaza.cs) — Auto-placed Brutalist Great Cat Monolith with zero-dependency posters and an exclusive flower-offering altar (single or triple flowers for XP, loot, and fireworks).
-- [RoamingBoss.cs](src/plugins/RoamingBoss.cs) — Persistent mountain melee roaming boss ("Kun" in chicken costume & nest hat, 10,000 HP zero-regen, 5 telegraphed skills, half-HP minions, protected corpse backpack with Giant Blue Pill).
+- [RoamingBoss.cs](src/plugins/RoamingBoss.cs) — Persistent roaming mountain melee boss ("Kun" in a chicken suit & nest hat: 10,000 HP, zero regen, 5 telegraphed skills, a 50%-HP minion wave, protected corpse backpack with Giant Blue Pill).
 - [CatFacilityFlavor.cs](src/plugins/CatFacilityFlavor.cs) — *1984*-themed Four Ministries broadcasts, sarcastic NPC death notices, and geek terminal flavor.
 
 ### Daily, UI & QoL
-- [ServerMenu.cs](src/plugins/ServerMenu.cs) — Unified trilingual `/menu` hub and player CatCoin transfers.
-- [DailyRewards.cs](src/plugins/DailyRewards.cs) — Real-online-time check-in rewards, lucky draws, and timed event hub (`/daily`).
-- [WipeTitles.cs](src/plugins/WipeTitles.cs) — 12 seasonal wipe leaderboard titles, history archive, and full-server playtime panel (`/stats`).
+- [ServerMenu.cs](src/plugins/ServerMenu.cs) — Unified trilingual `/menu` hub and player Cat Coin transfers.
+- [DailyRewards.cs](src/plugins/DailyRewards.cs) — Active-playtime check-in rewards, lucky draws, and timed event hub (`/daily`).
+- [WipeTitles.cs](src/plugins/WipeTitles.cs) — 12 seasonal wipe leaderboard titles, history archive, and server-wide playtime tracker (`/stats`).
 - [PortableMini.cs](src/plugins/PortableMini.cs) — Summonable personal Minicopter (`/mini`).
 - [TcBatchUpgrade.cs](src/plugins/TcBatchUpgrade.cs) — Batch base upgrading via Tool Cupboard.
 - [ShopRecycling.cs](src/plugins/ShopRecycling.cs), [MainInventorySort.cs](src/plugins/MainInventorySort.cs), [ServerItemIcons.cs](src/plugins/ServerItemIcons.cs), [PublicUtilities.cs](src/plugins/PublicUtilities.cs), [NightGather.cs](src/plugins/NightGather.cs), [NightVote.cs](src/plugins/NightVote.cs), [GuessNumber.cs](src/plugins/GuessNumber.cs) — One-click bag sell/recycle, inventory sorting, custom item icons, public water/power maintenance, 5x night gather, skip-night vote, and chat mini-game.
