@@ -40,6 +40,8 @@ namespace Oxide.Plugins
         private const string MineralPowderItemId = "mineral_powder";
         private const string SodiumItemId = "sodium_nitrite";
         private const string GlassItemId = "broken_glass";
+        private const string WholeInhaleItemId = "whole_inhale";
+        private const string SaucedButtItemId = "sauced_butt";
 
         private const string CraftUi = "ZaoPills.Craft";
         private const string CraftEntryUi = "ZaoPills.CraftEntry";
@@ -169,7 +171,9 @@ namespace Oxide.Plugins
             ["time.minutes"] = "{0}m",
 
             // Drug facts
-            ["facts.smoke"] = "Instant +{0} HP/puff ({1} puffs/cig); right-click to smoke ({2}s CD, {3}s dizzy—can't attack). Unused at full HP; cannot repair or equip on horses.",
+            ["facts.smoke"] = "Instant +{0} HP/puff ({1} puffs/cig); right-click to smoke ({2}s CD, {3}s dizzy—can't attack). Nearby teammates get secondhand HP. Unused at full HP.",
+            ["facts.whole_inhale"] = "Keep in hotbar · Slams Huazi ({0}+ puffs) for {1}% burst HP · Blocks secondhand smoke · {2}s dizzy · Drops Sauced Butt · {3} uses",
+            ["facts.sauced_butt"] = "Eat for food & less smoking dizziness (random Ketchup / Garlic Chili / Wasabi; usable at full HP)",
             ["facts.sleep_bag"] = "No cooldown on your own bags & beds",
             ["facts.max_health"] = "Max HP {0} (does not heal)",
             ["facts.breath"] = "Breathe underwater without a diving tank",
@@ -255,6 +259,7 @@ namespace Oxide.Plugins
 
             // Smoking HUD
             ["smoke.hud"] = "{0} · {1}/{2} puffs left · Right-click to puff",
+            ["smoke.hud_whole"] = "{0} · {1}/{2} puffs · [Whole-Inhale 2.0 Ready]",
             ["smoke.cd"] = "Cooldown: {0}s",
             ["smoke.dizzy"] = " · Dizzy (no attack): {0}s",
 
@@ -274,6 +279,15 @@ namespace Oxide.Plugins
             ["notice.fill_no_materials"] = "Not enough materials across your inventory and mixing table.",
             ["notice.fill_no_space"] = "Not enough space in the mixing table. Nothing moved.",
             ["notice.huazi_need_slot"] = "Need 1 free inventory slot for the remaining pack. Smoke not used.",
+            ["notice.secondhand_teammate"] = "You took a deep free whiff of {0}'s secondhand smoke for +{1} HP!",
+            ["notice.secondhand_smoker"] = "Your secondhand smoke drifted out — {0} nearby teammate(s) freeloaded free HP.",
+            ["notice.whole_inhale_used"] = "Slammed the whole {0} ({1} puffs) through Whole-Inhale 2.0! +{2} burst HP—not a single wisp for freeloaders! (Dizzy {3}s; dropped 1 Sauced Butt)",
+            ["notice.whole_inhale_blocked_team"] = "{0} slammed a whole Huazi through Whole-Inhale 2.0—not a single wisp leaked for secondhand freeloaders!",
+            ["notice.whole_inhale_broke"] = "Your Whole-Inhale 2.0 clogged solid with tar and broke! Craft a fresh one at a Mixing Table.",
+            ["notice.butt_cooldown"] = "Still chewing the last filter—wait {0}s.",
+            ["notice.butt_ketchup"] = "You paid for the filter too—dipped it in ketchup and swallowed. Sweet, tangy, faintly tarry! (+{0} food, -{1}s dizziness)",
+            ["notice.butt_chili"] = "Downed the butt with garlic chili sauce—instant internal furnace! Cold & wetness gone. (+{0} food, -{1}s dizziness)",
+            ["notice.butt_wasabi"] = "STRAIGHT TO THE SINUSES! Wasabi-dunked butt brought tears to your eyes—and snapped you 100% sober! (Dizziness cleared, -{0} hydration)",
             ["notice.respawn_busy"] = "Respawn pill already pending. Finish respawning first.",
             ["notice.respawn_blocked"] = "Death was blocked; respawn pill refunded (or queued if inventory is full).",
             ["notice.respawn_refunded"] = "Delivered your previously refunded respawn pill.",
@@ -305,6 +319,8 @@ namespace Oxide.Plugins
             ["msg.ordinary_heart.description"] = "Live-harvested with a Cat Claw Harvester. Used for Mid Blue Pills.",
             ["msg.strong_heart.description"] = "Live-harvested from tough targets with a Cat Claw Harvester. Used for Large Blue Pills.",
             ["msg.cat_claw.description"] = "Live extraction blade. Fresh/Tough Hearts need 3/6 hits (1 wear/hit; resets after 5m idle). Protected targets excluded (see Gear & Targets).",
+            ["msg.whole_inhale.description"] = "Not a single wisp for secondhand freeloaders. Keep in your hotbar to slam a whole Huazi at once.",
+            ["msg.sauced_butt.description"] = "You paid for the filter too—dip it in sauce, swallow it down, and shake off the dizziness.",
             ["msg.night_vision.q1.description"] = "Downed it. Daylight's back. Wait—why is everything neon green... Keeps weather.",
             ["msg.night_vision.q2.description"] = "Sun hasn't clocked in yet and I'm already smashing barrels. Still green though. Keeps weather.",
             ["msg.night_vision.q3.description"] = "Wasn't it midnight a second ago? Nice, back to work. Keeps weather.",
@@ -381,6 +397,8 @@ namespace Oxide.Plugins
             ["item.ordinary_heart"] = "Fresh Heart",
             ["item.strong_heart"] = "Tough Heart",
             ["item.cat_claw"] = "Cat Claw Harvester",
+            ["item.whole_inhale"] = "Whole-Inhale 2.0",
+            ["item.sauced_butt"] = "Sauced Cigarette Butt",
             ["item.neural_catalyst"] = "Neural Catalyst",
             ["item.mushroom"] = "Mushroom",
             ["item.metal.fragments"] = "Metal Fragments",
@@ -477,7 +495,9 @@ namespace Oxide.Plugins
             ["time.minutes"] = "{0} 分钟",
 
             // Drug facts
-            ["facts.smoke"] = "每口立回 {0} 血，每根 {1} 口；右键抽一口（间隔 {2} 秒），眩晕 {3} 秒期间不能攻击。满血不消耗，不可修理或给动物装备。",
+            ["facts.smoke"] = "每口立回 {0} 血，每根 {1} 口；右键抽一口（间隔 {2} 秒），眩晕 {3} 秒期间不能攻击。附近队友可蹭二手烟回血；满血不消耗。",
+            ["facts.whole_inhale"] = "放快捷栏生效 · 抽华子（≥{0}口）一口闷 {1}% 爆发回血 · 封死二手烟 · 晕 {2} 秒 · 掉烟蒂 · 耐用 {3} 次",
+            ["facts.sauced_butt"] = "食用补饱食度并缓解抽烟眩晕（随机番茄酱 / 蒜蓉辣酱 / 芥末，满血可吃）",
             ["facts.sleep_bag"] = "自己的睡袋和床无冷却",
             ["facts.max_health"] = "生命上限 {0}（不补血）",
             ["facts.breath"] = "水下自由呼吸，不占氧气罐位",
@@ -563,6 +583,7 @@ namespace Oxide.Plugins
 
             // Smoking HUD
             ["smoke.hud"] = "{0} · 剩余 {1}/{2} 口 · 右键抽一口",
+            ["smoke.hud_whole"] = "{0} · 剩余 {1}/{2} 口 · [整根吸 2.0 就绪]",
             ["smoke.cd"] = "再次使用：{0} 秒",
             ["smoke.dizzy"] = " · 眩晕（不能攻击）：{0} 秒",
 
@@ -582,6 +603,15 @@ namespace Oxide.Plugins
             ["notice.fill_no_materials"] = "背包和调制台材料不足，请按配方补齐。",
             ["notice.fill_no_space"] = "调制台空间不足，未移动材料。",
             ["notice.huazi_need_slot"] = "抽华子需要 1 个空格放剩余整根，本次未消耗。",
+            ["notice.secondhand_teammate"] = "你在 {0} 旁边狠狠吸了一口免费二手烟，白嫖 +{1} 生命！",
+            ["notice.secondhand_smoker"] = "你的二手烟飘了出去，周围 {0} 名队友免费白嫖了回血。",
+            ["notice.whole_inhale_used"] = "套上「整根吸 2.0」一口闷干整根 {0}（{1} 口全收）！爆发回血 +{2}，绝不让二手烟免费仔白嫖一缕烟！（呛咳晕眩 {3}s，掉出 1 枚蘸酱烟蒂）",
+            ["notice.whole_inhale_blocked_team"] = "{0} 套上「整根吸 2.0」一口闷干整根华子，一缕烟都没漏出来——绝不让二手烟免费仔白嫖！",
+            ["notice.whole_inhale_broke"] = "你的「整根吸 2.0」焦油糊死了，光荣报废！去调制台再搓一个吧。",
+            ["notice.butt_cooldown"] = "嘴里上一个烟蒂还没咽下去呢，等 {0} 秒。",
+            ["notice.butt_ketchup"] = "过滤嘴也是花钱买的，蘸点番茄酱咽下去——酸甜带点焦油香！（饱食 +{0}，抽烟眩晕 -{1}s）",
+            ["notice.butt_chili"] = "蘸口蒜蓉辣酱吞下烟蒂，胃里火辣辣的，身上寒气和湿气全逼散了！（饱食 +{0}，清寒去湿，抽烟眩晕 -{1}s）",
+            ["notice.butt_wasabi"] = "冲天灵盖了喵！蘸满芥末吞下去呛得眼泪直流，但脑子瞬间彻底清醒了！（抽烟眩晕全清，水分 -{0}）",
             ["notice.respawn_busy"] = "重生药已生效，请先完成复活。",
             ["notice.respawn_blocked"] = "死亡被阻止，重生药已退回（背包满时腾出空格自动补发）。",
             ["notice.respawn_refunded"] = "已补发之前退回的重生药。",
@@ -613,6 +643,10 @@ namespace Oxide.Plugins
             ["item.ordinary_heart"] = "普通鲜活心脏",
             ["item.strong_heart"] = "强韧心脏",
             ["item.cat_claw"] = "猫爪采集器",
+            ["item.whole_inhale"] = "整根吸 2.0",
+            ["item.sauced_butt"] = "蘸酱华子烟蒂",
+            ["msg.whole_inhale.description"] = "绝不让二手烟免费仔白嫖一缕烟。放快捷栏抽华子时自动一口闷干。",
+            ["msg.sauced_butt.description"] = "过滤嘴也是花钱买的，蘸点酱咽下去——顺便解解晕。",
             ["item.neural_catalyst"] = "神经催化剂",
             ["item.mushroom"] = "蘑菇",
             ["item.metal.fragments"] = "金属碎片",
@@ -709,7 +743,9 @@ namespace Oxide.Plugins
             ["time.minutes"] = "{0} мин",
 
             // Drug facts
-            ["facts.smoke"] = "ПКМ — затянуться и сразу получить {0} HP. Затяжек в сигарете: {1}. Интервал: {2} с. Пока кружится голова ({3} с), атаковать нельзя. При полном здоровье затяжка не тратится. Нельзя чинить или надевать на животных.",
+            ["facts.smoke"] = "ПКМ — затянуться и сразу получить {0} HP. Затяжек: {1}. Интервал: {2} с, головокружение: {3} с. Рядом тиммейты получают пассивное лечение дымом.",
+            ["facts.whole_inhale"] = "На поясе · Вся Хуацзы (от {0} затяжек) = {1}% HP · Без чужого дыма · {2} с головокруж. · Окурок · {3} раз",
+            ["facts.sauced_butt"] = "Даёт сытость и снимает головокружение (кетчуп / чесночный чили / васаби; можно при полном HP)",
             ["facts.sleep_bag"] = "Свои спальники и кровати без КД",
             ["facts.max_health"] = "Максимум HP: {0} (без лечения)",
             ["facts.breath"] = "Дыхание под водой без акваланга",
@@ -795,6 +831,7 @@ namespace Oxide.Plugins
 
             // Smoking HUD
             ["smoke.hud"] = "{0} · Затяжки: {1}/{2} · ПКМ — затянуться",
+            ["smoke.hud_whole"] = "{0} · Затяжки: {1}/{2} · [Затяжка-2.0 готова]",
             ["smoke.cd"] = "До затяжки: {0} с",
             ["smoke.dizzy"] = " · Кружится голова. Нельзя атаковать ещё {0} с",
 
@@ -814,6 +851,15 @@ namespace Oxide.Plugins
             ["notice.fill_no_materials"] = "Материалов на столе и в инвентаре не хватает. Сверьтесь с рецептом.",
             ["notice.fill_no_space"] = "На столе не хватает места. Материалы остались в инвентаре.",
             ["notice.huazi_need_slot"] = "Освободите одну ячейку для целых сигарет. Затяжка не потрачена.",
+            ["notice.secondhand_teammate"] = "Вы жадно вдохнули бесплатный дым от {0}: +{1} HP!",
+            ["notice.secondhand_smoker"] = "Ваш дым улетел в сторону — рядом на халяву подлечились тиммейты ({0}).",
+            ["notice.whole_inhale_used"] = "Выкурена вся {0} ({1} затяжек) через Затяжку-2.0! Взрывное лечение +{2} HP — ни клубочка халявщикам! (Головокружение {3} с; получен окурок с соусом)",
+            ["notice.whole_inhale_blocked_team"] = "{0} втянул всю Хуацзы через Затяжку-2.0 — ни грамма дыма для любителей халявы!",
+            ["notice.whole_inhale_broke"] = "Ваша «Затяжка-2.0» намертво забилась смолой и развалилась! Скрафтите новую на столе смешивания.",
+            ["notice.butt_cooldown"] = "Сначала проглотите прошлый фильтр — подождите {0} с.",
+            ["notice.butt_ketchup"] = "За фильтр тоже уплочено — макнули в кетчуп и проглотили. Кисло-сладко и чуть отдаёт смолой! (+{0} сытости, -{1} с головокружения)",
+            ["notice.butt_chili"] = "Проглотили окурок с чесночным чили — внутри аж запылало, холод и сырость как рукой сняло! (+{0} сытости, -{1} с головокружения)",
+            ["notice.butt_wasabi"] = "ПРОБИЛО ДО МАКУШКИ! Окурок в васаби вышиб слёзы, зато голова прояснилась мгновенно! (Головокружение снято, -{0} жажды)",
             ["notice.respawn_busy"] = "Средство для возрождения уже подействовало. Сначала возродитесь.",
             ["notice.respawn_blocked"] = "Гибель персонажа отменена. Препарат вернётся в инвентарь. Если он полон, освободите ячейку.",
             ["notice.respawn_refunded"] = "Препарат для возрождения возвращён в инвентарь.",
@@ -845,6 +891,8 @@ namespace Oxide.Plugins
             ["msg.ordinary_heart.description"] = "Коготь-экстрактор добывает его у живой цели. Нужно для средних синих пилюль.",
             ["msg.strong_heart.description"] = "Коготь-экстрактор добывает его у сильной живой цели. Нужно для больших синих пилюль.",
             ["msg.cat_claw.description"] = "Сердце берут у живой цели. Для свежего нужно 3 попадания, для крепкого — 6. За каждое тратится 1 ед. прочности. После 5 мин без попаданий счёт обнулится. Защищённые цели не подходят. Список — «Вещи и цели».",
+            ["msg.whole_inhale.description"] = "Ни клубочка любителям чужого дыма. Пока лежит на поясе, сигарета Хуацзы выкуривается целиком за раз.",
+            ["msg.sauced_butt.description"] = "За фильтр тоже уплочено — макните в соус, проглотите и снимите головокружение.",
             ["msg.night_vision.q1.description"] = "Выпил. Рассвело. А почему всё такое зелёное?.. Погода не меняется.",
             ["msg.night_vision.q2.description"] = "Солнце ещё не вышло на смену, а я уже бью бочки. Всё ещё зелено. Погода сохраняется.",
             ["msg.night_vision.q3.description"] = "Секунду назад же была полночь? Отлично, обратно за работу. Погода сохраняется.",
@@ -921,6 +969,8 @@ namespace Oxide.Plugins
             ["item.ordinary_heart"] = "Свежее сердце",
             ["item.strong_heart"] = "Крепкое сердце",
             ["item.cat_claw"] = "Коготь-экстрактор",
+            ["item.whole_inhale"] = "Затяжка-2.0",
+            ["item.sauced_butt"] = "Окурок с соусом",
             ["item.neural_catalyst"] = "Нейрокатализатор",
             ["item.mushroom"] = "Гриб",
             ["item.metal.fragments"] = "Фрагменты металла",
@@ -1053,9 +1103,11 @@ namespace Oxide.Plugins
         private string ExpectedItemName(Item item, ItemDef def, BasePlayer owner)
         {
             string baseName = owner != null ? ItemDisplayName(owner, def.ItemId) : NeutralItemDisplayName(def);
-            return smokingByItemId.TryGetValue(def.ItemId, out var smoke)
-                ? SmokingDisplayName(item, baseName, smoke)
-                : baseName;
+            if (smokingByItemId.TryGetValue(def.ItemId, out var smoke))
+                return SmokingDisplayName(item, baseName, smoke);
+            if (def.ItemId == WholeInhaleItemId)
+                return WholeInhaleDisplayName(item, baseName);
+            return baseName;
         }
 
         private bool MatchesAllowedBaseName(Item actual, string candidateBase, SmokingProfileDef smoke)
@@ -1133,6 +1185,25 @@ namespace Oxide.Plugins
             [JsonProperty("organ_progress_seconds")] public float OrganProgressSeconds = 300f;
             [JsonProperty("effect_tick_seconds")] public float EffectTickSeconds = 1f;
             [JsonProperty("effect_save_seconds")] public float EffectSaveSeconds = 30f;
+
+            // Secondhand smoke, Whole-Inhale 2.0, and Sauced Cigarette Butt
+            [JsonProperty("secondhand_smoke_enabled")] public bool SecondhandSmokeEnabled = true;
+            [JsonProperty("secondhand_smoke_radius")] public float SecondhandSmokeRadius = 6f;
+            [JsonProperty("secondhand_smoke_heal_ratio")] public float SecondhandSmokeHealRatio = 0.35f;
+            [JsonProperty("whole_inhale_max_uses")] public int WholeInhaleMaxUses = 20;
+            [JsonProperty("whole_inhale_min_puffs")] public int WholeInhaleMinPuffs = 2;
+            [JsonProperty("whole_inhale_heal_multiplier")] public float WholeInhaleHealMultiplier = 1.2f;
+            [JsonProperty("whole_inhale_dizziness_seconds")] public float WholeInhaleDizzinessSeconds = 8f;
+            [JsonProperty("whole_inhale_cooldown_seconds")] public float WholeInhaleCooldownSeconds = 6f;
+            [JsonProperty("butt_cooldown_seconds")] public float ButtCooldownSeconds = 3f;
+            [JsonProperty("butt_ketchup_weight")] public float ButtKetchupWeight = 50f;
+            [JsonProperty("butt_ketchup_calories")] public float ButtKetchupCalories = 80f;
+            [JsonProperty("butt_ketchup_dizzy_reduce_seconds")] public float ButtKetchupDizzyReduceSeconds = 4f;
+            [JsonProperty("butt_chili_weight")] public float ButtChiliWeight = 30f;
+            [JsonProperty("butt_chili_calories")] public float ButtChiliCalories = 60f;
+            [JsonProperty("butt_chili_dizzy_reduce_seconds")] public float ButtChiliDizzyReduceSeconds = 4f;
+            [JsonProperty("butt_wasabi_weight")] public float ButtWasabiWeight = 20f;
+            [JsonProperty("butt_wasabi_hydration_cost")] public float ButtWasabiHydrationCost = 15f;
         }
 
         private sealed class ItemDef
@@ -1441,6 +1512,7 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> dizzyPlayers = new HashSet<ulong>();
         private readonly HashSet<ulong> smokingWatchers = new HashSet<ulong>();
         private readonly HashSet<ulong> catClawHolders = new HashSet<ulong>();
+        private readonly Dictionary<ulong, double> buttCooldowns = new Dictionary<ulong, double>();
 
         // Timers & environment reference
         private EnvSync envSync;
@@ -1936,6 +2008,7 @@ namespace Oxide.Plugins
             craftLocks.Clear();
             smokingStates.Clear();
             smokingImmunePlayers.Clear();
+            buttCooldowns.Clear();
             organProgress.Clear();
             oreNodeStages.Clear();
             pendingRespawnHits.Clear();
@@ -2135,6 +2208,7 @@ namespace Oxide.Plugins
             oreNodeStages.Clear();
             organProgress.Clear();
             smokingStates.Clear();
+            buttCooldowns.Clear();
             dizzyPlayers.Clear();
             SyncInputSubscription();
             stateDirty = true;
@@ -2466,11 +2540,16 @@ namespace Oxide.Plugins
             var def = ResolveItemDef(item);
             if (def == null || !def.IsCustom) return null;
 
-            if (smokingByItemId.ContainsKey(def.ItemId))
+            if (smokingByItemId.ContainsKey(def.ItemId) || def.ItemId == WholeInhaleItemId)
                 return action == "drop" ? null : (object)false;
 
             if (action == "consume")
             {
+                if (def.ItemId == SaucedButtItemId)
+                {
+                    TryConsumeSaucedButt(item, player);
+                    return false;
+                }
                 if (respawnByItemId.TryGetValue(def.ItemId, out var respProf))
                 {
                     TryConsumeRespawn(item, player, respProf);
@@ -2491,14 +2570,14 @@ namespace Oxide.Plugins
             if (item == null || item.skin == 0 || !customSkins.Contains(item.skin)) return null;
             if (container?.entityOwner is RidableHorse || container?.entityOwner is BaseAnimalNPC)
             {
-                if (IsSmokingItem(item)) return ItemContainer.CanAcceptResult.CannotAccept;
+                if (IsSmokingItem(item) || IsWholeInhaleItem(item)) return ItemContainer.CanAcceptResult.CannotAccept;
             }
             return null;
         }
 
         private object OnItemRepair(BasePlayer player, Item item)
         {
-            if (item != null && item.skin != 0 && customSkins.Contains(item.skin) && IsSmokingItem(item))
+            if (item != null && item.skin != 0 && customSkins.Contains(item.skin) && (IsSmokingItem(item) || IsWholeInhaleItem(item)))
                 return false;
             return null;
         }
@@ -3321,6 +3400,19 @@ namespace Oxide.Plugins
                     smoke.PuffIntervalSeconds.ToString("0.#", numbers),
                     smoke.DizzinessSeconds.ToString("0.#", numbers));
             }
+            if (itemId == WholeInhaleItemId)
+            {
+                int minPuffs = Math.Max(1, config.Settings.WholeInhaleMinPuffs);
+                int pct = Mathf.RoundToInt(Mathf.Max(0.5f, config.Settings.WholeInhaleHealMultiplier) * 100f);
+                int maxUses = Math.Max(1, config.Settings.WholeInhaleMaxUses);
+                return L(player, "facts.whole_inhale",
+                    minPuffs,
+                    pct,
+                    config.Settings.WholeInhaleDizzinessSeconds.ToString("0.#", numbers),
+                    maxUses);
+            }
+            if (itemId == SaucedButtItemId)
+                return L(player, "facts.sauced_butt");
             if (!drugsByItemId.TryGetValue(itemId, out var drug)) return "";
             int sec = drug.DurationSeconds;
             string duration = sec % 3600 == 0
@@ -3351,6 +3443,11 @@ namespace Oxide.Plugins
             if (p == null || item == null || item.skin == 0 || !p.customSkins.Contains(item.skin)) return true;
             var def = p.ResolveItemDef(item);
             if (def == null || !def.IsCustom) return true;
+            if (def.ItemId == SaucedButtItemId)
+            {
+                p.TryConsumeSaucedButt(item, player);
+                return false;
+            }
             if (p.respawnByItemId.TryGetValue(def.ItemId, out var respProf))
             {
                 p.TryConsumeRespawn(item, player, respProf);
@@ -4909,6 +5006,59 @@ namespace Oxide.Plugins
             return def != null && def.IsCustom && smokingByItemId.ContainsKey(def.ItemId);
         }
 
+        private bool IsWholeInhaleItem(Item item)
+        {
+            var def = ResolveItemDef(item);
+            return def != null && def.IsCustom && def.ItemId == WholeInhaleItemId;
+        }
+
+        private int WholeInhaleMaxUses() => Math.Max(1, config?.Settings?.WholeInhaleMaxUses ?? 20);
+
+        private int WholeInhaleUsesLeft(Item item)
+        {
+            int maxUses = WholeInhaleMaxUses();
+            if (item == null || !item.hasCondition || item.maxCondition <= 0f ||
+                float.IsNaN(item.condition) || float.IsInfinity(item.condition))
+                return 0;
+            return Math.Max(0, Math.Min(maxUses, (int)Math.Floor((double)item.condition * maxUses / item.maxCondition + 1e-6)));
+        }
+
+        private float WholeInhaleConditionForUses(int remaining, float maxCondition)
+        {
+            int maxUses = WholeInhaleMaxUses();
+            if (remaining <= 0 || maxCondition <= 0f) return 0f;
+            float value = (float)((double)maxCondition * remaining / maxUses);
+            if (Math.Floor((double)value * maxUses / maxCondition + 1e-6) < remaining)
+            {
+                int bits = BitConverter.ToInt32(BitConverter.GetBytes(value), 0);
+                value = BitConverter.ToSingle(BitConverter.GetBytes(bits + 1), 0);
+            }
+            return Math.Min(maxCondition, value);
+        }
+
+        private string WholeInhaleDisplayName(Item item, string baseName)
+        {
+            int maxUses = WholeInhaleMaxUses();
+            int left = WholeInhaleUsesLeft(item);
+            return left >= maxUses ? baseName : $"{baseName} [{left}/{maxUses}]";
+        }
+
+        private Item FindHotbarWholeInhale(BasePlayer player)
+        {
+            var belt = player?.inventory?.containerBelt?.itemList;
+            if (belt == null || belt.Count == 0) return null;
+            for (int i = 0; i < belt.Count; i++)
+            {
+                Item candidate = belt[i];
+                if (candidate != null && candidate.skin != 0 && customSkins.Contains(candidate.skin) &&
+                    MatchesItem(candidate, WholeInhaleItemId) && WholeInhaleUsesLeft(candidate) > 0)
+                {
+                    return candidate;
+                }
+            }
+            return null;
+        }
+
         private static int SmokingPuffsLeft(Item item, SmokingProfileDef prof)
         {
             if (item == null || !item.hasCondition || prof.MaxCondition <= 0f || prof.PuffsPerItem <= 0 ||
@@ -5053,7 +5203,16 @@ namespace Oxide.Plugins
             if (smokingStates.TryGetValue(player.userID, out var existing) && now < existing.CooldownUntil)
                 return;
 
-            float nextHp = Math.Min(maxHp, player.health + prof.HealPerPuff);
+            // Check hotbar-only Whole-Inhale 2.0 device
+            Item wholeDevice = FindHotbarWholeInhale(player);
+            int minWholePuffs = Math.Max(1, config.Settings.WholeInhaleMinPuffs);
+            bool useWholeInhale = wholeDevice != null && puffsLeft >= minWholePuffs;
+
+            float healAmount = useWholeInhale
+                ? puffsLeft * prof.HealPerPuff * Mathf.Max(0.5f, config.Settings.WholeInhaleHealMultiplier)
+                : prof.HealPerPuff;
+
+            float nextHp = Math.Min(maxHp, player.health + healAmount);
             if (nextHp <= player.health) return;
 
             if (!TrySplitOneCigarette(player, item, prof))
@@ -5062,11 +5221,18 @@ namespace Oxide.Plugins
                 return;
             }
 
-            bool dizzy = !smokingImmunePlayers.Contains(player.userID) && prof.DizzinessSeconds > 0f;
+            float dizzyDuration = useWholeInhale
+                ? Mathf.Max(0f, config.Settings.WholeInhaleDizzinessSeconds)
+                : prof.DizzinessSeconds;
+            float cdDuration = useWholeInhale
+                ? Mathf.Max(prof.PuffIntervalSeconds, config.Settings.WholeInhaleCooldownSeconds)
+                : prof.PuffIntervalSeconds;
+
+            bool dizzy = !smokingImmunePlayers.Contains(player.userID) && dizzyDuration > 0f;
             var st = new SmokingState
             {
-                CooldownUntil = now + prof.PuffIntervalSeconds,
-                DizzyUntil = dizzy ? now + prof.DizzinessSeconds : 0d
+                CooldownUntil = now + cdDuration,
+                DizzyUntil = dizzy ? now + dizzyDuration : 0d
             };
             smokingStates[player.userID] = st;
             if (dizzy)
@@ -5077,24 +5243,224 @@ namespace Oxide.Plugins
                 ShowSmokingDizziness(player);
             }
 
-            int nextPuffs = puffsLeft - 1;
-            item.condition = SmokingConditionForPuffs(nextPuffs, prof);
+            float actualHealed = nextHp - player.health;
             player.health = nextHp;
             player.SendNetworkUpdateImmediate();
 
-            if (nextPuffs <= 0)
+            if (useWholeInhale)
             {
+                // Consume entire remaining cigarette
                 item.RemoveFromContainer();
                 item.Remove();
                 UpdateActiveItemTrackers(player, player.GetActiveItem());
+
+                // Consume 1 use of Whole-Inhale 2.0
+                int usesLeft = WholeInhaleUsesLeft(wholeDevice) - 1;
+                if (usesLeft <= 0)
+                {
+                    wholeDevice.RemoveFromContainer();
+                    wholeDevice.Remove();
+                    Notice(player, L(player, "notice.whole_inhale_broke"));
+                }
+                else
+                {
+                    wholeDevice.condition = WholeInhaleConditionForUses(usesLeft, wholeDevice.maxCondition);
+                    ApplyCustomItemVisual(wholeDevice, player);
+                    wholeDevice.MarkDirty();
+                }
+
+                // Drop 1 Sauced Cigarette Butt
+                if (itemsById.ContainsKey(SaucedButtItemId))
+                    GiveReward(player, SaucedButtItemId, 1);
+
+                var numbers = DisplayCulture(player);
+                Notice(player, L(player, "notice.whole_inhale_used",
+                    ItemDisplayName(player, def.ItemId),
+                    puffsLeft,
+                    Mathf.RoundToInt(actualHealed).ToString("0", numbers),
+                    (dizzy ? dizzyDuration : 0f).ToString("0.#", numbers)));
+
+                NotifyWholeInhaleBlockedTeam(player);
             }
             else
             {
-                ApplyCustomItemVisual(item);
-                item.MarkDirty();
+                int nextPuffs = puffsLeft - 1;
+                item.condition = SmokingConditionForPuffs(nextPuffs, prof);
+                if (nextPuffs <= 0)
+                {
+                    item.RemoveFromContainer();
+                    item.Remove();
+                    UpdateActiveItemTrackers(player, player.GetActiveItem());
+                }
+                else
+                {
+                    ApplyCustomItemVisual(item);
+                    item.MarkDirty();
+                }
+
+                ApplySecondhandSmoke(player, prof);
             }
 
             RenderSmokingUi(player);
+        }
+
+        private void ApplySecondhandSmoke(BasePlayer smoker, SmokingProfileDef prof)
+        {
+            if (smoker == null || prof == null || !config.Settings.SecondhandSmokeEnabled) return;
+            if (smoker.currentTeam == 0UL) return;
+            float radius = config.Settings.SecondhandSmokeRadius;
+            float ratio = config.Settings.SecondhandSmokeHealRatio;
+            if (radius <= 0f || ratio <= 0f) return;
+
+            var team = RelationshipManager.ServerInstance?.FindTeam(smoker.currentTeam);
+            if (team?.members == null || team.members.Count <= 1) return;
+
+            float heal = prof.HealPerPuff * ratio;
+            if (heal <= 0f) return;
+
+            Vector3 origin = smoker.transform.position;
+            float rSq = radius * radius;
+            int helped = 0;
+
+            for (int i = 0; i < team.members.Count; i++)
+            {
+                ulong memberId = team.members[i];
+                if (memberId == smoker.userID) continue;
+                BasePlayer mate = BasePlayer.FindByID(memberId);
+                if (mate == null || !mate.IsConnected || mate.IsDead() || mate.IsSleeping() || mate.IsWounded())
+                    continue;
+                if ((mate.transform.position - origin).sqrMagnitude > rSq)
+                    continue;
+
+                float maxHp = mate.MaxHealth();
+                if (maxHp <= 0f || float.IsNaN(maxHp) || float.IsInfinity(maxHp) || mate.health >= maxHp)
+                    continue;
+
+                float nextHp = Math.Min(maxHp, mate.health + heal);
+                float gain = nextHp - mate.health;
+                if (gain <= 0.1f) continue;
+
+                mate.health = nextHp;
+                mate.SendNetworkUpdateImmediate();
+                helped++;
+
+                var num = DisplayCulture(mate);
+                Notice(mate, L(mate, "notice.secondhand_teammate", smoker.displayName, Mathf.RoundToInt(gain).ToString("0", num)));
+            }
+
+            if (helped > 0)
+                Notice(smoker, L(smoker, "notice.secondhand_smoker", helped));
+        }
+
+        private void NotifyWholeInhaleBlockedTeam(BasePlayer smoker)
+        {
+            if (smoker == null || !config.Settings.SecondhandSmokeEnabled || smoker.currentTeam == 0UL) return;
+            float radius = config.Settings.SecondhandSmokeRadius;
+            if (radius <= 0f) return;
+
+            var team = RelationshipManager.ServerInstance?.FindTeam(smoker.currentTeam);
+            if (team?.members == null || team.members.Count <= 1) return;
+
+            Vector3 origin = smoker.transform.position;
+            float rSq = radius * radius;
+
+            for (int i = 0; i < team.members.Count; i++)
+            {
+                ulong memberId = team.members[i];
+                if (memberId == smoker.userID) continue;
+                BasePlayer mate = BasePlayer.FindByID(memberId);
+                if (mate == null || !mate.IsConnected || mate.IsDead() || mate.IsSleeping())
+                    continue;
+                if ((mate.transform.position - origin).sqrMagnitude > rSq)
+                    continue;
+
+                Notice(mate, L(mate, "notice.whole_inhale_blocked_team", smoker.displayName));
+            }
+        }
+
+        private void ReduceSmokingDizziness(BasePlayer player, float seconds, bool clearAll)
+        {
+            if (player == null) return;
+            ulong uid = player.userID;
+            if (!smokingStates.TryGetValue(uid, out var st)) return;
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (clearAll)
+                st.DizzyUntil = 0d;
+            else if (st.DizzyUntil > now && seconds > 0f)
+                st.DizzyUntil = Math.Max(0d, st.DizzyUntil - seconds);
+
+            if (st.DizzyUntil <= now)
+            {
+                dizzyPlayers.Remove(uid);
+                if (smokingDizzyShown.Remove(uid))
+                    CuiHelper.DestroyUi(player, SmokingDizzyUi);
+                if (st.CooldownUntil <= now)
+                    smokingStates.Remove(uid);
+                UpdateActiveItemTrackers(player, player.GetActiveItem());
+            }
+            RenderSmokingUi(player);
+        }
+
+        private void TryConsumeSaucedButt(Item item, BasePlayer player)
+        {
+            if (!ready || !patchesReady || item == null || item.amount < 1 || player == null ||
+                !player.IsConnected || player.IsDead() || player.IsSleeping() || player.IsWounded() ||
+                player.IsRestrained || !player.CanInteract() || !CanPlayerAccessConsumeItem(player, item))
+                return;
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            float cdSec = Mathf.Max(0f, config.Settings.ButtCooldownSeconds);
+            if (cdSec > 0f && buttCooldowns.TryGetValue(player.userID, out double until) && now < until)
+            {
+                Notice(player, L(player, "notice.butt_cooldown", Math.Ceiling(until - now).ToString("0", DisplayCulture(player))));
+                return;
+            }
+            if (cdSec > 0f)
+                buttCooldowns[player.userID] = now + cdSec;
+
+            item.UseItem(1);
+            Effect.server.Run("assets/bundled/prefabs/fx/gestures/eat_generic.prefab", player.transform.position + Vector3.up * 1.4f);
+
+            float wKetchup = Mathf.Max(0f, config.Settings.ButtKetchupWeight);
+            float wChili = Mathf.Max(0f, config.Settings.ButtChiliWeight);
+            float wWasabi = Mathf.Max(0f, config.Settings.ButtWasabiWeight);
+            float total = wKetchup + wChili + wWasabi;
+            float roll = total > 0f ? UnityEngine.Random.Range(0f, total) : 0f;
+            var num = DisplayCulture(player);
+
+            if (roll < wKetchup || total <= 0f)
+            {
+                float cal = Mathf.Max(0f, config.Settings.ButtKetchupCalories);
+                float red = Mathf.Max(0f, config.Settings.ButtKetchupDizzyReduceSeconds);
+                if (cal > 0f) player.metabolism?.calories?.Add(cal);
+                ReduceSmokingDizziness(player, red, clearAll: false);
+                Notice(player, L(player, "notice.butt_ketchup", cal.ToString("0", num), red.ToString("0.#", num)));
+            }
+            else if (roll < wKetchup + wChili)
+            {
+                float cal = Mathf.Max(0f, config.Settings.ButtChiliCalories);
+                float red = Mathf.Max(0f, config.Settings.ButtChiliDizzyReduceSeconds);
+                if (cal > 0f) player.metabolism?.calories?.Add(cal);
+                if (player.metabolism != null)
+                {
+                    if (player.metabolism.wetness != null) player.metabolism.wetness.value = 0f;
+                    if (player.metabolism.temperature != null && player.metabolism.temperature.value < 25f)
+                        player.metabolism.temperature.value = 25f;
+                }
+                ReduceSmokingDizziness(player, red, clearAll: false);
+                Notice(player, L(player, "notice.butt_chili", cal.ToString("0", num), red.ToString("0.#", num)));
+            }
+            else
+            {
+                float hydCost = Mathf.Max(0f, config.Settings.ButtWasabiHydrationCost);
+                if (hydCost > 0f && player.metabolism?.hydration != null)
+                    player.metabolism.hydration.value = Mathf.Max(0f, player.metabolism.hydration.value - hydCost);
+                ReduceSmokingDizziness(player, 0f, clearAll: true);
+                Notice(player, L(player, "notice.butt_wasabi", hydCost.ToString("0", num)));
+            }
+
+            player.metabolism?.SendChangesToClient();
         }
 
         private void TickSmoking()
@@ -5163,9 +5529,11 @@ namespace Oxide.Plugins
                 return;
             }
 
+            int activePuffs = prof != null ? SmokingPuffsLeft(active, prof) : 0;
+            bool wholeReady = prof != null && activePuffs >= Math.Max(1, config.Settings.WholeInhaleMinPuffs) && FindHotbarWholeInhale(player) != null;
             string text = prof == null
                 ? ""
-                : L(player, "smoke.hud", ItemDisplayName(player, def.ItemId), SmokingPuffsLeft(active, prof), prof.PuffsPerItem);
+                : L(player, wholeReady ? "smoke.hud_whole" : "smoke.hud", ItemDisplayName(player, def.ItemId), activePuffs, prof.PuffsPerItem);
             if (cd > 0) text += (text.Length > 0 ? "\n" : "") + L(player, "smoke.cd", cd);
             if (dizzy > 0) text += L(player, "smoke.dizzy", dizzy);
 

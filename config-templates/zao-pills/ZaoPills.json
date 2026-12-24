@@ -9,7 +9,24 @@
     "tool_hit_condition_cost": 1,
     "organ_progress_seconds": 300,
     "effect_tick_seconds": 1,
-    "effect_save_seconds": 30
+    "effect_save_seconds": 30,
+    "secondhand_smoke_enabled": true,
+    "secondhand_smoke_radius": 6.0,
+    "secondhand_smoke_heal_ratio": 0.35,
+    "whole_inhale_max_uses": 20,
+    "whole_inhale_min_puffs": 2,
+    "whole_inhale_heal_multiplier": 1.2,
+    "whole_inhale_dizziness_seconds": 8.0,
+    "whole_inhale_cooldown_seconds": 6.0,
+    "butt_cooldown_seconds": 3.0,
+    "butt_ketchup_weight": 50.0,
+    "butt_ketchup_calories": 80.0,
+    "butt_ketchup_dizzy_reduce_seconds": 4.0,
+    "butt_chili_weight": 30.0,
+    "butt_chili_calories": 60.0,
+    "butt_chili_dizzy_reduce_seconds": 4.0,
+    "butt_wasabi_weight": 20.0,
+    "butt_wasabi_hydration_cost": 15.0
   },
   "items": [
     {
@@ -599,6 +616,30 @@
       "icon_key": "",
       "description_key": "sleep_bag.q4.description",
       "menu_family": "sleep_bag"
+    },
+    {
+      "item_id": "whole_inhale",
+      "display_name": "整根吸 2.0",
+      "identity_kind": "custom",
+      "native_shortname": "horse.shoes.basic",
+      "skin_id": 9100000000000000046,
+      "stack_limit": 1,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "whole_inhale.description",
+      "menu_family": "tools"
+    },
+    {
+      "item_id": "sauced_butt",
+      "display_name": "蘸酱华子烟蒂",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000047,
+      "stack_limit": 20,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "sauced_butt.description",
+      "menu_family": ""
     }
   ],
   "drugs": [
@@ -1258,6 +1299,11 @@
       "recipe_id": "sleep_bag.q4",
       "output_item_id": "sleep_bag.q4",
       "output_count": 1
+    },
+    {
+      "recipe_id": "whole_inhale",
+      "output_item_id": "whole_inhale",
+      "output_count": 1
     }
   ],
   "recipe_inputs": [
@@ -1770,6 +1816,21 @@
       "recipe_id": "sleep_bag.q4",
       "input_item_id": "bio_concentrate",
       "amount": 2
+    },
+    {
+      "recipe_id": "whole_inhale",
+      "input_item_id": "metal.fragments",
+      "amount": 100
+    },
+    {
+      "recipe_id": "whole_inhale",
+      "input_item_id": "metal.refined",
+      "amount": 2
+    },
+    {
+      "recipe_id": "whole_inhale",
+      "input_item_id": "mineral_powder",
+      "amount": 4
     }
   ],
   "buff_ui_profiles": [
@@ -1926,7 +1987,9 @@
     "sleep_bag.q1.description": "谁下的药啊 哦 我自己 死亡界面等待保留。",
     "sleep_bag.q2.description": "谁下的药啊 哦 我自己 死亡界面等待保留。",
     "sleep_bag.q3.description": "江湖险恶 我先回家睡觉了 死亡界面等待保留。",
-    "sleep_bag.q4.description": "江湖险恶 我先回家睡觉了 死亡界面等待保留。"
+    "sleep_bag.q4.description": "江湖险恶 我先回家睡觉了 死亡界面等待保留。",
+    "whole_inhale.description": "绝不让二手烟免费仔白嫖一缕烟。放快捷栏抽华子时自动一口闷干。",
+    "sauced_butt.description": "过滤嘴也是花钱买的，蘸点酱咽下去——顺便解解晕。"
   },
   "material_sources": [
     {
