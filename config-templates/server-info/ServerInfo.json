@@ -9,24 +9,24 @@
   },
   "BrandTitle": "CatServer",
   "BrandSubtitle": {
-    "Zh": "小猫咪 PVE · 园区手册（真理部审定）",
-    "En": "CatServer PvE · Handbook (MiniTrue)",
-    "Ru": "Справочник комплекса PvE\nУтв. Министерством правды"
+    "Zh": "小猫咪 PVE 园区手册",
+    "En": "CatServer PvE Handbook",
+    "Ru": "Справочник CatServer PvE"
   },
   "SidebarFooter": {
-    "Zh": "无 EAC · Linux / Proton 通道\nQQ 群 957294766",
-    "En": "EAC-Free · Linux / Proton Ready\nQQ Group 957294766",
-    "Ru": "Без EAC · Linux / Proton\nГруппа QQ 957294766"
+    "Zh": "支持 Linux / Proton\nQQ 群 957294766",
+    "En": "Linux / Proton Ready\nQQ Group 957294766",
+    "Ru": "Linux / Proton без EAC\nГруппа QQ 957294766"
   },
   "BottomHint": {
-    "Zh": "/menu 园区终端    ·    /info 园区手册",
-    "En": "/menu Terminal    ·    /info Handbook",
-    "Ru": "/menu Терминал    ·    /info Справочник"
+    "Zh": "/menu 打开总菜单   |   /info 打开手册   |   右上角切换语言",
+    "En": "/menu Main Terminal   |   /info Handbook   |   Switch language top-right",
+    "Ru": "/menu Терминал   |   /info Справочник   |   Смена языка справа сверху"
   },
   "WelcomeMessage": {
-    "Zh": "<color=#7EC8E3>[真理部]</color> 欢迎居民 {name} 准时返岗。大猫正在看着你。\n<color=#F5C97A>/info</color> 园区手册 · <color=#F5C97A>/menu</color> 园区终端 · <color=#F5C97A>/kit</color> 领入门配给",
-    "En": "<color=#7EC8E3>[Ministry of Truth]</color> Welcome back on shift, {name}. Big Cat is watching you.\n<color=#F5C97A>/info</color> handbook · <color=#F5C97A>/menu</color> terminal · <color=#F5C97A>/kit</color> starter rations",
-    "Ru": "<color=#7EC8E3>[Министерство правды]</color> Житель {name}, явка на смену засчитана. Большой Кот следит за тобой.\n<color=#F5C97A>/info</color> справочник · <color=#F5C97A>/menu</color> терминал · <color=#F5C97A>/kit</color> стартовый паёк"
+    "Zh": "<color=#7EC8E3>[真理部]</color> 欢迎 {name} 回到园区，大猫正在看着你。\n<color=#F5C97A>/info</color> 查看手册  |  <color=#F5C97A>/menu</color> 总菜单  |  <color=#F5C97A>/kit</color> 领新手包",
+    "En": "<color=#7EC8E3>[Ministry of Truth]</color> Welcome back, {name}. Big Cat is watching you.\n<color=#F5C97A>/info</color> Handbook  |  <color=#F5C97A>/menu</color> Terminal  |  <color=#F5C97A>/kit</color> Starter Kits",
+    "Ru": "<color=#7EC8E3>[Министерство правды]</color> С возвращением, {name}. Большой Кот следит за тобой.\n<color=#F5C97A>/info</color> Справочник  |  <color=#F5C97A>/menu</color> Терминал  |  <color=#F5C97A>/kit</color> Наборы"
   },
   "GuideSections": [
     {
@@ -34,73 +34,429 @@
       "OxideGroup": "",
       "Visible": true,
       "Title": {
-        "Zh": "入园指南",
-        "En": "Start",
+        "Zh": "新手开局",
+        "En": "Start Here",
         "Ru": "Старт"
       },
       "Pages": [
         {
           "Id": "welcome",
+          "Layout": "detail",
+          "ParentPage": "",
           "RequiredPlugin": "",
           "OxideGroup": "",
           "Visible": true,
           "Title": {
-            "Zh": "三分钟上手小猫咪 PVE",
-            "En": "CatServer PvE in 3 Minutes",
-            "Ru": "CatServer PvE за 3 минуты"
+            "Zh": "欢迎来到小猫咪 PVE",
+            "En": "Welcome to CatServer PvE",
+            "Ru": "Добро пожаловать в CatServer PvE"
           },
           "Summary": {
-            "Zh": "大猫正在看着你。园区严禁伤害居民——科研人员不属于居民。",
-            "En": "Big Cat is watching you. Harming residents is forbidden—scientists are not residents.",
-            "Ru": "Большой Кот следит за тобой. Вредить жителям запрещено. Учёные жителями не числятся."
+            "Zh": "大猫正在看着你。这里的玩家都很友善，对 NPC 不算。",
+            "En": "Big Cat is watching you. Friendly PvE for residents, not for NPCs.",
+            "Ru": "Большой Кот следит за тобой. Мирный PvE для жителей, но не для NPC."
+          },
+          "QuickBar": {
+            "Zh": "纯 PVE 不抄家  |  死亡不掉装  |  双周清图保留蓝图  |  零氪公益  |  支持 Linux",
+            "En": "Pure PvE  |  Keep Inv  |  Keep BPs on Wipe  |  Zero P2W  |  Linux Ready",
+            "Ru": "Чистый PvE  |  Лут и чертежи остаются  |  Без P2W  |  Linux и Steam Deck"
           },
           "Blocks": [
             {
               "Heading": {
-                "Zh": "园区定位",
-                "En": "What This Server Is",
-                "Ru": "О сервере"
+                "Zh": "第一步：领装备建个家",
+                "En": "Step 1: Grab Gear and Build",
+                "Ru": "Шаг 1: Наборы и дом"
               },
               "Body": {
-                "Zh": "无 EAC（Linux / Proton / Steam Deck 直连），纯 PVE 不互伤不抄家，死亡保物。\n夜晚手采木/石/铁/硫 5 倍产出；纪念碑常驻满电，NPC 售货机无限库存，原生密码箱 5 分钟解锁。",
-                "En": "EAC-Free (Linux / Proton / Steam Deck). Pure PvE, no raiding, Keep-Inventory on death.\n5x manual wood/stone/metal/sulfur at night; monuments stay powered, NPC shops never run dry, crates hack in 5m.",
-                "Ru": "Без EAC (Linux / Proton / Steam Deck). Чистый PvE: без PvP и рейдов на игроков. Вещи при смерти сохраняются.\nНочью добыча вручную ×5: дерево, камень, металлическая и серная руда. На монументах всегда есть ток, в автоматах NPC — товар. Взлом стандартных кодовых ящиков — 5 мин."
+                "Zh": "首次出生自带石工具和基础材料。输 /kit 再领铁斧铁镐新手包和 2x2 建家包，放好领地柜后输 /sethome 名字 就能设家。",
+                "En": "First spawn gives stone starter tools. Type /kit for metal tools and a 2x2 base kit, then run /sethome <name> on your base.",
+                "Ru": "На первом спавне выдаются каменные инструменты. Через /kit заберите железные инструменты и набор дома 2x2, затем поставьте /sethome home."
               }
             },
             {
               "Heading": {
-                "Zh": "落地先做三件事",
-                "En": "First Three Steps",
-                "Ru": "Первые 3 шага"
+                "Zh": "第二步：免费飞小飞机与传送",
+                "En": "Step 2: Free Minicopter and Teleports",
+                "Ru": "Шаг 2: Бесплатный миникоптер и телепорты"
               },
               "Body": {
-                "Zh": "1. 首次出生自带石工具入门包，/kit 可再领铁斧铁镐新手包与 2x2 建家包（每档各 1 次）\n2. /sethome 名字 在地基设家，/mini 随时召回小飞机\n3. /menu 打开园区终端：商店、签到、活动礼包、转账都在里面",
-                "En": "1. First spawn gives stone starter gear; /kit grants metal tools & a 2x2 base kit (1/wipe)\n2. /sethome <name> on your base; /mini summons your personal heli\n3. /menu — one hub for shop, dailies, event gifts & fee-free transfers",
-                "Ru": "1. На старте — каменные инструменты. Через /kit раз за вайп можно получить топор и кирку из металла, а также набор для дома 2×2.\n2. На фундаменте введите /sethome home (имя — латиницей или цифрами). /mini — вызвать или убрать миникоптер.\n3. /menu — магазин, отметки, подарки и переводы."
+                "Zh": "随时输 /mini 免费召唤或收回小飞机（首次召唤送 500 油）。去前哨站输 /outpost，去强盗营地输 /bandit，传队友输 /tpr 玩家。",
+                "En": "Use /mini anytime to summon or stow your free minicopter (first summon includes 500 fuel). Use /outpost, /bandit, or /tpr <player> to travel.",
+                "Ru": "Команда /mini вызывает и убирает бесплатный миникоптер (в первый раз сразу с 500 топлива). Для поездок есть /outpost, /bandit и /tpr <игрок>."
               }
             },
             {
               "Heading": {
-                "Zh": "成长主线",
-                "En": "Core Loop",
-                "Ru": "Как развиваться"
+                "Zh": "第三步：一切都在 /menu 总菜单",
+                "En": "Step 3: Everything Lives in /menu",
+                "Ru": "Шаг 3: Всё нужное в /menu"
               },
               "Body": {
-                "Zh": "前期靠签到、大铁球、流星雨和绿色公共基地起步 -> /shop 卖货攒猫币、/clearbag 一键清包 -> 调制台搓“吃枣药丸”、升满熔炉、锻造 20 倍 M249 -> 横扫高阶油井、车队与装甲列车。",
-                "En": "Start with dailies, Dome, meteors & green raid bases -> sell in /shop & /clearbag for Cat Coins -> brew Doom Pills, upgrade furnaces & forge 20x M249s -> clear tiered Oil Rigs, Convoys & Trains.",
-                "Ru": "Начните с ежедневных отметок, Сферы, метеоритов и зелёных баз. Зарабатывайте Котокоины в /shop и через быструю продажу /clearbag. Готовьте препараты «Дело — табак», улучшайте печи и доведите M249 до ×20. Дальше — нефтевышки, бронеконвои и бронепоезда."
+                "Zh": "输 /menu 或点右上角按钮就能打开总菜单。商店、签到、订单、技能树、特权和转账都在里面，不用死背命令。有事请进 QQ 群 957294766。",
+                "En": "Type /menu or click the top-right button for shop, dailies, orders, skills, perks, and transfers. No need to memorize commands. QQ Group: 957294766.",
+                "Ru": "Введите /menu или нажмите кнопку справа сверху: там магазин, отметки, заказы, навыки, привилегии и переводы. Группа QQ: 957294766."
+              }
+            }
+          ],
+          "Links": [
+            {
+              "Label": {
+                "Zh": "生活与赚钱 >",
+                "En": "Life & Coins >",
+                "Ru": "Ферма и монеты >"
+              },
+              "TargetSection": "life",
+              "TargetPage": "life-index"
+            },
+            {
+              "Label": {
+                "Zh": "炼药与变强 >",
+                "En": "Pills & Power >",
+                "Ru": "Прокачка >"
+              },
+              "TargetSection": "power",
+              "TargetPage": "power-index"
+            },
+            {
+              "Label": {
+                "Zh": "打怪与活动 >",
+                "En": "Bosses & Events >",
+                "Ru": "Боссы и события >"
+              },
+              "TargetSection": "combat",
+              "TargetPage": "combat-index"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Id": "life",
+      "OxideGroup": "",
+      "Visible": true,
+      "Title": {
+        "Zh": "生活与赚钱",
+        "En": "Life & Coins",
+        "Ru": "Ферма и быт"
+      },
+      "Pages": [
+        {
+          "Id": "life-index",
+          "Layout": "index",
+          "ParentPage": "",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "生活与赚钱目录",
+            "En": "Life, Farming and Economy",
+            "Ru": "Фермерство, торговля и дом"
+          },
+          "Summary": {
+            "Zh": "想怎么赚钱养老，点进对应那一项看就行。",
+            "En": "Pick any topic below to see how to earn Cat Coins and streamline base life.",
+            "Ru": "Выберите нужный раздел, чтобы узнать, как зарабатывать Котокоины и обустроить базу."
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "猫币商店与一键清包",
+                "En": "Cat Coin Shop and Quick-Sell",
+                "Ru": "Магазин и быстрая продажа"
+              },
+              "Body": {
+                "Zh": "卖货不限额，全种子 1 猫币随便买，战后输 /clearbag 一键换猫币。",
+                "En": "No sell cap, all seeds cost 1 coin, and /clearbag sells loot in one click.",
+                "Ru": "Продажа без лимитов, любые семена по 1 монете и быстрая очистка /clearbag."
+              },
+              "TargetSection": "life",
+              "TargetPage": "shop-bag"
+            },
+            {
+              "Heading": {
+                "Zh": "农业与鲜花订单",
+                "En": "Farm and Flower Orders (/order)",
+                "Ru": "Заказы на урожай и цветы (/order)"
+              },
+              "Body": {
+                "Zh": "按单交农牧产品和鲜花赚翻倍猫币，做满单抽大奖，还能买 1 币剩菜盲盒。",
+                "En": "Fill crop, food, and flower orders for bonus coins, milestone draws, and a 1-coin leftover box.",
+                "Ru": "Сдавайте урожай, еду и цветы по заказам за двойные монеты, розыгрыши и 1-монетный паёк."
+              },
+              "TargetSection": "life",
+              "TargetPage": "orders"
+            },
+            {
+              "Heading": {
+                "Zh": "夜晚 5 倍、种田联动与多倍熔炉",
+                "En": "5x Night Gather, Planter Link and Furnaces",
+                "Ru": "Ночь x5, автоферма и быстрые печи"
+              },
+              "Body": {
+                "Zh": "晚上手采木石矿 5 倍产出，/plink 整层一键种收，熔炉最高可升 10 倍速。",
+                "En": "5x manual gathering at night, floor-wide /plink farming, and upgradable furnaces up to 10x speed.",
+                "Ru": "Ночью добыча x5, посадка и сбор всем этажом /plink, а печи улучшаются до x10."
+              },
+              "TargetSection": "life",
+              "TargetPage": "gather-furnace"
+            },
+            {
+              "Heading": {
+                "Zh": "建家装修、个人分解机与公共设施",
+                "En": "Base Upgrades, Personal Recycler and Utilities",
+                "Ru": "Ремонт дома, переработчик и свет"
+              },
+              "Body": {
+                "Zh": "领地柜侧栏批量升级修房换肤，商店可买随身分解机，纪念碑常驻满电。",
+                "En": "Batch upgrade, repair, and skin via TC, buy a portable recycler in /shop, and enjoy powered monuments.",
+                "Ru": "Улучшение и скины через шкаф, личный переработчик в /shop и всегда запитанные монументы."
+              },
+              "TargetSection": "life",
+              "TargetPage": "base-qol"
+            }
+          ]
+        },
+        {
+          "Id": "shop-bag",
+          "Layout": "detail",
+          "ParentPage": "life-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "猫币商店与一键清包",
+            "En": "Cat Coin Shop and Quick-Sell",
+            "Ru": "Магазин и быстрая продажа"
+          },
+          "Summary": {
+            "Zh": "多余战利品别扔海里，全换成干干净净的猫币。",
+            "En": "Turn spare loot into spotless Cat Coins in seconds.",
+            "Ru": "Не выкидывайте лишний лут: превратите его в Котокоины за пару секунд."
+          },
+          "QuickBar": {
+            "Zh": "入口：/shop 打开商店  |  /clearbag 战后清包  |  /balance 查余额",
+            "En": "Commands: /shop to trade  |  /clearbag to quick-sell  |  /balance for wallet",
+            "Ru": "Команды: /shop магазин  |  /clearbag продать хлам  |  /balance баланс"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "全服统一货币：猫币",
+                "En": "One Currency for Everything",
+                "Ru": "Единая валюта сервера"
+              },
+              "Body": {
+                "Zh": "在 /shop 里卖东西没有上限，废料、零件、农作物和多余炼药原料都能换猫币。所有 14 种作物、浆果、大麻和鲜花种子只要 1 猫币且不限购。",
+                "En": "Sell scrap, components, crops, and spare alchemy mats in /shop with no limit. All 14 crop, berry, hemp, and flower seeds cost just 1 coin with no cap.",
+                "Ru": "В /shop нет лимита на продажу: сдавайте металлолом, компоненты, урожай и лишнее сырьё для препаратов. Все 14 видов семян стоят по 1 монете."
               }
             },
             {
               "Heading": {
-                "Zh": "切语言与找组织",
-                "En": "Language & Community",
-                "Ru": "Язык и сообщество"
+                "Zh": "战后一键清包（/clearbag）",
+                "En": "One-Click Quick-Sell (/clearbag)",
+                "Ru": "Быстрая очистка рюкзака (/clearbag)"
               },
               "Body": {
-                "Zh": "随时 /info 翻手册，右上角可切换中英文。\n反馈问题或找搭子请进 QQ 群：957294766。",
-                "En": "Type /info anytime; switch languages top-right.\nBug reports or squad-ups: QQ Group 957294766.",
-                "Ru": "/info открывает справочник. Язык справочника можно сменить в правом верхнем углу.\nНашли ошибку или ищете напарников? Заходите в группу QQ 957294766."
+                "Zh": "打完活动满包杂物懒得分？输 /clearbag 会把主背包里的杂物直接折算成猫币，同时自动保留枪械、弹药、配件、门卡、废料、核心零件和吃枣药丸。",
+                "En": "Tired of sorting loot after an event? /clearbag sells clutter from your main inventory while automatically keeping ammo, attachments, cards, scrap, core parts, and Zao Pills.",
+                "Ru": "После рейда или ивента введите /clearbag: лишние вещи из основного рюкзака продадутся сами, а патроны, обвесы, карты, важные детали и препараты останутся."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "免手续费转账与 NPC 商店",
+                "En": "Fee-Free Transfers and Stocked NPCs",
+                "Ru": "Переводы без комиссии и автоматы NPC"
+              },
+              "Body": {
+                "Zh": "在 /menu 里可以直接给在线队友转猫币，零手续费。地图上所有 NPC 售货机都会自动补满库存，不用抢货。",
+                "En": "Send Cat Coins to online friends for free inside /menu. All NPC vending machines stay permanently stocked.",
+                "Ru": "В /menu можно бесплатно перевести Котокоины игрокам онлайн. Все торговые автоматы NPC на карте пополняются автоматически."
+              }
+            }
+          ]
+        },
+        {
+          "Id": "orders",
+          "Layout": "detail",
+          "ParentPage": "life-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "农业与鲜花订单",
+            "En": "Farm and Flower Orders",
+            "Ru": "Заказы на урожай и цветы"
+          },
+          "Summary": {
+            "Zh": "种菜养花也能发财，卖给订单比直接卖商店赚得多。",
+            "En": "Farming pays better when you fill Ministry of Plenty orders.",
+            "Ru": "Фермерство приносит гораздо больше, если сдавать урожай по заказам."
+          },
+          "QuickBar": {
+            "Zh": "入口：输 /order 或在 /menu 里点「农业订单」（每天早上 5 点重置）",
+            "En": "Open with /order or via /menu (resets daily at 05:00 UTC+8)",
+            "Ru": "Открыть: /order или кнопка в /menu (обновление каждый день в 05:00 UTC+8)"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "三档并发订单，价格翻倍还送经验",
+                "En": "Three Order Tiers with Bonus Payouts",
+                "Ru": "Три уровня заказов с надбавкой и опытом"
+              },
+              "Body": {
+                "Zh": "面板里同时挂着开荒、标准、特供三张单，收常见菜果、鲜花、畜牧副产、熟肉、派和原版茶。收购价是商店的 2 到 2.5 倍，外加额外猫币、经验和惊喜掉落。",
+                "En": "Three concurrent orders ask for crops, flowers, farm goods, cooked meat, pies, and teas at 2x to 2.5x shop price, plus bonus coins, XP, and surprise drops.",
+                "Ru": "Доступны три заказа сразу на овощи, цветы, еду, пироги и чаи. Оплата в 2-2.5 раза выше магазина, плюс бонусные монеты, опыт и случайные награды."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "自由换单与每日进度抽奖",
+                "En": "Free Rerolls and Milestone Draws",
+                "Ru": "Смена заказов и призы за активность"
+              },
+              "Body": {
+                "Zh": "每天可做 20 单，送 5 次免费换一批。完成满 5、10、15、20 单还能直接在进度条上免费抽奖，奖池包含猫币、中高阶吃枣药丸和信号烟。",
+                "En": "Complete up to 20 orders a day with 5 free rerolls. Hitting 5, 10, 15, and 20 orders unlocks free draws for coins, Zao Pills, catalysts, and boss signals.",
+                "Ru": "Лимит 20 заказов в день и 5 бесплатных обновлений. За 5, 10, 15 и 20 заказов открываются бесплатные розыгрыши с монетами, препаратами и сигналами."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "1 猫币打烊剩菜盲盒",
+                "En": "1-Coin Canteen Leftover Box",
+                "Ru": "Столовый паёк за 1 монету"
+              },
+              "Body": {
+                "Zh": "面板底部每天限购 1 份 1 猫币剩菜盲盒，能开出管饱餐点、高级派茶甚至神秘药丸（也有小概率吃到隔夜饭略微口渴）。满包奖品会自动存进待领队列。",
+                "En": "Buy one 1-coin leftover box daily at the bottom of /order for hearty food, pies, teas, or rare pills (watch out for the occasional salty meal). Overflow loot waits safely in the claim queue.",
+                "Ru": "Внизу панели раз в день продаётся паёк за 1 монету: внутри еда, пироги, чаи или редкий препарат (иногда слегка пересоленный). При полном инвентаре призы сохраняются в очереди выдачи."
+              }
+            }
+          ]
+        },
+        {
+          "Id": "gather-furnace",
+          "Layout": "detail",
+          "ParentPage": "life-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "夜晚 5 倍、种田联动与多倍熔炉",
+            "En": "5x Night Gather, Farming and Furnaces",
+            "Ru": "Ночная добыча x5, ферма и печи"
+          },
+          "Summary": {
+            "Zh": "晚上出门干活收益拉满，回家一键种收、十倍烧矿。",
+            "En": "Farm 5x faster at night, link your planters, and smelt at 10x speed.",
+            "Ru": "Добывайте в 5 раз больше ночью, собирайте урожай одним кликом и плавьте в 10 раз быстрее."
+          },
+          "QuickBar": {
+            "Zh": "常用：/vt 投票跳夜  |  /plink 整层种田  |  /paura 自动种植光环",
+            "En": "Commands: /vt vote day  |  /plink floor-wide farm  |  /paura auto-plant aura",
+            "Ru": "Команды: /vt пропустить ночь  |  /plink вся ферма  |  /paura автопосадка"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "白天 1 倍，入夜手动采集 5 倍",
+                "En": "Day 1x, Night 5x Manual Gathering",
+                "Ru": "Днём x1, ночью добыча вручную x5"
+              },
+              "Body": {
+                "Zh": "天黑后手动砍树挖木头、石头、铁矿和硫磺矿全部 5 倍产出。如果不想摸黑，输 /vt 可以全服投票直接跳到早上九点。",
+                "En": "At night, manual wood, stone, metal ore, and sulfur ore gathering is boosted to 5x. Prefer daylight? Type /vt to vote skip to 09:00.",
+                "Ru": "Ночью ручная добыча дерева, камня, железа и серы увеличивается в 5 раз. Не любите темноту? Команда /vt запускает голосование за утро."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "同层一键种田（/plink 与 /paura）",
+                "En": "Floor-Wide Farming (/plink and /paura)",
+                "Ru": "Удобная ферма (/plink и /paura)"
+              },
+              "Body": {
+                "Zh": "开启 /plink 后，种一株、收一株、剪克隆或清枯草都会同步操作同一楼层的所有种植箱。也可以开 /paura，走过种植箱身边自动干活。",
+                "En": "With /plink on, planting, harvesting, cloning, or clearing dead crops mirrors across every planter on the same floor. Or toggle /paura to tend planters as you walk past.",
+                "Ru": "С /plink посадка, сбор, клонирование и уборка сухих кустов работают сразу на все грядки этажа. А с /paura грядки обрабатываются сами, когда вы проходите рядом."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "27 档多倍熔炉与炼油机",
+                "En": "Upgradable Furnaces and Refineries",
+                "Ru": "Улучшаемые печи и НПЗ"
+              },
+              "Body": {
+                "Zh": "打开自家熔炉或炼油机，在右侧栏就能升级，最高升到 10 倍烧炼速度、1.5 倍产出。用锤子拆下来搬家，升级等级也会完整保留。",
+                "En": "Open your furnace or refinery and use the right panel to upgrade up to 10x speed and 1.5x output. Picking it up with a hammer keeps its level.",
+                "Ru": "Откройте печь или НПЗ и улучшайте её в боковой панели до x10 скорости и x1.5 выхода. Если снять печь молотком при переезде, уровень сохранится."
+              }
+            }
+          ]
+        },
+        {
+          "Id": "base-qol",
+          "Layout": "detail",
+          "ParentPage": "life-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "建家装修、个人分解机与公共设施",
+            "En": "Base QoL, Recycler and Public Utilities",
+            "Ru": "Удобства для базы и переработчик"
+          },
+          "Summary": {
+            "Zh": "省去盖房敲到手酸和满地图排队找分解机的麻烦。",
+            "En": "Upgrade whole bases in one click and recycle right at home.",
+            "Ru": "Улучшайте дом в один клик и перерабатывайте лут прямо у себя."
+          },
+          "QuickBar": {
+            "Zh": "常用：领地柜侧栏批量操作  |  /remove 拆除  |  /backpack 大背包",
+            "En": "Tools: TC side panel  |  /remove demolish  |  /backpack virtual bag",
+            "Ru": "Инструменты: панель шкафа  |  /remove снос  |  /backpack рюкзак"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "领地柜批量升级、维修与免费换肤",
+                "En": "TC Batch Upgrade, Repair and Skins",
+                "Ru": "Массовое улучшение и ремонт через шкаф"
+              },
+              "Body": {
+                "Zh": "打开已授权的领地柜，在侧栏一键给整栋房子升级材质、批量维修，还能免费切换你已经拥有的建筑皮肤。拆错墙输 /remove 就能无痛拆除。",
+                "En": "Open your Tool Cupboard to batch-upgrade materials, batch-repair your base, and apply any building skins you own for free. Use /remove to undo misplaced pieces.",
+                "Ru": "В боковой панели шкафа можно сразу улучшить весь дом, починить постройки и бесплатно сменить имеющиеся скины. Ошиблись со стеной? Введите /remove."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "家里放一台个人分解机",
+                "En": "Personal Home Recycler",
+                "Ru": "Личный переработчик для дома"
+              },
+              "Body": {
+                "Zh": "在 /shop 花 800 猫币就能买一台实体分解机放进家里，清空物品后用锤子敲一下就能收回带走。此外还有 /backpack 随身大背包、/sortinv 和 /qs 快捷整理。",
+                "En": "Buy a deployable recycler in /shop for 800 coins, place it at home, and pick it up with a hammer anytime once empty. Also use /backpack, /sortinv, and /qs for fast sorting.",
+                "Ru": "В /shop за 800 монет продаётся домашний переработчик: пустой его можно забрать молотком. Для инвентаря есть /backpack, /sortinv и /qs."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "全图常驻水电与快速密码箱",
+                "En": "Powered Monuments and 5-Minute Crates",
+                "Ru": "Электричество на монументах и ящики 5 мин"
+              },
+              "Body": {
+                "Zh": "地图原生电网常驻满电（无人机市场和高阶分解机随时可用），污水处理厂常驻满压供水。全图原版密码箱解密只要 5 分钟。",
+                "En": "Native power grid and Water Treatment stay permanently supplied, so drone markets and monument utilities always work. Vanilla locked crates hack in 5 minutes.",
+                "Ru": "Электросеть монументов и водоочистная всегда запитаны, поэтому рынок дронов работает постоянно. Стандартные кодовые ящики взламываются за 5 минут."
               }
             }
           ]
@@ -108,41 +464,545 @@
       ]
     },
     {
-      "Id": "play",
+      "Id": "power",
       "OxideGroup": "",
       "Visible": true,
       "Title": {
-        "Zh": "怎么玩·打什么",
-        "En": "What to Play",
-        "Ru": "Активности"
+        "Zh": "炼药与变强",
+        "En": "Pills & Power",
+        "Ru": "Прокачка"
       },
       "Pages": [
         {
-          "Id": "free-start",
+          "Id": "power-index",
+          "Layout": "index",
+          "ParentPage": "",
           "RequiredPlugin": "",
           "OxideGroup": "",
           "Visible": true,
           "Title": {
-            "Zh": "免费起步活动",
-            "En": "Free Starter Events",
-            "Ru": "Бесплатные события"
+            "Zh": "炼药与变强目录",
+            "En": "Alchemy, RPG and Upgrades",
+            "Ru": "Препараты, навыки и усиление"
           },
           "Summary": {
-            "Zh": "刚建好家没猫币？先薅这些零门槛免费项目。",
-            "En": "Fresh base and low on coins? Hit these free activities first.",
-            "Ru": "Только построились, а Котокоинов нет? Начните с бесплатных событий."
+            "Zh": "猫服最特色的玩法都在这里，挑感兴趣的点开看。",
+            "En": "Our signature custom progression systems. Open any entry for details.",
+            "Ru": "Главные авторские системы сервера. Откройте любой пункт для подробностей."
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "吃枣药丸（生命科学炼药）",
+                "En": "Zao Pills Alchemy",
+                "Ru": "Препараты «Дело — табак»"
+              },
+              "Body": {
+                "Zh": "调制台免蓝图做神药：三档蓝丸、回血华子、自动修枪 502、单方面天亮 LSD。",
+                "En": "Brew custom pills at a Mixing Table: 3-tier HP pills, healing cigs, gun-repairing glue, and personal daylight.",
+                "Ru": "Варка препаратов без чертежей: 3 уровня синих пилюль, сигареты для хила, клей 502 для ремонта и ЛСД."
+              },
+              "TargetSection": "power",
+              "TargetPage": "zao-pills"
+            },
+            {
+              "Heading": {
+                "Zh": "跨档经验与三大部技能树",
+                "En": "Cross-Wipe XP and Skill Tree",
+                "Ru": "Опыт и древо навыков"
+              },
+              "Body": {
+                "Zh": "等级和技能点跨档永久保留，最高 60 级点满 18 项技能，清图自动免费洗点。",
+                "En": "Rank and Skill Points persist forever across wipes, with free auto-respec every wipe.",
+                "Ru": "Уровень и очки навыков сохраняются навсегда, а каждый вайп очки бесплатно сбрасываются."
+              },
+              "TargetSection": "power",
+              "TargetPage": "xp-skills"
+            },
+            {
+              "Heading": {
+                "Zh": "零氪猫币特权执照局（/vip）",
+                "En": "Zero-P2W Privilege Shop (/vip)",
+                "Ru": "Привилегии за Котокоины (/vip)"
+              },
+              "Body": {
+                "Zh": "没有充值商店，用猫币就能买连发火箭筒、秒搓、随身分解修理、载具免油等特权。",
+                "En": "No donor store. Spend Cat Coins for multi-shot rockets, instant craft, /rec, /rep, and more.",
+                "Ru": "Без доната: залповая ракетница, мгновенный крафт, /rec, /rep и транспорт без топлива за монеты."
+              },
+              "TargetSection": "power",
+              "TargetPage": "vip"
+            },
+            {
+              "Heading": {
+                "Zh": "M249 十档武器锻造",
+                "En": "10-Tier M249 Weapon Forge",
+                "Ru": "Ковка M249 (10 уровней)"
+              },
+              "Body": {
+                "Zh": "在三级工作台把 M249 一路升到 20 倍火力，100% 成功绝不爆枪。",
+                "En": "Forge M249 rifles up to 20x damage at a Lv3 Workbench with 100% guaranteed success.",
+                "Ru": "Усиливайте M249 на верстаке 3 уровня вплоть до x20 урона со 100% шансом."
+              },
+              "TargetSection": "power",
+              "TargetPage": "m249"
+            },
+            {
+              "Heading": {
+                "Zh": "胜利广场与大猫凝视碑",
+                "En": "Victory Plaza and Great Cat Monolith",
+                "Ru": "Площадь Победы и Монолит Большого Кота"
+              },
+              "Body": {
+                "Zh": "去全岛地标大猫雕像前献上玫瑰、向日葵或兰花，每日领经验与祈福抽奖。",
+                "En": "Bring roses, sunflowers, or orchids to the Great Cat monument for daily XP and loyalty draws.",
+                "Ru": "Приносите розы, подсолнухи или орхидеи к статуе Большого Кота ради опыта и ежедневных наград."
+              },
+              "TargetSection": "power",
+              "TargetPage": "plaza"
+            }
+          ]
+        },
+        {
+          "Id": "zao-pills",
+          "Layout": "detail",
+          "ParentPage": "power-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "吃枣药丸（生命科学炼药）",
+            "En": "Zao Pills Alchemy",
+            "Ru": "Препараты «Дело — табак»"
+          },
+          "Summary": {
+            "Zh": "表面是温馨田园，背地里在调制台搓各种离谱神药。",
+            "En": "Wholesome gardening on the outside, questionable biotech on the Mixing Table.",
+            "Ru": "Снаружи уютный огород, а на столе смешивания — подпольная биотех-лаборатория."
+          },
+          "QuickBar": {
+            "Zh": "去哪做：调制台或烹饪台左上角（免蓝图）  |  查配方和生态表：背包右上角「药效」",
+            "En": "Craft: Mixing/Cooking Table top-left (no BPs)  |  Codex: Inventory top-right Effects button",
+            "Ru": "Крафт: стол смешивания сверху слева  |  Справочник и рецепты: кнопка эффектов в инвентаре"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "能做哪些药（注意：1 万血巨型蓝丸不能搓）",
+                "En": "What You Can Brew (Note: 10k HP Pill Is Drop-Only)",
+                "Ru": "Какие препараты можно сварить (10 000 HP не крафтится)"
+              },
+              "Body": {
+                "Zh": "蓝色药丸可合成三档（200、500、1000 血上限；1 万血巨型蓝丸无法合成，仅 Boss 掉落或商店高价购买）。还能做回血华子、护枪与自动修枪 502 胶水、单方面天亮 LSD、水下液态氧、免睡袋冷却蒙汗药与保状态重生药。",
+                "En": "Blue Pills have 3 craftable tiers (200, 500, and 1000 Max HP; the 10,000 HP Giant Blue Pill cannot be crafted and only drops from bosses or costs big coins in /shop). Also brew healing Cigs, 502 Glue, daylight LSD, Liquid O2, Sleep Draught, and respawn pills.",
+                "Ru": "Синие пилюли варятся в 3 уровнях (200, 500 и 1000 HP; гигантскую на 10 000 HP нельзя сварить — она только с боссов или дорого в /shop). Также доступны сигареты для хила, клей 502, ЛСД, жидкий кислород и снотворное."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "原料怎么来，心脏怎么采",
+                "En": "Where Ingredients Come From",
+                "Ru": "Где брать сырьё и сердца"
+              },
+              "Body": {
+                "Zh": "种田出植物药基（品质看作物和生态区，图鉴里可实时查表），挖矿出药粉，剥皮杀鱼出浓缩物，水下箱出蓝藻。在调制台搓把「猫爪采集器」，捅活体动物或科学家就能采到鲜活心脏。",
+                "En": "Harvest crops for Plant Base (check the live biome table in Codex), mine for Powder, skin or fish for Concentrate, and untie underwater crates for Algae. Craft a Cat Claw Harvester to collect live hearts from animals and scientists.",
+                "Ru": "С грядок падает растительная основа (таблица биомов есть в справочнике), с руды — порошок, со шкур и рыбы — концентрат, со дна — водоросли. Скрафтите «Кошачий коготь», чтобы добывать сердца из животных и учёных."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "服用方便，多余原料能卖钱",
+                "En": "Easy to Use and Sellable Extras",
+                "Ru": "Удобный приём и продажа излишков"
+              },
+              "Body": {
+                "Zh": "药效按在线时间倒计时，普通死亡不会消失，还能直接从打开的箱子、冰箱或背包里吃。用不完的 10 种炼药原料都可以直接卖给 /shop 换猫币。",
+                "En": "Effects count down only while online, survive normal deaths, and can be consumed right from open boxes, fridges, or backpacks. Spare raw materials can be sold in /shop.",
+                "Ru": "Эффекты идут только в онлайне, не пропадают при смерти и принимаются прямо из ящиков, холодильников и рюкзака. Лишнее сырьё можно продать в /shop."
+              }
+            }
+          ]
+        },
+        {
+          "Id": "xp-skills",
+          "Layout": "detail",
+          "ParentPage": "power-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "跨档经验与三大部技能树",
+            "En": "Cross-Wipe XP and Skill Tree",
+            "Ru": "Опыт между вайпами и древо навыков"
+          },
+          "Summary": {
+            "Zh": "努力绝不白费，你的等级和技能点会一直跟着账号走。",
+            "En": "Your rank and Skill Points stay with your account forever.",
+            "Ru": "Ваш уровень и очки навыков остаются с аккаунтом навсегда."
+          },
+          "QuickBar": {
+            "Zh": "入口：/xp 查看经验档案  |  /st 打开三大部技能树（也可在 /menu 点开）",
+            "En": "Commands: /xp for XP profile  |  /st for Skill Tree (also in /menu)",
+            "Ru": "Команды: /xp профиль опыта  |  /st древо навыков (также в /menu)"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "跨档永久保留，清图免费洗点",
+                "En": "Permanent Levels with Free Wipe Respec",
+                "Ru": "Вечный уровень и бесплатный сброс на вайпе"
+              },
+              "Body": {
+                "Zh": "满级 60 级共 90 点技能点，足够把三大部 18 项技能全部点满。每次双周清图不会清零等级，还会自动免费退还所有技能点让你重新搭配。",
+                "En": "Max Lv.60 grants 90 Skill Points, enough to max all 18 skills across the three Ministries. Every wipe keeps your level and automatically refunds all points for free.",
+                "Ru": "Максимальный 60 уровень даёт 90 очков — хватает на все 18 навыков трёх министерств. Каждый вайп уровень сохраняется, а все очки бесплатно возвращаются."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "干什么都能涨经验",
+                "En": "Earn XP Doing Anything",
+                "Ru": "Опыт за любые занятия"
+              },
+              "Body": {
+                "Zh": "砍树挖矿、敲路边桶、开纪念碑箱子、打猎和打各种活动都能拿经验。喜欢纯种田的玩家也可以卖菜赚猫币，在 /xp 里每天按 1 比 1 把猫币换成经验。",
+                "En": "Gather, smash barrels, loot crates, hunt, or run events to gain XP. Pure farmers can also convert Cat Coins to XP 1:1 daily inside /xp.",
+                "Ru": "Опыт дают за добычу, бочки, ящики, охоту и ивенты. А фермеры могут каждый день обменивать Котокоины на опыт 1 к 1 прямо в /xp."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "死亡惩罚很轻，绝不降级",
+                "En": "Gentle Death Penalty, Never De-Level",
+                "Ru": "Мягкий штраф за смерть без понижения уровня"
+              },
+              "Body": {
+                "Zh": "死亡只会扣掉当前这一级 10% 的进度，永远不会掉级。如果是主动吃亚硝酸钠或碎玻璃重生，连这一点经验也不会扣。",
+                "En": "Dying only trims 10% of your current level bar and never drops your rank. Respawning with Sodium Nitrite or Crushed Glass skips the XP penalty completely.",
+                "Ru": "При смерти снимается лишь 10% прогресса текущего уровня, понизить уровень невозможно. При суициде через нитрит натрия или битое стекло опыт вообще не снимается."
+              }
+            }
+          ]
+        },
+        {
+          "Id": "vip",
+          "Layout": "detail",
+          "ParentPage": "power-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "零氪猫币特权执照局",
+            "En": "Zero-P2W Privilege Shop",
+            "Ru": "Привилегии за Котокоины"
+          },
+          "Summary": {
+            "Zh": "没有充值入口，所有爽快特权全都能用游戏里赚的猫币买。",
+            "En": "Zero real-money paywalls. Buy every perk purely with in-game Cat Coins.",
+            "Ru": "Никакого доната: все удобства и усиления покупаются только за игровые Котокоины."
+          },
+          "QuickBar": {
+            "Zh": "入口：输 /vip 或在 /menu 里点「特权执照」",
+            "En": "Open with /vip or via /menu",
+            "Ru": "Открыть: /vip или кнопка в /menu"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "本档租用，也能跨档永久买断",
+                "En": "Rent for One Wipe or Buy Forever",
+                "Ru": "Аренда на вайп или покупка навсегда"
+              },
+              "Body": {
+                "Zh": "每项特权都可以先便宜租用本档体验，喜欢的话同档内补差价就能直接升级成永久买断，之后无论清多少次图都一直生效。",
+                "En": "Rent any perk cheaply for the current wipe, or pay the difference anytime during the same wipe to upgrade it into a permanent cross-wipe unlock.",
+                "Ru": "Любую привилегию можно недорого арендовать на текущий вайп, а затем доплатить разницу и выкупить её навсегда на все будущие вайпы."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "战斗与刷图神技",
+                "En": "Combat and Travel Perks",
+                "Ru": "Боевые и транспортные удобства"
+              },
+              "Body": {
+                "Zh": "可以解锁火箭筒 2 到 5 连发（支持一键切换单发和连发）、载具全程免消耗燃料、多页超大随身背包，以及全面提速的家园和营地传送。",
+                "En": "Unlock 2 to 5-shot rapid rocket launchers (toggleable anytime), zero-fuel vehicles, 2 or 3-page backpacks, and faster teleports with more homes.",
+                "Ru": "Открывайте залповую ракетницу на 2-5 выстрелов (с переключателем), транспорт без расхода топлива, 2-3 страницы рюкзака и ускоренные телепорты."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "居家懒人福音",
+                "En": "Quality-of-Life Home Perks",
+                "Ru": "Комфорт для базы"
+              },
+              "Body": {
+                "Zh": "还能解锁随身分解机（/rec）、随身修理台（/rep）、物品秒搓、全屋共享工作台范围、家装灯具免电免油照明（/light）以及专属爵位头衔。",
+                "En": "Also unlock portable recycler (/rec), portable repair (/rep), instant crafting, building-wide workbench range, wire-free decor lights (/light), and noble chat titles.",
+                "Ru": "Также доступны карманный переработчик (/rec), ремонт (/rep), мгновенный крафт, верстак на весь дом, свет без проводов (/light) и титулы."
+              }
+            }
+          ]
+        },
+        {
+          "Id": "m249",
+          "Layout": "detail",
+          "ParentPage": "power-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "M249 十档武器锻造",
+            "En": "10-Tier M249 Weapon Forge",
+            "Ru": "Ковка M249 (10 уровней)"
+          },
+          "Summary": {
+            "Zh": "100% 保底成功，绝不玩概率碎枪那一套。",
+            "En": "100% deterministic upgrades with zero RNG scams.",
+            "Ru": "Гарантированное улучшение без рандома и поломки оружия."
+          },
+          "QuickBar": {
+            "Zh": "入口：站在三级工作台 3 米内，打开科技树点击「武器合成」",
+            "En": "How: Stand within 3m of a Lv3 Workbench and click Weapon Forge in the tech tree",
+            "Ru": "Как открыть: подойдите к верстаку 3 уровня и нажмите «Ковка оружия» в дереве технологий"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "一路升到 20 倍火力",
+                "En": "Upgrade From 2x All the Way to 20x",
+                "Ru": "Усиление урона от x2 до x20"
+              },
+              "Body": {
+                "Zh": "消耗多余的 M249 和猫币即可逐档强化，共 10 档（2 倍到 20 倍伤害），每次升级必定成功并且免费把主枪修到满耐久。",
+                "En": "Combine spare M249s and Cat Coins across 10 tiers from 2x up to 20x damage. Every upgrade is 100% guaranteed and repairs your main rifle to full.",
+                "Ru": "Объединяйте лишние M249 и Котокоины через 10 ступеней от x2 до x20 урона. Шанс всегда 100%, а основное оружие бесплатно чинится полностью."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "倍率跟枪走，炮塔也能用",
+                "En": "Works for Teammates and Auto Turrets",
+                "Ru": "Работает у друзей и в турелях"
+              },
+              "Body": {
+                "Zh": "强化倍率绑定在这把枪本身，可以放心借给队友，塞进自动炮塔照样生效，死亡也会跟着背包 100% 保留。",
+                "En": "The damage multiplier stays on the gun itself. Lend it to teammates, load it into auto turrets, and keep it safely on death.",
+                "Ru": "Множитель привязан к самому пулемёту: его можно одолжить союзнику, поставить в автотурель, и он не пропадает при смерти."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "防手滑保护与清图规则",
+                "En": "Safety Locks and Wipe Reset",
+                "Ru": "Защита от случайной продажи"
+              },
+              "Body": {
+                "Zh": "锻造后的 M249 禁止在商店出售，也禁止放进分解机，不用担心手抖融掉。作为武器装备，它会在双周清图时重置。",
+                "En": "Forged M249s cannot be sold or recycled by accident. Like all gear, forged rifles reset on the biweekly map wipe.",
+                "Ru": "Усиленный M249 нельзя случайно продать или переработать. Как и остальное снаряжение, он сбрасывается при вайпе карты."
+              }
+            }
+          ]
+        },
+        {
+          "Id": "plaza",
+          "Layout": "detail",
+          "ParentPage": "power-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "胜利广场与大猫凝视碑",
+            "En": "Victory Plaza and Great Cat Monolith",
+            "Ru": "Площадь Победы и Монолит Большого Кота"
+          },
+          "Summary": {
+            "Zh": "全岛最显眼的精神地标，每天带点鲜花来看看大猫吧。",
+            "En": "The island's signature landmark. Bring fresh flowers to pay your respects.",
+            "Ru": "Главная достопримечательность острова. Приносите цветы Большому Коту каждый день."
+          },
+          "QuickBar": {
+            "Zh": "在哪找：打开大地图找「胜利广场」标记  |  对着碑前献花台按 E 互动",
+            "En": "Location: Look for Victory Plaza on the map  |  Press E on the altar in front of the monolith",
+            "Ru": "Где искать: метка «Площадь Победы» на карте  |  Нажмите E на алтаре перед статуей"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "两种献花方式，每天共享 3 次",
+                "En": "Two Offering Tiers, 3 Times Daily",
+                "Ru": "Два вида подношений, 3 раза в день"
+              },
+              "Body": {
+                "Zh": "种点原版玫瑰、向日葵或兰花带过来。可以献单种花拿日常配给，也可以集齐三种花「三花齐献」，触发碑顶烟花和全服表扬，换高阶奖励。",
+                "En": "Grow roses, sunflowers, or orchids and offer either a single flower type for daily rations, or all three together for fireworks, server-wide praise, and top-tier rewards.",
+                "Ru": "Вырастите розы, подсолнухи или орхидеи. Можно сдать один вид цветов за базовый паёк или сразу все три вида ради салюта, похвалы в чат и редких призов."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "能拿到什么奖励",
+                "En": "What You Can Win",
+                "Ru": "Какие награды выпадают"
+              },
+              "Body": {
+                "Zh": "每次献花必给跨档经验，奖池里有猫币、废料、蓝图碎片和蓝图页、各档吃枣药丸、神经催化剂、红卡，甚至有概率直接出武直和坦克信号烟。",
+                "En": "Every offering grants cross-wipe XP plus a roll for Cat Coins, scrap, blueprint fragments/pages, Zao Pills, catalysts, red cards, or even heli and tank signals.",
+                "Ru": "За каждое подношение дают опыт и приз из пула: Котокоины, металлолом, чертежи, препараты, катализаторы, красные карты и даже сигналы вертолёта или Брэдли."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "满包不吞花，随时补领",
+                "En": "Zero Lost Loot if Inventory Is Full",
+                "Ru": "Призы не пропадут при полном инвентаре"
+              },
+              "Body": {
+                "Zh": "如果献花时背包满了，放不下的奖品会自动存进你的待领队列。清出格子后再按 E 点一下补领就能全部拿走。",
+                "En": "If your inventory is full, extra rewards stay in your personal claim queue. Free up space and press E again to collect everything.",
+                "Ru": "Если места в рюкзаке не хватит, награда попадёт в очередь выдачи. Освободите слоты и снова нажмите E на алтаре."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Id": "combat",
+      "OxideGroup": "",
+      "Visible": true,
+      "Title": {
+        "Zh": "打怪与活动",
+        "En": "Bosses & Events",
+        "Ru": "Боссы и события"
+      },
+      "Pages": [
+        {
+          "Id": "combat-index",
+          "Layout": "index",
+          "ParentPage": "",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "打怪与活动目录",
+            "En": "PvE Events and Boss Challenges",
+            "Ru": "PvE-события и вызов боссов"
+          },
+          "Summary": {
+            "Zh": "按难度从轻松起步到高危大菜排列，所有活动都有防抢保护。",
+            "En": "Ordered from starter-friendly freebies to heavy endgame battles. Loot is team-locked.",
+            "Ru": "От бесплатных стартовых событий до тяжёлых боёв. Лут всегда закрепляется за командой."
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "起步免费活动与签到",
+                "En": "Free Starter Events and Dailies",
+                "Ru": "Бесплатные события и отметки"
+              },
+              "Body": {
+                "Zh": "大铁球、无伤流星雨巨矿、每日签到抽奖和整点猜数字，刚建完家就能白嫖。",
+                "En": "The Dome, Meteor Showers, /daily check-ins, and hourly chat draws for a smooth start.",
+                "Ru": "Сфера, метеоритный дождь, ежедневные отметки /daily и чатовая игра «Угадай число»."
+              },
+              "TargetSection": "combat",
+              "TargetPage": "starter-events"
+            },
+            {
+              "Heading": {
+                "Zh": "NPC 突袭基地（5 档 15 户型）",
+                "En": "NPC Raidable Bases (5 Tiers, 15 Layouts)",
+                "Ru": "Базы NPC для рейда (5 уровней)"
+              },
+              "Body": {
+                "Zh": "从简单到噩梦 5 档难度，地图免费刷也能 /buyraid 买私人独享，稳出成套炸药。",
+                "En": "5 tiers from Easy to Nightmare across 15 layouts. Hit free map bases or buy private ones via /buyraid.",
+                "Ru": "5 уровней сложности от лёгкого до кошмарного (15 планировок): бесплатные на карте и личные через /buyraid."
+              },
+              "TargetSection": "combat",
+              "TargetPage": "raid-bases"
+            },
+            {
+              "Heading": {
+                "Zh": "召唤武直与坦克",
+                "En": "Summonable Patrol Heli and Bradley",
+                "Ru": "Вызов вертолёта и Брэдли"
+              },
+              "Body": {
+                "Zh": "在 /shop 买四档信号烟随时召 Boss，路人和邻居全程免疫，击毁自动灭火锁队。",
+                "En": "Buy 4-tier signals in /shop to summon bosses anytime. Neighbors stay safe and wrecks cool instantly.",
+                "Ru": "Покупайте сигналы 4 уровней в /shop и вызывайте боссов. Соседи в безопасности, ящики тушатся сразу."
+              },
+              "TargetSection": "combat",
+              "TargetPage": "summon-bosses"
+            },
+            {
+              "Heading": {
+                "Zh": "四档油井增援",
+                "En": "4-Tier Oil Rig Waves",
+                "Ru": "Штурм нефтевышек (4 уровня)"
+              },
+              "Body": {
+                "Zh": "带油井卡刷小/大油井红卡门，打完 CH47 重装增援立解全部箱子。",
+                "En": "Swipe a Rig Card at Small or Large Oil Rig's red door, clear CH47 waves, and unlock multiple crates.",
+                "Ru": "Проведите картой вышки у красной двери на малой или большой вышке и отобьёте волны тяжёлых учёных."
+              },
+              "TargetSection": "combat",
+              "TargetPage": "oil-rig"
+            },
+            {
+              "Heading": {
+                "Zh": "装甲车队与装甲列车（高危）",
+                "En": "Armored Convoy and Train (High Threat)",
+                "Ru": "Бронеконвой и бронепоезд (высокий риск)"
+              },
+              "Body": {
+                "Zh": "沿公路与铁路巡逻的重火力大编组，手打命中认领，全服最肥的战利品。",
+                "En": "Heavy roaming road convoys and armed trains with tanks, helis, and the richest crates on the server.",
+                "Ru": "Тяжёлые колонны на дорогах и бронепоезд на рельсах с танками, вертолётами и самым богатым лутом."
+              },
+              "TargetSection": "combat",
+              "TargetPage": "convoy-train"
+            }
+          ]
+        },
+        {
+          "Id": "starter-events",
+          "Layout": "detail",
+          "ParentPage": "combat-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "起步免费活动与签到",
+            "En": "Free Starter Events and Dailies",
+            "Ru": "Бесплатные события и отметки"
+          },
+          "Summary": {
+            "Zh": "刚建好家还没攒够猫币？先薅这些零门槛免费项目。",
+            "En": "Fresh base and low on coins? Start with these zero-cost activities.",
+            "Ru": "Только построились и мало монет? Начните с бесплатных активностей."
+          },
+          "QuickBar": {
+            "Zh": "入口：/daily 每日签到抽奖  |  /menu 活动礼包  |  公屏猜 1 到 5 赢物资",
+            "En": "Quick perks: /daily check-ins  |  /menu event gifts  |  Hourly 1-5 chat draw",
+            "Ru": "Бонусы: /daily отметки  |  /menu подарки  |  В чате раз в час игра «Угадай 1-5»"
           },
           "Blocks": [
             {
               "Heading": {
                 "Zh": "大铁球活动",
-                "En": "The Dome",
-                "Ru": "Сфера"
+                "En": "The Dome Event",
+                "Ru": "Событие «Сфера»"
               },
               "Body": {
-                "Zh": "上场结束 30-60 分钟刷新。摸球内密码箱免费认领锁队：放倒 1 万血武直（4 箱）+ 球顶 4 名科学家，立解 2 个密码箱，有概率出简单油井卡。",
-                "En": "Spawns 30-60m after last run. Touch the inner crate to claim for free: drop a 10k HP heli (4 crates) + 4 rooftop scientists for 2 locked crates and Easy Rig Card rolls.",
-                "Ru": "Через 30–60 мин после события Сфера снова доступна. Начните взлом ящика внутри, чтобы закрепить её за командой. Сбейте вертолёт (10 000 HP, 4 ящика) и убейте 4 учёных на крыше. Откроются 2 ящика, в которых может быть карта нефтевышки [Лёгкий]."
+                "Zh": "看到地图提示大铁球开放，进去摸一下球里的密码箱就能免费认领锁队。打掉赶来的武直和球顶科学家，立刻解锁两个密码箱，还有机会出简单油井卡。",
+                "En": "When Dome opens, touch the locked crate inside to claim it for your team. Drop the incoming heli and rooftop scientists to unlock two crates right away, with Easy Rig Card rolls.",
+                "Ru": "Когда открывается Сфера, начните взлом ящика внутри — событие закрепится за командой. Сбейте вертолёт и учёных на крыше, чтобы сразу открыть 2 ящика."
               }
             },
             {
@@ -152,99 +1012,265 @@
                 "Ru": "Метеоритный дождь"
               },
               "Body": {
-                "Zh": "每 90-120 分钟全图降临 7-10 颗无伤巨矿（不砸家），全服共享矿量并掉大量药丸药粉。\n小/中矿用镐或 C4，大矿仅限 C4（15 颗）；中/大矿采尽出公箱。",
-                "En": "7-10 harmless giant ore nodes drop every 90-120m (shared server-wide, rich in pill powder).\nSmall/Med take picks or C4; Large is C4-only (15). Med/Large spawn a public crate on finish.",
-                "Ru": "Каждые 90–120 мин падает 7–10 метеоритов без урона. Руда и минеральный порошок общие.\nМалые и средние можно добыть киркой или C4, крупные — только C4 (15 шт.). После добычи средних и крупных остаётся общий ящик."
+                "Zh": "定时在全图落下无伤巨矿（不会砸坏玩家房子），全服都能一起挖，掉海量矿石和炼药药粉。小矿中矿能用镐或 C4，大矿只能用 C4 炸，中大矿挖空会刷公共箱。",
+                "En": "Harmless giant ore nodes periodically drop across the map (never damaging bases), packed with ore and pill powder. Small and medium nodes take picks or C4; large nodes are C4-only and spawn a bonus crate.",
+                "Ru": "На карту падают безопасные гигантские метеориты (базы не страдают), богатые рудой и порошком. Малые и средние добываются киркой или C4, крупные — только C4."
               }
             },
             {
               "Heading": {
-                "Zh": "免费公共突袭基地",
-                "En": "Free Public Raid Bases",
-                "Ru": "Общедоступные базы NPC"
+                "Zh": "每日签到、在线奖与整点猜数",
+                "En": "Dailies, Event Gifts and Chat Draws",
+                "Ru": "Отметки, подарки и розыгрыши"
               },
               "Body": {
-                "Zh": "地图常驻绿（简）/ 黄（普）/ 红（困）三档免费 NPC 基地，首击锁队 60 分钟，外人进圈直接弹飞。\n带点炸药从绿色练手，稳出成套爆破物资与零件。",
-                "En": "Free Easy/Normal/Hard AI bases spawn on the map. First hit locks your team for 60m and bounces outsiders.\nStart with green bases for guaranteed explosives and components.",
-                "Ru": "Зелёные базы — лёгкие, жёлтые — обычные, красные — сложные. Первый удар закрепляет базу за командой на 60 мин. Посторонних выталкивает из зоны.\nБерите взрывчатку и начните с зелёной базы. В награду — запас взрывчатки и компоненты."
-              }
-            },
-            {
-              "Heading": {
-                "Zh": "日常签到与整点猜数",
-                "En": "Dailies & Hourly Draw",
-                "Ru": "Отметки и «Угадай число»"
-              },
-              "Body": {
-                "Zh": "/daily 满 5 分钟打卡（8 日循环断签不清零），在线 30/60/90 分另送废料、木炭、抽奖券与简单武直烟；/menu 内还能领常驻活动礼包。\n每小时公屏开一轮猜数字（1-5），手快直接领奖。",
-                "En": "/daily check-in after 5m (8-day loop never resets), plus 30/60/90m playtime perks up to an Easy Heli Signal; grab event gifts in /menu.\nHourly 1-5 chat draw pays the first correct guess.",
-                "Ru": "/daily — отметка после 5 мин в игре. Пропуски не сбивают цикл из 8 дней. За 30/60/90 мин — металлолом, уголь, билеты и сигнал вертолёта [Лёгкий]. Подарки — в /menu.\n«Угадай число»: пишите в общий чат число от 1 до 5. Приз — первому угадавшему. Новый раунд — через час после окончания предыдущего."
+                "Zh": "每天在线满 5 分钟去 /daily 打卡（8 日循环断签不清零），在线 30、60、90 分钟另送废料、木炭、抽奖券和简单武直烟。/menu 里还能领常驻和节日礼包；每小时公屏会开一轮 1 到 5 猜数字。",
+                "En": "Check in after 5 minutes via /daily (8-day cycle never resets) and claim 30, 60, and 90-minute playtime perks up to an Easy Heli Signal. Grab event gifts in /menu and watch chat for hourly 1-5 draws.",
+                "Ru": "Через 5 мин онлайна отметьтесь в /daily (цикл из 8 дней не сбивается), а за 30, 60 и 90 мин дают дополнительные призы до сигнала вертолёта. Подарки лежат в /menu."
               }
             }
           ]
         },
         {
-          "Id": "endgame",
+          "Id": "raid-bases",
+          "Layout": "detail",
+          "ParentPage": "combat-index",
           "RequiredPlugin": "",
           "OxideGroup": "",
           "Visible": true,
           "Title": {
-            "Zh": "进阶挑战与高危活动",
-            "En": "Tiered Bosses & Raids",
-            "Ru": "Боссы и рейды"
+            "Zh": "NPC 突袭基地（5 档 15 户型）",
+            "En": "NPC Raidable Bases (5 Tiers)",
+            "Ru": "Базы NPC для рейда (5 уровней)"
           },
           "Summary": {
-            "Zh": "备齐枪药后挑战高回报项目；除油井外均按开火或召唤锁队保护。",
-            "En": "Gear up for big payouts; all challenges lock loot to your team.",
-            "Ru": "Событие закрепляется за командой при вызове, покупке, попадании или активации карты."
+            "Zh": "想抄家又不想伤害真实玩家？来拆 NPC 的豪宅吧。",
+            "En": "All the fun of raiding with zero griefing. Blow into 15 distinct NPC fortresses.",
+            "Ru": "Весь азарт рейдов без вреда игрокам: штурмуйте 15 разных крепостей NPC."
+          },
+          "QuickBar": {
+            "Zh": "私人购买：/buyraid easy | normal | hard | expert | nightmare",
+            "En": "Private base: /buyraid easy | normal | hard | expert | nightmare",
+            "Ru": "Личная база: /buyraid easy | normal | hard | expert | nightmare"
           },
           "Blocks": [
             {
               "Heading": {
-                "Zh": "召唤武直与坦克",
-                "En": "Summoned Heli & Bradley",
-                "Ru": "Вызов вертолёта и Брэдли"
+                "Zh": "从简单到噩梦共 5 档难度",
+                "En": "Five Difficulty Tiers From Easy to Nightmare",
+                "Ru": "Пять уровней сложности"
               },
               "Body": {
-                "Zh": "/shop 买四档武直烟（50-250 币，冷却 1 分，掉 4-16 箱）或坦克烟（60-180 币，冷却 15 分，掉 4-13 箱 + 守卫）。\n邻居与路人全程免疫，击毁立即灭火锁队 30 分钟；掉油井卡与催化剂。",
-                "En": "Buy 4-tier Heli Signals (50-250c, 1m CD, 4-16 crates) or Tank Signals (60-180c, 15m CD, 4-13 crates + guards) in /shop.\nNeighbors stay safe; wrecks cool instantly with 30m team lock and card/catalyst drops.",
-                "Ru": "В /shop есть сигналы 4 уровней. Вертолёт: 50–250 Котокоинов, КД 1 мин, 4–16 ящиков. Брэдли: 60–180 Котокоинов, КД 15 мин, 4–13 ящиков и охрана.\nСоседи и прохожие в безопасности. Огонь гаснет сразу. На 30 мин лут закреплён за командой. Могут выпасть карты и нейрокатализатор."
+                "Zh": "地图上按颜色标出 5 档基地：绿（简单）、黄（普通）、红（困难）、紫（专家）、暗红（噩梦），共 15 种不同户型。新手先带少量炸药从绿色练手。",
+                "En": "Bases are color-coded on the map: green (Easy), yellow (Normal), red (Hard), purple (Expert), and dark red (Nightmare) across 15 layouts. Start with green to warm up.",
+                "Ru": "На карте базы отмечены цветом: зелёный (лёгкая), жёлтый (обычная), красный (сложная), фиолетовый (эксперт) и тёмно-красный (кошмар). Новичкам лучше начать с зелёной."
               }
             },
             {
               "Heading": {
-                "Zh": "私人突袭基地",
-                "En": "Private Raid Bases",
-                "Ru": "Личный рейд на базу NPC"
+                "Zh": "公共免费打，也能买私人独享",
+                "En": "Free Public Spawns or Private Buy-Ins",
+                "Ru": "Бесплатные на карте или личные под заказ"
               },
               "Body": {
-                "Zh": "聊天输入 /buyraid easy|normal|hard 购买专享基地（50 / 150 / 350 猫币，冷却 15 分钟），即刻锁队 60 分钟。\n稳出 C4、火箭弹、爆炸 5.56 等成套爆破物资。",
-                "En": "Buy a private base with /buyraid easy|normal|hard (50 / 150 / 350 Cat Coins, 15m CD) for an instant 60m team lock.\nGuaranteed C4, rockets, and explo 5.56 payout.",
-                "Ru": "Введите /buyraid easy|normal|hard (50/150/350 Котокоинов, КД 15 мин). База сразу закрепляется за командой на 60 мин.\nГарантированы C4 и ракеты, а на обычном и сложном уровнях — ещё и разрывные патроны 5,56 мм."
+                "Zh": "地图常驻免费公共基地，打响第一枪立刻锁定给你的队伍，外人进圈会被自动弹开。不想等刷新可以直接输 /buyraid 买一座专享基地。",
+                "En": "Free public bases stay active on the map and lock to your team on the first hit, bouncing outsiders away. Or run /buyraid to spawn a private base instantly.",
+                "Ru": "Бесплатные базы закрепляются за командой с первого удара, а посторонних выталкивает из зоны. Хотите свою сразу — вызовите через /buyraid."
               }
             },
             {
               "Heading": {
-                "Zh": "四档油井增援",
-                "En": "Oil Rig Waves",
-                "Ru": "Волны на нефтевышках"
+                "Zh": "高阶警告与丰厚回报",
+                "En": "High-Tier Defenses and Guaranteed Explosives",
+                "Ru": "Опасная охрана и богатый лут"
               },
               "Body": {
-                "Zh": "带油井卡去小/大油井红卡门刷卡，激活主箱后每分钟 CH47 投重装（小 3-6 波 / 3-9 箱，大 4-7 波 / 5-11 箱），投完即解锁全部箱子。\n简单卡出纪念碑绿军箱（15%）、大铁球与低档武直坦克；油井箱 20% 升档出高阶卡。",
-                "En": "Swipe a Rig Card at Small/Large Oil Rig's red door: CH47 drops heavies every 60s (Small 3-9 crates; Large 5-11) and unlocks all crates after the final wave.\nEasy cards drop from monument military crates (15%), Dome & lower bosses; rig crates roll 20% to upgrade a tier.",
-                "Ru": "Карта откроет красную дверь. За 20 мин начните взлом главного ящика. Тяжёлые учёные на CH47 — раз в минуту. Волны/ящики: малая 3–6/3–9, большая 4–7/5–11. Лут после последней высадки.\nЛёгкие карты: военные ящики и Сфера (15%), боссы 1–2-го уровня (4%). На вышке — 20% на карту уровнем выше, вплоть до элитной."
+                "Zh": "每座基地都稳出成套 C4、火箭弹、爆炸 5.56 和大量零件，高档基地还掉顶级枪械和柴油。注意：困难及以上屋顶装有防空导弹，开小飞机过去请当心。",
+                "En": "Every base pays out C4, rockets, explo 5.56, and components, with endgame weapons and diesel in upper tiers. Watch out: Hard, Expert, and Nightmare roofs have SAM sites.",
+                "Ru": "Внутри гарантированно лежит взрывчатка (C4, ракеты, разрывные 5.56) и детали, а в старших базах — редкое оружие и дизель. Осторожно: начиная со сложной, на крышах стоят ПВО."
+              }
+            }
+          ]
+        },
+        {
+          "Id": "summon-bosses",
+          "Layout": "detail",
+          "ParentPage": "combat-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "召唤武直与坦克",
+            "En": "Summonable Patrol Heli and Bradley",
+            "Ru": "Вызов вертолёта и Брэдли"
+          },
+          "Summary": {
+            "Zh": "不用全图蹲刷新，买颗信号烟直接在家附近开打。",
+            "En": "Skip camping map spawns. Throw a signal flare and fight on your own schedule.",
+            "Ru": "Не ждите респавн на карте: купите сигнал и вызывайте босса когда удобно."
+          },
+          "QuickBar": {
+            "Zh": "门票：/shop 购买四档武直烟或坦克烟  |  查询：/heli 或 /tank",
+            "En": "Buy signals in /shop  |  Check status with /heli or /tank",
+            "Ru": "Сигналы в /shop  |  Статус и КД: /heli и /tank"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "四档难度自由选，丰俭由人",
+                "En": "Four Tiers for Every Gear Level",
+                "Ru": "Четыре уровня под любую экипировку"
+              },
+              "Body": {
+                "Zh": "商店里卖简单、普通、困难、精英四档武直烟和坦克烟。武直冷却很短，适合连刷；坦克附带重装守卫，掉落箱数极多。",
+                "En": "Buy Easy, Normal, Hard, or Elite Heli and Tank signals in /shop. Helis have a short cooldown for fast farming; Tanks bring heavy guards and pile up huge crate counts.",
+                "Ru": "В магазине есть лёгкие, обычные, сложные и элитные сигналы. Вертолёты удобно фармить подряд, а танки приходят с охраной и дают много ящиков."
               }
             },
             {
               "Heading": {
-                "Zh": "装甲车队与装甲列车（高危）",
-                "En": "Convoy & Armored Train (High Threat)",
-                "Ru": "Бронеконвой и бронепоезд"
+                "Zh": "不炸邻居，不抢箱子",
+                "En": "Safe for Neighbors and Team-Locked",
+                "Ru": "Безопасно для соседей и защита лута"
               },
               "Body": {
-                "Zh": "每 60-90 分钟沿主路/铁路刷新重装或地狱编组（1-2 坦克 + 1-2 武直 + 重装海）；手打命中认领，离战区 5 分钟释出但保留击杀进度。\n车队带 4-6 主箱 + 车顶军箱；列车带必拆炮塔，但重装/地狱主箱增至 5 / 7 箱且卡烟掉率更高。",
-                "En": "Heavy/Hell convoys & trains patrol every 60-90m (1-2 tanks, 1-2 helis & heavy squads). Manual hit claims; leaving for 5m releases it while keeping kill progress.\nConvoys drop 4-6 crates + roof loot; Trains add turrets but award 5/7 crates and higher card/signal odds.",
-                "Ru": "Тяжёлый или адский рейс раз в 60–90 мин: 1–2 Брэдли, 1–2 вертолёта и тяжёлые учёные. Захват — первым попаданием. Вся команда ушла на 5 мин — событие свободно, прогресс сохранён.\nКонвой: 4–6 ящиков и лут на крыше. Поезд: снесите турели. 5 или 7 ящиков, выше шанс карт и сигналов."
+                "Zh": "你召的武直和坦克绝对不会伤害路人或邻居建筑。击毁后火焰会立刻熄灭，所有箱子和残骸自动锁定给你的队伍，没人能顺手牵羊。",
+                "En": "Your summoned boss never harms bystanders or neighbor bases. Once destroyed, fire extinguishes immediately and every crate and wreck locks to your team.",
+                "Ru": "Вызванный босс не трогает прохожих и чужие дома. После победы огонь сразу тухнет, а ящики и обломки закрепляются за вашей командой."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "核心掉落与反悔机制",
+                "En": "Key Drops and Tank Commands",
+                "Ru": "Редкий лут и отмена боя"
+              },
+              "Body": {
+                "Zh": "除了海量军火和零件，武直和坦克还是油井卡、神经催化剂和 M249 的重要来源。打坦克万一卡住，可以用 /tank leave 放弃或 /tank refund 领退回的烟。",
+                "En": "Beyond weapons and parts, bosses drop Oil Rig Cards, catalysts, and M249s. If a tank fight goes sideways, use /tank leave to abort or /tank refund to claim refunded flares.",
+                "Ru": "Помимо оружия, с боссов падают карты нефтевышек, катализаторы и M249. Если бой с танком пошёл не так, используйте /tank leave или /tank refund."
+              }
+            }
+          ]
+        },
+        {
+          "Id": "oil-rig",
+          "Layout": "detail",
+          "ParentPage": "combat-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "四档油井增援",
+            "En": "4-Tier Oil Rig Waves",
+            "Ru": "Штурм нефтевышек (4 уровня)"
+          },
+          "Summary": {
+            "Zh": "带卡刷门、迎战 CH47 重装海，打完直接开一地箱子。",
+            "En": "Swipe a Rig Card, survive incoming CH47 waves, and unlock a deck full of crates.",
+            "Ru": "Активируйте карту вышки, отбейте волны тяжёлых учёных и заберите сразу несколько ящиков."
+          },
+          "QuickBar": {
+            "Zh": "用法：带油井卡刷小/大油井红卡门  |  查询与退卡：/oilrig 和 /oilrig claim",
+            "En": "Swipe at Small/Large Oil Rig red door  |  Status/refund: /oilrig and /oilrig claim",
+            "Ru": "Проведите картой у красной двери вышки  |  Статус и возврат: /oilrig и /oilrig claim"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "油井卡去哪打",
+                "En": "How to Get Oil Rig Cards",
+                "Ru": "Где добыть карты нефтевышек"
+              },
+              "Body": {
+                "Zh": "商店不卖油井卡，只能靠打。简单卡出在纪念碑绿色军箱、大铁球和低档武直坦克里；打完低档油井有概率在箱子里开出更高一档的油井卡。",
+                "En": "Rig Cards cannot be bought. Easy cards drop from monument military crates, Dome, and lower-tier bosses; clearing a rig rolls higher-tier cards inside the reward crates.",
+                "Ru": "Карты не продаются в магазине. Лёгкие падают в военных ящиках монументов, на Сфере и с боссов, а более редкие выпадают прямо на самих нефтевышках."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "怎么开打与领奖",
+                "En": "How the Event Plays Out",
+                "Ru": "Как проходит штурм"
+              },
+              "Body": {
+                "Zh": "拿着油井卡去小油井或大油井的红卡门刷卡，随后去激活主密码箱。接下来运输机会按波次空投重装科学家，只要全部打完，主箱和所有额外箱子立刻解锁。",
+                "En": "Swipe your Rig Card at the red card door on Small or Large Oil Rig, then start the main crate. CH47 drops waves of Heavy Scientists; clear them all to unlock every crate immediately.",
+                "Ru": "Откройте красную дверь картой вышки и запустите главный ящик. Прилетят волны тяжёлых учёных на CH47 — после зачистки все ящики сразу откроются."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "安全撤退与多余卡处理",
+                "En": "Safe Refunds and Selling Spare Cards",
+                "Ru": "Возврат карт и продажа лишних"
+              },
+              "Body": {
+                "Zh": "如果开卡后发生意外中断，系统退还的卡可以通过 /oilrig claim 领回。用不完的油井卡也可以卖给 /shop 换猫币。",
+                "En": "If a run is cancelled due to server maintenance, claim refunded cards with /oilrig claim. Extra cards can also be sold in /shop for Cat Coins.",
+                "Ru": "Если событие прервалось по техническим причинам, карту можно вернуть командой /oilrig claim. Лишние карты также покупает /shop."
+              }
+            }
+          ]
+        },
+        {
+          "Id": "convoy-train",
+          "Layout": "detail",
+          "ParentPage": "combat-index",
+          "RequiredPlugin": "",
+          "OxideGroup": "",
+          "Visible": true,
+          "Title": {
+            "Zh": "装甲车队与装甲列车（高危）",
+            "En": "Armored Convoy and Train (High Threat)",
+            "Ru": "Бронеконвой и бронепоезд (высокий риск)"
+          },
+          "Summary": {
+            "Zh": "备齐神药和好枪再上，这是全岛火力最猛的两道硬菜。",
+            "En": "Bring your best pills and rifles. These are the toughest mobile events on the island.",
+            "Ru": "Берите лучшие препараты и оружие: это самые опасные мобильные события острова."
+          },
+          "QuickBar": {
+            "Zh": "认领方式：看地图标记，亲手开火命中即可锁定给你的队伍",
+            "En": "Follow the map marker and land a manual hit to claim the event for your team",
+            "Ru": "Следите за меткой на карте и сделайте первое попадание, чтобы закрепить событие за командой"
+          },
+          "Blocks": [
+            {
+              "Heading": {
+                "Zh": "装甲车队（环岛公路）",
+                "En": "Armored Convoy (Main Roads)",
+                "Ru": "Бронеконвой (главные дороги)"
+              },
+              "Body": {
+                "Zh": "定时沿着环岛公路巡逻，带坦克、护航武直和满车重装守卫。击毁全部威胁后车上的密码箱和车顶军箱都会解锁，全队独享。",
+                "En": "Patrols the ring road with tanks, escort helis, and heavy squads. Clear every threat to unlock the main locked crates and roof military crates for your team.",
+                "Ru": "Патрулирует кольцевую дорогу с танками, вертолётами и отрядом охраны. Уничтожьте все цели, чтобы открыть главные и военные ящики."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "装甲列车（地表铁路）",
+                "En": "Armored Train (Surface Railway)",
+                "Ru": "Бронепоезд (наземные рельсы)"
+              },
+              "Body": {
+                "Zh": "沿着地表铁轨开动的移动堡垒，除了坦克、武直和重装守卫，车厢上还架着必须拆掉的自动炮塔。难度更高，但主箱数量和油井卡、信号烟掉率也更肥。",
+                "En": "A rolling fortress on the surface rails carrying tanks, escort helis, heavy guards, and deck turrets you must destroy. Harder than Convoy, with more crates and better card and signal drops.",
+                "Ru": "Подвижная крепость на рельсах с танками, вертолётами, охраной и автотурелями на вагонах. Сложнее конвоя, но ящиков больше и выше шанс карт и сигналов."
+              }
+            },
+            {
+              "Heading": {
+                "Zh": "脱战规则小提示",
+                "En": "Disengage Tip",
+                "Ru": "Правило выхода из боя"
+              },
+              "Body": {
+                "Zh": "必须由玩家本人开火认领（单靠家门口炮塔不算）。如果整队离开战区超过 5 分钟，活动会重新开放给其他玩家接手，但之前打掉的怪不会复活。",
+                "En": "A player must land a manual shot to claim it. If your whole team leaves the fight zone for 5 minutes, the event opens up for others while keeping your kill progress.",
+                "Ru": "Для захвата нужен выстрел самого игрока. Если вся команда уйдёт из зоны боя на 5 минут, событие откроется другим, но убитые враги не возродятся."
               }
             }
           ]
@@ -252,233 +1278,147 @@
       ]
     },
     {
-      "Id": "progression",
+      "Id": "info-rules",
       "OxideGroup": "",
       "Visible": true,
       "Title": {
-        "Zh": "特色变强",
-        "En": "Upgrades",
-        "Ru": "Прокачка"
+        "Zh": "命令与规则",
+        "En": "Commands & Rules",
+        "Ru": "Команды и правила"
       },
       "Pages": [
         {
-          "Id": "core-systems",
+          "Id": "commands",
+          "Layout": "detail",
+          "ParentPage": "",
           "RequiredPlugin": "",
           "OxideGroup": "",
           "Visible": true,
           "Title": {
-            "Zh": "五大核心成长系统",
-            "En": "Five Core Upgrade Systems",
-            "Ru": "5 систем развития"
+            "Zh": "常用命令速查",
+            "En": "Useful Commands",
+            "Ru": "Полезные команды"
           },
           "Summary": {
-            "Zh": "攒下猫币和战利品后，在这里把专长、火力、生存和产能拉满。",
-            "En": "Turn Cat Coins and loot into permanent perks, firepower, survival, and output.",
-            "Ru": "Тратьте Котокоины и добычу на навыки, снаряжение и производство."
+            "Zh": "大部分功能直接在 /menu 里点就行，这里只留真会手敲的命令。",
+            "En": "Most features are one click away in /menu. Here are the handy chat shortcuts.",
+            "Ru": "Почти всё открывается в /menu, а здесь собраны удобные команды для чата."
           },
           "Blocks": [
             {
               "Heading": {
-                "Zh": "跨档经验与三大部技能树（/xp · /st）",
-                "En": "Cross-Wipe XP & Skill Tree (/xp · /st)",
-                "Ru": "Опыт и дерево навыков · /xp · /st"
+                "Zh": "出行、传送与小飞机",
+                "En": "Travel and Minicopter",
+                "Ru": "Телепорты и транспорт"
               },
               "Body": {
-                "Zh": "等级与总技能点跨档永久保留（满级 Lv.60 共 90 点，可点满 18 项技能），每次清档自动免费退点重配。\n砍树挖矿、敲桶开箱、野外狩猎与打活动给经验；种田走卖菜赚猫币 -> /xp 每日 1:1 补缴。死亡仅扣本级 10%（永不降级），亚硝酸钠与碎玻璃免扣。",
-                "En": "Rank & total Skill Points persist across wipes (Lv.60 = 90 SP, maxes all 18 skills) with free auto-respec every wipe.\nEarn XP from gathering, barrels, crates, hunting & events; convert farming coins 1:1 in /xp. Death only trims 10% of current-level XP (Sodium Nitrite & Broken Glass exempt).",
-                "Ru": "При вайпе уровень сохраняется, очки навыков возвращаются бесплатно. На 60-м уровне 90 очков хватит на все 18 навыков.\nОпыт дают добыча, бочки, ящики, охота и события. Продайте урожай. В /xp обмен Котокоинов на опыт 1:1 (до 2 000 в день). Смерть отнимает до 10% шкалы без потери уровня. Нитрит натрия и битое стекло — без штрафа."
+                "Zh": "/sethome 名字，/home 名字，/listhomes，/removehome 名字\n/tpr 玩家 请求互传，/tpa 同意，/tpc 取消，/tpb 返回原位\n/outpost 前哨站，/bandit 强盗营地，/mini 召回小飞机（/mini time 秒数）",
+                "En": "/sethome <name>, /home <name>, /listhomes, /removehome <name>\n/tpr <player> request, /tpa accept, /tpc cancel, /tpb return\n/outpost, /bandit, /mini summon or stow (/mini time <sec>)",
+                "Ru": "/sethome <имя>, /home <имя>, /listhomes, /removehome <имя>\n/tpr <игрок>, /tpa принять, /tpc отмена, /tpb назад\n/outpost, /bandit, /mini миникоптер (/mini time <сек>)"
               }
             },
             {
               "Heading": {
-                "Zh": "吃枣药丸（调制台左上角）",
-                "En": "Doom Pills · Chemical Bliss (Mixing Table)",
-                "Ru": "«Химический рай · Дело — табак»"
+                "Zh": "背包、拆建与种田",
+                "En": "Bags, Building and Farming",
+                "Ru": "Рюкзак, стройка и ферма"
               },
               "Body": {
-                "Zh": "打开调制台或烹饪台点左上角直合，无需蓝图。种田出药基、挖矿出药粉、剥皮杀鱼出浓缩物，搓“猫爪采集器”零伤采活体心脏。\n代表药：蓝丸最高 1 万血 · 华子瞬回 · 502 胶水护枪修枪 · LSD 单方面天亮 · 液态氧潜水 · 蒙汗药免睡袋冷却。",
-                "En": "Open any Mixing/Cooking Table and click top-left—no blueprints needed. Farm, mine, skin/fish for mats; craft a Cat Claw Harvester for zero-harm live heart extraction.\nHighlights: Blue Pills (up to 10k HP), Top-Shelf Smokes (burst heal), 502 Glue (weapon care/repair), LSD (personal daylight), Liquid O2 (diving), Knockout Drops (skip bag CD).",
-                "Ru": "Стол смешивания или готовки, кнопка слева вверху, без чертежей. Ферма — основа, руда — порошок, разделка — концентрат. Коготь-экстрактор берёт живые сердца без урона.\nСиние пилюли — до 10 000 HP, сигареты «Хуацзы» лечат. Клей 502 бережёт и чинит оружие. ЛСД — личный день, жидкий кислород — дайвинг, снотворное — без КД спальников."
+                "Zh": "/kit 领新手和建家包，/backpack 打开大背包，/sortinv 整理主背包，/qs 快捷存取\n/remove 拆除自家建筑，/plink 整层种田，/paura 自动种植光环",
+                "En": "/kit starter packs, /backpack virtual bag, /sortinv tidy bag, /qs QuickSort\n/remove demolish your own pieces, /plink floor-wide farm, /paura auto-farm aura",
+                "Ru": "/kit наборы, /backpack рюкзак, /sortinv сортировка, /qs быстрый перенос\n/remove снос своих стен, /plink ферма этажом, /paura автопосадка"
               }
             },
             {
               "Heading": {
-                "Zh": "M249 锻造（三级工作台）",
-                "En": "M249 Forge (Lv3 Workbench)",
-                "Ru": "Ковка M249 · Верстак 3-го уровня"
+                "Zh": "菜单、经济与成长",
+                "En": "Menu, Economy and Progression",
+                "Ru": "Меню, экономика и прокачка"
               },
               "Body": {
-                "Zh": "站在三级工作台 3 米内，打开科技树点“武器合成”。共 10 档（2x 至 20x），100% 成功无爆枪，升级免费修满主枪。\n倍率跟枪走（塞进自动炮塔同样生效），可借队友和死亡保物；升级枪禁卖、禁分解，随清档重置。",
-                "En": "Stand within 3m of a Lv3 Workbench and click Weapon Forge in the tech tree. 10 guaranteed tiers (2x to 20x), no RNG, full repair on upgrade.\nMultipliers stay on the gun (and work in auto turrets); cannot be sold/recycled; resets on wipe.",
-                "Ru": "В радиусе 3 м от верстака 3-го уровня откройте дерево технологий и нажмите «Ковка оружия». 10 ступеней от ×2 до ×20, успех 100%, полный ремонт бесплатно.\nБонус остаётся у M249 даже в турели или у товарища. После смерти оружие сохранится. Продать в /shop или переработать нельзя. Сброс при вайпе."
+                "Zh": "/menu 总菜单，/shop 商店，/clearbag 一键清包，/balance 查余额，/order 农业订单\n/daily 签到抽奖，/xp 经验档案，/st 技能树，/vip 零氪特权（/rec /rep /light）",
+                "En": "/menu hub, /shop store, /clearbag quick-sell, /balance wallet, /order farm orders\n/daily check-in, /xp rank, /st skills, /vip perks (/rec, /rep, /light)",
+                "Ru": "/menu терминал, /shop магазин, /clearbag продать хлам, /balance баланс, /order заказы\n/daily отметки, /xp опыт, /st навыки, /vip привилегии (/rec, /rep, /light)"
               }
             },
             {
               "Heading": {
-                "Zh": "多倍炉具、种田与特权执照局（/vip）",
-                "En": "Furnaces, Farm & Privilege Shop (/vip)",
-                "Ru": "Печи, ферма и привилегии · /vip"
+                "Zh": "活动查询、跳夜与小彩蛋",
+                "En": "Events, Day Vote and Fun Extras",
+                "Ru": "События, пропуск ночи и пасхалки"
               },
               "Body": {
-                "Zh": "熔炉/炼油机侧栏可升至 10x 速度与 1.5x 产出（拆留等级）；/plink 整层种田，/shop 买 800 币实体分解机。\n/vip 用纯猫币租用本档或永久买断火箭筒多连发、随身分解/修理、秒搓、载具免油、2/3 页背包、全屋工作台、非植物家装免电照明与尊贵爵位。",
-                "En": "Upgrade Furnaces & Refineries up to 10x speed / 1.5x yield; /plink links planters; buy a 800c Recycler in /shop.\nSpend Cat Coins in /vip for wipe rentals or permanent buyouts: multi-shot rockets, /rec, /rep, instant craft, zero-fuel vehicles, 2/3-page bags, building workbench, decor lighting & titles.",
-                "Ru": "Печи и НПЗ: скорость до ×10, выход до ×1,5. Перенос сохраняет уровень. /plink — грядки на этаже. В /shop переработчик за 800 Котокоинов.\n/vip до вайпа или навсегда: залп ракет, /rec, /rep, мгновенный крафт, транспорт без топлива, рюкзак на 2–3 страницы, верстак на весь дом, декоративный свет без питания. Титулы — навсегда."
+                "Zh": "/buyraid 买私人突袭基地，/heli 查武直，/tank 查坦克，/oilrig 查油井\n/vt 投票跳夜，/stats 排行榜与在线时长，/guessclaim 补领猜数奖\n/quote 园区语录，/neofetch，/uptime，/sudo 机房彩蛋",
+                "En": "/buyraid private raids, /heli, /tank, /oilrig event status\n/vt vote day, /stats leaderboard and playtime, /guessclaim draw loot\n/quote facility motto, /neofetch, /uptime, /sudo geek extras",
+                "Ru": "/buyraid личный рейд, /heli, /tank, /oilrig статус событий\n/vt пропустить ночь, /stats рейтинг и время, /guessclaim приз викторины\n/quote цитата, /neofetch, /uptime, /sudo пасхалки"
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "Id": "commands",
-      "OxideGroup": "",
-      "Visible": true,
-      "Title": {
-        "Zh": "命令速查",
-        "En": "Commands",
-        "Ru": "Команды"
-      },
-      "Pages": [
-        {
-          "Id": "all-commands",
-          "RequiredPlugin": "",
-          "OxideGroup": "",
-          "Visible": true,
-          "Title": {
-            "Zh": "全服常用命令一页通",
-            "En": "Command Quick Reference",
-            "Ru": "Все полезные команды"
-          },
-          "Summary": {
-            "Zh": "忘了命令翻这一页就够了，大部分功能也可直接在 /menu 里点。",
-            "En": "Every useful command on one page—most are also one click away in /menu.",
-            "Ru": "Почти все эти действия доступны и в терминале /menu."
-          },
-          "Blocks": [
-            {
-              "Heading": {
-                "Zh": "出行与背包",
-                "En": "Travel & Bags",
-                "Ru": "Телепорты и рюкзаки"
-              },
-              "Body": {
-                "Zh": "/sethome 名字 · /home 名字（默认 2 家，冷却 5 分；/listhomes · /removehome 管理）\n/tpr 玩家 请求互传 · /tpa 同意 · /tpc 取消 · /tpb 返回原点\n/outpost 前哨站 · /bandit 强盗营地（默认冷却 3 分，/vip 特权全线加速）\n/mini 随时召回飞机 · /mini time 秒数 · /backpack · /sortinv · /qs",
-                "En": "/sethome <name> · /home <name> (2 homes, 5m CD; /listhomes · /removehome)\n/tpr <player> request · /tpa accept · /tpc cancel · /tpb teleport back\n/outpost · /bandit safe zones (3m CD; /vip boosts all teleports)\n/mini summon/recall · /mini time <sec> · /backpack · /sortinv · /qs",
-                "Ru": "/sethome <имя> · /home <имя> (a–z, 0–9, 2 дома, КД 5 мин) · /listhomes · /removehome\n/tpr <игрок> запрос · /tpa принять · /tpc отменить · /tpb назад\n/outpost аванпост · /bandit лагерь бандитов (КД 3 мин, ускорение в /vip)\n/mini миникоптер · /mini time <сек> · /backpack · /sortinv · /qs"
-              }
-            },
-            {
-              "Heading": {
-                "Zh": "建家、种田与清包",
-                "En": "Build, Farm & Sell",
-                "Ru": "Стройка, ферма и продажа"
-              },
-              "Body": {
-                "Zh": "打开领地柜侧栏：批量升级、免费换已拥有皮肤、批量维修\n/remove 拆除自家建筑与部署物\n/plink 整层种植联动 · /paura 近身自动种植光环\n/clearbag 战后一键清包（仅扫主背包，自动保护核心物品与药丸）",
-                "En": "Open TC side panel: batch upgrade, free owned skins, batch repair\n/remove demolish your own structures\n/plink floor-wide crop link · /paura auto-farm aura\n/clearbag quick-sell main bag (auto-protects core items & pills)",
-                "Ru": "В меню шкафа — массовое улучшение и ремонт, бесплатная смена своих скинов.\n/remove — разобрать свои постройки и предметы.\n/plink — грядки на этаже, /paura — автопосадка рядом.\n/clearbag — быстрая продажа из основного инвентаря. M249, C4 и пилюли останутся у вас."
-              }
-            },
-            {
-              "Heading": {
-                "Zh": "经济、日常与跳夜",
-                "En": "Economy, Dailies & Day Vote",
-                "Ru": "Экономика, отметки и голосование"
-              },
-              "Body": {
-                "Zh": "/menu 园区总终端（含免手续费在线转账、限时活动礼包）\n/xp 跨档经验档案 · /st 三大部技能树 · /vip 猫币特权执照局（/rec /rep /light）\n/shop 猫币商店（卖货不限额）· /balance 查余额\n/daily 签到抽奖 · /stats 12 项清档称号 · /vt 投票跳夜 · /guessclaim 补领奖品",
-                "En": "/menu main terminal (fee-free transfers & event gifts)\n/xp cross-wipe XP · /st skill tree · /vip privilege shop (/rec /rep /light)\n/shop Cat Coin shop (no sell cap) · /balance wallet\n/daily check-in · /stats wipe titles · /vt vote day · /guessclaim draw loot",
-                "Ru": "/menu — переводы без комиссии и подарки\n/xp опыт · /st навыки · /vip привилегии (/rec /rep /light)\n/shop — продажа без лимита · /balance — баланс\n/daily отметки и розыгрыши · /stats 12 званий за вайп · /vt голосование за пропуск ночи · /guessclaim забрать приз"
-              }
-            },
-            {
-              "Heading": {
-                "Zh": "挑战查询与机房彩蛋",
-                "En": "Boss Status & Terminal Fun",
-                "Ru": "Боссы и пасхалки терминала"
-              },
-              "Body": {
-                "Zh": "/buyraid easy|normal|hard 买私人突袭基地\n/heli 查武直冷却 · /tank 查坦克（/tank refund 退烟 · /tank leave 放弃）\n/oilrig 查油井进度（/oilrig claim 领退卡）\n/quote 抽园区语录 · /neofetch · /uptime · /sudo 极客终端彩蛋",
-                "En": "/buyraid easy|normal|hard buy private raid base\n/heli heli CD · /tank status (/tank refund · /tank leave)\n/oilrig rig progress (/oilrig claim refunded cards)\n/quote facility motto · /neofetch · /uptime · /sudo geek extras",
-                "Ru": "/buyraid easy|normal|hard — личный рейд\n/heli КД вертолёта · /tank статус · /tank refund забрать сигнал · /tank leave выйти\n/oilrig ход события · /oilrig claim забрать карту\n/quote девиз комплекса · /neofetch · /uptime · /sudo — пасхалки терминала"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "Id": "rules",
-      "OxideGroup": "",
-      "Visible": true,
-      "Title": {
-        "Zh": "公约与清档",
-        "En": "Rules",
-        "Ru": "Правила"
-      },
-      "Pages": [
+        },
         {
           "Id": "rules",
+          "Layout": "detail",
+          "ParentPage": "",
           "RequiredPlugin": "",
           "OxideGroup": "",
           "Visible": true,
           "Title": {
-            "Zh": "园区公约与双周清档",
-            "En": "Rules & Biweekly Wipes",
-            "Ru": "Правила и вайп раз в две недели"
+            "Zh": "园区公约与清图说明",
+            "En": "Rules and Biweekly Wipes",
+            "Ru": "Правила и вайп раз в 2 недели"
           },
           "Summary": {
-            "Zh": "管好爪子，和平发财；每两周消杀重启一次。",
-            "En": "Keep paws to yourself, get rich in peace; biweekly Facility fumigation & reset.",
-            "Ru": "Лапы держите при себе, богатейте мирно. Раз в две недели комплекс проходит санитарную обработку."
+            "Zh": "管好爪子，和平发财；每两周换一张新地图。",
+            "En": "Keep paws off others' loot. Fresh map every two weeks while your core progress stays.",
+            "Ru": "Уважайте соседей и играйте честно. Новая карта каждые 2 недели, главный прогресс остаётся."
           },
           "Blocks": [
             {
               "Heading": {
-                "Zh": "PVE 保护",
-                "En": "PvE Rules",
-                "Ru": "Правила PvE"
+                "Zh": "和平 PVE 底线",
+                "En": "Peaceful PvE Rules",
+                "Ru": "Правила мирного PvE"
               },
               "Body": {
-                "Zh": "无玩家互伤，不抄家，禁拿他人箱子、炉具、作物或分解机。\n路障与陷阱照样扎人；发现保护漏洞请报前台，卡 Bug 获利一律请出园区。",
-                "En": "No PvP, no raiding, no stealing from chests, furnaces, crops, or recyclers.\nBarricades and traps still hurt. Report protection bugs to the front desk—exploiters will be politely escorted off Facility premises.",
-                "Ru": "PvP и рейды на игроков запрещены. Не берите чужие вещи из ящиков, печей и переработчиков. Не трогайте чужой урожай.\nБаррикады и ловушки по-прежнему опасны. Нашли брешь в защите — сообщите администрации. За использование бреши в корыстных целях — выселение из комплекса."
+                "Zh": "禁止伤害其他玩家，禁止抄家，禁止拿走别人家的箱子、熔炉、作物或分解机。别人锁队的活动箱子和残骸请别凑热闹；路障和陷阱照样扎人，走路请看脚下。",
+                "En": "No PvP, no player raiding, and no stealing from others' chests, furnaces, crops, recyclers, or team-locked event loot. Barricades and traps still hurt, so watch your step.",
+                "Ru": "Без PvP, рейдов на игроков и кражи чужих вещей, урожая или лута с чужих ивентов. Баррикады и ловушки по-прежнему наносят урон."
               }
             },
             {
               "Heading": {
-                "Zh": "死亡与战利品归属",
-                "En": "Death & Loot Locks",
-                "Ru": "Смерть и право на добычу"
+                "Zh": "反作弊与公共秩序",
+                "En": "Fair Play and Order",
+                "Ru": "Честная игра и порядок"
               },
               "Body": {
-                "Zh": "死亡不掉装：经评估，您身上的装备比您本人更难补货。\n活动箱子、尸体与武直残骸均锁队保护——非本队归属，请管好爪子。",
-                "En": "Keep gear on death — per audit, your loadout is harder to replace than you are.\nEvent crates, corpses, and wrecks lock to the claiming team. Keep paws off.",
-                "Ru": "После смерти вещи остаются у вас. По заключению комиссии, снаряжение заменить труднее, чем вас.\nНа командных событиях ящики, тела и обломки вертолётов закреплены за командой. Не ваше — лапы прочь."
+                "Zh": "放宽 EAC 是为了照顾 Linux 和 Steam Deck 玩家，不是给外挂开后门。开挂、用宏脚本或恶意卡 Bug 获利一律永封。请勿恶意堵路、封锁纪念碑或长期占坑挂机。",
+                "En": "Relaxed EAC is for Linux and Steam Deck players, never for cheaters. Hacks, macros, or exploiting bugs mean an instant permaban. Do not block roads, monuments, or AFK-camp events.",
+                "Ru": "Вход без EAC сделан для игроков на Linux и Steam Deck, а не для читеров. За читы, макросы и багоюз — мгновенный пермабан. Не перекрывайте дороги и монументы."
               }
             },
             {
               "Heading": {
-                "Zh": "公平与行为底线",
-                "En": "Fair Play",
-                "Ru": "Честная игра"
+                "Zh": "双周清图永久保留什么",
+                "En": "What Persists Forever Across Wipes",
+                "Ru": "Что сохраняется навсегда после вайпа"
               },
               "Body": {
-                "Zh": "关 EAC 是为了给 Linux / Proton 留条活路，不是给外挂开后门——开挂或宏脚本抓到直接永封。\n别恶意堵路、封纪念碑或长期占坑挂机。",
-                "En": "EAC is off for Linux & Proton players, not as a welcome mat for cheaters — hacks or scripts mean an instant permaban.\nDon't wall off roads, block monuments, or AFK-camp event zones.",
-                "Ru": "EAC отключён ради игроков на Linux и Proton, а не как чёрный ход для читеров. За читы, макросы и скрипты — немедленный вечный бан.\nНе перекрывайте дороги и доступ к монументам. Не занимайте надолго место на событии, пока вы АФК."
+                "Zh": "所有已学蓝图、跨档等级与全部技能点（清图自动免费洗点）、/vip 永久买断的特权与爵位、每日累计签到、抽奖券、待领奖品、总在线时长与近 12 档冠军荣誉永久保留。",
+                "En": "All learned blueprints, Rank and Skill Points (auto-refunded for free), permanent /vip buyouts and titles, daily check-in progress, draw tickets, unclaimed rewards, total playtime, and hall of fame stay forever.",
+                "Ru": "Все изученные чертежи, уровень и очки навыков (с бесплатным сбросом), вечные покупки /vip и титулы, прогресс отметок, билеты, очередь наград, общее время и зал славы."
               }
             },
             {
               "Heading": {
-                "Zh": "双周清档与留档",
-                "En": "Biweekly Wipes",
-                "Ru": "Что переживёт вайп"
+                "Zh": "双周清图例行重置什么",
+                "En": "What Resets Every Two Weeks",
+                "Ru": "Что сбрасывается каждые 2 недели"
               },
               "Body": {
-                "Zh": "富裕部每两周例行物理格式化全岛：建筑、装备、猫币、升级枪、炉具与本档特权归零（真理部提示：上个档期从未存在过）。\n蓝图、等级与技能点（清档退点）、/vip 永久特权与爵位、累计打卡、抽奖券、待领配给、在线时长与近 12 档冠军永久留档。",
-                "En": "Every two weeks, Ministry of Plenty physically formats the island: map, bases, coins, forged guns, furnaces & wipe perks (MiniTrue reminder: last wipe never existed).\nBlueprints, Rank & Skill Points (auto-refunded), permanent /vip perks & titles, check-ins, tickets, unclaimed rations, playtime & 12-wipe hall of fame persist.",
-                "Ru": "Раз в две недели Министерство изобилия форматирует остров: базы, лут, Котокоины, печи, M249 и привилегии на вайп обнуляются (Минправды: прошлого вайпа не было).\nОстаются чертежи, уровень, очки навыков (возврат), постоянные /vip и титулы, отметки, билеты, пайки к выдаче, время в игре и архив за 12 вайпов."
+                "Zh": "地图种子、房子建筑、背包与箱内物品、猫币余额、锻造 M249、熔炉等级以及仅单档租用的 /vip 特权会随新图重置。真理部温馨提示：上个档期从未存在过。",
+                "En": "The map, bases, inventory and chests, Cat Coin balance, forged M249s, furnace levels, and single-wipe /vip rentals reset every two weeks. Truth reminder: last wipe never existed.",
+                "Ru": "Карта, постройки, инвентарь, баланс Котокоинов, кованые M249, уровни печей и арендованные на один вайп привилегии /vip. Напоминание: прошлого вайпа не существовало."
               }
             }
           ]
