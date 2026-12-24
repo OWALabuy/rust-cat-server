@@ -1526,6 +1526,73 @@ namespace Oxide.Plugins
             }
         }
 
+        [HookMethod("AwardWeightedEventXp")]
+        public void AwardWeightedEventXp(string eventKey, Dictionary<ulong, float> weights, bool isPaidChallenge)
+        {
+            if (!ready || !settings.Enabled || string.IsNullOrWhiteSpace(eventKey) || weights == null || weights.Count == 0)
+            {
+                return;
+            }
+
+            if (!eventXpMap.TryGetValue(eventKey.Trim(), out EventXpRule rule) || rule == null || rule.SoloXp <= 0)
+            {
+                return;
+            }
+
+            var valid = new List<KeyValuePair<ulong, float>>();
+            float totalWeight = 0f;
+            foreach (var kv in weights)
+            {
+                if (!kv.Key.IsSteamId() || kv.Value <= 0f || float.IsNaN(kv.Value) || float.IsInfinity(kv.Value))
+                    continue;
+                valid.Add(kv);
+                totalWeight += kv.Value;
+            }
+            if (valid.Count == 0 || totalWeight <= 0f) return;
+
+            float pool = valid.Count == 1
+                ? Mathf.Clamp(rule.SoloXp, Math.Max(1, rule.MinPerPlayer), Math.Max(rule.SoloXp, rule.MaxPerPlayer))
+                : rule.SoloXp * Mathf.Max(1f, rule.TeamPoolScale);
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            double windowSeconds = settings.PaidChallengeWindowMinutes * 60.0;
+
+            for (int i = 0; i < valid.Count; i++)
+            {
+                ulong uid = valid[i].Key;
+                float share = valid.Count == 1 ? 1f : valid[i].Value / totalWeight;
+                int baseXp = Math.Max(1, Mathf.RoundToInt(pool * share));
+
+                float mult = 1f;
+                if (isPaidChallenge && windowSeconds > 0.0)
+                {
+                    if (!paidChallengeHistory.TryGetValue(uid, out List<double> hist))
+                    {
+                        hist = new List<double>();
+                        paidChallengeHistory[uid] = hist;
+                    }
+                    hist.RemoveAll(ts => now - ts > windowSeconds);
+                    int idx = Math.Min(hist.Count, settings.PaidChallengeDiminishMultipliers.Count - 1);
+                    mult = Mathf.Clamp(settings.PaidChallengeDiminishMultipliers[idx], 0.1f, 1f);
+                    hist.Add(now);
+                }
+
+                int finalXp = Math.Max(1, Mathf.RoundToInt(baseXp * mult));
+                int granted = GrantXpInternal(uid, finalXp, "event:" + eventKey);
+                if (granted > 0)
+                {
+                    BasePlayer online = BasePlayer.FindByID(uid);
+                    if (online != null && online.IsConnected)
+                    {
+                        string suffix = mult < 0.99f
+                            ? Msg(online, "EventDiminished", Mathf.RoundToInt(mult * 100f))
+                            : string.Empty;
+                        SendReply(online, Msg(online, "EventXp", granted, suffix));
+                    }
+                }
+            }
+        }
+
         private static void ExtractSteamIds(object raw, HashSet<ulong> seen, List<ulong> output)
         {
             if (raw is ulong singleId)

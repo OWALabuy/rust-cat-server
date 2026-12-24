@@ -250,6 +250,7 @@ namespace Oxide.Plugins
             public float SavedHealth;
             public bool MinionsSpawned;
             public long RespawnAtUnix;
+            public Dictionary<ulong, float> DamageByPlayer = new Dictionary<ulong, float>();
         }
 
         protected override void LoadDefaultConfig()
@@ -329,7 +330,7 @@ namespace Oxide.Plugins
                 ["SkillMinions"] = "{0}: \"Flock of haters, peck 'em down!\" (2 minions spawned—guns work on them!)",
                 ["BossHealOnKill"] = "{0} cackles over {1}'s fall and heals +{2} HP ({3} HP left)!",
                 ["Killed"] = "{0} was slain by {1}! Protected loot backpack dropped (Giant Blue Pill + top-tier loot, 30 min lock).",
-                ["CoinAward"] = "Boss bounty credited: +{0} Cat Coins.",
+                ["CoinAward"] = "Boss bounty credited: +{0} Cat Coins ({1}% damage share).",
                 ["HudCastShock"] = "CASTING: SHOULDER SLAM — BACK OFF!",
                 ["HudCastRad"] = "CASTING: RADIATION PULSE",
                 ["HudMeleeHint"] = "Melee / Thrown Blades Only · Kills Heal Boss"
@@ -346,7 +347,7 @@ namespace Oxide.Plugins
                 ["SkillMinions"] = "【{0}】：“小黑子们，露出鸡脚了吧！”（已召唤 2 名随从，随从可用枪清理！）",
                 ["BossHealOnKill"] = "【{0}】踩着 {1} 的倒地身影桀桀大笑，吸回了 +{2} 血（当前 {3} HP）！",
                 ["Killed"] = "【{0}】已被 {1} 击杀！专属尸体包已掉落（必出巨型蓝色药丸与顶级战利品，保护 30 分钟）。",
-                ["CoinAward"] = "击杀首领赏金已到账：+{0} 猫币。",
+                ["CoinAward"] = "击杀首领赏金已到账：+{0} 猫币（伤害贡献 {1}%）。",
                 ["HudCastShock"] = "蓄力中：铁山靠（电击震荡）— 快后撤！",
                 ["HudCastRad"] = "蓄力中：定向高能辐射",
                 ["HudMeleeHint"] = "仅吃近战与投掷冷兵器 · 击杀玩家回血"
@@ -365,7 +366,7 @@ namespace Oxide.Plugins
                 ["SkillMinions"] = "[{0}]: «Хейтеры, в атаку!» (Призваны 2 приспешника — по ним можно стрелять!)",
                 ["BossHealOnKill"] = "[{0}] хохочет над падением {1} и восстанавливает +{2} HP (осталось {3} HP)!",
                 ["Killed"] = "[{0}] повержен командой {1}! Выпал защищённый рюкзак с Гигантской синей пилюлей (защита 30 мин).",
-                ["CoinAward"] = "Награда за босса: +{0} котомонет.",
+                ["CoinAward"] = "Награда за босса: +{0} котомонет (вклад по урону: {1}%).",
                 ["HudCastShock"] = "ЗАРЯД: УДАР ГОРОЙ — ОТОЙДИТЕ!",
                 ["HudCastRad"] = "ЗАРЯД: РАДИАЦИОННЫЙ ИМПУЛЬС",
                 ["HudMeleeHint"] = "Только ближний бой · Убийства лечат босса"
@@ -514,6 +515,8 @@ namespace Oxide.Plugins
             string wipeId = SaveRestore.WipeId ?? string.Empty;
             uint seed = World.Seed;
             uint size = World.Size;
+            if (data.DamageByPlayer == null)
+                data.DamageByPlayer = new Dictionary<ulong, float>();
             if (data.WipeId != wipeId || data.Seed != seed || data.WorldSize != size)
             {
                 data = new StoreData
@@ -525,7 +528,8 @@ namespace Oxide.Plugins
                     BossAlive = false,
                     SavedHealth = settings.MaxHealth,
                     MinionsSpawned = false,
-                    RespawnAtUnix = 0
+                    RespawnAtUnix = 0,
+                    DamageByPlayer = new Dictionary<ulong, float>()
                 };
                 dirty = true;
                 SaveData();
@@ -756,6 +760,7 @@ namespace Oxide.Plugins
             if (!data.BossAlive)
             {
                 data.MinionsSpawned = false;
+                data.DamageByPlayer?.Clear();
                 hp = settings.MaxHealth;
             }
 
@@ -1563,6 +1568,8 @@ namespace Oxide.Plugins
                 info.damageTypes.Set(DamageType.Generic, dmg);
                 info.UseProtection = false;
 
+                RecordPlayerDamage(attacker.userID, Mathf.Min(dmg, Mathf.Max(0f, bossEntity.health)));
+
                 float now = Time.realtimeSinceStartup;
                 lastHitByPlayer[attacker.userID] = now;
                 losLostSince.Remove(attacker.userID);
@@ -1594,14 +1601,29 @@ namespace Oxide.Plugins
                         ThrottledRejectNotice(attacker, "OtherTeam");
                         return true;
                     }
+                    RecordPlayerDamage(attacker.userID, Mathf.Min(info.damageTypes.Total(), Mathf.Max(0f, victim.health)));
                     return null;
                 }
                 if (info.Initiator is AutoTurret turret && claimMembers.Contains(turret.OwnerID))
+                {
+                    RecordPlayerDamage(turret.OwnerID, Mathf.Min(info.damageTypes.Total(), Mathf.Max(0f, victim.health)));
                     return null;
+                }
 
                 CancelHit(info);
                 return true;
             }
+        }
+
+        private void RecordPlayerDamage(ulong userId, float damage)
+        {
+            if (!userId.IsSteamId() || damage <= 0f || float.IsNaN(damage) || float.IsInfinity(damage))
+                return;
+            if (data.DamageByPlayer == null)
+                data.DamageByPlayer = new Dictionary<ulong, float>();
+            data.DamageByPlayer.TryGetValue(userId, out float prev);
+            data.DamageByPlayer[userId] = prev + damage;
+            dirty = true;
         }
 
         private float ResolvePlayerWeaponDamage(HitInfo info)
@@ -1727,18 +1749,39 @@ namespace Oxide.Plugins
             RemoveMarker();
             DestroyAllHuds();
 
+            // Snapshot damage contribution before resetting persisted state
+            var damageSnapshot = new Dictionary<ulong, float>();
+            if (data.DamageByPlayer != null)
+            {
+                foreach (var kv in data.DamageByPlayer)
+                {
+                    if (kv.Key.IsSteamId() && kv.Value > 0f)
+                        damageSnapshot[kv.Key] = kv.Value;
+                }
+            }
+            if (damageSnapshot.Count == 0 && killer != null && !killer.IsNpc && killer.userID.IsSteamId())
+                damageSnapshot[killer.userID] = 1f;
+
+            // Ensure every actual damage contributor can also loot the backpack
+            foreach (ulong contributorId in damageSnapshot.Keys)
+            {
+                if (!looters.Contains(contributorId))
+                    looters.Add(contributorId);
+            }
+
             // Schedule next respawn (30–45 min)
             float waitMin = UnityEngine.Random.Range(settings.Territory.MinRespawnMinutes, settings.Territory.MaxRespawnMinutes);
             data.BossAlive = false;
             data.SavedHealth = settings.MaxHealth;
             data.MinionsSpawned = false;
+            data.DamageByPlayer?.Clear();
             data.RespawnAtUnix = NowUnix() + (long)Mathf.RoundToInt(waitMin * 60f);
             dirty = true;
             SaveData();
 
-            // Drop protected corpse backpack & grant coins/XP
+            // Drop protected corpse backpack & grant coins/XP by actual damage share only
             SpawnBossCorpseBackpack(deathPos, looters);
-            AwardCoinsAndXp(looters);
+            AwardCoinsAndXp(damageSnapshot);
 
             ResetCombatState();
             BroadcastAll("Killed", p => new object[] { BossDisplayName(p), killerName });
@@ -1881,21 +1924,35 @@ namespace Oxide.Plugins
             return pool[pool.Count - 1]?.Shortname;
         }
 
-        private void AwardCoinsAndXp(List<ulong> members)
+        private void AwardCoinsAndXp(Dictionary<ulong, float> damageByPlayer)
         {
-            if (members == null || members.Count == 0) return;
+            if (damageByPlayer == null || damageByPlayer.Count == 0) return;
+
+            float totalDamage = 0f;
+            var contributors = new Dictionary<ulong, float>();
+            foreach (var kv in damageByPlayer)
+            {
+                if (!kv.Key.IsSteamId() || kv.Value <= 0f || float.IsNaN(kv.Value) || float.IsInfinity(kv.Value))
+                    continue;
+                contributors[kv.Key] = kv.Value;
+                totalDamage += kv.Value;
+            }
+            if (contributors.Count == 0 || totalDamage <= 0f) return;
 
             if (settings.Loot.TeamCatCoins > 0.0 && Economics != null && Economics.IsLoaded)
             {
-                double each = Math.Floor((settings.Loot.TeamCatCoins / members.Count) * 100.0) / 100.0;
-                if (each > 0.0)
+                foreach (var kv in contributors)
                 {
-                    foreach (ulong id in members)
+                    float ratio = kv.Value / totalDamage;
+                    double payout = Math.Floor(settings.Loot.TeamCatCoins * ratio * 100.0) / 100.0;
+                    if (payout <= 0.0) continue;
+
+                    Economics.Call("Deposit", kv.Key, payout);
+                    BasePlayer p = BasePlayer.FindByID(kv.Key);
+                    if (p != null && p.IsConnected)
                     {
-                        Economics.Call("Deposit", id, each);
-                        BasePlayer p = BasePlayer.FindByID(id);
-                        if (p != null && p.IsConnected)
-                            Tell(p, "CoinAward", each.ToString("0.##", CultureInfo.InvariantCulture));
+                        int pct = Mathf.Max(1, Mathf.RoundToInt(ratio * 100f));
+                        Tell(p, "CoinAward", payout.ToString("0.##", CultureInfo.InvariantCulture), pct);
                     }
                 }
             }
@@ -1904,12 +1961,15 @@ namespace Oxide.Plugins
             {
                 if (!string.IsNullOrEmpty(settings.Loot.ExperienceEventKey))
                 {
-                    CatExperience.Call("AwardEventXp", settings.Loot.ExperienceEventKey, members, false);
+                    CatExperience.Call("AwardWeightedEventXp", settings.Loot.ExperienceEventKey, contributors, false);
                 }
                 else if (settings.Loot.FallbackXpPerPlayer > 0)
                 {
-                    foreach (ulong id in members)
-                        CatExperience.Call("AddXp", id, settings.Loot.FallbackXpPerPlayer, "RoamingBoss");
+                    foreach (var kv in contributors)
+                    {
+                        int xp = Math.Max(1, Mathf.RoundToInt(settings.Loot.FallbackXpPerPlayer * (kv.Value / totalDamage)));
+                        CatExperience.Call("AddXp", kv.Key, (double)xp, "RoamingBoss");
+                    }
                 }
             }
         }
