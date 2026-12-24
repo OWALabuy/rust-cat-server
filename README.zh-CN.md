@@ -10,7 +10,7 @@
 
 > **“这里的玩家都很友善”——对玩家成立，对 NPC 属于误导性宣传。**
 
-本仓库公开维护 **小猫咪 PVE（CatServer）** Rust **Carbon** 公益服务器的全部核心策划、31 个自研插件源码、必要的第三方插件适配、脱敏配置模板与运维手册——主打“温馨田园与生命科学 / 四大部反乌托邦反差”风格，零氪金、无 VIP、对 Linux 玩家友好。
+本仓库公开维护 **小猫咪 PVE（CatServer）** Rust **Carbon** 公益服务器的全部核心策划、32 个自研插件源码、必要的第三方插件适配、脱敏配置模板与运维手册——主打“温馨田园与生命科学 / 四大部反乌托邦反差”风格，零氪金、无 VIP、对 Linux 玩家友好。
 
 ---
 
@@ -53,6 +53,7 @@
 - [CatPrivileges.cs](src/plugins/CatPrivileges.cs) — 零氪金猫币特权执照局（`/vip`），支持单档租用与跨档永久买断（同档可补差价）：火箭筒 2–5 连发、`/rec`、`/rep`、秒搓、载具免油、2/3 页大背包、传送升级、全屋工作台、非植物家装免电照明与尊贵爵位。
 - [CatOrders.cs](src/plugins/CatOrders.cs) — 富裕部三档农牧组合订单、每日进度里程碑抽奖，以及每日 1 猫币食堂打烊剩菜盲盒（`/order`）。
 - [VictoryPlaza.cs](src/plugins/VictoryPlaza.cs) — 跨档自动落成的粗野主义大猫凝视碑、零依赖大猫巨幅海报与碑前专属弗兰肯斯坦献花台（单花 / 三花献礼得经验、奖池与全服礼炮）。
+- [RoamingBoss.cs](src/plugins/RoamingBoss.cs) — 野外常驻山地纯近战首领「坤」（公鸡服 + 鸡窝帽 + 砍刀、10,000 血至死零回血、5 大技能与半血唤随从、击杀掉受保护尸体包必出巨型蓝色药丸）。
 - [CatFacilityFlavor.cs](src/plugins/CatFacilityFlavor.cs) — 《1984》四大部园区广播、反讽 NPC 死因播报与极客终端语录。
 
 ### 日常、界面与 QoL

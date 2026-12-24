@@ -317,6 +317,12 @@
       "TeamPoolScale": 1.5,
       "MinPerPlayer": 270,
       "MaxPerPlayer": 480
+    },
+    "roaming_boss_kun": {
+      "SoloXp": 600,
+      "TeamPoolScale": 1.6,
+      "MinPerPlayer": 250,
+      "MaxPerPlayer": 600
     }
   },
   "CoinExchange": {

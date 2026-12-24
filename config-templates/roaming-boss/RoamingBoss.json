@@ -1,0 +1,109 @@
+{
+  "Enabled": true,
+  "BossNameZh": "坤",
+  "BossNameEn": "Kun",
+  "BossNameRu": "Кун",
+  "MinionNameZh": "小黑子",
+  "MinionNameEn": "Hater Minion",
+  "MinionNameRu": "Приспешник",
+  "MaxHealth": 10000.0,
+  "BossWeaponShortname": "machete",
+  "MinionWeaponShortname": "machete",
+  "BossAttire": [
+    "chicken.costume",
+    "attire.nesthat"
+  ],
+  "MinionAttire": [
+    "hoodie",
+    "pants",
+    "shoes.boots"
+  ],
+  "Territory": {
+    "PatrolRadius": 35.0,
+    "CombatRadius": 70.0,
+    "DeaggroDistance": 25.0,
+    "DeaggroSeconds": 3.0,
+    "ClaimReleaseSeconds": 300.0,
+    "MinRespawnMinutes": 30.0,
+    "MaxRespawnMinutes": 45.0,
+    "MinElevation": 18.0,
+    "MaxSlope": 32.0,
+    "MinBuildingDistance": 100.0,
+    "MinMonumentDistance": 140.0,
+    "MinRoadDistance": 30.0,
+    "MarkerRadius": 0.16,
+    "MarkerColorHex": "#E67E22"
+  },
+  "Skills": {
+    "BasicSlashDamage": 100.0,
+    "BasicSlashMinInterval": 2.5,
+    "GlobalSkillGap": 6.0,
+    "BlinkCooldown": 18.0,
+    "BlinkFirstEarliest": 8.0,
+    "BlinkMinDist": 3.0,
+    "BlinkMaxDist": 5.0,
+    "BlinkPostBuffer": 0.8,
+    "ShockCooldown": 24.0,
+    "ShockFirstEarliest": 14.0,
+    "ShockTriggerRange": 6.5,
+    "ShockRadius": 4.2,
+    "ShockDamage": 140.0,
+    "ShockWindup": 1.5,
+    "ShockRecovery": 2.0,
+    "SmokeCooldown": 60.0,
+    "SmokeFirstEarliest": 45.0,
+    "SmokeDuration": 6.0,
+    "RadCooldown": 30.0,
+    "RadFirstEarliest": 20.0,
+    "RadRange": 24.0,
+    "RadWindup": 1.2,
+    "RadAdd": 35.0,
+    "RadCap": 80.0,
+    "MinionHpThreshold": 0.5,
+    "MinionCount": 2,
+    "MinionHealth": 120.0,
+    "MinionSlashDamage": 30.0,
+    "MinionSlashMinInterval": 3.0
+  },
+  "Loot": {
+    "BackpackProtectSeconds": 1800.0,
+    "GiantPillZaoId": "blue_giant",
+    "GiantPillAmount": 1,
+    "CatalystZaoId": "neural_catalyst",
+    "CatalystAmount": 2,
+    "HeartZaoId": "strong_heart",
+    "HeartAmount": 2,
+    "TeamCatCoins": 250.0,
+    "ExperienceEventKey": "roaming_boss_kun",
+    "FallbackXpPerPlayer": 500,
+    "C4Min": 3,
+    "C4Max": 6,
+    "RocketMin": 4,
+    "RocketMax": 8,
+    "HqmMin": 60,
+    "HqmMax": 100,
+    "OilCardChance": 0.35,
+    "OilCardTiers": [
+      "hard",
+      "elite"
+    ],
+    "GuaranteedWeapons": [
+      {
+        "Shortname": "lmg.m249",
+        "Weight": 35
+      },
+      {
+        "Shortname": "rifle.l96",
+        "Weight": 25
+      },
+      {
+        "Shortname": "rifle.m16a2",
+        "Weight": 20
+      },
+      {
+        "Shortname": "minigun",
+        "Weight": 20
+      }
+    ]
+  }
+}

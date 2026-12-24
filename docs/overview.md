@@ -11,7 +11,7 @@
 | 模块 | 文档 | 核心内容 |
 | --- | --- | --- |
 | 猫币经济与清包 | [economy.md](systems/economy.md) | `Economics` 单货币、`GUIShop` 定价与收购、`ShopRecycling` 一键清包 |
-| 世界与公共活动 | [world-events.md](systems/world-events.md) | `EventCore`、大铁球、四档油井与卡片、装甲车队、装甲列车、流星雨、NPC 基地 |
+| 世界与公共活动 | [world-events.md](systems/world-events.md) | `EventCore`、大铁球、四档油井与卡片、装甲车队、装甲列车、流星雨、NPC 基地、野外常驻近战首领「坤」(`RoamingBoss`) |
 | 玩家召唤挑战 | [challenges.md](systems/challenges.md) | 四档召唤武直（`HeliChallenge`）、四档召唤坦克（`TankChallenge`） |
 | 吃枣药丸 | [zao-pills.md](systems/zao-pills.md) | 材料/器官采集、调制台合成、全部已上线药品（含 LSD/液态氧/蓝丸/华子/502/蒙汗药/重生药） |
 | 经验与三大部技能树 | [experience-skills.md](systems/experience-skills.md) | `CatExperience` 跨档 60 级账户（1:1 猫币日限换经验、双处方药免扣）与 `CatSkillTree` 三分支 18 技能树（清档自动免费全洗） |
@@ -26,7 +26,7 @@
 
 | 类别 | 文档 | 说明 |
 | --- | --- | --- |
-| 未来玩法 | [roaming-bosses.md](ideas/roaming-bosses.md) | 野外常驻近战首领（已定核心技能与血量，待定奖池与调度）与动物首领 |
+| 未来玩法 | [roaming-bosses.md](ideas/roaming-bosses.md) | 野外常驻首领二期：可远程挑战的动物首领（火焰巨熊 / 虎首领，一期近战首领「坤」已上线） |
 | 未来玩法 | [dungeon.md](ideas/dungeon.md) | 搜打撤 + 轻肉鸽地下城：友爱部思想感化基地与最深处「101 号猫窝」终极密室（禁传送、本局战利品死亡掉落） |
 | 未来玩法 | [backlog-ideas.md](ideas/backlog-ideas.md) | 显卡挖矿、NPC 靶场、小丑牌、永久生命、离线维护、档期里程碑等轻提案 |
 | 文案素材 | [copy-library.md](ideas/copy-library.md) | 小猫咪 PVE 反差梗、药品主题句与宣传原句库 |
@@ -46,5 +46,5 @@
 - **限时活动中心扩展**：为 `DailyRewards` 活动中心补充活动专属抽奖池与卡片配图。
 
 ### 下一批待定案新玩法（按成熟度排序）
-1. **野外常驻首领**（[roaming-bosses.md](ideas/roaming-bosses.md)）：近战首领核心机制已定，优先拍板技能轮转优先级与完整奖池，再进入开发。
+1. **野外动物首领二期**（[roaming-bosses.md](ideas/roaming-bosses.md)）：近战首领「坤」已上线，二期规划可远程挑战的山地动物首领（火焰巨熊/虎首领）。
 2. **显卡挖矿 / 搜打撤地下城 / 档期里程碑**（[backlog-ideas.md](ideas/backlog-ideas.md)、[dungeon.md](ideas/dungeon.md)）：按服主节奏逐项立项。

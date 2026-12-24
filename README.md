@@ -53,6 +53,7 @@ All original plugins live in [src/plugins/](src/plugins/) with externalized JSON
 - [CatPrivileges.cs](src/plugins/CatPrivileges.cs) — Zero-P2W CatCoin privilege bureau (`/vip`) with single-wipe rentals and permanent cross-wipe buyouts: multi-shot rocket launchers, `/rec`, `/rep`, instant craft, fuel-free vehicles, 2/3-page backpacks, teleport upgrades, whole-base workbench, wire-free decor lighting, and noble titles.
 - [CatOrders.cs](src/plugins/CatOrders.cs) — Ministry of Plenty 3-tier farming combo orders, daily progress milestone raffles, and a daily 1-coin closing canteen leftover mystery box (`/order`).
 - [VictoryPlaza.cs](src/plugins/VictoryPlaza.cs) — Auto-placed Brutalist Great Cat Monolith with zero-dependency posters and an exclusive flower-offering altar (single or triple flowers for XP, loot, and fireworks).
+- [RoamingBoss.cs](src/plugins/RoamingBoss.cs) — Persistent mountain melee roaming boss ("Kun" in chicken costume & nest hat, 10,000 HP zero-regen, 5 telegraphed skills, half-HP minions, protected corpse backpack with Giant Blue Pill).
 - [CatFacilityFlavor.cs](src/plugins/CatFacilityFlavor.cs) — *1984*-themed Four Ministries broadcasts, sarcastic NPC death notices, and geek terminal flavor.
 
 ### Daily, UI & QoL
