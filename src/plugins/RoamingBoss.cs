@@ -127,9 +127,37 @@ namespace Oxide.Plugins
             };
         }
 
+        private sealed class PlayerDamageConfig
+        {
+            public float DefaultMeleeDamage = 40f;
+            public float HeadshotMultiplier = 1.25f;
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+            public Dictionary<string, float> WeaponDamageOverrides = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["jackhammer"] = 10f,
+                ["chainsaw"] = 10f,
+                ["rock"] = 15f,
+                ["knife.bone"] = 30f,
+                ["knife.combat"] = 40f,
+                ["knife.butcher"] = 40f,
+                ["knife.skinning"] = 40f,
+                ["spear.wooden"] = 35f,
+                ["spear.stone"] = 40f,
+                ["paddle"] = 35f,
+                ["pitchfork"] = 45f,
+                ["sickle"] = 45f,
+                ["boomerang"] = 45f,
+                ["machete"] = 50f,
+                ["salvaged.sword"] = 55f,
+                ["mace"] = 60f,
+                ["longsword"] = 65f,
+                ["salvaged.cleaver"] = 65f
+            };
+        }
+
         private sealed class SkillConfig
         {
-            public float BasicSlashDamage = 100f;
+            public float BasicSlashDamage = 260f;
             public float BasicSlashMinInterval = 2.5f;
             public float GlobalSkillGap = 6.0f;
 
@@ -143,7 +171,7 @@ namespace Oxide.Plugins
             public float ShockFirstEarliest = 14f;
             public float ShockTriggerRange = 6.5f;
             public float ShockRadius = 4.2f;
-            public float ShockDamage = 140f;
+            public float ShockDamage = 550f;
             public float ShockWindup = 1.5f;
             public float ShockRecovery = 2.0f;
 
@@ -158,10 +186,12 @@ namespace Oxide.Plugins
             public float RadAdd = 35f;
             public float RadCap = 80f;
 
+            public float HealOnPlayerKill = 1000f;
+
             public float MinionHpThreshold = 0.50f;
             public int MinionCount = 2;
             public float MinionHealth = 120f;
-            public float MinionSlashDamage = 30f;
+            public float MinionSlashDamage = 90f;
             public float MinionSlashMinInterval = 3.0f;
         }
 
@@ -202,6 +232,7 @@ namespace Oxide.Plugins
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<string> MinionAttire = new List<string> { "hoodie", "pants", "shoes.boots" };
             public TerritoryConfig Territory = new TerritoryConfig();
+            public PlayerDamageConfig PlayerDamage = new PlayerDamageConfig();
             public SkillConfig Skills = new SkillConfig();
             public LootConfig Loot = new LootConfig();
         }
@@ -250,15 +281,22 @@ namespace Oxide.Plugins
         private void SanitizeConfig()
         {
             if (settings.Territory == null) settings.Territory = new TerritoryConfig();
+            if (settings.PlayerDamage == null) settings.PlayerDamage = new PlayerDamageConfig();
+            if (settings.PlayerDamage.WeaponDamageOverrides == null)
+                settings.PlayerDamage.WeaponDamageOverrides = new PlayerDamageConfig().WeaponDamageOverrides;
             if (settings.Skills == null) settings.Skills = new SkillConfig();
             if (settings.Loot == null) settings.Loot = new LootConfig();
             settings.MaxHealth = Mathf.Clamp(settings.MaxHealth, 500f, 200000f);
+            settings.PlayerDamage.DefaultMeleeDamage = Mathf.Clamp(settings.PlayerDamage.DefaultMeleeDamage, 1f, 5000f);
+            settings.PlayerDamage.HeadshotMultiplier = Mathf.Clamp(settings.PlayerDamage.HeadshotMultiplier, 1f, 3f);
             settings.Territory.PatrolRadius = Mathf.Clamp(settings.Territory.PatrolRadius, 10f, 120f);
             settings.Territory.CombatRadius = Mathf.Clamp(settings.Territory.CombatRadius, settings.Territory.PatrolRadius, 150f);
             settings.Territory.MinRespawnMinutes = Mathf.Clamp(settings.Territory.MinRespawnMinutes, 1f, 360f);
             settings.Territory.MaxRespawnMinutes = Mathf.Clamp(settings.Territory.MaxRespawnMinutes, settings.Territory.MinRespawnMinutes, 720f);
-            settings.Skills.BasicSlashDamage = Mathf.Clamp(settings.Skills.BasicSlashDamage, 5f, 500f);
-            settings.Skills.ShockDamage = Mathf.Clamp(settings.Skills.ShockDamage, 10f, 500f);
+            settings.Skills.BasicSlashDamage = Mathf.Clamp(settings.Skills.BasicSlashDamage, 5f, 2000f);
+            settings.Skills.ShockDamage = Mathf.Clamp(settings.Skills.ShockDamage, 10f, 5000f);
+            settings.Skills.MinionSlashDamage = Mathf.Clamp(settings.Skills.MinionSlashDamage, 5f, 1000f);
+            settings.Skills.HealOnPlayerKill = Mathf.Clamp(settings.Skills.HealOnPlayerKill, 0f, settings.MaxHealth);
             settings.Skills.RadCap = Mathf.Clamp(settings.Skills.RadCap, 10f, 95f);
             if (settings.BossAttire == null) settings.BossAttire = new List<string> { "chicken.costume", "attire.nesthat" };
             if (settings.MinionAttire == null) settings.MinionAttire = new List<string> { "hoodie", "pants", "shoes.boots" };
@@ -293,11 +331,12 @@ namespace Oxide.Plugins
                 ["SkillSmoke"] = "{0}: \"Too slow for the Rooster King!\" (Vanished in smoke!)",
                 ["SkillRadWindup"] = "{0}: \"CLUCK-N-ROLL RADIATION PULSE!\" (Rad burst incoming!)",
                 ["SkillMinions"] = "{0}: \"Flock of haters, peck 'em down!\" (2 minions spawned—guns work on them!)",
+                ["BossHealOnKill"] = "{0} cackles over {1}'s fall and heals +{2} HP ({3} HP left)!",
                 ["Killed"] = "{0} was slain by {1}! Protected loot backpack dropped (Giant Blue Pill + top-tier loot, 30 min lock).",
                 ["CoinAward"] = "Boss bounty credited: +{0} Cat Coins.",
                 ["HudCastShock"] = "CASTING: SHOULDER SLAM — BACK OFF!",
                 ["HudCastRad"] = "CASTING: RADIATION PULSE",
-                ["HudMeleeHint"] = "Melee / Thrown Blades Only · Zero Regen"
+                ["HudMeleeHint"] = "Melee / Thrown Blades Only · Kills Heal Boss"
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -313,11 +352,12 @@ namespace Oxide.Plugins
                 ["SkillSmoke"] = "【{0}】：“厉不厉害你鸡哥！”（烟雾换位！）",
                 ["SkillRadWindup"] = "【{0}】：“基尼太美（高能辐射）！”",
                 ["SkillMinions"] = "【{0}】：“小黑子们，露出鸡脚了吧！”（已召唤 2 名随从，随从可用枪清理！）",
+                ["BossHealOnKill"] = "【{0}】踩着 {1} 的倒地身影桀桀大笑，吸回了 +{2} 血（当前 {3} HP）！",
                 ["Killed"] = "【{0}】已被 {1} 击杀！专属尸体包已掉落（必出巨型蓝色药丸与顶级战利品，保护 30 分钟）。",
                 ["CoinAward"] = "击杀首领赏金已到账：+{0} 猫币。",
                 ["HudCastShock"] = "蓄力中：铁山靠（电击震荡）— 快后撤！",
                 ["HudCastRad"] = "蓄力中：定向高能辐射",
-                ["HudMeleeHint"] = "仅吃近战与投掷冷兵器 · 至死零回血"
+                ["HudMeleeHint"] = "仅吃近战与投掷冷兵器 · 击杀玩家回血"
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
@@ -335,11 +375,12 @@ namespace Oxide.Plugins
                 ["SkillSmoke"] = "[{0}]: «Ну как тебе петушок?!» (Дымовой манёвр!)",
                 ["SkillRadWindup"] = "[{0}]: «Радиационный импульс!»",
                 ["SkillMinions"] = "[{0}]: «Хейтеры, в атаку!» (Призваны 2 приспешника — по ним можно стрелять!)",
+                ["BossHealOnKill"] = "[{0}] хохочет над падением {1} и восстанавливает +{2} HP (осталось {3} HP)!",
                 ["Killed"] = "[{0}] повержен командой {1}! Выпал защищённый рюкзак с Гигантской синей пилюлей (защита 30 мин).",
                 ["CoinAward"] = "Награда за босса: +{0} котомонет.",
                 ["HudCastShock"] = "ЗАРЯД: УДАР ГОРОЙ — ОТОЙДИТЕ!",
                 ["HudCastRad"] = "ЗАРЯД: РАДИАЦИОННЫЙ ИМПУЛЬС",
-                ["HudMeleeHint"] = "Только ближний бой · Без регенерации"
+                ["HudMeleeHint"] = "Только ближний бой · Убийства лечат босса"
             }, this, "ru");
         }
 
@@ -756,6 +797,7 @@ namespace Oxide.Plugins
         private void ConfigureNpcAsBoss(ScarecrowNPC npc, float hp)
         {
             npc.displayName = BossEntityDisplayName();
+            npc.startHealth = settings.MaxHealth;
             npc.InitializeHealth(hp, settings.MaxHealth);
             ScarecrowNPC.NextBeanCanAllowedTime = float.MaxValue;
             npc.BlockClothingOnCorpse = true;
@@ -820,6 +862,7 @@ namespace Oxide.Plugins
                 m.enableSaving = false;
                 m.Spawn();
                 m.displayName = MinionEntityDisplayName();
+                m.startHealth = settings.Skills.MinionHealth;
                 m.InitializeHealth(settings.Skills.MinionHealth, settings.Skills.MinionHealth);
                 ScarecrowNPC.NextBeanCanAllowedTime = float.MaxValue;
                 m.BlockClothingOnCorpse = true;
@@ -861,6 +904,7 @@ namespace Oxide.Plugins
             }
             bossEntity = null;
             bossNetId = 0UL;
+            trackedHp = 0f;
             activeEntityIds.Clear();
 
             ResetCombatState();
@@ -901,7 +945,7 @@ namespace Oxide.Plugins
             {
                 if (data.RespawnAtUnix > 0 && NowUnix() >= data.RespawnAtUnix)
                 {
-                    EnsureBossSpawned(forceNewSite: false, silent: false);
+                    EnsureBossSpawned(forceNewSite: true, silent: false);
                 }
                 return;
             }
@@ -1260,8 +1304,8 @@ namespace Oxide.Plugins
                         if (p == null || !p.IsConnected || p.IsDead() || p.IsSleeping()) continue;
                         if ((p.transform.position - center).sqrMagnitude <= rSq)
                         {
-                            var hit = new HitInfo(bossEntity, p, DamageType.ElectricShock, settings.Skills.ShockDamage, center);
-                            hit.UseProtection = true;
+                            var hit = new HitInfo(bossEntity, p, DamageType.Generic, settings.Skills.ShockDamage, center);
+                            hit.UseProtection = false;
                             p.Hurt(hit);
                         }
                     }
@@ -1469,7 +1513,8 @@ namespace Oxide.Plugins
                     }
                     nextBasicAttackAllowed = now + settings.Skills.BasicSlashMinInterval;
                     info.damageTypes.Clear();
-                    info.damageTypes.Set(DamageType.Slash, settings.Skills.BasicSlashDamage);
+                    info.damageTypes.Set(DamageType.Generic, settings.Skills.BasicSlashDamage);
+                    info.UseProtection = false;
                     return null;
                 }
                 else
@@ -1481,7 +1526,8 @@ namespace Oxide.Plugins
                     }
                     minionNextAttack[initId] = now + settings.Skills.MinionSlashMinInterval;
                     info.damageTypes.Clear();
-                    info.damageTypes.Set(DamageType.Slash, settings.Skills.MinionSlashDamage);
+                    info.damageTypes.Set(DamageType.Generic, settings.Skills.MinionSlashDamage);
+                    info.UseProtection = false;
                     return null;
                 }
             }
@@ -1516,6 +1562,11 @@ namespace Oxide.Plugins
 
                 if (claimOwner == 0UL)
                     ClaimBoss(attacker);
+
+                float dmg = ResolvePlayerWeaponDamage(info);
+                info.damageTypes.Clear();
+                info.damageTypes.Set(DamageType.Generic, dmg);
+                info.UseProtection = false;
 
                 float now = Time.realtimeSinceStartup;
                 lastHitByPlayer[attacker.userID] = now;
@@ -1556,6 +1607,69 @@ namespace Oxide.Plugins
                 CancelHit(info);
                 return true;
             }
+        }
+
+        private float ResolvePlayerWeaponDamage(HitInfo info)
+        {
+            float baseDmg = settings.PlayerDamage.DefaultMeleeDamage;
+            string shortname = info?.Weapon?.GetItem()?.info?.shortname;
+            if (!string.IsNullOrEmpty(shortname) &&
+                settings.PlayerDamage.WeaponDamageOverrides.TryGetValue(shortname, out float exact))
+            {
+                baseDmg = exact;
+            }
+            else if (string.IsNullOrEmpty(shortname))
+            {
+                string prefab = (info?.WeaponPrefab?.ShortPrefabName ?? string.Empty).ToLowerInvariant();
+                if (!string.IsNullOrEmpty(prefab))
+                {
+                    foreach (var kv in settings.PlayerDamage.WeaponDamageOverrides)
+                    {
+                        string token = kv.Key.Replace('.', '_').ToLowerInvariant();
+                        if (prefab.Contains(token))
+                        {
+                            baseDmg = kv.Value;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (info != null && info.isHeadshot)
+                baseDmg *= settings.PlayerDamage.HeadshotMultiplier;
+            return Mathf.Max(1f, baseDmg);
+        }
+
+        private void OnPlayerDeath(BasePlayer victim, HitInfo info)
+        {
+            if (victim == null || victim.IsNpc || !inCombat || bossEntity == null || bossEntity.IsDestroyed || bossEntity.IsDead())
+                return;
+            if (!claimMembers.Contains(victim.userID))
+                return;
+
+            ulong killerId = info?.Initiator?.net?.ID.Value ?? 0UL;
+            if (killerId == 0UL || !activeEntityIds.Contains(killerId))
+                return;
+
+            float heal = settings.Skills.HealOnPlayerKill;
+            if (heal <= 0f) return;
+
+            float before = bossEntity.health;
+            float after = Mathf.Min(settings.MaxHealth, before + heal);
+            if (after <= before + 0.5f) return;
+
+            bossEntity.health = after;
+            trackedHp = after;
+            data.SavedHealth = after;
+            dirty = true;
+            TellNearbyOrTeam("BossHealOnKill", p => new object[]
+            {
+                BossDisplayName(p),
+                victim.displayName,
+                Mathf.RoundToInt(after - before),
+                Mathf.CeilToInt(after)
+            });
+            UpdateCombatHuds(Time.realtimeSinceStartup, force: true);
         }
 
         private static void CancelHit(HitInfo info)
@@ -1600,6 +1714,7 @@ namespace Oxide.Plugins
 
             bossEntity = null;
             bossNetId = 0UL;
+            trackedHp = 0f;
 
             // Despawn remaining minions cleanly
             foreach (var m in new List<ScarecrowNPC>(minions.Values))

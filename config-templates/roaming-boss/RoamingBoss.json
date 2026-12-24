@@ -36,8 +36,32 @@
     "MarkerOutlineHex": "#000000",
     "MarkerAlpha": 0.65
   },
+  "PlayerDamage": {
+    "DefaultMeleeDamage": 40.0,
+    "HeadshotMultiplier": 1.25,
+    "WeaponDamageOverrides": {
+      "jackhammer": 10.0,
+      "chainsaw": 10.0,
+      "rock": 15.0,
+      "knife.bone": 30.0,
+      "knife.combat": 40.0,
+      "knife.butcher": 40.0,
+      "knife.skinning": 40.0,
+      "spear.wooden": 35.0,
+      "spear.stone": 40.0,
+      "paddle": 35.0,
+      "pitchfork": 45.0,
+      "sickle": 45.0,
+      "boomerang": 45.0,
+      "machete": 50.0,
+      "salvaged.sword": 55.0,
+      "mace": 60.0,
+      "longsword": 65.0,
+      "salvaged.cleaver": 65.0
+    }
+  },
   "Skills": {
-    "BasicSlashDamage": 100.0,
+    "BasicSlashDamage": 260.0,
     "BasicSlashMinInterval": 2.5,
     "GlobalSkillGap": 6.0,
     "BlinkCooldown": 18.0,
@@ -49,7 +73,7 @@
     "ShockFirstEarliest": 14.0,
     "ShockTriggerRange": 6.5,
     "ShockRadius": 4.2,
-    "ShockDamage": 140.0,
+    "ShockDamage": 550.0,
     "ShockWindup": 1.5,
     "ShockRecovery": 2.0,
     "SmokeCooldown": 60.0,
@@ -61,10 +85,11 @@
     "RadWindup": 1.2,
     "RadAdd": 35.0,
     "RadCap": 80.0,
+    "HealOnPlayerKill": 1000.0,
     "MinionHpThreshold": 0.5,
     "MinionCount": 2,
     "MinionHealth": 120.0,
-    "MinionSlashDamage": 30.0,
+    "MinionSlashDamage": 90.0,
     "MinionSlashMinInterval": 3.0
   },
   "Loot": {
