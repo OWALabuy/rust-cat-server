@@ -65,7 +65,3 @@ KittyRaidExtensions 依赖 RaidableBases 的 `KittyApiVersion`、`KittySpawn` �
 [MeteorShower.cs](plugins/MeteorShower.cs) 1.0.0 沿用上面的已部分实机验收单矿后端，接入 7～10 颗预告、安全选点、巨大矿体斜向坠落、90～120 分钟随机刷新、逐枚 C4 耐久返还票据及独立奖励箱期限。正式配置启用有限库存和正式奖励，睡前自动刷新关闭；完整波次仍待次日游戏内验收。原型及查看工具运行端卸载并归档，历史源码与审计保留；旧管理员命令迁移为 `meteor.node.*`，整波用 `meteor.start`、`meteor.status`、`meteor.auto` 和 `meteor.stop`。
 
 配置与命令见 [模板说明](../config-templates/meteor-shower/README.md)，本服后端复用和 MIT 缩放桥接许可见 [来源声明](plugins/MeteorShower.NOTICE.md)。
-
-## 本服共用底层辅助（历史遗留）
-
-`shared/RecordJournal.cs`、`shared/MapIdentity.cs`、`shared/RewardFrameBudget.cs` 与 `shared/AccountSnapshot.cs` 为历史共用组件；现网已重写的活动、QoL 与 `ZaoPills v2.0.0` 均已改用标准 Carbon JSON 持久化并移除此类样板，仅保留供尚未整合的历史原型按需参考。
