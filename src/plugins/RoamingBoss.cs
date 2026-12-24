@@ -157,7 +157,7 @@ namespace Oxide.Plugins
 
         private sealed class SkillConfig
         {
-            public float BasicSlashDamage = 110f;
+            public float BasicSlashDamage = 35f;
             public float BasicSlashMinInterval = 2.5f;
             public float GlobalSkillGap = 6.0f;
 
@@ -171,7 +171,7 @@ namespace Oxide.Plugins
             public float ShockFirstEarliest = 14f;
             public float ShockTriggerRange = 6.5f;
             public float ShockRadius = 4.2f;
-            public float ShockDamage = 220f;
+            public float ShockDamage = 90f;
             public float ShockWindup = 1.5f;
             public float ShockRecovery = 2.0f;
 
@@ -183,15 +183,15 @@ namespace Oxide.Plugins
             public float RadFirstEarliest = 20f;
             public float RadRange = 24f;
             public float RadWindup = 1.2f;
-            public float RadAdd = 35f;
-            public float RadCap = 80f;
+            public float RadAdd = 25f;
+            public float RadCap = 65f;
 
-            public float HealOnPlayerKill = 500f;
+            public float HealOnPlayerKill = 300f;
 
             public float MinionHpThreshold = 0.50f;
             public int MinionCount = 2;
             public float MinionHealth = 120f;
-            public float MinionSlashDamage = 35f;
+            public float MinionSlashDamage = 12f;
             public float MinionSlashMinInterval = 3.0f;
         }
 

@@ -61,7 +61,7 @@
     }
   },
   "Skills": {
-    "BasicSlashDamage": 110.0,
+    "BasicSlashDamage": 35.0,
     "BasicSlashMinInterval": 2.5,
     "GlobalSkillGap": 6.0,
     "BlinkCooldown": 18.0,
@@ -73,7 +73,7 @@
     "ShockFirstEarliest": 14.0,
     "ShockTriggerRange": 6.5,
     "ShockRadius": 4.2,
-    "ShockDamage": 220.0,
+    "ShockDamage": 90.0,
     "ShockWindup": 1.5,
     "ShockRecovery": 2.0,
     "SmokeCooldown": 60.0,
@@ -83,13 +83,13 @@
     "RadFirstEarliest": 20.0,
     "RadRange": 24.0,
     "RadWindup": 1.2,
-    "RadAdd": 35.0,
-    "RadCap": 80.0,
-    "HealOnPlayerKill": 500.0,
+    "RadAdd": 25.0,
+    "RadCap": 65.0,
+    "HealOnPlayerKill": 300.0,
     "MinionHpThreshold": 0.5,
     "MinionCount": 2,
     "MinionHealth": 120.0,
-    "MinionSlashDamage": 35.0,
+    "MinionSlashDamage": 12.0,
     "MinionSlashMinInterval": 3.0
   },
   "Loot": {
