@@ -179,8 +179,10 @@ namespace Oxide.Plugins
             public float MinBuildingDistance = 100f;
             public float MinMonumentDistance = 140f;
             public float MinRoadDistance = 30f;
-            public float MarkerRadius = 0.16f;
-            public string MarkerColorHex = "#E67E22";
+            public float MarkerRadius = 0.45f;
+            public string MarkerColorHex = "#E53935";
+            public string MarkerOutlineHex = "#000000";
+            public float MarkerAlpha = 0.65f;
         }
 
         private sealed class PluginConfig
@@ -1815,7 +1817,8 @@ namespace Oxide.Plugins
             if (string.IsNullOrEmpty(markerId))
             {
                 markerId = EventCore.Call("CreateMarker", EventTag, pos, label,
-                    settings.Territory.MarkerRadius, settings.Territory.MarkerColorHex, 0.30f, "#F1C40F") as string;
+                    settings.Territory.MarkerRadius, settings.Territory.MarkerColorHex,
+                    settings.Territory.MarkerAlpha, settings.Territory.MarkerOutlineHex) as string;
             }
             else
             {
@@ -1823,7 +1826,8 @@ namespace Oxide.Plugins
                 if (!ok)
                 {
                     markerId = EventCore.Call("CreateMarker", EventTag, pos, label,
-                        settings.Territory.MarkerRadius, settings.Territory.MarkerColorHex, 0.30f, "#F1C40F") as string;
+                        settings.Territory.MarkerRadius, settings.Territory.MarkerColorHex,
+                        settings.Territory.MarkerAlpha, settings.Territory.MarkerOutlineHex) as string;
                 }
             }
         }

@@ -31,8 +31,10 @@
     "MinBuildingDistance": 100.0,
     "MinMonumentDistance": 140.0,
     "MinRoadDistance": 30.0,
-    "MarkerRadius": 0.16,
-    "MarkerColorHex": "#E67E22"
+    "MarkerRadius": 0.45,
+    "MarkerColorHex": "#E53935",
+    "MarkerOutlineHex": "#000000",
+    "MarkerAlpha": 0.65
   },
   "Skills": {
     "BasicSlashDamage": 100.0,
