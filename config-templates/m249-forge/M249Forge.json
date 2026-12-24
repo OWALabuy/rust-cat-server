@@ -1,4 +1,70 @@
 {
-  "Enabled": false,
-  "WorkbenchDistance": 3.0
+  "Enabled": true,
+  "WorkbenchDistance": 3.0,
+  "RequiredWorkbenchLevel": 3,
+  "ChatCommand": "forge",
+  "EnableTurretMultiplier": true,
+  "BroadcastMaxTier": true,
+  "Tiers": [
+    {
+      "Level": 1,
+      "Multiplier": 2,
+      "MaterialGuns": 2,
+      "CatCoins": 300
+    },
+    {
+      "Level": 2,
+      "Multiplier": 3,
+      "MaterialGuns": 4,
+      "CatCoins": 500
+    },
+    {
+      "Level": 3,
+      "Multiplier": 4,
+      "MaterialGuns": 6,
+      "CatCoins": 700
+    },
+    {
+      "Level": 4,
+      "Multiplier": 5,
+      "MaterialGuns": 8,
+      "CatCoins": 1000
+    },
+    {
+      "Level": 5,
+      "Multiplier": 6,
+      "MaterialGuns": 10,
+      "CatCoins": 1500
+    },
+    {
+      "Level": 6,
+      "Multiplier": 8,
+      "MaterialGuns": 14,
+      "CatCoins": 1800
+    },
+    {
+      "Level": 7,
+      "Multiplier": 10,
+      "MaterialGuns": 18,
+      "CatCoins": 2200
+    },
+    {
+      "Level": 8,
+      "Multiplier": 12,
+      "MaterialGuns": 22,
+      "CatCoins": 3000
+    },
+    {
+      "Level": 9,
+      "Multiplier": 15,
+      "MaterialGuns": 23,
+      "CatCoins": 5000
+    },
+    {
+      "Level": 10,
+      "Multiplier": 20,
+      "MaterialGuns": 23,
+      "CatCoins": 14000
+    }
+  ]
 }

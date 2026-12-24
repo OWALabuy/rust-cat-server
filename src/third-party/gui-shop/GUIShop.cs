@@ -5150,7 +5150,7 @@ namespace Oxide.Plugins
                     && actual.name == product.DisplayName && OilRigCards?.Call("IdentifyCard", actual) is string;
                 bool providedItem = ProviderMatches(actual, product);
                 if (!string.IsNullOrEmpty(product.ItemProvider) && !providedItem) continue;
-                if (!dedicatedCard && !providedItem && (!string.IsNullOrEmpty(actual.name) || product.CraftAsDisplayName)) continue;
+                if (!dedicatedCard && !providedItem && (!string.IsNullOrEmpty(actual.name) || !string.IsNullOrEmpty(actual.text) || product.CraftAsDisplayName)) continue;
                 double? conditionFactor = ProviderConditionFactor(actual, product);
                 if (product.UseProviderConditionFactor && (!providedItem || conditionFactor == null)) continue;
                 foreach (var category in _config.ShopCategories)
