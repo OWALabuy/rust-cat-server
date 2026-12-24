@@ -326,10 +326,6 @@ namespace Oxide.Plugins
                 ["Released"] = "{0} broke free ({1}/{2} HP left). Any team may now claim and finish the fight!",
                 ["MeleeOnly"] = "{0} only takes melee & thrown blade damage—firearms, bows, and explosives have no effect!",
                 ["OtherTeam"] = "{0} is currently claimed by another team.",
-                ["SkillBlink"] = "{0}: \"Whoa—behind you!\" (Teleported behind target!)",
-                ["SkillShockWindup"] = "{0}: \"ROOSTER SHOULDER SLAM!\" — back up 4m+!",
-                ["SkillSmoke"] = "{0}: \"Too slow for the Rooster King!\" (Vanished in smoke!)",
-                ["SkillRadWindup"] = "{0}: \"CLUCK-N-ROLL RADIATION PULSE!\" (Rad burst incoming!)",
                 ["SkillMinions"] = "{0}: \"Flock of haters, peck 'em down!\" (2 minions spawned—guns work on them!)",
                 ["BossHealOnKill"] = "{0} cackles over {1}'s fall and heals +{2} HP ({3} HP left)!",
                 ["Killed"] = "{0} was slain by {1}! Protected loot backpack dropped (Giant Blue Pill + top-tier loot, 30 min lock).",
@@ -347,10 +343,6 @@ namespace Oxide.Plugins
                 ["Released"] = "【{0}】已恢复自由身（剩余血量 {1}/{2}），任何队伍均可接手！",
                 ["MeleeOnly"] = "【{0}】只吃近战与投掷冷兵器，枪械、弓弩、爆炸物与炮塔均无效！",
                 ["OtherTeam"] = "【{0}】当前已由其他队伍认领，请勿干扰。",
-                ["SkillBlink"] = "【{0}】：“你干嘛——哈哈哎呦！”（已闪现至目标身后！）",
-                ["SkillShockWindup"] = "【{0}】：“接招——铁山靠！！” 快拉开 4 米以上！",
-                ["SkillSmoke"] = "【{0}】：“厉不厉害你鸡哥！”（烟雾换位！）",
-                ["SkillRadWindup"] = "【{0}】：“基尼太美（高能辐射）！”",
                 ["SkillMinions"] = "【{0}】：“小黑子们，露出鸡脚了吧！”（已召唤 2 名随从，随从可用枪清理！）",
                 ["BossHealOnKill"] = "【{0}】踩着 {1} 的倒地身影桀桀大笑，吸回了 +{2} 血（当前 {3} HP）！",
                 ["Killed"] = "【{0}】已被 {1} 击杀！专属尸体包已掉落（必出巨型蓝色药丸与顶级战利品，保护 30 分钟）。",
@@ -370,10 +362,6 @@ namespace Oxide.Plugins
                 ["Released"] = "[{0}] снова свободен (осталось {1}/{2} HP). Любая команда может добить босса!",
                 ["MeleeOnly"] = "[{0}] получает урон только от ближнего боя и метательных клинков — огнестрел и луки бесполезны!",
                 ["OtherTeam"] = "[{0}] уже занят другой командой.",
-                ["SkillBlink"] = "[{0}]: «Ты чего творишь — ой!» (Телепорт за спину!)",
-                ["SkillShockWindup"] = "[{0}]: «УДАР ГОРОЙ!» — отойдите дальше 4 м!",
-                ["SkillSmoke"] = "[{0}]: «Ну как тебе петушок?!» (Дымовой манёвр!)",
-                ["SkillRadWindup"] = "[{0}]: «Радиационный импульс!»",
                 ["SkillMinions"] = "[{0}]: «Хейтеры, в атаку!» (Призваны 2 приспешника — по ним можно стрелять!)",
                 ["BossHealOnKill"] = "[{0}] хохочет над падением {1} и восстанавливает +{2} HP (осталось {3} HP)!",
                 ["Killed"] = "[{0}] повержен командой {1}! Выпал защищённый рюкзак с Гигантской синей пилюлей (защита 30 мин).",
@@ -427,14 +415,14 @@ namespace Oxide.Plugins
             }
         }
 
-        private void TellNearbyOrTeam(string key, Func<BasePlayer, object[]> argsFactory)
+        private void TellNearby(string key, Func<BasePlayer, object[]> argsFactory)
         {
             Vector3 center = bossEntity != null && !bossEntity.IsDestroyed ? bossEntity.transform.position : territoryPos;
             float rangeSq = settings.Territory.CombatRadius * settings.Territory.CombatRadius;
             foreach (BasePlayer p in BasePlayer.activePlayerList)
             {
                 if (p == null || !p.IsConnected) continue;
-                if (claimMembers.Contains(p.userID) || (p.transform.position - center).sqrMagnitude <= rangeSq)
+                if ((p.transform.position - center).sqrMagnitude <= rangeSq)
                     Tell(p, key, argsFactory(p));
             }
         }
@@ -563,34 +551,47 @@ namespace Oxide.Plugins
         private bool FindMountainTerritory(out Vector3 pos)
         {
             float half = Mathf.Max(300f, World.Size * 0.44f);
-            float bestScore = float.MinValue;
-            Vector3 best = Vector3.zero;
-            bool found = false;
+            bool hasPrev = data.HasTerritory;
+            Vector3 prev = new Vector3(data.HomeX, data.HomeY, data.HomeZ);
+            const float minRelocateDistSq = 500f * 500f;
 
-            for (int attempt = 0; attempt < 220; attempt++)
+            var farCandidates = new List<Vector3>();
+            var allCandidates = new List<Vector3>();
+
+            for (int attempt = 0; attempt < 260; attempt++)
             {
                 float x = UnityEngine.Random.Range(-half, half);
                 float z = UnityEngine.Random.Range(-half, half);
-                if (!IsValidBossSite(x, z, out Vector3 candidate, out float elevation))
+                if (!IsValidBossSite(x, z, out Vector3 candidate, out _))
                     continue;
 
-                // Prefer rugged mid-high hills (not ocean cliffs, not flat beach)
-                float score = elevation - Mathf.Abs(elevation - 48f) * 0.35f + UnityEngine.Random.Range(-4f, 4f);
-                if (score > bestScore)
+                allCandidates.Add(candidate);
+                if (!hasPrev)
                 {
-                    bestScore = score;
-                    best = candidate;
-                    found = true;
+                    farCandidates.Add(candidate);
+                }
+                else
+                {
+                    Vector3 d = candidate - prev;
+                    d.y = 0f;
+                    if (d.sqrMagnitude >= minRelocateDistSq)
+                        farCandidates.Add(candidate);
                 }
             }
 
-            if (found)
+            if (farCandidates.Count > 0)
             {
-                pos = best;
+                pos = farCandidates[UnityEngine.Random.Range(0, farCandidates.Count)];
                 return true;
             }
 
-            // Relaxed fallback: any dry inland navmesh point clear of buildings & monuments
+            if (allCandidates.Count > 0)
+            {
+                pos = allCandidates[UnityEngine.Random.Range(0, allCandidates.Count)];
+                return true;
+            }
+
+            // Relaxed fallback: any dry inland point clear of buildings & monuments
             for (int attempt = 0; attempt < 120; attempt++)
             {
                 float x = UnityEngine.Random.Range(-half, half);
@@ -878,7 +879,7 @@ namespace Oxide.Plugins
                 EventCore?.Call("RegisterEntity", m, EventTag, claimOwner, claimMembers, "kun_minion");
             }
 
-            TellNearbyOrTeam("SkillMinions", p => new object[] { BossDisplayName(p) });
+            TellNearby("SkillMinions", p => new object[] { BossDisplayName(p) });
         }
 
         private void CleanupLiveEntities(bool keepPersistence)
@@ -1231,9 +1232,6 @@ namespace Oxide.Plugins
             nextBlinkAllowed = now + settings.Skills.BlinkCooldown;
             nextAnySkillAllowed = now + settings.Skills.GlobalSkillGap;
             nextBasicAttackAllowed = Math.Max(nextBasicAttackAllowed, now + settings.Skills.BlinkPostBuffer);
-
-            if (announce)
-                TellNearbyOrTeam("SkillBlink", p => new object[] { BossDisplayName(p) });
         }
 
         private void CastSmokeVanish(BasePlayer target, float now)
@@ -1251,7 +1249,6 @@ namespace Oxide.Plugins
             smokeUntil = now + settings.Skills.SmokeDuration;
             nextSmokeAllowed = now + settings.Skills.SmokeCooldown;
             CastBlink(target, now, announce: false);
-            TellNearbyOrTeam("SkillSmoke", p => new object[] { BossDisplayName(p) });
         }
 
         private void BeginShockWindup(BasePlayer target, float now)
@@ -1264,7 +1261,6 @@ namespace Oxide.Plugins
             BaseNavigator nav = bossEntity.GetComponent<BaseNavigator>();
             nav?.Stop();
             Effect.server.Run(ShockFxPrefab, bossEntity.transform.position + Vector3.up * 1.2f);
-            TellNearbyOrTeam("SkillShockWindup", p => new object[] { BossDisplayName(p) });
             UpdateCombatHuds(now, force: true);
         }
 
@@ -1278,7 +1274,6 @@ namespace Oxide.Plugins
             BaseNavigator nav = bossEntity.GetComponent<BaseNavigator>();
             nav?.Stop();
             Effect.server.Run(RadSoundPrefab, target.transform.position + Vector3.up);
-            TellNearbyOrTeam("SkillRadWindup", p => new object[] { BossDisplayName(p) });
             UpdateCombatHuds(now, force: true);
         }
 
@@ -1662,7 +1657,7 @@ namespace Oxide.Plugins
             trackedHp = after;
             data.SavedHealth = after;
             dirty = true;
-            TellNearbyOrTeam("BossHealOnKill", p => new object[]
+            TellNearby("BossHealOnKill", p => new object[]
             {
                 BossDisplayName(p),
                 victim.displayName,
