@@ -580,6 +580,42 @@ namespace Oxide.Plugins
             }
         }
 
+        private bool activeHooksSubscribed = true;
+
+        private static readonly string[] ActiveHookNames =
+        {
+            nameof(OnBradleyApcThink),
+            nameof(CanEntityTakeDamage),
+            nameof(OnEntityTakeDamage),
+            nameof(OnEntityDeath),
+            nameof(OnPatrolHelicopterKill),
+            nameof(OnEntitySpawned),
+            nameof(OnCorpsePopulate),
+            nameof(OnNpcTarget),
+            nameof(CanEntityBeTargeted),
+            nameof(OnTurretTarget),
+            nameof(CanHelicopterTarget),
+            nameof(CanHelicopterStrafeTarget),
+            nameof(OnHelicopterTarget),
+            nameof(CanLootEntity),
+            nameof(CanHackCrate),
+            nameof(CanMountEntity),
+            nameof(CanPickupEntity),
+            nameof(OnTurretAuthorize),
+            nameof(OnTurretClearList)
+        };
+
+        private void SetActiveHooks(bool enabled)
+        {
+            if (activeHooksSubscribed == enabled) return;
+            activeHooksSubscribed = enabled;
+            for (int i = 0; i < ActiveHookNames.Length; i++)
+            {
+                if (enabled) Subscribe(ActiveHookNames[i]);
+                else Unsubscribe(ActiveHookNames[i]);
+            }
+        }
+
         private void Init()
         {
             instance = this;
@@ -589,6 +625,7 @@ namespace Oxide.Plugins
         {
             instance = this;
             unloading = false;
+            SetActiveHooks(false);
 
             LoadStore();
             CacheSurfaceTracks();
@@ -1251,6 +1288,7 @@ namespace Oxide.Plugins
                 LastTickAt = Time.realtimeSinceStartup
             };
             active = run;
+            SetActiveHooks(true);
 
             try
             {
@@ -2624,6 +2662,7 @@ namespace Oxide.Plugins
             activeHelis.Clear();
             bossDeathWindows.Clear();
             currentBossDeath = null;
+            SetActiveHooks(false);
 
             ScheduleNextRun();
 

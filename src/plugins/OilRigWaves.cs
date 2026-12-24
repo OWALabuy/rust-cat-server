@@ -726,9 +726,48 @@ namespace Oxide.Plugins
             }
         }
 
+        private bool activeHooksSubscribed = true;
+
+        private static readonly string[] ActiveHookNames =
+        {
+            nameof(OnNpcTarget),
+            nameof(OnNpcTargetSense),
+            nameof(CanEntityTakeDamage),
+            nameof(OnEntityTakeDamage),
+            nameof(OnEntitySpawned),
+            nameof(OnEntityDeath),
+            nameof(OnCorpsePopulate),
+            nameof(CanMountEntity)
+        };
+
+        private void SetActiveHooks(bool enabled)
+        {
+            if (activeHooksSubscribed == enabled) return;
+            activeHooksSubscribed = enabled;
+            for (int i = 0; i < ActiveHookNames.Length; i++)
+            {
+                if (enabled) Subscribe(ActiveHookNames[i]);
+                else Unsubscribe(ActiveHookNames[i]);
+            }
+        }
+
+        private void SyncActiveHooks()
+        {
+            bool needed = runsBySite.Count > 0
+                || retainedBySite.Count > 0
+                || npcToRun.Count > 0
+                || planeToRun.Count > 0
+                || corpseToRun.Count > 0
+                || burnedCorpseWindows.Count > 0
+                || mainCrateToRun.Count > 0
+                || extraCrateToRun.Count > 0;
+            SetActiveHooks(needed);
+        }
+
         private void OnServerInitialized()
         {
             instance = this;
+            SyncActiveHooks();
             LoadStore();
             DiscoverMonuments();
             ReconcileNativeOilRigCrates();
@@ -1595,6 +1634,7 @@ namespace Oxide.Plugins
             runsBySite[site.Layout.Id] = run;
             runsById[run.Id] = run;
             mainCrateToRun[mainCrate.net.ID.Value] = run;
+            SyncActiveHooks();
             EventCore.Call("ProtectLoot", mainCrate, run.Members, settings.Timers.CombatTimeoutSeconds + tier.LootSeconds,
                 EventTag, run.Id, 0UL, true);
             RegisterEventCrate(mainCrate, run.Id, "oilrig", tierKey);
@@ -1715,7 +1755,11 @@ namespace Oxide.Plugins
                 }
             }
 
-            if (runsBySite.Count == 0) return;
+            if (runsBySite.Count == 0)
+            {
+                SyncActiveHooks();
+                return;
+            }
 
             foreach (ActiveRun run in new List<ActiveRun>(runsBySite.Values))
             {
@@ -2108,6 +2152,7 @@ namespace Oxide.Plugins
 
             runsBySite.Remove(run.Site.Layout.Id);
             runsById.Remove(run.Id);
+            SyncActiveHooks();
             BroadcastKey(run, "RunFinished", p => new object[] { Msg(p, reason) });
         }
 
@@ -2160,6 +2205,7 @@ namespace Oxide.Plugins
 
             runsBySite.Remove(run.Site.Layout.Id);
             runsById.Remove(run.Id);
+            SyncActiveHooks();
 
             if (refundCard)
             {
@@ -2213,6 +2259,7 @@ namespace Oxide.Plugins
                 EventCore?.Call("UnregisterEntity", plane);
                 if (!plane.IsDestroyed) plane.Kill();
             }
+            SyncActiveHooks();
         }
 
         private void CleanupAllRetained()

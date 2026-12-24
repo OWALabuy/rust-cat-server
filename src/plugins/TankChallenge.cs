@@ -422,8 +422,43 @@ namespace Oxide.Plugins
 
         private string TierLabel(BasePlayer player, string tierKey) => Msg(player, "Tier." + tierKey);
 
+        private bool activeHooksSubscribed = true;
+
+        private static readonly string[] ActiveHookNames =
+        {
+            nameof(OnBradleyApcPatrol),
+            nameof(OnBradleyApcHunt),
+            nameof(CanBradleyApcTarget),
+            nameof(OnBradleyApcThink),
+            nameof(OnEntityDeath),
+            nameof(OnCorpsePopulate),
+            nameof(OnEntitySpawned),
+            nameof(OnFireBallSpread),
+            nameof(OnNpcTarget),
+            nameof(CanEntityTakeDamage),
+            nameof(OnEntityTakeDamage)
+        };
+
+        private void SetActiveHooks(bool enabled)
+        {
+            if (activeHooksSubscribed == enabled) return;
+            activeHooksSubscribed = enabled;
+            for (int i = 0; i < ActiveHookNames.Length; i++)
+            {
+                if (enabled) Subscribe(ActiveHookNames[i]);
+                else Unsubscribe(ActiveHookNames[i]);
+            }
+        }
+
+        private void SyncActiveHooks()
+        {
+            bool needed = battles.Count > 0 || settlingBattle != null || convertingCorpseBattle != null;
+            SetActiveHooks(needed);
+        }
+
         private void OnServerInitialized()
         {
+            SyncActiveHooks();
             LoadStore();
             battleTimer = timer.Every(1f, TickBattles);
             saveTimer = timer.Every(30f, () => SaveStore(false));
@@ -964,8 +999,10 @@ namespace Oxide.Plugins
                 LastProgressPos = landing
             };
 
+            SetActiveHooks(true);
             if (!SpawnCargoPlane(battle))
             {
+                SyncActiveHooks();
                 if (!isTest) RefundSignalImmediateOrQueue(player.userID, tierKey);
                 SendReply(player, Msg(player, "PlaneFailed"));
                 return;
@@ -2017,6 +2054,7 @@ namespace Oxide.Plugins
                 string refundText = refund && !battle.IsTest ? Msg(owner, "RefundNote") : string.Empty;
                 SendReply(owner, Msg(owner, "BattleEnded", TierLabel(owner, battle.TierKey), reasonText, refundText));
             }
+            SyncActiveHooks();
         }
 
         private void RefundSignalImmediateOrQueue(ulong userId, string tierKey)

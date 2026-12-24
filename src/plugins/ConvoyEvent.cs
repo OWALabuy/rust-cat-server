@@ -619,6 +619,40 @@ namespace Oxide.Plugins
             }
         }
 
+        private bool activeHooksSubscribed = true;
+
+        private static readonly string[] ActiveHookNames =
+        {
+            nameof(OnBradleyApcThink),
+            nameof(OnPlayerAttack),
+            nameof(CanEntityTakeDamage),
+            nameof(OnEntityTakeDamage),
+            nameof(OnEntityDeath),
+            nameof(OnPatrolHelicopterKill),
+            nameof(OnEntitySpawned),
+            nameof(OnCorpsePopulate),
+            nameof(OnNpcTarget),
+            nameof(CanEntityBeTargeted),
+            nameof(OnTurretTarget),
+            nameof(CanHelicopterTarget),
+            nameof(CanHelicopterStrafeTarget),
+            nameof(OnHelicopterTarget),
+            nameof(CanHackCrate),
+            nameof(CanMountEntity),
+            nameof(CanPickupEntity)
+        };
+
+        private void SetActiveHooks(bool enabled)
+        {
+            if (activeHooksSubscribed == enabled) return;
+            activeHooksSubscribed = enabled;
+            for (int i = 0; i < ActiveHookNames.Length; i++)
+            {
+                if (enabled) Subscribe(ActiveHookNames[i]);
+                else Unsubscribe(ActiveHookNames[i]);
+            }
+        }
+
         private void Init()
         {
             instance = this;
@@ -628,6 +662,7 @@ namespace Oxide.Plugins
         {
             instance = this;
             unloading = false;
+            SetActiveHooks(false);
             LoadStore();
             BuildProjectileContactMask();
             InstallPatches();
@@ -1031,6 +1066,7 @@ namespace Oxide.Plugins
             };
 
             active = run;
+            SetActiveHooks(true);
 
             try
             {
@@ -3177,6 +3213,7 @@ namespace Oxide.Plugins
             bossDeathWindows.Clear();
             activeCrates.Clear();
             currentBossDeath = null;
+            SetActiveHooks(false);
 
             ScheduleNextRun();
 

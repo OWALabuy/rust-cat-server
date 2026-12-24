@@ -378,6 +378,51 @@ namespace Oxide.Plugins
             }
         }
 
+        private bool sessionHooksSubscribed = true;
+        private bool combatHooksSubscribed = true;
+
+        private static readonly string[] SessionHookNames =
+        {
+            nameof(CanHackCrate),
+            nameof(CanEntityTakeDamage),
+            nameof(OnEntityTakeDamage),
+            nameof(OnEntityKill)
+        };
+
+        private static readonly string[] CombatHookNames =
+        {
+            nameof(OnNpcTarget),
+            nameof(CanHelicopterTarget),
+            nameof(CanHelicopterStrafeTarget),
+            nameof(OnHelicopterTarget),
+            nameof(OnPatrolHelicopterKill),
+            nameof(OnEntityDeath),
+            nameof(OnEntitySpawned),
+            nameof(OnCorpsePopulate)
+        };
+
+        private void SetSessionHooks(bool enabled)
+        {
+            if (sessionHooksSubscribed == enabled) return;
+            sessionHooksSubscribed = enabled;
+            for (int i = 0; i < SessionHookNames.Length; i++)
+            {
+                if (enabled) Subscribe(SessionHookNames[i]);
+                else Unsubscribe(SessionHookNames[i]);
+            }
+        }
+
+        private void SetCombatHooks(bool enabled)
+        {
+            if (combatHooksSubscribed == enabled) return;
+            combatHooksSubscribed = enabled;
+            for (int i = 0; i < CombatHookNames.Length; i++)
+            {
+                if (enabled) Subscribe(CombatHookNames[i]);
+                else Unsubscribe(CombatHookNames[i]);
+            }
+        }
+
         private void Init()
         {
             instance = this;
@@ -387,6 +432,8 @@ namespace Oxide.Plugins
         {
             instance = this;
             unloading = false;
+            SetCombatHooks(false);
+            SetSessionHooks(false);
 
             LoadStore();
             ResolveMonumentLayout();
@@ -890,6 +937,7 @@ namespace Oxide.Plugins
                 OpenUntilRt = rtNow + settings.Schedule.IdleSeconds
             };
             active = s;
+            SetSessionHooks(true);
 
             try
             {
@@ -909,6 +957,7 @@ namespace Oxide.Plugins
 
         private void ClaimSession(ActiveSession s, BasePlayer player)
         {
+            SetCombatHooks(true);
             s.Members.Clear();
             foreach (ulong id in GetCurrentTeam(player.userID))
             {
@@ -1401,6 +1450,8 @@ namespace Oxide.Plugins
             EventCore?.Call("CleanupEvent", EventTag, false);
             ownedEntities.Clear();
             activeCrateIds.Clear();
+            SetCombatHooks(false);
+            SetSessionHooks(false);
 
             ScheduleNextOpen();
         }
