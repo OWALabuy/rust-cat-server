@@ -68,6 +68,7 @@ namespace Oxide.Plugins
 
         private readonly Dictionary<ulong, NodePoolState> nodePools = new Dictionary<ulong, NodePoolState>();
         private readonly Dictionary<ulong, Dictionary<ulong, float>> npcDamage = new Dictionary<ulong, Dictionary<ulong, float>>();
+        private readonly HashSet<ulong> eventNpcIds = new HashSet<ulong>();
         private readonly HashSet<ulong> settledBarrels = new HashSet<ulong>();
         private readonly HashSet<ulong> settledCollectibles = new HashSet<ulong>();
         private readonly Dictionary<ulong, List<double>> paidChallengeHistory = new Dictionary<ulong, List<double>>();
@@ -172,6 +173,7 @@ namespace Oxide.Plugins
 
             public double DefaultScientistXp = 30.0;
             public double DefaultHeavyScientistXp = 60.0;
+            public double EventNpcXpMultiplier = 0.2;
 
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, double> HuntingAndNpcXpByShortPrefab = new Dictionary<string, double>
@@ -682,6 +684,7 @@ namespace Oxide.Plugins
             SaveStore(false);
             nodePools.Clear();
             npcDamage.Clear();
+            eventNpcIds.Clear();
             settledBarrels.Clear();
             settledCollectibles.Clear();
             paidChallengeHistory.Clear();
@@ -1127,6 +1130,11 @@ namespace Oxide.Plugins
             if (hpBefore <= 0f) return;
 
             ulong netId = entity.net.ID.Value;
+            if (!eventNpcIds.Contains(netId) && IsEventOwnedEntity(entity))
+            {
+                if (eventNpcIds.Count > 4096) eventNpcIds.Clear();
+                eventNpcIds.Add(netId);
+            }
             ulong attackerId = attacker.userID;
             NextTick(() =>
             {
@@ -1186,10 +1194,22 @@ namespace Oxide.Plugins
             }
 
             // 3. Wild Animals & Hostile NPCs
+            bool isEventNpc = eventNpcIds.Remove(netId) || IsEventOwnedEntity(entity);
             if (!TryGetCombatXpPool(entity, out double xpPool) || xpPool <= 0.0)
             {
                 npcDamage.Remove(netId);
                 return;
+            }
+
+            if (isEventNpc)
+            {
+                double mult = Math.Max(0.0, Math.Min(1.0, settings.EventNpcXpMultiplier));
+                xpPool *= mult;
+                if (xpPool <= 0.0)
+                {
+                    npcDamage.Remove(netId);
+                    return;
+                }
             }
 
             npcDamage.TryGetValue(netId, out Dictionary<ulong, float> ledger);
@@ -1240,6 +1260,7 @@ namespace Oxide.Plugins
             ulong id = entity.net.ID.Value;
             nodePools.Remove(id);
             npcDamage.Remove(id);
+            eventNpcIds.Remove(id);
         }
 
         private bool TryGetCombatXpPool(BaseCombatEntity entity, out double xpPool)

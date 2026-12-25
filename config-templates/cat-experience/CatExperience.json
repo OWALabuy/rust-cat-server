@@ -70,6 +70,7 @@
   },
   "DefaultScientistXp": 30.0,
   "DefaultHeavyScientistXp": 60.0,
+  "EventNpcXpMultiplier": 0.2,
   "HuntingAndNpcXpByShortPrefab": {
     "chicken": 8.0,
     "simplechicken": 8.0,
