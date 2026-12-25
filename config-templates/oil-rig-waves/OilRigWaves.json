@@ -41,17 +41,115 @@
     "HudRefreshSeconds": 5,
     "PostFinishCrateProtectSeconds": 1800.0
   },
+  "Boss": {
+    "WarheadVisualPrefab": "assets/bundled/prefabs/modding/events/twitch/nuclear_warhead.prefab",
+    "WarheadFallbackCorePrefab": "assets/prefabs/deployable/water barrel/waterbarrel.prefab",
+    "SirenLightPrefab": "assets/prefabs/deployable/playerioents/lights/sirenlight/electric.sirenlight.deployed.prefab",
+    "SirenLocalOffsetY": 2.15,
+    "WarheadRadiationFalloff": 0.25,
+    "WarheadRadiationScaleByArmor": true,
+    "WarheadRadiationBypassArmor": false,
+    "TankDeployMinDelaySeconds": 10.0,
+    "TankDeployMaxWaitSeconds": 28.0,
+    "TankPadSafeRadius": 7.5,
+    "TankBulletDamageScale": 0.25,
+    "TankDamageToPlayerScale": 0.75,
+    "TankTargetRange": 95.0,
+    "MaxWarheadShieldReduction": 0.85,
+    "TankBonusAmmoShortname": "ammo.rifle",
+    "TankBonusAmmoAmount": 100
+  },
   "SmallRigTiers": {
-    "easy": { "Waves": 3, "HeavyPerWave": 6, "ExtraCrates": 2, "LootSeconds": 1800 },
-    "medium": { "Waves": 4, "HeavyPerWave": 6, "ExtraCrates": 4, "LootSeconds": 2100 },
-    "hard": { "Waves": 5, "HeavyPerWave": 6, "ExtraCrates": 6, "LootSeconds": 2400 },
-    "elite": { "Waves": 6, "HeavyPerWave": 6, "ExtraCrates": 8, "LootSeconds": 2700 }
+    "easy": {
+      "Waves": 3,
+      "HeavyPerWave": 6,
+      "ExtraCrates": 2,
+      "LootSeconds": 1800,
+      "EnableTankBoss": false
+    },
+    "medium": {
+      "Waves": 4,
+      "HeavyPerWave": 6,
+      "ExtraCrates": 4,
+      "LootSeconds": 2100,
+      "EnableTankBoss": false
+    },
+    "hard": {
+      "Waves": 4,
+      "HeavyPerWave": 6,
+      "ExtraCrates": 6,
+      "LootSeconds": 2400,
+      "EnableTankBoss": true,
+      "TankHealth": 1500.0,
+      "TankCrateCount": 1,
+      "GuaranteeM249InTankCrate": true,
+      "WarheadNodeCount": 1,
+      "WarheadNodeHealth": 800.0,
+      "WarheadShieldPerNode": 0.5,
+      "WarheadRadiationRadius": 14.0,
+      "WarheadRadiationAmount": 15.0
+    },
+    "elite": {
+      "Waves": 5,
+      "HeavyPerWave": 6,
+      "ExtraCrates": 8,
+      "LootSeconds": 2700,
+      "EnableTankBoss": true,
+      "TankHealth": 2500.0,
+      "TankCrateCount": 2,
+      "GuaranteeM249InTankCrate": true,
+      "WarheadNodeCount": 2,
+      "WarheadNodeHealth": 1000.0,
+      "WarheadShieldPerNode": 0.35,
+      "WarheadRadiationRadius": 16.0,
+      "WarheadRadiationAmount": 22.0
+    }
   },
   "LargeRigTiers": {
-    "easy": { "Waves": 4, "HeavyPerWave": 10, "ExtraCrates": 4, "LootSeconds": 2100 },
-    "medium": { "Waves": 5, "HeavyPerWave": 10, "ExtraCrates": 6, "LootSeconds": 2400 },
-    "hard": { "Waves": 6, "HeavyPerWave": 10, "ExtraCrates": 8, "LootSeconds": 2700 },
-    "elite": { "Waves": 7, "HeavyPerWave": 10, "ExtraCrates": 10, "LootSeconds": 3000 }
+    "easy": {
+      "Waves": 4,
+      "HeavyPerWave": 10,
+      "ExtraCrates": 4,
+      "LootSeconds": 2100,
+      "EnableTankBoss": false
+    },
+    "medium": {
+      "Waves": 5,
+      "HeavyPerWave": 10,
+      "ExtraCrates": 6,
+      "LootSeconds": 2400,
+      "EnableTankBoss": false
+    },
+    "hard": {
+      "Waves": 4,
+      "HeavyPerWave": 10,
+      "ExtraCrates": 8,
+      "LootSeconds": 2700,
+      "EnableTankBoss": true,
+      "TankHealth": 1500.0,
+      "TankCrateCount": 1,
+      "GuaranteeM249InTankCrate": true,
+      "WarheadNodeCount": 1,
+      "WarheadNodeHealth": 800.0,
+      "WarheadShieldPerNode": 0.5,
+      "WarheadRadiationRadius": 14.0,
+      "WarheadRadiationAmount": 15.0
+    },
+    "elite": {
+      "Waves": 5,
+      "HeavyPerWave": 10,
+      "ExtraCrates": 10,
+      "LootSeconds": 3000,
+      "EnableTankBoss": true,
+      "TankHealth": 2500.0,
+      "TankCrateCount": 2,
+      "GuaranteeM249InTankCrate": true,
+      "WarheadNodeCount": 2,
+      "WarheadNodeHealth": 1000.0,
+      "WarheadShieldPerNode": 0.35,
+      "WarheadRadiationRadius": 16.0,
+      "WarheadRadiationAmount": 22.0
+    }
   },
   "Layouts": [
     {
@@ -75,6 +173,11 @@
         { "X": 12.57, "Y": 30.03, "Z": -25.16 },
         { "X": 9.12, "Y": 29.99, "Z": -24.34 }
       ],
+      "WarheadNodes": [
+        { "X": 13.6, "Y": 30.02, "Z": -1.2 },
+        { "X": 11.3, "Y": 30.02, "Z": -28.5 }
+      ],
+      "TankSpawnYOffset": 0.25,
       "NativeMainPrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate_oilrig.prefab",
       "CratePrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
       "Ch47Prefab": "assets/prefabs/npc/ch47/ch47scientists.entity.prefab",
@@ -105,6 +208,11 @@
         { "X": 12.41, "Y": 36.15, "Z": -2.35 },
         { "X": 9.53, "Y": 36.15, "Z": -2.22 }
       ],
+      "WarheadNodes": [
+        { "X": 13.8, "Y": 36.4, "Z": 9.6 },
+        { "X": 3.5, "Y": 36.4, "Z": -1.2 }
+      ],
+      "TankSpawnYOffset": 0.25,
       "NativeMainPrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate_oilrig.prefab",
       "CratePrefab": "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab",
       "Ch47Prefab": "assets/prefabs/npc/ch47/ch47scientists.entity.prefab",

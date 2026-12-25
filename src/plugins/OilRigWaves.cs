@@ -11,8 +11,8 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "2.0.0")]
-    [Description("Unified Small/Large Oil Rig wave event, activity card drop system, and native crate spawn restoration powered by EventCore.")]
+    [Info("OilRigWaves", "OWALabuy", "2.1.0")]
+    [Description("Unified Small/Large Oil Rig wave event, helipad tank & nuclear warhead boss phase, activity card drops, and native crate spawn restoration powered by EventCore.")]
     public sealed class OilRigWaves : RustPlugin
     {
         private const string EventTag = "OilRigWaves";
@@ -20,11 +20,17 @@ namespace Oxide.Plugins
         private const string HudUi = "OilRigWaves.Status";
         private const string PermissionCardTest = "oilrigcards.test";
         private const string CardShortname = "keycard_red";
+        private const string M249Shortname = "lmg.m249";
         private const string SmallRigPrefab = "assets/bundled/prefabs/autospawn/monument/offshore/oilrig_2.prefab";
         private const string LargeRigPrefab = "assets/bundled/prefabs/autospawn/monument/offshore/oilrig_1.prefab";
         private const string NativeOilRigCratePrefab = "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate_oilrig.prefab";
         private const string HeliCratePrefab = "assets/prefabs/npc/patrol helicopter/heli_crate.prefab";
         private const string BradleyCratePrefab = "assets/prefabs/npc/m2bradley/bradley_crate.prefab";
+        private const string TankPrefab = "assets/prefabs/npc/m2bradley/bradleyapc.prefab";
+        private const string TankExplosionEffect = "assets/prefabs/npc/m2bradley/effects/bradley_explosion.prefab";
+        private const string DefaultWarheadPrefab = "assets/bundled/prefabs/modding/events/twitch/nuclear_warhead.prefab";
+        private const string DefaultWarheadCorePrefab = "assets/prefabs/deployable/water barrel/waterbarrel.prefab";
+        private const string DefaultSirenPrefab = "assets/prefabs/deployable/playerioents/lights/sirenlight/electric.sirenlight.deployed.prefab";
         private static readonly HashSet<string> WildMilitaryPrefabs = new HashSet<string>(StringComparer.Ordinal)
         {
             "assets/bundled/prefabs/radtown/crate_normal.prefab",
@@ -52,6 +58,9 @@ namespace Oxide.Plugins
         private static readonly FieldInfo SpawnInstanceNotifiedField = typeof(SpawnPointInstance).GetField("notified", AllInstance);
         private static readonly FieldInfo SpawnGroupPointsField = typeof(SpawnGroup).GetField("spawnPoints", AllInstance);
         private static readonly MethodInfo SetSpawningActiveMethod = typeof(BaseSpawnPoint).GetMethod("SetSpawningActive", AllInstance);
+        private static readonly FieldInfo MainGunTargetField = typeof(BradleyAPC).GetField("mainGunTarget", AllInstance);
+        private static readonly FieldInfo TriggerInterestLayersField = typeof(TriggerBase).GetField("interestLayers", AllInstance);
+        private static readonly FieldInfo TriggerSphereColliderField = typeof(TriggerRadiation).GetField("sphereCollider", AllInstance);
 
         [PluginReference]
         private Plugin EventCore;
@@ -81,11 +90,21 @@ namespace Oxide.Plugins
         private readonly Dictionary<string, ActiveRun> runsById = new Dictionary<string, ActiveRun>(StringComparer.Ordinal);
         private readonly Dictionary<ulong, ActiveRun> mainCrateToRun = new Dictionary<ulong, ActiveRun>();
         private readonly Dictionary<ulong, ActiveRun> extraCrateToRun = new Dictionary<ulong, ActiveRun>();
+        private readonly Dictionary<ulong, ActiveRun> tankCrateToRun = new Dictionary<ulong, ActiveRun>();
         private readonly Dictionary<ulong, ActiveRun> npcToRun = new Dictionary<ulong, ActiveRun>();
         private readonly Dictionary<ulong, ActiveRun> planeToRun = new Dictionary<ulong, ActiveRun>();
         private readonly Dictionary<ulong, ActiveRun> corpseToRun = new Dictionary<ulong, ActiveRun>();
+        private readonly Dictionary<ulong, ActiveRun> tankToRun = new Dictionary<ulong, ActiveRun>();
+        private readonly Dictionary<ulong, ActiveRun> warheadToRun = new Dictionary<ulong, ActiveRun>();
+        private readonly Dictionary<ulong, WarheadNodeState> warheadVisualToNode = new Dictionary<ulong, WarheadNodeState>();
+        private readonly HashSet<ulong> warheadAuxIds = new HashSet<ulong>();
         private readonly Dictionary<string, RetainedRun> retainedBySite = new Dictionary<string, RetainedRun>(StringComparer.Ordinal);
         private readonly List<BurnedCorpseWindow> burnedCorpseWindows = new List<BurnedCorpseWindow>();
+
+        // Runtime prefab probe results for nuclear warhead node (populated once in OnServerInitialized)
+        private bool warheadPrefabReady;
+        private string warheadPrefabType = string.Empty;
+        private bool warheadPrefabHasCollider;
 
         // Card drop lookup & idempotent tracking
         private readonly Dictionary<ulong, string> skinToTier = new Dictionary<ulong, string>();
@@ -125,6 +144,8 @@ namespace Oxide.Plugins
             public Vec3 Landing = new Vec3();
             public Vec3 Approach = new Vec3();
             public List<Vec3> Crates = new List<Vec3>();
+            public List<Vec3> WarheadNodes = new List<Vec3>();
+            public float TankSpawnYOffset = 0.25f;
             public string NativeMainPrefab = NativeOilRigCratePrefab;
             public string CratePrefab = "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab";
             public string Ch47Prefab = "assets/prefabs/npc/ch47/ch47scientists.entity.prefab";
@@ -139,6 +160,35 @@ namespace Oxide.Plugins
             public int HeavyPerWave = 6;
             public int ExtraCrates = 2;
             public int LootSeconds = 1800;
+            public bool EnableTankBoss;
+            public float TankHealth = 1500f;
+            public int TankCrateCount = 1;
+            public bool GuaranteeM249InTankCrate = true;
+            public int WarheadNodeCount;
+            public float WarheadNodeHealth = 800f;
+            public float WarheadShieldPerNode = 0.5f;
+            public float WarheadRadiationRadius = 14f;
+            public float WarheadRadiationAmount = 15f;
+        }
+
+        private sealed class BossMechanicsConfig
+        {
+            public string WarheadVisualPrefab = DefaultWarheadPrefab;
+            public string WarheadFallbackCorePrefab = DefaultWarheadCorePrefab;
+            public string SirenLightPrefab = DefaultSirenPrefab;
+            public float SirenLocalOffsetY = 2.15f;
+            public float WarheadRadiationFalloff = 0.25f;
+            public bool WarheadRadiationScaleByArmor = true;
+            public bool WarheadRadiationBypassArmor = false;
+            public float TankDeployMinDelaySeconds = 10f;
+            public float TankDeployMaxWaitSeconds = 28f;
+            public float TankPadSafeRadius = 7.5f;
+            public float TankBulletDamageScale = 0.25f;
+            public float TankDamageToPlayerScale = 0.75f;
+            public float TankTargetRange = 95f;
+            public float MaxWarheadShieldReduction = 0.85f;
+            public string TankBonusAmmoShortname = "ammo.rifle";
+            public int TankBonusAmmoAmount = 100;
         }
 
         private sealed class CardDropConfig
@@ -173,6 +223,7 @@ namespace Oxide.Plugins
             public int LootWarningSeconds = 60;
             public CardDropConfig Cards = new CardDropConfig();
             public TimersConfig Timers = new TimersConfig();
+            public BossMechanicsConfig Boss = new BossMechanicsConfig();
             public Dictionary<string, TierWaveConfig> SmallRigTiers = DefaultSmallTiers();
             public Dictionary<string, TierWaveConfig> LargeRigTiers = DefaultLargeTiers();
             public List<RigLayoutConfig> Layouts = DefaultLayouts();
@@ -230,6 +281,22 @@ namespace Oxide.Plugins
             public bool WasLootable;
         }
 
+        private sealed class WarheadNodeState
+        {
+            public ulong NodeId;
+            public ulong VisualNetId;
+            public ulong SirenNetId;
+            public ActiveRun Run;
+            public BaseCombatEntity CombatEntity;
+            public BaseEntity VisualEntity;
+            public SirenLight SirenEntity;
+            public GameObject RadiationObject;
+            public ProtectionProperties ProtectionClone;
+            public Vector3 Position;
+            public float MaxHealth;
+            public bool Alive;
+        }
+
         private sealed class ActiveRun
         {
             public string Id;
@@ -243,9 +310,20 @@ namespace Oxide.Plugins
             public HackableLockedCrate MainCrate;
             public NativeCrateBackup MainBackup;
             public readonly List<HackableLockedCrate> ExtraCrates = new List<HackableLockedCrate>();
+            public readonly List<LootContainer> TankCrates = new List<LootContainer>();
             public readonly List<WaveDelivery> Deliveries = new List<WaveDelivery>();
             public readonly Dictionary<ulong, Vector3> NpcHomes = new Dictionary<ulong, Vector3>();
             public readonly HashSet<HumanNPC> LivingNpcs = new HashSet<HumanNPC>();
+            public readonly List<WarheadNodeState> Warheads = new List<WarheadNodeState>();
+            public bool BossScheduled;
+            public bool BossDeployed;
+            public float BossDeployEarliestAt;
+            public float BossDeployDeadlineAt;
+            public BradleyAPC Tank;
+            public ulong TankNetId;
+            public ProtectionProperties TankProtectionClone;
+            public bool TankAlive;
+            public bool TankDefeated;
             public int TotalExpectedNpcs;
             public int TotalLandedNpcs;
             public int TotalKilledNpcs;
@@ -330,10 +408,22 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, TierWaveConfig>(StringComparer.Ordinal)
             {
-                ["easy"] = new TierWaveConfig { Waves = 3, HeavyPerWave = 6, ExtraCrates = 2, LootSeconds = 1800 },
-                ["medium"] = new TierWaveConfig { Waves = 4, HeavyPerWave = 6, ExtraCrates = 4, LootSeconds = 2100 },
-                ["hard"] = new TierWaveConfig { Waves = 5, HeavyPerWave = 6, ExtraCrates = 6, LootSeconds = 2400 },
-                ["elite"] = new TierWaveConfig { Waves = 6, HeavyPerWave = 6, ExtraCrates = 8, LootSeconds = 2700 }
+                ["easy"] = new TierWaveConfig { Waves = 3, HeavyPerWave = 6, ExtraCrates = 2, LootSeconds = 1800, EnableTankBoss = false },
+                ["medium"] = new TierWaveConfig { Waves = 4, HeavyPerWave = 6, ExtraCrates = 4, LootSeconds = 2100, EnableTankBoss = false },
+                ["hard"] = new TierWaveConfig
+                {
+                    Waves = 4, HeavyPerWave = 6, ExtraCrates = 6, LootSeconds = 2400,
+                    EnableTankBoss = true, TankHealth = 1500f, TankCrateCount = 1, GuaranteeM249InTankCrate = true,
+                    WarheadNodeCount = 1, WarheadNodeHealth = 800f, WarheadShieldPerNode = 0.50f,
+                    WarheadRadiationRadius = 14f, WarheadRadiationAmount = 15f
+                },
+                ["elite"] = new TierWaveConfig
+                {
+                    Waves = 5, HeavyPerWave = 6, ExtraCrates = 8, LootSeconds = 2700,
+                    EnableTankBoss = true, TankHealth = 2500f, TankCrateCount = 2, GuaranteeM249InTankCrate = true,
+                    WarheadNodeCount = 2, WarheadNodeHealth = 1000f, WarheadShieldPerNode = 0.35f,
+                    WarheadRadiationRadius = 16f, WarheadRadiationAmount = 22f
+                }
             };
         }
 
@@ -341,10 +431,39 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, TierWaveConfig>(StringComparer.Ordinal)
             {
-                ["easy"] = new TierWaveConfig { Waves = 4, HeavyPerWave = 10, ExtraCrates = 4, LootSeconds = 2100 },
-                ["medium"] = new TierWaveConfig { Waves = 5, HeavyPerWave = 10, ExtraCrates = 6, LootSeconds = 2400 },
-                ["hard"] = new TierWaveConfig { Waves = 6, HeavyPerWave = 10, ExtraCrates = 8, LootSeconds = 2700 },
-                ["elite"] = new TierWaveConfig { Waves = 7, HeavyPerWave = 10, ExtraCrates = 10, LootSeconds = 3000 }
+                ["easy"] = new TierWaveConfig { Waves = 4, HeavyPerWave = 10, ExtraCrates = 4, LootSeconds = 2100, EnableTankBoss = false },
+                ["medium"] = new TierWaveConfig { Waves = 5, HeavyPerWave = 10, ExtraCrates = 6, LootSeconds = 2400, EnableTankBoss = false },
+                ["hard"] = new TierWaveConfig
+                {
+                    Waves = 4, HeavyPerWave = 10, ExtraCrates = 8, LootSeconds = 2700,
+                    EnableTankBoss = true, TankHealth = 1500f, TankCrateCount = 1, GuaranteeM249InTankCrate = true,
+                    WarheadNodeCount = 1, WarheadNodeHealth = 800f, WarheadShieldPerNode = 0.50f,
+                    WarheadRadiationRadius = 14f, WarheadRadiationAmount = 15f
+                },
+                ["elite"] = new TierWaveConfig
+                {
+                    Waves = 5, HeavyPerWave = 10, ExtraCrates = 10, LootSeconds = 3000,
+                    EnableTankBoss = true, TankHealth = 2500f, TankCrateCount = 2, GuaranteeM249InTankCrate = true,
+                    WarheadNodeCount = 2, WarheadNodeHealth = 1000f, WarheadShieldPerNode = 0.35f,
+                    WarheadRadiationRadius = 16f, WarheadRadiationAmount = 22f
+                }
+            };
+        }
+
+        private static List<Vec3> DefaultWarheadNodes(bool large)
+        {
+            if (large)
+            {
+                return new List<Vec3>
+                {
+                    new Vec3(13.8f, 36.4f, 9.6f),
+                    new Vec3(3.5f, 36.4f, -1.2f)
+                };
+            }
+            return new List<Vec3>
+            {
+                new Vec3(13.6f, 30.02f, -1.2f),
+                new Vec3(11.3f, 30.02f, -28.5f)
             };
         }
 
@@ -374,7 +493,8 @@ namespace Oxide.Plugins
                         new Vec3(13.22f, 30.03f, -29.49f),
                         new Vec3(12.57f, 30.03f, -25.16f),
                         new Vec3(9.12f, 29.99f, -24.34f)
-                    }
+                    },
+                    WarheadNodes = DefaultWarheadNodes(false)
                 },
                 new RigLayoutConfig
                 {
@@ -400,7 +520,8 @@ namespace Oxide.Plugins
                         new Vec3(15.81f, 36.15f, -2.6f),
                         new Vec3(12.41f, 36.15f, -2.35f),
                         new Vec3(9.53f, 36.15f, -2.22f)
-                    }
+                    },
+                    WarheadNodes = DefaultWarheadNodes(true)
                 }
             };
         }
@@ -462,15 +583,61 @@ namespace Oxide.Plugins
             if (cfg.Timers.HudRefreshSeconds < 1) cfg.Timers.HudRefreshSeconds = 5;
             if (cfg.Timers.PostFinishCrateProtectSeconds < 60f) cfg.Timers.PostFinishCrateProtectSeconds = 1800f;
 
+            if (cfg.Boss == null) cfg.Boss = new BossMechanicsConfig();
+            if (string.IsNullOrWhiteSpace(cfg.Boss.WarheadVisualPrefab)) cfg.Boss.WarheadVisualPrefab = DefaultWarheadPrefab;
+            if (string.IsNullOrWhiteSpace(cfg.Boss.WarheadFallbackCorePrefab)) cfg.Boss.WarheadFallbackCorePrefab = DefaultWarheadCorePrefab;
+            if (string.IsNullOrWhiteSpace(cfg.Boss.SirenLightPrefab)) cfg.Boss.SirenLightPrefab = DefaultSirenPrefab;
+            cfg.Boss.WarheadRadiationFalloff = Mathf.Clamp01(cfg.Boss.WarheadRadiationFalloff);
+            cfg.Boss.TankDeployMinDelaySeconds = Mathf.Clamp(cfg.Boss.TankDeployMinDelaySeconds, 3f, 60f);
+            cfg.Boss.TankDeployMaxWaitSeconds = Mathf.Max(cfg.Boss.TankDeployMinDelaySeconds + 5f, cfg.Boss.TankDeployMaxWaitSeconds);
+            cfg.Boss.TankPadSafeRadius = Mathf.Clamp(cfg.Boss.TankPadSafeRadius, 3f, 18f);
+            cfg.Boss.TankBulletDamageScale = Mathf.Clamp(cfg.Boss.TankBulletDamageScale, 0.05f, 1f);
+            cfg.Boss.TankDamageToPlayerScale = Mathf.Clamp(cfg.Boss.TankDamageToPlayerScale, 0.1f, 2f);
+            cfg.Boss.TankTargetRange = Mathf.Clamp(cfg.Boss.TankTargetRange, 30f, 150f);
+            cfg.Boss.MaxWarheadShieldReduction = Mathf.Clamp(cfg.Boss.MaxWarheadShieldReduction, 0f, 0.90f);
+            cfg.Boss.TankBonusAmmoAmount = Math.Max(0, cfg.Boss.TankBonusAmmoAmount);
+
             if (cfg.SmallRigTiers == null || cfg.SmallRigTiers.Count == 0) cfg.SmallRigTiers = DefaultSmallTiers();
             if (cfg.LargeRigTiers == null || cfg.LargeRigTiers.Count == 0) cfg.LargeRigTiers = DefaultLargeTiers();
+            Dictionary<string, TierWaveConfig> defSmall = DefaultSmallTiers();
+            Dictionary<string, TierWaveConfig> defLarge = DefaultLargeTiers();
             foreach (string key in TierOrder)
             {
-                if (!cfg.SmallRigTiers.ContainsKey(key)) cfg.SmallRigTiers[key] = DefaultSmallTiers()[key];
-                if (!cfg.LargeRigTiers.ContainsKey(key)) cfg.LargeRigTiers[key] = DefaultLargeTiers()[key];
+                if (!cfg.SmallRigTiers.ContainsKey(key)) cfg.SmallRigTiers[key] = defSmall[key];
+                if (!cfg.LargeRigTiers.ContainsKey(key)) cfg.LargeRigTiers[key] = defLarge[key];
+                NormalizeTier(cfg.SmallRigTiers[key]);
+                NormalizeTier(cfg.LargeRigTiers[key]);
             }
 
             if (cfg.Layouts == null || cfg.Layouts.Count == 0) cfg.Layouts = DefaultLayouts();
+            foreach (RigLayoutConfig layout in cfg.Layouts)
+            {
+                if (layout == null) continue;
+                if (layout.WarheadNodes == null || layout.WarheadNodes.Count == 0)
+                {
+                    layout.WarheadNodes = DefaultWarheadNodes(layout.Large);
+                }
+                if (layout.TankSpawnYOffset < 0f || layout.TankSpawnYOffset > 3f)
+                {
+                    layout.TankSpawnYOffset = 0.25f;
+                }
+            }
+        }
+
+        private static void NormalizeTier(TierWaveConfig tier)
+        {
+            if (tier == null) return;
+            tier.Waves = Mathf.Clamp(tier.Waves, 1, 12);
+            tier.HeavyPerWave = Mathf.Clamp(tier.HeavyPerWave, 1, 20);
+            tier.ExtraCrates = Mathf.Clamp(tier.ExtraCrates, 0, 12);
+            tier.LootSeconds = Math.Max(300, tier.LootSeconds);
+            tier.TankHealth = Mathf.Clamp(tier.TankHealth, 250f, 20000f);
+            tier.TankCrateCount = Mathf.Clamp(tier.TankCrateCount, 1, 4);
+            tier.WarheadNodeCount = Mathf.Clamp(tier.WarheadNodeCount, 0, 4);
+            tier.WarheadNodeHealth = Mathf.Clamp(tier.WarheadNodeHealth, 100f, 10000f);
+            tier.WarheadShieldPerNode = Mathf.Clamp(tier.WarheadShieldPerNode, 0f, 0.85f);
+            tier.WarheadRadiationRadius = Mathf.Clamp(tier.WarheadRadiationRadius, 4f, 40f);
+            tier.WarheadRadiationAmount = Mathf.Clamp(tier.WarheadRadiationAmount, 1f, 100f);
         }
 
         private void RebuildCardSkinMap()
@@ -560,7 +727,17 @@ namespace Oxide.Plugins
                 ["ClaimNone"] = "No refunded Oil Rig cards waiting.",
                 ["ClaimBagFull"] = "Inventory full. Free a slot, then run /oilrig claim.",
                 ["ClaimPartial"] = "Claimed {0} card(s); {1} still stored (inventory full).",
-                ["ClaimAll"] = "Claimed all {0} refunded Oil Rig card(s)."
+                ["ClaimAll"] = "Claimed all {0} refunded Oil Rig card(s).",
+                ["BossIncoming"] = "<color=#F28C52>[Ministry of Peace]</color> Final wave landed! Clear the helipad — Bradley APC and {0} nuclear radiation node(s) deploy once CH47 clears.",
+                ["BossDeployed"] = "<color=#F28C52>[Ministry of Peace]</color> Helipad Bradley ({0} HP) deployed with {1} nuclear warhead node(s) ({2}% shield)! Destroy the warheads to break its shield and clear deck radiation.",
+                ["BossDeployedNoNodes"] = "<color=#F28C52>[Ministry of Peace]</color> Helipad Bradley ({0} HP) deployed! Destroy it to unlock all crates and drop its M249 Bradley crate.",
+                ["WarheadDownRemaining"] = "<color=#F28C52>[Ministry of Peace]</color> Nuclear warhead destroyed ({0} left)! Tank shield dropped to {1}%.",
+                ["WarheadAllDown"] = "<color=#F28C52>[Ministry of Peace]</color> All nuclear warheads destroyed! Deck radiation cleared and tank shield broken!",
+                ["TankDefeated"] = "<color=#F28C52>[Ministry of Peace]</color> Helipad Bradley destroyed! {0} Bradley crate(s) dropped on the helipad (M249 guaranteed) and all rig crates are unlocked!",
+                ["HudBossDeploying"] = "{0} · {1} | Clear helipad! Tank deploying in {2}\nHeavies {3} · Time {4}",
+                ["HudBossCombat"] = "{0} · {1} | Tank {2}/{3} HP · Warheads {4} ({5})\nHeavies {6} · Time {7}",
+                ["HudShieldActive"] = "Shield {0}%",
+                ["HudShieldBroken"] = "Shield down"
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -626,7 +803,17 @@ namespace Oxide.Plugins
                 ["ClaimNone"] = "没有待领的退还油井卡。",
                 ["ClaimBagFull"] = "背包满了，腾出空位后再输 /oilrig claim。",
                 ["ClaimPartial"] = "已领 {0} 张退卡，还有 {1} 张因包满暂存。",
-                ["ClaimAll"] = "已领回全部 {0} 张退还油井卡。"
+                ["ClaimAll"] = "已领回全部 {0} 张退还油井卡。",
+                ["BossIncoming"] = "<color=#F28C52>[和平部]</color> 全部波次已着陆！请立刻撤离停机坪，敌机撤离后将部署布雷德利坦克与 {0} 颗核辐射节点。",
+                ["BossDeployed"] = "<color=#F28C52>[和平部]</color> 停机坪布雷德利（{0} 血）与 {1} 颗核弹头节点（{2}% 减伤护盾）已就位！先炸毁核弹头破盾清辐射，再击毁坦克解锁全数宝箱。",
+                ["BossDeployedNoNodes"] = "<color=#F28C52>[和平部]</color> 停机坪布雷德利（{0} 血）已就位！击毁坦克即可掉落 M249 坦克箱并解锁全数宝箱。",
+                ["WarheadDownRemaining"] = "<color=#F28C52>[和平部]</color> 核弹头已引爆（剩余 {0} 颗），坦克护盾降至 {1}%！",
+                ["WarheadAllDown"] = "<color=#F28C52>[和平部]</color> 全部核弹头已清除！甲板辐射消散，停机坪坦克护盾彻底破除！",
+                ["TankDefeated"] = "<color=#F28C52>[和平部]</color> 停机坪布雷德利已击毁！停机坪已掉落 {0} 个坦克箱（保底 M249），全数油井密码箱已解锁！",
+                ["HudBossDeploying"] = "{0} · {1} | 撤离停机坪！坦克即将部署 {2}\n存活敌人 {3} · 剩余 {4}",
+                ["HudBossCombat"] = "{0} · {1} | 坦克 {2}/{3} · 核弹头 {4}（{5}）\n存活敌人 {6} · 剩余 {7}",
+                ["HudShieldActive"] = "护盾 {0}%",
+                ["HudShieldBroken"] = "已破盾"
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
@@ -694,7 +881,17 @@ namespace Oxide.Plugins
                 ["ClaimNone"] = "Нет карт нефтевышки к возврату.",
                 ["ClaimBagFull"] = "Инвентарь полон. Освободите слот и введите /oilrig claim.",
                 ["ClaimPartial"] = "Получено карт: {0}. В запасе: {1}. Освободите место и снова введите /oilrig claim.",
-                ["ClaimAll"] = "Все карты нефтевышки возвращены. Получено: {0}."
+                ["ClaimAll"] = "Все карты нефтевышки возвращены. Получено: {0}.",
+                ["BossIncoming"] = "<color=#F28C52>[Министерство мира]</color> Все волны высажены! Освободите вертолётную площадку — после отлёта CH47 появятся танк Брэдли и {0} ядерных узла радиации.",
+                ["BossDeployed"] = "<color=#F28C52>[Министерство мира]</color> На площадке развёрнут Брэдли ({0} ОЗ) и {1} ядерных узла (щит {2}%)! Уничтожьте боеголовки, чтобы снять щит и радиацию.",
+                ["BossDeployedNoNodes"] = "<color=#F28C52>[Министерство мира]</color> На площадке развёрнут Брэдли ({0} ОЗ)! Уничтожьте его, чтобы получить ящик с M249 и открыть все ящики вышки.",
+                ["WarheadDownRemaining"] = "<color=#F28C52>[Министерство мира]</color> Боеголовка уничтожена (осталось: {0})! Щит танка снижен до {1}%.",
+                ["WarheadAllDown"] = "<color=#F28C52>[Министерство мира]</color> Все боеголовки уничтожены! Радиация рассеялась, щит танка снят!",
+                ["TankDefeated"] = "<color=#F28C52>[Министерство мира]</color> Брэдли уничтожен! На площадке выпало ящиков танка: {0} (гарантирован M249), все ящики вышки открыты!",
+                ["HudBossDeploying"] = "{0} [{1}] | Освободите площадку! Танк через {2}\nВрагов: {3} · Время: {4}",
+                ["HudBossCombat"] = "{0} [{1}] | Танк {2}/{3} ОЗ · Узлы: {4} ({5})\nВрагов: {6} · Время: {7}",
+                ["HudShieldActive"] = "щит {0}%",
+                ["HudShieldBroken"] = "щит снят"
             };
             lang.RegisterMessages(ru, this, "ru");
         }
@@ -737,7 +934,14 @@ namespace Oxide.Plugins
             nameof(OnEntitySpawned),
             nameof(OnEntityDeath),
             nameof(OnCorpsePopulate),
-            nameof(CanMountEntity)
+            nameof(CanMountEntity),
+            nameof(OnBradleyApcPatrol),
+            nameof(OnBradleyApcHunt),
+            nameof(CanBradleyApcTarget),
+            nameof(OnBradleyApcThink),
+            nameof(OnPlayerAttack),
+            nameof(CanLootEntity),
+            nameof(CanPickupEntity)
         };
 
         private void SetActiveHooks(bool enabled)
@@ -760,7 +964,11 @@ namespace Oxide.Plugins
                 || corpseToRun.Count > 0
                 || burnedCorpseWindows.Count > 0
                 || mainCrateToRun.Count > 0
-                || extraCrateToRun.Count > 0;
+                || extraCrateToRun.Count > 0
+                || tankCrateToRun.Count > 0
+                || tankToRun.Count > 0
+                || warheadToRun.Count > 0
+                || warheadAuxIds.Count > 0;
             SetActiveHooks(needed);
         }
 
@@ -770,12 +978,41 @@ namespace Oxide.Plugins
             SyncActiveHooks();
             LoadStore();
             DiscoverMonuments();
+            ProbeWarheadPrefab();
             ReconcileNativeOilRigCrates();
             InstallPatches();
 
             tickTimer = timer.Every(1f, TickRuns);
             saveTimer = timer.Every(30f, () => SaveStore(false));
             ready = true;
+        }
+
+        private void ProbeWarheadPrefab()
+        {
+            warheadPrefabReady = false;
+            warheadPrefabType = "missing";
+            warheadPrefabHasCollider = false;
+            string prefabPath = settings?.Boss?.WarheadVisualPrefab;
+            if (string.IsNullOrEmpty(prefabPath)) return;
+
+            GameObject prefab = GameManager.server.FindPrefab(prefabPath);
+            if (prefab == null) return;
+
+            BaseEntity ent = prefab.GetComponent<BaseEntity>();
+            warheadPrefabReady = ent != null;
+            warheadPrefabType = ent != null ? ent.GetType().Name : "no-BaseEntity";
+            Collider[] cols = prefab.GetComponentsInChildren<Collider>(true);
+            if (cols != null)
+            {
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    if (cols[i] != null && !cols[i].isTrigger)
+                    {
+                        warheadPrefabHasCollider = true;
+                        break;
+                    }
+                }
+            }
         }
 
         private void OnNewSave(string filename)
@@ -822,9 +1059,14 @@ namespace Oxide.Plugins
             runsById.Clear();
             mainCrateToRun.Clear();
             extraCrateToRun.Clear();
+            tankCrateToRun.Clear();
             npcToRun.Clear();
             planeToRun.Clear();
             corpseToRun.Clear();
+            tankToRun.Clear();
+            warheadToRun.Clear();
+            warheadVisualToNode.Clear();
+            warheadAuxIds.Clear();
             retainedBySite.Clear();
             burnedCorpseWindows.Clear();
             pendingCardCrates.Clear();
@@ -1560,6 +1802,11 @@ namespace Oxide.Plugins
                 activeRuns = runsBySite.Count,
                 retainedSites = retainedBySite.Count,
                 livingNpcs = CountLivingEventNpcs(),
+                activeTanks = tankToRun.Count,
+                activeWarheads = warheadToRun.Count,
+                warheadPrefabReady,
+                warheadPrefabType,
+                warheadPrefabHasCollider,
                 rolledCrates = data?.RolledCrateNetIds?.Count ?? 0,
                 pendingRefunds = pendingTotal
             };
@@ -1898,8 +2145,29 @@ namespace Oxide.Plugins
 
                     if (run.WavesDispatched >= run.Tier.Waves && AllDeliveriesLanded(run))
                     {
-                        SettleRunVictory(run);
-                        continue;
+                        if (!run.Tier.EnableTankBoss)
+                        {
+                            SettleRunVictory(run, false);
+                            continue;
+                        }
+
+                        if (!run.BossScheduled)
+                        {
+                            ScheduleBossDeployment(run, now);
+                        }
+                        else if (!run.BossDeployed)
+                        {
+                            TryDeployBossPhase(run, now);
+                        }
+                        else
+                        {
+                            TickRunTankTargeting(run);
+                            if (run.TankDefeated || run.Tank == null || run.Tank.IsDestroyed)
+                            {
+                                HandleTankDefeated(run);
+                                continue;
+                            }
+                        }
                     }
 
                     UpdateHudForRun(run, false);
@@ -2120,7 +2388,7 @@ namespace Oxide.Plugins
             return true;
         }
 
-        private void SettleRunVictory(ActiveRun run)
+        private void SettleRunVictory(ActiveRun run, bool suppressWavesBroadcast)
         {
             run.Phase = "AwaitingLoot";
 
@@ -2139,9 +2407,690 @@ namespace Oxide.Plugins
                 EventCore.Call("SetLootReady", crate);
             }
 
-            BroadcastKey(run, "AllWavesLanded", _ => new object[] { run.Tier.Waves, run.Tier.LootSeconds / 60 });
+            if (!suppressWavesBroadcast)
+            {
+                BroadcastKey(run, "AllWavesLanded", _ => new object[] { run.Tier.Waves, run.Tier.LootSeconds / 60 });
+            }
             UpdateHudForRun(run, true);
         }
+
+        #region Helipad Tank & Nuclear Warhead Boss Phase
+
+        private void ScheduleBossDeployment(ActiveRun run, float now)
+        {
+            run.BossScheduled = true;
+            run.BossDeployEarliestAt = now + settings.Boss.TankDeployMinDelaySeconds;
+            run.BossDeployDeadlineAt = now + settings.Boss.TankDeployMaxWaitSeconds;
+
+            int nodeCount = Math.Min(run.Tier.WarheadNodeCount, run.Site.Layout.WarheadNodes.Count);
+            BroadcastKey(run, "BossIncoming", _ => new object[] { nodeCount });
+            UpdateHudForRun(run, true);
+        }
+
+        private void TryDeployBossPhase(ActiveRun run, float now)
+        {
+            if (now < run.BossDeployEarliestAt) return;
+
+            bool deadlineReached = now >= run.BossDeployDeadlineAt;
+            float clearDist = deadlineReached ? Math.Min(18f, settings.Timers.HelipadClearDistance) : settings.Timers.HelipadClearDistance;
+
+            // Never drop the tank while any CH47 is still over or departing near the helipad.
+            for (int i = 0; i < run.Deliveries.Count; i++)
+            {
+                CH47HelicopterAIController plane = run.Deliveries[i].Plane;
+                if (plane != null && !plane.IsDestroyed
+                    && Vector3.Distance(plane.transform.position, run.Site.WorldLanding) < clearDist)
+                {
+                    if (now < run.BossDeployDeadlineAt + 12f) return;
+                }
+            }
+
+            // Wait for disembarked heavy scientists to step off the helipad before deploying the tank.
+            if (!deadlineReached && HasLivingHeavyNearHelipad(run, settings.Boss.TankPadSafeRadius))
+            {
+                return;
+            }
+
+            DeployBossPhase(run);
+        }
+
+        private bool HasLivingHeavyNearHelipad(ActiveRun run, float radius)
+        {
+            Vector3 pad = run.Site.WorldLanding;
+            float rSq = radius * radius;
+            foreach (HumanNPC npc in run.LivingNpcs)
+            {
+                if (npc == null || npc.IsDestroyed || npc.IsDead()) continue;
+                Vector3 delta = npc.transform.position - pad;
+                if (Mathf.Abs(delta.y) <= 4.5f && (delta.x * delta.x + delta.z * delta.z) <= rSq)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void ClearHelipadCenterSafely(ActiveRun run)
+        {
+            Vector3 pad = run.Site.WorldLanding;
+            Vector3 inward = run.Site.WorldMainCrate - pad;
+            inward.y = 0f;
+            inward = inward.sqrMagnitude > 0.01f ? inward.normalized : -(run.Site.Rotation * Vector3.forward);
+
+            // Gently nudge any lingering heavy scientist off the tank footprint toward the deck/stairs (never into the sea).
+            foreach (HumanNPC npc in run.LivingNpcs)
+            {
+                if (npc == null || npc.IsDestroyed || npc.IsDead()) continue;
+                Vector3 delta = npc.transform.position - pad;
+                if (Mathf.Abs(delta.y) <= 4.5f && (delta.x * delta.x + delta.z * delta.z) < 5.5f * 5.5f)
+                {
+                    Vector3 target = SnapToSurface(pad + inward * 6.5f, 3f, 8f);
+                    npc.Teleport(target + Vector3.up * 0.2f);
+                }
+            }
+
+            // Gently nudge any team player standing dead-center on the spawn footprint so they never clip inside the hull.
+            foreach (ulong memberId in run.Members)
+            {
+                BasePlayer p = BasePlayer.FindByID(memberId);
+                if (p == null || !p.IsConnected || p.IsDead() || p.isMounted) continue;
+                Vector3 delta = p.transform.position - pad;
+                if (Mathf.Abs(delta.y) <= 4.0f && (delta.x * delta.x + delta.z * delta.z) < 4.0f * 4.0f)
+                {
+                    Vector3 target = SnapToSurface(pad + inward * 5.2f, 3f, 8f);
+                    p.Teleport(target + Vector3.up * 0.2f);
+                }
+            }
+        }
+
+        private void DeployBossPhase(ActiveRun run)
+        {
+            run.BossDeployed = true;
+            ClearHelipadCenterSafely(run);
+            SpawnWarheadNodes(run);
+
+            if (!SpawnHelipadTank(run))
+            {
+                PrintError($"Failed to spawn helipad Bradley for {run.Site.Layout.Id} ({run.TierKey}); settling run safely.");
+                DestroyRunWarheads(run, false);
+                SettleRunVictory(run, false);
+                return;
+            }
+
+            int aliveNodes = CountAliveWarheads(run);
+            int shieldPct = Mathf.RoundToInt(ComputeTankShield(run) * 100f);
+            if (aliveNodes > 0)
+            {
+                BroadcastKey(run, "BossDeployed", _ => new object[] { Mathf.RoundToInt(run.Tier.TankHealth), aliveNodes, shieldPct });
+            }
+            else
+            {
+                BroadcastKey(run, "BossDeployedNoNodes", _ => new object[] { Mathf.RoundToInt(run.Tier.TankHealth) });
+            }
+
+            SyncActiveHooks();
+            UpdateHudForRun(run, true);
+        }
+
+        private void SpawnWarheadNodes(ActiveRun run)
+        {
+            int count = Math.Min(run.Tier.WarheadNodeCount, run.Site.Layout.WarheadNodes.Count);
+            if (count <= 0) return;
+
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 rawPos = run.Site.Monument.transform.TransformPoint(run.Site.Layout.WarheadNodes[i].ToVector3());
+                Vector3 pos = SnapToSurface(rawPos, 2.5f, 6f);
+                Quaternion rot = run.Site.Rotation;
+
+                WarheadNodeState node = CreateWarheadNode(run, pos, rot);
+                if (node != null)
+                {
+                    run.Warheads.Add(node);
+                }
+            }
+        }
+
+        private WarheadNodeState CreateWarheadNode(ActiveRun run, Vector3 pos, Quaternion rot)
+        {
+            BaseEntity visual = GameManager.server.CreateEntity(settings.Boss.WarheadVisualPrefab, pos, rot);
+            BaseCombatEntity combat = visual as BaseCombatEntity;
+            bool visualHasCollider = visual != null && HasSolidCollider(visual);
+
+            BaseEntity separateVisual = null;
+            if (combat != null && visualHasCollider)
+            {
+                combat.OwnerID = 0;
+                combat.enableSaving = false;
+                combat.Spawn();
+            }
+            else
+            {
+                if (visual != null)
+                {
+                    visual.OwnerID = 0;
+                    visual.enableSaving = false;
+                    visual.Spawn();
+                    separateVisual = visual;
+                }
+
+                combat = GameManager.server.CreateEntity(settings.Boss.WarheadFallbackCorePrefab, pos, rot) as BaseCombatEntity;
+                if (combat == null)
+                {
+                    if (separateVisual != null && !separateVisual.IsDestroyed) separateVisual.Kill();
+                    return null;
+                }
+
+                combat.OwnerID = 0;
+                combat.enableSaving = false;
+                combat.pickup.enabled = false;
+                combat.Spawn();
+
+                if (combat is StorageContainer sc)
+                {
+                    sc.inventory?.Clear();
+                    using (var flags = sc.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate))
+                    {
+                        flags.Set(BaseEntity.Flags.Locked, true);
+                    }
+                }
+            }
+
+            ProtectionProperties protClone = null;
+            if (combat.baseProtection != null)
+            {
+                protClone = UnityEngine.Object.Instantiate(combat.baseProtection);
+                protClone.amounts[(int)Rust.DamageType.Bullet] = 0f;
+                protClone.amounts[(int)Rust.DamageType.Explosion] = 0f;
+                protClone.amounts[(int)Rust.DamageType.Heat] = 0f;
+                protClone.amounts[(int)Rust.DamageType.Blunt] = 0f;
+                protClone.amounts[(int)Rust.DamageType.Slash] = 0f;
+                protClone.amounts[(int)Rust.DamageType.Stab] = 0f;
+                combat.baseProtection = protClone;
+            }
+
+            combat.pickup.enabled = false;
+            combat.startHealth = run.Tier.WarheadNodeHealth;
+            combat.InitializeHealth(run.Tier.WarheadNodeHealth, run.Tier.WarheadNodeHealth);
+            combat.SendNetworkUpdateImmediate();
+
+            // Mount a live spinning red siren beacon atop the warhead for immediate visual identification.
+            SirenLight siren = GameManager.server.CreateEntity(settings.Boss.SirenLightPrefab,
+                pos + Vector3.up * settings.Boss.SirenLocalOffsetY, rot) as SirenLight;
+            if (siren != null)
+            {
+                siren.OwnerID = 0;
+                siren.enableSaving = false;
+                siren.pickup.enabled = false;
+                siren.Spawn();
+                siren.UpdateHasPower(10, 0);
+                using (var flags = siren.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate))
+                {
+                    flags.Set(BaseEntity.Flags.On, true);
+                    flags.Set(BaseEntity.Flags.Reserved8, true);
+                }
+                siren.SendNetworkUpdateImmediate();
+            }
+
+            // Attach Rust native TriggerRadiation sphere so players get real Geiger ticks & armor/tea/pill interaction.
+            GameObject radObj = CreateNativeRadiationZone(pos + Vector3.up * 1.0f,
+                run.Tier.WarheadRadiationRadius, run.Tier.WarheadRadiationAmount);
+
+            var node = new WarheadNodeState
+            {
+                NodeId = combat.net.ID.Value,
+                VisualNetId = separateVisual?.net != null ? separateVisual.net.ID.Value : 0UL,
+                SirenNetId = siren?.net != null ? siren.net.ID.Value : 0UL,
+                Run = run,
+                CombatEntity = combat,
+                VisualEntity = separateVisual,
+                SirenEntity = siren,
+                RadiationObject = radObj,
+                ProtectionClone = protClone,
+                Position = pos,
+                MaxHealth = run.Tier.WarheadNodeHealth,
+                Alive = true
+            };
+
+            warheadToRun[node.NodeId] = run;
+            EventCore?.Call("RegisterEntity", combat, EventTag, run.Owner, run.Members, run.Id);
+
+            if (node.VisualNetId != 0UL)
+            {
+                warheadVisualToNode[node.VisualNetId] = node;
+                warheadAuxIds.Add(node.VisualNetId);
+            }
+            if (node.SirenNetId != 0UL)
+            {
+                warheadAuxIds.Add(node.SirenNetId);
+            }
+
+            return node;
+        }
+
+        private GameObject CreateNativeRadiationZone(Vector3 worldPos, float radius, float amount)
+        {
+            var radObj = new GameObject("OilRigWaves.WarheadRadiation");
+            radObj.SetActive(false);
+            radObj.layer = (int)Rust.Layer.Trigger;
+            radObj.transform.position = worldPos;
+
+            SphereCollider col = radObj.AddComponent<SphereCollider>();
+            col.isTrigger = true;
+            col.radius = radius;
+
+            TriggerRadiation rad = radObj.AddComponent<TriggerRadiation>();
+            TriggerInterestLayersField?.SetValue(rad, (LayerMask)LayerMask.GetMask("Player (Server)"));
+            TriggerSphereColliderField?.SetValue(rad, col);
+            rad.RadiationAmountOverride = amount;
+            rad.falloff = settings.Boss.WarheadRadiationFalloff;
+            rad.ScaleByArmor = settings.Boss.WarheadRadiationScaleByArmor;
+            rad.BypassArmor = settings.Boss.WarheadRadiationBypassArmor;
+            rad.UseLOSCheck = false;
+
+            radObj.SetActive(true);
+            return radObj;
+        }
+
+        private bool SpawnHelipadTank(ActiveRun run)
+        {
+            Vector3 padSurface = SnapToSurface(run.Site.WorldLanding, 3f, 6f);
+            Vector3 spawnPos = padSurface + Vector3.up * run.Site.Layout.TankSpawnYOffset;
+            Vector3 faceDir = run.Site.WorldMainCrate - padSurface;
+            faceDir.y = 0f;
+            Quaternion spawnRot = faceDir.sqrMagnitude > 0.01f
+                ? Quaternion.LookRotation(faceDir.normalized, Vector3.up)
+                : run.Site.Rotation;
+
+            BradleyAPC tank = GameManager.server.CreateEntity(TankPrefab, spawnPos, spawnRot) as BradleyAPC;
+            if (tank == null) return false;
+
+            // Keep DoAI = true so BradleyAPC.DoSimpleAI invokes OnBradleyApcThink (zero Harmony turret AI).
+            tank.DoAI = true;
+            tank.ScientistSpawnCount = 0;
+            tank.ScientistSpawns = new List<BradleyAPC.ScientistSpawnGroup>();
+            tank.maxCratesToSpawn = 0;
+            tank.enableSaving = false;
+
+            DisableTankTriggers(tank);
+            tank.Spawn();
+            tank.CancelInvoke(tank.BuildingCheck);
+            tank.CancelInvoke(tank.UpdateTargetList);
+            tank.CancelInvoke(tank.UpdateTargetVisibilities);
+            tank.StopAllCoroutines();
+            tank.targetList.Clear();
+            DisableTankTriggers(tank);
+
+            foreach (WheelCollider wc in tank.GetComponentsInChildren<WheelCollider>(true))
+            {
+                if (wc != null) wc.enabled = false;
+            }
+            if (tank.myRigidBody != null)
+            {
+                tank.myRigidBody.isKinematic = true;
+                tank.myRigidBody.useGravity = false;
+            }
+
+            if (tank.baseProtection != null)
+            {
+                ProtectionProperties clone = UnityEngine.Object.Instantiate(tank.baseProtection);
+                clone.amounts[(int)Rust.DamageType.Bullet] = Mathf.Clamp01(1f - settings.Boss.TankBulletDamageScale);
+                tank.baseProtection = clone;
+                run.TankProtectionClone = clone;
+            }
+
+            tank.startHealth = run.Tier.TankHealth;
+            tank.InitializeHealth(run.Tier.TankHealth, run.Tier.TankHealth);
+            tank.SendNetworkUpdateImmediate();
+
+            run.Tank = tank;
+            run.TankNetId = tank.net.ID.Value;
+            run.TankAlive = true;
+            run.TankDefeated = false;
+
+            tankToRun[run.TankNetId] = run;
+            EventCore?.Call("RegisterEntity", tank, EventTag, run.Owner, run.Members, run.Id);
+            return true;
+        }
+
+        private static void DisableTankTriggers(BradleyAPC tank)
+        {
+            foreach (TriggerHurtEx t in tank.GetComponentsInChildren<TriggerHurtEx>(true))
+            {
+                t.damageEnabled = false;
+                t.enabled = false;
+                t.CancelInvoke();
+                foreach (Collider c in t.GetComponents<Collider>())
+                {
+                    if (c.isTrigger) c.enabled = false;
+                }
+            }
+            foreach (TriggerHurtNotChild t in tank.GetComponentsInChildren<TriggerHurtNotChild>(true))
+            {
+                t.enabled = false;
+                t.CancelInvoke();
+                if (t.triggerCollider != null) t.triggerCollider.enabled = false;
+            }
+        }
+
+        private void TickRunTankTargeting(ActiveRun run)
+        {
+            BradleyAPC tank = run.Tank;
+            if (!run.TankAlive || tank == null || tank.IsDestroyed) return;
+
+            tank.targetList.Clear();
+            float rangeSq = settings.Boss.TankTargetRange * settings.Boss.TankTargetRange;
+            var candidates = new List<KeyValuePair<BasePlayer, float>>();
+            foreach (ulong memberId in run.Members)
+            {
+                BasePlayer p = BasePlayer.FindByID(memberId);
+                if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || !IsInsideSite(run.Site, p.transform.position)) continue;
+                float distSq = (tank.transform.position - p.transform.position).sqrMagnitude;
+                if (distSq > rangeSq) continue;
+                if (!tank.VisibilityTest(p)) continue;
+                candidates.Add(new KeyValuePair<BasePlayer, float>(p, distSq));
+            }
+            candidates.Sort((a, b) => a.Value.CompareTo(b.Value));
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                BasePlayer target = candidates[i].Key;
+                tank.targetList.Add(new BradleyAPC.TargetInfo
+                {
+                    entity = target,
+                    lastSeenPosition = target.transform.position,
+                    lastSeenTime = Time.time
+                });
+            }
+        }
+
+        private int CountAliveWarheads(ActiveRun run)
+        {
+            int count = 0;
+            for (int i = 0; i < run.Warheads.Count; i++)
+            {
+                WarheadNodeState n = run.Warheads[i];
+                if (n.Alive && n.CombatEntity != null && !n.CombatEntity.IsDestroyed) count++;
+            }
+            return count;
+        }
+
+        private float ComputeTankShield(ActiveRun run)
+        {
+            int alive = CountAliveWarheads(run);
+            if (alive <= 0) return 0f;
+            return Mathf.Clamp(alive * run.Tier.WarheadShieldPerNode, 0f, settings.Boss.MaxWarheadShieldReduction);
+        }
+
+        private void HandleWarheadDestroyed(ActiveRun run, ulong nodeId)
+        {
+            WarheadNodeState node = null;
+            for (int i = 0; i < run.Warheads.Count; i++)
+            {
+                if (run.Warheads[i].NodeId == nodeId)
+                {
+                    node = run.Warheads[i];
+                    break;
+                }
+            }
+            if (node == null || !node.Alive) return;
+
+            Effect.server.Run(TankExplosionEffect, node.Position + Vector3.up * 0.8f);
+            CleanupWarheadNode(node, false);
+
+            int remaining = CountAliveWarheads(run);
+            if (remaining > 0)
+            {
+                int shieldPct = Mathf.RoundToInt(ComputeTankShield(run) * 100f);
+                BroadcastKey(run, "WarheadDownRemaining", _ => new object[] { remaining, shieldPct });
+            }
+            else
+            {
+                BroadcastKey(run, "WarheadAllDown");
+            }
+            UpdateHudForRun(run, true);
+        }
+
+        private void HandleTankDefeated(ActiveRun run)
+        {
+            if (run.Ended || run.TankDefeated) return;
+            run.TankDefeated = true;
+            run.TankAlive = false;
+
+            if (run.TankNetId != 0UL)
+            {
+                tankToRun.Remove(run.TankNetId);
+            }
+            if (run.Tank != null)
+            {
+                EventCore?.Call("UnregisterEntity", run.Tank);
+            }
+            if (run.TankProtectionClone != null)
+            {
+                UnityEngine.Object.Destroy(run.TankProtectionClone);
+                run.TankProtectionClone = null;
+            }
+
+            // Detonate any remaining nuclear warheads automatically so deck radiation clears on tank kill.
+            DestroyRunWarheads(run, true);
+
+            // Spawn protected Bradley crate(s) on the helipad with guaranteed M249.
+            int spawnedCrates = SpawnTankRewardCrates(run);
+            BroadcastKey(run, "TankDefeated", _ => new object[] { spawnedCrates });
+            SettleRunVictory(run, true);
+        }
+
+        private int SpawnTankRewardCrates(ActiveRun run)
+        {
+            int crateCount = Math.Max(1, run.Tier.TankCrateCount);
+            Vector3 padCenter = SnapToSurface(run.Site.WorldLanding, 3f, 6f);
+            Vector3 inward = run.Site.WorldMainCrate - padCenter;
+            inward.y = 0f;
+            inward = inward.sqrMagnitude > 0.01f ? inward.normalized : Vector3.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, inward).normalized;
+
+            int spawned = 0;
+            for (int i = 0; i < crateCount; i++)
+            {
+                float lateral = crateCount == 1 ? 0f : (i == 0 ? -2.2f : 2.2f) + (i >= 2 ? (i - 1) * 1.8f : 0f);
+                Vector3 candidate = padCenter + inward * 2.4f + right * lateral;
+                Vector3 worldPos = SnapToSurface(candidate, 3f, 6f) + Vector3.up * 0.08f;
+
+                LootContainer crate = GameManager.server.CreateEntity(BradleyCratePrefab, worldPos, run.Site.Rotation) as LootContainer;
+                if (crate == null) continue;
+
+                crate.OwnerID = 0;
+                crate.enableSaving = false;
+                crate.minSecondsBetweenRefresh = 0f;
+                crate.maxSecondsBetweenRefresh = 0f;
+                crate.Spawn();
+
+                if (spawned == 0 && run.Tier.GuaranteeM249InTankCrate)
+                {
+                    EnsureGuaranteedM249Loot(crate);
+                }
+
+                run.TankCrates.Add(crate);
+                tankCrateToRun[crate.net.ID.Value] = run;
+                EventCore?.Call("ProtectLoot", crate, run.Members, settings.Timers.CombatTimeoutSeconds + run.Tier.LootSeconds,
+                    EventTag, run.Id, 0UL, false);
+                spawned++;
+
+                // Clear any tank wreck fireballs right on top of the reward crate so players can loot immediately.
+                Vector3 cratePos = worldPos;
+                NextTick(() => ClearFireNearPosition(cratePos, 3.5f));
+            }
+            return spawned;
+        }
+
+        private void EnsureGuaranteedM249Loot(LootContainer crate)
+        {
+            if (crate?.inventory == null) return;
+            ItemContainer inv = crate.inventory;
+
+            bool hasM249 = false;
+            for (int i = 0; i < inv.itemList.Count; i++)
+            {
+                if (inv.itemList[i]?.info?.shortname == M249Shortname)
+                {
+                    hasM249 = true;
+                    break;
+                }
+            }
+
+            if (!hasM249)
+            {
+                Item m249 = ItemManager.CreateByName(M249Shortname, 1);
+                if (m249 != null)
+                {
+                    if (inv.itemList.Count >= inv.capacity && inv.capacity < 48) inv.capacity++;
+                    if (!m249.MoveToContainer(inv, -1, false))
+                    {
+                        m249.Remove();
+                    }
+                }
+            }
+
+            if (settings.Boss.TankBonusAmmoAmount > 0 && !string.IsNullOrEmpty(settings.Boss.TankBonusAmmoShortname))
+            {
+                Item ammo = ItemManager.CreateByName(settings.Boss.TankBonusAmmoShortname, settings.Boss.TankBonusAmmoAmount);
+                if (ammo != null)
+                {
+                    if (inv.itemList.Count >= inv.capacity && inv.capacity < 48) inv.capacity++;
+                    if (!ammo.MoveToContainer(inv, -1, false))
+                    {
+                        ammo.Remove();
+                    }
+                }
+            }
+
+            inv.MarkDirty();
+        }
+
+        private static void ClearFireNearPosition(Vector3 pos, float radius)
+        {
+            var fires = new List<FireBall>();
+            Vis.Entities(pos, radius, fires);
+            for (int i = 0; i < fires.Count; i++)
+            {
+                if (fires[i] != null && !fires[i].IsDestroyed) fires[i].Kill();
+            }
+        }
+
+        private void CleanupWarheadNode(WarheadNodeState node, bool killCombatEntity)
+        {
+            if (node == null) return;
+            node.Alive = false;
+
+            if (node.NodeId != 0UL) warheadToRun.Remove(node.NodeId);
+            if (node.VisualNetId != 0UL)
+            {
+                warheadVisualToNode.Remove(node.VisualNetId);
+                warheadAuxIds.Remove(node.VisualNetId);
+            }
+            if (node.SirenNetId != 0UL) warheadAuxIds.Remove(node.SirenNetId);
+
+            if (node.RadiationObject != null)
+            {
+                UnityEngine.Object.Destroy(node.RadiationObject);
+                node.RadiationObject = null;
+            }
+            if (node.SirenEntity != null && !node.SirenEntity.IsDestroyed)
+            {
+                node.SirenEntity.Kill();
+            }
+            node.SirenEntity = null;
+
+            if (node.VisualEntity != null && !node.VisualEntity.IsDestroyed)
+            {
+                node.VisualEntity.Kill();
+            }
+            node.VisualEntity = null;
+
+            if (node.CombatEntity != null)
+            {
+                EventCore?.Call("UnregisterEntity", node.CombatEntity);
+                if (killCombatEntity && !node.CombatEntity.IsDestroyed)
+                {
+                    if (node.CombatEntity is StorageContainer sc) sc.inventory?.Clear();
+                    node.CombatEntity.Kill();
+                }
+            }
+            node.CombatEntity = null;
+
+            if (node.ProtectionClone != null)
+            {
+                UnityEngine.Object.Destroy(node.ProtectionClone);
+                node.ProtectionClone = null;
+            }
+        }
+
+        private void DestroyRunWarheads(ActiveRun run, bool playExplosionFx)
+        {
+            for (int i = 0; i < run.Warheads.Count; i++)
+            {
+                WarheadNodeState node = run.Warheads[i];
+                if (playExplosionFx && node.Alive)
+                {
+                    Effect.server.Run(TankExplosionEffect, node.Position + Vector3.up * 0.8f);
+                }
+                CleanupWarheadNode(node, true);
+            }
+            run.Warheads.Clear();
+        }
+
+        private void DestroyRunBossAndNodes(ActiveRun run)
+        {
+            DestroyRunWarheads(run, false);
+
+            if (run.TankNetId != 0UL)
+            {
+                tankToRun.Remove(run.TankNetId);
+                run.TankNetId = 0UL;
+            }
+            if (run.Tank != null)
+            {
+                EventCore?.Call("UnregisterEntity", run.Tank);
+                if (!run.Tank.IsDestroyed)
+                {
+                    run.Tank.maxCratesToSpawn = 0;
+                    run.Tank.Kill();
+                }
+                run.Tank = null;
+            }
+            run.TankAlive = false;
+
+            if (run.TankProtectionClone != null)
+            {
+                UnityEngine.Object.Destroy(run.TankProtectionClone);
+                run.TankProtectionClone = null;
+            }
+        }
+
+        private static bool HasSolidCollider(BaseEntity entity)
+        {
+            if (entity == null) return false;
+            Collider[] cols = entity.GetComponentsInChildren<Collider>(true);
+            if (cols == null) return false;
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] != null && !cols[i].isTrigger) return true;
+            }
+            return false;
+        }
+
+        private static Vector3 SnapToSurface(Vector3 worldPos, float upOffset, float maxDistance)
+        {
+            Vector3 origin = worldPos + Vector3.up * upOffset;
+            int mask = LayerMask.GetMask("Construction", "World", "Default", "Terrain", "Deployed");
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, maxDistance, mask, QueryTriggerInteraction.Ignore))
+            {
+                return hit.point;
+            }
+            return worldPos;
+        }
+
+        #endregion
 
         private void StartLootPhase(ActiveRun run)
         {
@@ -2179,6 +3128,13 @@ namespace Oxide.Plugins
                     return false;
                 }
             }
+            foreach (LootContainer tc in run.TankCrates)
+            {
+                if (tc != null && !tc.IsDestroyed && tc.inventory != null && tc.inventory.itemList.Count > 0)
+                {
+                    return false;
+                }
+            }
             return true;
         }
 
@@ -2192,8 +3148,9 @@ namespace Oxide.Plugins
                 EventCore?.Call("RemoveMarker", run.MarkerId);
             }
             DestroyHudForRun(run);
+            DestroyRunBossAndNodes(run);
 
-            // Delete extra crates; restore native main crate decay/refresh (stays EventCore-protected until despawn).
+            // Delete extra crates & tank crates; restore native main crate decay/refresh (stays EventCore-protected until despawn).
             foreach (HackableLockedCrate extra in run.ExtraCrates)
             {
                 if (extra == null) continue;
@@ -2202,6 +3159,15 @@ namespace Oxide.Plugins
                 if (!extra.IsDestroyed) extra.Kill();
             }
             run.ExtraCrates.Clear();
+
+            foreach (LootContainer tc in run.TankCrates)
+            {
+                if (tc == null) continue;
+                if (tc.net != null) tankCrateToRun.Remove(tc.net.ID.Value);
+                EventCore?.Call("UnprotectLoot", tc);
+                if (!tc.IsDestroyed) tc.Kill();
+            }
+            run.TankCrates.Clear();
 
             if (run.MainCrate != null && !run.MainCrate.IsDestroyed)
             {
@@ -2248,6 +3214,7 @@ namespace Oxide.Plugins
                 EventCore?.Call("RemoveMarker", run.MarkerId);
             }
             DestroyHudForRun(run);
+            DestroyRunBossAndNodes(run);
 
             // Restore native main crate cleanly (never free-unlock on cancel!).
             if (run.MainCrate != null && !run.MainCrate.IsDestroyed)
@@ -2267,6 +3234,15 @@ namespace Oxide.Plugins
                 if (!extra.IsDestroyed) extra.Kill();
             }
             run.ExtraCrates.Clear();
+
+            foreach (LootContainer tc in run.TankCrates)
+            {
+                if (tc == null) continue;
+                if (tc.net != null) tankCrateToRun.Remove(tc.net.ID.Value);
+                EventCore?.Call("UnprotectLoot", tc);
+                if (!tc.IsDestroyed) tc.Kill();
+            }
+            run.TankCrates.Clear();
 
             foreach (WaveDelivery d in run.Deliveries)
             {
@@ -2393,12 +3369,30 @@ namespace Oxide.Plugins
             }
         }
 
-        private void OnEntityDeath(HumanNPC npc, HitInfo info)
+        private void OnEntityDeath(BaseCombatEntity entity, HitInfo info)
         {
-            if (npc?.net == null || !npcToRun.TryGetValue(npc.net.ID.Value, out ActiveRun run)) return;
-            run.LivingNpcs.Remove(npc);
-            run.TotalKilledNpcs++;
-            UpdateHudForRun(run, false);
+            if (entity?.net == null) return;
+            ulong id = entity.net.ID.Value;
+
+            if (entity is HumanNPC npc && npcToRun.TryGetValue(id, out ActiveRun npcRun))
+            {
+                npcRun.LivingNpcs.Remove(npc);
+                npcRun.TotalKilledNpcs++;
+                UpdateHudForRun(npcRun, false);
+                return;
+            }
+
+            if (warheadToRun.TryGetValue(id, out ActiveRun whRun))
+            {
+                if (entity is StorageContainer sc) sc.inventory?.Clear();
+                HandleWarheadDestroyed(whRun, id);
+                return;
+            }
+
+            if (entity is BradleyAPC && tankToRun.TryGetValue(id, out ActiveRun tankRun))
+            {
+                HandleTankDefeated(tankRun);
+            }
         }
 
         private void OnCorpsePopulate(BaseEntity entity, LootableCorpse corpse)
@@ -2457,6 +3451,20 @@ namespace Oxide.Plugins
             {
                 extraRun.ExtraCratesEmptied++;
                 extraCrateToRun.Remove(id);
+                return;
+            }
+
+            if (tankCrateToRun.Remove(id)) return;
+
+            if (warheadToRun.TryGetValue(id, out ActiveRun whRun))
+            {
+                HandleWarheadDestroyed(whRun, id);
+                return;
+            }
+
+            if (tankToRun.TryGetValue(id, out ActiveRun tankRun))
+            {
+                HandleTankDefeated(tankRun);
             }
         }
 
@@ -2473,7 +3481,8 @@ namespace Oxide.Plugins
 
             ActiveRun run = null;
             if (!mainCrateToRun.TryGetValue(entity.net.ID.Value, out run)
-                && !extraCrateToRun.TryGetValue(entity.net.ID.Value, out run))
+                && !extraCrateToRun.TryGetValue(entity.net.ID.Value, out run)
+                && !tankCrateToRun.TryGetValue(entity.net.ID.Value, out run))
             {
                 return;
             }
@@ -2484,30 +3493,122 @@ namespace Oxide.Plugins
             }
 
             // Confirm actual open on NextTick (not blocked/failed open).
-            HackableLockedCrate crate = entity as HackableLockedCrate;
+            LootContainer container = entity as LootContainer;
             NextTick(() =>
             {
-                if (run.Ended || run.Phase != "AwaitingLoot" || player == null || !player.IsConnected || crate == null || crate.IsDestroyed) return;
-                if (ReferenceEquals(player.inventory?.loot?.entitySource, crate)
+                if (run.Ended || run.Phase != "AwaitingLoot" || player == null || !player.IsConnected || container == null || container.IsDestroyed) return;
+                if (ReferenceEquals(player.inventory?.loot?.entitySource, container)
                     && player.inventory.loot.containers != null
-                    && player.inventory.loot.containers.Contains(crate.inventory))
+                    && player.inventory.loot.containers.Contains(container.inventory))
                 {
                     StartLootPhase(run);
                 }
             });
         }
 
+        private object CanLootEntity(BasePlayer player, BaseEntity entity)
+        {
+            if (entity?.net == null) return null;
+            ulong id = entity.net.ID.Value;
+            if (warheadToRun.ContainsKey(id) || warheadAuxIds.Contains(id))
+            {
+                return false;
+            }
+            return null;
+        }
+
+        private object CanPickupEntity(BasePlayer player, BaseEntity entity)
+        {
+            if (entity?.net == null) return null;
+            ulong id = entity.net.ID.Value;
+            if (warheadToRun.ContainsKey(id) || warheadAuxIds.Contains(id))
+            {
+                return false;
+            }
+            return null;
+        }
+
         private object QuickSortExcluded(BasePlayer player, BaseEntity entity)
         {
             if (entity?.net == null) return null;
             if (!mainCrateToRun.TryGetValue(entity.net.ID.Value, out ActiveRun run)
-                && !extraCrateToRun.TryGetValue(entity.net.ID.Value, out run))
+                && !extraCrateToRun.TryGetValue(entity.net.ID.Value, out run)
+                && !tankCrateToRun.TryGetValue(entity.net.ID.Value, out run))
             {
                 return null;
             }
             if (run.Phase == "AwaitingActivation" || run.Phase == "Battle") return true;
             if (player == null || !run.Members.Contains(player.userID)) return true;
             return null;
+        }
+
+        private object OnBradleyApcPatrol(BradleyAPC apc)
+        {
+            return apc?.net != null && tankToRun.ContainsKey(apc.net.ID.Value) ? (object)true : null;
+        }
+
+        private object OnBradleyApcHunt(BradleyAPC apc)
+        {
+            return apc?.net != null && tankToRun.ContainsKey(apc.net.ID.Value) ? (object)true : null;
+        }
+
+        private object CanBradleyApcTarget(BradleyAPC apc, BaseEntity target)
+        {
+            if (tankToRun.Count == 0 || apc?.net == null) return null;
+            if (!tankToRun.TryGetValue(apc.net.ID.Value, out ActiveRun run)) return null;
+
+            BasePlayer p = target as BasePlayer;
+            if (p == null || p.IsNpc || !p.IsConnected || p.IsDead()
+                || !run.Members.Contains(p.userID) || !IsInsideSite(run.Site, p.transform.position))
+            {
+                return false;
+            }
+            return null;
+        }
+
+        private object OnBradleyApcThink(BradleyAPC apc)
+        {
+            if (tankToRun.Count == 0 || apc?.net == null) return null;
+            if (!tankToRun.TryGetValue(apc.net.ID.Value, out ActiveRun run)) return null;
+
+            apc.throttle = 0f;
+            apc.turning = 0f;
+            apc.leftThrottle = 0f;
+            apc.rightThrottle = 0f;
+            apc.brake = true;
+
+            if (!run.Ended && run.TankAlive && run.Phase == "Battle")
+            {
+                BaseCombatEntity target = apc.targetList.Count > 0 ? apc.targetList[0].entity as BaseCombatEntity : null;
+                MainGunTargetField?.SetValue(apc, target);
+                apc.DoWeaponAiming();
+            }
+            else
+            {
+                MainGunTargetField?.SetValue(apc, null);
+            }
+            return true;
+        }
+
+        // If nuclear_warhead.prefab is a pure visual BaseEntity with client colliders, forward bullet hits onto its paired BaseCombatEntity core.
+        private object OnPlayerAttack(BasePlayer attacker, HitInfo info)
+        {
+            if (warheadVisualToNode.Count == 0 || attacker == null || attacker.IsNpc || info?.HitEntity?.net == null) return null;
+            if (!warheadVisualToNode.TryGetValue(info.HitEntity.net.ID.Value, out WarheadNodeState node)) return null;
+            if (!node.Alive || node.CombatEntity == null || node.CombatEntity.IsDestroyed) return true;
+
+            ActiveRun run = node.Run;
+            if (run == null || run.Ended || !run.Members.Contains(attacker.userID) || !IsInsideSite(run.Site, attacker.transform.position))
+            {
+                NoticeKey(attacker, "MembersOnlyAttack");
+                return true;
+            }
+
+            info.HitEntity = node.CombatEntity;
+            info.DoHitEffects = true;
+            node.CombatEntity.OnAttacked(info);
+            Effect.server.ImpactEffect(info);
+            return true;
         }
 
         private object CanMountEntity(BasePlayer player, BaseMountable mountable)
@@ -2556,6 +3657,27 @@ namespace Oxide.Plugins
                 hit.DoHitEffects = false;
                 return true;
             }
+
+            ulong vid = victim.net != null ? victim.net.ID.Value : 0UL;
+            if (vid != 0UL && victim is BradleyAPC && tankToRun.TryGetValue(vid, out ActiveRun tankRun))
+            {
+                float shield = ComputeTankShield(tankRun);
+                if (shield > 0f)
+                {
+                    hit.damageTypes.ScaleAll(1f - shield);
+                }
+                UpdateHudForRun(tankRun, false);
+                return null;
+            }
+
+            if (victim is BasePlayer && !((BasePlayer)victim).IsNpc && tankToRun.Count > 0)
+            {
+                if (IsFromOurTank(hit) && Math.Abs(settings.Boss.TankDamageToPlayerScale - 1f) > 0.001f)
+                {
+                    hit.damageTypes.ScaleAll(settings.Boss.TankDamageToPlayerScale);
+                }
+            }
+
             return null;
         }
 
@@ -2563,10 +3685,52 @@ namespace Oxide.Plugins
         {
             ulong vid = victim.net != null ? victim.net.ID.Value : 0UL;
 
-            // 1. Event CH47 & reward crates are always invulnerable.
-            if (vid != 0 && (planeToRun.ContainsKey(vid) || mainCrateToRun.ContainsKey(vid) || extraCrateToRun.ContainsKey(vid)))
+            // 1. Event CH47, reward crates, and warhead visual/siren auxiliaries are always invulnerable.
+            if (vid != 0 && (planeToRun.ContainsKey(vid)
+                || mainCrateToRun.ContainsKey(vid)
+                || extraCrateToRun.ContainsKey(vid)
+                || tankCrateToRun.ContainsKey(vid)
+                || warheadAuxIds.Contains(vid)))
             {
                 return false;
+            }
+
+            // 1b. Damage TO a nuclear warhead radiation node: in-zone fixed team members only (direct weapon or explosive).
+            if (vid != 0 && warheadToRun.TryGetValue(vid, out ActiveRun whRun))
+            {
+                if (whRun.Ended || whRun.Phase != "Battle") return false;
+                BasePlayer attacker = hit.InitiatorPlayer;
+                if (attacker == null || attacker.IsNpc || !attacker.IsConnected || attacker.IsDead()
+                    || !whRun.Members.Contains(attacker.userID) || !IsInsideSite(whRun.Site, attacker.transform.position))
+                {
+                    if (attacker != null && !attacker.IsNpc) NoticeKey(attacker, "MembersOnlyAttack");
+                    return false;
+                }
+                bool directOrExplosive = ReferenceEquals(hit.Initiator, attacker)
+                    || hit.Initiator is TimedExplosive
+                    || hit.Initiator is BaseProjectile;
+                if (!directOrExplosive) return false;
+                whRun.XpParticipants.Add(attacker.userID);
+                return true;
+            }
+
+            // 1c. Damage TO the helipad Bradley tank: in-zone fixed team members only (direct weapon or explosive).
+            if (vid != 0 && victim is BradleyAPC && tankToRun.TryGetValue(vid, out ActiveRun tankRun))
+            {
+                if (tankRun.Ended || !tankRun.TankAlive || tankRun.Phase != "Battle") return false;
+                BasePlayer attacker = hit.InitiatorPlayer;
+                if (attacker == null || attacker.IsNpc || !attacker.IsConnected || attacker.IsDead()
+                    || !tankRun.Members.Contains(attacker.userID) || !IsInsideSite(tankRun.Site, attacker.transform.position))
+                {
+                    if (attacker != null && !attacker.IsNpc) NoticeKey(attacker, "MembersOnlyAttack");
+                    return false;
+                }
+                bool directOrExplosive = ReferenceEquals(hit.Initiator, attacker)
+                    || hit.Initiator is TimedExplosive
+                    || hit.Initiator is BaseProjectile;
+                if (!directOrExplosive) return false;
+                tankRun.XpParticipants.Add(attacker.userID);
+                return true;
             }
 
             // 2. Event heavy scientist corpses: allow ONLY pure Heat (Molotov) damage from in-zone fixed member!
@@ -2630,12 +3794,26 @@ namespace Oxide.Plugins
                     ulong id = current.net.ID.Value;
                     if (npcToRun.TryGetValue(id, out ActiveRun nr)) return nr;
                     if (planeToRun.TryGetValue(id, out ActiveRun pr)) return pr;
+                    if (tankToRun.TryGetValue(id, out ActiveRun tr)) return tr;
                 }
                 BaseEntity next = current.creatorEntity ?? current.GetParentEntity();
                 if (ReferenceEquals(next, current)) break;
                 current = next;
             }
             return null;
+        }
+
+        private bool IsFromOurTank(HitInfo hit)
+        {
+            BaseEntity current = hit.Initiator ?? hit.WeaponPrefab;
+            for (int depth = 0; depth < 6 && current != null; depth++)
+            {
+                if (current.net != null && tankToRun.ContainsKey(current.net.ID.Value)) return true;
+                BaseEntity next = current.creatorEntity ?? current.GetParentEntity();
+                if (ReferenceEquals(next, current)) break;
+                current = next;
+            }
+            return false;
         }
 
         private static ulong ResolveFireOwnerId(HitInfo hit)
@@ -2721,6 +3899,21 @@ namespace Oxide.Plugins
             }
             if (run.Phase == "Battle")
             {
+                if (run.BossDeployed && run.TankAlive && run.Tank != null && !run.Tank.IsDestroyed)
+                {
+                    int tankHp = Mathf.CeilToInt(run.Tank.health);
+                    int tankMax = Mathf.CeilToInt(run.Tier.TankHealth);
+                    int aliveNodes = CountAliveWarheads(run);
+                    int shieldPct = Mathf.RoundToInt(ComputeTankShield(run) * 100f);
+                    string shieldTag = shieldPct > 0 ? Msg(player, "HudShieldActive", shieldPct) : Msg(player, "HudShieldBroken");
+                    return Msg(player, "HudBossCombat", siteName, tierName, tankHp, tankMax, aliveNodes, shieldTag,
+                        run.LivingNpcs.Count, FormatClock(run.CombatDeadline - now));
+                }
+                if (run.BossScheduled && !run.BossDeployed)
+                {
+                    return Msg(player, "HudBossDeploying", siteName, tierName, FormatClock(run.BossDeployEarliestAt - now),
+                        run.LivingNpcs.Count, FormatClock(run.CombatDeadline - now));
+                }
                 string nextWave = run.WavesDispatched < run.Tier.Waves
                     ? Msg(player, "HudNextWave", FormatClock(run.NextWaveAt - now))
                     : Msg(player, "HudLastWave");
