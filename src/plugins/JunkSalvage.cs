@@ -12,7 +12,7 @@ namespace Oxide.Plugins
     public sealed class JunkSalvage : RustPlugin
     {
         private const string HudUi = "JunkSalvage.HealthBar";
-        private const string DefaultCachePrefab = "assets/bundled/prefabs/modding/lootables/invisible/invisible_lootable_prefabs/invisible_crate_normal_2.prefab";
+        private const string DefaultCachePrefab = "assets/prefabs/misc/item drop/item_drop.prefab";
         private const string DefaultHitFx = "assets/bundled/prefabs/fx/impacts/blunt/metal/metal1.prefab";
         private const string DefaultBreakFx = "assets/bundled/prefabs/fx/building/metal_sheet_gib.prefab";
 
@@ -63,8 +63,8 @@ namespace Oxide.Plugins
             public float HudHideDelaySeconds = 4.0f;
             public float OwnerProtectSeconds = 60f;
             public float CacheDespawnSeconds = 180f;
-            public float PullTowardPlayerMeters = 0.30f;
-            public float CacheVerticalOffset = -0.55f;
+            public float PullTowardPlayerMeters = 0.45f;
+            public float CacheVerticalOffset = 0.15f;
             public bool ShowOpenedNotice = false;
             public string CachePrefab = DefaultCachePrefab;
             public string HitEffectPrefab = DefaultHitFx;
@@ -92,7 +92,7 @@ namespace Oxide.Plugins
         {
             public ulong CrateNetId;
             public ulong PileId;
-            public LootContainer Crate;
+            public BaseEntity Entity;
             public ulong OwnerId;
             public float ProtectUntil;
             public float ExpiresAt;
@@ -262,15 +262,16 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             GameObject prefab = GameManager.server.FindPrefab(settings.CachePrefab);
-            cachePrefabReady = prefab != null && prefab.GetComponent<LootContainer>() != null;
+            cachePrefabReady = prefab != null
+                && (prefab.GetComponent<LootContainer>() != null || prefab.GetComponent<DroppedItemContainer>() != null);
             if (!cachePrefabReady)
             {
-                PrintWarning($"CachePrefab not found or not a LootContainer: {settings.CachePrefab}");
+                PrintWarning($"CachePrefab not found or not a LootContainer/DroppedItemContainer: {settings.CachePrefab}");
             }
 
             maintenanceTimer = timer.Every(1f, TickMaintenance);
             ready = true;
-            Puts($"JunkSalvage v1.0.0 ready: enabled={settings.Enabled}, cachePrefabReady={cachePrefabReady}, smallHp={settings.SmallPileHealth}, vehicleHp={settings.VehiclePileHealth}");
+            Puts($"JunkSalvage v1.0.0 ready: enabled={settings.Enabled}, cachePrefabReady={cachePrefabReady}, prefab={settings.CachePrefab}, smallHp={settings.SmallPileHealth}, vehicleHp={settings.VehiclePileHealth}");
         }
 
         private void OnNewSave(string filename)
@@ -305,9 +306,9 @@ namespace Oxide.Plugins
 
             foreach (ActiveCache cache in new List<ActiveCache>(activeCaches.Values))
             {
-                if (cache.Crate != null && !cache.Crate.IsDestroyed)
+                if (cache.Entity != null && !cache.Entity.IsDestroyed)
                 {
-                    cache.Crate.Kill();
+                    cache.Entity.Kill();
                 }
             }
             activeCaches.Clear();
@@ -342,7 +343,7 @@ namespace Oxide.Plugins
                 var expiredCaches = new List<ActiveCache>();
                 foreach (ActiveCache cache in activeCaches.Values)
                 {
-                    if (cache.Crate == null || cache.Crate.IsDestroyed || now >= cache.ExpiresAt)
+                    if (cache.Entity == null || cache.Entity.IsDestroyed || now >= cache.ExpiresAt)
                     {
                         expiredCaches.Add(cache);
                     }
@@ -351,9 +352,9 @@ namespace Oxide.Plugins
                 {
                     ActiveCache cache = expiredCaches[i];
                     activeCaches.Remove(cache.CrateNetId);
-                    if (cache.Crate != null && !cache.Crate.IsDestroyed)
+                    if (cache.Entity != null && !cache.Entity.IsDestroyed)
                     {
-                        cache.Crate.Kill();
+                        cache.Entity.Kill();
                     }
                 }
             }
@@ -461,36 +462,71 @@ namespace Oxide.Plugins
             Vector3 pullDir = toPlayer.sqrMagnitude > 0.001f ? toPlayer.normalized : Vector3.zero;
             Vector3 spawnPos = hitPos + pullDir * settings.PullTowardPlayerMeters + Vector3.up * settings.CacheVerticalOffset;
 
-            // Clamp so the invisible box never sinks below terrain or base ground level.
-            float minY = Math.Max(TerrainMeta.HeightMap != null ? TerrainMeta.HeightMap.GetHeight(spawnPos) - 0.1f : spawnPos.y,
-                jp.transform.position.y - 0.15f);
+            // Clamp so the container never spawns below terrain or base ground level.
+            float minY = Math.Max(TerrainMeta.HeightMap != null ? TerrainMeta.HeightMap.GetHeight(spawnPos) + 0.05f : spawnPos.y,
+                jp.transform.position.y - 0.1f);
             if (spawnPos.y < minY) spawnPos.y = minY;
 
-            LootContainer crate = GameManager.server.CreateEntity(settings.CachePrefab, spawnPos, Quaternion.identity) as LootContainer;
-            if (crate == null)
+            Quaternion spawnRot = pullDir.sqrMagnitude > 0.001f
+                ? Quaternion.LookRotation(pullDir, Vector3.up)
+                : Quaternion.identity;
+
+            BaseEntity entity = GameManager.server.CreateEntity(settings.CachePrefab, spawnPos, spawnRot);
+            if (entity == null)
             {
                 PrintWarning("Failed to spawn JunkSalvage cache entity: " + settings.CachePrefab);
                 return;
             }
 
-            crate.OwnerID = 0;
-            crate.enableSaving = false;
-            crate.initialLootSpawn = false;
-            crate.minSecondsBetweenRefresh = 0f;
-            crate.maxSecondsBetweenRefresh = 0f;
-            crate.destroyOnEmpty = true;
-            crate.isLootable = true;
-            crate.Spawn();
+            if (entity is DroppedItemContainer bag)
+            {
+                bag.OwnerID = 0;
+                bag.enableSaving = false;
+                bag.playerName = GetPropLabel(attacker, jp.ShortPrefabName);
+                bag.Spawn();
 
-            PopulateSalvageLoot(crate);
+                if (bag.inventory == null)
+                {
+                    bag.inventory = new ItemContainer();
+                    bag.inventory.ServerInitialize(null, 12);
+                    bag.inventory.GiveUID();
+                }
+                else if (bag.inventory.capacity < 12)
+                {
+                    bag.inventory.capacity = 12;
+                }
+
+                PopulateSalvageLoot(bag.inventory);
+                bag.ResetRemovalTime(settings.CacheDespawnSeconds);
+                bag.SendNetworkUpdate();
+            }
+            else if (entity is LootContainer crate)
+            {
+                crate.OwnerID = 0;
+                crate.enableSaving = false;
+                crate.initialLootSpawn = false;
+                crate.minSecondsBetweenRefresh = 0f;
+                crate.maxSecondsBetweenRefresh = 0f;
+                crate.destroyOnEmpty = true;
+                crate.isLootable = true;
+                crate.Spawn();
+
+                PopulateSalvageLoot(crate.inventory);
+            }
+            else
+            {
+                entity.Kill();
+                PrintWarning("Unsupported CachePrefab type: " + entity.GetType().Name);
+                return;
+            }
 
             float now = Time.realtimeSinceStartup;
-            ulong crateId = crate.net.ID.Value;
-            activeCaches[crateId] = new ActiveCache
+            ulong entityId = entity.net.ID.Value;
+            activeCaches[entityId] = new ActiveCache
             {
-                CrateNetId = crateId,
+                CrateNetId = entityId,
                 PileId = jp.net.ID.Value,
-                Crate = crate,
+                Entity = entity,
                 OwnerId = attacker.userID,
                 ProtectUntil = now + settings.OwnerProtectSeconds,
                 ExpiresAt = now + settings.CacheDespawnSeconds
@@ -503,10 +539,9 @@ namespace Oxide.Plugins
             }
         }
 
-        private void PopulateSalvageLoot(LootContainer crate)
+        private void PopulateSalvageLoot(ItemContainer inv)
         {
-            if (crate?.inventory == null) return;
-            ItemContainer inv = crate.inventory;
+            if (inv == null) return;
             for (int i = inv.itemList.Count - 1; i >= 0; i--)
             {
                 inv.itemList[i]?.Remove();
@@ -583,10 +618,20 @@ namespace Oxide.Plugins
 
         #region Protection & Entity Cleanup Hooks (O(1) Fast Exit)
 
-        private object CanLootEntity(BasePlayer player, LootContainer container)
+        private object CanLootEntity(BasePlayer player, StorageContainer container)
         {
-            if (activeCaches.Count == 0 || player == null || container?.net == null) return null;
-            if (!activeCaches.TryGetValue(container.net.ID.Value, out ActiveCache cache)) return null;
+            return CheckCacheLoot(player, container);
+        }
+
+        private object CanLootEntity(BasePlayer player, DroppedItemContainer container)
+        {
+            return CheckCacheLoot(player, container);
+        }
+
+        private object CheckCacheLoot(BasePlayer player, BaseEntity entity)
+        {
+            if (activeCaches.Count == 0 || player == null || entity?.net == null) return null;
+            if (!activeCaches.TryGetValue(entity.net.ID.Value, out ActiveCache cache)) return null;
 
             float remaining = cache.ProtectUntil - Time.realtimeSinceStartup;
             if (remaining <= 0f || IsOwnerOrTeammate(player.userID, cache.OwnerId)) return null;
