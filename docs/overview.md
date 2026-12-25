@@ -18,7 +18,7 @@
 | 猫币特权执照局 | [privileges.md](systems/privileges.md) | `CatPrivileges`（`/vip`）：单档租用与跨档永久买断（支持同档补差价），含火箭筒 2–5 连发、`/rec`、`/rep`、秒搓、载具免油、2/3 页背包、传送升级、全屋工作台、非植物家装免电照明与尊贵爵位 |
 | 装备与生产成长 | [progression.md](systems/progression.md) | `M249Forge` 十档锻造、`FurnaceProgression` 27 档炉具升级、`PlantLink` 同层种植联动 |
 | 胜利广场 · 大猫凝视碑 | [victory-plaza.md](systems/victory-plaza.md) | `VictoryPlaza`：跨档自动落成原创粗野主义方尖碑与零依赖大猫海报、碑前专属弗兰肯斯坦献花台（单花 15 / 三花各 20，每日共享 3 次，附带经验与全服礼炮通报） |
-| 日常与 QoL | [daily-and-qol.md](systems/daily-and-qol.md) | 签到抽奖与限时活动、农牧订单与打烊盲盒（`/order`）、菜单转账、随身飞机、领地柜批量、清档称号、园区语录/死因播报与极客终端、猜数字、跳夜、夜晚 5 倍、公共水电 |
+| 日常与 QoL | [daily-and-qol.md](systems/daily-and-qol.md) | 签到抽奖与限时活动、农牧订单与打烊盲盒（`/order`）、菜单转账、随身飞机、领地柜批量、清档称号、园区语录/死因播报与极客终端、路边残骸拆解（`JunkSalvage`）、猜数字、跳夜、夜晚 5 倍、公共水电 |
 
 ---
 

@@ -14,6 +14,7 @@
 | `CatFacilityFlavor`（1.0.0） | `/quote`（别名 `/motto`）、`/sudo`、`/neofetch`、`/uptime` | 无（管理 `catflavor.status`） | 进服 3s 后按客户端语言随机弹 1 句四大部/反鸡汤语录；全服四大部风味死因聊天播报（含 `ZaoPills` 重生药与小飞机识别）；Linux 极客终端彩蛋命令 | 无状态 |
 | `NightVote`（1.0.0） | `/vt`、`/vt status`（别名 `/voteday`） | 无 | 日落前 180 游戏分钟开启；达 `max(1, ceil(在线/2))` 票立即跳至次日 09:00 | 无状态 |
 | `NightGather`（1.0.0） | 无（被动） | 无 | 夜晚手动采集木头/石头/铁矿/硫磺矿 **5 倍**（白天 1 倍，不含高金/采石场/巨挖/作物/活动） | 无状态 |
+| `JunkSalvage`（1.0.0） | 无（打路边垃圾堆废铁/废车） | 管理 `junksalvage.status` | 纯事件驱动路边废车/洗衣机/杂物拆解（小堆 `150` 血、车壳 `200` 血，工具与枪械均可打，极简白血条）；打空原地变全隐形原生 `[E]` 宝箱，必出 `20–30` 废料 + 3–5 样原版刨桶零件（`60s` 队伍保护、舔空即删） | 无状态 |
 | `PublicUtilities`（0.1.0） | 无 | 管理 `publicutilities.status` | 自动维持原生电网 4 阶（50 电，开无人机市场与高阶分解机）与污水处理厂满压供水 | 无状态 |
 | `MainInventorySort`（0.1.0） | `/sortinv` | `maininventorysort.use` | 整理主背包格位顺序（不合堆、不跨容器、不重建物品） | 无状态 |
 | `ServerItemIcons`（1.0.0） | 无 | 管理 `servericons.status\|reload` | 为 12 种定制道具（4 武直烟、4 坦克烟、4 油井卡）加载本地自定义图标 | 无状态 |
@@ -76,3 +77,8 @@
   - `/neofetch`：输出紧凑字符小猫 + 园区名、宿主机连续开机时长（缓存读取 `/proc/uptime`）、服务端运行时长、在线人数、FPS、负载、游戏时刻与夜晚 5 倍状态。
   - `/uptime`：单行展示游戏时刻、宿主机/服务端运行时长、在线人数、系统负载与帧率。
 - **配置外置**：所有语录、死因模板、冷却、机房标语与 `/sudo` 彩蛋均可在 `CatFacilityFlavor.json`（模板见 `config-templates/cat-facility-flavor/CatFacilityFlavor.json`）自由增改，无需重编译；管理控制台支持 `catflavor.status`。
+
+### 路边残骸拆解拾荒（`JunkSalvage`）
+- **纯事件驱动零空转**：仅在 `OnPlayerAttack` 命中路边 `JunkPile`（`junkpile_a`–`junkpile_j`，排除深海潜水点，海上垃圾堆默认关闭可配）时触发，零准星轮询射线、零常驻额外实体。
+- **手感与外观**：小杂物堆（洗衣机/工具柜/轮胎/纸箱/工业废件）默认 `150` 血，大型车壳堆（轿车/皮卡/面包车/卡车）默认 `200` 血；任意近战工具与枪械均可攻击并弹出极简仿原生白血条（停手 `4s` 自动隐藏）；打空血瞬间原地生成全透明 `invisible_crate_normal_2` 原生 `[E]` 宝箱（零穿模），内含 **`20–30` 废料 + 3–5 样原版刨桶零件**（不含汽车零件与高金），附带 `60s` 撬开者队伍保护，舔空即销毁或 `180s` 超时自动清理。
+- **配置外置**：血量、伤害倍率、距离上限、废料范围、零件池权重与数量均在 `JunkSalvage.json`（模板见 `config-templates/junk-salvage/JunkSalvage.json`）配置；管理命令 `junksalvage.status`。
