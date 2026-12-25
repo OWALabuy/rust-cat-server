@@ -1660,7 +1660,7 @@ namespace Oxide.Plugins
             hit.damageTypes.Clear();
             hit.DidHit = false;
             hit.DoHitEffects = false;
-            return false;
+            return true;
         }
 
         private static long NowUnix()
