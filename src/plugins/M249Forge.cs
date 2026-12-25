@@ -20,7 +20,7 @@ namespace Oxide.Plugins
     {
         #region Constants & References
 
-        private const string HarmonyId = "owalabuy.m249forge.v2";
+        private const string PatchId = "owalabuy.m249forge.v2";
         private const string EntryUi = "M249Forge.Entry";
         private const string PanelUi = "M249Forge.Panel";
         private const string M249Shortname = "lmg.m249";
@@ -33,9 +33,12 @@ namespace Oxide.Plugins
         private static M249Forge instance;
         private Harmony harmony;
         private PluginConfig settings;
-        private int m249ItemId = -1;
+        private int m249ItemId;
         private string currentWipeId = string.Empty;
         private long scaledHits;
+        private long damageCalls;
+        private long m249WeaponHits;
+        private string lastHitDebug = "none";
         private bool unloading;
 
         // Current-wipe legacy v1 gunId -> 1-based tier level (migrated lazily on first touch)
@@ -258,7 +261,7 @@ namespace Oxide.Plugins
         {
             unloading = false;
             instance = this;
-            m249ItemId = ItemManager.FindItemDefinition(M249Shortname)?.itemid ?? -1;
+            m249ItemId = ItemManager.FindItemDefinition(M249Shortname)?.itemid ?? 0;
             currentWipeId = ResolveCurrentWipeId();
 
             LoadCurrentWipeLegacyLevels();
@@ -295,7 +298,7 @@ namespace Oxide.Plugins
             pendingEntries.Clear();
             legacyGunLevels.Clear();
 
-            harmony?.UnpatchAll(HarmonyId);
+            harmony?.UnpatchAll(PatchId);
             harmony = null;
             if (ReferenceEquals(instance, this))
                 instance = null;
@@ -315,7 +318,7 @@ namespace Oxide.Plugins
                     null);
                 if (target == null) return;
 
-                harmony = new Harmony(HarmonyId);
+                harmony = new Harmony(PatchId);
                 harmony.Patch(target, postfix: new HarmonyMethod(typeof(M249Forge), nameof(Patch_WorkbenchTechTree_Postfix)));
             }
             catch (Exception ex)
@@ -386,7 +389,7 @@ namespace Oxide.Plugins
 
         private bool IsM249(Item item)
         {
-            return item?.info != null && item.info.itemid == m249ItemId && item.blueprintTarget == 0;
+            return m249ItemId != 0 && item?.info != null && item.info.itemid == m249ItemId && item.blueprintTarget == 0;
         }
 
         private bool IsStockM249(Item item)
@@ -464,19 +467,22 @@ namespace Oxide.Plugins
 
         private void OnEntityTakeDamage(BaseCombatEntity victim, HitInfo info)
         {
-            if (victim == null || info == null || !settings.Enabled || m249ItemId < 0)
+            if (victim == null || info == null || !settings.Enabled || m249ItemId == 0)
                 return;
 
-            // Only scale direct bullet/heat hits; never amplify explosive splash, fire, or bleeding
-            if (info.damageTypes == null || info.damageTypes.Has(DamageType.Explosion))
-                return;
+            damageCalls++;
+            if (info.damageTypes == null) return;
+            if (victim is BasePlayer human && !human.IsNpc) return;
 
             Item weaponItem = ResolveM249WeaponItem(info);
             if (weaponItem == null) return;
 
+            m249WeaponHits++;
             int mult = GetWeaponMultiplier(weaponItem);
+            lastHitDebug = $"victim={victim.ShortPrefabName} uid={weaponItem.uid.Value} mult={mult} bullet={info.damageTypes.Get(DamageType.Bullet):F1} heat={info.damageTypes.Get(DamageType.Heat):F1} exp={info.damageTypes.Get(DamageType.Explosion):F1} text={(string.IsNullOrEmpty(weaponItem.text) ? "EMPTY" : weaponItem.text.Substring(0, Math.Min(28, weaponItem.text.Length)))}";
             if (mult <= 1) return;
 
+            // Scale only Bullet and Heat (never amplify Explosion splash or Bleeding)
             bool scaled = false;
             if (info.damageTypes.Has(DamageType.Bullet))
             {
@@ -496,6 +502,17 @@ namespace Oxide.Plugins
             Item held = info.Weapon?.GetItem();
             if (held != null)
                 return held.info?.itemid == m249ItemId ? held : null;
+
+            if (info.InitiatorPlayer != null && !info.InitiatorPlayer.IsNpc)
+            {
+                Item active = info.InitiatorPlayer.GetActiveItem();
+                if (active != null && active.info?.itemid == m249ItemId)
+                {
+                    // Guard against unrelated grenades/C4/rockets when holding M249
+                    if (info.WeaponPrefab == null || info.WeaponPrefab.ShortPrefabName == "m249.entity")
+                        return active;
+                }
+            }
 
             if (settings.EnableTurretMultiplier && info.Initiator is AutoTurret turret)
             {
@@ -770,7 +787,28 @@ namespace Oxide.Plugins
             arg.ReplyWith(
                 $"M249Forge v2.0.0 enabled={settings.Enabled} tiers={settings.Tiers.Count} " +
                 $"legacyGuns={legacyGunLevels.Count} sessions={sessions.Count} views={views.Count} " +
-                $"scaledHits={scaledHits} techTreePatch={(harmony != null)}");
+                $"damageCalls={damageCalls} m249Hits={m249WeaponHits} scaledHits={scaledHits} " +
+                $"techTreePatch={(harmony != null)} lastHit=[{lastHitDebug}]");
+        }
+
+        [ConsoleCommand("m249forge.weapons")]
+        private void ConsoleWeapons(ConsoleSystem.Arg arg)
+        {
+            if (arg.Player() != null && !arg.IsAdmin) return;
+            var lines = new List<string>();
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            {
+                if (p == null || !p.IsConnected || p.IsNpc) continue;
+                List<Item> guns = GetPlayerM249s(p);
+                for (int i = 0; i < guns.Count; i++)
+                {
+                    Item g = guns[i];
+                    bool forged = TryGetForgedLevel(g, out int lvl, migrateLegacy: false);
+                    int mult = forged ? GetMultiplierForLevel(lvl) : 1;
+                    lines.Add($"{p.displayName} uid={g.uid.Value} name='{g.name}' forged={forged} lvl={lvl} mult=x{mult} text='{(g.text ?? "null")}'");
+                }
+            }
+            arg.ReplyWith(lines.Count > 0 ? string.Join("\n", lines) : "No M249 in online players' main/belt.");
         }
 
         private List<Item> GetPlayerM249s(BasePlayer player)
