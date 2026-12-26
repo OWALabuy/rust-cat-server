@@ -23,6 +23,7 @@
 | `SortButton` + `QuickSort` | 容器 UI / `/qs` | `sortbutton.use` | 箱内排序（仅本人/队友普通储物箱）与背包↔容器快捷存取 | 无状态 |
 | `InfiniteVendingStock`（1.0.6） | 无 | 管理 `vendingstock.audit` | 非租赁 NPC 基础资源售货机自动补货；配置外置，排除深海浮城全部售货机及水井/流动商人/黑市武器/渔市与茶饮、枪械、爆炸物、电钻、防化服、战术手套等套利品，并自动回压历史虚高库存至 `10` | 无状态 |
 | 原生密码箱解密时长 | 无（`server.cfg`） | 无 | `hackablelockedcrate.requiredhackseconds 300`（原生箱 5 分钟，原版 15 分钟） | 写入 `server.cfg` |
+| 3 折建筑维护 | 无（`server.cfg`） | 无 | 全建筑分段与高外墙维护统一按原版 **30%** 计收（`0.03 / 0.045 / 0.06 / 0.1`、`high_wall_upkeep 0.06`）；`decay.scale` 保持 `1` 让弃坑空房断供后仍正常腐烂 | 写入 `server.cfg` |
 
 ---
 

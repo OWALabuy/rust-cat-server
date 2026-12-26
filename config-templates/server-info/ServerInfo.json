@@ -425,14 +425,14 @@
           "Blocks": [
             {
               "Heading": {
-                "Zh": "领地柜批量升级、维修与免费换肤",
-                "En": "TC Batch Upgrade, Repair and Skins",
-                "Ru": "Массовое улучшение и ремонт через шкаф"
+                "Zh": "3 折建筑维护与领地柜一键管房",
+                "En": "30% Base Upkeep and TC Batch Tools",
+                "Ru": "Содержание дома 30% и панель шкафа"
               },
               "Body": {
-                "Zh": "打开已授权的领地柜，在侧栏一键给整栋房子升级材质、批量维修，还能免费切换你已经拥有的建筑皮肤。拆错墙输 /remove 就能无痛拆除。",
-                "En": "Open your Tool Cupboard to batch-upgrade materials, batch-repair your base, and apply any building skins you own for free. Use /remove to undo misplaced pieces.",
-                "Ru": "В боковой панели шкафа можно сразу улучшить весь дом, починить постройки и бесплатно сменить имеющиеся скины. Ошиблись со стеной? Введите /remove."
+                "Zh": "全服建筑与高外墙维护费统一按原版 3 折计收，平时没空上线也能轻松养家。打开已授权的领地柜，在侧栏可一键整栋升级、批量维修并免费切换已拥有皮肤，拆错墙输 /remove 即可拆除。",
+                "En": "Base and high-wall upkeep is set to 30% of vanilla so you can take days off worry-free. Open your Tool Cupboard to batch-upgrade, batch-repair, and apply owned building skins for free, or use /remove to undo misplaced pieces.",
+                "Ru": "Содержание дома и высоких стен снижено до 30% от ванильного — можно спокойно отдыхать в будни. В боковой панели шкафа доступны массовое улучшение, ремонт и бесплатная смена ваших скинов, а /remove уберёт лишнюю стену."
               }
             },
             {

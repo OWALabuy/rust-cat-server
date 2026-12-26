@@ -19,7 +19,7 @@
 | 项目 | 说明 |
 | --- | --- |
 | 服务器名 | `[EN/CN/RU] CatServer 小猫咪 PVE\|Linux\|KeepInv/Skills/NoP2W` |
-| 核心规则 | 纯净 PVE、死亡不掉落、零氪金无 VIP、中/英/俄三语界面与文案、Linux 友好（`SelectiveEAC`） |
+| 核心规则 | 纯净 PVE、死亡不掉落、3 折建筑维护、零氪金无 VIP、中/英/俄三语界面与文案、Linux 友好（`SelectiveEAC`） |
 | 清档周期 | 半月清图 · 保留蓝图 |
 | 服务器规模 | 10 人温馨公益小窝 |
 | 玩家交流群 | QQ 群：`957294766` |

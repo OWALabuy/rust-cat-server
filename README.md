@@ -19,7 +19,7 @@ Open-source gameplay design, 31 custom Rust **Carbon** plugins, sanitized config
 | Item | Details |
 | --- | --- |
 | Server Name | `[EN/CN/RU] CatServer 小猫咪 PVE\|Linux\|KeepInv/Skills/NoP2W` |
-| Core Rules | Pure PVE, Keep Inventory on Death, Zero P2W, EN / ZH / RU UI & messages, Linux Friendly (`SelectiveEAC`) |
+| Core Rules | Pure PVE, Keep Inventory on Death, 30% Building Upkeep, Zero P2W, EN / ZH / RU UI & messages, Linux Friendly (`SelectiveEAC`) |
 | Wipe Schedule | Biweekly Map Wipe · Blueprints Kept |
 | Capacity | Cozy 10-slot community server |
 | Community | QQ Group: `957294766` |
