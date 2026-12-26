@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Cat Privileges", "OWALabuy", "1.0.0")]
+    [Info("Cat Privileges", "OWALabuy", "1.0.1")]
     [Description("Cat Coin privilege shop (/vip) with single-wipe rental, permanent buyout, rocket launcher capacity, portable benches, instant craft, vehicle fuel exemption, building workbench, and non-growable home lighting.")]
     public class CatPrivileges : RustPlugin
     {
@@ -79,6 +79,8 @@ namespace Oxide.Plugins
 
         private static readonly MethodInfo FinishCraftingMethod =
             typeof(ItemCrafter).GetMethod("FinishCrafting", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly FieldInfo EntityTriggersField =
+            typeof(BaseEntity).GetField("triggers", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
         [PluginReference] private Plugin Economics;
         [PluginReference] private Plugin BetterChat;
@@ -740,6 +742,7 @@ namespace Oxide.Plugins
             ReconcileWipeState();
             RestoreSavedFreeLights();
             RegisterBetterChatTitle();
+            PurgeLeakedWorkbenchTriggers();
 
             foreach (BasePlayer player in BasePlayer.activePlayerList)
             {
@@ -791,6 +794,7 @@ namespace Oxide.Plugins
                 ClearVirtualWorkbench(wbOwners[i]);
             }
             activeWbTriggers.Clear();
+            PurgeLeakedWorkbenchTriggers();
 
             // Clean up active rocket burst timers
             foreach (Timer bt in activeRocketBurstTimers.Values)
@@ -1868,8 +1872,22 @@ namespace Oxide.Plugins
                     activeWbTriggers[player.userID] = bestTrigger;
                 }
 
-                player.EnterTrigger(bestTrigger);
-                player.SendActiveWorkbenchIfChanged();
+                int triggerCount = CountTriggerCopies(player, bestTrigger);
+                int maxAllowed = IsPhysicallyNearBench(player, bestTrigger) ? 2 : 1;
+                if (triggerCount == 0)
+                {
+                    player.EnterTrigger(bestTrigger);
+                    player.SendActiveWorkbenchIfChanged();
+                }
+                else if (triggerCount > maxAllowed)
+                {
+                    RemoveTriggerCopies(player, bestTrigger, maxAllowed);
+                    player.SendActiveWorkbenchIfChanged();
+                }
+                else if (!ReferenceEquals(currentTrigger, bestTrigger))
+                {
+                    player.SendActiveWorkbenchIfChanged();
+                }
             }
         }
 
@@ -1877,24 +1895,174 @@ namespace Oxide.Plugins
         {
             if (!activeWbTriggers.TryGetValue(userId, out TriggerWorkbench trigger)) return;
             activeWbTriggers.Remove(userId);
-            BasePlayer player = BasePlayer.FindByID(userId);
+            BasePlayer player = BasePlayer.FindByID(userId) ?? BasePlayer.FindSleeping(userId);
             if (player != null && trigger != null)
             {
                 SafeLeaveTrigger(player, trigger);
-                player.SendActiveWorkbenchIfChanged();
+                if (player.IsConnected)
+                {
+                    player.SendActiveWorkbenchIfChanged();
+                }
             }
+        }
+
+        private static List<TriggerBase> GetEntityTriggers(BaseEntity entity)
+        {
+            return entity == null || EntityTriggersField == null
+                ? null
+                : EntityTriggersField.GetValue(entity) as List<TriggerBase>;
+        }
+
+        private static bool IsPhysicallyNearBench(BasePlayer player, TriggerWorkbench trigger)
+        {
+            return player != null && trigger != null &&
+                   trigger.parentBench != null && !trigger.parentBench.IsDestroyed &&
+                   Vector3.Distance(player.transform.position, trigger.parentBench.transform.position) <= 2.5f;
+        }
+
+        private static int CountTriggerCopies(BasePlayer player, TriggerWorkbench trigger)
+        {
+            if (player == null || trigger == null) return 0;
+            List<TriggerBase> list = GetEntityTriggers(player);
+            if (list == null || list.Count == 0) return 0;
+
+            int count = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (ReferenceEquals(list[i], trigger)) count++;
+            }
+            return count;
+        }
+
+        private static int RemoveTriggerCopies(BasePlayer player, TriggerWorkbench trigger, int keepCount)
+        {
+            if (player == null || trigger == null) return 0;
+            List<TriggerBase> list = GetEntityTriggers(player);
+            if (list == null || list.Count == 0) return 0;
+
+            int keepTarget = keepCount <= 0 ? 1 : keepCount;
+            int kept = 0;
+            int write = 0;
+            for (int read = 0; read < list.Count; read++)
+            {
+                TriggerBase item = list[read];
+                if (ReferenceEquals(item, trigger))
+                {
+                    if (kept < keepTarget)
+                    {
+                        list[write++] = item;
+                        kept++;
+                    }
+                }
+                else
+                {
+                    list[write++] = item;
+                }
+            }
+
+            int removed = list.Count - write;
+            if (removed > 0)
+            {
+                list.RemoveRange(write, removed);
+            }
+
+            if (keepCount <= 0 && kept > 0)
+            {
+                player.LeaveTrigger(trigger);
+                removed++;
+            }
+            return removed;
         }
 
         private static void SafeLeaveTrigger(BasePlayer player, TriggerWorkbench trigger)
         {
             if (player == null || trigger == null) return;
-            // Only remove if player isn't physically standing right next to that bench
-            if (trigger.parentBench != null && !trigger.parentBench.IsDestroyed &&
-                Vector3.Distance(player.transform.position, trigger.parentBench.transform.position) <= 2.5f)
+            int keepCount = IsPhysicallyNearBench(player, trigger) ? 1 : 0;
+            RemoveTriggerCopies(player, trigger, keepCount);
+        }
+
+        private void PurgeLeakedWorkbenchTriggers()
+        {
+            int totalPurged = 0;
+            int affectedPlayers = 0;
+            var seenKept = new HashSet<TriggerWorkbench>();
+
+            PurgeLeakedWorkbenchTriggersForList(BasePlayer.activePlayerList, seenKept, ref totalPurged, ref affectedPlayers);
+            PurgeLeakedWorkbenchTriggersForList(BasePlayer.sleepingPlayerList, seenKept, ref totalPurged, ref affectedPlayers);
+
+            if (totalPurged > 0)
             {
-                return;
+                Puts($"CatPrivileges purged {totalPurged} leaked TriggerWorkbench entries across {affectedPlayers} player(s).");
             }
-            player.LeaveTrigger(trigger);
+        }
+
+        private void PurgeLeakedWorkbenchTriggersForList(
+            ListHashSet<BasePlayer> players,
+            HashSet<TriggerWorkbench> seenKept,
+            ref int totalPurged,
+            ref int affectedPlayers)
+        {
+            if (players == null) return;
+            for (int p = 0; p < players.Count; p++)
+            {
+                BasePlayer player = players[p];
+                if (player == null || player.IsNpc || !player.userID.IsSteamId()) continue;
+
+                List<TriggerBase> list = GetEntityTriggers(player);
+                if (list == null || list.Count == 0) continue;
+
+                activeWbTriggers.TryGetValue(player.userID, out TriggerWorkbench activeTracked);
+                seenKept.Clear();
+
+                int write = 0;
+                TriggerBase lastRemoved = null;
+                for (int read = 0; read < list.Count; read++)
+                {
+                    TriggerBase item = list[read];
+                    if (item is TriggerWorkbench wb)
+                    {
+                        bool valid = wb != null && wb.parentBench != null && !wb.parentBench.IsDestroyed;
+                        bool keepAllowed = valid && (IsPhysicallyNearBench(player, wb) || ReferenceEquals(wb, activeTracked));
+                        if (keepAllowed && seenKept.Add(wb))
+                        {
+                            list[write++] = item;
+                        }
+                        else
+                        {
+                            lastRemoved = item;
+                        }
+                    }
+                    else
+                    {
+                        list[write++] = item;
+                    }
+                }
+
+                int removed = list.Count - write;
+                if (removed <= 0) continue;
+
+                if (write == 0 && lastRemoved != null)
+                {
+                    list[0] = lastRemoved;
+                    if (list.Count > 1)
+                    {
+                        list.RemoveRange(1, list.Count - 1);
+                    }
+                    player.LeaveTrigger(lastRemoved);
+                }
+                else
+                {
+                    list.RemoveRange(write, removed);
+                }
+
+                if (player.IsConnected)
+                {
+                    player.SendActiveWorkbenchIfChanged();
+                }
+
+                totalPurged += removed;
+                affectedPlayers++;
+            }
         }
 
         #endregion
