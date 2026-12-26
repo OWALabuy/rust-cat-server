@@ -20,6 +20,9 @@
   - `OnEntityTakeDamage`、`OnEntitySpawned`、`OnEntityKill`、`CanLootEntity`、`CanMoveItem`、`OnItemAddedToContainer`、`OnTick`/`FixedUpdate` 等高频入口第一行必须用 O(1) 条件（如无活跃场次、实体 ID 集合、类型判断）快速退出；禁止对无关对象触发跨插件 `Call()`、字符串拼接、LINQ、`StackTrace` 或全服实体遍历。
   - 不为低频逻辑订阅 `OnPlayerInput` 或常驻空转 `OnTick`；严禁跨帧持有活的 `BaseNetworkable.serverEntities` 或 `covalence.Players.All` 枚举器（需分批扫描时先拷贝 ID 列表）。
   - 严禁在玩家操作、战斗、采集、熔炉、UI 点击或普通卸载中调用 `SaveRestore.Save(true)`、主线程 `FileStream.Flush(true)`，或强制触发 `Economics.OnServerSave()` 后整文件重解析 `Economics.json`。
+- **原生状态变更驱动，严禁轮询泄漏**：
+  - 在 `timer.Every` 等周期任务中调用 Rust 原生写操作（如 `EnterTrigger`、`AddComponent`、`Spawn`、`CuiHelper.AddUi`、事件订阅等）前，必须核实真实 `Assembly-CSharp.dll` 底层是否幂等（例如 `BaseEntity.triggers` 是 `List`，`EnterTrigger` 不去重、`LeaveTrigger` 一次只删 1 条）。
+  - 严格遵守“仅在状态实际变化时调用，绝不每秒无条件重复写入”，并在离开、死亡、断线、卸载（含睡袋/离线玩家）时彻底清理全部副本，防止长时间在线后演变成主线程周期冻结。
 - **与游戏插件相称的持久化**：
   - 优先使用 Oxide/Carbon 标准数据文件，采用“内存态 + 脏标记 + 定时/关键节点/停服保存”；活跃状态与过期历史及时清理，数据按档隔离（核对 `SaveRestore.WipeId` 与地图身份，防止旧档或 NetID 复用误伤）。
   - 涉及防重复发放的核心领奖/离线补发，用简洁的幂等记录与过期清理即可；**禁止继续引入或复制 `RecordJournal`、`FrozenJournalCheckpoint`、`AccountSnapshot`、`RewardFrameBudget` 等重型内联样板**，随旧插件重写逐步彻底淘汰。
@@ -36,7 +39,7 @@
 
 ## 验证、仓库与交付
 
-- **有效验证**：新增或重写的插件必须通过本机真实 Rust/Carbon DLL 编译零错误，并核查核心逻辑、PVE 保护、满包/断线/卸载/换档边界。不再新增通过 `.replace()` 暴力篡改生产源码、互相链式依赖的碎片化 `tools/test-*.py`；重写替换旧插件时，一并清理其对应的旧测试与同步脚本。
+- **有效验证**：新增或重写的插件必须通过本机真实 Rust/Carbon DLL 编译零错误，并核查核心逻辑、PVE 保护、满包/断线/卸载/换档边界；凡带定时轮询、原生触发器或实体/缓存写入的改动，上线后除即时功能测试外，还须观察数分钟确认实体数、触发器/缓存计数、帧率与瞬时 CPU 不随时间单调增长。不再新增通过 `.replace()` 暴力篡改生产源码、互相链式依赖的碎片化 `tools/test-*.py`；重写替换旧插件时，一并清理其对应的旧测试与同步脚本。
 - **文档维护纪律（拒绝流水账）**：
   - 按系统维护活文档：`docs/overview.md` 管总览与待办，`docs/systems/` 管已上线系统，`docs/ideas/` 管未开发策划，`docs/ops/` 管运维手册。
   - 修改玩法、数值、命令或运维流程时**直接原地更新对应文档**，严禁再按日期新建 `*-2026-xx-xx.md` 开发/部署/审计流水账，也不在文档里堆砌过程日志或“本轮未核查/部署不等于验收”等免责套话；历史变更交给 `git log`。
