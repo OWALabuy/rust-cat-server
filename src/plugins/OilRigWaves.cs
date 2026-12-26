@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("OilRigWaves", "OWALabuy", "2.1.0")]
+    [Info("OilRigWaves", "OWALabuy", "2.2.0")]
     [Description("Unified Small/Large Oil Rig wave event, helipad tank & nuclear warhead boss phase, activity card drops, and native crate spawn restoration powered by EventCore.")]
     public sealed class OilRigWaves : RustPlugin
     {
@@ -200,6 +200,8 @@ namespace Oxide.Plugins
             public Dictionary<string, ulong> Skins = DefaultCardSkins();
             public Dictionary<string, string> Names = DefaultCardNames();
             public Dictionary<string, double> DropChances = DefaultDropChances();
+            public Dictionary<string, double> OilRigRunCardChances = DefaultOilRigRunCardChances();
+            public double LargeRigCardChanceBonus = 0.0;
         }
 
         private sealed class TimersConfig
@@ -307,6 +309,7 @@ namespace Oxide.Plugins
             public HashSet<ulong> Members;
             public readonly HashSet<ulong> XpParticipants = new HashSet<ulong>();
             public string Phase; // AwaitingActivation | Battle | AwaitingLoot | Looting
+            public bool RunCardRolled;
             public HackableLockedCrate MainCrate;
             public NativeCrateBackup MainBackup;
             public readonly List<HackableLockedCrate> ExtraCrates = new List<HackableLockedCrate>();
@@ -394,13 +397,23 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, double>(StringComparer.Ordinal)
             {
-                ["oilrig"] = 0.20,
                 ["dome"] = 0.15,
                 ["boss_heli"] = 0.04,
                 ["boss_tank"] = 0.04,
                 ["wild_military"] = 0.15,
                 ["wild_elite"] = 0.0,
                 ["wild_locked"] = 0.0
+            };
+        }
+
+        private static Dictionary<string, double> DefaultOilRigRunCardChances()
+        {
+            return new Dictionary<string, double>(StringComparer.Ordinal)
+            {
+                ["easy"] = 0.50,
+                ["medium"] = 0.40,
+                ["hard"] = 0.30,
+                ["elite"] = 0.15
             };
         }
 
@@ -560,17 +573,38 @@ namespace Oxide.Plugins
             if (cfg.Cards.Skins == null) cfg.Cards.Skins = DefaultCardSkins();
             if (cfg.Cards.Names == null) cfg.Cards.Names = DefaultCardNames();
             if (cfg.Cards.DropChances == null) cfg.Cards.DropChances = DefaultDropChances();
+            if (cfg.Cards.OilRigRunCardChances == null) cfg.Cards.OilRigRunCardChances = DefaultOilRigRunCardChances();
 
             Dictionary<string, ulong> defSkins = DefaultCardSkins();
             Dictionary<string, string> defNames = DefaultCardNames();
+            Dictionary<string, double> defRunChances = DefaultOilRigRunCardChances();
             foreach (string key in TierOrder)
             {
                 if (!cfg.Cards.Skins.TryGetValue(key, out ulong sk) || sk == 0) cfg.Cards.Skins[key] = defSkins[key];
                 if (!cfg.Cards.Names.TryGetValue(key, out string nm) || string.IsNullOrWhiteSpace(nm)) cfg.Cards.Names[key] = defNames[key];
+                if (!cfg.Cards.OilRigRunCardChances.TryGetValue(key, out double rc) || double.IsNaN(rc) || double.IsInfinity(rc))
+                {
+                    cfg.Cards.OilRigRunCardChances[key] = defRunChances[key];
+                }
+                else
+                {
+                    cfg.Cards.OilRigRunCardChances[key] = Math.Max(0d, Math.Min(1d, rc));
+                }
             }
+            if (double.IsNaN(cfg.Cards.LargeRigCardChanceBonus) || double.IsInfinity(cfg.Cards.LargeRigCardChanceBonus))
+            {
+                cfg.Cards.LargeRigCardChanceBonus = 0d;
+            }
+            cfg.Cards.LargeRigCardChanceBonus = Math.Max(0d, Math.Min(0.5d, cfg.Cards.LargeRigCardChanceBonus));
+
             foreach (KeyValuePair<string, double> pair in DefaultDropChances())
             {
                 if (!cfg.Cards.DropChances.ContainsKey(pair.Key)) cfg.Cards.DropChances[pair.Key] = pair.Value;
+            }
+            foreach (string key in new List<string>(cfg.Cards.DropChances.Keys))
+            {
+                double v = cfg.Cards.DropChances[key];
+                cfg.Cards.DropChances[key] = (double.IsNaN(v) || double.IsInfinity(v)) ? 0d : Math.Max(0d, Math.Min(1d, v));
             }
 
             if (cfg.Timers == null) cfg.Timers = new TimersConfig();
@@ -1807,6 +1841,8 @@ namespace Oxide.Plugins
                 warheadPrefabReady,
                 warheadPrefabType,
                 warheadPrefabHasCollider,
+                oilRigRunCardChances = settings?.Cards?.OilRigRunCardChances,
+                largeRigCardChanceBonus = settings?.Cards?.LargeRigCardChanceBonus ?? 0d,
                 rolledCrates = data?.RolledCrateNetIds?.Count ?? 0,
                 pendingRefunds = pendingTotal
             };
@@ -2392,7 +2428,7 @@ namespace Oxide.Plugins
         {
             run.Phase = "AwaitingLoot";
 
-            // Apply 20% card overlay & unlock main crate + all extra crates.
+            // Collect main crate + all extra crates, roll at most ONE activity card per run, then unlock all crates.
             var allCrates = new List<HackableLockedCrate>(1 + run.ExtraCrates.Count);
             if (run.MainCrate != null && !run.MainCrate.IsDestroyed) allCrates.Add(run.MainCrate);
             foreach (HackableLockedCrate extra in run.ExtraCrates)
@@ -2400,9 +2436,10 @@ namespace Oxide.Plugins
                 if (extra != null && !extra.IsDestroyed) allCrates.Add(extra);
             }
 
+            RollOilRigRunCardOnce(run, allCrates);
+
             foreach (HackableLockedCrate crate in allCrates)
             {
-                FinalizeEventCrate(crate);
                 UnlockCrateEntity(crate);
                 EventCore.Call("SetLootReady", crate);
             }
@@ -2412,6 +2449,71 @@ namespace Oxide.Plugins
                 BroadcastKey(run, "AllWavesLanded", _ => new object[] { run.Tier.Waves, run.Tier.LootSeconds / 60 });
             }
             UpdateHudForRun(run, true);
+        }
+
+        private void RollOilRigRunCardOnce(ActiveRun run, List<HackableLockedCrate> crates)
+        {
+            if (run == null || crates == null || crates.Count == 0) return;
+
+            // Mark all run crates as finalized/rolled so no single-crate fallback can ever double-roll.
+            bool anyNewCrate = false;
+            for (int i = 0; i < crates.Count; i++)
+            {
+                HackableLockedCrate crate = crates[i];
+                if (crate == null || crate.IsDestroyed || crate.net == null) continue;
+                ulong netId = crate.net.ID.Value;
+                pendingCardCrates.Remove(netId);
+                if (data.RolledCrateNetIds.Add(netId))
+                {
+                    anyNewCrate = true;
+                }
+            }
+            if (anyNewCrate) dirty = true;
+
+            if (run.RunCardRolled) return;
+            run.RunCardRolled = true;
+
+            if (!IsReady() || !anyNewCrate) return;
+
+            double chance = 0d;
+            if (settings.Cards.OilRigRunCardChances != null
+                && settings.Cards.OilRigRunCardChances.TryGetValue(run.TierKey, out double configuredChance))
+            {
+                chance = configuredChance;
+            }
+            if (run.Site?.Layout?.Large == true)
+            {
+                chance += settings.Cards.LargeRigCardChanceBonus;
+            }
+            chance = Math.Max(0d, Math.Min(1d, chance));
+            if (chance <= 0d || UnityEngine.Random.value >= chance) return;
+
+            string outputTier = ResolveCardOutputTier("oilrig", run.TierKey);
+            if (string.IsNullOrEmpty(outputTier)) return;
+
+            Item card = CreateCard(outputTier);
+            if (card == null) return;
+
+            // Pick a random crate from this run so loot discovery stays fun while strictly capping output at 1 card/run.
+            int start = UnityEngine.Random.Range(0, crates.Count);
+            for (int offset = 0; offset < crates.Count; offset++)
+            {
+                HackableLockedCrate target = crates[(start + offset) % crates.Count];
+                if (target == null || target.IsDestroyed || target.inventory == null) continue;
+
+                ItemContainer inv = target.inventory;
+                if (inv.itemList.Count >= inv.capacity && inv.capacity < 48)
+                {
+                    inv.capacity++;
+                }
+                if (card.MoveToContainer(inv, -1, false))
+                {
+                    inv.MarkDirty();
+                    return;
+                }
+            }
+
+            card.Remove();
         }
 
         #region Helipad Tank & Nuclear Warhead Boss Phase

@@ -50,9 +50,9 @@
     "hell"
   ],
   "AutomaticTierWeights": {
-    "normal": 0,
-    "elite": 0,
-    "heavy": 1,
+    "normal": 3,
+    "elite": 3,
+    "heavy": 2,
     "hell": 1
   },
   "Schedule": {
@@ -159,7 +159,7 @@
         1
       ],
       "Helis": 0,
-      "CardDropChance": 0.25,
+      "CardDropChance": 0.2,
       "SignalDropChance": 0.08
     },
     "heavy": {
@@ -196,7 +196,7 @@
         2
       ],
       "Helis": 1,
-      "CardDropChance": 0.35,
+      "CardDropChance": 0.25,
       "SignalDropChance": 0.13
     },
     "hell": {
@@ -243,7 +243,7 @@
         3
       ],
       "Helis": 2,
-      "CardDropChance": 0.4,
+      "CardDropChance": 0.25,
       "SignalDropChance": 0.15
     }
   }

@@ -22,14 +22,20 @@
       "elite": "Oil Rig Card - Elite"
     },
     "DropChances": {
-      "oilrig": 0.2,
       "dome": 0.15,
       "boss_heli": 0.04,
       "boss_tank": 0.04,
       "wild_military": 0.15,
       "wild_elite": 0.0,
       "wild_locked": 0.0
-    }
+    },
+    "OilRigRunCardChances": {
+      "easy": 0.5,
+      "medium": 0.4,
+      "hard": 0.3,
+      "elite": 0.15
+    },
+    "LargeRigCardChanceBonus": 0.0
   },
   "Timers": {
     "ActivationTimeoutSeconds": 1200,

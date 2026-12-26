@@ -109,8 +109,9 @@
     "RocketMax": 8,
     "HqmMin": 60,
     "HqmMax": 100,
-    "OilCardChance": 0.35,
+    "OilCardChance": 0.3,
     "OilCardTiers": [
+      "hard",
       "hard",
       "elite"
     ],

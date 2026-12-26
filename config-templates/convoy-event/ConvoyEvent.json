@@ -2,9 +2,9 @@
   "AutomaticScheduling": false,
   "SpeedMetresPerSecond": 4.0,
   "AutomaticTierWeights": {
-    "normal": 0,
-    "elite": 0,
-    "heavy": 1,
+    "normal": 3,
+    "elite": 3,
+    "heavy": 2,
     "hell": 1
   },
   "Schedule": {
@@ -126,7 +126,7 @@
       "MainCrates": 3,
       "MilitaryCrates": 3,
       "Helis": 0,
-      "CardDropChance": 0.25,
+      "CardDropChance": 0.2,
       "SignalDropChance": 0.08
     },
     "heavy": {
@@ -162,7 +162,7 @@
       "MainCrates": 4,
       "MilitaryCrates": 4,
       "Helis": 1,
-      "CardDropChance": 0.3,
+      "CardDropChance": 0.25,
       "SignalDropChance": 0.1
     },
     "hell": {
@@ -204,7 +204,7 @@
       "MainCrates": 6,
       "MilitaryCrates": 6,
       "Helis": 2,
-      "CardDropChance": 0.35,
+      "CardDropChance": 0.25,
       "SignalDropChance": 0.12
     }
   }
