@@ -25,7 +25,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "owalabuy", "2.0.0")]
+    [Info("ZaoPills", "owalabuy", "2.1.0")]
     [Description("吃枣药丸：材料采集、化学极乐合成与多种特色药品玩法")]
     public class ZaoPills : RustPlugin
     {
@@ -42,6 +42,7 @@ namespace Oxide.Plugins
         private const string GlassItemId = "broken_glass";
         private const string WholeInhaleItemId = "whole_inhale";
         private const string SaucedButtItemId = "sauced_butt";
+        private const string HeartRescueEffectFx = "assets/bundled/prefabs/fx/gestures/take_pills.prefab";
 
         private const string CraftUi = "ZaoPills.Craft";
         private const string CraftEntryUi = "ZaoPills.CraftEntry";
@@ -52,6 +53,7 @@ namespace Oxide.Plugins
         private const string VisionFilterUi = "ZaoPills.VisionFilter";
         private const string SmokingStatusUi = "ZaoPills.Smoking.Status";
         private const string SmokingDizzyUi = "ZaoPills.Smoking.Dizziness";
+        private const string HeartRescueInvulnUi = "ZaoPills.HeartRescue.Invuln";
 
         [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot;
         [PluginReference] private Plugin EventCore, HeliChallenge, TankChallenge, DomeEvent;
@@ -106,7 +108,7 @@ namespace Oxide.Plugins
         {
             "sleep_bag", "durability", "night_vision", "deep_breath",
             "blue_small", "blue_mid", "blue_large", "huazi",
-            "sodium_nitrite", "broken_glass", "tools"
+            "heart_rescue", "sodium_nitrite", "broken_glass", "tools"
         };
 
         private static readonly HashSet<string> KnownOrganTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -127,6 +129,7 @@ namespace Oxide.Plugins
             ["family.blue_mid"] = "Mid Blue Pill",
             ["family.blue_large"] = "Large Blue Pill",
             ["family.huazi"] = "Huazi Cigs",
+            ["family.heart_rescue"] = "Heart Rescue Pill",
             ["family.sodium_nitrite"] = "Sodium Nitrite",
             ["family.broken_glass"] = "Broken Glass",
             ["family.tools"] = "Harvest Tools",
@@ -174,6 +177,10 @@ namespace Oxide.Plugins
             ["facts.smoke"] = "Instant +{0} HP/puff ({1} puffs/cig); right-click to smoke ({2}s CD, {3}s dizzy—can't attack). Nearby teammates get secondhand HP. Unused at full HP.",
             ["facts.whole_inhale"] = "Keep in hotbar · Slams Huazi ({0}+ puffs) for {1}% burst HP · Blocks secondhand smoke · {2}s dizzy · Drops Sauced Butt · {3} uses",
             ["facts.sauced_butt"] = "Eat for food & less smoking dizziness (random Ketchup / Garlic Chili / Wasabi; usable at full HP)",
+            ["facts.heart_rescue"] = "Passive in hotbar/main bag (highest tier first; ignores suicide) | {0}% trigger | Heal {1}% max HP (min {2}) | {3} | {4}s invuln | {5}s CD{6}",
+            ["facts.heart_rescue_clears_bleed"] = "Clears bleeding",
+            ["facts.heart_rescue_clears_all"] = "Clears bleed, rads & temp",
+            ["facts.heart_rescue_fail_note"] = " (consumed even on fail)",
             ["facts.sleep_bag"] = "No cooldown on your own bags & beds",
             ["facts.max_health"] = "Max HP {0} (does not heal)",
             ["facts.breath"] = "Breathe underwater without a diving tank",
@@ -295,6 +302,17 @@ namespace Oxide.Plugins
             ["notice.plant_untracked"] = "Legacy crop—origin untracked. Newly planted crops will drop Herb Base normally.",
             ["notice.first_material_guide"] = "Picked up an alchemy ingredient ({0}). Use a Mixing Table or Cooking Workbench to brew, or open Effects -> Pill Guide (top-right of inventory) for all recipes.",
             ["organ.progress"] = "{0}: {1}/{2}",
+            ["heart_rescue.triggered"] = "[Heart Rescue] {0} kicked in! Healed and invulnerable for {1}s—get to cover!",
+            ["heart_rescue.invuln_ended"] = "Heart Rescue invulnerability ended.",
+            ["heart_rescue.invuln_hud"] = "HEART RESCUE INVULN  {0}s",
+            ["heart_rescue.cooldown"] = "Heart Rescue on cooldown ({0}s left)—couldn't save you in time.",
+            ["heart_rescue.failed"] = "Swallowed a {0}, but the dose didn't hold...",
+            ["heart_rescue.failed_broadcast"] = "[ZaoPills] {0} popped a {1}, but the dose didn't hold—instant GG!",
+            ["heart_rescue.passive_only"] = "Just keep Heart Rescue Pills in your hotbar or main inventory—they trigger automatically on lethal damage.",
+            ["heart_rescue.hud_invuln"] = "Heart Rescue Invuln",
+            ["heart_rescue.hud_cd"] = "Heart Rescue CD",
+            ["heart_rescue.row_invuln"] = "Invulnerable — take cover!",
+            ["heart_rescue.row_cd"] = "Cooling down before next trigger",
 
             // Admin
             ["admin.only"] = "Admin only.",
@@ -316,8 +334,8 @@ namespace Oxide.Plugins
             ["msg.mineral_powder.description"] = "Alchemy reagent from mining nodes, ground ore pickups, or eligible crates.",
             ["msg.bio_concentrate.description"] = "Alchemy reagent from harvesting animal/NPC corpses, gutting fish, or eligible crates.",
             ["msg.blue_algae.description"] = "Chance drop when untying underwater buoy crates. Used for Liquid Oxygen.",
-            ["msg.ordinary_heart.description"] = "Live-harvested with a Cat Claw Harvester. Used for Mid Blue Pills.",
-            ["msg.strong_heart.description"] = "Live-harvested from tough targets with a Cat Claw Harvester. Used for Large Blue Pills.",
+            ["msg.ordinary_heart.description"] = "Live-harvested with a Cat Claw Harvester. Used for Mid Blue Pills, Heart Rescue Pills, and more.",
+            ["msg.strong_heart.description"] = "Live-harvested from tough targets with a Cat Claw Harvester. Used for Large Blue Pills and Pure Heart Rescue Pills.",
             ["msg.cat_claw.description"] = "Live extraction blade. Fresh/Tough Hearts need 3/6 hits (1 wear/hit; resets after 5m idle). Protected targets excluded (see Gear & Targets).",
             ["msg.whole_inhale.description"] = "Not a single wisp for secondhand freeloaders. Keep in your hotbar to slam a whole Huazi at once.",
             ["msg.sauced_butt.description"] = "You paid for the filter too—dip it in sauce, swallow it down, and shake off the dizziness.",
@@ -364,7 +382,11 @@ namespace Oxide.Plugins
             ["msg.huazi.q2.description"] = "Too much gunfire out there. Let me finish this drag before getting shot again.",
             ["msg.huazi.q3.description"] = "Been fighting all day. Squatting behind a wall for a quick smoke.",
             ["msg.huazi.q4.description"] = "Even 10,000-HP Big Cat has to crouch in a corner for a cigarette. So busy. So busy.",
-            ["msg.neural_catalyst.description"] = "Found in high-tier exploration. Used to craft Pure Huazi Cigs.",
+            ["msg.neural_catalyst.description"] = "Found in high-tier exploration. Used for Pure Huazi Cigs and high-tier Heart Rescue Pills.",
+            ["msg.heart_rescue.q1.description"] = "Nearly stopped breathing there. Popped one under my tongue—whether it holds is between me and the RNG gods, meow.",
+            ["msg.heart_rescue.q2.description"] = "Always keep a couple in my pocket. Even if I eat a stray bullet, I've still got five seconds to scramble.",
+            ["msg.heart_rescue.q3.description"] = "GG---Boy's signature recipe. Slap one in mid-fight and even the scientists freeze in disbelief.",
+            ["msg.heart_rescue.q4.description"] = "Bringing this to Oil Rig. Even the Grim Reaper has to wait till I'm safely behind cover.",
             ["msg.sodium_nitrite.description"] = "Hungry, thirsty—might as well start fresh. Fatal on use; respawns with full food & water (bypasses suicide cooldown).",
             ["msg.sodium_nitrite.use"] = "So salty... so bitter... meow.",
             ["msg.sodium_nitrite.respawn"] = "Full stomach, fresh lease on cat life.",
@@ -437,7 +459,13 @@ namespace Oxide.Plugins
             ["item.sleep_bag.q1"] = "Crude Knockout Drops",
             ["item.sleep_bag.q2"] = "Standard Knockout Drops",
             ["item.sleep_bag.q3"] = "Refined Knockout Drops",
-            ["item.sleep_bag.q4"] = "Pure Knockout Drops"
+            ["item.sleep_bag.q4"] = "Pure Knockout Drops",
+            ["item.syringe.medical"] = "Medical Syringe",
+            ["item.largemedkit"] = "Large Medkit",
+            ["item.heart_rescue.q1"] = "Crude Heart Rescue Pill",
+            ["item.heart_rescue.q2"] = "Standard Heart Rescue Pill",
+            ["item.heart_rescue.q3"] = "Refined Heart Rescue Pill",
+            ["item.heart_rescue.q4"] = "Pure Heart Rescue Pill"
         };
 
         private static readonly Dictionary<string, string> DefaultZh = new Dictionary<string, string>
@@ -451,6 +479,7 @@ namespace Oxide.Plugins
             ["family.blue_mid"] = "蓝色中药丸",
             ["family.blue_large"] = "蓝色大药丸",
             ["family.huazi"] = "华子",
+            ["family.heart_rescue"] = "速效救心丸",
             ["family.sodium_nitrite"] = "亚硝酸钠",
             ["family.broken_glass"] = "碎玻璃",
             ["family.tools"] = "采集工具",
@@ -498,6 +527,10 @@ namespace Oxide.Plugins
             ["facts.smoke"] = "每口立回 {0} 血，每根 {1} 口；右键抽一口（间隔 {2} 秒），眩晕 {3} 秒期间不能攻击。附近队友可蹭二手烟回血；满血不消耗。",
             ["facts.whole_inhale"] = "放快捷栏生效 · 抽华子（≥{0}口）一口闷 {1}% 爆发回血 · 封死二手烟 · 晕 {2} 秒 · 掉烟蒂 · 耐用 {3} 次",
             ["facts.sauced_butt"] = "食用补饱食度并缓解抽烟眩晕（随机番茄酱 / 蒜蓉辣酱 / 芥末，满血可吃）",
+            ["facts.heart_rescue"] = "放快捷栏或主背包，受致命伤自动触发（优先最高档，不防自杀）| {0}% 触发 | 瞬回 {1}% 血（保底 {2}）| {3} | {4} 秒无敌 | 冷却 {5} 秒{6}",
+            ["facts.heart_rescue_clears_bleed"] = "清流血",
+            ["facts.heart_rescue_clears_all"] = "清流血、辐射与极端温度",
+            ["facts.heart_rescue_fail_note"] = "（未触发也会消耗）",
             ["facts.sleep_bag"] = "自己的睡袋和床无冷却",
             ["facts.max_health"] = "生命上限 {0}（不补血）",
             ["facts.breath"] = "水下自由呼吸，不占氧气罐位",
@@ -619,6 +652,17 @@ namespace Oxide.Plugins
             ["notice.plant_untracked"] = "该株种植来源未确认，重新种下的植株可正常产药基。",
             ["notice.first_material_guide"] = "你获得了吃枣药丸原料（{0}）。打开调制台或烹饪台即可炼药；打开背包点击右上角「药效 -> 图鉴」可查看全部配方。",
             ["organ.progress"] = "{0}：{1}/{2}",
+            ["heart_rescue.triggered"] = "【速效救心丸】{0} 生效！已回血并获得 {1} 秒无敌，快进掩体！",
+            ["heart_rescue.invuln_ended"] = "速效救心丸无敌已结束。",
+            ["heart_rescue.invuln_hud"] = "速效救心丸无敌  {0}s",
+            ["heart_rescue.cooldown"] = "速效救心丸冷却中（剩 {0} 秒），这次没来得及救你。",
+            ["heart_rescue.failed"] = "咽下了 {0}，但药效没顶住……",
+            ["heart_rescue.failed_broadcast"] = "[吃枣药丸] {0} 含着 {1} 还是没扛住，药效没顶住直接 GG！",
+            ["heart_rescue.passive_only"] = "速效救心丸放快捷栏或主背包即可，受致命伤时会自动触发。",
+            ["heart_rescue.hud_invuln"] = "速效救心丸 无敌",
+            ["heart_rescue.hud_cd"] = "速效救心丸 冷却",
+            ["heart_rescue.row_invuln"] = "无敌保护中，快进掩体！",
+            ["heart_rescue.row_cd"] = "冷却中，期间受致命伤不消耗",
 
             // Admin
             ["admin.only"] = "仅管理员可用。",
@@ -685,7 +729,17 @@ namespace Oxide.Plugins
             ["item.sleep_bag.q1"] = "粗制蒙汗药",
             ["item.sleep_bag.q2"] = "标准蒙汗药",
             ["item.sleep_bag.q3"] = "精制蒙汗药",
-            ["item.sleep_bag.q4"] = "至纯蒙汗药"
+            ["item.sleep_bag.q4"] = "至纯蒙汗药",
+            ["item.syringe.medical"] = "医疗针",
+            ["item.largemedkit"] = "大医疗包",
+            ["item.heart_rescue.q1"] = "粗制速效救心丸",
+            ["item.heart_rescue.q2"] = "标准速效救心丸",
+            ["item.heart_rescue.q3"] = "精制速效救心丸",
+            ["item.heart_rescue.q4"] = "至纯速效救心丸",
+            ["msg.heart_rescue.q1.description"] = "差点没喘上来气 赶紧含一颗 至于能不能顶住就看天意了喵",
+            ["msg.heart_rescue.q2.description"] = "出门打架兜里揣两颗 万一挨了黑枪还能再扑腾五秒",
+            ["msg.heart_rescue.q3.description"] = "GG---Boy 严选配方 关键时刻往嘴里一拍 科学家都愣住了",
+            ["msg.heart_rescue.q4.description"] = "揣着这颗上油井 阎王爷来了都得先等本喵跑进掩体再说"
         };
 
         private static readonly Dictionary<string, string> DefaultRu = new Dictionary<string, string>
@@ -699,6 +753,7 @@ namespace Oxide.Plugins
             ["family.blue_mid"] = "Средняя синяя пилюля",
             ["family.blue_large"] = "Большая синяя пилюля",
             ["family.huazi"] = "Сигареты «Хуацзы»",
+            ["family.heart_rescue"] = "Сердечная пилюля",
             ["family.sodium_nitrite"] = "Нитрит натрия",
             ["family.broken_glass"] = "Битое стекло",
             ["family.tools"] = "Инструменты",
@@ -746,6 +801,10 @@ namespace Oxide.Plugins
             ["facts.smoke"] = "ПКМ — затянуться и сразу получить {0} HP. Затяжек: {1}. Интервал: {2} с, головокружение: {3} с. Рядом тиммейты получают пассивное лечение дымом.",
             ["facts.whole_inhale"] = "На поясе · Вся Хуацзы (от {0} затяжек) = {1}% HP · Без чужого дыма · {2} с головокруж. · Окурок · {3} раз",
             ["facts.sauced_butt"] = "Даёт сытость и снимает головокружение (кетчуп / чесночный чили / васаби; можно при полном HP)",
+            ["facts.heart_rescue"] = "В хотбаре или инвентаре (тратит лучший тир; не от суицида) | Шанс {0}% | Лечит {1}% макс. HP (мин. {2}) | {3} | {4}с неуязвимости | КД {5}с{6}",
+            ["facts.heart_rescue_clears_bleed"] = "Снимает кровотечение",
+            ["facts.heart_rescue_clears_all"] = "Снимает кровотечение, радиацию и темп.",
+            ["facts.heart_rescue_fail_note"] = " (тратится и при провале)",
             ["facts.sleep_bag"] = "Свои спальники и кровати без КД",
             ["facts.max_health"] = "Максимум HP: {0} (без лечения)",
             ["facts.breath"] = "Дыхание под водой без акваланга",
@@ -888,8 +947,8 @@ namespace Oxide.Plugins
             ["msg.mineral_powder.description"] = "Сырьё для препаратов. Добывается из рудных жил, россыпей руды на земле и ящиков.",
             ["msg.bio_concentrate.description"] = "Сырьё для препаратов. Можно найти в ящиках, получить при разделке туш, трупов NPC и рыбы.",
             ["msg.blue_algae.description"] = "Иногда попадаются, если отвязать подводный ящик под буем. Нужны для жидкого кислорода.",
-            ["msg.ordinary_heart.description"] = "Коготь-экстрактор добывает его у живой цели. Нужно для средних синих пилюль.",
-            ["msg.strong_heart.description"] = "Коготь-экстрактор добывает его у сильной живой цели. Нужно для больших синих пилюль.",
+            ["msg.ordinary_heart.description"] = "Коготь-экстрактор добывает его у живой цели. Нужно для средних синих и сердечных пилюль.",
+            ["msg.strong_heart.description"] = "Коготь-экстрактор добывает его у сильной живой цели. Нужно для больших синих пилюль и сердечной пилюли Q4.",
             ["msg.cat_claw.description"] = "Сердце берут у живой цели. Для свежего нужно 3 попадания, для крепкого — 6. За каждое тратится 1 ед. прочности. После 5 мин без попаданий счёт обнулится. Защищённые цели не подходят. Список — «Вещи и цели».",
             ["msg.whole_inhale.description"] = "Ни клубочка любителям чужого дыма. Пока лежит на поясе, сигарета Хуацзы выкуривается целиком за раз.",
             ["msg.sauced_butt.description"] = "За фильтр тоже уплочено — макните в соус, проглотите и снимите головокружение.",
@@ -936,7 +995,22 @@ namespace Oxide.Plugins
             ["msg.huazi.q2.description"] = "Как же грохочет! Сейчас затянусь и выйду за следующей порцией тумаков.",
             ["msg.huazi.q3.description"] = "Весь день в бою. Присел за стеной на быстрый перекур.",
             ["msg.huazi.q4.description"] = "Даже Большому Коту с 10 000 HP приходится курить в уголке. Дел невпроворот. Дел невпроворот.",
-            ["msg.neural_catalyst.description"] = "Встречается в ценной добыче. Нужен для сигарет «Хуацзы» Q4.",
+            ["msg.neural_catalyst.description"] = "Добывается в высокоуровневом луте. Нужен для сигарет «Хуацзы» Q4 и старших сердечных пилюль.",
+            ["msg.heart_rescue.q1.description"] = "Чуть дух не испустил — кинул под язык. Вытянет или нет, тут уж как повезёт, мяу.",
+            ["msg.heart_rescue.q2.description"] = "Пара штук в кармане на всякий пожарный. Даже если словил шальную пулю — ещё пять секунд потрепыхаюсь.",
+            ["msg.heart_rescue.q3.description"] = "Фирменный рецепт от GG---Boy. Хлопнул в разгар боя — аж учёные опешили.",
+            ["msg.heart_rescue.q4.description"] = "С такой хоть на нефтянку: даже сама Смерть подождёт, пока я не уползу за укрытие.",
+            ["heart_rescue.triggered"] = "[Сердечная пилюля] «{0}» вытащила с того света! ХП восстановлено, {1}с неуязвимости — в укрытие!",
+            ["heart_rescue.invuln_ended"] = "Неуязвимость сердечной пилюли закончилась.",
+            ["heart_rescue.invuln_hud"] = "НЕУЯЗВИМОСТЬ  {0}с",
+            ["heart_rescue.cooldown"] = "Сердечная пилюля на перезарядке (осталось {0}с) — спасти не успела.",
+            ["heart_rescue.failed"] = "Проглотил таблетку «{0}», но доза не вывезла…",
+            ["heart_rescue.failed_broadcast"] = "[Дело — табак] {0} проглотил таблетку «{1}», но доза не вывезла — сразу GG!",
+            ["heart_rescue.passive_only"] = "Просто держите сердечную пилюлю в хотбаре или инвентаре — она сама сработает при смертельном уроне.",
+            ["heart_rescue.hud_invuln"] = "Пилюля: неуязв.",
+            ["heart_rescue.hud_cd"] = "Пилюля: КД",
+            ["heart_rescue.row_invuln"] = "Неуязвимость — в укрытие!",
+            ["heart_rescue.row_cd"] = "Перезарядка (таблетка не тратится)",
             ["msg.sodium_nitrite.description"] = "Ни крошки, ни капли. Начну-ка я с чистого листа. Персонаж погибнет без ожидания КД команды kill. При возрождении сытость и запас воды будут полными.",
             ["msg.sodium_nitrite.use"] = "Как солёно... как горько... мяу.",
             ["msg.sodium_nitrite.respawn"] = "Полный желудок, новая кошачья жизнь.",
@@ -1009,7 +1083,13 @@ namespace Oxide.Plugins
             ["item.sleep_bag.q1"] = "Снотворное Q1",
             ["item.sleep_bag.q2"] = "Снотворное Q2",
             ["item.sleep_bag.q3"] = "Снотворное Q3",
-            ["item.sleep_bag.q4"] = "Снотворное Q4"
+            ["item.sleep_bag.q4"] = "Снотворное Q4",
+            ["item.syringe.medical"] = "Медицинский шприц",
+            ["item.largemedkit"] = "Большая аптечка",
+            ["item.heart_rescue.q1"] = "Сердечная пилюля Q1",
+            ["item.heart_rescue.q2"] = "Сердечная пилюля Q2",
+            ["item.heart_rescue.q3"] = "Сердечная пилюля Q3",
+            ["item.heart_rescue.q4"] = "Сердечная пилюля Q4"
         };
 
         // Exact names of previously issued shop items, scoped to the same item ID.
@@ -1172,6 +1252,7 @@ namespace Oxide.Plugins
             [JsonProperty("pickup_reward_rules", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<PickupRuleDef> PickupRewardRules = new List<PickupRuleDef>();
             [JsonProperty("respawn_profiles", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<RespawnProfileDef> RespawnProfiles = new List<RespawnProfileDef>();
             [JsonProperty("durability_targets", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<DurabilityTargetDef> DurabilityTargets = new List<DurabilityTargetDef>();
+            [JsonProperty("heart_rescue_profiles", ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<HeartRescueProfileDef> HeartRescueProfiles = new List<HeartRescueProfileDef>();
         }
 
         private sealed class SettingsConfig
@@ -1204,6 +1285,11 @@ namespace Oxide.Plugins
             [JsonProperty("butt_chili_dizzy_reduce_seconds")] public float ButtChiliDizzyReduceSeconds = 4f;
             [JsonProperty("butt_wasabi_weight")] public float ButtWasabiWeight = 20f;
             [JsonProperty("butt_wasabi_hydration_cost")] public float ButtWasabiHydrationCost = 15f;
+
+            // Heart Rescue Pill (passive lethal interception)
+            [JsonProperty("heart_rescue_broadcast_failure")] public bool HeartRescueBroadcastFailure = true;
+            [JsonProperty("heart_rescue_scan_backpack")] public bool HeartRescueScanBackpack = false;
+            [JsonProperty("heart_rescue_block_attack_during_invuln")] public bool HeartRescueBlockAttackDuringInvuln = false;
         }
 
         private sealed class ItemDef
@@ -1378,6 +1464,18 @@ namespace Oxide.Plugins
             [JsonProperty("allow_repair")] public bool AllowRepair;
         }
 
+        private sealed class HeartRescueProfileDef
+        {
+            [JsonProperty("item_id")] public string ItemId = "";
+            [JsonProperty("quality_rank")] public int QualityRank = 1;
+            [JsonProperty("trigger_chance")] public float TriggerChance = 1f;
+            [JsonProperty("heal_fraction")] public float HealFraction = 0.25f;
+            [JsonProperty("min_heal_health")] public float MinHealHealth = 50f;
+            [JsonProperty("invuln_seconds")] public float InvulnSeconds = 5f;
+            [JsonProperty("cooldown_seconds")] public float CooldownSeconds = 180f;
+            [JsonProperty("clear_hazards")] public bool ClearHazards;
+        }
+
         #endregion
 
         #region Persistent State Models
@@ -1489,6 +1587,8 @@ namespace Oxide.Plugins
         private readonly Dictionary<string, UiProfileDef> uiProfilesById = new Dictionary<string, UiProfileDef>(StringComparer.Ordinal);
         private readonly Dictionary<string, SmokingProfileDef> smokingByItemId = new Dictionary<string, SmokingProfileDef>(StringComparer.Ordinal);
         private readonly Dictionary<string, RespawnProfileDef> respawnByItemId = new Dictionary<string, RespawnProfileDef>(StringComparer.Ordinal);
+        private readonly Dictionary<string, HeartRescueProfileDef> heartRescueByItemId = new Dictionary<string, HeartRescueProfileDef>(StringComparer.Ordinal);
+        private readonly List<HeartRescueProfileDef> orderedHeartRescueProfiles = new List<HeartRescueProfileDef>();
         private readonly Dictionary<string, DurabilityTargetDef> durabilityByShortname = new Dictionary<string, DurabilityTargetDef>(StringComparer.Ordinal);
         private readonly Dictionary<string, CropBiomeDef> cropBiomesById = new Dictionary<string, CropBiomeDef>(StringComparer.Ordinal);
         private readonly Dictionary<string, OrganTargetDef> organTargetsByPrefab = new Dictionary<string, OrganTargetDef>(StringComparer.OrdinalIgnoreCase);
@@ -1513,6 +1613,11 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> smokingWatchers = new HashSet<ulong>();
         private readonly HashSet<ulong> catClawHolders = new HashSet<ulong>();
         private readonly Dictionary<ulong, double> buttCooldowns = new Dictionary<ulong, double>();
+        private readonly Dictionary<ulong, double> heartRescueInvulnUntil = new Dictionary<ulong, double>();
+        private readonly Dictionary<ulong, double> heartRescueCooldownUntil = new Dictionary<ulong, double>();
+        private readonly Dictionary<ulong, string> heartRescueLastItemId = new Dictionary<ulong, string>();
+        private readonly HashSet<ulong> heartRescueFailedWhileWounded = new HashSet<ulong>();
+        private readonly Dictionary<ulong, int> heartRescueCooldownNotifiedFrame = new Dictionary<ulong, int>();
 
         // Timers & environment reference
         private EnvSync envSync;
@@ -1700,6 +1805,8 @@ namespace Oxide.Plugins
             uiProfilesById.Clear();
             smokingByItemId.Clear();
             respawnByItemId.Clear();
+            heartRescueByItemId.Clear();
+            orderedHeartRescueProfiles.Clear();
             durabilityByShortname.Clear();
             cropBiomesById.Clear();
             organTargetsByPrefab.Clear();
@@ -1789,6 +1896,17 @@ namespace Oxide.Plugins
             {
                 if (rp != null && !string.IsNullOrEmpty(rp.ItemId))
                     respawnByItemId[rp.ItemId] = rp;
+            }
+
+            if (config.HeartRescueProfiles != null)
+            {
+                foreach (var hp in config.HeartRescueProfiles)
+                {
+                    if (hp == null || string.IsNullOrEmpty(hp.ItemId) || !itemsById.ContainsKey(hp.ItemId)) continue;
+                    heartRescueByItemId[hp.ItemId] = hp;
+                }
+                orderedHeartRescueProfiles.AddRange(
+                    heartRescueByItemId.Values.OrderBy(h => h.QualityRank).ThenBy(h => h.ItemId, StringComparer.Ordinal));
             }
 
             foreach (var dt in config.DurabilityTargets)
@@ -2009,6 +2127,11 @@ namespace Oxide.Plugins
             smokingStates.Clear();
             smokingImmunePlayers.Clear();
             buttCooldowns.Clear();
+            heartRescueInvulnUntil.Clear();
+            heartRescueCooldownUntil.Clear();
+            heartRescueLastItemId.Clear();
+            heartRescueFailedWhileWounded.Clear();
+            heartRescueCooldownNotifiedFrame.Clear();
             organProgress.Clear();
             oreNodeStages.Clear();
             pendingRespawnHits.Clear();
@@ -2030,6 +2153,11 @@ namespace Oxide.Plugins
         private void OnNewSave(string filename)
         {
             ResetStateForNewWipe(CurrentWipeKey());
+            heartRescueInvulnUntil.Clear();
+            heartRescueCooldownUntil.Clear();
+            heartRescueLastItemId.Clear();
+            heartRescueFailedWhileWounded.Clear();
+            heartRescueCooldownNotifiedFrame.Clear();
             foreach (var player in BasePlayer.activePlayerList)
             {
                 DestroyEffectUi(player);
@@ -2280,6 +2408,10 @@ namespace Oxide.Plugins
                 PatchMethod(typeof(ItemModSwap), nameof(ItemModSwap.DoAction), new[] { typeof(Item), typeof(BasePlayer) },
                     prefix: nameof(Patch_FishSwap_Prefix), postfix: nameof(Patch_FishSwap_Postfix));
 
+                // 11. Heart Rescue Pill: intercept lethal Die / BecomeWounded post-armor before OnPlayerDeath fires
+                PatchMethod(typeof(BasePlayer), nameof(BasePlayer.Die), new[] { typeof(HitInfo) }, prefix: nameof(Patch_PlayerDie_Prefix));
+                PatchMethod(typeof(BasePlayer), nameof(BasePlayer.BecomeWounded), new[] { typeof(HitInfo) }, prefix: nameof(Patch_PlayerWound_Prefix));
+
                 patchesReady = true;
             }
             catch (Exception ex)
@@ -2326,7 +2458,16 @@ namespace Oxide.Plugins
 
         private bool MatchesItem(Item item, string itemId) => string.Equals(ResolveItemId(item), itemId, StringComparison.Ordinal);
 
-        private int GetStackLimit(string itemId) => itemId != null && itemsById.TryGetValue(itemId, out var def) ? def.StackLimit : 1;
+        private int GetStackLimit(string itemId)
+        {
+            if (itemId == null || !itemsById.TryGetValue(itemId, out var def)) return 1;
+            if (!def.IsCustom)
+            {
+                var nativeDef = ItemManager.FindItemDefinition(def.NativeShortname);
+                if (nativeDef != null && nativeDef.stackable > 0) return nativeDef.stackable;
+            }
+            return def.StackLimit;
+        }
 
         private Item CreateCustomItem(string itemId, int amount, BasePlayer owner = null)
         {
@@ -2545,6 +2686,11 @@ namespace Oxide.Plugins
 
             if (action == "consume")
             {
+                if (heartRescueByItemId.ContainsKey(def.ItemId))
+                {
+                    Notice(player, L(player, "heart_rescue.passive_only"));
+                    return false;
+                }
                 if (def.ItemId == SaucedButtItemId)
                 {
                     TryConsumeSaucedButt(item, player);
@@ -2917,6 +3063,10 @@ namespace Oxide.Plugins
             DestroySmokingUi(player, true);
             smokingWatchers.Remove(uid);
             catClawHolders.Remove(uid);
+            heartRescueInvulnUntil.Remove(uid);
+            heartRescueFailedWhileWounded.Remove(uid);
+            heartRescueCooldownNotifiedFrame.Remove(uid);
+            DestroyHeartRescueInvulnUi(player);
             SyncInputSubscription();
         }
 
@@ -2934,6 +3084,10 @@ namespace Oxide.Plugins
             CloseCraft(player);
             ClearPlayerOrganProgress(uid);
             DestroySmokingUi(player, true);
+            DestroyHeartRescueInvulnUi(player);
+            heartRescueInvulnUntil.Remove(uid);
+            heartRescueFailedWhileWounded.Remove(uid);
+            heartRescueCooldownNotifiedFrame.Remove(uid);
             catClawHolders.Remove(uid);
             ConfirmRespawnDeath(player, info);
         }
@@ -2941,6 +3095,7 @@ namespace Oxide.Plugins
         private void OnPlayerRespawned(BasePlayer player)
         {
             if (player == null) return;
+            heartRescueFailedWhileWounded.Remove(player.userID);
             ApplyPendingRespawnRestore(player);
             NextTick(() =>
             {
@@ -3196,6 +3351,7 @@ namespace Oxide.Plugins
         {
             if (!ready || !patchesReady) return;
             double now = Time.realtimeSinceStartupAsDouble;
+            AdvanceHeartRescueTimers(now);
             foreach (var player in BasePlayer.activePlayerList)
             {
                 if (player == null || !player.IsConnected) continue;
@@ -3413,6 +3569,19 @@ namespace Oxide.Plugins
             }
             if (itemId == SaucedButtItemId)
                 return L(player, "facts.sauced_butt");
+            if (heartRescueByItemId.TryGetValue(itemId, out var hr))
+            {
+                string clears = L(player, hr.ClearHazards ? "facts.heart_rescue_clears_all" : "facts.heart_rescue_clears_bleed");
+                string failNote = hr.TriggerChance < 0.9999f ? L(player, "facts.heart_rescue_fail_note") : "";
+                return L(player, "facts.heart_rescue",
+                    Mathf.RoundToInt(Mathf.Clamp01(hr.TriggerChance) * 100f).ToString(numbers),
+                    Mathf.RoundToInt(Mathf.Clamp01(hr.HealFraction) * 100f).ToString(numbers),
+                    hr.MinHealHealth.ToString("0", numbers),
+                    clears,
+                    hr.InvulnSeconds.ToString("0.#", numbers),
+                    hr.CooldownSeconds.ToString("0", numbers),
+                    failNote);
+            }
             if (!drugsByItemId.TryGetValue(itemId, out var drug)) return "";
             int sec = drug.DurationSeconds;
             string duration = sec % 3600 == 0
@@ -3446,6 +3615,11 @@ namespace Oxide.Plugins
             if (def.ItemId == SaucedButtItemId)
             {
                 p.TryConsumeSaucedButt(item, player);
+                return false;
+            }
+            if (p.heartRescueByItemId.ContainsKey(def.ItemId))
+            {
+                p.Notice(player, p.L(player, "heart_rescue.passive_only"));
                 return false;
             }
             if (p.respawnByItemId.TryGetValue(def.ItemId, out var respProf))
@@ -3823,17 +3997,36 @@ namespace Oxide.Plugins
             if (player == null || !player.IsConnected || player.IsDead()) return;
             var groups = GetPlayerEffects(player.userID);
             var ordered = (groups?.Values ?? Enumerable.Empty<ActiveDrug>()).OrderBy(a => a.Remaining).ToList();
-            string signature = PlayerLanguage(player.UserIDString) + ":" + string.Join("|", ordered.Select(a => a.InstanceId));
+            double hrNow = Time.realtimeSinceStartupAsDouble;
+            double hrInvulnRem = GetHeartRescueInvulnRemaining(player.userID, hrNow);
+            double hrCdRem = GetHeartRescueCooldownRemaining(player.userID, hrNow);
+            int hrMode = hrInvulnRem > 0d ? 1 : (hrCdRem > 0d ? 2 : 0);
+            string hrTag = hrMode == 1 ? "hr:inv" : (hrMode == 2 ? "hr:cd" : "");
+            string signature = PlayerLanguage(player.UserIDString) + ":" + hrTag + ":" + string.Join("|", ordered.Select(a => a.InstanceId));
 
             if (effectRenderedRows.TryGetValue(player.userID, out string oldSig) && oldSig == signature)
             {
-                if (ordered.Count == 0) return;
+                if (ordered.Count == 0 && hrMode == 0) return;
                 var refresh = new CuiElementContainer();
+                int rowOffset = 0;
+                if (hrMode > 0)
+                {
+                    refresh.Add(new CuiElement
+                    {
+                        Name = $"{BuffPanelUi}.hr.text",
+                        Update = true,
+                        Components =
+                        {
+                            new CuiTextComponent { Text = FormatHeartRescueRowText(player, hrMode == 1, hrMode == 1 ? hrInvulnRem : hrCdRem), FontSize = 13, Align = TextAnchor.MiddleLeft }
+                        }
+                    });
+                    rowOffset = 1;
+                }
                 for (int i = 0; i < ordered.Count; i++)
                 {
                     refresh.Add(new CuiElement
                     {
-                        Name = $"{BuffPanelUi}.{i}.text",
+                        Name = $"{BuffPanelUi}.{i + rowOffset}.text",
                         Update = true,
                         Components =
                         {
@@ -3866,7 +4059,8 @@ namespace Oxide.Plugins
             ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = UiRedSoft }, Text = { Text = "×", FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiRedText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-46 -39", OffsetMax = "-14 -11" } }, BuffPanelUi);
 
             const int rowHeight = 92;
-            int contentHeight = Math.Max(386, ordered.Count * rowHeight);
+            int totalRows = ordered.Count + (hrMode > 0 ? 1 : 0);
+            int contentHeight = Math.Max(386, totalRows * rowHeight);
             string scrollName = BuffPanelUi + ".scroll";
             ui.Add(new CuiElement
             {
@@ -3888,20 +4082,41 @@ namespace Oxide.Plugins
                 }
             });
 
-            if (ordered.Count == 0)
+            if (totalRows == 0)
             {
                 ui.Add(new CuiLabel { Text = { Text = L(player, "ui.no_buffs"), FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiMuted }, RectTransform = { AnchorMin = "0.1 0.3", AnchorMax = "0.9 0.75" } }, BuffPanelUi);
             }
 
-            for (int i = 0; i < ordered.Count; i++)
+            int startIndex = 0;
+            if (hrMode > 0)
             {
-                ActiveDrug active = ordered[i];
-                uiProfilesById.TryGetValue(active.UiProfile, out var prof);
-                string rowName = $"{BuffPanelUi}.{i}";
+                string hrRow = BuffPanelUi + ".hr";
                 ui.Add(new CuiPanel
                 {
                     Image = { Color = UiCard },
-                    RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = $"0 {-i * rowHeight - 86}", OffsetMax = $"0 {-i * rowHeight - 2}" }
+                    RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -86", OffsetMax = "0 -2" }
+                }, scrollName, hrRow);
+                ui.Add(new CuiPanel { Image = { Color = hrMode == 1 ? UiGoldBar : UiRed }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, hrRow);
+                ui.Add(new CuiPanel { Image = { Color = UiSlot }, RectTransform = { AnchorMin = "0.025 0.14", AnchorMax = "0.145 0.86" } }, hrRow);
+                string hrItemId = heartRescueLastItemId.TryGetValue(player.userID, out string lastHrId) && itemsById.ContainsKey(lastHrId)
+                    ? lastHrId
+                    : (orderedHeartRescueProfiles.Count > 0 ? orderedHeartRescueProfiles[orderedHeartRescueProfiles.Count - 1].ItemId : null);
+                if (!string.IsNullOrEmpty(hrItemId) && itemsById.TryGetValue(hrItemId, out var hrDef))
+                    AddItemIcon(ui, hrRow, hrDef, new CuiRectTransformComponent { AnchorMin = "0.032 0.18", AnchorMax = "0.138 0.82" });
+                ui.Add(new CuiLabel { Text = { Text = FormatHeartRescueRowText(player, hrMode == 1, hrMode == 1 ? hrInvulnRem : hrCdRem), FontSize = 13, Align = TextAnchor.MiddleLeft, Color = hrMode == 1 ? UiGoldText : UiTitle }, RectTransform = { AnchorMin = "0.17 0.05", AnchorMax = "0.95 0.95" } }, hrRow, hrRow + ".text");
+                startIndex = 1;
+            }
+
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                int rowIdx = i + startIndex;
+                ActiveDrug active = ordered[i];
+                uiProfilesById.TryGetValue(active.UiProfile, out var prof);
+                string rowName = $"{BuffPanelUi}.{rowIdx}";
+                ui.Add(new CuiPanel
+                {
+                    Image = { Color = UiCard },
+                    RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = $"0 {-rowIdx * rowHeight - 86}", OffsetMax = $"0 {-rowIdx * rowHeight - 2}" }
                 }, scrollName, rowName);
                 ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, rowName);
                 ui.Add(new CuiPanel { Image = { Color = UiSlot }, RectTransform = { AnchorMin = "0.025 0.14", AnchorMax = "0.145 0.86" } }, rowName);
@@ -3952,6 +4167,8 @@ namespace Oxide.Plugins
                 .OrderBy(d => d.GroupId, StringComparer.Ordinal)
                 .ThenBy(d => d.StrengthRank)
                 .ThenBy(d => d.QualityRank)
+                .Select(d => d.ItemId)
+                .Concat(orderedHeartRescueProfiles.Select(h => h.ItemId))
                 .ToList();
             int maxPage = Math.Max(0, (variants.Count - 1) / perPage);
             int page = Math.Max(0, Math.Min(requestedPage, maxPage));
@@ -3978,8 +4195,8 @@ namespace Oxide.Plugins
 
             for (int i = 0; i < Math.Min(perPage, variants.Count - page * perPage); i++)
             {
-                var drug = variants[page * perPage + i];
-                if (!itemsById.TryGetValue(drug.ItemId, out var def)) continue;
+                string bookItemId = variants[page * perPage + i];
+                if (!itemsById.TryGetValue(bookItemId, out var def)) continue;
                 int y = 64 + i * 194;
                 string rowName = $"{BuffPanelUi}.book.{i}";
                 ui.Add(new CuiPanel
@@ -3992,7 +4209,7 @@ namespace Oxide.Plugins
                 AddItemIcon(ui, rowName, def, new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "18 -54", OffsetMax = "58 -14" });
                 ui.Add(new CuiLabel { Text = { Text = ItemDisplayName(player, def.ItemId), FontSize = 15, Align = TextAnchor.MiddleLeft, Color = UiGoldText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "74 -56", OffsetMax = "-14 -12" } }, rowName);
                 ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "14 -64", OffsetMax = "-14 -63" } }, rowName);
-                ui.Add(new CuiLabel { Text = { Text = $"{DrugFacts(player, drug.ItemId)}\n{Msg(player, def.DescriptionKey)}", FontSize = 13, Align = TextAnchor.UpperLeft, Color = UiText }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "16 10", OffsetMax = "-16 -72" } }, rowName);
+                ui.Add(new CuiLabel { Text = { Text = $"{DrugFacts(player, bookItemId)}\n{Msg(player, def.DescriptionKey)}", FontSize = 13, Align = TextAnchor.UpperLeft, Color = UiText }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "16 10", OffsetMax = "-16 -72" } }, rowName);
             }
 
             // Footer & pager
@@ -4211,6 +4428,7 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, BuffConfirmUi);
             CuiHelper.DestroyUi(player, BuffReminderUi);
             CuiHelper.DestroyUi(player, VisionFilterUi);
+            CuiHelper.DestroyUi(player, HeartRescueInvulnUi);
         }
 
         [ConsoleCommand("zao.buff.open")]
@@ -5118,7 +5336,14 @@ namespace Oxide.Plugins
         private static bool Patch_VerifyClientAttack_Prefix(BasePlayer player, ref bool __result)
         {
             var p = instance;
-            if (p == null || p.dizzyPlayers.Count == 0 || player == null || !p.dizzyPlayers.Contains(player.userID))
+            if (p == null || player == null) return true;
+            if (p.heartRescueInvulnUntil.Count > 0 && p.config.Settings.HeartRescueBlockAttackDuringInvuln &&
+                p.IsHeartRescueInvulnerable(player.userID))
+            {
+                __result = false;
+                return false;
+            }
+            if (p.dizzyPlayers.Count == 0 || !p.dizzyPlayers.Contains(player.userID))
                 return true;
             if (p.smokingStates.TryGetValue(player.userID, out var st) && Time.realtimeSinceStartupAsDouble < st.DizzyUntil)
             {
@@ -6183,39 +6408,51 @@ namespace Oxide.Plugins
             return true;
         }
 
-        private void OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hit)
+        private object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hit)
         {
-            if (entity == null || hit == null || !ready || !patchesReady) return;
+            if (entity == null || hit == null || !ready || !patchesReady) return null;
+
+            // Heart Rescue Pill: 5s post-trigger invulnerability (O(1) fast exit when inactive)
+            if (heartRescueInvulnUntil.Count > 0 && entity is BasePlayer hrVictim && IsHeartRescueInvulnerable(hrVictim.userID))
+            {
+                bool isSuicide = (hit.damageTypes != null && hit.damageTypes.Has(Rust.DamageType.Suicide)) ||
+                    respawnInProgress.Contains(hrVictim.userID) || state.PendingRespawns.ContainsKey(hrVictim.userID);
+                if (!isSuicide)
+                {
+                    hit.damageTypes?.ScaleAll(0f);
+                    return true;
+                }
+            }
 
             // Underwater breathing: nullify drowned damage
             if (entity is BasePlayer victim && freeBreathingPlayers.Count > 0 && freeBreathingPlayers.Contains(victim.userID))
             {
                 if (hit.damageTypes != null && hit.damageTypes.Has(Rust.DamageType.Drowned))
                     hit.damageTypes.Scale(Rust.DamageType.Drowned, 0f);
-                return;
+                return null;
             }
 
             // Cat claw live organ harvest
             if (catClawHolders.Count == 0 || hit.InitiatorPlayer == null || !catClawHolders.Contains(hit.InitiatorPlayer.userID))
-                return;
+                return null;
             BasePlayer attacker = hit.InitiatorPlayer;
-            if (attacker.IsNpc || !attacker.IsConnected || attacker.IsDead() || attacker.IsWounded()) return;
-            if (!(hit.Weapon is BaseMelee melee)) return;
+            if (attacker.IsNpc || !attacker.IsConnected || attacker.IsDead() || attacker.IsWounded()) return null;
+            if (!(hit.Weapon is BaseMelee melee)) return null;
             Item tool = melee.GetItem();
-            if (tool == null || attacker.GetActiveItem() != tool || !MatchesItem(tool, CatClawItemId)) return;
-            if (tool.condition < config.Settings.ToolHitConditionCost) return;
+            if (tool == null || attacker.GetActiveItem() != tool || !MatchesItem(tool, CatClawItemId)) return null;
+            if (tool.condition < config.Settings.ToolHitConditionCost) return null;
 
             var rule = GetOrganTargetRule(entity);
-            if (rule == null) return;
-            if (rule.AdultOnly && (!(entity is Rust.Ai.Gen2.LivestockAnimal animal) || !animal.IsAdult())) return;
+            if (rule == null) return null;
+            if (rule.AdultOnly && (!(entity is Rust.Ai.Gen2.LivestockAnimal animal) || !animal.IsAdult())) return null;
 
             ulong targetId = entity.net?.ID.Value ?? 0UL;
-            if (targetId == 0UL || settledOrganEntities.Contains(targetId)) return;
+            if (targetId == 0UL || settledOrganEntities.Contains(targetId)) return null;
             string progressKey = $"{attacker.userID}:{targetId}";
             if (!CanHarvestEntity(attacker, entity))
             {
                 organProgress.Remove(progressKey);
-                return;
+                return null;
             }
 
             // Suppress vanilla wear for this frame and charge exact configured tool cost
@@ -6236,13 +6473,278 @@ namespace Oxide.Plugins
             string heartName = itemsById.ContainsKey(rule.HeartItemId) ? ItemDisplayName(attacker, rule.HeartItemId) : rule.HeartItemId;
             Notice(attacker, L(attacker, "organ.progress", heartName, prog.Hits, rule.RequiredHits));
 
-            if (prog.Hits < rule.RequiredHits) return;
-            if (!settledOrganEntities.Add(targetId)) return;
+            if (prog.Hits < rule.RequiredHits) return null;
+            if (!settledOrganEntities.Add(targetId)) return null;
             ClearEntityOrganProgress(targetId);
 
             entity.Die(new HitInfo(attacker, entity, Rust.DamageType.Generic, 0f));
             GiveReward(attacker, rule.HeartItemId, 1);
+            return null;
         }
+
+        #region Heart Rescue Pill (Passive Lethal Interception & 5s Invulnerability)
+
+        private bool IsHeartRescueInvulnerable(ulong userId)
+        {
+            if (heartRescueInvulnUntil.Count == 0 || !heartRescueInvulnUntil.TryGetValue(userId, out double until))
+                return false;
+            return Time.realtimeSinceStartupAsDouble < until;
+        }
+
+        private double GetHeartRescueInvulnRemaining(ulong userId, double now)
+        {
+            if (heartRescueInvulnUntil.Count == 0 || !heartRescueInvulnUntil.TryGetValue(userId, out double until))
+                return 0d;
+            return Math.Max(0d, until - now);
+        }
+
+        private double GetHeartRescueCooldownRemaining(ulong userId, double now)
+        {
+            if (heartRescueCooldownUntil.Count == 0 || !heartRescueCooldownUntil.TryGetValue(userId, out double until))
+                return 0d;
+            return Math.Max(0d, until - now);
+        }
+
+        private string FormatHeartRescueRowText(BasePlayer player, bool isInvuln, double remainingSeconds)
+        {
+            string title = L(player, isInvuln ? "heart_rescue.hud_invuln" : "heart_rescue.hud_cd");
+            string summary = L(player, isInvuln ? "heart_rescue.row_invuln" : "heart_rescue.row_cd");
+            return L(player, "ui.row_fmt", title, FormatDuration(player, remainingSeconds), summary);
+        }
+
+        private static bool Patch_PlayerDie_Prefix(BasePlayer __instance, HitInfo info)
+        {
+            var p = instance;
+            return p == null || p.TryAllowLethal(__instance, info, fromWound: false);
+        }
+
+        private static bool Patch_PlayerWound_Prefix(BasePlayer __instance, HitInfo info)
+        {
+            var p = instance;
+            return p == null || p.TryAllowLethal(__instance, info, fromWound: true);
+        }
+
+        // Returns true to allow normal Die/BecomeWounded; false to cancel it after Heart Rescue activates.
+        private bool TryAllowLethal(BasePlayer player, HitInfo info, bool fromWound)
+        {
+            if (!ready || !patchesReady || heartRescueByItemId.Count == 0) return true;
+            if (player == null || player.IsNpc || !player.IsConnected || !player.userID.IsSteamId() || player.IsDead())
+                return true;
+
+            ulong uid = player.userID;
+            if ((info != null && info.damageTypes != null && info.damageTypes.Has(Rust.DamageType.Suicide)) ||
+                respawnInProgress.Contains(uid) || state.PendingRespawns.ContainsKey(uid))
+                return true;
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (IsHeartRescueInvulnerable(uid))
+            {
+                if (player.health < 1f) player.SetHealth(1f);
+                return false;
+            }
+
+            if (player.IsWounded() && heartRescueFailedWhileWounded.Contains(uid))
+                return true;
+
+            Item pillItem = FindBestHeartRescueItem(player, out HeartRescueProfileDef profile);
+            if (pillItem == null || profile == null) return true;
+
+            double cdRem = GetHeartRescueCooldownRemaining(uid, now);
+            if (cdRem > 0d)
+            {
+                int frame = Time.frameCount;
+                if (!heartRescueCooldownNotifiedFrame.TryGetValue(uid, out int lastFrame) || lastFrame != frame)
+                {
+                    heartRescueCooldownNotifiedFrame[uid] = frame;
+                    Notice(player, L(player, "heart_rescue.cooldown", Math.Ceiling(cdRem).ToString("0", DisplayCulture(player))));
+                }
+                return true;
+            }
+
+            // Always consume 1 pill on trigger attempt (even if the roll fails)
+            pillItem.UseItem(1);
+
+            bool success = profile.TriggerChance >= 0.9999f || UnityEngine.Random.value <= profile.TriggerChance;
+            if (!success)
+            {
+                if (fromWound) heartRescueFailedWhileWounded.Add(uid);
+                string localName = ItemDisplayName(player, profile.ItemId);
+                Notice(player, L(player, "heart_rescue.failed", localName));
+                if (config.Settings.HeartRescueBroadcastFailure)
+                {
+                    for (int i = 0; i < BasePlayer.activePlayerList.Count; i++)
+                    {
+                        BasePlayer viewer = BasePlayer.activePlayerList[i];
+                        if (viewer == null || !viewer.IsConnected) continue;
+                        viewer.ChatMessage(L(viewer, "heart_rescue.failed_broadcast", player.displayName, ItemDisplayName(viewer, profile.ItemId)));
+                    }
+                }
+                return true;
+            }
+
+            ApplyHeartRescueSuccess(player, profile, now);
+            return false;
+        }
+
+        private Item FindBestHeartRescueItem(BasePlayer player, out HeartRescueProfileDef bestProfile)
+        {
+            bestProfile = null;
+            if (player?.inventory == null) return null;
+
+            Item bestItem = null;
+            int bestRank = int.MinValue;
+            ScanContainerForHeartRescue(player.inventory.containerBelt, ref bestItem, ref bestProfile, ref bestRank);
+            ScanContainerForHeartRescue(player.inventory.containerMain, ref bestItem, ref bestProfile, ref bestRank);
+            if (config.Settings.HeartRescueScanBackpack)
+            {
+                ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+                ScanContainerForHeartRescue(wearBackpack, ref bestItem, ref bestProfile, ref bestRank);
+            }
+            return bestItem;
+        }
+
+        private void ScanContainerForHeartRescue(
+            ItemContainer container,
+            ref Item bestItem,
+            ref HeartRescueProfileDef bestProfile,
+            ref int bestRank)
+        {
+            if (container?.itemList == null) return;
+            for (int i = 0; i < container.itemList.Count; i++)
+            {
+                Item item = container.itemList[i];
+                if (item == null || item.amount <= 0 || item.skin == 0 || !customSkins.Contains(item.skin)) continue;
+                var def = ResolveItemDef(item);
+                if (def == null || !heartRescueByItemId.TryGetValue(def.ItemId, out var profile)) continue;
+                if (profile.QualityRank > bestRank)
+                {
+                    bestRank = profile.QualityRank;
+                    bestItem = item;
+                    bestProfile = profile;
+                }
+            }
+        }
+
+        private void ApplyHeartRescueSuccess(BasePlayer player, HeartRescueProfileDef profile, double now)
+        {
+            ulong uid = player.userID;
+            float maxHp = Math.Max(100f, player.MaxHealth());
+            float targetHp = Mathf.Clamp(Math.Max(profile.MinHealHealth, maxHp * Mathf.Clamp01(profile.HealFraction)), 1f, maxHp);
+
+            if (player.IsWounded())
+            {
+                player.StopWounded();
+            }
+
+            player.SetHealth(targetHp);
+
+            if (player.metabolism != null)
+            {
+                player.metabolism.bleeding.value = 0f;
+                if (profile.ClearHazards)
+                {
+                    player.metabolism.radiation_poison.value = 0f;
+                    player.metabolism.radiation_level.value = 0f;
+                    player.metabolism.temperature.value = 37f;
+                    player.metabolism.wetness.value = 0f;
+                }
+                player.metabolism.SendChangesToClient();
+            }
+
+            player.SendNetworkUpdateImmediate();
+
+            float invulnSec = Math.Max(0.5f, profile.InvulnSeconds);
+            float cdSec = Math.Max(invulnSec, profile.CooldownSeconds);
+            heartRescueInvulnUntil[uid] = now + invulnSec;
+            heartRescueCooldownUntil[uid] = now + cdSec;
+            heartRescueLastItemId[uid] = profile.ItemId;
+            heartRescueFailedWhileWounded.Remove(uid);
+
+            Effect.server.Run(HeartRescueEffectFx, player.transform.position);
+            Notice(player, L(player, "heart_rescue.triggered",
+                ItemDisplayName(player, profile.ItemId),
+                invulnSec.ToString("0.#", DisplayCulture(player))));
+            RenderHeartRescueInvulnUi(player, invulnSec);
+        }
+
+        private void AdvanceHeartRescueTimers(double now)
+        {
+            if (heartRescueInvulnUntil.Count > 0)
+            {
+                var ids = new List<ulong>(heartRescueInvulnUntil.Keys);
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    ulong uid = ids[i];
+                    if (!heartRescueInvulnUntil.TryGetValue(uid, out double until)) continue;
+                    BasePlayer player = BasePlayer.FindByID(uid);
+                    double rem = until - now;
+                    if (rem <= 0d || player == null || !player.IsConnected || player.IsDead())
+                    {
+                        heartRescueInvulnUntil.Remove(uid);
+                        if (player != null && player.IsConnected)
+                        {
+                            DestroyHeartRescueInvulnUi(player);
+                            if (rem <= 0d && !player.IsDead())
+                                Notice(player, L(player, "heart_rescue.invuln_ended"));
+                        }
+                    }
+                    else
+                    {
+                        RenderHeartRescueInvulnUi(player, rem);
+                    }
+                }
+            }
+
+            if (heartRescueCooldownUntil.Count > 0)
+            {
+                var cdIds = new List<ulong>(heartRescueCooldownUntil.Keys);
+                for (int i = 0; i < cdIds.Count; i++)
+                {
+                    ulong uid = cdIds[i];
+                    if (heartRescueCooldownUntil.TryGetValue(uid, out double until) && now >= until)
+                    {
+                        heartRescueCooldownUntil.Remove(uid);
+                        heartRescueLastItemId.Remove(uid);
+                    }
+                }
+            }
+        }
+
+        private void RenderHeartRescueInvulnUi(BasePlayer player, double remaining)
+        {
+            if (player == null || !player.IsConnected || player.IsDead()) return;
+            CuiHelper.DestroyUi(player, HeartRescueInvulnUi);
+            string secText = Math.Ceiling(Math.Max(0.1d, remaining)).ToString("0", DisplayCulture(player));
+            var ui = new CuiElementContainer();
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = "0.24 0.14 0.08 0.92", Material = BlurPanel },
+                RectTransform = { AnchorMin = "0.5 0.18", AnchorMax = "0.5 0.18", OffsetMin = "-130 -18", OffsetMax = "130 18" },
+                CursorEnabled = false
+            }, "Hud", HeartRescueInvulnUi);
+            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 2" } }, HeartRescueInvulnUi);
+            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" } }, HeartRescueInvulnUi);
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = L(player, "heart_rescue.invuln_hud", secText), FontSize = 15, Align = TextAnchor.MiddleCenter, Color = UiGoldText },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" }
+            }, HeartRescueInvulnUi);
+            CuiHelper.AddUi(player, ui);
+        }
+
+        private void DestroyHeartRescueInvulnUi(BasePlayer player)
+        {
+            if (player == null) return;
+            CuiHelper.DestroyUi(player, HeartRescueInvulnUi);
+        }
+
+        private void OnPlayerRecovered(BasePlayer player)
+        {
+            if (player == null) return;
+            heartRescueFailedWhileWounded.Remove(player.userID);
+        }
+
+        #endregion
 
         private void ClearPlayerOrganProgress(ulong userId)
         {
@@ -6715,6 +7217,7 @@ namespace Oxide.Plugins
                 $"enabled={config.Settings.Enabled} items={itemsById.Count} recipes={recipesById.Count} " +
                 $"icons={iconCrcs.Count} activeEffectPlayers={state.Effects.Count} " +
                 $"durabilityReady={durabilityReady}({durabilityByShortname.Count}) sleepBagReady={sleepBagReady} " +
+                $"heartRescueProfiles={heartRescueByItemId.Count} " +
                 $"cultivatedPlants={state.CultivatedPlants.Count} pendingRespawns={state.PendingRespawns.Count} " +
                 $"pendingRefunds={state.PendingRespawnRefunds.Count} pendingCatalystPickups={state.PendingCatalystPickups.Count} " +
                 $"inputHooked={inputSubscribed}");
@@ -6809,6 +7312,7 @@ namespace Oxide.Plugins
                     foreach (var d in drugsById.Values) grants[d.ItemId] = 1;
                     foreach (var s in smokingByItemId.Keys) grants[s] = 1;
                     foreach (var r in respawnByItemId.Keys) grants[r] = 1;
+                    foreach (var hr in heartRescueByItemId.Keys) grants[hr] = 1;
                 }
                 else
                 {

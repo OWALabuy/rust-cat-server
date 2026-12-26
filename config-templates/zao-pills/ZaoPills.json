@@ -26,7 +26,10 @@
     "butt_chili_calories": 60.0,
     "butt_chili_dizzy_reduce_seconds": 4.0,
     "butt_wasabi_weight": 20.0,
-    "butt_wasabi_hydration_cost": 15.0
+    "butt_wasabi_hydration_cost": 15.0,
+    "heart_rescue_broadcast_failure": true,
+    "heart_rescue_scan_backpack": false,
+    "heart_rescue_block_attack_during_invuln": false
   },
   "items": [
     {
@@ -640,6 +643,78 @@
       "icon_key": "",
       "description_key": "sauced_butt.description",
       "menu_family": ""
+    },
+    {
+      "item_id": "syringe.medical",
+      "display_name": "医疗针",
+      "identity_kind": "vanilla",
+      "native_shortname": "syringe.medical",
+      "skin_id": 0,
+      "stack_limit": 2,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "",
+      "menu_family": ""
+    },
+    {
+      "item_id": "largemedkit",
+      "display_name": "大医疗包",
+      "identity_kind": "vanilla",
+      "native_shortname": "largemedkit",
+      "skin_id": 0,
+      "stack_limit": 1,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "",
+      "menu_family": ""
+    },
+    {
+      "item_id": "heart_rescue.q1",
+      "display_name": "粗制速效救心丸",
+      "identity_kind": "custom",
+      "native_shortname": "antiradpills",
+      "skin_id": 9100000000000000048,
+      "stack_limit": 20,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "heart_rescue.q1.description",
+      "menu_family": "heart_rescue"
+    },
+    {
+      "item_id": "heart_rescue.q2",
+      "display_name": "标准速效救心丸",
+      "identity_kind": "custom",
+      "native_shortname": "antiradpills",
+      "skin_id": 9100000000000000049,
+      "stack_limit": 20,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "heart_rescue.q2.description",
+      "menu_family": "heart_rescue"
+    },
+    {
+      "item_id": "heart_rescue.q3",
+      "display_name": "精制速效救心丸",
+      "identity_kind": "custom",
+      "native_shortname": "antiradpills",
+      "skin_id": 9100000000000000050,
+      "stack_limit": 20,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "heart_rescue.q3.description",
+      "menu_family": "heart_rescue"
+    },
+    {
+      "item_id": "heart_rescue.q4",
+      "display_name": "至纯速效救心丸",
+      "identity_kind": "custom",
+      "native_shortname": "antiradpills",
+      "skin_id": 9100000000000000051,
+      "stack_limit": 20,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "heart_rescue.q4.description",
+      "menu_family": "heart_rescue"
     }
   ],
   "drugs": [
@@ -1304,6 +1379,26 @@
       "recipe_id": "whole_inhale",
       "output_item_id": "whole_inhale",
       "output_count": 1
+    },
+    {
+      "recipe_id": "heart_rescue.q1",
+      "output_item_id": "heart_rescue.q1",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "heart_rescue.q2",
+      "output_item_id": "heart_rescue.q2",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "heart_rescue.q3",
+      "output_item_id": "heart_rescue.q3",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "heart_rescue.q4",
+      "output_item_id": "heart_rescue.q4",
+      "output_count": 1
     }
   ],
   "recipe_inputs": [
@@ -1831,6 +1926,96 @@
       "recipe_id": "whole_inhale",
       "input_item_id": "mineral_powder",
       "amount": 4
+    },
+    {
+      "recipe_id": "heart_rescue.q1",
+      "input_item_id": "plant_base.q1",
+      "amount": 4
+    },
+    {
+      "recipe_id": "heart_rescue.q1",
+      "input_item_id": "bio_concentrate",
+      "amount": 2
+    },
+    {
+      "recipe_id": "heart_rescue.q1",
+      "input_item_id": "ordinary_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "heart_rescue.q1",
+      "input_item_id": "syringe.medical",
+      "amount": 2
+    },
+    {
+      "recipe_id": "heart_rescue.q2",
+      "input_item_id": "plant_base.q2",
+      "amount": 8
+    },
+    {
+      "recipe_id": "heart_rescue.q2",
+      "input_item_id": "bio_concentrate",
+      "amount": 4
+    },
+    {
+      "recipe_id": "heart_rescue.q2",
+      "input_item_id": "ordinary_heart",
+      "amount": 2
+    },
+    {
+      "recipe_id": "heart_rescue.q2",
+      "input_item_id": "largemedkit",
+      "amount": 1
+    },
+    {
+      "recipe_id": "heart_rescue.q3",
+      "input_item_id": "plant_base.q3",
+      "amount": 12
+    },
+    {
+      "recipe_id": "heart_rescue.q3",
+      "input_item_id": "bio_concentrate",
+      "amount": 6
+    },
+    {
+      "recipe_id": "heart_rescue.q3",
+      "input_item_id": "ordinary_heart",
+      "amount": 3
+    },
+    {
+      "recipe_id": "heart_rescue.q3",
+      "input_item_id": "largemedkit",
+      "amount": 2
+    },
+    {
+      "recipe_id": "heart_rescue.q3",
+      "input_item_id": "neural_catalyst",
+      "amount": 1
+    },
+    {
+      "recipe_id": "heart_rescue.q4",
+      "input_item_id": "plant_base.q4",
+      "amount": 16
+    },
+    {
+      "recipe_id": "heart_rescue.q4",
+      "input_item_id": "bio_concentrate",
+      "amount": 10
+    },
+    {
+      "recipe_id": "heart_rescue.q4",
+      "input_item_id": "strong_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "heart_rescue.q4",
+      "input_item_id": "largemedkit",
+      "amount": 3
+    },
+    {
+      "recipe_id": "heart_rescue.q4",
+      "input_item_id": "neural_catalyst",
+      "amount": 2
     }
   ],
   "buff_ui_profiles": [
@@ -1921,8 +2106,8 @@
     "mineral_powder.description": "挖矿、捡地面散矿或开箱取得的制药原料。",
     "bio_concentrate.description": "刨动物/NPC 尸体、剖鱼或开箱取得的制药原料。",
     "blue_algae.description": "解开浮标水下箱有机会取得，用于液态氧。",
-    "ordinary_heart.description": "用猫爪采集器活体采得，用于蓝色中药丸。",
-    "strong_heart.description": "用猫爪采集器从强韧目标活体采得，用于蓝色大药丸。",
+    "ordinary_heart.description": "用猫爪采集器活体采得，用于蓝色中药丸、速效救心丸等。",
+    "strong_heart.description": "用猫爪采集器从强韧目标活体采得，用于蓝色大药丸、至纯速效救心丸等。",
     "cat_claw.description": "活体采集刀。普通/强韧心脏需 3/6 次命中，每次耗 1 耐久，5 分钟未命中清零。受保护目标不可采（目标见「采集与装备」）。",
     "night_vision.q1.description": "喝完了 天亮了 怎么还绿成这样啊。。。 保留天气。",
     "night_vision.q2.description": "太阳还没上班 我已经开始刨桶了 怎么还是绿的啊 保留天气。",
@@ -1967,7 +2152,7 @@
     "huazi.q2.description": "枪声好吵啊 等我抽完这口再出去挨打",
     "huazi.q3.description": "打架打了一天了 好累啊 我先蹲墙后抽一口",
     "huazi.q4.description": "一万血的大猫也要蹲墙角抽烟 好忙啊 好忙啊",
-    "neural_catalyst.description": "高级探索取得，用于制作至纯华子。",
+    "neural_catalyst.description": "高级探索取得，用于制作至纯华子、高阶速效救心丸等。",
     "sodium_nitrite.description": "饭也没吃 水也没喝 干脆重新来过罢 服用后自杀，复活补满食水（无视自杀冷却）。",
     "sodium_nitrite.use": "好咸好苦喵",
     "sodium_nitrite.respawn": "吃饱喝足重新做猫",
@@ -1989,7 +2174,11 @@
     "sleep_bag.q3.description": "江湖险恶 我先回家睡觉了 死亡界面等待保留。",
     "sleep_bag.q4.description": "江湖险恶 我先回家睡觉了 死亡界面等待保留。",
     "whole_inhale.description": "绝不让二手烟免费仔白嫖一缕烟。放快捷栏抽华子时自动一口闷干。",
-    "sauced_butt.description": "过滤嘴也是花钱买的，蘸点酱咽下去——顺便解解晕。"
+    "sauced_butt.description": "过滤嘴也是花钱买的，蘸点酱咽下去——顺便解解晕。",
+    "heart_rescue.q1.description": "差点没喘上来气 赶紧含一颗 至于能不能顶住就看天意了喵",
+    "heart_rescue.q2.description": "出门打架兜里揣两颗 万一挨了黑枪还能再扑腾五秒",
+    "heart_rescue.q3.description": "GG---Boy 严选配方 关键时刻往嘴里一拍 科学家都愣住了",
+    "heart_rescue.q4.description": "揣着这颗上油井 阎王爷来了都得先等本喵跑进掩体再说"
   },
   "material_sources": [
     {
@@ -4386,6 +4575,48 @@
       "native_shortname": "rocket.launcher.rpg7",
       "reduce_wear": true,
       "allow_repair": true
+    }
+  ],
+  "heart_rescue_profiles": [
+    {
+      "item_id": "heart_rescue.q1",
+      "quality_rank": 1,
+      "trigger_chance": 0.65,
+      "heal_fraction": 0.25,
+      "min_heal_health": 50.0,
+      "invuln_seconds": 5.0,
+      "cooldown_seconds": 180.0,
+      "clear_hazards": false
+    },
+    {
+      "item_id": "heart_rescue.q2",
+      "quality_rank": 2,
+      "trigger_chance": 0.8,
+      "heal_fraction": 0.4,
+      "min_heal_health": 100.0,
+      "invuln_seconds": 5.0,
+      "cooldown_seconds": 150.0,
+      "clear_hazards": false
+    },
+    {
+      "item_id": "heart_rescue.q3",
+      "quality_rank": 3,
+      "trigger_chance": 0.92,
+      "heal_fraction": 0.6,
+      "min_heal_health": 200.0,
+      "invuln_seconds": 5.0,
+      "cooldown_seconds": 120.0,
+      "clear_hazards": true
+    },
+    {
+      "item_id": "heart_rescue.q4",
+      "quality_rank": 4,
+      "trigger_chance": 1.0,
+      "heal_fraction": 0.8,
+      "min_heal_health": 350.0,
+      "invuln_seconds": 5.0,
+      "cooldown_seconds": 90.0,
+      "clear_hazards": true
     }
   ]
 }
