@@ -47,7 +47,7 @@
 - [CatSkillTree.cs](src/plugins/CatSkillTree.cs) — 富裕部 / 和平部 / 真理部三分支 18 节点技能树，每次清档自动免费全洗。
 - [M249Forge.cs](src/plugins/M249Forge.cs) — 十档 M249 轻机枪锻造强化线。
 - [FurnaceProgression.cs](src/plugins/FurnaceProgression.cs) — 27 档熔炉冶炼升级树。
-- [PlantLink.cs](src/plugins/PlantLink.cs) — 同层种植盆联动种植、收获、清枯株与克隆（`/plink`、`/paura`）。
+- [PlantLink.cs](src/plugins/PlantLink.cs) — 零 Harmony 同层一键种田、同品种收获清枯与同基因克隆（`/plink`）。
 
 ### 经济、特权与园区生活
 - [CatPrivileges.cs](src/plugins/CatPrivileges.cs) — 零氪金猫币特权执照局（`/vip`），支持单档租用与跨档永久买断（同档可补差价）：火箭筒 2–5 连发、`/rec`、`/rep`、秒搓、载具免油、2/3 页大背包、传送升级、全屋工作台、非植物家装免电照明与尊贵爵位。

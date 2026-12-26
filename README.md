@@ -47,7 +47,7 @@ All original plugins live in [src/plugins/](src/plugins/) with externalized JSON
 - [CatSkillTree.cs](src/plugins/CatSkillTree.cs) — 3-branch, 18-node skill tree (Ministry of Plenty / Peace / Truth) with automatic free respec each wipe.
 - [M249Forge.cs](src/plugins/M249Forge.cs) — 10-tier M249 weapon forging progression.
 - [FurnaceProgression.cs](src/plugins/FurnaceProgression.cs) — 27-tier furnace smelting upgrade tree.
-- [PlantLink.cs](src/plugins/PlantLink.cs) — Same-floor planting, harvesting, dead-crop cleanup, and cloning (`/plink`, `/paura`).
+- [PlantLink.cs](src/plugins/PlantLink.cs) — Zero-Harmony same-floor planting, same-species harvesting/clearing, and same-gene cloning (`/plink`).
 
 ### Economy, Privileges & Facility Life
 - [CatPrivileges.cs](src/plugins/CatPrivileges.cs) — Zero-P2W Cat Coin privilege bureau (`/vip`) with single-wipe rentals and permanent cross-wipe buyouts: multi-shot rocket launchers, `/rec`, `/rep`, instant craft, fuel-free vehicles, 2/3-page backpacks, teleport upgrades, whole-base workbench, wire-free decor lighting, and noble titles.

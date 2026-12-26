@@ -1,11 +1,8 @@
 # PlantLink source notice
 
-PlantLink evolves the server's PlantAura 0.1.2 and is maintained by this server.
-The new floor linking, geometry and scoped native integration are implemented locally. Its planter socket construction follows
-Farm Tools 1.2.3 by Clearshot, downloaded from https://umod.org/plugins/farm-tools
-and locally adapted in `src/third-party/farm-tools/`. The copied logic is covered
-by the following MIT license; changes are the PlantLink command, area scanning,
-inventory matching, permissions and lifecycle rules.
+PlantLink v2.0.0 was cleanly rewritten from scratch by OWALabuy using pure native Carbon/Oxide hooks with zero Harmony patches (retiring `/paura` and the legacy v1.x floor-polygon/Planner-patch implementation).
+
+Historically, PlantLink v1.x evolved from the server's PlantAura 0.1.2 and referenced Farm Tools 1.2.3 by Clearshot (https://umod.org/plugins/farm-tools, MIT). The historical upstream attribution is retained below for provenance.
 
 Copyright (c) Clearshot
 

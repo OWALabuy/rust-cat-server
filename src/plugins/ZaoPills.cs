@@ -5938,7 +5938,8 @@ namespace Oxide.Plugins
             var plant = go.ToBaseEntity() as GrowableEntity;
             if (plant?.net == null) return;
             BasePlayer owner = plan?.GetOwnerPlayer();
-            if (owner == null || owner.IsNpc) return;
+            if (owner != null && owner.IsNpc) return;
+            if (owner == null && !plant.OwnerID.IsSteamId()) return;
             if (state.CultivatedPlants.Add(plant.net.ID.Value))
                 stateDirty = true;
         }

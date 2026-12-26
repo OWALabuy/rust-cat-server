@@ -357,9 +357,9 @@
             "Ru": "Добывайте в 5 раз больше ночью, собирайте урожай одним кликом и плавьте в 10 раз быстрее."
           },
           "QuickBar": {
-            "Zh": "常用：/vt 投票跳夜  |  /plink 整层种田  |  /paura 自动种植光环",
-            "En": "Commands: /vt vote day  |  /plink floor-wide farm  |  /paura auto-plant aura",
-            "Ru": "Команды: /vt пропустить ночь  |  /plink вся ферма  |  /paura автопосадка"
+            "Zh": "常用：/vt 投票跳夜  |  /plink 整层种田开关  |  /plink preview 查看范围",
+            "En": "Commands: /vt vote day  |  /plink toggle floor farm  |  /plink preview",
+            "Ru": "Команды: /vt пропустить ночь  |  /plink ферма этажа  |  /plink preview"
           },
           "Blocks": [
             {
@@ -376,14 +376,14 @@
             },
             {
               "Heading": {
-                "Zh": "同层一键种田（/plink 与 /paura）",
-                "En": "Floor-Wide Farming (/plink and /paura)",
-                "Ru": "Удобная ферма (/plink и /paura)"
+                "Zh": "同层一键种田（/plink）",
+                "En": "Floor-Wide Farming (/plink)",
+                "Ru": "Ферма на весь этаж (/plink)"
               },
               "Body": {
-                "Zh": "开启 /plink 后，种一株、收一株、剪克隆或清枯草都会同步操作同一楼层的所有种植箱。也可以开 /paura，走过种植箱身边自动干活。",
-                "En": "With /plink on, planting, harvesting, cloning, or clearing dead crops mirrors across every planter on the same floor. Or toggle /paura to tend planters as you walk past.",
-                "Ru": "С /plink посадка, сбор, клонирование и уборка сухих кустов работают сразу на все грядки этажа. А с /paura грядки обрабатываются сами, когда вы проходите рядом."
+                "Zh": "输 /plink 开启常驻开关（右上角显示进度条，随时可关）。开启后收一株即收整层同品种、剪克隆锁同基因、种一株自动从背包续种，中间留过道也能连通，满包自动暂停不洒地。",
+                "En": "Type /plink to toggle floor-wide farming ON (stays on with a compact corner HUD). Harvest mirrors across all same-species crops on the floor, cloning matches exact genes, planting refills from your bags, aisles stay linked, and harvesting pauses cleanly when your bag fills up.",
+                "Ru": "Введите /plink — режим останется включённым с компактным индикатором в углу. Сбор охватывает все кусты того же вида на этаже, клонирование — точные гены, посадка сама добирает семена из сумок, проходы между грядками не мешают, а при полном рюкзаке сбор аккуратно ставится на паузу."
               }
             },
             {
@@ -1399,9 +1399,9 @@
                 "Ru": "Рюкзак, стройка и ферма"
               },
               "Body": {
-                "Zh": "/kit 领新手和建家包，/backpack 打开大背包，/sortinv 整理主背包，/qs 快捷存取\n/remove 拆除自家建筑，/plink 整层种田，/paura 自动种植光环",
-                "En": "/kit starter packs, /backpack virtual bag, /sortinv tidy bag, /qs QuickSort\n/remove demolish your own pieces, /plink floor-wide farm, /paura auto-farm aura",
-                "Ru": "/kit наборы, /backpack рюкзак, /sortinv сортировка, /qs быстрый перенос\n/remove снос своих стен, /plink ферма этажом, /paura автопосадка"
+                "Zh": "/kit 领新手和建家包，/backpack 打开大背包，/sortinv 整理主背包，/qs 快捷存取\n/remove 拆除自家建筑，/plink 整层种田开关（/plink preview 查看范围）",
+                "En": "/kit starter packs, /backpack virtual bag, /sortinv tidy bag, /qs QuickSort\n/remove demolish your own pieces, /plink floor-wide farming (/plink preview)",
+                "Ru": "/kit наборы, /backpack рюкзак, /sortinv сортировка, /qs быстрый перенос\n/remove снос своих стен, /plink ферма на весь этаж (/plink preview)"
               }
             },
             {
