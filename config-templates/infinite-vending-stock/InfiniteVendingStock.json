@@ -1,0 +1,41 @@
+{
+  "Enabled": true,
+  "StockAmount": 1000000,
+  "ExcludedStockClamp": 10,
+  "ExcludedPrefabKeywords": [
+    "waterwell",
+    "travellingvendor",
+    "rentableshop",
+    "weapons",
+    "farming",
+    "fishexchange"
+  ],
+  "ExcludedShopNameKeywords": [
+    "water well",
+    "travelling vendor",
+    "weapons",
+    "black market"
+  ],
+  "ExcludedItemKeywords": [
+    "tea",
+    "rifle.",
+    "pistol.",
+    "shotgun.",
+    "smg.",
+    "lmg.",
+    "grenade.",
+    "ammo.rocket",
+    "ammo.grenadelauncher",
+    "explosive.",
+    "m16a2",
+    "hmlmg",
+    "minigun",
+    "flamethrower",
+    "jackhammer",
+    "hazmatsuit",
+    "jacket.snow",
+    "shoes.boots",
+    "roadsign.gloves",
+    "weapon.mod."
+  ]
+}
