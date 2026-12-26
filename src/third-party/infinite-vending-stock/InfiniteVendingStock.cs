@@ -3,6 +3,7 @@
 // Local 1.0.4: replace self-reload with delayed initialization and bounded stock maintenance.
 // Local 1.0.5: externalize config, exclude arbitrage-prone NPC vendors/items (Water Well, Travelling Vendor,
 //              teas, weapons, explosives), clamp previously inflated stock on excluded orders, and add vendingstock.audit.
+// Local 1.0.6: add ExcludeDeepSea option (exclude all Deep Sea Floating City NPC vending machines) and exclude tactical.gloves.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -10,7 +11,7 @@ using Newtonsoft.Json;
 
 namespace Oxide.Plugins
 {
-    [Info("Infinite Vending Stock", "Rustic", "1.0.5")]
+    [Info("Infinite Vending Stock", "Rustic", "1.0.6")]
     [Description("Configurable unlimited stock for safe NPC vending machines, excluding rentable shops and arbitrage-prone vendors/items.")]
     public class InfiniteVendingStock : RustPlugin
     {
@@ -22,6 +23,7 @@ namespace Oxide.Plugins
         private sealed class PluginConfig
         {
             public bool Enabled = true;
+            public bool ExcludeDeepSea = true;
             public int StockAmount = 1000000;
             public int ExcludedStockClamp = 10;
 
@@ -67,6 +69,7 @@ namespace Oxide.Plugins
                 "jacket.snow",
                 "shoes.boots",
                 "roadsign.gloves",
+                "tactical.gloves",
                 "weapon.mod."
             };
         }
@@ -117,7 +120,7 @@ namespace Oxide.Plugins
             // Rust installs orders asynchronously after ServerInit/PostServerLoad.
             // A bounded registry pass also repairs later order resets and sold-out entries.
             maintainTimer = timer.Every(5f, MaintainStock);
-            Puts($"InfiniteVendingStock v1.0.5 ready: enabled={settings.Enabled}, tracked={tracked}, clampedExcluded={clamped}");
+            Puts($"InfiniteVendingStock v1.0.6 ready: enabled={settings.Enabled}, excludeDeepSea={settings.ExcludeDeepSea}, tracked={tracked}, clampedExcluded={clamped}");
         }
 
         private void OnEntitySpawned(BaseNetworkable entity)
@@ -175,9 +178,20 @@ namespace Oxide.Plugins
             NextTick(() => ProcessMachine(npc));
         }
 
+        private bool IsDeepSeaMachine(NPCVendingMachine machine)
+        {
+            if (machine == null) return false;
+            var pos = machine.transform.position;
+            if (DeepSeaManager.IsInsideDeepSea(pos))
+                return true;
+            float bound = Math.Max(World.Size * 0.55f, 2200f);
+            return Math.Abs(pos.x) > bound || Math.Abs(pos.z) > bound;
+        }
+
         private bool IsExcludedMachine(NPCVendingMachine machine)
         {
             if (machine == null || machine is RentableShopVendingMachine) return true;
+            if (settings.ExcludeDeepSea && IsDeepSeaMachine(machine)) return true;
             string prefab = machine.ShortPrefabName ?? machine.PrefabName ?? string.Empty;
             for (int i = 0; i < settings.ExcludedPrefabKeywords.Count; i++)
             {
@@ -306,7 +320,8 @@ namespace Oxide.Plugins
                 if (!(entity is NPCVendingMachine m) || m.IsDestroyed) continue;
                 idx++;
                 bool exMachine = IsExcludedMachine(m);
-                sb.AppendLine($"[{idx}] {m.ShortPrefabName} shop='{m.shopName}' excluded={exMachine} pos=({m.transform.position.x:F0},{m.transform.position.z:F0})");
+                bool deepSea = IsDeepSeaMachine(m);
+                sb.AppendLine($"[{idx}] {m.ShortPrefabName} shop='{m.shopName}' deepSea={deepSea} excluded={exMachine} pos=({m.transform.position.x:F0},{m.transform.position.z:F0})");
                 if (m.sellOrders?.sellOrders == null) continue;
                 foreach (var o in m.sellOrders.sellOrders)
                 {

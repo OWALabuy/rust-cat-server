@@ -1,5 +1,6 @@
 {
   "Enabled": true,
+  "ExcludeDeepSea": true,
   "StockAmount": 1000000,
   "ExcludedStockClamp": 10,
   "ExcludedPrefabKeywords": [
@@ -36,6 +37,7 @@
     "jacket.snow",
     "shoes.boots",
     "roadsign.gloves",
+    "tactical.gloves",
     "weapon.mod."
   ]
 }
