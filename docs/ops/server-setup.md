@@ -7,7 +7,7 @@
 - [start-public.sh](../../start-public.sh)：绑定本地 `127.0.0.1`。
 - [start-public-wireguard.sh](../../start-public-wireguard.sh)：绑定 WireGuard 地址（`server.ip 10.77.0.2`、`rcon.ip 10.78.0.2`），设置 `+server.autouploadmap false`。
 - **地图基线**：`Procedural Map`，尺寸固定 **`+server.worldsize 4250`**（保证生成完整地表铁路），当前种子 `865353429`（更换种子时**两份脚本须同步修改**并用 `bash -n` 校验）。
-- `server.cfg` 关键项：`server.pve false`（由 TruePVE 托管）、`events.set_event_enabled patrol_heli false`、`patrolhelicopterai.use_danger_zones false`、`patrolhelicopterai.monument_crash false`、`hackablelockedcrate.requiredhackseconds 300`、`fps.limit 60`（避免服务端空转 240 FPS 占满笔记本 CPU）。
+- `server.cfg` 关键项：`server.pve false`（由 TruePVE 托管）、`events.set_event_enabled patrol_heli false`、`patrolhelicopterai.use_danger_zones false`、`patrolhelicopterai.monument_crash false`、`hackablelockedcrate.requiredhackseconds 300`、`fps.limit 60`（避免服务端空转 240 FPS 占满笔记本 CPU），以及 **3 折建筑维护**（`decay.bracket_0_costfraction 0.03`、`decay.bracket_1_costfraction 0.045`、`decay.bracket_2_costfraction 0.06`、`decay.bracket_3_costfraction 0.1`、`decay.high_wall_upkeep 0.06`；`decay.scale` 保持 `1`，让退坑空房在断供后仍能自然腐烂释放实体）。
 - **Carbon 自更新禁用**：`carbon/config.json` 中 `SelfUpdating.Enabled` 与 `HookUpdates` 保持 `false`，仅在同步更新 Rust 服务端时按 [repository.md](repository.md) 手动整体升级 Carbon，防止每日重启时 Carbon 抢先升级导致与当前 Rust 服务端版本错配。
 
 ---
