@@ -25,7 +25,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "owalabuy", "2.1.0")]
+    [Info("ZaoPills", "owalabuy", "2.2.0")]
     [Description("吃枣药丸：材料采集、化学极乐合成与多种特色药品玩法")]
     public class ZaoPills : RustPlugin
     {
@@ -108,7 +108,7 @@ namespace Oxide.Plugins
         {
             "sleep_bag", "durability", "night_vision", "deep_breath",
             "blue_small", "blue_mid", "blue_large", "huazi",
-            "heart_rescue", "sodium_nitrite", "broken_glass", "tools"
+            "heart_rescue", "prozac", "sodium_nitrite", "broken_glass", "tools"
         };
 
         private static readonly HashSet<string> KnownOrganTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -130,6 +130,7 @@ namespace Oxide.Plugins
             ["family.blue_large"] = "Large Blue Pill",
             ["family.huazi"] = "Huazi Cigs",
             ["family.heart_rescue"] = "Heart Rescue Pill",
+            ["family.prozac"] = "Prozac",
             ["family.sodium_nitrite"] = "Sodium Nitrite",
             ["family.broken_glass"] = "Broken Glass",
             ["family.tools"] = "Harvest Tools",
@@ -188,6 +189,10 @@ namespace Oxide.Plugins
             ["facts.durability_repair"] = "Repairs {0}% max durability every 5s (held item; skips broken items)",
             ["facts.night_green"] = "Personal daylight + green filter",
             ["facts.night_clear"] = "Personal daylight",
+            ["facts.prozac.1"] = "Immune to cold, heat & wetness; blocks standard Huazi dizziness & attack lock",
+            ["facts.prozac.2"] = "Immune to cold, heat, wetness & bleeding; blocks standard Huazi dizziness & attack lock",
+            ["facts.prozac.3"] = "Immune to cold, heat, wetness, bleeding & radiation; blocks Huazi & Whole-Inhale dizziness/attack lock",
+            ["facts.prozac.4"] = "Immune to cold, heat, wetness, bleeding, radiation & food poisoning; blocks Huazi & Whole-Inhale dizziness/attack lock; permanent 100% comfort",
             ["facts.duration"] = "Duration {0} (online time)",
             ["facts.sep"] = "; ",
 
@@ -387,6 +392,13 @@ namespace Oxide.Plugins
             ["msg.heart_rescue.q2.description"] = "Always keep a couple in my pocket. Even if I eat a stray bullet, I've still got five seconds to scramble.",
             ["msg.heart_rescue.q3.description"] = "GG---Boy's signature recipe. Slap one in mid-fight and even the scientists freeze in disbelief.",
             ["msg.heart_rescue.q4.description"] = "Bringing this to Oil Rig. Even the Grim Reaper has to wait till I'm safely behind cover.",
+            ["msg.prozac.summary"] = "Emotionally unbothered",
+            ["msg.prozac.warning60"] = "{drug_name} expires in 60s—watch out for hazards and smoking dizziness.",
+            ["msg.prozac.warning15"] = "{drug_name} expires in 15s!",
+            ["msg.prozac.q1.description"] = "Freezing in the snow, baking in the desert, dizzy from smoking—popping one to chill out, meow.",
+            ["msg.prozac.q2.description"] = "Got mauled by a wolf and still bleeding? Whatever. Emotionally unbothered.",
+            ["msg.prozac.q3.description"] = "Strolling into rad zones in full metal while slamming a Whole-Inhale without even blinking.",
+            ["msg.prozac.q4.description"] = "Washing down raw bear meat with saltwater and somehow feeling cozy inside. True inner peace.",
             ["msg.sodium_nitrite.description"] = "Hungry, thirsty—might as well start fresh. Fatal on use; respawns with full food & water (bypasses suicide cooldown).",
             ["msg.sodium_nitrite.use"] = "So salty... so bitter... meow.",
             ["msg.sodium_nitrite.respawn"] = "Full stomach, fresh lease on cat life.",
@@ -465,7 +477,11 @@ namespace Oxide.Plugins
             ["item.heart_rescue.q1"] = "Crude Heart Rescue Pill",
             ["item.heart_rescue.q2"] = "Standard Heart Rescue Pill",
             ["item.heart_rescue.q3"] = "Refined Heart Rescue Pill",
-            ["item.heart_rescue.q4"] = "Pure Heart Rescue Pill"
+            ["item.heart_rescue.q4"] = "Pure Heart Rescue Pill",
+            ["item.prozac.q1"] = "Crude Prozac",
+            ["item.prozac.q2"] = "Standard Prozac",
+            ["item.prozac.q3"] = "Refined Prozac",
+            ["item.prozac.q4"] = "Pure Prozac"
         };
 
         private static readonly Dictionary<string, string> DefaultZh = new Dictionary<string, string>
@@ -480,6 +496,7 @@ namespace Oxide.Plugins
             ["family.blue_large"] = "蓝色大药丸",
             ["family.huazi"] = "华子",
             ["family.heart_rescue"] = "速效救心丸",
+            ["family.prozac"] = "百忧解",
             ["family.sodium_nitrite"] = "亚硝酸钠",
             ["family.broken_glass"] = "碎玻璃",
             ["family.tools"] = "采集工具",
@@ -538,6 +555,10 @@ namespace Oxide.Plugins
             ["facts.durability_repair"] = "每 5 秒修复手持装备可恢复上限的 {0}%（不修 0 耐久）",
             ["facts.night_green"] = "个人白天 + 绿色滤镜",
             ["facts.night_clear"] = "个人白天",
+            ["facts.prozac.1"] = "免疫寒冷、炎热与潮湿；抵消普通华子眩晕与禁攻",
+            ["facts.prozac.2"] = "免疫寒冷、炎热、潮湿与流血；抵消普通华子眩晕与禁攻",
+            ["facts.prozac.3"] = "免疫寒冷、炎热、潮湿、流血与辐射；抵消华子与整根吸眩晕与禁攻",
+            ["facts.prozac.4"] = "全免冷热潮湿、流血、辐射与食物中毒；抵消华子与整根吸眩晕禁攻；常驻满舒适度",
             ["facts.duration"] = "持续 {0}（在线计时）",
             ["facts.sep"] = "；",
 
@@ -739,7 +760,18 @@ namespace Oxide.Plugins
             ["msg.heart_rescue.q1.description"] = "差点没喘上来气 赶紧含一颗 至于能不能顶住就看天意了喵",
             ["msg.heart_rescue.q2.description"] = "出门打架兜里揣两颗 万一挨了黑枪还能再扑腾五秒",
             ["msg.heart_rescue.q3.description"] = "GG---Boy 严选配方 关键时刻往嘴里一拍 科学家都愣住了",
-            ["msg.heart_rescue.q4.description"] = "揣着这颗上油井 阎王爷来了都得先等本喵跑进掩体再说"
+            ["msg.heart_rescue.q4.description"] = "揣着这颗上油井 阎王爷来了都得先等本喵跑进掩体再说",
+            ["item.prozac.q1"] = "粗制百忧解",
+            ["item.prozac.q2"] = "标准百忧解",
+            ["item.prozac.q3"] = "精制百忧解",
+            ["item.prozac.q4"] = "至纯百忧解",
+            ["msg.prozac.summary"] = "情绪稳定，负面免疫",
+            ["msg.prozac.warning60"] = "{drug_name} 还有 60 秒结束，注意环境伤害与华子眩晕。",
+            ["msg.prozac.warning15"] = "{drug_name} 还有 15 秒结束！",
+            ["msg.prozac.q1.description"] = "雪山有点冷 沙漠有点晒 抽口华子还头晕 吃一颗先冷静一下喵",
+            ["msg.prozac.q2.description"] = "被狼咬了一口还在飙血？没事 我现在情绪很稳定 不慌",
+            ["msg.prozac.q3.description"] = "穿重甲直接踩进辐射区 顺手闷一根整根吸 眼睛都不带眨的",
+            ["msg.prozac.q4.description"] = "生熊肉就着海水咽下去 心里还暖洋洋的 本喵已经看破红尘了"
         };
 
         private static readonly Dictionary<string, string> DefaultRu = new Dictionary<string, string>
@@ -754,6 +786,7 @@ namespace Oxide.Plugins
             ["family.blue_large"] = "Большая синяя пилюля",
             ["family.huazi"] = "Сигареты «Хуацзы»",
             ["family.heart_rescue"] = "Сердечная пилюля",
+            ["family.prozac"] = "Прозак",
             ["family.sodium_nitrite"] = "Нитрит натрия",
             ["family.broken_glass"] = "Битое стекло",
             ["family.tools"] = "Инструменты",
@@ -812,6 +845,10 @@ namespace Oxide.Plugins
             ["facts.durability_repair"] = "Каждые 5 с предмет в руках восстанавливает {0}% от текущего предела прочности. При нулевой прочности ремонт не работает",
             ["facts.night_green"] = "День только для вас, с зелёным фильтром",
             ["facts.night_clear"] = "День только для вас",
+            ["facts.prozac.1"] = "Иммунитет к холоду, жаре и сырости · Без головокружения от обычных «Хуацзы»",
+            ["facts.prozac.2"] = "Иммунитет к холоду, жаре, сырости и кровотечению · Без головокружения от обычных «Хуацзы»",
+            ["facts.prozac.3"] = "Иммунитет к холоду, жаре, сырости, кровотечению и радиации · Без головокружения от «Хуацзы» и Затяжки-2.0",
+            ["facts.prozac.4"] = "Полный иммунитет к погоде, кровотечению, радиации и отравлению · Без головокружения от «Хуацзы» и Затяжки-2.0 · Постоянный 100% комфорт",
             ["facts.duration"] = "Срок действия в игре: {0}",
             ["facts.sep"] = " · ",
 
@@ -1000,6 +1037,13 @@ namespace Oxide.Plugins
             ["msg.heart_rescue.q2.description"] = "Пара штук в кармане на всякий пожарный. Даже если словил шальную пулю — ещё пять секунд потрепыхаюсь.",
             ["msg.heart_rescue.q3.description"] = "Фирменный рецепт от GG---Boy. Хлопнул в разгар боя — аж учёные опешили.",
             ["msg.heart_rescue.q4.description"] = "С такой хоть на нефтянку: даже сама Смерть подождёт, пока я не уползу за укрытие.",
+            ["msg.prozac.summary"] = "Полный дзен и иммунитет",
+            ["msg.prozac.warning60"] = "«{drug_name}» закончится через 60 с — берегитесь среды и головокружения от сигарет.",
+            ["msg.prozac.warning15"] = "«{drug_name}» закончится через 15 с!",
+            ["msg.prozac.q1.description"] = "В снегах зябко, в пустыне пекло, от сигарет кружится голова — закинусь одной, чтобы выдохнуть, мяу.",
+            ["msg.prozac.q2.description"] = "Волк цапнул и кровь хлещет? Да и ладно, я сегодня на полном дзене.",
+            ["msg.prozac.q3.description"] = "В тяжёлой броне прямо в радиацию, да ещё и целую «Хуацзы» в одну затяжку — даже глазом не моргну.",
+            ["msg.prozac.q4.description"] = "Заел сырую медвежатину морской водой, а на душе тепло и уютно. Кот постиг нирвану.",
             ["heart_rescue.triggered"] = "[Сердечная пилюля] «{0}» вытащила с того света! ХП восстановлено, {1}с неуязвимости — в укрытие!",
             ["heart_rescue.invuln_ended"] = "Неуязвимость сердечной пилюли закончилась.",
             ["heart_rescue.invuln_hud"] = "НЕУЯЗВИМОСТЬ  {0}с",
@@ -1089,7 +1133,11 @@ namespace Oxide.Plugins
             ["item.heart_rescue.q1"] = "Сердечная пилюля Q1",
             ["item.heart_rescue.q2"] = "Сердечная пилюля Q2",
             ["item.heart_rescue.q3"] = "Сердечная пилюля Q3",
-            ["item.heart_rescue.q4"] = "Сердечная пилюля Q4"
+            ["item.heart_rescue.q4"] = "Сердечная пилюля Q4",
+            ["item.prozac.q1"] = "Прозак Q1",
+            ["item.prozac.q2"] = "Прозак Q2",
+            ["item.prozac.q3"] = "Прозак Q3",
+            ["item.prozac.q4"] = "Прозак Q4"
         };
 
         // Exact names of previously issued shop items, scoped to the same item ID.
@@ -1512,6 +1560,7 @@ namespace Oxide.Plugins
             public float MaxHealth;
             public bool FreeBreathing;
             public bool FreeSleepBags;
+            public int MoodCalmTier;
             public string VisionMode;
             public float DurabilityReduction;
             public float DurabilityRepairFraction;
@@ -1609,6 +1658,7 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> freeBreathingPlayers = new HashSet<ulong>();
         private readonly Dictionary<ulong, string> visionPlayers = new Dictionary<ulong, string>();
         private readonly HashSet<ulong> sleepBagPlayers = new HashSet<ulong>();
+        private readonly Dictionary<ulong, int> moodCalmPlayers = new Dictionary<ulong, int>();
         private readonly HashSet<ulong> dizzyPlayers = new HashSet<ulong>();
         private readonly HashSet<ulong> smokingWatchers = new HashSet<ulong>();
         private readonly HashSet<ulong> catClawHolders = new HashSet<ulong>();
@@ -2118,6 +2168,7 @@ namespace Oxide.Plugins
             freeBreathingPlayers.Clear();
             visionPlayers.Clear();
             sleepBagPlayers.Clear();
+            moodCalmPlayers.Clear();
             dizzyPlayers.Clear();
             smokingWatchers.Clear();
             catClawHolders.Clear();
@@ -3031,6 +3082,8 @@ namespace Oxide.Plugins
             effectOnlineClocks[player.userID] = Time.realtimeSinceStartupAsDouble;
             AddEffectInventoryButton(player);
             ApplyEffectVisuals(player);
+            if (moodCalmPlayers.TryGetValue(player.userID, out int initCalmTier) && initCalmTier > 0)
+                ApplyMoodCalmMetabolism(player, initCalmTier);
             SendPlayerEnvironment(player, visionPlayers.ContainsKey(player.userID));
             RefreshEffectAttire(player);
             player.SendNetworkUpdate();
@@ -3183,6 +3236,7 @@ namespace Oxide.Plugins
             freeBreathingPlayers.Clear();
             visionPlayers.Clear();
             sleepBagPlayers.Clear();
+            moodCalmPlayers.Clear();
 
             if (state?.Effects == null) return;
             foreach (var pair in state.Effects)
@@ -3195,11 +3249,13 @@ namespace Oxide.Plugins
             freeBreathingPlayers.Remove(playerId);
             visionPlayers.Remove(playerId);
             sleepBagPlayers.Remove(playerId);
+            moodCalmPlayers.Remove(playerId);
 
             if (groups == null) state.Effects.TryGetValue(playerId, out groups);
             if (groups == null || groups.Count == 0) return;
 
             float bestHp = 0f;
+            int bestCalmTier = 0;
             foreach (var active in groups.Values)
             {
                 if (active == null || active.Remaining <= 0d) continue;
@@ -3211,8 +3267,11 @@ namespace Oxide.Plugins
                     visionPlayers[playerId] = active.VisionMode;
                 if (active.FreeSleepBags)
                     sleepBagPlayers.Add(playerId);
+                if (active.MoodCalmTier > bestCalmTier)
+                    bestCalmTier = active.MoodCalmTier;
             }
             if (bestHp > 0f) maxHealthOverrides[playerId] = bestHp;
+            if (bestCalmTier > 0) moodCalmPlayers[playerId] = bestCalmTier;
         }
 
         private static int CompareEffectPriority(int strength, int quality, ActiveDrug current)
@@ -3249,6 +3308,7 @@ namespace Oxide.Plugins
                     case "max_health": active.MaxHealth = ef.NumericValue; break;
                     case "underwater_breathing": active.FreeBreathing = ef.NumericValue > 0f; break;
                     case "night_vision": active.VisionMode = ef.Mode; break;
+                    case "mood_calm": active.MoodCalmTier = Mathf.Clamp(Mathf.RoundToInt(ef.NumericValue), 1, 4); break;
                     default: return null;
                 }
             }
@@ -3327,6 +3387,11 @@ namespace Oxide.Plugins
                 player.SignalBroadcast(BaseEntity.Signal.Gesture, consumable.eatGesture);
 
             ApplyEffectVisuals(player);
+            if (next.MoodCalmTier > 0)
+            {
+                ApplyMoodCalmMetabolism(player, next.MoodCalmTier);
+                ClearSmokingDizziness(player);
+            }
             SendPlayerEnvironment(player, visionPlayers.ContainsKey(player.userID));
             RefreshEffectAttire(player);
             player.SendNetworkUpdate();
@@ -3360,6 +3425,8 @@ namespace Oxide.Plugins
 
                 AddEffectInventoryButton(player);
                 ApplyEffectVisuals(player);
+                if (moodCalmPlayers.Count > 0 && moodCalmPlayers.TryGetValue(player.userID, out int calmTier))
+                    ApplyMoodCalmMetabolism(player, calmTier);
                 if (effectOpenPanels.Contains(player.userID)) ShowEffectPanel(player);
 
                 if (effectCancelRequests.TryGetValue(player.userID, out string pendingId))
@@ -3598,6 +3665,7 @@ namespace Oxide.Plugins
                     case "durability": facts.Add(L(player, "facts.durability", (ef.NumericValue * 100f).ToString("0.#", numbers))); break;
                     case "durability_repair": facts.Add(L(player, "facts.durability_repair", (ef.NumericValue * 100f).ToString("0.#", numbers))); break;
                     case "night_vision": facts.Add(L(player, ef.Mode == "green_daylight" ? "facts.night_green" : "facts.night_clear")); break;
+                    case "mood_calm": facts.Add(L(player, "facts.prozac." + Mathf.Clamp(Mathf.RoundToInt(ef.NumericValue), 1, 4))); break;
                 }
             }
             facts.Add(L(player, "facts.duration", duration));
@@ -3988,6 +4056,10 @@ namespace Oxide.Plugins
                 summary = L(player, "ui.durability_row",
                     (active.DurabilityReduction * 100f).ToString("0.#", numbers),
                     repairPart);
+            }
+            if (active.GroupId == "mood_calm" && active.MoodCalmTier > 0)
+            {
+                summary = L(player, "facts.prozac." + Mathf.Clamp(active.MoodCalmTier, 1, 4));
             }
             return L(player, "ui.row_fmt", EffectDisplayName(player, active), FormatDuration(player, active.Remaining), summary);
         }
@@ -5453,7 +5525,9 @@ namespace Oxide.Plugins
                 ? Mathf.Max(prof.PuffIntervalSeconds, config.Settings.WholeInhaleCooldownSeconds)
                 : prof.PuffIntervalSeconds;
 
-            bool dizzy = !smokingImmunePlayers.Contains(player.userID) && dizzyDuration > 0f;
+            int prozacTier = moodCalmPlayers.TryGetValue(player.userID, out int pt) ? pt : 0;
+            bool prozacBlocksDizzy = useWholeInhale ? prozacTier >= 3 : prozacTier >= 1;
+            bool dizzy = !smokingImmunePlayers.Contains(player.userID) && !prozacBlocksDizzy && dizzyDuration > 0f;
             var st = new SmokingState
             {
                 CooldownUntil = now + cdDuration,
@@ -6391,6 +6465,11 @@ namespace Oxide.Plugins
             if (p.GetOrganTargetRule(target) != null)
             {
                 info.damageTypes.Clear();
+                // Rust.Ai.Gen2.Sheep.OnAttacked early-returns when damageTypes.Total() <= 0f,
+                // skipping BaseCombatEntity.Hurt and OnEntityTakeDamage; keep a tiny epsilon
+                // so the hit reaches OnEntityTakeDamage, where ZaoPills zeroes it back to 0.
+                if (target is Rust.Ai.Gen2.Sheep)
+                    info.damageTypes.Set(Rust.DamageType.Slash, 0.0001f);
                 info.CanGather = false;
             }
         }
@@ -6425,10 +6504,34 @@ namespace Oxide.Plugins
             }
 
             // Underwater breathing: nullify drowned damage
-            if (entity is BasePlayer victim && freeBreathingPlayers.Count > 0 && freeBreathingPlayers.Contains(victim.userID))
+            if (entity is BasePlayer victim)
             {
-                if (hit.damageTypes != null && hit.damageTypes.Has(Rust.DamageType.Drowned))
+                if (freeBreathingPlayers.Count > 0 && freeBreathingPlayers.Contains(victim.userID) &&
+                    hit.damageTypes != null && hit.damageTypes.Has(Rust.DamageType.Drowned))
+                {
                     hit.damageTypes.Scale(Rust.DamageType.Drowned, 0f);
+                }
+
+                // Prozac (mood_calm): negate configured environmental/status damage types
+                if (moodCalmPlayers.Count > 0 && moodCalmPlayers.TryGetValue(victim.userID, out int calmTier) &&
+                    calmTier > 0 && hit.damageTypes != null)
+                {
+                    bool hadDamage = hit.damageTypes.Total() > 0f;
+                    hit.damageTypes.Scale(Rust.DamageType.Cold, 0f);
+                    hit.damageTypes.Scale(Rust.DamageType.ColdExposure, 0f);
+                    hit.damageTypes.Scale(Rust.DamageType.Heat, 0f);
+                    if (calmTier >= 2)
+                        hit.damageTypes.Scale(Rust.DamageType.Bleeding, 0f);
+                    if (calmTier >= 3)
+                    {
+                        hit.damageTypes.Scale(Rust.DamageType.Radiation, 0f);
+                        hit.damageTypes.Scale(Rust.DamageType.RadiationExposure, 0f);
+                    }
+                    if (calmTier >= 4)
+                        hit.damageTypes.Scale(Rust.DamageType.Poison, 0f);
+                    if (hadDamage && hit.damageTypes.Total() <= 0f)
+                        return true;
+                }
                 return null;
             }
 
@@ -6440,10 +6543,12 @@ namespace Oxide.Plugins
             if (!(hit.Weapon is BaseMelee melee)) return null;
             Item tool = melee.GetItem();
             if (tool == null || attacker.GetActiveItem() != tool || !MatchesItem(tool, CatClawItemId)) return null;
-            if (tool.condition < config.Settings.ToolHitConditionCost) return null;
 
             var rule = GetOrganTargetRule(entity);
             if (rule == null) return null;
+            // Guarantee exact 0.0 damage (including the 0.0001f Sheep passthrough epsilon)
+            hit.damageTypes?.Clear();
+            if (tool.condition < config.Settings.ToolHitConditionCost) return null;
             if (rule.AdultOnly && (!(entity is Rust.Ai.Gen2.LivestockAnimal animal) || !animal.IsAdult())) return null;
 
             ulong targetId = entity.net?.ID.Value ?? 0UL;
@@ -6742,6 +6847,71 @@ namespace Oxide.Plugins
         {
             if (player == null) return;
             heartRescueFailedWhileWounded.Remove(player.userID);
+        }
+
+        private void ClearSmokingDizziness(BasePlayer player)
+        {
+            if (player == null) return;
+            ulong uid = player.userID;
+            if (smokingStates.TryGetValue(uid, out var st) && st.DizzyUntil > 0d)
+                st.DizzyUntil = 0d;
+            dizzyPlayers.Remove(uid);
+            if (smokingDizzyShown.Remove(uid))
+                CuiHelper.DestroyUi(player, SmokingDizzyUi);
+            UpdateActiveItemTrackers(player, player.GetActiveItem());
+            if (ready && patchesReady) RenderSmokingUi(player);
+        }
+
+        private static void ApplyMoodCalmMetabolism(BasePlayer player, int tier)
+        {
+            if (player == null || player.IsDead() || player.metabolism == null || tier <= 0) return;
+            var meta = player.metabolism;
+            bool changed = false;
+
+            if (meta.temperature.value < 15f || meta.temperature.value > 35f)
+            {
+                meta.temperature.value = 25f;
+                changed = true;
+            }
+            if (meta.wetness.value > 0f)
+            {
+                meta.wetness.value = 0f;
+                changed = true;
+            }
+            if (tier >= 2 && meta.bleeding.value > 0f)
+            {
+                meta.bleeding.value = 0f;
+                changed = true;
+            }
+            if (tier >= 3)
+            {
+                if (meta.radiation_poison.value > 0f)
+                {
+                    meta.radiation_poison.value = 0f;
+                    changed = true;
+                }
+                if (meta.radiation_level.value > 0f)
+                {
+                    meta.radiation_level.value = 0f;
+                    changed = true;
+                }
+            }
+            if (tier >= 4)
+            {
+                if (meta.poison.value > 0f)
+                {
+                    meta.poison.value = 0f;
+                    changed = true;
+                }
+                if (meta.comfort.value < 1f)
+                {
+                    meta.comfort.value = 1f;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+                meta.SendChangesToClient();
         }
 
         #endregion

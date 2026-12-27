@@ -715,6 +715,54 @@
       "icon_key": "",
       "description_key": "heart_rescue.q4.description",
       "menu_family": "heart_rescue"
+    },
+    {
+      "item_id": "prozac.q1",
+      "display_name": "粗制百忧解",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000052,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "prozac.q1.description",
+      "menu_family": "prozac"
+    },
+    {
+      "item_id": "prozac.q2",
+      "display_name": "标准百忧解",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000053,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "prozac.q2.description",
+      "menu_family": "prozac"
+    },
+    {
+      "item_id": "prozac.q3",
+      "display_name": "精制百忧解",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000054,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "prozac.q3.description",
+      "menu_family": "prozac"
+    },
+    {
+      "item_id": "prozac.q4",
+      "display_name": "至纯百忧解",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000055,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "prozac.q4.description",
+      "menu_family": "prozac"
     }
   ],
   "drugs": [
@@ -997,6 +1045,46 @@
       "duration_seconds": 43200,
       "ui_profile_id": "sleep_bag",
       "source_policy": "normal"
+    },
+    {
+      "drug_id": "prozac.q1",
+      "item_id": "prozac.q1",
+      "group_id": "mood_calm",
+      "strength_rank": 1,
+      "quality_rank": 1,
+      "duration_seconds": 1200,
+      "ui_profile_id": "mood_calm",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "prozac.q2",
+      "item_id": "prozac.q2",
+      "group_id": "mood_calm",
+      "strength_rank": 1,
+      "quality_rank": 2,
+      "duration_seconds": 2400,
+      "ui_profile_id": "mood_calm",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "prozac.q3",
+      "item_id": "prozac.q3",
+      "group_id": "mood_calm",
+      "strength_rank": 1,
+      "quality_rank": 3,
+      "duration_seconds": 3600,
+      "ui_profile_id": "mood_calm",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "prozac.q4",
+      "item_id": "prozac.q4",
+      "group_id": "mood_calm",
+      "strength_rank": 1,
+      "quality_rank": 4,
+      "duration_seconds": 7200,
+      "ui_profile_id": "mood_calm",
+      "source_policy": "normal"
     }
   ],
   "drug_effects": [
@@ -1202,6 +1290,34 @@
       "effect_kind": "sleep_bag_cooldown",
       "numeric_value": 1.0,
       "mode": "own_bags_and_beds"
+    },
+    {
+      "effect_id": "prozac.q1.effect",
+      "drug_id": "prozac.q1",
+      "effect_kind": "mood_calm",
+      "numeric_value": 1.0,
+      "mode": "tier"
+    },
+    {
+      "effect_id": "prozac.q2.effect",
+      "drug_id": "prozac.q2",
+      "effect_kind": "mood_calm",
+      "numeric_value": 2.0,
+      "mode": "tier"
+    },
+    {
+      "effect_id": "prozac.q3.effect",
+      "drug_id": "prozac.q3",
+      "effect_kind": "mood_calm",
+      "numeric_value": 3.0,
+      "mode": "tier"
+    },
+    {
+      "effect_id": "prozac.q4.effect",
+      "drug_id": "prozac.q4",
+      "effect_kind": "mood_calm",
+      "numeric_value": 4.0,
+      "mode": "tier"
     }
   ],
   "recipes": [
@@ -1398,6 +1514,26 @@
     {
       "recipe_id": "heart_rescue.q4",
       "output_item_id": "heart_rescue.q4",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "prozac.q1",
+      "output_item_id": "prozac.q1",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "prozac.q2",
+      "output_item_id": "prozac.q2",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "prozac.q3",
+      "output_item_id": "prozac.q3",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "prozac.q4",
+      "output_item_id": "prozac.q4",
       "output_count": 1
     }
   ],
@@ -2016,6 +2152,91 @@
       "recipe_id": "heart_rescue.q4",
       "input_item_id": "neural_catalyst",
       "amount": 2
+    },
+    {
+      "recipe_id": "prozac.q1",
+      "input_item_id": "plant_base.q1",
+      "amount": 4
+    },
+    {
+      "recipe_id": "prozac.q1",
+      "input_item_id": "mineral_powder",
+      "amount": 2
+    },
+    {
+      "recipe_id": "prozac.q1",
+      "input_item_id": "bio_concentrate",
+      "amount": 2
+    },
+    {
+      "recipe_id": "prozac.q2",
+      "input_item_id": "plant_base.q2",
+      "amount": 6
+    },
+    {
+      "recipe_id": "prozac.q2",
+      "input_item_id": "mineral_powder",
+      "amount": 4
+    },
+    {
+      "recipe_id": "prozac.q2",
+      "input_item_id": "bio_concentrate",
+      "amount": 3
+    },
+    {
+      "recipe_id": "prozac.q2",
+      "input_item_id": "blue_algae",
+      "amount": 1
+    },
+    {
+      "recipe_id": "prozac.q3",
+      "input_item_id": "plant_base.q3",
+      "amount": 10
+    },
+    {
+      "recipe_id": "prozac.q3",
+      "input_item_id": "mineral_powder",
+      "amount": 6
+    },
+    {
+      "recipe_id": "prozac.q3",
+      "input_item_id": "bio_concentrate",
+      "amount": 4
+    },
+    {
+      "recipe_id": "prozac.q3",
+      "input_item_id": "blue_algae",
+      "amount": 1
+    },
+    {
+      "recipe_id": "prozac.q3",
+      "input_item_id": "neural_catalyst",
+      "amount": 1
+    },
+    {
+      "recipe_id": "prozac.q4",
+      "input_item_id": "plant_base.q4",
+      "amount": 16
+    },
+    {
+      "recipe_id": "prozac.q4",
+      "input_item_id": "mineral_powder",
+      "amount": 10
+    },
+    {
+      "recipe_id": "prozac.q4",
+      "input_item_id": "bio_concentrate",
+      "amount": 6
+    },
+    {
+      "recipe_id": "prozac.q4",
+      "input_item_id": "blue_algae",
+      "amount": 2
+    },
+    {
+      "recipe_id": "prozac.q4",
+      "input_item_id": "neural_catalyst",
+      "amount": 2
     }
   ],
   "buff_ui_profiles": [
@@ -2058,6 +2279,14 @@
       "cancel_title_key": "",
       "cancel_body_key": "",
       "summary_key": "sleep_bag.summary"
+    },
+    {
+      "profile_id": "mood_calm",
+      "allow_cancel": true,
+      "confirm_cancel": false,
+      "cancel_title_key": "",
+      "cancel_body_key": "",
+      "summary_key": "prozac.summary"
     }
   ],
   "buff_reminders": [
@@ -2096,6 +2325,18 @@
       "profile_id": "sleep_bag",
       "seconds_before_end": 15,
       "message_key": "sleep_bag.warning15"
+    },
+    {
+      "reminder_id": "mood_calm.60",
+      "profile_id": "mood_calm",
+      "seconds_before_end": 60,
+      "message_key": "prozac.warning60"
+    },
+    {
+      "reminder_id": "mood_calm.15",
+      "profile_id": "mood_calm",
+      "seconds_before_end": 15,
+      "message_key": "prozac.warning15"
     }
   ],
   "messages": {
@@ -2178,7 +2419,14 @@
     "heart_rescue.q1.description": "差点没喘上来气 赶紧含一颗 至于能不能顶住就看天意了喵",
     "heart_rescue.q2.description": "出门打架兜里揣两颗 万一挨了黑枪还能再扑腾五秒",
     "heart_rescue.q3.description": "GG---Boy 严选配方 关键时刻往嘴里一拍 科学家都愣住了",
-    "heart_rescue.q4.description": "揣着这颗上油井 阎王爷来了都得先等本喵跑进掩体再说"
+    "heart_rescue.q4.description": "揣着这颗上油井 阎王爷来了都得先等本喵跑进掩体再说",
+    "prozac.summary": "情绪稳定，负面免疫",
+    "prozac.warning60": "{drug_name} 还有 60 秒结束，注意环境伤害与华子眩晕。",
+    "prozac.warning15": "{drug_name} 还有 15 秒结束！",
+    "prozac.q1.description": "雪山有点冷 沙漠有点晒 抽口华子还头晕 吃一颗先冷静一下喵",
+    "prozac.q2.description": "被狼咬了一口还在飙血？没事 我现在情绪很稳定 不慌",
+    "prozac.q3.description": "穿重甲直接踩进辐射区 顺手闷一根整根吸 眼睛都不带眨的",
+    "prozac.q4.description": "生熊肉就着海水咽下去 心里还暖洋洋的 本喵已经看破红尘了"
   },
   "material_sources": [
     {
