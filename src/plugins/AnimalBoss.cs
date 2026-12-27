@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("AnimalBoss", "OWALabuy", "1.0.0")]
+    [Info("AnimalBoss", "OWALabuy", "1.0.1")]
     [Description("Persistent roaming tiger boss (小老虎) open to guns, explosives, and melee, with telegraphed flame skills and EventCore protection.")]
     public sealed class AnimalBoss : RustPlugin
     {
@@ -1639,12 +1639,12 @@ namespace Oxide.Plugins
             nextMarkerUpdate = now + 4f;
 
             Vector3 pos = bossEntity.transform.position;
-            string label = $"{BossEntityDisplayName()} ({Mathf.CeilToInt(trackedHp):N0} HP)";
+            string label = $"{settings.BossNameZh} / {settings.BossNameEn} / {settings.BossNameRu} ({Mathf.CeilToInt(trackedHp):N0}/{Mathf.CeilToInt(settings.MaxHealth):N0} HP)";
             if (string.IsNullOrEmpty(markerId))
             {
                 markerId = EventCore.Call("CreateMarker", EventTag, pos, label,
                     settings.Territory.MarkerRadius, settings.Territory.MarkerColorHex,
-                    settings.Territory.MarkerOutlineHex, settings.Territory.MarkerAlpha) as string;
+                    settings.Territory.MarkerAlpha, settings.Territory.MarkerOutlineHex) as string;
             }
             else
             {
@@ -1653,7 +1653,7 @@ namespace Oxide.Plugins
                 {
                     markerId = EventCore.Call("CreateMarker", EventTag, pos, label,
                         settings.Territory.MarkerRadius, settings.Territory.MarkerColorHex,
-                        settings.Territory.MarkerOutlineHex, settings.Territory.MarkerAlpha) as string;
+                        settings.Territory.MarkerAlpha, settings.Territory.MarkerOutlineHex) as string;
                 }
             }
         }
@@ -1799,7 +1799,7 @@ namespace Oxide.Plugins
             bool alive = bossEntity != null && !bossEntity.IsDestroyed && !bossEntity.IsDead();
             long rem = Math.Max(0L, data.RespawnAtUnix - NowUnix());
             string posStr = alive ? $"{bossEntity.transform.position} ({PositionToGrid(bossEntity.transform.position)})" : "none";
-            arg.ReplyWith($"AnimalBoss v{Version} name={settings.BossNameZh} alive={alive} hp={trackedHp:0}/{settings.MaxHealth:0} enraged={enraged} combat={inCombat} claim={claimOwner}({claimMembers.Count}) pos={posStr} hazards={activeHazards.Count} nextRespawnSec={rem}");
+            arg.ReplyWith($"AnimalBoss v{Version} name={settings.BossNameZh} alive={alive} hp={trackedHp:0}/{settings.MaxHealth:0} enraged={enraged} combat={inCombat} claim={claimOwner}({claimMembers.Count}) pos={posStr} marker={!string.IsNullOrEmpty(markerId)} hazards={activeHazards.Count} nextRespawnSec={rem}");
         }
 
         [ConsoleCommand("animalboss.respawn")]
