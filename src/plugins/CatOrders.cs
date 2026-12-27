@@ -55,7 +55,9 @@ namespace Oxide.Plugins
         private PluginConfig settings;
         private StoreData store;
         private bool dataDirty;
+        private bool dataLoadFailed;
         private Timer saveTimer;
+        private Timer debounceSaveTimer;
 
         private readonly Dictionary<string, CatalogItemConfig> catalogByShortname = new Dictionary<string, CatalogItemConfig>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, OrderFlavorConfig> flavorById = new Dictionary<string, OrderFlavorConfig>(StringComparer.OrdinalIgnoreCase);
@@ -1115,6 +1117,11 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
+            if (dataLoadFailed)
+            {
+                PrintError("CatOrders paused because existing data file failed to load. Fix or restore the data file and reload; original file will NOT be overwritten.");
+                return;
+            }
             VerifyWipeIdentity();
             saveTimer = timer.Every(120f, SaveDataIfDirty);
         }
@@ -1127,13 +1134,22 @@ namespace Oxide.Plugins
         private void Unload()
         {
             saveTimer?.Destroy();
-            foreach (ulong uid in sessions.Keys.ToArray())
+            saveTimer = null;
+            debounceSaveTimer?.Destroy();
+            debounceSaveTimer = null;
+            try
             {
-                BasePlayer p = BasePlayer.FindByID(uid);
-                if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, PanelName);
+                SaveDataIfDirty();
             }
-            sessions.Clear();
-            SaveData();
+            finally
+            {
+                foreach (ulong uid in sessions.Keys.ToArray())
+                {
+                    BasePlayer p = BasePlayer.FindByID(uid);
+                    if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, PanelName);
+                }
+                sessions.Clear();
+            }
         }
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
@@ -1143,11 +1159,31 @@ namespace Oxide.Plugins
 
         private void LoadData()
         {
-            try
+            dataLoadFailed = false;
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
             {
-                store = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name) ?? new StoreData();
+                try
+                {
+                    StoreData loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
+                    if (loaded == null)
+                    {
+                        dataLoadFailed = true;
+                        PrintError("CatOrders data file exists but deserialized to null; write-back locked to protect original save.");
+                        store = new StoreData();
+                    }
+                    else
+                    {
+                        store = loaded;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    PrintError("Failed reading existing CatOrders data; write-back locked to protect original save: " + ex.Message);
+                    store = new StoreData();
+                }
             }
-            catch
+            else
             {
                 store = new StoreData();
             }
@@ -1156,6 +1192,7 @@ namespace Oxide.Plugins
 
         private void VerifyWipeIdentity()
         {
+            if (dataLoadFailed || store == null) return;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
             uint seed = World.Seed;
             uint size = World.Size;
@@ -1172,6 +1209,17 @@ namespace Oxide.Plugins
             }
         }
 
+        private void ScheduleDebouncedSave()
+        {
+            dataDirty = true;
+            if (dataLoadFailed || debounceSaveTimer != null) return;
+            debounceSaveTimer = timer.Once(5f, () =>
+            {
+                debounceSaveTimer = null;
+                SaveDataIfDirty();
+            });
+        }
+
         private void SaveDataIfDirty()
         {
             if (dataDirty) SaveData();
@@ -1179,8 +1227,16 @@ namespace Oxide.Plugins
 
         private void SaveData()
         {
-            dataDirty = false;
-            Interface.Oxide.DataFileSystem.WriteObject(Name, store);
+            if (dataLoadFailed || store == null) return;
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject(Name, store);
+                dataDirty = false;
+            }
+            catch (Exception ex)
+            {
+                PrintError("Failed saving CatOrders data: " + ex.Message);
+            }
         }
 
         #endregion
@@ -1575,7 +1631,7 @@ namespace Oxide.Plugins
                 player.ChatMessage(Msg(player, "MsgPendingAdded", queuedTotal));
             }
 
-            SaveData();
+            ScheduleDebouncedSave();
 
             session.Notice = string.IsNullOrEmpty(surpriseSummary)
                 ? Msg(player, "NoticeDelivered", FormatCoins(order.CoinReward), xpStr, quip)
@@ -1604,8 +1660,7 @@ namespace Oxide.Plugins
 
             ps.ActiveOrders.Clear();
             EnsureThreeActiveOrders(ps);
-            dataDirty = true;
-            SaveData();
+            ScheduleDebouncedSave();
 
             session.Notice = Msg(player, "MsgRerolled");
             RenderPanel(player, session);
@@ -1631,7 +1686,7 @@ namespace Oxide.Plugins
             dataDirty = true;
 
             int queued = GrantBonusEntry(player, ps, prize, out string prizeName);
-            SaveData();
+            ScheduleDebouncedSave();
 
             string msg = Msg(player, "MsgMilestoneWin", threshold, prizeName);
             player.ChatMessage(msg);
@@ -1685,7 +1740,7 @@ namespace Oxide.Plugins
                 chatMsg = Msg(player, "MsgLeftoverNormal", displayName);
             }
 
-            SaveData();
+            ScheduleDebouncedSave();
             player.ChatMessage(chatMsg);
             if (queued > 0) player.ChatMessage(Msg(player, "MsgPendingAdded", queued));
 
@@ -1740,7 +1795,7 @@ namespace Oxide.Plugins
 
             if (claimed > 0)
             {
-                SaveData();
+                ScheduleDebouncedSave();
                 string msg = Msg(player, "MsgPendingClaimed", claimed, ps.PendingItems.Count);
                 player.ChatMessage(msg);
                 session.Notice = msg;
@@ -1921,6 +1976,7 @@ namespace Oxide.Plugins
 
         private void OpenPanel(BasePlayer player)
         {
+            if (dataLoadFailed || player == null) return;
             if (!sessions.TryGetValue(player.userID, out UiSession session))
             {
                 session = new UiSession { Token = UnityEngine.Random.Range(100000, 999999) };

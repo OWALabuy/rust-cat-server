@@ -53,6 +53,7 @@ namespace Oxide.Plugins
         private StoreData store;
         private bool ready;
         private bool dirty;
+        private bool storeLoadFailed;
 
         private int[] requiredXpTable = Array.Empty<int>();
         private long[] cumulativeXpTable = Array.Empty<long>();
@@ -636,6 +637,12 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
+            if (storeLoadFailed)
+            {
+                PrintError("CatExperience paused because existing data file failed to load. Fix or restore the data file and reload; original file will NOT be overwritten.");
+                return;
+            }
+
             ReconcileWipeState();
             ready = true;
 
@@ -656,7 +663,7 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string filename)
         {
-            if (store == null) return;
+            if (storeLoadFailed || store == null) return;
             store.SettledCrates.Clear();
             store.WipeId = SaveRestore.WipeId ?? string.Empty;
             store.Seed = World.Seed;
@@ -698,13 +705,32 @@ namespace Oxide.Plugins
 
         private void LoadStore()
         {
-            try
+            storeLoadFailed = false;
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(DataFileName))
             {
-                store = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(DataFileName) ?? new StoreData();
+                try
+                {
+                    StoreData loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(DataFileName);
+                    if (loaded == null)
+                    {
+                        storeLoadFailed = true;
+                        PrintError("CatExperience data file exists but deserialized to null; write-back locked to protect original save.");
+                        store = new StoreData();
+                    }
+                    else
+                    {
+                        store = loaded;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    storeLoadFailed = true;
+                    PrintError("Failed reading existing CatExperience data; write-back locked to protect original save: " + ex.Message);
+                    store = new StoreData();
+                }
             }
-            catch (Exception ex)
+            else
             {
-                PrintError("Failed reading CatExperience data; starting fresh in-memory state: " + ex.Message);
                 store = new StoreData();
             }
 
@@ -720,6 +746,7 @@ namespace Oxide.Plugins
 
         private void ReconcileWipeState()
         {
+            if (storeLoadFailed || store == null) return;
             string currentWipe = SaveRestore.WipeId ?? string.Empty;
             if (store.WipeId != currentWipe || store.Seed != World.Seed || store.WorldSize != World.Size)
             {
@@ -734,7 +761,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (store == null || (!dirty && !force)) return;
+            if (storeLoadFailed || store == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(DataFileName, store);

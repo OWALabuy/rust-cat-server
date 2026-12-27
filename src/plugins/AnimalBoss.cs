@@ -191,6 +191,7 @@ namespace Oxide.Plugins
         private PluginConfig settings;
         private StoreData data;
         private bool dirty;
+        private bool dataLoadFailed;
         private bool ready;
 
         private Tiger bossEntity;
@@ -434,6 +435,7 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string filename)
         {
+            if (dataLoadFailed) return;
             CleanupLiveEntities(keepPersistence: false);
             ResetStoreData();
             SaveData();
@@ -454,20 +456,50 @@ namespace Oxide.Plugins
             saveTimer = null;
             StopChargeDash();
 
-            SyncLiveHpToData();
-            SaveData();
-            CleanupLiveEntities(keepPersistence: true);
-            DestroyAllHuds();
-            ClearHazards();
+            try
+            {
+                SyncLiveHpToData();
+                SaveData();
+            }
+            catch (Exception ex)
+            {
+                PrintError("Failed saving AnimalBoss state during Unload: " + ex.Message);
+            }
+            finally
+            {
+                CleanupLiveEntities(keepPersistence: true);
+                DestroyAllHuds();
+                ClearHazards();
+            }
         }
 
         private void LoadData()
         {
-            try
+            dataLoadFailed = false;
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(DataFileName))
             {
-                data = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(DataFileName) ?? new StoreData();
+                try
+                {
+                    StoreData loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(DataFileName);
+                    if (loaded == null)
+                    {
+                        dataLoadFailed = true;
+                        PrintError("AnimalBoss data file exists but deserialized to null; write-back locked to protect original save.");
+                        data = new StoreData();
+                    }
+                    else
+                    {
+                        data = loaded;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    PrintError("Failed reading existing AnimalBoss data; write-back locked to protect original save: " + ex.Message);
+                    data = new StoreData();
+                }
             }
-            catch
+            else
             {
                 data = new StoreData();
             }
@@ -477,13 +509,21 @@ namespace Oxide.Plugins
 
         private void SaveData()
         {
-            if (data == null) return;
-            Interface.Oxide.DataFileSystem.WriteObject(DataFileName, data);
-            dirty = false;
+            if (dataLoadFailed || data == null) return;
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject(DataFileName, data);
+                dirty = false;
+            }
+            catch (Exception ex)
+            {
+                PrintError("Failed saving AnimalBoss data: " + ex.Message);
+            }
         }
 
         private void ReconcileWipeData()
         {
+            if (dataLoadFailed || data == null) return;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
             if (data.WipeId != wipeId || data.Seed != World.Seed || data.WorldSize != World.Size)
             {

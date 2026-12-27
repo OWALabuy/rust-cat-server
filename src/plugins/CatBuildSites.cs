@@ -34,6 +34,7 @@ namespace Carbon.Plugins
         private readonly List<Vector3> _monumentPositions = new List<Vector3>();
 
         private bool _dataDirty;
+        private bool _dataLoadFailed;
         private Timer _saveTimer;
 
         #region Config & Data Models
@@ -292,6 +293,11 @@ namespace Carbon.Plugins
             CacheMonumentPositions();
             LoadOrSeedPresets();
             LoadDatabase();
+            if (_dataLoadFailed)
+            {
+                PrintError("CatBuildSites paused because existing sites.json failed to load. Fix or restore the file and reload; original file will NOT be overwritten.");
+                return;
+            }
             RebindAndStabilizeSavedSites();
 
             if (_config.AutoSpawnOnWipe && _db.Sites.Count == 0)
@@ -309,6 +315,7 @@ namespace Carbon.Plugins
 
         private void OnNewSave(string filename)
         {
+            if (_dataLoadFailed) return;
             _db = CreateFreshDatabase();
             _siteEntityIds.Clear();
             _entityToSiteId.Clear();
@@ -384,7 +391,7 @@ namespace Carbon.Plugins
 
         private void OnExplosiveThrown(BasePlayer player, BaseEntity entity, ThrownWeapon item)
         {
-            if (player == null || item == null) return;
+            if (_dataLoadFailed || player == null || item == null) return;
             var active = item.GetItem();
             if (active == null || active.skin == 0) return;
 
@@ -577,13 +584,28 @@ namespace Carbon.Plugins
 
         private void LoadDatabase()
         {
-            try
+            _dataLoadFailed = false;
+            _db = null;
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile("CatBuildSites/sites"))
             {
-                _db = Interface.Oxide.DataFileSystem.ReadObject<SiteDatabase>("CatBuildSites/sites");
-            }
-            catch
-            {
-                _db = null;
+                try
+                {
+                    _db = Interface.Oxide.DataFileSystem.ReadObject<SiteDatabase>("CatBuildSites/sites");
+                    if (_db == null)
+                    {
+                        _dataLoadFailed = true;
+                        PrintError("CatBuildSites/sites.json exists but deserialized to null; write-back locked to protect original save.");
+                        _db = CreateFreshDatabase();
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _dataLoadFailed = true;
+                    PrintError("Failed reading existing CatBuildSites/sites.json; write-back locked to protect original save: " + ex.Message);
+                    _db = CreateFreshDatabase();
+                    return;
+                }
             }
 
             string curWipe = SaveRestore.WipeId ?? string.Empty;
@@ -602,9 +624,16 @@ namespace Carbon.Plugins
 
         private void SaveDatabase()
         {
-            if (_db == null) return;
-            Interface.Oxide.DataFileSystem.WriteObject("CatBuildSites/sites", _db);
-            _dataDirty = false;
+            if (_dataLoadFailed || _db == null) return;
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject("CatBuildSites/sites", _db);
+                _dataDirty = false;
+            }
+            catch (Exception ex)
+            {
+                PrintError("Failed saving CatBuildSites/sites.json: " + ex.Message);
+            }
         }
 
         private void RebindAndStabilizeSavedSites()
@@ -1115,6 +1144,11 @@ namespace Carbon.Plugins
         [ChatCommand("site")]
         private void CmdSite(BasePlayer player, string command, string[] args)
         {
+            if (_dataLoadFailed)
+            {
+                player.ChatMessage("<color=#ff6b6b>[场地]</color> 存档读取失败，插件已暂停以保护原存档，请联系管理员检查日志。");
+                return;
+            }
             if (args == null || args.Length == 0)
             {
                 SendHelp(player);

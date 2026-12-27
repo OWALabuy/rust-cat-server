@@ -29,6 +29,7 @@ namespace Oxide.Plugins
         private StoreData data;
         private bool ready;
         private bool dirty;
+        private bool storeLoadFailed;
 
         private Timer sampleTimer;
         private Timer saveTimer;
@@ -535,6 +536,11 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             LoadStore();
+            if (storeLoadFailed)
+            {
+                PrintError("DailyRewards paused because existing data file failed to load. Fix or restore the data file and reload; original file will NOT be overwritten.");
+                return;
+            }
             ready = true;
 
             DateTime now = DateTime.UtcNow;
@@ -628,17 +634,24 @@ namespace Oxide.Plugins
 
         private void LoadStore()
         {
+            storeLoadFailed = false;
             StoreData loaded = null;
-            try
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                try
                 {
                     loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
+                    if (loaded == null)
+                    {
+                        storeLoadFailed = true;
+                        PrintError("DailyRewards data file exists but deserialized to null; write-back locked to protect original save.");
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                PrintWarning("Could not load DailyRewards data; starting fresh: " + ex.Message);
+                catch (Exception ex)
+                {
+                    storeLoadFailed = true;
+                    PrintError("Failed reading existing DailyRewards data; write-back locked to protect original save: " + ex.Message);
+                }
             }
 
             data = loaded ?? new StoreData();
@@ -648,7 +661,7 @@ namespace Oxide.Plugins
             if (data.EventClaims == null) data.EventClaims = new HashSet<string>(StringComparer.Ordinal);
             if (data.EventWipes == null) data.EventWipes = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            PruneOldRecords();
+            if (!storeLoadFailed) PruneOldRecords();
         }
 
         private void PruneOldRecords()
@@ -692,7 +705,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (data == null || (!dirty && !force)) return;
+            if (storeLoadFailed || data == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, data);

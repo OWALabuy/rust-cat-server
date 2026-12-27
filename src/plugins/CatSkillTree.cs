@@ -84,6 +84,7 @@ namespace Oxide.Plugins
         private StoreData store;
         private bool ready;
         private bool dirty;
+        private bool storeLoadFailed;
 
         private readonly List<SkillDescriptor> allSkills = new List<SkillDescriptor>();
         private readonly Dictionary<string, SkillDescriptor> skillsById = new Dictionary<string, SkillDescriptor>(StringComparer.Ordinal);
@@ -843,6 +844,12 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
+            if (storeLoadFailed)
+            {
+                PrintError("CatSkillTree paused because existing data file failed to load. Fix or restore the data file and reload; original file will NOT be overwritten.");
+                return;
+            }
+
             if (HeliThrustField == null)
             {
                 PrintWarning("BaseHelicopter.engineThrustMax reflection lookup failed; love_ace_pilot will be inactive.");
@@ -901,13 +908,32 @@ namespace Oxide.Plugins
 
         private void LoadStore()
         {
-            try
+            storeLoadFailed = false;
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(DataFileName))
             {
-                store = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(DataFileName) ?? new StoreData();
+                try
+                {
+                    StoreData loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(DataFileName);
+                    if (loaded == null)
+                    {
+                        storeLoadFailed = true;
+                        PrintError("CatSkillTree data file exists but deserialized to null; write-back locked to protect original save.");
+                        store = new StoreData();
+                    }
+                    else
+                    {
+                        store = loaded;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    storeLoadFailed = true;
+                    PrintError("Failed reading existing CatSkillTree data; write-back locked to protect original save: " + ex.Message);
+                    store = new StoreData();
+                }
             }
-            catch (Exception ex)
+            else
             {
-                PrintError("Failed reading CatSkillTree data; starting fresh in-memory state: " + ex.Message);
                 store = new StoreData();
             }
 
@@ -931,7 +957,7 @@ namespace Oxide.Plugins
 
         private void ReconcileWipeAndAutoRespec(bool forceReset = false)
         {
-            if (store == null) return;
+            if (storeLoadFailed || store == null) return;
             string currentWipe = SaveRestore.WipeId ?? string.Empty;
             bool wipeChanged = forceReset ||
                                (!string.IsNullOrEmpty(store.WipeId) &&
@@ -965,7 +991,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (store == null || (!dirty && !force)) return;
+            if (storeLoadFailed || store == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(DataFileName, store);

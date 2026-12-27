@@ -65,6 +65,7 @@ namespace Oxide.Plugins
         private PluginConfig settings;
         private StoreData store;
         private bool dataDirty;
+        private bool dataLoadFailed;
         private Timer saveTimer;
         private Timer startupTimer;
 
@@ -765,6 +766,11 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
+            if (dataLoadFailed)
+            {
+                PrintError("VictoryPlaza paused because existing data file failed to load. Fix or restore the data file and reload; original file will NOT be overwritten.");
+                return;
+            }
             VerifyWipeIdentity();
             saveTimer = timer.Every(120f, SaveDataIfDirty);
 
@@ -814,11 +820,31 @@ namespace Oxide.Plugins
 
         private void LoadData()
         {
-            try
+            dataLoadFailed = false;
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
             {
-                store = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name) ?? new StoreData();
+                try
+                {
+                    StoreData loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
+                    if (loaded == null)
+                    {
+                        dataLoadFailed = true;
+                        PrintError("VictoryPlaza data file exists but deserialized to null; write-back locked to protect original save.");
+                        store = new StoreData();
+                    }
+                    else
+                    {
+                        store = loaded;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    PrintError("Failed reading existing VictoryPlaza data; write-back locked to protect original save: " + ex.Message);
+                    store = new StoreData();
+                }
             }
-            catch
+            else
             {
                 store = new StoreData();
             }
@@ -831,6 +857,7 @@ namespace Oxide.Plugins
 
         private void VerifyWipeIdentity()
         {
+            if (dataLoadFailed || store == null) return;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
             uint seed = World.Seed;
             uint size = World.Size;
@@ -856,8 +883,16 @@ namespace Oxide.Plugins
 
         private void SaveData()
         {
-            dataDirty = false;
-            Interface.Oxide.DataFileSystem.WriteObject(Name, store);
+            if (dataLoadFailed || store == null) return;
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject(Name, store);
+                dataDirty = false;
+            }
+            catch (Exception ex)
+            {
+                PrintError("Failed saving VictoryPlaza data: " + ex.Message);
+            }
         }
 
         #endregion

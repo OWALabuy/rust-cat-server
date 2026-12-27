@@ -89,6 +89,7 @@ namespace Oxide.Plugins
         private StoreData store;
         private bool ready;
         private bool dirty;
+        private bool storeLoadFailed;
 
         private Timer saveTimer;
         private Timer workbenchTimer;
@@ -739,6 +740,11 @@ namespace Oxide.Plugins
         {
             RebuildIndexes();
             LoadStore();
+            if (storeLoadFailed)
+            {
+                PrintError("CatPrivileges paused because existing data file failed to load. Fix or restore the data file and reload; original file will NOT be overwritten.");
+                return;
+            }
             ReconcileWipeState();
             RestoreSavedFreeLights();
             RegisterBetterChatTitle();
@@ -759,7 +765,7 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string filename)
         {
-            if (store == null) return;
+            if (storeLoadFailed || store == null) return;
             HandleWipeReset();
         }
 
@@ -887,16 +893,24 @@ namespace Oxide.Plugins
 
         private void LoadStore()
         {
-            try
+            storeLoadFailed = false;
+            store = null;
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                try
                 {
                     store = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
+                    if (store == null)
+                    {
+                        storeLoadFailed = true;
+                        PrintError("CatPrivileges data file exists but deserialized to null; write-back locked to protect original save.");
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                PrintWarning("Could not load CatPrivileges data; starting fresh: " + ex.Message);
+                catch (Exception ex)
+                {
+                    storeLoadFailed = true;
+                    PrintError("Failed reading existing CatPrivileges data; write-back locked to protect original save: " + ex.Message);
+                }
             }
 
             if (store == null) store = new StoreData();
@@ -917,7 +931,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (store == null || (!dirty && !force)) return;
+            if (storeLoadFailed || store == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, store);
@@ -931,6 +945,7 @@ namespace Oxide.Plugins
 
         private void ReconcileWipeState()
         {
+            if (storeLoadFailed || store == null) return;
             string currentWipe = SaveRestore.WipeId ?? string.Empty;
             bool initialized = !string.IsNullOrEmpty(store.WipeId) || store.Seed != 0 || store.WorldSize != 0;
             bool sameWipe = initialized
