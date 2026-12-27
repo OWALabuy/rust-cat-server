@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("AnimalBoss", "OWALabuy", "1.0.3")]
+    [Info("AnimalBoss", "OWALabuy", "1.1.0")]
     [Description("Persistent roaming tiger boss (小老虎) open to guns, explosives, and melee, with telegraphed flame skills and EventCore protection.")]
     public sealed class AnimalBoss : RustPlugin
     {
@@ -33,6 +33,7 @@ namespace Oxide.Plugins
         private const string FirePatchPrefab = "assets/bundled/prefabs/fireball_small_molotov.prefab";
         private const string FxFireExplosion = "assets/bundled/prefabs/fx/fire_explosion.prefab";
         private const string FxGasExplosion = "assets/bundled/prefabs/fx/gas_explosion_small.prefab";
+        private const string FxFlameAura = "assets/content/effects/fire/fire arrow flame.prefab";
 
         [PluginReference] private Plugin EventCore;
         [PluginReference] private Plugin ZaoPills;
@@ -53,12 +54,12 @@ namespace Oxide.Plugins
         private sealed class TerritoryConfig
         {
             public float PatrolRadius = 35f;
-            public float CombatRadius = 85f;
+            public float CombatRadius = 90f;
             public float DeaggroSeconds = 6f;
             public float ClaimReleaseSeconds = 300f;
             public float MinRespawnMinutes = 30f;
             public float MaxRespawnMinutes = 45f;
-            public float MinElevation = 16f;
+            public float MinElevation = 22f;
             public float MaxSlope = 32f;
             public float MinBuildingDistance = 100f;
             public float MinMonumentDistance = 140f;
@@ -72,7 +73,7 @@ namespace Oxide.Plugins
         private sealed class SkillConfig
         {
             public float BasicBiteDamage = 55f;
-            public float GlobalSkillGap = 4.5f;
+            public float GlobalSkillGap = 5.5f;
 
             // 1. Flame Breath (cone)
             public float BreathCooldown = 16f;
@@ -153,7 +154,7 @@ namespace Oxide.Plugins
             public string BossNameZh = "小老虎";
             public string BossNameEn = "Little Tiger";
             public string BossNameRu = "Тигрёнок";
-            public float MaxHealth = 100000f;
+            public float MaxHealth = 250000f;
             public bool AllowExplosives = true;
             public TerritoryConfig Territory = new TerritoryConfig();
             public SkillConfig Skills = new SkillConfig();
@@ -216,12 +217,19 @@ namespace Oxide.Plugins
         private float nextBreathAt;
         private float nextChargeAt;
         private float nextFireballAt;
-        private float unreachableSince;
+        private float nextAuraFxAt;
+        private float lastRetreatNoticeAt;
 
         private string castingSkill; // "breath" | "charge" | "fireball" | null
         private float castFinishAt;
         private Vector3 lockedDir;
         private Vector3 lockedPoint;
+
+        // Smooth segmented charge state (zero instant teleport)
+        private Timer chargeStepTimer;
+        private int chargeStepIndex;
+        private Vector3 chargeDir;
+        private readonly HashSet<ulong> chargeHitPlayers = new HashSet<ulong>();
 
         // Active Flame Breath ticks
         private float breathActiveUntil;
@@ -444,6 +452,7 @@ namespace Oxide.Plugins
             aiTimer = null;
             saveTimer?.Destroy();
             saveTimer = null;
+            StopChargeDash();
 
             SyncLiveHpToData();
             SaveData();
@@ -603,7 +612,7 @@ namespace Oxide.Plugins
             if (TerrainMeta.TopologyMap != null)
             {
                 int topo = TerrainMeta.TopologyMap.GetTopology(probe);
-                const int forbidden =
+                const int alwaysForbidden =
                     (int)TerrainTopology.Enum.Ocean |
                     (int)TerrainTopology.Enum.River |
                     (int)TerrainTopology.Enum.Lake |
@@ -613,8 +622,15 @@ namespace Oxide.Plugins
                     (int)TerrainTopology.Enum.Railside |
                     (int)TerrainTopology.Enum.Monument |
                     (int)TerrainTopology.Enum.Building;
-                if ((topo & forbidden) != 0) return false;
+                // Avoid dense forest/jungle bushes so Little Tiger stays clearly visible on open highlands
+                const int coverForbidden =
+                    (int)TerrainTopology.Enum.Forest |
+                    (int)TerrainTopology.Enum.Forestside;
+                if ((topo & alwaysForbidden) != 0) return false;
+                if (!relaxed && (topo & coverForbidden) != 0) return false;
             }
+            if (!relaxed && TerrainMeta.BiomeMap != null && TerrainMeta.BiomeMap.GetBiome(probe, TerrainBiome.JUNGLE) > 0.3f)
+                return false;
 
             if (otherBossPos.HasValue)
             {
@@ -737,7 +753,7 @@ namespace Oxide.Plugins
             inCombat = false;
             castingSkill = null;
             breathActiveUntil = 0f;
-            unreachableSince = 0f;
+            StopChargeDash();
 
             float now = Time.realtimeSinceStartup;
             nextAnySkillAt = now + 4f;
@@ -778,6 +794,7 @@ namespace Oxide.Plugins
 
             castingSkill = null;
             breathActiveUntil = 0f;
+            StopChargeDash();
             inCombat = false;
 
             if (bossEntity != null && !bossEntity.IsDestroyed)
@@ -845,7 +862,7 @@ namespace Oxide.Plugins
                     inCombat = false;
                     castingSkill = null;
                     breathActiveUntil = 0f;
-                    unreachableSince = 0f;
+                    StopChargeDash();
                     DestroyAllHuds();
                 }
 
@@ -864,6 +881,13 @@ namespace Oxide.Plugins
             // Keep Gen2 Tiger senses locked onto combat target
             bossEntity.Senses?.TrySetTarget(target, true);
 
+            // Subtle combat flame aura so Little Tiger is always easy to spot on slopes or at night
+            if (now >= nextAuraFxAt)
+            {
+                nextAuraFxAt = now + 0.9f;
+                Effect.server.Run(FxFlameAura, bossPos + Vector3.up * 0.9f);
+            }
+
             // Execute active flame breath ticks
             if (breathActiveUntil > 0f)
             {
@@ -878,6 +902,14 @@ namespace Oxide.Plugins
                 }
             }
 
+            // Wait while smooth charge dash is executing
+            if (chargeStepTimer != null)
+            {
+                UpdateCombatHuds(now);
+                RefreshMapMarker(force: false);
+                return;
+            }
+
             // Complete telegraphed skill windup
             if (castingSkill != null)
             {
@@ -890,27 +922,10 @@ namespace Oxide.Plugins
                 return;
             }
 
-            // Check unreachable / high-perch anti-cheese
             float heightDiff = target.transform.position.y - bossPos.y;
             float dist = Vector3.Distance(bossPos, target.transform.position);
-            if (heightDiff > settings.Skills.FireballElevationDiff + 1.5f || dist > settings.Territory.CombatRadius * 0.85f)
-            {
-                if (unreachableSince <= 0f) unreachableSince = now;
-                else if (now - unreachableSince >= settings.Skills.UnreachableReturnSeconds)
-                {
-                    unreachableSince = 0f;
-                    if (now >= nextFireballAt)
-                        StartFireballCast(target, now);
-                    else
-                        ReturnToLair(notify: true);
-                }
-            }
-            else
-            {
-                unreachableSince = 0f;
-            }
 
-            // Try casting a skill
+            // Try casting a skill (no annoying high-perch teleport-back; Lava Fireball handles elevated/ranged targets!)
             if (castingSkill == null && breathActiveUntil <= 0f && now >= nextAnySkillAt)
             {
                 TryStartSkill(target, dist, heightDiff, now);
@@ -961,7 +976,7 @@ namespace Oxide.Plugins
                 return;
             }
 
-            // Priority 2: Flame Breath at close range
+            // Priority 2: Flame Breath at close range (HUD telegraph only — zero chat spam!)
             if (now >= nextBreathAt && dist <= sk.BreathTriggerRange)
             {
                 castingSkill = "breath";
@@ -970,12 +985,11 @@ namespace Oxide.Plugins
                 dir.y = 0f;
                 lockedDir = dir.sqrMagnitude > 0.01f ? dir.normalized : bossEntity.transform.forward;
                 Effect.server.Run(FxGasExplosion, bossEntity.transform.position + Vector3.up * 1.1f);
-                TellNearby("SkillBreath", p => new object[] { BossDisplayName(p) });
                 UpdateCombatHuds(now, force: true);
                 return;
             }
 
-            // Priority 3: Blazing Charge at mid range
+            // Priority 3: Blazing Charge at mid range (HUD telegraph only — zero chat spam!)
             if (now >= nextChargeAt && dist >= sk.ChargeMinRange && dist <= sk.ChargeMaxRange)
             {
                 castingSkill = "charge";
@@ -984,7 +998,6 @@ namespace Oxide.Plugins
                 dir.y = 0f;
                 lockedDir = dir.sqrMagnitude > 0.01f ? dir.normalized : bossEntity.transform.forward;
                 Effect.server.Run(FxGasExplosion, bossEntity.transform.position + Vector3.up * 0.6f);
-                TellNearby("SkillCharge", p => new object[] { BossDisplayName(p) });
                 UpdateCombatHuds(now, force: true);
             }
         }
@@ -995,7 +1008,6 @@ namespace Oxide.Plugins
             castFinishAt = now + settings.Skills.FireballWindup;
             lockedPoint = target.transform.position;
             Effect.server.Run(FxGasExplosion, bossEntity.transform.position + Vector3.up * 1.2f);
-            TellNearby("SkillFireball", p => new object[] { BossDisplayName(p) });
             UpdateCombatHuds(now, force: true);
         }
 
@@ -1061,64 +1073,87 @@ namespace Oxide.Plugins
             }
         }
 
+        private void StopChargeDash()
+        {
+            chargeStepTimer?.Destroy();
+            chargeStepTimer = null;
+            chargeStepIndex = 0;
+            chargeHitPlayers.Clear();
+        }
+
         private void ExecuteBlazingCharge(float now)
         {
-            SkillConfig sk = settings.Skills;
-            Vector3 start = bossEntity.transform.position;
-            Vector3 finalPos = start;
+            StopChargeDash();
+            chargeDir = lockedDir.sqrMagnitude > 0.01f ? lockedDir.normalized : bossEntity.transform.forward;
+            chargeStepIndex = 0;
+            chargeHitPlayers.Clear();
 
-            int steps = 6;
-            var hitPlayers = new HashSet<ulong>();
-            float hitSq = sk.ChargeHitRadius * sk.ChargeHitRadius;
+            const int totalSteps = 6;
+            float stepDist = settings.Skills.ChargeDistance / totalSteps;
+            float hitSq = settings.Skills.ChargeHitRadius * settings.Skills.ChargeHitRadius;
 
-            for (int s = 1; s <= steps; s++)
+            chargeStepTimer = timer.Repeat(0.10f, totalSteps, () =>
             {
-                float frac = (float)s / steps;
-                Vector3 probe = start + lockedDir * (sk.ChargeDistance * frac);
-                if (!SampleGroundPoint(probe, out Vector3 ground)) break;
-                if (Mathf.Abs(ground.y - finalPos.y) > 4.5f) break;
-                finalPos = ground;
-
-                foreach (BasePlayer p in BasePlayer.activePlayerList)
+                if (!ready || bossEntity == null || bossEntity.IsDestroyed || bossEntity.IsDead())
                 {
-                    if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
-                    if (hitPlayers.Contains(p.userID)) continue;
-                    if ((p.transform.position - ground).sqrMagnitude <= hitSq)
+                    StopChargeDash();
+                    return;
+                }
+
+                chargeStepIndex++;
+                SkillConfig sk = settings.Skills;
+                float stepNow = Time.realtimeSinceStartup;
+                Vector3 curPos = bossEntity.transform.position;
+                Vector3 probe = curPos + chargeDir * stepDist;
+
+                bool canAdvance = SampleGroundPoint(probe, out Vector3 ground) && Mathf.Abs(ground.y - curPos.y) <= 3.5f;
+                if (canAdvance)
+                {
+                    bossEntity.transform.position = ground;
+                    bossEntity.transform.rotation = Quaternion.LookRotation(chargeDir, Vector3.up);
+                    bossEntity.SendNetworkUpdateImmediate();
+                    curPos = ground;
+                    Effect.server.Run(FxFlameAura, curPos + Vector3.up * 0.7f);
+
+                    foreach (BasePlayer p in BasePlayer.activePlayerList)
                     {
-                        hitPlayers.Add(p.userID);
-                        DealBossSkillDamage(p, sk.ChargeImpactDamage);
+                        if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
+                        if (chargeHitPlayers.Contains(p.userID)) continue;
+                        if ((p.transform.position - curPos).sqrMagnitude <= hitSq)
+                        {
+                            chargeHitPlayers.Add(p.userID);
+                            DealBossSkillDamage(p, sk.ChargeImpactDamage);
+                        }
+                    }
+
+                    // Drop 3 fire patches evenly along the dash (steps 2, 4, 6)
+                    if (chargeStepIndex == 2 || chargeStepIndex == 4 || chargeStepIndex == totalSteps)
+                    {
+                        SpawnFireHazard(curPos, sk.FirePatchDuration, stepNow);
                     }
                 }
-            }
 
-            // Spawn fire patches along charge path
-            int patches = Mathf.Clamp(sk.ChargeFirePatches, 1, 5);
-            for (int i = 0; i < patches; i++)
-            {
-                float t = patches == 1 ? 0.5f : (float)i / (patches - 1);
-                Vector3 p = Vector3.Lerp(start, finalPos, t);
-                if (SampleGroundPoint(p, out Vector3 g))
-                    SpawnFireHazard(g, sk.FirePatchDuration, now);
-            }
-
-            // Move tiger to end of charge
-            bossEntity.transform.position = finalPos;
-            bossEntity.transform.rotation = Quaternion.LookRotation(lockedDir, Vector3.up);
-            bossEntity.SendNetworkUpdateImmediate();
-            Effect.server.Run(FxFireExplosion, finalPos + Vector3.up * 0.5f);
-
-            // Enrage (<35% HP): unleash molten heatwave at end of charge!
-            if (enraged)
-            {
-                Effect.server.Run(FxFireExplosion, finalPos + Vector3.up * 1.2f);
-                float hwSq = sk.HeatwaveRadius * sk.HeatwaveRadius;
-                foreach (BasePlayer p in BasePlayer.activePlayerList)
+                bool finished = !canAdvance || chargeStepIndex >= totalSteps;
+                if (finished)
                 {
-                    if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
-                    if ((p.transform.position - finalPos).sqrMagnitude <= hwSq)
-                        DealBossSkillDamage(p, sk.HeatwaveDamage, DamageType.Heat);
+                    Vector3 endPos = bossEntity.transform.position;
+                    StopChargeDash();
+                    Effect.server.Run(FxFireExplosion, endPos + Vector3.up * 0.5f);
+
+                    // Enrage (<35% HP): unleash molten heatwave at end of charge!
+                    if (enraged)
+                    {
+                        Effect.server.Run(FxFireExplosion, endPos + Vector3.up * 1.2f);
+                        float hwSq = sk.HeatwaveRadius * sk.HeatwaveRadius;
+                        foreach (BasePlayer p in BasePlayer.activePlayerList)
+                        {
+                            if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
+                            if ((p.transform.position - endPos).sqrMagnitude <= hwSq)
+                                DealBossSkillDamage(p, sk.HeatwaveDamage, DamageType.Heat);
+                        }
+                    }
                 }
-            }
+            });
         }
 
         private void ExecuteLavaFireball(float now)
@@ -1227,14 +1262,18 @@ namespace Oxide.Plugins
         private void ReturnToLair(bool notify)
         {
             if (bossEntity == null || bossEntity.IsDestroyed) return;
+            StopChargeDash();
             bossEntity.transform.position = territoryPos;
             bossEntity.Senses?.ClearTarget(false);
             bossEntity.SendNetworkUpdateImmediate();
             castingSkill = null;
             breathActiveUntil = 0f;
-            unreachableSince = 0f;
-            if (notify)
+            float now = Time.realtimeSinceStartup;
+            if (notify && now - lastRetreatNoticeAt >= 30f)
+            {
+                lastRetreatNoticeAt = now;
                 TellNearby("Retreat", p => new object[] { BossDisplayName(p) });
+            }
         }
 
         #endregion
@@ -1405,6 +1444,7 @@ namespace Oxide.Plugins
 
             castingSkill = null;
             breathActiveUntil = 0f;
+            StopChargeDash();
             inCombat = false;
 
             var snapshot = new Dictionary<ulong, float>(data.DamageByPlayer);
