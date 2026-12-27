@@ -1,0 +1,104 @@
+{
+  "Enabled": true,
+  "BossNameZh": "小老虎",
+  "BossNameEn": "Little Tiger",
+  "BossNameRu": "Тигрёнок",
+  "MaxHealth": 100000.0,
+  "AllowExplosives": true,
+  "Territory": {
+    "PatrolRadius": 35.0,
+    "CombatRadius": 85.0,
+    "DeaggroSeconds": 6.0,
+    "ClaimReleaseSeconds": 300.0,
+    "MinRespawnMinutes": 30.0,
+    "MaxRespawnMinutes": 45.0,
+    "MinElevation": 16.0,
+    "MaxSlope": 32.0,
+    "MinBuildingDistance": 100.0,
+    "MinMonumentDistance": 140.0,
+    "MinOtherBossDistance": 400.0,
+    "MarkerRadius": 0.48,
+    "MarkerColorHex": "#FF6F00",
+    "MarkerOutlineHex": "#000000",
+    "MarkerAlpha": 0.68
+  },
+  "Skills": {
+    "BasicBiteDamage": 55.0,
+    "GlobalSkillGap": 4.5,
+    "BreathCooldown": 16.0,
+    "BreathTriggerRange": 10.0,
+    "BreathWindup": 1.5,
+    "BreathDuration": 2.0,
+    "BreathRange": 9.5,
+    "BreathHalfAngleDeg": 55.0,
+    "BreathTickDamage": 45.0,
+    "ChargeCooldown": 20.0,
+    "ChargeMinRange": 6.0,
+    "ChargeMaxRange": 22.0,
+    "ChargeWindup": 1.2,
+    "ChargeDistance": 14.0,
+    "ChargeHitRadius": 3.2,
+    "ChargeImpactDamage": 95.0,
+    "ChargeFirePatches": 3,
+    "FireballCooldown": 12.0,
+    "FireballMinRange": 14.0,
+    "FireballElevationDiff": 2.2,
+    "FireballWindup": 1.2,
+    "FireballRadius": 4.5,
+    "FireballDamage": 110.0,
+    "FirePatchDuration": 4.0,
+    "FirePatchRadius": 3.0,
+    "FirePatchDps": 25.0,
+    "EnrageHpRatio": 0.35,
+    "EnrageCooldownScale": 0.75,
+    "HeatwaveRadius": 9.0,
+    "HeatwaveDamage": 85.0,
+    "UnreachableReturnSeconds": 10.0
+  },
+  "Loot": {
+    "BackpackProtectSeconds": 1800.0,
+    "CatalystZaoId": "neural_catalyst",
+    "CatalystAmount": 3,
+    "HeartZaoId": "strong_heart",
+    "HeartAmount": 3,
+    "BonusZaoPills": [
+      "heart_rescue.q4",
+      "prozac.q4",
+      "prozac.q3",
+      "heart_rescue.q3"
+    ],
+    "BonusZaoPillAmount": 1,
+    "TeamCatCoins": 400.0,
+    "ExperienceEventKey": "animal_boss_tiger",
+    "FallbackXpPerPlayer": 800,
+    "C4Min": 4,
+    "C4Max": 8,
+    "RocketMin": 6,
+    "RocketMax": 10,
+    "HqmMin": 100,
+    "HqmMax": 160,
+    "OilCardChance": 0.45,
+    "OilCardTiers": [
+      "hard",
+      "elite"
+    ],
+    "GuaranteedWeapons": [
+      {
+        "Shortname": "lmg.m249",
+        "Weight": 45
+      },
+      {
+        "Shortname": "rifle.l96",
+        "Weight": 20
+      },
+      {
+        "Shortname": "rifle.m16a2",
+        "Weight": 20
+      },
+      {
+        "Shortname": "minigun",
+        "Weight": 15
+      }
+    ]
+  }
+}
