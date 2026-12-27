@@ -204,7 +204,14 @@
       "fluid.combiner": 20,
       "fluid.splitter": 20,
       "fluid.switch": 20,
-      "medical.honey.bandage": 100
+      "medical.honey.bandage": 100,
+      "jar.pickle": 2000,
+      "can.beans": 2000,
+      "can.tuna": 2000,
+      "chocolate": 2000,
+      "granolabar": 2000,
+      "pie.crocodile.rich": 2000,
+      "mrspice.can": 2000
     }
   }
 }
