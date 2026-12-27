@@ -25,7 +25,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "owalabuy", "2.2.1")]
+    [Info("ZaoPills", "owalabuy", "2.2.2")]
     [Description("吃枣药丸：材料采集、化学极乐合成与多种特色药品玩法")]
     public class ZaoPills : RustPlugin
     {
@@ -1543,6 +1543,8 @@ namespace Oxide.Plugins
             public HashSet<ulong> SettledCatalystCrates = new HashSet<ulong>();
             public HashSet<ulong> GuidedPlayers = new HashSet<ulong>();
             public Dictionary<ulong, CorpseSource> CorpseSources = new Dictionary<ulong, CorpseSource>();
+            public long ReloadHealthSavedAtUnix;
+            public Dictionary<ulong, float> ReloadSavedHealth = new Dictionary<ulong, float>();
         }
 
         private sealed class ActiveDrug
@@ -2111,6 +2113,7 @@ namespace Oxide.Plugins
             {
                 OnPlayerActiveInit(player);
             }
+            RestoreReloadSavedHealth();
 
             float tickSec = Mathf.Max(0.25f, config.Settings.EffectTickSeconds);
             float saveSec = Mathf.Max(5f, config.Settings.EffectSaveSeconds);
@@ -2137,6 +2140,7 @@ namespace Oxide.Plugins
             try
             {
                 SettleAllOnlineClocks();
+                SnapshotReloadSavedHealth();
                 SaveState();
             }
             catch (Exception ex)
@@ -2292,6 +2296,60 @@ namespace Oxide.Plugins
             if (state.SettledCatalystCrates == null) state.SettledCatalystCrates = new HashSet<ulong>();
             if (state.GuidedPlayers == null) state.GuidedPlayers = new HashSet<ulong>();
             if (state.CorpseSources == null) state.CorpseSources = new Dictionary<ulong, CorpseSource>();
+            if (state.ReloadSavedHealth == null) state.ReloadSavedHealth = new Dictionary<ulong, float>();
+        }
+
+        private void SnapshotReloadSavedHealth()
+        {
+            if (state == null) return;
+            EnsureStateCollections();
+            state.ReloadSavedHealth.Clear();
+            state.ReloadHealthSavedAtUnix = 0;
+            if (maxHealthOverrides.Count == 0) return;
+
+            for (int i = 0; i < BasePlayer.activePlayerList.Count; i++)
+            {
+                BasePlayer player = BasePlayer.activePlayerList[i];
+                if (player == null || player.IsNpc || !player.IsConnected || player.IsDead()) continue;
+                if (!maxHealthOverrides.ContainsKey(player.userID)) continue;
+                if (player.health > 100f)
+                {
+                    state.ReloadSavedHealth[player.userID] = player.health;
+                }
+            }
+
+            if (state.ReloadSavedHealth.Count > 0)
+            {
+                state.ReloadHealthSavedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                stateDirty = true;
+            }
+        }
+
+        private void RestoreReloadSavedHealth()
+        {
+            if (!ready || !patchesReady || state?.ReloadSavedHealth == null || state.ReloadSavedHealth.Count == 0)
+                return;
+
+            long age = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - state.ReloadHealthSavedAtUnix;
+            if (age >= 0 && age <= 30)
+            {
+                foreach (var kv in state.ReloadSavedHealth)
+                {
+                    BasePlayer player = BasePlayer.FindByID(kv.Key);
+                    if (player == null || player.IsNpc || !player.IsConnected || player.IsDead()) continue;
+                    if (!maxHealthOverrides.ContainsKey(kv.Key)) continue;
+                    float restored = Mathf.Min(kv.Value, player.MaxHealth());
+                    if (restored > player.health)
+                    {
+                        player.SetHealth(restored);
+                        player.SendNetworkUpdate();
+                    }
+                }
+            }
+
+            state.ReloadSavedHealth.Clear();
+            state.ReloadHealthSavedAtUnix = 0;
+            stateDirty = true;
         }
 
         private void ImportLegacyStateIfPresent()
