@@ -10,8 +10,8 @@ using UnityEngine;
 
 namespace Carbon.Plugins
 {
-    [Info("CatBuildSites", "CatServer", "1.0.0")]
-    [Description("Dynamic, reclaimable custom building sites (floating islands, airships, rock bunkers, sea platforms) with in-game preview and blueprint export.")]
+    [Info("CatBuildSites", "CatServer", "1.1.0")]
+    [Description("Dynamic, reclaimable custom building sites (floating islands, airships, turbine citadels, rock bunkers, sea rigs) with 9 built-in presets, preview, and in-game micro-editor.")]
     public class CatBuildSites : CarbonPlugin
     {
         private const string PermAdmin = "catbuildsites.admin";
@@ -22,7 +22,30 @@ namespace Carbon.Plugins
 
         private const string PrefabHelipad = "assets/prefabs/npc/bandit/airwolf_helipad.repairable.prefab";
         private const string PrefabRockA = "assets/bundled/prefabs/modding/admin/admin_rock_formation_a.prefab";
+        private const string PrefabRockMed = "assets/bundled/prefabs/modding/admin/admin_rock_formation_medium_a.prefab";
+        private const string PrefabCliffMed = "assets/bundled/prefabs/modding/admin/admin_cliff_med_a.prefab";
         private const string PrefabBalloon = "assets/prefabs/deployable/hot air balloon/hotairballoon.prefab";
+        private const string PrefabWindmill = "assets/prefabs/deployable/windmill/electric.windmill.small.prefab";
+        private const string PrefabLighthouse = "assets/prefabs/misc/lighthouse/lighthouse_beacon.repairable.prefab";
+        private const string PrefabSearchLight = "assets/prefabs/deployable/search light/searchlight.deployed.prefab";
+        private const string PrefabSirenOrange = "assets/prefabs/io/electric/lights/sirenlightorange.prefab";
+        private const string PrefabSirenBlue = "assets/prefabs/io/electric/lights/sirenlightblue.prefab";
+        private const string PrefabLantern = "assets/bundled/prefabs/static/lantern_on.static.prefab";
+
+        private static readonly Dictionary<string, string> EditorAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["helipad"] = PrefabHelipad,
+            ["rock"] = PrefabRockA,
+            ["rockmed"] = PrefabRockMed,
+            ["cliff"] = PrefabCliffMed,
+            ["balloon"] = PrefabBalloon,
+            ["windmill"] = PrefabWindmill,
+            ["lighthouse"] = PrefabLighthouse,
+            ["searchlight"] = PrefabSearchLight,
+            ["siren_orange"] = PrefabSirenOrange,
+            ["siren_blue"] = PrefabSirenBlue,
+            ["lantern"] = PrefabLantern
+        };
 
         private PluginConfig _config;
         private SiteDatabase _db;
@@ -113,6 +136,7 @@ namespace Carbon.Plugins
             public ulong Skin;
             public bool ForceRepaired = true;
             public bool FreezeBalloon = true;
+            public bool PoweredLight = false;
         }
 
         private class SitePreset
@@ -133,6 +157,7 @@ namespace Carbon.Plugins
             public string Prefab;
             public bool ForceRepaired;
             public bool FreezeBalloon;
+            public bool PoweredLight;
         }
 
         private class SiteInstance
@@ -172,6 +197,7 @@ namespace Carbon.Plugins
         {
             public ulong PlayerId;
             public Vector3 Origin;
+            public BaseEntity Selected;
             public List<BaseEntity> Entities = new List<BaseEntity>();
         }
 
@@ -370,6 +396,24 @@ namespace Carbon.Plugins
             return false;
         }
 
+        private object CanPickupEntity(BasePlayer player, BaseEntity entity)
+        {
+            if (_siteEntityIds.Count == 0 || entity == null || entity.net == null) return null;
+            if (!_siteEntityIds.Contains(entity.net.ID.Value)) return null;
+            return false;
+        }
+
+        private object OnWireConnect(BasePlayer player, IOEntity entity1, int inputs, IOEntity entity2, int outputs)
+        {
+            if (_siteEntityIds.Count == 0) return null;
+            if ((entity1 != null && entity1.net != null && _siteEntityIds.Contains(entity1.net.ID.Value)) ||
+                (entity2 != null && entity2.net != null && _siteEntityIds.Contains(entity2.net.ID.Value)))
+            {
+                return false;
+            }
+            return null;
+        }
+
         private void OnEntityKill(BaseNetworkable entity)
         {
             if (_siteEntityIds.Count == 0 || entity == null || entity.net == null) return;
@@ -421,17 +465,16 @@ namespace Carbon.Plugins
         {
             _presets.Clear();
             string dir = GetPresetsDir();
-            var files = Directory.GetFiles(dir, "*.json");
-            if (files.Length == 0)
+            foreach (var preset in BuildDefaultPresets())
             {
-                foreach (var preset in BuildDefaultPresets())
+                string file = Path.Combine(dir, $"{preset.Id}.json");
+                if (!File.Exists(file))
                 {
-                    string file = Path.Combine(dir, $"{preset.Id}.json");
                     File.WriteAllText(file, JsonConvert.SerializeObject(preset, Formatting.Indented));
                 }
-                files = Directory.GetFiles(dir, "*.json");
             }
 
+            var files = Directory.GetFiles(dir, "*.json");
             foreach (var file in files)
             {
                 try
@@ -455,8 +498,8 @@ namespace Carbon.Plugins
         {
             var list = new List<SitePreset>();
 
-            // 1. sky_rock_island: 2x2 intact helipads (35m x 40m = 11x13 foundations) + 5 inverted sealed rock belly
-            var skyIsland = new SitePreset
+            // 1. sky_rock_island (35x40m): 2x2 intact helipads + 5 inverted sealed rocks + 4 angled underside windmills + 4 orange beacons
+            var p1 = new SitePreset
             {
                 Id = "sky_rock_island",
                 DisplayName = "巨型浮空岩台空岛 (35×40m)",
@@ -465,21 +508,27 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0f,
                 BeaconSkinId = _config.BeaconSkinBase + 1
             };
-            // 2x2 flush intact helipad deck (TopY = -0.24, zero gap)
-            skyIsland.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            skyIsland.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            skyIsland.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 9.85f, 0f, 0f, 0f));
-            skyIsland.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 9.85f, 0f, 0f, 0f));
-            // 5 inverted closed rock formations sealing 100% of underside safely below deck (-0.81 < -0.24)
-            skyIsland.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, -9.5f, 180f, 0f, 0f));
-            skyIsland.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, -9.5f, 180f, 90f, 0f));
-            skyIsland.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, 9.5f, 180f, 270f, 0f));
-            skyIsland.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, 9.5f, 180f, 180f, 0f));
-            skyIsland.Parts.Add(MakePart(PrefabRockA, 0f, -5.0f, 0f, 180f, 45f, 0f));
-            list.Add(skyIsland);
+            p1.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, -9.85f, 0f, 0f, 0f));
+            p1.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, -9.85f, 0f, 0f, 0f));
+            p1.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 9.85f, 0f, 0f, 0f));
+            p1.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 9.85f, 0f, 0f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, -9.5f, 180f, 0f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, -9.5f, 180f, 90f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, 9.5f, 180f, 270f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, 9.5f, 180f, 180f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, 0f, -5.2f, 0f, 180f, 45f, 0f));
+            p1.Parts.Add(MakePart(PrefabWindmill, -14.5f, -3.2f, -16.5f, 145f, 225f, 0f));
+            p1.Parts.Add(MakePart(PrefabWindmill, 14.5f, -3.2f, -16.5f, 145f, 135f, 0f));
+            p1.Parts.Add(MakePart(PrefabWindmill, -14.5f, -3.2f, 16.5f, 145f, 315f, 0f));
+            p1.Parts.Add(MakePart(PrefabWindmill, 14.5f, -3.2f, 16.5f, 145f, 45f, 0f));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -2.8f, -19.2f, 180f, 0f, 0f, poweredLight: true));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -2.8f, -19.2f, 180f, 0f, 0f, poweredLight: true));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -2.8f, 19.2f, 180f, 0f, 0f, poweredLight: true));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -2.8f, 19.2f, 180f, 0f, 0f, poweredLight: true));
+            list.Add(p1);
 
-            // 2. sky_airship: 2x1 intact helipads (35m x 20m = 11x6 foundations) + 3 frozen balloons
-            var airship = new SitePreset
+            // 2. sky_airship (35x20m): 2x1 intact helipads + 3 frozen balloons + 4 underside turbines + 2 searchlights + 4 beacons
+            var p2 = new SitePreset
             {
                 Id = "sky_airship",
                 DisplayName = "天空航母飞艇 (35×20m)",
@@ -488,62 +537,185 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0f,
                 BeaconSkinId = _config.BeaconSkinBase + 2
             };
-            // Top razor-flat build deck (2 intact helipads side-by-side along X)
-            airship.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 0f, 0f, 0f, 0f));
-            airship.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 0f, 0f, 0f, 0f));
-            // Triple giant frozen inflated balloons hovering at Y=+13.5 (4+ stories clear build headroom!)
-            airship.Parts.Add(MakePart(PrefabBalloon, -11.0f, 13.5f, 0f, 0f, 0f, 0f));
-            airship.Parts.Add(MakePart(PrefabBalloon, 0.0f, 13.5f, 0f, 0f, 90f, 0f));
-            airship.Parts.Add(MakePart(PrefabBalloon, 11.0f, 13.5f, 0f, 0f, 180f, 0f));
-            list.Add(airship);
+            p2.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 0f, 0f, 0f, 0f));
+            p2.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 0f, 0f, 0f, 0f));
+            p2.Parts.Add(MakePart(PrefabBalloon, -11.0f, 13.5f, 0f, 0f, 0f, 0f));
+            p2.Parts.Add(MakePart(PrefabBalloon, 0f, 13.5f, 0f, 0f, 90f, 0f));
+            p2.Parts.Add(MakePart(PrefabBalloon, 11.0f, 13.5f, 0f, 0f, 180f, 0f));
+            p2.Parts.Add(MakePart(PrefabWindmill, -9.0f, -1.2f, 0f, 180f, 0f, 0f));
+            p2.Parts.Add(MakePart(PrefabWindmill, 9.0f, -1.2f, 0f, 180f, 180f, 0f));
+            p2.Parts.Add(MakePart(PrefabWindmill, 0f, -1.6f, -9.2f, 135f, 180f, 0f));
+            p2.Parts.Add(MakePart(PrefabWindmill, 0f, -1.6f, 9.2f, 135f, 0f, 0f));
+            p2.Parts.Add(MakePart(PrefabSearchLight, -15.5f, -2.6f, 0f, 180f, 270f, 0f, poweredLight: true));
+            p2.Parts.Add(MakePart(PrefabSearchLight, 15.5f, -2.6f, 0f, 180f, 90f, 0f, poweredLight: true));
+            p2.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -2.5f, -9.5f, 180f, 0f, 0f, poweredLight: true));
+            p2.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -2.5f, -9.5f, 180f, 0f, 0f, poweredLight: true));
+            p2.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -2.5f, 9.5f, 180f, 0f, 0f, poweredLight: true));
+            p2.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -2.5f, 9.5f, 180f, 0f, 0f, poweredLight: true));
+            list.Add(p2);
 
-            // 3. ground_rock_bunker: 2x1 intact helipads (35m x 20m) + natural rock cavern shell (3 sides + high arch roof, zero scientists!)
-            var bunker = new SitePreset
+            // 3. sky_turbine_citadel (35x40m): Helicarrier-style 2x2 deck + 4 giant vertical inverted turbines + center lighthouse reactor core + lights
+            var p3 = new SitePreset
             {
-                Id = "ground_rock_bunker",
-                DisplayName = "巨岩掩体地堡 (35×20m)",
-                Category = "ground",
+                Id = "sky_turbine_citadel",
+                DisplayName = "浮空涡轮堡垒 (35×40m)",
+                Category = "sky",
                 FootprintRadius = 26f,
-                DefaultAltitudeOffset = 0.6f,
+                DefaultAltitudeOffset = 0f,
                 BeaconSkinId = _config.BeaconSkinBase + 3
             };
-            // Flat buildable cavern floor
-            bunker.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 0f, 0f, 0f, 0f));
-            bunker.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 0f, 0f, 0f, 0f));
-            // Left, Right & Back massive rock cavern walls (kept cleanly outside 30m x 17m clear interior)
-            bunker.Parts.Add(MakePart(PrefabRockA, -25.0f, -2.0f, 1.0f, 0f, 90f, 0f));
-            bunker.Parts.Add(MakePart(PrefabRockA, 25.0f, -2.0f, 1.0f, 0f, 270f, 0f));
-            bunker.Parts.Add(MakePart(PrefabRockA, -9.5f, -2.0f, 20.5f, 0f, 0f, 0f));
-            bunker.Parts.Add(MakePart(PrefabRockA, 9.5f, -2.0f, 20.5f, 0f, 180f, 0f));
-            // High arched rock cavern ceiling (bottom at ~Y=+9.0m -> 3 full stories clear indoor height!)
-            bunker.Parts.Add(MakePart(PrefabRockA, -9.0f, 11.0f, 3.0f, 0f, 30f, 0f));
-            bunker.Parts.Add(MakePart(PrefabRockA, 9.0f, 11.0f, 3.0f, 0f, 210f, 0f));
-            list.Add(bunker);
+            p3.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, -9.85f, 0f, 0f, 0f));
+            p3.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, -9.85f, 0f, 0f, 0f));
+            p3.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 9.85f, 0f, 0f, 0f));
+            p3.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 9.85f, 0f, 0f, 0f));
+            p3.Parts.Add(MakePart(PrefabWindmill, -10.0f, -1.2f, -11.0f, 180f, 0f, 0f));
+            p3.Parts.Add(MakePart(PrefabWindmill, 10.0f, -1.2f, -11.0f, 180f, 90f, 0f));
+            p3.Parts.Add(MakePart(PrefabWindmill, -10.0f, -1.2f, 11.0f, 180f, 270f, 0f));
+            p3.Parts.Add(MakePart(PrefabWindmill, 10.0f, -1.2f, 11.0f, 180f, 180f, 0f));
+            p3.Parts.Add(MakePart(PrefabLighthouse, 0f, -6.2f, 0f, 180f, 0f, 0f));
+            p3.Parts.Add(MakePart(PrefabSearchLight, -16.0f, -2.8f, -18.5f, 180f, 225f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSearchLight, 16.0f, -2.8f, -18.5f, 180f, 135f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSearchLight, -16.0f, -2.8f, 18.5f, 180f, 315f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSearchLight, 16.0f, -2.8f, 18.5f, 180f, 45f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSirenBlue, -16.8f, -2.5f, 0f, 180f, 0f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSirenBlue, 16.8f, -2.5f, 0f, 180f, 0f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSirenBlue, 0f, -2.5f, -19.2f, 180f, 0f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSirenBlue, 0f, -2.5f, 19.2f, 180f, 0f, 0f, poweredLight: true));
+            list.Add(p3);
 
-            // 4. sea_island: 2x2 intact helipads (35m x 40m = 11x13 foundations) raised above ocean + 4 reef rock bases
-            var sea = new SitePreset
+            // 4. sky_rock_mini (18x20m): Compact solo floating rock island + 2 underside thrusters
+            var p4 = new SitePreset
+            {
+                Id = "sky_rock_mini",
+                DisplayName = "独狼精致浮空岛 (18×20m)",
+                Category = "sky",
+                FootprintRadius = 16f,
+                DefaultAltitudeOffset = 0f,
+                BeaconSkinId = _config.BeaconSkinBase + 4
+            };
+            p4.Parts.Add(MakePart(PrefabHelipad, 0f, 0f, 0f, 0f, 0f, 0f));
+            p4.Parts.Add(MakePart(PrefabRockA, 0f, -2.6f, -1.5f, 180f, 0f, 0f));
+            p4.Parts.Add(MakePart(PrefabRockA, 0f, -2.6f, 1.5f, 180f, 180f, 0f));
+            p4.Parts.Add(MakePart(PrefabWindmill, -8.2f, -3.0f, 0f, 145f, 270f, 0f));
+            p4.Parts.Add(MakePart(PrefabWindmill, 8.2f, -3.0f, 0f, 145f, 90f, 0f));
+            p4.Parts.Add(MakePart(PrefabSirenOrange, -8.2f, -2.6f, -9.2f, 180f, 0f, 0f, poweredLight: true));
+            p4.Parts.Add(MakePart(PrefabSirenOrange, 8.2f, -2.6f, 9.2f, 180f, 0f, 0f, poweredLight: true));
+            list.Add(p4);
+
+            // 5. sea_island (35x40m): 2x2 raised ocean plateau + 4 submerged rock reefs + 4 beacons
+            var p5 = new SitePreset
             {
                 Id = "sea_island",
                 DisplayName = "海上超级浮岛 (35×40m)",
                 Category = "sea",
                 FootprintRadius = 26f,
                 DefaultAltitudeOffset = 0f,
-                BeaconSkinId = _config.BeaconSkinBase + 4
+                BeaconSkinId = _config.BeaconSkinBase + 5
             };
-            sea.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            sea.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            sea.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 9.85f, 0f, 0f, 0f));
-            sea.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 9.85f, 0f, 0f, 0f));
-            sea.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, -9.5f, 180f, 0f, 0f));
-            sea.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, -9.5f, 180f, 90f, 0f));
-            sea.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, 9.5f, 180f, 270f, 0f));
-            sea.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, 9.5f, 180f, 180f, 0f));
-            list.Add(sea);
+            p5.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, -9.85f, 0f, 0f, 0f));
+            p5.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, -9.85f, 0f, 0f, 0f));
+            p5.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 9.85f, 0f, 0f, 0f));
+            p5.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 9.85f, 0f, 0f, 0f));
+            p5.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, -9.5f, 180f, 0f, 0f));
+            p5.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, -9.5f, 180f, 90f, 0f));
+            p5.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, 9.5f, 180f, 270f, 0f));
+            p5.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, 9.5f, 180f, 180f, 0f));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -1.8f, -19.2f, 0f, 0f, 0f, poweredLight: true));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -1.8f, -19.2f, 0f, 0f, 0f, poweredLight: true));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -1.8f, 19.2f, 0f, 0f, 0f, poweredLight: true));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -1.8f, 19.2f, 0f, 0f, 0f, poweredLight: true));
+            list.Add(p5);
+
+            // 6. sea_turbine_rig (35x20m): Offshore wind platform + flanking reefs + 2 outer windmills + corner lighthouse beacon
+            var p6 = new SitePreset
+            {
+                Id = "sea_turbine_rig",
+                DisplayName = "海上风电钻井台 (35×20m)",
+                Category = "sea",
+                FootprintRadius = 26f,
+                DefaultAltitudeOffset = 0.5f,
+                BeaconSkinId = _config.BeaconSkinBase + 6
+            };
+            p6.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 0f, 0f, 0f, 0f));
+            p6.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 0f, 0f, 0f, 0f));
+            p6.Parts.Add(MakePart(PrefabRockA, -9.0f, -2.6f, 0f, 180f, 0f, 0f));
+            p6.Parts.Add(MakePart(PrefabRockA, 9.0f, -2.6f, 0f, 180f, 180f, 0f));
+            p6.Parts.Add(MakePart(PrefabRockA, -19.0f, -4.5f, 5.0f, 180f, 90f, 0f));
+            p6.Parts.Add(MakePart(PrefabWindmill, -21.4f, -3.0f, 6.5f, 0f, 0f, 0f));
+            p6.Parts.Add(MakePart(PrefabRockA, 19.0f, -4.5f, 5.0f, 180f, 270f, 0f));
+            p6.Parts.Add(MakePart(PrefabWindmill, 21.4f, -3.0f, 6.5f, 0f, 180f, 0f));
+            p6.Parts.Add(MakePart(PrefabLighthouse, 18.4f, 1.2f, -10.5f, 0f, 0f, 0f));
+            p6.Parts.Add(MakePart(PrefabSearchLight, -16.0f, -2.4f, -9.2f, 180f, 180f, 0f, poweredLight: true));
+            p6.Parts.Add(MakePart(PrefabSearchLight, 16.0f, -2.4f, -9.2f, 180f, 180f, 0f, poweredLight: true));
+            list.Add(p6);
+
+            // 7. sea_mini_atoll (18x20m): Compact solo ocean reef island
+            var p7 = new SitePreset
+            {
+                Id = "sea_mini_atoll",
+                DisplayName = "独狼海上礁台 (18×20m)",
+                Category = "sea",
+                FootprintRadius = 16f,
+                DefaultAltitudeOffset = 0f,
+                BeaconSkinId = _config.BeaconSkinBase + 7
+            };
+            p7.Parts.Add(MakePart(PrefabHelipad, 0f, 0f, 0f, 0f, 0f, 0f));
+            p7.Parts.Add(MakePart(PrefabRockA, 0f, -2.6f, -1.0f, 180f, 0f, 0f));
+            p7.Parts.Add(MakePart(PrefabRockA, 0f, -2.6f, 1.0f, 180f, 180f, 0f));
+            p7.Parts.Add(MakePart(PrefabSirenOrange, -8.2f, -1.8f, -9.2f, 0f, 0f, 0f, poweredLight: true));
+            p7.Parts.Add(MakePart(PrefabSirenOrange, 8.2f, -1.8f, -9.2f, 0f, 0f, 0f, poweredLight: true));
+            list.Add(p7);
+
+            // 8. ground_rock_bunker (35x20m): Flat cavern floor + interlocking natural rock mountain cavern (zero scientists!)
+            var p8 = new SitePreset
+            {
+                Id = "ground_rock_bunker",
+                DisplayName = "巨岩掩体地堡 (35×20m)",
+                Category = "ground",
+                FootprintRadius = 26f,
+                DefaultAltitudeOffset = 0.6f,
+                BeaconSkinId = _config.BeaconSkinBase + 8
+            };
+            p8.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 0f, 0f, 0f, 0f));
+            p8.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 0f, 0f, 0f, 0f));
+            p8.Parts.Add(MakePart(PrefabRockA, -25.5f, -2.0f, 1.0f, 0f, 90f, 0f));
+            p8.Parts.Add(MakePart(PrefabRockA, 25.5f, -2.0f, 1.0f, 0f, 270f, 0f));
+            p8.Parts.Add(MakePart(PrefabRockA, -9.5f, -2.0f, 19.8f, 0f, 0f, 0f));
+            p8.Parts.Add(MakePart(PrefabRockA, 9.5f, -2.0f, 19.8f, 0f, 180f, 0f));
+            p8.Parts.Add(MakePart(PrefabRockA, -9.0f, 11.0f, 5.5f, 0f, 30f, 0f));
+            p8.Parts.Add(MakePart(PrefabRockA, 9.0f, 11.0f, 5.5f, 0f, 210f, 0f));
+            p8.Parts.Add(MakePart(PrefabSirenOrange, -8.0f, 8.8f, -9.5f, 180f, 0f, 0f, poweredLight: true));
+            p8.Parts.Add(MakePart(PrefabSirenOrange, 8.0f, 8.8f, -9.5f, 180f, 0f, 0f, poweredLight: true));
+            list.Add(p8);
+
+            // 9. ground_mesa_fortress (35x40m): Elevated flat highland mesa plateau (+7.5m) with interlocking natural rock cliff skirt
+            var p9 = new SitePreset
+            {
+                Id = "ground_mesa_fortress",
+                DisplayName = "拔地高台平层 (35×40m)",
+                Category = "ground",
+                FootprintRadius = 28f,
+                DefaultAltitudeOffset = 7.5f,
+                BeaconSkinId = _config.BeaconSkinBase + 9
+            };
+            p9.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, -9.85f, 0f, 0f, 0f));
+            p9.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, -9.85f, 0f, 0f, 0f));
+            p9.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 9.85f, 0f, 0f, 0f));
+            p9.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 9.85f, 0f, 0f, 0f));
+            p9.Parts.Add(MakePart(PrefabRockA, -9.5f, -2.6f, -10.5f, 180f, 0f, 0f));
+            p9.Parts.Add(MakePart(PrefabRockA, 9.5f, -2.6f, -10.5f, 180f, 90f, 0f));
+            p9.Parts.Add(MakePart(PrefabRockA, -9.5f, -2.6f, 10.5f, 180f, 270f, 0f));
+            p9.Parts.Add(MakePart(PrefabRockA, 9.5f, -2.6f, 10.5f, 180f, 180f, 0f));
+            p9.Parts.Add(MakePart(PrefabRockA, -12.0f, -15.5f, 0f, 0f, 45f, 0f));
+            p9.Parts.Add(MakePart(PrefabRockA, 12.0f, -15.5f, 0f, 0f, 225f, 0f));
+            p9.Parts.Add(MakePart(PrefabRockA, 0f, -15.5f, 13.0f, 0f, 135f, 0f));
+            p9.Parts.Add(MakePart(PrefabRockA, 0f, -15.5f, -13.0f, 0f, 315f, 0f));
+            list.Add(p9);
 
             return list;
         }
 
-        private static PresetPart MakePart(string prefab, float x, float y, float z, float rx, float ry, float rz)
+        private static PresetPart MakePart(string prefab, float x, float y, float z, float rx, float ry, float rz, bool poweredLight = false)
         {
             return new PresetPart
             {
@@ -553,7 +725,8 @@ namespace Carbon.Plugins
                 Grade = -1,
                 Skin = 0,
                 ForceRepaired = true,
-                FreezeBalloon = true
+                FreezeBalloon = true,
+                PoweredLight = poweredLight
             };
         }
 
@@ -656,7 +829,7 @@ namespace Carbon.Plugins
                         continue;
                     }
 
-                    StabilizeEntity(ent, rec.ForceRepaired, rec.FreezeBalloon);
+                    StabilizeEntity(ent, rec.ForceRepaired, rec.FreezeBalloon, rec.PoweredLight);
                     _siteEntityIds.Add(rec.NetId);
                     _entityToSiteId[rec.NetId] = site.SiteId;
                     keptEntities++;
@@ -677,9 +850,19 @@ namespace Carbon.Plugins
                 Puts($"Rebound and stabilized {keptSites} saved build site(s) ({keptEntities} entities).");
         }
 
-        private static void StabilizeEntity(BaseEntity ent, bool forceRepaired, bool freezeBalloon)
+        private static void StabilizeEntity(BaseEntity ent, bool forceRepaired, bool freezeBalloon, bool poweredLight = false)
         {
             if (ent == null || ent.IsDestroyed) return;
+
+            if (ent is ElectricWindmill wm)
+            {
+                // Keep wind blade spinning alive; stop decay & lock full health
+                wm.CancelInvoke("DecayTick");
+                wm.SetHealth(wm.MaxHealth());
+                wm.SetFlag(BaseEntity.Flags.Reserved8, true);
+                wm.SendNetworkUpdateImmediate();
+                return;
+            }
 
             ent.CancelInvoke();
 
@@ -708,6 +891,25 @@ namespace Carbon.Plugins
                 hab.CancelInvoke(hab.UpdateIsGrounded);
                 hab.enabled = false;
                 hab.SendNetworkUpdateImmediate();
+            }
+            else if (ent is SearchLight sl)
+            {
+                sl.needsBuildingPrivilegeToUse = true;
+                sl.SetFlag(BaseEntity.Flags.Locked, true);
+                if (poweredLight)
+                {
+                    sl.SetFlag(BaseEntity.Flags.Reserved8, true);
+                    sl.SetFlag(BaseEntity.Flags.On, true);
+                }
+                sl.SetHealth(sl.MaxHealth());
+                sl.SendNetworkUpdateImmediate();
+            }
+            else if (ent is IOEntity io && poweredLight)
+            {
+                io.SetFlag(BaseEntity.Flags.Reserved8, true);
+                io.SetFlag(BaseEntity.Flags.On, true);
+                io.SetHealth(io.MaxHealth());
+                io.SendNetworkUpdateImmediate();
             }
             else if (ent is BuildingBlock bb)
             {
@@ -875,7 +1077,7 @@ namespace Carbon.Plugins
                     ent.Spawn();
                 }
 
-                StabilizeEntity(ent, part.ForceRepaired, part.FreezeBalloon);
+                StabilizeEntity(ent, part.ForceRepaired, part.FreezeBalloon, part.PoweredLight);
 
                 ulong netId = ent.net.ID.Value;
                 _siteEntityIds.Add(netId);
@@ -885,7 +1087,8 @@ namespace Carbon.Plugins
                     NetId = netId,
                     Prefab = ent.PrefabName,
                     ForceRepaired = part.ForceRepaired,
-                    FreezeBalloon = part.FreezeBalloon
+                    FreezeBalloon = part.FreezeBalloon,
+                    PoweredLight = part.PoweredLight
                 });
             }
 
@@ -1323,6 +1526,70 @@ namespace Carbon.Plugins
                     return;
                 }
 
+                case "add":
+                {
+                    if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+                    if (args.Length < 2 || !EditorAliases.TryGetValue(args[1], out string prefabPath))
+                    {
+                        player.ChatMessage($"<color=#ffd166>[编辑器]</color> 可用零件: <color=#90e0ef>{string.Join(", ", EditorAliases.Keys)}</color>\n用法: /site add <零件名>");
+                        return;
+                    }
+                    EditorAddPart(player, prefabPath);
+                    return;
+                }
+
+                case "pick":
+                {
+                    if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+                    EditorPickTarget(player);
+                    return;
+                }
+
+                case "nudge":
+                {
+                    if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+                    float dx = args.Length > 1 && float.TryParse(args[1], out float vx) ? vx : 0f;
+                    float dy = args.Length > 2 && float.TryParse(args[2], out float vy) ? vy : 0f;
+                    float dz = args.Length > 3 && float.TryParse(args[3], out float vz) ? vz : 0f;
+                    EditorNudge(player, new Vector3(dx, dy, dz));
+                    return;
+                }
+
+                case "spin":
+                {
+                    if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+                    float rx = args.Length > 1 && float.TryParse(args[1], out float vx) ? vx : 0f;
+                    float ry = args.Length > 2 && float.TryParse(args[2], out float vy) ? vy : 0f;
+                    float rz = args.Length > 3 && float.TryParse(args[3], out float vz) ? vz : 0f;
+                    EditorSpin(player, new Vector3(rx, ry, rz));
+                    return;
+                }
+
+                case "clone":
+                {
+                    if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+                    float dx = args.Length > 1 && float.TryParse(args[1], out float vx) ? vx : 0f;
+                    float dy = args.Length > 2 && float.TryParse(args[2], out float vy) ? vy : 0f;
+                    float dz = args.Length > 3 && float.TryParse(args[3], out float vz) ? vz : 0f;
+                    EditorClone(player, new Vector3(dx, dy, dz));
+                    return;
+                }
+
+                case "del":
+                {
+                    if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+                    EditorDelete(player);
+                    return;
+                }
+
+                case "editclear":
+                {
+                    if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+                    ClearEditorSession(player.userID);
+                    player.ChatMessage("<color=#7bf1a8>[编辑器]</color> 已清空本次编辑摆放的临时零件。");
+                    return;
+                }
+
                 case "export":
                 {
                     if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
@@ -1517,13 +1784,16 @@ namespace Carbon.Plugins
                 foreach (var ent in found)
                 {
                     if (ent == null || ent.IsDestroyed || ent is BasePlayer || ent is BaseNpc) continue;
-                    // Capture admin rocks, helipads, balloons, building blocks, static props
-                    bool keep = ent is RepairableStructure || ent is HotAirBalloon || ent is BuildingBlock ||
-                                ent.PrefabName.Contains("/modding/admin/") || ent.PrefabName.Contains("/static/");
+                    // Capture admin rocks, helipads, balloons, windmills, lighthouses, lights, building blocks, static props
+                    bool keep = ent is RepairableStructure || ent is HotAirBalloon || ent is ElectricWindmill ||
+                                ent is SearchLight || ent is BuildingBlock ||
+                                ent.PrefabName.Contains("/modding/admin/") || ent.PrefabName.Contains("/static/") ||
+                                ent.PrefabName.Contains("sirenlight");
                     if (!keep) continue;
 
                     Vector3 relPos = ent.transform.position - origin;
                     Vector3 relRot = ent.transform.rotation.eulerAngles;
+                    bool isPoweredLight = ent is SearchLight || ent.PrefabName.Contains("sirenlight");
                     parts.Add(new PresetPart
                     {
                         Prefab = ent.PrefabName,
@@ -1532,7 +1802,8 @@ namespace Carbon.Plugins
                         Grade = ent is BuildingBlock bb ? (int)bb.grade : -1,
                         Skin = ent.skinID,
                         ForceRepaired = ent is RepairableStructure,
-                        FreezeBalloon = ent is HotAirBalloon
+                        FreezeBalloon = ent is HotAirBalloon,
+                        PoweredLight = isPoweredLight
                     });
                 }
             }
@@ -1563,6 +1834,116 @@ namespace Carbon.Plugins
             player.ChatMessage($"<color=#7bf1a8>[蓝图导出]</color> 已保存预设 <color=#ffd166>{presetId}</color>（共 {parts.Count} 个零件）-> <color=#90e0ef>{presetId}.json</color>！");
         }
 
+        private EditorSession GetOrCreateEditor(BasePlayer player)
+        {
+            if (!_editors.TryGetValue(player.userID, out var ed))
+            {
+                ed = new EditorSession { PlayerId = player.userID, Origin = player.transform.position };
+                _editors[player.userID] = ed;
+            }
+            return ed;
+        }
+
+        private BaseEntity ResolveEditorTarget(BasePlayer player)
+        {
+            if (Physics.Raycast(player.eyes.HeadRay(), out RaycastHit hit, 80f))
+            {
+                var ent = hit.GetEntity();
+                if (ent != null && !ent.IsDestroyed && !(ent is BasePlayer))
+                    return ent;
+            }
+            if (_editors.TryGetValue(player.userID, out var ed) && ed.Selected != null && !ed.Selected.IsDestroyed)
+                return ed.Selected;
+            return null;
+        }
+
+        private void EditorAddPart(BasePlayer player, string prefabPath)
+        {
+            Vector3 pos = player.eyes.position + player.eyes.BodyForward() * 14f;
+            if (Physics.Raycast(player.eyes.HeadRay(), out RaycastHit hit, 40f))
+                pos = hit.point;
+            var ent = GameManager.server.CreateEntity(prefabPath, pos, Quaternion.Euler(0f, Mathf.Round(player.eyes.rotation.eulerAngles.y / 15f) * 15f, 0f));
+            if (ent == null) { player.ChatMessage("<color=#ff6b6b>[编辑器]</color> 生成零件失败。"); return; }
+            ent.enableSaving = false;
+            ent.Spawn();
+            bool powered = ent is SearchLight || prefabPath.Contains("sirenlight");
+            StabilizeEntity(ent, forceRepaired: true, freezeBalloon: true, poweredLight: powered);
+            var ed = GetOrCreateEditor(player);
+            ed.Entities.Add(ent);
+            ed.Selected = ent;
+            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已生成并选中 <color=#ffd166>{ent.ShortPrefabName}</color> @ {FormatPos(pos)}。可用 /site nudge / spin / clone / del 微调。");
+        }
+
+        private void EditorPickTarget(BasePlayer player)
+        {
+            var target = ResolveEditorTarget(player);
+            if (target == null) { player.ChatMessage("<color=#ffd166>[编辑器]</color> 准星未命中任何零件。"); return; }
+            var ed = GetOrCreateEditor(player);
+            ed.Selected = target;
+            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已选中 <color=#ffd166>{target.ShortPrefabName}</color> @ {FormatPos(target.transform.position)} | Rot {target.transform.rotation.eulerAngles:F0}。");
+        }
+
+        private void EditorNudge(BasePlayer player, Vector3 delta)
+        {
+            var target = ResolveEditorTarget(player);
+            if (target == null) { player.ChatMessage("<color=#ffd166>[编辑器]</color> 请先 /site pick 或准星对准零件。"); return; }
+            target.transform.position += delta;
+            target.SendNetworkUpdateImmediate();
+            GetOrCreateEditor(player).Selected = target;
+            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已移动 <color=#ffd166>{target.ShortPrefabName}</color> -> {FormatPos(target.transform.position)}");
+        }
+
+        private void EditorSpin(BasePlayer player, Vector3 deltaEuler)
+        {
+            var target = ResolveEditorTarget(player);
+            if (target == null) { player.ChatMessage("<color=#ffd166>[编辑器]</color> 请先 /site pick 或准星对准零件。"); return; }
+            target.transform.rotation = Quaternion.Euler(target.transform.rotation.eulerAngles + deltaEuler);
+            target.SendNetworkUpdateImmediate();
+            GetOrCreateEditor(player).Selected = target;
+            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已旋转 <color=#ffd166>{target.ShortPrefabName}</color> -> {target.transform.rotation.eulerAngles:F0}");
+        }
+
+        private void EditorClone(BasePlayer player, Vector3 offset)
+        {
+            var target = ResolveEditorTarget(player);
+            if (target == null) { player.ChatMessage("<color=#ffd166>[编辑器]</color> 请先 /site pick 或准星对准零件。"); return; }
+            Vector3 pos = target.transform.position + (offset == Vector3.zero ? new Vector3(4f, 0f, 0f) : offset);
+            var clone = GameManager.server.CreateEntity(target.PrefabName, pos, target.transform.rotation);
+            if (clone == null) { player.ChatMessage("<color=#ff6b6b>[编辑器]</color> 复制失败。"); return; }
+            clone.enableSaving = false;
+            clone.skinID = target.skinID;
+            if (clone is BuildingBlock bb && target is BuildingBlock srcBb)
+            {
+                bb.grounded = true;
+                bb.Spawn();
+                bb.ChangeGradeAndSkin(srcBb.grade, srcBb.skinID, false, true);
+            }
+            else
+            {
+                clone.Spawn();
+            }
+            bool powered = clone is SearchLight || clone.PrefabName.Contains("sirenlight");
+            StabilizeEntity(clone, forceRepaired: true, freezeBalloon: true, poweredLight: powered);
+            var ed = GetOrCreateEditor(player);
+            ed.Entities.Add(clone);
+            ed.Selected = clone;
+            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已复制 <color=#ffd166>{clone.ShortPrefabName}</color> -> {FormatPos(pos)}。");
+        }
+
+        private void EditorDelete(BasePlayer player)
+        {
+            var target = ResolveEditorTarget(player);
+            if (target == null) { player.ChatMessage("<color=#ffd166>[编辑器]</color> 未选中任何零件。"); return; }
+            string name = target.ShortPrefabName;
+            if (_editors.TryGetValue(player.userID, out var ed))
+            {
+                ed.Entities.Remove(target);
+                if (ed.Selected == target) ed.Selected = null;
+            }
+            target.Kill();
+            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已删除零件 <color=#ffd166>{name}</color>。");
+        }
+
         private void ClearEditorSession(ulong uid)
         {
             if (!_editors.TryGetValue(uid, out var ed)) return;
@@ -1590,7 +1971,8 @@ namespace Carbon.Plugins
                 sb.Add("• <color=#ffd166>/site up</color> — 快捷传送到你的空中场地");
             if (IsAdmin(player))
             {
-                sb.Add("<color=#90e0ef>[管理员]</color> /spawnsite <预设> | /killsite | /killallsites | /givesite <预设> [玩家] | /site export <新预设名>");
+                sb.Add("<color=#90e0ef>[管理员]</color> /spawnsite <预设> | /killsite | /killallsites | /givesite <预设> [玩家]");
+                sb.Add("<color=#90e0ef>[编辑器]</color> /site add <零件> | pick | nudge x y z | spin rx ry rz | clone [x y z] | del | editclear | export <新预设名>");
             }
             player.ChatMessage(string.Join("\n", sb));
         }

@@ -6,32 +6,37 @@
 
 - 插件源码：[CatBuildSites.cs](file:///home/owalabuy/awa/rustserver/src/plugins/CatBuildSites.cs)
 - 配置模板：[CatBuildSites.json](file:///home/owalabuy/awa/rustserver/config-templates/cat-build-sites/CatBuildSites.json)
-- 预设目录：`carbon/data/CatBuildSites/presets/*.json`（首次加载自动生成 4 套默认预设，支持服主自由增删改与跨服共享）
-- 存档数据：`carbon/data/CatBuildSites/sites.json`（按 `WipeId` / `World.Seed` / `World.Size` 自动换档隔离）
+- 预设目录：`carbon/data/CatBuildSites/presets/*.json`（首次加载自动补齐 9 套默认预设，不覆盖服主自定义修改，支持跨服共享）
+- 存档数据：`carbon/data/CatBuildSites/sites.json`（按 `WipeId` / `World.Seed` / `World.Size` 自动换档隔离，具备存档三态硬写锁防覆盖保护）
 
-## 默认 4 套零杂物预设
+## 默认 9 套零遮挡预设
 
-所有默认预设均采用已修复完好态 `airwolf_helipad.repairable`（`ForceRepairedState(true)`）与全封闭 `admin_rock_formation_a` / 锁死物理满气 `HotAirBalloon` 拼接，无树、无杂物、无防建冲突，建基甲板 100% 净空。
+所有默认预设均采用已修复完好态 `airwolf_helipad.repairable`（`ForceRepairedState(true)`）作为纯平建基面，所有风力发电机、灯塔核心、探照灯、航标灯与群岩装饰均隐藏在岛底或外缘下方，经三维碰撞检测保证顶面 0 凸出、100% 净空可建，且风车/灯光不可被玩家拾取或乱接线。
 
-| 预设 ID | 名称 | 类型 | 建基面积 | 结构构成 |
+| 预设 ID | 名称 | 类型 | 建基面积 | 结构与底部装饰 |
 | --- | --- | --- | --- | --- |
-| `sky_rock_island` | 巨型浮空岩台空岛 | `sky` | `35×40m`（约 `11×13` 地基） | 2×2 完好停机坪甲板 + 5 块倒扣大岩石严密封底 |
-| `sky_airship` | 天空航母飞艇 | `sky` | `35×20m`（约 `11×6` 地基） | 2×1 完好停机坪主甲板 + 3 颗锁死满气大热气球（预留 13.5m 净空） |
-| `ground_rock_bunker` | 巨岩掩体地堡 | `ground` | `35×20m`（约 `11×6` 地基） | 2×1 完好停机坪平底 + 三面与高拱顶大岩石自然山洞包裹（正面敞开，无科学家） |
-| `sea_island` | 海上超级浮岛 | `sea` | `35×40m`（约 `11×13` 地基） | 2×2 完好停机坪抬高防浪甲板 + 4 块倒扣岩石礁座 |
+| `sky_rock_island` | 巨型浮空岩台空岛 | `sky` | `35×40m`（约 `11×13` 地基） | 2×2 完好停机坪 + 5 块倒扣大岩石封底 + 岛底四角 4 台斜挂旋转风车涡轮 + 4 盏橘色航标灯 |
+| `sky_airship` | 天空航母飞艇 | `sky` | `35×20m`（约 `11×6` 地基） | 2×1 完好停机坪主甲板 + 上方 3 颗锁死满气热气球（预留 13.5m 净空）+ 船底双垂直风车与双侧推风车 + 探照灯与航标灯 |
+| `sky_turbine_citadel` | 浮空涡轮堡垒 | `sky` | `35×40m`（约 `11×13` 地基） | 2×2 科幻风大广场 + 底面 4 台垂直倒挂巨型风车阵列 + 中心倒挂灯塔能量核心 + 4 盏探照灯与蓝色航标灯 |
+| `sky_rock_mini` | 独狼精致浮空岛 | `sky` | `18×20m`（约 `5×6` 地基） | 单停机坪 + 2 块倒扣尖底岩石 + 底部双斜挂风车推进器 + 橘色航标灯 |
+| `sea_island` | 海上超级浮岛 | `sea` | `35×40m`（约 `11×13` 地基） | 2×2 抬高防浪停机坪 + 4 块水下倒扣岩石礁座 + 外缘航标灯 |
+| `sea_turbine_rig` | 海上风电钻井台 | `sea` | `35×20m`（约 `11×6` 地基） | 2×1 抬高防浪甲板 + 侧礁外挂 2 台海风发电机 + 外角完整灯塔信标 + 水下探照灯 |
+| `sea_mini_atoll` | 独狼海上礁台 | `sea` | `18×20m`（约 `5×6` 地基） | 单停机坪 + 水下岩石礁座 + 暖色航标灯 |
+| `ground_rock_bunker` | 巨岩掩体地堡 | `ground` | `35×20m`（约 `11×6` 地基） | 2×1 纯平洞底 + 6 块咬合巨岩围成三面山体与高拱顶自然山洞 + 洞顶双航标灯（正面敞开，零科学家） |
+| `ground_mesa_fortress` | 拔地高台平层 | `ground` | `35×40m`（约 `11×13` 地基） | 抬高 7.5m 的 2×2 纯平大平层广场 + 8 块双层自然巨岩悬崖托底（崎岖山地原地起大平层） |
 
 ## 核心特性
 
-- **原生图纸自由建基**：所有建基面均位于 Unity `Layer 16 (World)`，玩家直接掏出 Building Plan 即可出蓝影自由放置方形/三角地基，稳固度 100%，无需预铺固定地基。
+- **原生图纸自由建基**：所有建基面均位于 Unity `Layer 16 (World)`，玩家直接掏出 Building Plan 即可出蓝影自由放置方形/三角地基，稳固度 100%，无需预铺固定地基，也无需开放高风险的穿山建筑权限。
 - **落地前预览与后悔回收**：扔出场地信标或输入 `/site preview <预设名>` 可先预览位置、朝向与高度（支持 `/site rot`、`/site height`、`/site move` 微调）；确认前不消耗信标。落地后若场地内尚未修建玩家建筑/部署物，物主可通过 `/site reclaim` 完整收回场地并退还信标。
-- **重启持久化与彻底回收**：场地实体随存档保存并在重启后自动重新稳固（保持停机坪完好、热气球锁死不漂移、外壳无敌防腐烂）；管理员 `/killsite` 或 `/killallsites` 可彻底清除实体零残留。
+- **重启持久化与彻底回收**：场地实体随存档保存并在重启后自动重新稳固（保持停机坪/灯塔完好、热气球锁死不漂移、风车持续旋转且防拆防拾取、探照灯与航标灯免电常亮）；管理员 `/killsite` 或 `/killallsites` 可彻底清除实体零残留。
 - **清档自动刷默认关闭**：`AutoSpawnOnWipe` 默认 `false`，服主可按需在配置中开启并分别控制 `ground` / `sea` / `sky` 数量。
-- **内置蓝图导出器**：管理员在游戏内拼好结构后，执行 `/site export <新预设名> [半径] [sky|sea|ground]` 即可一键导出 JSON 预设并与其他服务器共享。
+- **内置轻量级游戏内微调编辑器**：管理员可直接刷零件、准星选中微移/旋转/复制/删除并一键导出成标准 JSON 预设，方便多服共享。
 
 ## 权限与命令
 
 - `catbuildsites.use`：普通玩家使用信标与 `/site` 预览/确认/回收命令
-- `catbuildsites.admin`：管理员生成、发放信标、删除、导出与重载命令
+- `catbuildsites.admin`：管理员生成、发放信标、删除、微调编辑、导出与重载命令
 
 ### 玩家命令
 
@@ -42,13 +47,19 @@
 - `/site reclaim` — 回收尚未建造的个人空场地并退还信标
 - `/site up` — 可选快捷登岛（默认 `AllowSkyAccessCommand: false`，按需开启）
 
-### 管理员与 RCON 命令
+### 管理员、编辑器与 RCON 命令
 
 - `/spawnsite <预设名> [高度]` — 在当前位置立即生成场地
 - `/killsite [siteId]` — 清理准星对准（或附近/指定 ID）的整座场地
 - `/killallsites` — 清空全服自定义场地
 - `/givesite <预设名> [玩家名/SteamID] [数量]` — 发放自定义皮肤场地信标
 - `/respawnsites` — 按 `AutoSpawnCounts` 手动触发一次自动刷点
-- `/site export <预设名> [半径] [类型]` — 导出周边场地零件为 JSON 预设
+- `/site add <helipad|rock|rockmed|cliff|balloon|windmill|lighthouse|searchlight|siren_orange|siren_blue|lantern>` — 刷出编辑零件并自动选中
+- `/site pick` — 选中准星指向的零件
+- `/site nudge <dx> <dy> <dz>` — 按世界坐标微移选中零件
+- `/site spin <rx> <ry> <rz>` — 按三轴角度旋转选中零件
+- `/site clone [dx] [dy] [dz]` — 复制选中零件并可选偏移
+- `/site del` / `/site editclear` — 删除选中零件 / 清空本次临时编辑零件
+- `/site export <预设名> [半径] [sky|sea|ground]` — 导出周边场地零件为 JSON 预设
 - `/site reload` — 重载预设目录
 - RCON：`catbuildsites.give`、`catbuildsites.spawn`、`catbuildsites.killall`、`catbuildsites.list`
