@@ -1,0 +1,25 @@
+{
+  "AutoSpawnOnWipe": false,
+  "AutoSpawnCounts": {
+    "ground": 0,
+    "sea": 0,
+    "sky": 0
+  },
+  "MaxSitesPerPlayer": 1,
+  "BeaconItemShortname": "flare",
+  "PreviewDurationSeconds": 60.0,
+  "DefaultSkyHeightAboveGround": 140.0,
+  "MinSkyAltitude": 160.0,
+  "MaxSkyAltitude": 300.0,
+  "SeaSurfaceOffset": 2.5,
+  "MinDistanceFromMonuments": 120.0,
+  "MinDistanceFromOtherSites": 90.0,
+  "MinDistanceFromPlayerBuildings": 60.0,
+  "AllowPlayerReclaimWhenEmpty": true,
+  "ReclaimCheckRadius": 32.0,
+  "AllowSkyAccessCommand": false,
+  "SkyAccessCooldownSeconds": 30.0,
+  "SaveIntervalSeconds": 120.0,
+  "SitePresetsDirectory": "CatBuildSites/presets",
+  "BeaconSkinBase": 9200000000000000000
+}
