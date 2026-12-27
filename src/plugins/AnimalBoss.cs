@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("AnimalBoss", "OWALabuy", "1.0.2")]
+    [Info("AnimalBoss", "OWALabuy", "1.0.3")]
     [Description("Persistent roaming tiger boss (小老虎) open to guns, explosives, and melee, with telegraphed flame skills and EventCore protection.")]
     public sealed class AnimalBoss : RustPlugin
     {
@@ -1056,7 +1056,7 @@ namespace Oxide.Plugins
                 if (sq > rangeSq) continue;
                 if (sq < 2.25f || Vector3.Dot(toPlayer.normalized, breathDir) >= cosThreshold)
                 {
-                    DealBossSkillDamage(p, sk.BreathTickDamage);
+                    DealBossSkillDamage(p, sk.BreathTickDamage, DamageType.Heat);
                 }
             }
         }
@@ -1116,7 +1116,7 @@ namespace Oxide.Plugins
                 {
                     if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
                     if ((p.transform.position - finalPos).sqrMagnitude <= hwSq)
-                        DealBossSkillDamage(p, sk.HeatwaveDamage);
+                        DealBossSkillDamage(p, sk.HeatwaveDamage, DamageType.Heat);
                 }
             }
         }
@@ -1136,7 +1136,7 @@ namespace Oxide.Plugins
             {
                 if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
                 if ((p.transform.position - impact).sqrMagnitude <= rSq)
-                    DealBossSkillDamage(p, sk.FireballDamage);
+                    DealBossSkillDamage(p, sk.FireballDamage, DamageType.Heat);
             }
         }
 
@@ -1190,7 +1190,7 @@ namespace Oxide.Plugins
                 {
                     if ((pos - activeHazards[i].Position).sqrMagnitude <= rSq)
                     {
-                        DealBossSkillDamage(p, tickDmg);
+                        DealBossSkillDamage(p, tickDmg, DamageType.Heat);
                         break;
                     }
                 }
@@ -1208,15 +1208,15 @@ namespace Oxide.Plugins
             activeHazards.Clear();
         }
 
-        private void DealBossSkillDamage(BasePlayer target, float amount)
+        private void DealBossSkillDamage(BasePlayer target, float amount, DamageType type = DamageType.Bite)
         {
             if (target == null || target.IsDead() || amount <= 0f || bossEntity == null || bossEntity.IsDestroyed)
                 return;
             applyingSkillDamage = true;
             try
             {
-                // Use Bite/Generic from bossEntity so TruePVE permits NPC -> Player damage cleanly
-                target.Hurt(amount, DamageType.Bite, bossEntity, true);
+                // TruePVE permits BaseNPC2 -> BasePlayer damage for both Bite (charge) and Heat (flame skills -> countered by Asbestos Armor Inserts!)
+                target.Hurt(amount, type, bossEntity, true);
             }
             finally
             {

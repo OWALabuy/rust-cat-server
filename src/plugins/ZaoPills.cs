@@ -25,7 +25,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "owalabuy", "2.2.0")]
+    [Info("ZaoPills", "owalabuy", "2.2.1")]
     [Description("吃枣药丸：材料采集、化学极乐合成与多种特色药品玩法")]
     public class ZaoPills : RustPlugin
     {
@@ -6512,14 +6512,18 @@ namespace Oxide.Plugins
                     hit.damageTypes.Scale(Rust.DamageType.Drowned, 0f);
                 }
 
-                // Prozac (mood_calm): negate configured environmental/status damage types
+                // Prozac (mood_calm): negate ambient environmental hazards & status damage types
+                // (keep Initiator != null fire/heat attacks like AnimalBoss flame skills intact so Asbestos inserts matter!)
                 if (moodCalmPlayers.Count > 0 && moodCalmPlayers.TryGetValue(victim.userID, out int calmTier) &&
                     calmTier > 0 && hit.damageTypes != null)
                 {
                     bool hadDamage = hit.damageTypes.Total() > 0f;
-                    hit.damageTypes.Scale(Rust.DamageType.Cold, 0f);
-                    hit.damageTypes.Scale(Rust.DamageType.ColdExposure, 0f);
-                    hit.damageTypes.Scale(Rust.DamageType.Heat, 0f);
+                    if (hit.Initiator == null)
+                    {
+                        hit.damageTypes.Scale(Rust.DamageType.Cold, 0f);
+                        hit.damageTypes.Scale(Rust.DamageType.ColdExposure, 0f);
+                        hit.damageTypes.Scale(Rust.DamageType.Heat, 0f);
+                    }
                     if (calmTier >= 2)
                         hit.damageTypes.Scale(Rust.DamageType.Bleeding, 0f);
                     if (calmTier >= 3)
