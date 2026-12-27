@@ -58,26 +58,26 @@
   "Loot": {
     "BackpackProtectSeconds": 1800.0,
     "CatalystZaoId": "neural_catalyst",
-    "CatalystAmount": 3,
+    "CatalystAmount": 4,
     "HeartZaoId": "strong_heart",
-    "HeartAmount": 3,
-    "BonusZaoPills": [
-      "heart_rescue.q4",
-      "prozac.q4",
-      "prozac.q3",
-      "heart_rescue.q3"
-    ],
-    "BonusZaoPillAmount": 1,
-    "TeamCatCoins": 400.0,
+    "HeartAmount": 4,
+    "GuaranteedHeartRescueZaoId": "heart_rescue.q4",
+    "GuaranteedHeartRescueAmount": 2,
+    "GuaranteedProzacZaoId": "prozac.q4",
+    "GuaranteedProzacAmount": 1,
+    "GuaranteedM249Amount": 1,
+    "TeamCatCoins": 600.0,
     "ExperienceEventKey": "animal_boss_tiger",
     "FallbackXpPerPlayer": 800,
-    "C4Min": 4,
-    "C4Max": 8,
-    "RocketMin": 6,
-    "RocketMax": 10,
-    "HqmMin": 100,
-    "HqmMax": 160,
-    "OilCardChance": 0.45,
+    "C4Min": 6,
+    "C4Max": 10,
+    "RocketMin": 8,
+    "RocketMax": 14,
+    "HqmMin": 150,
+    "HqmMax": 250,
+    "ScrapMin": 500,
+    "ScrapMax": 800,
+    "OilCardChance": 1.0,
     "OilCardTiers": [
       "hard",
       "elite"
@@ -85,11 +85,11 @@
     "GuaranteedWeapons": [
       {
         "Shortname": "lmg.m249",
-        "Weight": 45
+        "Weight": 35
       },
       {
         "Shortname": "rifle.l96",
-        "Weight": 20
+        "Weight": 25
       },
       {
         "Shortname": "rifle.m16a2",
@@ -97,7 +97,7 @@
       },
       {
         "Shortname": "minigun",
-        "Weight": 15
+        "Weight": 20
       }
     ]
   }

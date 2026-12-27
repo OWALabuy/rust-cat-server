@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("AnimalBoss", "OWALabuy", "1.0.1")]
+    [Info("AnimalBoss", "OWALabuy", "1.0.2")]
     [Description("Persistent roaming tiger boss (小老虎) open to guns, explosives, and melee, with telegraphed flame skills and EventCore protection.")]
     public sealed class AnimalBoss : RustPlugin
     {
@@ -117,34 +117,33 @@ namespace Oxide.Plugins
         {
             public float BackpackProtectSeconds = 1800f;
             public string CatalystZaoId = "neural_catalyst";
-            public int CatalystAmount = 3;
+            public int CatalystAmount = 4;
             public string HeartZaoId = "strong_heart";
-            public int HeartAmount = 3;
-            public List<string> BonusZaoPills = new List<string>
-            {
-                "heart_rescue.q4",
-                "prozac.q4",
-                "prozac.q3",
-                "heart_rescue.q3"
-            };
-            public int BonusZaoPillAmount = 1;
-            public double TeamCatCoins = 400.0;
+            public int HeartAmount = 4;
+            public string GuaranteedHeartRescueZaoId = "heart_rescue.q4";
+            public int GuaranteedHeartRescueAmount = 2;
+            public string GuaranteedProzacZaoId = "prozac.q4";
+            public int GuaranteedProzacAmount = 1;
+            public int GuaranteedM249Amount = 1;
+            public double TeamCatCoins = 600.0;
             public string ExperienceEventKey = "animal_boss_tiger";
             public int FallbackXpPerPlayer = 800;
-            public int C4Min = 4;
-            public int C4Max = 8;
-            public int RocketMin = 6;
-            public int RocketMax = 10;
-            public int HqmMin = 100;
-            public int HqmMax = 160;
-            public float OilCardChance = 0.45f;
+            public int C4Min = 6;
+            public int C4Max = 10;
+            public int RocketMin = 8;
+            public int RocketMax = 14;
+            public int HqmMin = 150;
+            public int HqmMax = 250;
+            public int ScrapMin = 500;
+            public int ScrapMax = 800;
+            public float OilCardChance = 1.0f;
             public List<string> OilCardTiers = new List<string> { "hard", "elite" };
             public List<WeaponDropEntry> GuaranteedWeapons = new List<WeaponDropEntry>
             {
-                new WeaponDropEntry { Shortname = "lmg.m249", Weight = 45 },
-                new WeaponDropEntry { Shortname = "rifle.l96", Weight = 20 },
+                new WeaponDropEntry { Shortname = "lmg.m249", Weight = 35 },
+                new WeaponDropEntry { Shortname = "rifle.l96", Weight = 25 },
                 new WeaponDropEntry { Shortname = "rifle.m16a2", Weight = 20 },
-                new WeaponDropEntry { Shortname = "minigun", Weight = 15 }
+                new WeaponDropEntry { Shortname = "minigun", Weight = 20 }
             };
         }
 
@@ -1512,12 +1511,13 @@ namespace Oxide.Plugins
                 TryAddZaoItem(inv, lc.CatalystZaoId, lc.CatalystAmount);
             if (!string.IsNullOrEmpty(lc.HeartZaoId) && lc.HeartAmount > 0)
                 TryAddZaoItem(inv, lc.HeartZaoId, lc.HeartAmount);
+            if (!string.IsNullOrEmpty(lc.GuaranteedHeartRescueZaoId) && lc.GuaranteedHeartRescueAmount > 0)
+                TryAddZaoItem(inv, lc.GuaranteedHeartRescueZaoId, lc.GuaranteedHeartRescueAmount);
+            if (!string.IsNullOrEmpty(lc.GuaranteedProzacZaoId) && lc.GuaranteedProzacAmount > 0)
+                TryAddZaoItem(inv, lc.GuaranteedProzacZaoId, lc.GuaranteedProzacAmount);
 
-            if (lc.BonusZaoPills != null && lc.BonusZaoPills.Count > 0 && lc.BonusZaoPillAmount > 0)
-            {
-                string pillId = lc.BonusZaoPills[UnityEngine.Random.Range(0, lc.BonusZaoPills.Count)];
-                TryAddZaoItem(inv, pillId, lc.BonusZaoPillAmount);
-            }
+            for (int i = 0; i < Math.Max(0, lc.GuaranteedM249Amount); i++)
+                AddVanillaItem(inv, "lmg.m249", 1);
 
             string wepShort = PickWeightedWeapon(lc.GuaranteedWeapons);
             if (!string.IsNullOrEmpty(wepShort))
@@ -1531,6 +1531,9 @@ namespace Oxide.Plugins
 
             int hqm = UnityEngine.Random.Range(lc.HqmMin, lc.HqmMax + 1);
             if (hqm > 0) AddVanillaItem(inv, "metal.refined", hqm);
+
+            int scrap = UnityEngine.Random.Range(lc.ScrapMin, lc.ScrapMax + 1);
+            if (scrap > 0) AddVanillaItem(inv, "scrap", scrap);
 
             if (lc.OilCardChance > 0f && lc.OilCardTiers != null && lc.OilCardTiers.Count > 0 &&
                 UnityEngine.Random.value <= lc.OilCardChance && OilRigWaves != null && OilRigWaves.IsLoaded)
@@ -1838,6 +1841,49 @@ namespace Oxide.Plugins
             dirty = true;
             SaveData();
             arg.ReplyWith($"Removed {settings.BossNameZh}; next auto-spawn in {settings.Territory.MinRespawnMinutes:F0}m.");
+        }
+
+        [ConsoleCommand("animalboss.grant_pill")]
+        private void CmdGrantPill(ConsoleSystem.Arg arg)
+        {
+            if (!IsAuthorized(arg)) return;
+            ulong uid = arg.GetULong(0, 0UL);
+            string zaoId = arg.GetString(1, "");
+            int qty = Mathf.Clamp(arg.GetInt(2, 1), 1, 20);
+            BasePlayer target = BasePlayer.FindByID(uid);
+            if (target == null || !target.IsConnected || string.IsNullOrEmpty(zaoId))
+            {
+                arg.ReplyWith("Usage: animalboss.grant_pill <steamid> <zao_id> [qty]");
+                return;
+            }
+            if (ZaoPills == null || !ZaoPills.IsLoaded || !(ZaoPills.Call("ZaoPills_CreateItem", zaoId, qty, target) is Item item))
+            {
+                arg.ReplyWith($"Failed to create ZaoPills item {zaoId}.");
+                return;
+            }
+            target.GiveItem(item);
+            arg.ReplyWith($"Granted {qty}x {zaoId} to {target.displayName}.");
+        }
+
+        [ConsoleCommand("animalboss.grant_card")]
+        private void CmdGrantCard(ConsoleSystem.Arg arg)
+        {
+            if (!IsAuthorized(arg)) return;
+            ulong uid = arg.GetULong(0, 0UL);
+            string tier = arg.GetString(1, "elite");
+            BasePlayer target = BasePlayer.FindByID(uid);
+            if (target == null || !target.IsConnected)
+            {
+                arg.ReplyWith("Usage: animalboss.grant_card <steamid> <tier>");
+                return;
+            }
+            if (OilRigWaves == null || !OilRigWaves.IsLoaded || !(OilRigWaves.Call("CreateCard", tier) is Item card))
+            {
+                arg.ReplyWith($"Failed to create OilRigWaves card {tier}.");
+                return;
+            }
+            target.GiveItem(card);
+            arg.ReplyWith($"Granted 1x {tier} oil rig card to {target.displayName}.");
         }
 
         #endregion
