@@ -1,0 +1,35 @@
+{
+  "Item Shortname": "box.repair.bench",
+  "Item Skin ID": 910261201,
+  "Item Display Name": "工业分解机 / Industrial Recycler",
+  "Adaptor Local Position": {
+    "X": -0.8,
+    "Y": 1.49,
+    "Z": 0.13
+  },
+  "Adaptor Local Rotation": {
+    "X": 0.0,
+    "Y": 0.0,
+    "Z": 0.0
+  },
+  "Auto Start On Pipe Transfer": true,
+  "Require Power On Adaptor To Auto Start": false,
+  "Min Free Output Slots To Auto Start": 1,
+  "Pickup Settings": {
+    "Enabled": true,
+    "Require Building Privilege": true,
+    "Only Owner Or Team": true,
+    "Allow Owner Teammates": true,
+    "Damaged Cooldown Seconds": 30.0
+  },
+  "Ground Check Settings": {
+    "Check Ground Support": true,
+    "Check Interval Seconds": 5.0,
+    "Drop Item On Missing Ground": true,
+    "Destroy Effect Prefab": "assets/bundled/prefabs/fx/item_break.prefab"
+  },
+  "Damage Settings": {
+    "Allow Damage": false,
+    "Reduce Damage Percent": 50.0
+  }
+}

@@ -16,7 +16,7 @@
 | 吃枣药丸 | [zao-pills.md](systems/zao-pills.md) | 材料/器官采集、调制台合成、全部已上线药品（含 LSD/液态氧/蓝丸/华子/整根吸/502/蒙汗药/速效救心丸/百忧解/重生药） |
 | 经验与三大部技能树 | [experience-skills.md](systems/experience-skills.md) | `CatExperience` 跨档 60 级账户（1:1 猫币日限换经验、双处方药免扣）与 `CatSkillTree` 三分支 18 技能树（清档自动免费全洗） |
 | 猫币特权执照局 | [privileges.md](systems/privileges.md) | `CatPrivileges`（`/vip`）：单档租用与跨档永久买断（支持同档补差价），含火箭筒 2–5 连发、`/rec`、`/rep`、秒搓、载具免油、2/3 页背包、传送升级、全屋工作台、非植物家装免电照明与尊贵爵位 |
-| 装备与生产成长 | [progression.md](systems/progression.md) | `M249Forge` 十档锻造、`FurnaceProgression` 27 档炉具升级、`PlantLink` 同层种植联动 |
+| 装备与生产成长 | [progression.md](systems/progression.md) | `M249Forge` 十档锻造、`FurnaceProgression` 27 档炉具升级、`PlantLink` 同层种植联动、`CatIndustrialRecycler` 工业分解机 |
 | 自定义可回收场地 | [build-sites.md](systems/build-sites.md) | `CatBuildSites`：浮空岩台空岛、天空航母飞艇、巨岩掩体地堡与海上浮岛，支持落地预览、原生图纸自由建基、空场地回收与游戏内蓝图导出 |
 | 胜利广场 · 大猫凝视碑 | [victory-plaza.md](systems/victory-plaza.md) | `VictoryPlaza`：跨档自动落成原创粗野主义方尖碑与零依赖大猫海报、碑前专属弗兰肯斯坦献花台（单花 15 / 三花各 20，每日共享 3 次，附带经验与全服礼炮通报） |
 | 日常与 QoL | [daily-and-qol.md](systems/daily-and-qol.md) | 签到抽奖与限时活动、农牧订单与打烊盲盒（`/order`）、菜单转账、随身飞机、领地柜批量、清档称号、园区语录/死因播报与极客终端、路边残骸拆解（`JunkSalvage`）、猜数字、跳夜、夜晚 5 倍、公共水电 |

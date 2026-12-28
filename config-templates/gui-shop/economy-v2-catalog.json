@@ -1912,6 +1912,21 @@
       "provider": "ExtendedRecycler"
     },
     {
+      "shortname": "box.repair.bench",
+      "name": "Industrial Recycler",
+      "shop_key": "工业分解机 / Industrial Recycler",
+      "group": "经营补给",
+      "buy": 2000,
+      "sell": 400,
+      "cleanup": false,
+      "durability": true,
+      "itemid": 803222026,
+      "skin": 910261201,
+      "named": true,
+      "any_skin": false,
+      "provider": "CatIndustrialRecycler"
+    },
+    {
       "shortname": "radiationresisttea",
       "name": "粗制LSD / Crude LSD",
       "group": "药品",
