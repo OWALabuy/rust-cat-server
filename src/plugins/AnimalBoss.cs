@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("AnimalBoss", "OWALabuy", "1.2.0")]
+    [Info("AnimalBoss", "OWALabuy", "1.2.1")]
     [Description("Persistent roaming tiger boss (小老虎) with NavMesh-native skills, anti-flee/anti-warp AI, always-on flame beacon, and EventCore protection.")]
     public sealed class AnimalBoss : RustPlugin
     {
@@ -73,6 +73,7 @@ namespace Oxide.Plugins
         private sealed class SkillConfig
         {
             public float BasicBiteDamage = 55f;
+            public float PounceCooldown = 4.0f;
             public float GlobalSkillGap = 5.5f;
 
             // 1. Flame Breath (cone)
@@ -138,7 +139,9 @@ namespace Oxide.Plugins
             public int ScrapMin = 500;
             public int ScrapMax = 800;
             public float OilCardChance = 1.0f;
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<string> OilCardTiers = new List<string> { "hard", "elite" };
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<WeaponDropEntry> GuaranteedWeapons = new List<WeaponDropEntry>
             {
                 new WeaponDropEntry { Shortname = "lmg.m249", Weight = 35 },
@@ -222,6 +225,7 @@ namespace Oxide.Plugins
         private float nextChargeAt;
         private float nextFireballAt;
         private float nextAuraFxAt;
+        private float lastPounceAt;
         private float lastRetreatNoticeAt;
 
         private string castingSkill; // "breath" | "charge" | "fireball" | null
@@ -792,6 +796,7 @@ namespace Oxide.Plugins
             bossAgent = tiger.GetComponent<RustNavMeshAgent>();
             territoryPos = spawnPos;
             nextReturnMoveAt = 0f;
+            lastPounceAt = -999f;
             trackedHp = hp;
             pendingAttackerId = 0UL;
             pendingHpBefore = hp;
@@ -885,8 +890,8 @@ namespace Oxide.Plugins
             // Keep boss synced with tracked HP and settle any pending post-multiplier hit
             SettlePendingDamage(isDeath: false);
 
-            // Suppress vanilla Tiger flee/hide/sneak/sleep/warp-teleport states so Little Tiger never vanishes or blinks!
-            SuppressAntiBossFsmStates();
+            // Suppress vanilla Tiger flee/hide/sneak/sleep/warp-teleport states and enforce fair pounce cooldown!
+            SuppressAntiBossFsmStates(now);
 
             // Release stale claim
             if (claimOwner != 0UL && now - lastCombatAt > settings.Territory.ClaimReleaseSeconds)
@@ -1140,11 +1145,18 @@ namespace Oxide.Plugins
             chargeHitPlayers.Clear();
         }
 
-        private void SuppressAntiBossFsmStates()
+        private void SuppressAntiBossFsmStates(float now)
         {
             if (bossFsm == null) return;
             FSMStateBase cur = bossFsm.CurrentState;
             if (cur == null) return;
+
+            // Track vanilla pounce (State_DeadlyAttack) so Little Tiger cannot chain-pounce every 0.5s
+            if (cur == bossFsm.attack)
+            {
+                lastPounceAt = now;
+                return;
+            }
 
             bool isBlockedState =
                 cur == bossFsm.attackUnreachable ||
@@ -1153,12 +1165,28 @@ namespace Oxide.Plugins
                 cur == bossFsm.fastSneak ||
                 cur == bossFsm.sleep;
 
-            if (!isBlockedState) return;
-
-            FSMStateBase replacement = inCombat ? (FSMStateBase)bossFsm.charge : bossFsm.roam;
-            if (replacement != null)
+            if (isBlockedState)
             {
-                bossFsm.SetState(replacement);
+                // In combat, circle/stalk visibly via approach (NOT charge, which immediately loops back into DeadlyAttack pounce!)
+                FSMStateBase replacement = inCombat
+                    ? ((FSMStateBase)bossFsm.approach ?? bossFsm.comboCircle)
+                    : bossFsm.roam;
+                if (replacement != null)
+                {
+                    bossFsm.SetState(replacement);
+                }
+                return;
+            }
+
+            // Enforce post-pounce breathing window so Little Tiger circles instead of immediately charging into another pounce
+            if (inCombat && chargeStepTimer == null && cur == bossFsm.charge &&
+                settings.Skills.PounceCooldown > 0f && now - lastPounceAt < settings.Skills.PounceCooldown)
+            {
+                FSMStateBase circle = (FSMStateBase)bossFsm.comboCircle ?? bossFsm.approach;
+                if (circle != null)
+                {
+                    bossFsm.SetState(circle);
+                }
             }
         }
 

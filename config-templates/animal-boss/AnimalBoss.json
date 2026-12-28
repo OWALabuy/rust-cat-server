@@ -24,6 +24,7 @@
   },
   "Skills": {
     "BasicBiteDamage": 55.0,
+    "PounceCooldown": 4.0,
     "GlobalSkillGap": 5.5,
     "BreathCooldown": 16.0,
     "BreathTriggerRange": 10.0,
