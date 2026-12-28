@@ -10,8 +10,8 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Cat Orders", "OWALabuy", "1.0.0")]
-    [Description("Ministry of Plenty agricultural combo orders, daily milestone raffle, and 1-coin canteen leftover blind box.")]
+    [Info("Cat Orders", "OWALabuy", "1.1.0")]
+    [Description("Ministry of Plenty agricultural combo orders with native Rust item names/icons, daily milestone raffle, and 1-coin canteen leftover blind box.")]
     public sealed class CatOrders : RustPlugin
     {
         private const string PermAdmin = "catorders.admin";
@@ -60,6 +60,7 @@ namespace Oxide.Plugins
         private Timer debounceSaveTimer;
 
         private readonly Dictionary<string, CatalogItemConfig> catalogByShortname = new Dictionary<string, CatalogItemConfig>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> officialNameCache = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, OrderFlavorConfig> flavorById = new Dictionary<string, OrderFlavorConfig>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<ulong, UiSession> sessions = new Dictionary<ulong, UiSession>();
         private readonly Dictionary<ulong, float> actionCooldown = new Dictionary<ulong, float>();
@@ -286,17 +287,17 @@ namespace Oxide.Plugins
                 new CatalogItemConfig { Shortname = "wool", Category = "ranch", BaseSellPrice = 0.10, StandardMin = 20, StandardMax = 40, SpecialMin = 0, SpecialMax = 0, NameZh = "羊毛", NameEn = "Wool", NameRu = "Шерсть" },
 
                 // Common Cooked Meats (no crocodile / snake / bigcat / human)
-                new CatalogItemConfig { Shortname = "meat.pork.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 10, StarterMax = 20, StandardMin = 15, StandardMax = 30, NameZh = "熟猪肉", NameEn = "Cooked Pork", NameRu = "Жареная свинина" },
-                new CatalogItemConfig { Shortname = "deermeat.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 10, StarterMax = 20, StandardMin = 15, StandardMax = 30, NameZh = "熟鹿肉", NameEn = "Cooked Deer", NameRu = "Жареная оленина" },
-                new CatalogItemConfig { Shortname = "chicken.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 10, StarterMax = 20, StandardMin = 15, StandardMax = 30, NameZh = "熟鸡肉", NameEn = "Cooked Chicken", NameRu = "Жареная курица" },
-                new CatalogItemConfig { Shortname = "fish.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 10, StarterMax = 20, StandardMin = 15, StandardMax = 30, NameZh = "熟鱼肉", NameEn = "Cooked Fish", NameRu = "Жареная рыба" },
-                new CatalogItemConfig { Shortname = "beefmeat.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 8, StarterMax = 16, StandardMin = 12, StandardMax = 24, NameZh = "熟牛肉", NameEn = "Cooked Beef", NameRu = "Жареная говядина" },
-                new CatalogItemConfig { Shortname = "muttonmeat.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 8, StarterMax = 16, StandardMin = 12, StandardMax = 24, NameZh = "熟羊肉", NameEn = "Cooked Mutton", NameRu = "Жареная баранина" },
-                new CatalogItemConfig { Shortname = "bearmeat.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 8, StarterMax = 16, StandardMin = 12, StandardMax = 24, NameZh = "熟熊肉", NameEn = "Cooked Bear", NameRu = "Жареная медвежатина" },
-                new CatalogItemConfig { Shortname = "wolfmeat.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 8, StarterMax = 16, StandardMin = 12, StandardMax = 24, NameZh = "熟狼肉", NameEn = "Cooked Wolf", NameRu = "Жареная волчатина" },
+                new CatalogItemConfig { Shortname = "meat.pork.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 10, StarterMax = 20, StandardMin = 15, StandardMax = 30, NameZh = "烤熟的猪肉", NameEn = "Cooked Pork", NameRu = "Жареная свинина" },
+                new CatalogItemConfig { Shortname = "deermeat.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 10, StarterMax = 20, StandardMin = 15, StandardMax = 30, NameZh = "烤熟的鹿肉", NameEn = "Cooked Deer Meat", NameRu = "Приготовленная оленина" },
+                new CatalogItemConfig { Shortname = "chicken.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 10, StarterMax = 20, StandardMin = 15, StandardMax = 30, NameZh = "烤熟的鸡肉", NameEn = "Cooked Chicken", NameRu = "Жареное куриное мясо" },
+                new CatalogItemConfig { Shortname = "fish.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 10, StarterMax = 20, StandardMin = 15, StandardMax = 30, NameZh = "烤熟的鱼", NameEn = "Cooked Fish", NameRu = "Приготовленная рыба" },
+                new CatalogItemConfig { Shortname = "beefmeat.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 8, StarterMax = 16, StandardMin = 12, StandardMax = 24, NameZh = "烤熟的牛肉", NameEn = "Cooked Beef", NameRu = "Жареная говядина" },
+                new CatalogItemConfig { Shortname = "muttonmeat.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 8, StarterMax = 16, StandardMin = 12, StandardMax = 24, NameZh = "烤熟的羊肉", NameEn = "Cooked Mutton", NameRu = "Жареная баранина" },
+                new CatalogItemConfig { Shortname = "bearmeat.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 8, StarterMax = 16, StandardMin = 12, StandardMax = 24, NameZh = "烤熟的熊肉", NameEn = "Cooked Bear Meat", NameRu = "Приготовленная медвежатина" },
+                new CatalogItemConfig { Shortname = "wolfmeat.cooked", Category = "meat", BaseSellPrice = 0.25, StarterMin = 8, StarterMax = 16, StandardMin = 12, StandardMax = 24, NameZh = "烤熟的狼肉", NameEn = "Cooked Wolf Meat", NameRu = "Приготовленное волчье мясо" },
 
                 // Baked Bread & Pies (Special tier centerpiece)
-                new CatalogItemConfig { Shortname = "bread.loaf", Category = "pie", BaseSellPrice = 0.60, SpecialMin = 6, SpecialMax = 12, NameZh = "长条面包", NameEn = "Bread Loaf", NameRu = "Буханка хлеба" },
+                new CatalogItemConfig { Shortname = "bread.loaf", Category = "pie", BaseSellPrice = 0.60, SpecialMin = 6, SpecialMax = 12, NameZh = "面包条", NameEn = "Bread Loaf", NameRu = "Хлеб" },
                 new CatalogItemConfig { Shortname = "pie.pumpkin", Category = "pie", BaseSellPrice = 2.30, SpecialMin = 3, SpecialMax = 6, NameZh = "南瓜派", NameEn = "Pumpkin Pie", NameRu = "Тыквенный пирог" },
                 new CatalogItemConfig { Shortname = "pie.apple", Category = "pie", BaseSellPrice = 2.20, SpecialMin = 3, SpecialMax = 6, NameZh = "苹果派", NameEn = "Apple Pie", NameRu = "Яблочный пирог" },
                 new CatalogItemConfig { Shortname = "pie.pork", Category = "pie", BaseSellPrice = 2.80, SpecialMin = 3, SpecialMax = 5, NameZh = "猪肉派", NameEn = "Pork Pie", NameRu = "Пирог со свининой" },
@@ -304,15 +305,15 @@ namespace Oxide.Plugins
                 new CatalogItemConfig { Shortname = "pie.beef", Category = "pie", BaseSellPrice = 3.10, SpecialMin = 2, SpecialMax = 5, NameZh = "牛肉派", NameEn = "Beef Pie", NameRu = "Пирог с говядиной" },
                 new CatalogItemConfig { Shortname = "pie.fish", Category = "pie", BaseSellPrice = 2.70, SpecialMin = 3, SpecialMax = 5, NameZh = "鱼肉派", NameEn = "Fish Pie", NameRu = "Рыбный пирог" },
                 new CatalogItemConfig { Shortname = "pie.bear", Category = "pie", BaseSellPrice = 2.70, SpecialMin = 3, SpecialMax = 5, NameZh = "熊肉派", NameEn = "Bear Pie", NameRu = "Пирог с медвежатиной" },
-                new CatalogItemConfig { Shortname = "pie.hunters", Category = "pie", BaseSellPrice = 3.00, SpecialMin = 2, SpecialMax = 5, NameZh = "猎人派", NameEn = "Hunter's Pie", NameRu = "Охотничий пирог" },
+                new CatalogItemConfig { Shortname = "pie.hunters", Category = "pie", BaseSellPrice = 3.00, SpecialMin = 2, SpecialMax = 5, NameZh = "猎人派", NameEn = "Hunters Pie", NameRu = "Охотничий пирог" },
 
                 // Vanilla Teas (skin=0 strictly enforced!)
-                new CatalogItemConfig { Shortname = "woodtea.advanced", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "高级伐木茶", NameEn = "Adv. Wood Tea", NameRu = "Улучш. чай лесоруба" },
-                new CatalogItemConfig { Shortname = "oretea.advanced", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "高级采矿茶", NameEn = "Adv. Ore Tea", NameRu = "Улучш. чай рудокопа" },
-                new CatalogItemConfig { Shortname = "scraptea.advanced", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "高级废料茶", NameEn = "Adv. Scrap Tea", NameRu = "Улучш. чай на лом" },
-                new CatalogItemConfig { Shortname = "maxhealthtea.advanced", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "高级生命上限茶", NameEn = "Adv. Max Health Tea", NameRu = "Улучш. чай здоровья" },
-                new CatalogItemConfig { Shortname = "healingtea.advanced", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "高级治疗茶", NameEn = "Adv. Healing Tea", NameRu = "Улучш. лечебный чай" },
-                new CatalogItemConfig { Shortname = "advanceharvestingtea", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "高级收获茶", NameEn = "Adv. Harvesting Tea", NameRu = "Улучш. чай урожая" }
+                new CatalogItemConfig { Shortname = "woodtea.advanced", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "上等木茶", NameEn = "Advanced Wood Tea", NameRu = "Продвинутый чай на древесину" },
+                new CatalogItemConfig { Shortname = "oretea.advanced", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "上等矿茶", NameEn = "Advanced Ore Tea", NameRu = "Продвинутый чай на руду" },
+                new CatalogItemConfig { Shortname = "scraptea.advanced", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "上等废料茶", NameEn = "Advanced Scrap Tea", NameRu = "Продвинутый чай на металлолом" },
+                new CatalogItemConfig { Shortname = "maxhealthtea.advanced", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "上等高药茶", NameEn = "Advanced Max Health Tea", NameRu = "Продвинутый чай на макс. здоровье" },
+                new CatalogItemConfig { Shortname = "healingtea.advanced", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "上等药茶", NameEn = "Advanced Healing Tea", NameRu = "Продвинутый целебный чай" },
+                new CatalogItemConfig { Shortname = "advanceharvestingtea", Category = "tea", BaseSellPrice = 2.88, SpecialMin = 2, SpecialMax = 5, NameZh = "上等收获茶", NameEn = "Advanced Harvesting Tea", NameRu = "Продвинутый чай на разделку" }
             };
         }
 
@@ -1149,6 +1150,7 @@ namespace Oxide.Plugins
                     if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, PanelName);
                 }
                 sessions.Clear();
+                officialNameCache.Clear();
             }
         }
 
@@ -2079,8 +2081,9 @@ namespace Oxide.Plugins
                         string itemName = GetCatalogItemName(player, line.Shortname);
                         string qtyColor = ok ? "#A6E26A" : "#E58075";
                         AddBox(ui, Win, ColorWell, x + 14, lineY, 250, 28, H);
-                        AddText(ui, Win, itemName, 12, x + 22, lineY, 152, 28, H, TextAnchor.MiddleLeft, ColorText);
-                        AddText(ui, Win, $"<color={qtyColor}>{have} / {line.Amount}</color>", 12, x + 174, lineY, 82, 28, H, TextAnchor.MiddleRight, ColorTitle);
+                        AddItemIcon(ui, Win, line.Shortname, x + 18, lineY + 2, 24, 24, H);
+                        AddText(ui, Win, itemName, 11, x + 46, lineY, 136, 28, H, TextAnchor.MiddleLeft, ColorText);
+                        AddText(ui, Win, $"<color={qtyColor}>{have} / {line.Amount}</color>", 11, x + 182, lineY, 76, 28, H, TextAnchor.MiddleRight, ColorTitle);
                         lineY += 32f;
                     }
 
@@ -2232,6 +2235,28 @@ namespace Oxide.Plugins
             }, parent);
         }
 
+        private static void AddItemIcon(CuiElementContainer ui, string parent, string shortname, float x, float y, float w, float h, float winH)
+        {
+            ItemDefinition def = ItemManager.FindItemDefinition(shortname);
+            if (def == null) return;
+            float bottom = winH - (y + h);
+            ui.Add(new CuiElement
+            {
+                Parent = parent,
+                Components =
+                {
+                    new CuiImageComponent { ItemId = def.itemid, Color = "1 1 1 1" },
+                    new CuiRectTransformComponent
+                    {
+                        AnchorMin = "0 0",
+                        AnchorMax = "0 0",
+                        OffsetMin = $"{x} {bottom}",
+                        OffsetMax = $"{x + w} {bottom + h}"
+                    }
+                }
+            });
+        }
+
         private static void AddBtn(CuiElementContainer ui, string parent, string text, string command, float x, float y, float w, float h, string bg, string fg, int fontSize, float winH)
         {
             float bottom = winH - (y + h);
@@ -2298,6 +2323,21 @@ namespace Oxide.Plugins
             BasePlayer p = arg?.Player();
             if (p != null && !p.IsAdmin && !permission.UserHasPermission(p.UserIDString, PermAdmin)) return;
 
+            if (arg.Args != null && arg.Args.Length > 0 && string.Equals(arg.GetString(0), "names", StringComparison.OrdinalIgnoreCase))
+            {
+                var sb = new System.Text.StringBuilder();
+                foreach (CatalogItemConfig c in settings.Catalog)
+                {
+                    if (c == null || string.IsNullOrEmpty(c.Shortname)) continue;
+                    string zh = ResolveOfficialItemName(c.Shortname, "zh-CN");
+                    string en = ResolveOfficialItemName(c.Shortname, "en");
+                    string ru = ResolveOfficialItemName(c.Shortname, "ru");
+                    sb.AppendLine($"{c.Shortname} | zh={zh} | en={en} | ru={ru}");
+                }
+                arg.ReplyWith(sb.ToString());
+                return;
+            }
+
             int totalCompletedToday = 0;
             string today = GetCurrentDayKey();
             foreach (PlayerOrderState ps in store.Players.Values)
@@ -2311,8 +2351,52 @@ namespace Oxide.Plugins
 
         #region Localization & Formatting Helpers
 
+        private string ResolveRustServerLanguage(BasePlayer player)
+        {
+            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
+            if (string.IsNullOrWhiteSpace(code)) return "en";
+            if (code.Equals("zh-TW", StringComparison.OrdinalIgnoreCase) || code.Equals("zh-HK", StringComparison.OrdinalIgnoreCase))
+                return "zh-TW";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+                return "zh-CN";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+                return "ru";
+            return Translate.ValidateServerLanguage(code);
+        }
+
+        private string ResolveOfficialItemName(string shortname, string rustLang)
+        {
+            if (string.IsNullOrEmpty(shortname)) return string.Empty;
+            string cacheKey = rustLang + ":" + shortname;
+            if (officialNameCache.TryGetValue(cacheKey, out string cached))
+                return cached;
+
+            string resolved = string.Empty;
+            ItemDefinition def = ItemManager.FindItemDefinition(shortname);
+            if (def != null)
+            {
+                string token = def.displayName?.token;
+                if (!string.IsNullOrEmpty(token))
+                {
+                    string translated = Translate.GetServerTranslation(token, rustLang);
+                    if (!string.IsNullOrEmpty(translated))
+                        resolved = translated;
+                }
+                if (string.IsNullOrEmpty(resolved) && rustLang == "en" && !string.IsNullOrEmpty(def.displayName?.english))
+                    resolved = def.displayName.english;
+            }
+
+            officialNameCache[cacheKey] = resolved;
+            return resolved;
+        }
+
         private string GetCatalogItemName(BasePlayer player, string shortname)
         {
+            string rustLang = ResolveRustServerLanguage(player);
+            string official = ResolveOfficialItemName(shortname, rustLang);
+            if (!string.IsNullOrEmpty(official))
+                return official;
+
             if (catalogByShortname.TryGetValue(shortname, out CatalogItemConfig c))
             {
                 return LocalizeTriple(player, c.NameZh, c.NameEn, c.NameRu);
