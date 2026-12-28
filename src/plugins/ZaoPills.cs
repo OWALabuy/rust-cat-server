@@ -1242,6 +1242,18 @@ namespace Oxide.Plugins
         private string ItemDisplayName(string userId, string itemId)
         {
             if (string.IsNullOrEmpty(itemId)) return "";
+            if (itemsById.TryGetValue(itemId, out var itemDef) && !itemDef.IsCustom)
+            {
+                var nativeDef = ItemManager.FindItemDefinition(itemDef.NativeShortname);
+                string token = nativeDef?.displayName?.token;
+                if (!string.IsNullOrEmpty(token))
+                {
+                    string pLang = string.IsNullOrEmpty(userId) ? "en" : PlayerLanguage(userId);
+                    string rustLang = pLang == "zh" || pLang == "zh-CN" ? "zh-CN" : (pLang == "ru" ? "ru" : Translate.ValidateServerLanguage(pLang));
+                    string translated = Translate.GetServerTranslation(token, rustLang);
+                    if (!string.IsNullOrEmpty(translated)) return translated;
+                }
+            }
             string key = "item." + itemId;
             if (!string.IsNullOrEmpty(userId))
             {
@@ -4606,14 +4618,33 @@ namespace Oxide.Plugins
             return KnownOrganTargets.Contains(key) ? L(player, "target." + key) : L(player, "target.other");
         }
 
+        private string NativeRustItemName(BasePlayer player, ItemDefinition def)
+        {
+            if (def == null) return string.Empty;
+            string code = PlayerLanguage(player?.UserIDString);
+            string rustLang = code == "zh-CN" || code == "zh" ? "zh-CN" : (code == "ru" ? "ru" : Translate.ValidateServerLanguage(code));
+            string token = def.displayName?.token;
+            if (!string.IsNullOrEmpty(token))
+            {
+                string translated = Translate.GetServerTranslation(token, rustLang);
+                if (!string.IsNullOrEmpty(translated)) return translated;
+            }
+            return !string.IsNullOrEmpty(def.displayName?.english) ? def.displayName.english : def.shortname;
+        }
+
         private string CropDisplayName(BasePlayer player, string cropId)
         {
             if (string.IsNullOrEmpty(cropId)) return "";
+            var def = ItemManager.FindItemDefinition(cropId);
+            if (def != null)
+            {
+                string native = NativeRustItemName(player, def);
+                if (!string.IsNullOrEmpty(native)) return native;
+            }
             string key = "crop." + cropId;
             string localized = L(player, key);
             if (localized != key) return localized;
-            var def = ItemManager.FindItemDefinition(cropId);
-            return def != null && !string.IsNullOrEmpty(def.displayName?.english) ? def.displayName.english : cropId;
+            return cropId;
         }
 
         private string FormatGradeBadge(BasePlayer player, int grade)
@@ -4731,7 +4762,7 @@ namespace Oxide.Plugins
                         string wear = dt.ReduceWear ? L(player, "ui.wear_reduce") : "";
                         string repair = dt.AllowRepair ? L(player, "ui.wear_repair") : "";
                         if (!dt.ReduceWear) repair = repair.TrimStart(' ', '/');
-                        lines.Add($"{def.displayName.english} · {wear}{repair}");
+                        lines.Add($"{NativeRustItemName(player, def)} · {wear}{repair}");
                     }
                 }
                 lines = lines.Distinct().OrderBy(l => l, StringComparer.Ordinal).ToList();

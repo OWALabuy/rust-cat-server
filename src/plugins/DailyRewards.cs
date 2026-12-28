@@ -2268,11 +2268,30 @@ namespace Oxide.Plugins
             };
         }
 
+        private string ResolveNativeItemName(BasePlayer player, string shortname, string heliTier)
+        {
+            if (string.IsNullOrEmpty(shortname) || !string.IsNullOrEmpty(heliTier))
+                return null;
+
+            ItemDefinition def = ItemManager.FindItemDefinition(shortname);
+            if (def == null) return null;
+
+            string code = PlayerLanguage(player);
+            string rustLang = code == "zh" || code == "zh-CN" ? "zh-CN" : (code == "ru" ? "ru" : Translate.ValidateServerLanguage(code));
+            string token = def.displayName?.token;
+            if (!string.IsNullOrEmpty(token))
+            {
+                string translated = Translate.GetServerTranslation(token, rustLang);
+                if (!string.IsNullOrEmpty(translated)) return translated;
+            }
+            return !string.IsNullOrEmpty(def.displayName?.english) ? def.displayName.english : null;
+        }
+
         private string LocalizedRewardName(BasePlayer player, RewardDef r) =>
-            RewardName(PlayerLanguage(player), r.NameZh, r.NameEn, r.NameRu);
+            ResolveNativeItemName(player, r?.Shortname, r?.HeliTier) ?? RewardName(PlayerLanguage(player), r.NameZh, r.NameEn, r.NameRu);
 
         private string LocalizedRewardName(BasePlayer player, ClaimRecord c) =>
-            RewardName(PlayerLanguage(player), c.NameZh, c.NameEn, c.NameRu);
+            ResolveNativeItemName(player, c?.Shortname, c?.HeliTier) ?? RewardName(PlayerLanguage(player), c.NameZh, c.NameEn, c.NameRu);
 
         private static string RewardName(string language, string zh, string en, string ru)
         {

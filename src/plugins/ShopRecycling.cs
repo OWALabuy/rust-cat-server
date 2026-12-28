@@ -672,7 +672,7 @@ namespace Oxide.Plugins
                 : item.info.shortname;
             string displayName = offer.TryGetValue("name", out object nm) && nm is string n && !string.IsNullOrEmpty(n)
                 ? n
-                : item.info.displayName.english;
+                : ResolveOfficialItemName(player, item.info);
 
             return new SaleLine
             {
@@ -1542,6 +1542,29 @@ namespace Oxide.Plugins
                 byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));
                 return BitConverter.ToString(hash).Replace("-", string.Empty);
             }
+        }
+
+        private string ResolveOfficialItemName(BasePlayer player, ItemDefinition def)
+        {
+            if (def == null) return string.Empty;
+            string code = player != null ? (lang.GetLanguage(player.UserIDString) ?? "en") : "en";
+            string rustLang;
+            if (code.Equals("zh-TW", StringComparison.OrdinalIgnoreCase) || code.Equals("zh-HK", StringComparison.OrdinalIgnoreCase))
+                rustLang = "zh-TW";
+            else if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+                rustLang = "zh-CN";
+            else if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+                rustLang = "ru";
+            else
+                rustLang = Translate.ValidateServerLanguage(code);
+
+            string token = def.displayName?.token;
+            if (!string.IsNullOrEmpty(token))
+            {
+                string translated = Translate.GetServerTranslation(token, rustLang);
+                if (!string.IsNullOrEmpty(translated)) return translated;
+            }
+            return !string.IsNullOrEmpty(def.displayName?.english) ? def.displayName.english : def.shortname;
         }
 
         #endregion

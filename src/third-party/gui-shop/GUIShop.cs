@@ -6035,10 +6035,58 @@ namespace Oxide.Plugins
             return null;
         }
 
+        private readonly Dictionary<string, string> _nativeNameCache = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        private string ResolveRustLanguage(string userId)
+        {
+            string code = string.IsNullOrEmpty(userId) ? "en" : (lang.GetLanguage(userId) ?? "en");
+            if (code.Equals("zh-TW", StringComparison.OrdinalIgnoreCase) || code.Equals("zh-HK", StringComparison.OrdinalIgnoreCase))
+                return "zh-TW";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+                return "zh-CN";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+                return "ru";
+            return Translate.ValidateServerLanguage(code);
+        }
+
+        private string GetNativeRustItemName(string shortname, string userId)
+        {
+            if (string.IsNullOrEmpty(shortname)) return null;
+            string rustLang = ResolveRustLanguage(userId);
+            string cacheKey = rustLang + ":" + shortname;
+            if (_nativeNameCache.TryGetValue(cacheKey, out string cached))
+                return string.IsNullOrEmpty(cached) ? null : cached;
+
+            string resolved = string.Empty;
+            ItemDefinition def = ItemManager.FindItemDefinition(shortname);
+            if (def != null)
+            {
+                string token = def.displayName?.token;
+                if (!string.IsNullOrEmpty(token))
+                {
+                    string translated = Translate.GetServerTranslation(token, rustLang);
+                    if (!string.IsNullOrEmpty(translated))
+                        resolved = translated;
+                }
+                if (string.IsNullOrEmpty(resolved) && rustLang == "en" && !string.IsNullOrEmpty(def.displayName?.english))
+                    resolved = def.displayName.english;
+            }
+            _nativeNameCache[cacheKey] = resolved;
+            return string.IsNullOrEmpty(resolved) ? null : resolved;
+        }
+
         private string GetItemDisplayName(ShopItem item, string userId)
         {
-            return GetProviderDisplayName(item, userId)
-                ?? GetItemDisplayName(item.Shortname, item.DisplayName, userId);
+            string provided = GetProviderDisplayName(item, userId);
+            if (provided != null) return provided;
+
+            if (item != null && string.IsNullOrEmpty(item.ItemProvider) && string.IsNullOrEmpty(item.KitName) &&
+                (item.Command == null || item.Command.Count == 0) && item.SkinId == 0 && !item.CraftAsDisplayName)
+            {
+                string native = GetNativeRustItemName(item.Shortname, userId);
+                if (!string.IsNullOrEmpty(native)) return native;
+            }
+            return GetItemDisplayName(item.Shortname, item.DisplayName, userId);
         }
 
         private string GetItemDisplayName(string shortname, string displayName, string userId)
@@ -6047,11 +6095,12 @@ namespace Oxide.Plugins
             {
                 return LangAPI.Call<string>("GetItemDisplayName", shortname, displayName, userId) ?? displayName;
             }
-            return displayName;
+            string native = GetNativeRustItemName(shortname, userId);
+            return !string.IsNullOrEmpty(native) ? native : displayName;
         }
 
         private string BannerName(ShopItem item, string userId, string fallback) =>
-            GetProviderDisplayName(item, userId) ?? fallback;
+            GetItemDisplayName(item, userId) ?? fallback;
 
         [ConsoleCommand("shop.sell")]
         private void ConsoleGUIShopSell(ConsoleSystem.Arg arg)
