@@ -17,8 +17,8 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("AnimalBoss", "OWALabuy", "1.1.0")]
-    [Description("Persistent roaming tiger boss (小老虎) open to guns, explosives, and melee, with telegraphed flame skills and EventCore protection.")]
+    [Info("AnimalBoss", "OWALabuy", "1.2.0")]
+    [Description("Persistent roaming tiger boss (小老虎) with NavMesh-native skills, anti-flee/anti-warp AI, always-on flame beacon, and EventCore protection.")]
     public sealed class AnimalBoss : RustPlugin
     {
         #region Constants & Plugin References
@@ -53,7 +53,7 @@ namespace Oxide.Plugins
 
         private sealed class TerritoryConfig
         {
-            public float PatrolRadius = 35f;
+            public float PatrolRadius = 22f;
             public float CombatRadius = 90f;
             public float DeaggroSeconds = 6f;
             public float ClaimReleaseSeconds = 300f;
@@ -64,10 +64,10 @@ namespace Oxide.Plugins
             public float MinBuildingDistance = 100f;
             public float MinMonumentDistance = 140f;
             public float MinOtherBossDistance = 400f;
-            public float MarkerRadius = 0.48f;
+            public float MarkerRadius = 0.25f;
             public string MarkerColorHex = "#FF6F00";
             public string MarkerOutlineHex = "#000000";
-            public float MarkerAlpha = 0.68f;
+            public float MarkerAlpha = 0.72f;
         }
 
         private sealed class SkillConfig
@@ -195,7 +195,10 @@ namespace Oxide.Plugins
         private bool ready;
 
         private Tiger bossEntity;
+        private TigerFSM bossFsm;
+        private RustNavMeshAgent bossAgent;
         private Vector3 territoryPos;
+        private float nextReturnMoveAt;
         private float trackedHp;
         private bool enraged;
         private bool inCombat;
@@ -785,7 +788,10 @@ namespace Oxide.Plugins
             tiger.SendNetworkUpdateImmediate();
 
             bossEntity = tiger;
+            bossFsm = tiger.GetComponent<TigerFSM>();
+            bossAgent = tiger.GetComponent<RustNavMeshAgent>();
             territoryPos = spawnPos;
+            nextReturnMoveAt = 0f;
             trackedHp = hp;
             pendingAttackerId = 0UL;
             pendingHpBefore = hp;
@@ -843,6 +849,8 @@ namespace Oxide.Plugins
                 bossEntity.Kill();
             }
             bossEntity = null;
+            bossFsm = null;
+            bossAgent = null;
 
             if (!keepPersistence && data != null)
             {
@@ -877,19 +885,37 @@ namespace Oxide.Plugins
             // Keep boss synced with tracked HP and settle any pending post-multiplier hit
             SettlePendingDamage(isDeath: false);
 
+            // Suppress vanilla Tiger flee/hide/sneak/sleep/warp-teleport states so Little Tiger never vanishes or blinks!
+            SuppressAntiBossFsmStates();
+
             // Release stale claim
             if (claimOwner != 0UL && now - lastCombatAt > settings.Territory.ClaimReleaseSeconds)
             {
                 ReleaseClaim(silent: false);
             }
 
-            // Leash check: if dragged outside CombatRadius, leap back to territory
+            // Always-on flame beacon aura (slower when idle, intense in combat) so Little Tiger is easy to spot day or night
             Vector3 bossPos = bossEntity.transform.position;
+            if (now >= nextAuraFxAt)
+            {
+                nextAuraFxAt = now + (inCombat ? 0.7f : 1.4f);
+                Effect.server.Run(FxFlameAura, bossPos + Vector3.up * 1.1f);
+            }
+
+            // Leash check: smoothly sprint back via NavMesh if outside CombatRadius; only hard-Place on extreme out-of-bounds failsafe
             Vector3 offset = bossPos - territoryPos;
             offset.y = 0f;
-            if (offset.sqrMagnitude > settings.Territory.CombatRadius * settings.Territory.CombatRadius)
+            float distSq = offset.sqrMagnitude;
+            float emergencyRadius = settings.Territory.CombatRadius + 70f;
+            if (distSq > emergencyRadius * emergencyRadius)
             {
-                ReturnToLair(notify: true);
+                ReturnToLair(notify: true, hardPlace: true);
+                return;
+            }
+            if (distSq > settings.Territory.CombatRadius * settings.Territory.CombatRadius)
+            {
+                ReturnToLair(notify: true, hardPlace: false);
+                RefreshMapMarker(force: false);
                 return;
             }
 
@@ -906,10 +932,10 @@ namespace Oxide.Plugins
                     DestroyAllHuds();
                 }
 
-                // Gentle return if wandered too far from patrol radius while idle
-                if (!inCombat && offset.sqrMagnitude > (settings.Territory.PatrolRadius + 12f) * (settings.Territory.PatrolRadius + 12f))
+                // Smoothly jog back inside PatrolRadius while idle (never blink!)
+                if (!inCombat && distSq > settings.Territory.PatrolRadius * settings.Territory.PatrolRadius)
                 {
-                    ReturnToLair(notify: false);
+                    GuideBackToLair(RustNavMeshAgent.Speeds.Jog, now);
                 }
                 RefreshMapMarker(force: false);
                 return;
@@ -920,13 +946,6 @@ namespace Oxide.Plugins
 
             // Keep Gen2 Tiger senses locked onto combat target
             bossEntity.Senses?.TrySetTarget(target, true);
-
-            // Subtle combat flame aura so Little Tiger is always easy to spot on slopes or at night
-            if (now >= nextAuraFxAt)
-            {
-                nextAuraFxAt = now + 0.9f;
-                Effect.server.Run(FxFlameAura, bossPos + Vector3.up * 0.9f);
-            }
 
             // Execute active flame breath ticks
             if (breathActiveUntil > 0f)
@@ -1121,6 +1140,35 @@ namespace Oxide.Plugins
             chargeHitPlayers.Clear();
         }
 
+        private void SuppressAntiBossFsmStates()
+        {
+            if (bossFsm == null) return;
+            FSMStateBase cur = bossFsm.CurrentState;
+            if (cur == null) return;
+
+            bool isBlockedState =
+                cur == bossFsm.attackUnreachable ||
+                cur == bossFsm.flee ||
+                cur == bossFsm.permaFlee ||
+                cur == bossFsm.fastSneak ||
+                cur == bossFsm.sleep;
+
+            if (!isBlockedState) return;
+
+            FSMStateBase replacement = inCombat ? (FSMStateBase)bossFsm.charge : bossFsm.roam;
+            if (replacement != null)
+            {
+                bossFsm.SetState(replacement);
+            }
+        }
+
+        private void GuideBackToLair(RustNavMeshAgent.Speeds gait, float now)
+        {
+            if (bossAgent == null || now < nextReturnMoveAt) return;
+            nextReturnMoveAt = now + 1.5f;
+            bossAgent.SetDestinationWithParams(territoryPos, autoBraking: true, gait: gait);
+        }
+
         private void ExecuteBlazingCharge(float now)
         {
             StopChargeDash();
@@ -1128,11 +1176,21 @@ namespace Oxide.Plugins
             chargeStepIndex = 0;
             chargeHitPlayers.Clear();
 
-            const int totalSteps = 6;
-            float stepDist = settings.Skills.ChargeDistance / totalSteps;
+            // Use NavMesh-native FullSprint instead of raw transform.position edits so RustNavMeshAgent never rubberbands/blinks!
+            Vector3 startPos = bossEntity.transform.position;
+            Vector3 desiredEnd = startPos + chargeDir * settings.Skills.ChargeDistance;
+            if (SampleGroundPoint(desiredEnd, out Vector3 groundEnd) && Mathf.Abs(groundEnd.y - startPos.y) <= 6f)
+                desiredEnd = groundEnd;
+
+            if (bossAgent != null)
+            {
+                bossAgent.SetDestinationWithParams(desiredEnd, autoBraking: false, gait: RustNavMeshAgent.Speeds.FullSprint);
+            }
+
+            const int totalSteps = 8;
             float hitSq = settings.Skills.ChargeHitRadius * settings.Skills.ChargeHitRadius;
 
-            chargeStepTimer = timer.Repeat(0.10f, totalSteps, () =>
+            chargeStepTimer = timer.Repeat(0.15f, totalSteps, () =>
             {
                 if (!ready || bossEntity == null || bossEntity.IsDestroyed || bossEntity.IsDead())
                 {
@@ -1144,37 +1202,33 @@ namespace Oxide.Plugins
                 SkillConfig sk = settings.Skills;
                 float stepNow = Time.realtimeSinceStartup;
                 Vector3 curPos = bossEntity.transform.position;
-                Vector3 probe = curPos + chargeDir * stepDist;
 
-                bool canAdvance = SampleGroundPoint(probe, out Vector3 ground) && Mathf.Abs(ground.y - curPos.y) <= 3.5f;
-                if (canAdvance)
+                if (bossAgent != null && chargeStepIndex < totalSteps)
                 {
-                    bossEntity.transform.position = ground;
-                    bossEntity.transform.rotation = Quaternion.LookRotation(chargeDir, Vector3.up);
-                    bossEntity.SendNetworkUpdateImmediate();
-                    curPos = ground;
-                    Effect.server.Run(FxFlameAura, curPos + Vector3.up * 0.7f);
+                    bossAgent.SetDestinationWithParams(desiredEnd, autoBraking: false, gait: RustNavMeshAgent.Speeds.FullSprint);
+                }
 
-                    foreach (BasePlayer p in BasePlayer.activePlayerList)
-                    {
-                        if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
-                        if (chargeHitPlayers.Contains(p.userID)) continue;
-                        if ((p.transform.position - curPos).sqrMagnitude <= hitSq)
-                        {
-                            chargeHitPlayers.Add(p.userID);
-                            DealBossSkillDamage(p, sk.ChargeImpactDamage);
-                        }
-                    }
+                Effect.server.Run(FxFlameAura, curPos + Vector3.up * 0.8f);
 
-                    // Drop 3 fire patches evenly along the dash (steps 2, 4, 6)
-                    if (chargeStepIndex == 2 || chargeStepIndex == 4 || chargeStepIndex == totalSteps)
+                foreach (BasePlayer p in BasePlayer.activePlayerList)
+                {
+                    if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
+                    if (chargeHitPlayers.Contains(p.userID)) continue;
+                    if ((p.transform.position - curPos).sqrMagnitude <= hitSq)
                     {
-                        SpawnFireHazard(curPos, sk.FirePatchDuration, stepNow);
+                        chargeHitPlayers.Add(p.userID);
+                        DealBossSkillDamage(p, sk.ChargeImpactDamage);
                     }
                 }
 
-                bool finished = !canAdvance || chargeStepIndex >= totalSteps;
-                if (finished)
+                // Drop 3 fire patches evenly along Little Tiger's real NavMesh path (steps 2, 5, 8)
+                if (chargeStepIndex == 2 || chargeStepIndex == 5 || chargeStepIndex == totalSteps)
+                {
+                    SpawnFireHazard(curPos, sk.FirePatchDuration, stepNow);
+                }
+
+                bool reached = (curPos - desiredEnd).sqrMagnitude <= 4f;
+                if (reached || chargeStepIndex >= totalSteps)
                 {
                     Vector3 endPos = bossEntity.transform.position;
                     StopChargeDash();
@@ -1299,16 +1353,28 @@ namespace Oxide.Plugins
             }
         }
 
-        private void ReturnToLair(bool notify)
+        private void ReturnToLair(bool notify, bool hardPlace)
         {
             if (bossEntity == null || bossEntity.IsDestroyed) return;
             StopChargeDash();
-            bossEntity.transform.position = territoryPos;
             bossEntity.Senses?.ClearTarget(false);
-            bossEntity.SendNetworkUpdateImmediate();
             castingSkill = null;
             breathActiveUntil = 0f;
             float now = Time.realtimeSinceStartup;
+
+            if (hardPlace)
+            {
+                if (bossAgent != null)
+                    bossAgent.Place(territoryPos, Quaternion.identity);
+                else
+                    bossEntity.transform.position = territoryPos;
+                bossEntity.SendNetworkUpdateImmediate();
+            }
+            else
+            {
+                GuideBackToLair(RustNavMeshAgent.Speeds.Sprint, now);
+            }
+
             if (notify && now - lastRetreatNoticeAt >= 30f)
             {
                 lastRetreatNoticeAt = now;
@@ -1719,7 +1785,7 @@ namespace Oxide.Plugins
             if (bossEntity == null || bossEntity.IsDestroyed || EventCore == null || !EventCore.IsLoaded) return;
             float now = Time.realtimeSinceStartup;
             if (!force && now < nextMarkerUpdate) return;
-            nextMarkerUpdate = now + 4f;
+            nextMarkerUpdate = now + 2.5f;
 
             Vector3 pos = bossEntity.transform.position;
             string label = $"{settings.BossNameZh} / {settings.BossNameEn} / {settings.BossNameRu} ({Mathf.CeilToInt(trackedHp):N0}/{Mathf.CeilToInt(settings.MaxHealth):N0} HP)";

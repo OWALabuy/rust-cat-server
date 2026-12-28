@@ -6,7 +6,7 @@
   "MaxHealth": 250000.0,
   "AllowExplosives": true,
   "Territory": {
-    "PatrolRadius": 35.0,
+    "PatrolRadius": 22.0,
     "CombatRadius": 90.0,
     "DeaggroSeconds": 6.0,
     "ClaimReleaseSeconds": 300.0,
@@ -17,10 +17,10 @@
     "MinBuildingDistance": 100.0,
     "MinMonumentDistance": 140.0,
     "MinOtherBossDistance": 400.0,
-    "MarkerRadius": 0.48,
+    "MarkerRadius": 0.25,
     "MarkerColorHex": "#FF6F00",
     "MarkerOutlineHex": "#000000",
-    "MarkerAlpha": 0.68
+    "MarkerAlpha": 0.72
   },
   "Skills": {
     "BasicBiteDamage": 55.0,
