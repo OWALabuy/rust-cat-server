@@ -25,7 +25,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "owalabuy", "2.2.2")]
+    [Info("ZaoPills", "owalabuy", "2.3.0")]
     [Description("吃枣药丸：材料采集、化学极乐合成与多种特色药品玩法")]
     public class ZaoPills : RustPlugin
     {
@@ -42,6 +42,7 @@ namespace Oxide.Plugins
         private const string GlassItemId = "broken_glass";
         private const string WholeInhaleItemId = "whole_inhale";
         private const string SaucedButtItemId = "sauced_butt";
+        private const string OvertimeBrewItemId = "overtime_brew";
         private const string HeartRescueEffectFx = "assets/bundled/prefabs/fx/gestures/take_pills.prefab";
 
         private const string CraftUi = "ZaoPills.Craft";
@@ -55,7 +56,7 @@ namespace Oxide.Plugins
         private const string SmokingDizzyUi = "ZaoPills.Smoking.Dizziness";
         private const string HeartRescueInvulnUi = "ZaoPills.HeartRescue.Invuln";
 
-        [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot;
+        [PluginReference] private Plugin TruePVE, PreventLooting, BetterLoot, Economics;
         [PluginReference] private Plugin EventCore, HeliChallenge, TankChallenge, DomeEvent;
 
         private static ZaoPills instance;
@@ -481,7 +482,22 @@ namespace Oxide.Plugins
             ["item.prozac.q1"] = "Crude Prozac",
             ["item.prozac.q2"] = "Standard Prozac",
             ["item.prozac.q3"] = "Refined Prozac",
-            ["item.prozac.q4"] = "Pure Prozac"
+            ["item.prozac.q4"] = "Pure Prozac",
+            ["family.overtime_brew"] = "Overtime Brew",
+            ["item.overtime_brew"] = "Overtime Brew",
+            ["facts.overtime_brew"] = "Day: zero gather tool wear + food/water regen · Night: adds {0}x gather speed, clear night vision, cold immunity & {1}% chance for +{2} Cat Coins on felled trees/nodes (loot-only)",
+            ["overtime.drop_found"] = "Hidden shift stash: you scored 1x {0}!",
+            ["overtime.used_day"] = "Drank Overtime Brew ({0} · Day Mode): zero gather tool wear + food/water regen. Full night-shift boost activates at dusk!",
+            ["overtime.used_night"] = "Drank Overtime Brew ({0} · Night Rush): {1}x gather speed, zero tool wear, clear night vision, cold immunity & bonus coin drops!",
+            ["overtime.shift_night"] = "Night-shift bell! Overtime Brew switched to Night Rush—go tear up that 5x night gather!",
+            ["overtime.shift_day"] = "Dawn breaks. Overtime Brew shifted to Day Mode (zero tool wear + food/water regen continue).",
+            ["overtime.coin_bonus"] = "Night-shift stipend: +{0} Cat Coins.",
+            ["overtime.row_day"] = "Day Mode · zero tool wear + food/water regen",
+            ["overtime.row_night"] = "Night Rush · {0}x gather speed + night vision + cold immunity + coin stipend",
+            ["msg.overtime_brew.summary"] = "Overtime Shift",
+            ["msg.overtime_brew.warning60"] = "{drug_name} expires in 60s—watch lighting and tool wear.",
+            ["msg.overtime_brew.warning15"] = "{drug_name} expires in 15s!",
+            ["msg.overtime_brew.description"] = "Ministry of Plenty night-shift ration: zero caffeine, 100% devotion to Big Cat. Legal in daylight, extreme sport after dark."
         };
 
         private static readonly Dictionary<string, string> DefaultZh = new Dictionary<string, string>
@@ -771,7 +787,22 @@ namespace Oxide.Plugins
             ["msg.prozac.q1.description"] = "雪山有点冷 沙漠有点晒 抽口华子还头晕 吃一颗先冷静一下喵",
             ["msg.prozac.q2.description"] = "被狼咬了一口还在飙血？没事 我现在情绪很稳定 不慌",
             ["msg.prozac.q3.description"] = "穿重甲直接踩进辐射区 顺手闷一根整根吸 眼睛都不带眨的",
-            ["msg.prozac.q4.description"] = "生熊肉就着海水咽下去 心里还暖洋洋的 本喵已经看破红尘了"
+            ["msg.prozac.q4.description"] = "生熊肉就着海水咽下去 心里还暖洋洋的 本喵已经看破红尘了",
+            ["family.overtime_brew"] = "加班特饮",
+            ["item.overtime_brew"] = "加班特饮",
+            ["facts.overtime_brew"] = "白天：采集工具免耐久、持续回食水 · 入夜：额外触发极速伐木/碎矿（×{0}）、清晰夜视、免寒，并有 {1}% 概率领 +{2} 猫币夜班津贴（不可合成，砍树/挖矿概率掉落）",
+            ["overtime.drop_found"] = "树林/矿脉里的隐秘补给：你顺手摸到 1 杯【{0}】！",
+            ["overtime.used_day"] = "喝下加班特饮（{0} · 日班模式）：采集工具免耐久、持续回食水，入夜后自动切换极速夜班！",
+            ["overtime.used_night"] = "喝下加班特饮（{0} · 夜班狂暴）：极速采集 ×{1}、免耐久、清晰夜视、免寒，砍树挖矿有概率领夜班津贴！",
+            ["overtime.shift_night"] = "夜班铃响！加班特饮已自动切入【夜班狂暴】，趁 5 倍夜采开冲！",
+            ["overtime.shift_day"] = "天亮下夜班，加班特饮切回日班模式（工具免耐久 + 回食水继续生效）。",
+            ["overtime.coin_bonus"] = "夜班津贴到账：+{0} 猫币。",
+            ["overtime.row_day"] = "日班模式 · 采集工具免耐久 + 回食水",
+            ["overtime.row_night"] = "夜班狂暴 · 极速采集 ×{0} + 清晰夜视 + 免寒 + 夜班津贴",
+            ["msg.overtime_brew.summary"] = "加班状态",
+            ["msg.overtime_brew.warning60"] = "{drug_name} 将在 60 秒后消退，注意光线与工具耐久。",
+            ["msg.overtime_brew.warning15"] = "{drug_name} 仅剩 15 秒！",
+            ["msg.overtime_brew.description"] = "富裕部夜班专供：不含咖啡因，纯靠对大猫的爱发电。大白天喝不违法，但晚上喝才叫极限运动。"
         };
 
         private static readonly Dictionary<string, string> DefaultRu = new Dictionary<string, string>
@@ -1137,7 +1168,22 @@ namespace Oxide.Plugins
             ["item.prozac.q1"] = "Прозак Q1",
             ["item.prozac.q2"] = "Прозак Q2",
             ["item.prozac.q3"] = "Прозак Q3",
-            ["item.prozac.q4"] = "Прозак Q4"
+            ["item.prozac.q4"] = "Прозак Q4",
+            ["family.overtime_brew"] = "Энергетик ночной смены",
+            ["item.overtime_brew"] = "Энергетик ночной смены",
+            ["facts.overtime_brew"] = "Днём: инструменты добычи без износа и реген еды/воды · Ночью: скорость добычи ×{0}, ясное ночное зрение, защита от холода и шанс {1}% на +{2} котокоинов за дерево/жилу (не крафтится)",
+            ["overtime.drop_found"] = "Тайник смены: вы нашли 1x {0}!",
+            ["overtime.used_day"] = "Выпит Энергетик ночной смены ({0} · день): инструменты не ломаются, еда и вода восполняются; ночью включится полный режим!",
+            ["overtime.used_night"] = "Выпит Энергетик ночной смены ({0} · ночной рывок): добыча ×{1}, без износа, ясное зрение, защита от холода и шанс на премию!",
+            ["overtime.shift_night"] = "Гудок на ночную смену! Энергетик перешёл в режим ночного рывка — вперёд на ×5 добычу!",
+            ["overtime.shift_day"] = "Рассвет. Энергетик перешёл в дневной режим (инструменты без износа и реген еды/воды сохраняются).",
+            ["overtime.coin_bonus"] = "Ночная премия: +{0} котокоинов.",
+            ["overtime.row_day"] = "День · без износа инструментов + реген еды/воды",
+            ["overtime.row_night"] = "Ночной рывок · добыча ×{0} + ночное зрение + защита от холода + премия",
+            ["msg.overtime_brew.summary"] = "Сверхурочная смена",
+            ["msg.overtime_brew.warning60"] = "{drug_name} закончится через 60 сек — следите за темнотой и инструментами.",
+            ["msg.overtime_brew.warning15"] = "{drug_name} закончится через 15 сек!",
+            ["msg.overtime_brew.description"] = "Паёк Министерства изобилия: без кофеина, чистая преданность Большому Коту. Днём пить не запрещено, но настоящий экстрим начинается после заката."
         };
 
         // Exact names of previously issued shop items, scoped to the same item ID.
@@ -1338,6 +1384,22 @@ namespace Oxide.Plugins
             [JsonProperty("heart_rescue_broadcast_failure")] public bool HeartRescueBroadcastFailure = true;
             [JsonProperty("heart_rescue_scan_backpack")] public bool HeartRescueScanBackpack = false;
             [JsonProperty("heart_rescue_block_attack_during_invuln")] public bool HeartRescueBlockAttackDuringInvuln = false;
+
+            // Overtime Brew (day/night loot-only gathering drink)
+            [JsonProperty("overtime_enabled")] public bool OvertimeEnabled = true;
+            [JsonProperty("overtime_tree_drop_chance")] public float OvertimeTreeDropChance = 0.04f;
+            [JsonProperty("overtime_ore_drop_chance")] public float OvertimeOreDropChance = 0.05f;
+            [JsonProperty("overtime_night_gather_speed_multiplier")] public float OvertimeNightGatherSpeedMultiplier = 1.8f;
+            [JsonProperty("overtime_calories_per_5s")] public float OvertimeCaloriesPer5s = 3f;
+            [JsonProperty("overtime_hydration_per_5s")] public float OvertimeHydrationPer5s = 4f;
+            [JsonProperty("overtime_night_coin_chance")] public float OvertimeNightCoinChance = 0.25f;
+            [JsonProperty("overtime_night_coin_amount")] public double OvertimeNightCoinAmount = 0.5;
+            [JsonProperty("overtime_gather_tools", ObjectCreationHandling = ObjectCreationHandling.Replace)]
+            public List<string> OvertimeGatherTools = new List<string>
+            {
+                "rock", "stonehatchet", "stone.pickaxe", "hatchet", "pickaxe",
+                "axe.salvaged", "icepick.salvaged", "chainsaw", "jackhammer", "hammer.salvaged"
+            };
         }
 
         private sealed class ItemDef
@@ -1563,10 +1625,12 @@ namespace Oxide.Plugins
             public bool FreeBreathing;
             public bool FreeSleepBags;
             public int MoodCalmTier;
+            public bool OvertimeShift;
             public string VisionMode;
             public float DurabilityReduction;
             public float DurabilityRepairFraction;
             public double DurabilityRepairPhase;
+            [JsonIgnore] public double OvertimeRegenPhase;
             public HashSet<string> RemindersSent = new HashSet<string>();
         }
 
@@ -1661,6 +1725,10 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, string> visionPlayers = new Dictionary<ulong, string>();
         private readonly HashSet<ulong> sleepBagPlayers = new HashSet<ulong>();
         private readonly Dictionary<ulong, int> moodCalmPlayers = new Dictionary<ulong, int>();
+        private readonly HashSet<ulong> overtimePlayers = new HashSet<ulong>();
+        private readonly HashSet<string> overtimeGatherTools = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<ulong> overtimeSettledNodes = new HashSet<ulong>();
+        private bool? lastOvertimeNight;
         private readonly HashSet<ulong> dizzyPlayers = new HashSet<ulong>();
         private readonly HashSet<ulong> smokingWatchers = new HashSet<ulong>();
         private readonly HashSet<ulong> catClawHolders = new HashSet<ulong>();
@@ -1860,6 +1928,16 @@ namespace Oxide.Plugins
             heartRescueByItemId.Clear();
             orderedHeartRescueProfiles.Clear();
             durabilityByShortname.Clear();
+            overtimeGatherTools.Clear();
+            if (config.Settings.OvertimeGatherTools != null)
+            {
+                for (int i = 0; i < config.Settings.OvertimeGatherTools.Count; i++)
+                {
+                    string sn = config.Settings.OvertimeGatherTools[i];
+                    if (!string.IsNullOrWhiteSpace(sn))
+                        overtimeGatherTools.Add(sn.Trim());
+                }
+            }
             cropBiomesById.Clear();
             organTargetsByPrefab.Clear();
             nodeStageRules.Clear();
@@ -2173,6 +2251,9 @@ namespace Oxide.Plugins
             visionPlayers.Clear();
             sleepBagPlayers.Clear();
             moodCalmPlayers.Clear();
+            overtimePlayers.Clear();
+            overtimeSettledNodes.Clear();
+            lastOvertimeNight = null;
             dizzyPlayers.Clear();
             smokingWatchers.Clear();
             catClawHolders.Clear();
@@ -2443,6 +2524,7 @@ namespace Oxide.Plugins
             EnsureStateCollections();
             RebuildActiveEffectCaches();
             oreNodeStages.Clear();
+            overtimeSettledNodes.Clear();
             organProgress.Clear();
             smokingStates.Clear();
             buttCooldowns.Clear();
@@ -2520,6 +2602,9 @@ namespace Oxide.Plugins
                 // 11. Heart Rescue Pill: intercept lethal Die / BecomeWounded post-armor before OnPlayerDeath fires
                 PatchMethod(typeof(BasePlayer), nameof(BasePlayer.Die), new[] { typeof(HitInfo) }, prefix: nameof(Patch_PlayerDie_Prefix));
                 PatchMethod(typeof(BasePlayer), nameof(BasePlayer.BecomeWounded), new[] { typeof(HitInfo) }, prefix: nameof(Patch_PlayerWound_Prefix));
+
+                // 12. Overtime Brew: night-shift tree/ore gather swing speed multiplier (O(1) fast exit when inactive)
+                PatchMethod(typeof(ResourceDispenser), nameof(ResourceDispenser.DoGather), new[] { typeof(HitInfo), typeof(BaseCorpse) }, prefix: nameof(Patch_DispenserDoGather_Prefix));
 
                 patchesReady = true;
             }
@@ -3142,7 +3227,7 @@ namespace Oxide.Plugins
             ApplyEffectVisuals(player);
             if (moodCalmPlayers.TryGetValue(player.userID, out int initCalmTier) && initCalmTier > 0)
                 ApplyMoodCalmMetabolism(player, initCalmTier);
-            SendPlayerEnvironment(player, visionPlayers.ContainsKey(player.userID));
+            SendPlayerEnvironment(player, HasEffectiveClearVision(player.userID));
             RefreshEffectAttire(player);
             player.SendNetworkUpdate();
             RefreshSleepBagOptions(player);
@@ -3213,7 +3298,7 @@ namespace Oxide.Plugins
                 if (player == null || !player.IsConnected || player.IsDead()) return;
                 AddEffectInventoryButton(player);
                 ApplyEffectVisuals(player);
-                if (visionPlayers.ContainsKey(player.userID))
+                if (HasEffectiveClearVision(player.userID))
                     SendPlayerEnvironment(player, true);
                 UpdateActiveItemTrackers(player, player.GetActiveItem());
             });
@@ -3288,6 +3373,17 @@ namespace Oxide.Plugins
             return groups;
         }
 
+        private bool IsServerNight()
+        {
+            return TOD_Sky.Instance != null && TOD_Sky.Instance.IsNight;
+        }
+
+        private bool HasEffectiveClearVision(ulong playerId)
+        {
+            if (visionPlayers.ContainsKey(playerId)) return true;
+            return overtimePlayers.Count > 0 && overtimePlayers.Contains(playerId) && IsServerNight();
+        }
+
         private void RebuildActiveEffectCaches()
         {
             maxHealthOverrides.Clear();
@@ -3295,6 +3391,7 @@ namespace Oxide.Plugins
             visionPlayers.Clear();
             sleepBagPlayers.Clear();
             moodCalmPlayers.Clear();
+            overtimePlayers.Clear();
 
             if (state?.Effects == null) return;
             foreach (var pair in state.Effects)
@@ -3308,6 +3405,7 @@ namespace Oxide.Plugins
             visionPlayers.Remove(playerId);
             sleepBagPlayers.Remove(playerId);
             moodCalmPlayers.Remove(playerId);
+            overtimePlayers.Remove(playerId);
 
             if (groups == null) state.Effects.TryGetValue(playerId, out groups);
             if (groups == null || groups.Count == 0) return;
@@ -3327,6 +3425,8 @@ namespace Oxide.Plugins
                     sleepBagPlayers.Add(playerId);
                 if (active.MoodCalmTier > bestCalmTier)
                     bestCalmTier = active.MoodCalmTier;
+                if (active.OvertimeShift)
+                    overtimePlayers.Add(playerId);
             }
             if (bestHp > 0f) maxHealthOverrides[playerId] = bestHp;
             if (bestCalmTier > 0) moodCalmPlayers[playerId] = bestCalmTier;
@@ -3367,6 +3467,7 @@ namespace Oxide.Plugins
                     case "underwater_breathing": active.FreeBreathing = ef.NumericValue > 0f; break;
                     case "night_vision": active.VisionMode = ef.Mode; break;
                     case "mood_calm": active.MoodCalmTier = Mathf.Clamp(Mathf.RoundToInt(ef.NumericValue), 1, 4); break;
+                    case "overtime_shift": active.OvertimeShift = ef.NumericValue > 0f; break;
                     default: return null;
                 }
             }
@@ -3450,12 +3551,25 @@ namespace Oxide.Plugins
                 ApplyMoodCalmMetabolism(player, next.MoodCalmTier);
                 ClearSmokingDizziness(player);
             }
-            SendPlayerEnvironment(player, visionPlayers.ContainsKey(player.userID));
+            if (next.OvertimeShift && IsServerNight())
+                ApplyOvertimeNightWarmth(player);
+            SendPlayerEnvironment(player, HasEffectiveClearVision(player.userID));
             RefreshEffectAttire(player);
             player.SendNetworkUpdate();
             RefreshSleepBagOptions(player);
             if (effectOpenPanels.Contains(player.userID)) ShowEffectPanel(player);
-            Notice(player, L(player, "notice.drug_used", EffectDisplayName(player, next), FormatDuration(player, next.Remaining)));
+            if (next.OvertimeShift)
+            {
+                string durText = FormatDuration(player, next.Remaining);
+                if (IsServerNight())
+                    Notice(player, L(player, "overtime.used_night", durText, config.Settings.OvertimeNightGatherSpeedMultiplier.ToString("0.#", DisplayCulture(player))));
+                else
+                    Notice(player, L(player, "overtime.used_day", durText));
+            }
+            else
+            {
+                Notice(player, L(player, "notice.drug_used", EffectDisplayName(player, next), FormatDuration(player, next.Remaining)));
+            }
             return true;
         }
 
@@ -3475,6 +3589,11 @@ namespace Oxide.Plugins
             if (!ready || !patchesReady) return;
             double now = Time.realtimeSinceStartupAsDouble;
             AdvanceHeartRescueTimers(now);
+
+            bool nightNow = IsServerNight();
+            bool nightChanged = lastOvertimeNight.HasValue && lastOvertimeNight.Value != nightNow;
+            lastOvertimeNight = nightNow;
+
             foreach (var player in BasePlayer.activePlayerList)
             {
                 if (player == null || !player.IsConnected) continue;
@@ -3485,6 +3604,17 @@ namespace Oxide.Plugins
                 ApplyEffectVisuals(player);
                 if (moodCalmPlayers.Count > 0 && moodCalmPlayers.TryGetValue(player.userID, out int calmTier))
                     ApplyMoodCalmMetabolism(player, calmTier);
+                if (overtimePlayers.Count > 0 && overtimePlayers.Contains(player.userID))
+                {
+                    if (nightNow)
+                        ApplyOvertimeNightWarmth(player);
+                    if (nightChanged)
+                    {
+                        SendPlayerEnvironment(player, HasEffectiveClearVision(player.userID));
+                        RefreshEffectAttire(player);
+                        Notice(player, L(player, nightNow ? "overtime.shift_night" : "overtime.shift_day"));
+                    }
+                }
                 if (effectOpenPanels.Contains(player.userID)) ShowEffectPanel(player);
 
                 if (effectCancelRequests.TryGetValue(player.userID, out string pendingId))
@@ -3535,6 +3665,8 @@ namespace Oxide.Plugins
 
                 if (group == "durability")
                     AdvanceDurabilityRepair(player, active, elapsed);
+                else if (group == "overtime_shift")
+                    AdvanceOvertimeRegen(player, active, elapsed);
 
                 if (uiProfilesById.TryGetValue(active.UiProfile, out var prof) && prof.Reminders.Count > 0)
                 {
@@ -3558,7 +3690,7 @@ namespace Oxide.Plugins
                 effectCancelRequests.Remove(player.userID);
                 ClampPlayerHealth(player);
                 ApplyEffectVisuals(player);
-                SendPlayerEnvironment(player, visionPlayers.ContainsKey(player.userID));
+                SendPlayerEnvironment(player, HasEffectiveClearVision(player.userID));
                 RefreshEffectAttire(player);
                 player.SendNetworkUpdate();
                 RefreshSleepBagOptions(player);
@@ -3580,7 +3712,7 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, BuffConfirmUi);
             ClampPlayerHealth(player);
             ApplyEffectVisuals(player);
-            SendPlayerEnvironment(player, visionPlayers.ContainsKey(player.userID));
+            SendPlayerEnvironment(player, HasEffectiveClearVision(player.userID));
             RefreshEffectAttire(player);
             player.SendNetworkUpdate();
             RefreshSleepBagOptions(player);
@@ -3724,6 +3856,12 @@ namespace Oxide.Plugins
                     case "durability_repair": facts.Add(L(player, "facts.durability_repair", (ef.NumericValue * 100f).ToString("0.#", numbers))); break;
                     case "night_vision": facts.Add(L(player, ef.Mode == "green_daylight" ? "facts.night_green" : "facts.night_clear")); break;
                     case "mood_calm": facts.Add(L(player, "facts.prozac." + Mathf.Clamp(Mathf.RoundToInt(ef.NumericValue), 1, 4))); break;
+                    case "overtime_shift":
+                        facts.Add(L(player, "facts.overtime_brew",
+                            config.Settings.OvertimeNightGatherSpeedMultiplier.ToString("0.#", numbers),
+                            (config.Settings.OvertimeNightCoinChance * 100f).ToString("0.#", numbers),
+                            config.Settings.OvertimeNightCoinAmount.ToString("0.##", numbers)));
+                        break;
                 }
             }
             facts.Add(L(player, "facts.duration", duration));
@@ -3793,7 +3931,7 @@ namespace Oxide.Plugins
         private static bool Patch_EnvSyncUpdate_Prefix(EnvSync __instance)
         {
             var p = instance;
-            if (p == null || !p.ready || p.visionPlayers.Count == 0 || __instance == null || __instance.net?.group == null)
+            if (p == null || !p.ready || (p.visionPlayers.Count == 0 && (p.overtimePlayers.Count == 0 || !p.IsServerNight())) || __instance == null || __instance.net?.group == null)
                 return true;
 
             var subscribers = __instance.net.group.subscribers;
@@ -3807,7 +3945,7 @@ namespace Oxide.Plugins
                 Connection conn = subscribers[i];
                 if (conn == null || !conn.active) continue;
                 var bp = conn.player as BasePlayer;
-                if (bp != null && bp.IsConnected && !bp.IsDead() && p.visionPlayers.ContainsKey(bp.userID))
+                if (bp != null && bp.IsConnected && !bp.IsDead() && p.HasEffectiveClearVision(bp.userID))
                     p.SendEnvSyncPacket(__instance, conn, true);
                 else
                     __instance.SendAsSnapshot(conn);
@@ -3853,10 +3991,10 @@ namespace Oxide.Plugins
         private static void Patch_InventorySave_Postfix(PlayerInventory __instance, bool bForDisk, ProtoBuf.PlayerInventory __result)
         {
             var p = instance;
-            if (p == null || bForDisk || __result?.invWear?.contents == null || p.visionPlayers.Count == 0 || p.nvgItemId < 0)
+            if (p == null || bForDisk || __result?.invWear?.contents == null || (p.visionPlayers.Count == 0 && p.overtimePlayers.Count == 0) || p.nvgItemId < 0)
                 return;
             var player = __instance?.GetBaseEntity() as BasePlayer;
-            if (player == null || !p.visionPlayers.ContainsKey(player.userID)) return;
+            if (player == null || !p.HasEffectiveClearVision(player.userID)) return;
             var contents = __result.invWear.contents;
             for (int i = 0; i < contents.Count; i++)
             {
@@ -3910,6 +4048,17 @@ namespace Oxide.Plugins
                 return;
             }
 
+            // Overtime Brew: zero wear on gathering tools (day & night)
+            if (overtimePlayers.Count > 0 && item.info != null && !IsCustomItem(item) && overtimeGatherTools.Contains(item.info.shortname))
+            {
+                var otOwner = item.GetOwnerPlayer();
+                if (otOwner != null && overtimePlayers.Contains(otOwner.userID) && otOwner.IsConnected && !otOwner.IsDead())
+                {
+                    amount = 0f;
+                    return;
+                }
+            }
+
             BasePlayer player = item.GetOwnerPlayer();
             if (!IsDurabilityPlayerEligible(player) || !IsDurabilityTarget(item, player, false)) return;
             AdvancePlayerEffects(player, Time.realtimeSinceStartupAsDouble, false);
@@ -3934,6 +4083,83 @@ namespace Oxide.Plugins
             float before = held.condition;
             held.RepairCondition(held.maxCondition * active.DurabilityRepairFraction);
             if (held.condition != before) held.MarkDirty();
+        }
+
+        // --- Overtime Brew (Day/Night Gather Shift Drink) ---
+
+        private void AdvanceOvertimeRegen(BasePlayer player, ActiveDrug active, double elapsed)
+        {
+            if (player == null || !player.IsConnected || player.IsDead() || player.metabolism == null || active.Remaining <= 0d)
+            {
+                active.OvertimeRegenPhase = 0d;
+                return;
+            }
+            if (elapsed <= 0d || double.IsNaN(elapsed) || double.IsInfinity(elapsed)) return;
+            double total = active.OvertimeRegenPhase + elapsed;
+            active.OvertimeRegenPhase = total % 5d;
+            if (total < 5d) return;
+            if (config.Settings.OvertimeCaloriesPer5s > 0f)
+                player.metabolism.calories.Add(config.Settings.OvertimeCaloriesPer5s);
+            if (config.Settings.OvertimeHydrationPer5s > 0f)
+                player.metabolism.hydration.Add(config.Settings.OvertimeHydrationPer5s);
+        }
+
+        private static void ApplyOvertimeNightWarmth(BasePlayer player)
+        {
+            if (player?.metabolism == null || player.IsDead()) return;
+            if (player.metabolism.temperature.value < 18f)
+                player.metabolism.temperature.value = 18f;
+        }
+
+        private static void Patch_DispenserDoGather_Prefix(ResourceDispenser __instance, HitInfo info)
+        {
+            var p = instance;
+            if (p == null || !p.ready || p.overtimePlayers.Count == 0 || __instance == null || info == null || info.DidGather || info.gatherScale <= 0f)
+                return;
+            if (__instance.gatherType != ResourceDispenser.GatherType.Tree && __instance.gatherType != ResourceDispenser.GatherType.Ore)
+                return;
+            var player = info.InitiatorPlayer;
+            if (player == null || !p.overtimePlayers.Contains(player.userID) || !p.IsServerNight())
+                return;
+            float mult = p.config.Settings.OvertimeNightGatherSpeedMultiplier;
+            if (mult > 1f)
+                info.gatherScale *= mult;
+        }
+
+        private void HandleOvertimeNodeFinished(ResourceDispenser dispenser, BasePlayer player)
+        {
+            if (!ready || !config.Settings.OvertimeEnabled || dispenser == null || player == null || player.IsNpc || !player.IsConnected)
+                return;
+            bool isTree = dispenser.gatherType == ResourceDispenser.GatherType.Tree;
+            bool isOre = dispenser.gatherType == ResourceDispenser.GatherType.Ore;
+            if (!isTree && !isOre) return;
+
+            BaseEntity entity = dispenser.GetComponent<BaseEntity>();
+            if (entity?.net == null || !IsNaturalEntity(entity)) return;
+            ulong id = entity.net.ID.Value;
+            if (!overtimeSettledNodes.Add(id)) return;
+            if (overtimeSettledNodes.Count > 4096) overtimeSettledNodes.Clear();
+            if (!CanHarvestEntity(player, entity)) return;
+
+            // 1. Loot-only drop roll for Overtime Brew (once per felled tree / finished ore node)
+            float dropChance = isTree ? config.Settings.OvertimeTreeDropChance : config.Settings.OvertimeOreDropChance;
+            if (dropChance > 0f && itemsById.ContainsKey(OvertimeBrewItemId) && UnityEngine.Random.value < dropChance)
+            {
+                GiveReward(player, OvertimeBrewItemId, 1);
+                Notice(player, L(player, "overtime.drop_found", ItemDisplayName(player, OvertimeBrewItemId)));
+            }
+
+            // 2. Night-shift Cat Coin stipend easter egg while Overtime Brew is active at night
+            if (overtimePlayers.Count > 0 && overtimePlayers.Contains(player.userID) && IsServerNight() &&
+                config.Settings.OvertimeNightCoinChance > 0f && config.Settings.OvertimeNightCoinAmount > 0d &&
+                UnityEngine.Random.value < config.Settings.OvertimeNightCoinChance)
+            {
+                if (Economics != null && Economics.IsLoaded)
+                {
+                    Economics.Call("Deposit", player.userID, config.Settings.OvertimeNightCoinAmount);
+                    Notice(player, L(player, "overtime.coin_bonus", config.Settings.OvertimeNightCoinAmount.ToString("0.##", DisplayCulture(player))));
+                }
+            }
         }
 
         // --- Sleeping Bags (Menghan Drug) - Clean Prefix+Finalizer, ZERO IL Transpiler ---
@@ -4118,6 +4344,12 @@ namespace Oxide.Plugins
             if (active.GroupId == "mood_calm" && active.MoodCalmTier > 0)
             {
                 summary = L(player, "facts.prozac." + Mathf.Clamp(active.MoodCalmTier, 1, 4));
+            }
+            if (active.GroupId == "overtime_shift")
+            {
+                summary = IsServerNight()
+                    ? L(player, "overtime.row_night", config.Settings.OvertimeNightGatherSpeedMultiplier.ToString("0.#", numbers))
+                    : L(player, "overtime.row_day");
             }
             return L(player, "ui.row_fmt", EffectDisplayName(player, active), FormatDuration(player, active.Remaining), summary);
         }
@@ -6378,6 +6610,7 @@ namespace Oxide.Plugins
         private void OnDispenserBonusReceived(ResourceDispenser dispenser, BasePlayer player, Item item)
         {
             HandleDispenserYield(dispenser, player, item);
+            HandleOvertimeNodeFinished(dispenser, player);
         }
 
         private void HandleDispenserYield(ResourceDispenser dispenser, BasePlayer player, Item item)
@@ -6591,6 +6824,17 @@ namespace Oxide.Plugins
                     }
                     if (calmTier >= 4)
                         hit.damageTypes.Scale(Rust.DamageType.Poison, 0f);
+                    if (hadDamage && hit.damageTypes.Total() <= 0f)
+                        return true;
+                }
+
+                // Overtime Brew (night): immune to ambient freezing cold
+                if (overtimePlayers.Count > 0 && overtimePlayers.Contains(victim.userID) &&
+                    hit.Initiator == null && hit.damageTypes != null && IsServerNight())
+                {
+                    bool hadDamage = hit.damageTypes.Total() > 0f;
+                    hit.damageTypes.Scale(Rust.DamageType.Cold, 0f);
+                    hit.damageTypes.Scale(Rust.DamageType.ColdExposure, 0f);
                     if (hadDamage && hit.damageTypes.Total() <= 0f)
                         return true;
                 }
@@ -7358,6 +7602,7 @@ namespace Oxide.Plugins
             if (entity?.net == null) return;
             ulong id = entity.net.ID.Value;
             oreNodeStages.Remove(id);
+            overtimeSettledNodes.Remove(id);
             pendingLootCrates.Remove(id);
             pendingHackableCatalysts.Remove(id);
             settledCollectibles.Remove(id);

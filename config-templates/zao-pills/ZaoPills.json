@@ -29,7 +29,27 @@
     "butt_wasabi_hydration_cost": 15.0,
     "heart_rescue_broadcast_failure": true,
     "heart_rescue_scan_backpack": false,
-    "heart_rescue_block_attack_during_invuln": false
+    "heart_rescue_block_attack_during_invuln": false,
+    "overtime_enabled": true,
+    "overtime_tree_drop_chance": 0.04,
+    "overtime_ore_drop_chance": 0.05,
+    "overtime_night_gather_speed_multiplier": 1.8,
+    "overtime_calories_per_5s": 3.0,
+    "overtime_hydration_per_5s": 4.0,
+    "overtime_night_coin_chance": 0.25,
+    "overtime_night_coin_amount": 0.5,
+    "overtime_gather_tools": [
+      "rock",
+      "stonehatchet",
+      "stone.pickaxe",
+      "hatchet",
+      "pickaxe",
+      "axe.salvaged",
+      "icepick.salvaged",
+      "chainsaw",
+      "jackhammer",
+      "hammer.salvaged"
+    ]
   },
   "items": [
     {
@@ -763,6 +783,18 @@
       "icon_key": "",
       "description_key": "prozac.q4.description",
       "menu_family": "prozac"
+    },
+    {
+      "item_id": "overtime_brew",
+      "display_name": "加班特饮",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000056,
+      "stack_limit": 20,
+      "material_grade": 0,
+      "icon_key": "",
+      "description_key": "overtime_brew.description",
+      "menu_family": "overtime_brew"
     }
   ],
   "drugs": [
@@ -1085,6 +1117,16 @@
       "duration_seconds": 7200,
       "ui_profile_id": "mood_calm",
       "source_policy": "normal"
+    },
+    {
+      "drug_id": "overtime_brew",
+      "item_id": "overtime_brew",
+      "group_id": "overtime_shift",
+      "strength_rank": 1,
+      "quality_rank": 1,
+      "duration_seconds": 900,
+      "ui_profile_id": "overtime_shift",
+      "source_policy": "loot_only"
     }
   ],
   "drug_effects": [
@@ -1318,6 +1360,13 @@
       "effect_kind": "mood_calm",
       "numeric_value": 4.0,
       "mode": "tier"
+    },
+    {
+      "effect_id": "overtime_brew.effect",
+      "drug_id": "overtime_brew",
+      "effect_kind": "overtime_shift",
+      "numeric_value": 1.0,
+      "mode": "day_night"
     }
   ],
   "recipes": [
@@ -2287,6 +2336,14 @@
       "cancel_title_key": "",
       "cancel_body_key": "",
       "summary_key": "prozac.summary"
+    },
+    {
+      "profile_id": "overtime_shift",
+      "allow_cancel": true,
+      "confirm_cancel": false,
+      "cancel_title_key": "",
+      "cancel_body_key": "",
+      "summary_key": "overtime_brew.summary"
     }
   ],
   "buff_reminders": [
@@ -2337,6 +2394,18 @@
       "profile_id": "mood_calm",
       "seconds_before_end": 15,
       "message_key": "prozac.warning15"
+    },
+    {
+      "reminder_id": "overtime_shift.60",
+      "profile_id": "overtime_shift",
+      "seconds_before_end": 60,
+      "message_key": "overtime_brew.warning60"
+    },
+    {
+      "reminder_id": "overtime_shift.15",
+      "profile_id": "overtime_shift",
+      "seconds_before_end": 15,
+      "message_key": "overtime_brew.warning15"
     }
   ],
   "messages": {
@@ -2426,7 +2495,11 @@
     "prozac.q1.description": "雪山有点冷 沙漠有点晒 抽口华子还头晕 吃一颗先冷静一下喵",
     "prozac.q2.description": "被狼咬了一口还在飙血？没事 我现在情绪很稳定 不慌",
     "prozac.q3.description": "穿重甲直接踩进辐射区 顺手闷一根整根吸 眼睛都不带眨的",
-    "prozac.q4.description": "生熊肉就着海水咽下去 心里还暖洋洋的 本喵已经看破红尘了"
+    "prozac.q4.description": "生熊肉就着海水咽下去 心里还暖洋洋的 本喵已经看破红尘了",
+    "overtime_brew.summary": "加班状态",
+    "overtime_brew.warning60": "{drug_name} 将在 60 秒后消退，注意光线与工具耐久。",
+    "overtime_brew.warning15": "{drug_name} 仅剩 15 秒！",
+    "overtime_brew.description": "富裕部夜班专供：不含咖啡因，纯靠对大猫的爱发电。大白天喝不违法，但晚上喝才叫极限运动。"
   },
   "material_sources": [
     {

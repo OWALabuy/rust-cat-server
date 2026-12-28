@@ -4269,6 +4269,21 @@
       "provider_condition_factor": true
     },
     {
+      "shortname": "radiationresisttea",
+      "name": "加班特饮",
+      "shop_key": "加班特饮",
+      "group": "药品",
+      "sell": 10,
+      "cleanup": false,
+      "durability": false,
+      "itemid": -487356515,
+      "skin": 9100000000000000056,
+      "any_skin": false,
+      "named": true,
+      "provider": "ZaoPills",
+      "provider_condition_factor": false
+    },
+    {
       "shortname": "captainslog",
       "name": "粗制植物药基 / Plant Base Q1",
       "group": "药品",

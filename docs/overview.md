@@ -13,7 +13,7 @@
 | 猫币经济与清包 | [economy.md](systems/economy.md) | `Economics` 单货币、`GUIShop` 定价与收购、`ShopRecycling` 一键清包 |
 | 世界与公共活动 | [world-events.md](systems/world-events.md) | `EventCore`、大铁球、四档油井与卡片、装甲车队、装甲列车、流星雨、NPC 基地、野外常驻双首领（近战「坤」`RoamingBoss` + 远程十万血「小老虎」`AnimalBoss`） |
 | 玩家召唤挑战 | [challenges.md](systems/challenges.md) | 四档召唤武直（`HeliChallenge`）、四档召唤坦克（`TankChallenge`） |
-| 吃枣药丸 | [zao-pills.md](systems/zao-pills.md) | 材料/器官采集、调制台合成、全部已上线药品（含 LSD/液态氧/蓝丸/华子/整根吸/502/蒙汗药/速效救心丸/百忧解/重生药） |
+| 吃枣药丸 | [zao-pills.md](systems/zao-pills.md) | 材料/器官采集、调制台合成、全部已上线药品（含 LSD/液态氧/蓝丸/华子/整根吸/502/蒙汗药/速效救心丸/百忧解/加班特饮/重生药） |
 | 经验与三大部技能树 | [experience-skills.md](systems/experience-skills.md) | `CatExperience` 跨档 60 级账户（1:1 猫币日限换经验、双处方药免扣）与 `CatSkillTree` 三分支 18 技能树（清档自动免费全洗） |
 | 猫币特权执照局 | [privileges.md](systems/privileges.md) | `CatPrivileges`（`/vip`）：单档租用与跨档永久买断（支持同档补差价），含火箭筒 2–5 连发、`/rec`、`/rep`、秒搓、载具免油、2/3 页背包、传送升级、全屋工作台、非植物家装免电照明与尊贵爵位 |
 | 装备与生产成长 | [progression.md](systems/progression.md) | `M249Forge` 十档锻造、`FurnaceProgression` 27 档炉具升级、`PlantLink` 同层种植联动、`CatIndustrialRecycler` 工业分解机 |
@@ -41,7 +41,7 @@
 ### 现网体验与数值调优
 - **经济闭环复核**：实测武直（冷却 1 分钟）与坦克（冷却 15 分钟、6–18 箱）的净收益与 M249/卡片/催化剂产出；复核清档部分保留猫币的比例与上限。
 - **活动收尾调优**：大铁球补完实机布局验证并统一脱战时长配置（代码 10 分钟 vs 策划 50 分钟）。
-- **吃枣药丸补完**：补齐 23 张新药图标；跟进减伤药（含笑半步癫）、吸血药（肾上腺素）与加班特饮设计。
+- **吃枣药丸补完**：补齐 24 张新药图标；跟进减伤药（含笑半步癫）与吸血药（肾上腺素）设计。
 - **限时活动中心扩展**：为 `DailyRewards` 活动中心补充活动专属抽奖池与卡片配图。
 
 ### 下一批待定案新玩法（按成熟度排序）
