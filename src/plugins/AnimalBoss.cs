@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("AnimalBoss", "OWALabuy", "1.2.1")]
+    [Info("AnimalBoss", "OWALabuy", "1.2.2")]
     [Description("Persistent roaming tiger boss (小老虎) with NavMesh-native skills, anti-flee/anti-warp AI, always-on flame beacon, and EventCore protection.")]
     public sealed class AnimalBoss : RustPlugin
     {
@@ -560,6 +560,7 @@ namespace Oxide.Plugins
         {
             if (bossEntity != null && !bossEntity.IsDestroyed && !bossEntity.IsDead())
             {
+                SettlePendingDamage(isDeath: false);
                 data.BossAlive = true;
                 data.SavedHealth = Mathf.Clamp(trackedHp, 1f, settings.MaxHealth);
                 data.Enraged = enraged;
@@ -1477,6 +1478,13 @@ namespace Oxide.Plugins
         {
             if (bossEntity == null || bossEntity.IsDestroyed) return;
             float currentHp = isDeath ? 0f : Mathf.Clamp(bossEntity.health, 0f, settings.MaxHealth);
+            if (!isDeath && trackedHp > 0f && currentHp > trackedHp + 0.01f)
+            {
+                // Enforce zero-heal persistence: revert vanilla Gen2 State_Roam.Reset()
+                // (HealsWhenUndisturbed after 120s) or State_EatFood full heals.
+                bossEntity.SetHealth(trackedHp);
+                currentHp = trackedHp;
+            }
             if (pendingAttackerId != 0UL)
             {
                 float dealt = Mathf.Max(0f, pendingHpBefore - currentHp);
@@ -1488,7 +1496,7 @@ namespace Oxide.Plugins
                 }
                 pendingAttackerId = 0UL;
             }
-            trackedHp = currentHp;
+            trackedHp = isDeath ? 0f : (trackedHp > 0f ? Mathf.Min(trackedHp, currentHp) : currentHp);
             if (!isDeath && !enraged && trackedHp > 0f && trackedHp / settings.MaxHealth <= settings.Skills.EnrageHpRatio)
             {
                 enraged = true;
