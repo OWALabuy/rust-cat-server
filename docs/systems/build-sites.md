@@ -5,7 +5,8 @@
 ## 源码与配置
 
 - 插件源码：[CatBuildSites.cs](file:///home/owalabuy/awa/rustserver/src/plugins/CatBuildSites.cs)
-- 配置模板：[CatBuildSites.json](file:///home/owalabuy/awa/rustserver/config-templates/cat-build-sites/CatBuildSites.json)
+- 配置模板：[CatBuildSites.json](../../config-templates/cat-build-sites/CatBuildSites.json)
+- 3D Web 可视化编辑器：[tools/site-editor/README.md](../../tools/site-editor/README.md)（纯静态 Three.js 网页，双击 `index.html` 即可拼装空岛并导出跨服通用预设 JSON）
 - 预设目录：`carbon/data/CatBuildSites/presets/*.json`（首次加载自动补齐 9 套默认预设，不覆盖服主自定义修改，支持跨服共享）
 - 存档数据：`carbon/data/CatBuildSites/sites.json`（按 `WipeId` / `World.Seed` / `World.Size` 自动换档隔离，具备存档三态硬写锁防覆盖保护）
 
