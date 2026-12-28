@@ -1066,7 +1066,7 @@
       "SpecialMin": 0,
       "SpecialMax": 0,
       "AllowStarterSolo": true,
-      "NameZh": "熟猪肉",
+      "NameZh": "烤熟的猪肉",
       "NameEn": "Cooked Pork",
       "NameRu": "Жареная свинина"
     },
@@ -1081,9 +1081,9 @@
       "SpecialMin": 0,
       "SpecialMax": 0,
       "AllowStarterSolo": true,
-      "NameZh": "熟鹿肉",
-      "NameEn": "Cooked Deer",
-      "NameRu": "Жареная оленина"
+      "NameZh": "烤熟的鹿肉",
+      "NameEn": "Cooked Deer Meat",
+      "NameRu": "Приготовленная оленина"
     },
     {
       "Shortname": "chicken.cooked",
@@ -1096,9 +1096,9 @@
       "SpecialMin": 0,
       "SpecialMax": 0,
       "AllowStarterSolo": true,
-      "NameZh": "熟鸡肉",
+      "NameZh": "烤熟的鸡肉",
       "NameEn": "Cooked Chicken",
-      "NameRu": "Жареная курица"
+      "NameRu": "Жареное куриное мясо"
     },
     {
       "Shortname": "fish.cooked",
@@ -1111,9 +1111,9 @@
       "SpecialMin": 0,
       "SpecialMax": 0,
       "AllowStarterSolo": true,
-      "NameZh": "熟鱼肉",
+      "NameZh": "烤熟的鱼",
       "NameEn": "Cooked Fish",
-      "NameRu": "Жареная рыба"
+      "NameRu": "Приготовленная рыба"
     },
     {
       "Shortname": "beefmeat.cooked",
@@ -1126,7 +1126,7 @@
       "SpecialMin": 0,
       "SpecialMax": 0,
       "AllowStarterSolo": true,
-      "NameZh": "熟牛肉",
+      "NameZh": "烤熟的牛肉",
       "NameEn": "Cooked Beef",
       "NameRu": "Жареная говядина"
     },
@@ -1141,7 +1141,7 @@
       "SpecialMin": 0,
       "SpecialMax": 0,
       "AllowStarterSolo": true,
-      "NameZh": "熟羊肉",
+      "NameZh": "烤熟的羊肉",
       "NameEn": "Cooked Mutton",
       "NameRu": "Жареная баранина"
     },
@@ -1156,9 +1156,9 @@
       "SpecialMin": 0,
       "SpecialMax": 0,
       "AllowStarterSolo": true,
-      "NameZh": "熟熊肉",
-      "NameEn": "Cooked Bear",
-      "NameRu": "Жареная медвежатина"
+      "NameZh": "烤熟的熊肉",
+      "NameEn": "Cooked Bear Meat",
+      "NameRu": "Приготовленная медвежатина"
     },
     {
       "Shortname": "wolfmeat.cooked",
@@ -1171,9 +1171,9 @@
       "SpecialMin": 0,
       "SpecialMax": 0,
       "AllowStarterSolo": true,
-      "NameZh": "熟狼肉",
-      "NameEn": "Cooked Wolf",
-      "NameRu": "Жареная волчатина"
+      "NameZh": "烤熟的狼肉",
+      "NameEn": "Cooked Wolf Meat",
+      "NameRu": "Приготовленное волчье мясо"
     },
     {
       "Shortname": "bread.loaf",
@@ -1186,9 +1186,9 @@
       "SpecialMin": 6,
       "SpecialMax": 12,
       "AllowStarterSolo": true,
-      "NameZh": "长条面包",
+      "NameZh": "面包条",
       "NameEn": "Bread Loaf",
-      "NameRu": "Буханка хлеба"
+      "NameRu": "Хлеб"
     },
     {
       "Shortname": "pie.pumpkin",
@@ -1307,7 +1307,7 @@
       "SpecialMax": 5,
       "AllowStarterSolo": true,
       "NameZh": "猎人派",
-      "NameEn": "Hunter's Pie",
+      "NameEn": "Hunters Pie",
       "NameRu": "Охотничий пирог"
     },
     {
@@ -1321,9 +1321,9 @@
       "SpecialMin": 2,
       "SpecialMax": 5,
       "AllowStarterSolo": true,
-      "NameZh": "高级伐木茶",
-      "NameEn": "Adv. Wood Tea",
-      "NameRu": "Улучш. чай лесоруба"
+      "NameZh": "上等木茶",
+      "NameEn": "Advanced Wood Tea",
+      "NameRu": "Продвинутый чай на древесину"
     },
     {
       "Shortname": "oretea.advanced",
@@ -1336,9 +1336,9 @@
       "SpecialMin": 2,
       "SpecialMax": 5,
       "AllowStarterSolo": true,
-      "NameZh": "高级采矿茶",
-      "NameEn": "Adv. Ore Tea",
-      "NameRu": "Улучш. чай рудокопа"
+      "NameZh": "上等矿茶",
+      "NameEn": "Advanced Ore Tea",
+      "NameRu": "Продвинутый чай на руду"
     },
     {
       "Shortname": "scraptea.advanced",
@@ -1351,9 +1351,9 @@
       "SpecialMin": 2,
       "SpecialMax": 5,
       "AllowStarterSolo": true,
-      "NameZh": "高级废料茶",
-      "NameEn": "Adv. Scrap Tea",
-      "NameRu": "Улучш. чай на лом"
+      "NameZh": "上等废料茶",
+      "NameEn": "Advanced Scrap Tea",
+      "NameRu": "Продвинутый чай на металлолом"
     },
     {
       "Shortname": "maxhealthtea.advanced",
@@ -1366,9 +1366,9 @@
       "SpecialMin": 2,
       "SpecialMax": 5,
       "AllowStarterSolo": true,
-      "NameZh": "高级生命上限茶",
-      "NameEn": "Adv. Max Health Tea",
-      "NameRu": "Улучш. чай здоровья"
+      "NameZh": "上等高药茶",
+      "NameEn": "Advanced Max Health Tea",
+      "NameRu": "Продвинутый чай на макс. здоровье"
     },
     {
       "Shortname": "healingtea.advanced",
@@ -1381,9 +1381,9 @@
       "SpecialMin": 2,
       "SpecialMax": 5,
       "AllowStarterSolo": true,
-      "NameZh": "高级治疗茶",
-      "NameEn": "Adv. Healing Tea",
-      "NameRu": "Улучш. лечебный чай"
+      "NameZh": "上等药茶",
+      "NameEn": "Advanced Healing Tea",
+      "NameRu": "Продвинутый целебный чай"
     },
     {
       "Shortname": "advanceharvestingtea",
@@ -1396,9 +1396,9 @@
       "SpecialMin": 2,
       "SpecialMax": 5,
       "AllowStarterSolo": true,
-      "NameZh": "高级收获茶",
-      "NameEn": "Adv. Harvesting Tea",
-      "NameRu": "Улучш. чай урожая"
+      "NameZh": "上等收获茶",
+      "NameEn": "Advanced Harvesting Tea",
+      "NameRu": "Продвинутый чай на разделку"
     }
   ],
   "Foreman acceptance quips (zh / en / ru)": [
