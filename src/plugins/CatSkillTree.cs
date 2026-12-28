@@ -218,7 +218,16 @@ namespace Oxide.Plugins
                 "loot-barrel-2",
                 "loot_barrel_1",
                 "loot_barrel_2",
-                "oil_barrel"
+                "oil_barrel",
+                "roadsign1",
+                "roadsign2",
+                "roadsign3",
+                "roadsign4",
+                "roadsign5",
+                "roadsign6",
+                "roadsign7",
+                "roadsign8",
+                "roadsign9"
             };
 
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
@@ -559,8 +568,8 @@ namespace Oxide.Plugins
                 ["Effect.peace_ammo_magic"] = "Free shot: {0}%",
 
                 ["Name.love_barrel_smash"] = "One-Hit Barrel",
-                ["Desc.love_barrel_smash"] = "Boosts barrel damage; Lv.5 one-hits & auto-loots scrap/oil/BPs/components.",
-                ["Effect.love_barrel_smash"] = "Barrel dmg +{0}%",
+                ["Desc.love_barrel_smash"] = "Boosts barrel & roadsign damage; Lv.5 one-hits & auto-loots scrap/oil/BPs/components.",
+                ["Effect.love_barrel_smash"] = "Barrel/sign dmg +{0}%",
                 ["EffectMax.love_barrel_smash"] = "1-Hit Kill + Auto-Loot",
 
                 ["Name.love_iron_gut"] = "Iron Metabolism",
@@ -665,8 +674,8 @@ namespace Oxide.Plugins
                 ["Effect.peace_ammo_magic"] = "免耗概率：{0}%",
 
                 ["Name.love_barrel_smash"] = "一击破桶",
-                ["Desc.love_barrel_smash"] = "大幅提高敲桶伤害；满级一击必破并将废料/油/蓝图/零件自动收入背包。",
-                ["Effect.love_barrel_smash"] = "敲桶伤害 +{0}%",
+                ["Desc.love_barrel_smash"] = "大幅提高敲桶与路标伤害；满级一击必破并将废料/油/蓝图/零件自动收入背包。",
+                ["Effect.love_barrel_smash"] = "桶/路标伤害 +{0}%",
                 ["EffectMax.love_barrel_smash"] = "一击必破 + 白名单入包",
 
                 ["Name.love_iron_gut"] = "铁胃代谢",
@@ -773,8 +782,8 @@ namespace Oxide.Plugins
                 ["Effect.peace_ammo_magic"] = "Экономия патрона: {0}%",
 
                 ["Name.love_barrel_smash"] = "Гроза бочек",
-                ["Desc.love_barrel_smash"] = "Больше урона по бочкам. На максимуме — один удар и автосбор металлолома, топлива, чертежей и компонентов.",
-                ["Effect.love_barrel_smash"] = "Урон по бочкам +{0}%",
+                ["Desc.love_barrel_smash"] = "Больше урона по бочкам и дорожным знакам. На максимуме — один удар и автосбор металлолома, топлива, чертежей и компонентов.",
+                ["Effect.love_barrel_smash"] = "Урон по бочкам/знакам +{0}%",
                 ["EffectMax.love_barrel_smash"] = "Один удар + автосбор",
 
                 ["Name.love_iron_gut"] = "Железный желудок",

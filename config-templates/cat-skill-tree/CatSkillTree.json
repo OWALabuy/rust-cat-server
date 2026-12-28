@@ -55,7 +55,16 @@
     "loot-barrel-2",
     "loot_barrel_1",
     "loot_barrel_2",
-    "oil_barrel"
+    "oil_barrel",
+    "roadsign1",
+    "roadsign2",
+    "roadsign3",
+    "roadsign4",
+    "roadsign5",
+    "roadsign6",
+    "roadsign7",
+    "roadsign8",
+    "roadsign9"
   ],
   "NaturalCrateShortPrefabs": [
     "crate_normal_2",
